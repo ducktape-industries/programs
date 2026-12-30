@@ -10,15 +10,15 @@
 use identity_contract::Face;
 use view::design::{Column, Lead, placeholder, size, space, text, widths};
 use view::prelude::*;
-use view::{Div, FontWeight, Rems, Stateful, UntilRead};
+use view::{Div, FontWeight, Rems, Stateful, UntilRead, explorer};
 
 use crate::activity::Recent;
 use crate::member::{Member, Row, Stand};
 use crate::owned::Owned;
 use crate::roster::{Instead, Line};
 use crate::{
-    Device, Group, Members, Page, Told, explorer_account, explorer_tx, name_or_number, no_account,
-    place_of, refused, spoken, standing_badge, valset_badge, words,
+    Device, Group, Members, Page, Told, name_or_number, no_account, place_of, refused, spoken,
+    standing_badge, valset_badge, words,
 };
 use view::design::Ladder;
 
@@ -696,7 +696,7 @@ fn head(
         .text_size(text::CAPTION)
         .text_color(theme.muted)
         .children(line);
-    let explorer = explorer_account(face.number);
+    let explorer = explorer::account(face.number);
     let dm = view.dm_link(face);
     let bio = whole.and_then(|row| row.bio.clone());
     let called = face.called();
@@ -980,12 +980,7 @@ fn activity(
             .enumerate()
             .map(|(index, signed)| {
                 let place = design::grouped(signed.height);
-                let label = ::activity_contract::view::label(
-                    &signed.title,
-                    signed.applied,
-                    &place,
-                    signed.position,
-                );
+                let label = explorer::row(&signed.title, signed.applied, &place, signed.position);
                 let color = verdict(signed.applied, theme);
                 let mark = div().size(MARK).flex_shrink_0().bg(color);
                 let row = design::table_row(
@@ -1002,7 +997,7 @@ fn activity(
                         design::link(
                             format!("members-tx-{index}"),
                             format!("{} · {}", words::block(&place), signed.position),
-                            explorer_tx(number, signed.height, signed.position),
+                            explorer::sent(number, signed.height, signed.position),
                             ladder,
                             theme,
                         )

@@ -27,7 +27,7 @@ pub(crate) enum Voice {
     Heard {
         by: Option<u64>,
         name: Option<String>,
-        at: Option<conversations_contract::Resource>,
+        at: Option<resource_trait::Resource>,
     },
     /// Said by it somewhere.
     Posted {

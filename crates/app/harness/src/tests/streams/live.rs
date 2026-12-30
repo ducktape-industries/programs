@@ -1681,7 +1681,7 @@ fn a_mark_shows_a_post_being_written_and_its_text_alone_moves_no_mark() {
     };
     let begun = marks();
     let states: Vec<_> = (begun.iter())
-        .map(|mark| (mark.conversation, mark.state.clone()))
+        .map(|mark| (mark.conversation, mark.state))
         .collect();
     assert_eq!(states, [(thread, ActivityState::Answering)]);
     stream(chain, &request, &posting, &[6]);

@@ -25,7 +25,7 @@ fn told(talk: &Talk) -> Vec<Report> {
         .take_emissions()
         .into_iter()
         .filter_map(|message| Called::opened::<notifications_trait::Op, _>(&message.payload))
-        .flat_map(|notifications_trait::Op::Report { reports }| reports)
+        .flat_map(notifications_trait::Op::reported)
         .filter(|report| report.object.kind() == REPORT)
         .collect()
 }

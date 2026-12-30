@@ -8,7 +8,7 @@ use newest_view::testing::{
     self, ADA, BEN, CLO, COMPUTE, Kept, LINKS_BARE, READER, SAYS_ITS_ROOMS_TITLE, a_busy_network,
     did, posted,
 };
-use subscriptions::{Newest, Subscriptions};
+use subscriptions::Newest;
 use view::methods::{HostSession, LinkPlace, Session, SlotRail, SlotRow, WatchSlotRail};
 use view::prelude::Query as Asked;
 use view::testing::TestAppContext;
@@ -19,7 +19,7 @@ use super::*;
 fn serve(cx: &TestAppContext, kept: &Kept) {
     let tree = Rc::new(crate::tests::Tree::default());
     crate::tests::shared(cx, &tree);
-    cx.host().never::<Asked<attribution::Attribution>>();
+    cx.host().never::<Asked<notifications_trait::Asked>>();
     testing::serve(cx, kept);
 }
 
@@ -230,9 +230,10 @@ fn now_asks_as_many_rows_as_it_shows_however_many_accounts_did_something() {
 }
 
 fn asked(cx: &TestAppContext) -> Vec<u64> {
-    (cx.host().requests::<Asked<Subscriptions>>().into_iter())
+    let asked = cx.host().requests::<Asked<subscriptions_trait::Asked>>();
+    (asked.into_iter())
         .map(|query| match query {
-            subscriptions::Query::Newest { page } => page.limit(),
+            subscriptions_trait::Query::Newest { page } => page.limit(),
             other => panic!("{other:?}"),
         })
         .collect()
@@ -257,7 +258,7 @@ fn now_reads_on_to_the_end_of_a_page_and_fewer_than_three_lines_are_an_answer() 
     assert!(says(&cx, 1).is_some(), "the last row of the page");
     assert_eq!(asked(&cx), [4, 16], "the rest of the page is one question");
     kept.borrow_mut().push(unread(21));
-    cx.host().stand::<Subscriptions>().moved();
+    cx.host().stand::<subscriptions_trait::Asked>().moved();
     cx.run_until_parked();
     assert!(cx.find("sidebar-now").is_none());
     let once_more = [4, 16, 16];
@@ -275,7 +276,7 @@ fn a_newer_activity_comes_in_below_the_rest_and_the_dot_beats_once() {
         "@ducktape-industries/forge/programs/change/9",
         "merged",
     ));
-    cx.host().stand::<Subscriptions>().moved();
+    cx.host().stand::<subscriptions_trait::Asked>().moved();
     cx.run_until_parked();
     assert_eq!(says(&cx, 2), None, "each account has one line");
     assert_eq!(
@@ -334,14 +335,14 @@ fn now_has_its_room_before_its_lines_and_their_coming_moves_nothing() {
         }
         let cx = TestAppContext::new();
         serve(&cx, &net);
-        cx.host().never::<Asked<Subscriptions>>();
+        cx.host().never::<Asked<subscriptions_trait::Asked>>();
         let mut cx = seated(cx, Some(READER));
         assert!(is_reading(&cx));
         let room = tall(&cx);
         assert_eq!(room, in_px(view::design::POINTER.row.0 + 3. * EACH.0));
         cx.simulate_hover("sidebar", true);
         testing::serve(&cx, &net);
-        cx.host().answer_held::<Asked<Subscriptions>>();
+        cx.host().answer_held::<Asked<subscriptions_trait::Asked>>();
         cx.run_until_parked();
         assert!(!is_reading(&cx));
         assert_eq!(stands_in_now(&cx).len(), kept);
@@ -358,12 +359,12 @@ fn nows_room_goes_and_comes_only_while_the_sidebar_is_left_alone() {
     let net: Kept = Kept::default();
     let cx = TestAppContext::new();
     serve(&cx, &net);
-    cx.host().never::<Asked<Subscriptions>>();
+    cx.host().never::<Asked<subscriptions_trait::Asked>>();
     let mut cx = seated(cx, Some(READER));
     let room = tall(&cx);
     cx.simulate_hover("sidebar", true);
     testing::serve(&cx, &net);
-    cx.host().answer_held::<Asked<Subscriptions>>();
+    cx.host().answer_held::<Asked<subscriptions_trait::Asked>>();
     cx.run_until_parked();
     assert_eq!((is_reading(&cx), tall(&cx)), (false, room));
     cx.simulate_hover("sidebar", false);
@@ -374,7 +375,7 @@ fn nows_room_goes_and_comes_only_while_the_sidebar_is_left_alone() {
 
     cx.simulate_hover("sidebar", true);
     net.borrow_mut().push(posted(1, ADA, 121));
-    cx.host().stand::<Subscriptions>().moved();
+    cx.host().stand::<subscriptions_trait::Asked>().moved();
     cx.run_until_parked();
     assert_eq!((says(&cx, 1), tall(&cx)), (None, 0.), "under a hand");
     cx.simulate_hover("sidebar", false);
@@ -387,7 +388,7 @@ fn a_network_that_keeps_no_newest_shows_no_now() {
     let kept = a_busy_network();
     let mut cx = TestAppContext::new();
     serve(&cx, &kept);
-    cx.host().handle::<Asked<Subscriptions>>(|_| {
+    cx.host().handle::<Asked<subscriptions_trait::Asked>>(|_| {
         Err(view::host::Error::new("unknown_query", "no such query"))
     });
     let session = cx.host().stream::<HostSession>();
@@ -465,7 +466,7 @@ fn a_newer_activity_rolls_the_one_row_over_and_coming_back_to_desk_rolls_nothing
     let merged = "@ducktape-industries/forge/programs/change/9";
     kept.borrow_mut().retain(|newest| newest.by != BEN);
     kept.borrow_mut().push(did(6, BEN, merged, "merged"));
-    cx.host().stand::<Subscriptions>().moved();
+    cx.host().stand::<subscriptions_trait::Asked>().moved();
     cx.run_until_parked();
     assert_eq!(
         says(&cx, 6).unwrap(),
@@ -485,7 +486,7 @@ fn a_newer_activity_rolls_the_one_row_over_and_coming_back_to_desk_rolls_nothing
 
     kept.borrow_mut().retain(|newest| newest.by != ADA);
     kept.borrow_mut().push(posted(7, ADA, 122));
-    cx.host().stand::<Subscriptions>().moved();
+    cx.host().stand::<subscriptions_trait::Asked>().moved();
     cx.run_until_parked();
     assert!(enters(&cx, "now-7") & enters(&cx, "now-was-6"));
     assert!(cx.find("now-was-3").is_none());
@@ -497,17 +498,21 @@ fn a_newer_activity_rolls_the_one_row_over_and_coming_back_to_desk_rolls_nothing
     }
 }
 
-#[test]
-fn now_starts_folded_again_for_another_account() {
-    let mut cx = under_a_finger(&a_busy_network());
-    press(&mut cx, "now-head");
-    assert!(says(&cx, 1).is_some());
+fn another_account_reads(cx: &mut TestAppContext) {
     cx.host().stream::<HostSession>().send(Session {
         chain_id: "testnet#0a1b2c3d".into(),
         account: Some(READER + 1),
         ..Session::default()
     });
     cx.run_until_parked();
+}
+
+#[test]
+fn now_starts_folded_again_for_another_account() {
+    let mut cx = under_a_finger(&a_busy_network());
+    press(&mut cx, "now-head");
+    assert!(says(&cx, 1).is_some());
+    another_account_reads(&mut cx);
     assert_eq!(stands_in_now(&cx), ["now-head"]);
     assert_eq!(cx.interactivity("now-head").aria.expanded, Some(false));
 }
@@ -549,6 +554,15 @@ fn a_press_on_nows_head_opens_the_screen_of_now_alone() {
     with_a_screen(&mut cx);
     let head = cx.interactivity("now-all").aria.clone();
     assert_eq!(head.label.as_deref(), Some("Now: See all"));
+    press(&mut cx, "now-all");
+    assert_eq!(links_opened(&cx), [ALONE]);
+}
+
+#[test]
+fn another_account_on_this_network_opens_the_screen_of_now_too() {
+    let mut cx = opened(&a_busy_network(), Some(READER));
+    with_a_screen(&mut cx);
+    another_account_reads(&mut cx);
     press(&mut cx, "now-all");
     assert_eq!(links_opened(&cx), [ALONE]);
 }

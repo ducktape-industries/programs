@@ -18,6 +18,7 @@ use crate::context::AppState;
 use crate::feed::{AskAgain, Feed};
 use crate::host::{Error, Host, malformed, unheard, unreached};
 use crate::methods::{self, Call, MethodKind, NamedChanges, NamedQuery, PROGRAM_WATCH, Pushed};
+use crate::seats::Addressed;
 use crate::standing::Whence;
 use crate::{App, Task};
 
@@ -89,10 +90,10 @@ impl Reading {
 
     pub(crate) fn ask_raw(
         &self,
-        call: Vec<u8>,
+        asked: Addressed,
         alike: Alike,
     ) -> impl Future<Output = Answer> + 'static + use<> {
-        self.host.answer(call, alike)
+        self.host.answer_to(asked, alike)
     }
 }
 

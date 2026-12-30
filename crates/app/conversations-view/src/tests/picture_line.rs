@@ -4,7 +4,7 @@ use super::attachments::{
     blob_id, files_host, files_reply, kept_in, on_a_phone, picture_at, png, stat,
 };
 use super::*;
-use files::BlobId;
+use files_trait::BlobId;
 use view::methods::{BlobGet, HostWidget};
 use view::testing::drawn_px;
 use view::wire::gpui::Overflow;
@@ -21,17 +21,17 @@ fn path(at: usize) -> String {
 fn shaped(shapes: &'static [(u32, u32)]) -> impl Fn(&mut TestAppContext) {
     move |cx| {
         files_host(cx);
-        cx.host().handle::<Ask<files::Files>>(|query| {
+        cx.host().handle::<Ask<files_trait::Asked>>(|query| {
             Ok(match query {
-                files::Query::Stat { path: asked, .. } => {
+                files_trait::Query::Stat { path: asked, .. } => {
                     let at = (0..u8::MAX).find(|at| path((*at).into()) == asked);
                     stat(asked, [at.expect("a picture of the line"); 32])
                 }
-                files::Query::Spans { file, .. } => {
+                files_trait::Query::Held { file, .. } => {
                     let BlobId::Sha256(object) = file else {
                         panic!("unexpected object: {file:?}");
                     };
-                    files::Reply::Spans(Some(kept_in(object)))
+                    files_trait::Reply::Held(Some(kept_in(object)))
                 }
                 query => files_reply(query),
             })

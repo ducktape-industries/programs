@@ -228,7 +228,7 @@ fn what_was_found_stands_while_the_next_words_are_looked_for() {
 #[test]
 fn a_row_wears_the_picture_of_who_does_it_and_it_is_read_once() {
     let mut cx = hosted(false);
-    pictured(&cx, Some(harness::BlobId::Sha256([21; 32])));
+    pictured(&cx, Some(abi::BlobId::Sha256([21; 32])));
     cx.host()
         .handle::<BlobGet>(|_| Ok(Some(b"\x89PNG\r\n\x1a\nface".to_vec())));
     cx.open::<Tasks>();
@@ -257,7 +257,7 @@ fn a_row_keeps_its_owners_face_while_the_picture_of_what_they_are_at_is_decoded(
     }
     let shown_at = |touch, looks: &[identity::Look]| {
         let mut cx = hosted(false);
-        let picture = |byte| harness::BlobId::Sha256([byte; 32]);
+        let picture = |byte| abi::BlobId::Sha256([byte; 32]);
         let looks = (2..).zip(looks).map(|(byte, look)| identity::Shown {
             look: *look,
             picture: picture(byte),

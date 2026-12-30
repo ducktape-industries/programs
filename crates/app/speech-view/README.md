@@ -20,8 +20,8 @@ what is drawn: `src/ui.rs`; what is told aloud: `src/heard.rs`.
   the call opens (speech `Ring`): speech refuses a call that answers one answered,
   declined or run out. A route that names no direct room leaves the pick as it is and is
   said over it. With no route, it lists
-  the agents the reader has a direct room with (chat `Directs`) and may ask
-  (harness `AskableOf`), a page of its rooms at a time with Show more, so it reads
+  the agents the reader has a direct room with (`rooms`' `Directs`) and may ask
+  (`agents`' `Askable`), a page of its rooms at a time with Show more, so it reads
   its own rooms and never the network's agents. A room with a person offers no Talk, and speech `Open` refuses a `with` that
   isn't an agent. A refused read says so, with Try again, rather than an empty
   list, and where nobody reads (no account here, or this device's key not open) the
@@ -29,12 +29,12 @@ what is drawn: `src/ui.rs`; what is told aloud: `src/heard.rs`.
 - **Its own place:** a call made from a direct room, or from a huddle in one, is written at its
   session's own conversation (speech's resource `session/<session>`, `speech_contract::told::place`)
   and never in the room, encrypted or not. So is one from a huddle in any other room that is
-  encrypted, where conversations' `Group` answers one: the keys to a room are chat's own view's
-  alone, and conversations takes nothing in an encrypted one in the clear. It is settled as the call
+  encrypted, where `messaging`'s `Sealed` answers one: the keys to a room are its own view's
+  alone, and nothing is taken in an encrypted one in the clear. It is settled as the call
   is made (`With::is_written_apart`). What is asked there and answered
   anyone who reads the network can read, so the screen says that above its controls (in a huddle,
   under whom it calls) before a call and while it goes on. "Open in thread" opens that place.
-- **Talk** (a press) first asks `op.allow` for conversations: the person's one yes, for
+- **Talk** (a press) first asks `op.allow` for the program that fills `messaging`: the person's one yes, for
   as long as the view is open, to the call's posts, which come from the call's
   events and never from a press. A no ends the call before it opens. Then it
   opens `voice.open` on the app's voice I/O with the data
@@ -69,14 +69,14 @@ what is drawn: `src/ui.rs`; what is told aloud: `src/heard.rs`.
   paraphrase), and the rest stays in the thread. At the call's own place the host is told the
   person has each reply the call showed (`host.shown`), so none is left unread behind it; one that
   came with nothing asked is not shown, and stays unread with all after it. The voice speaks it as the agent
-  writes it: harness `PostedWork` for the thread is watched, and the words of the
-  conversation it names are heard as they form (`working_view::Heard`),
-  or come with `PostedWork` where the host hears none. Each sentence of the first
+  writes it: `agents`' `Marks` in the thread are watched, and the words of the
+  conversation they name are heard as they form (`working_view::Heard`),
+  or come with `Drafts` where the host hears none. Each sentence of the first
   paragraph is spoken once it is finished. One post is spoken at a time, known by
   the message it becomes, until it is over (`Talk::awaits`): its message landed,
-  which adds only what was not spoken, or it never will. That is harness's to
-  say and never the feed's (`call::fate`, harness `PostFates`): its `post` call
-  failed, it was taken back, or the reply that said it ended without it.
+  which adds only what was not spoken, or it never will. That is for whoever runs the agent to
+  say and never the feed's (`call::fate`, `agents`' `Fates`): the post failed, it was taken back,
+  or the reply that said it ended without it.
   Then what was spoken of it is a Problem row, and the next post starts from
   nothing.
 - **Transcript:** the call keeps its words as fragments (speech `words`), each
@@ -151,7 +151,7 @@ what is drawn: `src/ui.rs`; what is told aloud: `src/heard.rs`.
   picked from the same list of agents, so it is known for one before its account is read:
   its words are its own from the first. The session's
   room is the huddle's channel, `with` the agent. A members-only channel whose
-  owner hasn't seated the agent (chat `Channel` and `Seated`, `admits`) offers
+  owner hasn't seated the agent (`resource`'s `Admits`, asked of the room's program) offers
   no Talk and says why; inside the call it calls no one, and the agents stay there to
   pick another.
 - **Audio:** `voice.join` in place of `voice.open`: the host hears the huddle

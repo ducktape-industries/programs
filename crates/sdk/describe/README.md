@@ -22,7 +22,10 @@ no op of its. `describe` answers the same in the form hosts read before
 an op by its own shape, its variant's name as the title and its fields as they
 are named (`describe::of`), and `describe::export!(poll::Op, poll::describe)`
 by the program's own `describe(&Op) -> Description`, for an op a person should
-read in better words (`make wasm-programs`).
+read in better words (`make wasm-programs`). An op a view sends by a trait
+(docs/roles.md, "Traits") is none of the program's `Op`, so a program people send
+such ops names a third function, which reads those bytes and says them in the words of
+its own op that does the same: `describe::export!(chat::Op, chat::describe, chat::describe_by_trait)`.
 
 `Value` is a small vocabulary, so a reader (Explorer) can show an account
 as a name, a program as a link, a hash short. It may gain kinds at its end, and

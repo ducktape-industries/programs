@@ -5,10 +5,13 @@ use std::fmt;
 
 use borsh::{BorshDeserialize, BorshSchema, BorshSerialize};
 use identity_contract::AccountNumber;
-use program::within::{Nothing, wait};
+use program::within::wait;
 use program::{Ctx, Error, ExecCtx, ProgramId, QueryCtx};
 
 program::within!("approvals");
+
+/// The trait as a view asks it.
+pub type Asked = program::within::ByTrait<Op>;
 
 /// The number a request has at the program that keeps it, where the link `<program>/<number>` opens
 /// it. Only that program's answer gives one.
@@ -83,8 +86,24 @@ pub enum Op {
     AskToSign(ToSign) = 2,
 }
 
-pub type Query = Nothing;
-pub type Reply = Nothing;
+#[derive(
+    Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema, program::Ask,
+)]
+#[ask(Asked)]
+#[borsh(use_discriminant = true)]
+#[repr(u8)]
+pub enum Query {
+    /// The number of the choice a program has open under that key.
+    #[ask(Reply::Open(Option<Number>))]
+    Open { program: ProgramId, key: String } = 0,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
+#[borsh(use_discriminant = true)]
+#[repr(u8)]
+pub enum Reply {
+    Open(Option<Number>) = 0,
+}
 
 pub trait Approvals {
     fn ask(ctx: &ExecCtx, choice: Choice) -> Result<u64, Error>;
@@ -92,6 +111,8 @@ pub trait Approvals {
     fn settle(ctx: &ExecCtx, key: String, settled: Settled) -> Result<(), Error>;
 
     fn ask_to_sign(ctx: &ExecCtx, to_sign: ToSign) -> Result<u64, Error>;
+
+    fn open(ctx: &QueryCtx, program: ProgramId, key: String) -> Result<Option<u64>, Error>;
 }
 
 pub fn take<A: Approvals>(ctx: &ExecCtx, op: Op) -> Result<(), Error> {
@@ -107,8 +128,13 @@ fn answers(ctx: &ExecCtx, number: u64) -> Result<(), Error> {
     Ok(())
 }
 
-pub fn answer<A: Approvals>(_: &QueryCtx, query: Query) -> Result<Reply, Error> {
-    match query {}
+pub fn answer<A: Approvals>(ctx: &QueryCtx, query: Query) -> Result<Reply, Error> {
+    match query {
+        Query::Open { program, key } => {
+            let number = A::open(ctx, program, key)?;
+            Ok(Reply::Open(number.map(Number)))
+        }
+    }
 }
 
 /// Asks, and waits for the request's number.

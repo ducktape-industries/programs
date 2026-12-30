@@ -5,7 +5,7 @@ use ::program::{Error, ExecCtx, ProgramId, QueryCtx};
 use abi::open::{Later, Open};
 use notifications_contract::tables::ENDS;
 
-use crate::rules::{notice, notice_of, strengths_after};
+use crate::rules::{head, live_notices, notice, notice_of, strengths_after};
 use crate::state::{LIVE_NOTICES, NOTIFIERS, TIMES, WORDS, Worder, newest_first};
 use crate::{
     AccountNumber, Change, Drawn, Notice, PageRequest, Said, Strength, Told, ToldPage, Worded,
@@ -181,4 +181,26 @@ pub(crate) fn told_since(
         page.through = seq;
     }
     Ok(page)
+}
+
+/// The newest `limit` of what stands for an account, and the newest number there is: whoever begins to
+/// follow the account goes on after it.
+pub(crate) fn standing(
+    ctx: &QueryCtx,
+    account: AccountNumber,
+    limit: Option<u64>,
+) -> Result<ToldPage, Error> {
+    let live = live_notices(ctx, account, &PageRequest { after: None, limit })?;
+    let told = live.items.into_iter().rev();
+    let told = told.filter(|notice| notice.strength != Strength::Quiet);
+    let told = told.map(|notice| {
+        let given = given(ctx, &notice.change)?;
+        finished(ctx, notice, given)
+    });
+    Ok(ToldPage {
+        height: live.height,
+        items: told.collect::<Result<_, _>>()?,
+        through: head(ctx)?,
+        more: false,
+    })
 }

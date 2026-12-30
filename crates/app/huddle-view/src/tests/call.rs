@@ -53,7 +53,7 @@ struct Line {
     /// The chain's time, in seconds.
     now: Rc<Cell<u64>>,
     sent: Rc<RefCell<Vec<Op>>>,
-    posted: Rc<RefCell<Vec<conversations::Op>>>,
+    posted: Rc<RefCell<Vec<messaging_trait::Op>>>,
     moves: Standings<Calls>,
     route: StreamSender<HostRoute>,
     ticks: StreamSender<view::methods::ClockTicks>,
@@ -152,23 +152,13 @@ impl Resources for Rooms {
     }
 }
 
-fn start_post(message_id: &str) -> Option<conversations::MsgRow> {
-    (message_id == format!("huddle-{ADAS}")).then(|| conversations::MsgRow {
-        root_key: chat::room("lobby").key(),
+fn start_post(message_id: &str) -> Option<messaging_trait::Message> {
+    (message_id == format!("huddle-{ADAS}")).then(|| messaging_trait::Message {
+        at: messaging_trait::Address::of(chat::room("lobby")),
         seq: 42,
         message_id: message_id.into(),
-        ..conversations::MsgRow::by(chat::Principal::Account(ADA))
+        ..messaging_trait::Message::by(chat::Principal::Account(ADA))
     })
-}
-
-fn sealed_group() -> conversations::Group {
-    conversations::Group {
-        group_id: vec![1],
-        epoch: 0,
-        leaves: Vec::new(),
-        behind: false,
-        seated: Vec::new(),
-    }
 }
 
 const VOICE_RUNS_AS: &str = "ducktape-industries/voices";
@@ -225,20 +215,21 @@ fn seated(me: u64, chain: MockHost, now: Rc<Cell<u64>>, touch: bool) -> Line {
         query => panic!("unexpected chat query: {query:?}"),
     });
     cx.host()
-        .handle::<Submit<conversations::Conversations>>(move |op| {
+        .handle::<Submit<messaging_trait::Asked>>(move |op| {
             wrote.borrow_mut().push(op);
             Ok(view::testing::applied(Vec::new()))
         });
     cx.host()
-        .handle::<Ask<conversations::Conversations>>(|query| match query {
-            conversations::Query::MessageById { message_id } => {
-                Ok(conversations::Reply::Message(start_post(&message_id)))
+        .handle::<Ask<messaging_trait::Asked>>(|query| match query {
+            messaging_trait::Query::Message { message_id, .. } => {
+                Ok(messaging_trait::Reply::Message(start_post(&message_id)))
             }
-            conversations::Query::Group { resource } => {
-                let stands = resource.id == SEALED_ROOM;
-                Ok(conversations::Reply::Group(stands.then(sealed_group)))
+            messaging_trait::Query::Sealed { resource, .. } => {
+                let is_sealed = resource.id == SEALED_ROOM;
+                let sealed = is_sealed.then(messaging_trait::Sealed::default);
+                Ok(messaging_trait::Reply::Sealed(sealed))
             }
-            query => panic!("unexpected chat query: {query:?}"),
+            query => panic!("unexpected question of what was said: {query:?}"),
         });
     answers(&cx, &chain, &now);
     let (ran, at, log) = (chain.clone(), now.clone(), sent.clone());
@@ -2824,10 +2815,10 @@ fn a_place_with_no_call_starts_one_there_and_posts_its_link() {
     assert!(
         matches!(
             posted.as_slice(),
-            [conversations::Op::Post { at, message_id, .. }]
-                if *at == conversations::Address::at(
+            [messaging_trait::Op::Post(messaging_trait::Post { at, message_id, .. })]
+                if *at == messaging_trait::Address::at(
                     chat::room("lobby"),
-                    vec![conversations::Part::new(conversations::address::MESSAGE, "7")],
+                    vec![messaging_trait::Part::new(resource_trait::address::MESSAGE, "7")],
                 ) && *message_id == start_post
         ),
         "{posted:?}"

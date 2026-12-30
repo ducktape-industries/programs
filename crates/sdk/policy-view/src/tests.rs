@@ -258,7 +258,7 @@ const ROOM: &str = "channel-18dfc9ee24ae12b0-1792373185647148";
 const MESSAGE: &str = "chat:joined:channel-18dfc9ee24ae12b0-1792373185647148:2423";
 
 fn answered() -> Called {
-    use conversations::{Block, Mark, MsgRow, Principal, Span};
+    use messaging_trait::{Address, Block, Mark, Message as Written, Principal, Resource, Span};
     let asks = vec![
         Span {
             text: "<@9>".into(),
@@ -269,11 +269,11 @@ fn answered() -> Called {
             marks: Vec::new(),
         },
     ];
-    let row = MsgRow {
-        root_key: conversations::Resource::new(chat::PROGRAM, chat::ROOM, ROOM).key(),
+    let row = Written {
+        at: Address::of(Resource::new(chat::PROGRAM, chat::ROOM, ROOM)),
         seq: 2423,
         blocks: vec![Block::Paragraph(asks)],
-        ..MsgRow::by(Principal::Account(7))
+        ..Written::by(Principal::Account(7))
     };
     Called {
         session: Session::default(),

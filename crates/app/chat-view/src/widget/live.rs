@@ -253,14 +253,8 @@ async fn read(host: &Host, path: &str, reader: &Reader) -> Shown {
 }
 
 async fn object_at(host: &Host, path: &str) -> Result<Option<BlobId>, String> {
-    let paths = vec![path.to_owned()];
-    let entries = host.query(files_contract::ask::Entries { paths }).await;
-    let entries = entries.map_err(|refusal| design::sentence(&refusal))?;
-    let node = entries.into_iter().flatten().next().map(|entry| entry.node);
-    Ok(match node {
-        Some(files_contract::NodeRow::File { file, .. }) => Some(file),
-        _ => None,
-    })
+    let object = file_reads::at(host, path).await;
+    object.map_err(|refusal| design::sentence(&refusal))
 }
 
 async fn contents(host: &Host, object: &BlobId) -> Result<String, String> {

@@ -83,6 +83,8 @@ person in the call asked them, not the room. On a network that seats no
 program at the role nobody is taken out this way, and a call that was held
 before huddle subscribed hears nothing until the room's next call.
 
+A view of any other program asks what is live at the places it shows by the `calls` trait (`crates/traits/calls`,
+`src/by_trait.rs`): `At` answers for each place the path its call opens at and who is in it.
 InPlace, InChannels and HeldAt read what is live where; LinkPreviews labels
 `call/<id>` links for chat, and LinkProgress answers how each stands, in the
 store crate's `progress` contract: a public room's title or Huddle, who

@@ -32,6 +32,19 @@ fn describe(op: &Op) -> Description {
     }
 }
 
+fn by_trait(op: &[u8]) -> Option<Description> {
+    (op == [0xff]).then(|| Description {
+        title: "Asked by a trait".into(),
+        fields: Vec::new(),
+    })
+}
+
+#[test]
+fn an_op_a_program_takes_by_a_trait_is_told_too() {
+    let told = answer(&[0xff], describe, by_trait, Description::tell).unwrap();
+    assert_eq!(Description::told(&told), by_trait(&[0xff]));
+}
+
 #[test]
 fn an_op_round_trips_to_its_description() {
     let op = Op::Pay {
@@ -39,14 +52,14 @@ fn an_op_round_trips_to_its_description() {
         amount: 1250,
     };
     let said = borsh::to_vec(&op).unwrap();
-    let told = answer(&said, describe, Description::tell).unwrap();
+    let told = answer(&said, describe, by_trait, Description::tell).unwrap();
     assert_eq!(Description::told(&told), Some(describe(&op)));
-    let first = answer(&said, describe, exports::first).unwrap();
+    let first = answer(&said, describe, by_trait, exports::first).unwrap();
     assert_eq!(Description::decode(&first), Some(describe(&op)));
-    assert_eq!(answer(&[9], describe, Description::tell), None);
+    assert_eq!(answer(&[9], describe, by_trait, Description::tell), None);
     let mut long = borsh::to_vec(&Op::Say("hi".into())).unwrap();
     long.push(0);
-    assert_eq!(answer(&long, describe, Description::tell), None);
+    assert_eq!(answer(&long, describe, by_trait, Description::tell), None);
 }
 
 #[test]

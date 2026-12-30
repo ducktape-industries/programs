@@ -168,8 +168,9 @@ fn an_agent_whose_file_is_refused_holds_back_no_other_card() {
     shared.borrow_mut().threads[0].closed = true;
     block(&mut cx);
     assert!(cx.has_text("last in #general"), "{:?}", cx.texts());
-    let files = cx.host().requests::<Query<files::Files>>();
-    let asks_of_a_file = |query: &files::Query| matches!(query, files::Query::Stat { .. });
+    let files = cx.host().requests::<Query<files_trait::Asked>>();
+    let asks_of_a_file =
+        |query: &files_trait::Query| matches!(query, files_trait::Query::Stat { .. });
     assert!(!files.iter().any(asks_of_a_file), "{files:?}");
 }
 
@@ -179,9 +180,11 @@ fn an_account_model_lost_moves_the_agents_state_and_asks_harness_nothing() {
     assert!(!cx.has_text("No node"), "{:?}", cx.texts());
     let before = harness_asked(&cx).len();
     shared.borrow_mut().serving.clear();
-    let sent = cx.host().stand::<model::Model>().moved();
+    let sent = cx.host().stand::<harness_provider_trait::Asked>().moved();
     cx.run_until_parked();
-    let ready = |one: &model::Query| matches!(one, model::Query::Ready { .. });
+    let ready = |one: &harness_provider_trait::Query| {
+        matches!(one, harness_provider_trait::Query::Ready { .. })
+    };
     assert!(!sent.is_empty() && sent.iter().all(ready), "{sent:?}");
     assert!(cx.has_text("No node"), "{:?}", cx.texts());
     assert_eq!(harness_asked(&cx).len(), before);
@@ -444,14 +447,17 @@ fn a_model_that_refuses_an_empty_list_is_left_until_a_reader_asks_again() {
     let mut net = Net::default();
     net.setups.clear();
     let (mut cx, _) = seated_in(TestAppContext::new(), net, EDDY, |cx| {
-        cx.host().handle::<Query<model::Model>>(|_| {
-            Err(Error::new("unavailable", "the node is catching up"))
-        });
+        cx.host()
+            .handle::<Query<harness_provider_trait::Asked>>(|_| {
+                Err(Error::new("unavailable", "the node is catching up"))
+            });
         cx.open::<Agents>();
     });
     let asked = |cx: &TestAppContext| {
-        let asked = cx.host().requests::<Query<model::Model>>();
-        let of_accounts = |query: &&model::Query| matches!(query, model::Query::Accounts { .. });
+        let asked = cx.host().requests::<Query<harness_provider_trait::Asked>>();
+        let of_accounts = |query: &&harness_provider_trait::Query| {
+            matches!(query, harness_provider_trait::Query::Accounts { .. })
+        };
         asked.iter().filter(of_accounts).count()
     };
     let refused = asked(&cx);

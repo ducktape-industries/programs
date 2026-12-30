@@ -200,9 +200,7 @@ fn what_waits_on_the_reader_stays_until_it_is_answered_whatever_day_it_last_move
     let card = format!("asks-card-ducktape-industries/task task {REMINDERS}");
     assert!(cx.find(&card).is_some(), "{:?}", cx.texts());
     shared.borrow_mut().due.clear();
-    cx.host()
-        .stand::<notifications_contract::Contract>()
-        .moved();
+    cx.host().stand::<notifications_trait::Asked>().moved();
     cx.run_until_parked();
     assert!(cx.has_text("1 thing waits on you"), "{:?}", cx.texts());
     assert!(cx.find(&card).is_none(), "{:?}", cx.texts());
@@ -218,14 +216,17 @@ fn one_agent_that_moves_at_work_due_the_reader_is_asked_about_at_that_work_alone
     let moves = task_link(&three_days_ago(REMINDERS));
     let ends = |row: &mut ThreadRow| row.closed |= row.id == REMINDERS;
     shared.borrow_mut().threads.iter_mut().for_each(ends);
-    let node = cx.host().stand::<harness::Harness>();
-    let asked: Vec<Vec<String>> = (node.moved().into_iter())
+    let node = cx.host().stand::<agents_trait::Asked>();
+    let asked: Vec<String> = (node.moved().into_iter())
         .filter_map(|asked| match asked {
-            harness::Query::StandingAt { links, .. } => Some(links),
+            agents_trait::Query::Standing {
+                of: agents_trait::Which::Link(link),
+                ..
+            } => Some(link),
             _ => None,
         })
         .collect();
-    assert_eq!(asked, [Vec::from_iter(moves)]);
+    assert_eq!(asked, Vec::from_iter(moves));
 }
 
 #[test]
@@ -419,7 +420,7 @@ fn keys_as_who_is_at_work_is_read_late(acts: fn(&mut TestAppContext)) -> Option<
     assert!(cx.find("work-now-7").is_none(), "{:?}", cx.texts());
     acts(&mut cx);
     net.borrow_mut().holds = None;
-    cx.host().answer_held::<Query<harness::Harness>>();
+    answer_held(&cx.host());
     cx.run_until_parked();
     assert!(cx.find("work-now-7").is_some(), "{:?}", cx.texts());
     cx.focused()?.key().map(str::to_owned)

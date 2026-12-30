@@ -1,6 +1,6 @@
 //! Whom the reader may ask: the first page of the agents that answer them, and past it the agent
 //! they picked and those a typed name finds.
-use harness_contract::{AskableAgent, PageRequest, ask};
+use agents_trait::{AskableAgent, PageRequest, Whom, ask};
 use view::prelude::*;
 
 use crate::Quickchats;
@@ -143,11 +143,15 @@ impl Quickchats {
             after: None,
             limit: None,
         };
-        let page = first_page();
+        let asked = move |of| ask::Askable {
+            account,
+            of,
+            page: first_page(),
+        };
         cx.stand(
             self,
             |view| &mut view.offered.first,
-            ask::Askable { account, page },
+            asked(Whom::Anyone),
             |page| First {
                 goes_on: page.next.is_some(),
                 agents: page.items,
@@ -159,10 +163,7 @@ impl Quickchats {
             Some(picked) => cx.stand(
                 self,
                 |view| &mut view.offered.picked,
-                ask::AskableOf {
-                    account,
-                    agents: vec![picked],
-                },
+                asked(Whom::These(vec![picked])),
                 move |page| (picked, page.items.into_iter().next()),
                 |_, _| {},
             ),
@@ -171,11 +172,7 @@ impl Quickchats {
             Some(typed) => cx.stand(
                 self,
                 |view| &mut view.offered.found,
-                ask::AskableNamed {
-                    account,
-                    starts: typed.clone(),
-                    page: first_page(),
-                },
+                asked(Whom::Named(typed.clone())),
                 move |page| (typed.clone(), page.items),
                 |_, _| {},
             ),

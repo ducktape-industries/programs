@@ -1605,6 +1605,11 @@
               13,
               "TakeChart",
               "Op__TakeChart"
+            ],
+            [
+              255,
+              "ByTrait",
+              "TraitsByName"
             ]
           ]
         }
@@ -3373,6 +3378,26 @@
               ]
             ]
           }
+        }
+      }
+    ],
+    [
+      "TraitsByName",
+      {
+        "enum": {
+          "tag_width": 8,
+          "variants": [
+            [
+              803428343531124843,
+              "metrics",
+              "()"
+            ],
+            [
+              3043231451712647876,
+              "metrics/query/Lines",
+              "()"
+            ]
+          ]
         }
       }
     ],

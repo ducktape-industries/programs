@@ -426,7 +426,7 @@ fn the_create_form_is_one_page_and_a_refused_create_keeps_nothing() {
     let (mut cx, _) = phone(Net::default(), EDDY);
     identity_takes(&cx);
     cx.host()
-        .refuse::<Submit<files::Files>>("stale", "the file changed since the base snapshot");
+        .refuse::<Submit<files_trait::Asked>>("stale", "the file changed since the base snapshot");
     tap(&mut cx, &["agents-create"]);
     assert!(
         cx.has_text("one confirmation makes its account and its file"),
@@ -645,7 +645,7 @@ fn a_conversation_a_link_opens_comes_in_once_and_is_looked_up_where_it_stands() 
     assert_eq!(cx.back_handler(), None, "Back leads to the link");
     assert_eq!(steps(&cx), [Navigation::Visit(WORK_LINK.into())]);
     net.borrow_mut().holds = None;
-    cx.host().answer_held::<Query<harness::Harness>>();
+    answer_held(&cx.host());
     cx.run_until_parked();
     assert_eq!(drawn(&cx), ("conversation-page", Some(2)));
     let stands = Navigation::Replace("thread/7".into());
@@ -740,7 +740,7 @@ fn the_agents_a_reader_stands_at_stay_until_the_conversation_a_link_opens_is_fou
     cx.run_until_parked();
     assert_eq!(drawn(&cx), ("agents-page", Some(0)), "{:?}", cx.texts());
     net.borrow_mut().holds = None;
-    cx.host().answer_held::<Query<harness::Harness>>();
+    answer_held(&cx.host());
     cx.run_until_parked();
     assert_eq!(drawn(&cx), ("conversation-page", Some(2)));
 }

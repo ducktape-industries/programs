@@ -7,7 +7,7 @@
 //! history.
 use std::rc::Rc;
 
-use conversations_contract::frame::{self, Given};
+use conversation::frame::{self, Given};
 use pages_contract::{Kind, TITLE};
 use view::design::{self, Ladder, space};
 use view::prelude::*;
@@ -198,9 +198,7 @@ impl Pages {
             return None;
         };
         let at = pages_contract::discussed::block_address(page, block.unwrap_or(TITLE));
-        let path = conversations_contract::link::path(&at, Some(seq));
-        let path: Vec<&str> = path.iter().map(String::as_str).collect();
-        let link = ducklink::mint(&self.chain, conversations_contract::PROGRAM, &path);
+        let link = self.conversation_link(&at, Some(seq));
         let message = link.map(|link| {
             view::embed("pages-card-message", link)
                 .body()

@@ -14,9 +14,10 @@ abi = { workspace = true }
 view = { path = "../../sdk/view" }
 ducklink = { workspace = true }
 sketch-contract = { path = "../sketch/contract" }
-quickchat-ask = { path = "../../lib/quickchat-ask" }
-quickchat-contract = { path = "../quickchat/contract" }
-harness-contract = { path = "../harness/contract" }
+# an agent asked about what is chosen on a board
+agents-trait = { path = "../../traits/agents" }
+question-view = { path = "../../sdk/question-view" }
+questions-trait = { path = "../../traits/questions" }
 borsh.workspace = true
 serde.workspace = true
 
@@ -26,8 +27,6 @@ sentences = { path = "../../sdk/sentences" }
 [dev-dependencies]
 identity = { path = "../../system/identity" }
 sketch = { path = "../sketch" }
-quickchat = { path = "../quickchat" }
-harness = { path = "../harness" }
 serde_json.workspace = true
 
 [package.metadata.ducktape]

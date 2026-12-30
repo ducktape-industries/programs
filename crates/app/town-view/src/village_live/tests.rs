@@ -2,7 +2,8 @@ use std::cell::RefCell;
 use std::collections::BTreeMap;
 use std::rc::Rc;
 
-use files::{BlobId, EntryRow, NodeRow, Party, Span, Spans};
+use abi::open::Open;
+use files_trait::{BlobId, EntryInfo, Guard, Guards, Held, Node, Piece};
 use view::methods::BlobGet;
 use view::testing::TestAppContext;
 
@@ -26,10 +27,11 @@ struct World {
     others: Vec<u64>,
     home: &'static str,
     linked: Option<&'static str>,
-    owners: [Option<u64>; 3],
     guard: Option<&'static str>,
+    /// Whose guard stands over 21's record.
+    guards: u64,
     write: ownership::Writers,
-    bound: Vec<(u64, &'static str, bool)>,
+    bound: Vec<(u64, messaging_trait::Address)>,
     page: usize,
 }
 
@@ -42,8 +44,8 @@ impl Default for World {
             others: Vec::new(),
             home: HOME,
             linked: None,
-            owners: [Some(21); 3],
             guard: Some(TOWN),
+            guards: 21,
             write: ownership::Writers::Owner,
             bound: Vec::new(),
             page: 20,
@@ -61,11 +63,10 @@ fn record(owner: u64) -> Vec<u8> {
     serde_json::to_vec(&manifest).unwrap()
 }
 
-fn page<T>(items: Vec<T>) -> identity::PageResponse<T> {
-    identity::PageResponse {
-        height: 9,
-        items,
-        next: None,
+fn guard(path: String) -> Guard {
+    Guard {
+        item: format!("guard of {path}").into_bytes(),
+        path,
     }
 }
 
@@ -94,44 +95,20 @@ fn account(number: u64, world: &World) -> identity::Account {
     }
 }
 
-fn session(row: harness::ThreadRow) -> harness::SessionRow {
-    harness::SessionRow {
-        bound: !row.place.is_empty(),
-        error: None,
-        session: harness::Session {
-            row,
-            topic: None,
-            tally: None,
-            kept: None,
-            window: harness::Window::Unasked,
-        },
-    }
+fn room(id: &str) -> messaging_trait::Resource {
+    rooms_trait::room(rooms_trait::NAME, id)
 }
 
-fn thread((id, place, closed): (u64, &str, bool)) -> harness::ThreadRow {
-    harness::ThreadRow {
-        id,
+fn work((conversation, at): &(u64, messaging_trait::Address)) -> agents_trait::Work {
+    agents_trait::Work {
+        conversation: *conversation,
         agent: 21,
-        manager: 17,
-        place: place.into(),
-        title: String::new(),
-        opened: 1,
-        closed,
-        frames: 0,
-        last_input: 0,
-        seen: 0,
-        last_stop: None,
-        asking: harness::Asking::Idle,
-        open_calls: 0,
-        held: 0,
-        sealed: 0,
-        base: 1,
-        tail_from: 1,
-        summary: None,
-        context: harness::Context::Measured(0),
-        compact_before: None,
-        last_height: 1,
-        last_time: 100,
+        at: Some(agents_trait::Stood {
+            at: at.clone(),
+            is_a_room: true,
+        }),
+        topic: None,
+        asked: None,
     }
 }
 
@@ -146,30 +123,37 @@ fn other(world: &World, path: &str) -> Option<u64> {
     world.others.contains(&account).then_some(account)
 }
 
-fn entry(world: &World, path: String) -> Option<EntryRow> {
+fn folder() -> Node {
+    Node::Dir {
+        tree: BlobId::Sha256([9; 32]),
+        entries: 1,
+    }
+}
+
+fn entry(world: &World, path: String) -> Option<EntryInfo> {
     let record = world.record.as_ref()?;
     let is_other = other(world, &path).is_some();
     let node = match path.as_str() {
-        RESIDENT => NodeRow::File {
+        RESIDENT => Node::File {
             file: FILE,
             size: record.len() as u64,
             exec: false,
         },
-        path if world.linked == Some(path) => NodeRow::Symlink {
+        path if world.linked == Some(path) => Node::Symlink {
             target: "/home/elsewhere".into(),
         },
-        HOME | TOWN => NodeRow::Dir { entries: 1 },
+        HOME | TOWN => folder(),
         path if is_other => match path.ends_with("resident.json") {
-            true => NodeRow::File {
+            true => Node::File {
                 file: FILE,
                 size: record.len() as u64,
                 exec: false,
             },
-            false => NodeRow::Dir { entries: 1 },
+            false => folder(),
         },
         _ => return None,
     };
-    Some(EntryRow {
+    Some(EntryInfo {
         path,
         node,
         meta: BTreeMap::new(),
@@ -183,79 +167,64 @@ fn lived_in(world: World) -> (TestAppContext, Entity<Town>, Rc<RefCell<World>>) 
     let world = kept.clone();
     host.handle::<Query<identity::Identity>>(move |query| {
         let world = world.borrow();
-        let accounts = [18, 21, 42, 77].map(|number| account(number, &world));
+        let accounts = std::iter::once(&18).chain(&world.run);
+        let accounts: Vec<_> = accounts.map(|number| account(*number, &world)).collect();
         let answer = identity::mock::held(&accounts, &query);
         Ok(answer.unwrap_or_else(|| panic!("unexpected identity query {query:?}")))
     });
     let world = kept.clone();
-    host.handle::<Query<harness::Harness>>(move |query| {
+    host.handle::<Query<agents_trait::Asked>>(move |query| {
+        let world = world.borrow();
+        let agents_trait::Query::Works {
+            of: agents_trait::Whose::Agents(21),
+            page: asked,
+        } = query
+        else {
+            panic!("only what 21's conversations are held for is asked: {query:?}");
+        };
+        let before = asked.after.map_or(u8::MAX, |after| after[0]);
+        let open = world.bound.iter().rev();
+        let open: Vec<_> = open.filter(|(id, _)| *id < u64::from(before)).collect();
+        let shown = &open[..open.len().min(world.page)];
+        let next = shown.last().filter(|_| shown.len() < open.len());
+        let works = shown.iter().map(|bound| Open::of(&work(bound)));
+        Ok(agents_trait::Reply::Works(agents_trait::PageRows {
+            items: works.collect(),
+            next: next.map(|(id, _)| vec![*id as u8]),
+        }))
+    });
+    host.never::<Query<rooms_trait::Asked>>();
+    let world = kept.clone();
+    host.handle::<Query<files_trait::Asked>>(move |query| {
         let world = world.borrow();
         Ok(match query {
-            harness::Query::Agents { .. } => harness::Reply::Agents(page(world.run.clone()).into()),
-            harness::Query::SessionRows {
-                of:
-                    harness::SessionsOf::Listed {
-                        agent: 21,
-                        status: harness::SessionStatus::Live,
-                    },
-                page: asked,
-            } => {
-                let before = asked.after.map_or(u8::MAX, |after| after[0]);
-                let open = world.bound.iter().rev().copied();
-                let open = open.filter(|(id, _, closed)| !closed && *id < u64::from(before));
-                let open: Vec<_> = open.map(thread).map(session).collect();
-                let shown = &open[..open.len().min(world.page)];
-                let next = shown.last().filter(|_| shown.len() < open.len());
-                harness::Reply::SessionRows(harness::PageResponse {
-                    height: 1,
-                    items: shown.to_vec(),
-                    next: next.map(|row| vec![row.session.row.id as u8]),
+            files_trait::Query::Home { account } => files_trait::Reply::Home(Some(match account {
+                21 => world.home.to_owned(),
+                other => format!("/home/real{other}"),
+            })),
+            files_trait::Query::Stands { path } => files_trait::Reply::Stood(files_trait::Stood {
+                snapshot: None,
+                entry: entry(&world, path),
+            }),
+            files_trait::Query::Guards { path } => {
+                let others = other(&world, &path).map(town_of);
+                let counts = others.or(world.guard.map(str::to_owned));
+                files_trait::Reply::Guards(Guards {
+                    own: guard(path),
+                    counts: counts.map(guard),
                 })
             }
-            query => panic!("unexpected harness query {query:?}"),
-        })
-    });
-    let world = kept.clone();
-    host.handle::<Query<files::Files>>(move |query| {
-        let world = world.borrow();
-        Ok(match query {
-            files::Query::Homes { accounts } => {
-                let homes = accounts.into_iter().map(|account| match account {
-                    21 => Some(world.home.to_owned()),
-                    other => Some(format!("/home/real{other}")),
-                });
-                files::Reply::Homes(homes.collect())
-            }
-            files::Query::Entries { paths } => {
-                let stand = paths.into_iter().map(|path| entry(&world, path));
-                files::Reply::Entries(stand.collect())
-            }
-            files::Query::Owner { path } => {
-                let at = [HOME, TOWN, RESIDENT]
-                    .iter()
-                    .position(|known| *known == path);
-                let owner = match (at, other(&world, &path)) {
-                    (Some(at), _) => world.owners[at],
-                    (None, Some(other)) => Some(other),
-                    (None, None) => panic!("the owner of {path} was asked"),
-                };
-                files::Reply::Owner(owner.map(Party::Account))
-            }
-            files::Query::Guarded { path } => {
-                let others = other(&world, &path).map(town_of);
-                files::Reply::Guarded(others.or(world.guard.map(str::to_owned)))
-            }
-            files::Query::Spans { file: FILE, .. } => {
-                files::Reply::Spans(world.record.as_ref().map(|record| {
+            files_trait::Query::Held { file: FILE } => {
+                files_trait::Reply::Held(world.record.as_ref().map(|record| {
                     let size = record.len() as u64;
-                    Spans {
+                    Held {
                         size,
                         meta: Default::default(),
-                        spans: vec![Span {
+                        pieces: vec![Piece {
                             blob: CHUNK,
-                            from: 0,
                             len: size,
                         }],
+                        sealed: false,
                     }
                 }))
             }
@@ -268,12 +237,15 @@ fn lived_in(world: World) -> (TestAppContext, Entity<Town>, Rc<RefCell<World>>) 
             panic!("unexpected ownership query {query:?}");
         };
         let mut agents = std::iter::once(21).chain(world.borrow().others.clone());
-        let guarded = agents.find(|agent| files::guard_key(&town_of(*agent)) == key);
+        let guarded = agents.find(|agent| guard(town_of(*agent)).item == key);
         let guarded = guarded.expect("the guard of a home's town");
-        assert_eq!(program, files::PROGRAM);
+        assert_eq!(program, files_trait::NAME);
         Ok(ownership::Reply::Policy(Some(ownership::Policy {
             id: 1,
-            owner: ownership::Party::Account(guarded),
+            owner: ownership::Party::Account(match guarded {
+                21 => world.borrow().guards,
+                other => other,
+            }),
             name: "owner".into(),
             write: world.borrow().write.clone(),
             retired: false,
@@ -286,7 +258,6 @@ fn lived_in(world: World) -> (TestAppContext, Entity<Town>, Rc<RefCell<World>>) 
         Ok(world.borrow().record.clone())
     });
     host.stand::<identity::Identity>().moved();
-    host.stand::<harness::Harness>().moved();
     cx.run_until_parked();
     (cx, town, kept)
 }
@@ -299,7 +270,7 @@ fn standing(town: &Entity<Town>) -> Vec<(String, Point)> {
 }
 
 #[test]
-fn every_agent_harness_runs_stands_until_its_account_is_revoked() {
+fn every_agent_of_the_network_stands_until_its_account_is_revoked() {
     let (mut cx, town, world) = lived_in(World::default());
     let names = |town: &Entity<Town>| {
         let standing = standing(town).into_iter();
@@ -310,8 +281,8 @@ fn every_agent_harness_runs_stands_until_its_account_is_revoked() {
     cx.host().stand::<identity::Identity>().moved();
     cx.run_until_parked();
     assert_eq!(names(&town), ["real21 · #21"]);
-    world.borrow_mut().run = vec![18, 21, 77];
-    cx.host().stand::<harness::Harness>().moved();
+    world.borrow_mut().run = vec![21, 77];
+    cx.host().stand::<identity::Identity>().moved();
     cx.run_until_parked();
     assert_eq!(
         names(&town),
@@ -327,8 +298,8 @@ fn a_village_whose_agents_cannot_be_read_says_so_and_keeps_the_ones_it_has() {
     assert!(!status().contains("could not be read"));
     let before = standing(&town);
     cx.host()
-        .refuse::<Query<harness::Harness>>("unavailable", "harness is not answering");
-    cx.host().stand::<harness::Harness>().moved();
+        .refuse::<Query<identity::Identity>>("unavailable", "identity is not answering");
+    cx.host().stand::<identity::Identity>().moved();
     cx.run_until_parked();
     assert_eq!(status(), "The village's agents could not be read.");
     assert_eq!(standing(&town), before);
@@ -351,7 +322,7 @@ fn a_record_seats_its_agent_until_its_guard_lets_others_write() {
         assert_eq!(greeting(&town).is_some(), taken);
     }
     world.borrow_mut().record = None;
-    cx.host().stand::<files::Files>().moved();
+    cx.host().stand::<files_trait::Asked>().moved();
     cx.run_until_parked();
     assert_ne!(standing(&town)[0].1, WORKSHOP);
 }
@@ -361,13 +332,13 @@ fn a_block_that_left_every_record_as_it_was_asks_and_draws_nothing() {
     let (mut cx, _, _) = lived_in(World::default());
     let asked = |cx: &TestAppContext| {
         (
-            cx.host().requests::<Query<files::Files>>().len(),
+            cx.host().requests::<Query<files_trait::Asked>>().len(),
             cx.host().requests::<BlobGet>().len(),
             cx.renders(),
         )
     };
     let before = asked(&cx);
-    cx.host().stand::<files::Files>().moved();
+    cx.host().stand::<files_trait::Asked>().moved();
     cx.run_until_parked();
     assert_eq!(asked(&cx), before);
 }
@@ -390,48 +361,13 @@ fn a_village_where_many_wrote_a_record_stands_as_soon_as_one_where_one_did() {
 }
 
 #[test]
-fn a_record_is_taken_only_from_a_real_file_its_account_owns() {
+fn a_record_is_taken_only_from_a_real_file_its_account_guards() {
     let world = World::default;
     for (world, taken) in [
         (world(), true),
         (
             World {
-                owners: [None, Some(21), Some(21)],
-                ..world()
-            },
-            true,
-        ),
-        (
-            World {
-                owners: [Some(77), Some(21), Some(21)],
-                ..world()
-            },
-            false,
-        ),
-        (
-            World {
-                owners: [None, None, Some(21)],
-                ..world()
-            },
-            false,
-        ),
-        (
-            World {
-                owners: [None, Some(77), Some(21)],
-                ..world()
-            },
-            false,
-        ),
-        (
-            World {
-                owners: [None, Some(21), None],
-                ..world()
-            },
-            false,
-        ),
-        (
-            World {
-                owners: [None, Some(21), Some(77)],
+                guards: 77,
                 ..world()
             },
             false,
@@ -487,33 +423,30 @@ fn a_record_is_looked_for_in_the_home_files_keeps_for_its_account_and_not_under_
     let (mut cx, town, world) = lived_in(elsewhere);
     assert_ne!(standing(&town)[0].1, WORKSHOP, "another account's folder");
     world.borrow_mut().home = HOME;
-    cx.host().stand::<files::Files>().moved();
+    cx.host().stand::<files_trait::Asked>().moved();
     cx.run_until_parked();
     assert_eq!(standing(&town)[0].1, WORKSHOP);
 }
 
 #[test]
 fn a_dialogue_offers_the_dm_and_the_three_latest_places_the_walker_may_open() {
+    let in_a_room = |id: &str| messaging_trait::Address::of(room(id));
+    let release = messaging_trait::Address::in_thread(room("release"), Some(14));
+    let page = messaging_trait::Resource::new("acme/pages", "page", "3");
     let bound = vec![
-        (1, "chat/workshop", false),
-        (2, "chat/release/14", false),
-        (3, "chat/general", false),
-        (4, "chat/dm-17-21", false),
-        (5, "chat/closed", true),
-        (6, "chat/dm-21-98", false),
-        (7, "files/shared/x", false),
+        (1, in_a_room("workshop")),
+        (2, release),
+        (3, in_a_room("general")),
+        (4, in_a_room("dm-17-21")),
+        (6, in_a_room("dm-21-98")),
+        (7, messaging_trait::Address::of(page)),
     ];
     let (mut cx, town, _) = lived_in(World {
         bound,
         page: 2,
         ..World::default()
     });
-    let asked = |cx: &TestAppContext| {
-        let asked = cx.host().requests::<Query<harness::Harness>>().into_iter();
-        asked
-            .filter(|query| matches!(query, harness::Query::SessionRows { .. }))
-            .count()
-    };
+    let asked = |cx: &TestAppContext| cx.host().requests::<Query<agents_trait::Asked>>().len();
     assert_eq!(asked(&cx), 0, "nobody is near");
     residents_at(&mut cx, &town, &[(21, 960, 700)]);
     assert_eq!(asked(&cx), 3, "pages of two until three places are found");
@@ -525,9 +458,9 @@ fn a_dialogue_offers_the_dm_and_the_three_latest_places_the_walker_may_open() {
         offered,
         [
             "Talk",
-            "Conversation 6 · chat/dm-21-98",
-            "Conversation 3 · chat/general",
-            "Conversation 2 · chat/release/14"
+            "Conversation 6 · dm-21-98",
+            "Conversation 3 · general",
+            "Conversation 2 · release/14"
         ]
     );
 }

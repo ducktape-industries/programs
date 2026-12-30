@@ -63,12 +63,7 @@ impl View for Explorer {
         self.accounts = Accounts::follow(cx, |view| &mut view.accounts);
         self.counts = Counts::follow(cx, |view| &mut view.counts);
         self.watch(cx);
-        cx.follow_running(
-            self,
-            chat_contract::PROGRAM,
-            |view| &mut view.chat,
-            |_, _| {},
-        );
+        cx.follow_seat(self, rooms_trait::NAME, |view| &mut view.rooms, |_, _| {});
         self.hear_tx(cx);
         self.read_all(cx);
         cx.observe_self(Self::settle).detach();

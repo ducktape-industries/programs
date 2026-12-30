@@ -16,8 +16,8 @@ access-contract = { path = "../../system/access/contract" }
 identity-contract = { path = "../../system/identity/contract" }
 ownership-contract = { path = "../../system/ownership/contract" }
 # a room's name and a message's words, for the items under a policy
-chat-contract = { path = "../../app/chat/contract" }
-conversations-contract = { path = "../../app/conversations/contract" }
+messaging-trait = { path = "../../traits/messaging" }
+resource-trait = { path = "../../traits/resource" }
 # the way to a repository and to its changes
 forge-contract = { path = "../../app/forge/contract" }
 program = { path = "../program" }

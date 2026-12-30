@@ -767,9 +767,9 @@
     "A room you turned off stays quiet whatever you choose here.",
     "끈 방은 여기서 무엇을 골라도 조용합니다."
   ],
-  "run_it_on_harness": [
-    "Run it on harness…",
-    "harness에서 돌리기…"
+  "run_it_on_program": [
+    "Run it on {program}…",
+    "{program}에서 돌리기…"
   ],
   "running_network": [
     "Running {network}",

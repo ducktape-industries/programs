@@ -1,7 +1,6 @@
 //! The words both trees read a screen by: a state, a place, a conversation, an agent's setup,
 //! a context and its usage. Each takes what the reads hold and gives a sentence or a few words;
 //! the screens decide where they go.
-use conversations_contract::view::called;
 use harness_contract::{
     AgentSetup, Asking, Body, Configured, Flow, Frame, Partial, Place, ServerTool, Spoken, Stop,
     Thinking, ThreadRow, ToolKind, ToolOf, Usage, Window, moved_at,
@@ -9,6 +8,7 @@ use harness_contract::{
 use identity_contract::Ownership;
 use ownership_contract::{Party, Writers};
 use policy_view::link;
+use resource_trait::called;
 use view::accounts::{Names, Principal};
 use view::prelude::*;
 use working_view::{Doing, Waits};
@@ -91,7 +91,7 @@ pub(crate) fn place_label(agent: u64, place: &Place, names: Called) -> String {
 }
 
 fn room_label(agent: u64, channel: &str, called: Called) -> String {
-    match chat_contract::dm_peers(channel) {
+    match rooms_trait::direct::peers(channel) {
         Some((a, b)) => {
             let other = if a == agent { b } else { a };
             let name = called.name(other);
@@ -373,7 +373,7 @@ pub(crate) struct Reach {
 pub(crate) fn reach(view: &Agents, detail: &Detail, agent: u64) -> Reach {
     let place = detail.opening.as_ref();
     let dm = view.me.filter(|me| *me != agent).and_then(|me| {
-        let room = Opening::room(&chat_contract::dm_channel_id(me, agent), None);
+        let room = Opening::room(&rooms_trait::direct::between(me, agent), None);
         Some((say!(send_dm).to_owned(), room.link(&view.chain)?))
     });
     Reach {
@@ -492,13 +492,15 @@ pub(crate) fn tool_does(tool: &ToolOf, name: &str) -> Option<String> {
     }
 }
 
-pub(crate) fn file_link(chain: &str, path: &str) -> Option<String> {
+/// The link to a path in `files`, the program that keeps this network's files.
+pub(crate) fn file_link(chain: &str, files: Option<&str>, path: &str) -> Option<String> {
     let segments: Vec<&str> = path.split('/').filter(|part| !part.is_empty()).collect();
-    ducklink::mint(chain, files_contract::PROGRAM, &segments)
+    ducklink::mint(chain, files?, &segments)
 }
 
-pub(crate) fn models_link(chain: &str) -> Option<String> {
-    ducklink::mint(chain, model_contract::PROGRAM, &[])
+/// The screen where the network's accounts of its providers are added and mended.
+pub(crate) fn models_link(view: &Agents) -> Option<String> {
+    ducklink::mint(&view.chain, view.models.program()?, &[])
 }
 
 pub(crate) fn prompt_words(configured: &Configured) -> String {

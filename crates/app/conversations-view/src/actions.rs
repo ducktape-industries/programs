@@ -1,6 +1,6 @@
 //! What a press does: the message menus, the writes (reactions and deletes), copying and links.
-use chat_contract::Principal;
 use conversations_contract::MsgRow;
+use conversations_contract::Principal;
 use view::accounts::Names;
 use view::prelude::*;
 use view::sentence;
@@ -422,8 +422,8 @@ impl Conversation {
             let labelled = message.agent && !message.deleted;
             let post = facts.filter(|_| labelled).and_then(|facts| facts.post(row));
             message.origin = post
-                .filter(|post| post.facts.message == message.id)
-                .map(|post| crate::origins::origin(&post.facts, &message.from, &whence));
+                .filter(|post| post.message == message.id)
+                .map(|post| crate::origins::origin(post, &message.from, &whence));
             message.post = post.cloned();
             let led = labelled.then(|| self.led(row)).flatten();
             message.led = led.map(Rc::new);
@@ -724,8 +724,8 @@ impl Conversation {
     fn direct_room_with(&self, author: &Principal) -> Option<String> {
         let mine = self.my_account()?;
         let face = self.names().face(author)?;
-        let is_open_to_them = self.chat.runs() & (face.number != mine) & !face.revoked;
-        is_open_to_them.then(|| chat_contract::direct_room(mine, face))
+        let is_open_to_them = self.chat.program().is_some() & (face.number != mine) & !face.revoked;
+        is_open_to_them.then(|| rooms_trait::direct::with(mine, face))
     }
 
     pub(crate) fn may_message(&self, author: &Principal) -> bool {
@@ -735,7 +735,7 @@ impl Conversation {
     pub(crate) fn message_author(&mut self, author: Principal, cx: &mut Context<Self>) {
         self.close_menu();
         let room = self.direct_room_with(&author);
-        let link = room.and_then(|room| links::room_link(&self.session.chain_id, &room));
+        let link = room.and_then(|room| self.stored.room_link(&self.session.chain_id, &room));
         match link {
             Some(link) => cx.host().open_link(&link),
             None => cx
@@ -748,7 +748,7 @@ impl Conversation {
         let rooms = links::Rooms::new(&self.session.chain_id)
             .with_names(self.named.links())
             .with_previews(self.preview_labels())
-            .with_stored(self.stored.clone());
+            .with_programs(self.stored.clone());
         let quotes = self.quote_spans(&rooms);
         let rooms = rooms.with_quotes(quotes);
         if *self.rooms_shown != rooms {

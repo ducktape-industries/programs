@@ -31,15 +31,14 @@ serde_json.workspace = true
 ducklink = { workspace = true }
 chat-contract = { path = "../chat/contract" }
 conversations-contract = { path = "../conversations/contract", features = ["document"] }
-huddle-contract = { path = "../huddle/contract" }
-files-contract = { path = "../files/contract" }
+calls-trait = { path = "../../traits/calls" }
 file-reads = { path = "../../lib/file-reads" }
 # the closed folders and where threads open, sealed in the account's personal Files folder for chat
 files-sealed = { path = "../../sdk/files-sealed", features = ["view", "personal"] }
 # where a find's terms stand in a line, as pages' search marks them too
 words = { path = "../../lib/words" }
 crosspond-contract = { path = "../../system/crosspond/contract" }
-hierarchy-contract = { path = "../hierarchy/contract" }
+hierarchy-trait = { path = "../../traits/hierarchy" }
 program = { path = "../../sdk/program", features = ["serde"] }
 abi.workspace = true
 # chat's sealed rooms with no screen: what one stands at, its posts opened and a post sent
@@ -67,11 +66,11 @@ sentences = { path = "../../sdk/sentences" }
 forge = { path = "../forge" }
 huddle = { path = "../huddle" }
 files = { path = "../files" }
+files-trait = { path = "../../traits/files" }
 identity = { path = "../../system/identity" }
 crosspond = { path = "../../system/crosspond" }
 access = { path = "../../system/access" }
 harness = { path = "../harness" }
-hierarchy = { path = "../hierarchy" }
 ownership = { path = "../../system/ownership" }
 programs = { path = "../../system/programs" }
 # `examples/chat-live.rs` and the chain-backed tests: the fake node
@@ -84,5 +83,4 @@ conversations = { path = "../conversations", features = ["document"] }
 [package.metadata.ducktape]
 ships = true
 rides = "chat"
-asks_first = ["huddle"]
 host_random = true

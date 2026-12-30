@@ -1,6 +1,6 @@
 //! New code that takes over from a sidebar goes on from the picture that stood: it draws the same rows,
 //! marks and icons before anything is told to it, for a pointer and for a finger.
-use conversations::{Address, Conversations, Resource};
+use messaging_trait::{Address, Query, Reply, Resource};
 use view::methods::{
     HostSession, ReadPlace, ReadPlaces, Session, WatchReadPlaces, WatchSlotUnread,
 };
@@ -43,7 +43,7 @@ fn rooms_read() -> ReadPlaces {
     let others = (0..23).map(|at| format!("room-{at}"));
     let rooms = (std::iter::once("notes".to_owned()).chain(others)).chain(["everyone".to_owned()]);
     let read = rooms.map(|room| ReadPlace {
-        conversation: conversations::link::path(&place(&room), None).join("/"),
+        conversation: messaging_trait::link::path(&place(&room), None).join("/"),
         read_to: 1,
         since: 1,
         ..ReadPlace::default()
@@ -54,30 +54,22 @@ fn rooms_read() -> ReadPlaces {
 }
 
 fn place(room: &str) -> Address {
-    Address::at(Resource::new("chat", "room", room), Vec::new())
+    Address::of(Resource::new("chat", "room", room))
 }
 
-/// Conversations finds something unread in the rooms `unread` names, and has yet to answer a page `waits` names by how many places it holds.
+/// Something is unread in the rooms `unread` names, and a page that holds `waits` places has yet to be
+/// answered.
 fn conversations_find(cx: &TestAppContext, unread: &'static [&str], waits: Option<usize>) {
-    (cx.host()).handle_or_hold::<Asked<Conversations>>(move |query| {
-        Some(Ok(match query {
-            conversations::Query::Unread { places } => {
-                if Some(places.len()) == waits {
-                    return None;
-                }
-                let is_unread = |at: &Address| unread.contains(&at.resource.id.as_str());
-                let answers = places.iter().map(|(at, _)| is_unread(at));
-                conversations::Reply::Unread(answers.collect())
-            }
-            conversations::Query::Label { resource } => {
-                conversations::Reply::Label(Some(conversations::Label {
-                    title: resource.id.clone(),
-                    path: vec![resource.id],
-                }))
-            }
+    (cx.host()).handle_or_hold::<Asked<messaging_trait::Asked>>(move |query| {
+        let read = match query {
+            Query::Unread { read } if Some(read.len()) != waits => read,
             _ => return None,
-        }))
+        };
+        let is_unread = |at: &Address| unread.contains(&at.resource.id.as_str());
+        let answers = read.iter().map(|(at, _)| is_unread(at));
+        Some(Ok(Reply::Unread(answers.collect())))
     });
+    called(cx, |id| Some(id.to_owned()));
 }
 
 fn has_a_dot(cx: &TestAppContext, room: &str) -> bool {

@@ -1,7 +1,7 @@
 //! An agent's part of a conversation as a story (`crate::story`), the same parts on both designs:
 //! over an answer's words the line its steps fold into and what it made as cards, and at the
 //! timeline's end an agent at work, how it stands and its steps with the one under way last.
-use harness_contract::Mark as Work;
+use agents_trait::Mark as Work;
 use view::design::{Ladder, Rim, Stirs};
 use view::prelude::*;
 use view::{Div, FontWeight, Hsla, Stateful};
@@ -222,7 +222,7 @@ pub(crate) fn at_work(
     let now = chat.now(pane, work)?;
     let (theme, ladder) = look;
     let id = format!("chat-work-{}", shown.key);
-    let agent = chat_contract::Principal::Account(shown.agent);
+    let agent = conversations_contract::Principal::Account(shown.agent);
     let stands_still = matches!(
         shown.doing,
         Doing::Unanswered | Doing::Waiting | Doing::Stopped

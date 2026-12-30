@@ -2,6 +2,7 @@
 //! a program's answers (`asked`, at a `place` in one, `looked` where its own code says them); `work` goes piece
 //! by piece, `shelf` and `spread` keep it, `moved` compares days, `dashboards` lays charts out, `queries` answers.
 mod asked;
+mod by_trait;
 mod dashboards;
 mod description;
 mod figures;
@@ -39,6 +40,8 @@ pub struct Metrics;
 
 impl Program for Metrics {
     const NAME: &'static str = PROGRAM;
+    const IMPLEMENTS: Option<::program::implements::Implements> =
+        Some(::program::implements!(Metrics: metrics_trait));
     type Op = Op;
     type Query = Query;
     type Reply = Reply;

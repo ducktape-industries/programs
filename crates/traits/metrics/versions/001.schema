@@ -1,0 +1,220 @@
+{
+  "declaration": "(Op, Query, Reply)",
+  "definitions": [
+    [
+      "()",
+      {
+        "primitive": 0
+      }
+    ],
+    [
+      "(Op, Query, Reply)",
+      {
+        "tuple": {
+          "elements": [
+            "Op",
+            "Query",
+            "Reply"
+          ]
+        }
+      }
+    ],
+    [
+      "Nothing",
+      {
+        "enum": {
+          "tag_width": 1,
+          "variants": []
+        }
+      }
+    ],
+    [
+      "Op",
+      {
+        "struct": {
+          "fields": {
+            "unnamed_fields": [
+              "Nothing"
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Option<u64>",
+      {
+        "enum": {
+          "tag_width": 1,
+          "variants": [
+            [
+              0,
+              "None",
+              "()"
+            ],
+            [
+              1,
+              "Some",
+              "u64"
+            ]
+          ]
+        }
+      }
+    ],
+    [
+      "Query",
+      {
+        "enum": {
+          "tag_width": 1,
+          "variants": [
+            [
+              0,
+              "Lines",
+              "Query__Lines"
+            ]
+          ]
+        }
+      }
+    ],
+    [
+      "Query__Lines",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "series",
+                "Vec<Series>"
+              ],
+              [
+                "from",
+                "u64"
+              ],
+              [
+                "to",
+                "u64"
+              ],
+              [
+                "step",
+                "u64"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Reply",
+      {
+        "enum": {
+          "tag_width": 1,
+          "variants": [
+            [
+              0,
+              "Lines",
+              "Reply__Lines"
+            ]
+          ]
+        }
+      }
+    ],
+    [
+      "Reply__Lines",
+      {
+        "struct": {
+          "fields": {
+            "unnamed_fields": [
+              "Vec<Vec<Option<u64>>>"
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Series",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "program",
+                "String"
+              ],
+              [
+                "figure",
+                "String"
+              ],
+              [
+                "thing",
+                "String"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "String",
+      {
+        "sequence": {
+          "elements": "u8",
+          "length_range": {
+            "end": 4294967295,
+            "start": 0
+          },
+          "length_width": 4
+        }
+      }
+    ],
+    [
+      "Vec<Option<u64>>",
+      {
+        "sequence": {
+          "elements": "Option<u64>",
+          "length_range": {
+            "end": 4294967295,
+            "start": 0
+          },
+          "length_width": 4
+        }
+      }
+    ],
+    [
+      "Vec<Series>",
+      {
+        "sequence": {
+          "elements": "Series",
+          "length_range": {
+            "end": 4294967295,
+            "start": 0
+          },
+          "length_width": 4
+        }
+      }
+    ],
+    [
+      "Vec<Vec<Option<u64>>>",
+      {
+        "sequence": {
+          "elements": "Vec<Option<u64>>",
+          "length_range": {
+            "end": 4294967295,
+            "start": 0
+          },
+          "length_width": 4
+        }
+      }
+    ],
+    [
+      "u64",
+      {
+        "primitive": 8
+      }
+    ],
+    [
+      "u8",
+      {
+        "primitive": 1
+      }
+    ]
+  ]
+}

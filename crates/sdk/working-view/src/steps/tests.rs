@@ -1,25 +1,22 @@
 use super::*;
 use crate::story::Stories;
 use abi::open::Open;
-use harness_contract::{Gist, GistPart, GistTold, ToolKind};
+use agents_trait::{CallPart, Gist, Told, ToolKind};
 use view::wire::Node;
 
 const SAID: [&str; 5] = ["reading code", "a", "b", "c", "searching code"];
 
 fn steps(said: &[&str], back: usize) -> Vec<Step> {
-    let part = |nth: usize| GistPart {
+    let part = |nth: usize| CallPart {
         call: nth.to_string(),
         nth: 0,
     };
-    let calls = said
-        .iter()
-        .enumerate()
-        .map(|(nth, doing)| GistTold::Called {
-            part: part(nth),
-            doing: (*doing).into(),
-            kind: None,
-        });
-    let answers = (0..back).map(|nth| GistTold::CameBack {
+    let calls = said.iter().enumerate().map(|(nth, doing)| Told::Called {
+        part: part(nth),
+        doing: (*doing).into(),
+        kind: None,
+    });
+    let answers = (0..back).map(|nth| Told::CameBack {
         call: nth.to_string(),
         links: Vec::new(),
     });

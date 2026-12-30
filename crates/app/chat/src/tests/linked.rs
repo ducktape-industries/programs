@@ -1745,6 +1745,18 @@ impl files_trait::Files for FilesHere {
         Ok(::program::BlobId::Sha256(LANDED_AT))
     }
 
+    fn guard(_: &::program::ExecCtx, _: String) -> Result<(), Error> {
+        not_asked()
+    }
+
+    fn guards(_: &::program::QueryCtx, _: &str) -> Result<files_trait::Guards, Error> {
+        not_asked()
+    }
+
+    fn home(_: &::program::QueryCtx, _: files::AccountNumber) -> Result<Option<String>, Error> {
+        not_asked()
+    }
+
     fn stat(
         ctx: &::program::QueryCtx,
         path: &str,
@@ -1813,10 +1825,6 @@ impl files_trait::Files for FilesHere {
     }
 
     fn reads_contents(_: &::program::QueryCtx, _: &[u8]) -> Result<bool, Error> {
-        not_asked()
-    }
-
-    fn home(_: &::program::QueryCtx, _: u64) -> Result<Option<String>, Error> {
         not_asked()
     }
 }

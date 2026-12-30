@@ -4,7 +4,7 @@ The field words are written in with their formatting: bold, italic, code, links,
 Email's letters are both written in it, so a person learns one editor, and a mend of it reaches both.
 
 The words are markdown as a message has it, and
-[`conversations-contract`](../../app/conversations/contract/src/message.rs) says where its markup lies. The host's own
+[`messaging-trait`](../../traits/messaging/src/message.rs) says where its markup lies. The host's own
 text field draws and edits them: `preview.rs` tells it which runs to draw bold and which signs to hide while the caret is
 elsewhere, and nothing here lays out a line.
 

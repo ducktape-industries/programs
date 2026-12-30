@@ -67,12 +67,7 @@ impl notifications_trait::Notifications for Attribution {
         Ok(())
     }
 
-    fn concerned(
-        _: &QueryCtx,
-        _: notifier_trait::Object,
-    ) -> Result<Vec<notifications_trait::Relation>, Error> {
-        Ok(Vec::new())
-    }
+    notifications_trait::tells_no_one!();
 }
 
 struct Programs;
@@ -150,6 +145,8 @@ impl subscriptions_trait::Subscriptions for Subscriptions {
     fn is_heard(_: &QueryCtx, _: String, _: Option<ProgramId>) -> Result<bool, Error> {
         Ok(false)
     }
+
+    subscriptions_trait::nobody_did_anything!();
 }
 
 struct Crosspond;

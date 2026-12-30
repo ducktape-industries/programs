@@ -11,7 +11,6 @@ use crate::state::{
 };
 use crate::via::Act;
 use crate::words::{self, ref_label};
-use conversations_contract::MsgRow;
 use forge_contract::Principal;
 use forge_contract::{
     Bounds, Change, ChangeState, ChangeSummary, CheckState, CommitInfo, CommitStatus, Comparison,
@@ -19,6 +18,7 @@ use forge_contract::{
     RepoCard, RepoInfo, Review, Revision, Settings, Side, Tally, Verdict,
 };
 use identity_contract::Kind;
+use messaging_trait::Message;
 use ownership_contract::{Party, Writers};
 use view::Paged;
 use view::accounts::Names;
@@ -328,9 +328,8 @@ impl Forge {
         if url.contains("://") {
             return Some(url.to_owned());
         }
-        let path = files_contract::paths::segments(url).ok()?;
-        let path: Vec<&str> = path.iter().map(String::as_str).collect();
-        self.link(self.session.runs_as(files_contract::PROGRAM), &path)
+        let path: Vec<&str> = url.strip_prefix('/')?.split('/').collect();
+        self.link(self.files.program()?, &path)
     }
 
     pub(crate) fn copy(
@@ -929,11 +928,6 @@ impl Forge {
             .collect()
     }
 
-    /// The principals chat marks as the reader's own: at most one.
-    pub(crate) fn viewer(&self) -> Vec<Principal> {
-        self.me_principal().into_iter().collect()
-    }
-
     pub(crate) fn names(&self) -> &Names {
         self.accounts.names()
     }
@@ -965,18 +959,18 @@ impl Forge {
         here.map(|face| Principal::Account(face.number)).collect()
     }
 
-    pub(crate) fn said(&self, row: &MsgRow) -> Vec<::markdown::Block> {
+    pub(crate) fn said(&self, row: &Message) -> Vec<::markdown::Block> {
         if row.deleted {
             return ::markdown::parse(say!(message_deleted));
         }
-        let mentions = conversations_contract::document::Mentions::NameOnly;
-        conversations_contract::document::read(&row.blocks, self.names(), mentions)
+        let mentions = conversation::document::Mentions::NameOnly;
+        conversation::document::read(&row.blocks, self.names(), mentions)
     }
 
     /// What somebody wrote as markdown of a change or in a review of it.
     pub(crate) fn written(&self, words: &str) -> Vec<::markdown::Block> {
         let written = ::markdown::parse(words);
-        let named = conversations_contract::document::mentions_named(&written, self.names());
+        let named = conversation::document::mentions_named(&written, self.names());
         self.labelled(&named)
     }
 
@@ -1000,7 +994,7 @@ impl Forge {
     }
 
     // The open change's conversation as its read stands: on every tab, since each counts its lines.
-    pub(crate) fn talk_lines(&self) -> Option<&Paged<MsgRow, Forge>> {
+    pub(crate) fn talk_lines(&self) -> Option<&Paged<Message, Forge>> {
         self.messages.get(&self.talk()?)
     }
 
@@ -1068,7 +1062,7 @@ impl Forge {
 
     // ------------------------------------------------------ the open change
 
-    pub(crate) fn conversation(&self) -> Option<impl Iterator<Item = &MsgRow>> {
+    pub(crate) fn conversation(&self) -> Option<impl Iterator<Item = &Message>> {
         let lines = self.talk_lines()?;
         (!lines.is_loading()).then(|| lines.rows().iter().rev())
     }
@@ -1077,7 +1071,7 @@ impl Forge {
         self.talk_lines().is_some_and(Paged::goes_on)
     }
 
-    pub(crate) fn is_forge_line(&self, row: &MsgRow) -> Option<bool> {
+    pub(crate) fn is_forge_line(&self, row: &Message) -> Option<bool> {
         let program = self.names().program(&row.author);
         if program.is_none() {
             return self.is_named(&row.author).then_some(false);
@@ -1085,16 +1079,16 @@ impl Forge {
         Some(program == Some(self.program()))
     }
 
-    fn is_spoken_of(&self, row: &MsgRow) -> bool {
-        row.reply_count > 0 || self.landed_on(row.seq).is_some()
+    fn is_spoken_of(&self, row: &Message) -> bool {
+        row.replies > 0 || self.landed_on(row.seq).is_some()
     }
 
-    pub(crate) fn line_of(&self, review: &Review) -> Option<&MsgRow> {
+    pub(crate) fn line_of(&self, review: &Review) -> Option<&Message> {
         let mut lines = self.conversation()?;
         lines.find(|row| review_told_by(row) == Some(review.id))
     }
 
-    pub(crate) fn change_event(&self, row: &MsgRow) -> Option<ChangeEvent<'_>> {
+    pub(crate) fn change_event(&self, row: &Message) -> Option<ChangeEvent<'_>> {
         if !self.is_forge_line(row)? {
             return Some(ChangeEvent::Reply);
         }
@@ -1326,7 +1320,7 @@ impl Forge {
     }
 }
 
-pub(crate) fn review_told_by(row: &MsgRow) -> Option<u64> {
+pub(crate) fn review_told_by(row: &Message) -> Option<u64> {
     let notice = row.notice()?;
     let mut words = notice.group.split(' ');
     let tells_a_review = words.next() == Some("review");

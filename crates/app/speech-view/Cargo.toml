@@ -16,16 +16,20 @@ doctest = false
 view = { path = "../../sdk/view" }
 ducklink = { workspace = true }
 speech-contract = { package = "halo-extension-speech-contract", path = "../../halo-extension-speech/contract" }
-chat-contract = { path = "../chat/contract" }
-conversations-contract = { path = "../conversations/contract" }
+# whom the reader has a direct room with, and the room a call is made from
+rooms-trait = { path = "../../traits/rooms" }
+resource-trait = { path = "../../traits/resource" }
+# the thread a call is written in
+messaging-trait = { path = "../../traits/messaging" }
 # the room a huddle lends, and the transcript its track carries
 huddle-contract = { path = "../huddle/contract" }
-harness-contract = { path = "../harness/contract" }
+# the agent called, at work on what it was asked
+agents-trait = { path = "../../traits/agents" }
+abi.workspace = true
 # the agent's answer heard as it is written
 working-view = { path = "../../sdk/working-view" }
 identity-contract = { path = "../../system/identity/contract" }
 programs-contract = { path = "../../system/programs/contract" }
-abi.workspace = true
 serde.workspace = true
 serde_json.workspace = true
 
@@ -36,9 +40,6 @@ sentences = { path = "../../sdk/sentences" }
 # the words of an answer as its feed says them
 model-wire = { path = "../../lib/model-wire" }
 speech = { path = "../../halo-extension-speech/chain" }
-chat = { path = "../chat" }
-conversations = { path = "../conversations" }
-harness = { path = "../harness" }
 identity = { path = "../../system/identity" }
 programs = { path = "../../system/programs" }
 rig = { path = "../../sdk/rig" }

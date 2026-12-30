@@ -16,21 +16,23 @@
 #                   networks' ops by)
 #   crates/protocols/ each protocol a `crosspond/<name>` role speaks: its wire op and answer
 #                   and its committed version records (`release-protocol`)
-#   crates/traits/  each trait programs of one network reach each other by, whichever program
-#                   does it: its op, query and reply and their version records (`files-trait`)
+#   crates/traits/  each trait the programs and views of one network reach a program by, whichever
+#                   one does it: its op, query and reply and their version records (`files-trait`)
 #   crates/system/  the boot set: programs, valset, identity and blobs, one
 #                   crate each in the same shape as the app programs
 #   crates/app/     the app programs (each a library, what others speak to it
 #                   by in its `contract/` crate, its wasm exports in its
 #                   `program/` crate and its describe module in its
 #                   `describe/` crate) and the views (each a cdylib over the
-#                   contract crates of the programs it speaks to); beside
-#                   email, `cloudflare/`, the mail server its Worker is
+#                   contract crate of its own program and the traits it asks
+#                   others by); beside email, `cloudflare/`, the mail server its Worker is
 #   crates/halo-extension-*/ an extension each: its `contract`, its program
 #                   (`chain`) and the code its halo placements run (`halo`)
 #   crates/lib/     libraries a program links: model-wire (the harness wire a model is asked by),
 #                   canvas-files (where a canvas's room lives in files, for
-#                   the canvas view and chat's cards), both-edits (one text out
+#                   the canvas view and chat's cards), conversation (what the
+#                   screen of a conversation and the views that embed it say to
+#                   each other), both-edits (one text out
 #                   of two people's edits, for the program that keeps it),
 #                   mail (a mail sealed, and one that came read, for
 #                   email's readers' devices and its carrier),
@@ -278,6 +280,8 @@ opt-level = 3
 [profile.release.package.newest-view]
 opt-level = 3
 [profile.release.package.promises-view]
+opt-level = 3
+[profile.release.package.question-view]
 opt-level = 3
 [profile.release.package.triggers-view]
 opt-level = 3

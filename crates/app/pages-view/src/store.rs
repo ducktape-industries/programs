@@ -1,8 +1,9 @@
 //! The reads and writes of pages in the pages program: a page's blocks and what landed on it since,
 //! an edit's op and its frame, and its pictures, read from files and put there.
-use conversations_contract::{Posting, Readers};
-use files_contract::{BlobId, Change};
+use files_trait::{Change, Commit, Snapshot};
+use messaging_trait::{Address, Post, Said};
 use pages_contract::{BlockEdit, PageId, Place};
+use resource_trait::{Posting, Readers};
 use view::bulk;
 use view::host::Ended;
 use view::methods::{BulkStep, Bulked, Submit, Submitted, decode, encode};
@@ -51,16 +52,19 @@ pub(crate) async fn make(host: Host, page: PageId, place: Place) -> Result<Submi
     host.ask::<Submit<pages_contract::Contract>>(op).await
 }
 
-pub(crate) async fn say(host: Host, page: PageId, text: String) -> Result<Submitted, Error> {
-    let message_id = format!("pages-{:016x}", random(host.clone()).await?);
-    let resource = pages_contract::discussed::resource(page);
-    let op = conversations_contract::Op::PostText {
-        at: conversations_contract::Address::of(resource),
-        message_id,
-        text,
+/// Says `text` on the page itself, as whoever reads it would type it there.
+pub(crate) async fn say(host: Host, page: PageId, text: String) -> Ended {
+    let drawn = match random(host.clone()).await {
+        Ok(drawn) => drawn,
+        Err(refusal) => return Ended::Unsent(refusal),
     };
-    host.ask::<Submit<conversations_contract::Contract>>(op)
-        .await
+    let post = Post {
+        at: Address::of(pages_contract::discussed::resource(page)),
+        message_id: format!("pages-{drawn:016x}"),
+        said: Said::typed(&text),
+        author: None,
+    };
+    host.act(messaging_trait::act::Post(post)).await
 }
 
 /// Whether `page` stands and may take a picture: files hands one to whoever asks, so only a page
@@ -89,33 +93,32 @@ pub(crate) async fn file_picture(
     page: PageId,
     message: String,
     put: Change,
-) -> Result<Option<BlobId>, String> {
+) -> Result<Option<Snapshot>, String> {
     takes_pictures(&host, page).await?;
     commit(&host, None, message, put).await
 }
 
 pub(crate) async fn take_out(
     host: Host,
-    base: BlobId,
+    base: Snapshot,
     message: String,
     path: String,
-) -> Result<Option<BlobId>, String> {
+) -> Result<Option<Snapshot>, String> {
     commit(&host, Some(base), message, Change::Remove { path }).await
 }
 
 async fn commit(
     host: &Host,
-    base: Option<BlobId>,
+    base: Option<Snapshot>,
     message: String,
     change: Change,
-) -> Result<Option<BlobId>, String> {
-    let op = files_contract::Op::Commit {
+) -> Result<Option<Snapshot>, String> {
+    let commit = files_trait::act::Commit(Commit {
         base,
         message,
         changes: vec![change],
-    };
-    let answer = host.ask::<Submit<files_contract::Contract>>(op).await;
-    match host.ended(files_contract::PROGRAM, answer).await {
+    });
+    match host.act(commit).await {
         Ended::Applied(snapshot) => Ok(decode(&snapshot).ok()),
         ended => Err(words::not_done(&ended).unwrap_or_default()),
     }
@@ -183,17 +186,9 @@ pub(crate) async fn random(host: Host) -> Result<u64, Error> {
 }
 
 pub(crate) async fn picture(host: Host, path: String) -> Result<Option<Picture>, Error> {
-    let paths = vec![path];
-    let entries = host.query(files_contract::ask::Entries { paths }).await?;
-    let entry = entries.into_iter().flatten().next();
-    let Some(files_contract::NodeRow::File { file, .. }) = entry.map(|entry| entry.node) else {
+    let Some(file) = file_reads::at(&host, &path).await? else {
         return Ok(None);
     };
-    let held = file_reads::whole(&host, &file).await?;
-    picture_in_chunks(
-        &host,
-        &file_reads::blobs(&held),
-        view::file_preview::Shows::default(),
-    )
-    .await
+    let blobs = file_reads::whole(&host, &file).await?.blobs();
+    picture_in_chunks(&host, &blobs, view::file_preview::Shows::default()).await
 }

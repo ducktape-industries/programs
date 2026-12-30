@@ -40,7 +40,7 @@ pub struct Compute {
     reach: Reach,
     #[serde(skip)]
     charts: Charts,
-    /// The newest time metrics may have read something at.
+    /// The newest time a figure may have been read at.
     #[serde(skip)]
     now: u64,
     #[serde(skip)]
@@ -49,6 +49,9 @@ pub struct Compute {
     told: design::Told,
     #[serde(skip)]
     chain: String,
+    /// The program that keeps the network's files, for the link to what a run kept.
+    #[serde(default)]
+    files: view::Seat,
     #[serde(skip)]
     answers: design::Answers,
 }
@@ -67,6 +70,7 @@ impl Default for Compute {
             accounts: Accounts::default(),
             told: design::Told::default(),
             chain: String::new(),
+            files: view::Seat::default(),
             answers: design::Answers::default(),
         }
     }
@@ -300,6 +304,7 @@ impl View for Compute {
             Err(refusal) => cx.log_refused("the session", &refusal),
         })
         .detach();
+        cx.follow_seat(self, files_trait::NAME, |view| &mut view.files, |_, _| {});
         cx.follow::<ChainHeads>((), |view, head, cx| match head {
             Ok(head) => view.time_is(head.time, cx),
             Err(refused) => cx.log_refused("the chain's heads", &refused),

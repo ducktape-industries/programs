@@ -9,9 +9,12 @@ use std::cell::Ref;
 use std::fmt::Display;
 use std::rc::Rc;
 
-use chat_contract::Principal;
+use agents_trait::Whom;
 use huddle_contract::Lent;
 use identity_contract::Sort;
+use messaging_trait::{PageRequest, Principal};
+use resource_trait::{Resource, To};
+use rooms_trait::direct;
 use serde::{Deserialize, Serialize};
 use speech_contract::Contract as SpeechProgram;
 use view::accounts::{Accounts, Names, Read};
@@ -222,46 +225,38 @@ async fn spent(host: Host, account: Option<u64>) -> Result<Spent, Error> {
 pub fn route_parts(route: &str) -> (Option<String>, Option<String>) {
     let mut parts = route.split('/').filter(|part| !part.is_empty());
     let room = parts.next().map(str::to_owned);
-    let room = room.filter(|room| chat_contract::dm_peers(room).is_some());
+    let room = room.filter(|room| direct::peers(room).is_some());
     let ring = parts.next().map(str::to_owned);
     (room, ring)
-}
-
-pub fn other_of(room: &str, me: u64) -> Option<u64> {
-    let (low, high) = chat_contract::dm_peers(room)?;
-    match [low, high].contains(&me) {
-        true if low == me => Some(high),
-        true => Some(low),
-        false => None,
-    }
 }
 
 type Callables = (Vec<Callable>, Option<Vec<u8>>);
 
 async fn callable(host: Host, me: u64, mut after: Option<Vec<u8>>) -> Result<Callables, Error> {
     loop {
-        let directs = chat_contract::ask::Directs {
-            reader: Principal::Account(me),
-            page: chat_contract::PageRequest { after, limit: None },
+        let directs = rooms_trait::ask::Directs {
+            account: me,
+            page: PageRequest { after, limit: None },
         };
         let directs = host.query(directs).await?;
         let mut others: Vec<u64> = (directs.items.iter())
-            .filter_map(|room| other_of(&room.id, me))
+            .filter_map(|room| direct::peer_of(room, me))
             .collect();
         others.sort_unstable();
         let agents = match others.is_empty() {
             true => Vec::new(),
             false => {
-                let asked = harness_contract::ask::AskableOf {
+                host.query_all(|page| agents_trait::ask::Askable {
                     account: me,
-                    agents: others,
-                };
-                host.query(asked).await?.items
+                    of: Whom::These(others.clone()),
+                    page,
+                })
+                .await?
             }
         };
         let agents: Vec<Callable> = (agents.into_iter())
             .map(|asked| Callable {
-                room: chat_contract::dm_channel_id(me, asked.agent),
+                room: direct::between(me, asked.agent),
                 agent: asked.agent,
                 name: asked.name,
             })
@@ -274,22 +269,24 @@ async fn callable(host: Host, me: u64, mut after: Option<Vec<u8>>) -> Result<Cal
     }
 }
 
-/// Why `agent` can't answer in `channel`, or `None` where it can.
-async fn barred(host: Host, channel: String, agent: u64) -> Result<Option<String>, Error> {
-    let asked = chat_contract::ask::Channel {
-        channel_id: channel.clone(),
+/// Why `agent` can't answer in `room`, or `None` where it can.
+async fn barred(host: Host, room: Resource, agent: u64) -> Result<Option<String>, Error> {
+    let access = resource_trait::ask::Access {
+        kind: room.kind.clone(),
+        id: room.id.clone(),
     };
-    let Some(room) = host.query(asked).await? else {
+    if host.query_of(&room.program, access).await?.is_none() {
         return Ok(Some(say!(huddles_room_is_gone).to_owned()));
+    }
+    let admits = resource_trait::ask::Admits {
+        kind: room.kind,
+        id: room.id,
+        to: To::Post,
+        who: vec![Principal::Account(agent)],
     };
-    let principal = Principal::Account(agent);
-    let seats = chat_contract::ask::Seated {
-        principal: principal.clone(),
-        channel_ids: vec![channel],
-    };
-    let seated = !host.query(seats).await?.is_empty();
-    let admitted = room.channel.admits(&principal, seated);
-    Ok((!admitted).then(|| say!(only_this_rooms_members_post).to_owned()))
+    let admitted = host.query_of(&room.program, admits).await?;
+    let is_kept_out = admitted.is_empty();
+    Ok(is_kept_out.then(|| say!(only_this_rooms_members_post).to_owned()))
 }
 
 async fn huddles_room(
@@ -297,12 +294,15 @@ async fn huddles_room(
     channel: String,
     with: Option<u64>,
 ) -> Result<HuddlesRoom, Error> {
-    let group = conversations_contract::ask::Group {
-        resource: chat_contract::room(&channel),
+    let keeper = host.seat(rooms_trait::NAME).await?;
+    let room = rooms_trait::room(&keeper, &channel);
+    let sealed = messaging_trait::ask::Sealed {
+        resource: room.clone(),
+        seq: None,
     };
-    let is_encrypted = host.query(group).await?.is_some();
+    let is_encrypted = host.query(sealed).await?.is_some();
     let barred = match with {
-        Some(agent) => barred(host, channel, agent).await?,
+        Some(agent) => barred(host, room, agent).await?,
         None => None,
     };
     Ok(HuddlesRoom {
@@ -381,7 +381,7 @@ impl Voice {
             return self.with;
         }
         let me = self.account?;
-        other_of(self.room.as_deref()?, me)
+        direct::peer_of(self.room.as_deref()?, me)
     }
 
     pub fn picked(&self) -> bool {
@@ -496,7 +496,9 @@ impl Voice {
     pub(crate) fn choose(&mut self, room: String, cx: &mut Context<Self>) {
         self.nowhere = None;
         if self.huddle.is_some() {
-            self.with = self.account.and_then(|me| other_of(&room, me));
+            self.with = self
+                .account
+                .and_then(|me| rooms_trait::direct::peer_of(&room, me));
             self.huddles_room = self.huddles_room.set_aside();
             self.calls_the_picked = self.in_a_call();
             self.list_rooms(cx);
@@ -537,7 +539,7 @@ impl Voice {
     }
 
     fn is_written_apart(&self) -> bool {
-        let is_direct = (self.room.as_deref()).is_some_and(chat_contract::is_direct);
+        let is_direct = (self.room.as_deref()).is_some_and(direct::is_direct);
         let is_encrypted = (self.huddles_room.ready()).is_some_and(|room| room.is_encrypted);
         is_direct || is_encrypted
     }
@@ -648,14 +650,14 @@ impl Voice {
     }
 
     pub(crate) fn thread_link(&self) -> Option<String> {
-        let thread = self.shown()?.thread()?;
-        if let Some(room) = chat_contract::room_of(&thread.resource.key()) {
-            let root = thread.thread()?.to_string();
-            return ducklink::mint(&self.chain, chat_contract::PROGRAM, &[&room, &root]);
+        let call = self.shown()?;
+        let thread = call.thread.as_ref()?;
+        if call.with.is_written_apart {
+            return view::talk::link_to(&self.chain, call.posts_to(), thread, None);
         }
-        let path = conversations_contract::link::path(&thread, None);
-        let path: Vec<&str> = path.iter().map(String::as_str).collect();
-        ducklink::mint(&self.chain, conversations_contract::PROGRAM, &path)
+        let room = &thread.resource;
+        let root = thread.thread()?.to_string();
+        ducklink::mint(&self.chain, &room.program, &[&room.id, &root])
     }
 
     pub(crate) fn who_can_read_a_call(&self, call: Option<&Call>) -> Option<&'static str> {

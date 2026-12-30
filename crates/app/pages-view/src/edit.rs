@@ -9,9 +9,11 @@ use serde::{Deserialize, Serialize};
 use view::accounts::{Found, Names, Principal};
 use view::methods::{ClipboardFiles, ClipboardWrite, Pasted};
 use view::prelude::*;
+use view::renamed::Renames;
 use view::wire::{self, ChangedBy, Mark, TextChange, TextMark, TextRange, WidgetCommand};
 
 use crate::block::{Kind, Shape};
+use crate::blocks::opens_at_first;
 use crate::columns::Sizing;
 use crate::doc::{Ask, Caret, Drawn, Row, taken};
 use crate::find::Place;
@@ -1069,11 +1071,11 @@ impl Pages {
 
     /// Where in files the picture written at `url` stands.
     pub(crate) fn picture_path(&self, url: &str) -> Option<String> {
-        picture_path(&self.chain, url, &self.stored())
+        picture_path(&self.chain, url, &self.renames(), self.files.program())
     }
 
     pub(crate) fn follow(&mut self, url: String, cx: &mut Context<Self>) {
-        let target = link_target(&url, &self.stored());
+        let target = link_target(&url, &self.renames());
         match target.filter(|_| !self.in_a_card) {
             Some(target) => self.go(target, cx),
             None => cx.host().open_link(&self.leads_to(&url)),
@@ -1082,13 +1084,14 @@ impl Pages {
 
     /// The address a link written in a page leads to: a path of files is written without one.
     pub(crate) fn leads_to(&self, url: &str) -> String {
-        leads_to(&self.chain, url)
+        leads_to(&self.chain, self.files.program(), url)
     }
 
     pub(crate) fn embed_open(&self, row: u64, link: &str) -> bool {
         let page = self.doc.as_ref().map(|doc| doc.page.id);
         let chosen = page.and_then(|page| self.embeds.get(&(page, row)).copied());
-        chosen.unwrap_or_else(|| crate::blocks::opens_at_first(link, &self.stored()))
+        let at_first = || opens_at_first(link, &self.renames(), self.files.program());
+        chosen.unwrap_or_else(at_first)
     }
 
     pub(crate) fn toggle_embed(&mut self, row: u64, link: &str, cx: &mut Context<Self>) {
@@ -1218,12 +1221,9 @@ pub(crate) fn target_of(tail: &[&str]) -> Option<Target> {
     }
 }
 
-pub(crate) fn link_target(
-    url: &str,
-    stored: &conversations_contract::view::Stored,
-) -> Option<Target> {
+pub(crate) fn link_target(url: &str, renames: &Renames) -> Option<Target> {
     let link = ducklink::Link::parse(url).ok()?;
-    if stored.current_program(&link.program) != pages_contract::PROGRAM {
+    if renames.now(&link.program) != pages_contract::PROGRAM {
         return None;
     }
     let tail: Vec<&str> = link.tail.iter().map(|part| part.as_str()).collect();
@@ -1234,28 +1234,25 @@ pub(crate) fn code_copy(id: u64) -> String {
     format!("pages-code-{id}-copy")
 }
 
-pub(crate) fn leads_to(chain: &str, url: &str) -> String {
-    file_link(chain, url).unwrap_or_else(|| url.to_owned())
+pub(crate) fn leads_to(chain: &str, files: Option<&str>, url: &str) -> String {
+    let link = files.and_then(|files| file_link(chain, files, url));
+    link.unwrap_or_else(|| url.to_owned())
 }
 
-fn file_link(chain: &str, url: &str) -> Option<String> {
+fn file_link(chain: &str, files: &str, url: &str) -> Option<String> {
     let path = url.strip_prefix('/')?;
     let tail: Vec<&str> = path.split('/').filter(|part| !part.is_empty()).collect();
-    ducklink::mint(chain, files_contract::PROGRAM, &tail)
+    ducklink::mint(chain, files, &tail)
 }
 
-fn picture_path(
-    chain: &str,
-    url: &str,
-    stored: &conversations_contract::view::Stored,
-) -> Option<String> {
+fn picture_path(chain: &str, url: &str, renames: &Renames, files: Option<&str>) -> Option<String> {
     if url.starts_with('/') {
         return Some(url.to_owned());
     }
     let link = ducklink::Link::parse(url).ok()?;
     let here = chain.parse::<ducklink::ChainId>();
     let is_here = here.is_ok_and(|here| here == link.chain);
-    let is_a_file = stored.current_program(&link.program) == files_contract::PROGRAM;
+    let is_a_file = Some(renames.now(&link.program)) == files;
     (is_here & is_a_file).then(|| format!("/{}", link.tail.join("/")))
 }
 
@@ -1266,24 +1263,24 @@ mod tests {
     #[test]
     fn a_page_link_names_its_page_and_any_other_link_opens_outside() {
         let link = ducklink::mint("duckpond-725bcad1", pages::PROGRAM, &["42"]).expect("a link");
-        let stored = conversations::view::Stored::default();
-        assert_eq!(link_target(&link, &stored), Some(Target::Page(42)));
+        let renames = Renames::default();
+        assert_eq!(link_target(&link, &renames), Some(Target::Page(42)));
         let former = ducklink::mint("duckpond-725bcad1", "pages", &["42"]).expect("a link");
-        assert_eq!(link_target(&former, &stored), None);
-        let renamed = conversations::view::Stored::of(vec![(
-            "pages".to_owned(),
-            conversations::Name::Now(pages::PROGRAM.to_owned()),
-        )]);
+        assert_eq!(link_target(&former, &renames), None);
+        let renamed = Renames::from_iter([("pages".to_owned(), pages::PROGRAM.to_owned())]);
         assert_eq!(link_target(&former, &renamed), Some(Target::Page(42)));
         let block =
             ducklink::mint("duckpond-725bcad1", pages::PROGRAM, &["42", "7"]).expect("a link");
-        assert_eq!(link_target(&block, &stored), Some(Target::Block(42, 7)));
+        assert_eq!(link_target(&block, &renames), Some(Target::Block(42, 7)));
         let version =
             ducklink::mint("duckpond-725bcad1", pages::PROGRAM, &["42", "v", "3"]).expect("a link");
-        assert_eq!(link_target(&version, &stored), Some(Target::Version(42, 3)));
+        assert_eq!(
+            link_target(&version, &renames),
+            Some(Target::Version(42, 3))
+        );
         let run = ducklink::mint("duckpond-725bcad1", pages::PROGRAM, &["42", "run", "5"])
             .expect("a link");
-        assert_eq!(link_target(&run, &stored), Some(Target::Run(42, 5)));
+        assert_eq!(link_target(&run, &renames), Some(Target::Run(42, 5)));
         let comments = ducklink::mint(
             "duckpond-725bcad1",
             pages::PROGRAM,
@@ -1291,22 +1288,22 @@ mod tests {
         )
         .expect("a link");
         assert_eq!(
-            link_target(&comments, &stored),
+            link_target(&comments, &renames),
             Some(Target::Comments(42, 7))
         );
-        assert_eq!(link_target("https://x.y", &stored), None);
+        assert_eq!(link_target("https://x.y", &renames), None);
     }
 
     #[test]
     fn a_picture_is_named_by_its_path_or_by_its_files_link_on_this_network() {
-        let stored = conversations::view::Stored::default();
-        let named = |url: &str| picture_path("duckpond-725bcad1", url, &stored);
+        let renames = Renames::default();
+        let named = |url: &str| picture_path("duckpond-725bcad1", url, &renames, Some("acme/disk"));
         let tail = ["shared", "pages", "a b.png"];
         let link = |chain, program| ducklink::mint(chain, program, &tail).expect("a link");
         let path = Some("/shared/pages/a b.png".to_owned());
         assert_eq!(named("/shared/pages/a b.png"), path);
-        assert_eq!(named(&link("duckpond-725bcad1", files::PROGRAM)), path);
-        assert_eq!(named(&link("dognet-b5b6ea90", files::PROGRAM)), None);
+        assert_eq!(named(&link("duckpond-725bcad1", "acme/disk")), path);
+        assert_eq!(named(&link("dognet-b5b6ea90", "acme/disk")), None);
         assert_eq!(named(&link("duckpond-725bcad1", pages::PROGRAM)), None);
         assert_eq!(named("a.png"), None);
     }

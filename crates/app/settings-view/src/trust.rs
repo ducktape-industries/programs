@@ -1,7 +1,7 @@
 //! What the account may do about others and itself: whom it blocks, what was reported where it
 //! runs the network, and ending the account with the agents it manages.
-use conversations_contract::ask::NewReports;
 use identity_contract::{AccountNumber, Card, Op, PageRequest, Standing, ask};
+use messaging_trait::ask::Reported;
 use std::collections::BTreeMap;
 use trust_view::{Landed, Trust};
 use view::prelude::*;
@@ -19,9 +19,16 @@ pub(crate) struct Governed {
     /// Whom an act about landed, until the page has read what it did.
     landed: BTreeMap<AccountNumber, Task<()>>,
     operators: Reread<Vec<AccountNumber>>,
-    new_reports: Reread<u64>,
+    reports: Reread<Reports>,
     blocked: Option<Paged<(AccountNumber, Card), Settings>>,
     pub(crate) deleting: Option<Deleting>,
+}
+
+/// What was reported and nobody settled, and the page that lists it.
+#[derive(PartialEq)]
+struct Reports {
+    waiting: u64,
+    link: Option<String>,
 }
 
 #[derive(Default)]
@@ -67,7 +74,7 @@ impl Settings {
     // How many others run the network beside the reader, and how many reports nobody settled:
     // nothing to whoever does not run it, or where nothing is reported.
     pub(crate) fn runs(&self) -> Option<(usize, u64)> {
-        let new = *self.governed.new_reports.ready()?;
+        let new = self.governed.reports.ready()?.waiting;
         let operators = self.governed.operators.ready()?;
         Some((operators.len().saturating_sub(1), new))
     }
@@ -113,33 +120,39 @@ impl Settings {
                 async move { host.query_all(|page| ask::Operators { page }).await }
             },
             Self::read_operators,
-            Self::read_new_reports,
+            Self::read_reports,
         );
     }
 
-    fn read_new_reports(&mut self, cx: &mut Context<Self>) {
+    fn read_reports(&mut self, cx: &mut Context<Self>) {
         let operators = self.governed.operators.ready();
         let operates = (operators.zip(self.session.account))
             .is_some_and(|(operators, account)| operators.contains(&account));
         if !operates {
-            self.governed.new_reports = Reread::default();
+            self.governed.reports = Reread::default();
             return cx.notify();
         }
-        cx.stand(
+        cx.reread(
             self,
-            |view| &mut view.governed.new_reports,
-            NewReports,
-            |new| new,
-            |_, _| {},
+            |view| &mut view.governed.reports,
+            |view, reading| {
+                let (host, chain) = (reading.host(), view.session.chain_id.clone());
+                async move {
+                    let keeper = host.seat(messaging_trait::NAME);
+                    let (keeper, reported) = futures::try_join!(keeper, host.query(Reported))?;
+                    let path: Vec<&str> = reported.path.iter().map(String::as_str).collect();
+                    Ok(Reports {
+                        waiting: reported.waiting,
+                        link: ducklink::mint(&chain, &keeper, &path),
+                    })
+                }
+            },
+            Self::read_reports,
         );
     }
 
     pub(crate) fn reports_link(&self) -> Option<String> {
-        ducklink::mint(
-            &self.session.chain_id,
-            conversations_contract::PROGRAM,
-            &[conversations_contract::link::REPORTS],
-        )
+        self.governed.reports.ready()?.link.clone()
     }
 
     pub(crate) fn open_reports(&mut self, cx: &mut Context<Self>) {

@@ -530,9 +530,9 @@ fn told(host: &MockHost) -> Vec<(String, Vec<u64>)> {
         .into_iter()
         .filter(|message| message.target == attribution::PROGRAM)
         .flat_map(|message| {
-            let sent = Called::opened::<notifications_trait::Op, _>(&message.payload).unwrap();
-            let notifications_trait::Op::Report { reports } = sent;
-            reports
+            let sent: Option<notifications_trait::Op> =
+                Called::opened::<notifications_trait::Op, _>(&message.payload);
+            sent.unwrap().reported()
         })
         .map(|update| {
             let recipients = update.relations.iter().map(|r| r.recipient).collect();

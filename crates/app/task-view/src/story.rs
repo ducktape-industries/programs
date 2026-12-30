@@ -2,8 +2,8 @@
 //! very end the message it was asked for in; and which messages there wait for whose answer. The rest of its
 //! steps are its record's to show, and its NOW, which is no message, stands at its head (`detail.rs`).
 use ::task_contract::{Happened, Step, TaskRow, What};
-use conversations_contract::frame::{Piece, Row, Rows, RowsAsk};
-use conversations_contract::{MsgRow, Principal};
+use conversation::frame::{Piece, Row, Rows, RowsAsk};
+use messaging_trait::{Message, Principal, plain_text};
 use view::prelude::*;
 use view::renamed::Names;
 
@@ -48,7 +48,7 @@ fn row(step: &Step, owner: Option<u64>) -> Option<Row> {
     })
 }
 
-fn asked_in((link, message): (String, MsgRow)) -> Option<Row> {
+fn asked_in((link, message): (String, Message)) -> Option<Row> {
     let Principal::Account(author) = message.author else {
         return None;
     };
@@ -56,7 +56,7 @@ fn asked_in((link, message): (String, MsgRow)) -> Option<Row> {
         key: ASKED.to_owned(),
         time: message.time,
         actors: vec![author],
-        pieces: vec![Piece::Said(message.text)],
+        pieces: vec![Piece::Said(plain_text(&message.blocks))],
         link: Some(link),
         blocks: message.blocks,
         ..Row::default()
@@ -106,7 +106,8 @@ pub(crate) async fn read(
     let ends_here = next.is_none();
     let asked_in = match (&task, asked_in_before) {
         (Some(task), None) if ends_here => {
-            read_asked(&host, &mut names, task).await.and_then(asked_in)
+            let chain = chain.as_deref().unwrap_or_default();
+            read_asked(&host, chain, task).await.and_then(asked_in)
         }
         (_, before) => before,
     };

@@ -2,7 +2,7 @@
 //! phone and on the desktop, while a Desk its person emptied or uses already is left as it is.
 use std::cell::RefCell;
 
-use conversations::{Conversations, Query, Reply};
+use messaging_trait::Query;
 use view::host::Error;
 use view::methods::{HostSession, Session, StoreChanges, WatchSlotWindows};
 
@@ -21,30 +21,25 @@ fn network(cx: &TestAppContext, seats: &Seats) {
 fn network_over(cx: &TestAppContext, tree: Tree, seats: &Seats) {
     shared(cx, &Rc::new(tree));
     network_running(cx, &[]);
-    cx.host().never::<Asked<attribution::Attribution>>();
+    cx.host().never::<Asked<notifications_trait::Asked>>();
     answers_seats(cx, seats);
 }
 
 fn answers_seats(cx: &TestAppContext, seats: &Seats) {
     let seats = seats.clone();
-    cx.host().handle::<Asked<Conversations>>(move |query| {
-        Ok(match query {
-            Query::Following {
+    cx.host()
+        .handle::<Asked<messaging_trait::Asked>>(move |query| match query {
+            Query::Heard {
                 account: READER,
                 page,
             } => {
                 let shows = page.limit.map_or(usize::MAX, |limit| limit as usize);
                 let seats = seats.borrow();
-                follows(&seats[..seats.len().min(shows)])
+                Ok(hears(&seats[..seats.len().min(shows)]))
             }
-            Query::Label { resource } if resource.id == "gone" => Reply::Label(None),
-            Query::Label { resource } => Reply::Label(Some(conversations::Label {
-                title: format!("#{}", resource.id),
-                path: vec![resource.id],
-            })),
-            other => panic!("the sidebar asked conversations {other:?}"),
-        })
-    });
+            other => panic!("the sidebar asked of what is said {other:?}"),
+        });
+    called(cx, |id| (id != "gone").then(|| format!("#{id}")));
 }
 
 fn seated_in(rooms: &[&'static str]) -> Seats {
@@ -97,8 +92,8 @@ impl Opened {
     }
 
     fn asked(&self) -> usize {
-        let asked = self.cx.host().requests::<Asked<Conversations>>();
-        let is_that = |query: &&Query| matches!(query, Query::Following { .. });
+        let asked = self.cx.host().requests::<Asked<messaging_trait::Asked>>();
+        let is_that = |query: &&Query| matches!(query, Query::Heard { .. });
         asked.iter().filter(is_that).count()
     }
 }
@@ -142,14 +137,17 @@ fn a_first_room_goes_by_the_title_its_program_told_before_desk_began() {
     let cx = TestAppContext::new();
     let seats = seated_in(&["founders"]);
     network_over(&cx, tree, &seats);
-    cx.host().never::<Asked<Conversations>>();
+    cx.host().never::<Asked<messaging_trait::Asked>>();
     let chat = Network::of(&cx, &["chat"], &[]);
     chat.says("chat", vec![thing("founders", "#first-people")]);
     let mut first = Opened::on(cx, false);
     assert_eq!(first.stands(&["founders"]), [false]);
     for _ in 0..2 {
         answers_seats(&first.cx, &seats);
-        first.cx.host().answer_held::<Asked<Conversations>>();
+        first
+            .cx
+            .host()
+            .answer_held::<Asked<messaging_trait::Asked>>();
         first.cx.run_until_parked();
     }
     let row = shared_row(&first.cx, &open_key("chat", "founders")).expect("its row on Desk");
@@ -161,12 +159,15 @@ fn a_phone_says_nothing_is_on_desk_only_once_it_knows_that_nothing_is_to_come() 
     let cx = TestAppContext::new();
     let seats = seated_in(&["founders"]);
     network(&cx, &seats);
-    cx.host().never::<Asked<Conversations>>();
+    cx.host().never::<Asked<messaging_trait::Asked>>();
     let mut first = Opened::on(cx, true);
     assert!(!first.cx.has_text(NOTHING), "{:?}", first.cx.texts());
     for _ in 0..2 {
         answers_seats(&first.cx, &seats);
-        first.cx.host().answer_held::<Asked<Conversations>>();
+        first
+            .cx
+            .host()
+            .answer_held::<Asked<messaging_trait::Asked>>();
         first.cx.run_until_parked();
         assert!(!first.cx.has_text(NOTHING), "{:?}", first.cx.texts());
     }
@@ -179,13 +180,16 @@ fn a_desk_whose_first_rooms_are_on_their_way_holds_their_room_until_they_come() 
         let cx = TestAppContext::new();
         let seats = seated_in(&["founders"]);
         network(&cx, &seats);
-        cx.host().never::<Asked<Conversations>>();
+        cx.host().never::<Asked<messaging_trait::Asked>>();
         let mut first = Opened::on(cx, touch);
         let holds_room = |opened: &Opened| opened.cx.find("desk-reading").is_some();
         assert!(holds_room(&first), "{:?}", first.cx.texts());
         for _ in 0..2 {
             answers_seats(&first.cx, &seats);
-            first.cx.host().answer_held::<Asked<Conversations>>();
+            first
+                .cx
+                .host()
+                .answer_held::<Asked<messaging_trait::Asked>>();
             first.cx.run_until_parked();
         }
         assert_eq!(first.stands(&["founders"]), [true]);
@@ -209,7 +213,7 @@ fn a_window_that_does_not_begin_desk_leaves_its_room_for_the_one_that_does() {
     let cx = TestAppContext::new();
     cx.host().share_store(&beside.cx.host());
     network(&cx, &seats);
-    cx.host().never::<Asked<Conversations>>();
+    cx.host().never::<Asked<messaging_trait::Asked>>();
     let first = Opened::on(cx, false);
     let holds_room = first.cx.find("desk-reading").is_some();
     assert!(holds_room, "{:?}", first.cx.texts());
@@ -236,7 +240,7 @@ fn a_desk_nobody_seated_anyone_on_says_so_and_takes_the_first_room_its_person_is
     let cx = TestAppContext::new();
     let seats = seated_in(&[]);
     network(&cx, &seats);
-    let talk = cx.host().stand::<Conversations>();
+    let talk = cx.host().stand::<messaging_trait::Asked>();
     let mut first = Opened::on(cx, true);
     assert!(first.cx.has_text(NOTHING), "{:?}", first.cx.texts());
     seats.borrow_mut().push("founders");
@@ -294,7 +298,7 @@ fn a_desk_begins_with_no_more_than_its_window_shows() {
 fn a_network_whose_conversations_is_older_leaves_desk_as_it_was() {
     let cx = TestAppContext::new();
     network(&cx, &seated_in(&["founders"]));
-    cx.host().handle::<Asked<Conversations>>(|_| {
+    cx.host().handle::<Asked<messaging_trait::Asked>>(|_| {
         let unknown = "conversations: Query did not decode: unexpected variant";
         Err(Error::new("invalid_input", unknown))
     });

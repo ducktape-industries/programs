@@ -670,7 +670,7 @@ fn nothing_is_said_of_a_price_until_the_prices_are_read() {
     assert_eq!(what_the_switch_says(&cx), None, "{:?}", cx.texts());
     assert!(!cx.has_text("No price set"), "{:?}", cx.texts());
     net.borrow_mut().holds = None;
-    cx.host().answer_held::<Query<harness::Harness>>();
+    answer_held(&cx.host());
     cx.run_until_parked();
     assert!(cx.has_text("No price set"), "{:?}", cx.texts());
 }

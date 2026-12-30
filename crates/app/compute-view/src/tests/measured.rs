@@ -1,7 +1,7 @@
 //! What is in use of a computer and what its runs used: against its owner's limit and without one, now and
 //! as it went, and what of it a computer doesn't measure.
 use compute::{ComputerUse, EndedRun, Outcome, RunUse};
-use metrics_contract::{EVERY, Line, Query as Asks, Reply as Kept, own_figure};
+use metrics_trait::{Query as Asks, Reply as Kept, SHORTEST_STEP as EVERY, Series};
 
 use super::*;
 use crate::went::Kind;
@@ -107,27 +107,24 @@ pub(super) fn press(cx: &mut TestAppContext, id: &str) {
     cx.run_until_parked();
 }
 
-/// metrics kept `cpus`, in hundredths of a CPU, and as many readings of memory and disk.
+/// Whoever keeps figures kept `cpus`, in hundredths of a CPU, and as many readings of memory and disk.
 pub(super) fn kept(cx: &TestAppContext, cpus: Vec<Option<u64>>) {
     cx.host().handle::<Asked<Metrics>>(move |asked| {
-        let Asks::Lines { series, step, .. } = asked else {
-            panic!("unexpected metrics query: {asked:?}");
-        };
-        let of = |figure: &str| own_figure(compute::PROGRAM, figure);
+        let Asks::Lines { series, step, .. } = asked;
         let lines = series.into_iter().map(|series| {
-            let read = |cpus: u64| match &series.figure {
-                figure if *figure == of("cpu-time") => cpus * step * 10,
-                figure if *figure == of("memory-used") => cpus * GB / 100,
+            let read = |cpus: u64| match &*series.figure {
+                "cpu-time" => cpus * step * 10,
+                "memory-used" => cpus * GB / 100,
                 _ => 148 * GB,
             };
-            let values = cpus.iter().map(|cpus| cpus.map(read)).collect();
-            Line { series, values }
+            cpus.iter().map(|cpus| cpus.map(read)).collect()
         });
         Ok(Kept::Lines(lines.collect()))
     });
+    cx.host().fills(metrics_trait::NAME, Some("acme/figures"));
 }
 
-/// Metrics may have read what it follows `times` more.
+/// Figures may have been read `times` more.
 pub(super) fn read_on(cx: &mut TestAppContext, times: u64) {
     cx.host().stream::<ChainHeads>().send(Head {
         time: NOW + times * EVERY,
@@ -238,8 +235,9 @@ fn the_use_of_a_computer_is_a_line_against_todays_limit_as_far_back_as_asked() {
     );
     let computer = abi::hex(&MEMBER);
     let asked = |whole: u64, step: u64| {
-        let of = |figure: &str| metrics_contract::Series {
-            figure: own_figure(compute::PROGRAM, figure),
+        let of = |figure: &str| Series {
+            program: compute::PROGRAM.into(),
+            figure: figure.into(),
             thing: computer.clone(),
         };
         let to = to.div_ceil(step) * step;
@@ -271,6 +269,7 @@ fn a_line_that_is_refused_says_why_beside_what_is_used_now() {
     let mut cx = limited(false);
     cx.host()
         .refuse::<Asked<Metrics>>("unavailable", "The node is away.");
+    cx.host().fills(metrics_trait::NAME, Some("acme/figures"));
     read_on(&mut cx, 1);
     has(&cx, &["11.8 of 19", "The node is away."]);
     kept(&cx, vec![Some(400)]);

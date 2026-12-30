@@ -212,6 +212,15 @@ fn a_program_that_opened_work_here_hears_how_it_stands_and_nothing_of_a_kept_tas
     }
 }
 
+#[test]
+fn a_task_handed_on_by_the_trait_is_told_as_tasks_own_op_is() {
+    let owner = Some(TECH);
+    let asked = tasks_trait::Op::Assign { task: 2, owner };
+    let sealed = ::program::within::Sealed::of::<tasks_trait::Op>(&asked);
+    let own = crate::describe(&Op::Assign { task: 2, owner });
+    assert_eq!(crate::describe_by_trait(&sealed.bytes()), Some(own));
+}
+
 fn readers(host: &MockHost, task: TaskId) -> resource_trait::Readers {
     let query = Query::Discussable {
         kind: "task".into(),

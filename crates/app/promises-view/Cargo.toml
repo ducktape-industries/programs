@@ -13,21 +13,22 @@ crate-type = ["cdylib", "rlib"]
 doctest = false
 
 [dependencies]
+futures.workspace = true
 view = { path = "../../sdk/view" }
 promises-contract = { path = "../promises/contract" }
-# a promise's own conversation, framed on its page
-conversations-contract = { path = "../conversations/contract" }
+# the conversation about one of its own, drawn in its screen
+messaging-trait = { path = "../../traits/messaging" }
+conversation = { path = "../../lib/conversation" }
 # an agent asked to propose a promise
-harness-contract = { path = "../harness/contract" }
-quickchat-ask = { path = "../../lib/quickchat-ask" }
-quickchat-contract = { path = "../quickchat/contract" }
+agents-trait = { path = "../../traits/agents" }
+question-view = { path = "../../sdk/question-view" }
+questions-trait = { path = "../../traits/questions" }
 # who owns this network, and so agrees
 ownership-contract = { path = "../../system/ownership/contract" }
-# the program that keeps the task a broken promise opened, and, where that is Tasks, who holds it
-programs-contract = { path = "../../system/programs/contract" }
-task-contract = { path = "../task/contract" }
+# the task a broken promise opened, at the program that keeps it, and who has it
 tasks-trait = { path = "../../traits/tasks" }
 ducklink = { workspace = true }
+error = { path = "../../sdk/error" }
 serde.workspace = true
 
 [build-dependencies]

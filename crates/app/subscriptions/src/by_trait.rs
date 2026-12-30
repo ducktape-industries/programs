@@ -3,7 +3,8 @@
 use ::program::implements::Called;
 use ::program::within::{Sealed, Within};
 use ::program::{Error, ExecCtx, ProgramId, QueryCtx};
-use subscriptions_trait::{Announced, Hears, Place};
+use abi::open::Open;
+use subscriptions_trait::{Announced, Hears, Newest, PageRows, Place};
 
 use crate::program::Subscriptions;
 use crate::{AccountNumber, Announcement, PageRequest, rules};
@@ -39,6 +40,10 @@ impl subscriptions_trait::Subscriptions for Subscriptions {
             return Ok(!first.items.is_empty());
         };
         rules::hears(ctx, &address, &program)
+    }
+
+    fn newest(ctx: &QueryCtx, page: PageRequest) -> Result<PageRows<Open<Newest>>, Error> {
+        rules::newest(ctx, &page).map(PageRows::from)
     }
 }
 

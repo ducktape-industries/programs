@@ -6,15 +6,17 @@ use std::cmp::Reverse;
 use std::collections::{HashMap, HashSet};
 use std::rc::Rc;
 
-use conversations_contract::frame::RowsAsk;
-use conversations_contract::message::{Attachment, Block};
-use conversations_contract::{Address, MsgRow, every_block};
+use abi::open::Open;
+use agents_trait::{Standing, Which};
+use conversation::frame::RowsAsk;
 use gallery_view::Still;
-use harness_contract::BoundConversation;
+use messaging_trait::message::{Attachment, Block};
+use messaging_trait::{Address, Message, every_block, plain_text};
 use view::file_preview::{Shows, is_picture};
 use view::pictures::picture_in_chunks;
 use view::prelude::*;
 use view::renamed::Names;
+use view::talk;
 
 use crate::words::on_this_chain;
 use crate::{Head, PAGE, Row, Said, StageRow, Wait, Word};
@@ -192,14 +194,14 @@ pub(crate) enum Pictured {
 }
 
 async fn drawn(host: &Host, file: &Attachment) -> Result<Option<Still>, Error> {
-    let attached = conversations_contract::ask::Attached {
+    let attached = messaging_trait::ask::Attached {
         path: file.path.clone(),
         snapshot: file.snapshot,
     };
     let Some(blob) = host.query(attached).await? else {
         return Ok(None);
     };
-    let chunks = file_reads::blobs(&file_reads::whole(host, &blob).await?);
+    let chunks = file_reads::whole(host, &blob).await?.blobs();
     let picture = picture_in_chunks(host, &chunks, Shows::default()).await?;
     Ok(picture.map(|picture| Still {
         name: file.name.clone(),
@@ -209,8 +211,12 @@ async fn drawn(host: &Host, file: &Attachment) -> Result<Option<Still>, Error> {
 }
 
 /// The pictures the message at a link carries, in their order.
-pub(crate) async fn read_pictures(host: Host, link: String) -> Result<Vec<Pictured>, Error> {
-    let message = message_at(&host, &link).await?;
+pub(crate) async fn read_pictures(
+    host: Host,
+    chain: String,
+    link: String,
+) -> Result<Vec<Pictured>, Error> {
+    let message = message_at(&host, &chain, &link).await?;
     let blocks = message.map_or_else(Vec::new, |message| message.blocks);
     let mut pictures = Vec::new();
     for block in every_block(&blocks) {
@@ -309,9 +315,9 @@ pub(crate) async fn read_numbered(
 
 async fn asking_message(
     host: &Host,
-    names: &mut Names,
+    chain: &str,
     task: &TaskRow,
-) -> Result<Option<(String, MsgRow)>, Error> {
+) -> Result<Option<(String, Message)>, Error> {
     let stamps = host.query_all(|page| ::task_contract::ask::LinkStamps {
         task: task.id,
         page,
@@ -319,60 +325,27 @@ async fn asking_message(
     let opening = (stamps.await?.into_iter())
         .filter(|(_, stamp)| stamp.is_some_and(|stamp| stamp.height == task.created.height));
     for (link, _) in opening {
-        let Some((program, _)) = message_linked(&link) else {
-            continue;
-        };
-        if names.same(host, &program, chat_contract::PROGRAM).await? {
-            let message = message_at(host, &link).await?;
-            return Ok(message.map(|message| (link, message)));
+        if let Some(message) = message_at(host, chain, &link).await? {
+            return Ok(Some((link, message)));
         }
     }
     Ok(None)
 }
 
-async fn message_at(host: &Host, link: &str) -> Result<Option<MsgRow>, Error> {
-    let found = host
-        .query(conversations_contract::ask::LinkedAt {
-            link: link.to_owned(),
-        })
-        .await?;
-    let Some((at, Some(seq))) = found else {
+async fn message_at(host: &Host, chain: &str, link: &str) -> Result<Option<Message>, Error> {
+    let Some((at, Some(seq))) = talk::named(host, chain, link).await? else {
         return Ok(None);
     };
-    message(host, at.resource, seq).await
-}
-
-async fn message(
-    host: &Host,
-    resource: conversations_contract::Resource,
-    seq: u64,
-) -> Result<Option<MsgRow>, Error> {
-    let (message, _) = host
-        .query(conversations_contract::ask::Thread {
-            resource,
-            root_seq: seq,
-            viewer: Vec::new(),
-            page: conversations_contract::PageRequest::first(1),
-        })
-        .await?;
-    Ok(message)
+    talk::message(host, at, seq).await
 }
 
 pub(crate) async fn read_asked(
     host: &Host,
-    names: &mut Names,
+    chain: &str,
     task: &TaskRow,
-) -> Option<(String, MsgRow)> {
-    let read = asking_message(host, names, task).await.ok().flatten();
-    read.filter(|(_, message)| !message.deleted && !message.text.trim().is_empty())
-}
-
-fn message_linked(link: &str) -> Option<(String, u64)> {
-    let link = ducklink::Link::parse(link).ok()?;
-    let [_, seq] = link.tail.as_slice() else {
-        return None;
-    };
-    Some((link.program, seq.parse().ok()?))
+) -> Option<(String, Message)> {
+    let read = asking_message(host, chain, task).await.ok().flatten();
+    read.filter(|(_, message)| !message.deleted && !plain_text(&message.blocks).trim().is_empty())
 }
 
 pub(crate) async fn is_left_out_of_the_flow(
@@ -380,20 +353,25 @@ pub(crate) async fn is_left_out_of_the_flow(
     task: u32,
     seq: u64,
 ) -> Result<bool, Error> {
-    let message = message(&host, ::task_contract::resource(task), seq).await?;
-    Ok(message.is_some_and(|message| message.is_a_notice_alone()))
+    let here = Address::of(::task_contract::resource(task));
+    let message = talk::message(&host, here, seq).await?;
+    let is_a_notice_alone = |said: Message| said.notice().is_some() && said.replies == 0;
+    Ok(message.is_some_and(is_a_notice_alone))
 }
 
 pub(crate) async fn read_speakers(host: Host, task: u32) -> Result<Vec<u64>, Error> {
     let spoken = host
-        .query(conversations_contract::ask::Speakers {
+        .query(messaging_trait::ask::Speakers {
             at: Address::in_thread(::task_contract::resource(task), None),
-            page: conversations_contract::PageRequest::first(SPEAKERS),
+            page: messaging_trait::PageRequest::first(SPEAKERS),
         })
         .await?;
-    let speakers = spoken.read().map(|spoken| spoken.speakers.items);
-    let speakers = speakers.unwrap_or_default().into_iter();
-    Ok(speakers.filter_map(|speaker| speaker.account).collect())
+    let mut speakers = spoken.items;
+    speakers.sort_by_key(|speaker| speaker.first);
+    let speakers = speakers.into_iter();
+    Ok(speakers
+        .filter_map(|speaker| speaker.who.account())
+        .collect())
 }
 
 pub(crate) async fn read_counts(host: Host) -> Result<Vec<(Word, u64)>, Error> {
@@ -422,15 +400,18 @@ pub(crate) async fn here_page(
     host: Host,
     task: u32,
     cursor: Option<Vec<u8>>,
-) -> Result<Page<BoundConversation>, Error> {
-    let here = conversations_contract::Address::in_thread(::task_contract::resource(task), None);
+) -> Result<Page<Standing>, Error> {
+    let here = Address::in_thread(::task_contract::resource(task), None);
     let found = host
-        .query(harness_contract::ask::BoundHere {
-            at: here,
+        .query(agents_trait::ask::Standing {
+            of: Which::At(here),
             page: after(cursor),
         })
         .await?;
-    Ok((found.items, found.next))
+    Ok((
+        found.items.iter().filter_map(Open::read).collect(),
+        found.next,
+    ))
 }
 
 pub(crate) async fn linked_page(
@@ -438,31 +419,34 @@ pub(crate) async fn linked_page(
     chain: String,
     task: u32,
     cursor: Option<Vec<u8>>,
-) -> Result<Page<BoundConversation>, Error> {
+) -> Result<Page<Standing>, Error> {
     let conversations = linked_conversations(&host, &chain, task).await?;
     if conversations.is_empty() {
         return Ok((Vec::new(), None));
     }
     let found = host
-        .query(harness_contract::ask::StandingOf {
-            conversations,
+        .query(agents_trait::ask::Standing {
+            of: Which::These(conversations),
             page: after(cursor),
         })
         .await?;
-    Ok((found.items, found.next))
+    Ok((
+        found.items.iter().filter_map(Open::read).collect(),
+        found.next,
+    ))
 }
 
 async fn linked_conversations(host: &Host, chain: &str, task: u32) -> Result<Vec<u64>, Error> {
     let links = host.query_all(|page| ::task_contract::ask::KindedLinks { task, page });
     let links = links.await?;
+    let agents = host.seat(agents_trait::NAME).await?;
     let mut names = Names::default();
     let mut linked = Vec::new();
     for (link, _) in links {
         let Some((program, conversation)) = conversation_linked(&link, chain) else {
             continue;
         };
-        let names_harness = names.same(host, &program, harness_contract::PROGRAM);
-        if names_harness.await? {
+        if names.same(host, &program, &agents).await? {
             linked.push(conversation);
         }
     }
@@ -471,7 +455,7 @@ async fn linked_conversations(host: &Host, chain: &str, task: u32) -> Result<Vec
 
 fn conversation_linked(link: &str, chain: &str) -> Option<(String, u64)> {
     let link = on_this_chain(link, chain)?;
-    let (_, conversation) = harness_contract::conversation_of(&link.tail)?;
+    let (_, conversation) = agents_trait::link::of(&link.tail)?;
     Some((link.program, conversation))
 }
 

@@ -439,7 +439,8 @@ impl<'a> Toolbox<'a> {
         };
         if post_input::posts(name) {
             let text = input["text"].as_str()?.to_owned();
-            let at = post_input::posting(name, &input.to_string()).map(|(at, _)| at);
+            let at = post_input::posting(name, &input.to_string());
+            let at = at.map(|(at, _)| Place::from(at));
             let linked = at.as_ref().map(|at| self.threads_linked(at, &text));
             return (!text.trim().is_empty()).then(|| GistTold::Posted {
                 part,

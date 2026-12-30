@@ -1,7 +1,7 @@
 //! The view in a link's card: a link to a change shows what was written of it and what was said since, a link
 //! to a message of its conversation that message alone, and any other link the screen it always opened.
 use super::*;
-use conversations::frame::{Given, decode};
+use conversation::frame::{Given, decode};
 use view::methods::{Framing, FramingGiven, HostRoute};
 
 const PHONE: (f32, f32) = (342., 281.);
@@ -61,9 +61,9 @@ fn a_link_to_a_message_of_a_change_shows_that_message_and_reads_nothing_of_the_c
             ..
         } = cx.node("forge-card-message")
         else {
-            panic!("the message is conversations' to draw");
+            panic!("the message is drawn by whoever keeps it");
         };
-        assert!(link.contains("/conversations/"), "{link}");
+        assert!(link.contains("/messaging/"), "{link}");
         assert!(link.ends_with("/12"), "{link}");
         assert!(*body & *flows, "as tall as it is");
         let given = decode::<Given>(given).expect("the conversation is handed a given");

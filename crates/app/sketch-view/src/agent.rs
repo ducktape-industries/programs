@@ -1,12 +1,12 @@
 //! Freeze the subject at compose time. A later receipt can resolve a name but not replace the
-//! subject. Whom to ask is chosen from harness's first page, or found by name where more answer.
+//! subject. Whom to ask is chosen from the first page of agents, or found by name where more answer.
 use crate::{
     Panel, Place, Sketches,
     pending::{Basis, Settlement},
     scene::Selection,
 };
-use harness_contract::{AskableAgent, PageRequest, ask};
-use quickchat_ask::{Asked, Asking};
+use agents_trait::{AskableAgent, PageRequest, Whom, ask::Askable};
+use question_view::{Asked, Asking, Opened, Talk};
 use sketch_contract::Address;
 
 use view::prelude::*;
@@ -27,7 +27,7 @@ pub struct Question {
     pub selected: Selection,
     pub queued: bool,
     pub asking: Asking,
-    pub opened: Option<u64>,
+    pub opened: Option<Opened>,
     pub choosing: Option<Choosing>,
 }
 
@@ -189,11 +189,15 @@ impl Sketches {
             ..Question::default()
         };
         let host = cx.host();
-        let page = PageRequest {
-            after: None,
-            limit: None,
+        let asked = Askable {
+            account,
+            of: Whom::Anyone,
+            page: PageRequest {
+                after: None,
+                limit: None,
+            },
         };
-        let read = async move { host.query(ask::Askable { account, page }).await };
+        let read = async move { host.query(asked).await };
         q.loading = Some(cx.land(read, move |v, first, cx| {
             let Some(e) = v.at(place) else {
                 return;
@@ -266,9 +270,9 @@ impl Sketches {
             choosing.found = None;
             return;
         }
-        let asked = ask::AskableNamed {
+        let asked = Askable {
             account: place.0,
-            starts,
+            of: Whom::Named(starts),
             page: PageRequest {
                 after: None,
                 limit: None,
@@ -321,8 +325,7 @@ impl Sketches {
         };
         if q.asking.question().is_some() {
             q.queued = false;
-            let runs_as = self.session.quickchat_runs_as.clone();
-            return quickchat_ask::again(self, asking, runs_as, landed, cx);
+            return question_view::again(self, asking, Talk::Own, landed, cx);
         }
         let ready = !q.basis.failed && q.basis.waiting.is_empty();
         let Some(agent) = q.chosen.filter(|_| ready) else {
@@ -346,8 +349,7 @@ impl Sketches {
         };
         q.queued = false;
         q.fault = None;
-        let runs_as = self.session.quickchat_runs_as.clone();
-        quickchat_ask::ask(self, asking, runs_as, agent, text, landed, cx);
+        question_view::ask(self, asking, (agent, Talk::Own), text, landed, cx);
         cx.notify();
     }
     /// Looks whether the question in doubt on `place` was posted.
@@ -356,16 +358,15 @@ impl Sketches {
         let landed = move |v: &mut Self, _: &str, asked: Asked, cx: &mut Context<Self>| {
             v.asked(place, asked, cx)
         };
-        let runs_as = self.session.quickchat_runs_as.clone();
-        quickchat_ask::look(self, asking, runs_as, landed, cx);
+        question_view::look(self, asking, landed, cx);
     }
     fn asked(&mut self, place: Place, asked: Asked, cx: &mut Context<Self>) {
         let Some(e) = self.at(place) else {
             return;
         };
         match asked {
-            Asked::Opened(n) => {
-                e.question.opened = Some(n);
+            Asked::Opened(opened) => {
+                e.question.opened = Some(opened);
                 e.question.note.reset("");
                 if matches!(e.panel, Panel::Ask) {
                     e.panel = Panel::None;
@@ -381,14 +382,8 @@ impl Sketches {
         cx.notify();
     }
     pub fn open_chat(&mut self, cx: &mut Context<Self>) {
-        let Some(n) = self.editor.question.opened else {
-            return;
-        };
-        if let Some(link) = ducklink::mint(
-            &self.session.chain,
-            quickchat_contract::PROGRAM,
-            &[&n.to_string()],
-        ) {
+        let opened = self.editor.question.opened.as_ref();
+        if let Some(link) = opened.and_then(|opened| opened.link(&self.session.chain)) {
             cx.host().visit(Visit::to(link, LinkPlace::Window));
         }
     }

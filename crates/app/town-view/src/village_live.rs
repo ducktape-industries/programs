@@ -1,5 +1,6 @@
 //! The village as the page paints it: every agent placed where its own record says, and what the
 //! one the walker stands by offers.
+use view::Seat;
 use view::prelude::*;
 
 use crate::directory::{self, Agent, Bound};
@@ -15,6 +16,8 @@ const PLACES: usize = 3;
 pub(crate) struct Live {
     agents: Reread<Vec<Agent>>,
     records: Reread<Records>,
+    /// The program whose rooms an agent is met in.
+    pub(crate) rooms: Seat,
     near: Near,
 }
 
@@ -31,6 +34,12 @@ impl Town {
         let unasked = signed_in && self.runtime.stay.village.agents.is_idle();
         if unasked {
             self.read_agents(cx);
+            cx.follow_seat(
+                self,
+                rooms_trait::NAME,
+                |town| &mut town.runtime.stay.village.rooms,
+                |_, _| {},
+            );
         }
     }
 
@@ -102,14 +111,10 @@ impl Town {
             agent,
             bound: Loadable::Idle,
         };
-        let Some(agent) = agent else { return };
-        let session = &self.runtime.session;
-        let (chain, account) = (session.chain_id.clone(), session.account);
-        let leads = move |place: &str| {
-            let talk = Talk::Place(place.to_owned());
-            talk.link(&chain, account).is_some()
+        let Some((agent, me)) = agent.zip(self.runtime.session.account) else {
+            return;
         };
-        let bound = directory::bound(cx.host(), agent, PLACES, leads);
+        let bound = directory::bound(cx.host(), agent, me, PLACES);
         cx.load(self, bound, |town| {
             &mut town.runtime.stay.village.near.bound
         });
@@ -117,20 +122,27 @@ impl Town {
 
     pub(crate) fn actions(&self, resident: &Resident) -> Vec<(String, Talk)> {
         let Key::Agent(account) = resident.key;
-        let (village, session) = (&self.runtime.stay.village, &self.runtime.session);
-        let leads =
-            |(_, talk): &(String, Talk)| talk.link(&session.chain_id, session.account).is_some();
+        let village = &self.runtime.stay.village;
         let near = Some(&village.near).filter(|near| near.agent == Some(account));
         let bound = near.and_then(|near| near.bound.ready());
-        let places = bound.into_iter().flatten().map(|(id, place)| {
-            let label = say!(conversation_id_place, id, place);
-            (label, Talk::Place(place.clone()))
+        let places = bound.into_iter().flatten().map(|(id, at)| {
+            let thread = at.thread().map(|root| root.to_string());
+            let room = std::iter::once(at.resource.id.as_str());
+            let place: Vec<&str> = room.chain(thread.as_deref()).collect();
+            let label = say!(conversation_id_place, id, place = place.join("/"));
+            (label, Talk::Room(at.clone()))
         });
         let direct = (say!(talk).to_owned(), Talk::Direct(account));
         std::iter::once(direct)
-            .filter(leads)
             .chain(places)
+            .filter(|(_, talk)| self.link_of(talk).is_some())
             .collect()
+    }
+
+    pub(crate) fn link_of(&self, talk: &Talk) -> Option<String> {
+        let session = &self.runtime.session;
+        let rooms = self.runtime.stay.village.rooms.program()?;
+        talk.link(&session.chain_id, session.account, rooms)
     }
 }
 

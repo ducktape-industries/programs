@@ -3,9 +3,10 @@
 //! where they never come to.
 use std::cell::RefCell;
 
-use conversations::{Access, Posting, Readers};
-use files::{BlobId, Change};
+use files_trait::{BlobId, Change, Snapshot};
 use pages::{BlockEdit, BlockId, Kind, Op};
+use resource_trait::before::Access;
+use resource_trait::{Posting, Readers};
 use view::design::Sent;
 use view::methods::{
     BlobGet, ClipboardFiles, FilePick, FileRead, FileRelease, OpPut, Pasted, Pick, Picked, Putting,
@@ -18,14 +19,18 @@ use super::two_writers::{ADA, BO, Desk, Net, SHARED, put};
 use super::*;
 use crate::hand::field_id;
 
-type Files = Submit<files::Files>;
+type Files = Submit<files_trait::Asked>;
 type Laid = (Kind, String);
 
 const PAPER: &str = "pages-paper";
 const OTHER: PageId = 4;
 const CHUNK: [u8; 32] = [9; 32];
-const STANDS_FROM: BlobId = BlobId::Sha256([5; 32]);
 const BEFORE: &str = "one ";
+
+/// The snapshot files answers a commit with.
+fn stands_from() -> Snapshot {
+    Snapshot::named(BlobId::Sha256([5; 32]))
+}
 
 fn png(width: u32, height: u32) -> Vec<u8> {
     let mut png = vec![0x89, b'P', b'N', b'G', 0x0d, 0x0a, 0x1a, 0x0a];
@@ -52,36 +57,35 @@ fn filed() -> Submitted {
     Submitted::Applied {
         frame: FRAME,
         until: UNTIL,
-        output: borsh::to_vec(&STANDS_FROM).expect("a snapshot's id"),
+        output: borsh::to_vec(&stands_from()).expect("a snapshot's id"),
     }
 }
 
 /// Files holding a picture at every path a page names.
-fn holds_every_picture(query: files::Query) -> Result<files::Reply, view::host::Error> {
+fn holds_every_picture(query: files_trait::Query) -> Result<files_trait::Reply, view::host::Error> {
     let size = png(4, 3).len() as u64;
     match query {
-        files::Query::Entries { paths } => {
-            let entry = |path| {
-                Some(files::EntryRow {
-                    path,
-                    node: files::NodeRow::File {
-                        file: BlobId::Sha256([6; 32]),
-                        size,
-                        exec: false,
-                    },
-                    meta: Default::default(),
-                })
+        files_trait::Query::Stands { path } => {
+            let entry = files_trait::EntryInfo {
+                path,
+                node: files_trait::Node::File {
+                    file: BlobId::Sha256([6; 32]),
+                    size,
+                    exec: false,
+                },
+                meta: Default::default(),
             };
-            Ok(files::Reply::Entries(
-                paths.into_iter().map(entry).collect(),
-            ))
+            Ok(files_trait::Reply::Stood(files_trait::Stood {
+                snapshot: None,
+                entry: Some(entry),
+            }))
         }
-        files::Query::Spans { .. } => Ok(files::Reply::Spans(Some(files::Spans {
+        files_trait::Query::Held { .. } => Ok(files_trait::Reply::Held(Some(files_trait::Held {
             size,
             meta: Default::default(),
-            spans: vec![files::Span {
+            sealed: false,
+            pieces: vec![files_trait::Piece {
                 blob: BlobId::Sha256(CHUNK),
-                from: 0,
                 len: size,
             }],
         }))),
@@ -113,7 +117,7 @@ impl Studio {
         let host = ada.cx.host();
         host.ends::<OpPut>(|put| Ok(Putting::Held(vec![CHUNK; put.blobs.len()])));
         host.handle::<Files>(|_| Ok(filed()));
-        host.handle::<Asked<files::Files>>(holds_every_picture);
+        host.handle::<Asked<files_trait::Asked>>(holds_every_picture);
         host.handle::<BlobGet>(|_| Ok(Some(png(4, 3))));
         let studio = Studio { net, ada, given };
         studio.reads_files();
@@ -237,10 +241,10 @@ impl Studio {
         *place
     }
 
-    fn commits(&self) -> Vec<(Option<BlobId>, Vec<Change>)> {
+    fn commits(&self) -> Vec<(Option<Snapshot>, Vec<Change>)> {
         let ops = self.ada.cx.host().requests::<Files>().into_iter();
         let commits = ops.map(|op| match op {
-            files::Op::Commit { base, changes, .. } => (base, changes),
+            files_trait::Op::Commit(files_trait::Commit { base, changes, .. }) => (base, changes),
             op => panic!("no commit: {op:?}"),
         });
         commits.collect()
@@ -308,7 +312,8 @@ fn a_picture_picked_from_the_menu_goes_up_in_its_place_and_the_writer_goes_on_un
         Change::Put {
             path,
             meta,
-            content,
+            size: put,
+            blobs,
             ..
         },
     ] = changes.as_slice()
@@ -316,8 +321,10 @@ fn a_picture_picked_from_the_menu_goes_up_in_its_place_and_the_writer_goes_on_un
         panic!("one file, not {changes:?}");
     };
     assert_eq!(path, url);
-    let chunks = vec![BlobId::Sha256(CHUNK)];
-    assert_eq!(*content, files::Content::Chunks { size, chunks });
+    assert_eq!(
+        (*put, blobs.as_slice()),
+        (size, &[BlobId::Sha256(CHUNK)][..])
+    );
     let said = ["name", "content-type", "source.page"].map(|key| meta[key].as_str());
     assert_eq!(said, ["cat.png", "image/png", "3"]);
     assert_eq!(studio.let_go(), [[0]]);
@@ -517,7 +524,7 @@ fn a_picture_whose_place_goes_while_files_takes_it_is_taken_out_of_files_again()
     let [Change::Put { path, .. }] = made.as_slice() else {
         panic!("one file, not {made:?}");
     };
-    assert_eq!(*base, STANDS_FROM);
+    assert_eq!(*base, stands_from());
     let taken = Change::Remove { path: path.clone() };
     assert_eq!(*gone, [taken]);
     assert_eq!(studio.laid(), [line(BEFORE), line("two")]);

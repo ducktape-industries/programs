@@ -129,6 +129,8 @@ pub struct Tasks {
     whose: Whose,
     #[serde(skip)]
     pub(crate) chain: Option<String>,
+    pub(crate) talks: view::Seat,
+    pub(crate) agents: view::Seat,
     #[serde(skip)]
     accounts: Accounts,
     #[serde(skip)]
@@ -253,6 +255,13 @@ impl View for Tasks {
     fn attach(&mut self, _: &mut Window, cx: &mut Context<Self>) {
         self.accounts = Accounts::follow(cx, |view| &mut view.accounts);
         self.people = Found::who_answer();
+        cx.follow_seat(
+            self,
+            messaging_trait::NAME,
+            |view| &mut view.talks,
+            |_, _| {},
+        );
+        cx.follow_seat(self, agents_trait::NAME, |view| &mut view.agents, |_, _| {});
         Visits::follow_links(
             cx,
             |view| &mut view.visits,
@@ -377,9 +386,6 @@ impl Tasks {
 
     fn ticked(&mut self, tip: &Tip, cx: &mut Context<Self>) {
         cx.time_is(tip.time);
-        if let Some(sessions) = &self.open.sessions {
-            sessions.update(cx, |sessions, cx| sessions.ticked(tip, cx));
-        }
         self.list().update(cx, |list, cx| list.ticked(tip.time, cx));
     }
 

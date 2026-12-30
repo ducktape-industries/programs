@@ -1,8 +1,20 @@
 //! Where a conversation's place opens: a room in chat, any other place where the program that owns
-//! it shows it, by the title and path of its own that conversations' `PlaceLabel` answers.
-use conversations_contract::view::called;
+//! it shows it, by the title and path of its own that the program answers.
 use harness_contract::{Place, Spot, ThreadRow};
+use resource_trait::{Address, Resource, called};
 use view::prelude::*;
+
+/// Whether people talk there of whatever they like, as harness tells a room from what else is
+/// discussed.
+pub(crate) fn is_a_room(at: &Resource) -> bool {
+    Place::of(Address::of(at.clone()), None).is_a_room()
+}
+
+/// The room of that id, as a conversation is bound to it.
+pub(crate) fn room(id: &str) -> Resource {
+    let channel = id.to_owned();
+    Place::Channel { channel }.resource()
+}
 
 #[derive(Clone, Debug, PartialEq)]
 pub(crate) struct Opening {
@@ -13,13 +25,13 @@ pub(crate) struct Opening {
 }
 
 impl Opening {
-    pub(crate) fn room(channel: &str, root: Option<u64>) -> Opening {
+    pub(crate) fn room(id: &str, root: Option<u64>) -> Opening {
         let root = root.map(|root| root.to_string());
         Opening {
             title: None,
             words: say!(open_in_chat).to_owned(),
-            program: chat_contract::PROGRAM.to_owned(),
-            path: [channel.to_owned()].into_iter().chain(root).collect(),
+            program: room(id).program,
+            path: [id.to_owned()].into_iter().chain(root).collect(),
         }
     }
 
@@ -30,10 +42,8 @@ impl Opening {
             }
             Place::Resource { .. } | Place::Part { .. } => place.address(),
         };
-        let resource = at.resource.clone();
-        let label = host
-            .query(conversations_contract::ask::PlaceLabel { at })
-            .await?;
+        let label = view::talk::label(host, &at).await?;
+        let resource = at.resource;
         Ok(label.map(|label| Opening {
             title: Some(label.title),
             words: say!(open_resource, resource = called(&resource)),
@@ -45,8 +55,7 @@ impl Opening {
     /// Where an ask was said: its thread in a room, else the thing it was said at.
     pub(crate) fn said_at(spot: &Spot) -> Option<Opening> {
         let label = spot.label.as_ref()?;
-        let in_a_room = spot.resource.program == chat_contract::PROGRAM;
-        let post = spot.post.as_ref().filter(|_| in_a_room);
+        let post = spot.post.as_ref().filter(|_| is_a_room(&spot.resource));
         let root = post.and_then(|post| post.thread());
         let root = root.map(|root| root.to_string());
         Some(Opening {

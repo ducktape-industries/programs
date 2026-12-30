@@ -1,7 +1,7 @@
 //! Why no AI account answers what is asked here, in one sentence, and the one step that ends it: the
 //! reader's own account to put back in use first, for nobody else can, then the limit that ends by
 //! itself, then whose account it is, then that there is none.
-use model_contract::{Kind, OutOfUse, PROGRAM, Standstill, State};
+use harness_provider_trait::{BackBy, OutOfUse, Standstill};
 use view::prelude::*;
 
 use crate::{Conversation, Pane};
@@ -22,37 +22,35 @@ pub(crate) fn told(chat: &Conversation, pane: Pane, cx: &App) -> Vec<Told> {
 
 /// An account whose owner alone puts it back in use, by the login or key it takes.
 fn is_put_back(out: &&OutOfUse) -> bool {
-    matches!(out.account.kind, Kind::Grant | Kind::Key)
+    out.back_by != BackBy::Nothing
 }
 
 impl Told {
     fn of(chat: &Conversation, still: Standstill, cx: &App) -> Told {
         let me = chat.my_account();
         let mut out = still.out.iter().filter(is_put_back);
-        let mine = out.clone().find(|out| Some(out.account.owner) == me);
+        let mine = out.clone().find(|out| Some(out.owner) == me);
         let named = &still.provider_name;
         let (said, mends) = match (mine, still.limited, out.next()) {
             (Some(mine), ..) => (yours(named, mine), Some(mine)),
             (None, Some(limit), _) => (limited(named, limit.until, cx), None),
             (None, None, Some(theirs)) => {
-                let owner = chat_contract::Principal::Account(theirs.account.owner);
+                let owner = conversations_contract::Principal::Account(theirs.owner);
                 let owner = chat.names().member(&owner);
                 (somebodys(named, theirs, &owner), None)
             }
             (None, None, None) => (none(named, still.out.is_empty()), None),
         };
-        let step = match mends.map(|mine| mine.account.kind) {
-            None | Some(Kind::None) => say!(add_account),
-            Some(Kind::Grant) => say!(sign_in_again),
-            Some(Kind::Key) => say!(enter_new_key),
+        let step = match mends.map(|mine| mine.back_by) {
+            None | Some(BackBy::Nothing) => say!(add_account),
+            Some(BackBy::SignIn) => say!(sign_in_again),
+            Some(BackBy::Key) => say!(enter_new_key),
         };
-        let account = mends.map(|mine| mine.account.name.as_str());
-        let path: Vec<&str> = [still.provider.as_str()]
-            .into_iter()
-            .chain(account)
-            .collect();
+        let path = mends.map_or(&still.adds_at, |mine| &mine.mended_at);
+        let path: Vec<&str> = path.iter().map(String::as_str).collect();
+        let models = chat.models.program();
         Told {
-            link: ducklink::mint(&chat.session.chain_id, PROGRAM, &path),
+            link: models.and_then(|models| ducklink::mint(&chat.session.chain_id, models, &path)),
             provider: still.provider.clone(),
             step: step.to_owned(),
             said,
@@ -60,22 +58,18 @@ impl Told {
     }
 }
 
-fn is_running_nowhere(out: &OutOfUse) -> bool {
-    matches!(out.account.state, State::Failed(_))
-}
-
 fn yours(provider: &str, mine: &OutOfUse) -> String {
-    match (mine.account.kind, is_running_nowhere(mine)) {
-        (Kind::Grant, false) => say!(your_provider_account_is_signed, provider),
-        (Kind::Grant, true) => say!(your_provider_account_isnt_running, provider),
+    match (mine.back_by, mine.is_only_down) {
+        (BackBy::SignIn, false) => say!(your_provider_account_is_signed, provider),
+        (BackBy::SignIn, true) => say!(your_provider_account_isnt_running, provider),
         (_, false) => say!(provider_refused_your_key_agents, provider),
         (_, true) => say!(your_provider_key_isnt_running, provider),
     }
 }
 
 fn somebodys(provider: &str, theirs: &OutOfUse, owner: &str) -> String {
-    match (theirs.account.kind, is_running_nowhere(theirs)) {
-        (Kind::Grant, false) => say!(owner_s_provider_account_is, owner, provider),
+    match (theirs.back_by, theirs.is_only_down) {
+        (BackBy::SignIn, false) => say!(owner_s_provider_account_is, owner, provider),
         (_, true) => say!(owner_s_provider_account_isnt, owner, provider),
         (_, false) => say!(provider_refused_owner_s_key, provider, owner),
     }

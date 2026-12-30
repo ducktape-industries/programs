@@ -142,6 +142,8 @@ impl subscriptions_trait::Subscriptions for Passes {
         let hearing = HEARING.get(ctx)?.filter(|(at, _)| *at == address);
         Ok(hearing.is_some_and(|(_, program)| by.is_none_or(|by| by == program)))
     }
+
+    subscriptions_trait::nobody_did_anything!();
 }
 
 /// The subscriptions of a network that has yet to take it: it reads no trait.

@@ -422,10 +422,6 @@ fn title(
         .into_any_element()
 }
 
-pub(crate) fn block_href(height: u64) -> String {
-    format!("duck://explorer/block/{height}")
-}
-
 pub(crate) fn block_link(
     id: impl Into<ElementId>,
     height: u64,
@@ -433,8 +429,14 @@ pub(crate) fn block_link(
     ladder: &Ladder,
 ) -> Stateful<Div> {
     let label = words::block(height);
-    design::link(id, label.clone(), block_href(height), ladder, theme)
-        .aria_label(say!(open_label_in_explorer, label))
+    design::link(
+        id,
+        label.clone(),
+        view::explorer::block(height),
+        ladder,
+        theme,
+    )
+    .aria_label(say!(open_label_in_explorer, label))
 }
 
 fn ref_picker(forge: &Forge, cx: &mut Context<Forge>, theme: &Theme) -> AnyElement {

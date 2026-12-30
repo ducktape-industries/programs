@@ -5,6 +5,7 @@ edition.workspace = true
 license.workspace = true
 
 [dependencies]
+activity-trait = { path = "../../../traits/activity" }
 borsh = { workspace = true }
 program = { path = "../../../sdk/program" }
 store = { path = "../../../sdk/store" }

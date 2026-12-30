@@ -10,7 +10,6 @@ use crate::{Activity, Day, Frame, PROGRAM, Query, Reply, Sent, Used};
 
 mod frames;
 mod tool;
-mod view;
 
 const ADA: &[u8] = &[1; 32];
 const ADA_PHONE: &[u8] = &[2; 32];
@@ -611,4 +610,32 @@ fn an_upgrade_walks_every_move_over_what_an_earlier_build_kept() {
     moves::walked(each_block_from(&host, 9), crate::upgrade::MOVES);
     let state = &host.borrow().state;
     assert!(earlier.iter().all(|row| !state.contains_key(*row)));
+}
+
+#[test]
+fn what_an_account_sent_reads_by_the_trait_as_by_its_own_query() {
+    let (host, _) = told();
+    let page = || PageRequest::first(2);
+    let ctx = host.query(MockHost::env(PROGRAM));
+    let asked = activity_trait::Query::Sent {
+        account: 5,
+        page: page(),
+    };
+    let activity_trait::Reply::Sent(by_trait) =
+        activity_trait::answer::<Activity>(&ctx, asked).unwrap();
+    let own = Query::Sent {
+        account: 5,
+        page: page(),
+    };
+    let Reply::Sent(own) = ask(&host, own) else {
+        panic!("Sent answers its own rows")
+    };
+    let by_trait_rows = by_trait.items.iter().map(|sent| sent.read().unwrap());
+    let own_rows = own.items.iter().map(|sent| sent.read().unwrap());
+    assert_eq!(
+        by_trait_rows.collect::<Vec<_>>(),
+        own_rows.collect::<Vec<_>>()
+    );
+    assert_eq!(by_trait.next, own.next);
+    assert_eq!(own.items.len(), 2);
 }

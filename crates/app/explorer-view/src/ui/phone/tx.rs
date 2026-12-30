@@ -139,7 +139,7 @@ fn ran(id: &str, applied: bool, k: &Look) -> Stateful<Div> {
     let tone = Tone::of_run(applied);
     design::badge(
         SharedString::from(id.to_owned()),
-        activity_contract::view::verdict(applied),
+        view::explorer::verdict(applied),
         &k.ladder,
         tone.ink(&k.theme),
         tone.ground(&k.theme),

@@ -198,7 +198,7 @@ fn mended_in_models(
     theme: &Theme,
     ladder: &Ladder,
 ) -> view::Div {
-    let models = opens_models(format!("{id}-models"), &view.chain, theme, ladder);
+    let models = opens_models(format!("{id}-models"), view, theme, ladder);
     div()
         .flex()
         .flex_col()

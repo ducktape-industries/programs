@@ -31,19 +31,20 @@ fn takes(cx: &TestAppContext) {
             _ => Vec::new(),
         }))
     });
-    files_take(cx);
     cx.host()
-        .handle::<Submit<chat::Chat>>(|_| Ok(applied(Vec::new())));
+        .handle::<Submit<files_contract::Contract>>(|_| Ok(applied(Vec::new())));
+    cx.host()
+        .handle::<Submit<chat_contract::Contract>>(|_| Ok(applied(Vec::new())));
     cx.host()
         .handle::<Submit<Halo>>(|_| Ok(applied(Vec::new())));
     cx.host()
-        .handle::<Submit<::conversations::Conversations>>(|_| Ok(applied(Vec::new())));
+        .handle::<Submit<starting_team::Greeted>>(|_| Ok(applied(Vec::new())));
 }
 
 fn put(cx: &TestAppContext) -> String {
     let puts = cx.host().requests::<OpPut>().into_iter();
     let blobs = puts.flat_map(|put| put.blobs);
-    let blobs = blobs.filter(|blob| blob.kind == files::CHUNK);
+    let blobs = blobs.filter(|blob| blob.kind == files_trait::BLOB_KIND);
     let texts = blobs.map(|blob| match blob.body {
         BlobBody::Bytes(bytes) => String::from_utf8(bytes).unwrap(),
         other => panic!("the team's files go up as bytes: {other:?}"),
@@ -72,8 +73,7 @@ fn made(cx: &TestAppContext, language: &str) {
     assert_eq!(cx.host().requests::<Submit<Halo>>(), [lent]);
     assert!(put(cx).contains("claude-listed"));
     assert_eq!(
-        cx.host()
-            .requests::<Submit<::conversations::Conversations>>(),
+        cx.host().requests::<Submit<starting_team::Greeted>>(),
         [Speech::brought(language).saying(|| starting_team::first_greeting(CHIEF, EDDY, None))]
     );
     assert!(cx.find("team-set-up").is_none(), "back at the list");
@@ -103,7 +103,7 @@ fn the_press_sends_what_the_page_has_read_and_reads_nothing_first() {
     cx.simulate_click("agents-empty-team");
     cx.run_until_parked();
     cx.host().never::<Query<programs::Programs>>();
-    cx.host().never::<Query<chat::Chat>>();
+    cx.host().never::<Query<chat_contract::Contract>>();
     cx.simulate_click("team-set-up");
     cx.run_until_parked();
     made(&cx, "en");
@@ -113,7 +113,7 @@ fn the_press_sends_what_the_page_has_read_and_reads_nothing_first() {
 fn the_button_takes_no_press_before_what_the_team_rests_on_is_read() {
     let (mut cx, _) = seated(without_agents(), EDDY);
     takes(&cx);
-    cx.host().never::<Query<chat::Chat>>();
+    cx.host().never::<Query<chat_contract::Contract>>();
     cx.simulate_click("agents-empty-team");
     cx.run_until_parked();
     assert_eq!(cx.interactivity("team-set-up").aria.disabled, Some(true));
@@ -123,16 +123,16 @@ fn the_button_takes_no_press_before_what_the_team_rests_on_is_read() {
 fn what_could_not_be_read_for_the_team_is_said_and_read_again_at_a_press() {
     let (mut cx, _) = seated(without_agents(), EDDY);
     takes(&cx);
-    let refused = || view::host::Error::new(files::code::INVALID_INPUT, "no rooms are told here");
+    let refused = || view::host::Error::new(program::code::INVALID_INPUT, "no rooms are told here");
     cx.host()
-        .handle::<Query<chat::Chat>>(move |_| Err(refused()));
+        .handle::<Query<chat_contract::Contract>>(move |_| Err(refused()));
     cx.simulate_click("agents-empty-team");
     cx.run_until_parked();
     assert!(cx.find("team-problem").is_some(), "{:?}", cx.texts());
     assert!(offers_another_try(&cx), "{:?}", cx.texts());
     cx.host()
-        .handle::<Query<chat::Chat>>(move |asked| match asked {
-            chat::Query::Channel { .. } => Ok(chat::Reply::Channel(None)),
+        .handle::<Query<chat_contract::Contract>>(move |asked| match asked {
+            chat_contract::Query::Channel { .. } => Ok(chat_contract::Reply::Channel(None)),
             _ => Err(refused()),
         });
     cx.simulate_click("team-set-up");
@@ -204,10 +204,7 @@ fn a_phone_that_opens_with_the_work_offers_the_team_first_while_nobody_works() {
 fn answered_by_two() -> Net {
     Net {
         serving: vec![(ANTHROPIC.into(), 1), ("openai".into(), 1)],
-        models: vec![
-            model_account(ANTHROPIC, "team", None),
-            model_account("openai", "spare", None),
-        ],
+        models: vec![model_account(ANTHROPIC), model_account("openai")],
         listed: vec![
             (ANTHROPIC, "claude-listed", "Claude Listed"),
             ("openai", "gpt-listed", "GPT Listed"),
@@ -222,9 +219,7 @@ fn the_sheet_opens_on_the_provider_and_model_a_founding_takes() {
     let listed = [("google", "gemini-listed"), ("openai", "gpt-listed")];
     let net = Net {
         serving: listed.map(|(provider, _)| (provider.into(), 1)).to_vec(),
-        models: listed
-            .map(|(provider, _)| model_account(provider, "team", None))
-            .to_vec(),
+        models: listed.map(|(provider, _)| model_account(provider)).to_vec(),
         listed: listed.map(|(provider, id)| (provider, id, id)).to_vec(),
         ..without_agents()
     };
@@ -322,12 +317,12 @@ fn a_network_without_a_ready_model_account_is_sent_to_models_first() {
 fn a_refused_team_says_why_and_may_be_tried_again() {
     let (mut cx, _) = seated(without_agents(), EDDY);
     takes(&cx);
-    cx.host().handle::<Submit<files::Files>>(|_| {
+    cx.host().handle::<Submit<files_contract::Contract>>(|_| {
         Ok(Submitted::Refused {
             frame: [0; 32],
             until: 0,
             refusal: view::host::Error::new(
-                files::code::INVALID_INPUT,
+                program::code::INVALID_INPUT,
                 "only account 12 may write there",
             ),
         })
@@ -338,8 +333,6 @@ fn a_refused_team_says_why_and_may_be_tried_again() {
     }
     assert!(cx.find("team-problem").is_some(), "{:?}", cx.texts());
     assert!(offers_another_try(&cx), "{:?}", cx.texts());
-    let told = cx
-        .host()
-        .requests::<Submit<::conversations::Conversations>>();
+    let told = cx.host().requests::<Submit<starting_team::Greeted>>();
     assert!(told.is_empty());
 }

@@ -1,0 +1,304 @@
+{
+  "declaration": "(Op, Query, Reply)",
+  "definitions": [
+    [
+      "()",
+      {
+        "primitive": 0
+      }
+    ],
+    [
+      "(Op, Query, Reply)",
+      {
+        "tuple": {
+          "elements": [
+            "Op",
+            "Query",
+            "Reply"
+          ]
+        }
+      }
+    ],
+    [
+      "Address",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "resource",
+                "Resource"
+              ],
+              [
+                "anchor",
+                "Vec<Part>"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Held",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "joined",
+                "Vec<u64>"
+              ],
+              [
+                "path",
+                "Vec<String>"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Nothing",
+      {
+        "enum": {
+          "tag_width": 1,
+          "variants": []
+        }
+      }
+    ],
+    [
+      "Op",
+      {
+        "struct": {
+          "fields": {
+            "unnamed_fields": [
+              "Nothing"
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Open<Held>",
+      {
+        "sequence": {
+          "elements": "u8",
+          "length_range": {
+            "end": 4294967295,
+            "start": 0
+          },
+          "length_width": 4
+        }
+      }
+    ],
+    [
+      "Option<Open<Held>>",
+      {
+        "enum": {
+          "tag_width": 1,
+          "variants": [
+            [
+              0,
+              "None",
+              "()"
+            ],
+            [
+              1,
+              "Some",
+              "Open<Held>"
+            ]
+          ]
+        }
+      }
+    ],
+    [
+      "Part",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "kind",
+                "String"
+              ],
+              [
+                "id",
+                "String"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Query",
+      {
+        "enum": {
+          "tag_width": 1,
+          "variants": [
+            [
+              0,
+              "At",
+              "Query__At"
+            ]
+          ]
+        }
+      }
+    ],
+    [
+      "Query__At",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "places",
+                "Vec<Address>"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Reply",
+      {
+        "enum": {
+          "tag_width": 1,
+          "variants": [
+            [
+              0,
+              "At",
+              "Reply__At"
+            ]
+          ]
+        }
+      }
+    ],
+    [
+      "Reply__At",
+      {
+        "struct": {
+          "fields": {
+            "unnamed_fields": [
+              "Vec<Option<Open<Held>>>"
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Resource",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "program",
+                "String"
+              ],
+              [
+                "kind",
+                "String"
+              ],
+              [
+                "id",
+                "String"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "String",
+      {
+        "sequence": {
+          "elements": "u8",
+          "length_range": {
+            "end": 4294967295,
+            "start": 0
+          },
+          "length_width": 4
+        }
+      }
+    ],
+    [
+      "Vec<Address>",
+      {
+        "sequence": {
+          "elements": "Address",
+          "length_range": {
+            "end": 4294967295,
+            "start": 0
+          },
+          "length_width": 4
+        }
+      }
+    ],
+    [
+      "Vec<Option<Open<Held>>>",
+      {
+        "sequence": {
+          "elements": "Option<Open<Held>>",
+          "length_range": {
+            "end": 4294967295,
+            "start": 0
+          },
+          "length_width": 4
+        }
+      }
+    ],
+    [
+      "Vec<Part>",
+      {
+        "sequence": {
+          "elements": "Part",
+          "length_range": {
+            "end": 4294967295,
+            "start": 0
+          },
+          "length_width": 4
+        }
+      }
+    ],
+    [
+      "Vec<String>",
+      {
+        "sequence": {
+          "elements": "String",
+          "length_range": {
+            "end": 4294967295,
+            "start": 0
+          },
+          "length_width": 4
+        }
+      }
+    ],
+    [
+      "Vec<u64>",
+      {
+        "sequence": {
+          "elements": "u64",
+          "length_range": {
+            "end": 4294967295,
+            "start": 0
+          },
+          "length_width": 4
+        }
+      }
+    ],
+    [
+      "u64",
+      {
+        "primitive": 8
+      }
+    ],
+    [
+      "u8",
+      {
+        "primitive": 1
+      }
+    ]
+  ]
+}

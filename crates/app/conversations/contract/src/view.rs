@@ -1,24 +1,13 @@
 //! What a view reads of a conversation beside its queries: a channel's roots into one page, and the
 //! ids its rows keep. Each takes the asker (`|ask| host.query(ask)` in a view), so this crate links
-//! no view runtime. What a resource is [`called`] is display text, not identity.
+//! no view runtime.
 use crate::{Address, MsgRow, Name, PageRequest, PageResponse, Principal, Resource, ask};
 use ::program::Error;
 use std::collections::BTreeMap;
 use std::future::Future;
 
-const FIRST_NUMBER_NOBODY_COUNTED: u64 = 1_000_000_000;
-
-/// What a person calls a resource: its kind, and its id unless a clock or a device made it up.
-pub fn called(resource: &Resource) -> String {
-    let number = resource.id.parse::<u64>();
-    let made_up = number.is_ok_and(|number| number >= FIRST_NUMBER_NOBODY_COUNTED);
-    match made_up {
-        true => resource.kind.clone(),
-        false => format!("{} {}", resource.kind, resource.id),
-    }
-}
-
 pub use design::names::{Names, unnamed};
+pub use resource_trait::called;
 
 pub async fn roots<F: Future<Output = Result<PageResponse<MsgRow>, Error>>>(
     ask: impl Fn(ask::Roots) -> F,
@@ -138,14 +127,5 @@ mod tests {
             assert_eq!(had(program), ["rooms", "o/rooms", "p/rooms"]);
         }
         assert_eq!(had("never/renamed"), ["never/renamed"]);
-    }
-
-    #[test]
-    fn a_resource_is_called_by_its_kind_and_a_number_or_name_a_person_would_say() {
-        let said = |kind: &str, id: &str| called(&Resource::new("garage/tools", kind, id));
-        assert_eq!(said("task", "1952"), "task 1952");
-        assert_eq!(said("change", "web:12"), "change web:12");
-        assert_eq!(said("page", "1796724416"), "page");
-        assert_eq!(said("page", "5284720193740219384"), "page");
     }
 }

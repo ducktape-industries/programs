@@ -7,7 +7,7 @@ use super::threads::room_of;
 use super::*;
 use crate::voice::Stage;
 use conversations::{Op, Said};
-use files::{BlobId, Change as Changed, Content};
+use files_trait::{BlobId, Change as Changed};
 use std::collections::BTreeMap;
 use view::methods::{
     BlobGet, ClipboardWrite, HostMethods, HostShow, Hosted, OpPut, Picked, Place, Putting,
@@ -21,7 +21,7 @@ const SNAPSHOT: [u8; 32] = [5; 32];
 const SOUND: &str = "chat-voice-heard";
 
 #[derive(Clone, Default)]
-pub(super) struct Kept(Rc<RefCell<Vec<(String, files::Spans)>>>);
+pub(super) struct Kept(Rc<RefCell<Vec<(String, files_trait::Held)>>>);
 
 impl Kept {
     pub(super) fn holds(&self, path: &str, chunk: [u8; 32]) {
@@ -29,65 +29,67 @@ impl Kept {
     }
 
     pub(super) fn holds_sealed(&self, path: &str, chunk: [u8; 32]) {
-        let wrap = files_contract::sealed::WRAP.to_owned();
-        let meta = BTreeMap::from([(wrap, "its key".to_owned())]);
-        self.put(path, &meta, vec![BlobId::Sha256(chunk)]);
+        self.holds(path, chunk);
+        self.0
+            .borrow_mut()
+            .last_mut()
+            .expect("what was put")
+            .1
+            .sealed = true;
     }
 
     fn put(&self, path: &str, meta: &BTreeMap<String, String>, chunks: Vec<BlobId>) {
-        let span = |blob| files::Span {
-            blob,
-            from: 0,
-            len: 3,
-        };
-        let held = files::Spans {
+        let piece = |blob| files_trait::Piece { blob, len: 3 };
+        let held = files_trait::Held {
             size: 3,
             meta: meta.clone(),
-            spans: chunks.into_iter().map(span).collect(),
+            sealed: false,
+            pieces: chunks.into_iter().map(piece).collect(),
         };
         self.0.borrow_mut().push((path.to_owned(), held));
     }
 
-    fn answer(&self, query: files::Query) -> files::Reply {
+    fn answer(&self, query: files_trait::Query) -> files_trait::Reply {
         let kept = self.0.borrow();
         match query {
-            files::Query::Stat { path, .. } => {
+            files_trait::Query::Stat { path, .. } => {
                 let at = kept.iter().position(|(held, _)| *held == path);
-                let entry = at.map(|at| files::EntryInfo {
+                let entry = at.map(|at| files_trait::EntryInfo {
                     path,
-                    node: files::Node::File {
+                    node: files_trait::Node::File {
                         file: BlobId::Sha256([at as u8 + 1; 32]),
                         size: 3,
                         exec: false,
                     },
                     meta: Default::default(),
                 });
-                files::Reply::Stat {
-                    snapshot: Some(BlobId::Sha256(SNAPSHOT)),
+                files_trait::Reply::Stood(files_trait::Stood {
+                    snapshot: Some(files_trait::Snapshot::named(BlobId::Sha256(SNAPSHOT))),
                     entry,
-                }
+                })
             }
-            files::Query::Spans { file, .. } => {
+            files_trait::Query::Held { file, .. } => {
                 let BlobId::Sha256([at, ..]) = file else {
                     panic!("files names its files by sha256")
                 };
-                files::Reply::Spans(kept.get(at as usize - 1).map(|(_, held)| held.clone()))
+                files_trait::Reply::Held(kept.get(at as usize - 1).map(|(_, held)| held.clone()))
             }
-            files::Query::Entries { paths } => {
-                files::Reply::Entries(paths.iter().map(|_| None).collect())
-            }
-            files::Query::ProgramPersonalOf { .. } => files::Reply::PersonalFolder(None),
+            files_trait::Query::Stands { .. } => files_trait::Reply::Stood(files_trait::Stood {
+                snapshot: None,
+                entry: None,
+            }),
             query => panic!("unexpected files query: {query:?}"),
         }
     }
 
     pub(super) fn serve(&self, cx: &mut TestAppContext) {
+        super::attachments::no_folder(cx);
         let answers = self.clone();
         cx.host()
-            .handle::<Ask<files::Files>>(move |query| Ok(answers.answer(query)));
+            .handle::<Ask<files_trait::Asked>>(move |query| Ok(answers.answer(query)));
         let takes = self.clone();
-        cx.host().handle::<Submit<files::Files>>(move |op| {
-            let files::Op::Commit { changes, .. } = op else {
+        cx.host().handle::<Submit<files_trait::Asked>>(move |op| {
+            let files_trait::Op::Commit(files_trait::Commit { changes, .. }) = op else {
                 panic!("only a file is committed here")
             };
             for change in changes {
@@ -95,11 +97,10 @@ impl Kept {
                     Changed::Put {
                         path,
                         meta,
-                        content: Content::Chunks { chunks, .. },
+                        blobs: chunks,
                         ..
                     } => takes.put(&path, &meta, chunks),
                     Changed::Remove { .. } => {}
-                    _ => panic!("only a file's chunks are put here"),
                 }
             }
             Ok(view::testing::applied(Vec::new()))

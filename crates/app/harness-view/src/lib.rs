@@ -158,6 +158,12 @@ pub struct Agents {
     is_seated: bool,
     #[serde(skip)]
     chain: String,
+    /// The program that keeps the network's files, for the links to them.
+    #[serde(default)]
+    files: view::Seat,
+    /// The program that asks models for the network's agents, for the links to its accounts.
+    #[serde(default)]
+    models: view::Seat,
     #[serde(skip)]
     detail: Told<Detailed>,
     #[serde(default)]
@@ -491,6 +497,13 @@ impl View for Agents {
             }
         })
         .detach();
+        cx.follow_seat(self, files_trait::NAME, |view| &mut view.files, |_, _| {});
+        cx.follow_seat(
+            self,
+            harness_provider_trait::NAME,
+            |view| &mut view.models,
+            Self::settle_front,
+        );
         view::unsent::Records::follow(cx);
         self.visits = view::Visits::follow(
             cx,
@@ -521,7 +534,7 @@ impl View for Agents {
         })
         .detach();
         cx.follow::<ChainHeads>((), |view, head, cx| match head {
-            Ok(head) => view.ticked(head.height, head.time, cx),
+            Ok(head) => view.ticked(head.time, cx),
             Err(refusal) => cx.log_refused("the chain's heads", &refusal),
         })
         .detach();
@@ -731,14 +744,9 @@ impl Agents {
         self.read_screen(cx);
     }
 
-    fn ticked(&mut self, height: u64, time: u64, cx: &mut Context<Self>) {
+    fn ticked(&mut self, time: u64, cx: &mut Context<Self>) {
         self.now = time;
         cx.time_is(time);
-        tell(&self.waits, cx, |waits, cx| {
-            if waits.ticked(height, time) {
-                cx.notify();
-            }
-        });
         self.follow_stats(cx);
         tell(&self.roll, cx, |roll, cx| roll.ticked(time, cx));
         tell(&self.usage, cx, |usage, cx| usage.ticked(time, cx));

@@ -1,6 +1,7 @@
 //! Tidy's model natively: what an agent's message says to it, the request it sends, and the
 //! remove and group edits an answer makes of Desk's rows, with their Undo.
-use conversations::{Block, MsgRow, Principal};
+use messaging_trait::{Block, Message, Principal, Resource};
+use question_view::Opened;
 
 use super::{
     Answer, End, Group, Heard, Sent, Tidied, Tidying, Undo, first_sentence, heard, item_of,
@@ -68,11 +69,19 @@ fn sent(items: &[&str]) -> Vec<String> {
     items.iter().map(|item| open_key("chat", item)).collect()
 }
 
-fn said_by(agent: u64, text: &str, blocks: Vec<Block>) -> MsgRow {
-    MsgRow {
-        text: text.into(),
-        blocks,
-        ..MsgRow::by(Principal::Account(agent))
+fn said_by(agent: u64, text: &str, blocks: Vec<Block>) -> Message {
+    Message {
+        blocks: std::iter::once(Block::paragraph(text))
+            .chain(blocks)
+            .collect(),
+        ..Message::by(Principal::Account(agent))
+    }
+}
+
+fn ninth() -> Opened {
+    Opened {
+        at: Resource::new("acme/talks", "talk", "9"),
+        path: vec!["9".into()],
     }
 }
 
@@ -153,7 +162,7 @@ fn only_the_asked_agents_standing_messages_are_heard() {
     let block = vec![tidy_block(r#"{"remove": [1]}"#)];
     let person = said_by(18, "Tidy my Desk.", block.clone());
     assert_eq!(heard(&person, 17), None, "the ask itself is the person's");
-    let deleted = MsgRow {
+    let deleted = Message {
         deleted: true,
         ..said_by(17, "", block)
     };
@@ -226,7 +235,7 @@ fn the_record_reads_back_as_it_was_kept() {
     let tidying = Tidying {
         ask: "tidy-01".into(),
         agent: 17,
-        quickchat: Some(9),
+        talk: Some(ninth()),
         sent: sent(&["a", "b"]),
         groups: vec![None, Some("Release".into())],
         said: Some("Releases only".into()),
@@ -237,7 +246,7 @@ fn the_record_reads_back_as_it_was_kept() {
     let tidied = Tidied {
         ask: Some("tidy-1".into()),
         agent: 17,
-        quickchat: Some(9),
+        talk: Some(ninth()),
         said: Some("Releases only".into()),
         end: End::Said("Which rows are done?".into()),
     };
@@ -249,14 +258,14 @@ fn the_record_reads_back_as_it_was_kept() {
         Tidied::read(stopped).map(|tidied| tidied.end),
         Some(End::Stopped)
     );
-    let before_quickchat = r#"{"agent": 17, "end": {"Said": "Which rows are done?"}}"#;
+    let before_its_talk = r#"{"agent": 17, "end": {"Said": "Which rows are done?"}}"#;
     assert_eq!(
-        Tidied::read(before_quickchat).map(|tidied| tidied.quickchat),
+        Tidied::read(before_its_talk).map(|tidied| tidied.talk),
         Some(None),
-        "an end kept before it named its quickchat still reads, naming none"
+        "an end kept before it named what its ask opened still reads, naming none"
     );
     assert_eq!(
-        Tidied::read(before_quickchat).map(|tidied| tidied.ask),
+        Tidied::read(before_its_talk).map(|tidied| tidied.ask),
         Some(None),
         "nor its ask, so it has nothing left to tell"
     );

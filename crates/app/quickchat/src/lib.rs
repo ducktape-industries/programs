@@ -2,6 +2,7 @@
 //! titled it last), each account's quickchats newest first, the one it has going with each agent,
 //! and the hooks conversations asks of a quickchat's conversation at `quickchat/<n>`, its agent
 //! hearing it whole (README.md).
+mod by_trait;
 mod discussed;
 mod program;
 mod rules;
@@ -11,6 +12,7 @@ mod tests;
 mod things;
 mod upgrade;
 
+pub use by_trait::describe_by_trait;
 pub use program::Quickchat;
 pub use quickchat_contract::*;
 

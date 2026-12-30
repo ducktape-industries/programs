@@ -13,7 +13,7 @@ pub mod tool;
 pub use ::program::{AccountNumber, BlobId, Ownership, Party, Principal, code};
 use abi::open::Open;
 use borsh::{BorshDeserialize, BorshSchema, BorshSerialize};
-pub use files_trait::{EntryInfo, Node, PUT_FOR};
+pub use files_trait::{EntryInfo, Node, PUT_FOR, TAKEN_OUT_BY};
 use std::collections::BTreeMap;
 pub use store::contents::Span;
 pub use store::{PageRequest, PageResponse, PageRows};
@@ -36,10 +36,6 @@ pub use blob::parts::{KIND as CHUNK, Object as FileObj};
 pub const CHUNK_SIZE: u64 = blob::parts::SIZE;
 
 pub const FILE: &str = "file";
-
-/// In a file's meta, the program its uploader lets take it out again: where a program's root keeps
-/// the file to whoever put it, that program may write it too.
-pub const TAKEN_OUT_BY: &str = "source.taken-out-by";
 
 pub fn chunk_len(size: u64, index: u64) -> u64 {
     let start = index.saturating_mul(CHUNK_SIZE);

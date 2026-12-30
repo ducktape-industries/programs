@@ -693,9 +693,8 @@ fn problems_unless_declined(ended: Ended) -> Result<Vec<String>, Error> {
 }
 
 async fn has_a_logo(host: Host) -> Result<bool, Error> {
-    let live = programs_contract::ask::Program(profile_contract::PROGRAM.to_owned());
-    let (_, live) = host.query(live).await?;
-    Ok(live.is_some())
+    let profile = host.seated(profile_trait::NAME).await?;
+    Ok(profile.is_some())
 }
 
 export_view!(Operations);

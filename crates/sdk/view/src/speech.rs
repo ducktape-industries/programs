@@ -3,7 +3,7 @@
 //! something, so it is asked for no crate that says nothing, and what it answers is kept on this device for the next time.
 use borsh::{BorshDeserialize, BorshSerialize};
 use design::sentence::{Pack, Put, Rules, Speech, Written};
-use profile_contract::{Numbers, Spoken, Wording, ask};
+use profile_trait::{Numbers, Spoken, Wording, ask};
 
 use crate::host::{Error, Host};
 use crate::{App, Context, Task, locale, store};

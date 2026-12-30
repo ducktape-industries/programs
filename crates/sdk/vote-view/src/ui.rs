@@ -93,9 +93,7 @@ pub fn approves(vote: &Vote, shown: Shown) -> Option<Div> {
     if !vote.waits_on(reader) {
         return None;
     }
-    let request = vote.approval.map(|n| n.to_string());
-    let path: Vec<&str> = request.iter().map(String::as_str).collect();
-    let link = ducklink::mint(chain, approvals_contract::PROGRAM, &path)?;
+    let link = ducklink::on_chain(chain, vote.answered_at.as_ref()?)?;
     let id = ElementId::Name(format!("vote-approve-{}", vote.id).into());
     let open = design::open_button(id, say!(open_approvals), link, ladder, theme);
     Some(div().child(open.kind(Kind::Primary)))

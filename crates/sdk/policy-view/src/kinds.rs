@@ -16,9 +16,9 @@ pub(crate) enum Keyed {
     /// A repository's name
     Repo,
     Account,
-    /// A room's id, whose name chat keeps
+    /// A room's id, whose name its program tells
     Room,
-    /// A message's id, whose words conversations keeps
+    /// A message's id, whose words the `messaging` role tells
     Message,
     /// A repository and a change's number
     Change,

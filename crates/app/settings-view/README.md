@@ -21,7 +21,7 @@ A computer that runs with no app on it joins by a line of its own, which Nodes m
 account: Invites links there (`duck://<chain>/halo/add`).
 
 Account also shows whom the reader blocks (identity's `Blocked`), and to an account that runs the
-network (identity's `Operators`) how many reports nobody settled (conversations' `NewReports`)
+network (identity's `Operators`) how many reports nobody settled (the `messaging` trait's `Reported`)
 with the way to them. A person deletes their own account there: one `RevokeMany` names the agents
 they manage that still stand, the computers' accounts they manage, whose votes they cast, then the
 person. The dialog says how many of each and takes it only once their name is typed.
@@ -43,8 +43,8 @@ them comes last, newest first (`DoneFor`), entrusted or agreed ahead.
 
 Notifications is what rings the account beside what calls it, one of three steps: nothing more, the
 answers in threads it is in too, or every message of the rooms it listens to and every `@here` as
-well. Each step is a set of conversations' reasons (`attributed`) the notifications record alerts it
-of. The record keeps it (attribution's `AlertMeOf`, read back by `Alerts`), so it holds on every
+well. Each step is a set of the `messaging` trait's `reasons` the notifications role alerts it
+of. That role keeps it (the `notifications` trait's `AlertMeOf`, read back by `Alerts`), so it holds on every
 device, and one sent any other way is seen here. A step picked stands while its write is out, and
 gives way to what is kept where that is refused. Where an account asked for reasons that make no
 step, none is picked.

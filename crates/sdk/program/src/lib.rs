@@ -64,10 +64,10 @@ pub use mock::{
 #[cfg(target_arch = "wasm32")]
 pub use program::exports;
 pub use program::{
-    Ask, Interface, Program, access, carried, carried_access, carrier_unasked, execute, hook,
+    Act, Ask, Interface, Program, access, carried, carried_access, carrier_unasked, execute, hook,
     hooks, kernel_answered, kernel_unasked, query, resource, slug,
 };
-pub use program_derive::{Ask, Described, asks, calls};
+pub use program_derive::{Act, Ask, Described, asks, calls};
 #[cfg(not(target_arch = "wasm32"))]
 pub use reading::asked_within;
 pub use reading::reads_for;

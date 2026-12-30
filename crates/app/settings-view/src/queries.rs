@@ -9,8 +9,6 @@ use std::collections::{BTreeMap, BTreeSet};
 use view::host::malformed;
 use view::prelude::*;
 
-pub(crate) const HARNESS: &str = "ducktape-industries/harness";
-
 /// Who the seated key is.
 #[derive(Clone, PartialEq, Serialize, Deserialize)]
 pub enum Seat {
@@ -58,7 +56,7 @@ pub struct Agent {
     #[serde(with = "view::borsh_bytes")]
     pub ownership: Ownership,
     #[serde(default)]
-    pub on_harness: bool,
+    pub is_run_here: bool,
     #[serde(with = "view::borsh_bytes")]
     pub avatar: Option<abi::BlobId>,
 }
@@ -97,8 +95,8 @@ impl Agent {
         }
     }
 
-    pub fn harnessed(&self) -> Option<&Script> {
-        self.script().filter(|_| self.on_harness)
+    pub fn run_here(&self) -> Option<&Script> {
+        self.script().filter(|_| self.is_run_here)
     }
 }
 
@@ -211,6 +209,7 @@ async fn managed(host: &Host, manager: u64) -> Result<(Vec<Agent>, Vec<u64>), Er
     let (computers, listed): (Vec<_>, Vec<_>) = standing.partition(is_a_computer);
     let computers = computers.iter().map(|computer| computer.number).collect();
     let mut answers = whom_they_answer(host, listed.iter().map(|agent| agent.number)).await?;
+    let runs_agents = host.seated(agents_trait::NAME).await?;
     let mut names = view::renamed::Names::default();
     let mut agents = Vec::new();
     for agent in listed {
@@ -220,12 +219,13 @@ async fn managed(host: &Host, manager: u64) -> Result<(Vec<Agent>, Vec<u64>), Er
                 number = agent.number
             )));
         };
-        let on_harness = match &kind {
-            Kind::Program {
-                script: Some(script),
-                ..
-            } => names.same(host, &script.calls, HARNESS).await?,
-            _ => false,
+        let script = match &kind {
+            Kind::Program { script, .. } => script.as_ref(),
+            _ => None,
+        };
+        let is_run_here = match script.zip(runs_agents.as_deref()) {
+            Some((script, runs_agents)) => names.same(host, &script.calls, runs_agents).await?,
+            None => false,
         };
         let number = agent.number;
         let ownership = answers.remove(&number).unwrap_or(Ownership::Anyone);
@@ -236,7 +236,7 @@ async fn managed(host: &Host, manager: u64) -> Result<(Vec<Agent>, Vec<u64>), Er
             avatar: agent.card.avatar,
             kind,
             ownership,
-            on_harness,
+            is_run_here,
         });
     }
     Ok((agents, computers))

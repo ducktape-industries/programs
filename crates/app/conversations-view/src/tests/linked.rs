@@ -1,12 +1,12 @@
 //! How linked work stands against the fake host: on a link's card, and at a thread's foot over its
-//! reply field, read from the programs' own answers and harness's, on a wide pane and a phone.
+//! reply field, read from the programs' own answers and whoever runs the agents, on a wide pane and a phone.
 use std::collections::BTreeSet;
 
 use super::*;
 use ::store::standings::{LinkStandings, On, Stage, Standing, Standings, Tone};
+use agents_trait::{Standing as Bound, Which, Work};
 use borsh::{BorshDeserialize, BorshSchema, BorshSerialize};
 use conversations::{Block, Mark, Span};
-use harness::{Asking, BoundConversation, WaitFor, WorkNow};
 use program::preview::LinkAction;
 use view::methods::{
     BlobGet, BlobSection, Call, Change, Changes, NamedQuery, SectionAsk, Sectioned,
@@ -60,16 +60,16 @@ pub(super) struct Works {
     pub(super) standings: Rc<RefCell<Vec<(u64, Standing)>>>,
     pub(super) offers: Rc<RefCell<Vec<u64>>>,
     offers_refused: Rc<std::cell::Cell<bool>>,
-    pub(super) there: Rc<RefCell<Vec<(u64, BoundConversation)>>>,
-    pub(super) turns: Rc<RefCell<Vec<harness::TurnNow>>>,
-    pub(super) marks: Rc<RefCell<Vec<harness::Mark>>>,
+    pub(super) there: Rc<RefCell<Vec<(u64, Bound)>>>,
+    pub(super) turns: Rc<RefCell<Vec<agents_trait::TurnNow>>>,
+    pub(super) marks: Rc<RefCell<Vec<agents_trait::Mark>>>,
     /// What each conversation at work is on.
-    pub(super) works: Rc<RefCell<Vec<WorkNow>>>,
-    /// Whether the network runs what says the words of a linked message.
-    pub(super) previews: Rc<std::cell::Cell<bool>>,
-    pub(super) harness_refuses: Rc<std::cell::Cell<bool>>,
+    pub(super) works: Rc<RefCell<Vec<Work>>>,
+    /// What is said here, where the network runs what says the words of a linked message.
+    pub(super) talk: Rc<RefCell<Option<Talk>>>,
+    pub(super) agents_refuse: Rc<std::cell::Cell<bool>>,
     /// Why no AI account answers what is asked, while none does.
-    pub(super) still: Rc<RefCell<Option<model_contract::Standstill>>>,
+    pub(super) still: Rc<RefCell<Option<harness_provider_trait::Standstill>>>,
 }
 
 pub(super) fn task(n: u64) -> String {
@@ -90,15 +90,14 @@ pub(super) fn done() -> Stage {
     }
 }
 
-pub(super) fn bound(asking: Asking, waiting: Option<WaitFor>) -> BoundConversation {
-    BoundConversation {
+pub(super) fn bound(is_at_work: bool, waits_on: Option<On>) -> Bound {
+    Bound {
         conversation: 41,
         agent: 8,
-        asking,
-        opened: 0,
-        last_time: NOW - MINUTE,
-        kept: None,
-        waiting,
+        is_at_work,
+        moved: Some(NOW - MINUTE),
+        waits_on,
+        model: None,
     }
 }
 
@@ -152,23 +151,28 @@ impl Works {
     }
 
     pub(super) fn serve(&self, cx: &mut TestAppContext) {
-        let previews = self.previews.get();
+        let talk = self.talk.borrow().clone();
+        let previews = talk.is_some();
+        if let Some(talk) = talk {
+            tells_what_is_said(cx, talk);
+        }
+        cx.host().handle::<Ask<resource_trait::Asked>>(is_called);
         cx.host()
-            .handle::<Ask<programs::Programs>>(move |query| match query {
-                programs::Query::Program(name) => {
+            .handle::<Ask<::programs::Programs>>(move |query| match query {
+                ::programs::Query::Program(name) => {
                     let code = match name.as_str() {
                         TASK => Some(TASK_CODE),
                         conversations::PROGRAM if previews => Some(CONVERSATIONS_CODE),
                         _ => None,
                     };
-                    let entry = code.map(|code| programs::Entry {
+                    let entry = code.map(|code| ::programs::Entry {
                         code,
                         program: name,
                         params: Vec::new(),
                     });
-                    Ok(programs::Reply::Program { height: 1, entry })
+                    Ok(::programs::Reply::Program { height: 1, entry })
                 }
-                programs::Query::Views { .. } => Ok(view::testing::no_view_alone()),
+                ::programs::Query::Views { .. } => Ok(view::testing::no_view_alone()),
                 query => panic!("unexpected programs query: {query:?}"),
             });
         cx.host().handle::<BlobSection>(|asked: SectionAsk| {
@@ -198,76 +202,129 @@ impl Works {
         let turns = self.turns.clone();
         let marks = self.marks.clone();
         let works = self.works.clone();
-        let refuses = self.harness_refuses.clone();
+        let refuses = self.agents_refuse.clone();
         let still = self.still.clone();
         cx.host()
-            .handle::<Ask<model_contract::Contract>>(move |asked| match asked {
-                model_contract::Query::Standstill { .. } => {
+            .handle::<Ask<harness_provider_trait::Asked>>(move |asked| match asked {
+                harness_provider_trait::Query::Standstill { .. } => {
                     let still = still.borrow().as_ref().map(Open::of);
-                    Ok(model_contract::Reply::Standstill(still))
+                    Ok(harness_provider_trait::Reply::Standstill(still))
                 }
                 asked => panic!("unexpected model question: {asked:?}"),
             });
         let still = self.still.clone();
         cx.host()
-            .handle::<Ask<harness::Harness>>(move |asked| match asked {
-                harness::Query::PostDetails { .. } => Ok(harness::Reply::PostDetails(empty())),
-                harness::Query::Marks { page, .. } => {
+            .handle::<Ask<agents_trait::Asked>>(move |asked| match asked {
+                agents_trait::Query::Origins { .. } => Ok(agents_trait::Reply::Origins(empty())),
+                agents_trait::Query::Marks { page, .. } => {
                     let marks = marks.borrow();
                     let limit = page.limit.map_or(marks.len(), |limit| limit as usize);
-                    Ok(harness::Reply::Marks(harness::PageResponse {
-                        height: 1,
-                        items: marks.iter().take(limit).cloned().collect(),
+                    Ok(agents_trait::Reply::Marks(agents_trait::PageRows {
+                        items: marks.iter().take(limit).map(Open::of).collect(),
                         next: (marks.len() > limit).then(Vec::new),
                     }))
                 }
-                harness::Query::Drafts { .. } => Ok(harness::Reply::Drafts(Vec::new())),
-                harness::Query::WaitsOnProvider { conversations } => {
+                agents_trait::Query::Drafts { .. } => Ok(agents_trait::Reply::Drafts(Vec::new())),
+                agents_trait::Query::Unanswered { conversations } => {
                     let still = still.borrow();
                     let waits = conversations.into_iter().filter_map(|conversation| {
                         let provider = still.as_ref()?.provider.clone();
-                        Some(Open::of(&harness::ProviderWait {
+                        Some(Open::of(&agents_trait::ProviderWait {
                             conversation,
                             provider,
                         }))
                     });
-                    Ok(harness::Reply::WaitsOnProvider(waits.collect()))
+                    Ok(agents_trait::Reply::Unanswered(waits.collect()))
                 }
-                harness::Query::LiveFeeds { .. } => Ok(harness::Reply::LiveFeeds(Vec::new())),
-                harness::Query::TurnsNow { .. } => {
+                agents_trait::Query::Feeds { .. } => Ok(agents_trait::Reply::Feeds(Vec::new())),
+                agents_trait::Query::Turns { .. } => {
                     let turns = turns.borrow().iter().map(Open::of).collect();
-                    Ok(harness::Reply::TurnsNow(turns))
+                    Ok(agents_trait::Reply::Turns(turns))
                 }
-                harness::Query::StandingAt { .. } | harness::Query::WorkOf { .. }
+                agents_trait::Query::Standing { .. } | agents_trait::Query::Works { .. }
                     if refuses.get() =>
                 {
-                    Err(view::host::Error::new(
-                        "unsupported",
-                        "this harness has no such query",
-                    ))
+                    Err(view::host::Error::new("unsupported", "no such query here"))
                 }
-                harness::Query::WorkOf { conversations, .. } => {
+                agents_trait::Query::Works {
+                    of: agents_trait::Whose::These(conversations),
+                    ..
+                } => {
                     let works = works.borrow();
                     let asked = works.iter();
                     let asked = asked.filter(|work| conversations.contains(&work.conversation));
-                    Ok(harness::Reply::WorkOf(harness::PageRows {
+                    Ok(agents_trait::Reply::Works(agents_trait::PageRows {
                         items: asked.map(Open::of).collect(),
                         next: None,
                     }))
                 }
-                harness::Query::StandingAt { links, .. } => {
-                    Ok(harness::Reply::StandingAt(harness::PageResponse {
-                        height: 1,
-                        items: (there.borrow().iter())
-                            .map(|(n, row)| (task(*n), row.clone()))
-                            .filter(|(link, _)| links.contains(link))
-                            .collect(),
-                        next: None,
-                    }))
+                agents_trait::Query::Standing {
+                    of: Which::Link(link),
+                    ..
+                } => {
+                    let there = there.borrow();
+                    let there = there.iter().filter(|(n, _)| task(*n) == link);
+                    let there = there.map(|(_, row)| Open::of(row));
+                    Ok(agents_trait::Reply::Standing(listed(there.collect())))
                 }
-                query => panic!("unexpected harness question: {query:?}"),
+                query => panic!("unexpected question of agents: {query:?}"),
             });
     }
+}
+
+/// The conversations' program tells any other what is said here, by the trait.
+fn tells_what_is_said(cx: &TestAppContext, talk: Talk) {
+    use messaging_trait::{Message, PageResponse, Query, Reply};
+    cx.host()
+        .fills(messaging_trait::NAME, Some(conversations::PROGRAM));
+    cx.host()
+        .handle::<Ask<messaging_trait::Asked>>(move |asked| {
+            let Query::Messages {
+                at,
+                around: Some(seq),
+                ..
+            } = asked
+            else {
+                panic!("unexpected question of what is said: {asked:?}");
+            };
+            let stands_at = talk.stands_at.borrow();
+            let is_there = stands_at.as_ref().is_none_or(|stands_at| *stands_at == at);
+            let row = talk.message(seq).filter(|_| is_there);
+            let said = row.map(|row| Message {
+                message_id: row.message_id,
+                at,
+                seq,
+                time: row.time,
+                blocks: row.blocks,
+                replies: row.reply_count,
+                ..Message::by(row.author)
+            });
+            Ok(Reply::Messages(PageResponse {
+                height: 1,
+                items: said.into_iter().collect(),
+                next: None,
+            }))
+        });
+}
+
+/// A task by its number; nothing else here has a name of its own.
+fn is_called(asked: resource_trait::Query) -> Result<resource_trait::Reply, view::host::Error> {
+    use resource_trait::{Address, Described, Label, Query, Reply, Resource, What};
+    let Query::Describe {
+        what: What::Object { kind, id, .. },
+    } = asked
+    else {
+        panic!("unexpected question of a thing: {asked:?}");
+    };
+    let described = (kind == "task").then(|| Described {
+        at: Address::of(Resource::new(TASK, &kind, &id)),
+        seq: None,
+        label: Some(Label {
+            title: format!("Task {id}"),
+            path: vec![id.clone()],
+        }),
+    });
+    Ok(Reply::Described(described))
 }
 
 pub(super) fn ada_the_agent() -> identity::Account {
@@ -347,7 +404,7 @@ fn a_threads_foot_says_who_works_at_the_task_it_links_until_the_task_is_over() {
     works
         .standings
         .replace(vec![(7, standing(Stage::UnderWay, 30))]);
-    works.there.replace(vec![(7, bound(Asking::Running, None))]);
+    works.there.replace(vec![(7, bound(true, None))]);
     let (cx, _view, _talk) = a_thread_linking(&[7], &works);
     assert_eq!(foot_says(&cx)[..], ["ada · thinking", "Task 7", "1m"]);
     assert!(
@@ -368,9 +425,9 @@ fn a_count_the_foot_does_not_say_draws_nothing_and_the_next_tool_does() {
     works
         .standings
         .replace(vec![(7, standing(Stage::UnderWay, 30))]);
-    works.there.replace(vec![(7, bound(Asking::Running, None))]);
+    works.there.replace(vec![(7, bound(true, None))]);
     let used = |tools, latest: &str| {
-        vec![harness::TurnNow {
+        vec![agents_trait::TurnNow {
             conversation: 41,
             tools,
             latest: latest.into(),
@@ -382,7 +439,7 @@ fn a_count_the_foot_does_not_say_draws_nothing_and_the_next_tool_does() {
     works.turns.replace(used(1, "reading code"));
     let (mut cx, _view, _talk) = a_thread_linking(&[7], &works);
     assert_eq!(foot_says(&cx)[0], "ada · reading code");
-    let node = cx.host().stand::<harness::Harness>();
+    let node = cx.host().stand::<agents_trait::Asked>();
     let block = |cx: &mut TestAppContext| {
         node.moved();
         cx.run_until_parked();
@@ -415,11 +472,11 @@ fn a_card_washes_when_its_task_stands_another_way_and_at_no_tool_its_agent_takes
     works
         .standings
         .replace(vec![(7, standing(Stage::UnderWay, 30))]);
-    works.there.replace(vec![(7, bound(Asking::Running, None))]);
+    works.there.replace(vec![(7, bound(true, None))]);
     let (mut cx, _view, _talk) = a_thread_linking(&[7], &works);
     assert_eq!(washes(&cx).len(), 0, "a card first shown stands still");
-    let node = cx.host().stand::<harness::Harness>();
-    works.turns.replace(vec![harness::TurnNow {
+    let node = cx.host().stand::<agents_trait::Asked>();
+    works.turns.replace(vec![agents_trait::TurnNow {
         conversation: 41,
         tools: 1,
         latest: "committing code".into(),
@@ -432,12 +489,8 @@ fn a_card_washes_when_its_task_stands_another_way_and_at_no_tool_its_agent_takes
     assert!(cx.has_text("ada · committing code"));
     assert_eq!(washes(&cx).len(), 0, "another tool is no news");
 
-    let wait = WaitFor::Pod {
-        name: "the review".into(),
-    };
-    works
-        .there
-        .replace(vec![(7, bound(Asking::Idle, Some(wait)))]);
+    let wait = On::Words("the review".into());
+    works.there.replace(vec![(7, bound(false, Some(wait)))]);
     node.moved();
     cx.run_until_parked();
     assert!(cx.has_text("Waiting on"));
@@ -454,22 +507,21 @@ fn an_agent_that_moves_is_asked_about_again_at_its_own_link_alone() {
     let works = Works::default();
     let under_way = |n| (n, standing(Stage::UnderWay, 5));
     works.standings.replace((6..9).map(under_way).collect());
-    works.there.replace(vec![(7, bound(Asking::Running, None))]);
+    works.there.replace(vec![(7, bound(true, None))]);
     let (mut cx, _view, _talk) = a_thread_linking(&[6, 7, 8], &works);
-    let node = cx.host().stand::<harness::Harness>();
-    let wait = WaitFor::Pod {
-        name: "the review".into(),
-    };
-    works
-        .there
-        .replace(vec![(7, bound(Asking::Idle, Some(wait)))]);
-    let asked: Vec<Vec<String>> = (node.moved().into_iter())
+    let node = cx.host().stand::<agents_trait::Asked>();
+    let wait = On::Words("the review".into());
+    works.there.replace(vec![(7, bound(false, Some(wait)))]);
+    let asked: Vec<String> = (node.moved().into_iter())
         .filter_map(|asked| match asked {
-            harness::Query::StandingAt { links, .. } => Some(links),
+            agents_trait::Query::Standing {
+                of: Which::Link(link),
+                ..
+            } => Some(link),
             _ => None,
         })
         .collect();
-    assert_eq!(asked, [[task(7)]]);
+    assert_eq!(asked, [task(7)]);
     cx.run_until_parked();
     assert!(cx.has_text("Waiting on"), "{:?}", cx.texts());
 }
@@ -486,12 +538,12 @@ fn a_task_begun_that_nobody_works_at_says_it_stopped() {
 }
 
 #[test]
-fn a_task_under_way_says_nothing_where_harness_has_not_said_who_is_there() {
+fn a_task_under_way_says_nothing_where_nobody_has_said_who_is_there() {
     let works = Works::default();
     works
         .standings
         .replace(vec![(7, standing(Stage::UnderWay, 5))]);
-    works.harness_refuses.set(true);
+    works.agents_refuse.set(true);
     let (mut cx, view, _talk) = a_thread_linking(&[7], &works);
     assert!(cx.has_text("Task 7"));
     assert!(!cx.has_text("Stopped"), "{:?}", cx.texts());
@@ -507,17 +559,12 @@ fn an_idle_agents_wait_for_a_persons_answer_names_the_person() {
     works
         .standings
         .replace(vec![(7, standing(Stage::UnderWay, 5))]);
-    let wait = WaitFor::Message {
-        channel: "dm-7-8".into(),
-        from: Some(7),
-        mentions_me: false,
-    };
     works
         .there
-        .replace(vec![(7, bound(Asking::Idle, Some(wait)))]);
+        .replace(vec![(7, bound(false, Some(On::Account(7))))]);
     let (cx, _view, _talk) = a_thread_linking(&[7], &works);
     let said = foot_says(&cx);
-    assert!(said.contains(&"eddy’s answer".to_owned()), "{said:?}");
+    assert!(said.contains(&"eddy".to_owned()), "{said:?}");
 }
 
 #[test]
@@ -534,37 +581,6 @@ fn a_task_that_waits_on_a_link_is_said_by_what_that_link_is_called() {
     assert_eq!(line.words(), "Waiting on Task 8");
     let said = foot_says(&cx);
     assert!(said.contains(&"Task 8".to_owned()), "{said:?}");
-}
-
-#[test]
-fn an_idle_agents_wait_for_a_block_is_said_by_the_time_it_comes() {
-    let works = Works::default();
-    works
-        .standings
-        .replace(vec![(7, standing(Stage::UnderWay, 5))]);
-    let wait = WaitFor::Height { height: 5_713_500 };
-    works
-        .there
-        .replace(vec![(7, bound(Asking::Idle, Some(wait)))]);
-    let (mut cx, view, _talk) = a_thread_linking(&[7], &works);
-    let words = |cx: &mut TestAppContext| {
-        cx.update(&view, |chat, _, _| {
-            chat.linked_line(&task(7)).expect("a standing").words()
-        })
-    };
-    let comes = design::clock(NOW);
-    assert_eq!(words(&mut cx), format!("Waiting until about {comes}"));
-
-    let later = NOW + 2 * MINUTE;
-    cx.host()
-        .stream::<view::methods::ChainHeads>()
-        .send(view::methods::Head {
-            time: later,
-            ..Default::default()
-        });
-    cx.run_until_parked();
-    let comes = design::clock(later);
-    assert_eq!(words(&mut cx), format!("Waiting until about {comes}"));
 }
 
 #[test]
@@ -603,7 +619,7 @@ fn a_card_says_in_place_of_its_link_how_what_it_links_stands() {
     works
         .standings
         .replace(vec![(7, standing(Stage::UnderWay, 5))]);
-    works.there.replace(vec![(7, bound(Asking::Running, None))]);
+    works.there.replace(vec![(7, bound(true, None))]);
     let (mut cx, view, _talk) = a_thread_linking(&[7], &works);
     let line = cx.update(&view, |chat, _, _| {
         chat.linked_line(&task(7)).expect("a standing")
@@ -620,7 +636,7 @@ fn a_block_that_moves_only_how_long_ago_draws_those_words_alone() {
     works
         .standings
         .replace(vec![(7, standing(Stage::UnderWay, 5))]);
-    works.there.replace(vec![(7, bound(Asking::Running, None))]);
+    works.there.replace(vec![(7, bound(true, None))]);
     let (mut cx, view, _talk) = a_thread_linking(&[7], &works);
     let ago = |cx: &TestAppContext, says: &str| {
         let texts = cx.texts();
@@ -659,7 +675,7 @@ fn on_a_phone_the_foot_stands_over_the_reply_field_of_an_open_thread() {
     works
         .standings
         .replace(vec![(7, standing(Stage::UnderWay, 5))]);
-    works.there.replace(vec![(7, bound(Asking::Running, None))]);
+    works.there.replace(vec![(7, bound(true, None))]);
     let talk = Talk::new();
     let reply = MsgRow {
         thread: Some(2),
@@ -984,16 +1000,16 @@ fn a_room_that_says(message: MsgRow) -> TestAppContext {
     talk.rows.borrow_mut().push(message);
     let (mut cx, view, _talk) = open_on(talk, |cx| {
         Works::default().serve(cx);
-        cx.host().handle::<Ask<programs::Programs>>(|query| {
-            let programs::Query::Program(program) = query else {
+        cx.host().handle::<Ask<::programs::Programs>>(|query| {
+            let ::programs::Query::Program(program) = query else {
                 panic!("unexpected programs query: {query:?}")
             };
-            let entry = Some(programs::Entry {
+            let entry = Some(::programs::Entry {
                 code: TASK_CODE,
                 program,
                 params: Vec::new(),
             });
-            Ok(programs::Reply::Program { height: 1, entry })
+            Ok(::programs::Reply::Program { height: 1, entry })
         });
         cx.host().never::<BlobSection>();
     });

@@ -1,7 +1,7 @@
 //! Who the reader is shown: the names and faces of the accounts drawn, whom an agent answers, and
 //! whom the name being typed finds.
-use chat_contract::Principal;
 use conversations_contract::Block;
+use conversations_contract::Principal;
 use identity_contract::{Ownership, Party};
 use view::Context;
 use view::accounts::{Found, Names};

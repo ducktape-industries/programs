@@ -21,6 +21,8 @@ mod policies;
 mod rings;
 mod trust;
 
+const HARNESS: &str = "ducktape-industries/harness";
+
 fn identity_moves(cx: &mut TestAppContext) {
     cx.host().stand::<Identity>().moved();
     cx.run_until_parked();
@@ -286,7 +288,8 @@ fn seated(state: &str, dark: bool) -> (TestAppContext, StreamSender<HostSession>
         _ => {}
     }
     cx.set_global(if dark { Theme::dark() } else { Theme::light() });
-    cx.host().runs(&[crate::queries::HARNESS]);
+    cx.host().runs(&[HARNESS]);
+    cx.host().fills(agents_trait::NAME, Some(HARNESS));
     cx.open::<Settings>();
     props.send(Session {
         signer: if state == "empty" {
@@ -1018,7 +1021,8 @@ fn long_host_key_is_truncated_and_non_validator_standing_is_quiet() {
         q => Ok(ungoverned(q)),
     });
     cx.set_global(Theme::light());
-    cx.host().runs(&[crate::queries::HARNESS]);
+    cx.host().runs(&[HARNESS]);
+    cx.host().fills(agents_trait::NAME, Some(HARNESS));
     cx.open::<Settings>();
     props.send(Session {
         signer: long_hex.clone(),
@@ -1106,11 +1110,12 @@ fn scripted(calls: &str) -> identity::Account {
 }
 
 fn with_scout(state: &str, agent: identity::Account) -> TestAppContext {
-    with_scout_on(state, agent, "ducktape-industries/harness")
+    with_scout_on(state, agent, HARNESS)
 }
 
 fn with_scout_on(state: &str, agent: identity::Account, harness_now: &str) -> TestAppContext {
     let (mut cx, props) = seated(state, false);
+    cx.host().fills(agents_trait::NAME, Some(harness_now));
     let harness_now = harness_now.to_owned();
     cx.host()
         .handle::<Query<programs::Programs>>(move |q| match q {
@@ -1155,7 +1160,7 @@ fn with_scout_on(state: &str, agent: identity::Account, harness_now: &str) -> Te
 
 #[test]
 fn a_harness_agent_keeps_its_photo_and_opens_in_agents() {
-    let mut cx = with_scout("ready", scripted("ducktape-industries/harness"));
+    let mut cx = with_scout("ready", scripted(HARNESS));
     assert!(cx.has_text("harness"), "{:?}", cx.texts());
     for gone in [
         "settings/agents/12/rename",
@@ -1163,7 +1168,7 @@ fn a_harness_agent_keeps_its_photo_and_opens_in_agents() {
         "settings/agents/12/revoke",
         "settings/agents/12/answering",
         "settings/agents/12/key/open",
-        "settings/agents/12/harness",
+        "settings/agents/12/run",
     ] {
         assert!(cx.find(gone).is_none(), "{gone}: {:?}", cx.texts());
     }
@@ -1198,7 +1203,7 @@ fn an_external_agent_takes_a_key_and_runs_on_harness_from_its_row() {
     ] {
         assert!(cx.has_text(text), "{text}: {:?}", cx.texts());
     }
-    cx.simulate_click("settings/agents/12/harness");
+    cx.simulate_click("settings/agents/12/run");
     assert_eq!(
         cx.host().visited(view::methods::LinkPlace::Here),
         ["duck://garage-0a1b2c3d/@ducktape-industries/harness/create/12".to_owned()]
@@ -1217,11 +1222,11 @@ fn an_external_agent_takes_a_key_and_runs_on_harness_from_its_row() {
 }
 
 #[test]
-fn an_agent_is_offered_to_harness_only_while_harness_runs() {
+fn an_agent_is_taken_on_only_where_a_program_runs_agents() {
     let mut cx = with_scout("ready", scout());
-    let offer = "settings/agents/12/harness";
+    let offer = "settings/agents/12/run";
     assert!(cx.find(offer).is_some(), "{:?}", cx.texts());
-    cx.host().runs(&[]);
+    cx.host().fills(agents_trait::NAME, None);
     cx.run_until_parked();
     assert!(cx.find(offer).is_none(), "{:?}", cx.texts());
     let key = "settings/agents/12/key/open";
@@ -1241,7 +1246,7 @@ fn an_agent_another_program_runs_keeps_every_action_in_account() {
     ] {
         assert!(cx.find(kept).is_some(), "{kept}: {:?}", cx.texts());
     }
-    for gone in ["settings/agents/12/open", "settings/agents/12/harness"] {
+    for gone in ["settings/agents/12/open", "settings/agents/12/run"] {
         assert!(cx.find(gone).is_none(), "{gone}: {:?}", cx.texts());
     }
 }

@@ -133,7 +133,7 @@ where
         .flatten()
         .filter(|role| !own.contains(role));
     let named = |called: Called| (called.callee, called.schema);
-    let by_trait = by_trait.map(|role| (Callee::Role(role.to_owned()), asking(role)));
+    let by_trait = by_trait.map(|role| (Callee::Role(role.to_owned()), asking(role, &[role])));
     Some(others.into_iter().map(named).chain(by_trait).collect())
 }
 
@@ -154,17 +154,20 @@ impl<const OF: char> BorshSchema for Unknown<OF> {
     }
 }
 
-// The interface of whichever program implements the trait `name`, as its callers know it.
-fn asking(name: &str) -> Vec<u8> {
+/// The interface of whichever program implements the trait `name`, as a caller knows it that asks
+/// `methods` of it. A program's calls name the trait alone, since it handles what the one that runs
+/// was built before; a view's name each op and query it sends.
+pub fn asking(name: &str, methods: &[impl AsRef<str>]) -> Vec<u8> {
     let schema = marked::<Unknown<'o'>, Unknown<'q'>, Unknown<'r'>>(name, &[], &[]);
-    let schema = taking(schema, &[name]);
+    let schema = taking(schema, methods);
     borsh::to_vec(&schema).expect("borsh encodes an in-memory value")
 }
 
-/// `schema` with the op a program takes a call by a trait as, which names `traits`. It opens with the
-/// byte such a call does, so whoever compares two interfaces sees a trait asked of a program that
-/// does not implement it as an op sent that is never read.
-fn taking(mut schema: BorshSchemaContainer, traits: &[&str]) -> BorshSchemaContainer {
+/// `schema` with the op a program takes a call by a trait as, which names `traits`, each with what can
+/// be asked by it ([`within::methods`](crate::within::methods)). It opens with the byte such a call
+/// does, so whoever compares two interfaces sees what is asked of a program that does not implement it
+/// as an op sent that is never read.
+fn taking(mut schema: BorshSchemaContainer, traits: &[impl AsRef<str>]) -> BorshSchemaContainer {
     if traits.is_empty() {
         return schema;
     }
@@ -173,10 +176,10 @@ fn taking(mut schema: BorshSchemaContainer, traits: &[&str]) -> BorshSchemaConta
     for (declaration, definition) in unit {
         schema.insert_definition(declaration, definition);
     }
-    let named = |name: &&str| (trait_tag(name), (*name).to_owned(), <()>::declaration());
+    let named = |name: &str| (trait_tag(name), name.to_owned(), <()>::declaration());
     let traits = Definition::Enum {
         tag_width: TRAIT_TAG_WIDTH,
-        variants: traits.iter().map(named).collect(),
+        variants: (traits.iter()).map(|name| named(name.as_ref())).collect(),
     };
     schema.insert_definition(TRAITS.to_owned(), traits);
     let by_trait = (
@@ -218,6 +221,16 @@ pub fn asks_by_trait_alone(schema: &BorshSchemaContainer) -> bool {
     }
 }
 
+/// Each trait `schema` takes calls by, and what of it.
+pub fn taken_by_trait(schema: &BorshSchemaContainer) -> Vec<String> {
+    match schema.get_definition(TRAITS) {
+        Some(Definition::Enum { variants, .. }) => {
+            variants.iter().map(|(_, name, _)| name.clone()).collect()
+        }
+        _ => Vec::new(),
+    }
+}
+
 // `schema` as a contract tells it, which knows nothing of the traits its program implements.
 fn without_traits(schema: &BorshSchemaContainer) -> BorshSchemaContainer {
     let mut schema = schema.clone();
@@ -230,9 +243,8 @@ fn without_traits(schema: &BorshSchemaContainer) -> BorshSchemaContainer {
     schema
 }
 
-fn implemented<P: Program>() -> Vec<&'static str> {
-    let traits = P::IMPLEMENTS.map_or(&[][..], |implements| implements.traits);
-    traits.iter().map(|(name, _)| *name).collect()
+fn implemented<P: Program>() -> Vec<String> {
+    P::IMPLEMENTS.map_or_else(Vec::new, |implements| (implements.methods)())
 }
 
 /// What `P` tells of its ops and queries, and of the op its [`interface`] takes a call by a trait as.
@@ -645,12 +657,16 @@ mod tests {
         );
     }
 
-    const fn implementing(traits: crate::implements::Traits) -> crate::implements::Implements {
+    const fn implementing(
+        traits: crate::implements::Traits,
+        methods: fn() -> Vec<String>,
+    ) -> crate::implements::Implements {
         crate::implements::Implements {
             traits,
             roles: || vec!["bells"],
             for_anyone: Vec::new,
             records: Vec::new,
+            methods,
             take: |_, called| Box::pin(std::future::ready(Err(called.unasked()))),
             answer: |_, called| Err(called.unasked()),
         }
@@ -685,9 +701,11 @@ mod tests {
         const TABLES: &'static [Table] = &[];
         const IMPLEMENTS: Option<crate::implements::Implements> = match TRAITS {
             0 => None,
-            1 => Some(implementing(&[BELLS])),
-            2 => Some(implementing(&[DOORS, BELLS])),
-            _ => Some(implementing(&[DOORS])),
+            1 => Some(implementing(&[BELLS], || vec!["bells".to_owned()])),
+            2 => Some(implementing(&[DOORS, BELLS], || {
+                vec!["doors".to_owned(), "bells".to_owned()]
+            })),
+            _ => Some(implementing(&[DOORS], || vec!["doors".to_owned()])),
         };
 
         fn query(_: &QueryCtx, _: near::Reply) -> Result<near::Reply, Error> {

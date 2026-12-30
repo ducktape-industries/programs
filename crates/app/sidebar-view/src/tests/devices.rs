@@ -3,8 +3,9 @@
 //! chose about the app on one is every device's, and what Desk says while it cannot be.
 use std::cell::{Cell, RefCell};
 
-use attribution::{Attribution, Kind, Notice, PageResponse, Strength};
 use files_sealed::settings;
+use notifications_trait::{Notice, Strength};
+use notifier_trait::Kind;
 use rig::Network;
 use view::methods::{
     Choice, Choices, HostRandom, HostSession, TakeChoices, WatchSlotChoices, WatchSlotUnread,
@@ -69,7 +70,7 @@ impl Device {
             Ok(vec![drawn.get(); n as usize])
         });
         let told = notices.cloned();
-        (cx.host()).handle_or_hold::<Asked<Attribution>>(move |query| {
+        (cx.host()).handle_or_hold::<Asked<notifications_trait::Asked>>(move |query| {
             let told = told.as_ref()?.borrow();
             Some(Ok(answer(&told, query)))
         });
@@ -213,17 +214,20 @@ impl Device {
     }
 }
 
-pub(super) fn answer(notices: &[Notice], query: attribution::Query) -> attribution::Reply {
-    use attribution::{Query, Reply};
+pub(super) fn answer(
+    notices: &[Notice],
+    query: notifications_trait::Query,
+) -> notifications_trait::Reply {
+    use notifications_trait::{Query, Reply};
     let newest = notices.last().map_or(0, |notice| notice.change.seq);
     match query {
-        Query::Head => Reply::Head(newest),
-        Query::ToldSince { after, .. } => {
-            told_since(notices, after, |notice| in_words(notice, true))
-        }
+        Query::Told { after: None, .. } => begins_after(newest),
+        Query::Told {
+            after: Some(after), ..
+        } => told_since(notices, after, |notice| in_words(notice, true)),
         Query::Received { .. } => Reply::Received(None),
         Query::Asks { .. } => Reply::Asks(Vec::new()),
-        other => panic!("Desk asked attribution {other:?}"),
+        other => panic!("Desk asked of the notices {other:?}"),
     }
 }
 
@@ -301,7 +305,7 @@ fn is_beside_a_phone(net: &Network, device: &mut Device) {
             kind: identity::DeviceKind::Person,
             entries: Vec::new(),
         });
-        Ok(identity::Reply::Devices(PageResponse {
+        Ok(identity::Reply::Devices(store::PageResponse {
             height: 1,
             items: items.to_vec(),
             next: None,
@@ -316,7 +320,11 @@ fn tells(notices: &Notices, seq: u64, devices: &mut [&mut Device]) {
     notices.borrow_mut().push(told);
     for device in devices.iter_mut() {
         device.net.sign_with(&device.signer);
-        device.cx.host().stand::<Attribution>().moved();
+        device
+            .cx
+            .host()
+            .stand::<notifications_trait::Asked>()
+            .moved();
         device.turn();
     }
 }
@@ -366,18 +374,13 @@ fn a_phone_beside_a_tidied_desk_shows_that_desk_and_a_row_either_takes_off_stays
 }
 
 fn is_seated_in_founders(device: &mut Device) {
-    use conversations::{Conversations, Query, Reply};
-    device.cx.host().handle::<Asked<Conversations>>(|query| {
-        Ok(match query {
-            Query::Following { .. } => follows(&["founders"]),
-            Query::Label { resource } => Reply::Label(Some(conversations::Label {
-                title: format!("#{}", resource.id),
-                path: vec![resource.id],
-            })),
-            other => panic!("the sidebar asked conversations {other:?}"),
-        })
+    let host = device.cx.host();
+    host.handle::<Asked<messaging_trait::Asked>>(|query| match query {
+        messaging_trait::Query::Heard { .. } => Ok(hears(&["founders"])),
+        other => panic!("the sidebar asked of what is said {other:?}"),
     });
-    device.cx.host().stand::<Conversations>().moved();
+    called(&device.cx, |id| Some(format!("#{id}")));
+    host.stand::<messaging_trait::Asked>().moved();
     device.turn();
 }
 

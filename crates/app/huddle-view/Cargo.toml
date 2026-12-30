@@ -31,7 +31,8 @@ view = { path = "../../sdk/view" }
 gpui.workspace = true
 serde.workspace = true
 chat-contract = { path = "../chat/contract" }
-conversations-contract = { path = "../conversations/contract" }
+# the post a call begins with in its room
+messaging-trait = { path = "../../traits/messaging" }
 # the program a huddle lends its room to, the place it lends it at, and the words its voices carry
 huddle-contract = { path = "../huddle/contract" }
 # `Reads`: which tables a query reads, asked of each block's change
@@ -48,7 +49,6 @@ sentences = { path = "../../sdk/sentences" }
 huddle = { path = "../huddle" }
 chat = { path = "../chat" }
 resource-trait = { path = "../../traits/resource" }
-conversations = { path = "../conversations" }
 identity = { path = "../../system/identity" }
 programs = { path = "../../system/programs" }
 # the run-outs huddle books, read off the mock chain's emissions and run in their block

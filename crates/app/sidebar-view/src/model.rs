@@ -4,7 +4,8 @@
 use std::collections::{BTreeMap, BTreeSet};
 
 use borsh::{BorshDeserialize, BorshSerialize};
-use notifications_contract::{Kind, Notice, Strength};
+use notifications_trait::{Notice, Strength};
+use notifier_trait::Kind;
 use serde::{Deserialize, Serialize};
 
 use store::things::Thing;
@@ -12,7 +13,7 @@ use view::design::Lands;
 use view::methods::{SlotShowing, SlotUnread, SlotUnreadItem, SlotWindows};
 use view::stamped::Stamped;
 
-use notifications_contract::Filed;
+use notifier_trait::Filed;
 
 use crate::read::Unread;
 use crate::resources::Line;
@@ -164,7 +165,7 @@ pub(crate) struct Rows {
 pub(crate) struct Lit {
     pub(crate) program: String,
     pub(crate) item: String,
-    pub(crate) at: conversations_contract::Address,
+    pub(crate) at: messaging_trait::Address,
 }
 
 /// What one update asks the store to keep and to drop; `dropped` names store keys, and `folds`
@@ -402,11 +403,7 @@ impl Rows {
         Some(self.key(program, &item))
     }
 
-    pub(crate) fn involved_held(
-        &self,
-        program: &str,
-        item: &str,
-    ) -> Vec<conversations_contract::Address> {
+    pub(crate) fn involved_held(&self, program: &str, item: &str) -> Vec<messaging_trait::Address> {
         let key = Some(self.key(program, item));
         (self.involved.iter())
             .filter(|lit| self.dotted_key(&lit.program, &lit.item) == key)

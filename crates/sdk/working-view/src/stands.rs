@@ -1,6 +1,6 @@
 //! How the thing a duck:// link names stands, composed once for every view that draws it: over in
 //! its program's word, else the agent at work there, else what holds it, else that nothing says so.
-use harness_contract::{Asking, BoundConversation, WaitFor};
+use agents_trait::Standing as There;
 use store::standings::{On, Stage, Standing, Tone};
 use view::design::Ladder;
 use view::faces::Wearer;
@@ -33,25 +33,8 @@ pub enum Hold {
     Account(u64),
     /// The next move of any of these accounts.
     Accounts(Vec<u64>),
-    /// A message in a channel or place, as harness names it, from this account if one is named.
-    Message {
-        channel: String,
-        from: Option<u64>,
-    },
-    /// This block, said as the time it comes.
-    Block(u64),
     /// What this duck:// link names, said as its program labels it.
     Link(String),
-    Pod(String),
-    Push {
-        repo: String,
-        branch: String,
-    },
-    File(String),
-    Checks {
-        repo: String,
-        check: Option<String>,
-    },
     /// What it is, in its program's words.
     Words(String),
 }
@@ -63,56 +46,13 @@ pub struct Stood {
     pub since: u64,
 }
 
-/// What a standing is said by: the names of accounts and channels, and what its waits need.
+/// What a standing is said by: the names of accounts, and what its waits need.
 pub struct Names<'a> {
     pub account: &'a mut dyn FnMut(u64) -> String,
-    pub place: &'a dyn Fn(&str) -> Option<String>,
     pub waits: &'a Waits,
 }
 
 impl Hold {
-    pub fn of(wait: &WaitFor, chain: &str) -> Hold {
-        match wait {
-            WaitFor::Message { channel, from, .. } => Hold::Message {
-                channel: channel.clone(),
-                from: *from,
-            },
-            WaitFor::Height { height } => Hold::Block(*height),
-            WaitFor::Pod { name } => Hold::Pod(name.clone()),
-            WaitFor::Change { repo, n } | WaitFor::Settled { repo, n, .. } => {
-                let path = forge_contract::change_path(repo, *n);
-                let tail: Vec<&str> = path.iter().map(String::as_str).collect();
-                match ducklink::mint(chain, forge_contract::PROGRAM, &tail) {
-                    Some(link) => Hold::Link(link),
-                    None => Hold::Words(format!("{repo} #{n}")),
-                }
-            }
-            WaitFor::Ref { repo, reference } => {
-                let branch = reference.strip_prefix("refs/heads/").unwrap_or(reference);
-                Hold::Push {
-                    repo: repo.clone(),
-                    branch: branch.to_owned(),
-                }
-            }
-            WaitFor::File { path } => {
-                let name = path.rsplit('/').find(|segment| !segment.is_empty());
-                Hold::File(name.unwrap_or(path).to_owned())
-            }
-            WaitFor::Status { repo, context, .. } => Hold::Checks {
-                repo: repo.clone(),
-                check: context.clone(),
-            },
-            WaitFor::Work { program, about } => Hold::of_work(program, about.as_deref()),
-        }
-    }
-
-    pub fn of_work(program: &str, about: Option<&str>) -> Hold {
-        match about {
-            Some(link) => Hold::Link(link.to_owned()),
-            None => Hold::Words(program.rsplit('/').next().unwrap_or(program).to_owned()),
-        }
-    }
-
     pub fn by(on: &On) -> Hold {
         match on {
             On::Account(account) => Hold::Account(*account),
@@ -126,14 +66,7 @@ impl Hold {
         match self {
             Hold::Account(account) => vec![*account],
             Hold::Accounts(accounts) => accounts.clone(),
-            Hold::Message { from, .. } => from.iter().copied().collect(),
-            Hold::Block(_)
-            | Hold::Link(_)
-            | Hold::Pod(_)
-            | Hold::Push { .. }
-            | Hold::File(_)
-            | Hold::Checks { .. }
-            | Hold::Words(_) => Vec::new(),
+            Hold::Link(_) | Hold::Words(_) => Vec::new(),
         }
     }
 
@@ -142,96 +75,56 @@ impl Hold {
     }
 
     pub fn said(&self, names: &mut Names) -> String {
-        let spans = joined(self.spans(names).iter().map(Span::text));
+        say!(on_what, what = self.called(names))
+    }
+
+    fn called(&self, names: &mut Names) -> String {
         match self {
-            Hold::Block(_) => say!(until_time, time = spans),
-            _ => say!(on_what, what = spans),
-        }
-    }
-
-    fn worded(&self) -> Option<String> {
-        Some(match self {
-            Hold::Pod(name) => say!(pod_name, name),
-            Hold::Push { repo, branch } => say!(push_to_branch_in_repo, branch, repo),
-            Hold::File(name) => say!(change_to_name, name),
-            Hold::Checks {
-                repo,
-                check: Some(check),
-            } => say!(check_check_in_repo, check, repo),
-            Hold::Checks { repo, check: None } => {
-                say!(checks_in_repo, repo)
-            }
-            Hold::Words(words) => words.clone(),
-            _ => return None,
-        })
-    }
-
-    fn spans(&self, names: &mut Names) -> Vec<Span> {
-        if let Some(words) = self.worded() {
-            return vec![Span::Strong(words)];
-        }
-        let (channel, from) = match self {
-            Hold::Account(account) => return vec![Span::Strong((names.account)(*account))],
+            Hold::Account(account) => (names.account)(*account),
             Hold::Accounts(accounts) => {
                 let named = accounts.iter().map(|account| (names.account)(*account));
-                let named: Vec<String> = named.collect();
-                return vec![Span::Strong(named.join(", "))];
+                named.collect::<Vec<_>>().join(", ")
             }
-            Hold::Block(block) => return vec![Span::Strong(names.waits.time_of(*block))],
-            Hold::Link(link) => return vec![Span::Strong(names.waits.called(link))],
-            Hold::Message { channel, from } => (channel, from),
-            _ => return Vec::new(),
-        };
-        let message = match from {
-            Some(from) => say!(from_s_answer, from = (names.account)(*from)),
-            None => say!(message).to_owned(),
-        };
-        match (names.place)(channel) {
-            Some(place) => vec![Span::Quiet(say!(message_in, message)), Span::Strong(place)],
-            None => vec![Span::Quiet(message)],
+            Hold::Link(link) => names.waits.called(link),
+            Hold::Words(words) => words.clone(),
         }
     }
 }
 
 impl Stood {
-    /// `there` is who harness says is bound there, None until it has said it of this thing: a thing
-    /// under way then stands as nothing, since that nobody is there is harness's to say.
-    pub fn of(
-        owner: Option<&Standing>,
-        there: Option<&[&BoundConversation]>,
-        turns: &Turns,
-        chain: &str,
-    ) -> Option<Stood> {
-        let bound = there.unwrap_or_default();
+    /// `there` is who `agents` says is there, None until it has said it of this thing: a thing under
+    /// way then stands as nothing, since that nobody is there is for `agents` to say.
+    pub fn of(owner: Option<&Standing>, there: Option<&[&There]>, turns: &Turns) -> Option<Stood> {
+        let known = there.unwrap_or_default();
         let over = owner.filter(|owner| owner.stage.is_over());
         if let Some(over) = over {
             return Some(by_its_program(over));
         }
-        let at_work = bound.iter().filter(|row| row.asking != Asking::Idle);
-        if let Some(row) = at_work.max_by_key(|row| row.last_time) {
+        let at_work = known.iter().filter(|row| row.is_at_work);
+        if let Some(row) = at_work.max_by_key(|row| row.moved) {
             return Some(Stood {
                 stands: Stands::Working {
                     agent: row.agent,
                     conversation: row.conversation,
                     doing: doing(row, turns),
                 },
-                since: row.last_time,
+                since: row.moved.unwrap_or_default(),
             });
         }
         let owner = owner?;
-        let harness_has_yet_to_say = there.is_none() && owner.stage == Stage::UnderWay;
-        if harness_has_yet_to_say {
+        let is_yet_to_be_said = there.is_none() && owner.stage == Stage::UnderWay;
+        if is_yet_to_be_said {
             return None;
         }
         let held_by_its_program = matches!(owner.stage, Stage::Waiting { .. });
-        let waiting = (bound.iter())
-            .filter_map(|row| Some((row, row.waiting.as_ref()?)))
+        let waiting = (known.iter())
+            .filter_map(|row| Some((row, row.waits_on.as_ref()?)))
             .filter(|_| !held_by_its_program)
-            .max_by_key(|(row, _)| row.last_time);
+            .max_by_key(|(row, _)| row.moved);
         Some(match waiting {
-            Some((row, wait)) => Stood {
-                stands: Stands::Held(Hold::of(wait, chain)),
-                since: row.last_time,
+            Some((row, on)) => Stood {
+                stands: Stands::Held(Hold::by(on)),
+                since: row.moved.unwrap_or_default(),
             },
             None => by_its_program(owner),
         })
@@ -269,7 +162,7 @@ fn by_its_program(standing: &Standing) -> Stood {
 }
 
 /// What the agent of a conversation at work is doing, as a line says it: the tool with no count.
-pub fn doing(row: &BoundConversation, turns: &Turns) -> Doing {
+pub fn doing(row: &There, turns: &Turns) -> Doing {
     turns.doing_at_work(row.conversation)
 }
 
@@ -279,25 +172,16 @@ pub fn doing(row: &BoundConversation, turns: &Turns) -> Doing {
 enum State {
     Working,
     WaitingOn,
-    WaitingUntil,
     Stopped,
     /// In its program's word.
     Said(String),
 }
 
 impl State {
-    fn held(hold: &Hold) -> State {
-        match hold {
-            Hold::Block(_) => State::WaitingUntil,
-            _ => State::WaitingOn,
-        }
-    }
-
     fn word(&self) -> Option<&str> {
         Some(match self {
             State::Working => return None,
             State::WaitingOn => say!(waiting_on),
-            State::WaitingUntil => say!(waiting_until),
             State::Stopped => say!(stopped),
             State::Said(word) => word,
         })
@@ -371,7 +255,8 @@ impl Line {
             }
             Stands::Held(hold) => {
                 let tone = design::Tone::Warning;
-                (Lead::Dot(tone), State::held(hold), hold.spans(names))
+                let on = vec![Span::Strong(hold.called(names))];
+                (Lead::Dot(tone), State::WaitingOn, on)
             }
             Stands::Stopped => {
                 let why = say!(nothing_says_what_this_waits);

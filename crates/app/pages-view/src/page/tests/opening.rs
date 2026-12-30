@@ -276,29 +276,28 @@ fn holds_the_picture(cx: &TestAppContext, object: [u8; 32]) {
     png.extend(1488u32.to_be_bytes());
     let host = cx.host();
     host.handle::<view::methods::BlobGet>(move |_| Ok(Some(png.clone())));
-    host.handle::<view::methods::Query<files::Files>>(move |query| match query {
-        files::Query::Entries { paths } => {
-            let entry = |path| {
-                Some(files::EntryRow {
-                    path,
-                    node: files::NodeRow::File {
-                        file: files::BlobId::Sha256(object),
-                        size: 3,
-                        exec: false,
-                    },
-                    meta: Default::default(),
-                })
+    host.handle::<view::methods::Query<files_trait::Asked>>(move |query| match query {
+        files_trait::Query::Stands { path } => {
+            let entry = files_trait::EntryInfo {
+                path,
+                node: files_trait::Node::File {
+                    file: files_trait::BlobId::Sha256(object),
+                    size: 3,
+                    exec: false,
+                },
+                meta: Default::default(),
             };
-            Ok(files::Reply::Entries(
-                paths.into_iter().map(entry).collect(),
-            ))
+            Ok(files_trait::Reply::Stood(files_trait::Stood {
+                snapshot: None,
+                entry: Some(entry),
+            }))
         }
-        files::Query::Spans { .. } => Ok(files::Reply::Spans(Some(files::Spans {
+        files_trait::Query::Held { .. } => Ok(files_trait::Reply::Held(Some(files_trait::Held {
             size: 3,
             meta: Default::default(),
-            spans: vec![files::Span {
-                blob: files::BlobId::Sha256(object),
-                from: 0,
+            sealed: false,
+            pieces: vec![files_trait::Piece {
+                blob: files_trait::BlobId::Sha256(object),
                 len: 3,
             }],
         }))),
@@ -320,8 +319,11 @@ fn drawn_from(cx: &TestAppContext) -> Option<Vec<String>> {
 fn a_picture_that_could_not_be_read_is_drawn_as_its_file_lands_and_again_as_it_is_replaced() {
     let (mut cx, _, chain) = at_plans();
     let host = cx.host();
-    let (page, file) = (host.stand::<pages::Pages>(), host.stand::<files::Files>());
-    host.handle::<view::methods::Query<files::Files>>(|_| {
+    let (page, file) = (
+        host.stand::<pages::Pages>(),
+        host.stand::<files_trait::Asked>(),
+    );
+    host.handle::<view::methods::Query<files_trait::Asked>>(|_| {
         Err(view::host::Error::new("not_found", "no file is there yet"))
     });
     pictured(&chain, "/shared/design/a.png");
@@ -343,7 +345,8 @@ fn a_picture_named_by_its_files_link_is_drawn() {
     let page = cx.host().stand::<pages::Pages>();
     holds_the_picture(&cx, [6; 32]);
     let tail = ["shared", "design", "a.png"];
-    let link = ducklink::mint(CHAIN, files::PROGRAM, &tail).unwrap();
+    cx.host().fills(files_trait::NAME, Some("acme/disk"));
+    let link = ducklink::mint(CHAIN, "acme/disk", &tail).unwrap();
     pictured(&chain, &link);
     page.moved();
     cx.run_until_parked();
@@ -438,7 +441,7 @@ fn lists_one(cx: &TestAppContext) {
     answer(cx, Rc::new(Cell::new(true)));
     let filed = super::beside::unfiled;
     cx.host()
-        .handle::<view::methods::Query<hierarchy::Hierarchy>>(filed);
+        .handle::<view::methods::Query<hierarchy_trait::Asked>>(filed);
     let titles = |rows| Reply::Titles(answered(rows).into());
     let plans = pages::Titled {
         page: PLANS,

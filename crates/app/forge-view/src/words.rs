@@ -43,6 +43,11 @@ pub(crate) fn block(height: u64) -> String {
     say!(block_height, height)
 }
 
+/// When something was said, as a commit's time reads.
+pub(crate) fn said_at(time: u64) -> String {
+    format!("{}, {}", design::day(time), design::clock(time))
+}
+
 pub(crate) fn bytes(size: u64) -> String {
     say!(size_bytes, size)
 }

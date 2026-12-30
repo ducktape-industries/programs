@@ -25,20 +25,24 @@ required-features = ["examples"]
 program = { path = "../../sdk/program" }
 view = { path = "../../sdk/view" }
 identity-contract = { path = "../../system/identity/contract" }
-activity-contract = { path = "../activity/contract" }
+# what an account did lately
+activity-trait = { path = "../../traits/activity" }
 valset-contract = { path = "../../system/valset/contract" }
 programs-contract = { path = "../../system/programs/contract" }
 ownership-contract = { path = "../../system/ownership/contract" }
 # one policy's page, alike in every view
 policy-view = { path = "../../sdk/policy-view" }
 serde.workspace = true
+store = { path = "../../sdk/store" }
 futures.workspace = true
-chat-contract = { path = "../chat/contract" }
-# an account is reported to conversations, while it runs
-conversations-contract = { path = "../conversations/contract" }
+# whether an account's agent runs here
+agents-trait = { path = "../../traits/agents" }
+# an account is reported to whoever keeps what is said
+messaging-trait = { path = "../../traits/messaging" }
+# the direct room Open DM opens
+rooms-trait = { path = "../../traits/rooms" }
 # the dialogs that report, block and suspend an account
 trust-view = { path = "../../sdk/trust-view" }
-# mints the `duck://<chain>/chat/<room>` link Open DM opens
 ducklink = { workspace = true }
 
 # Typed fake-host tests use the program contracts.
@@ -48,12 +52,12 @@ sentences = { path = "../../sdk/sentences" }
 
 [dev-dependencies]
 identity = { path = "../../system/identity" }
-activity = { path = "../activity" }
 valset = { path = "../../system/valset" }
 programs = { path = "../../system/programs" }
 ownership = { path = "../../system/ownership" }
-chat = { path = "../chat" }
-profile-contract = { path = "../profile/contract" }
+profile-trait = { path = "../../traits/profile" }
+# what an item under a policy is called
+resource-trait = { path = "../../traits/resource" }
 # `examples/members-live.rs`: the view in the real app over the fake node
 rig = { path = "../../sdk/rig" }
 abi.workspace = true

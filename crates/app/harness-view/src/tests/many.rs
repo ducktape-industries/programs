@@ -2,6 +2,7 @@
 //! the rest, and a thing that changes hands sends the few asked beside it.
 use super::work::{at_a_task, by_work, spent_in};
 use super::*;
+use program::implements::Called;
 
 fn of_many() -> Net {
     let mut net = Net {
@@ -34,7 +35,8 @@ fn tasks_of(query: ::task::Query) -> Option<Vec<String>> {
 fn asked_of_tasks(cx: &TestAppContext) -> Vec<Vec<String>> {
     let asked = cx.host().requests::<NamedQuery>().into_iter();
     let of_tasks = asked.filter(|call| call.target == ::task::PROGRAM);
-    let questions = of_tasks.map(|call| abi::decode(&call.body).expect("a task query"));
+    let its_own = of_tasks.filter(|call| Called::read(&call.body).is_none());
+    let questions = its_own.map(|call| abi::decode(&call.body).expect("a task query"));
     questions.filter_map(tasks_of).collect()
 }
 
@@ -50,14 +52,14 @@ fn a_day_of_many_asks_how_each_thing_stands_once_all_of_it_is_read() {
     let later: [fn(&harness::Query) -> bool; 3] = [is_from::<340>, is_from::<360>, is_from::<380>];
     for held in later {
         net.borrow_mut().holds = Some(held);
-        cx.host().answer_held::<Query<harness::Harness>>();
+        answer_held(&cx.host());
         cx.run_until_parked();
         let asked = asked_of_tasks(&cx);
         assert!(asked.is_empty(), "{asked:?}");
         assert!(!tells_what_finished(&cx), "{:?}", cx.texts());
     }
     net.borrow_mut().holds = None;
-    cx.host().answer_held::<Query<harness::Harness>>();
+    answer_held(&cx.host());
     cx.run_until_parked();
     let asked = asked_of_tasks(&cx);
     let sizes: Vec<usize> = asked.iter().map(Vec::len).collect();

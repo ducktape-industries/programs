@@ -324,42 +324,21 @@ fn a_post_to_an_open_conversation_wears_no_lock() {
     assert!(!cx.has_text(&words::SENT_ENCRYPTED));
 }
 
-fn holds(talk: &Talk, message: Option<Vec<u8>>) -> impl FnOnce(&mut TestAppContext) + use<> {
-    let answering = talk.clone();
+fn holds(message: Option<Vec<u8>>) -> impl FnOnce(&mut TestAppContext) + use<> {
     move |cx: &mut TestAppContext| {
         opens(cx);
         cx.host()
-            .handle::<Ask<conversations::Conversations>>(move |query| {
-                Ok(match query {
-                    conversations::Query::MlsSealed { after, .. } => {
-                        let posted = |message| conversations::MlsRow {
-                            seq: after + 1,
-                            message_id: format!("m{}", after + 1),
-                            author: Principal::Account(8),
-                            epoch: 1,
-                            message,
-                        };
-                        let held = message.clone().map(posted);
-                        conversations::Reply::MlsSealed(held.into_iter().collect())
-                    }
-                    conversations::Query::Group { .. } => {
-                        let leaf = |account: u64| conversations::Leaf {
-                            device: vec![account as u8],
-                            account,
-                            mls_signature_key: [account as u8; 32],
-                            added: 0,
-                            rejoining: false,
-                        };
-                        conversations::Reply::Group(Some(conversations::Group {
-                            group_id: Vec::new(),
-                            epoch: 1,
-                            leaves: vec![Some(leaf(7)), None, Some(leaf(8))],
-                            behind: false,
-                            seated: Vec::new(),
-                        }))
-                    }
-                    query => answering.answer(query),
-                })
+            .handle::<Ask<messaging_trait::Asked>>(move |query| match query {
+                messaging_trait::Query::Sealed { .. } => {
+                    let keys = [7u8, 8].map(|account| (account.into(), vec![account; 32]));
+                    Ok(messaging_trait::Reply::Sealed(Some(
+                        messaging_trait::Sealed {
+                            keys: keys.to_vec(),
+                            message: message.clone(),
+                        },
+                    )))
+                }
+                query => panic!("not asked here: {query:?}"),
             });
     }
 }
@@ -391,7 +370,7 @@ fn shows_the_encrypted_message(cx: &mut TestAppContext, whose: &str, said: &str)
     cx.run_until_parked();
     assert_eq!(
         cx.host().visited(LinkPlace::Here),
-        [crate::links::block_link(1)]
+        [view::explorer::block(1)]
     );
     assert!(!cx.has_text(&words::ENCRYPTED_MESSAGE));
 }
@@ -400,7 +379,7 @@ fn shows_the_encrypted_message(cx: &mut TestAppContext, whose: &str, said: &str)
 fn any_sealed_messages_menu_shows_its_encrypted_message() {
     for touch in [false, true] {
         let talk = sealed_talk();
-        let holds = holds(&talk, Some(vec![0xab; 100]));
+        let holds = holds(Some(vec![0xab; 100]));
         let (mut cx, _, _) = on_a(touch, talk, holds);
         match touch {
             true => {
@@ -427,7 +406,7 @@ fn the_lock_by_the_readers_newest_message_shows_its_encrypted_message() {
     for touch in [false, true] {
         let talk = sealed_talk();
         talk.rows.borrow_mut().push(sealed(3, 7));
-        let holds = holds(&talk, Some(vec![0xab; 100]));
+        let holds = holds(Some(vec![0xab; 100]));
         let (mut cx, _, _) = on_a(touch, talk, holds);
         cx.simulate_click("chat-message-m3-lock");
         cx.run_until_parked();
@@ -440,7 +419,7 @@ fn the_card_says_so_where_the_encrypted_message_is_not_found() {
     for touch in [false, true] {
         let talk = sealed_talk();
         talk.rows.borrow_mut().push(sealed(3, 7));
-        let holds = holds(&talk, None);
+        let holds = holds(None);
         let (mut cx, _, _) = on_a(touch, talk, holds);
         cx.simulate_click("chat-message-m3-lock");
         cx.run_until_parked();

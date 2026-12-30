@@ -12,7 +12,7 @@ use crate::{Group, Members, Told as _};
 #[derive(Default)]
 pub(crate) struct Moderation {
     trust: Option<Entity<Trust>>,
-    pub(crate) conversations: view::Running,
+    pub(crate) messaging: view::Seat,
     between: Between,
 }
 
@@ -123,7 +123,7 @@ pub(crate) fn verbs(view: &Members, row: &Face, ladder: &Ladder, theme: &Theme) 
     let who = Someone { account, name };
     let trust = view.trust_held();
     let mut offered = Vec::new();
-    if view.moderation.conversations.runs() {
+    if view.moderation.messaging.program().is_some() {
         let about = Asking::Report(About::Account(who.clone()));
         offered.push(asks(
             "members-report",

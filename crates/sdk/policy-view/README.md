@@ -3,7 +3,7 @@
 What a view shows of the `ownership` program's policies, written once for every
 view that links it (settings-view's Policies pane; chat-view's, files-view's, forge-view's
 and harness-view's "Who can edit" rows; members-view's policy pages). It links
-`ownership`, `identity`, `chat`, `conversations` and `store`, `view` and `ducklink`; its writes are the item sheets' `Relink` and `Transfer`, and `link`'s
+`ownership`, `identity`, `forge`, the `messaging` and `resource` traits, `store`, `view` and `ducklink`; its writes are the item sheets' `Relink` and `Transfer`, and `link`'s
 `Create`, `Relink`, `AmendItem` and access `Set` and `Amend`, which it returns as steps of the
 caller's one `op.bulk`.
 
@@ -18,10 +18,10 @@ caller's one `op.bulk`.
   every one of them.
 - `called` (inside the crate): what an item under a policy is called. A path, a
   repository, a change, a service and an address say it in their key ("/shared/rota",
-  "core #12"); a room's name is asked of chat (`Names`), a message's author and
-  first line of conversations (`MessageById`), an agent's name of identity, each
-  once for a page of items. A room chat has no name for is "A room that is gone"
-  and a message conversations has no row for "A message that is gone". One it
+  "core #12"); a room's name is asked of its program (the `resource` trait's `Describe`), a message's
+  author and first line of the program that keeps what is said (the `messaging` trait's
+  `Message`), an agent's name of identity, each once for a page of items. A room its program
+  does not know is "A room that is gone" and a message without a row "A message that is gone". One it
   refuses as `unauthorized` is kept from this reader alone, so its row reads "A
   message you can't read" and the others stand; any other refusal is the list's.
   An item of a program no kind names shows its key's text, or its bytes.

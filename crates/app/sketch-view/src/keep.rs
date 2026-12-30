@@ -38,7 +38,7 @@ struct Asked {
     selected: Selection,
     basis: Basis,
     queued: bool,
-    sent: Option<quickchat_ask::Question>,
+    sent: Option<question_view::Question>,
 }
 
 impl Question {

@@ -618,9 +618,9 @@ mod tests {
         let host = cx.host();
         host.never::<view::methods::Query<identity::Identity>>();
         host.never::<view::methods::Query<chat::Chat>>();
-        host.never::<view::methods::Query<conversations::Conversations>>();
-        host.never::<view::methods::Query<harness::Harness>>();
-        host.never::<view::methods::Query<hierarchy::Hierarchy>>();
+        host.never::<view::methods::Query<messaging_trait::Asked>>();
+        host.never::<view::methods::Query<agents_trait::Asked>>();
+        host.never::<view::methods::Query<hierarchy_trait::Asked>>();
         host.handle::<HostRandom>(|_| Ok(vec![14, 0, 0, 0, 0, 0, 0, 0]));
         host.handle::<Submit<pages::Pages>>(|_| {
             Ok(Submitted::Applied {
@@ -874,8 +874,8 @@ mod tests {
         let host = cx.host();
         host.never::<view::methods::Query<identity::Identity>>();
         host.never::<view::methods::Query<chat::Chat>>();
-        host.never::<view::methods::Query<conversations::Conversations>>();
-        host.never::<view::methods::Query<harness::Harness>>();
+        host.never::<view::methods::Query<messaging_trait::Asked>>();
+        host.never::<view::methods::Query<agents_trait::Asked>>();
         host.handle::<HostRandom>(|_| Ok(vec![14, 0, 0, 0, 0, 0, 0, 0]));
         host.handle::<Submit<pages::Pages>>(|_| {
             Ok(Submitted::Applied {
@@ -983,8 +983,8 @@ mod tests {
         let host = cx.host();
         host.never::<view::methods::Query<identity::Identity>>();
         host.never::<view::methods::Query<chat::Chat>>();
-        host.never::<view::methods::Query<conversations::Conversations>>();
-        host.never::<view::methods::Query<harness::Harness>>();
+        host.never::<view::methods::Query<messaging_trait::Asked>>();
+        host.never::<view::methods::Query<agents_trait::Asked>>();
         host.handle::<view::methods::Query<pages::Pages>>(move |query| match query {
             Query::RunHeads { list, .. } => match list.after {
                 None => heads(vec![ran(9)], Some(1)),
@@ -1031,8 +1031,8 @@ mod tests {
         let host = cx.host();
         host.never::<view::methods::Query<identity::Identity>>();
         host.never::<view::methods::Query<chat::Chat>>();
-        host.never::<view::methods::Query<conversations::Conversations>>();
-        host.never::<view::methods::Query<harness::Harness>>();
+        host.never::<view::methods::Query<messaging_trait::Asked>>();
+        host.never::<view::methods::Query<agents_trait::Asked>>();
         host.handle::<view::methods::Query<pages::Pages>>(move |query| match query {
             Query::RunHeads { list, .. } => match list.after {
                 None => heads(vec![ran(9)], Some(1)),
@@ -1077,8 +1077,8 @@ mod tests {
         let host = cx.host();
         host.never::<view::methods::Query<identity::Identity>>();
         host.never::<view::methods::Query<chat::Chat>>();
-        host.never::<view::methods::Query<conversations::Conversations>>();
-        host.never::<view::methods::Query<harness::Harness>>();
+        host.never::<view::methods::Query<messaging_trait::Asked>>();
+        host.never::<view::methods::Query<agents_trait::Asked>>();
         let moved = std::sync::Arc::new(std::sync::atomic::AtomicBool::new(false));
         let edited = moved.clone();
         host.handle::<view::methods::Query<pages::Pages>>(move |query| match query {
@@ -1127,22 +1127,21 @@ mod tests {
         assert_eq!(listed(), [&newest[..], &[(3, 3, Closed)]].concat());
     }
 
-    fn part_at(block: u64, head: u64) -> conversations::PartHead {
-        let at = conversations::Part::new(pages::discussed::BLOCK, &block.to_string());
-        conversations::PartHead {
-            anchor: vec![at],
-            count: 1,
-            head,
+    fn part_at(block: u64, newest: u64) -> messaging_trait::Head {
+        messaging_trait::Head {
+            at: pages::discussed::block_address(3, block),
+            newest,
+            shown: Some(1),
         }
     }
 
-    fn writers_read(cx: &TestAppContext, block: u64) -> usize {
+    fn speakers_read(cx: &TestAppContext, block: u64) -> usize {
         let asked = cx
             .host()
-            .requests::<view::methods::Query<conversations::Conversations>>();
+            .requests::<view::methods::Query<messaging_trait::Asked>>();
         let at = pages::discussed::block_address(3, block);
-        let of_block = |query: &&conversations::Query| match query {
-            conversations::Query::Writers { at: held, .. } => *held == at,
+        let of_block = |query: &&messaging_trait::Query| match query {
+            messaging_trait::Query::Speakers { at: held, .. } => *held == at,
             _ => false,
         };
         asked.iter().filter(of_block).count()
@@ -1157,7 +1156,7 @@ mod tests {
         host.handle::<view::methods::Query<identity::Identity>>(move |_| Err(unasked()));
         host.handle::<view::methods::Query<chat::Chat>>(move |_| Err(unasked()));
         host.handle::<view::methods::Query<pages::Pages>>(move |_| Err(unasked()));
-        host.handle::<view::methods::Query<harness::Harness>>(move |_| Err(unasked()));
+        host.handle::<view::methods::Query<agents_trait::Asked>>(move |_| Err(unasked()));
         let _stood = (
             host.stand::<identity::Identity>(),
             host.stand::<chat::Chat>(),
@@ -1165,30 +1164,32 @@ mod tests {
         );
         let block_five_head = Rc::new(Cell::new(1));
         let head = block_five_head.clone();
-        host.handle::<view::methods::Query<conversations::Conversations>>(
-            move |query| match query {
-                conversations::Query::Parts { .. } => {
-                    let items = vec![part_at(5, head.get()), part_at(6, 1), part_at(FAR, 1)];
-                    Ok(conversations::Reply::Parts(conversations::PageResponse {
+        host.handle::<view::methods::Query<messaging_trait::Asked>>(move |query| match query {
+            messaging_trait::Query::Heads { .. } => {
+                let items = vec![part_at(5, head.get()), part_at(6, 1), part_at(FAR, 1)];
+                Ok(messaging_trait::Reply::Heads(
+                    messaging_trait::PageResponse {
                         height: 1,
                         items,
                         next: None,
-                    }))
-                }
-                conversations::Query::Writers { .. } => {
-                    let writer = |account, first| conversations::Writer {
-                        who: conversations::Principal::Account(account),
-                        first,
-                    };
-                    Ok(conversations::Reply::Writers(conversations::PageRows {
-                        items: vec![writer(15, 4), writer(18, 1)],
+                    },
+                ))
+            }
+            messaging_trait::Query::Speakers { .. } => {
+                let speaker = |account, first| messaging_trait::Speaker {
+                    who: messaging_trait::Principal::Account(account),
+                    first,
+                };
+                Ok(messaging_trait::Reply::Speakers(
+                    messaging_trait::PageRows {
+                        items: vec![speaker(15, 4), speaker(18, 1)],
                         next: None,
-                    }))
-                }
-                _ => Err(view::host::malformed("not asked in this test".to_owned())),
-            },
-        );
-        let talk = host.stand::<conversations::Conversations>();
+                    },
+                ))
+            }
+            _ => Err(view::host::malformed("not asked in this test".to_owned())),
+        });
+        let talk = host.stand::<messaging_trait::Asked>();
         let pages = cx.open::<Pages>();
         cx.run_until_parked();
         cx.update(&pages, |view, _, cx| {
@@ -1207,7 +1208,7 @@ mod tests {
         block_five_head.set(2);
         talk.moved();
         cx.run_until_parked();
-        let read = |cx: &TestAppContext| [5, 6, FAR].map(|block| writers_read(cx, block));
+        let read = |cx: &TestAppContext| [5, 6, FAR].map(|block| speakers_read(cx, block));
         assert_eq!(read(&cx), [2, 1, 0]);
         cx.update(&pages, |view, _, cx| view.lines_seen(40..50, cx));
         cx.run_until_parked();

@@ -10,8 +10,7 @@ doctest = false
 
 [dependencies]
 # the bytes a sealed conversation holds of a message, and the keys of who is in it
-conversations-contract = { path = "../../app/conversations/contract" }
-futures.workspace = true
+messaging-trait = { path = "../../traits/messaging" }
 sha2.workspace = true
 view = { path = "../view" }
 

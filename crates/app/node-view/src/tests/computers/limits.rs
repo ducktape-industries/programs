@@ -163,15 +163,23 @@ fn a_computer_from_before_limits_says_so_and_one_that_runs_nothing_shows_none() 
 }
 
 #[test]
-fn what_is_used_opens_where_the_program_that_measures_it_runs() {
-    let (cx, _) = opened(held());
-    assert!(cx.find("nodes-to-compute").is_none());
-    let (mut cx, _) = opened(Machine {
+fn what_is_used_opens_where_whatever_runs_builds_runs() {
+    let runs = |machine: Machine| {
+        let (mut cx, _) = opened(machine);
+        cx.host().fills(runner_trait::NAME, Some(TESTS));
+        cx.run_until_parked();
+        cx
+    };
+    assert!(runs(held()).find("nodes-to-runner").is_none());
+    let mut cx = runs(Machine {
         slots: vec![slot(4, TESTS, None)],
         ..held()
     });
-    click(&mut cx, "nodes-to-compute");
+    click(&mut cx, "nodes-to-runner");
     let visits = cx.host().requests::<LinkVisit>();
-    let compute = "duck://workshop-0a1b2c3d/@ducktape-industries/compute";
-    assert_eq!(visits.last().unwrap().link, compute);
+    let tests = "duck://workshop-0a1b2c3d/@example/tests";
+    assert_eq!(visits.last().unwrap().link, tests);
+    cx.host().fills(runner_trait::NAME, None);
+    cx.run_until_parked();
+    assert!(cx.find("nodes-to-runner").is_none());
 }

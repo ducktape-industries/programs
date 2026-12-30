@@ -253,7 +253,7 @@ fn marks(
 // the face over a draft, in the column a post's face takes
 pub(super) fn still_face(
     chat: &Conversation,
-    author: &chat_contract::Principal,
+    author: &conversations_contract::Principal,
     look: Face,
     theme: &Theme,
 ) -> AnyElement {

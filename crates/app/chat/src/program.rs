@@ -25,7 +25,7 @@ impl Program for Chat {
     const NAME: &'static str = crate::PROGRAM;
     const FILLS: &'static [&'static str] = &[crate::ROLE];
     const IMPLEMENTS: Option<::program::implements::Implements> =
-        Some(::program::implements!(Chat: subscriber_trait, resource_trait));
+        Some(::program::implements!(Chat: rooms_trait, subscriber_trait, resource_trait));
     const ASKS: ::program::implements::Traits = ::program::asks!();
     type Op = Op;
     type Query = Query;
@@ -209,6 +209,13 @@ impl Program for Chat {
 
     fn access(ctx: &QueryCtx, op: &Op) -> Result<Vec<::program::Need>, Error> {
         crate::gate::needs(ctx, op)
+    }
+
+    fn access_by_trait(
+        ctx: &QueryCtx,
+        called: &::program::implements::Called,
+    ) -> Result<Vec<::program::Need>, Error> {
+        crate::by_trait::needs(ctx, called)
     }
 
     fn resource(ctx: &QueryCtx, key: &str) -> Result<::program::Resource, Error> {

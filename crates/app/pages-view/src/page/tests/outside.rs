@@ -4,8 +4,9 @@
 use std::cell::RefCell;
 
 use abi::open::Open;
-use conversations::{Access, Readers};
 use identity::{EphemeralKey, ListedKey, Op, ResourceAddress, Rights};
+use resource_trait::Readers;
+use resource_trait::before::Access;
 use valset_contract::{Asked, Motion, QueryPolicy};
 use view::methods::{ClipboardWrite, NodeStatus, StoreSet};
 
@@ -14,7 +15,7 @@ use super::*;
 
 type OfIdentity = view::methods::Query<identity::Identity>;
 type OfValset = view::methods::Query<valset_contract::Contract>;
-type OfProfile = view::methods::Query<profile_contract::Contract>;
+type OfProfile = view::methods::Query<profile_trait::Asked>;
 type OfPages = view::methods::Query<pages::Pages>;
 type Sends = Submit<identity::Identity>;
 type Votes = Submit<valset_contract::Contract>;
@@ -193,17 +194,12 @@ fn votes(net: &Net, query: valset_contract::Query) -> valset_contract::Reply {
     }
 }
 
-fn profile(net: &Net, query: profile_contract::Query) -> profile_contract::Reply {
-    use profile_contract::{Entry, LINKS, Query, Reply, Value};
+fn profile(net: &Net, query: profile_trait::Query) -> profile_trait::Reply {
+    use profile_trait::{LINKS, Query, Reply, Value};
     match query {
         Query::Entries { names } => {
             assert_eq!(names, [LINKS]);
-            let entry = net.page.map(|page| Entry {
-                value: Value::Text(page.to_owned()),
-                set_by: EDDY,
-                height: 1,
-            });
-            Reply::Entries(vec![(LINKS.to_owned(), entry)])
+            Reply::Entries(vec![net.page.map(|page| Value::Text(page.to_owned()))])
         }
         query => panic!("unexpected profile query: {query:?}"),
     }

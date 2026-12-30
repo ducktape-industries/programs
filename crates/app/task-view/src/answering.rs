@@ -3,13 +3,14 @@
 //! cleared off their list without one.
 use std::collections::{BTreeMap, HashMap};
 
-use conversations_contract::ask::LinkedAt;
-use conversations_contract::message::Block;
 use error::code::{ALREADY_EXISTS, NOT_FOUND};
+use messaging_trait::Said;
+use messaging_trait::message::Block;
 use view::Ended;
 use view::design::Slid;
-use view::methods::{HostRandom, Submit};
+use view::methods::HostRandom;
 use view::prelude::*;
+use view::talk;
 
 use crate::list::List;
 use crate::read::Question;
@@ -151,8 +152,9 @@ fn is_there_already(refusal: &Error) -> bool {
     refusal.code == ALREADY_EXISTS
 }
 
-async fn post(host: &Host, link: String, message_id: String, lines: Vec<String>) -> Ended {
-    let at = match host.query(LinkedAt { link }).await {
+async fn post(host: &Host, (chain, link): (String, String), post: (String, Vec<String>)) -> Ended {
+    let (message_id, lines) = post;
+    let at = match talk::named(host, &chain, &link).await {
         Ok(Some((at, _))) => at,
         Ok(None) => {
             let gone = say!(what_asked_this_is_not);
@@ -160,17 +162,13 @@ async fn post(host: &Host, link: String, message_id: String, lines: Vec<String>)
         }
         Err(refusal) => return Ended::Unsent(refusal),
     };
-    let op = conversations_contract::Op::Post {
+    let answer = messaging_trait::act::Post(messaging_trait::Post {
         at,
         message_id,
-        blocks: lines.into_iter().map(Block::paragraph).collect(),
-        in_timeline: false,
-    };
-    let sending = host.past(is_there_already);
-    let answer = sending
-        .ask::<Submit<conversations_contract::Contract>>(op)
-        .await;
-    sending.ended(conversations_contract::PROGRAM, answer).await
+        said: Said::Blocks(lines.into_iter().map(Block::paragraph).collect()),
+        author: None,
+    });
+    host.past(is_there_already).act(answer).await
 }
 
 impl List {
@@ -230,7 +228,11 @@ impl List {
         }
         let given = self.yours.answering.given.entry(question.clone());
         let given = given.or_default();
-        let (host, link) = (cx.host(), question.link.clone());
+        let host = cx.host();
+        let link = (
+            self.around.chain.clone().unwrap_or_default(),
+            question.link.clone(),
+        );
         let (said, held) = (lines.first().cloned(), given.message_id.clone());
         let sent = async move {
             let named = match held {
@@ -238,7 +240,10 @@ impl List {
                 None => message_id(&host).await,
             };
             match named {
-                Ok(named) => (Some(named.clone()), post(&host, link, named, lines).await),
+                Ok(named) => {
+                    let ended = post(&host, link, (named.clone(), lines)).await;
+                    (Some(named), ended)
+                }
                 Err(refusal) => (None, Ended::Unsent(refusal)),
             }
         };

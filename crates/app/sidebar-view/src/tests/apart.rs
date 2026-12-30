@@ -1,7 +1,8 @@
 //! What one thing the sidebar waits for leaves alone: a page of the last reader's notices, one act's
 //! refusal, one place's label; and what a program's upgrade or a taller window asks again.
 use super::*;
-use attribution::{Attribution, Kind, Strength};
+use notifications_trait::Strength;
+use notifier_trait::Kind;
 use view::methods::{
     Choice, Choices, HostSession, Session, StoreList, Submit, Submitted, TakeChoices,
     WatchSlotChoices, WatchSlotWindows,
@@ -25,25 +26,28 @@ fn reader_of(account: u64) -> Session {
 }
 
 /// One notice waits for `READER` and none for anyone else.
-fn one_notice(asked: attribution::Query) -> Result<attribution::Reply, Error> {
+fn one_notice(asked: notifications_trait::Query) -> Result<notifications_trait::Reply, Error> {
     Ok(match asked {
-        attribution::Query::ToldSince {
-            recipient, after, ..
+        notifications_trait::Query::Told {
+            account,
+            after: Some(after),
+            ..
         } => {
-            let waits = (recipient == READER).then(|| notice(4, Strength::Alert, Kind::Added));
+            let waits = (account == READER).then(|| notice(4, Strength::Alert, Kind::Added));
             told_since(waits.as_slice(), after, |notice| in_words(notice, true))
         }
-        attribution::Query::Received { .. } => attribution::Reply::Received(None),
-        attribution::Query::Asks { .. } => attribution::Reply::Asks(Vec::new()),
-        other => panic!("Desk asked attribution {other:?}"),
+        notifications_trait::Query::Received { .. } => notifications_trait::Reply::Received(None),
+        notifications_trait::Query::Asks { .. } => notifications_trait::Reply::Asks(Vec::new()),
+        other => panic!("Desk asked of the notices {other:?}"),
     })
 }
 
 /// Answers what is out now and holds what is asked from here on.
 pub(super) fn answers_what_is_out(cx: &mut TestAppContext) {
-    cx.host().handle::<Asked<Attribution>>(one_notice);
-    cx.host().answer_held::<Asked<Attribution>>();
-    cx.host().never::<Asked<Attribution>>();
+    cx.host()
+        .handle::<Asked<notifications_trait::Asked>>(one_notice);
+    cx.host().answer_held::<Asked<notifications_trait::Asked>>();
+    cx.host().never::<Asked<notifications_trait::Asked>>();
     cx.run_until_parked();
 }
 
@@ -57,7 +61,7 @@ pub(super) fn a_page_of_notices_out_over(
     let mut cx = TestAppContext::new();
     shared(&cx, &Rc::new(tree));
     network_running(&cx, &[]);
-    cx.host().never::<Asked<Attribution>>();
+    cx.host().never::<Asked<notifications_trait::Asked>>();
     cx.host().keep("noticed", &3u64);
     let session = cx.host().stream::<HostSession>();
     let slot_windows = cx.host().stream::<WatchSlotWindows>();
@@ -71,9 +75,9 @@ pub(super) fn a_page_of_notices_out_over(
 }
 
 fn asked_a_page_after(cx: &TestAppContext, point: u64) -> bool {
-    let asked = cx.host().requests::<Asked<Attribution>>();
+    let asked = cx.host().requests::<Asked<notifications_trait::Asked>>();
     asked.iter().any(|asked| {
-        matches!(asked, attribution::Query::ToldSince { recipient: READER, after, .. } if *after == point)
+        matches!(asked, notifications_trait::Query::Told { account: READER, after: Some(after), .. } if *after == point)
     })
 }
 
@@ -104,13 +108,14 @@ fn a_refused_page_of_notices_files_the_page_before_it_no_second_time() {
     cx.simulate_click(&format!("remove-{}", open_key("pages", "p4")));
     cx.run_until_parked();
     assert!(!on_desk_row(&cx, "pages", "p4"));
-    cx.host().handle::<Asked<Attribution>>(|asked| match asked {
-        attribution::Query::ToldSince { .. } => {
-            Err(Error::new("invalid_input", "no page starts there"))
-        }
-        asked => one_notice(asked),
-    });
-    cx.host().answer_held::<Asked<Attribution>>();
+    cx.host()
+        .handle::<Asked<notifications_trait::Asked>>(|asked| match asked {
+            notifications_trait::Query::Told { after: Some(_), .. } => {
+                Err(Error::new("invalid_input", "no page starts there"))
+            }
+            asked => one_notice(asked),
+        });
+    cx.host().answer_held::<Asked<notifications_trait::Asked>>();
     cx.run_until_parked();
     assert!(
         !on_desk_row(&cx, "pages", "p4"),
@@ -154,7 +159,7 @@ fn what_opened_before_any_key_was_seated_is_on_the_first_keys_desk_and_never_on_
 fn what_desk_says_of_one_readers_devices_is_not_said_to_the_next() {
     let mut cx = TestAppContext::new();
     shared(&cx, &Rc::new(Tree::default()));
-    cx.host().never::<Asked<Attribution>>();
+    cx.host().never::<Asked<notifications_trait::Asked>>();
     cx.host().keep("files-settings/started-again", &true);
     let session = cx.host().stream::<HostSession>();
     cx.open::<Sidebar>();
@@ -173,7 +178,7 @@ fn what_desk_says_of_one_readers_devices_is_not_said_to_the_next() {
 fn what_one_reader_chose_about_the_app_is_not_handed_over_while_the_nexts_desk_is_unread() {
     let mut cx = TestAppContext::new();
     shared(&cx, &Rc::new(Tree::default()));
-    cx.host().never::<Asked<Attribution>>();
+    cx.host().never::<Asked<notifications_trait::Asked>>();
     cx.host().handle::<TakeChoices>(|_| Ok(()));
     let session = cx.host().stream::<HostSession>();
     let app = cx.host().stream::<WatchSlotChoices>();
@@ -294,27 +299,33 @@ fn a_refusal_waits_for_its_account_and_is_never_told_to_another() {
 
 #[test]
 fn a_place_whose_label_is_refused_leaves_the_others_lit() {
-    use conversations::{Address, Conversations, Resource};
+    use messaging_trait::{Address, Query, Reply};
+    use resource_trait::{Described, Label, Resource, What};
     use view::methods::{ReadPlace, ReadPlaces, WatchReadPlaces};
     let mut cx = TestAppContext::new();
     shared(&cx, &Rc::new(Tree::default()));
-    cx.host().handle::<Asked<Conversations>>(|query| {
-        Ok(match query {
-            conversations::Query::Unread { places } => {
-                conversations::Reply::Unread(vec![true; places.len()])
-            }
-            conversations::Query::Label { resource } if resource.id == "room-1" => {
-                return Err(Error::new("forbidden", "not a room of yours"));
-            }
-            conversations::Query::Label { resource } => {
-                conversations::Reply::Label(Some(conversations::Label {
-                    title: resource.id.clone(),
-                    path: vec![resource.id],
-                }))
-            }
-            other => panic!("the sidebar asked conversations {other:?}"),
-        })
-    });
+    cx.host()
+        .handle::<Asked<messaging_trait::Asked>>(|query| match query {
+            Query::Unread { read } => Ok(Reply::Unread(vec![true; read.len()])),
+            other => panic!("the sidebar asked of what is said {other:?}"),
+        });
+    cx.host()
+        .handle::<Asked<resource_trait::Asked>>(|query| match query {
+            resource_trait::Query::Describe {
+                what: What::Object { id, .. },
+            } if id == "room-1" => Err(Error::new("forbidden", "not a room of yours")),
+            resource_trait::Query::Describe {
+                what: What::Object { kind, id, .. },
+            } => Ok(resource_trait::Reply::Described(Some(Described {
+                at: Address::of(Resource::new("chat", &kind, &id)),
+                seq: None,
+                label: Some(Label {
+                    title: id.clone(),
+                    path: vec![id],
+                }),
+            }))),
+            other => panic!("the sidebar asked a room's program {other:?}"),
+        });
     let rail = cx.host().stream::<WatchSlotRail>();
     let places = cx.host().stream::<WatchReadPlaces>();
     let view = cx.open::<Sidebar>();
@@ -331,7 +342,7 @@ fn a_place_whose_label_is_refused_leaves_the_others_lit() {
             anchor: Vec::new(),
         };
         ReadPlace {
-            conversation: conversations::link::path(&room, None).join("/"),
+            conversation: messaging_trait::link::path(&room, None).join("/"),
             read_to: 1,
             since: 1,
             ..ReadPlace::default()

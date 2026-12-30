@@ -28,11 +28,8 @@ fn todos_of(ids: std::ops::Range<u64>) -> Tree {
 const HIGH: f32 = 40.;
 
 fn listed(ids: std::ops::Range<u64>) -> (TestAppContext, Entity<Pages>) {
-    let mut cx = TestAppContext::new();
+    let mut cx = on_a_network();
     let host = cx.host();
-    host.never::<view::methods::Query<pages::Pages>>();
-    host.never::<view::methods::Query<identity::Identity>>();
-    host.never::<view::methods::Query<chat::Chat>>();
     host.never::<view::methods::Submit<pages::Pages>>();
     host.handle::<view::methods::HostRandom>(|len| Ok(vec![14; len as usize]));
     let pages = cx.open::<Pages>();

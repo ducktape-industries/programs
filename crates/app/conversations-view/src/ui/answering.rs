@@ -1,6 +1,6 @@
 //! Human live presence and explicit hold presentation in the current pane.
-use chat_contract::Principal;
 use conversations_contract::Holder;
+use conversations_contract::Principal;
 use view::design::{Ladder, Type};
 use view::prelude::*;
 use view::{Div, FontWeight, Rems, Stateful};

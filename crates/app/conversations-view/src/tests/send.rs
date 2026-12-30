@@ -191,7 +191,7 @@ fn a_block_that_moves_nothing_shown_redraws_nothing() {
     for _ in 0..3 {
         let before = cx.renders();
         moved(&mut cx);
-        cx.host().stand::<harness::Harness>().moved();
+        cx.host().stand::<agents_trait::Asked>().moved();
         cx.host().stand::<Identity>().moved();
         cx.run_until_parked();
         assert_eq!(

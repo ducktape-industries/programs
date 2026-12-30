@@ -14,11 +14,11 @@ use crate::drafts::{DraftKey, Thing};
 use crate::landing::{Landed, Landing};
 use crate::queries::Writing;
 use crate::words;
-use conversations_contract::MsgRow;
 use forge_contract::{
     ChangeSummary, CommitInfo, LineComment, NameFault, Query, RefInfo, Reply, RepoCard,
     ReviewDraft, Revision, Settings, Side, Verdict, repo_name_fault,
 };
+use messaging_trait::Message;
 
 #[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize)]
 pub(crate) struct Talk {
@@ -41,6 +41,11 @@ pub struct Forge {
     #[serde(skip)]
     pub(crate) card: view::CardOpens,
     pub(crate) session: Session,
+    /// The program that keeps the network's files, for the link to a check's log.
+    #[serde(default)]
+    pub(crate) files: view::Seat,
+    #[serde(default)]
+    pub(crate) talks: view::Seat,
     /// Why who reads is not known, until the host hands a session.
     #[serde(skip)]
     pub(crate) session_unread: Option<String>,
@@ -112,7 +117,7 @@ pub struct Forge {
     #[serde(skip)]
     pub(crate) writers: BTreeMap<String, Reread<Writing>>,
     #[serde(skip)]
-    pub(crate) messages: BTreeMap<Talk, Paged<MsgRow, Forge>>,
+    pub(crate) messages: BTreeMap<Talk, Paged<Message, Forge>>,
     #[serde(skip)]
     pub(crate) landings: u64,
     #[serde(skip)]
@@ -199,7 +204,7 @@ pub(crate) struct OnPage {
     pub(crate) posted: Option<String>,
     pub(crate) landing: Option<Landing>,
     pub(crate) landed: Option<Landed>,
-    pub(crate) answers_to: BTreeMap<u64, Paged<MsgRow, Forge>>,
+    pub(crate) answers_to: BTreeMap<u64, Paged<Message, Forge>>,
     pub(crate) repos_cursor: Option<(String, usize)>,
     pub(crate) diff_cursor: Option<(usize, usize)>,
     pub(crate) rail_cursor: Option<String>,

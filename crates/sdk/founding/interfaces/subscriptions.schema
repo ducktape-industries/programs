@@ -922,8 +922,38 @@
               "()"
             ],
             [
+              1648705981908676576,
+              "subscriptions/op/Announce",
+              "()"
+            ],
+            [
+              3095556008386791383,
+              "subscriptions/op/Subscribe",
+              "()"
+            ],
+            [
+              3818509083083712043,
+              "subscriptions/op/Unsubscribe",
+              "()"
+            ],
+            [
+              7687633322796295532,
+              "subscriptions/query/IsHeard",
+              "()"
+            ],
+            [
+              6199381907756006472,
+              "subscriptions/query/Newest",
+              "()"
+            ],
+            [
               7013947173763757255,
               "figures",
+              "()"
+            ],
+            [
+              8775261293732232239,
+              "figures/query/Figures",
               "()"
             ]
           ]

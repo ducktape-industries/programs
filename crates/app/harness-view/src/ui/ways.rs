@@ -6,8 +6,8 @@ use store::standings::Stage;
 use view::design::{Ladder, Presses, Rows, Type, rem, space};
 use view::prelude::*;
 use view::{Div, FontWeight, Memo, Rems, Stateful};
+use working_view::Hold;
 use working_view::asks::icon_of;
-use working_view::{Hold, work_link};
 
 use super::conversation::Ink;
 use super::said::Text;
@@ -101,12 +101,12 @@ fn told(said: impl Into<String>, ink: Ink, aside: impl Into<Aside>) -> Told {
     }
 }
 
-fn waits(view: &Agents, agent: u64, hold: &Hold, since: impl Into<Aside>) -> Told {
+fn waits(view: &Agents, hold: &Hold, since: impl Into<Aside>) -> Told {
     let is_theirs = view.me.is_some_and(|me| hold.is_on(me));
     if is_theirs {
         return told(say!(waits_for_your_answer), Ink::Warning, since);
     }
-    let held = held_by(hold, agent, view.called(), &view.waits());
+    let held = held_by(hold, view.called(), &view.waits());
     told(say!(waits_held, held), Ink::Muted, since)
 }
 
@@ -132,7 +132,7 @@ fn icon(link: Option<&str>, is_in_a_room: bool) -> &'static str {
 
 fn is_a_room(place: Option<&harness_contract::Place>) -> bool {
     let room = place.and_then(|place| crate::read::room_of(place.clone()));
-    room.is_some_and(|room| !chat_contract::is_direct(&room))
+    room.is_some_and(|room| !rooms_trait::direct::is_direct(&room))
 }
 
 impl Way {
@@ -153,7 +153,7 @@ impl Way {
                 let again = told(say!(asking_its_model_again), Ink::Muted, say!(by_itself));
                 (again, Some(why))
             }
-            Stands::Held(hold) => (waits(view, lead.agent, hold, ago), None),
+            Stands::Held(hold) => (waits(view, hold, ago), None),
             Stands::Stopped => (told(say!(at_rest), Ink::Muted, ago), None),
             Stands::Said(word, tone) => (told(word.clone(), Ink::of(*tone), ago), None),
             Stands::Answered => {
@@ -204,9 +204,7 @@ impl Way {
                 told(say!(stopped_on_error), Ink::Danger, since)
             }
             How::AsksAgain => told(say!(asking_its_model_again), Ink::Muted, say!(by_itself)),
-            How::Waits(hold, since) => {
-                waits(view, row.agent, &hold, say!(since_since, since = at(since)))
-            }
+            How::Waits(hold, since) => waits(view, &hold, say!(since_since, since = at(since))),
             How::Answered(answered) => {
                 let took = lasted(answered.took);
                 let aside = say!(at_after_took, at = at(answered.at), took);
@@ -233,7 +231,7 @@ impl Way {
         let line = line.or_else(|| Some(on_a_line(view, record, answer?)));
         Some(Way {
             to: To::Conversation(conversation),
-            link: work_link(&view.chain, row.agent, conversation),
+            link: crate::links::conversation(&view.chain, row.agent, conversation),
             icon: icon(link, is_a_room(place.as_ref())),
             title: title.unwrap_or_else(|| conversation_label(row, view.called())),
             said,
@@ -262,7 +260,7 @@ impl Way {
             }
             (None, Some((Stage::Waiting { on }, since))) => {
                 let since = say!(since_since, since = at(since));
-                waits(view, session.agent, &Hold::by(on), since)
+                waits(view, &Hold::by(on), since)
             }
             (None, Some((Stage::Over { word, tone }, _))) => {
                 told(word.clone(), Ink::of(*tone), ago)
@@ -276,7 +274,7 @@ impl Way {
         let line = why.or_else(|| said_of(record, link));
         Way {
             to: To::Conversation(session.id),
-            link: work_link(&view.chain, session.agent, session.id),
+            link: crate::links::conversation(&view.chain, session.agent, session.id),
             icon: icon(link, is_a_room(place.as_ref())),
             title: named.map_or_else(|| session.label.clone(), str::to_owned),
             said,

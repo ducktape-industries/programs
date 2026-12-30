@@ -10,9 +10,8 @@ doctest = false
 
 # Reporting, blocking and suspending someone, alike in every view that offers them.
 [dependencies]
-conversations-contract = { path = "../../app/conversations/contract" }
 identity-contract = { path = "../../system/identity/contract" }
-program = { path = "../program" }
+messaging-trait = { path = "../../traits/messaging" }
 serde.workspace = true
 view = { path = "../view" }
 

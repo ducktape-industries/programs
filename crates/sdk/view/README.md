@@ -781,6 +781,38 @@ by the program's schema, through `borsh-json`). An op to such a program
 goes with `NamedSubmit`, the same `Call` `Submit<P>` sends, answered with
 its `Submitted` (the explorer's Send an op writes the bytes the same way).
 
+### What another program does
+
+A view links the contract of its own program. What it needs of any other it asks by that program's
+trait (`crates/traits`, docs/roles.md, "Traits"), the way a program does, so the screen goes on
+working when another program fills the role:
+
+```rust
+let page = cx.host().query(messaging_trait::ask::Messages { .. }).await?;   // a question
+let ended = cx.host().act(messaging_trait::act::Post(post)).await;           // an op, and how it ended
+```
+
+`cx.stand` and `cx.keep` take such a question as they take a program's own. The SDK asks
+`programs` which program fills the role (`Filled`) within the same read, so a standing question is asked
+again when the role goes to another. `host.send(act)` answers the op's `Submitted`,
+`host.step(act)` makes it a step of a bulk, and `host.addressed(act)` the call of a host method that
+sends an op itself. A question by a trait that no role names (`resource`) goes to the program its
+address names: `host.query_of(program, ask)`.
+
+- **Where nobody fills the role** a question ends as `error::code::UNSUPPORTED`. Draw that as an answer:
+  the part of the screen that needs it is not there, and nothing else fails.
+- **`host.seated(role)`** is the program's id, for a link to its screen or an address of its things;
+  `host.seat(role)` refuses where there is none. A view that draws by it keeps a `view::Seat` and follows it
+  with `cx.follow_seat`, so its first picture has the link.
+- **A view's code says which questions it asks by a trait** (`files/query/Stat`), so a network that takes
+  updates by itself brings the view once the program there answers them. One the view does without where the
+  program is older goes by `query_where_known`, which answers `None` there and holds no update.
+- **Never compare an id with a program's name** to learn what a thing is. `view::talk` reads what a link names
+  that was said somewhere (`named`), what its place is called (`label`) and one message (`message`);
+  `view::renamed` says which program an id names now; `view::explorer` writes the links to the network's explorer.
+- **A contract of another program** is linked only where the screen is no use without that very one. Those
+  pairs, each with its reason, stand in `crates/sdk/founding/tests/views.rs`, which fails on any other.
+
 A query of many keys, answered of each in order (`Vec<(K, T)>`, as hierarchy's `Trails` answers its
 addresses), is followed with an `Each<K, T>` where the keys change as the view goes: `follow(keys, limit, cx, ask,
 of)` asks them `limit` to a question, each question standing by itself. A key that comes or goes asks its own
@@ -1979,7 +2011,7 @@ warning. Where a name is held rather than said, as in a constant or a shortcut, 
   reader sees: a test, a panic and a log (`log_..`, `.._logged`).
 - **A test reads what a reader does.** `cx.simulate_locale(&["ko-KR"])` before the view opens has it speak Korean, and
   `cx.left_in_english(&[..])` is every text and name the frame still says in Latin letters beside those given. A network that
-  puts lines is a handler for `Query<profile_contract::Contract>` (`src/tests/speech.rs`); with none, no line is put.
+  puts lines is a handler for `Query<profile_trait::Asked>` (`src/tests/speech.rs`); with none, no line is put.
 
 A view with no `pack/` is written in English in its own code and speaks English to everyone. That is what a program made
 elsewhere may do; every view in this repository has a pack.
@@ -2637,7 +2669,7 @@ a place is opened, begins a visit where that moves the reader and none where it 
 shown opened again, or the link that led here followed again); `returned(visit)` takes the number
 back from the place the host returned; `reader_moved_on()` says the reader opened something there
 themselves. What stood at a visit is kept under its number and stood at again on a return: a view
-that frames a conversation hands it the number (`conversations_contract::frame::Given::visit`), as
+that frames a conversation hands it the number (`conversation::frame::Given::visit`), as
 chat and tasks do, and draws that frame from one place to the next, also while the page around it is
 still read: a frame left out of one draw is let go, and what it kept of each visit with it. Pages keeps the line at the page's top (`crates/app/pages-view/src/visited.rs`).
 
@@ -2719,7 +2751,7 @@ A few facts are the app's or the view's alone, and are named so:
   (`design::sheet`, `Node::Sheet`'s `docks_below`), in the view's own pixels.
 - A video or a placed sound names how many bytes each blob of its file holds
   (`VideoFile::lengths`; for a file of the `files` program,
-  `files_contract::chunk_lengths`).
+  `files_trait::blob_lengths`).
 - When a tooltip shows is the app's. `.tooltip(design::tip(said, theme))` is the plain one, for a control drawn as a
   glyph alone.
 - The wasm a view may hold is `view-abi`'s (its README).
@@ -2818,7 +2850,10 @@ An ask waits for its answer, so a test says what comes back:
 nothing answers fails the test, naming it. `refuse_unlisted(&hosted)` refuses every kind that
 `Hosted` leaves out, as the app does where it does not list one. `runs(&[program])` answers which
 programs the network runs, for a view that asks through `Running`, and tells
-its followers when it is called again. `runs_no_bulk()` makes it a network at a
+its followers when it is called again. A question by a trait comes to the handler of that trait
+(`handle::<Query<files_trait::Asked>>`). Each program named without an owner that the test handles fills
+the role of its name, and `fills(role, Some(program))`, or `None`, says another; a test of a view that reads
+the roles itself says `answers_who_fills()` and handles `programs`' `Filled`. `runs_no_bulk()` makes it a network at a
 protocol before `Version::Bulk`, and answers the words a view says of that. `spends_the_press()` has the
 host refuse the next op as it does one whose press is spent. `answer_held::<Method>()` answers
 the asks `never` held, with the handler given since: a host slow to answer. `cx.opens_in_one_move(is_last_first)`

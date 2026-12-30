@@ -1,7 +1,7 @@
 //! The task opened: its flow with the rows the task answers in it and none that says its NOW, its details
 //! beside the flow or in its place with how it went and the record folded, and the route that lands on a
 //! message of it.
-use conversations::frame::{LANDED, Landed, Piece, THREAD_OPEN, ThreadOpened};
+use conversation::frame::{LANDED, Landed, Piece, THREAD_OPEN, ThreadOpened};
 use view::wire::ListCommand;
 
 use super::*;
@@ -73,7 +73,7 @@ fn the_flow_holds_each_review_and_no_now_and_begins_with_the_words_it_was_asked_
     assert_eq!(keys(&oldest), ["asked"]);
     let asked = &oldest.items[0];
     assert_eq!(asked.pieces, [Piece::Said(ASKED_FOR.into())]);
-    let asking = conversations::Block::paragraph(ASKED_FOR);
+    let asking = messaging_trait::Block::paragraph(ASKED_FOR);
     assert_eq!(asked.blocks, [asking], "the message's own");
     assert_eq!(asked.actors, [15]);
     assert_eq!(oldest.time, Some(asked.time), "whole down to the asking");
@@ -461,18 +461,17 @@ fn the_record_of_the_agents_stays_folded_until_it_is_opened_and_a_session_opens_
     has(&cx, &["Agent record", "3 sessions, 1 working now"]);
     assert!(cx.find("session-41").is_none());
     press(&mut cx, "task-sessions");
-    let two_hours_on = design::clock(NOW + 7_200_000);
-    let until = format!("Waiting until about {two_hours_on}");
     has(
         &cx,
         &[
             "Committing code · tool 3",
             "Waiting on Forge · programs/change/1902",
-            &until,
+            "Waiting on eddy",
         ],
     );
     press(&mut cx, "session-41");
-    let opened = working_view::work_link(CHAIN, 21, 41).expect("a session's link");
+    let opened =
+        working_view::work_link(CHAIN, agents_trait::NAME, 21, 41).expect("a session's link");
     assert_eq!(cx.host().visited(LinkPlace::Beside), [opened]);
 }
 
@@ -521,7 +520,7 @@ fn a_thread_the_conversation_asks_to_open_opens_below() {
     let [answer] = answers.as_slice() else {
         panic!("{} answers", answers.len());
     };
-    let opened = conversations::frame::decode::<ThreadOpened>(&answer.body);
+    let opened = conversation::frame::decode::<ThreadOpened>(&answer.body);
     assert_eq!(opened, Some(ThreadOpened::Below));
 }
 
@@ -781,8 +780,8 @@ fn a_route_to_a_message_names_it_to_the_conversation_until_the_frame_takes_it() 
     cx.host().stream::<HostRoute>().send("1188".into());
     cx.run_until_parked();
     assert_eq!(talk_link(&cx), landing, "the task's own route keeps it");
-    let at = conversations::Address::in_thread(::task::resource(LONG_TASK), None);
-    let landed = conversations::frame::encode(&Landed { at, seq: 620 });
+    let at = messaging_trait::Address::in_thread(::task::resource(LONG_TASK), None);
+    let landed = conversation::frame::encode(&Landed { at, seq: 620 });
     cx.simulate_frame_ask("task-talk-frame", None, LANDED, landed);
     cx.run_until_parked();
     assert_eq!(

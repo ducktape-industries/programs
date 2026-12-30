@@ -32,6 +32,7 @@ mod upgrade;
 mod whose;
 mod workspace;
 
+pub use by_trait::describe_by_trait;
 pub use chat_contract::*;
 pub use description::describe;
 pub use program::Chat;

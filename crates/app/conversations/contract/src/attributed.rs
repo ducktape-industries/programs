@@ -3,16 +3,14 @@
 
 use crate::{MsgRow, RoomMention};
 use borsh::{BorshDeserialize, BorshSerialize};
+pub use messaging_trait::reasons::{HERE, LISTEN, THREAD};
 pub use messaging_trait::{MESSAGE, mentioned, room_mentions};
 use notifier_trait::Reason;
 
 pub const DIRECT: &str = "direct";
-pub const THREAD: &str = "thread";
-pub const LISTEN: &str = "listen";
 pub const WATCH: &str = "watch";
 pub const AGENTS: &str = "agents";
 pub const CHANNEL: &str = "channel";
-pub const HERE: &str = "here";
 pub const NOTICE: &str = "notice";
 pub const REACTION: &str = "reaction";
 pub const REPORT: &str = "report";

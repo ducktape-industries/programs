@@ -6,7 +6,7 @@ use view::prelude::*;
 use super::{Item, Press};
 use crate::ui::badge;
 use crate::{Conversation, Menu, Pane};
-use chat_contract::Principal;
+use conversations_contract::Principal;
 use view::design::Ladder;
 
 pub(crate) const SEND_MESSAGE: &str = "chat-card-send-message";

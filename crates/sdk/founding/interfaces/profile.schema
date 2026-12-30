@@ -488,6 +488,11 @@
               7,
               "Say",
               "Op__Say"
+            ],
+            [
+              255,
+              "ByTrait",
+              "TraitsByName"
             ]
           ]
         }
@@ -1539,6 +1544,61 @@
               ]
             ]
           }
+        }
+      }
+    ],
+    [
+      "TraitsByName",
+      {
+        "enum": {
+          "tag_width": 8,
+          "variants": [
+            [
+              5003105900966563975,
+              "profile",
+              "()"
+            ],
+            [
+              3474249844223478279,
+              "profile/op/Set",
+              "()"
+            ],
+            [
+              8584195604369917031,
+              "profile/op/Clear",
+              "()"
+            ],
+            [
+              4969193154830544745,
+              "profile/query/Entries",
+              "()"
+            ],
+            [
+              6880208787676729526,
+              "profile/query/Kinds",
+              "()"
+            ],
+            [
+              2872098489648411417,
+              "profile/query/Owners",
+              "()"
+            ],
+            [
+              2733373832153251026,
+              "profile/query/LinkedLogos",
+              "()"
+            ],
+            [
+              5785611635352126186,
+              "profile/query/Spoken",
+              "()"
+            ],
+            [
+              3372799965295336089,
+              "profile/query/Said",
+              "()"
+            ]
+          ]
         }
       }
     ],

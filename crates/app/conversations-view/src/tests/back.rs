@@ -160,8 +160,8 @@ fn handed(talk: &Talk, of: &Address) -> Given {
 
 fn standing(cx: &TestAppContext) -> (usize, usize) {
     let conversations = cx.host().stand::<conversations::Conversations>();
-    let harness = cx.host().stand::<harness::Harness>();
-    (conversations.standing(), harness.standing())
+    let agents = cx.host().stand::<agents_trait::Asked>();
+    (conversations.standing(), agents.standing())
 }
 
 #[test]

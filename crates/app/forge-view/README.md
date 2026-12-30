@@ -353,7 +353,7 @@ is opened. A file already open stays open beside the notice. The default branch 
 repository has no commits yet.
 
 A link to a message opens the change's conversation and goes to that message once, marked (`landing.rs`).
-Conversations says which line it was said under (`LinkedAt`), the lines are read back as far as that one,
+Whichever program keeps the conversations says which line it was said under (`view::talk::message`), the lines are read back as far as that one,
 the answers under it are unfolded where the message is among them, and the page is shown once it is there.
 It goes there once every name on the page is read, of who said each line and of what each link leads to
 (`Forge::is_what_was_said_named`): a line that comes in above the message, or a link that takes two lines

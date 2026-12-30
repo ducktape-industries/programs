@@ -48,8 +48,9 @@ fn stage_status(call: Option<&Call>, theme: &Theme) -> Stateful<Div> {
     }
 }
 
-fn doing(id: &'static str, says: &'static str, theme: &Theme) -> AnyElement {
-    design::gleams(div().id(id).child(says), theme.foreground, theme).into_any_element()
+fn doing(says: String, theme: &Theme) -> AnyElement {
+    let says = div().id("voice-doing").child(says);
+    design::gleams(says, theme.foreground, theme).into_any_element()
 }
 
 fn call_cents(call: Option<&Call>) -> f64 {
@@ -427,15 +428,7 @@ impl Voice {
         theme: &Theme,
         cx: &mut Context<Self>,
     ) -> Option<AnyElement> {
-        let activity = call.working()?;
-        let running = activity.tools.items.iter().find(|tool| {
-            matches!(
-                tool.state,
-                harness_contract::CallState::Showing
-                    | harness_contract::CallState::Relaying
-                    | harness_contract::CallState::Writing
-            )
-        });
+        let does = call.working()?;
         let writes = call.written().map(|text| {
             div()
                 .max_h(WORKING_LINES)
@@ -443,17 +436,7 @@ impl Voice {
                 .child(say!(writing_text, text))
                 .into_any_element()
         });
-        let does = || match (&activity.state, running) {
-            (_, Some(tool)) => design::mono(tool.name.clone()).into_any_element(),
-            (harness_contract::ActivityState::Retrying, None) => {
-                doing("retrying", say!(retrying), theme)
-            }
-            (harness_contract::ActivityState::Waiting, None) => {
-                doing("waiting", say!(waiting), theme)
-            }
-            _ => doing("thinking", say!(thinking_in_text), theme),
-        };
-        let detail: AnyElement = writes.unwrap_or_else(does);
+        let detail = writes.unwrap_or_else(|| doing(does.words(), theme));
         let body = div()
             .flex()
             .items_start()
@@ -566,7 +549,7 @@ impl Voice {
             (
                 "voice-debug-thread",
                 say!(thread),
-                call.and_then(|call| Some(call.root?.to_string())),
+                call.and_then(|call| Some(call.thread.as_ref()?.thread()?.to_string())),
             ),
         ];
         for (id, label, value) in ids {

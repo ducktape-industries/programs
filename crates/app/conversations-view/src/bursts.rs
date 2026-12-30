@@ -6,8 +6,8 @@ use std::collections::{BTreeMap, BTreeSet};
 use std::ops::{Range, RangeInclusive};
 use std::rc::Rc;
 
-use chat_contract::Principal;
 use conversations_contract::Block;
+use conversations_contract::Principal;
 use view::prelude::*;
 
 use crate::among_agents::{are_among_agents, who_talks};

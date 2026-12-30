@@ -4,7 +4,7 @@ use abi::AccountNumber;
 use borsh::{BorshDeserialize, BorshSchema, BorshSerialize};
 use serde::{Deserialize, Serialize};
 
-use crate::address::{Address, Part};
+use crate::address::{Address, Part, Resource};
 
 #[derive(
     BorshSerialize,
@@ -198,4 +198,31 @@ pub struct Linking {
     pub root: u64,
     pub seq: u64,
     pub link: String,
+}
+
+const FIRST_NUMBER_NOBODY_COUNTED: u64 = 1_000_000_000;
+
+/// What a person calls a resource nobody named: its kind, and its id unless a clock or a device made
+/// it up. It is display text, not identity.
+pub fn called(resource: &Resource) -> String {
+    let number = resource.id.parse::<u64>();
+    let made_up = number.is_ok_and(|number| number >= FIRST_NUMBER_NOBODY_COUNTED);
+    match made_up {
+        true => resource.kind.clone(),
+        false => format!("{} {}", resource.kind, resource.id),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_resource_is_called_by_its_kind_and_a_number_or_name_a_person_would_say() {
+        let said = |kind: &str, id: &str| called(&Resource::new("garage/tools", kind, id));
+        assert_eq!(said("task", "1952"), "task 1952");
+        assert_eq!(said("change", "web:12"), "change web:12");
+        assert_eq!(said("page", "1796724416"), "page");
+        assert_eq!(said("page", "5284720193740219384"), "page");
+    }
 }

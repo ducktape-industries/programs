@@ -1,0 +1,13 @@
+[package]
+name = "question-view"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[dependencies]
+view = { path = "../view" }
+questions-trait = { path = "../../traits/questions" }
+# the words of a question as it is posted
+messaging-trait = { path = "../../traits/messaging" }
+serde.workspace = true
+borsh.workspace = true

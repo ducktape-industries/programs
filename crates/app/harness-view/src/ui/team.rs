@@ -66,7 +66,7 @@ pub(super) fn empty(
                 design::button("agents-empty-team", say!(set_up_team), ladder, theme, start);
             Some(sized(button.kind(design::Kind::Primary), ladder))
         }
-        false => opens_models("agents-empty-models".to_owned(), &view.chain, theme, ladder)
+        false => opens_models("agents-empty-models".to_owned(), view, theme, ladder)
             .map(|models| sized(models.kind(design::Kind::Primary), ladder)),
     };
     let create = cx.listener(|view: &mut Agents, _: &ClickEvent, _, cx| view.start_create(cx));

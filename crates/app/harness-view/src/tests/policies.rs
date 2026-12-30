@@ -212,7 +212,7 @@ fn an_edit_of_who_may_change_the_file_sends_who_comes_and_goes_and_not_the_list_
     identity_takes(&cx);
     files_take(&cx);
     let ours = a_policy(5, EDDY, "Scout's file", listed);
-    let record = (files::guard_key(path), EDDY, ours.clone());
+    let record = (guard_on(path).item, EDDY, ours.clone());
     owned(&cx, vec![record], vec![ours]);
     editing_scout(&mut cx);
     assert_eq!(
@@ -226,7 +226,7 @@ fn an_edit_of_who_may_change_the_file_sends_who_comes_and_goes_and_not_the_list_
     assert_eq!(
         cx.host().requests::<Submit<access::Access>>(),
         [access::Op::Amend {
-            program: files::PROGRAM.into(),
+            program: files_trait::NAME.into(),
             key: path.into(),
             add: account(9),
             remove: account(ADA),
@@ -235,8 +235,8 @@ fn an_edit_of_who_may_change_the_file_sends_who_comes_and_goes_and_not_the_list_
     assert_eq!(
         cx.host().requests::<Submit<ownership::Ownership>>(),
         [ownership::Op::AmendItem {
-            program: files::PROGRAM.into(),
-            key: files::guard_key(path),
+            program: files_trait::NAME.into(),
+            key: guard_on(path).item,
             name: path.into(),
             add: vec![ownership::Party::Account(9)],
             remove: vec![ownership::Party::Account(ADA)],
@@ -254,7 +254,7 @@ fn a_group_that_may_change_the_file_is_named_and_stays_in_the_list_an_edit_start
     files_take(&cx);
     let listed = Writers::Listed(vec![kitchen, ada.clone()]);
     let ours = a_policy(5, EDDY, "Scout's file", listed);
-    let record = (files::guard_key(path), EDDY, ours.clone());
+    let record = (guard_on(path).item, EDDY, ours.clone());
     owned(&cx, vec![record], vec![ours]);
     open(&mut cx, "agent-12");
     open(&mut cx, "agent-tab-setup");
@@ -274,8 +274,8 @@ fn a_group_that_may_change_the_file_is_named_and_stays_in_the_list_an_edit_start
     assert_eq!(
         cx.host().requests::<Submit<ownership::Ownership>>(),
         [ownership::Op::AmendItem {
-            program: files::PROGRAM.into(),
-            key: files::guard_key(path),
+            program: files_trait::NAME.into(),
+            key: guard_on(path).item,
             name: path.into(),
             add: vec![ownership::Party::Account(9)],
             remove: vec![ada],

@@ -13,7 +13,7 @@ use identity_contract::Face;
 use view::design::{self, Ladder, space};
 use view::faces::Wearer;
 use view::prelude::*;
-use view::{Div, Rems, Stateful};
+use view::{Div, Rems, Stateful, explorer};
 
 use super::over_the_roster;
 use super::parts::{face_key, name_key, quiet, you};
@@ -21,8 +21,8 @@ use crate::activity::{Recent, Signed};
 use crate::member::{Member, Row, Stand};
 use crate::ui::{WORDS, key_to_copy};
 use crate::{
-    Device, Group, Members, Told, explorer_account, explorer_tx, name_or_number, no_account, opens,
-    spoken, standing_badge, valset_badge, words,
+    Device, Group, Members, Told, name_or_number, no_account, opens, spoken, standing_badge,
+    valset_badge, words,
 };
 
 pub(super) fn page(
@@ -75,7 +75,7 @@ pub(super) fn page(
             say!(explorer),
             ladder,
             theme,
-            opens(explorer_account(number)),
+            opens(explorer::account(number)),
         );
         let page = match is_named {
             true => page.goes_on(name_key(number)),
@@ -122,7 +122,7 @@ fn whole(
     ladder: &Ladder,
     theme: &Theme,
 ) -> AnyElement {
-    let explorer = explorer_account(row.number);
+    let explorer = explorer::account(row.number);
     let status =
         (!row.is_linked()).then(|| crate::status::section(view, member, cx, ladder, theme));
     let who = head(view, (row, Some(row)), cx, ladder, theme);
@@ -435,9 +435,8 @@ fn signed_row(
     theme: &Theme,
 ) -> AnyElement {
     let place = design::grouped(signed.height);
-    let label =
-        ::activity_contract::view::label(&signed.title, signed.applied, &place, signed.position);
-    let open = opens(explorer_tx(number, signed.height, signed.position));
+    let label = explorer::row(&signed.title, signed.applied, &place, signed.position);
+    let open = opens(explorer::sent(number, signed.height, signed.position));
     let when = design::wraps(div(), ladder)
         .flex()
         .items_baseline()

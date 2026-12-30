@@ -2,9 +2,9 @@
 //! by name. Whole, it takes the size its place gives it.
 use std::collections::BTreeMap;
 
-use conversations_contract::document::{self, Mentions};
-use conversations_contract::message::{Block, Mark, every_block};
+use ::conversation::document::{self, Mentions};
 use fence_view::Fences;
+use messaging_trait::message::{Block, Mark, every_block};
 use view::accounts::Names;
 use view::design::{Ladder, Type, space};
 use view::labels::Labels;

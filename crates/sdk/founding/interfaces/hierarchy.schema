@@ -2307,6 +2307,56 @@
               7663206335574036468,
               "hierarchy",
               "()"
+            ],
+            [
+              742558732310054841,
+              "hierarchy/op/Made",
+              "()"
+            ],
+            [
+              5203670379189338446,
+              "hierarchy/op/Ended",
+              "()"
+            ],
+            [
+              4686439943472712891,
+              "hierarchy/op/Moved",
+              "()"
+            ],
+            [
+              6205252524987070532,
+              "hierarchy/op/ToldAll",
+              "()"
+            ],
+            [
+              2997664188874934355,
+              "hierarchy/op/BroughtBack",
+              "()"
+            ],
+            [
+              5753385180820723848,
+              "hierarchy/op/File",
+              "()"
+            ],
+            [
+              5852099599549212234,
+              "hierarchy/query/Kept",
+              "()"
+            ],
+            [
+              9004193777693295739,
+              "hierarchy/query/Located",
+              "()"
+            ],
+            [
+              3643292532593934079,
+              "hierarchy/query/Holds",
+              "()"
+            ],
+            [
+              3670984249853347537,
+              "hierarchy/query/Beneath",
+              "()"
             ]
           ]
         }

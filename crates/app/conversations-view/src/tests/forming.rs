@@ -1,16 +1,16 @@
 //! An agent's answer against the fake host: drawn as its message while it is written, read on from
-//! the text held, and its posted message in the same row once it lands. Then one heard where harness
-//! says it is, which the chain is asked nothing of while it is written.
+//! the text held, and its posted message in the same row once it lands. Then one heard where
+//! whoever runs it says it is, which the chain is asked nothing of while it is written.
 use super::heard::line as named;
 use super::said_alone::{agent, framed, holding, said_to, stands};
 use super::standstill::{LINE, still};
 use super::working::at_end;
 use super::*;
 use crate::Pane;
-use abi::open::{Later, Open};
+use abi::open::Open;
+use agents_trait::{ActivityState, Draft, DraftHeld, LiveFeed, PostFate, PostHeard};
 use conversations::frame::ThreadOpened;
-use harness::{ActivityState, Draft, DraftHeld, LiveFeed, Place, PostFate, PostHeard};
-use model_contract::{LimitReached, Standstill};
+use harness_provider_trait::{LimitReached, Standstill};
 use model_wire::forming::line;
 use model_wire::{Block as Written, Event};
 use std::cell::Cell;
@@ -33,9 +33,9 @@ pub(super) struct Writer {
     /// The reply the chain forms, and which attempt at it is heard.
     reply: Rc<Cell<Option<u64>>>,
     attempt: Rc<Cell<u8>>,
-    /// What harness says became of its posts, by their messages: one not named here forms still.
+    /// What is said to have become of its posts, by their messages: one not named here forms still.
     fates: Rc<RefCell<BTreeMap<String, PostFate>>>,
-    /// The posts harness was asked of last.
+    /// The posts asked of last.
     asked: Rc<RefCell<Vec<PostHeard>>>,
     /// Why no AI account answers it, by what the chain knows.
     still: Rc<RefCell<Option<Standstill>>>,
@@ -79,26 +79,23 @@ impl Writer {
         let to = to.unwrap_or_default();
         let block = Written::ToolUse {
             id: call.into(),
-            name: harness::post_input::POST.into(),
+            name: agents_trait::post_input::POST.into(),
             input: String::new(),
         };
         let input = format!(r#"{{"at":{at}{to},"text":"{text}"#);
         vec![Event::Block { index, block }, grows_in(index, &input)]
     }
 
-    fn place(&self) -> Place {
-        Place::Part {
-            at: at(),
-            root: self.root,
-        }
+    fn place(&self) -> Address {
+        at().threaded(self.root)
     }
 
-    fn mark(&self) -> harness::Mark {
-        harness::Mark {
+    fn mark(&self) -> agents_trait::Mark {
+        agents_trait::Mark {
             conversation: 41,
             agent: 8,
-            place: self.place(),
-            state: self.state.borrow().clone(),
+            at: self.place(),
+            state: *self.state.borrow(),
         }
     }
 
@@ -111,6 +108,7 @@ impl Writer {
             lane: "model/live-model-feed".into(),
             node: vec![7; 32],
             ask: vec![self.attempt.get()],
+            posts_as: "harness-41-".into(),
         })
     }
 
@@ -124,11 +122,11 @@ impl Writer {
         };
         Some(Draft {
             conversation: 41,
-            place: self.place(),
+            at: self.place(),
             message,
             from: from as u64,
             text: text[from..].to_owned(),
-            may_give_way: Later(self.may_give_way.get()),
+            may_give_way: self.may_give_way.get(),
         })
     }
 
@@ -137,49 +135,51 @@ impl Writer {
         let still = self.still.clone();
         move |cx| {
             let model = cx.host();
-            model.handle::<Ask<model_contract::Contract>>(move |asked| match asked {
-                model_contract::Query::Standstill { .. } => {
+            model.handle::<Ask<harness_provider_trait::Asked>>(move |asked| match asked {
+                harness_provider_trait::Query::Standstill { .. } => {
                     let still = still.borrow().as_ref().map(Open::of);
-                    Ok(model_contract::Reply::Standstill(still))
+                    Ok(harness_provider_trait::Reply::Standstill(still))
                 }
                 asked => panic!("unexpected model question: {asked:?}"),
             });
-            cx.host().handle::<Ask<harness::Harness>>(move |asked| {
+            cx.host().handle::<Ask<agents_trait::Asked>>(move |asked| {
                 Ok(match asked {
-                    harness::Query::Marks { .. } => harness::Reply::Marks(harness::PageResponse {
-                        items: vec![writer.mark()],
-                        ..empty()
-                    }),
-                    harness::Query::Drafts { held } => {
+                    agents_trait::Query::Marks { .. } => {
+                        agents_trait::Reply::Marks(agents_trait::PageRows {
+                            items: vec![Open::of(&writer.mark())],
+                            ..empty()
+                        })
+                    }
+                    agents_trait::Query::Drafts { held } => {
                         let drafts = writer.draft(&held).iter().map(Open::of).collect();
                         writer.held.borrow_mut().extend(held);
-                        harness::Reply::Drafts(drafts)
+                        agents_trait::Reply::Drafts(drafts)
                     }
-                    harness::Query::PostFates { posts } => {
+                    agents_trait::Query::Fates { posts } => {
                         let fates = writer.fates.borrow();
                         let fate = |post: &PostHeard| fates.get(&post.message).copied();
                         let told = posts
                             .iter()
                             .map(|post| fate(post).unwrap_or(PostFate::Forms));
-                        let told = told.map(|fate| Open::of(&fate)).collect();
+                        let told = told.collect();
                         writer.asked.replace(posts);
-                        harness::Reply::PostFates(told)
+                        agents_trait::Reply::Fates(told)
                     }
-                    harness::Query::LiveFeeds { .. } => {
-                        harness::Reply::LiveFeeds(writer.feed().iter().map(Open::of).collect())
+                    agents_trait::Query::Feeds { .. } => {
+                        agents_trait::Reply::Feeds(writer.feed().iter().map(Open::of).collect())
                     }
-                    harness::Query::TurnsNow { .. } => harness::Reply::TurnsNow(Vec::new()),
-                    harness::Query::WaitsOnProvider { .. } => {
+                    agents_trait::Query::Turns { .. } => agents_trait::Reply::Turns(Vec::new()),
+                    agents_trait::Query::Unanswered { .. } => {
                         let still = writer.still.borrow();
-                        let wait = still.as_ref().map(|still| harness::ProviderWait {
+                        let wait = still.as_ref().map(|still| agents_trait::ProviderWait {
                             conversation: 41,
                             provider: still.provider.clone(),
                         });
-                        harness::Reply::WaitsOnProvider(wait.iter().map(Open::of).collect())
+                        agents_trait::Reply::Unanswered(wait.iter().map(Open::of).collect())
                     }
-                    harness::Query::PostDetails { .. } => harness::Reply::PostDetails(empty()),
-                    harness::Query::StandingAt { .. } => harness::Reply::StandingAt(empty()),
-                    asked => panic!("unexpected harness question: {asked:?}"),
+                    agents_trait::Query::Origins { .. } => agents_trait::Reply::Origins(empty()),
+                    agents_trait::Query::Standing { .. } => agents_trait::Reply::Standing(empty()),
+                    asked => panic!("unexpected question of agents: {asked:?}"),
                 })
             });
         }
@@ -187,11 +187,11 @@ impl Writer {
 
     fn writes(&self, cx: &mut TestAppContext, text: &str) {
         *self.text.borrow_mut() = Some(text.to_owned());
-        block_of_harness(cx);
+        block_of_the_agents(cx);
     }
 
-    /// Harness says what became of the post, and that its reply is over. No other program has said a
-    /// word of that block yet, as a node tells each of them apart.
+    /// Whoever runs it says what became of the post, and that its reply is over. No other program has
+    /// said a word of that block yet, as a node tells each of them apart.
     fn ends(&self, cx: &mut TestAppContext, fate: PostFate) {
         *self.text.borrow_mut() = None;
         *self.state.borrow_mut() = ActivityState::Preparing;
@@ -201,12 +201,12 @@ impl Writer {
 
     fn becomes(&self, cx: &mut TestAppContext, message: &str, fate: PostFate) {
         self.fates.borrow_mut().insert(message.to_owned(), fate);
-        block_of_harness(cx);
+        block_of_the_agents(cx);
     }
 }
 
-fn block_of_harness(cx: &mut TestAppContext) {
-    cx.host().stand::<harness::Harness>().moved();
+fn block_of_the_agents(cx: &mut TestAppContext) {
+    cx.host().stand::<agents_trait::Asked>().moved();
     cx.run_until_parked();
 }
 
@@ -233,12 +233,12 @@ pub(super) fn hears(cx: &mut TestAppContext, events: Vec<Event>) {
 }
 
 fn questions(cx: &TestAppContext) -> usize {
-    let harness = cx.host().requests::<Ask<harness::Harness>>().len();
+    let agents = cx.host().requests::<Ask<agents_trait::Asked>>().len();
     let messages = cx
         .host()
         .requests::<Ask<conversations::Conversations>>()
         .len();
-    harness + messages
+    agents + messages
 }
 
 /// How often the chain was asked what message an answer became.
@@ -346,7 +346,7 @@ fn words_that_may_give_way_are_grey_and_stand_until_what_comes_next_takes_their_
         let pane = root.map_or(Pane::Timeline, Pane::Thread);
         assert!(is_grey(&view, pane, NOTE));
         writer.state.replace(ActivityState::Tools);
-        block_of_harness(&mut cx);
+        block_of_the_agents(&mut cx);
         assert!(says(&cx, "I look there"), "{:?}", cx.texts());
         assert!(is_grey(&view, pane, NOTE), "a step is no message either");
 
@@ -366,7 +366,7 @@ fn words_that_may_give_way_are_grey_and_stand_until_what_comes_next_takes_their_
 
         writer.state.replace(ActivityState::Answering);
         writer.may_give_way.set(false);
-        block_of_harness(&mut cx);
+        block_of_the_agents(&mut cx);
         assert!(!is_grey(&view, pane, NEXT), "its turn ended on it");
         assert_eq!(times_listed(&view, pane, NEXT), 1);
     }
@@ -407,7 +407,7 @@ fn words_that_gave_way_to_a_post_heard_stay_gone_though_the_chain_tells_them_sti
     assert_eq!([listed(NOTE), listed(ANSWER)], [1, 0]);
     hears(&mut cx, vec![grows("It is done")]);
     assert_eq!([listed(NOTE), listed(ANSWER)], [0, 1]);
-    block_of_harness(&mut cx);
+    block_of_the_agents(&mut cx);
     assert_eq!([listed(NOTE), listed(ANSWER)], [0, 1]);
 }
 
@@ -548,8 +548,8 @@ fn an_answer_heard_to_its_end_stands_until_its_message_is_read_however_late_that
         stands(&cx, "said to its end");
         writer.ends(&mut cx, PostFate::Posted);
         stands(&cx, "posted, and its message not read yet");
-        block_of_harness(&mut cx);
-        stands(&cx, "another block of harness later");
+        block_of_the_agents(&mut cx);
+        stands(&cx, "another block of the agents later");
         let posted = MsgRow {
             message_id: ANSWER.into(),
             thread: root,
@@ -596,14 +596,14 @@ fn each_of_two_answers_of_one_reply_stands_until_its_own_message_is_read() {
 }
 
 #[test]
-fn an_answer_whose_feed_is_lost_halfway_stands_until_harness_says_what_became_of_it() {
+fn an_answer_whose_feed_is_lost_halfway_stands_until_it_is_said_what_became_of_it() {
     let writer = Writer::heard(None);
     let (mut cx, _view, _) = opened_with(writer.answers());
     hears(&mut cx, writer.begins("Two words"));
     cx.host().stream::<FollowLane>().send(LaneHeard::Finished);
     cx.run_until_parked();
     writer.reply.set(None);
-    block_of_harness(&mut cx);
+    block_of_the_agents(&mut cx);
     assert!(says(&cx, "Two words"), "{:?}", cx.texts());
     let asked = writer.asked.borrow().clone();
     let [post] = &asked[..] else {
@@ -622,7 +622,7 @@ fn an_answer_that_became_no_message_stays_gone_whatever_is_still_heard_of_its_re
         let writer = Writer::heard(None);
         let (mut cx, _view, _) = opened_with(writer.answers());
         hears(&mut cx, writer.begins("It broke"));
-        block_of_harness(&mut cx);
+        block_of_the_agents(&mut cx);
         assert!(cx.find(&answer_row()).is_some(), "it may land still");
         let before = looked_up(&cx);
         hears(&mut cx, ends());
@@ -630,7 +630,7 @@ fn an_answer_that_became_no_message_stays_gone_whatever_is_still_heard_of_its_re
         assert!(cx.find(&answer_row()).is_none(), "{:?}", cx.texts());
         hears(&mut cx, writer.begins_as(1, "toolu_q", "Two "));
         hears(&mut cx, vec![grows_in(1, "words")]);
-        block_of_harness(&mut cx);
+        block_of_the_agents(&mut cx);
         assert!(says(&cx, "Two words"), "{:?}", cx.texts());
         assert!(cx.find(&answer_row()).is_none(), "it stays gone");
         assert_eq!(looked_up(&cx), before, "nobody looks for its message");
@@ -663,7 +663,7 @@ fn an_answer_begun_again_elsewhere_takes_the_place_of_the_one_that_broke_off() {
     hears(&mut cx, writer.begins("It broke"));
     assert!(says(&cx, "It broke"), "{:?}", cx.texts());
     writer.attempt.set(1);
-    block_of_harness(&mut cx);
+    block_of_the_agents(&mut cx);
     assert!(cx.find(&answer_row()).is_none(), "{:?}", cx.texts());
     hears(&mut cx, writer.begins_as(0, "toolu_again", "Two words"));
     assert!(says(&cx, "Two words"), "{:?}", cx.texts());

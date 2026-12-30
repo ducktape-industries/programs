@@ -250,6 +250,10 @@ pub(crate) fn owner(ctx: &QueryCtx, path: &str) -> Result<Option<Party>, Error> 
     Ok(resource(ctx, &path)?.owner)
 }
 
+pub(crate) fn named(path: &str) -> Result<String, Error> {
+    Ok(join(&change_path(path)?))
+}
+
 pub(crate) fn guarded(ctx: &QueryCtx, path: &str) -> Result<Option<String>, Error> {
     let segments = change_path(path)?;
     Ok(nearest(ctx, &segments)?.map(|(path, _)| path))

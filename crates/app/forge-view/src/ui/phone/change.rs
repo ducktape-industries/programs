@@ -366,9 +366,8 @@ pub(crate) fn talk(
     talk.extend(reviewed(forge, cx, ladder, theme));
     let is_a_reply = |row| forge.is_forge_line(row) == Some(false);
     let is_replied_to = (forge.conversation()).is_some_and(|mut rows| rows.any(is_a_reply));
-    let is_cut_off = |lines: &Paged<conversations_contract::MsgRow, Forge>| {
-        lines.failed().is_some() | lines.goes_on()
-    };
+    let is_cut_off =
+        |lines: &Paged<messaging_trait::Message, Forge>| lines.failed().is_some() | lines.goes_on();
     if is_replied_to | forge.talk_lines().is_some_and(is_cut_off) {
         talk.extend(replies(forge, cx, ladder, theme));
     }
@@ -427,7 +426,7 @@ fn events(
             ChangeEvent::Told => (Some(&row.author), row.notice()?.detail.clone()),
             ChangeEvent::Reply | ChangeEvent::Review(_) => return None,
         };
-        let who = by.map(|by| forge.who_did_event(by, event, row));
+        let who = by.map(|by| forge.who_did_event(by, event));
         let who = who.unwrap_or_default();
         let wearer = by.map_or_else(Wearer::unknown, |by| forge.faces().by(by));
         let said = div().text_color(theme.muted).child(what).into_any_element();
@@ -436,7 +435,7 @@ fn events(
             name: who,
             wearer,
             agent: false,
-            meta: words::block(row.height),
+            meta: words::said_at(row.time),
             inset: forge.inset(),
         };
         let line = line.draw(vec![said], ladder, theme);
@@ -643,7 +642,7 @@ fn replies(
 
 fn answer_line(
     forge: &Forge,
-    row: &conversations_contract::MsgRow,
+    row: &messaging_trait::Message,
     cx: &mut Context<Forge>,
     ladder: &Ladder,
     theme: &Theme,
@@ -653,22 +652,18 @@ fn answer_line(
 
 fn reply_line(
     forge: &Forge,
-    row: &conversations_contract::MsgRow,
+    row: &messaging_trait::Message,
     inset: view::Rems,
     cx: &mut Context<Forge>,
     (ladder, theme): (&Ladder, &Theme),
 ) -> AnyElement {
-    let meta = match row.time {
-        0 => words::block(row.height),
-        time => design::clock(time),
-    };
     let said = forge.labelled(&forge.said(row));
     let line = TimelineLine {
         key: format!("forge-message-{}", row.message_id),
         name: forge.principal_name(&row.author),
         wearer: forge.faces().by(&row.author),
         agent: forge.is_agent(&row.author),
-        meta,
+        meta: words::said_at(row.time),
         inset,
     };
     let part = format!("message-{}", row.message_id);

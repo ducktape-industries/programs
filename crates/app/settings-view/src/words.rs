@@ -168,6 +168,13 @@ pub(crate) fn open_in(program: &str) -> String {
     )
 }
 
+pub(crate) fn run_it_on(program: &str) -> String {
+    say!(
+        run_it_on_program,
+        program = view::design::program_name(program)
+    )
+}
+
 pub(crate) fn runs_badge(kind: &Kind) -> Option<String> {
     let runs = view::design::runs(kind)?;
     Some(match kind {

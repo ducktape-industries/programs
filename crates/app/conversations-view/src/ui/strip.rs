@@ -265,7 +265,7 @@ fn work_item(chat: &Conversation, pane: Pane, at: usize, work: Unfinished) -> It
     let title = chat.link_reads(&work.link);
     let stands = work.line.words();
     let agent = work.at_work.map(|(agent, _)| agent);
-    let agent = agent.map(chat_contract::Principal::Account);
+    let agent = agent.map(conversations_contract::Principal::Account);
     let agent = agent.map(|agent| crate::ui::answering::name(chat, &agent));
     Item {
         id: format!("chat-under-way-{pane:?}-{at}"),

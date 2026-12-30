@@ -9,7 +9,9 @@ use conversations_contract::{
     Access, Event, Hand, Held, Hooks, News, NewsTold, Posting, Readers, Tags, Told, Writing,
     Written,
 };
-use identity_contract::{AsksAccount as _, CallsAccount as _, Moderation as _};
+use identity_contract::{
+    AsksAccount as _, CallsAccount as _, Moderation as _, ReadingAccount as _,
+};
 use resource_trait::{Address, Described, To, What};
 
 use crate::state::{CHANNELS, MEMBERS};
@@ -409,14 +411,29 @@ pub(crate) fn describe(ctx: &QueryCtx, what: What) -> Result<Option<Described>, 
             None => return Ok(None),
         },
     };
-    let label = label(ctx, &kind, &id)?;
-    let env = ctx.env();
-    let program = env.program.as_str();
-    Ok(label.map(|label| Described {
+    let Some(label) = label(ctx, &kind, &id)? else {
+        return Ok(None);
+    };
+    let program = &ctx.env().program;
+    Ok(Some(Described {
         at: Address::of(resource_trait::Resource::new(program, &kind, &id)),
         seq,
-        label: Some(label),
+        label: is_told_what_it_is_called(ctx, &kind, &id)?.then_some(label),
     }))
+}
+
+/// What a direct room is called is said to its peers, as what is said in it is.
+fn is_told_what_it_is_called(ctx: &QueryCtx, kind: &str, id: &str) -> Result<bool, Error> {
+    if resource_trait::asked_by_a_program(ctx) {
+        return Ok(true);
+    }
+    match discussable(ctx, kind, id)?.map(|room| room.readers) {
+        None | Some(Readers::Anyone) => Ok(true),
+        Some(Readers::Peers(peers)) => {
+            let reading = ctx.reading()?;
+            Ok(peers.into_iter().any(|peer| reading.sees(Some(peer))))
+        }
+    }
 }
 
 pub(crate) fn link(tail: &[String]) -> Option<conversations_contract::Linked> {

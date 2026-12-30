@@ -5,6 +5,7 @@ use std::collections::{BTreeMap, BTreeSet};
 use std::rc::Rc;
 
 use harness_contract::{Asking, Place, Spot};
+use resource_trait::Resource;
 use store::standings::{Stage, Standing};
 use view::design::Hand;
 use view::labels::{Labels, Progresses, Standings};
@@ -12,7 +13,7 @@ use view::prelude::*;
 use working_view::{Doing, Hold, Turns};
 
 use crate::hours::{Hours, Rewound, hour_of, marks};
-use crate::places::Opening;
+use crate::places::{Opening, is_a_room};
 use crate::run::{Bearing, Depth, Run};
 use crate::said::{Lines, lines};
 use crate::slot::Slot;
@@ -405,7 +406,8 @@ impl State {
             return false;
         };
         let is_here = self.follows.chain.parse::<ducklink::ChainId>().ok() == Some(link.chain);
-        let is_a_message = link.program == chat_contract::PROGRAM;
+        let is_a_message =
+            (link.tail.first()).is_some_and(|id| is_a_room(&rooms_trait::room(&link.program, id)));
         let about = self.about().map(String::as_str);
         let about = about.and_then(|about| ducklink::Link::parse(about).ok());
         let is_the_work = about.is_some_and(|about| {
@@ -803,13 +805,12 @@ impl State {
         }
     }
 
-    fn room(&self, at: &conversations_contract::Resource) -> Option<String> {
-        let is_a_room = at.program == chat_contract::PROGRAM;
-        let room = is_a_room.then(|| Opening::room(&at.id, None))?;
+    fn room(&self, at: &Resource) -> Option<String> {
+        let room = is_a_room(at).then(|| Opening::room(&at.id, None))?;
         room.link(&self.follows.chain)
     }
 
-    pub(crate) fn room_name(&self, at: &conversations_contract::Resource) -> Option<&str> {
+    pub(crate) fn room_name(&self, at: &Resource) -> Option<&str> {
         self.labels.label(&self.room(at)?)
     }
 

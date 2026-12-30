@@ -908,3 +908,72 @@ fn a_link_into_a_quickchat_leads_to_its_line_for_its_two_peers_alone_as_their_li
         assert_eq!(listed(99), []);
     }
 }
+
+#[test]
+fn a_screen_puts_a_question_by_the_trait_and_finds_it_again_by_its_message_id() {
+    use questions_trait::{Op as Asked, Opened, Query as Question, Reply as Answer, Talk};
+    let host = two_people_and_two_agents();
+    let sends = |op: Asked| {
+        let env = env().signed(b"key-15".to_vec(), Some(ORTHORY));
+        host.attempt(|| questions_trait::take::<Quickchat>(&host.exec(env), op))?;
+        Ok::<_, Error>(abi::decode::<Opened>(&host.borrow().output).unwrap())
+    };
+    let question = |talk: Talk, message_id: &str| Asked::Ask {
+        agent: TECH,
+        message_id: message_id.into(),
+        blocks: vec![said("Why is the build slow?")],
+        talk,
+    };
+    let listed = sends(question(Talk::Own, "ask-1")).unwrap();
+    assert_eq!(listed.at, the_quickchat(1));
+    assert_eq!(listed.path, ["1"]);
+    let aside = sends(question(Talk::Aside, "ask-2")).unwrap();
+    assert_eq!(aside.path, ["2"]);
+    let going = sends(Asked::Open { agent: TECH }).unwrap();
+    assert_eq!(going.at, the_quickchat(3));
+    for message_id in ["ask-3", "ask-4"] {
+        assert_eq!(sends(question(Talk::Going, message_id)), Ok(going.clone()));
+    }
+    assert_eq!(ids(&mine(&host, ORTHORY, first(10))), [3, 1]);
+
+    let to_nobody = Asked::Open { agent: EDDY };
+    assert_eq!(
+        sends(to_nobody).unwrap_err().code,
+        ::program::code::NOT_FOUND
+    );
+
+    let asked_in = |place: conversations::Resource| {
+        let stands = move |_: Env, asked: &[u8]| {
+            let asked = Called::opened::<messaging_trait::Op, messaging_trait::Query>(asked);
+            let messaging_trait::Query::Message { message_id, .. } = asked.unwrap() else {
+                panic!("quickchat asks only where a question stands");
+            };
+            let said = messaging_trait::Message {
+                at: messaging_trait::Address::of(place.clone()),
+                ..messaging_trait::Message::by(Principal::Account(ORTHORY))
+            };
+            let said = (message_id == "ask-1").then_some(said);
+            Ok(abi::encode(&messaging_trait::Reply::Message(said)))
+        };
+        let mut held = host.borrow_mut();
+        (held.siblings).insert(conversations::PROGRAM.into(), Box::new(stands));
+    };
+    let put = |message_id: &str| {
+        let ctx = host.query(env());
+        let message_id = message_id.to_owned();
+        questions_trait::answer::<Quickchat>(&ctx, Question::Put { message_id }).unwrap()
+    };
+    asked_in(the_quickchat(1));
+    assert_eq!(put("ask-1"), Answer::Put(Some(listed)));
+    assert_eq!(put("never-asked"), Answer::Put(None));
+    asked_in(resource("acme/board", 1));
+    assert_eq!(put("ask-1"), Answer::Put(None));
+}
+
+#[test]
+fn a_question_by_the_trait_is_told_as_quickchats_own_is() {
+    use questions_trait::Op as Asked;
+    let open = ::program::within::Sealed::of::<Asked>(&Asked::Open { agent: TECH });
+    let own = crate::describe(&Op::GoOn { agent: TECH });
+    assert_eq!(crate::describe_by_trait(&open.bytes()), Some(own));
+}

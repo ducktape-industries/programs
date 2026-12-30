@@ -35,6 +35,7 @@ mod waits;
 sentence::sentences!();
 
 pub use attributed::{REQUESTER, relations};
+pub use kept_for_others::describe_by_trait;
 pub use program::Task;
 pub use task_contract::*;
 

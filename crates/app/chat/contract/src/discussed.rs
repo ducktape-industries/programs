@@ -1,7 +1,7 @@
-pub const ROOM: &str = "room";
+pub use rooms_trait::ROOM;
 
 pub fn resource(room: &str) -> conversations_contract::Resource {
-    conversations_contract::Resource::new(crate::PROGRAM, ROOM, room)
+    rooms_trait::room(crate::PROGRAM, room)
 }
 
 pub fn room_of(key: &str) -> Option<String> {

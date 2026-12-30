@@ -677,7 +677,7 @@ pub(super) fn sent_line(
         position,
         by: Some(account),
     };
-    let label = activity_contract::view::label(program, sent.applied, &grouped(height), position);
+    let label = view::explorer::row(program, sent.applied, &grouped(height), position);
     let row = sent_row(format!("explorer-tx-{height}-{position}"), k);
     let row = opens(row, label, route, cx, k)
         .aria_description(spoken_ago(sent.time, cx))
@@ -685,7 +685,7 @@ pub(super) fn sent_line(
     let block = words::block(height);
     let place = match sent.applied {
         true => block,
-        false => format!("{} · {block}", activity_contract::view::verdict(false)),
+        false => format!("{} · {block}", view::explorer::verdict(false)),
     };
     let place = in_the_tail(div().child(place), k);
     let words = title_and_caption(
@@ -735,9 +735,7 @@ fn ran_line(
 ) -> Stateful<Div> {
     let TxPlace { height, position } = ran.place;
     let label = match ran.applied {
-        Some(applied) => {
-            activity_contract::view::label(ran.target, applied, &grouped(height), position)
-        }
+        Some(applied) => view::explorer::row(ran.target, applied, &grouped(height), position),
         None => say!(
             target_block_height_position,
             target = abi::shown_name(ran.target),

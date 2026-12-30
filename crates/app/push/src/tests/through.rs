@@ -147,6 +147,8 @@ impl subscriptions_trait::Subscriptions for Bell {
     fn is_heard(_: &QueryCtx, _: String, _: Option<program::ProgramId>) -> Result<bool, Error> {
         Ok(false)
     }
+
+    subscriptions_trait::nobody_did_anything!();
 }
 
 struct Web;

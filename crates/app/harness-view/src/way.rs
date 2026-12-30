@@ -4,8 +4,8 @@
 use std::collections::{BTreeMap, BTreeSet};
 use std::rc::Rc;
 
-use conversations_contract::Resource;
 use harness_contract::{Place, Spot};
+use resource_trait::Resource;
 use store::said::Line;
 
 use crate::spoken::{Ask, Post, Spoken, Words};

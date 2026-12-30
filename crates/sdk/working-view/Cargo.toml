@@ -11,13 +11,13 @@ doctest = false
 [dependencies]
 abi = { workspace = true }
 view = { path = "../view" }
-harness-contract = { path = "../../app/harness/contract" }
+# who is at work, on what, and what each did
+agents-trait = { path = "../../traits/agents" }
 # why no account of an agent's provider answers it
-model-contract = { package = "halo-extension-model-contract", path = "../../halo-extension-model/contract" }
-# reads the links a post gives and tells a message's from any other
-conversations-contract = { path = "../../app/conversations/contract" }
-# names the change a harness wait waits on
-forge-contract = { path = "../../app/forge/contract" }
+harness-provider-trait = { path = "../../traits/harness-provider" }
+# where work is asked for, and the message that asked
+messaging-trait = { path = "../../traits/messaging" }
+resource-trait = { path = "../../traits/resource" }
 # how a linked thing's own program says it stands
 store = { path = "../store" }
 # names all that an agent works on at once, and asks of many links at once who is there
@@ -31,7 +31,6 @@ sentences = { path = "../sentences" }
 [dev-dependencies]
 # the words of a reply as its feed says them
 model-wire = { path = "../../lib/model-wire" }
-harness = { path = "../../app/harness" }
 # the fake node's forge, whose own labels a wait on a change reads as
 forge = { path = "../../app/forge" }
 programs-contract = { path = "../../system/programs/contract" }

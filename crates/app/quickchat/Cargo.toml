@@ -8,6 +8,7 @@ license.workspace = true
 quickchat-contract = { path = "contract" }
 abi = { workspace = true }
 messaging-trait = { path = "../../traits/messaging" }
+questions-trait = { path = "../../traits/questions" }
 resource-trait = { path = "../../traits/resource" }
 describe = { path = "../../sdk/describe" }
 # whom a query is read for: a quickchat is its two peers' alone

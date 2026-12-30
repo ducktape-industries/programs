@@ -109,15 +109,15 @@ and what a vote would make it:
 | | Preparing updates | valset `PreparationMemory` | `PreparationMemory` |
 | | Web access | egress `Servers`, `ServingPage` | egress `Servers`, halo `Optional` |
 | New versions | Updates from | release `Follows`, `Followable`, `Wanted`, crosspond `Reaching` | release's own ops and crosspond `Seek`, below |
-| How it looks | Logo | profile `Entries` | profile's own ops (crates/sdk/logo-view) |
+| How it looks | Logo | the `profile` trait's `Entries` | its `Set` and `Clear` (crates/sdk/logo-view) |
 
 A block a setting changes in is said as the time it comes, which each head corrects once it is a minute off
 (`BlockClock::heard`). No row moves as that block passes, so the page asks valset anew once it hears of a
 block that an answer it holds calls yet to come (`Network::blocks_to_come`), whatever the tip was when it
 read.
 
-Updates from, Web access and Logo stand only where the network runs release, egress and profile, and are,
-like Short link, read only while the settings are shown. A valset too old to answer `Door` gives both presses, open and
+Updates from and Web access stand only where the network runs release and egress, Logo where a program
+fills the role `profile`, and all three are, like Short link, read only while the settings are shown. A valset too old to answer `Door` gives both presses, open and
 shut. A setting whose rules have not begun (`MemberCap` and `BlockTime` with `Version::Growth`, `Limits`
 with `Version::Limits`, `PreparationMemory` with `Version::Prepared`, `Queries` with `Version::Closed`) shows what holds now and that it waits
 for the new rules, which are asked for in Software. Each program is read by itself, so one that refuses

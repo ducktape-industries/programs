@@ -1,6 +1,6 @@
 //! Who reads: the session the host hands over (the seated key and the
 //! account it holds), and what that lets them do in the open room.
-use chat_contract::Principal;
+use conversations_contract::Principal;
 use view::accounts::{Accounts, Found};
 use view::methods::KeyState;
 use view::nobody::Nobody;
@@ -188,8 +188,8 @@ impl Conversation {
         let read = cx.keep(
             |_, reading| queries::stored(reading.host()),
             |chat, read, cx| match read {
-                Ok(stored) if chat.stored != stored => {
-                    chat.stored = stored;
+                Ok(names) if chat.stored.names != names => {
+                    chat.stored.names = names;
                     cx.notify();
                 }
                 Ok(_) => {}
@@ -197,6 +197,31 @@ impl Conversation {
             },
         );
         self.stored_followed = Some(read);
+    }
+
+    pub(crate) fn follow_seats(&mut self, cx: &mut Context<Self>) {
+        cx.follow_seat(self, agents_trait::NAME, |chat| &mut chat.agents, |_, _| {});
+        cx.follow_seat(
+            self,
+            harness_provider_trait::NAME,
+            |chat| &mut chat.models,
+            |_, _| {},
+        );
+        cx.follow_seat(
+            self,
+            rooms_trait::NAME,
+            |chat| &mut chat.chat,
+            Self::rooms_kept,
+        );
+        self.rooms_kept(cx);
+    }
+
+    fn rooms_kept(&mut self, cx: &mut Context<Self>) {
+        let keeps_them = self.chat.program().map(str::to_owned);
+        if self.stored.chat != keeps_them {
+            self.stored.chat = keeps_them;
+            cx.notify();
+        }
     }
 
     /// The reader's account number, as the host resolved it.

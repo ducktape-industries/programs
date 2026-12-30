@@ -61,9 +61,9 @@ impl Program for Harness {
     const WALKS: &'static [&'static str] =
         &moves::names::<{ crate::upgrade::MOVES.len() }>(crate::upgrade::MOVES);
 
-    const IMPLEMENTS: Option<::program::implements::Implements> = Some(
-        ::program::implements!(Harness: subscriber_trait, notifier_trait, figures_trait, asker_trait),
-    );
+    const IMPLEMENTS: Option<::program::implements::Implements> = Some(::program::implements!(
+        Harness: agents_trait, subscriber_trait, notifier_trait, figures_trait, asker_trait
+    ));
     const ASKS: ::program::implements::Traits = ::program::asks!(files: 3);
 
     fn calls() -> Option<::program::schema::Calls> {

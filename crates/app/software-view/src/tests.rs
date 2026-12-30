@@ -76,10 +76,8 @@ const REQUEST: u64 = 41;
 
 fn approvals_answers(cx: &TestAppContext, asked: impl Fn() -> Vec<valset::Asked> + 'static) {
     cx.host()
-        .handle::<Query<approvals_contract::Contract>>(move |query| {
-            let approvals_contract::Query::Choice { program, key } = query else {
-                panic!("unexpected query: {query:?}");
-            };
+        .handle::<Query<approvals_trait::Asked>>(move |query| {
+            let approvals_trait::Query::Open { program, key } = query;
             assert_eq!(program, valset::PROGRAM);
             let (id, who) = key.split_once('/').expect("a motion and whom it asks");
             let who: u64 = who.parse().expect("an account");
@@ -87,9 +85,8 @@ fn approvals_answers(cx: &TestAppContext, asked: impl Fn() -> Vec<valset::Asked>
                 open::id(asked.motion.bytes()) == id && asked.waits_on.contains(&who)
             };
             let is_asked = asked().iter().any(waits);
-            Ok(approvals_contract::Reply::Choice(
-                is_asked.then_some(REQUEST),
-            ))
+            let number = || abi::decode(&abi::encode(&REQUEST)).unwrap();
+            Ok(approvals_trait::Reply::Open(is_asked.then(number)))
         });
 }
 

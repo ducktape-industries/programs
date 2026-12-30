@@ -701,7 +701,18 @@ fn a_choice_asked_by_the_trait_is_the_askers_own_and_ends_as_it_says() {
         signers: vec![ORTHORY],
         from: Some(TASK.into()),
     });
+    let open = || {
+        let asked = approvals_trait::Query::Open {
+            program: "probe".into(),
+            key: "7".into(),
+        };
+        let asked = Sealed::of::<approvals_trait::Op>(&asked);
+        let approvals_trait::Reply::Open(open) = chain.query(PROGRAM, &asked).unwrap();
+        open.map(approvals_trait::Number::get)
+    };
+    assert_eq!(open(), None);
     let n = abi::decode::<u64>(&by_trait(&asked).unwrap()).unwrap();
+    assert_eq!(open(), Some(n));
     assert_eq!(approval(&chain, n).target, choice("7"));
     let outsider = Sealed::of::<approvals_trait::Op>(&asked);
     let refused = chain.submit(signed(ASKER), PROGRAM, &outsider).unwrap_err();
@@ -712,6 +723,7 @@ fn a_choice_asked_by_the_trait_is_the_askers_own_and_ends_as_it_says() {
     };
     by_trait(&settled(Settled::Approved { by: ORTHORY })).unwrap();
     assert_eq!(answered(&chain, n), [(ORTHORY, Answered::Approved)]);
+    assert_eq!(open(), None);
     let again = abi::decode::<u64>(&by_trait(&asked).unwrap()).unwrap();
     by_trait(&settled(Settled::TakenBack)).unwrap();
     assert_eq!(approval(&chain, again).state, State::Withdrawn);

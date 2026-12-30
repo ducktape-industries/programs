@@ -26,7 +26,7 @@ impl Program for Quickchat {
         halo: None,
     };
     const IMPLEMENTS: Option<::program::implements::Implements> =
-        Some(::program::implements!(Quickchat: resource_trait));
+        Some(::program::implements!(Quickchat: questions_trait, resource_trait));
     const ASKS: ::program::implements::Traits = ::program::asks!();
     const TABLES: &'static [::program::schema::Table] = crate::state::TABLES;
     const WALKS: &'static [&'static str] =
@@ -74,7 +74,7 @@ impl Program for Quickchat {
                 agent,
                 message_id,
                 blocks,
-            } => say(ctx, agent, message_id, blocks),
+            } => say(ctx, agent, message_id, blocks).map(|_| ()),
             Op::GoOn { agent } => go_on(ctx, agent, None).map(|_| ()),
             Op::Renew { quickchat } => renew(ctx, quickchat),
             Op::CarryOn => crate::upgrade::carry_on(ctx),

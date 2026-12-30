@@ -1,8 +1,9 @@
-//! How much of one computer the network used over the last hour, day or week, as metrics kept what compute
-//! says of it. A step nothing was read in holds none: it is not known that nothing was used then.
+//! How much of one computer the network used over the last hour, day or week, as whoever keeps the network's
+//! figures (the trait `metrics`) kept what compute says of it. A step nothing was read in holds none: it is
+//! not known that nothing was used then.
 use compute_contract::PROGRAM;
 use error::code;
-use metrics_contract::{EVERY, Line, Series, ask, own_figure};
+use metrics_trait::{SHORTEST_STEP, Series, ask};
 use serde::{Deserialize, Serialize};
 use view::prelude::*;
 
@@ -28,8 +29,8 @@ impl Reach {
     /// The whole of it, and how much of it each point is of.
     fn spans(self) -> (u64, u64) {
         match self {
-            Reach::Hour => (HOUR, EVERY),
-            Reach::Day => (DAY, EVERY),
+            Reach::Hour => (HOUR, SHORTEST_STEP),
+            Reach::Day => (DAY, SHORTEST_STEP),
             Reach::Week => (7 * DAY, HOUR),
         }
     }
@@ -62,7 +63,7 @@ impl Kind {
         }
     }
 
-    /// What metrics kept of one `step`: the CPU time taken in it, or the bytes held as it was read.
+    /// What was kept of one `step`: the CPU time taken in it, or the bytes held as it was read.
     fn read(self, kept: u64, step: u64) -> u64 {
         match self {
             Kind::Cpus => kept / (step * 10),
@@ -108,12 +109,11 @@ impl Went {
         }
     }
 
-    fn answered(self, lines: Vec<Line>) -> Went {
+    fn answered(self, lines: Vec<Vec<Option<u64>>>) -> Went {
         let mut lines = lines.into_iter();
         let step = self.step;
         let read = |kind: Kind| {
-            let line = lines.next().map(|line| line.values);
-            let kept = line.unwrap_or_default().into_iter();
+            let kept = lines.next().unwrap_or_default().into_iter();
             kept.map(|kept| Some(kind.read(kept?, step))).collect()
         };
         Went {
@@ -182,7 +182,7 @@ impl Charts {
 pub enum Known<'a> {
     Coming,
     Read(&'a Went),
-    /// Nobody keeps it: metrics doesn't run here, or has not come to these figures yet.
+    /// No program here keeps figures, or the one that does has not come to these yet.
     Unkept,
     Refused(&'a Error),
 }
@@ -213,7 +213,7 @@ impl Compute {
             (Some(went), _) => Known::Read(went),
             (None, None) => Known::Coming,
             (None, Some(refusal)) => match refusal.code.as_str() {
-                code::UNKNOWN_PROGRAM | code::NOT_FOUND => Known::Unkept,
+                code::UNSUPPORTED | code::NOT_FOUND => Known::Unkept,
                 _ => Known::Refused(refusal),
             },
         }
@@ -231,7 +231,8 @@ impl Compute {
         };
         let asked = Went::asked(reach, self.now);
         let series = Kind::ALL.map(|kind| Series {
-            figure: own_figure(PROGRAM, kind.figure()),
+            program: PROGRAM.into(),
+            figure: kind.figure().into(),
             thing: computer.clone(),
         });
         cx.stand(
@@ -260,9 +261,9 @@ impl Compute {
         cx.notify();
     }
 
-    /// metrics reads what it follows every five minutes, so the charts go on by as much.
+    /// The charts go on by the shortest step a line is told in.
     pub fn time_is(&mut self, time: u64, cx: &mut Context<Self>) {
-        let now = time / EVERY * EVERY;
+        let now = time / SHORTEST_STEP * SHORTEST_STEP;
         if now != self.now {
             self.now = now;
             self.read_went(cx);

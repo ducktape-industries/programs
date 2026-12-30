@@ -7,7 +7,9 @@ mod circle;
 use std::cell::{Cell, RefCell};
 use std::rc::Rc;
 
+use agents_trait::Whom;
 use files_sealed::settings::{self, Declared, Kind, Values};
+use questions_trait::Opened;
 use quickchat::{PageResponse, Query, QuickchatRow, Reply, Stamp, Title, Titler};
 use view::methods::{
     AnswerList, AnswerTitles, ChainHeads, Head, HostRandom, HostRoute, HostSession, HostShow,
@@ -91,28 +93,24 @@ fn named(cx: &TestAppContext) {
     });
 }
 
-fn askable(listed: &[(u64, &str)]) -> harness::PageResponse<harness::AskableAgent> {
+fn askable(listed: &[(u64, &str)]) -> agents_trait::PageRows<agents_trait::AskableAgent> {
     let items = (listed.iter())
-        .map(|(agent, name)| harness::AskableAgent {
+        .map(|(agent, name)| agents_trait::AskableAgent {
             agent: *agent,
             name: (*name).into(),
         })
         .collect();
-    harness::PageResponse {
-        height: 1,
-        items,
-        next: None,
-    }
+    agents_trait::PageRows { items, next: None }
 }
 
 fn agents(cx: &TestAppContext, listed: &[(u64, &str)], kept: Option<u64>) {
     let listed = askable(listed);
     cx.host()
-        .handle::<Asked<harness::Harness>>(move |query| match query {
-            harness::Query::Askable {
+        .handle::<Asked<agents_trait::Asked>>(move |query| match query {
+            agents_trait::Query::Askable {
                 account: ORTHORY, ..
-            } => Ok(harness::Reply::Askable(listed.clone())),
-            other => panic!("unexpected harness query: {other:?}"),
+            } => Ok(agents_trait::Reply::Askable(listed.clone())),
+            other => panic!("unexpected question of agents: {other:?}"),
         });
     if let Some(kept) = kept {
         cx.host().keep(AGENT, &kept);
@@ -177,7 +175,8 @@ fn answers(cx: &TestAppContext, held: &Held, listed: &[(u64, &str)]) {
     named(cx);
     agents(cx, listed, None);
     cx.host()
-        .handle::<Asked<conversations::Conversations>>(|_| Ok(conversations::Reply::Message(None)));
+        .fills(messaging_trait::NAME, Some(messaging_trait::NAME));
+    put(cx, None);
     let read = held.clone();
     cx.host()
         .handle::<Asked<quickchat::Quickchat>>(move |query| answer(&read, query));
@@ -293,16 +292,17 @@ fn the_composer_asks_the_app_s_quickchat_agent_and_opens_what_it_opened() {
     cx.host()
         .handle::<HostRandom>(|bytes| Ok(vec![1; bytes as usize]));
     cx.host()
-        .handle::<Submit<quickchat::Quickchat>>(|_| Ok(view::testing::applied(abi::encode(&9u64))));
+        .handle::<Submit<questions_trait::Asked>>(|_| Ok(opens(9)));
     cx.simulate_input("quickchat-draft", "  why is it slow?  ");
     sends(&mut cx);
-    let sent = cx.host().requests::<Submit<quickchat::Quickchat>>();
+    let sent = cx.host().requests::<Submit<questions_trait::Asked>>();
     assert_eq!(
         sent,
-        [quickchat::Op::Say {
+        [questions_trait::Op::Ask {
             agent: TECH,
             message_id: format!("ask-{}", "01".repeat(16)),
-            blocks: conversations::parse_message("why is it slow?"),
+            blocks: messaging_trait::parse_message("why is it slow?"),
+            talk: questions_trait::Talk::Going,
         }]
     );
     assert_eq!(
@@ -315,30 +315,53 @@ fn the_composer_asks_the_app_s_quickchat_agent_and_opens_what_it_opened() {
     assert_eq!(told(&cx), Some(say!(sent)));
 }
 
-fn asks(cx: &TestAppContext) -> Vec<quickchat::Op> {
+fn asks(cx: &TestAppContext) -> Vec<questions_trait::Op> {
+    cx.host().requests::<Submit<questions_trait::Asked>>()
+}
+
+fn told_quickchat(cx: &TestAppContext) -> Vec<quickchat::Op> {
     cx.host().requests::<Submit<quickchat::Quickchat>>()
 }
 
-fn ask_op(id: u8, text: &str) -> quickchat::Op {
-    quickchat::Op::Say {
+fn ask_op(id: u8, text: &str) -> questions_trait::Op {
+    questions_trait::Op::Ask {
         agent: TECH,
         message_id: format!("ask-{}", format!("{id:02x}").repeat(16)),
-        blocks: conversations::parse_message(text),
+        blocks: messaging_trait::parse_message(text),
+        talk: questions_trait::Talk::Going,
     }
+}
+
+fn opened(program: &str, id: u64) -> Opened {
+    Opened {
+        at: quickchat::resource(program, id),
+        path: vec![id.to_string()],
+    }
+}
+
+/// What the network answers a question that opened quickchat `id`.
+fn opens(id: u64) -> Submitted {
+    view::testing::applied(abi::encode(&opened(quickchat::PROGRAM, id)))
+}
+
+/// What the network knows of the question asked.
+fn put(cx: &TestAppContext, known: Option<Opened>) {
+    cx.host().handle::<Asked<questions_trait::Asked>>(move |_| {
+        Ok(questions_trait::Reply::Put(known.clone()))
+    });
 }
 
 fn doubted(held: &Held) -> TestAppContext {
     let mut cx = routed(held, "");
     cx.host()
         .handle::<HostRandom>(|bytes| Ok(vec![2; bytes as usize]));
-    cx.host().handle::<Submit<quickchat::Quickchat>>(|_| {
+    cx.host().handle::<Submit<questions_trait::Asked>>(|_| {
         Ok(Submitted::InDoubt {
             frame: [0; 32],
             until: 1,
         })
     });
-    cx.host()
-        .handle::<Asked<conversations::Conversations>>(|_| Ok(conversations::Reply::Message(None)));
+    put(&cx, None);
     cx.simulate_input("quickchat-draft", "hello");
     sends(&mut cx);
     assert!(
@@ -353,7 +376,7 @@ fn doubted(held: &Held) -> TestAppContext {
 fn a_send_whose_answer_went_missing_sends_again_under_the_same_message() {
     let held: Held = Rc::new(RefCell::new(Vec::new()));
     let mut cx = doubted(&held);
-    cx.host().refuse::<Submit<quickchat::Quickchat>>(
+    cx.host().refuse::<Submit<questions_trait::Asked>>(
         "already_exists",
         "a message by that id is already posted",
     );
@@ -374,15 +397,8 @@ fn a_question_posted_where_quickchat_runs_under_another_name_opens_its_conversat
         ..Session::default()
     });
     let there = quickchat::resource("quick", 9);
-    let row = conversations::MsgRow {
-        root_key: there.key(),
-        ..conversations::MsgRow::by(conversations::Principal::Account(ORTHORY))
-    };
-    cx.host()
-        .handle::<Asked<conversations::Conversations>>(move |_| {
-            Ok(conversations::Reply::Message(Some(row.clone())))
-        });
-    cx.host().handle::<Submit<quickchat::Quickchat>>(|_| {
+    put(&cx, Some(opened("quick", 9)));
+    cx.host().handle::<Submit<questions_trait::Asked>>(|_| {
         Ok(view::testing::refused("already_exists", "it is posted"))
     });
     sends(&mut cx);
@@ -392,10 +408,9 @@ fn a_question_posted_where_quickchat_runs_under_another_name_opens_its_conversat
     let view::wire::Node::Embed { link, .. } = talk else {
         panic!("the conversation is no embed: {talk:?}");
     };
-    let path =
-        conversations_contract::link::path(&conversations_contract::Address::of(there), None);
+    let path = messaging_trait::link::path(&messaging_trait::Address::of(there), None);
     let path: Vec<&str> = path.iter().map(String::as_str).collect();
-    let told = ducklink::mint("example#0a1b2c3d", conversations_contract::PROGRAM, &path);
+    let told = ducklink::mint("example#0a1b2c3d", messaging_trait::NAME, &path);
     assert_eq!(Some(link), told.as_ref());
 }
 
@@ -405,7 +420,7 @@ fn a_draft_rewritten_after_a_lost_answer_stays_while_the_first_question_is_settl
     let mut cx = doubted(&held);
     cx.simulate_input("quickchat-draft", "something else");
     cx.host()
-        .handle::<Submit<quickchat::Quickchat>>(|_| Ok(view::testing::applied(abi::encode(&9u64))));
+        .handle::<Submit<questions_trait::Asked>>(|_| Ok(opens(9)));
     sends(&mut cx);
     assert_eq!(asks(&cx), [ask_op(2, "hello"), ask_op(2, "hello")]);
     assert_eq!(
@@ -472,8 +487,7 @@ fn a_question_in_doubt_outlives_its_view_and_is_never_sent_as_another_account() 
     let read = held.clone();
     cx.host()
         .handle::<Asked<quickchat::Quickchat>>(move |query| answer(&read, query));
-    cx.host()
-        .handle::<Asked<conversations::Conversations>>(|_| Ok(conversations::Reply::Message(None)));
+    put(&cx, None);
     cx.restore::<Quickchats>(&kept).expect("the view is back");
     cx.run_until_parked();
     cx.host().stream::<WatchOverAll>().send(OverAll::Nowhere);
@@ -491,7 +505,7 @@ fn a_question_in_doubt_outlives_its_view_and_is_never_sent_as_another_account() 
         cx.texts()
     );
     cx.host()
-        .handle::<Asked<harness::Harness>>(|_| Ok(harness::Reply::Askable(askable(&[]))));
+        .handle::<Asked<agents_trait::Asked>>(|_| Ok(agents_trait::Reply::Askable(askable(&[]))));
     cx.host().stream::<HostSession>().send(session(EDDY));
     cx.run_until_parked();
     assert!(
@@ -517,7 +531,7 @@ fn a_question_not_asked_yet_outlives_the_app_and_goes_once_it_is_posted() {
     cx.host()
         .handle::<HostRandom>(|bytes| Ok(vec![1; bytes as usize]));
     cx.host()
-        .handle::<Submit<quickchat::Quickchat>>(|_| Ok(view::testing::applied(abi::encode(&9u64))));
+        .handle::<Submit<questions_trait::Asked>>(|_| Ok(opens(9)));
     sends(&mut cx);
     assert_eq!(asks(&cx), [ask_op(1, "why is it")]);
 
@@ -537,7 +551,7 @@ fn a_question_on_its_way_when_the_app_closed_is_asked_again_only_under_its_own_m
     );
     assert_eq!(asks(&cx), []);
     cx.host()
-        .handle::<Submit<quickchat::Quickchat>>(|_| Ok(view::testing::applied(abi::encode(&9u64))));
+        .handle::<Submit<questions_trait::Asked>>(|_| Ok(opens(9)));
     sends(&mut cx);
     assert_eq!(asks(&cx), [ask_op(2, "hello")]);
 }
@@ -548,14 +562,14 @@ fn a_question_refused_while_another_quickchat_is_open_says_so_there() {
     let mut cx = routed(&held, "");
     cx.host()
         .handle::<HostRandom>(|bytes| Ok(vec![1; bytes as usize]));
-    cx.host().never::<Submit<quickchat::Quickchat>>();
+    cx.host().never::<Submit<questions_trait::Asked>>();
     cx.simulate_input("quickchat-draft", "why is it slow?");
     sends(&mut cx);
     cx.simulate_click("quickchat-row-7");
     cx.run_until_parked();
     cx.host()
-        .refuse::<Submit<quickchat::Quickchat>>("unauthorized", "tech takes no questions");
-    cx.host().answer_held::<Submit<quickchat::Quickchat>>();
+        .refuse::<Submit<questions_trait::Asked>>("unauthorized", "tech takes no questions");
+    cx.host().answer_held::<Submit<questions_trait::Asked>>();
     cx.run_until_parked();
     let said = words::not_asked("why is it slow?", "tech takes no questions");
     assert!(cx.has_text(&said), "{:?}", cx.texts());
@@ -572,7 +586,7 @@ fn a_question_refused_while_another_quickchat_is_open_says_so_there() {
 fn the_agent_chip_keeps_the_choice_where_the_devices_share_it() {
     let held: Held = Rc::new(RefCell::new(Vec::new()));
     let mut cx = routed(&held, "");
-    let asked = cx.host().requests::<Asked<harness::Harness>>();
+    let asked = cx.host().requests::<Asked<agents_trait::Asked>>();
     assert_eq!(asked.len(), 1, "one page of Askable: {asked:?}");
     asks_whom(&cx, "tech");
     opens_the_agents(&mut cx);
@@ -623,7 +637,7 @@ fn the_composer_names_nobody_until_the_pick_is_read() {
 }
 
 #[test]
-fn the_kept_agent_opens_new_quickchats_while_harness_still_lists_it() {
+fn the_kept_agent_opens_new_quickchats_while_it_still_answers() {
     let held: Held = Rc::new(RefCell::new(Vec::new()));
     let listed = [(TECH, "tech"), (17, "chief")];
     let cx = routed_as(&held, "", &listed, Some(17));
@@ -632,6 +646,7 @@ fn the_kept_agent_opens_new_quickchats_while_harness_still_lists_it() {
     asks_whom(&cx, "tech");
 }
 
+const RUNS_AGENTS: &str = "acme/crew";
 const PAGE: u64 = 20;
 const FIRST: u64 = 100;
 
@@ -641,30 +656,34 @@ fn many_agents(cx: &TestAppContext, count: u64) {
         let agents: Vec<(u64, &str)> = (agents.iter())
             .map(|(agent, name)| (*agent, name.as_str()))
             .collect();
-        harness::Reply::Askable(harness::PageResponse {
+        agents_trait::Reply::Askable(agents_trait::PageRows {
             next,
             ..askable(&agents)
         })
     };
     let every = FIRST..FIRST + count;
     cx.host()
-        .handle::<Asked<harness::Harness>>(move |query| match query {
-            harness::Query::Askable { page: asked, .. } => {
-                assert_eq!(asked.after, None, "the first page alone is read");
-                let next = (count > PAGE).then(|| vec![1]);
-                let first = every.clone().take(PAGE as usize).map(named);
-                Ok(page(first.collect(), next))
-            }
-            harness::Query::AskableOf { agents, .. } => {
-                let answer = agents.into_iter().filter(|agent| every.contains(agent));
-                Ok(page(answer.map(named).collect(), None))
-            }
-            harness::Query::AskableNamed { starts, .. } => {
-                let found = every.clone().map(named);
-                let found = found.filter(|(_, name)| name.starts_with(&starts));
-                Ok(page(found.take(PAGE as usize).collect(), None))
-            }
-            other => panic!("unexpected harness query: {other:?}"),
+        .handle::<Asked<agents_trait::Asked>>(move |query| match query {
+            agents_trait::Query::Askable {
+                of, page: asked, ..
+            } => Ok(match of {
+                Whom::Anyone => {
+                    assert_eq!(asked.after, None, "the first page alone is read");
+                    let next = (count > PAGE).then(|| vec![1]);
+                    let first = every.clone().take(PAGE as usize).map(named);
+                    page(first.collect(), next)
+                }
+                Whom::These(agents) => {
+                    let answer = agents.into_iter().filter(|agent| every.contains(agent));
+                    page(answer.map(named).collect(), None)
+                }
+                Whom::Named(starts) => {
+                    let found = every.clone().map(named);
+                    let found = found.filter(|(_, name)| name.starts_with(&starts));
+                    page(found.take(PAGE as usize).collect(), None)
+                }
+            }),
+            other => panic!("unexpected question of agents: {other:?}"),
         });
 }
 
@@ -679,8 +698,8 @@ fn among_many(count: u64, kept: Option<u64>) -> TestAppContext {
     })
 }
 
-fn harness_asked(cx: &TestAppContext) -> usize {
-    cx.host().requests::<Asked<harness::Harness>>().len()
+fn agents_asked(cx: &TestAppContext) -> usize {
+    cx.host().requests::<Asked<agents_trait::Asked>>().len()
 }
 
 #[test]
@@ -689,13 +708,13 @@ fn the_agents_are_asked_for_a_page_however_many_there_are_and_a_name_is_typed_fo
         let mut cx = among_many(count, None);
         asks_whom(&cx, "agent 100");
         opens_the_agents(&mut cx);
-        assert_eq!(harness_asked(&cx), 1, "{count} agents");
+        assert_eq!(agents_asked(&cx), 1, "{count} agents");
         cx.simulate_input("quickchat-agent-search", "agent 102");
         cx.run_until_parked();
         assert!(cx.find("quickchat-agent-102").is_some(), "{count} agents");
         assert!(cx.find("quickchat-agent-101").is_none(), "{count} agents");
         let asked = 1 + usize::from(is_asked_for);
-        assert_eq!(harness_asked(&cx), asked, "{count} agents");
+        assert_eq!(agents_asked(&cx), asked, "{count} agents");
     }
 }
 
@@ -725,7 +744,7 @@ fn a_kept_agent_past_the_first_page_is_asked_about_by_its_number() {
     for count in [50, 500] {
         let cx = among_many(count, Some(149));
         asks_whom(&cx, "agent 149");
-        assert_eq!(harness_asked(&cx), 2, "{count} agents");
+        assert_eq!(agents_asked(&cx), 2, "{count} agents");
     }
     let cx = among_many(50, Some(999));
     asks_whom(&cx, "agent 100");
@@ -776,7 +795,11 @@ fn a_long_question_scrolls_in_its_field() {
 #[test]
 fn with_no_agent_to_ask_or_a_refused_list_nothing_is_sent() {
     let held: Held = Rc::new(RefCell::new(Vec::new()));
-    let mut cx = routed_as(&held, "", &[], None);
+    let cx = TestAppContext::new();
+    cx.host().fills(agents_trait::NAME, Some(RUNS_AGENTS));
+    let mut cx = routed_in(cx, &held, "", &[], |cx| {
+        cx.open::<Quickchats>();
+    });
     assert!(
         cx.has_text(say!(no_agent_answers_you_here)),
         "{:?}",
@@ -784,14 +807,14 @@ fn with_no_agent_to_ask_or_a_refused_list_nothing_is_sent() {
     );
     assert!(cx.find("quickchat-agent").is_none());
     cx.simulate_click("quickchat-agents-open");
-    let agents = "duck://example-0a1b2c3d/@ducktape-industries/harness/agents";
+    let agents = "duck://example-0a1b2c3d/@acme/crew/agents";
     assert_eq!(cx.host().visited(LinkPlace::Here), [agents]);
     assert!(cx.find("quickchat-draft").is_none(), "nobody would read it");
 
     let mut cx = TestAppContext::new();
     named(&cx);
     cx.host()
-        .refuse::<Asked<harness::Harness>>("not_found", "no harness on this network");
+        .refuse::<Asked<agents_trait::Asked>>("not_found", "nobody runs agents here");
     cx.host().handle::<StoreGet>(|_| Ok(None));
     let read = held.clone();
     cx.host()
@@ -806,11 +829,7 @@ fn with_no_agent_to_ask_or_a_refused_list_nothing_is_sent() {
     });
     cx.host().stream::<HostRoute>().send(String::new());
     cx.run_until_parked();
-    assert!(
-        cx.has_text("no harness on this network"),
-        "{:?}",
-        cx.texts()
-    );
+    assert!(cx.has_text("nobody runs agents here"), "{:?}", cx.texts());
     cx.simulate_input("quickchat-draft", "hello");
     let send = cx.interactivity("quickchat-send");
     assert_eq!(send.aria.disabled, Some(true));
@@ -865,7 +884,7 @@ fn under_a_finger_a_quickchat_a_link_opened_shows_the_way_to_the_list() {
     assert!(cx.find("quickchat-open-list").is_none(), "Back leads there");
 }
 
-fn talk_given(cx: &TestAppContext) -> conversations_contract::frame::Given {
+fn talk_given(cx: &TestAppContext) -> conversation::frame::Given {
     let talk = cx.node("quickchat-talk");
     let view::wire::Node::Embed {
         given, body: true, ..
@@ -873,7 +892,7 @@ fn talk_given(cx: &TestAppContext) -> conversations_contract::frame::Given {
     else {
         panic!("the conversation is no embed: {talk:?}");
     };
-    conversations_contract::frame::decode(given).expect("the conversation is handed a given")
+    conversation::frame::decode(given).expect("the conversation is handed a given")
 }
 
 #[test]
@@ -951,9 +970,8 @@ fn a_question_just_asked_stands_under_its_first_line_while_its_quickchat_is_read
         cx.run_until_parked();
         cx.host()
             .handle::<HostRandom>(|bytes| Ok(vec![1; bytes as usize]));
-        cx.host().handle::<Submit<quickchat::Quickchat>>(|_| {
-            Ok(view::testing::applied(abi::encode(&9u64)))
-        });
+        cx.host()
+            .handle::<Submit<questions_trait::Asked>>(|_| Ok(opens(9)));
         cx.host().never::<Asked<quickchat::Quickchat>>();
         cx.simulate_input("quickchat-draft", "why is it slow?");
         sends(&mut cx);
@@ -1258,7 +1276,7 @@ fn where_a_circle_stands_the_history_asks_nothing_and_a_press_opens_the_talk_in_
     let mut cx = elsewhere(TestAppContext::new(), &held, "");
     assert!(cx.find("quickchat-draft").is_none());
     assert!(cx.find("quickchat-circle-is-hidden").is_none());
-    let asked = cx.host().requests::<Asked<harness::Harness>>();
+    let asked = cx.host().requests::<Asked<agents_trait::Asked>>();
     assert!(asked.is_empty(), "nobody is asked for here: {asked:?}");
     cx.simulate_click("quickchat-row-7");
     cx.run_until_parked();
@@ -1267,21 +1285,21 @@ fn where_a_circle_stands_the_history_asks_nothing_and_a_press_opens_the_talk_in_
     assert!(cx.find("quickchat-open").is_none(), "it stays on the list");
 }
 
-fn hit(quickchat: u64, seq: u64, text: &str) -> conversations::MsgRow {
-    conversations::MsgRow {
-        root_key: quickchat::resource(quickchat::PROGRAM, quickchat).key(),
+fn hit(quickchat: u64, seq: u64, text: &str) -> messaging_trait::Message {
+    messaging_trait::Message {
+        at: messaging_trait::Address::of(quickchat::resource(quickchat::PROGRAM, quickchat)),
         seq,
-        blocks: conversations::parse_message(text),
-        ..conversations::MsgRow::by(conversations::Principal::Account(TECH))
+        blocks: messaging_trait::parse_message(text),
+        ..messaging_trait::Message::by(messaging_trait::Principal::Account(TECH))
     }
 }
 
 fn hits(
-    items: Vec<conversations::MsgRow>,
+    items: Vec<messaging_trait::Message>,
     next: Option<Vec<u8>>,
-) -> Result<conversations::Reply, Error> {
-    Ok(conversations::Reply::TextHits(
-        conversations::PageResponse {
+) -> Result<messaging_trait::Reply, Error> {
+    Ok(messaging_trait::Reply::Found(
+        messaging_trait::PageResponse {
             height: 1,
             items,
             next,
@@ -1297,8 +1315,8 @@ fn a_search_lists_each_quickchat_once_by_what_was_said_and_none_kept_off_the_lis
     held.borrow_mut().push(kept_off);
     let mut cx = elsewhere(TestAppContext::new(), &held, "");
     cx.host()
-        .handle::<Asked<conversations::Conversations>>(|query| match query {
-            conversations::Query::TextSearchAmong {
+        .handle::<Asked<messaging_trait::Asked>>(|query| match query {
+            messaging_trait::Query::Find {
                 text,
                 program,
                 kind,
@@ -1377,7 +1395,7 @@ fn a_rename_answered_late_ends_for_the_quickchat_it_named_and_no_other() {
     cx.simulate_submit("quickchat-name");
     cx.run_until_parked();
     assert_eq!(
-        asks(&cx),
+        told_quickchat(&cx),
         [retitle(7, "Slow builds"), retitle(8, "Cache misses")]
     );
     assert_eq!(cx.field_text("quickchat-name"), None, "and ends as its own");
@@ -1393,7 +1411,7 @@ fn a_second_name_goes_while_the_first_quickchats_is_still_out() {
     cx.simulate_submit("quickchat-name");
     cx.run_until_parked();
     assert_eq!(
-        asks(&cx),
+        told_quickchat(&cx),
         [retitle(7, "Slow builds"), retitle(8, "Cache misses")]
     );
 }
@@ -1426,14 +1444,14 @@ fn a_question_answered_once_another_quickchat_is_open_takes_nobody_out_of_it() {
     let mut cx = routed(&held, "");
     cx.host()
         .handle::<HostRandom>(|bytes| Ok(vec![1; bytes as usize]));
-    cx.host().never::<Submit<quickchat::Quickchat>>();
+    cx.host().never::<Submit<questions_trait::Asked>>();
     cx.simulate_input("quickchat-draft", "why is it slow?");
     sends(&mut cx);
     cx.simulate_click("quickchat-row-7");
     cx.run_until_parked();
     cx.host()
-        .handle::<Submit<quickchat::Quickchat>>(|_| Ok(view::testing::applied(abi::encode(&9u64))));
-    cx.host().answer_held::<Submit<quickchat::Quickchat>>();
+        .handle::<Submit<questions_trait::Asked>>(|_| Ok(opens(9)));
+    cx.host().answer_held::<Submit<questions_trait::Asked>>();
     cx.run_until_parked();
     assert_eq!(
         (cx.host().requests::<HostShowing>().last()).map(String::as_str),
@@ -1510,7 +1528,7 @@ fn a_name_half_given_waits_while_no_account_is_told_and_goes_with_another_accoun
     let typed = cx.field_text("quickchat-name");
     assert_eq!(typed.as_deref(), Some("Slow builds"));
     cx.host()
-        .handle::<Asked<harness::Harness>>(|_| Ok(harness::Reply::Askable(askable(&[]))));
+        .handle::<Asked<agents_trait::Asked>>(|_| Ok(agents_trait::Reply::Askable(askable(&[]))));
     sessions.send(seated(Some(EDDY)));
     cx.run_until_parked();
     assert_eq!(cx.field_text("quickchat-name"), None);
@@ -1528,8 +1546,9 @@ fn a_name_half_given_and_saved_is_there_again_for_its_account_alone() {
     for (account, typed) in [(ORTHORY, Some("Slow builds")), (EDDY, None)] {
         let mut cx = TestAppContext::new();
         named(&cx);
-        cx.host()
-            .handle::<Asked<harness::Harness>>(|_| Ok(harness::Reply::Askable(askable(&[]))));
+        cx.host().handle::<Asked<agents_trait::Asked>>(|_| {
+            Ok(agents_trait::Reply::Askable(askable(&[])))
+        });
         let read = held.clone();
         cx.host()
             .handle::<Asked<quickchat::Quickchat>>(move |query| answer(&read, query));
@@ -1551,7 +1570,7 @@ fn a_question_posted_while_no_account_is_told_is_out_of_its_box_and_open() {
     let mut cx = routed(&held, "");
     cx.host()
         .handle::<HostRandom>(|bytes| Ok(vec![1; bytes as usize]));
-    cx.host().never::<Submit<quickchat::Quickchat>>();
+    cx.host().never::<Submit<questions_trait::Asked>>();
     cx.simulate_input("quickchat-draft", "why is it slow?");
     sends(&mut cx);
     let sessions = cx.host().stream::<HostSession>();
@@ -1560,8 +1579,8 @@ fn a_question_posted_while_no_account_is_told_is_out_of_its_box_and_open() {
     held.borrow_mut()
         .push(quickchat(9, Some("why is it slow?")));
     cx.host()
-        .handle::<Submit<quickchat::Quickchat>>(|_| Ok(view::testing::applied(abi::encode(&9u64))));
-    cx.host().answer_held::<Submit<quickchat::Quickchat>>();
+        .handle::<Submit<questions_trait::Asked>>(|_| Ok(opens(9)));
+    cx.host().answer_held::<Submit<questions_trait::Asked>>();
     cx.run_until_parked();
     sessions.send(seated(Some(ORTHORY)));
     cx.run_until_parked();
@@ -1592,8 +1611,8 @@ fn an_agents_name_and_the_agents_to_ask_refused_once_come_as_their_program_moves
         });
     let may = answers.clone();
     cx.host()
-        .handle::<Asked<harness::Harness>>(move |_| match may.get() {
-            true => Ok(harness::Reply::Askable(askable(&[(TECH, "tech")]))),
+        .handle::<Asked<agents_trait::Asked>>(move |_| match may.get() {
+            true => Ok(agents_trait::Reply::Askable(askable(&[(TECH, "tech")]))),
             false => Err(not_now()),
         });
     cx.host().handle::<StoreGet>(|_| Ok(None));
@@ -1610,7 +1629,7 @@ fn an_agents_name_and_the_agents_to_ask_refused_once_come_as_their_program_moves
     assert!(cx.has_text("with account 21"), "{:?}", cx.texts());
     answers.set(true);
     cx.host().stand::<identity::Identity>().moved();
-    cx.host().stand::<harness::Harness>().moved();
+    cx.host().stand::<agents_trait::Asked>().moved();
     cx.run_until_parked();
     assert!(cx.has_text("with person 21"), "{:?}", cx.texts());
     cx.host().stream::<HostRoute>().send(String::new());
@@ -1644,7 +1663,7 @@ fn where_no_circle_stands_the_talk_going_on_is_renewed_on_its_page() {
     cx.run_until_parked();
     cx.simulate_click(RENEW);
     cx.run_until_parked();
-    assert_eq!(asks(&cx), [quickchat::Op::Renew { quickchat: 7 }]);
+    assert_eq!(told_quickchat(&cx), [quickchat::Op::Renew { quickchat: 7 }]);
     assert!(cx.find("quickchat-talk").is_none());
     asks_whom(&cx, "tech");
 }

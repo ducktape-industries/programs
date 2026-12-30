@@ -193,7 +193,7 @@ fn an_op_settled_in_one_place_is_settled_wherever_its_message_is_drawn() {
         };
         talk.rows.borrow_mut().extend([asking, quoting]);
         let (mut cx, _, _) = open_on(talk, |_| {});
-        cx.host().never::<Ask<programs::Programs>>();
+        cx.host().never::<Ask<::programs::Programs>>();
         cx.simulate_touch(touch);
         cx.run_until_parked();
         clicked(&mut cx, "chat-message-m4-block-0-send");
@@ -244,16 +244,16 @@ fn a_rename_approved(answer: impl Fn() -> Result<Submitted, Error> + 'static) ->
     };
     talk.rows.borrow_mut().push(asking);
     let (mut cx, _, _) = open_on(talk, |_| {});
-    cx.host().handle::<Ask<programs::Programs>>(|query| {
-        let programs::Query::Program(program) = query else {
+    cx.host().handle::<Ask<::programs::Programs>>(|query| {
+        let ::programs::Query::Program(program) = query else {
             panic!("unexpected programs query: {query:?}")
         };
-        let entry = Some(programs::Entry {
+        let entry = Some(::programs::Entry {
             code: abi::BlobId::Sha256([1; 32]),
             program,
             params: Vec::new(),
         });
-        Ok(programs::Reply::Program { height: 1, entry })
+        Ok(::programs::Reply::Program { height: 1, entry })
     });
     cx.host().handle::<BlobSection>(|_| {
         let interface = program::schema::interface::<chat::Chat>();

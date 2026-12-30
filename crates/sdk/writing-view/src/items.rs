@@ -2,7 +2,7 @@
 //! selection or takes away.
 use std::ops::Range;
 
-use conversations_contract::message::{ListMarker, list_marker};
+use messaging_trait::message::{ListMarker, list_marker};
 use view::{ElementId, TextField, wire};
 
 use crate::{Rewrite, lines_of};

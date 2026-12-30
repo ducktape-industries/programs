@@ -65,6 +65,7 @@ mod web_pages;
 mod worded;
 mod writers;
 
+pub use by_trait::describe_by_trait;
 pub use conversations_contract::*;
 pub use description::describe;
 pub use gate::message_key;

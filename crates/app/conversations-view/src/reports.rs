@@ -1,7 +1,7 @@
 //! What was reported to whoever runs the network, opened by its own link (`link::REPORTS`, or one
 //! report's): the reports newest first, what the picked one is about as it stands now, and the
 //! ops that answer it. It takes the room's place on the screen.
-use chat_contract::Principal;
+use conversations_contract::Principal;
 use conversations_contract::{Address, MsgRow, Op, PageRequest, ReportRow, ask, link};
 use identity_contract::Standing;
 use serde::{Deserialize, Serialize};

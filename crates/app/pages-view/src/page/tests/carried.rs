@@ -2,7 +2,7 @@
 //! its answer, and goes back where it was when that is refused or it is let go off the tree.
 use std::cell::RefCell;
 
-use hierarchy::{Child, Filing, Hierarchy, Parent, Spot};
+use hierarchy_trait::{Asked as Hierarchy, Spot};
 use view::methods::{ChainHeads, ChainTx, Head, NamedChanges};
 
 use super::beside::{Filed, shared, workspace_answers};
@@ -64,6 +64,16 @@ fn carry(cx: &mut TestAppContext, from: (&str, f32), over: &str, onto: (f32, f32
     cx.run_until_parked();
 }
 
+fn filed_under(page: PageId, above: PageId, spot: Spot) -> hierarchy_trait::Op {
+    hierarchy_trait::Op::File {
+        address: entry(page),
+        place: hierarchy_trait::Place::Under {
+            address: entry(above),
+            spot,
+        },
+    }
+}
+
 fn the_tree_drawn(
     cx: &mut TestAppContext,
     filed: &Filed,
@@ -97,13 +107,7 @@ fn the_third_carried_above_the_second(
     carry(cx, ("pages-tree-3", 75.), "pages-tree-2", (100., 32.));
     assert_eq!(
         cx.host().requests::<Submit<Hierarchy>>(),
-        [hierarchy::Op::FileKept {
-            filings: vec![Filing {
-                address: entry(3),
-                parent: Parent::Entry(entry(1)),
-                spot: Spot::Before(Child::Entry(entry(2))),
-            }]
-        }]
+        [filed_under(3, 1, Spot::Before(entry(2)))]
     );
     assert_eq!(
         drawn(cx),
@@ -203,13 +207,7 @@ fn a_private_page_let_go_where_everyone_reads_goes_back_and_says_so_by_its_title
     carry(&mut cx, ("pages-tree-3", 75.), "pages-tree-1", (100., 15.));
     assert_eq!(
         cx.host().requests::<Submit<Hierarchy>>(),
-        [hierarchy::Op::FileKept {
-            filings: vec![Filing {
-                address: entry(3),
-                parent: Parent::Entry(entry(1)),
-                spot: Spot::Last,
-            }]
-        }]
+        [filed_under(3, 1, Spot::Last)]
     );
     let said = format!("{} is in your Personal Workspace", entry(3));
     cx.host().handle::<Submit<Hierarchy>>(move |_| {
@@ -237,8 +235,9 @@ fn a_page_let_go_at_the_top_is_taken_out_with_what_is_private_kept_so() {
     carry(&mut cx, ("pages-tree-2", 45.), "pages-tree-3", (100., 85.));
     assert_eq!(
         cx.host().requests::<Submit<Hierarchy>>(),
-        [hierarchy::Op::UnfileKept {
-            addresses: vec![entry(2)]
+        [hierarchy_trait::Op::File {
+            address: entry(2),
+            place: hierarchy_trait::Place::Out,
         }]
     );
     assert_eq!(

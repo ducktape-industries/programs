@@ -56,8 +56,7 @@ fn answers(cx: &mut TestAppContext, stands: Stands) -> Rc<RefCell<Stands>> {
 fn shown(touch: bool, stands: Stands) -> (TestAppContext, Rc<RefCell<Stands>>) {
     let mut cx = TestAppContext::new();
     respond(&mut cx);
-    cx.host()
-        .runs(&[chat::PROGRAM, conversations_contract::PROGRAM]);
+    runs_rooms_and_what_is_said(&cx);
     let stands = answers(&mut cx, stands);
     reads_ada(&mut cx, touch);
     (cx, stands)
@@ -125,19 +124,15 @@ fn whoever_runs_the_network_suspends_a_person_and_resumes_them() {
 }
 
 #[test]
-fn an_account_is_reported_only_where_conversations_runs() {
+fn an_account_is_reported_only_where_a_program_keeps_what_is_said() {
     let (mut cx, _) = shown(false, Stands::default());
     cx.host()
-        .handle::<Submit<conversations_contract::Contract>>(|_| {
-            Ok(view::testing::applied(Vec::new()))
-        });
+        .handle::<Submit<messaging_trait::Asked>>(|_| Ok(view::testing::applied(Vec::new())));
     press(&mut cx, "members-report");
     assert!(cx.has_text("Report ada"));
     press(&mut cx, "trust-confirm");
-    let sent = cx
-        .host()
-        .requests::<Submit<conversations_contract::Contract>>();
-    let report = conversations_contract::Op::Report {
+    let sent = cx.host().requests::<Submit<messaging_trait::Asked>>();
+    let report = messaging_trait::Op::Report {
         resource: trust_view::account(11),
         seq: None,
         note: None,
@@ -145,6 +140,7 @@ fn an_account_is_reported_only_where_conversations_runs() {
     assert_eq!(sent, [report]);
 
     let (mut cx, _) = ready();
+    cx.host().fills(messaging_trait::NAME, None);
     cx.simulate_click("members-row-11");
     cx.run_until_parked();
     assert!(cx.find("members-block").is_some());
@@ -156,8 +152,7 @@ fn what_the_reader_may_do_comes_at_once_and_beside_the_buttons_that_stand() {
     for touch in [false, true] {
         let mut cx = TestAppContext::new();
         respond(&mut cx);
-        cx.host()
-            .runs(&[chat::PROGRAM, conversations_contract::PROGRAM]);
+        runs_rooms_and_what_is_said(&cx);
         cx.host()
             .handle_or_hold::<Query<Identity>>(|query| match query {
                 identity::Query::Blocks { .. } => Some(Ok(Reply::Blocks(vec![false]))),

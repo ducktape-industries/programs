@@ -1,9 +1,11 @@
 //! The notices Desk raises rows from, read by the one window that files them for this reader: a
 //! page at a time after the last one Desk read, each finished and with words only while it stands,
 //! and how far this device has shown them told back. It is all let go once this window files none.
-use notifications_contract::{Filed, ToldPage};
+use notifications_trait::ToldPage;
+use notifications_trait::ask::Told;
+use notifier_trait::Filed;
 use view::Task;
-use view::methods::{Submit, Submitted};
+use view::methods::Submitted;
 use view::prelude::*;
 
 use crate::{Sidebar, model, notifier};
@@ -35,8 +37,16 @@ impl Sidebar {
             return;
         }
         self.follow_received(cx);
-        let Some(ask) = self.notices_ask() else {
-            return self.read_head(cx);
+        let (Some(account), after) = (self.reader.account, self.desk.rows.noticed) else {
+            return;
+        };
+        if after.is_none() {
+            return self.read_head(account, cx);
+        }
+        let ask = Told {
+            account,
+            after,
+            limit: None,
         };
         cx.stand(
             self,
@@ -47,20 +57,16 @@ impl Sidebar {
         );
     }
 
-    fn notices_ask(&self) -> Option<notifications_contract::ask::ToldSince> {
-        Some(notifications_contract::ask::ToldSince {
-            recipient: self.reader.account?,
-            after: self.desk.rows.noticed?,
-            limit: None,
-        })
-    }
-
-    fn read_head(&mut self, cx: &mut Context<Self>) {
+    fn read_head(&mut self, account: u64, cx: &mut Context<Self>) {
         cx.stand(
             self,
             |view| &mut view.notices.head,
-            notifications_contract::ask::Head,
-            |head| head,
+            Told {
+                account,
+                after: None,
+                limit: Some(1),
+            },
+            |standing| standing.through,
             Self::head_landed,
         );
     }
@@ -112,7 +118,7 @@ impl Sidebar {
         cx.stand(
             self,
             |view| &mut view.notices.received,
-            notifications_contract::ask::Received { account },
+            notifications_trait::ask::Received { account },
             |received| received,
             Self::tell_received,
         );
@@ -139,8 +145,8 @@ impl Sidebar {
     }
 
     fn send_received(&mut self, through: u64, cx: &mut Context<Self>) {
-        let op = notifications_contract::Op::Received { through };
-        let sent = (cx.host().unfelt()).ask::<Submit<notifications_contract::Contract>>(op);
+        let host = cx.host().unfelt();
+        let sent = host.send(notifications_trait::act::Received { through });
         cx.land(sent, |_, sent, cx| match sent {
             Ok(Submitted::Refused { refusal, .. }) | Err(refusal) => {
                 cx.log_refused("telling the notices received", &refusal)

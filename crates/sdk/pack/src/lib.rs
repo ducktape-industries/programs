@@ -19,7 +19,7 @@ use wasmparser::{Encoding, Parser, Payload, Validator};
 
 use program::asks;
 use program::requires;
-use program::schema::Calls;
+use program::schema::{Calls, taken_by_trait};
 use program::since;
 use program::view::{MANIFEST_SECTION, NOTIFIER_MANIFEST_SECTION, WORDS_SECTION};
 
@@ -59,10 +59,13 @@ impl Built {
         let parts = parts::read(folder, name)?;
         let written = |part: Part| parts.iter().find(|(written, _)| *written == part);
         let calls = written(parts::CALLS).map(|(_, calls)| abi::decode::<Calls>(calls));
+        let takes = written(parts::SCHEMA).map(|(_, schema)| interface(schema));
         let needs = written(parts::REQUIRES).map(|(_, needs)| requires::read(needs));
         let of_program = view::Rides {
             program: needs.transpose()?.and_then(|needs| needs.id),
             calls: calls.transpose()?.unwrap_or_default(),
+            takes: (takes.transpose()?)
+                .map_or_else(Vec::new, |takes| taken_by_trait(&takes.schema)),
         };
         let view = view.map(|view| view.read(&of_program)).transpose()?;
         Ok(Built {

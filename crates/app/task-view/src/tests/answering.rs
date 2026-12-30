@@ -1,7 +1,6 @@
 //! A question answered on its card at a desktop's width and a phone's, from the press to what was
 //! posted: in the words the card showed, once, where it was asked, and slid where it is for good.
 use ::task::{AnswerPart, Recommendation, Recommended, WaitState};
-use conversations::Address;
 use view::methods::{BlobGet, HostRandom, Submit, Submitted, encode};
 use view::testing::applied;
 
@@ -10,9 +9,9 @@ use super::parts::a_block_moved_it;
 use super::waits::{ASKS_EDDY, EDDY, seat};
 use super::*;
 
-type Posts = Submit<conversations::Conversations>;
+type Posts = Submit<messaging_trait::Asked>;
 type Ops = Submit<::task::Task>;
-pub(super) type Talk = Asked<conversations::Conversations>;
+pub(super) type Talk = Asked<messaging_trait::Asked>;
 
 const YES: &str = "Yes, put them in";
 pub(super) const UNDO: &str = "Bring back the undo";
@@ -92,18 +91,18 @@ fn sees(recommended: Recommended, touch: bool) -> TestAppContext {
 
 /// Where each post went, the name it went under and its lines.
 fn posted(cx: &TestAppContext) -> Vec<(Address, String, Vec<String>)> {
-    let line = |block: conversations::Block| {
+    let line = |block: messaging_trait::Block| {
         let spans = block.spans().iter();
         spans.map(|span| span.text.clone()).collect::<String>()
     };
     let posts = cx.host().requests::<Posts>().into_iter();
     let posts = posts.map(|op| match op {
-        conversations::Op::Post {
+        messaging_trait::Op::Post(messaging_trait::Post {
             at,
             message_id,
-            blocks,
-            in_timeline: false,
-        } => (at, message_id, blocks.into_iter().map(line).collect()),
+            said: messaging_trait::Said::Blocks(blocks),
+            author: None,
+        }) => (at, message_id, blocks.into_iter().map(line).collect()),
         other => panic!("not an answer: {other:?}"),
     });
     posts.collect()
@@ -145,7 +144,7 @@ fn one_press_answers_where_it_was_asked_in_the_words_on_the_button() {
             ],
         );
         press(&mut cx, "asks-recommended");
-        let room = conversations::Resource::new("ducktape-industries/chat", "room", "room-1");
+        let room = messaging_trait::Resource::new("ducktape-industries/chat", "room", "room-1");
         let posts = posted(&cx);
         let [(at, _, lines)] = posts.as_slice() else {
             panic!("one answer: {posts:?}");
@@ -372,12 +371,14 @@ pub(super) const LOST: &str = "lost.png";
 
 pub(super) fn shown_with(
     names: &[&str],
-    query: conversations::Query,
-) -> Result<conversations::Reply, Error> {
+    query: messaging_trait::Query,
+) -> Result<messaging_trait::Reply, Error> {
     match query {
-        conversations::Query::Thread { root_seq: 7, .. } => {
+        messaging_trait::Query::Messages {
+            around: Some(7), ..
+        } => {
             let drawn = names.iter().map(|name| {
-                conversations::Block::Attachment(conversations::message::Attachment {
+                messaging_trait::Block::Attachment(messaging_trait::message::Attachment {
                     path: format!("/shared/design/{name}"),
                     snapshot: [5; 32],
                     name: (*name).into(),
@@ -387,38 +388,35 @@ pub(super) fn shown_with(
             });
             let mut asked = message(7);
             asked.blocks.extend(drawn);
-            Ok(conversations::Reply::Thread {
-                root: Some(asked),
-                replies: spoken(Vec::new()),
-            })
+            Ok(messaging_trait::Reply::Messages(spoken(vec![asked])))
         }
-        conversations::Query::Attached { path, .. } => {
+        messaging_trait::Query::Attached { path, .. } => {
             let held = abi::BlobId::Sha256([6; 32]);
             let is_held = !path.ends_with(LOST);
-            Ok(conversations::Reply::Attached(is_held.then_some(held)))
+            Ok(messaging_trait::Reply::Attached(is_held.then_some(held)))
         }
         query => talk(query),
     }
 }
 
-fn shown_with_it(query: conversations::Query) -> Result<conversations::Reply, Error> {
+fn shown_with_it(query: messaging_trait::Query) -> Result<messaging_trait::Reply, Error> {
     shown_with(&["undo.png"], query)
 }
 
 pub(super) fn keeps_its_file(cx: &TestAppContext) {
     cx.host()
-        .handle::<Asked<files_contract::Contract>>(|query| match query {
-            files_contract::Query::Spans { .. } => {
-                let held = files_contract::Spans {
+        .handle::<Asked<files_trait::Asked>>(|query| match query {
+            files_trait::Query::Held { .. } => {
+                let held = files_trait::Held {
                     size: 24,
                     meta: BTreeMap::new(),
-                    spans: vec![files_contract::Span {
+                    sealed: false,
+                    pieces: vec![files_trait::Piece {
                         blob: abi::BlobId::Sha256([9; 32]),
-                        from: 0,
                         len: 24,
                     }],
                 };
-                Ok(files_contract::Reply::Spans(Some(held)))
+                Ok(files_trait::Reply::Held(Some(held)))
             }
             other => panic!("unexpected files query: {other:?}"),
         });
@@ -431,7 +429,7 @@ fn the_pictures_it_was_asked_with_come_with_the_answer_and_not_after_it() {
         let cx = hosting(Some(plain(YES)));
         keeps_its_file(&cx);
         cx.host().handle_or_hold::<Talk>(|query| match query {
-            conversations::Query::Thread { .. } => None,
+            messaging_trait::Query::Messages { .. } => None,
             query => Some(shown_with_it(query)),
         });
         let mut cx = seen(cx, touch);
@@ -447,14 +445,14 @@ fn the_pictures_it_was_asked_with_come_with_the_answer_and_not_after_it() {
 #[test]
 fn a_question_that_can_not_be_read_is_read_again_where_it_says_so() {
     let cx = hosting(Some(plain(YES)));
+    keeps_its_file(&cx);
     cx.host().handle::<Talk>(|query| match query {
-        conversations::Query::Thread { .. } => Err(Error::new("unavailable", "It is away.")),
+        messaging_trait::Query::Messages { .. } => Err(Error::new("unavailable", "It is away.")),
         query => talk(query),
     });
     let mut cx = seen(cx, false);
     assert!(cx.find("asks-pictures-refused").is_some());
     assert!(cx.find("asks-recommended").is_some());
-    keeps_its_file(&cx);
     cx.host().handle::<Talk>(shown_with_it);
     press(&mut cx, "asks-pictures-retry");
     assert!(cx.find("asks-picture-0").is_some());

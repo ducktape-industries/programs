@@ -15,28 +15,12 @@ fn bound_to(place: &str) -> Net {
     net
 }
 
-fn label_of(at: ::conversations::Address) -> ::conversations::Label {
-    let parts = at.anchor.into_iter().map(|part| part.id);
-    ::conversations::Label {
-        title: "What its program calls it".into(),
-        path: [at.resource.id].into_iter().chain(parts).collect(),
-    }
-}
-
-fn labels(cx: &TestAppContext, named: bool) {
-    cx.host()
-        .handle::<Query<::conversations::Conversations>>(move |query| match query {
-            ::conversations::Query::PlaceLabel { at } => {
-                let label = named.then(|| label_of(at));
-                Ok(::conversations::Reply::Label(label))
-            }
-            other => panic!("unexpected query: {other:?}"),
-        });
-}
-
-pub(super) fn placed(net: Net, named: bool) -> TestAppContext {
+pub(super) fn placed(mut net: Net, named: bool) -> TestAppContext {
+    net.things = match named {
+        true => |_| Some("What its program calls it".into()),
+        false => |_| None,
+    };
     let (mut cx, _) = seated_in(TestAppContext::new(), net, EDDY, |cx| {
-        labels(cx, named);
         cx.open::<Agents>();
     });
     cx.host().stream::<ChainHeads>().send(Head {

@@ -10,7 +10,7 @@ type Place = (String, Option<u64>);
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub(crate) struct Typist {
-    pub(crate) author: chat_contract::Principal,
+    pub(crate) author: conversations_contract::Principal,
     pub(crate) thread: Option<u64>,
 }
 
@@ -221,7 +221,7 @@ impl Conversation {
         places
             .into_iter()
             .map(|(account, thread)| Typist {
-                author: chat_contract::Principal::Account(account),
+                author: conversations_contract::Principal::Account(account),
                 thread,
             })
             .collect()

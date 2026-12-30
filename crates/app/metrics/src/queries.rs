@@ -475,7 +475,7 @@ fn chart_lines(
     lines(ctx, &shelves, series, from, to, step)
 }
 
-fn lines(
+pub(crate) fn lines(
     ctx: &QueryCtx,
     shelves: &Shelves,
     series: Vec<Series>,

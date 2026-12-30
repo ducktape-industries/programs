@@ -1,10 +1,10 @@
 use super::*;
-use conversations::frame::{self, Landed};
-use conversations::{Address, Block, MsgRow, Notice, Principal};
+use conversation::frame::{self, Landed};
+use messaging_trait::Address;
 
 const CHAIN: &str = "dognet#b5b6ea90";
 const PANEL: &str = "pages-discussion-frame";
-type Read = view::methods::Query<conversations::Conversations>;
+type Read = view::methods::Query<messaging_trait::Asked>;
 
 fn discussion(page: u64) -> Address {
     Address::of(pages::discussed::resource(page))
@@ -20,41 +20,15 @@ fn opened(touch: bool) -> (TestAppContext, Entity<Pages>) {
     (cx, view)
 }
 
+/// The page's own conversation tells at 41 of the comments `seqs`, said at block 7 of page 1.
 fn messages(cx: &TestAppContext, seqs: &'static [u64], parent_page: u64) {
-    use conversations::{Query, Reply};
+    use messaging_trait::{Query, Reply};
     cx.host().handle::<Read>(move |query| match query {
-        Query::MessagesAroundAt { at, seq, page, .. } => {
+        Query::ToldAbove { at, seq } => {
             assert_eq!(at, pages::discussed::block_address(1, 7));
             assert_eq!(seq, 3);
-            assert_eq!(page.limit, Some(1));
-            let rows = seqs.iter().map(|&seq| MsgRow {
-                root_key: at.root_key(),
-                seq,
-                message_id: format!("comment-{seq}"),
-                ..MsgRow::by(Principal::Account(15))
-            });
-            Ok(Reply::Messages(rows.collect()))
-        }
-        Query::MessageById { message_id } => {
-            assert!(seqs.contains(&3));
-            let id = conversations::namespace::id(conversations::PROGRAM, "parent.comment-3");
-            assert_eq!(message_id, id);
-            let notice = Notice {
-                kind: "activity".into(),
-                group: "comment-3".into(),
-                subject: String::new(),
-                link: None,
-                status: conversations::message::Status::Note,
-                detail: String::new(),
-                concerns: Vec::new(),
-            };
-            Ok(Reply::Message(Some(MsgRow {
-                root_key: discussion(parent_page).root_key(),
-                message_id,
-                seq: 41,
-                blocks: vec![Block::Notice(notice)],
-                ..MsgRow::by(Principal::Account(15))
-            })))
+            let is_told = seqs.contains(&seq) & (parent_page == 1);
+            Ok(Reply::ToldAbove(is_told.then_some(41)))
         }
         _ => Err(view::host::malformed("unrelated query".into())),
     });
@@ -68,8 +42,11 @@ fn panel(cx: &mut TestAppContext, seq: Option<u64>) {
         panic!("Discussion must be a conversation");
     };
     let target = ducklink::Link::parse(link).unwrap();
-    assert_eq!(target.program, conversations::PROGRAM);
-    assert_eq!(target.tail, conversations::link::path(&discussion(1), seq));
+    assert_eq!(target.program, messaging_trait::NAME);
+    assert_eq!(
+        target.tail,
+        messaging_trait::link::path(&discussion(1), seq)
+    );
 }
 
 fn took(cx: &mut TestAppContext, page: u64, seq: u64) {

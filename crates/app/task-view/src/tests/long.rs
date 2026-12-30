@@ -1,7 +1,7 @@
 //! A long task: an old place of its flow is reached in one answer, by questions whose number grows with
 //! the doublings of the steps, as its links are read whole for the conversations they name, and
 //! programs is asked once whatever an answer names.
-use conversations::Principal;
+use messaging_trait::Principal;
 use view::methods::BlobSection;
 
 use super::*;
@@ -114,7 +114,7 @@ fn what_forge_is_called_now_is_asked_once_for_every_change_an_answer_names() {
                     height: 1,
                     entry: Some(programs_contract::Entry {
                         program,
-                        code: harness::BlobId::Sha256([1; 32]),
+                        code: abi::BlobId::Sha256([1; 32]),
                         params: Vec::new(),
                     }),
                 })
@@ -127,7 +127,7 @@ fn what_forge_is_called_now_is_asked_once_for_every_change_an_answer_names() {
                 text: "pushed".into(),
                 settles: false,
                 asks: false,
-                event: conversations::frame::encode(&forge::Watched::Head {
+                event: conversation::frame::encode(&forge::Watched::Head {
                     repo: "programs".into(),
                     n: format!("1669{seq}").parse().expect("a number"),
                     head: "bbbbbbb2".into(),

@@ -289,7 +289,7 @@ fn waits(
 ) -> Stood {
     let me = view.me.filter(|me| hold.is_on(*me));
     let Some(me) = me else {
-        let held = held_by(hold, agent, view.called(), &view.waits());
+        let held = held_by(hold, view.called(), &view.waits());
         let said = say!(waits_held, held);
         return plain(said, Ink::Muted, Some(say!(since_since, since)));
     };

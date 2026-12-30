@@ -40,7 +40,7 @@ impl Shelf {
         ];
         shelf.deleted.borrow_mut().extend(gone);
         quiet(host);
-        host.handle::<view::methods::Query<hierarchy::Hierarchy>>(super::beside::unfiled);
+        host.handle::<view::methods::Query<hierarchy_trait::Asked>>(super::beside::unfiled);
         shelf.is_asked(host);
         let sent = shelf.clone();
         host.handle::<Send>(move |op| Ok(sent.takes(op)));

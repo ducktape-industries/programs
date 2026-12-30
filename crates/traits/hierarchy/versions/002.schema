@@ -1,0 +1,809 @@
+{
+  "declaration": "(Op, Query, Reply)",
+  "definitions": [
+    [
+      "()",
+      {
+        "primitive": 0
+      }
+    ],
+    [
+      "(Op, Query, Reply)",
+      {
+        "tuple": {
+          "elements": [
+            "Op",
+            "Query",
+            "Reply"
+          ]
+        }
+      }
+    ],
+    [
+      "(String, String)",
+      {
+        "tuple": {
+          "elements": [
+            "String",
+            "String"
+          ]
+        }
+      }
+    ],
+    [
+      "Made",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "address",
+                "String"
+              ],
+              [
+                "members",
+                "Vec<u64>"
+              ],
+              [
+                "under",
+                "Option<String>"
+              ],
+              [
+                "by",
+                "Option<u64>"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Op",
+      {
+        "enum": {
+          "tag_width": 1,
+          "variants": [
+            [
+              0,
+              "Made",
+              "Op__Made"
+            ],
+            [
+              1,
+              "Ended",
+              "Op__Ended"
+            ],
+            [
+              2,
+              "Moved",
+              "Op__Moved"
+            ],
+            [
+              3,
+              "ToldAll",
+              "Op__ToldAll"
+            ],
+            [
+              4,
+              "BroughtBack",
+              "Op__BroughtBack"
+            ],
+            [
+              5,
+              "File",
+              "Op__File"
+            ]
+          ]
+        }
+      }
+    ],
+    [
+      "Op__BroughtBack",
+      {
+        "struct": {
+          "fields": {
+            "unnamed_fields": [
+              "String"
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Op__Ended",
+      {
+        "struct": {
+          "fields": {
+            "unnamed_fields": [
+              "Vec<String>"
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Op__File",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "address",
+                "String"
+              ],
+              [
+                "place",
+                "Place"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Op__Made",
+      {
+        "struct": {
+          "fields": {
+            "unnamed_fields": [
+              "Vec<Made>"
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Op__Moved",
+      {
+        "struct": {
+          "fields": {
+            "unnamed_fields": [
+              "Vec<(String, String)>"
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Op__ToldAll",
+      {
+        "struct": {
+          "fields": "empty"
+        }
+      }
+    ],
+    [
+      "Option<Sits>",
+      {
+        "enum": {
+          "tag_width": 1,
+          "variants": [
+            [
+              0,
+              "None",
+              "()"
+            ],
+            [
+              1,
+              "Some",
+              "Sits"
+            ]
+          ]
+        }
+      }
+    ],
+    [
+      "Option<String>",
+      {
+        "enum": {
+          "tag_width": 1,
+          "variants": [
+            [
+              0,
+              "None",
+              "()"
+            ],
+            [
+              1,
+              "Some",
+              "String"
+            ]
+          ]
+        }
+      }
+    ],
+    [
+      "Option<Vec<u8>>",
+      {
+        "enum": {
+          "tag_width": 1,
+          "variants": [
+            [
+              0,
+              "None",
+              "()"
+            ],
+            [
+              1,
+              "Some",
+              "Vec<u8>"
+            ]
+          ]
+        }
+      }
+    ],
+    [
+      "Option<u64>",
+      {
+        "enum": {
+          "tag_width": 1,
+          "variants": [
+            [
+              0,
+              "None",
+              "()"
+            ],
+            [
+              1,
+              "Some",
+              "u64"
+            ]
+          ]
+        }
+      }
+    ],
+    [
+      "PageRequest",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "after",
+                "Option<Vec<u8>>"
+              ],
+              [
+                "limit",
+                "Option<u64>"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "PageRows<String>",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "items",
+                "Vec<String>"
+              ],
+              [
+                "next",
+                "Option<Vec<u8>>"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Place",
+      {
+        "enum": {
+          "tag_width": 1,
+          "variants": [
+            [
+              0,
+              "Folders",
+              "Place__Folders"
+            ],
+            [
+              1,
+              "Under",
+              "Place__Under"
+            ],
+            [
+              2,
+              "Out",
+              "Place__Out"
+            ]
+          ]
+        }
+      }
+    ],
+    [
+      "Place__Folders",
+      {
+        "struct": {
+          "fields": {
+            "unnamed_fields": [
+              "Vec<String>"
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Place__Out",
+      {
+        "struct": {
+          "fields": "empty"
+        }
+      }
+    ],
+    [
+      "Place__Under",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "address",
+                "String"
+              ],
+              [
+                "spot",
+                "Spot"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Query",
+      {
+        "enum": {
+          "tag_width": 1,
+          "variants": [
+            [
+              0,
+              "Kept",
+              "Query__Kept"
+            ],
+            [
+              1,
+              "Located",
+              "Query__Located"
+            ],
+            [
+              2,
+              "Holds",
+              "Query__Holds"
+            ],
+            [
+              3,
+              "Beneath",
+              "Query__Beneath"
+            ]
+          ]
+        }
+      }
+    ],
+    [
+      "Query__Beneath",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "address",
+                "String"
+              ],
+              [
+                "page",
+                "PageRequest"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Query__Holds",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "addresses",
+                "Vec<String>"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Query__Kept",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "addresses",
+                "Vec<String>"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Query__Located",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "addresses",
+                "Vec<String>"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Reply",
+      {
+        "enum": {
+          "tag_width": 1,
+          "variants": [
+            [
+              0,
+              "Kept",
+              "Reply__Kept"
+            ],
+            [
+              1,
+              "Located",
+              "Reply__Located"
+            ],
+            [
+              2,
+              "Holds",
+              "Reply__Holds"
+            ],
+            [
+              3,
+              "Beneath",
+              "Reply__Beneath"
+            ]
+          ]
+        }
+      }
+    ],
+    [
+      "Reply__Beneath",
+      {
+        "struct": {
+          "fields": {
+            "unnamed_fields": [
+              "PageRows<String>"
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Reply__Holds",
+      {
+        "struct": {
+          "fields": {
+            "unnamed_fields": [
+              "Vec<bool>"
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Reply__Kept",
+      {
+        "struct": {
+          "fields": {
+            "unnamed_fields": [
+              "Vec<Option<u64>>"
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Reply__Located",
+      {
+        "struct": {
+          "fields": {
+            "unnamed_fields": [
+              "Vec<Option<Sits>>"
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Sits",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "within",
+                "Vec<Step>"
+              ],
+              [
+                "position",
+                "Vec<u8>"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Spot",
+      {
+        "enum": {
+          "tag_width": 1,
+          "variants": [
+            [
+              0,
+              "Last",
+              "Spot__Last"
+            ],
+            [
+              1,
+              "Before",
+              "Spot__Before"
+            ],
+            [
+              2,
+              "After",
+              "Spot__After"
+            ]
+          ]
+        }
+      }
+    ],
+    [
+      "Spot__After",
+      {
+        "struct": {
+          "fields": {
+            "unnamed_fields": [
+              "String"
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Spot__Before",
+      {
+        "struct": {
+          "fields": {
+            "unnamed_fields": [
+              "String"
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Spot__Last",
+      {
+        "struct": {
+          "fields": "empty"
+        }
+      }
+    ],
+    [
+      "Step",
+      {
+        "enum": {
+          "tag_width": 1,
+          "variants": [
+            [
+              0,
+              "Folder",
+              "Step__Folder"
+            ],
+            [
+              1,
+              "Resource",
+              "Step__Resource"
+            ]
+          ]
+        }
+      }
+    ],
+    [
+      "Step__Folder",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "folder",
+                "u64"
+              ],
+              [
+                "name",
+                "String"
+              ],
+              [
+                "position",
+                "Vec<u8>"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Step__Resource",
+      {
+        "struct": {
+          "fields": {
+            "unnamed_fields": [
+              "String"
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "String",
+      {
+        "sequence": {
+          "elements": "u8",
+          "length_range": {
+            "end": 4294967295,
+            "start": 0
+          },
+          "length_width": 4
+        }
+      }
+    ],
+    [
+      "Vec<(String, String)>",
+      {
+        "sequence": {
+          "elements": "(String, String)",
+          "length_range": {
+            "end": 4294967295,
+            "start": 0
+          },
+          "length_width": 4
+        }
+      }
+    ],
+    [
+      "Vec<Made>",
+      {
+        "sequence": {
+          "elements": "Made",
+          "length_range": {
+            "end": 4294967295,
+            "start": 0
+          },
+          "length_width": 4
+        }
+      }
+    ],
+    [
+      "Vec<Option<Sits>>",
+      {
+        "sequence": {
+          "elements": "Option<Sits>",
+          "length_range": {
+            "end": 4294967295,
+            "start": 0
+          },
+          "length_width": 4
+        }
+      }
+    ],
+    [
+      "Vec<Option<u64>>",
+      {
+        "sequence": {
+          "elements": "Option<u64>",
+          "length_range": {
+            "end": 4294967295,
+            "start": 0
+          },
+          "length_width": 4
+        }
+      }
+    ],
+    [
+      "Vec<Step>",
+      {
+        "sequence": {
+          "elements": "Step",
+          "length_range": {
+            "end": 4294967295,
+            "start": 0
+          },
+          "length_width": 4
+        }
+      }
+    ],
+    [
+      "Vec<String>",
+      {
+        "sequence": {
+          "elements": "String",
+          "length_range": {
+            "end": 4294967295,
+            "start": 0
+          },
+          "length_width": 4
+        }
+      }
+    ],
+    [
+      "Vec<bool>",
+      {
+        "sequence": {
+          "elements": "bool",
+          "length_range": {
+            "end": 4294967295,
+            "start": 0
+          },
+          "length_width": 4
+        }
+      }
+    ],
+    [
+      "Vec<u64>",
+      {
+        "sequence": {
+          "elements": "u64",
+          "length_range": {
+            "end": 4294967295,
+            "start": 0
+          },
+          "length_width": 4
+        }
+      }
+    ],
+    [
+      "Vec<u8>",
+      {
+        "sequence": {
+          "elements": "u8",
+          "length_range": {
+            "end": 4294967295,
+            "start": 0
+          },
+          "length_width": 4
+        }
+      }
+    ],
+    [
+      "bool",
+      {
+        "primitive": 1
+      }
+    ],
+    [
+      "u64",
+      {
+        "primitive": 8
+      }
+    ],
+    [
+      "u8",
+      {
+        "primitive": 1
+      }
+    ]
+  ]
+}

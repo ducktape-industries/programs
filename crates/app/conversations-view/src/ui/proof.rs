@@ -147,7 +147,8 @@ fn facts(
                 None => proof_view::section().child(card.remark(words::ENCRYPTED_NOT_FOUND)),
             };
             let names = chat.names();
-            let whose = |account| names.author(&chat_contract::Principal::Account(account));
+            let whose =
+                |account| names.author(&conversations_contract::Principal::Account(account));
             let keys = card.keys(words::PUBLIC_KEYS, &held.keys, whose, cx);
             vec![bytes.into_any_element(), keys.into_any_element()]
         }

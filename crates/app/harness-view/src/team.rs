@@ -79,7 +79,7 @@ async fn bundle(host: &Host, plan: &Plan) -> Result<Vec<BulkStep>, String> {
         }
     };
     let chunks = starting_team::chunks(&plan.files).into_iter();
-    let chunks = chunks.map(of_kind(files_contract::CHUNK));
+    let chunks = chunks.map(of_kind(files_trait::BLOB_KIND));
     let pictures = starting_team::pictures().into_iter();
     let pictures = pictures.map(of_kind(starting_team::PICTURE));
     let written = chunks.len();
@@ -262,8 +262,7 @@ impl Agents {
         };
         let greeting = starting_team::first_greeting(chief, founder, None);
         let host = cx.host();
-        let told =
-            async move { sends::op::<conversations_contract::Contract>(&host, greeting).await };
+        let told = async move { sends::op::<starting_team::Greeted>(&host, greeting).await };
         cx.hear(told, move |view, told, cx| {
             if let Err(Undone::Because(problem)) = told {
                 let room = starting_team::ONBOARDING.room;

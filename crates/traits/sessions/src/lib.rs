@@ -12,6 +12,9 @@ use program::{Error, ExecCtx, ProgramId, QueryCtx, live, not_found, unexpected_r
 
 program::within!("sessions");
 
+/// The trait as a view asks it.
+pub type Asked = program::within::ByTrait<Op>;
+
 /// How a declared session stands.
 #[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
 pub struct Status {
@@ -35,11 +38,15 @@ pub enum Op {
     } = 0,
 }
 
-#[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
+#[derive(
+    Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema, program::Ask,
+)]
+#[ask(Asked)]
 #[borsh(use_discriminant = true)]
 #[repr(u8)]
 pub enum Query {
     /// How a program's room stands: nothing where it has no session, or one that ended.
+    #[ask(Reply::Session(Option<Status>))]
     Session { program: ProgramId, room: String } = 0,
 }
 

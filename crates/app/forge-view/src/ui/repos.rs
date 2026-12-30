@@ -473,7 +473,7 @@ pub(crate) fn overview(
                 }
                 _ => {
                     cx.host()
-                        .open_link(&crate::ui::block_href(heights[press.index]));
+                        .open_link(&view::explorer::block(heights[press.index]));
                 }
             }
         }));

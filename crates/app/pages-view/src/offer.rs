@@ -1,9 +1,10 @@
 //! What a page nobody has written in offers under its title: jobs to ask an agent for. A press says
 //! the job on the page as the reader's own comment and the agent named in it goes on from there, so
 //! nothing of it is kept but that comment.
-use conversations_contract::{Access, Posting, Readers};
-use harness_contract::{AskableAgent, PageRequest};
+use agents_trait::{AskableAgent, PageRequest, Whom};
 use pages_contract::PageId;
+use resource_trait::before::Access;
+use resource_trait::{Posting, Readers};
 use view::host::Ended;
 use view::prelude::*;
 
@@ -68,7 +69,8 @@ fn is_blank(doc: &Doc) -> bool {
 
 fn is_unsaid(talk: &Talk) -> bool {
     let parts = talk.parts.ready();
-    let is_no_block_spoken_on = parts.is_some_and(|parts| parts.iter().all(|part| part.count == 0));
+    let is_no_block_spoken_on =
+        parts.is_some_and(|parts| parts.iter().all(|part| part.shown.unwrap_or_default() == 0));
     is_no_block_spoken_on & (talk.is_page_spoken_on.ready() == Some(&false))
 }
 
@@ -95,8 +97,9 @@ impl Pages {
         cx.stand(
             self,
             |view| &mut view.open_page.offer.first_askable,
-            harness_contract::ask::Askable {
+            agents_trait::ask::Askable {
                 account,
+                of: Whom::Anyone,
                 page: PageRequest::first(1),
             },
             |askable| askable.items.into_iter().next(),
@@ -148,11 +151,9 @@ impl Pages {
         self.jobs_sent.insert(page, job.id);
         let host = cx.host();
         let said = format!("<@{}> {}", offered.agent.agent, job.asks);
-        let posted = async move {
-            let answer = store::say(host.clone(), page, said).await;
-            host.ended(conversations_contract::PROGRAM, answer).await
-        };
-        cx.see_out(posted, move |view, ended, cx| view.asked(page, &ended, cx));
+        cx.see_out(store::say(host, page, said), move |view, ended, cx| {
+            view.asked(page, &ended, cx)
+        });
         cx.notify();
     }
 

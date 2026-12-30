@@ -16,17 +16,14 @@ fn frames_asked(cx: &TestAppContext) -> Vec<harness::Query> {
 fn roster_reads(cx: &TestAppContext) -> [usize; 3] {
     let harness = cx.host().requests::<Query<harness::Harness>>();
     let identity = cx.host().requests::<Query<Identity>>();
-    let chat = cx.host().requests::<Query<chat::Chat>>();
+    let things = cx.host().requests::<Query<resource_trait::Asked>>();
     let agents = harness
         .iter()
         .filter(|query| matches!(query, harness::Query::Setups { .. }));
     let accounts = identity
         .iter()
         .filter(|query| matches!(query, identity::Query::Faces { .. }));
-    let names = chat
-        .iter()
-        .filter(|query| matches!(query, chat::Query::Names { .. }));
-    [agents.count(), accounts.count(), names.count()]
+    [agents.count(), accounts.count(), things.len()]
 }
 
 #[test]
@@ -122,7 +119,7 @@ fn a_files_block_asks_harness_nothing() {
     let (mut cx, _) = seated(Net::default(), EDDY);
     opens_the_conversation(&mut cx);
     let before = cx.host().requests::<Query<harness::Harness>>().len();
-    cx.host().stand::<files::Files>().moved();
+    cx.host().stand::<files_trait::Asked>().moved();
     cx.run_until_parked();
     let asked = cx.host().requests::<Query<harness::Harness>>();
     assert_eq!(asked.len(), before, "{:?}", &asked[before..]);
@@ -219,10 +216,15 @@ fn the_list_asks_each_agent_once_and_a_write_asks_none() {
     let changes = cx.host().stand::<harness::Harness>();
     cx.run_until_parked();
     assert!(asks_in(&cx, "general"), "{:?}", cx.texts());
-    let named = |room: &str| chat::Query::Names {
-        ids: vec![room.into()],
+    let named = |room: &str| {
+        let what = resource_trait::What::Object {
+            kind: rooms_trait::ROOM.into(),
+            id: room.into(),
+            part: Vec::new(),
+        };
+        resource_trait::Query::Describe { what }
     };
-    let asked = cx.host().requests::<Query<chat::Chat>>();
+    let asked = cx.host().requests::<Query<resource_trait::Asked>>();
     let times = |room: &str| asked.iter().filter(|one| **one == named(room)).count();
     let by_the_list_and_by_stats = [times("general"), times("deploys"), asked.len()];
     assert_eq!(by_the_list_and_by_stats, [2, 1, 3], "{asked:?}");
@@ -309,7 +311,7 @@ fn transcript_queries_do_not_wait_for_service_metadata() {
     cx.simulate_click("agent-tab-conversations");
     cx.run_until_parked();
     let before = cx.host().requests::<Query<harness::Harness>>().len();
-    cx.host().never::<Query<model::Model>>();
+    cx.host().never::<Query<harness_provider_trait::Asked>>();
     cx.simulate_click("thread-7");
     cx.run_until_parked();
     let asked = cx.host().requests::<Query<harness::Harness>>();
@@ -334,9 +336,12 @@ fn the_list_asks_model_once_for_each_provider_and_a_conversation_asks_it_nothing
     };
     let (mut cx, _) = seated(net, EDDY);
     let ready = |cx: &TestAppContext| -> Vec<String> {
-        let asked = cx.host().requests::<Query<model::Model>>().into_iter();
+        let asked = cx
+            .host()
+            .requests::<Query<harness_provider_trait::Asked>>()
+            .into_iter();
         let providers = asked.filter_map(|query| match query {
-            model::Query::Ready { provider } => Some(provider),
+            harness_provider_trait::Query::Ready { provider } => Some(provider),
             _ => None,
         });
         providers.collect()
@@ -380,7 +385,7 @@ fn a_renamed_agent_and_a_renamed_room_are_heard() {
         }
     }
     cx.host().stand::<Identity>().moved();
-    cx.host().stand::<chat::Chat>().moved();
+    cx.host().stand::<resource_trait::Asked>().moved();
     cx.run_until_parked();
     for said in ["Ranger", "#lobby"] {
         assert!(cards_in(&cx, said), "{said}: {:?}", cx.texts());
@@ -400,7 +405,7 @@ fn a_room_renamed_is_heard_though_nothing_else_moved() {
             *name = "lobby".into();
         }
     }
-    cx.host().stand::<chat::Chat>().moved();
+    cx.host().stand::<resource_trait::Asked>().moved();
     cx.run_until_parked();
     assert!(cards_in(&cx, "#lobby"), "{:?}", cx.texts());
     assert!(!cards_in(&cx, "#general"), "{:?}", cx.texts());
@@ -411,7 +416,7 @@ fn no_screen_reads_every_account_or_every_room() {
     let (mut cx, _) = seated(Net::default(), EDDY);
     opens_the_conversation(&mut cx);
     let accounts = cx.host().requests::<Query<Identity>>();
-    let rooms = cx.host().requests::<Query<chat::Chat>>();
+    let rooms = cx.host().requests::<Query<rooms_trait::Asked>>();
     let everyone = |query: &&identity::Query| {
         matches!(
             query,
@@ -419,8 +424,7 @@ fn no_screen_reads_every_account_or_every_room() {
         )
     };
     assert_eq!(accounts.iter().filter(everyone).count(), 0, "{accounts:?}");
-    let every_room = |query: &&chat::Query| matches!(query, chat::Query::Channels { .. });
-    assert_eq!(rooms.iter().filter(every_room).count(), 0, "{rooms:?}");
+    assert!(rooms.is_empty(), "{rooms:?}");
 }
 
 #[test]

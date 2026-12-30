@@ -205,7 +205,7 @@ async fn put(host: &Host, picture: methods::PagePicture) -> Option<PagePicture> 
     let held = host.put(PutBlobs { blobs: vec![blob] }).await;
     let digest = held.ok()?.first().copied()?;
     Some(PagePicture {
-        blob: chat_contract::BlobId::Sha256(digest),
+        blob: conversations_contract::BlobId::Sha256(digest),
         width,
         height,
     })

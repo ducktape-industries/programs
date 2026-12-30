@@ -102,37 +102,37 @@ fn acts(ctx: &QueryCtx, agent: AccountNumber) -> Result<bool, Error> {
 }
 
 fn stands(event: &WaitFor) -> String {
-    let unwatched = |what: String| format!("{what}: no longer watched");
+    format!("{}: no longer watched", words(event))
+}
+
+/// What a wait is for.
+pub(crate) fn words(event: &WaitFor) -> String {
     match event {
-        WaitFor::Height { height } => unwatched(format!("block {height}")),
-        WaitFor::Pod { name } => unwatched(format!("pod {name}")),
+        WaitFor::Height { height } => format!("block {height}"),
+        WaitFor::Pod { name } => format!("pod {name}"),
         WaitFor::Message { channel, from, .. } => {
             let who = from.map_or("anyone".to_owned(), |from| format!("account {from}"));
-            unwatched(format!("a message from {who} in chat channel {channel}"))
+            format!("a message from {who} in chat channel {channel}")
         }
-        WaitFor::Ref { repo, reference } => unwatched(format!("{reference} in {repo}")),
-        WaitFor::File { path } => unwatched(path.clone()),
-        WaitFor::Change { repo, n } => {
-            unwatched(format!("change {n} in {repo} to move or be reviewed"))
-        }
+        WaitFor::Ref { repo, reference } => format!("{reference} in {repo}"),
+        WaitFor::File { path } => path.clone(),
+        WaitFor::Change { repo, n } => format!("change {n} in {repo} to move or be reviewed"),
         WaitFor::Settled { repo, n, until } => {
             let until = match until {
                 Until::Merged => "to be merged",
                 Until::Closed => "to be closed",
                 Until::Either => "to be merged or closed",
             };
-            unwatched(format!("change {n} in {repo} {until}"))
+            format!("change {n} in {repo} {until}")
         }
         WaitFor::Status {
             repo,
             commit,
             context,
-        } => unwatched(match context {
+        } => match context {
             Some(context) => format!("{context} on commit {commit} in {repo}"),
             None => format!("the checks on commit {commit} in {repo}"),
-        }),
-        WaitFor::Work { program, about } => {
-            unwatched(about.clone().unwrap_or_else(|| program.clone()))
-        }
+        },
+        WaitFor::Work { program, about } => about.clone().unwrap_or_else(|| program.clone()),
     }
 }

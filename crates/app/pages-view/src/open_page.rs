@@ -4,8 +4,9 @@
 use std::collections::{BTreeMap, BTreeSet};
 use std::rc::Rc;
 
-use conversations_contract::{Access, Readers};
 use pages_contract::BlockId;
+use resource_trait::Readers;
+use resource_trait::before::Access;
 use view::prelude::*;
 
 use crate::edit::Landing;
@@ -21,7 +22,7 @@ pub(crate) struct OpenPage {
     /// Asks, once the page is gone, whether its reader deleted it.
     pub(crate) went: Option<Task<()>>,
     pub(crate) present: present::Present,
-    pub(crate) working: Reread<Vec<harness_contract::Mark>>,
+    pub(crate) working: Reread<Vec<agents_trait::Mark>>,
     pub(crate) turns: working_view::Turns,
     pub(crate) talk: discussion::Talk,
     pub(crate) fresh: fresh::Fresh,

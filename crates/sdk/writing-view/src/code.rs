@@ -3,9 +3,7 @@
 //! (its first line joined to the ticks, lines pasted beside them, his own closing ticks) is finished as he meant it, and
 //! the lines under any edit stay what they were, words or code. Where code stands is read off the text by `markup`, as
 //! the sent message's parse reads it, so nothing here is kept.
-use conversations_contract::message::{
-    Markup, MarkupKind, closes_code, code_opening, fence_for, markup,
-};
+use messaging_trait::message::{Markup, MarkupKind, closes_code, code_opening, fence_for, markup};
 use std::ops::Range;
 use view::wire::changed_span;
 

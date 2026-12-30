@@ -5,6 +5,7 @@ edition.workspace = true
 license.workspace = true
 
 [dependencies]
+rooms-trait = { path = "../../traits/rooms" }
 chat-contract = { path = "contract" }
 scheduler-contract = { path = "../../system/scheduler/contract" }
 programs-contract = { path = "../../system/programs/contract" }

@@ -1,6 +1,6 @@
 //! What a person reads before a folder goes, and what is sent of what they pick.
 use hierarchy::{Child, Fate, Leaving, Sends};
-use view::methods::{BulkStep, Bulked, Call, NamedSubmit, OpBulk, Submitted};
+use view::methods::{BulkStep, Bulked, Call, HostSession, NamedSubmit, OpBulk, Session, Submitted};
 
 use super::network::Network;
 use super::phone::{hold, tap};
@@ -9,6 +9,8 @@ use super::*;
 const ALL: &str = "sidebar-delete/all";
 const ALONE: &str = "sidebar-delete/folder";
 const CANCEL: &str = "sidebar-delete/cancel";
+const CANCELLED: &str = "Cancelled: 1 unfinished task.";
+const CLOSED: &str = "Closed: 1 channel. Nobody can write there, and agents hear nothing there. To open one again, ask an agent and approve the request it sends you.";
 
 fn sends(program: &str, does: &str) -> Sends {
     Sends {
@@ -71,16 +73,12 @@ fn sidebar_with(leaving: Vec<Leaving>, kept: Option<u64>) -> TestAppContext {
     *tree.emptying.borrow_mut() = leaving;
     let mut cx = TestAppContext::new();
     workspace_host(&cx, &tree);
-    let run_as = [
-        pages_contract::PROGRAM,
-        task_contract::PROGRAM,
-        chat_contract::PROGRAM,
-    ]
-    .map(|program| {
-        let name = program.rsplit('/').next().unwrap_or_default();
-        (program.to_owned(), name.to_owned())
-    });
-    seated_where(&mut cx, run_as.to_vec());
+    cx.host().fills(tasks_trait::NAME, Some("task"));
+    cx.host().fills(rooms_trait::NAME, Some("chat"));
+    seated_where(
+        &mut cx,
+        vec![(pages_contract::PROGRAM.to_owned(), "pages".to_owned())],
+    );
     cx
 }
 
@@ -140,8 +138,8 @@ fn a_folder_with_things_in_it_says_what_becomes_of_each_before_anything_is_sent(
         "Delete the folder Tutorials?",
         "The folders inside it are deleted too, with either delete button. What they hold is treated like everything else here.",
         "Deleted: 2 pages. You can bring them back from Deleted pages.",
-        "Cancelled: 1 unfinished task.",
-        "Closed: 1 channel. Nobody can write there, and agents hear nothing there. To open one again, ask an agent and approve the request it sends you.",
+        CANCELLED,
+        CLOSED,
         "Deleted: 1 item in sketch.",
         "Not deleted: anything not listed above, such as what other people made. It moves to Ungrouped.",
         "If you delete the folder only, the pages, tasks, channels and anything else in it move to Ungrouped.",
@@ -168,6 +166,21 @@ fn a_folder_with_things_in_it_says_what_becomes_of_each_before_anything_is_sent(
             "delete 1",
         ]]
     );
+}
+
+#[test]
+fn another_account_on_this_network_reads_what_becomes_of_tasks_and_channels_too() {
+    let mut cx = sidebar_with(first_days_folder(), None);
+    cx.host().stream::<HostSession>().send(Session {
+        chain_id: "testnet#0a1b2c3d".into(),
+        account: Some(READER + 1),
+        connected: true,
+        ..Session::default()
+    });
+    cx.run_until_parked();
+    press_delete(&mut cx, "folder-1");
+    reads(&cx, CANCELLED);
+    reads(&cx, CLOSED);
 }
 
 #[test]

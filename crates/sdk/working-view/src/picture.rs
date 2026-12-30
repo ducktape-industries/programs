@@ -1,6 +1,6 @@
 //! The picture of a kind of act beside what an agent does: a magnifier that looks about, a pencil that
 //! writes and a hammer that strikes, each moving for as long as the act is under way.
-use harness_contract::ToolKind;
+use agents_trait::ToolKind;
 use view::motion::{Enter, Motion, Pose, Repeat};
 use view::prelude::*;
 use view::wire::{Curve, Timing};

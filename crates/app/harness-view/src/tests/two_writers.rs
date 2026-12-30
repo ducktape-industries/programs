@@ -50,10 +50,10 @@ fn a_save_leaves_the_files_mode_and_meta_as_they_stand() {
     cx.simulate_input("setup-max-tokens", "8192");
     save(&mut cx);
     let sent = commits(&cx);
-    let [files::Op::Commit { changes, .. }] = sent.as_slice() else {
+    let [files_trait::Op::Commit(files_trait::Commit { changes, .. })] = sent.as_slice() else {
         panic!("{sent:?}");
     };
-    let [files::Change::Put { exec, meta, .. }] = changes.as_slice() else {
+    let [files_trait::Change::Put { exec, meta, .. }] = changes.as_slice() else {
         panic!("{changes:?}");
     };
     assert_eq!((exec, meta), (&true, &marked));
@@ -112,7 +112,7 @@ fn a_save_and_a_rename_with_nothing_changed_send_nothing_and_close_the_form() {
 fn a_save_refused_as_another_wrote_first_keeps_the_words_and_goes_on_the_next_press() {
     let (mut cx, net) = seated(pinned(), EDDY);
     cx.host()
-        .refuse::<Submit<files::Files>>("stale", "the file changed since the base snapshot");
+        .refuse::<Submit<files_trait::Asked>>("stale", "the file changed since the base snapshot");
     open_setup(&mut cx);
     cx.simulate_input("setup-max-tokens", "8192");
     save(&mut cx);

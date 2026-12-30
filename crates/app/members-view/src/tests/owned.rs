@@ -1,29 +1,42 @@
 use super::*;
 use ownership::{Linked, Ownership, Party, Policy, Writers};
+use resource_trait::{Address, Described, Resource, What};
+use store::KeyCodec;
 
+const CHAT: &str = "ducktape-industries/chat";
+const CONVERSATIONS: &str = "ducktape-industries/conversations";
 const READ: &str = "m-read";
 const ROTA: &str = "channel-18dfc9ee24ae12b0-1792373185647148";
 
 pub(super) fn owned(cx: &mut TestAppContext) {
-    cx.host().handle::<Query<chat::Chat>>(|query| match query {
-        chat::Query::Names { ids } => Ok(chat::Reply::Names(
-            (ids.into_iter())
-                .filter(|id| id == ROTA)
-                .map(|id| (id, "rota".to_owned()))
-                .collect(),
-        )),
-        query => panic!("{query:?}"),
-    });
     cx.host()
-        .handle::<Query<conversations_contract::Contract>>(|query| match query {
-            conversations_contract::Query::MessageById { message_id } if message_id == READ => {
-                let said = conversations_contract::MsgRow {
-                    blocks: vec![conversations_contract::Block::paragraph("The rota is up")],
-                    ..conversations_contract::MsgRow::by(Principal::Account(7))
-                };
-                Ok(conversations_contract::Reply::Message(Some(said)))
+        .handle::<Query<resource_trait::Asked>>(|query| match query {
+            resource_trait::Query::Describe {
+                what: What::Object { kind, id, .. },
+            } => {
+                let at = Address::of(Resource::new(CHAT, &kind, &id));
+                let described = (id == ROTA).then(|| Described {
+                    at,
+                    seq: None,
+                    label: Some(resource_trait::Label {
+                        title: "rota".into(),
+                        path: vec![id],
+                    }),
+                });
+                Ok(resource_trait::Reply::Described(described))
             }
-            conversations_contract::Query::MessageById { .. } => Err(Error::new(
+            query => panic!("{query:?}"),
+        });
+    cx.host()
+        .handle::<Query<messaging_trait::Asked>>(|query| match query {
+            messaging_trait::Query::Message { message_id, .. } if message_id == READ => {
+                let said = messaging_trait::Message {
+                    blocks: vec![messaging_trait::Block::paragraph("The rota is up")],
+                    ..messaging_trait::Message::by(Principal::Account(7))
+                };
+                Ok(messaging_trait::Reply::Message(Some(said)))
+            }
+            messaging_trait::Query::Message { .. } => Err(Error::new(
                 "unauthorized",
                 "dm-7-8 is kept to its readers: you are not one",
             )),
@@ -68,8 +81,8 @@ pub(super) fn owned(cx: &mut TestAppContext) {
         ownership::Query::Policy { id: 32 } => Ok(ownership::Reply::Policy(Some(shared()))),
         ownership::Query::Linked { policy: 32, .. } => {
             let message = |id| Linked {
-                program: conversations_contract::PROGRAM.into(),
-                key: conversations_contract::owned_key(id),
+                program: CONVERSATIONS.into(),
+                key: under("message-id/", id),
             };
             Ok(ownership::Reply::Linked(page(vec![
                 message(READ),
@@ -80,8 +93,8 @@ pub(super) fn owned(cx: &mut TestAppContext) {
             let conversation = [b"conversations/".as_slice(), &9_u64.to_be_bytes()].concat();
             let rows = vec![
                 Linked {
-                    program: chat::PROGRAM.into(),
-                    key: chat::owned_key("old-rota"),
+                    program: CHAT.into(),
+                    key: room_key("old-rota"),
                 },
                 Linked {
                     program: "ducktape-industries/harness".into(),
@@ -92,12 +105,23 @@ pub(super) fn owned(cx: &mut TestAppContext) {
         }
         ownership::Query::Linked { policy: 30, .. } => {
             Ok(ownership::Reply::Linked(page(vec![Linked {
-                program: chat::PROGRAM.into(),
-                key: chat::owned_key(ROTA),
+                program: CHAT.into(),
+                key: room_key(ROTA),
             }])))
         }
         query => panic!("{query:?}"),
     });
+}
+
+/// The key a program keeps `id` under in the table of that name.
+fn under(table: &str, id: &str) -> Vec<u8> {
+    let mut key = table.as_bytes().to_vec();
+    id.to_owned().encode_key(&mut key);
+    key
+}
+
+fn room_key(id: &str) -> Vec<u8> {
+    under("channel/", id)
 }
 
 fn policy(id: u64, name: &str, owner: Party, write: Writers, retired: bool) -> Policy {
@@ -259,10 +283,10 @@ fn a_switched_policy_sends_its_items_to_the_policy_it_was_switched_to() {
         "every policy switched into it is read"
     );
     let room = |id: &str| {
-        let key: String = (chat::owned_key(id).iter())
+        let key: String = (room_key(id).iter())
             .map(|byte| format!("{byte:02x}"))
             .collect();
-        format!("members-policy/item/{}/{key}", chat::PROGRAM)
+        format!("members-policy/item/{}/{key}", CHAT)
     };
     cx.simulate_click(&room(ROTA));
     let opened = cx.host().visited(view::methods::LinkPlace::Here);

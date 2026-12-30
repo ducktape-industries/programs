@@ -219,7 +219,7 @@ fn open(inline: bool, cancel: bool) -> (TestAppContext, Entity<Sketches>) {
             until: 1,
         })
     });
-    cx.host().runs(&[quickchat::PROGRAM]);
+    cx.host().fills(questions_trait::NAME, Some("talks"));
     let entity = cx.open::<Sketches>();
     cx.host().stream::<HostRoute>().send("7".into());
     cx.host().stream::<HostSession>().send(Identity {
@@ -364,27 +364,26 @@ fn a_board_copies_its_own_link_on_a_phone_and_in_a_page_and_leaves_it_to_a_compu
     assert_eq!(named, Some("Copy board link"));
 }
 #[test]
-fn ask_agent_is_offered_only_while_quickchat_runs() {
+fn ask_agent_is_offered_only_where_questions_are_taken() {
     let (mut cx, _) = open(false, true);
     assert!(cx.find("ask").is_some(), "{:?}", cx.texts());
-    cx.host().runs(&[]);
+    cx.host().fills(questions_trait::NAME, None);
     cx.run_until_parked();
     assert!(cx.find("ask").is_none(), "{:?}", cx.texts());
 }
 #[test]
 fn asking_about_an_unresolved_shape_never_sends_a_board_wide_request() {
     let (mut cx, editor) = open(false, true);
-    cx.host().handle::<Asked<harness::Harness>>(|_| {
-        Ok(harness::Reply::Askable(harness::PageResponse {
-            height: 1,
+    cx.host().handle::<Asked<agents_trait::Asked>>(|_| {
+        Ok(agents_trait::Reply::Askable(agents_trait::PageRows {
             next: None,
-            items: vec![harness::AskableAgent {
+            items: vec![agents_trait::AskableAgent {
                 agent: 2,
                 name: "helper".into(),
             }],
         }))
     });
-    cx.host().never::<Submit<quickchat::Quickchat>>();
+    cx.host().never::<Submit<questions_trait::Asked>>();
     cx.update(&editor, |v, _, cx| {
         v.commit(rect(), cx);
         v.compose(cx);
@@ -396,7 +395,7 @@ fn asking_about_an_unresolved_shape_never_sends_a_board_wide_request() {
     cx.run_until_parked();
     assert!(
         cx.host()
-            .requests::<Submit<quickchat::Quickchat>>()
+            .requests::<Submit<questions_trait::Asked>>()
             .is_empty()
     );
     cx.update(&editor, |v, _, cx| {
@@ -406,9 +405,9 @@ fn asking_about_an_unresolved_shape_never_sends_a_board_wide_request() {
         v.send_when_ready((1, 7), cx);
     });
     cx.run_until_parked();
-    let sent = cx.host().requests::<Submit<quickchat::Quickchat>>();
+    let sent = cx.host().requests::<Submit<questions_trait::Asked>>();
     assert_eq!(sent.len(), 1);
-    let quickchat::Op::Ask { agent, blocks, .. } = &sent[0] else {
+    let questions_trait::Op::Ask { agent, blocks, .. } = &sent[0] else {
         panic!()
     };
     assert_eq!(*agent, 2);
@@ -470,7 +469,7 @@ fn a_board_opens_a_page_at_a_time_and_an_opening_that_breaks_off_leaves_nothing_
         })
     };
     cx.host().handle_or_hold::<Asked<sketch::Sketch>>(answer);
-    cx.host().runs(&[quickchat::PROGRAM]);
+    cx.host().fills(questions_trait::NAME, Some("talks"));
     let entity = cx.open::<Sketches>();
     cx.host().stream::<HostRoute>().send("7".into());
     cx.host().stream::<HostSession>().send(Identity {
@@ -565,7 +564,7 @@ fn the_opening_cut_a_pushed_head_and_a_reconnect_each_replay_only_the_gap() {
             other => panic!("unexpected query {other:?}"),
         })
     });
-    cx.host().runs(&[quickchat::PROGRAM]);
+    cx.host().fills(questions_trait::NAME, Some("talks"));
     let entity = cx.open::<Sketches>();
     cx.host().stream::<HostRoute>().send("7".into());
     cx.host().stream::<HostSession>().send(Identity {
@@ -720,7 +719,7 @@ fn a_board_is_a_place_of_the_windows_history_and_the_shelf_is_returned_to() {
     let mut cx = TestAppContext::new();
     cx.host()
         .handle::<HostRandom>(|len| Ok(vec![1; len as usize]));
-    cx.host().runs(&[quickchat::PROGRAM]);
+    cx.host().fills(questions_trait::NAME, Some("talks"));
     cx.open::<Sketches>();
     cx.host().stream::<HostRoute>().send("7".into());
     cx.run_until_parked();
@@ -943,7 +942,7 @@ fn shown(state: &str) -> TestAppContext {
             other => panic!("unexpected query {other:?}"),
         })
     });
-    cx.host().runs(&[quickchat::PROGRAM]);
+    cx.host().fills(questions_trait::NAME, Some("talks"));
     let entity = cx.open::<Sketches>();
     cx.host().stream::<HostRoute>().send("7".into());
     cx.host().stream::<HostSession>().send(Identity {

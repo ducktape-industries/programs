@@ -200,3 +200,123 @@ fn a_thing_kept_to_some_is_theirs_once_its_program_says_so() {
     posts(&mut talk, &ADA, says(rose.clone(), "after", None)).unwrap();
     assert!(posts(&mut talk, &BO, says(rose, "shut-out", None)).is_err());
 }
+
+#[test]
+fn what_is_sent_by_the_trait_reads_as_this_programs_own_op_does() {
+    let told = |op: &messaging_trait::Op| {
+        let sealed = ::program::within::Sealed::of::<messaging_trait::Op>(op);
+        crate::describe_by_trait(&sealed.bytes())
+    };
+    let post = messaging_trait::Op::Post(says(at(GENERAL, Some(1)), "under", None));
+    let own = Op::Post {
+        at: at(GENERAL, Some(1)),
+        message_id: "under".into(),
+        blocks: vec![messaging_trait::Block::paragraph("hello")],
+        in_timeline: false,
+    };
+    assert_eq!(told(&post), Some(crate::describe(&own)));
+    let note = Some("spam".to_owned());
+    let report = messaging_trait::Op::Report {
+        resource: bed("roses"),
+        seq: Some(1),
+        note: note.clone(),
+    };
+    let own = Op::Report {
+        resource: bed("roses"),
+        seq: Some(1),
+        note,
+    };
+    assert_eq!(told(&report), Some(crate::describe(&own)));
+    let keeps = messaging_trait::Op::Delete {
+        message_id: "under".into(),
+    };
+    assert!(
+        told(&keeps).is_some(),
+        "no op here does the same, and it is told still"
+    );
+}
+
+fn who_replied(talk: &Talk, limit: u64) -> Vec<(Principal, u64)> {
+    let mut repliers = Vec::new();
+    let mut page = PageRequest::first(limit);
+    loop {
+        let asked = messaging_trait::Query::Repliers {
+            at: at(GENERAL, Some(1)),
+            page,
+        };
+        let answered = messaging_trait::answer::<Conversations>(&talk.reads(), asked).unwrap();
+        let messaging_trait::Reply::Repliers(replied) = answered else {
+            panic!("Repliers answers Repliers");
+        };
+        assert!(replied.items.len() as u64 <= limit);
+        repliers.extend((replied.items.into_iter()).map(|replier| (replier.who, replier.first)));
+        match replied.next {
+            Some(next) => page = PageRequest::resume(Some(next), limit),
+            None => return repliers,
+        }
+    }
+}
+
+#[test]
+fn who_replied_in_a_thread_is_nobody_who_only_spoke_elsewhere_in_its_place() {
+    let mut talk = Talk::with_room(Posting::Anyone);
+    talk.post(&ADA, "root", "who knows?", None);
+    talk.post(&CY, "aside", "another matter", None);
+    talk.post(&BO, "b1", "I do", Some(1));
+    talk.post(&ADA, "a1", "tell me", Some(1));
+    talk.post(&BO, "b2", "well", Some(1));
+    talk.post(&CY, "c1", "elsewhere", Some(2));
+    let expected = [(ADA, 4), (BO, 3)];
+    assert_eq!(who_replied(&talk, 10), expected, "read from the thread");
+    assert_eq!(who_replied(&talk, 1), expected, "a page at a time");
+    let ctx = talk.store.exec(MockHost::env(crate::PROGRAM));
+    while !crate::repliers::note_page(&ctx, 2).unwrap() {}
+    assert_eq!(who_replied(&talk, 10), expected, "read from the rows");
+    assert_eq!(who_replied(&talk, 1), expected, "a page at a time");
+}
+
+#[test]
+fn a_question_of_a_whole_place_is_refused_for_a_thread_of_it_and_one_of_a_thread_for_a_place() {
+    use messaging_trait::{Places, Query, ReadTo};
+    let mut talk = Talk::with_room(Posting::Anyone);
+    talk.post(&ADA, "root", "who knows?", None);
+    let asked = |at: Address| {
+        let page = PageRequest::default;
+        [
+            Query::Speakers {
+                at: at.clone(),
+                page: page(),
+            },
+            Query::Begun {
+                at: at.clone(),
+                before: None,
+                limit: 1,
+            },
+            Query::Heads {
+                of: Places::These(vec![at.clone()]),
+                page: page(),
+            },
+            Query::Unread {
+                read: vec![(at, ReadTo::default())],
+            },
+        ]
+    };
+    let answers = |query| messaging_trait::answer::<Conversations>(&talk.reads(), query);
+    for query in asked(at(GENERAL, None)) {
+        assert!(answers(query).is_ok());
+    }
+    for query in asked(at(GENERAL, Some(1))) {
+        assert_eq!(
+            answers(query).unwrap_err().code,
+            ::program::code::INVALID_INPUT
+        );
+    }
+    let of_a_place = Query::Repliers {
+        at: at(GENERAL, None),
+        page: PageRequest::default(),
+    };
+    assert_eq!(
+        answers(of_a_place).unwrap_err().code,
+        ::program::code::INVALID_INPUT
+    );
+}

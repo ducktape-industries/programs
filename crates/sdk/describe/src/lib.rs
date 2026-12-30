@@ -385,13 +385,20 @@ pub const ANSWERS: [(&str, Read); 2] = [
     ("describe", Description::decode),
 ];
 
+/// Reads an op a program takes by a trait, which is none of its own [`export!`]'s first argument names.
+pub type ByTrait = fn(&[u8]) -> Option<Description>;
+
 pub fn answer<T: BorshDeserialize>(
     op: &[u8],
     describe: fn(&T) -> Description,
+    by_trait: ByTrait,
     written: fn(Description) -> Vec<u8>,
 ) -> Option<Vec<u8>> {
-    let op = borsh::from_slice::<T>(op).ok()?;
-    Some(written(describe(&op)))
+    let said = match borsh::from_slice::<T>(op) {
+        Ok(op) => describe(&op),
+        Err(_) => by_trait(op)?,
+    };
+    Some(written(said))
 }
 
 /// The module's exports, for [`export!`].
@@ -406,6 +413,10 @@ pub mod exports {
         ptr as usize as u32
     }
 
+    pub fn takes_none(_: &[u8]) -> Option<Description> {
+        None
+    }
+
     pub fn first(description: Description) -> Vec<u8> {
         abi::encode(&description)
     }
@@ -416,11 +427,12 @@ pub mod exports {
         ptr: u32,
         len: u32,
         describe: fn(&T) -> Description,
+        by_trait: ByTrait,
         written: fn(Description) -> Vec<u8>,
     ) -> u64 {
         // SAFETY: the caller's contract
         let op = unsafe { std::slice::from_raw_parts(ptr as usize as *const u8, len as usize) };
-        match super::answer(op, describe, written) {
+        match super::answer(op, describe, by_trait, written) {
             Some(answer) => {
                 let answer = answer.leak();
                 ((answer.as_ptr() as usize as u64) << 32) | answer.len() as u64
@@ -431,7 +443,7 @@ pub mod exports {
 }
 
 /// The module's `alloc`, `tell` and `describe` exports over `describe(&Op) ->
-/// Description`, in a wasm build. A program's describe crate holds this one
+/// Description`, and over a [`ByTrait`] for a program people send ops by a trait, in a wasm build. A program's describe crate holds this one
 /// line, and its warning crate the same line over `warning(&Op)`, so no wasm that has an `alloc`
 /// of its own links them.
 #[macro_export]
@@ -440,6 +452,9 @@ macro_rules! export {
         $crate::export!($op, $crate::of::<$op>);
     };
     ($op:ty, $describe:expr) => {
+        $crate::export!($op, $describe, $crate::exports::takes_none);
+    };
+    ($op:ty, $describe:expr, $by_trait:expr) => {
         #[cfg(target_family = "wasm")]
         const _: () = {
             #[unsafe(export_name = "alloc")]
@@ -450,14 +465,26 @@ macro_rules! export {
             unsafe extern "C" fn __describe_export(ptr: u32, len: u32) -> u64 {
                 // SAFETY: the host writes the op into a buffer `alloc` gave it
                 unsafe {
-                    $crate::exports::answer::<$op>(ptr, len, $describe, $crate::exports::first)
+                    $crate::exports::answer::<$op>(
+                        ptr,
+                        len,
+                        $describe,
+                        $by_trait,
+                        $crate::exports::first,
+                    )
                 }
             }
             #[unsafe(export_name = "tell")]
             unsafe extern "C" fn __describe_tell(ptr: u32, len: u32) -> u64 {
                 // SAFETY: the host writes the op into a buffer `alloc` gave it
                 unsafe {
-                    $crate::exports::answer::<$op>(ptr, len, $describe, $crate::Description::tell)
+                    $crate::exports::answer::<$op>(
+                        ptr,
+                        len,
+                        $describe,
+                        $by_trait,
+                        $crate::Description::tell,
+                    )
                 }
             }
         };

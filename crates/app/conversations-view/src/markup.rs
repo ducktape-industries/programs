@@ -3,10 +3,9 @@
 //! to its account).
 use std::collections::BTreeSet;
 
-use chat_contract::Principal;
+use conversations_contract::Principal;
 use conversations_contract::document::{self, Mentions};
 use conversations_contract::message::Attachment;
-use conversations_contract::view::Stored;
 use conversations_contract::{Block, Mark, Span};
 use markdown::OnLink;
 use view::accounts::Names;
@@ -14,6 +13,7 @@ use view::file_preview::{Preview, Shows, of_type};
 use view::prelude::*;
 
 use crate::Conversation;
+use crate::programs::Programs;
 use crate::ui::message::Whose;
 use crate::ui::pill::Posted;
 
@@ -123,8 +123,7 @@ pub(crate) fn nested(id: &str, depth: usize, drawn: AnyElement) -> AnyElement {
 }
 
 pub(crate) fn embeds_links(author: Option<&Principal>, host_draws_embeds: bool) -> bool {
-    let foreign =
-        matches!(author, Some(Principal::Account(number)) if chat_contract::is_foreign(*number));
+    let foreign = matches!(author, Some(Principal::Account(number)) if conversations_contract::is_foreign(*number));
     host_draws_embeds && !foreign
 }
 
@@ -196,7 +195,7 @@ pub(crate) fn pieces<'a>(
     blocks: &'a [Block],
     names: &Names,
     chain: &str,
-    stored: &Stored,
+    stored: &Programs,
     author: Option<&Principal>,
     sites: &dyn Fn(&Attachment) -> bool,
     host_draws_embeds: bool,
@@ -404,7 +403,7 @@ fn linked_notice(block: &Block, chain: &str) -> Option<String> {
     embeddable(&crate::links::notice_link(chain, link)?, chain)
 }
 
-pub(crate) fn remarked(block: &Block, chain: &str, stored: &Stored) -> Option<String> {
+pub(crate) fn remarked(block: &Block, chain: &str, stored: &Programs) -> Option<String> {
     let link = linked_notice(block, chain)?;
     let (_, seq) = crate::links::link_target(chain, stored, &link)?;
     (seq != 0).then_some(link)
@@ -451,7 +450,7 @@ mod tests {
         embeds: bool,
         shows: Shows,
     ) -> Vec<(usize, Piece<'a>)> {
-        let stored = Stored::default();
+        let stored = Programs::testing();
         super::pieces(
             blocks, names, chain, &stored, author, sites, embeds, shows, false,
         )
@@ -589,7 +588,7 @@ mod tests {
             &blocks[..1],
             &Names::empty(),
             chain,
-            &Stored::default(),
+            &Programs::testing(),
             Some(&foreign),
             &|_| false,
             true,
@@ -605,7 +604,7 @@ mod tests {
             &blocks,
             &Names::empty(),
             chain,
-            &Stored::default(),
+            &Programs::testing(),
             None,
             &|_| false,
             false,
@@ -716,7 +715,7 @@ mod tests {
             attached("a.png", "image/png"),
             attached("clip.mp4", "video/mp4"),
         ];
-        let stored = Stored::default();
+        let stored = Programs::testing();
         let names = Names::empty();
         let drawn = |plays| {
             super::pieces(

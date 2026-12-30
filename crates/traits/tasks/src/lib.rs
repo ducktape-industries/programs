@@ -7,6 +7,9 @@ use program::{AccountNumber, Ctx, Error, ExecCtx, ProgramId, QueryCtx};
 
 program::within!("tasks");
 
+/// The trait as a view asks it.
+pub type Asked = program::within::ByTrait<Op>;
+
 /// The number a task has at the program that keeps it: `<program>/<number>` is its link, and the
 /// address where that program announces what happens to it.
 pub type TaskId = u32;
@@ -22,7 +25,10 @@ pub struct Work {
     pub owner: Option<AccountNumber>,
 }
 
-#[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
+#[derive(
+    Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema, program::Act,
+)]
+#[act(Asked)]
 #[borsh(use_discriminant = true)]
 #[repr(u8)]
 pub enum Op {
@@ -42,11 +48,15 @@ pub enum Op {
     Finish { task: TaskId } = 4,
 }
 
-#[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
+#[derive(
+    Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema, program::Ask,
+)]
+#[ask(Asked)]
 #[borsh(use_discriminant = true)]
 #[repr(u8)]
 pub enum Query {
     /// How a task stands; none where there is none of that number.
+    #[ask(Reply::Stands(Option<crate::Stands>))]
     Stands { task: TaskId } = 0,
 }
 

@@ -15,8 +15,9 @@ doctest = false
 [dependencies]
 view = { path = "../../sdk/view" }
 triggers-contract = { path = "../triggers/contract" }
-# the conversation about one time a trigger was met, framed on its page
-conversations-contract = { path = "../conversations/contract" }
+# the conversation about one of its own, drawn in its screen
+messaging-trait = { path = "../../traits/messaging" }
+conversation = { path = "../../lib/conversation" }
 # what the figures a trigger is set on are called, and what they count in
 metrics-contract = { path = "../metrics/contract" }
 # who owns this network, and so may end any trigger

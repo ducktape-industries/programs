@@ -1,0 +1,20 @@
+[package]
+name = "questions-trait"
+edition.workspace = true
+version.workspace = true
+license.workspace = true
+
+[dependencies]
+abi = { workspace = true }
+borsh = { workspace = true }
+ducklink = { workspace = true }
+messaging-trait = { path = "../messaging" }
+program = { path = "../../sdk/program" }
+resource-trait = { path = "../resource" }
+serde = { workspace = true }
+
+[build-dependencies]
+records = { path = "../../sdk/records" }
+
+[dev-dependencies]
+pack = { path = "../../sdk/pack" }

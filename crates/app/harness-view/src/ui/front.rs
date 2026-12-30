@@ -14,7 +14,7 @@ use crate::front::{
 };
 use crate::ui::opens;
 use crate::ui::tokens::clock_of;
-use crate::words::{age, models_link};
+use crate::words::age;
 use crate::work::Shelf;
 
 const DOES_ACROSS: Rems = rem(240.);
@@ -181,7 +181,7 @@ impl Front {
         let id = stop.line.id(LISTED);
         let copy = format!("{id}-error");
         let copied = self.answers.of(&copy, cx);
-        let models = models_link(&self.read.chain).filter(|_| stop.is_unserved);
+        let models = self.read.models.clone().filter(|_| stop.is_unserved);
         let (stop, look) = (stop.clone(), *look);
         let state = (is_whole, is_asked, is_open, copied);
         let deps = (stop.clone(), state, models.clone(), look.sizes);

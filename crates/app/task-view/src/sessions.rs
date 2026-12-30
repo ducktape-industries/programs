@@ -1,10 +1,8 @@
-//! The sessions of the opened task: each agent conversation bound to its seat (harness BoundHere)
-//! or linked to it by its harness link (StandingOf), a page at a time, how it stands, and what a
-//! working one's turn is doing (TurnsNow). They move at every step of a turn, so they are drawn apart
-//! from the rest of the task.
-use harness_contract::{Asking, BoundConversation, moved_at};
+//! The sessions of the opened task: each agent conversation held for it or linked to it, a page at a
+//! time, how it stands, and what a working one's turn is doing. They move at every step of a turn, so
+//! they are drawn apart from the rest of the task.
+use agents_trait::Standing as Session;
 use view::design::{Further, rem, space};
-use view::methods::Head as Tip;
 use view::prelude::*;
 use view::{Div, FontWeight, Memo, Paged, Stateful};
 use working_view::{Doing, Hold, Names, SaysWaits, Turns, Waits};
@@ -18,8 +16,8 @@ const FACE: f64 = 28.;
 
 pub(crate) struct Sessions {
     chain: String,
-    here: Option<Paged<BoundConversation, Sessions>>,
-    linked: Option<Paged<BoundConversation, Sessions>>,
+    here: Option<Paged<Session, Sessions>>,
+    linked: Option<Paged<Session, Sessions>>,
     turns: Turns,
     waits: Waits,
 }
@@ -56,20 +54,14 @@ impl Sessions {
 
     fn follow(&mut self, cx: &mut Context<Self>) {
         let working: Vec<u64> = self.working().collect();
-        let resting = self.rows().into_iter().filter(|row| !is_working(row));
+        let resting = self.rows().into_iter().filter(|row| !row.is_at_work);
         let holds = resting
-            .filter_map(|row| Some(Hold::of(row.waiting.as_ref()?, &self.chain)))
+            .filter_map(|row| Some(Hold::by(row.waits_on.as_ref()?)))
             .collect();
         let turns: fn(&mut Self) -> &mut Turns = |sessions| &mut sessions.turns;
         working_view::follow(self, turns, Self::doings, working, cx);
         let chain = self.chain.clone();
         working_view::follow_waits(self, &chain, holds, cx);
-    }
-
-    pub(crate) fn ticked(&mut self, tip: &Tip, cx: &mut Context<Self>) {
-        if self.waits.ticked(tip.height, tip.time) {
-            cx.notify();
-        }
     }
 
     fn read_more(&mut self, cx: &mut Context<Self>) {
@@ -87,7 +79,7 @@ impl Sessions {
             .collect()
     }
 
-    fn pages(&self) -> impl Iterator<Item = &Paged<BoundConversation, Sessions>> {
+    fn pages(&self) -> impl Iterator<Item = &Paged<Session, Sessions>> {
         self.here.iter().chain(&self.linked)
     }
 
@@ -104,8 +96,8 @@ impl Sessions {
         Further::of(self.goes_on(), is_reading, refused)
     }
 
-    fn rows(&self) -> Vec<&BoundConversation> {
-        let mut rows: Vec<&BoundConversation> = Vec::new();
+    fn rows(&self) -> Vec<&Session> {
+        let mut rows: Vec<&Session> = Vec::new();
         for row in self.pages().flat_map(|pages| pages.rows()) {
             let held = rows
                 .iter()
@@ -119,13 +111,9 @@ impl Sessions {
 
     fn working(&self) -> impl Iterator<Item = u64> {
         let rows = self.rows().into_iter();
-        rows.filter(|row| is_working(row))
+        rows.filter(|row| row.is_at_work)
             .map(|row| row.conversation)
     }
-}
-
-fn is_working(row: &BoundConversation) -> bool {
-    row.asking != Asking::Idle
 }
 
 enum Standing {
@@ -136,22 +124,17 @@ enum Standing {
 
 impl Standing {
     fn of(
-        row: &BoundConversation,
+        row: &Session,
         turns: &Turns,
         account: &mut dyn FnMut(u64) -> String,
         waits: &Waits,
     ) -> Standing {
-        if is_working(row) {
+        if row.is_at_work {
             return Standing::Working(turns.doing_at_work(row.conversation).words());
         }
-        match &row.waiting {
-            Some(wait) => {
-                let mut names = Names {
-                    account,
-                    place: &|_| None,
-                    waits,
-                };
-                let held = Hold::of(wait, waits.chain()).said(&mut names);
+        match &row.waits_on {
+            Some(on) => {
+                let held = Hold::by(on).said(&mut Names { account, waits });
                 Standing::Waiting(say!(waiting_held, held))
             }
             None => Standing::Resting,
@@ -242,7 +225,7 @@ fn lines(view: &Tasks, sessions: &Sessions, look: &OpenedLook, cx: &mut Context<
 fn line(
     view: &Tasks,
     sessions: &Sessions,
-    row: &BoundConversation,
+    row: &Session,
     look: &OpenedLook,
     cx: &mut Context<Tasks>,
 ) -> Stateful<Div> {
@@ -254,11 +237,11 @@ fn line(
     let mut account = |account| view.who(Some(account));
     let standing = Standing::of(row, &sessions.turns, &mut account, &sessions.waits);
     let name = view.who(Some(row.agent));
-    let model = row.kept.as_ref().map(|kept| kept.model.clone());
     let facts = [
         Some(say!(session_conversation, conversation = row.conversation)),
-        model,
-        moved_at(row.last_time).map(|last| say!(last_active_last, last = design::date(last))),
+        row.model.clone(),
+        row.moved
+            .map(|last| say!(last_active_last, last = design::date(last))),
     ];
     let facts: Vec<String> = facts.into_iter().flatten().collect();
     let heard = design::heard([name.clone(), standing.words(), facts.join(", ")]);
@@ -266,7 +249,9 @@ fn line(
         Standing::Working(_) => theme.highlight,
         Standing::Waiting(_) | Standing::Resting => theme.muted,
     };
-    let link = working_view::work_link(&sessions.chain, row.agent, row.conversation);
+    let link = (view.agents.program()).and_then(|agents| {
+        working_view::work_link(&sessions.chain, agents, row.agent, row.conversation)
+    });
     let address = link.clone();
     let open = cx.listener(move |_: &mut Tasks, _: &ClickEvent, _, cx| {
         if let Some(link) = &link {

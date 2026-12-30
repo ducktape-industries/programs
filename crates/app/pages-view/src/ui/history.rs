@@ -366,7 +366,8 @@ pub(crate) fn to_read(
 fn opens_links(view: &Pages, cx: Cx) -> markdown::OnLink {
     let press = cx.listener(|view: &mut Pages, link: &String, _, cx| view.follow(link.clone(), cx));
     let chain = view.chain.clone();
-    markdown::OnLink::new(press).leading(move |link| Some(leads_to(&chain, link)))
+    let files = view.files.program().map(str::to_owned);
+    markdown::OnLink::new(press).leading(move |link| Some(leads_to(&chain, files.as_deref(), link)))
 }
 
 fn block_label(view: &Pages, run: &RunHead) -> String {

@@ -1,8 +1,11 @@
 //! What rings the account beside what calls it: the three steps Notifications offers, each the reasons
-//! of conversations the notifications record alerts it of (`AlertMeOf`), read there and sent there.
-use conversations_contract::attributed::{HERE, LISTEN, THREAD};
-use notifications_contract::{Contract as Notifications, Op, Reason, ask};
+//! of whichever program keeps what is said that the notifications role alerts it of (`AlertMeOf`), read
+//! there and sent there.
+use messaging_trait::reasons::{HERE, LISTEN, THREAD};
+use notifications_trait::{act, ask};
+use notifier_trait::Reason;
 use view::Task;
+use view::host::Ended;
 use view::prelude::*;
 
 use crate::Settings;
@@ -73,11 +76,11 @@ impl Settings {
             move |_, reading| {
                 let host = reading.host();
                 async move {
-                    let asked = host
-                        .query_all(move |page| ask::Alerts { account, page })
-                        .await?;
+                    let asked = host.query_all(move |page| ask::Alerts { account, page });
+                    let messaging = host.seated(messaging_trait::NAME);
+                    let (asked, messaging) = futures::try_join!(asked, messaging)?;
                     let of_messages = (asked.into_iter())
-                        .filter(|asked| asked.program == conversations_contract::PROGRAM);
+                        .filter(|asked| messaging.as_ref() == Some(&asked.program));
                     Ok(of_messages.map(|asked| asked.reason).collect())
                 }
             },
@@ -102,14 +105,14 @@ impl Settings {
         if stands | self.rings.sending.is_some() {
             return;
         }
-        let op = Op::AlertMeOf {
-            program: conversations_contract::PROGRAM.into(),
-            reasons: step.reasons(),
-        };
         let host = cx.host();
         let sent = async move {
-            let answer = host.ask::<Submit<Notifications>>(op).await;
-            host.ended(notifications_contract::PROGRAM, answer).await
+            let program = match host.seat(messaging_trait::NAME).await {
+                Ok(program) => program,
+                Err(refusal) => return Ended::Unsent(refusal),
+            };
+            let reasons = step.reasons();
+            host.act(act::AlertMeOf { program, reasons }).await
         };
         let sending = cx.hear(sent, move |view: &mut Self, ended, cx| {
             view.rings.sending = None;

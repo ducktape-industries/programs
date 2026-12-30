@@ -388,6 +388,7 @@ name = "activity"
 version = "0.1.0"
 dependencies = [
  "activity-contract",
+ "activity-trait",
  "borsh",
  "describe",
  "egress-trait",
@@ -406,6 +407,7 @@ dependencies = [
 name = "activity-contract"
 version = "0.1.0"
 dependencies = [
+ "activity-trait",
  "borsh",
  "describe",
  "program",
@@ -426,6 +428,18 @@ version = "0.1.0"
 dependencies = [
  "activity",
  "program",
+]
+
+[[package]]
+name = "activity-trait"
+version = "0.1.0"
+dependencies = [
+ "abi",
+ "borsh",
+ "pack",
+ "program",
+ "records",
+ "store",
 ]
 
 [[package]]
@@ -512,6 +526,23 @@ version = "0.1.0"
 dependencies = [
  "harness-view",
  "view",
+]
+
+[[package]]
+name = "agents-trait"
+version = "0.1.0"
+dependencies = [
+ "abi",
+ "borsh",
+ "identity-contract",
+ "model-wire",
+ "pack",
+ "program",
+ "records",
+ "resource-trait",
+ "serde",
+ "serde_json",
+ "store",
 ]
 
 [[package]]
@@ -1639,6 +1670,18 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "fc652a48c352aef3ea3aed32080501cf3ef6ed5da78602a020c991775b0aff04"
 
 [[package]]
+name = "calls-trait"
+version = "0.1.0"
+dependencies = [
+ "abi",
+ "borsh",
+ "pack",
+ "program",
+ "records",
+ "resource-trait",
+]
+
+[[package]]
 name = "canvas-files"
 version = "0.1.0"
 
@@ -1649,8 +1692,7 @@ dependencies = [
  "base64 0.22.1",
  "canvas-files",
  "file-reads",
- "files",
- "files-contract",
+ "files-trait",
  "futures",
  "sentences",
  "serde",
@@ -1809,6 +1851,7 @@ dependencies = [
  "programs-contract",
  "protocol",
  "resource-trait",
+ "rooms-trait",
  "scheduler",
  "scheduler-contract",
  "serde_json",
@@ -1832,6 +1875,7 @@ dependencies = [
  "mls-groups",
  "ownership-contract",
  "program",
+ "rooms-trait",
  "serde",
  "store",
  "subscriber-trait",
@@ -1877,6 +1921,7 @@ dependencies = [
  "access",
  "borsh",
  "borsh-json",
+ "calls-trait",
  "chat",
  "chat-contract",
  "chat-sealed",
@@ -1889,14 +1934,12 @@ dependencies = [
  "fence-view",
  "file-reads",
  "files",
- "files-contract",
  "files-sealed",
+ "files-trait",
  "forge",
  "harness",
- "hierarchy",
- "hierarchy-contract",
+ "hierarchy-trait",
  "huddle",
- "huddle-contract",
  "identity",
  "identity-contract",
  "markdown",
@@ -2532,12 +2575,12 @@ dependencies = [
  "compute",
  "ducklink",
  "error",
- "files-contract",
+ "files-trait",
  "futures",
  "halo-contract",
  "halo-extension-compute-contract",
  "identity",
- "metrics-contract",
+ "metrics-trait",
  "sentences",
  "serde",
  "serde_json",
@@ -2747,6 +2790,20 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "3d52eff69cd5e647efe296129160853a42795992097e8af39800e1060caeea9b"
 
 [[package]]
+name = "conversation"
+version = "0.1.0"
+dependencies = [
+ "abi",
+ "borsh",
+ "design",
+ "identity-contract",
+ "messaging-trait",
+ "prose",
+ "serde",
+ "sha2 0.10.9",
+]
+
+[[package]]
 name = "conversations"
 version = "0.1.0"
 dependencies = [
@@ -2797,6 +2854,7 @@ version = "0.1.0"
 dependencies = [
  "abi",
  "borsh",
+ "conversation",
  "crosspond-trait",
  "describe",
  "design",
@@ -2806,7 +2864,6 @@ dependencies = [
  "mls-groups",
  "notifier-trait",
  "program",
- "prose",
  "resource-trait",
  "serde",
  "sha2 0.10.9",
@@ -2871,6 +2928,7 @@ version = "0.1.0"
 dependencies = [
  "abi",
  "access",
+ "agents-trait",
  "attribution",
  "awaits",
  "borsh",
@@ -2878,7 +2936,6 @@ dependencies = [
  "both-edits",
  "canvas-files",
  "chat",
- "chat-contract",
  "conversations",
  "conversations-contract",
  "ducklink",
@@ -2888,20 +2945,20 @@ dependencies = [
  "files",
  "files-contract",
  "files-sealed",
+ "files-trait",
  "futures",
  "gallery-view",
  "gif",
- "halo-extension-model-contract",
- "harness",
- "harness-contract",
+ "harness-provider-trait",
  "hurdle-view",
  "identity",
  "identity-contract",
  "image",
  "markdown",
  "mention-view",
+ "messaging-trait",
  "model-wire",
- "notifications-contract",
+ "notifications-trait",
  "ownership",
  "ownership-contract",
  "policy-view",
@@ -2909,7 +2966,9 @@ dependencies = [
  "programs",
  "programs-contract",
  "proof-view",
+ "resource-trait",
  "rig",
+ "rooms-trait",
  "scene-view",
  "scheduler",
  "seal",
@@ -4289,7 +4348,6 @@ dependencies = [
  "borsh",
  "borsh-json",
  "chat",
- "chat-contract",
  "conversations",
  "ducklink",
  "forge",
@@ -4301,6 +4359,7 @@ dependencies = [
  "programs",
  "programs-contract",
  "rig",
+ "rooms-trait",
  "schedule-view",
  "scheduler",
  "sentences",
@@ -4487,7 +4546,7 @@ dependencies = [
 name = "file-reads"
 version = "0.1.0"
 dependencies = [
- "files-contract",
+ "files-trait",
  "unicode-normalization",
  "view",
 ]
@@ -4628,6 +4687,7 @@ dependencies = [
  "files",
  "files-contract",
  "files-sealed",
+ "files-trait",
  "futures",
  "identity",
  "identity-contract",
@@ -4637,7 +4697,7 @@ dependencies = [
  "ownership",
  "ownership-contract",
  "policy-view",
- "profile-contract",
+ "profile-trait",
  "programs-contract",
  "rig",
  "scene-view",
@@ -4982,13 +5042,11 @@ dependencies = [
  "borsh",
  "both-edits",
  "chat",
- "chat-contract",
- "conversations",
- "conversations-contract",
+ "conversation",
  "ducklink",
  "error",
  "fence-view",
- "files-contract",
+ "files-trait",
  "forge",
  "forge-ci-contract",
  "forge-contract",
@@ -4997,6 +5055,7 @@ dependencies = [
  "identity",
  "identity-contract",
  "markdown",
+ "messaging-trait",
  "ownership",
  "ownership-contract",
  "policy-view",
@@ -5989,6 +6048,7 @@ dependencies = [
  "acp",
  "acp-adapter-claude-code",
  "activity",
+ "agents-trait",
  "approvals",
  "approvals-contract",
  "asker-trait",
@@ -6081,6 +6141,7 @@ name = "harness-contract"
 version = "0.1.0"
 dependencies = [
  "abi",
+ "agents-trait",
  "awaits-contract",
  "blob",
  "borsh",
@@ -6126,10 +6187,12 @@ version = "0.1.0"
 dependencies = [
  "abi",
  "borsh",
+ "model-wire",
  "pack",
  "pending-trait",
  "program",
  "records",
+ "store",
 ]
 
 [[package]]
@@ -6138,34 +6201,37 @@ version = "0.1.0"
 dependencies = [
  "abi",
  "access",
+ "agents-trait",
+ "borsh",
  "both-edits",
- "chat",
  "chat-contract",
  "chrono",
- "conversations",
- "conversations-contract",
+ "conversation",
  "ducklink",
  "fence-view",
  "file-reads",
- "files",
  "files-contract",
+ "files-trait",
  "forge",
  "futures",
  "halo-contract",
- "halo-extension-model-contract",
  "harness",
  "harness-contract",
+ "harness-provider-trait",
  "identity",
  "identity-contract",
  "markdown",
- "model",
+ "messaging-trait",
  "model-wire",
- "notifications-contract",
+ "notifications-trait",
+ "notifier-trait",
  "ownership",
  "ownership-contract",
  "policy-view",
  "program",
  "programs",
+ "resource-trait",
+ "rooms-trait",
  "sentences",
  "serde",
  "serde_json",
@@ -6354,6 +6420,7 @@ dependencies = [
  "pack",
  "program",
  "records",
+ "store",
 ]
 
 [[package]]
@@ -6564,6 +6631,7 @@ dependencies = [
  "attribution",
  "awaits-contract",
  "borsh",
+ "calls-trait",
  "chat-contract",
  "conformance",
  "describe",
@@ -6623,13 +6691,12 @@ dependencies = [
  "borsh",
  "chat",
  "chat-contract",
- "conversations",
- "conversations-contract",
  "ducklink",
  "huddle",
  "huddle-contract",
  "identity",
  "identity-contract",
+ "messaging-trait",
  "program",
  "programs",
  "resource-trait",
@@ -7786,7 +7853,7 @@ version = "0.1.0"
 dependencies = [
  "abi",
  "ownership-contract",
- "profile-contract",
+ "profile-trait",
  "sentences",
  "view",
 ]
@@ -7926,26 +7993,27 @@ name = "members-view"
 version = "0.1.0"
 dependencies = [
  "abi",
- "activity",
- "activity-contract",
- "chat",
- "chat-contract",
- "conversations-contract",
+ "activity-trait",
+ "agents-trait",
  "ducklink",
  "futures",
  "identity",
  "identity-contract",
+ "messaging-trait",
  "ownership",
  "ownership-contract",
  "policy-view",
- "profile-contract",
+ "profile-trait",
  "program",
  "programs",
  "programs-contract",
+ "resource-trait",
  "rig",
+ "rooms-trait",
  "sentences",
  "serde",
  "serde_json",
+ "store",
  "trust-view",
  "valset",
  "valset-contract",
@@ -8028,6 +8096,7 @@ dependencies = [
  "halo-queue",
  "identity",
  "metrics-contract",
+ "metrics-trait",
  "ownership",
  "ownership-contract",
  "program",
@@ -8071,6 +8140,16 @@ version = "0.1.0"
 dependencies = [
  "metrics",
  "program",
+]
+
+[[package]]
+name = "metrics-trait"
+version = "0.1.0"
+dependencies = [
+ "borsh",
+ "pack",
+ "program",
+ "records",
 ]
 
 [[package]]
@@ -8603,7 +8682,7 @@ name = "network-view"
 version = "0.1.0"
 dependencies = [
  "abi",
- "approvals-contract",
+ "approvals-trait",
  "crosspond",
  "crosspond-contract",
  "ducklink",
@@ -8616,8 +8695,7 @@ dependencies = [
  "identity-contract",
  "logo-view",
  "ownership",
- "profile",
- "profile-contract",
+ "profile-trait",
  "program",
  "programs",
  "programs-contract",
@@ -8642,16 +8720,16 @@ version = "0.1.0"
 dependencies = [
  "abi",
  "borsh",
- "chat-contract",
- "conversations-contract",
  "ducklink",
  "futures",
  "identity-contract",
+ "messaging-trait",
  "program",
  "programs-contract",
+ "resource-trait",
  "sentences",
  "store",
- "subscriptions-contract",
+ "subscriptions-trait",
  "view",
 ]
 
@@ -8781,7 +8859,6 @@ dependencies = [
  "futures",
  "halo",
  "halo-contract",
- "halo-extension-compute-contract",
  "hosting-view",
  "identity",
  "identity-contract",
@@ -8791,6 +8868,7 @@ dependencies = [
  "programs",
  "programs-contract",
  "rig",
+ "runner-trait",
  "schedule-view",
  "sentences",
  "serde",
@@ -9462,33 +9540,31 @@ name = "pages-view"
 version = "0.1.0"
 dependencies = [
  "abi",
+ "agents-trait",
  "base64 0.22.1",
  "borsh",
  "canvas-files",
  "chat",
- "conversations",
- "conversations-contract",
+ "conversation",
  "ducklink",
  "ed25519-dalek",
  "fence-view",
  "file-reads",
- "files",
- "files-contract",
  "files-sealed",
- "harness",
- "harness-contract",
- "hierarchy",
- "hierarchy-contract",
+ "files-trait",
+ "hierarchy-trait",
  "identity",
  "identity-contract",
  "json-render-spec",
  "markdown",
  "mention-view",
+ "messaging-trait",
  "pages",
  "pages-contract",
- "profile-contract",
+ "profile-trait",
  "program",
  "programs-contract",
+ "resource-trait",
  "sentences",
  "serde",
  "shareable-view",
@@ -9795,9 +9871,7 @@ version = "0.1.0"
 dependencies = [
  "access-contract",
  "chat",
- "chat-contract",
  "conversations",
- "conversations-contract",
  "ducklink",
  "egress",
  "email",
@@ -9807,12 +9881,14 @@ dependencies = [
  "futures",
  "harness",
  "identity-contract",
+ "messaging-trait",
  "ownership",
  "ownership-contract",
  "profile",
  "program",
  "programs",
  "programs-contract",
+ "resource-trait",
  "sentences",
  "serde",
  "store",
@@ -10018,6 +10094,7 @@ dependencies = [
  "ownership-contract",
  "profile-contract",
  "profile-protocol",
+ "profile-trait",
  "program",
  "programs-contract",
  "protocol",
@@ -10037,6 +10114,7 @@ dependencies = [
  "describe",
  "ownership-contract",
  "profile-protocol",
+ "profile-trait",
  "program",
  "store",
 ]
@@ -10069,15 +10147,30 @@ dependencies = [
 ]
 
 [[package]]
+name = "profile-trait"
+version = "0.1.0"
+dependencies = [
+ "borsh",
+ "crosspond-trait",
+ "ownership-contract",
+ "pack",
+ "profile-protocol",
+ "program",
+ "records",
+ "store",
+]
+
+[[package]]
 name = "profile-view"
 version = "0.1.0"
 dependencies = [
  "logo-view",
  "ownership",
- "profile",
  "profile-contract",
+ "profile-trait",
  "sentences",
  "serde",
+ "store",
  "view",
 ]
 
@@ -10332,18 +10425,19 @@ name = "promises-view"
 version = "0.1.0"
 dependencies = [
  "abi",
- "conversations-contract",
+ "agents-trait",
+ "conversation",
  "ducklink",
- "harness-contract",
+ "error",
+ "futures",
  "identity-contract",
+ "messaging-trait",
  "ownership-contract",
- "programs-contract",
  "promises-contract",
- "quickchat-ask",
- "quickchat-contract",
+ "question-view",
+ "questions-trait",
  "sentences",
  "serde",
- "task-contract",
  "tasks-trait",
  "view",
 ]
@@ -10352,8 +10446,7 @@ dependencies = [
 name = "proof-view"
 version = "0.1.0"
 dependencies = [
- "conversations-contract",
- "futures",
+ "messaging-trait",
  "sentences",
  "sha2 0.10.9",
  "view",
@@ -10548,6 +10641,32 @@ dependencies = [
 ]
 
 [[package]]
+name = "question-view"
+version = "0.1.0"
+dependencies = [
+ "borsh",
+ "messaging-trait",
+ "questions-trait",
+ "serde",
+ "view",
+]
+
+[[package]]
+name = "questions-trait"
+version = "0.1.0"
+dependencies = [
+ "abi",
+ "borsh",
+ "ducklink",
+ "messaging-trait",
+ "pack",
+ "program",
+ "records",
+ "resource-trait",
+ "serde",
+]
+
+[[package]]
 name = "quick-error"
 version = "2.0.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -10574,21 +10693,11 @@ dependencies = [
  "messaging-trait",
  "moves",
  "program",
+ "questions-trait",
  "quickchat-contract",
  "resource-trait",
  "scheduler-contract",
  "store",
-]
-
-[[package]]
-name = "quickchat-ask"
-version = "0.1.0"
-dependencies = [
- "borsh",
- "conversations-contract",
- "quickchat-contract",
- "serde",
- "view",
 ]
 
 [[package]]
@@ -10597,7 +10706,6 @@ version = "0.1.0"
 dependencies = [
  "abi",
  "borsh",
- "conversations",
  "describe",
  "messaging-trait",
  "program",
@@ -10626,16 +10734,16 @@ name = "quickchat-view"
 version = "0.1.0"
 dependencies = [
  "abi",
+ "agents-trait",
  "borsh",
- "conversations",
- "conversations-contract",
+ "conversation",
  "ducklink",
  "files-sealed",
- "harness",
- "harness-contract",
  "identity",
+ "messaging-trait",
+ "question-view",
+ "questions-trait",
  "quickchat",
- "quickchat-ask",
  "quickchat-contract",
  "sentences",
  "serde",
@@ -11302,6 +11410,23 @@ version = "1.3.1"
 dependencies = [
  "rmp",
  "serde",
+]
+
+[[package]]
+name = "rooms-trait"
+version = "0.1.0"
+dependencies = [
+ "abi",
+ "borsh",
+ "crosspond-trait",
+ "identity-contract",
+ "messaging-trait",
+ "pack",
+ "program",
+ "records",
+ "resource-trait",
+ "serde",
+ "store",
 ]
 
 [[package]]
@@ -12127,8 +12252,8 @@ name = "settings-view"
 version = "0.1.0"
 dependencies = [
  "abi",
- "approvals-contract",
- "conversations-contract",
+ "agents-trait",
+ "approvals-trait",
  "crosspond-contract",
  "ducklink",
  "futures",
@@ -12137,7 +12262,9 @@ dependencies = [
  "identity-contract",
  "image",
  "meeting-view",
- "notifications-contract",
+ "messaging-trait",
+ "notifications-trait",
+ "notifier-trait",
  "ownership",
  "ownership-contract",
  "policy-view",
@@ -12268,11 +12395,12 @@ dependencies = [
  "base64 0.22.1",
  "ducklink",
  "ed25519-dalek",
+ "error",
  "files-sealed",
  "futures",
  "identity-contract",
  "mls-view",
- "profile-contract",
+ "profile-trait",
  "sentences",
  "valset-contract",
  "view",
@@ -12335,36 +12463,32 @@ version = "0.1.0"
 dependencies = [
  "abi",
  "access",
- "attribution",
+ "agents-trait",
  "borsh",
- "chat",
- "chat-contract",
- "conversations",
- "conversations-contract",
  "ducklink",
  "error",
  "files",
  "files-sealed",
  "futures",
- "halo-extension-model-contract",
- "harness",
- "harness-contract",
+ "harness-provider-trait",
  "hierarchy",
  "hierarchy-contract",
  "identity",
+ "messaging-trait",
  "newest-view",
- "notifications-contract",
+ "notifications-trait",
+ "notifier-trait",
  "ownership",
  "pages-contract",
- "profile",
- "profile-contract",
+ "profile-trait",
  "program",
  "programs",
  "programs-contract",
- "quickchat",
- "quickchat-ask",
- "quickchat-contract",
+ "question-view",
+ "questions-trait",
+ "resource-trait",
  "rig",
+ "rooms-trait",
  "sentences",
  "serde",
  "serde_json",
@@ -12372,8 +12496,8 @@ dependencies = [
  "sidebar-contract",
  "store",
  "subscriptions",
- "subscriptions-contract",
- "task-contract",
+ "subscriptions-trait",
+ "tasks-trait",
  "view",
  "words",
  "working-view",
@@ -12474,14 +12598,12 @@ name = "sketch-view"
 version = "0.1.0"
 dependencies = [
  "abi",
+ "agents-trait",
  "borsh",
  "ducklink",
- "harness",
- "harness-contract",
  "identity",
- "quickchat",
- "quickchat-ask",
- "quickchat-contract",
+ "question-view",
+ "questions-trait",
  "sentences",
  "serde",
  "serde_json",
@@ -12565,7 +12687,7 @@ name = "software-view"
 version = "0.1.0"
 dependencies = [
  "abi",
- "approvals-contract",
+ "approvals-trait",
  "borsh",
  "crosspond",
  "crosspond-contract",
@@ -12661,22 +12783,20 @@ name = "speech-view"
 version = "0.1.0"
 dependencies = [
  "abi",
+ "agents-trait",
  "borsh",
- "chat",
- "chat-contract",
- "conversations",
- "conversations-contract",
  "ducklink",
  "halo-extension-speech-contract",
- "harness",
- "harness-contract",
  "huddle-contract",
  "identity",
  "identity-contract",
+ "messaging-trait",
  "model-wire",
  "programs",
  "programs-contract",
+ "resource-trait",
  "rig",
+ "rooms-trait",
  "sentences",
  "serde",
  "serde_json",
@@ -13078,6 +13198,7 @@ dependencies = [
  "pack",
  "program",
  "records",
+ "store",
 ]
 
 [[package]]
@@ -13085,11 +13206,11 @@ name = "subscriptions-view"
 version = "0.1.0"
 dependencies = [
  "abi",
- "conversations-contract",
+ "agents-trait",
  "ducklink",
  "futures",
- "harness-contract",
  "identity-contract",
+ "messaging-trait",
  "newest-view",
  "programs-contract",
  "scene-view",
@@ -13097,6 +13218,7 @@ dependencies = [
  "serde",
  "subscriptions",
  "subscriptions-contract",
+ "subscriptions-trait",
  "view",
  "working-view",
 ]
@@ -13361,24 +13483,23 @@ name = "task-view"
 version = "0.1.0"
 dependencies = [
  "abi",
- "chat-contract",
- "conversations",
- "conversations-contract",
+ "agents-trait",
+ "conversation",
  "ducklink",
  "error",
  "file-reads",
- "files-contract",
+ "files-trait",
  "forge",
  "forge-contract",
  "futures",
  "gallery-view",
- "harness",
- "harness-contract",
  "identity",
  "identity-contract",
  "markdown",
+ "messaging-trait",
  "program",
  "programs-contract",
+ "resource-trait",
  "scene-view",
  "sentences",
  "serde",
@@ -13889,25 +14010,23 @@ name = "town-view"
 version = "0.1.0"
 dependencies = [
  "abi",
+ "agents-trait",
  "blobs",
  "blobs-contract",
- "chat",
- "chat-contract",
  "ducklink",
  "file-reads",
- "files",
- "files-contract",
+ "files-trait",
  "futures",
- "harness",
- "harness-contract",
  "identity",
  "identity-contract",
+ "messaging-trait",
  "ownership",
  "ownership-contract",
+ "rooms-trait",
  "sentences",
  "serde",
  "serde_json",
- "sessions-contract",
+ "sessions-trait",
  "store",
  "town",
  "town-contract",
@@ -14128,9 +14247,10 @@ name = "triggers-view"
 version = "0.1.0"
 dependencies = [
  "abi",
- "conversations-contract",
+ "conversation",
  "ducklink",
  "identity-contract",
+ "messaging-trait",
  "metrics-contract",
  "ownership-contract",
  "sentences",
@@ -14143,9 +14263,8 @@ dependencies = [
 name = "trust-view"
 version = "0.1.0"
 dependencies = [
- "conversations-contract",
  "identity-contract",
- "program",
+ "messaging-trait",
  "sentences",
  "serde",
  "view",
@@ -14483,11 +14602,13 @@ dependencies = [
  "file-type",
  "futures",
  "identity-contract",
+ "messaging-trait",
  "ownership-contract",
- "profile-contract",
+ "profile-trait",
  "program",
  "programs-contract",
  "qrcodegen",
+ "resource-trait",
  "sentences",
  "serde",
  "serde_json",
@@ -14560,12 +14681,14 @@ dependencies = [
  "file-type",
  "futures",
  "identity-contract",
+ "messaging-trait",
  "node-wire",
  "ownership-contract",
- "profile-contract",
+ "profile-trait",
  "program",
  "programs-contract",
  "qrcodegen",
+ "resource-trait",
  "sentences",
  "serde",
  "serde_json",
@@ -14611,7 +14734,7 @@ name = "vote-view"
 version = "0.1.0"
 dependencies = [
  "abi",
- "approvals-contract",
+ "approvals-trait",
  "ducklink",
  "futures",
  "halo-contract",
@@ -15494,18 +15617,17 @@ name = "working-view"
 version = "0.1.0"
 dependencies = [
  "abi",
- "conversations-contract",
+ "agents-trait",
  "ducklink",
  "forge",
- "forge-contract",
  "futures",
- "halo-extension-model-contract",
- "harness",
- "harness-contract",
+ "harness-provider-trait",
+ "messaging-trait",
  "model-wire",
  "newest-view",
  "program",
  "programs-contract",
+ "resource-trait",
  "sentences",
  "serde",
  "store",
@@ -15590,8 +15712,9 @@ checksum = "3ad82d2a33cdc9674dc7465672f271e096168fcdbe0f799d9e6db8c5892679dc"
 name = "writing-view"
 version = "0.1.0"
 dependencies = [
- "conversations-contract",
+ "conversation",
  "markdown",
+ "messaging-trait",
  "sentences",
  "serde",
  "serde_json",

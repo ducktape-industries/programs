@@ -5,12 +5,12 @@ use view::methods::{BlobBody, NewBlob};
 
 const FALLBACK: &str = "file";
 
-/// A chunk blob for each `files_contract::CHUNK_SIZE` of the held file, in order, each read by the
+/// A chunk blob for each `files_trait::BLOB_SIZE` of the held file, in order, each read by the
 /// host from the file and never through the view.
 pub fn chunks(file: u64, size: u64) -> Vec<NewBlob> {
     slices(size)
         .map(|(offset, len)| NewBlob {
-            kind: files_contract::CHUNK.into(),
+            kind: files_trait::BLOB_KIND.into(),
             body: BlobBody::Picked { file, offset, len },
         })
         .collect()
@@ -20,24 +20,20 @@ pub fn chunks(file: u64, size: u64) -> Vec<NewBlob> {
 /// (`<kind> <len>\0<body>`), as its progress counts them.
 pub fn framed(size: u64) -> u64 {
     slices(size)
-        .map(|(_, len)| format!("{} {len}\0", files_contract::CHUNK).len() as u64 + len)
+        .map(|(_, len)| format!("{} {len}\0", files_trait::BLOB_KIND).len() as u64 + len)
         .sum()
 }
 
 fn slices(size: u64) -> impl Iterator<Item = (u64, u64)> {
-    (0..size.div_ceil(files_contract::CHUNK_SIZE)).map(move |index| {
-        let offset = index * files_contract::CHUNK_SIZE;
-        (offset, files_contract::chunk_len(size, index))
-    })
+    let offsets = (0..).step_by(files_trait::BLOB_SIZE as usize);
+    offsets.zip(files_trait::blob_lengths(size))
 }
 
 /// The device's name as files spells a segment of a path (NFC), or `file` where it makes none; one
 /// `taken` already gets a number.
 pub fn named(original: &str, taken: &[&str]) -> String {
     let name: String = original.nfc().collect();
-    let one_segment = !name.is_empty() && !name.contains('/');
-    let name = match one_segment && files_contract::paths::change_path(&format!("/{name}")).is_ok()
-    {
+    let name = match files_trait::names_a_segment(&name) {
         true => name,
         false => FALLBACK.to_owned(),
     };
@@ -104,7 +100,7 @@ mod tests {
     fn progress_is_of_the_framed_bytes_the_host_counts() {
         assert_eq!(framed(0), 0);
         assert_eq!(framed(3), "chunk 3\0".len() as u64 + 3);
-        let whole = files_contract::CHUNK_SIZE;
+        let whole = files_trait::BLOB_SIZE;
         let first = format!("chunk {whole}\0").len() as u64 + whole;
         assert_eq!(framed(whole + 1), first + "chunk 1\0".len() as u64 + 1);
         let slices: Vec<(u64, u64)> = chunks(4, whole + 1)

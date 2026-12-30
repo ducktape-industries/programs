@@ -7,10 +7,8 @@ use std::collections::BTreeMap;
 
 use abi::open::Open;
 use futures::future::join_all;
-use notifications_contract::{
-    Filed, Kind, Notice, PageRequest, Said, Strength, Told, ToldPage, Words,
-};
-use view::host::unanswered;
+use notifications_trait::{Notice, PageRequest, Strength, Told, ToldPage, ask};
+use notifier_trait::{Filed, Kind, Said, Words};
 use view::methods::{
     FiledNotice, HostMethods, Method as _, NoticeKind, NoticeNews, NoticeOfChange, NoticeTold,
     Notification, NotifyChange, NotifyFiled, NotifyTold, NotifyUnfiled, NotifyUnseal, SealedNotice,
@@ -346,12 +344,12 @@ impl SidebarNotices {
         let Some(reader) = &mut self.reader else {
             return;
         };
-        let recipient = reader.to.account;
+        let account = reader.to.account;
         reader.asked = Some(cx.keep(
             move |_, reading| {
-                (reading.host()).query(notifications_contract::ask::ToldSince {
-                    recipient,
-                    after,
+                (reading.host()).query(ask::Told {
+                    account,
+                    after: Some(after),
                     limit: None,
                 })
             },
@@ -504,15 +502,16 @@ async fn started(host: Host, to: Addressed) -> Result<Start, Error> {
             first: None,
         });
     }
-    let head = host.query(notifications_contract::ask::Head).await?;
-    let standing = live_now(&host, account).await?.into_iter();
-    let asked = standing
-        .filter(|told| (told.change.seq <= head) & tells(told.strength, true))
-        .map(|told| {
-            let seq = told.change.seq;
-            (seq, host.query(notifications_contract::ask::Told { seq }))
-        });
-    let mut first = answered(&host, asked).await?;
+    let standing = ask::Told {
+        account,
+        after: None,
+        limit: None,
+    };
+    let standing = host.query(standing).await?;
+    let first = standing.items.into_iter().filter_map(finished);
+    let mut first: Vec<Finished> = first
+        .filter(|told| tells(told.notice.strength, true))
+        .collect();
     unsealed(&host, first.iter_mut()).await;
     let first = first.iter().filter_map(|told| {
         let news = match rings(&told.notice) {
@@ -522,7 +521,7 @@ async fn started(host: Host, to: Addressed) -> Result<Start, Error> {
         telling(&to, told, false, news)
     });
     Ok(Start {
-        since: head,
+        since: standing.through,
         tells: how,
         first: Some(first.collect()),
     })
@@ -578,33 +577,12 @@ fn rings(told: &Notice) -> bool {
     told.strength == Strength::Ring
 }
 
-/// The notices asked for at once, in their order: none of them where the node did not answer for one,
-/// and all but those the role refused to answer.
-async fn answered(
-    host: &Host,
-    each: impl Iterator<Item = (u64, impl Future<Output = Result<Option<Open<Told>>, Error>>)>,
-) -> Result<Vec<Finished>, Error> {
-    let (seqs, asked): (Vec<u64>, Vec<_>) = each.unzip();
-    let mut notices = Vec::new();
-    for (seq, answer) in seqs.into_iter().zip(join_all(asked).await) {
-        match answer {
-            Ok(told) => notices.extend(told.and_then(finished)),
-            Err(failed) if unanswered(&failed) => return Err(failed),
-            Err(refused) => log_passed(host, seq, &refused),
-        }
-    }
-    Ok(notices)
-}
-
 /// How far any device of the account received its notices, asked where one of `waiting` was made
 /// while this device was away.
 async fn received(host: &Host, account: u64, waiting: &[Waiting]) -> Result<Option<u64>, Error> {
     let was_away = |one: &Waiting| !one.followed & one.told.words.is_some();
     match waiting.iter().any(was_away) {
-        true => {
-            host.query(notifications_contract::ask::Received { account })
-                .await
-        }
+        true => host.query(ask::Received { account }).await,
         false => Ok(None),
     }
 }
@@ -615,24 +593,6 @@ fn news(one: &Waiting, received: Option<u64>) -> NoticeNews {
         true => NoticeNews::New,
         false => NoticeNews::Received,
     }
-}
-
-fn log_passed(host: &Host, seq: u64, refused: &Error) {
-    let name = SidebarNotices::NAME;
-    host.log(format!("{name}: change {seq} passed: {refused}"));
-}
-
-async fn live_now(host: &Host, account: u64) -> Result<Vec<Notice>, Error> {
-    let page = PageRequest::default();
-    let live = host
-        .query(notifications_contract::ask::LiveNotices {
-            recipient: account,
-            page,
-        })
-        .await?;
-    let mut oldest_first = live.items;
-    oldest_first.reverse();
-    Ok(oldest_first)
 }
 
 /// What the host is told of a notice: nothing of one taken back since, which has no words, nor of one

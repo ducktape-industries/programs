@@ -159,7 +159,8 @@ impl Tasks {
         )
     }
 
-    /// Whether harness runs this agent, so a task given to it is begun with no word more.
+    /// Whether what runs the network's agents runs this one, so a task given to it is begun with no word
+    /// more.
     pub(crate) fn starts_by_itself(&self, account: u64) -> bool {
         let names = self.accounts.names();
         let Some(Kind::Program {
@@ -171,7 +172,7 @@ impl Tasks {
         else {
             return false;
         };
-        script.calls == harness_contract::PROGRAM
+        self.agents.program() == Some(script.calls.as_str())
     }
 
     fn picked_now(&self, of: Of) -> Option<u64> {

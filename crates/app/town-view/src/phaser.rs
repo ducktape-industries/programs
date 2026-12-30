@@ -556,7 +556,7 @@ pub(crate) mod tests {
         );
         assert_eq!(
             cx.host().visited(LinkPlace::Here),
-            vec!["duck://duckpond-725bcad1/@ducktape-industries/chat/dm-21-98".to_owned()]
+            vec!["duck://duckpond-725bcad1/rooms/dm-21-98".to_owned()]
         );
     }
 
@@ -583,7 +583,7 @@ pub(crate) mod tests {
         let links = cx.host().visited(LinkPlace::Here);
         assert_eq!(
             links,
-            vec!["duck://duckpond-725bcad1/@ducktape-industries/chat/dm-17-98".to_owned()]
+            vec!["duck://duckpond-725bcad1/rooms/dm-17-98".to_owned()]
         );
         let sends = cx.host().requests::<SessionSendInput>();
         assert_eq!(
@@ -642,7 +642,7 @@ pub(crate) mod tests {
         );
         assert_eq!(
             cx.host().visited(LinkPlace::Here),
-            vec!["duck://duckpond-725bcad1/@ducktape-industries/chat/dm-17-98".to_owned()]
+            vec!["duck://duckpond-725bcad1/rooms/dm-17-98".to_owned()]
         );
         let sends = cx.host().requests::<SessionSendInput>();
         assert_eq!(

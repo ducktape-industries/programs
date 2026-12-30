@@ -29,6 +29,7 @@ impl Program for Bell {
         roles: || vec!["bells"],
         for_anyone: || vec!["doors"],
         records: Vec::new,
+        methods: Vec::new,
         take: rung,
         answer: told,
     });

@@ -2,7 +2,7 @@ use super::*;
 use crate::discussion::Commenters;
 use crate::edit::Target;
 use crate::words;
-use conversations::frame;
+use conversation::frame;
 use view::design::{rem, space};
 use view::wire::ListCommand;
 

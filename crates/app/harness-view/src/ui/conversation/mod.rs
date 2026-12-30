@@ -13,14 +13,14 @@ mod record;
 mod stands;
 pub(crate) mod used;
 
-use conversations_contract::Resource;
+use resource_trait::Resource;
 use view::design::{Face, Ladder, Orientation, Type, rem, space};
 use view::prelude::*;
 use view::{Div, FontWeight, Linked, Memo, Rems, Stateful, Window};
 
 use super::{back, docked, payload, placeholders, thread_gone, waiting_as};
 use crate::page::Tab;
-use crate::places::Opening;
+use crate::places::{Opening, is_a_room};
 use crate::record::{Says, State};
 use crate::words::conversation_label;
 use crate::{Agents, Screen};
@@ -209,11 +209,10 @@ impl Look {
 }
 
 fn said_in(view: &Agents, record: &State, at: &Resource) -> String {
-    let is_a_room = at.program == chat_contract::PROGRAM;
-    if !is_a_room {
+    if !is_a_room(at) {
         return say!(in_program, program = design::program_called(&at.program));
     }
-    if chat_contract::is_direct(&at.id) {
+    if rooms_trait::direct::is_direct(&at.id) {
         return say!(in_direct_message).to_owned();
     }
     let named = record.room_name(at).map(str::to_owned);

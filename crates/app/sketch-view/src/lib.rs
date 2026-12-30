@@ -177,7 +177,8 @@ pub struct Sketches {
     keys_owed: design::KeysOwed<()>,
     walks: ui::Walks,
     told: ui::Aloud,
-    quickchat: view::Running,
+    /// What opens a conversation for a question to an agent.
+    questions: view::Seat,
     slots: view::unsent::Slots,
 }
 #[derive(Default)]
@@ -185,7 +186,6 @@ struct Session {
     account: Option<u64>,
     key: Option<KeyState>,
     chain: String,
-    quickchat_runs_as: String,
     route: Route,
     inline: bool,
     still: bool,
@@ -243,12 +243,7 @@ impl View for Sketches {
             |v| &mut v.visits,
             |v, place, cx| v.return_to(place, cx),
         );
-        cx.follow_running(
-            self,
-            quickchat_contract::PROGRAM,
-            |v| &mut v.quickchat,
-            |_, _| {},
-        );
+        cx.follow_seat(self, questions_trait::NAME, |v| &mut v.questions, |_, _| {});
         cx.follow::<WatchItemAsks>((), |_, asked, cx| {
             if let Ok(a) = asked {
                 let item = Route::parse(&a.route)
@@ -261,7 +256,6 @@ impl View for Sketches {
         .detach();
         cx.follow::<HostSession>((), |v, session, cx| match session {
             Ok(s) => {
-                v.session.quickchat_runs_as = s.runs_as(quickchat_contract::PROGRAM).to_owned();
                 let same = v.session.ready
                     && s.account == v.session.account
                     && s.chain_id == v.session.chain;

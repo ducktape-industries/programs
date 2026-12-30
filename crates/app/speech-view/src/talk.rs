@@ -513,7 +513,7 @@ pub fn root_post(session: &str, me: u64, agent: u64) -> String {
         "🎙️ Voice call `{session}`\n\nAnswer each ask in this thread: your first paragraph is spoken in the call, so keep it short; the rest stays here. If they ask you to go and do something and call them back, answer, then close the call (speech `Close {{ session: \"{session}\" }}`) and ring them back (speech `Ring` with to {me} and room \"{room}\") once it is done.",
         session = session,
         me = me,
-        room = chat_contract::dm_channel_id(me, agent)
+        room = rooms_trait::direct::between(me, agent)
     )
 }
 

@@ -49,8 +49,15 @@ pub(crate) fn page_link(chain: &str, route: &str) -> Option<String> {
     ducklink::mint(chain, harness_contract::PROGRAM, &tail)
 }
 
+/// The link of one conversation of an agent's by its number.
+pub(crate) fn conversation(chain: &str, agent: u64, conversation: u64) -> Option<String> {
+    working_view::work_link(chain, harness_contract::PROGRAM, agent, conversation)
+}
+
 pub fn create_target(route: &str) -> Option<u64> {
-    route.strip_prefix("create/")?.parse().ok()
+    let (screen, account) = route.split_once('/')?;
+    let account = account.parse().ok()?;
+    (screen == agents_trait::link::TAKE_ON).then_some(account)
 }
 
 /// The work-record link for agent `agent` at `place`, as chat mints it: what a conversation's

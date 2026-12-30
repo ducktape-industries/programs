@@ -1,6 +1,6 @@
 //! A page in a link's card: its words to read and nothing of its screen, on a phone and in a window, with
 //! none of Pages' own first screen on the way there, and what is pressed in it opened in the app.
-use conversations::frame::{Given, decode};
+use conversation::frame::{Given, decode};
 use view::ListOffset;
 use view::methods::{Framing, FramingGiven, LinkPlace};
 use view::testing::drawn_px;
@@ -46,9 +46,9 @@ fn nothing_beside_the_page_is_read(host: &view::testing::FakeHost) {
     const WHY: (&str, &str) = ("unavailable", "The node is gone");
     host.refuse::<Query<identity::Identity>>(WHY.0, WHY.1);
     host.refuse::<Query<chat::Chat>>(WHY.0, WHY.1);
-    host.refuse::<Query<conversations::Conversations>>(WHY.0, WHY.1);
-    host.refuse::<Query<harness::Harness>>(WHY.0, WHY.1);
-    host.refuse::<Query<hierarchy::Hierarchy>>(WHY.0, WHY.1);
+    host.refuse::<Query<messaging_trait::Asked>>(WHY.0, WHY.1);
+    host.refuse::<Query<agents_trait::Asked>>(WHY.0, WHY.1);
+    host.refuse::<Query<hierarchy_trait::Asked>>(WHY.0, WHY.1);
 }
 
 fn unframed(size: (f32, f32), lines: u64) -> (TestAppContext, Entity<Pages>, Chain, Routes) {
@@ -224,7 +224,7 @@ fn the_link_of_a_comment_shows_that_comment_alone() {
         };
         let link = ducklink::Link::parse(link).expect("a link");
         let at = pages::discussed::block_address(PLANS, line_id(0));
-        assert_eq!(link.tail, conversations::link::path(&at, Some(3)));
+        assert_eq!(link.tail, messaging_trait::link::path(&at, Some(3)));
         assert!(*flows, "as tall as it is");
         assert_eq!(decode::<Given>(given), Some(Given::a_cards_message()));
     }

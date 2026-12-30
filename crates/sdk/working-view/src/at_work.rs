@@ -1,11 +1,12 @@
-//! Who works now and on what: harness's `AtWork`, each piece of work named by the program whose thing
+//! Who works now and on what: `agents`' `Works`, each piece of work named by the program whose thing
 //! it is, and what each is doing, kept current for one view. A step of one turn moves it, so a part
 //! asks for what it draws of it (`Entity::tells`) and is drawn again when that alone moved.
 use abi::open::Open;
-use conversations_contract::{Address, PageRequest};
+use agents_trait::{Stood, Whose, Work as Row};
 use futures::future::join_all;
-use harness_contract::{Place, WorkNow};
+use resource_trait::Address;
 use view::prelude::*;
+use view::talk;
 
 use crate::{Doing, Turns};
 
@@ -145,9 +146,13 @@ impl AtWork {
 type Order = Vec<(u64, Vec<u64>)>;
 
 async fn busy(host: Host, chain: String, stood: Order) -> Result<Vec<Busy>, Error> {
-    let rows = host.query_all(|page| harness_contract::ask::AtWork { page });
-    let rows: Vec<WorkNow> = rows.await?.iter().filter_map(Open::read).collect();
-    let works = rows.iter().map(|row| named(&host, &chain, row));
+    let agents = host.seat(agents_trait::NAME).await?;
+    let rows = host.query_all(|page| agents_trait::ask::Works {
+        of: Whose::AtWork,
+        page,
+    });
+    let rows: Vec<Row> = rows.await?.iter().filter_map(Open::read).collect();
+    let works = rows.iter().map(|row| named(&host, &chain, &agents, row));
     let works = join_all(works).await;
     let mut busy: Vec<Busy> = Vec::new();
     for (row, work) in rows.iter().zip(works) {
@@ -184,26 +189,23 @@ fn in_the_order_they_began(busy: &mut [Busy], stood: &Order) {
 
 type Named = (On, Option<String>);
 
-async fn named(host: &Host, chain: &str, row: &WorkNow) -> Work {
+async fn named(host: &Host, chain: &str, agents: &str, row: &Row) -> Work {
     let (on, link) = work_on(host, chain, row).await.unzip();
+    let its_own = || crate::work_link(chain, agents, row.agent, row.conversation);
     Work {
         conversation: row.conversation,
         on,
-        link: (link.flatten()).or_else(|| crate::work_link(chain, row.agent, row.conversation)),
+        link: link.flatten().or_else(its_own),
     }
 }
 
-pub(crate) fn is_in_chat(place: &Place) -> bool {
-    matches!(place, Place::Channel { .. } | Place::Thread { .. })
-}
-
-async fn work_on(host: &Host, chain: &str, row: &WorkNow) -> Option<Named> {
-    let (room, thing) = match &row.place {
-        Some(place) if is_in_chat(place) => (Some(place), None),
+async fn work_on(host: &Host, chain: &str, row: &Row) -> Option<Named> {
+    let (room, thing) = match &row.at {
+        Some(place) if place.is_a_room => (Some(place), None),
         place => (None, place.as_ref()),
     };
     if let Some(thing) = thing
-        && let Some(named) = called(host, chain, thing).await
+        && let Some(named) = called(host, chain, &thing.at).await
     {
         return Some(named);
     }
@@ -214,20 +216,20 @@ async fn work_on(host: &Host, chain: &str, row: &WorkNow) -> Option<Named> {
     if let Some(topic) = topic {
         return Some((On::Topic(topic), None));
     }
-    called(host, chain, room?).await
+    called(host, chain, &room?.at).await
 }
 
-pub(crate) async fn called(host: &Host, chain: &str, place: &Place) -> Option<Named> {
-    let at = place.whole().address();
+pub(crate) async fn called(host: &Host, chain: &str, at: &Address) -> Option<Named> {
+    let at = at.threaded(None);
     let program = at.resource.program.clone();
-    let label = host.query(conversations_contract::ask::PlaceLabel { at });
-    let label = label.await.ok().flatten()?;
+    let label = talk::label(host, &at).await.ok().flatten()?;
     let path: Vec<&str> = label.path.iter().map(String::as_str).collect();
     let link = ducklink::mint(chain, &program, &path);
     Some((On::Thing(label.title), link))
 }
 
 pub(crate) struct Said {
+    /// In no thread of the place.
     pub(crate) at: Address,
     pub(crate) seq: u64,
     pub(crate) by: Option<u64>,
@@ -236,20 +238,20 @@ pub(crate) struct Said {
 impl Said {
     /// Its first words, and the link that opens it.
     pub(crate) async fn words(&self, host: &Host, chain: &str) -> Option<(String, String)> {
-        let path = conversations_contract::link::path(&self.at, Some(self.seq));
+        let path = messaging_trait::link::path(&self.at, Some(self.seq));
         let path: Vec<&str> = path.iter().map(String::as_str).collect();
-        let link = ducklink::mint(chain, conversations_contract::PROGRAM, &path)?;
+        let talks = host.seat(messaging_trait::NAME).await.ok()?;
+        let link = ducklink::mint(chain, &talks, &path)?;
         let message = ducklink::Link::parse(&link).ok()?;
         let words = view::preview::words(host, &message, LINES).await;
         words.filter(|words| !words.is_empty()).zip(Some(link))
     }
 }
 
-async fn what_gave_it(host: &Host, chain: &str, row: &WorkNow) -> Option<Named> {
-    for said in asks(host, row).await {
-        let place = Place::of(said.at.clone(), None);
-        if !is_in_chat(&place) {
-            match called(host, chain, &place).await {
+async fn what_gave_it(host: &Host, chain: &str, row: &Row) -> Option<Named> {
+    for (said, is_in_a_room) in asks(host, row).await {
+        if !is_in_a_room {
+            match called(host, chain, &said.at).await {
                 Some(named) => return Some(named),
                 None => continue,
             }
@@ -257,9 +259,8 @@ async fn what_gave_it(host: &Host, chain: &str, row: &WorkNow) -> Option<Named> 
         let Some((words, link)) = said.words(host, chain).await else {
             continue;
         };
-        let resource = said.at.resource;
-        let room = host.query(conversations_contract::ask::Label { resource });
-        let room = room.await.ok().flatten();
+        let room = Address::of(said.at.resource);
+        let room = talk::label(host, &room).await.ok().flatten();
         let on = On::Words {
             words,
             by: said.by.filter(|by| *by != row.agent),
@@ -270,33 +271,34 @@ async fn what_gave_it(host: &Host, chain: &str, row: &WorkNow) -> Option<Named> 
     None
 }
 
-async fn asks(host: &Host, row: &WorkNow) -> Vec<Said> {
-    let bound = row.place.as_ref();
-    let bound = bound.and_then(|place| Some((place.whole().address(), place.root()?)));
+/// The messages that gave it, first the one to call it by, and whether each was said in a room.
+async fn asks(host: &Host, row: &Row) -> Vec<(Said, bool)> {
+    let in_a_thread = |place: &Stood| Some((place.clone(), place.at.thread()?));
     let asked = row.asked.as_ref();
-    let within = asked.and_then(|asked| Some((asked.at.clone(), asked.thread?)));
+    let bound = row.at.as_ref().and_then(in_a_thread);
+    let within = asked.and_then(|asked| in_a_thread(&asked.place));
     let opening = match bound.or(within) {
-        Some((at, root)) => opening(host, at, root).await,
+        Some((place, root)) => {
+            let said = opening(host, place.at.threaded(None), root).await;
+            said.map(|said| (said, place.is_a_room))
+        }
         None => None,
     };
-    let asked = asked.map(|asked| Said {
-        at: asked.at.clone(),
-        seq: asked.seq,
-        by: asked.by.account(),
+    let asked = asked.map(|asked| {
+        let said = Said {
+            at: asked.place.at.threaded(None),
+            seq: asked.seq,
+            by: asked.by.account(),
+        };
+        (said, asked.place.is_a_room)
     });
-    let mut said: Vec<Said> = opening.into_iter().chain(asked).collect();
-    said.sort_by_key(|said| said.by == Some(row.agent));
+    let mut said: Vec<(Said, bool)> = opening.into_iter().chain(asked).collect();
+    said.sort_by_key(|(said, _)| said.by == Some(row.agent));
     said
 }
 
 async fn opening(host: &Host, at: Address, seq: u64) -> Option<Said> {
-    let thread = host.query(conversations_contract::ask::Thread {
-        resource: at.resource.clone(),
-        root_seq: seq,
-        viewer: Vec::new(),
-        page: PageRequest::first(1),
-    });
-    let (root, _) = thread.await.ok()?;
+    let root = talk::message(host, at.clone(), seq).await.ok()?;
     let by = root?.author.account();
     Some(Said { at, seq, by })
 }

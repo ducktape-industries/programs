@@ -1,10 +1,10 @@
-//! The message of a change's conversation that a link names. The conversations program says which line of the
+//! The message of a change's conversation that a link names. Its own address says which line of the
 //! conversation it was said under, the lines are read back as far as that one, its answers unfolded where the
 //! message is one of them, and the page goes to it once. It goes there when all that stands on the page is
 //! read, the names of who said each line and of what each link leads to among it: a line that comes in above
 //! the message, or a link that wraps once it is named, would push the message away again. Each name not read is
 //! asked for as it is looked for, so all are looked for at once.
-use conversations_contract::MsgRow;
+use messaging_trait::{Address, Message};
 use view::Paged;
 use view::prelude::*;
 
@@ -31,7 +31,7 @@ enum Reach {
     Without,
 }
 
-fn read_on_to(lines: &mut Paged<MsgRow, Forge>, seq: u64, cx: &mut Context<Forge>) -> Reach {
+fn read_on_to(lines: &mut Paged<Message, Forge>, seq: u64, cx: &mut Context<Forge>) -> Reach {
     if lines.rows().iter().any(|row| row.seq == seq) {
         return Reach::Held;
     }
@@ -62,24 +62,16 @@ impl Forge {
     }
 
     fn ask_where_it_was_said(&mut self, talk: &Talk, seq: u64, cx: &mut Context<Self>) {
-        let Some(link) = self.change_link(talk.n) else {
-            if self.session_unread.is_some() {
-                self.on_page.landing = None;
-                cx.notify();
-            }
-            return;
-        };
-        let link = format!("{link}/{seq}");
-        let asked = cx
-            .host()
-            .query(conversations_contract::ask::LinkedAt { link });
-        let _read = cx.land(asked, |forge, said_at, cx| {
-            let (landing, lost) = match said_at {
-                Ok(Some((at, Some(seq)))) => {
-                    let root = at.thread().unwrap_or(seq);
+        let at = queries::change_conversation(self.program(), talk);
+        let host = cx.host();
+        let asked = async move { view::talk::message(&host, at, seq).await };
+        let _read = cx.land(asked, move |forge, said, cx| {
+            let (landing, lost) = match said {
+                Ok(Some(said)) => {
+                    let root = said.thread().unwrap_or(seq);
                     (Some(Landing::Under { root, seq }), None)
                 }
-                Ok(_) => (None, Some(words::NO_SUCH_MESSAGE.to_owned())),
+                Ok(None) => (None, Some(words::NO_SUCH_MESSAGE.to_owned())),
                 Err(refusal) => (None, Some(words::unfollowed(&refusal))),
             };
             forge.on_page.landing = landing;
@@ -123,7 +115,7 @@ impl Forge {
         let written = written.map(|words| ::markdown::parse(words));
         let lines = self.talk_lines().into_iter();
         let lines = lines.chain(self.on_page.answers_to.values());
-        let lines: Vec<&MsgRow> = lines.flat_map(|lines| lines.rows()).collect();
+        let lines: Vec<&Message> = lines.flat_map(|lines| lines.rows()).collect();
         let said = lines.iter().map(|line| self.said(line));
         let unnamed = written
             .chain(said)
@@ -164,9 +156,9 @@ impl Forge {
             return;
         }
         let at = queries::change_conversation(self.program(), &talk);
-        let viewer = self.viewer();
+        let thread = Address::in_thread(at.resource, Some(root));
         let page = move |reading: &Reading, after| {
-            queries::answers(reading.host(), at.clone(), root, viewer.clone(), after)
+            queries::conversation(reading.host(), thread.clone(), after)
         };
         let lines = Paged::new(
             page,

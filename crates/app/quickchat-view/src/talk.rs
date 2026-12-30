@@ -1,7 +1,7 @@
 //! A talk the circle holds, open or not: what its agent is at, the newest words said, and whether the
 //! reader has read them, on this device or another of theirs.
-use conversations_contract::{Address, Block, MsgRow, duck_links};
-use harness_contract::{Mark, PageRequest};
+use agents_trait::{Mark, PageRequest, Where};
+use messaging_trait::{Address, Block, Message, duck_links};
 use store::standings::Stage;
 use view::accounts::Principal;
 use view::design::{Rim, Stirs};
@@ -29,7 +29,7 @@ struct Said {
 }
 
 impl Said {
-    fn of(row: MsgRow, reader: u64) -> Self {
+    fn of(row: Message, reader: u64) -> Self {
         Said {
             seq: row.seq,
             is_the_readers: row.author == Principal::Account(reader),
@@ -89,29 +89,27 @@ impl Talk {
             return;
         }
         self.reader = Some(reader.clone());
-        let at = Address {
-            resource: quickchat_contract::resource(&reader.runs_as, self.id),
-            anchor: Vec::new(),
-        };
+        let at = Address::of(quickchat_contract::resource(&reader.runs_as, self.id));
         self.follow_how_far_it_is_read(&at, cx);
-        let marks = harness_contract::ask::Marks {
-            at: at.clone(),
+        let marks = agents_trait::ask::Marks {
+            of: Where::At(at.clone()),
             page: PageRequest::first(1),
         };
         cx.stand(
             self,
             |talk| &mut talk.mark,
             marks,
-            |page| page.items.into_iter().next(),
+            |page| page.items.first()?.read(),
             |talk, cx| {
                 let working = talk.at_work().map(|mark| mark.conversation);
                 working_view::follow(talk, |talk| &mut talk.turns, Self::rim, working, cx);
             },
         );
-        let newest = conversations_contract::ask::Roots {
+        let newest = messaging_trait::ask::Messages {
             at,
-            viewer: Vec::new(),
-            page: conversations_contract::PageRequest::first(1),
+            around: None,
+            reader: None,
+            page: messaging_trait::PageRequest::first(1),
         };
         let account = reader.account;
         cx.stand(
@@ -135,7 +133,7 @@ impl Talk {
 
     fn follow_how_far_it_is_read(&mut self, at: &Address, cx: &mut Context<Self>) {
         let part = ReadPart {
-            conversation: conversations_contract::link::path(at, None).join("/"),
+            conversation: messaging_trait::link::path(at, None).join("/"),
             thread: None,
         };
         self.reading = Some(cx.follow::<WatchReadParts>(vec![part], |talk, read, cx| {

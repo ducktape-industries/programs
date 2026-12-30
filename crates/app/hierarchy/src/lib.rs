@@ -39,6 +39,7 @@ mod two_writers;
 mod upgrade;
 
 use borsh::{BorshDeserialize, BorshSchema, BorshSerialize};
+pub use by_trait::describe_by_trait;
 pub use hierarchy_contract::*;
 pub use order::between;
 pub use program::Hierarchy;

@@ -268,7 +268,7 @@ fn detail(
 ) -> Stateful<Div> {
     let by = chat.called(row.by);
     let place = place(row);
-    let a_room = row.resource.program == chat_contract::PROGRAM;
+    let a_room = chat.stored.keeps_rooms(&row.resource.program);
     let named = chat.named(&place).filter(|_| row.seq.is_some());
     let named = named.map(|title| match a_room {
         true => format!("# {title}"),

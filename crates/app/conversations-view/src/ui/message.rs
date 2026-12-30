@@ -13,7 +13,7 @@ use crate::ui::columns::Head;
 use crate::ui::reply_mark::{Replies, ThreadButton};
 use crate::ui::{badge, floating, full, proof};
 use crate::{Control, Conversation, Mode, Pane};
-use chat_contract::Principal;
+use conversations_contract::Principal;
 use conversations_contract::frame::Slot;
 use conversations_contract::{Block, MsgRow, SomeReactors, Span};
 use view::accounts::Names;
@@ -1510,7 +1510,7 @@ fn after_the_name(
     }
     after.extend(lock(chat, message, pane, cells, cx, theme, ladder));
     if let Some(height) = block {
-        let href = crate::links::block_link(height);
+        let href = view::explorer::block(height);
         let active = cells.on(&Control::Height(href.clone()));
         let id = format!("chat-message-{}-height", message.id);
         let label = full::block_said(height);

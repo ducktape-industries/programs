@@ -1,13 +1,14 @@
 //! Tasks read in Korean: every word of its own that it draws or names a thing by is Korean, beside
 //! what people and programs named, and it is English again once its reader is.
-use conversations::frame::Piece;
+use conversation::frame::Piece;
 
 use super::*;
 
-const GIVEN: [&str; 22] = [
+const GIVEN: [&str; 23] = [
     "orthory",
     "chief",
     "eddy",
+    "Eddy",
     "tech",
     "reviewer",
     "Op cards",

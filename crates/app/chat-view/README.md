@@ -97,11 +97,9 @@ which is English whoever reads.
   in Workspace order. A folder appears only for the listed rooms filed directly in it, by name.
   Nested folders follow the top level in their existing position order. Rooms under entries and
   unfiled rooms follow in chat's order. Direct rooms stay separate.
-  `filed.rs` stands one hierarchy `Trails` over the listed rooms' `chat/<room>` addresses, which
-  names every folder each sits within, and a `Folder` for each of those folders. For rooms filed at
-  the top it takes their positions from `Level(Top)`, following the cursor only until the last wanted
-  room. Folder positions come from their own rows. Hierarchy changes refresh the positions even when
-  no parent changed, and refresh the other reads when they no longer stand. Only the top level is
+  `filed.rs` stands one question over the listed rooms' addresses, the `hierarchy` trait's `Located`:
+  every folder each sits within, by name and by its place among what sits beside it, and the room's own
+  place there. A room moved, or a folder over it, answers it anew. Only the top level is
   spaced (`design::sidebar_gaps`): a gap opens above each folder and above the first room after a
   folder's rooms. `laid.rs` holds the list as it is drawn. Its rows are laid out once all that orders them has
   answered, where Workspace files each and when each direct room was last spoken in, so a row comes in
@@ -120,7 +118,7 @@ which is English whoever reads.
   the account's approved devices in chat's personal Files folder, through files-sealed's
   `settings`; what this device kept under `folded` before is offered to an account that keeps
   none. Where a room sits is the workspace's alone, moved in the sidebar's Workspace, never here. The
-  new-channel form files a name typed with `/` once as the room is made (`FileByPath`), and the
+  new-channel form files a name typed with `/` once as the room is made (the trait's `File`), and the
   per-device `folders` and `reads/<signer>/order` keys this list once kept are removed as chat loads.
 - The room (`ui/room.rs`, `ui/phone/room.rs`): chat's header (name, Huddle, details; Huddle only
   for a reader with an account, where huddle takes a call or one is live already,
@@ -215,7 +213,7 @@ which is English whoever reads.
   open, another's once the reader changes, which reads names, faces, rooms and the chain's time from
   chat as it is drawn),
   huddles (`huddles.rs`) and widgets (`widget/`, `ui/widget.rs`) are chat's panes; a text widget reads its
-  file as chat reads a message (`conversations_contract::document`) and draws it with the markdown crate.
+  file as chat reads a message (`conversation::document`) and draws it with the markdown crate.
 
 ## By ear, by the keys and in a narrow pane
 
@@ -239,8 +237,8 @@ which is English whoever reads.
 
 ## The conversation in chat's frame
 `Chat::frame` (`frame.rs`) embeds conversations-view at
-`conversations_contract::link::path(place::in_thread(room, root), landing)` and hands it
-`conversations_contract::frame::Given`: the read entry, `fold`, the picked filter `tag`, the
+`messaging_trait::link::path(place::in_thread(room, root), landing)` and hands it
+`conversation::frame::Given`: the read entry, `fold`, the picked filter `tag`, the
 `accessories` revision of a linked room, `inline` when chat itself is embedded inline, the room's `intro`,
 `posts` when chat sends the room's posts (a DM or a sealed room), `whole` for a direct room,
 whose threads are read with it at its foot, `followed_beside`, the thread beside the room while its

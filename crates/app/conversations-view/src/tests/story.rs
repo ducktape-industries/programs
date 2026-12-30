@@ -1,12 +1,13 @@
 //! An agent's part told as a story against the fake host, on a wide window and on a phone: at work,
-//! writing, answered, opened, waiting and stopped, read once however it goes on, and beside a
-//! harness that does not tell it.
+//! writing, answered, opened, waiting and stopped, read once however it goes on, and where whoever
+//! runs it does not tell it.
 use super::*;
 use crate::Pane;
-use abi::open::{Later, Open};
-use harness::{
-    ActivityState, Asked, Draft, Gist, GistPart, GistTold, Place, PostDetails, PostFacts, PostFate,
-    Principal as By, Query, Reply, Since, Stretch, ToolKind, TurnNow, WaitFor,
+use ::store::standings::On;
+use abi::open::Open;
+use agents_trait::{
+    ActivityState, CallPart, Draft, Gist, Origin, PostFate, Query, Reply, Since, Stood, Stretch,
+    Told, ToolKind, TurnNow, Which,
 };
 use std::collections::BTreeMap;
 use view::methods::{Framing, FramingGiven, LinkPlace};
@@ -32,7 +33,7 @@ fn answered(seq: u64, message: &str, minute: u64, text: &str) -> MsgRow {
     }
 }
 
-/// What the fake harness knows of the agent's conversations, and what it was asked of them.
+/// What the fake network knows of the agent's conversations, and what it was asked of them.
 #[derive(Default)]
 struct Works {
     state: Option<ActivityState>,
@@ -40,7 +41,7 @@ struct Works {
     frames: BTreeMap<u64, Vec<Gist>>,
     draft: Option<&'static str>,
     may_give_way: bool,
-    waits: Option<WaitFor>,
+    waits: Option<On>,
     tells_nothing: bool,
     stretches: Vec<Stretch>,
     read_on_from: Vec<u64>,
@@ -49,75 +50,66 @@ struct Works {
 #[derive(Clone, Default)]
 struct Agent(Rc<RefCell<Works>>);
 
-fn asks() -> GistTold {
-    GistTold::Asked(Asked {
-        by: By::Account(7),
-        name: Some("eddy".into()),
-        at: None,
-        text: "Relink it".into(),
-        answered_at: Vec::new(),
-    })
+fn asks() -> Told {
+    Told::Asked
 }
 
-fn part(call: &str) -> GistPart {
-    GistPart {
+fn part(call: &str) -> CallPart {
+    CallPart {
         call: call.into(),
         nth: 0,
     }
 }
 
-fn does(call: &str, doing: &str) -> GistTold {
-    GistTold::Called {
+fn does(call: &str, doing: &str) -> Told {
+    Told::Called {
         part: part(call),
         doing: doing.into(),
         kind: Some(ToolKind::Looks),
     }
 }
 
-fn back(call: &str, links: Vec<String>) -> GistTold {
-    GistTold::CameBack {
+fn back(call: &str, links: Vec<String>) -> Told {
+    Told::CameBack {
         call: call.into(),
         links,
     }
 }
 
-fn refused(call: &str) -> GistTold {
-    GistTold::Refused {
+fn refused(call: &str) -> Told {
+    Told::Refused {
         call: call.into(),
         parts: Vec::new(),
     }
 }
 
 /// The call whose end this tells.
-fn ended(told: &Open<GistTold>) -> Option<String> {
+fn ended(told: &Open<Told>) -> Option<String> {
     match told.read()? {
-        GistTold::CameBack { call, .. } | GistTold::Refused { call, .. } => Some(call),
+        Told::CameBack { call, .. } | Told::Refused { call, .. } => Some(call),
         _ => None,
     }
 }
 
 fn makes(gist: &Gist, call: &str) -> bool {
     let mut told = gist.told.iter().filter_map(Open::read);
-    told.any(|told| matches!(told, GistTold::Called { part, .. } if part.call == call))
+    told.any(|told| matches!(told, Told::Called { part, .. } if part.call == call))
 }
 
-fn posts(message: &str) -> Vec<GistTold> {
-    vec![GistTold::Posted {
+fn posts(message: &str) -> Vec<Told> {
+    vec![Told::Posted {
         part: part(message),
         message: message.into(),
-        at: None,
-        linked: Vec::new(),
-        text: "Both are sent.".into(),
     }]
 }
 
 fn posting(gist: &Gist, message: &str) -> bool {
     let mut told = gist.told.iter().filter_map(Open::read);
-    told.any(|told| matches!(told, GistTold::Posted { message: posted, .. } if posted == message))
+    told.any(|told| matches!(told, Told::Posted { message: posted, .. } if posted == message))
 }
 
 impl Works {
-    fn frame(&mut self, conversation: u64, minute: u64, told: Vec<GistTold>) {
+    fn frame(&mut self, conversation: u64, minute: u64, told: Vec<Told>) {
         let frames = self.frames.entry(conversation).or_default();
         frames.push(Gist {
             seq: frames.len() as u64 + 1,
@@ -141,12 +133,12 @@ impl Works {
         let since = |gist: &&Gist| match &stretch.since {
             Since::Time(time) => gist.time >= *time,
             Since::Post(message) => match self.author(message) {
-                Some((by, made)) if by == stretch.thread => gist.seq >= made.seq,
+                Some((by, made)) if by == stretch.conversation => gist.seq >= made.seq,
                 Some((_, made)) => gist.time >= made.time,
                 None => false,
             },
         };
-        let frames = self.frames.get(&stretch.thread).into_iter().flatten();
+        let frames = self.frames.get(&stretch.conversation).into_iter().flatten();
         let later = frames.clone().filter(|gist| gist.seq > newest);
         let ends: Vec<_> = (later.flat_map(|gist| &gist.told))
             .filter_map(|told| Some((ended(told)?, told)))
@@ -164,30 +156,30 @@ impl Works {
         within
     }
 
-    fn details(&self, message: String) -> Option<PostDetails> {
+    fn origin(&self, message: String) -> Option<Open<Origin>> {
         let (conversation, _) = self.author(&message)?;
-        Some(PostDetails {
-            facts: PostFacts {
-                message,
-                conversation,
-                bound: Some(here()),
-                current: true,
-                topic: None,
-                turn: None,
-            },
-            thinking: None,
-        })
+        Some(Open::of(&Origin {
+            message,
+            conversation,
+            at: Some(Stood {
+                at: at(),
+                is_a_room: false,
+            }),
+            is_inbox: true,
+            topic: None,
+            made: None,
+        }))
     }
 
     fn answer(&mut self, asked: Query) -> Result<Reply, view::host::Error> {
-        let untold = || view::host::Error::new("unsupported", "this harness has no such query");
+        let untold = || view::host::Error::new("unsupported", "no such query here");
         Ok(match asked {
-            Query::Marks { .. } => Reply::Marks(harness::PageResponse {
-                items: self.state.clone().map(mark).into_iter().collect(),
+            Query::Marks { .. } => Reply::Marks(agents_trait::PageRows {
+                items: self.state.map(mark).iter().map(Open::of).collect(),
                 ..empty()
             }),
-            Query::WaitsOnProvider { .. } => Reply::WaitsOnProvider(Vec::new()),
-            Query::TurnsNow { .. } => Reply::TurnsNow(
+            Query::Unanswered { .. } => Reply::Unanswered(Vec::new()),
+            Query::Turns { .. } => Reply::Turns(
                 (self.doing.iter())
                     .map(|(doing, kind)| {
                         Open::of(&TurnNow {
@@ -207,72 +199,69 @@ impl Works {
                 let draft = self.draft.map(|text| {
                     Open::of(&Draft {
                         conversation: 41,
-                        place: here(),
+                        at: at(),
                         message: ANSWER.into(),
                         from: from as u64,
                         text: text[from..].to_owned(),
-                        may_give_way: Later(self.may_give_way),
+                        may_give_way: self.may_give_way,
                     })
                 });
                 Reply::Drafts(draft.into_iter().collect())
             }
-            Query::PostFates { posts } => {
+            Query::Fates { posts } => {
                 let fates = posts.iter().map(|post| match self.author(&post.message) {
                     Some(_) => PostFate::Posted,
                     None => PostFate::Forms,
                 });
-                Reply::PostFates(fates.map(|fate| Open::of(&fate)).collect())
+                Reply::Fates(fates.collect())
             }
-            Query::PostDetails { messages, .. } => {
-                let details = messages.into_iter().filter_map(|id| self.details(id));
-                Reply::PostDetails(page(details.collect()))
+            Query::Origins { messages, .. } => {
+                let origins = messages.into_iter().filter_map(|id| self.origin(id));
+                Reply::Origins(listed(origins.collect()))
             }
-            Query::LiveFeeds { .. } => Reply::LiveFeeds(Vec::new()),
-            Query::StandingAt { .. } => Reply::StandingAt(empty()),
-            Query::StandingOf { .. } => Reply::BoundHere(page(vec![harness::BoundConversation {
+            Query::Feeds { .. } => Reply::Feeds(Vec::new()),
+            Query::Standing {
+                of: Which::These(_),
+                ..
+            } => Reply::Standing(listed(vec![Open::of(&agents_trait::Standing {
                 conversation: 41,
                 agent: 8,
-                asking: harness::Asking::Idle,
-                opened: 0,
-                last_time: at_minute(3),
-                kept: None,
-                waiting: self.waits.clone(),
-            }])),
-            Query::GistsBetween { .. } | Query::Gists { .. } if self.tells_nothing => {
+                is_at_work: false,
+                moved: Some(at_minute(3)),
+                waits_on: self.waits.clone(),
+                model: None,
+            })])),
+            Query::Standing { .. } => Reply::Standing(empty()),
+            Query::ToldBetween { .. } | Query::Told { .. } if self.tells_nothing => {
                 return Err(untold());
             }
-            Query::GistsBetween { stretches, .. } => {
+            Query::ToldBetween { stretches, .. } => {
                 let told = (0u32..).zip(&stretches).flat_map(|(nth, stretch)| {
                     let gists = self.between(stretch).into_iter();
                     gists.map(move |gist| (nth, Open::of(&gist)))
                 });
                 let items = told.collect();
                 self.stretches.extend(stretches);
-                Reply::GistsBetween(harness::PageRows { items, next: None })
+                Reply::ToldBetween(listed(items))
             }
-            Query::Gists { thread, from, .. } => {
+            Query::Told {
+                conversation, from, ..
+            } => {
                 self.read_on_from.push(from);
-                let frames = self.frames.get(&thread).into_iter().flatten();
+                let frames = self.frames.get(&conversation).into_iter().flatten();
                 let on = frames.filter(|gist| gist.seq >= from);
-                Reply::Gists(page(on.map(Open::of).collect()))
+                Reply::Told(listed(on.map(Open::of).collect()))
             }
-            query => panic!("unexpected harness question: {query:?}"),
+            query => panic!("unexpected question of agents: {query:?}"),
         })
     }
 }
 
-fn here() -> Place {
-    Place::Part {
-        at: at(),
-        root: None,
-    }
-}
-
-fn mark(state: ActivityState) -> harness::Mark {
-    harness::Mark {
+fn mark(state: ActivityState) -> agents_trait::Mark {
+    agents_trait::Mark {
         conversation: 41,
         agent: 8,
-        place: here(),
+        at: at(),
         state,
     }
 }
@@ -305,7 +294,7 @@ struct Seen {
 }
 
 impl Agent {
-    fn at_work(state: ActivityState, frames: Vec<(u64, Vec<GistTold>)>) -> Agent {
+    fn at_work(state: ActivityState, frames: Vec<(u64, Vec<Told>)>) -> Agent {
         let agent = Agent::default();
         {
             let mut works = agent.0.borrow_mut();
@@ -329,7 +318,7 @@ impl Agent {
             linked::Works::default().serve(cx);
             debug::with_agent(cx);
             cx.host()
-                .handle::<Ask<harness::Harness>>(move |asked| works.borrow_mut().answer(asked));
+                .handle::<Ask<agents_trait::Asked>>(move |asked| works.borrow_mut().answer(asked));
         });
         cx.update(&view, |chat, _, _| chat.host_draws_embeds = true);
         cx.simulate_touch(phone);
@@ -357,7 +346,7 @@ impl Agent {
 impl Seen {
     fn goes_on(&mut self, then: impl FnOnce(&mut Works)) {
         then(&mut self.agent.0.borrow_mut());
-        self.cx.host().stand::<harness::Harness>().moved();
+        self.cx.host().stand::<agents_trait::Asked>().moved();
         self.cx.run_until_parked();
     }
 
@@ -388,7 +377,7 @@ fn asked() -> Vec<MsgRow> {
     vec![said(1, 7, 0, "Relink it")]
 }
 
-fn its_steps() -> Vec<(u64, Vec<GistTold>)> {
+fn its_steps() -> Vec<(u64, Vec<Told>)> {
     vec![
         (0, vec![asks()]),
         (1, vec![does("a", "reading code")]),
@@ -596,12 +585,12 @@ fn each_post_keeps_the_steps_taken_since_what_came_before_it() {
     seen.says("2 steps in 3 minutes");
     let asked = [
         Stretch {
-            thread: 41,
+            conversation: 41,
             since: Since::Post("first".into()),
             to: Some("second".into()),
         },
         Stretch {
-            thread: 40,
+            conversation: 40,
             since: Since::Time(at_minute(0)),
             to: Some("first".into()),
         },
@@ -738,12 +727,10 @@ fn an_answer_that_took_no_step_stands_as_any_message_does() {
 #[test]
 fn waiting_it_says_on_what_and_folds_what_it_did() {
     let agent = Agent::at_work(ActivityState::Waiting, its_steps());
-    agent.0.borrow_mut().waits = Some(WaitFor::File {
-        path: "/shared/runs/report.txt".into(),
-    });
+    agent.0.borrow_mut().waits = Some(On::Words("the nightly report".into()));
     let mut seen = agent.seen(asked(), false);
     seen.says("Waiting on ");
-    seen.says("report.txt");
+    seen.says("the nightly report");
     seen.says("2 steps in 2 minutes");
     seen.never_says("Working since");
     seen.never_says("Reading code");
@@ -766,16 +753,16 @@ fn stopped_it_says_why_and_a_press_asks_its_model_again() {
         }
         seen.cx
             .host()
-            .refuse::<Submit<harness::Harness>>("wrong_state", "it is not stopped");
+            .refuse::<Submit<agents_trait::Asked>>("wrong_state", "it is not stopped");
         let again = format!("{}-again", row_at_work(ActivityState::Stopped));
         seen.presses(&again);
         seen.presses(&again);
-        let sent = seen.cx.host().requests::<Submit<harness::Harness>>();
-        let retry = harness::Op::Retry { thread: 41 };
+        let sent = seen.cx.host().requests::<Submit<agents_trait::Asked>>();
+        let retry = agents_trait::Op::Retry { conversation: 41 };
         assert_eq!(sent, [retry.clone(), retry], "a refused one asks again");
         seen.cx
             .host()
-            .handle::<Submit<harness::Harness>>(|_| Ok(view::testing::applied(Vec::new())));
+            .handle::<Submit<agents_trait::Asked>>(|_| Ok(view::testing::applied(Vec::new())));
         seen.presses(&again);
         seen.goes_on(|works| works.state = Some(ActivityState::Preparing));
         seen.never_says("Stopped");
@@ -784,7 +771,7 @@ fn stopped_it_says_why_and_a_press_asks_its_model_again() {
 }
 
 #[test]
-fn beside_a_harness_that_does_not_tell_it_the_marks_stand_as_before() {
+fn where_nobody_tells_it_the_marks_stand_as_before() {
     let agent = Agent::at_work(ActivityState::Tools, its_steps());
     {
         let mut works = agent.0.borrow_mut();

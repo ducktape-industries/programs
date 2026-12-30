@@ -1,0 +1,15 @@
+[package]
+name = "metrics-trait"
+edition.workspace = true
+version.workspace = true
+license.workspace = true
+
+[dependencies]
+borsh = { workspace = true }
+program = { path = "../../sdk/program" }
+
+[build-dependencies]
+records = { path = "../../sdk/records" }
+
+[dev-dependencies]
+pack = { path = "../../sdk/pack" }

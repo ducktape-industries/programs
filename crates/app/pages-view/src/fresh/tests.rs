@@ -43,24 +43,23 @@ fn page(seq: u64) -> Page {
     }
 }
 
-fn answered<T>(items: Vec<T>) -> conversations::PageResponse<T> {
-    conversations::PageResponse {
+fn answered<T>(items: Vec<T>) -> messaging_trait::PageResponse<T> {
+    messaging_trait::PageResponse {
         height: 3,
         items,
         next: None,
     }
 }
 
-fn comment(seq: u64, by: u64) -> MsgRow {
+fn comment(seq: u64, by: u64) -> Message {
     comment_of(seq, by, "Which day?")
 }
 
-fn comment_of(seq: u64, by: u64, words: &str) -> MsgRow {
-    MsgRow {
+fn comment_of(seq: u64, by: u64, words: &str) -> Message {
+    Message {
         seq,
-        blocks: conversations::parse_message(words),
-        text: words.into(),
-        ..MsgRow::by(Principal::Account(by))
+        blocks: messaging_trait::parse_message(words),
+        ..Message::by(Principal::Account(by))
     }
 }
 
@@ -70,14 +69,14 @@ struct Open {
     cx: TestAppContext,
     pages: Entity<Pages>,
     events: Rc<RefCell<Vec<Event>>>,
-    comments: Rc<RefCell<Vec<(BlockId, MsgRow)>>>,
+    comments: Rc<RefCell<Vec<(BlockId, Message)>>>,
 }
 
 fn open() -> Open {
     open_on(Vec::new())
 }
 
-fn open_on(comments: Vec<(BlockId, MsgRow)>) -> Open {
+fn open_on(comments: Vec<(BlockId, Message)>) -> Open {
     let blocks = vec![
         PageBlock {
             text: "Release".into(),
@@ -91,7 +90,7 @@ fn open_on(comments: Vec<(BlockId, MsgRow)>) -> Open {
     open_with(blocks, comments)
 }
 
-fn open_with(blocks: Vec<PageBlock>, comments: Vec<(BlockId, MsgRow)>) -> Open {
+fn open_with(blocks: Vec<PageBlock>, comments: Vec<(BlockId, Message)>) -> Open {
     let mut cx = TestAppContext::new();
     let host = cx.host();
     host.handle::<Asked<identity::Identity>>(|query| {
@@ -104,7 +103,7 @@ fn open_with(blocks: Vec<PageBlock>, comments: Vec<(BlockId, MsgRow)>) -> Open {
             .ok_or_else(|| view::host::malformed("not asked in this test".to_owned()))
     });
     host.never::<Asked<chat::Chat>>();
-    host.never::<Asked<harness::Harness>>();
+    host.never::<Asked<agents_trait::Asked>>();
     let events: Rc<RefCell<Vec<Event>>> = Rc::default();
     let feed = events.clone();
     host.handle::<Asked<pages::Pages>>(move |query| match query {
@@ -117,28 +116,27 @@ fn open_with(blocks: Vec<PageBlock>, comments: Vec<(BlockId, MsgRow)>) -> Open {
     });
     let comments = Rc::new(RefCell::new(comments));
     let said = comments.clone();
-    host.handle::<Asked<conversations::Conversations>>(move |query| {
+    host.handle::<Asked<messaging_trait::Asked>>(move |query| {
         let said = said.borrow();
         let on = |block: BlockId| said.iter().filter(move |(on, _)| *on == block);
         match query {
-            conversations::Query::Parts { .. } => {
+            messaging_trait::Query::Heads { .. } => {
                 let blocks: std::collections::BTreeSet<BlockId> =
                     said.iter().map(|(block, _)| *block).collect();
-                let part = |block: BlockId| conversations::PartHead {
-                    anchor: pages::discussed::block_address(PAGE, block).anchor,
-                    count: on(block).count() as u64,
-                    head: on(block).map(|(_, row)| row.seq).max().unwrap_or(0),
+                let part = |block: BlockId| messaging_trait::Head {
+                    at: pages::discussed::block_address(PAGE, block),
+                    newest: on(block).map(|(_, row)| row.seq).max().unwrap_or(0),
+                    shown: Some(on(block).count() as u64),
                 };
                 let parts = blocks.into_iter().map(part).collect();
-                Ok(conversations::Reply::Parts(answered(parts)))
+                Ok(messaging_trait::Reply::Heads(answered(parts)))
             }
-            conversations::Query::Quotes { sources, .. } => {
-                let row = |(resource, seq): (_, u64)| {
-                    let row = said.iter().find(|(_, row)| row.seq == seq);
-                    ((resource, seq), row.map(|(_, row)| row.clone()))
-                };
-                let rows = sources.into_iter().map(row).collect();
-                Ok(conversations::Reply::Quoted(answered(rows)))
+            messaging_trait::Query::Messages {
+                around: Some(seq), ..
+            } => {
+                let rows = said.iter().filter(|(_, row)| row.seq == seq);
+                let rows = rows.map(|(_, row)| row.clone()).collect();
+                Ok(messaging_trait::Reply::Messages(answered(rows)))
             }
             _ => Err(view::host::malformed("not asked in this test".to_owned())),
         }
@@ -182,9 +180,9 @@ impl Open {
         self.says(on, comment(seq, by));
     }
 
-    fn says(&mut self, on: BlockId, comment: MsgRow) {
+    fn says(&mut self, on: BlockId, comment: Message) {
         self.comments.borrow_mut().push((on, comment));
-        let node = self.cx.host().stand::<conversations::Conversations>();
+        let node = self.cx.host().stand::<messaging_trait::Asked>();
         node.moved();
         self.cx.run_until_parked();
     }
@@ -412,14 +410,15 @@ fn it_stands_in_the_margin_where_the_margin_holds_it_and_over_the_words_where_no
 
 #[test]
 fn an_opening_is_prose_without_the_readers_own_name_cut_between_words() {
-    let names = Names::from_roster([(ME, "me"), (ADA, "ada")].map(|(number, name)| {
-        conversations::Profile {
-            number,
-            name: name.into(),
-            kind: conversations::Kind::User,
-        }
-    }));
-    let opens = |words: &str| opening(&conversations::parse_message(words), &names, Some(ME));
+    let names =
+        Names::from_roster(
+            [(ME, "me"), (ADA, "ada")].map(|(number, name)| identity::Profile {
+                number,
+                name: name.into(),
+                kind: identity::Kind::User,
+            }),
+        );
+    let opens = |words: &str| opening(&messaging_trait::parse_message(words), &names, Some(ME));
     assert_eq!(opens("<@15> Thursday works."), "Thursday works.");
     assert_eq!(opens("<@15>, Thursday works."), "Thursday works.");
     assert_eq!(opens("<@21> Thursday works."), "@ada Thursday works.");

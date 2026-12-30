@@ -1,8 +1,8 @@
 //! An agent asked to find a measure for a sentence and propose it: the question goes to it in a
 //! conversation of the two, and what it proposes joins the list.
-use harness_contract::AskableAgent;
+use agents_trait::AskableAgent;
 use promises_contract::PromiseId;
-use quickchat_ask::{Asked, Asking};
+use question_view::{Asked, Asking, Opened, Talk};
 use serde::{Deserialize, Serialize};
 use view::prelude::*;
 
@@ -17,7 +17,7 @@ pub(crate) struct AskedOf {
     pub(crate) agent: u64,
     #[serde(default)]
     pub(crate) name_as_it_was_asked: String,
-    pub(crate) conversation: Option<u64>,
+    pub(crate) talk: Option<Opened>,
 }
 
 fn asking(view: &mut Promises) -> Option<&mut Asking> {
@@ -26,9 +26,9 @@ fn asking(view: &mut Promises) -> Option<&mut Asking> {
 
 fn landed(view: &mut Promises, _: &str, asked: Asked, cx: &mut Context<Promises>) {
     match asked {
-        Asked::Opened(n) => {
+        Asked::Opened(opened) => {
             if let Some(asked) = &mut view.asked {
-                asked.conversation = Some(n);
+                asked.talk = Some(opened);
             }
             view.typed.reset("");
         }
@@ -44,7 +44,7 @@ fn landed(view: &mut Promises, _: &str, asked: Asked, cx: &mut Context<Promises>
 impl Promises {
     /// A page to say something on opens empty, unless what was said there last is still on its way.
     pub(crate) fn asks_anew(&mut self, route: Route) {
-        self.asked.take_if(|asked| asked.conversation.is_some());
+        self.asked.take_if(|asked| asked.talk.is_some());
         let is_another = self.route.promise() != route.promise();
         let opens_empty = is_another & self.asked.is_none();
         if opens_empty {
@@ -101,21 +101,18 @@ impl Promises {
             over,
             agent,
             name_as_it_was_asked,
-            conversation: None,
+            talk: None,
         });
-        let runs_as = self.quickchat_runs_as.clone();
-        quickchat_ask::ask(self, asking, runs_as, agent, text, landed, cx);
+        question_view::ask(self, asking, (agent, Talk::Own), text, landed, cx);
         cx.notify();
     }
 
     /// Looks whether a question left in doubt was posted.
     pub(crate) fn look_whether_it_was_asked(&mut self, cx: &mut Context<Self>) {
-        let runs_as = self.quickchat_runs_as.clone();
-        quickchat_ask::look(self, asking, runs_as, landed, cx);
+        question_view::look(self, asking, landed, cx);
     }
 
-    pub(crate) fn conversation_with_it(&self, n: u64) -> Option<String> {
-        let chain = self.chain.as_ref()?;
-        ducklink::mint(chain, quickchat_contract::PROGRAM, &[&n.to_string()])
+    pub(crate) fn link_to_talk(&self, talk: &Opened) -> Option<String> {
+        talk.link(self.chain.as_ref()?)
     }
 }

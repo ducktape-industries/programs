@@ -1,4 +1,4 @@
-//! Tidy: Desk's unstarred rows asked, in a new quickchat and in the person's words if they gave any,
+//! Tidy: Desk's unstarred rows asked, in a conversation of its own and in the person's words if they gave any,
 //! of the agent they picked; its first message there ends the ask, and what it said (its desk-tidy
 //! block applied as Desk's own edits with Undo, or why not) is kept for every device.
 mod line;
@@ -8,14 +8,15 @@ mod tests;
 
 use std::collections::{BTreeMap, BTreeSet};
 
-use conversations_contract::{Address, Block, MsgRow, Principal, Resource};
+use abi::open::Open;
+use agents_trait::{Mark, PageRequest, Where};
 use files_sealed::settings::{self, Field, Kind, Shared, Value, Write};
-use harness_contract::Mark;
-use quickchat_ask::{Asked, Question};
+use messaging_trait::{Address, Block, Message, Principal, Resource};
+use question_view::{Asked, Opened, Question, Talk};
 use serde::{Deserialize, Serialize};
 use view::methods::HostRandom;
 use view::prelude::*;
-use view::{Running, Task};
+use view::{Seat, Task};
 use working_view::{Doing, Turns};
 
 use crate::Sidebar;
@@ -24,7 +25,7 @@ use crate::model::{OPEN, OpenItem, Rows, Writes};
 use crate::offered::Offered;
 use crate::sharing::ROW;
 use crate::words;
-use notifications_contract::Filed;
+use notifier_trait::Filed;
 
 pub(crate) const TIDIER: &str = "desk/tidier";
 pub(crate) const TIDYING: &str = "desk/tidying";
@@ -44,13 +45,14 @@ pub(crate) fn fields() -> [Field; 5] {
     ]
 }
 
-/// A tidy asked and not yet applied or stopped: its ask's message id, agent, quickchat, rows with
+/// A tidy asked and not yet applied or stopped: its ask's message id, agent, the conversation it opened, rows with
 /// the group each stood in, and the person's words.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub(crate) struct Tidying {
     pub(crate) ask: String,
     pub(crate) agent: u64,
-    pub(crate) quickchat: Option<u64>,
+    #[serde(default)]
+    pub(crate) talk: Option<Opened>,
     pub(crate) sent: Vec<String>,
     #[serde(default)]
     pub(crate) groups: Vec<Option<String>>,
@@ -96,7 +98,7 @@ pub(crate) struct Tidied {
     pub(crate) ask: Option<String>,
     pub(crate) agent: u64,
     #[serde(default)]
-    pub(crate) quickchat: Option<u64>,
+    pub(crate) talk: Option<Opened>,
     #[serde(default)]
     pub(crate) said: Option<String>,
     pub(crate) end: End,
@@ -107,7 +109,7 @@ impl Tidied {
         Self {
             ask: Some(tidying.ask.clone()),
             agent: tidying.agent,
-            quickchat: tidying.quickchat,
+            talk: tidying.talk.clone(),
             said: tidying.said.clone(),
             end,
         }
@@ -168,7 +170,7 @@ impl Group {
     }
 }
 
-/// What the agent's first message in the quickchat says to Tidy; each of them ends the ask.
+/// What the agent's first message there says to Tidy; each of them ends the ask.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub(crate) enum Heard {
     /// The answer its desk-tidy block holds.
@@ -179,7 +181,7 @@ pub(crate) enum Heard {
     Said(String),
 }
 
-pub(crate) fn heard(row: &MsgRow, agent: u64) -> Option<Heard> {
+pub(crate) fn heard(row: &Message, agent: u64) -> Option<Heard> {
     let by_the_agent = row.author == Principal::Account(agent);
     let standing = by_the_agent & !row.deleted;
     if !standing {
@@ -195,7 +197,7 @@ pub(crate) fn heard(row: &MsgRow, agent: u64) -> Option<Heard> {
     let heard = match block.map(|text| serde_json::from_str::<Answer>(text)) {
         Some(Ok(answer)) => Heard::Tidy(answer),
         Some(Err(unread)) => Heard::Unread(unread.to_string()),
-        None => Heard::Said(first_sentence(&row.text)),
+        None => Heard::Said(first_sentence(&messaging_trait::plain_text(&row.blocks))),
     };
     Some(heard)
 }
@@ -232,8 +234,8 @@ const HOW: Words = Words::as_is(
      whole new grouping: a listed row in no group and not removed leaves its group. Desk \
      keeps each row where it sits, and starred rows are not listed and stay as they are. \
      A link that names an app and nothing in it is that app itself, kept there to open it: it is \
-     never finished, so only group it. A quickchat's link says its title, which is all you are \
-     shown of one that is not yours. \
+     never finished, so only group it. A link that says a title is a question put to an agent, and \
+     its title is all you are shown of one that is not yours. \
      Your first message here is the answer: without that block, Desk stays as it is.",
 );
 
@@ -254,8 +256,8 @@ const EXAMPLE: &str = r#"{"groups": [{"name": "Release", "rows": [1, 4]}], "remo
 const FOLDING_EXAMPLE: &str = r#"{"groups": [{"name": "Release", "rows": [1, 4]}, {"name": "Later", "rows": [2], "folded": true}], "remove": [3]}"#;
 
 /// A row as the request lists it: its item's link and the group it is in. What Desk calls it is
-/// sealed and the request is not, so none says that but a quickchat (`called`): its title is no more
-/// sealed than the request, and quickchat tells it to nobody but the quickchat's two.
+/// sealed and the request is not, so none says that but what a question to an agent opened
+/// (`called`): its title is no more sealed than the request, and nobody but the two in it is told it.
 pub(crate) struct Sent {
     link: String,
     called: Option<String>,
@@ -445,20 +447,23 @@ async fn read_answer(
     account: u64,
     agent: u64,
 ) -> Result<Option<Heard>, Error> {
+    let at = Address::of(resource);
     let mut next = 0;
     loop {
         let rows = host
-            .query(conversations_contract::ask::MessagesAround {
-                resource: resource.clone(),
-                seq: next,
-                viewer: vec![Principal::Account(account)],
-                page: conversations_contract::PageRequest {
+            .query(messaging_trait::ask::Messages {
+                at: at.clone(),
+                around: Some(next),
+                reader: Some(account),
+                page: messaging_trait::PageRequest {
                     after: None,
                     limit: None,
                 },
             })
             .await?;
-        let ahead: Vec<MsgRow> = (rows.into_iter()).filter(|row| row.seq >= next).collect();
+        let ahead: Vec<Message> = (rows.items.into_iter())
+            .filter(|row| row.seq >= next)
+            .collect();
         let Some(last) = ahead.last().map(|row| row.seq) else {
             return Ok(None);
         };
@@ -469,7 +474,7 @@ async fn read_answer(
     }
 }
 
-/// What became of an ask in its quickchat.
+/// What became of an ask in the conversation it opened.
 #[derive(Clone, Debug, PartialEq)]
 enum Came {
     Answered(Heard),
@@ -479,33 +484,31 @@ enum Came {
 
 /// The turn is read before the answer, so one that is over has its answer in what is read after it.
 async fn read_ask(host: Host, resource: Resource, account: u64, agent: u64) -> Result<Came, Error> {
-    let at = Address {
-        resource: resource.clone(),
-        anchor: Vec::new(),
-    };
-    let page = harness_contract::PageRequest::first(1);
-    let marks = (host.query(harness_contract::ask::Marks { at, page })).await;
+    let marks = host.query(agents_trait::ask::Marks {
+        of: Where::At(Address::of(resource.clone())),
+        page: PageRequest::first(1),
+    });
+    let marks = marks.await;
     match read_answer(host, resource, account, agent).await? {
         Some(answer) => Ok(Came::Answered(answer)),
-        None => Ok(Came::Open(marks?.items.into_iter().next())),
+        None => Ok(Came::Open(marks?.items.iter().find_map(Open::read))),
     }
 }
 
-/// What the ask waits on: its quickchat, then its agent's answer there. Of the windows of one device
-/// one ends it, and each says how it stands.
+/// What the ask waits on: the conversation it opened, then its agent's answer there. Of the windows
+/// of one device one ends it, and each says how it stands.
 #[derive(PartialEq, Eq)]
 struct Awaited {
     ask: String,
-    quickchat: Option<u64>,
+    talk: Option<Opened>,
     account: u64,
-    quickchat_runs_as: String,
     ends_it: bool,
 }
 
 /// What Tidy holds in this sidebar beside the shared record.
 #[derive(Default)]
 pub(crate) struct Tidy {
-    pub(crate) quickchat: Running,
+    pub(crate) questions: Seat,
     pub(crate) refused: Option<(u64, String)>,
     pub(crate) offered: Offered,
     asking: Option<Task<()>>,
@@ -517,11 +520,11 @@ pub(crate) struct Tidy {
 }
 
 impl Sidebar {
-    pub(crate) fn follow_quickchat(&mut self, cx: &mut Context<Self>) {
-        cx.follow_running(
+    pub(crate) fn follow_who_takes_questions(&mut self, cx: &mut Context<Self>) {
+        cx.follow_seat(
             self,
-            quickchat_contract::PROGRAM,
-            |view| &mut view.tidy.quickchat,
+            questions_trait::NAME,
+            |view| &mut view.tidy.questions,
             |_, _| {},
         );
     }
@@ -539,10 +542,10 @@ impl Sidebar {
     }
 
     pub(crate) fn tidy_holds(&self, filed: &Filed) -> bool {
-        let asked_in = self.tidying().and_then(|tidying| tidying.quickchat);
-        let held = asked_in.or_else(|| self.tidied().and_then(|tidied| tidied.quickchat));
-        held.is_some_and(|quickchat| {
-            let key = (self.desk.rows).key(&self.reader.quickchat_runs_as, &quickchat.to_string());
+        let asked_in = self.tidying().and_then(|tidying| tidying.talk);
+        let held = asked_in.or_else(|| self.tidied().and_then(|tidied| tidied.talk));
+        held.is_some_and(|opened| {
+            let key = (self.desk.rows).key(&opened.at.program, &opened.path.join("/"));
             self.desk.rows.key(&filed.program, &filed.item) == key
         })
     }
@@ -566,11 +569,11 @@ impl Sidebar {
     }
 
     pub(crate) fn asks_for_a_tidy(&self) -> bool {
-        self.desk.rows.clears() & self.tidy.quickchat.runs()
+        self.desk.rows.clears() & self.tidy.questions.program().is_some()
     }
 
     pub(crate) fn tidies(&self) -> bool {
-        let tidying = self.tidying().is_some() & self.tidy.quickchat.runs();
+        let tidying = self.tidying().is_some() & self.tidy.questions.program().is_some();
         tidying | self.asks_for_a_tidy() | self.undoable().is_some()
     }
 
@@ -585,8 +588,8 @@ impl Sidebar {
         (self.shared.value::<Vec<String>>(SAID_BEFORE)).unwrap_or_default()
     }
 
-    pub(crate) fn see_chat(&mut self, quickchat: u64, cx: &mut Context<Self>) {
-        let link = self.listed_link(quickchat_contract::PROGRAM, &quickchat.to_string());
+    pub(crate) fn see_chat(&mut self, opened: &Opened, cx: &mut Context<Self>) {
+        let link = opened.link(&self.reader.chain);
         self.glance(link, cx);
     }
 
@@ -639,13 +642,13 @@ impl Sidebar {
         self.tidying().filter(|tidying| tidying.ask == ask)
     }
 
-    /// The ask something is still to be read of and its quickchat, once that is known. An ask is
-    /// read until it ends, and one that ended before its quickchat was known until it is.
-    fn to_read(&self) -> Option<(String, Option<u64>)> {
+    /// The ask something is still to be read of and the conversation it opened, once that is known. An
+    /// ask is read until it ends, and one that ended before its conversation was known until it is.
+    fn to_read(&self) -> Option<(String, Option<Opened>)> {
         if let Some(tidying) = self.tidying() {
-            return Some((tidying.ask, tidying.quickchat));
+            return Some((tidying.ask, tidying.talk));
         }
-        let ended = self.tidied().filter(|ended| ended.quickchat.is_none())?;
+        let ended = self.tidied().filter(|ended| ended.talk.is_none())?;
         Some((ended.ask?, None))
     }
 
@@ -673,7 +676,7 @@ impl Sidebar {
                     let tidying = Tidying {
                         ask,
                         agent,
-                        quickchat: None,
+                        talk: None,
                         sent,
                         groups,
                         said,
@@ -691,24 +694,24 @@ impl Sidebar {
     fn tidy_asked_in(
         &mut self,
         ask: &str,
-        opened: Result<Option<u64>, Error>,
+        opened: Result<Option<Opened>, Error>,
         cx: &mut Context<Self>,
     ) {
         match opened {
-            Ok(Some(quickchat)) => self.tidy_opened(ask, quickchat, cx),
+            Ok(Some(opened)) => self.tidy_opened(ask, opened, cx),
             Ok(None) => {}
             Err(refusal) => cx.log_refused("finding Tidy's ask", &refusal),
         }
     }
 
-    /// An ask's quickchat, kept with the record that names the ask, open or ended.
-    fn tidy_opened(&mut self, ask: &str, quickchat: u64, cx: &mut Context<Self>) {
+    /// What an ask opened, kept with the record that names the ask, open or ended.
+    fn tidy_opened(&mut self, ask: &str, opened: Opened, cx: &mut Context<Self>) {
         if let Some(mut tidying) = self.open_ask(ask) {
             self.tidy.in_doubt = false;
-            tidying.quickchat = Some(quickchat);
+            tidying.talk = Some(opened);
             self.keep_tidying(Some(&tidying), cx);
         } else if let Some(mut ended) = self.tidied().filter(|ended| ended.is_of(ask)) {
-            ended.quickchat = Some(quickchat);
+            ended.talk = Some(opened);
             self.edit_tidy(vec![(TIDIED.to_owned(), ended.value())], cx);
         }
         cx.notify();
@@ -725,22 +728,20 @@ impl Sidebar {
             text: request(tidying.said.as_deref(), &rows),
         };
         let ask = question.message_id.clone();
-        let (host, runs_as) = (cx.host(), self.reader.quickchat_runs_as.clone());
+        let host = cx.host();
         self.tidy.asking = Some(cx.land(
-            async move {
-                let aside = quickchat_ask::asked_aside(&question);
-                Ok::<_, Error>(quickchat_ask::send(host, &runs_as, &question, aside).await)
-            },
+            async move { Ok::<_, Error>(question_view::send(host, &question, Talk::Aside).await) },
             move |view, asked, cx| view.tidy_asked(&ask, asked, cx),
         ));
     }
 
     fn row_sent(&self, key: &str, group: Option<String>) -> Sent {
-        let (rows, quickchat) = (&self.desk.rows, &self.reader.quickchat_runs_as);
+        let (rows, takes_questions) = (&self.desk.rows, self.tidy.questions.program());
         let named = item_of(key);
         let link = (named.as_ref()).and_then(|(program, item)| self.listed_link(program, item));
-        let is_a_quickchat = named.is_some_and(|(_, item)| rows.key(quickchat, &item) == key);
-        let row = rows.open.get(key).filter(|_| is_a_quickchat);
+        let is_of_a_question = (named.zip(takes_questions))
+            .is_some_and(|((_, item), program)| rows.key(program, &item) == key);
+        let row = rows.open.get(key).filter(|_| is_of_a_question);
         Sent {
             link: link.unwrap_or_default(),
             called: row.map(|row| row.title.clone()),
@@ -752,7 +753,7 @@ impl Sidebar {
         self.tidy.asking = None;
         let open = self.open_ask(ask);
         match asked.unwrap_or_else(|refused| Asked::Refused(design::sentence(&refused))) {
-            Asked::Opened(quickchat) => self.tidy_opened(ask, quickchat, cx),
+            Asked::Opened(opened) => self.tidy_opened(ask, opened, cx),
             Asked::InDoubt => self.tidy.in_doubt = open.is_some(),
             Asked::Refused(why) => {
                 if let Some(tidying) = open {
@@ -764,20 +765,18 @@ impl Sidebar {
     }
 
     pub(crate) fn read_tidy(&mut self, cx: &mut Context<Self>) {
-        let Some(((ask, quickchat), account)) = self.to_read().zip(self.reader.account) else {
+        let Some(((ask, talk), account)) = self.to_read().zip(self.reader.account) else {
             return;
         };
         let asked = self.tidy.asking.is_none();
         let ends_it = self.files_here();
-        if !(asked & self.desk_ready() & (ends_it | quickchat.is_some())) {
+        if !(asked & self.desk_ready() & (ends_it | talk.is_some())) {
             return;
         }
-        let runs_as = self.reader.quickchat_runs_as.clone();
         let awaited = Awaited {
             ask: ask.clone(),
-            quickchat,
+            talk: talk.clone(),
             account,
-            quickchat_runs_as: runs_as.clone(),
             ends_it,
         };
         let held = self.tidy.reading.as_ref().map(|(held, _)| held);
@@ -787,23 +786,21 @@ impl Sidebar {
         if held.is_some_and(|held| held.ask != ask) {
             self.let_the_tidier_go();
         }
-        let reading = match self.tidying().zip(quickchat) {
+        let reading = match self.tidying().zip(talk) {
             None => {
                 let named = ask.clone();
                 cx.keep(
                     move |_, reading| {
                         let (host, ask) = (reading.host(), named.clone());
-                        let runs_as = runs_as.clone();
-                        async move { quickchat_ask::posted(&host, &runs_as, ask).await }
+                        async move { question_view::put(&host, ask).await }
                     },
                     move |view, opened, cx| view.tidy_asked_in(&ask, opened, cx),
                 )
             }
-            Some((tidying, quickchat)) => {
-                let resource = quickchat_contract::resource(&runs_as, quickchat);
+            Some((tidying, opened)) => {
                 let agent = tidying.agent;
                 cx.keep(
-                    move |_, reading| read_ask(reading.host(), resource.clone(), account, agent),
+                    move |_, reading| read_ask(reading.host(), opened.at.clone(), account, agent),
                     move |view, came, cx| view.tidy_read(&tidying, came, cx),
                 )
             }
@@ -822,7 +819,7 @@ impl Sidebar {
             }
             Ok(Came::Answered(_)) => {}
             Ok(Came::Open(mark)) => self.tidier_is_at(mark, cx),
-            Err(refusal) => cx.log_refused("reading Tidy's quickchat", &refusal),
+            Err(refusal) => cx.log_refused("reading Tidy's answer", &refusal),
         }
     }
 

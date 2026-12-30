@@ -75,7 +75,7 @@ fn a_sub_page_and_its_link_are_one_write_and_it_opens_once_they_land() {
     assert_eq!((make, *page), (&made, PLANS));
     assert_eq!((chain.made(), chain.linked()), (true, true));
     assert_eq!(shown(&mut cx, &pages), (None, Some(SUB)));
-    let filed = cx.host().requests::<Submit<hierarchy::Hierarchy>>();
+    let filed = cx.host().requests::<Submit<hierarchy_trait::Asked>>();
     assert!(filed.is_empty(), "the program files what it makes");
 }
 

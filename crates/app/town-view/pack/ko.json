@@ -43,10 +43,6 @@
     "Create an account to join Town",
     "타운에 들어가려면 계정을 만드세요"
   ],
-  "home_owner_mismatch": [
-    "Home owner mismatch",
-    "집의 소유자가 맞지 않습니다"
-  ],
   "incomplete_or_inconsistent_resident_read": [
     "Incomplete or inconsistent resident read",
     "주민 정보가 덜 읽혔거나 서로 맞지 않습니다"
@@ -158,10 +154,6 @@
   "town_could_not_open": [
     "Town could not open",
     "타운을 열 수 없었습니다"
-  ],
-  "town_folder_owner_mismatch": [
-    "Town folder owner mismatch",
-    "타운 폴더의 소유자가 맞지 않습니다"
   ],
   "town_grew_too_large_to": [
     "Town grew too large to save",

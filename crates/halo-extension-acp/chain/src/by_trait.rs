@@ -4,14 +4,16 @@
 use std::future::Future;
 
 use ::program::{AccountNumber, Ctx, Error, ProgramId, QueryCtx, code, invalid};
+use abi::open::{Later, Open};
 use abi::role::halo::http::{Method, Response};
 use halo_queue::Delivery;
 use harness_provider_trait::{
-    Answering, Capability, Feed, HarnessProvider, Provider, Request, Returned, Turns,
+    Account, Answering, Capability, Feed, HarnessProvider, OpenRequest, Provider, Request,
+    Returned, Standstill, Turns,
 };
 use model_wire::{LISTED, MODELS, Offered, TURN};
 use pending_trait::Pending;
-use store::PageRequest;
+use store::{PageRequest, PageRows};
 
 use crate::commands::{Stands, stands};
 use crate::{Acp, ITS_OWN_CHOICE, turns};
@@ -97,7 +99,42 @@ impl HarnessProvider for Acp {
         Ok(Some(Provider {
             word: provider,
             remembers: None,
+            name: Later(None),
+            naming: Later(None),
         }))
+    }
+
+    fn standstill(_: &QueryCtx, _: String) -> Result<Option<Standstill>, Error> {
+        Ok(None)
+    }
+
+    fn ready(_: &QueryCtx, _: String) -> Result<u64, Error> {
+        Ok(1)
+    }
+
+    /// None: a command signs in by itself, on the computer it runs on.
+    fn accounts(_: &QueryCtx, _: PageRequest) -> Result<PageRows<Open<Account>>, Error> {
+        Ok(PageRows {
+            items: Vec::new(),
+            next: None,
+        })
+    }
+
+    fn open_requests(
+        ctx: &QueryCtx,
+        asker: ProgramId,
+        delivery: Delivery,
+        page: PageRequest,
+    ) -> Result<PageRows<Open<OpenRequest>>, Error> {
+        let open = halo_queue::open_calls(ctx, &asker, &delivery, &page)?;
+        let open = open.map(|call| {
+            Open::of(&OpenRequest {
+                number: call.id,
+                node: call.node,
+                since: call.since,
+            })
+        });
+        Ok(PageRows::from(open))
     }
 
     /// None: an agent works through acp only where its settings name it.

@@ -485,6 +485,9 @@ pub fn made(outputs: &[Vec<u8>]) -> Result<Vec<(&'static str, u64)>, String> {
         .collect()
 }
 
+/// The program whoever leads the team is greeted by.
+pub type Greeted = conversations_contract::Contract;
+
 /// `list` is the page of things to set up, where the founding left one: chief's welcome gives it.
 pub fn greeting(
     chief: u64,

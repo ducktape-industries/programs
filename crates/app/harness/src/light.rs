@@ -237,7 +237,7 @@ impl Destination {
             if was_refused(ctx, thread.id, id)? {
                 continue;
             }
-            if is_said_in(ctx, thread, &place, &at, &text)? {
+            if is_said_in(ctx, thread, &place, &Place::from(at), &text)? {
                 return Ok(None);
             }
         }

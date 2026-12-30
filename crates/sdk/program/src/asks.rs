@@ -1,23 +1,27 @@
 //! Whom a view asks, and for what. Each request a view can send a program leaves the program's name and
 //! the request's in the view's data, where the linker keeps them only while the code that sends it is
-//! kept, so what is left is what this view can send and no list says it. Pack reads it ([`of`]) and
-//! writes it into the code the view is packed as ([`SECTION`]), as [`crate::schema::Calls`] beside those the
-//! program itself calls, each with the part of the asked program's interface it needs
-//! ([`crate::schema::part`]).
-use std::collections::BTreeMap;
+//! kept, so what is left is what this view can send and no list says it. Pack reads it ([`of`],
+//! [`by_trait`]) and writes it into the code the view is packed as ([`SECTION`]), as
+//! [`crate::schema::Calls`] beside those the program itself calls: each program with the part of its
+//! interface the view needs ([`crate::schema::part`]), and each role asked by its trait with the ops and
+//! queries of it that the view sends.
+use std::collections::{BTreeMap, BTreeSet};
 use std::marker::PhantomData;
 
 use crate::answers::{self, Routes};
 use crate::schema::Callee;
-use crate::{Ask, Interface};
+use crate::within::method;
+use crate::{Act, Ask, Interface};
 
 /// Whom the view in a code asks. Code with no view, or packed before views said it, has none.
 pub const SECTION: &str = "ducktape.asks";
 
 const MARK: [u8; 16] = *b"71c04ef8a92d5b36";
 const MARKED: usize = 256;
-const OP: &str = "op";
-const QUERY: &str = "query";
+pub(crate) const OP: &str = "op";
+pub(crate) const QUERY: &str = "query";
+const OP_BY_TRAIT: &str = "trait-op";
+const QUERY_BY_TRAIT: &str = "trait-query";
 const EVERY: &str = "*";
 const NO_ROLE: &str = "-";
 const END: u8 = b'\n';
@@ -37,14 +41,20 @@ pub struct Asked {
 struct Every<P>(PhantomData<P>);
 
 impl<P: Interface> Every<P> {
-    const OP: [u8; MARKED] = marked::<P>(OP, EVERY);
-    const QUERY: [u8; MARKED] = marked::<P>(QUERY, EVERY);
+    const OP: [u8; MARKED] = marked::<P>(Kind::Op, EVERY);
+    const QUERY: [u8; MARKED] = marked::<P>(Kind::Query, EVERY);
 }
 
 struct One<A>(PhantomData<A>);
 
 impl<A: Ask> One<A> {
-    const QUERY: [u8; MARKED] = marked::<A::Program>(QUERY, A::ROUTE);
+    const QUERY: [u8; MARKED] = marked::<A::Program>(Kind::Query, A::ROUTE);
+}
+
+struct Does<A>(PhantomData<A>);
+
+impl<A: Act> Does<A> {
+    const OP: [u8; MARKED] = marked::<A::Program>(Kind::Op, A::NAME);
 }
 
 /// This code sends `P` ops.
@@ -62,11 +72,28 @@ pub fn query<A: Ask>() {
     leave(const { &One::<A>::QUERY });
 }
 
+/// This code sends the op `A` of a trait.
+pub fn act<A: Act>() {
+    leave(const { &Does::<A>::OP });
+}
+
 fn leave(mark: &'static [u8; MARKED]) {
     core::hint::black_box(mark);
 }
 
-const fn marked<P: Interface>(kind: &str, asked: &str) -> [u8; MARKED] {
+#[derive(Clone, Copy)]
+enum Kind {
+    Op,
+    Query,
+}
+
+const fn marked<P: Interface>(kind: Kind, asked: &str) -> [u8; MARKED] {
+    let kind = match (kind, P::TRAIT) {
+        (Kind::Op, None) => OP,
+        (Kind::Query, None) => QUERY,
+        (Kind::Op, Some(_)) => OP_BY_TRAIT,
+        (Kind::Query, Some(_)) => QUERY_BY_TRAIT,
+    };
     let role = match P::ROLE {
         Some(role) => role,
         None => NO_ROLE,
@@ -94,35 +121,67 @@ const fn marked<P: Interface>(kind: &str, asked: &str) -> [u8; MARKED] {
     bytes
 }
 
-/// What the code of a view asks each program, by the marks it holds.
-pub fn of(view: &[u8]) -> Result<Vec<Asked>, String> {
-    let mut asked = BTreeMap::new();
-    let marks = view.windows(MARK.len()).enumerate();
-    for (at, _) in marks.filter(|(_, window)| *window == MARK) {
+/// One mark as it reads: the kind of the request, whom it is asked of by the name their contract or their
+/// trait says and by the role, and the request.
+struct Mark<'a> {
+    kind: &'a str,
+    of: &'a str,
+    role: Option<&'a str>,
+    request: &'a str,
+}
+
+fn marks(view: &[u8]) -> Result<Vec<Mark<'_>>, String> {
+    let at = view.windows(MARK.len()).enumerate();
+    let at = at.filter(|(_, window)| *window == MARK).map(|(at, _)| at);
+    at.map(|at| {
         let rest = &view[at + MARK.len()..];
         let said = rest.split(|byte| *byte == END).next().unwrap_or_default();
-        read(said, &mut asked).ok_or_else(|| {
-            let said = String::from_utf8_lossy(&said[..said.len().min(MARKED)]);
-            format!("the view's code holds a mark of what it asks that says nothing: {said:?}")
-        })?;
+        read(said).ok_or_else(|| says_nothing(said))
+    })
+    .collect()
+}
+
+fn says_nothing(said: &[u8]) -> String {
+    let said = String::from_utf8_lossy(&said[..said.len().min(MARKED)]);
+    format!("the view's code holds a mark of what it asks that says nothing: {said:?}")
+}
+
+fn read(said: &[u8]) -> Option<Mark<'_>> {
+    let mut words = str::from_utf8(said).ok()?.splitn(4, ' ');
+    Some(Mark {
+        kind: words.next()?,
+        of: words.next()?,
+        role: words.next().map(|role| (role != NO_ROLE).then_some(role))?,
+        request: words.next()?,
+    })
+}
+
+/// What the code of a view asks each program by the program's own ops and queries, by the marks it holds.
+pub fn of(view: &[u8]) -> Result<Vec<Asked>, String> {
+    let mut asked = BTreeMap::new();
+    let by_trait = [OP_BY_TRAIT, QUERY_BY_TRAIT];
+    let marks = marks(view)?.into_iter();
+    for mark in marks.filter(|mark| !by_trait.contains(&mark.kind)) {
+        let Mark {
+            kind, of, request, ..
+        } = mark;
+        noted(&mark, &mut asked)
+            .ok_or_else(|| says_nothing(format!("{kind} {of} {request}").as_bytes()))?;
     }
     Ok(asked.into_values().collect())
 }
 
-fn read(said: &[u8], asked: &mut BTreeMap<String, Asked>) -> Option<()> {
-    let mut words = str::from_utf8(said).ok()?.splitn(4, ' ');
-    let (kind, program, role, request) =
-        (words.next()?, words.next()?, words.next()?, words.next()?);
-    let of_it = asked.entry(program.to_owned()).or_insert_with(|| Asked {
-        program: program.to_owned(),
-        callee: match role {
-            NO_ROLE => Callee::Program(program.to_owned()),
-            role => Callee::Role(role.to_owned()),
+fn noted(mark: &Mark<'_>, asked: &mut BTreeMap<String, Asked>) -> Option<()> {
+    let of_it = asked.entry(mark.of.to_owned()).or_insert_with(|| Asked {
+        program: mark.of.to_owned(),
+        callee: match mark.role {
+            None => Callee::Program(mark.of.to_owned()),
+            Some(role) => Callee::Role(role.to_owned()),
         },
         ops: false,
         queries: Some(Routes::new()),
     });
-    match (kind, request) {
+    match (mark.kind, mark.request) {
         (OP, EVERY) => of_it.ops = true,
         (QUERY, EVERY) => of_it.queries = None,
         (QUERY, route) => {
@@ -134,6 +193,30 @@ fn read(said: &[u8], asked: &mut BTreeMap<String, Asked>) -> Option<()> {
         _ => return None,
     }
     Some(())
+}
+
+/// What the code of a view asks by a trait, by the role whose program it asks: the trait, and each op and
+/// query of it that the view sends, as [`within::methods`](crate::within::methods) names them. A trait asked
+/// of the program an address names is not among them, since nobody knows here which program that is.
+pub fn by_trait(view: &[u8]) -> Result<BTreeMap<String, BTreeSet<String>>, String> {
+    let mut asked: BTreeMap<String, BTreeSet<String>> = BTreeMap::new();
+    for mark in marks(view)? {
+        let kind = match mark.kind {
+            OP_BY_TRAIT => OP,
+            QUERY_BY_TRAIT => QUERY,
+            _ => continue,
+        };
+        let Some(role) = mark.role else {
+            continue;
+        };
+        let of_it = asked.entry(role.to_owned()).or_default();
+        of_it.insert(mark.of.to_owned());
+        let name = mark.request.split(' ').next().unwrap_or_default();
+        if name != EVERY {
+            of_it.insert(method(mark.of, kind, name));
+        }
+    }
+    Ok(asked)
 }
 
 #[cfg(all(test, not(target_arch = "wasm32")))]
@@ -215,6 +298,45 @@ mod tests {
             queries: None,
         };
         assert_eq!(of(&code.concat()), Ok(vec![shop, clock]));
+    }
+
+    struct Keeps;
+
+    impl Interface for Keeps {
+        const NAME: &'static str = "files";
+        const ROLE: Option<&'static str> = Some("files");
+        const TRAIT: Option<&'static str> = Some("files");
+        type Op = ();
+        type Query = ();
+        type Reply = ();
+    }
+
+    struct Commit;
+
+    impl From<Commit> for () {
+        fn from(_: Commit) {}
+    }
+
+    impl Act for Commit {
+        type Program = Keeps;
+        const NAME: &'static str = "Commit";
+    }
+
+    #[test]
+    fn what_a_view_asks_by_a_trait_is_named_apart_from_what_it_asks_a_program() {
+        let code = [
+            &Does::<Commit>::OP[..],
+            &Every::<Keeps>::QUERY,
+            &One::<Price>::QUERY,
+        ];
+        let code = code.concat();
+        let named = ["files", "files/op/Commit"].map(str::to_owned);
+        let by_trait = BTreeMap::from([("files".to_owned(), BTreeSet::from(named))]);
+        assert_eq!(super::by_trait(&code), Ok(by_trait));
+        let programs: Vec<String> = (of(&code).unwrap().into_iter())
+            .map(|asked| asked.program)
+            .collect();
+        assert_eq!(programs, ["acme/shop"]);
     }
 
     #[test]

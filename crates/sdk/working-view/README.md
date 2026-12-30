@@ -1,42 +1,43 @@
 # working-view
 
 What an agent is doing in a conversation, and beside which message: what every conversation view
-(chat-view, conversations-view, pages-view) shares to draw harness's `Marks`, and what conversations-view, in a frame given `story`, draws harness's
-`Gists` with.
+(chat-view, conversations-view, pages-view) shares to draw an agent's `Marks`, and what conversations-view, in a frame given `story`, draws
+the `Gist`s of its work with. It asks the program that fills the role `agents`, by the trait of that name
+(`crates/traits/agents`), and names no program.
 
 - `spot`: where one agent's work stands in a pane. In the conversation's own list it stands
   beside the message it answers (its place's thread root) when the list draws that message, and
   at the end otherwise. A thread open in a pane of its own shows only the work answering it, at
   its end.
-- `Turns` and `follow`: how far each working conversation's turn has got, from harness's
-  `TurnsNow` for exactly the conversations the view's `Marks` hold, as one question
+- `Turns` and `follow`: how far each working conversation's turn has got, from its
+  `Turns` for exactly the conversations the view's `Marks` hold, as one question
   that stands (`cx.reread_showing`). The view says what it draws from the turns
   (`shows`: each mark's `Doing`, or a linked card's `doing`), and only a turn that moves that draws
   the view: a tool that began and ended inside one block moves the count of a
   mark that still says `thinking…`, which is kept for when it shows. A refused
   question leaves the words that stand. Beside it stands a second question: which of those conversations wait
-  for an AI account, and why none answers (harness's `WaitsOnProvider`, then model's `Standstill` of each
-  provider, `standstill`). `Turns::doing` says so in place of `thinking…` and `retrying…` alone. A harness or a
-  model from before that refuses it, and the marks read as they did. A reply lands as it ends, so a view that hears
+  for an AI account, and why none answers (`Unanswered`, then the `harness-provider` trait's `Standstill` of each
+  provider, `standstill`). `Turns::doing` says so in place of `thinking…` and `retrying…` alone. Where it is
+  refused, the marks read as they did. A reply lands as it ends, so a view that hears
   replies tells its `Turns` which are being said (`Turns::hears`, `Heard::being_said`): those wait for none, and
   say `writing…` for as long as a message in the reply is being written.
 - `Heard` and `hear` (`src/heard.rs`): the replies agents are writing, as they write them, each heard where
-  harness says it is said (`LiveFeeds`, one question that stands for them all). A view, or an entity it draws,
+  it is said (`Feeds`, one question that stands for them all). A view, or an entity it draws,
   implements `Hears` and names the conversations it follows; each one's reply is a `LiveReply`, begun anew
-  at each new feed and grown by what that one says; `went_on` says that it did, and `went_silent` that harness
-  names a place no more. The words come from the computer that asks the model, past the chain (`lane.follow`),
-  and settle nothing: what a post heard became is harness's to say (`PostFates`, by the `Heard::feed` it was heard
-  at), and a reply is over once `reply_forming` is past its number. So a
-  feed harness names no more is left, and one that finishes or breaks is over, while what was heard stands, since
+  at each new feed and grown by what that one says; `went_on` says that it did, and `went_silent` that a
+  place is named no more. The words come from the computer that asks the model, past the chain (`lane.follow`),
+  and settle nothing: what a post heard became is for whoever runs the agents to say (`Fates`, by the
+  `Heard::feed` it was heard at), and a reply is over once `reply_forming` is past its number. So a
+  feed named no more is left, and one that finishes or breaks is over, while what was heard stands, since
   the reply may land still. A feed says the same bytes from the first to whoever opens it, so where the app opens
   one again, only what is new is added. A host without `lane.follow` hears none, so a view shows what the chain
   holds beside it. Such a view declares `Lane`.
 - `AtWork` (`src/at_work.rs`): an entity that knows who works now and on what, network-wide, from
-  harness's `AtWork` as one question that stands. `busy` is each agent once with all it works on, none where
-  harness says nothing, as on a network that runs no harness. Agents and their works stand in the order they
+  `Works` as one question that stands. `busy` is each agent once with all it works on, none where
+  nothing says it, as on a network that runs no agents. Agents and their works stand in the order they
   began, by conversation where they were there from the first read, and one that joins stands last, so nothing
   a reader looks at changes its place. What a `Work` is on (`On`) is the thing's own name where its conversation
-  is bound to a thing (`Thing`, conversations' `PlaceLabel`). A room says only where, so work bound to a room, to a
+  is bound to a thing (`Thing`, as its own program describes it by the `resource` trait). A room says only where, so work bound to a room, to a
   thread or to nothing is called by what gave it: the post that opened its thread, else the
   message that asked for it, else that post where the agent opened the thread itself. One said on a thing, as a
   review on a change is, calls the work as that thing; one said in a room calls it by its words (`Words`), with who
@@ -52,7 +53,7 @@ What an agent is doing in a conversation, and beside which message: what every c
   view declares `Program`, `Blob` and `Store`: a message is read by its program's
   own interface, which the SDK keeps on the device (`crates/sdk/view/README.md`).
 - `GivenHere` and `follow_given` (`src/given.rs`): what gave each mark of one place its work, for a view whose
-  rows say the work before who does it: harness's `WorkOf` for exactly the conversations the view's `Marks` hold,
+  rows say the work before who does it: `Works` of exactly the conversations the view's `Marks` hold,
   one question that stands and that no step of a turn moves, and the first words of the messages it names.
   `Given::called` is the thing the conversation is bound to, unless that is this place, else the words that opened
   the thread the mark answers, else those that asked for it there, the agent's own last, else its topic, as
@@ -77,35 +78,35 @@ What an agent is doing in a conversation, and beside which message: what every c
 - `day` (`src/day.rs`): an amount an hour or a day as a column each, which a hand slides over, a finger or the
   arrows too. A `Column` holds how much it stands for, what is told of it and its name, and one with its
   amount over it has its name under it at all times; the view shows what came of the one told.
-- `Doing`: one word for each harness state: `thinking…` while the agent asks its model; the tool
+- `Doing`: one word for each state a mark says: `thinking…` while the agent asks its model; the tool
   it called last in words with how many tools the turn has called (`searching code · tool 9`)
-  while it runs tools, and that tool's kind, as harness's `TurnsNow` says them; `writing…`, `waiting…`, `retrying…`,
+  while it runs tools, and that tool's kind, as `Turns` says them; `writing…`, `waiting…`, `retrying…`,
   `waiting for an AI account…` while its provider has none that answers, `reaching its computer…` while the computer
   an agent of its own works on has not taken the turn, `stopped`, and
   `received, waiting its turn` while a conversation busy elsewhere holds a message said here. The words are the
   tool's own, so this crate names no tool. `act` says them without how many tools the turn has
   called, for a line that has no room for a count, and `drawn_as` is the
   icon that stands for it, its tool's own or else one for the kind of act.
-- `mark_key`: one mark's identity, its conversation and its place's key, since harness's
+- `mark_key`: one mark's identity, its conversation and its place's key, since
   `Marks` holds one row for each conversation and place: a conversation working in one place
   while it holds a message said in another has two marks. A view names each mark's element by it
   and finds a row again by it, never by the conversation alone.
 - `Shown` and `mark`: the mark's key, words and face on the soft Highlight. The words are as long as a
   tool says them, so a mark wider than its row goes on to its own next line instead of past the
   row's end. The view gives the mark its
-  role, and pressing it opens the agent's conversation at `work_link`, harness's link naming the
-  conversation by its number, which the agents view opens. Its words move at every tool, so the mark is
+  role, and pressing it opens the agent's conversation at `work_link`, the link naming the
+  conversation by its number under the program that runs it, which the caller names (`cx.follow_seat`). Its words move at every tool, so the mark is
   not live: a screen reader says them where the person goes to it, and a view that tells somebody that
   an agent began or ended tells that alone (`design::Told`). A tool's words follow the picture of its
   kind (`src/picture.rs`): one that looks, one that writes, one that runs something; the kind is
-  harness's fact, so a tool this crate has never heard of is drawn too. A line that changes while it
+  told with it, so a tool this crate has never heard of is drawn too. A line that changes while it
   is watched pushes the one before it up (`design::rolled_line`), and `reads` says whether the agent
   looks at something now.
 - `under`: the row the marks of a message stand in, under its text, on every
   pane width, so a mark takes no width from the text, covers none of it and never moves as its
   words change. Marks that do not fit one line go on to the next.
 - `there` (`src/there.rs`): the open conversations at each of many duck:// links, for every view that
-  asks harness who is at more than one thing. It asks harness's `StandingAt` once for each link and
+  asks who is at more than one thing. It asks `Standing` once for each link and
   answers when all have: a node works a standing question out whole again whichever of its links
   moved, and an agent moves at one link and no other.
 - `Stood`, `Line` and `line` (`src/stands.rs`): how the thing a duck:// link names stands, for
@@ -113,7 +114,7 @@ What an agent is doing in a conversation, and beside which message: what every c
   (`store::standings`), the open conversations bound there (`there`) and their turns: over
   in its program's word; else the agent at work there and what it does; else what holds it, as its
   program says or else the first wait of an agent there; else `Stopped`, begun with nobody at work and
-  nothing said to hold it; else its program's word for not begun. Until harness has said who is at a thing,
+  nothing said to hold it; else its program's word for not begun. Until it is said who is at a thing,
   one under way stands as nothing, never as `Stopped`. A link whose program says no standing
   stands only while an agent works there. `Line` is what a row draws and compares, the face of the agent at
   work among it, which the view answers from its own `Faces`, and `line` draws it: its state word whole,
@@ -123,16 +124,13 @@ What an agent is doing in a conversation, and beside which message: what every c
   than its half takes no more than its own width. A view that lays a thing out in more than one line takes
   the pieces instead: `words` and `ago`.
 - `Hold`, `Waits` and `follow_waits` (`src/waits.rs`): the one wording of a wait, for every view that says
-  one, of harness's own (`Hold::of`) and of what a program says holds its thing (`Hold::by`). It is said for
-  a person: a block as the time it comes (`until about 2:50 AM`, corrected once it is a minute off, `until a
-  set time` until the node has said), a change of forge as forge labels it, a check by its name, a file by
-  its own name, an account by its name; never a block's number, a commit's id or a whole path. A link reads
-  as its own program labels it, and by the screen or the app and path it leads to where that labels nothing. A view keeps a
-  `Waits`, says where it is (`SaysWaits`), or gives it an entity of its own that the parts which say a wait
-  read and nothing else is drawn by, calls `follow_waits` with exactly the holds it draws, once what it draws has changed and never while it draws, hands `Waits::ticked` each head, and draws again when that says a time moved.
-
+  one, whether a program says it holds its thing or an agent rests until it (`Hold::by`): an account by its name,
+  a link as its own program labels it, and by the screen or the app and path it leads to where that labels
+  nothing. A view keeps a `Waits`, says where it is (`SaysWaits`), or gives it an entity of its own that the parts
+  which say a wait read and nothing else is drawn by, and calls `follow_waits` with exactly the holds it draws, once
+  what it draws has changed and never while it draws.
 - `story` (`src/story.rs`): what a conversation's agent did, for a view that tells it beside the messages it
-  posted. `Stories::fold` takes harness's `Gists` as they are read, forward from `next`, and keeps each `Step`
+  posted. `Stories::fold` takes the `Gist`s `Told` answers as they are read, forward from `next`, and keeps each `Step`
   its agent took and each post it made, in the order of both. `Stories::led` is the story of one post: the
   steps between two moments the view names (a post or a time, to a post or to now), whatever else the agent was
   asked or posted elsewhere on the way, since only the view knows which messages are its own. A post is named

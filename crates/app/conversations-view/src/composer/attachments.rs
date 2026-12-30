@@ -9,7 +9,7 @@ use std::rc::Rc;
 use std::sync::Arc;
 
 use conversations_contract::message::Attachment;
-use conversations_contract::{KeptFile, SealedFile};
+use conversations_contract::{KeptFile, SealedFile, link};
 use file_reads::picked::{framed, named};
 use seal::segments;
 use serde::{Deserialize, Serialize};
@@ -335,10 +335,10 @@ impl Draft {
 
 pub fn folder(channel: &str) -> String {
     let at = crate::place::address(channel);
-    if let Some(room) = chat_contract::room_of(&at.root_key()) {
+    if let Some(room) = crate::place::room(at.clone()) {
         return room;
     }
-    let mut path = chat_contract::conversation_path(&at, 0);
+    let mut path = link::chat_path(link::CHAT_AT, &at, 0);
     path.pop();
     path.join("/")
 }
@@ -346,7 +346,7 @@ pub fn folder(channel: &str) -> String {
 pub fn path(channel: &str, message: &str, name: &str) -> String {
     format!(
         "/{}/{}/{message}/{name}",
-        chat_contract::FILES_ROOT,
+        conversations_contract::FILES_ROOT,
         folder(channel)
     )
 }
@@ -361,12 +361,12 @@ pub fn meta(
     let mut meta = BTreeMap::from([
         (
             "source.program".to_owned(),
-            chat_contract::PROGRAM.to_owned(),
+            crate::place::resource(channel).program,
         ),
         ("source.channel".to_owned(), folder(channel)),
-        (files_contract::PUT_FOR.to_owned(), message.to_owned()),
+        (files_trait::PUT_FOR.to_owned(), message.to_owned()),
         (
-            files_contract::TAKEN_OUT_BY.to_owned(),
+            files_trait::TAKEN_OUT_BY.to_owned(),
             conversations_contract::PROGRAM.to_owned(),
         ),
         ("name".to_owned(), file.original.clone()),
@@ -440,11 +440,8 @@ mod tests {
         draft.attach(picked("plan.txt", 1), None);
         let said = meta("general", "message-1", Some(7), &draft.attachments[0]);
         let of = |key: &str| said.get(key).map(String::as_str);
-        assert_eq!(of(files_contract::PUT_FOR), Some("message-1"));
-        assert_eq!(
-            of(files_contract::TAKEN_OUT_BY),
-            Some(conversations::PROGRAM)
-        );
+        assert_eq!(of(files_trait::PUT_FOR), Some("message-1"));
+        assert_eq!(of(files_trait::TAKEN_OUT_BY), Some(conversations::PROGRAM));
     }
 
     #[test]

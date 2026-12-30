@@ -4,7 +4,7 @@
 use std::collections::{BTreeMap, BTreeSet};
 
 use harness_contract::{BoundConversation, PageRequest, Place};
-use notifications_contract::{PanelMark, PanelsFor};
+use notifier_trait::{PanelMark, PanelsFor};
 use store::standings::{On, Stage, Standing, Tone};
 use view::accounts::{Names, Principal};
 use view::labels::Standings;
@@ -22,6 +22,7 @@ use crate::stats::Failing;
 use crate::tokens::{HOUR, Range, window};
 use crate::told::{Told, tell};
 use crate::usage::{DAY, Tab};
+use crate::waits::waited_for;
 use crate::{Agents, Look, Screen};
 
 pub(crate) const ROUTE: &str = "work";
@@ -543,7 +544,7 @@ async fn due(
         account,
         rows: u8::MAX,
     };
-    let panels = notifications_contract::ask::Panels { of };
+    let panels = notifications_trait::ask::Panels { of };
     let panels = host.query(panels).await?.into_iter();
     let panels = panels.filter_map(|(_, panel)| panel.read());
     let rows = panels.flat_map(|panel| panel.rows);
@@ -703,7 +704,6 @@ pub(crate) fn stood(
     at_work: &BTreeSet<u64>,
     failing: &BTreeMap<u64, Stands>,
     owner: Option<&Standing>,
-    chain: &str,
 ) -> (Stands, Option<usize>) {
     let failed = seats.iter().enumerate();
     let failed = failed.filter_map(|(at, seat)| Some((at, failing.get(&seat.conversation)?)));
@@ -727,7 +727,7 @@ pub(crate) fn stood(
     }
     let wait = seats.iter().enumerate().find_map(|(at, seat)| {
         let wait = seat.open.as_ref()?.waiting.as_ref()?;
-        Some((at, wait))
+        Some((at, waited_for(wait)?))
     });
     let of_the_work = match (stage, wait) {
         (
@@ -736,7 +736,7 @@ pub(crate) fn stood(
             }),
             _,
         ) => Stands::Held(Hold::by(on)),
-        (_, Some((at, wait))) => return (Stands::Held(Hold::of(wait, chain)), Some(at)),
+        (_, Some((at, hold))) => return (Stands::Held(hold), Some(at)),
         (Some(Stage::Waiting { on }), None) => Stands::Held(Hold::by(on)),
         (Some(Stage::UnderWay), None) => Stands::Stopped,
         (Some(Stage::Unstarted { word }), None) => Stands::Said(word.clone(), Tone::Quiet),
@@ -900,7 +900,7 @@ impl State {
     fn stood_by(&self, about: &About, seats: &[&Seat], basis: &Basis) -> Option<(Lead, Stands)> {
         let owner = self.owners.get(about);
         let said = owner.and_then(Option::as_ref);
-        let (stands, whose) = stood(seats, &basis.at_work, &basis.failing, said, &self.chain);
+        let (stands, whose) = stood(seats, &basis.at_work, &basis.failing, said);
         let says_itself = matches!(
             stands,
             Stands::Working | Stands::Failing(_) | Stands::Again(_)

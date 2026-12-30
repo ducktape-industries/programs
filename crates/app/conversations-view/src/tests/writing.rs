@@ -513,30 +513,35 @@ fn replacement_needs_its_own_file_object_even_when_the_path_exists() {
         size: 0,
     };
     cx.host().handle::<FilePick>(move |_| Ok(vec![pick()]));
-    cx.host().handle::<Submit<files::Files>>(|_| {
+    cx.host().handle::<Submit<files_trait::Asked>>(|_| {
         Ok(Submitted::InDoubt {
             frame: [4; 32],
             until: 8,
         })
     });
-    cx.host().handle::<Ask<files::Files>>(|query| {
+    cx.host().handle::<Ask<files_trait::Asked>>(|query| {
         Ok(match query {
-            files::Query::Stat { path, .. } => files::Reply::Stat {
-                snapshot: Some(files::BlobId::Sha256([5; 32])),
-                entry: Some(files::EntryInfo {
-                    path,
-                    node: files::Node::File {
-                        file: files::BlobId::Sha256([6; 32]),
-                        size: 3,
-                        exec: false,
-                    },
-                    meta: Default::default(),
-                }),
-            },
-            files::Query::Spans { .. } => files::Reply::Spans(Some(files::Spans {
+            files_trait::Query::Stat { path, .. } => {
+                files_trait::Reply::Stood(files_trait::Stood {
+                    snapshot: Some(files_trait::Snapshot::named(files_trait::BlobId::Sha256(
+                        [5; 32],
+                    ))),
+                    entry: Some(files_trait::EntryInfo {
+                        path,
+                        node: files_trait::Node::File {
+                            file: files_trait::BlobId::Sha256([6; 32]),
+                            size: 3,
+                            exec: false,
+                        },
+                        meta: Default::default(),
+                    }),
+                })
+            }
+            files_trait::Query::Held { .. } => files_trait::Reply::Held(Some(files_trait::Held {
                 size: 3,
                 meta: Default::default(),
-                spans: Vec::new(),
+                sealed: false,
+                pieces: Vec::new(),
             })),
             query => panic!("unexpected files query: {query:?}"),
         })
@@ -561,8 +566,8 @@ fn replacement_needs_its_own_file_object_even_when_the_path_exists() {
     cx.run_until_parked();
     cx.simulate_click("delivery-first-attach");
     cx.run_until_parked();
-    let asked = cx.host().requests::<Ask<files::Files>>();
-    let compared = |query: &&files::Query| matches!(query, files::Query::Spans { .. });
+    let asked = cx.host().requests::<Ask<files_trait::Asked>>();
+    let compared = |query: &&files_trait::Query| matches!(query, files_trait::Query::Held { .. });
     assert_eq!(asked.iter().filter(compared).count(), 1);
     view.read(|chat| {
         let delivery = &chat.drafts.get(&key).unwrap().waiting[0];
@@ -624,7 +629,7 @@ fn a_post_that_told_no_one_says_so_in_the_room() {
 #[test]
 fn a_deleted_messages_files_are_left_to_conversations_and_one_still_there_is_named() {
     let (mut cx, view, talk) = opened();
-    cx.host().never::<Submit<files::Files>>();
+    cx.host().never::<Submit<files_trait::Asked>>();
     talk.refused.borrow_mut().push(conversations::Refused {
         program: files::PROGRAM.into(),
         files: vec!["/chat/at/m1/cover.pdf".into()],

@@ -44,7 +44,7 @@ impl Canvas {
 
     pub fn canvases_list(
         &self,
-        canvases: &[EntryRow],
+        canvases: &[EntryInfo],
         cx: &mut Context<Self>,
     ) -> (Stateful<Div>, design::Rows) {
         let held = canvases.iter().map(|entry| {

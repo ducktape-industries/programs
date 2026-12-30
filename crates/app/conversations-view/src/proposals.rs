@@ -5,7 +5,7 @@ use std::collections::BTreeMap;
 use view::sentence;
 
 use borsh_json::Interface;
-use chat_contract::Principal;
+use conversations_contract::Principal;
 use conversations_contract::message::{Attachment, Mark};
 use conversations_contract::reread::RowsHeld;
 use conversations_contract::{Block, MsgRow};

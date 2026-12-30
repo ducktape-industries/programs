@@ -23,7 +23,7 @@ fn vote(motion: &Motion) -> open::Vote {
         from: None,
         request: None,
         unasked: Vec::new(),
-        approval: None,
+        answered_at: None,
     }
 }
 

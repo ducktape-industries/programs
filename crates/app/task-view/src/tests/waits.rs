@@ -318,7 +318,7 @@ fn a_wait_on_a_tag_is_never_called_a_code_change() {
                     height: 1,
                     entry: Some(programs_contract::Entry {
                         program,
-                        code: harness::BlobId::Sha256([1; 32]),
+                        code: abi::BlobId::Sha256([1; 32]),
                         params: Vec::new(),
                     }),
                 })

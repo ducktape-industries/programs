@@ -129,22 +129,10 @@ pub(super) fn working() -> Net {
     net
 }
 
-pub(super) fn answers_places(cx: &TestAppContext) {
-    cx.host()
-        .handle::<Query<::conversations::Conversations>>(|query| match query {
-            ::conversations::Query::PlaceLabel { at } => {
-                let id = at.resource.id;
-                let task = id.parse::<u64>().ok();
-                let title = task.map_or_else(|| id.clone(), |task| task_of(task).into());
-                Ok(::conversations::Reply::Label(Some(
-                    ::conversations::Label {
-                        path: vec![id],
-                        title,
-                    },
-                )))
-            }
-            other => panic!("unexpected query: {other:?}"),
-        });
+/// What a thing with a number is called, as the task of that number.
+pub(super) fn is_called(id: &str) -> Option<String> {
+    let task = id.parse::<u64>().ok();
+    Some(task.map_or_else(|| id.to_owned(), |task| task_of(task).into()))
 }
 
 fn dressed(net: Net, dress: Dress) -> TestAppContext {
@@ -514,7 +502,7 @@ fn work_held_by_several_accounts_waits_on_a_person_when_one_of_them_is() {
             since: NOW,
         };
         let none = (Default::default(), Default::default());
-        let (stands, _) = crate::work::stood(&[], &none.0, &none.1, Some(&owner), "");
+        let (stands, _) = crate::work::stood(&[], &none.0, &none.1, Some(&owner));
         crate::work::shelf(&stands, &names, Some(ADA))
     };
     assert_eq!(shelved(&[SCOUT, ADA]), crate::work::Shelf::Yours);

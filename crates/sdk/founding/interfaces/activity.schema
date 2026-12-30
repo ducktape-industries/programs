@@ -160,6 +160,11 @@
               4,
               "Tool",
               "Op__Tool"
+            ],
+            [
+              255,
+              "ByTrait",
+              "TraitsByName"
             ]
           ]
         }
@@ -1033,6 +1038,26 @@
               ]
             ]
           }
+        }
+      }
+    ],
+    [
+      "TraitsByName",
+      {
+        "enum": {
+          "tag_width": 8,
+          "variants": [
+            [
+              5986595994077468742,
+              "activity",
+              "()"
+            ],
+            [
+              2673431689183891375,
+              "activity/query/Sent",
+              "()"
+            ]
+          ]
         }
       }
     ],

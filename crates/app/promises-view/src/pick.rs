@@ -1,6 +1,5 @@
 //! The agents who may be asked, and the list open over them, found by the text typed.
-use harness_contract::AskableAgent;
-use promises_contract::{PageRequest, PageResponse};
+use agents_trait::{AskableAgent, PageRequest, PageRows, Whom, ask::Askable};
 use view::prelude::*;
 
 use crate::{PAGE, Promises};
@@ -28,7 +27,7 @@ impl Picking {
 
 impl Promises {
     pub(crate) fn may_ask_an_agent(&self) -> bool {
-        self.quickchat.runs() && self.account.is_some()
+        self.questions.program().is_some() && self.account.is_some()
     }
 
     pub(crate) fn toggle_picker(&mut self, cx: &mut Context<Self>) {
@@ -72,8 +71,9 @@ impl Promises {
             return;
         };
         let page = PageRequest::resume(None, PAGE);
-        let offered = harness_contract::ask::Askable {
+        let offered = Askable {
             account,
+            of: Whom::Anyone,
             page: page.clone(),
         };
         cx.stand(
@@ -88,12 +88,12 @@ impl Promises {
             return;
         };
         let of = typed.clone();
-        let named = harness_contract::ask::AskableNamed {
+        let named = Askable {
             account,
-            starts: typed.clone(),
+            of: Whom::Named(typed.clone()),
             page,
         };
-        let found = move |agents: PageResponse<AskableAgent>| (of.clone(), agents.items);
+        let found = move |agents: PageRows<AskableAgent>| (of.clone(), agents.items);
         cx.stand(self, |view| &mut view.found, named, found, |_, _| {});
         let is_answered = self.is_answered();
         let entered = self.picking.as_mut().and_then(|open| {

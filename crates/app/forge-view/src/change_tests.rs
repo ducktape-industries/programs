@@ -450,11 +450,11 @@ fn the_conversation_is_the_hidden_chat_channel_and_the_forge_body() {
     cx.run_until_parked();
     assert!(
         cx.host()
-            .requests::<Submit<::conversations::Conversations>>()
+            .requests::<Submit<messaging_trait::Asked>>()
             .iter()
             .any(|op| matches!(
                 op,
-                conversations::Op::Post { at, .. } if at.resource.id == "project:1"
+                messaging_trait::Op::Post(messaging_trait::Post { at, .. }) if at.resource.id == "project:1"
             ))
     );
     view.read(|forge| assert!(forge.reply().unwrap().is_blank()));
@@ -1810,7 +1810,7 @@ fn a_review_and_a_reply_outlive_the_app_that_held_them() {
 
 #[test]
 fn a_reply_refused_after_its_change_was_left_says_so_and_stands_there() {
-    type Post = Submit<::conversations::Conversations>;
+    type Post = Submit<messaging_trait::Asked>;
     let (mut cx, view) = change_screen_as("default", ChangeTab::Conversation, 1);
     cx.host().never::<Post>();
     cx.simulate_input("forge-reply", "Looks good");

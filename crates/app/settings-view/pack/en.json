@@ -126,7 +126,7 @@
     "revoked": "Revoked",
     "revoked_in_text": "revoked",
     "room_you_turned_off_stays": "A room you turned off stays quiet whatever you choose here.",
-    "run_it_on_harness": "Run it on harness…",
+    "run_it_on_program": "Run it on {program}…",
     "running_network": "Running {network}",
     "save": "Save",
     "saved": "Saved",

@@ -90,7 +90,8 @@ in the page's place for as many of CPUs, memory and disk as the computer told th
 `most`, disk alone on a Mac), each beside the most there is; an empty one is no limit, and one nobody changed goes
 back as it stood, to the byte (`src/limits.rs`). A gigabyte is 2^30 bytes, as in Compute. A computer whose release
 knows no limits yet says to update it, and one that can be held to nothing, since it starts no program, has no such
-section. Where the program that measures the use runs on the computer, a press opens its screen.
+section. Where the program that runs builds here (the role `runner`) runs on the computer, a press opens its
+screen, which shows what they use of it.
 
 Under that stands what the owner allows there (`allows` in `src/ui/computers.rs`): whether the
 validators, and whoever they let place a program, place it there too (`Attach`), and then one switch for each

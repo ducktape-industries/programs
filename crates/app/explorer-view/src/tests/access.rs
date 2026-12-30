@@ -83,6 +83,7 @@ pub(super) fn seated(
         }],
         scheduled,
         hooks,
+        None,
     );
     cx.host().handle::<Query<Valset>>(move |query| {
         Ok(match query {

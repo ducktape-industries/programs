@@ -112,6 +112,7 @@ fn a_link_opens_the_file_it_points_at() {
 
 pub(super) fn holds_reads(cx: &TestAppContext) {
     cx.host().never::<Ask<files::Files>>();
+    cx.host().never::<Ask<files_trait::Asked>>();
 }
 
 pub(super) fn answers_held_reads(cx: &mut TestAppContext, net: &Network) {
@@ -119,7 +120,31 @@ pub(super) fn answers_held_reads(cx: &mut TestAppContext, net: &Network) {
     cx.host()
         .handle::<Ask<files::Files>>(move |query| chain.query(files::PROGRAM, &query));
     cx.host().answer_held::<Ask<files::Files>>();
+    reads_contents(cx, net);
+    cx.host().answer_held::<Ask<files_trait::Asked>>();
     cx.run_until_parked();
+}
+
+fn reads_contents(cx: &TestAppContext, net: &Network) {
+    let chain = net.clone();
+    cx.host().handle::<Ask<files_trait::Asked>>(move |query| {
+        chain.ask::<files_trait::Asked>(files::PROGRAM, &query)
+    });
+}
+
+fn reads_by_blobs(cx: &TestAppContext, net: &Network) {
+    let chain = net.clone();
+    cx.host().handle::<Ask<files::Files>>(move |query| {
+        let read = matches!(query, files::Query::Read { .. });
+        assert!(!read, "a file is read by its blobs: {query:?}");
+        chain.query(files::PROGRAM, &query)
+    });
+    let chain = net.clone();
+    cx.host().handle::<Ask<files_trait::Asked>>(move |query| {
+        let read = matches!(query, files_trait::Query::Read { .. });
+        assert!(!read, "a file is read by its blobs: {query:?}");
+        chain.ask::<files_trait::Asked>(files::PROGRAM, &query)
+    });
 }
 
 pub(super) fn page(cx: &TestAppContext) -> Option<String> {
@@ -1226,12 +1251,7 @@ fn shared_file_page(name: &str, bytes: &[u8]) -> (TestAppContext, Network, Reads
     let mut cx = desktop(&net);
     let reads = Reads::default();
     let kept = reads.clone();
-    let chain = net.clone();
-    cx.host().handle::<Ask<files::Files>>(move |query| {
-        let read = matches!(query, files::Query::Read { .. });
-        assert!(!read, "a file is read by its blobs: {query:?}");
-        chain.query(files::PROGRAM, &query)
-    });
+    reads_by_blobs(&cx, &net);
     let blobs = net.clone();
     cx.host().handle::<BlobGet>(move |id| {
         kept.borrow_mut().push(id.clone());
@@ -2151,12 +2171,13 @@ pub(super) fn holds_the_rows_of_shared(cx: &TestAppContext, net: &Network, reads
     let chain = net.clone();
     let answers = move |query: files::Query| match &query {
         files::Query::Listing { path, .. } if path == "/shared" => None,
-        files::Query::Spans { .. } if !reads_files => {
-            Some(Err(Error::new("unavailable", "the node is away")))
-        }
         _ => Some(chain.query(files::PROGRAM, &query)),
     };
     cx.host().handle_or_hold::<Ask<files::Files>>(answers);
+    match reads_files {
+        true => reads_contents(cx, net),
+        false => (cx.host()).refuse::<Ask<files_trait::Asked>>("unavailable", "the node is away"),
+    }
 }
 
 #[test]
@@ -2510,12 +2531,7 @@ fn a_text_file_not_named_markdown_is_not_drawn_as_one() {
 fn a_file_is_read_by_its_blobs_and_never_by_a_files_read() {
     let net = seeded();
     let mut cx = desktop(&net);
-    let chain = net.clone();
-    cx.host().handle::<Ask<files::Files>>(move |query| {
-        let read = matches!(query, files::Query::Read { .. });
-        assert!(!read, "a file is read by its blobs: {query:?}");
-        chain.query(files::PROGRAM, &query)
-    });
+    reads_by_blobs(&cx, &net);
     open_notes(&mut cx);
     assert!(cx.has_text(NOTES), "{:?}", cx.texts());
     assert!(cx.find("files-file-refused").is_none());

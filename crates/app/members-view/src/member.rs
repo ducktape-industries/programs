@@ -224,8 +224,6 @@ impl Member {
     }
 }
 
-const HARNESS: &str = "ducktape-industries/harness";
-
 /// Each of `accounts` as every screen shows it: with the picture the network lends it where its own
 /// record has none.
 async fn shown(host: &Host, accounts: Vec<AccountNumber>) -> Result<Vec<Face>, Error> {
@@ -255,7 +253,10 @@ async fn account(host: Host, number: u64) -> Result<Option<Row>, Error> {
             ..
         } => {
             let mut names = view::renamed::Names::default();
-            names.same(&host, &script.calls, HARNESS).await?
+            match host.seated(agents_trait::NAME).await? {
+                Some(runs_agents) => names.same(&host, &script.calls, &runs_agents).await?,
+                None => false,
+            }
         }
         _ => false,
     };

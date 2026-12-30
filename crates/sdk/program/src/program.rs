@@ -200,6 +200,14 @@ pub trait Ask: Into<<Self::Program as Interface>::Query> {
     fn says_the_same(before: &Self::Reply, now: &Self::Reply) -> bool;
 }
 
+/// One op of a trait, as its own type: `#[derive(Act)]` on a trait's `Op`, with `#[act(Asked)]` as
+/// [`Ask`] has it, writes `act::Commit` for its variant `Commit`. The type names the op, so the code of
+/// a view that sends it says which one it is ([`asks`](crate::asks)).
+pub trait Act: Into<<Self::Program as Interface>::Op> {
+    type Program: Interface;
+    const NAME: &'static str;
+}
+
 /// What a caller speaks to a program: its name and the borsh types of its
 /// ops, queries and replies. Every [`Program`] is one; a program's contract
 /// crate declares its own, so callers ask it without linking the program.
@@ -212,6 +220,9 @@ pub trait Interface {
     // and for one whose role a founding leaves empty: a call to a role no program fills is judged
     // against no code, and holds a release that lacks a program it needs (`schema::judge::Call::stops`).
     const ROLE: Option<&'static str> = None;
+    // The trait this speaks, for whichever program implements it ([`within::ByTrait`]); `None` for a
+    // program's own ops and queries.
+    const TRAIT: Option<&'static str> = None;
     // What its ops return, as the program's own `Tools::returns`.
     const RETURNS: &'static [crate::schema::Return] = &[];
 }

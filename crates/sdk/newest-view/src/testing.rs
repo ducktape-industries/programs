@@ -9,6 +9,7 @@ use abi::BlobId;
 use borsh::{BorshDeserialize, BorshSchema, BorshSerialize};
 use identity_contract::{Category, Face, Kind, Profile, Standing as Active, mock};
 use program::preview::{Preview, PreviewBody};
+use resource_trait::{Described, Label, Resource, What};
 use view::methods::{
     BlobManifest, BlobSection, Call, CarriedView, Manifested, NamedQuery, SectionAsk, Sectioned,
 };
@@ -40,23 +41,21 @@ pub const LINKS_BARE: u64 = 310;
 const SAID_WITH_BARE_LINKS: &str = "Look at duck://testnet-0a1b2c3d/@ducktape-industries/task/12.
 Then duck://testnet-0a1b2c3d/@ducktape-industries/files/home/dov/kept.
 And duck://testnet-0a1b2c3d/@ducktape-industries/subscriptions/now";
-const CONVERSATIONS_CODE: BlobId = BlobId::Sha256([2; 32]);
+/// The program that fills `subscriptions`.
+pub const NEWS: &str = "ducktape-industries/subscriptions";
+const TALKS_CODE: BlobId = BlobId::Sha256([2; 32]);
 
 /// The programs whose things a line is about, each with what its view calls itself, and calls the one
 /// screen it offers, `now`.
 const CALLED: [(&str, BlobId, &str); 4] = [
-    (
-        subscriptions_contract::PROGRAM,
-        BlobId::Sha256([5; 32]),
-        "Now",
-    ),
+    (NEWS, BlobId::Sha256([5; 32]), "Now"),
     (FORGE, BlobId::Sha256([1; 32]), "Forge"),
     (TASK, BlobId::Sha256([3; 32]), "Tasks"),
     (FILES, BlobId::Sha256([4; 32]), "Files"),
 ];
 
 #[derive(Debug, BorshSerialize, BorshDeserialize, BorshSchema)]
-enum Nothing {
+pub enum Nothing {
     Nothing,
 }
 
@@ -86,73 +85,104 @@ impl program::Program for Things {
     }
 }
 
-struct Conversations;
+/// What keeps what is said here, in place of whichever program does on a network.
+pub const TALKS: &str = "acme/talks";
 
-impl program::Program for Conversations {
-    const NAME: &'static str = conversations_contract::PROGRAM;
-    type Op = conversations_contract::Op;
-    type Query = conversations_contract::Query;
-    type Reply = conversations_contract::Reply;
+pub struct Talks;
+
+/// The words of a message, as the program that keeps it says them for a card.
+#[derive(Debug, BorshSerialize, BorshDeserialize, BorshSchema)]
+pub enum OfAMessage {
+    LinkPreview { path: Vec<String>, lines: u64 },
+}
+
+#[derive(Debug, BorshSerialize, BorshDeserialize, BorshSchema)]
+pub enum InWords {
+    LinkPreview(Option<Preview>),
+}
+
+impl program::Program for Talks {
+    const NAME: &'static str = TALKS;
+    type Op = Nothing;
+    type Query = OfAMessage;
+    type Reply = InWords;
     const TABLES: &'static [program::schema::Table] = &[];
 
-    fn query(_: &program::QueryCtx, asked: Self::Query) -> Result<Self::Reply, program::Error> {
-        Ok(the_rooms(asked))
+    fn query(_: &program::QueryCtx, asked: OfAMessage) -> Result<InWords, program::Error> {
+        Ok(in_words(&asked))
     }
 }
 
-fn the_rooms(asked: conversations_contract::Query) -> conversations_contract::Reply {
+fn in_words(asked: &OfAMessage) -> InWords {
+    let OfAMessage::LinkPreview { path, .. } = asked;
+    let seq = path.last().expect("a message's link").clone();
+    let words = match seq.parse::<u64>() {
+        Ok(SAYS_ITS_ROOMS_TITLE) => "tf\nalive".into(),
+        Ok(LINKS_BARE) => SAID_WITH_BARE_LINKS.into(),
+        _ => format!("said {seq}"),
+    };
+    InWords::LinkPreview(Some(Preview {
+        title: "tf-alive · ada".into(),
+        caption: format!("Message {seq}"),
+        body: PreviewBody::Words(words),
+    }))
+}
+
+/// What the thing an address names is called: the room of the posts, and the task work is on.
+pub fn is_called(asked: resource_trait::Query) -> resource_trait::Reply {
+    let resource_trait::Query::Describe {
+        what: What::Object { kind, id, .. },
+    } = asked
+    else {
+        panic!("a view of Newest asked a thing's program {asked:?}");
+    };
+    let title = match id.as_str() {
+        "alive" => "tf-alive",
+        "12" => "Ship the film",
+        other => panic!("nothing here is about {kind} {other}"),
+    };
+    resource_trait::Reply::Described(Some(Described {
+        at: Address::of(Resource::new("", &kind, &id)),
+        seq: None,
+        label: Some(Label {
+            title: title.into(),
+            path: vec![id],
+        }),
+    }))
+}
+
+fn said(asked: messaging_trait::Query) -> messaging_trait::Reply {
+    use messaging_trait::{Principal::Account, Query, Reply};
     match asked {
-        conversations_contract::Query::Label { resource } => {
-            assert_eq!(resource, a_room().resource);
-            conversations_contract::Reply::Label(Some(conversations_contract::Label {
-                title: "tf-alive".into(),
-                path: vec!["alive".into()],
-            }))
-        }
-        conversations_contract::Query::PlaceLabel { at } => {
-            assert_eq!(at.resource.id, "12", "the one thing work is on");
-            conversations_contract::Reply::Label(Some(conversations_contract::Label {
-                title: "Ship the film".into(),
-                path: vec!["12".into()],
-            }))
-        }
-        conversations_contract::Query::LinkPreview { path, .. } => {
-            let seq = path.last().expect("a message's link").clone();
-            let words = match seq.parse::<u64>() {
-                Ok(SAYS_ITS_ROOMS_TITLE) => "tf\nalive".into(),
-                Ok(LINKS_BARE) => SAID_WITH_BARE_LINKS.into(),
-                _ => format!("said {seq}"),
+        Query::Messages {
+            around: Some(root @ (DOVS_THREAD | DOVS_THREAD_ANSWERED)),
+            ..
+        } => Reply::Messages(messaging_trait::PageResponse {
+            height: 1,
+            items: vec![Message {
+                seq: root,
+                at: a_room(),
+                ..Message::by(Account(DOV))
+            }],
+            next: None,
+        }),
+        Query::Repliers { at, .. } => {
+            let repliers = match at.thread() {
+                Some(DOVS_THREAD) => vec![DOV],
+                Some(DOVS_THREAD_ANSWERED) => vec![ADA, DOV],
+                other => panic!("a view of Newest asked who replied in {other:?}"),
             };
-            conversations_contract::Reply::LinkPreview(Some(Preview {
-                title: "tf-alive · ada".into(),
-                caption: format!("Message {seq}"),
-                body: PreviewBody::Words(words),
-            }))
-        }
-        conversations_contract::Query::Thread { root_seq, .. } => {
-            assert!([DOVS_THREAD, DOVS_THREAD_ANSWERED].contains(&root_seq));
-            conversations_contract::Reply::Thread {
-                root: Some(by(DOV)),
-                replies: conversations_contract::PageResponse {
-                    height: 1,
-                    items: Vec::new(),
-                    next: None,
-                },
-            }
-        }
-        conversations_contract::Query::Repliers { roots, .. } => {
-            let answered = |root| match root {
-                DOVS_THREAD_ANSWERED => (root, vec![by(DOV), by(ADA)]),
-                root => (root, vec![by(DOV)]),
+            let first = |who| Speaker {
+                who: Account(who),
+                first: 1,
             };
-            conversations_contract::Reply::Repliers(roots.into_iter().map(answered).collect())
+            Reply::Repliers(messaging_trait::PageRows {
+                items: repliers.into_iter().map(first).collect(),
+                next: None,
+            })
         }
-        other => panic!("a view of Newest asked conversations {other:?}"),
+        asked => panic!("a view of Newest asked what was said {asked:?}"),
     }
-}
-
-fn by(author: u64) -> MsgRow {
-    MsgRow::by(conversations_contract::Principal::Account(author))
 }
 
 fn title(path: &[String]) -> Option<&'static str> {
@@ -215,9 +245,8 @@ pub fn did(n: u64, by: u64, address: &str, kind: &str) -> Newest {
     }
 }
 
-pub fn a_room() -> conversations_contract::Address {
-    let room = conversations_contract::Resource::new("ducktape-industries/chat", "room", "alive");
-    conversations_contract::Address::of(room)
+pub fn a_room() -> Address {
+    Address::of(Resource::new("ducktape-industries/chat", "room", "alive"))
 }
 
 pub fn posted(n: u64, by: u64, seq: u64) -> Newest {
@@ -225,14 +254,14 @@ pub fn posted(n: u64, by: u64, seq: u64) -> Newest {
 }
 
 pub fn answered(n: u64, by: u64, seq: u64, thread: Option<u64>) -> Newest {
-    let tail = conversations_contract::link::path(&a_room(), None);
+    let tail = link::path(&a_room(), None);
     let tail: Vec<&str> = tail.iter().map(String::as_str).collect();
-    let address = ducklink::path(conversations_contract::PROGRAM, &tail).unwrap();
-    let event = conversations_contract::frame::encode(&Posted {
+    let address = ducklink::path(TALKS, &tail).unwrap();
+    let event = abi::encode(&Posted {
         resource: a_room().resource,
         seq,
         message_id: format!("m{seq}"),
-        author: conversations_contract::Principal::Account(by),
+        author: messaging_trait::Principal::Account(by),
         thread,
         mentions: Vec::new(),
         notice: false,
@@ -315,7 +344,7 @@ pub fn serve(cx: &TestAppContext, kept: &Kept) {
                 }
                 programs_contract::Query::Program(program) => {
                     let code = match program.as_str() {
-                        conversations_contract::PROGRAM => Some(CONVERSATIONS_CODE),
+                        TALKS => Some(TALKS_CODE),
                         program => (CALLED.iter())
                             .find(|(called, _, _)| *called == program)
                             .map(|(_, code, _)| *code),
@@ -347,7 +376,7 @@ pub fn serve(cx: &TestAppContext, kept: &Kept) {
         let section = match (asked.name == MANIFEST_SECTION, called) {
             (true, called) => called.map(|&(_, _, name)| manifest_naming(name, &[("now", name)])),
             (false, Some(_)) => Some(abi::encode(&program::schema::interface::<Things>())),
-            (false, None) => Some(abi::encode(&program::schema::interface::<Conversations>())),
+            (false, None) => Some(abi::encode(&program::schema::interface::<Talks>())),
         };
         Ok(Some(Sectioned { section }))
     });
@@ -357,13 +386,19 @@ pub fn serve(cx: &TestAppContext, kept: &Kept) {
             Err(_) => Err(view::host::Error::new("unknown_query", "no such query")),
         });
     cx.host()
-        .handle::<Asked<conversations_contract::Contract>>(|query| Ok(the_rooms(query)));
+        .handle::<Asked<Talks>>(|query| Ok(in_words(&query)));
+    cx.host()
+        .handle::<Asked<messaging_trait::Asked>>(|query| Ok(said(query)));
+    cx.host().fills(messaging_trait::NAME, Some(TALKS));
+    cx.host()
+        .handle::<Asked<resource_trait::Asked>>(|query| Ok(is_called(query)));
     cx.host()
         .handle::<Asked<identity_contract::Contract>>(|query| Ok(who(&query)));
     let kept = kept.clone();
+    cx.host().fills(subscriptions_trait::NAME, Some(NEWS));
     cx.host()
-        .handle::<Asked<subscriptions_contract::Contract>>(move |query| {
-            let subscriptions_contract::Query::Newest { page } = query else {
+        .handle::<Asked<subscriptions_trait::Asked>>(move |query| {
+            let subscriptions_trait::Query::Newest { page } = query else {
                 panic!("a view of Newest asked subscriptions {query:?}");
             };
             let mut items = kept.borrow().clone();
@@ -375,9 +410,8 @@ pub fn serve(cx: &TestAppContext, kept: &Kept) {
             let more = items.len() as u64 > page.limit();
             items.truncate(page.limit() as usize);
             let last = items.last().map(|newest| abi::encode(&newest.n));
-            Ok(subscriptions_contract::Reply::Newest(
-                subscriptions_contract::PageResponse {
-                    height: 1,
+            Ok(subscriptions_trait::Reply::Newest(
+                subscriptions_trait::PageRows {
                     items: items.iter().map(Open::of).collect(),
                     next: last.filter(|_| more),
                 },

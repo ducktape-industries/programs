@@ -14,6 +14,7 @@ mod tests;
 mod upgrade;
 mod words;
 
+pub use by_trait::describe_by_trait;
 pub use notifications_contract::*;
 pub use program::Attribution;
 

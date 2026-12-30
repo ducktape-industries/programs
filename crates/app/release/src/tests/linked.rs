@@ -41,12 +41,7 @@ impl notifications_trait::Notifications for Notices {
         Ok(())
     }
 
-    fn concerned(
-        _: &QueryCtx,
-        _: notifier_trait::Object,
-    ) -> Result<Vec<notifications_trait::Relation>, Error> {
-        Ok(Vec::new())
-    }
+    notifications_trait::tells_no_one!();
 }
 
 /// What the validators were asked since it was last taken, in order.

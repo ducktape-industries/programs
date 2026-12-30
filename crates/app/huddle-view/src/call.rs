@@ -591,28 +591,19 @@ impl Huddle {
             kind: room.kind.clone(),
             id: room.id.clone(),
         });
-        let group = conversations_contract::ask::Group {
+        let sealed = messaging_trait::ask::Sealed {
             resource: room.clone(),
+            seq: None,
         };
-        let at = match place.thread {
-            Some(root) => conversations_contract::Address::at(
-                room,
-                vec![conversations_contract::Part::new(
-                    conversations_contract::address::MESSAGE,
-                    &root.to_string(),
-                )],
-            ),
-            None => conversations_contract::Address::of(room),
-        };
-        let op = conversations_contract::Op::Post {
-            at,
+        let post = messaging_trait::act::Post(messaging_trait::Post {
+            at: messaging_trait::Address::in_thread(room, place.thread),
             message_id: start_post(id),
-            blocks: conversations_contract::parse_message(&link),
-            in_timeline: false,
-        };
+            said: messaging_trait::Said::typed(&link),
+            author: None,
+        });
         let host = cx.host();
         cx.spawn(async move |view, cx| {
-            let is_sealed = matches!(host.query(group).await, Ok(Some(_)));
+            let is_sealed = matches!(host.query(sealed).await, Ok(Some(_)));
             let is_sealed_only = match sealed_only {
                 Some(asked) => host.query(asked).await.unwrap_or(false),
                 None => false,
@@ -621,12 +612,11 @@ impl Huddle {
             if takes_no_link {
                 return;
             }
-            let _ = view.update(cx, |_, cx| {
-                submit::<conversations_contract::Contract>(op, cx, |view, posted, cx| {
-                    if let Some(why) = refused(&posted) {
-                        view.call_failed(&why, cx);
-                    }
-                });
+            let posted = host.act(post).await;
+            let _ = view.update(cx, |view, cx| {
+                if let Some(why) = refused(&posted) {
+                    view.call_failed(&why, cx);
+                }
             });
         })
         .detach();
@@ -652,11 +642,13 @@ impl Huddle {
             if place.thread.is_some() {
                 return Ok::<_, Error>(place.thread);
             }
-            let row = host
-                .query(conversations_contract::ask::MessageById { message_id: asked })
-                .await?;
-            let room = chat_contract::room(&place.channel).key();
-            Ok(row.filter(|row| row.root_key == room).map(|row| row.seq))
+            let began = messaging_trait::ask::Message {
+                message_id: asked,
+                reader: None,
+            };
+            let room = messaging_trait::Address::of(chat_contract::room(&place.channel));
+            let began = host.query(began).await?.filter(|said| said.at == room);
+            Ok(began.map(|said| said.seq))
         };
         cx.land(thread, move |view, thread, cx| match thread {
             Ok(thread) => {

@@ -95,6 +95,10 @@ names, as `resource` is of the program that keeps the page or the room.
   program that answers. One that can do nothing with a program that speaks an early version alone
   says from which it asks, `asks!(files: 2)`, and `programs` then holds it back until the role's
   program speaks that one.
+- **A view asks as a program does**: it links the crate and asks the trait's question of its host
+  (`host.query(files_trait::ask::Stat { .. })`, `crates/sdk/view/README.md`), and the view SDK asks
+  `programs` which program fills the role, again whenever that changes. What a view asks by a trait it
+  never asks beside a look of its own at who answers: a role nobody fills is an answer to draw.
 - **A trait only grows**, at its end, as a protocol does. What a program was built before it answers
   with `UNSUPPORTED`, and so does one that has no such thing to offer: whoever asks handles that.
 - **Who hears what a role's program announces** subscribes at the role
@@ -110,15 +114,17 @@ names, as `resource` is of the program that keeps the page or the room.
   asks answers by that trait, in whatever order updates reach it and with nobody minding it. A
   program's interface names the traits it implements under one more op, `ByTrait`, whose tag is the
   byte a call by a trait opens with, and `calls!()` names the role of each trait the program asks,
-  with an interface of that op alone. To whoever compares the two (release, the Software page,
+  with an interface of that op alone. A view's code names each question and op it asks by a trait
+  (`files/query/Stat`), since a view can't draw what it needs without the answer. To whoever compares the two (release, the Software page,
   `deploy_check`), a trait that is not implemented is an op nobody reads. A role the asker cannot do
   without stands in its `REQUIRES` too, or a network where nothing fills it installs the asker.
 
-A `<program>-contract` is therefore what a program's own view and the app speak. A program links
-another's only where the two are one thing in two parts, as forge and forge-ci are, or for as long
+A `<program>-contract` is therefore what a program's own view and the app speak. A program or a view
+links another's only where the two are one thing in two parts, as forge and forge-ci are, or for as long
 as it still ends work that an earlier code of its own began by the other's name, as compute does with
 forge-ci's checks. The pairs that do, each with its reason, stand in
-`crates/sdk/founding/tests/calls.rs`, which fails on any other, and on one that is there no longer.
+`crates/sdk/founding/tests/calls.rs` for programs and in `views.rs` beside it for views and the
+crates they are built from. Each fails on any other pair, and on one that is there no longer.
 
 The roles are a table, not a fixed set of fields: `abi::Roles` maps a role's
 name to its program, and the names core knows are constants in `abi::role`. A new

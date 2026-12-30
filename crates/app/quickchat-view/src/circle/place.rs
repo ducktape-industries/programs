@@ -9,7 +9,7 @@
 //! What stands on a whole pixel is whole here: the app draws a box from one pixel to another, and a line
 //! round a face where it falls, so a half would leave more room on one side of the face than on the other.
 use borsh::{BorshDeserialize, BorshSerialize};
-use conversations_contract::frame::{Ground, pressed_up_to};
+use conversation::frame::{Ground, pressed_up_to};
 use view::design::Ladder;
 use view::motion::{Pose, Timing};
 use view::prelude::*;

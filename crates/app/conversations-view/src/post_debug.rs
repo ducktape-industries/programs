@@ -42,27 +42,18 @@ impl Conversation {
             return None;
         }
         let post = message.post.as_ref()?;
-        let facts = &post.facts;
-        let mut parts = vec![format!("C{}", facts.conversation)];
-        if let Some(turn) = &facts.turn {
-            parts.push(turn.model.clone());
-            if let Some(level) = post.thinking {
-                parts.push(say!(effort_level, level = level.word()));
-            }
-            let input = turn
-                .usage
-                .input
-                .saturating_add(turn.usage.cache_read)
-                .saturating_add(turn.usage.cache_write);
-            parts.push(say!(in_input_out_output, input, output = turn.usage.output));
-            parts.push(say!(cached_cache_read, cache_read = turn.usage.cache_read));
-            let percent = match (turn.context, turn.window) {
-                (harness_contract::Context::Measured(tokens), Some(window)) => {
-                    tokens.saturating_mul(100).checked_div(window)
-                }
-                _ => None,
-            };
-            parts.extend(percent.map(|percent| say!(context_percent, percent)));
+        let mut parts = vec![format!("C{}", post.conversation)];
+        if let Some(made) = &post.made {
+            parts.push(made.model.clone());
+            let effort = made.effort.as_ref();
+            parts.extend(effort.map(|level| say!(effort_level, level)));
+            parts.push(say!(
+                in_input_out_output,
+                input = made.read,
+                output = made.wrote
+            ));
+            parts.push(say!(cached_cache_read, cache_read = made.cached));
+            parts.extend(made.filled.map(|percent| say!(context_percent, percent)));
         }
         Some(parts.join(" · "))
     }

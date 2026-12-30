@@ -2,29 +2,32 @@
 //! address its conversation is kept under, on a wide window and on a phone; and a press on them opens
 //! that place.
 use super::*;
-use harness::{PostDetails, PostFacts};
+use abi::open::Open;
+use agents_trait::{Origin, Stood};
 use view::methods::LinkPlace;
 use view::testing::drawn_px;
 use view::wire::gpui::{Display, FlexWrap};
 
-const ROOM: &str = "chat/channel-18df5a416a71b5fa-1792250406982472";
-const ROOMS_THREAD: &str = "chat/channel-18df5a416a71b5fa-1792250406982472/12";
+const ROOM: &str = "ducktape-industries/chat room channel-18df5a416a71b5fa-1792250406982472";
+const ROOMS_THREAD: &str =
+    "ducktape-industries/chat room channel-18df5a416a71b5fa-1792250406982472\0message:12";
 const TASK: &str = "ducktape-industries/task task 1952";
 const BLOCK: &str = "ducktape-industries/pages page 1796724416\0block:5";
 const TITLE: &str = "The build passes again";
 
-fn written_from(place: &str) -> PostDetails {
-    PostDetails {
-        facts: PostFacts {
-            message: "m2".into(),
-            conversation: 12,
-            bound: harness::Place::of_key(place),
-            current: false,
-            topic: None,
-            turn: None,
-        },
-        thinking: None,
-    }
+fn written_from(place: &str) -> Open<Origin> {
+    let at = Address::of_root_key(place).expect("a place");
+    Open::of(&Origin {
+        message: "m2".into(),
+        conversation: 12,
+        at: Some(Stood {
+            is_a_room: at.resource.kind == ::chat::ROOM,
+            at,
+        }),
+        is_inbox: false,
+        topic: None,
+        made: None,
+    })
 }
 
 fn opened_under(place: &'static str, room: Option<&'static str>, phone: bool) -> TestAppContext {
@@ -33,13 +36,13 @@ fn opened_under(place: &'static str, room: Option<&'static str>, phone: bool) ->
     let (mut cx, _view, _) = open_on(talk, move |cx| {
         debug::with_agent(cx);
         cx.host()
-            .handle::<Ask<harness::Harness>>(move |asked| match asked {
-                harness::Query::PostDetails { .. } => {
-                    Ok(harness::Reply::PostDetails(page(vec![written_from(place)])))
-                }
-                harness::Query::Marks { .. } => Ok(harness::Reply::Marks(empty())),
-                harness::Query::StandingAt { .. } => Ok(harness::Reply::StandingAt(empty())),
-                _ => panic!("unexpected harness question"),
+            .handle::<Ask<agents_trait::Asked>>(move |asked| match asked {
+                agents_trait::Query::Origins { .. } => Ok(agents_trait::Reply::Origins(listed(
+                    vec![written_from(place)],
+                ))),
+                agents_trait::Query::Marks { .. } => Ok(agents_trait::Reply::Marks(empty())),
+                agents_trait::Query::Standing { .. } => Ok(agents_trait::Reply::Standing(empty())),
+                _ => panic!("unexpected question of agents"),
             });
         cx.host()
             .handle::<Ask<::conversations::Conversations>>(move |query| match query {

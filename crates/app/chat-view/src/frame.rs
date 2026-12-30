@@ -256,9 +256,7 @@ impl Chat {
             .filter_map(|info| {
                 let id = &info.channel.id;
                 let link = crate::links::channel_link(chain, id, None)?;
-                let folder = (self.folder_of(id))
-                    .and_then(|folder| self.folder(folder))
-                    .map(|folder| folder.name.clone());
+                let folder = self.folder_of(id).map(|folder| folder.name.to_owned());
                 let made_by_people = chat_contract::namespace::program(id).is_none();
                 let room = NamedRoom {
                     name: info.channel.name.clone(),

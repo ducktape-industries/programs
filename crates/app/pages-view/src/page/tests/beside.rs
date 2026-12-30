@@ -1,7 +1,7 @@
 use std::cell::RefCell;
 use std::collections::BTreeMap;
 
-use hierarchy::{Entry, Parent, Placed, Step};
+use hierarchy_trait::{Query as Asks, Reply as Answers, Sits, Step};
 use pages::Titled;
 use view::wire::keyboard::{Key, Named};
 use view::wire::{Mark, Node, TextMark, TextRange};
@@ -25,15 +25,14 @@ fn at(page: PageId) -> String {
     address(page).expect("an address")
 }
 
-pub(super) fn unfiled(query: hierarchy::Query) -> Result<hierarchy::Reply, view::host::Error> {
+pub(super) fn unfiled(query: Asks) -> Result<Answers, view::host::Error> {
     placing(&BTreeMap::new(), query)
 }
 
 fn placing(
     filed: &BTreeMap<PageId, Vec<PageId>>,
-    query: hierarchy::Query,
-) -> Result<hierarchy::Reply, view::host::Error> {
-    use hierarchy::{Query, Reply};
+    query: Asks,
+) -> Result<Answers, view::host::Error> {
     let above = |page: PageId| {
         let mut levels = filed.iter();
         let level = levels.find(|(_, pages)| pages.contains(&page));
@@ -41,54 +40,27 @@ fn placing(
     };
     let read = |address: &String| page_of(address).expect("a page");
     Ok(match query {
-        Query::Where { addresses } => {
-            let parent =
-                |address: &String| above(read(address)).map(|page| Parent::Entry(at(page)));
-            let rows = addresses.iter().map(|one| (one.clone(), parent(one)));
-            Reply::Where(rows.collect())
-        }
-        Query::Holds { addresses } => {
-            let holds = |address: &String| filed.contains_key(&read(address));
-            Reply::Holds(
-                addresses
-                    .iter()
-                    .map(|one| (one.clone(), holds(one)))
-                    .collect(),
-            )
-        }
-        Query::Trails { addresses } => {
-            let trail = |address: &String| {
-                let mut steps = Vec::new();
+        Asks::Located { addresses } => {
+            let sits = |address: &String| {
+                let mut within = Vec::new();
                 let mut page = read(address);
                 while let Some(parent) = above(page) {
-                    steps.insert(0, Step::Entry(at(parent)));
+                    within.insert(0, Step::Resource(at(parent)));
                     page = parent;
                 }
-                Some(steps)
+                let position = Vec::new();
+                Some(Sits { within, position })
             };
-            Reply::Trails(
-                addresses
-                    .iter()
-                    .map(|one| (one.clone(), trail(one)))
-                    .collect(),
-            )
+            Answers::Located(addresses.iter().map(sits).collect())
         }
-        Query::Level {
-            parent: Parent::Entry(under),
-            ..
-        } => {
-            let pages = filed.get(&read(&under)).cloned().unwrap_or_default();
-            let placed = |page| {
-                Placed::Entry(Entry {
-                    address: at(page),
-                    parent: Parent::Entry(under.clone()),
-                    position: Vec::new(),
-                    changed: hierarchy::Stamp { by: 15, height: 1 },
-                })
-            };
-            Reply::Level(hierarchy::PageResponse {
-                height: 1,
-                items: pages.into_iter().map(placed).collect(),
+        Asks::Holds { addresses } => {
+            let holds = |address: &String| filed.contains_key(&read(address));
+            Answers::Holds(addresses.iter().map(holds).collect())
+        }
+        Asks::Beneath { address, .. } => {
+            let pages = filed.get(&read(&address)).cloned().unwrap_or_default();
+            Answers::Beneath(hierarchy_trait::PageRows {
+                items: pages.into_iter().map(at).collect(),
                 next: None,
             })
         }
@@ -98,7 +70,7 @@ fn placing(
 
 pub(super) fn workspace_answers(cx: &TestAppContext, filed: &Filed) {
     let (host, filed) = (cx.host(), filed.clone());
-    host.handle::<Asked<hierarchy::Hierarchy>>(move |query| placing(&filed.borrow(), query));
+    host.handle::<Asked<hierarchy_trait::Asked>>(move |query| placing(&filed.borrow(), query));
 }
 
 pub(super) fn shared(
@@ -172,8 +144,8 @@ pub(super) fn titles(pages: &Entity<Pages>) -> Vec<String> {
 }
 
 fn levels_read(cx: &TestAppContext) -> usize {
-    let asked = cx.host().requests::<Asked<hierarchy::Hierarchy>>();
-    let level = |query: &&hierarchy::Query| matches!(query, hierarchy::Query::Level { .. });
+    let asked = cx.host().requests::<Asked<hierarchy_trait::Asked>>();
+    let level = |query: &&Asks| matches!(query, Asks::Beneath { .. });
     asked.iter().filter(level).count()
 }
 
@@ -202,8 +174,8 @@ fn a_page_two_levels_read_at_two_heights_both_hold_stands_once() {
     let before = BTreeMap::from([(1, vec![2])]);
     let turned_round = BTreeMap::from([(1, vec![2]), (2, vec![1])]);
     let host = cx.host();
-    host.handle::<Asked<hierarchy::Hierarchy>>(move |query| match query {
-        hierarchy::Query::Where { .. } => placing(&before, query),
+    host.handle::<Asked<hierarchy_trait::Asked>>(move |query| match query {
+        Asks::Located { .. } => placing(&before, query),
         _ => placing(&turned_round, query),
     });
     let (pages, _session) = opened(&mut cx);
@@ -258,7 +230,7 @@ fn a_network_with_no_workspace_lists_every_page_at_the_top() {
     shared(&cx, 1..4, 100, &Filed::default());
     let refused = program::code::UNKNOWN_PROGRAM;
     cx.host()
-        .refuse::<Asked<hierarchy::Hierarchy>>(refused, "no program fills it");
+        .refuse::<Asked<hierarchy_trait::Asked>>(refused, "no program fills it");
     let (pages, _session) = opened(&mut cx);
     assert_eq!(titles(&pages), ["page 1", "page 2", "page 3"]);
 }

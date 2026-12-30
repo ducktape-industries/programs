@@ -2,57 +2,58 @@
 //! answers none, saying what its turn is doing, and opening the agent's conversation when pressed.
 use super::*;
 use abi::open::Open;
-use harness::{ActivityState, TurnNow};
+use agents_trait::{ActivityState, TurnNow};
 
-fn work(conversation: u64, root: Option<u64>, state: ActivityState) -> harness::Mark {
-    harness::Mark {
+fn work(conversation: u64, root: Option<u64>, state: ActivityState) -> agents_trait::Mark {
+    agents_trait::Mark {
         conversation,
         agent: 8,
-        place: harness::Place::Part { at: at(), root },
+        at: at().threaded(root),
         state,
     }
 }
 
-pub(super) fn beside(message: &str, work: &harness::Mark) -> String {
+pub(super) fn beside(message: &str, work: &agents_trait::Mark) -> String {
     format!(
         "chat-message-{message}-mark-{}",
         working_view::mark_key(work)
     )
 }
 
-pub(super) fn at_end(work: &harness::Mark) -> String {
+pub(super) fn at_end(work: &agents_trait::Mark) -> String {
     format!("chat-working-{}", working_view::mark_key(work))
 }
 
-fn answering(works: Vec<harness::Mark>) -> impl FnOnce(&mut TestAppContext) {
+fn answering(works: Vec<agents_trait::Mark>) -> impl FnOnce(&mut TestAppContext) {
     answering_with(works, vec![])
 }
 
 fn answering_with(
-    works: Vec<harness::Mark>,
+    works: Vec<agents_trait::Mark>,
     turns: Vec<TurnNow>,
 ) -> impl FnOnce(&mut TestAppContext) {
     move |cx| {
         cx.host()
-            .handle::<Ask<harness::Harness>>(move |asked| match asked {
-                harness::Query::Marks { .. } => Ok(harness::Reply::Marks(harness::PageResponse {
-                    height: 1,
-                    items: works.clone(),
-                    next: None,
-                })),
-                harness::Query::WaitsOnProvider { .. } => {
-                    Ok(harness::Reply::WaitsOnProvider(Vec::new()))
+            .handle::<Ask<agents_trait::Asked>>(move |asked| match asked {
+                agents_trait::Query::Marks { .. } => {
+                    Ok(agents_trait::Reply::Marks(agents_trait::PageRows {
+                        items: works.iter().map(Open::of).collect(),
+                        next: None,
+                    }))
                 }
-                harness::Query::TurnsNow { conversations } => Ok(harness::Reply::TurnsNow(
+                agents_trait::Query::Unanswered { .. } => {
+                    Ok(agents_trait::Reply::Unanswered(Vec::new()))
+                }
+                agents_trait::Query::Turns { conversations } => Ok(agents_trait::Reply::Turns(
                     (turns.iter())
                         .filter(|turn| conversations.contains(&turn.conversation))
                         .map(Open::of)
                         .collect(),
                 )),
-                harness::Query::Drafts { .. } => Ok(harness::Reply::Drafts(Vec::new())),
-                harness::Query::LiveFeeds { .. } => Ok(harness::Reply::LiveFeeds(Vec::new())),
-                harness::Query::PostDetails { .. } => Ok(harness::Reply::PostDetails(empty())),
-                _ => panic!("unexpected harness question"),
+                agents_trait::Query::Drafts { .. } => Ok(agents_trait::Reply::Drafts(Vec::new())),
+                agents_trait::Query::Feeds { .. } => Ok(agents_trait::Reply::Feeds(Vec::new())),
+                agents_trait::Query::Origins { .. } => Ok(agents_trait::Reply::Origins(empty())),
+                _ => panic!("unexpected question of agents"),
             });
     }
 }
@@ -137,7 +138,7 @@ fn pressing_a_mark_opens_the_agent_s_conversation_beside_it() {
     cx.run_until_parked();
     let opened = cx.host().visited(view::methods::LinkPlace::Beside);
     assert_eq!(opened.len(), 1, "{opened:?}");
-    assert!(opened[0].contains("/harness/8/"), "{opened:?}");
+    assert!(opened[0].contains("/agents/8/"), "{opened:?}");
     assert!(opened[0].ends_with("41"), "{opened:?}");
 }
 
@@ -216,27 +217,30 @@ fn an_agents_newest_face_sleeps_until_it_is_called_and_again_once_its_work_is_ov
         let (mut cx, _view, _) = open_on(talk, move |cx| {
             with_a_lent_face(cx);
             cx.host()
-                .handle::<Ask<harness::Harness>>(move |asked| match asked {
-                    harness::Query::Marks { .. } => {
-                        Ok(harness::Reply::Marks(harness::PageResponse {
-                            height: 1,
-                            items: marks.borrow().clone(),
+                .handle::<Ask<agents_trait::Asked>>(move |asked| match asked {
+                    agents_trait::Query::Marks { .. } => {
+                        Ok(agents_trait::Reply::Marks(agents_trait::PageRows {
+                            items: marks.borrow().iter().map(Open::of).collect(),
                             next: None,
                         }))
                     }
-                    harness::Query::WaitsOnProvider { .. } => {
-                        Ok(harness::Reply::WaitsOnProvider(Vec::new()))
+                    agents_trait::Query::Unanswered { .. } => {
+                        Ok(agents_trait::Reply::Unanswered(Vec::new()))
                     }
-                    harness::Query::TurnsNow { .. } => Ok(harness::Reply::TurnsNow(Vec::new())),
-                    harness::Query::Drafts { .. } => Ok(harness::Reply::Drafts(Vec::new())),
-                    harness::Query::LiveFeeds { .. } => Ok(harness::Reply::LiveFeeds(Vec::new())),
-                    harness::Query::PostDetails { .. } => Ok(harness::Reply::PostDetails(empty())),
-                    _ => panic!("unexpected harness question"),
+                    agents_trait::Query::Turns { .. } => Ok(agents_trait::Reply::Turns(Vec::new())),
+                    agents_trait::Query::Drafts { .. } => {
+                        Ok(agents_trait::Reply::Drafts(Vec::new()))
+                    }
+                    agents_trait::Query::Feeds { .. } => Ok(agents_trait::Reply::Feeds(Vec::new())),
+                    agents_trait::Query::Origins { .. } => {
+                        Ok(agents_trait::Reply::Origins(empty()))
+                    }
+                    _ => panic!("unexpected question of agents"),
                 });
         });
         cx.simulate_touch(touch);
         cx.run_until_parked();
-        let node = cx.host().stand::<harness::Harness>();
+        let node = cx.host().stand::<agents_trait::Asked>();
         let moves = |cx: &TestAppContext| {
             ["swells", "works-on", "glad"].map(|part| cx.find(part).is_some())
         };
@@ -261,7 +265,7 @@ fn an_agents_newest_face_sleeps_until_it_is_called_and_again_once_its_work_is_ov
 #[test]
 fn an_agents_card_wears_what_its_newest_face_does_whichever_face_is_pressed() {
     for touch in [false, true] {
-        let pressed = |works: Vec<harness::Mark>| {
+        let pressed = |works: Vec<agents_trait::Mark>| {
             let talk = Talk::new();
             *talk.rows.borrow_mut() = vec![
                 row(1, 8, "the first"),
@@ -302,33 +306,34 @@ fn a_turn_moving_lowers_only_its_mark_and_the_new_line_pushes_the_last_one_out()
         is_on_its_way: Default::default(),
     }]));
     let answered = turns.clone();
-    let works = vec![thinking.clone()];
+    let works = [thinking.clone()];
     let (mut cx, _view, _) = opened_with(move |cx| {
         cx.host()
-            .handle::<Ask<harness::Harness>>(move |asked| match asked {
-                harness::Query::Marks { .. } => Ok(harness::Reply::Marks(harness::PageResponse {
-                    height: 1,
-                    items: works.clone(),
-                    next: None,
-                })),
-                harness::Query::WaitsOnProvider { .. } => {
-                    Ok(harness::Reply::WaitsOnProvider(Vec::new()))
+            .handle::<Ask<agents_trait::Asked>>(move |asked| match asked {
+                agents_trait::Query::Marks { .. } => {
+                    Ok(agents_trait::Reply::Marks(agents_trait::PageRows {
+                        items: works.iter().map(Open::of).collect(),
+                        next: None,
+                    }))
                 }
-                harness::Query::TurnsNow { .. } => {
+                agents_trait::Query::Unanswered { .. } => {
+                    Ok(agents_trait::Reply::Unanswered(Vec::new()))
+                }
+                agents_trait::Query::Turns { .. } => {
                     let turns = answered.borrow().iter().map(Open::of).collect();
-                    Ok(harness::Reply::TurnsNow(turns))
+                    Ok(agents_trait::Reply::Turns(turns))
                 }
-                harness::Query::Drafts { .. } => Ok(harness::Reply::Drafts(Vec::new())),
-                harness::Query::LiveFeeds { .. } => Ok(harness::Reply::LiveFeeds(Vec::new())),
-                harness::Query::PostDetails { .. } => Ok(harness::Reply::PostDetails(empty())),
-                _ => panic!("unexpected harness question"),
+                agents_trait::Query::Drafts { .. } => Ok(agents_trait::Reply::Drafts(Vec::new())),
+                agents_trait::Query::Feeds { .. } => Ok(agents_trait::Reply::Feeds(Vec::new())),
+                agents_trait::Query::Origins { .. } => Ok(agents_trait::Reply::Origins(empty())),
+                _ => panic!("unexpected question of agents"),
             });
     });
     cx.simulate_touch(true);
     cx.simulate_resize(390., 640.);
     cx.run_until_parked();
     cx.memo_checks(false);
-    let node = cx.host().stand::<harness::Harness>();
+    let node = cx.host().stand::<agents_trait::Asked>();
     for tools in 2..5 {
         turns.borrow_mut()[0].tools = tools;
         node.moved();
@@ -348,26 +353,27 @@ fn a_tool_the_mark_does_not_say_draws_nothing_and_stands_once_it_does() {
     let (stands, answered) = (state.clone(), turns.clone());
     let (mut cx, _view, _) = opened_with(move |cx| {
         cx.host()
-            .handle::<Ask<harness::Harness>>(move |asked| match asked {
-                harness::Query::Marks { .. } => Ok(harness::Reply::Marks(harness::PageResponse {
-                    height: 1,
-                    items: vec![work(41, Some(2), stands.borrow().clone())],
-                    next: None,
-                })),
-                harness::Query::WaitsOnProvider { .. } => {
-                    Ok(harness::Reply::WaitsOnProvider(Vec::new()))
+            .handle::<Ask<agents_trait::Asked>>(move |asked| match asked {
+                agents_trait::Query::Marks { .. } => {
+                    Ok(agents_trait::Reply::Marks(agents_trait::PageRows {
+                        items: vec![Open::of(&work(41, Some(2), *stands.borrow()))],
+                        next: None,
+                    }))
                 }
-                harness::Query::TurnsNow { .. } => {
+                agents_trait::Query::Unanswered { .. } => {
+                    Ok(agents_trait::Reply::Unanswered(Vec::new()))
+                }
+                agents_trait::Query::Turns { .. } => {
                     let turns = answered.borrow().iter().map(Open::of).collect();
-                    Ok(harness::Reply::TurnsNow(turns))
+                    Ok(agents_trait::Reply::Turns(turns))
                 }
-                harness::Query::Drafts { .. } => Ok(harness::Reply::Drafts(Vec::new())),
-                harness::Query::LiveFeeds { .. } => Ok(harness::Reply::LiveFeeds(Vec::new())),
-                harness::Query::PostDetails { .. } => Ok(harness::Reply::PostDetails(empty())),
-                _ => panic!("unexpected harness question"),
+                agents_trait::Query::Drafts { .. } => Ok(agents_trait::Reply::Drafts(Vec::new())),
+                agents_trait::Query::Feeds { .. } => Ok(agents_trait::Reply::Feeds(Vec::new())),
+                agents_trait::Query::Origins { .. } => Ok(agents_trait::Reply::Origins(empty())),
+                _ => panic!("unexpected question of agents"),
             });
     });
-    let node = cx.host().stand::<harness::Harness>();
+    let node = cx.host().stand::<agents_trait::Asked>();
     let block = |cx: &mut TestAppContext| {
         node.moved();
         cx.run_until_parked();

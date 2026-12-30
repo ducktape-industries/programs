@@ -10,7 +10,7 @@ doctest = false
 
 [dependencies]
 # where a message's markup lies in its text, as the sent message's parse reads it
-conversations-contract = { path = "../../app/conversations/contract" }
+messaging-trait = { path = "../../traits/messaging" }
 serde.workspace = true
 view = { path = "../view" }
 
@@ -18,6 +18,6 @@ view = { path = "../view" }
 sentences = { path = "../sentences" }
 
 [dev-dependencies]
-conversations-contract = { path = "../../app/conversations/contract", features = ["document"] }
+conversation = { path = "../../lib/conversation", features = ["document"] }
 markdown = { path = "../markdown" }
 serde_json.workspace = true

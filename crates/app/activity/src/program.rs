@@ -9,6 +9,8 @@ pub struct Activity;
 
 impl Program for Activity {
     const NAME: &'static str = PROGRAM;
+    const IMPLEMENTS: Option<::program::implements::Implements> =
+        Some(::program::implements!(Activity: activity_trait));
     type Op = Op;
     type Query = Query;
     type Reply = Reply;

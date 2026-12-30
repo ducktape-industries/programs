@@ -143,6 +143,29 @@ fn a_commit_by_the_files_trait_answers_to_the_list_too() {
 }
 
 #[test]
+fn a_commit_by_the_files_trait_reads_as_files_own_does() {
+    let commit = files_trait::Op::Commit(files_trait::Commit {
+        base: None,
+        message: "gone".into(),
+        changes: vec![files_trait::Change::Remove {
+            path: "/docs/a".into(),
+        }],
+    });
+    let own = Op::Commit {
+        base: None,
+        message: "gone".into(),
+        changes: vec![Change::Remove {
+            path: "/docs/a".into(),
+        }],
+    };
+    let sent = ::program::within::Sealed::of::<files_trait::Op>(&commit);
+    assert_eq!(
+        crate::describe_by_trait(&sent.bytes()),
+        Some(crate::describe(&own))
+    );
+}
+
+#[test]
 fn a_path_no_list_covers_is_anyones_and_its_maker_owns_it_and_the_folders_it_made() {
     let chain = chain();
     write(&chain, ADA, "/docs/a").unwrap();

@@ -5,7 +5,7 @@ use abi::open::Later;
 use identity::{Being, FOREIGN, Reply, Standing};
 use view::methods::LinkPlace;
 
-type Logos = Query<profile_contract::Contract>;
+type Logos = Query<profile_trait::Asked>;
 
 const AFAR: u64 = FOREIGN | 5;
 const LINK: identity::LinkId = 2;
@@ -40,8 +40,7 @@ fn read_by_who_runs_this_network(touch: bool, being: Being) -> TestAppContext {
 fn read_of(touch: bool, afar: Afar) -> TestAppContext {
     let mut cx = TestAppContext::new();
     respond(&mut cx);
-    cx.host()
-        .runs(&[chat::PROGRAM, conversations_contract::PROGRAM]);
+    runs_rooms_and_what_is_said(&cx);
     let there = identity::Control::Foreign {
         link: LINK,
         account: 20,
@@ -101,8 +100,8 @@ fn someone_of_a_linked_network_is_shown_by_the_name_they_go_by_and_what_is_held_
 
 #[test]
 fn open_dm_opens_the_room_shared_with_the_linked_network() {
-    let room = chat::foreign_dm_channel_id(7, 20, LINK);
-    let room = ducklink::mint("testnet#0a1b2c3d", chat::PROGRAM, &[&room]).unwrap();
+    let room = rooms_trait::direct::across(7, 20, LINK);
+    let room = ducklink::mint("testnet#0a1b2c3d", ROOMS, &[&room]).unwrap();
     for touch in [false, true] {
         let mut cx = read_by_who_runs_this_network(touch, Being::Person);
         cx.simulate_click("members-open-dm");

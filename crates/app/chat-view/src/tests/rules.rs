@@ -27,37 +27,37 @@ fn answer(cx: &TestAppContext, rooms: Vec<ChannelInfo>) {
 
 fn serve_file(cx: &TestAppContext, held: Rc<RefCell<(u8, String)>>) {
     let blobs = held.clone();
-    cx.host().handle::<Ask<files::Files>>(move |query| {
+    cx.host().handle::<Ask<files_trait::Asked>>(move |query| {
         let (object, text) = held.borrow().clone();
         let file = BlobId::Sha256([object; 32]);
         let size = text.len() as u64;
         Ok(match query {
-            files::Query::Entries { paths } => {
-                let row = |path: String| {
-                    (path == FILE).then(|| files::EntryRow {
-                        path,
-                        node: files::NodeRow::File {
-                            file,
-                            size,
-                            exec: false,
-                        },
-                        meta: Default::default(),
-                    })
-                };
-                files::Reply::Entries(paths.into_iter().map(row).collect())
+            files_trait::Query::Stands { path } => {
+                let entry = (path == FILE).then(|| files_trait::EntryInfo {
+                    path,
+                    node: files_trait::Node::File {
+                        file,
+                        size,
+                        exec: false,
+                    },
+                    meta: Default::default(),
+                });
+                files_trait::Reply::Stood(files_trait::Stood {
+                    snapshot: None,
+                    entry,
+                })
             }
-            files::Query::Spans { file: asked, .. } => {
-                files::Reply::Spans((asked == file).then(|| files::Spans {
+            files_trait::Query::Held { file: asked } => {
+                files_trait::Reply::Held((asked == file).then(|| files_trait::Held {
                     size,
                     meta: Default::default(),
-                    spans: vec![files::Span {
+                    sealed: false,
+                    pieces: vec![files_trait::Piece {
                         blob: BlobId::Sha256([object.wrapping_add(128); 32]),
-                        from: 0,
                         len: size,
                     }],
                 }))
             }
-            files::Query::ProgramPersonalOf { .. } => files::Reply::PersonalFolder(None),
             query => panic!("unexpected files query: {query:?}"),
         })
     });
@@ -154,7 +154,7 @@ fn a_path_shows_its_files_content_and_reads_it_again_once_it_moves() {
     assert!(cx.has_text("Be brief."), "{:?}", cx.texts());
     assert!(cx.has_text("From /shared/rules.md"));
     *held.borrow_mut() = (2, "Be briefer.".to_owned());
-    cx.host().stand::<files::Files>().moved();
+    cx.host().stand::<files_trait::Asked>().moved();
     cx.run_until_parked();
     assert!(cx.has_text("Be briefer."), "{:?}", cx.texts());
 }

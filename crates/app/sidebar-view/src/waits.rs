@@ -8,8 +8,8 @@
 use std::collections::{BTreeMap, BTreeSet};
 
 use borsh::{BorshDeserialize, BorshSerialize};
-use notifications_contract::ask::Asks;
-use notifications_contract::{PanelClear, PanelPress, PanelRow, PanelsFor, ProgramId, Unanswered};
+use notifications_trait::ask::Asks;
+use notifier_trait::{PanelClear, PanelPress, PanelRow, PanelsFor, Unanswered};
 use serde::{Deserialize, Serialize};
 use view::accounts::Principal;
 use view::design::placeholder::{self, TITLE};
@@ -35,7 +35,7 @@ const NOTHING: Words = crate::sentences::nothing_waits_on_you_now;
 /// One thing that waits on the reader, as its program lists it.
 #[derive(Clone, Debug, PartialEq, BorshSerialize, BorshDeserialize)]
 pub(crate) struct Waiting {
-    program: ProgramId,
+    program: String,
     row: PanelRow,
 }
 
@@ -227,7 +227,7 @@ impl Sidebar {
             |view| &mut view.waits.read,
             Asks { of },
             |asks| {
-                let readable = |(program, row): (ProgramId, abi::open::Open<PanelRow>)| {
+                let readable = |(program, row): (String, abi::open::Open<PanelRow>)| {
                     let row = row.read()?;
                     Some(Waiting { program, row })
                 };

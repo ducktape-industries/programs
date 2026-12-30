@@ -6,6 +6,7 @@ license.workspace = true
 
 [dependencies]
 activity-contract = { path = "contract" }
+activity-trait = { path = "../../traits/activity" }
 borsh = { workspace = true }
 describe = { path = "../../sdk/describe" }
 # the egress role's interface: a node says why an op did not apply

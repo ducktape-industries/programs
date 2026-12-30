@@ -407,7 +407,7 @@ fn setup_fold(
     }
     facts = facts.child(fact(say!(configured), configured_words(setup), &theme).w(px(300.)));
     facts = facts.child(fact(say!(answers), answers(&detail.ownership, called), &theme).w(FACT));
-    let file = match file_link(&view.chain, &setup.path) {
+    let file = match file_link(&view.chain, view.files.program(), &setup.path) {
         Some(link) => design::link("agent-file", setup.path.clone(), link, ladder, &theme)
             .font_family(design::fonts::FAMILY_MONO)
             .into_any_element(),

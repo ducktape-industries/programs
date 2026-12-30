@@ -663,7 +663,7 @@ pub(crate) fn no_node(
 ) -> Option<Stateful<Div>> {
     (serving == 0).then(|| {
         let words = no_node_words(provider);
-        let models = opens_models(format!("{id}-models"), &view.chain, theme, ladder);
+        let models = opens_models(format!("{id}-models"), view, theme, ladder);
         panel(id, theme.danger_soft, theme)
             .child(div().font_weight(FontWeight::MEDIUM).child(words))
             .children(models.map(|models| div().flex().pt(space::XS).child(models)))
@@ -684,11 +684,11 @@ pub(crate) fn opens(
 /// The way to Models, where a provider's accounts are added and mended.
 pub(crate) fn opens_models(
     id: String,
-    chain: &str,
+    view: &Agents,
     theme: &Theme,
     ladder: &Ladder,
 ) -> Option<design::Button<impl Fn(&ClickEvent, &mut view::Window, &mut App) + 'static + use<>>> {
-    models_link(chain).map(|link| opens(id, say!(open_models), link, theme, ladder))
+    models_link(view).map(|link| opens(id, say!(open_models), link, theme, ladder))
 }
 
 /// A press that asks harness `op`: busy while that is under way, and shut while another act is.
@@ -851,7 +851,8 @@ fn opens_the_file(
     ladder: &Ladder,
 ) -> Option<design::Button<impl Fn(&ClickEvent, &mut view::Window, &mut App) + 'static + use<>>> {
     let id = "agent-problem-file".to_owned();
-    file_link(&view.chain, &setup.path).map(|link| opens(id, say!(open_file), link, theme, ladder))
+    file_link(&view.chain, view.files.program(), &setup.path)
+        .map(|link| opens(id, say!(open_file), link, theme, ladder))
 }
 
 /// What a rename says under its field while no name is in it.

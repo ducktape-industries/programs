@@ -1,15 +1,17 @@
-//! A page's discussion, kept by conversations: the page's own conversation and one at each block
-//! (`pages_contract::discussed`), each drawn by conversations-view: a block's in a box under the block, the
-//! page's in the side panel; each block's count from `Parts`; `@name` marks.
+//! A page's discussion, kept by whoever keeps the network's conversations: the page's own and one at each
+//! block (`pages_contract::discussed`), each drawn by the screen a conversation's link opens: a block's in a
+//! box under the block, the page's in the side panel; how many each block holds; `@name` marks.
 use std::collections::BTreeMap;
 use std::ops::Range;
 use std::rc::Rc;
 
 use mention_view::MentionChoice;
+use messaging_trait::{Address, Head, PageRequest, Places};
 use pages_contract::{BlockId, Marked, PageId, Style, TITLE};
 use view::accounts::Principal;
 use view::faces::Faces;
 use view::prelude::*;
+use view::renamed::Renames;
 
 use crate::Pages;
 use crate::block::Shape;
@@ -38,7 +40,7 @@ enum Jump {
 #[derive(Default)]
 pub(crate) struct Talk {
     jump: Jump,
-    pub(crate) parts: Reread<Vec<conversations_contract::PartHead>>,
+    pub(crate) parts: Reread<Vec<Head>>,
     pub(crate) is_page_spoken_on: Reread<bool>,
     /// Each block with comments, and its newest.
     heads: BTreeMap<BlockId, u64>,
@@ -104,56 +106,45 @@ pub(crate) async fn marked(host: &Host, text: &str) -> Result<Vec<Marked>, Error
     Ok(marks.collect())
 }
 
-async fn stored(host: Host) -> Result<Rc<conversations_contract::view::Stored>, Error> {
-    let names = host
-        .query_all(|page| conversations_contract::ask::Renamed { page })
-        .await?;
-    Ok(Rc::new(conversations_contract::view::Stored::of(names)))
-}
-
-async fn parts(
-    host: Host,
-    page: Option<PageId>,
-) -> Result<Vec<conversations_contract::PartHead>, Error> {
+async fn parts(host: Host, page: Option<PageId>) -> Result<Vec<Head>, Error> {
     let Some(page) = page else {
         return Ok(Vec::new());
     };
     let resource = pages_contract::discussed::resource(page);
-    host.query_all(|page| conversations_contract::ask::Parts {
-        resource: resource.clone(),
+    host.query_all(|page| messaging_trait::ask::Heads {
+        of: Places::PartsOf(resource.clone()),
         page,
     })
     .await
 }
 
-/// Whether anyone commented on the page itself, which `Parts` never lists: a notice of an edit or of
-/// a block's comment is told there too, and `Started` leaves both out.
+/// Whether anyone commented on the page itself, which is none of its parts: a notice of an edit or of a
+/// block's comment is told there too, and neither begins anything.
 async fn is_page_spoken_on(host: Host, page: Option<PageId>) -> Result<bool, Error> {
     let Some(page) = page else {
         return Ok(false);
     };
-    let started = conversations_contract::ask::Started {
-        at: conversations_contract::Address::of(pages_contract::discussed::resource(page)),
-        after: 0,
+    let begun = messaging_trait::ask::Begun {
+        at: Address::of(pages_contract::discussed::resource(page)),
         before: None,
         limit: 1,
     };
-    Ok(!host.query(started).await?.is_empty())
+    Ok(!host.query(begun).await?.is_empty())
 }
 
 async fn commenters(host: Host, page: PageId, block: BlockId) -> Result<Vec<u64>, Error> {
-    let asked = conversations_contract::ask::Writers {
+    let asked = messaging_trait::ask::Speakers {
         at: pages_contract::discussed::block_address(page, block),
-        page: conversations_contract::PageRequest::default(),
+        page: PageRequest::default(),
     };
-    let mut writers = host.query(asked).await?.items;
-    writers.sort_by_key(|writer| writer.first);
-    let by = writers.iter().filter_map(|writer| writer.who.account());
+    let mut speakers = host.query(asked).await?.items;
+    speakers.sort_by_key(|speaker| speaker.first);
+    let by = speakers.iter().filter_map(|speaker| speaker.who.account());
     Ok(by.collect())
 }
 
-fn block_of(part: &conversations_contract::PartHead) -> Option<BlockId> {
-    match part.anchor.as_slice() {
+fn block_of(part: &Head) -> Option<BlockId> {
+    match part.at.timeline() {
         [part] if part.kind == pages_contract::discussed::BLOCK => part.id.parse().ok(),
         _ => None,
     }
@@ -164,12 +155,12 @@ impl Pages {
         self.read_presence(cx);
         self.read_parts(cx);
         self.read_spoken_on(cx);
-        self.read_stored(cx);
+        self.read_renames(cx);
         self.read_working(cx);
     }
 
-    pub(crate) fn stored(&self) -> Rc<conversations_contract::view::Stored> {
-        self.stored.ready().cloned().unwrap_or_default()
+    pub(crate) fn renames(&self) -> Rc<Renames> {
+        self.renames.ready().cloned().unwrap_or_default()
     }
 
     pub(crate) fn read_parts(&mut self, cx: &mut Context<Self>) {
@@ -191,12 +182,15 @@ impl Pages {
         );
     }
 
-    fn read_stored(&mut self, cx: &mut Context<Self>) {
+    fn read_renames(&mut self, cx: &mut Context<Self>) {
         cx.reread_then(
             self,
-            |view| &mut view.stored,
-            |_, reading| stored(reading.host()),
-            Self::read_stored,
+            |view| &mut view.renames,
+            |_, reading| {
+                let read = Renames::read(reading.host());
+                async move { read.await.map(Rc::new) }
+            },
+            Self::read_renames,
             Self::settle_pictures,
         );
     }
@@ -207,7 +201,7 @@ impl Pages {
         };
         let parts = self.open_page.talk.parts.ready().into_iter().flatten();
         let heads: BTreeMap<BlockId, u64> = parts
-            .filter_map(|part| Some((block_of(part)?, part.head)))
+            .filter_map(|part| Some((block_of(part)?, part.newest)))
             .collect();
         self.tell_comments(page, &heads, cx);
         let talk = &mut self.open_page.talk;
@@ -258,7 +252,7 @@ impl Pages {
         let mut counts = BTreeMap::new();
         for part in self.open_page.talk.parts.ready().into_iter().flatten() {
             if let Some(block) = block_of(part) {
-                *counts.entry(block).or_default() += part.count as usize;
+                *counts.entry(block).or_default() += part.shown.unwrap_or_default() as usize;
             }
         }
         counts
@@ -289,7 +283,7 @@ impl Pages {
         let at = pages_contract::discussed::block_address(page, block);
         let host = cx.host();
         let read = async move {
-            conversations_contract::parent_activity(at, seq, |q| host.query(q), |q| host.query(q))
+            host.query(messaging_trait::ask::ToldAbove { at, seq })
                 .await
         };
         let task = cx.land(read, |view, result, cx| {
@@ -310,7 +304,7 @@ impl Pages {
     }
 
     pub(crate) fn discussion_asked(&mut self, asked: &view::FrameAsked, cx: &mut Context<Self>) {
-        use conversations_contract::frame::{self, LANDED, Landed};
+        use conversation::frame::{self, LANDED, Landed};
         use view::methods::{FrameAnswer, FrameAnswering};
 
         if let Some(ask) = asked.ask {
@@ -329,8 +323,7 @@ impl Pages {
             return;
         };
         let Some(doc) = &self.doc else { return };
-        let here =
-            conversations_contract::Address::of(pages_contract::discussed::resource(doc.page.id));
+        let here = Address::of(pages_contract::discussed::resource(doc.page.id));
         let taken = landed.at == here && self.open_page.talk.destination() == Some(landed.seq);
         if taken {
             self.open_page.talk.cancel_jump();
@@ -345,9 +338,11 @@ impl Pages {
             None => self.open_page.talk.destination(),
             Some(_) => None,
         };
-        let path = conversations_contract::link::path(&at, seq);
-        let path: Vec<&str> = path.iter().map(String::as_str).collect();
-        ducklink::mint(&self.chain, conversations_contract::PROGRAM, &path)
+        self.conversation_link(&at, seq)
+    }
+
+    pub(crate) fn conversation_link(&self, at: &Address, seq: Option<u64>) -> Option<String> {
+        view::talk::link_to(&self.chain, self.talks.program()?, at, seq)
     }
 
     pub(crate) fn open_comments(&mut self, block: BlockId, cx: &mut Context<Self>) {
@@ -498,17 +493,18 @@ mod tests {
 
     #[test]
     fn a_count_is_a_blocks_parts_and_any_other_anchor_counts_for_no_block() {
-        let part = |anchor: Vec<conversations::Part>, count| conversations::PartHead {
-            anchor,
-            count,
-            head: count,
+        use messaging_trait::Part;
+        let part = |anchor: Vec<Part>, count| Head {
+            at: Address::at(pages::discussed::resource(1), anchor),
+            newest: count,
+            shown: Some(count),
         };
-        let block = |id: &str| conversations::Part::new(pages::discussed::BLOCK, id);
+        let block = |id: &str| Part::new(pages::discussed::BLOCK, id);
         let mut view = Pages::default();
         *view.open_page.talk.parts = Loadable::Ready(vec![
             part(vec![block("5")], 2),
             part(vec![block("6")], 1),
-            part(vec![conversations::Part::new("cell", "5")], 4),
+            part(vec![Part::new("cell", "5")], 4),
             part(vec![block("x")], 3),
         ]);
         assert_eq!(view.discussed_blocks(), BTreeMap::from([(5, 2), (6, 1)]));

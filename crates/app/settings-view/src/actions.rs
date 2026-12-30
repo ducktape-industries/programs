@@ -62,6 +62,15 @@ impl Settings {
         meeting_view::read(self, cx);
     }
 
+    /// What opens the page where the program that runs agents takes on `account`, and its words.
+    pub(crate) fn takes_on(&self, account: u64) -> Option<(String, String)> {
+        let program = self.runs_agents.program()?;
+        let [screen, account] = agents_trait::link::take_on(account);
+        let chain = &self.session.chain_id;
+        let link = ducklink::mint(chain, program, &[screen.as_str(), account.as_str()])?;
+        Some((words::run_it_on(program), link))
+    }
+
     // For another account: what is open, typed, sent and refused was the last one's.
     fn begin_again(&mut self) {
         *self = Self {
@@ -71,7 +80,7 @@ impl Settings {
             accounts: std::mem::take(&mut self.accounts),
             reads_files: self.reads_files,
             shows_add_device: self.shows_add_device,
-            harness: std::mem::take(&mut self.harness),
+            runs_agents: std::mem::take(&mut self.runs_agents),
             results: std::mem::take(&mut self.results),
             ..Self::default()
         };

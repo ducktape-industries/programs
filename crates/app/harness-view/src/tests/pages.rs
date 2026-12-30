@@ -16,7 +16,7 @@ fn holds(net: &Shared, asks: Asks) {
 
 fn answers_all(cx: &mut TestAppContext, net: &Shared) {
     net.borrow_mut().holds = None;
-    cx.host().answer_held::<Query<harness::Harness>>();
+    answer_held(&cx.host());
     cx.run_until_parked();
 }
 
@@ -186,7 +186,7 @@ fn a_range_of_everyones_that_is_refused_says_why_where_the_last_one_stood() {
 #[test]
 fn the_models_of_a_provider_that_are_refused_over_anothers_say_why() {
     let mut net = Net::default();
-    net.models.push(model_account("openai", "spare", None));
+    net.models.push(model_account("openai"));
     let (mut cx, net) = seated(net, EDDY);
     presses(&mut cx, &["agents-create", "create-provider-anthropic"]);
     assert!(cx.find("create-model-claude-listed").is_some());
@@ -475,18 +475,21 @@ fn a_field_that_takes_a_number_says_so_as_words_are_typed_in_it() {
 #[test]
 fn the_form_of_a_new_agent_opens_with_the_providers_it_offers() {
     let (mut cx, _) = seated(Net::default(), EDDY);
-    cx.host().never::<Query<model::Model>>();
+    cx.host().never::<Query<harness_provider_trait::Asked>>();
     presses(&mut cx, &["agents-create"]);
     let turning = ["with the agents", "alone"];
     assert_eq!(pages_in(&cx, "agents-screen"), turning);
-    cx.host().handle::<Query<model::Model>>(|query| {
-        Ok(match query {
-            model::Query::Accounts { .. } => model::Reply::Accounts(page(Vec::new())),
-            model::Query::Adapters { .. } => model::Reply::Adapters(page(Vec::new())),
-            _ => model::Reply::Ready(0),
-        })
-    });
-    cx.host().answer_held::<Query<model::Model>>();
+    cx.host()
+        .handle::<Query<harness_provider_trait::Asked>>(|query| {
+            Ok(match query {
+                harness_provider_trait::Query::Accounts { .. } => {
+                    harness_provider_trait::Reply::Accounts(open_rows([].iter()))
+                }
+                _ => harness_provider_trait::Reply::Ready(0),
+            })
+        });
+    cx.host()
+        .answer_held::<Query<harness_provider_trait::Asked>>();
     cx.run_until_parked();
     assert_eq!(pages_in(&cx, "agents-screen"), ["alone"]);
     assert!(cx.has_text("No node holds a model account yet: add one in Models."));

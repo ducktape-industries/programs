@@ -11,7 +11,7 @@ use ::program::{
 use ::program::Principal;
 use abi::open::Open;
 use identity_contract::{AsksAccount as _, CallsAccount as _, Moderation as _};
-use resource_trait::To;
+use resource_trait::{Resource, To};
 
 use crate::heard::announce_progress;
 use awaits_contract::WorkEnd;
@@ -369,15 +369,18 @@ pub(crate) fn take_out(
     go(ctx, &id, &mut call, &[account], now)
 }
 
+pub(crate) fn is_a_channel(ctx: &QueryCtx, resource: &Resource) -> Result<bool, Error> {
+    let of_chat = ctx.same_program(&resource.program, chat_contract::PROGRAM)?;
+    Ok(of_chat && resource.kind == chat_contract::ROOM)
+}
+
 pub(crate) fn access_changed(
     ctx: &ExecCtx,
     changed: messaging_trait::AccessChanged,
     now: u64,
 ) -> Result<(), Error> {
     let resource = changed.resource;
-    let of_chat = ctx.same_program(&resource.program, chat_contract::PROGRAM)?;
-    let is_a_channel = of_chat && resource.kind == chat_contract::ROOM;
-    if !is_a_channel {
+    if !is_a_channel(ctx, &resource)? {
         return Ok(());
     }
     for (_, id) in HERE.scan(ctx, HERE.prefix_of(&resource.id))? {

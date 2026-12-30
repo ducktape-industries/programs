@@ -7413,13 +7413,73 @@
           "tag_width": 8,
           "variants": [
             [
+              2814729576716907669,
+              "rooms",
+              "()"
+            ],
+            [
+              6400113610862304322,
+              "rooms/op/Hear",
+              "()"
+            ],
+            [
+              7301189388989205214,
+              "rooms/query/Directs",
+              "()"
+            ],
+            [
+              2784700919804415331,
+              "rooms/query/Named",
+              "()"
+            ],
+            [
+              2931553367525795840,
+              "rooms/query/HeardIn",
+              "()"
+            ],
+            [
               7728696416041888801,
               "subscriber",
               "()"
             ],
             [
+              4493109722917200356,
+              "subscriber/op/Heard",
+              "()"
+            ],
+            [
               6537223359004507802,
               "resource",
+              "()"
+            ],
+            [
+              4451077027020617466,
+              "resource/query/Access",
+              "()"
+            ],
+            [
+              3911375342441225352,
+              "resource/query/Admits",
+              "()"
+            ],
+            [
+              7264740627683410453,
+              "resource/query/Describe",
+              "()"
+            ],
+            [
+              418354829007678204,
+              "resource/query/Links",
+              "()"
+            ],
+            [
+              8138669943707879872,
+              "resource/query/TakenIn",
+              "()"
+            ],
+            [
+              2092683174897486331,
+              "resource/query/Removals",
               "()"
             ]
           ]

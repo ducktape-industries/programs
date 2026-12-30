@@ -9,20 +9,18 @@ pub(super) fn pinned() -> Net {
     }
 }
 
-pub(super) fn commit_of(path: &str, text: &str) -> files::Op {
-    files::Op::Commit {
-        base: Some(SNAPSHOT),
+pub(super) fn commit_of(path: &str, text: &str) -> files_trait::Op {
+    files_trait::Op::Commit(files_trait::Commit {
+        base: Some(Snapshot::named(SNAPSHOT)),
         message: "Configure agent Scout (account 12)".into(),
-        changes: vec![files::Change::Put {
+        changes: vec![files_trait::Change::Put {
             path: path.into(),
             exec: false,
             meta: Default::default(),
-            content: files::Content::Chunks {
-                size: text.len() as u64,
-                chunks: vec![BlobId::Sha256(held_as(text.as_bytes()))],
-            },
+            size: text.len() as u64,
+            blobs: vec![BlobId::Sha256(held_as(text.as_bytes()))],
         }],
-    }
+    })
 }
 
 pub(super) fn open_setup(cx: &mut TestAppContext) {
@@ -53,13 +51,13 @@ fn a_save_rewrites_the_front_matter_alone_and_keeps_the_provider_and_the_body() 
     cx.run_until_parked();
     let written = "+++\nmodel = \"claude-sonnet-5-5\"\nmax_tokens = 4096\nthinking = \"high\"\nserver_tools = [\"web_search\"]\nlisten = [\"deploys\"]\ncompact_at = 650000\nprovider = \"anthropic\"\n+++\n\nYou are Scout.\n\n  Kept as it is.\n";
     assert_eq!(commits(&cx), [commit_of(&path_of(EDDY, "Scout"), written)]);
-    let reads: Vec<files::Query> = cx
+    let reads: Vec<files_trait::Query> = cx
         .host()
-        .requests::<Query<files::Files>>()
+        .requests::<Query<files_trait::Asked>>()
         .into_iter()
-        .filter(|query| matches!(query, files::Query::Read { .. }))
+        .filter(|query| matches!(query, files_trait::Query::Read { .. }))
         .collect();
-    let at_snapshot = |query: &files::Query| matches!(query, files::Query::Read { at: Some(at), .. } if *at == SNAPSHOT);
+    let at_snapshot = |query: &files_trait::Query| matches!(query, files_trait::Query::Read { at: Some(at), .. } if at.id() == SNAPSHOT);
     assert!(reads.iter().all(at_snapshot), "{reads:?}");
     assert!(cx.find("setup-save").is_none(), "{:?}", cx.texts());
 }
@@ -68,7 +66,7 @@ fn a_save_rewrites_the_front_matter_alone_and_keeps_the_provider_and_the_body() 
 fn a_refused_save_shows_the_sentence_and_keeps_the_editor() {
     let (mut cx, _) = seated(pinned(), EDDY);
     cx.host()
-        .refuse::<Submit<files::Files>>("stale", "the file changed since the base snapshot");
+        .refuse::<Submit<files_trait::Asked>>("stale", "the file changed since the base snapshot");
     open_setup(&mut cx);
     cx.simulate_input("setup-max-tokens", "8192");
     cx.simulate_click("setup-save");
@@ -212,37 +210,42 @@ fn a_save_reads_the_file_the_head_names_though_the_snapshot_harness_read_was_pru
     files_take(&cx);
     let scout = path_of(EDDY, "Scout");
     cx.host()
-        .handle::<Query<files::Files>>(move |query| match query {
-            files::Query::Guarded { path } => {
-                Ok(files::Reply::Guarded((path == scout).then_some(path)))
+        .handle::<Query<files_trait::Asked>>(move |query| match query {
+            files_trait::Query::Guards { path } => {
+                let is_guarded = path == scout;
+                Ok(guarded_alone(path, is_guarded))
             }
-            files::Query::Spans { file, .. } => {
-                Ok(files::Reply::Spans((file == HEAD).then(|| files::Spans {
-                    size: PINNED.len() as u64,
-                    meta: Default::default(),
-                    spans: vec![files::Span {
-                        blob: CHUNK,
-                        from: 0,
-                        len: PINNED.len() as u64,
-                    }],
+            files_trait::Query::Held { file, .. } => {
+                Ok(files_trait::Reply::Held((file == HEAD).then(|| {
+                    files_trait::Held {
+                        size: PINNED.len() as u64,
+                        meta: Default::default(),
+                        sealed: false,
+                        pieces: vec![files_trait::Piece {
+                            blob: CHUNK,
+                            len: PINNED.len() as u64,
+                        }],
+                    }
                 })))
             }
-            files::Query::Stat { at: Some(_), .. } => Err(view::host::Error::new(
-                files::code::NOT_FOUND,
+            files_trait::Query::Stat { at: Some(_), .. } => Err(view::host::Error::new(
+                program::code::NOT_FOUND,
                 "tree 00 is pruned on this node; an archival node keeps history",
             )),
-            files::Query::Stat { path, at: None } => Ok(files::Reply::Stat {
-                snapshot: Some(SNAPSHOT),
-                entry: Some(files::EntryInfo {
-                    path,
-                    node: files::Node::File {
-                        file: HEAD,
-                        size: PINNED.len() as u64,
-                        exec: false,
-                    },
-                    meta: Default::default(),
-                }),
-            }),
+            files_trait::Query::Stat { path, at: None } => {
+                Ok(files_trait::Reply::Stood(files_trait::Stood {
+                    snapshot: Some(Snapshot::named(SNAPSHOT)),
+                    entry: Some(files_trait::EntryInfo {
+                        path,
+                        node: files_trait::Node::File {
+                            file: HEAD,
+                            size: PINNED.len() as u64,
+                            exec: false,
+                        },
+                        meta: Default::default(),
+                    }),
+                }))
+            }
             other => panic!("unexpected query: {other:?}"),
         });
     cx.host().handle::<view::methods::BlobGet>(|id| {
@@ -257,12 +260,12 @@ fn a_save_reads_the_file_the_head_names_though_the_snapshot_harness_read_was_pru
     cx.simulate_click("setup-save");
     cx.run_until_parked();
     assert_eq!(commits(&cx).len(), 1, "{:?}", cx.texts());
-    let stats: Vec<Option<BlobId>> = cx
+    let stats: Vec<Option<Snapshot>> = cx
         .host()
-        .requests::<Query<files::Files>>()
+        .requests::<Query<files_trait::Asked>>()
         .into_iter()
         .filter_map(|query| match query {
-            files::Query::Stat { at, .. } => Some(at),
+            files_trait::Query::Stat { at, .. } => Some(at),
             _ => None,
         })
         .collect();
@@ -347,7 +350,7 @@ fn a_file_that_does_not_read_is_one_press_away() {
     net.setups[0].configured = Configured::Unreadable {
         reason: "not_found: no file is there".into(),
     };
-    let file = crate::words::file_link("garage#0a1b2c3d", &net.setups[0].path);
+    let file = crate::words::file_link("garage#0a1b2c3d", Some("files"), &net.setups[0].path);
     let (mut cx, _) = seated(net, EDDY);
     presses(&mut cx, &["agent-12", "agent-problem-file"]);
     assert_eq!(cx.host().visited(LinkPlace::Here), Vec::from_iter(file));
@@ -396,7 +399,7 @@ fn the_rooms_a_name_found_stay_until_the_next_letter_is_answered() {
     open_setup(&mut cx);
     cx.simulate_input("setup-rooms", "dep");
     cx.run_until_parked();
-    cx.host().never::<Query<chat::Chat>>();
+    cx.host().never::<Query<rooms_trait::Asked>>();
     cx.simulate_input("setup-rooms", "depl");
     cx.run_until_parked();
     let stays = cx.find("setup-room-deploys").is_some();
@@ -406,7 +409,7 @@ fn the_rooms_a_name_found_stay_until_the_next_letter_is_answered() {
 #[test]
 fn a_save_refused_once_another_agent_is_open_is_said_of_the_agent_it_was_for() {
     let (mut cx, _) = seated(pinned(), EDDY);
-    cx.host().never::<Submit<files::Files>>();
+    cx.host().never::<Submit<files_trait::Asked>>();
     open_setup(&mut cx);
     cx.simulate_input("setup-compact-at", "650000");
     cx.simulate_click("setup-save");
@@ -415,14 +418,14 @@ fn a_save_refused_once_another_agent_is_open_is_said_of_the_agent_it_was_for() {
         .stream::<HostRoute>()
         .send(format!("{ATLAS}/setup"));
     cx.run_until_parked();
-    cx.host().handle::<Submit<files::Files>>(|_| {
+    cx.host().handle::<Submit<files_trait::Asked>>(|_| {
         Ok(Submitted::Refused {
             frame: [1; 32],
             until: 9_020,
             refusal: Error::new(program::code::STALE, "the file moved"),
         })
     });
-    cx.host().answer_held::<Submit<files::Files>>();
+    cx.host().answer_held::<Submit<files_trait::Asked>>();
     cx.run_until_parked();
     let texts = cx.texts();
     let said = |text: &String| text.starts_with("Saving the setup of Scout. ");

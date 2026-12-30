@@ -7,8 +7,8 @@ use super::korean::{is_korean, read_in};
 use super::linked::{NOW, Works, says};
 use super::working::beside;
 use super::*;
-use harness::ActivityState;
-use model_contract::{Account, Kind, LimitReached, OutOfUse, PROGRAM, Standstill, State};
+use agents_trait::ActivityState;
+use harness_provider_trait::{BackBy, LimitReached, NAME, OutOfUse, Standstill};
 use view::methods::LinkPlace;
 
 pub(super) const LINE: &str = "chat-standstill-anthropic";
@@ -17,29 +17,24 @@ const HOUR: u64 = 3_600_000;
 const ME: u64 = 7;
 const BO: u64 = 9;
 
-fn out(owner: u64, kind: Kind, state: State) -> OutOfUse {
+fn out(owner: u64, back_by: BackBy, is_only_down: bool) -> OutOfUse {
     OutOfUse {
-        account: Account {
-            provider: "anthropic".into(),
-            name: format!("claude-{owner}-1"),
-            node: Vec::new(),
-            base: "https://api.anthropic.com".into(),
-            kind,
-            owner,
-            state,
-        },
-        label: None,
+        owner,
+        back_by,
+        is_only_down,
+        mended_at: vec!["anthropic".into(), format!("claude-{owner}-1")],
     }
 }
 
 fn signed_out(owner: u64) -> OutOfUse {
-    out(owner, Kind::Grant, State::Lapsed("signed out".into()))
+    out(owner, BackBy::SignIn, false)
 }
 
 pub(super) fn still(limited: Option<LimitReached>, out: Vec<OutOfUse>) -> Standstill {
     Standstill {
         provider: "anthropic".into(),
         provider_name: "Anthropic".into(),
+        adds_at: vec!["anthropic".into()],
         limited,
         out,
     }
@@ -47,10 +42,12 @@ pub(super) fn still(limited: Option<LimitReached>, out: Vec<OutOfUse>) -> Stands
 
 pub(super) fn waiting(roots: &[u64], still: Standstill) -> Works {
     let works = Works::default();
-    let marks = (41..).zip(roots).map(|(conversation, root)| harness::Mark {
-        place: harness::Place::of(Address::of(a_page()), Some(*root)),
-        ..work(conversation, ActivityState::Preparing)
-    });
+    let marks = (41..)
+        .zip(roots)
+        .map(|(conversation, root)| agents_trait::Mark {
+            at: Address::of(a_page()).threaded(Some(*root)),
+            ..work(conversation, ActivityState::Preparing)
+        });
     works.marks.replace(marks.collect());
     works.still.replace(Some(still));
     works
@@ -80,8 +77,6 @@ struct Case {
 }
 
 fn cases() -> Vec<Case> {
-    let failed = || State::Failed("its node left".into());
-    let refused = || State::Lapsed("invalid x-api-key".into());
     let limit = |until| Some(LimitReached { until });
     let case = |still, said: &str, step, opens| Case {
         still,
@@ -103,19 +98,19 @@ fn cases() -> Vec<Case> {
             mine,
         ),
         case(
-            still(None, vec![out(ME, Kind::Grant, failed())]),
+            still(None, vec![out(ME, BackBy::SignIn, true)]),
             "Your Anthropic account isn’t running. Agents answer once you sign in again.",
             "Sign in again",
             mine,
         ),
         case(
-            still(None, vec![out(ME, Kind::Key, refused())]),
+            still(None, vec![out(ME, BackBy::Key, false)]),
             "Anthropic refused your key. Agents answer once you enter a new one.",
             "Enter a new key",
             mine,
         ),
         case(
-            still(None, vec![out(ME, Kind::Key, failed())]),
+            still(None, vec![out(ME, BackBy::Key, true)]),
             "Your Anthropic key isn’t running. Agents answer once you enter it again.",
             "Enter a new key",
             mine,
@@ -139,13 +134,13 @@ fn cases() -> Vec<Case> {
             provider,
         ),
         case(
-            still(None, vec![out(BO, Kind::Key, refused())]),
+            still(None, vec![out(BO, BackBy::Key, false)]),
             "Anthropic refused bo’s key. Agents answer once it’s replaced.",
             add,
             provider,
         ),
         case(
-            still(None, vec![out(BO, Kind::Key, failed())]),
+            still(None, vec![out(BO, BackBy::Key, true)]),
             "bo’s Anthropic account isn’t running. Agents answer once it runs again.",
             add,
             provider,
@@ -157,7 +152,7 @@ fn cases() -> Vec<Case> {
             provider,
         ),
         case(
-            still(None, vec![out(ME, Kind::None, failed())]),
+            still(None, vec![out(ME, BackBy::Nothing, true)]),
             "No Anthropic account here works now. Agents answer once one is added.",
             add,
             provider,
@@ -168,17 +163,17 @@ fn cases() -> Vec<Case> {
 #[test]
 fn the_line_says_why_nobody_answers_and_its_press_opens_what_ends_it() {
     let model_holds_the_ask = ActivityState::Preparing;
-    let harness_asks_again = ActivityState::Retrying;
-    for state in [model_holds_the_ask, harness_asks_again] {
+    let it_is_asked_again = ActivityState::Retrying;
+    for state in [model_holds_the_ask, it_is_asked_again] {
         for (touch, full_width) in [(false, false), (false, true), (true, false), (true, true)] {
             for case in cases() {
                 let works = waiting(&[2], case.still);
-                works.marks.borrow_mut()[0].state = state.clone();
+                works.marks.borrow_mut()[0].state = state;
                 let (mut cx, _view) = opened_with(&works, touch, full_width);
                 assert_eq!(says(&cx, LINE), [case.said.as_str(), case.step]);
                 cx.simulate_click(STEP);
                 cx.run_until_parked();
-                let link = ducklink::mint(&session().chain_id, PROGRAM, case.opens);
+                let link = ducklink::mint(&session().chain_id, NAME, case.opens);
                 let opened = cx.host().visited(LinkPlace::Beside);
                 assert_eq!(opened, link.into_iter().collect::<Vec<_>>());
             }
@@ -194,7 +189,7 @@ fn the_line_is_korean_for_a_korean_reader() {
         let (mut cx, _view) = opened_with(&works, false, false);
         read_in(&mut cx, "ko-KR");
         works.marks.replace(asked);
-        cx.host().stand::<harness::Harness>().moved();
+        cx.host().stand::<agents_trait::Asked>().moved();
         cx.run_until_parked();
         assert_ne!(says(&cx, LINE)[0], case.said);
         is_korean(&cx);
@@ -209,7 +204,7 @@ fn an_account_answers_again_and_the_line_goes_with_the_word_beside_the_question(
         let (mut cx, _view) = opened_with(&works, touch, false);
         assert_eq!(line(&cx, &mark), "ada · waiting for an AI account");
         works.still.replace(None);
-        cx.host().stand::<harness::Harness>().moved();
+        cx.host().stand::<agents_trait::Asked>().moved();
         cx.run_until_parked();
         assert!(cx.find(LINE).is_none(), "touch {touch}");
         assert_eq!(line(&cx, &mark), "ada · thinking");
@@ -269,7 +264,7 @@ fn an_agent_is_heard_answering_once_an_account_is_back_and_not_while_none_is() {
         let (mut cx, _view) = opened_with(&works, touch, false);
         assert_eq!(heard(&cx), 0, "touch {touch}: {:?}", told(&cx));
         works.still.replace(None);
-        cx.host().stand::<harness::Harness>().moved();
+        cx.host().stand::<agents_trait::Asked>().moved();
         cx.run_until_parked();
         assert_eq!(heard(&cx), 1, "touch {touch}: {:?}", told(&cx));
     }

@@ -13,15 +13,32 @@ use program::{
     AccountNumber, Ctx, Error, ExecCtx, HashKind, MessageId, ProgramId, QueryCtx, code, corrupt,
     invalid, not_found, stale, unexpected_reply, wrong_state,
 };
-use store::{PageRequest, PageResponse};
+pub use store::{PageRequest, PageResponse};
 
 pub use blob::parts::{KIND as BLOB_KIND, SIZE as BLOB_SIZE};
 pub use program::BlobId;
 
 program::within!("files");
 
+/// The trait as a view asks it.
+pub type Asked = program::within::ByTrait<Op>;
+
+/// Whether a path may hold `name` between two of its slashes.
+pub fn names_a_segment(name: &str) -> bool {
+    let navigates = matches!(name, "" | "." | "..");
+    !navigates && !name.contains(['/', '\0'])
+}
+
+/// How many bytes each blob of a file of `size` holds, in order.
+pub fn blob_lengths(size: u64) -> impl Iterator<Item = u64> {
+    (0..size.div_ceil(BLOB_SIZE)).map(move |at| (size - at * BLOB_SIZE).min(BLOB_SIZE))
+}
+
 /// In a file's meta, the message it was put for, which may take it away again.
 pub const PUT_FOR: &str = "source.message";
+/// In a file's meta, the program its uploader lets take it out again: where a program's root keeps
+/// the file to whoever put it, that program may write it too.
+pub const TAKEN_OUT_BY: &str = "source.taken-out-by";
 
 /// One state of the whole tree, made by a commit. A file's own id is another thing, and does not
 /// stand in for it.
@@ -42,7 +59,7 @@ pub struct Snapshot(BlobId);
 impl Snapshot {
     /// The snapshot an id names that a program kept or a person wrote: the files program refuses
     /// one it never made.
-    pub fn named(id: BlobId) -> Snapshot {
+    pub const fn named(id: BlobId) -> Snapshot {
         Snapshot(id)
     }
 
@@ -120,12 +137,18 @@ pub struct Commit {
     pub changes: Vec<Change>,
 }
 
-#[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
+#[derive(
+    Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema, program::Act,
+)]
+#[act(Asked)]
 #[borsh(use_discriminant = true)]
 #[repr(u8)]
 pub enum Op {
     /// Makes one snapshot of the changes, all or none, as whoever sends it, and answers it.
-    Commit(Commit) = 0,
+    Commit(crate::Commit) = 0,
+    /// Puts a guard on a path, the sender's own from then on: ownership says who writes there and
+    /// beneath it, by the guard's item ([`Guard`]).
+    Guard { path: String } = 1,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
@@ -136,52 +159,71 @@ pub enum Which {
     In(String) = 0,
     /// Every path that starts with this, however deep.
     Beneath(String) = 1,
+    /// Every file whose name ends in a dot and this, the newest made first, as they stand now: refused
+    /// at an earlier snapshot.
+    WithExtension(String) = 2,
 }
 
-#[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
+#[derive(
+    Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema, program::Ask,
+)]
+#[ask(Asked)]
 #[borsh(use_discriminant = true)]
 #[repr(u8)]
 pub enum Query {
     /// What stands at a path, through its links, and the snapshot that says so.
+    #[ask(Reply::Stood(Stood))]
     Stat { path: String, at: Option<Snapshot> } = 0,
+    #[ask(Reply::Listed(PageResponse<EntryInfo>))]
     List {
         which: Which,
         at: Option<Snapshot>,
         page: PageRequest,
     } = 1,
     /// What a file holds from an offset, as much as one answer carries. Refused in a block.
+    #[ask(Reply::Contents(Contents))]
     Read {
         path: String,
         at: Option<Snapshot>,
         offset: u64,
     } = 2,
     /// The blobs that hold a file, by the file's own id. An op may ask it.
+    #[ask(Reply::Held(Option<crate::Held>))]
     Held { file: BlobId } = 3,
     /// The newest snapshot in which what stands at a path changed.
+    #[ask(Reply::Changed(Option<Snapshot>))]
     Changed { path: String } = 4,
     /// The most bytes a new file holds on this network.
+    #[ask(Reply::Limit(Option<u64>))]
     Limit = 5,
     /// `Stat` of what stands now, answered `Stood` with the newest snapshot in which anything on the
     /// path's way changed. Whoever keeps the question standing is answered again as that way changes,
     /// and never for a commit elsewhere, which `Stat` tells by the snapshot it names.
+    #[ask(Reply::Stood(Stood))]
     Stands { path: String } = 6,
     /// What an op, as the program itself takes it, leaves at which paths, so that whoever sends one
     /// for somebody sees first what it writes. Nothing for an op that writes no file, that the
     /// program would refuse, or that it does not read.
+    #[ask(Reply::Leaves(Vec<Left>))]
     Leaves { op: Vec<u8> } = 7,
     /// Whether a query, as the program itself takes it, asks what files hold, so that an op asks it
     /// outside the block. Not so for one the program does not read.
+    #[ask(Reply::ReadsContents(bool))]
     ReadsContents { query: Vec<u8> } = 8,
     /// The folder that is an account's own, whatever the account is called later. None where the
     /// tree keeps no such folders, or for no such account.
+    #[ask(Reply::Home(Option<String>))]
     Home { account: AccountNumber } = 9,
     /// What a file begins with, `len` bytes at most, such as those its format is told by. Refused in a
     /// block.
+    #[ask(Reply::Contents(Contents))]
     Begins {
         path: String,
         at: Option<Snapshot>,
         len: u64,
     } = 10,
+    #[ask(Reply::Guards(crate::Guards))]
+    Guards { path: String } = 11,
 }
 
 /// What an op leaves at a path, past any link it writes through.
@@ -253,6 +295,22 @@ impl Held {
     }
 }
 
+/// A guard on a path, and the key of its item in ownership, whose policy says who writes there and
+/// beneath it.
+#[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
+pub struct Guard {
+    pub path: String,
+    pub item: Vec<u8>,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
+pub struct Guards {
+    /// The one that a path has or would have of its own.
+    pub own: Guard,
+    /// The one that counts for it now, its own or the nearest above it; none where anyone writes.
+    pub counts: Option<Guard>,
+}
+
 #[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
 #[borsh(use_discriminant = true)]
 #[repr(u8)]
@@ -267,11 +325,14 @@ pub enum Reply {
     Leaves(Vec<Left>) = 6,
     ReadsContents(bool) = 7,
     Home(Option<String>) = 8,
+    Guards(Guards) = 9,
 }
 
 pub trait Files {
     /// Commits as the sender, whom the paths' own write rules judge.
     fn commit(ctx: &ExecCtx, commit: Commit) -> Result<BlobId, Error>;
+
+    fn guard(ctx: &ExecCtx, path: String) -> Result<(), Error>;
 
     fn stat(ctx: &QueryCtx, path: &str, at: Option<Snapshot>) -> Result<Stood, Error>;
 
@@ -308,6 +369,8 @@ pub trait Files {
     fn reads_contents(ctx: &QueryCtx, query: &[u8]) -> Result<bool, Error>;
 
     fn home(ctx: &QueryCtx, account: AccountNumber) -> Result<Option<String>, Error>;
+
+    fn guards(ctx: &QueryCtx, path: &str) -> Result<Guards, Error>;
 }
 
 pub fn take<F: Files>(ctx: &ExecCtx, op: Op) -> Result<(), Error> {
@@ -317,6 +380,7 @@ pub fn take<F: Files>(ctx: &ExecCtx, op: Op) -> Result<(), Error> {
             ctx.set_return_data(abi::encode(&snapshot));
             Ok(())
         }
+        Op::Guard { path } => F::guard(ctx, path),
     }
 }
 
@@ -342,6 +406,7 @@ pub fn answer<F: Files>(ctx: &QueryCtx, query: Query) -> Result<Reply, Error> {
             contents.bytes.truncate(len);
             Ok(Reply::Contents(contents))
         }
+        Query::Guards { path } => F::guards(ctx, &path).map(Reply::Guards),
     }
 }
 

@@ -2,14 +2,14 @@
 //! functions that answer its own ops and queries.
 use ::program::implements::Called;
 use ::program::within::read;
-use ::program::{BlobId, Error, ExecCtx, Need, QueryCtx};
-use files_trait::{Commit, Contents, Held, Left, Piece, Snapshot, Stood, Which};
+use ::program::{BlobId, Error, ExecCtx, Need, QueryCtx, invalid};
+use files_trait::{Commit, Contents, Guard, Guards, Held, Left, Piece, Snapshot, Stood, Which};
 use store::{PageRequest, PageResponse};
 
 use crate::commit::{ReadBy, commit};
 use crate::program::Files;
 use crate::sealed::WRAP;
-use crate::{AccountNumber, Change, Content, EntryInfo, Op, Query, queries};
+use crate::{AccountNumber, Change, Content, EntryInfo, Op, Query, guard_key, guards, queries};
 
 fn own(change: files_trait::Change) -> Change {
     match change {
@@ -33,9 +33,29 @@ pub(crate) fn needs(called: &Called) -> Result<Vec<Need>, Error> {
     if called.of != files_trait::NAME {
         return Ok(Vec::new());
     }
-    let files_trait::Op::Commit(asked) = read::<files_trait::Op, _>(called)?;
+    let files_trait::Op::Commit(asked) = read::<files_trait::Op, _>(called)? else {
+        return Ok(Vec::new());
+    };
     let changes: Vec<Change> = asked.changes.into_iter().map(own).collect();
     Ok(crate::commit::needs(&changes))
+}
+
+/// An op somebody sent by a trait, in the words of the one of this program's own that does the same.
+pub fn describe_by_trait(op: &[u8]) -> Option<describe::Description> {
+    use files_trait::Op as Asked;
+    let op = match Called::opened::<Asked, Asked>(op)? {
+        Asked::Commit(Commit {
+            base,
+            message,
+            changes,
+        }) => Op::Commit {
+            base: base.map(Snapshot::id),
+            message,
+            changes: changes.into_iter().map(own).collect(),
+        },
+        Asked::Guard { path } => Op::Guard { path },
+    };
+    Some(crate::describe(&op))
 }
 
 impl files_trait::Files for Files {
@@ -49,6 +69,10 @@ impl files_trait::Files for Files {
         crate::sealed::plain(ctx, &changes)?;
         let base = base.map(Snapshot::id);
         commit(ctx, ctx.sender()?, base, message, changes, ReadBy::Anyone)
+    }
+
+    fn guard(ctx: &ExecCtx, path: String) -> Result<(), Error> {
+        guards::guard(ctx, path)
     }
 
     fn stat(ctx: &QueryCtx, path: &str, at: Option<Snapshot>) -> Result<Stood, Error> {
@@ -74,6 +98,12 @@ impl files_trait::Files for Files {
         let (_, entries) = match which {
             Which::In(folder) => queries::list(ctx, &folder, at.as_ref(), &page)?,
             Which::Beneath(prefix) => queries::find(ctx, &prefix, at.as_ref(), &page)?,
+            Which::WithExtension(_) if at.is_some() => {
+                return Err(invalid("files are listed by extension as they stand now"));
+            }
+            Which::WithExtension(extension) => {
+                (None, crate::extensions::find(ctx, &extension, &page)?)
+            }
         };
         Ok(entries)
     }
@@ -131,5 +161,16 @@ impl files_trait::Files for Files {
             .into_iter()
             .next()
             .flatten())
+    }
+
+    fn guards(ctx: &QueryCtx, path: &str) -> Result<Guards, Error> {
+        let guard = |path: String| Guard {
+            item: guard_key(&path),
+            path,
+        };
+        Ok(Guards {
+            own: guard(guards::named(path)?),
+            counts: guards::guarded(ctx, path)?.map(guard),
+        })
     }
 }

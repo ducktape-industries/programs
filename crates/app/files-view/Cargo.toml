@@ -27,6 +27,7 @@ view = { path = "../../sdk/view" }
 serde.workspace = true
 files-contract = { path = "../files/contract" }
 file-reads = { path = "../../lib/file-reads" }
+files-trait = { path = "../../traits/files" }
 # two edits of a file's text put into one
 both-edits = { path = "../../lib/both-edits" }
 programs-contract = { path = "../../system/programs/contract" }
@@ -65,7 +66,7 @@ ownership = { path = "../../system/ownership" }
 identity = { path = "../../system/identity" }
 scheduler = { path = "../../system/scheduler" }
 # the web page the network names to open its links
-profile-contract = { path = "../profile/contract" }
+profile-trait = { path = "../../traits/profile" }
 # `examples/files-live.rs` and the tests: the real `files` program on the fake node
 rig = { path = "../../sdk/rig" }
 # a screen's frame written for the app's node-less renderer

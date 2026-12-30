@@ -576,10 +576,53 @@ fn each_shape_encodes_to_its_pinned_bytes() {
 fn the_profile_states_it_fills_its_own_role_and_the_linked_networks_one_which_it_takes_from_all() {
     let linked = <profile_protocol::Op as protocol::Protocol>::ROLE;
     let stated = ::program::requires::of::<Profile>();
-    assert_eq!(stated.fills, [ROLE, linked]);
+    assert_eq!(stated.fills, [linked, ROLE]);
     let every_link = ::program::requires::StatedEveryLink {
         role: linked.to_owned(),
         told: vec![6],
     };
     assert_eq!(stated.every_link, [every_link]);
+}
+
+#[test]
+fn the_networks_screens_read_and_change_it_by_the_trait_as_its_own_ops_do() {
+    use profile_trait::{Op as Asked, Query as Question, Reply as Answer};
+    let host = host_of(Some(OWNERS_GROUP));
+    let sends = |account: u64, op: Asked| {
+        let env = env().signed(b"key".to_vec(), Some(account));
+        host.attempt(|| profile_trait::take::<Profile>(&host.exec(env), op))
+    };
+    let answer = |question| {
+        let ctx = host.query(env());
+        profile_trait::answer::<Profile>(&ctx, question).unwrap()
+    };
+    let bio = || {
+        let names = vec!["bio".to_owned(), "logo".to_owned()];
+        answer(Question::Entries { names })
+    };
+    let set = || Asked::Set {
+        name: "bio".into(),
+        value: text("The boatyard"),
+    };
+    let refused = sends(TECH, set()).unwrap_err();
+    assert_eq!(refused.code, code::UNAUTHORIZED);
+    sends(ORTHORY, set()).unwrap();
+    assert_eq!(
+        bio(),
+        Answer::Entries(vec![Some(text("The boatyard")), None])
+    );
+    assert_eq!(answer(Question::Owners), Answer::Owners(Some(OWNERS_GROUP)));
+    let clear = Asked::Clear { name: "bio".into() };
+    sends(ORTHORY, clear).unwrap();
+    assert_eq!(bio(), Answer::Entries(vec![None, None]));
+
+    let sealed = ::program::within::Sealed::of::<Asked>(&set()).bytes();
+    let own = Op::Set {
+        name: "bio".into(),
+        value: text("The boatyard"),
+    };
+    assert_eq!(
+        crate::describe_by_trait(&sealed),
+        Some(crate::describe(&own))
+    );
 }

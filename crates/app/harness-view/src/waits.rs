@@ -1,8 +1,7 @@
 //! What the screens say agents wait for, and what its words need (`working_view::Waits`): the newest
 //! work each agent's calls started, that of the opened conversation, and what holds each drawn piece of
 //! work.
-use harness_contract::Place;
-use harness_contract::UnderWay;
+use harness_contract::{UnderWay, WaitFor};
 use store::standings::Standing;
 use view::labels::Standings;
 use view::prelude::*;
@@ -11,7 +10,7 @@ use working_view::{Hold, Line, Names, Stood, Turns, Waits};
 use crate::Agents;
 use crate::read::{Card, Roster, Transcript};
 use crate::told::tell;
-use crate::words::{Called, place_label};
+use crate::words::Called;
 
 impl Agents {
     pub(crate) fn settle_waits(&mut self, cx: &mut Context<Self>) {
@@ -55,36 +54,47 @@ impl Agents {
 }
 
 pub(crate) fn hold_of(work: &UnderWay) -> Hold {
-    Hold::of_work(&work.program, work.about.as_deref())
+    held_by_work(&work.program, work.about.as_deref())
 }
 
-fn named<R>(agent: u64, called: Called, waits: &Waits, say: impl FnOnce(&mut Names) -> R) -> R {
+/// What an open conversation rests until, which harness only ever answers as work it waits for.
+pub(crate) fn waited_for(wait: &WaitFor) -> Option<Hold> {
+    match wait {
+        WaitFor::Work { program, about } => Some(held_by_work(program, about.as_deref())),
+        _ => None,
+    }
+}
+
+fn held_by_work(program: &str, about: Option<&str>) -> Hold {
+    match about {
+        Some(link) => Hold::Link(link.to_owned()),
+        None => Hold::Words(program.rsplit('/').next().unwrap_or(program).to_owned()),
+    }
+}
+
+fn named<R>(called: Called, waits: &Waits, say: impl FnOnce(&mut Names) -> R) -> R {
     say(&mut Names {
         account: &mut |account| called.name(account),
-        place: &|channel| {
-            let place = Place::at(channel, None).ok()?;
-            Some(place_label(agent, &place, called))
-        },
         waits,
     })
 }
 
-pub(crate) fn held_by(hold: &Hold, agent: u64, called: Called, waits: &Waits) -> String {
-    named(agent, called, waits, |names| hold.said(names))
+pub(crate) fn held_by(hold: &Hold, called: Called, waits: &Waits) -> String {
+    named(called, waits, |names| hold.said(names))
 }
 
 /// How a thing an agent made stands, as its program says it, where it says more than that it goes on.
-pub(crate) fn made_stands(standing: &Standing, agent: u64, view: &Agents) -> Option<Line> {
-    let stood = Stood::of(Some(standing), None, &Turns::default(), &view.chain)?;
+pub(crate) fn made_stands(standing: &Standing, view: &Agents) -> Option<Line> {
+    let stood = Stood::of(Some(standing), None, &Turns::default())?;
     let face = |agent| view.faces().of(agent);
-    Some(named(agent, view.called(), &view.waits(), |names| {
+    Some(named(view.called(), &view.waits(), |names| {
         Line::of(&stood, names, face, None)
     }))
 }
 
 pub(crate) fn newest_words(card: &Card, called: Called, waits: &Waits) -> Option<String> {
     let newest = card.under_way.newest.as_ref()?;
-    let held = held_by(&hold_of(newest), card.setup.agent, called, waits);
+    let held = held_by(&hold_of(newest), called, waits);
     Some(match card.under_way.count.saturating_sub(1) {
         0 => say!(waits_held_in_text, held),
         more => {
@@ -100,7 +110,7 @@ pub(crate) fn under_way_words(shown: &Transcript, called: Called, waits: &Waits)
         return None;
     }
     let each: Vec<String> = (shown.under_way.iter())
-        .map(|work| held_by(&hold_of(work), work.agent, called, waits))
+        .map(|work| held_by(&hold_of(work), called, waits))
         .collect();
     Some(say!(waits_each, each = each.join(" · ")))
 }

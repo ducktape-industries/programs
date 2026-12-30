@@ -820,9 +820,7 @@ fn tx_row(view: &Explorer, tx: &TxRow, app: &App, theme: &Theme) -> Stateful<Div
     let place = format!("{} · {position}", grouped(height));
     let applied = tx.applied;
     let label = match applied {
-        Some(applied) => {
-            activity_contract::view::label(&tx.target, applied, &grouped(height), position)
-        }
+        Some(applied) => view::explorer::row(&tx.target, applied, &grouped(height), position),
         None => say!(
             target_block_place,
             target = abi::shown_name(&tx.target),
@@ -957,8 +955,7 @@ fn frame_row(
     let (height, position) = (frame.height, frame.position);
     let id = tx_id(height, position);
     let (_, color, _) = verdict(frame.applied, theme);
-    let label =
-        activity_contract::view::label(&frame.target, frame.applied, &grouped(height), position);
+    let label = view::explorer::row(&frame.target, frame.applied, &grouped(height), position);
     let says = words::signed_by(
         &view.signer_name(&frame.signer),
         spoken_ago(frame.time, app),
@@ -989,7 +986,7 @@ fn outcome(run: &Receipt, theme: &Theme) -> (&'static str, Hsla, Hsla) {
 }
 
 fn verdict(applied: bool, theme: &Theme) -> (&'static str, Hsla, Hsla) {
-    let word = activity_contract::view::verdict(applied);
+    let word = view::explorer::verdict(applied);
     if applied {
         (word, theme.success, theme.success_soft)
     } else {

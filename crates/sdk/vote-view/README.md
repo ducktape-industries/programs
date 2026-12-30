@@ -45,8 +45,9 @@ kind the view was built before stands in the list all the same, and reads as non
 `unasked` are the validators still to vote whose key is on no account: valset asks the person who manages
 the account a validator's key is on, so for these nobody hears of the vote, and it can stand still with no
 sign of why. A computer that joined by invite is one until somebody takes its votes on. Where the vote
-waits for the reader, its `approval` is the number of their request in Approvals (approvals' `Choice`,
-by valset's `request_key`), so the way there opens the request itself and not a list to look for it in.
+waits for the reader, `answered_at` is the address of their request at whichever program fills the role
+`approvals` (the trait's `Open`, by valset's `request_key`), so the way there opens the request itself and
+not a list to look for it in.
 
 A `Promote` that is open with the votes it needs seats a computer whose own word is still to come
 (`Vote::waits_for_its_computer`). Any other change of validators that came too soon after others is open with

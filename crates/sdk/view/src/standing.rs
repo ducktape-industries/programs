@@ -5,12 +5,13 @@ use std::future::Future;
 use crate::asks::{Alike, Asks, Landed, Reading};
 use crate::host::{Error, malformed, unexpected_reply_variant};
 use crate::methods::{Method, Query};
+use crate::seats::Addressed;
 use crate::{Context, Task};
 
 /// A question standing on the node; dropping it lets go of it.
 #[derive(Debug)]
 pub struct Standing {
-    asked: Vec<u8>,
+    asked: Addressed,
     _heard: Task<()>,
 }
 
@@ -29,10 +30,9 @@ pub enum Whence {
     Memory,
 }
 
-pub(crate) fn asked<A: program::Ask>(ask: A) -> Vec<u8> {
+pub(crate) fn asked<A: program::Ask>(ask: A) -> Addressed {
     program::asks::query::<A>();
-    let query: <A::Program as program::Interface>::Query = ask.into();
-    Query::<A::Program>::encode_request(&query)
+    Addressed::of(ask)
 }
 
 pub(crate) fn answered<A: program::Ask>(bytes: &[u8]) -> Result<A::Reply, Error> {
@@ -63,9 +63,9 @@ impl<V: 'static> Context<'_, V> {
         A::Reply: 'static,
     {
         let asked = asked(ask);
-        let (payload, mut each) = (asked.clone(), each);
+        let (put, mut each) = (asked.clone(), each);
         let heard = self.keep(
-            move |_, reading| reading.ask_raw(payload.clone(), Alike::Typed(says_the_same::<A>)),
+            move |_, reading| reading.ask_raw(put.clone(), Alike::Typed(says_the_same::<A>)),
             move |view, answer: Result<Vec<u8>, Error>, cx| {
                 each(view, answer.and_then(|bytes| answered::<A>(&bytes)), cx);
             },

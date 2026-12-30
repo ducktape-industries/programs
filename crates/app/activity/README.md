@@ -54,7 +54,8 @@ called, and `SentTo` reads the lists of every id the program had together (`Rena
 of those, and a walk that moved them slowed every block of duckpond (moves' README, "Adding a walk", 3). The programs
 role tells no rename of a program that was taken off, so such a program's list may be shorter than its count.
 
-explorer-view's lists of what an account did and its grid of days are its rows.
+explorer-view's lists of what an account did and its grid of days are its rows. Any other screen asks what an account
+sent by the `activity` trait (`crates/traits/activity`, `by_trait.rs` here), whichever program lists it.
 
 ## The network_activity tool
 

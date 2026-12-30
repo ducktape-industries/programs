@@ -119,7 +119,7 @@ pub(super) fn handled(held: &Held) -> TestAppContext {
         Ok(answer.unwrap_or_else(|| panic!("unexpected identity query: {query:?}")))
     });
     cx.host().never::<Submit<sketch::Sketch>>();
-    cx.host().runs(&[quickchat::PROGRAM]);
+    cx.host().fills(questions_trait::NAME, Some("talks"));
     cx
 }
 

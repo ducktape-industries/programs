@@ -1,9 +1,11 @@
-//! Who works for each block (harness MarksInParts), each agent's mark saying what its turn is
-//! doing (TurnsNow). `ui/at_work.rs` draws them right of the block's words.
+//! Who works for each block, asked of whoever runs the agents, each one's mark saying what its turn is
+//! doing. `ui/at_work.rs` draws them right of the block's words.
 use std::collections::BTreeMap;
 
-use harness_contract::{Mark, Place};
+use abi::open::Open;
+use agents_trait::{Mark, Where};
 use pages_contract::BlockId;
+use resource_trait::{Address, Resource};
 use view::prelude::*;
 use working_view::{Doing, Shown};
 
@@ -11,7 +13,7 @@ use crate::Pages;
 use crate::page_lines::{Beside, beside};
 
 impl Pages {
-    fn working_resource(&self) -> Option<conversations_contract::Resource> {
+    fn working_resource(&self) -> Option<Resource> {
         let doc = self.doc.as_ref()?;
         Some(pages_contract::discussed::resource(doc.page.id))
     }
@@ -46,7 +48,7 @@ impl Pages {
     }
 
     pub(crate) fn work_link(&self, agent: u64, conversation: u64) -> Option<String> {
-        working_view::work_link(&self.chain, agent, conversation)
+        working_view::work_link(&self.chain, self.agents.program()?, agent, conversation)
     }
 
     pub(crate) fn open_work(&self, agent: u64, conversation: u64, cx: &mut Context<Self>) {
@@ -65,7 +67,7 @@ impl Pages {
             .ready()
             .map_or(&[][..], Vec::as_slice);
         for work in works {
-            let place = block_at(&work.place).and_then(|block| beside(doc.around(block), block));
+            let place = block_at(&work.at).and_then(|block| beside(doc.around(block), block));
             let Some(at) = place else { continue };
             let name = self.name_of(work.agent);
             let shown = Shown::of(work, &self.open_page.turns, name, cx);
@@ -75,25 +77,19 @@ impl Pages {
     }
 }
 
-async fn working_in(
-    host: Host,
-    resource: Option<conversations_contract::Resource>,
-) -> Result<Vec<Mark>, Error> {
+async fn working_in(host: Host, resource: Option<Resource>) -> Result<Vec<Mark>, Error> {
     let Some(resource) = resource else {
         return Ok(Vec::new());
     };
-    host.query_all(|page| harness_contract::ask::MarksInParts {
-        resource: resource.clone(),
+    let marks = host.query_all(|page| agents_trait::ask::Marks {
+        of: Where::PartsOf(resource.clone()),
         page,
-    })
-    .await
+    });
+    Ok(marks.await?.iter().filter_map(Open::read).collect())
 }
 
-fn block_at(place: &Place) -> Option<BlockId> {
-    let Place::Part { at, .. } = place else {
-        return None;
-    };
-    match at.anchor.as_slice() {
+fn block_at(at: &Address) -> Option<BlockId> {
+    match at.timeline() {
         [part] if part.kind == pages_contract::discussed::BLOCK => part.id.parse().ok(),
         _ => None,
     }
@@ -103,35 +99,15 @@ fn block_at(place: &Place) -> Option<BlockId> {
 mod tests {
     use super::*;
 
-    fn at(place: Place) -> Option<BlockId> {
-        block_at(&place)
-    }
-
     #[test]
     fn a_work_stands_at_the_block_its_part_names_and_nowhere_else() {
         let block = pages::discussed::block_address(1, 5);
-        assert_eq!(
-            at(Place::Part {
-                at: block.clone(),
-                root: Some(3)
-            }),
-            Some(5)
-        );
+        assert_eq!(block_at(&block), Some(5));
+        assert_eq!(block_at(&block.threaded(Some(3))), Some(5));
         let page = pages::discussed::resource(1);
-        assert_eq!(
-            at(Place::Resource {
-                resource: page.clone(),
-                root: None
-            }),
-            None
-        );
-        let cell = conversations::Address::at(page, vec![conversations::Part::new("cell", "5")]);
-        assert_eq!(
-            at(Place::Part {
-                at: cell,
-                root: None
-            }),
-            None
-        );
+        assert_eq!(block_at(&Address::of(page.clone())), None);
+        assert_eq!(block_at(&Address::of(page.clone()).threaded(Some(3))), None);
+        let cell = resource_trait::Part::new("cell", "5");
+        assert_eq!(block_at(&Address::at(page, vec![cell])), None);
     }
 }

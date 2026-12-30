@@ -7,7 +7,7 @@ use std::collections::HashMap;
 use futures::StreamExt as _;
 use newest_view::{Did, Place, beat};
 use serde::{Deserialize, Serialize};
-use subscriptions_contract::PageRequest;
+use subscriptions_trait::PageRequest;
 use view::accounts::Principal;
 use view::design::{self, Ladder, placeholder, space};
 use view::motion::{Enter, Motion, Pose, Timing};
@@ -81,6 +81,15 @@ impl Sidebar {
             ..Now::default()
         };
         self.read_now(cx);
+    }
+
+    pub(crate) fn follow_who_tells_the_newest(&mut self, cx: &mut Context<Self>) {
+        cx.follow_seat(
+            self,
+            subscriptions_trait::NAME,
+            |view| &mut view.news,
+            |_, _| {},
+        );
     }
 
     /// New code reads Now for the reader it was read for, in the room and the fold it was left in.
@@ -224,7 +233,7 @@ impl Sidebar {
     }
 
     fn now_alone(&self) -> Option<String> {
-        let program = subscriptions_contract::PROGRAM;
+        let program = self.news.program()?;
         let has_a_screen = (self.slot.rail.rows.iter()).any(|row| row.program == program);
         let alone = self.app_link(program)?;
         has_a_screen.then_some(alone)

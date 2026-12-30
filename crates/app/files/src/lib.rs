@@ -39,6 +39,7 @@ mod upgrade;
 mod watchers;
 mod workspace;
 
+pub use by_trait::describe_by_trait;
 pub use files_contract::*;
 pub use program::Files;
 

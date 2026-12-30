@@ -2,6 +2,7 @@
 use crate::asks::{Alike, Asks, Landed, Reading};
 use crate::host::Error;
 use crate::methods::Method;
+use crate::seats::Addressed;
 use crate::standing::says_the_same;
 use crate::{Context, IntoElement, Task, Window};
 use futures::StreamExt;
@@ -238,7 +239,7 @@ pub struct Reread<T> {
     out: Option<Task<()>>,
     asks: Option<Asks>,
     hearing: Option<Task<()>>,
-    question: Option<Vec<u8>>,
+    question: Option<Addressed>,
 }
 
 impl<T> Default for Reread<T> {
@@ -687,7 +688,7 @@ impl<V: 'static> Context<'_, V> {
         &mut self,
         view: &mut V,
         at: At<V, T>,
-        (question, alike): (Vec<u8>, Alike),
+        (question, alike): (Addressed, Alike),
         read: Rc<dyn Fn(Vec<u8>) -> Result<T, Error>>,
         then: Then<V>,
     ) {

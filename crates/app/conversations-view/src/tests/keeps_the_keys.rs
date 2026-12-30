@@ -62,7 +62,7 @@ impl Typing {
         let marks = works.then(|| at_work().marks.take());
         self.works.marks.replace(marks.unwrap_or_default());
         self.works.turns.replace(at_work().turns.take());
-        self.cx.host().stand::<harness::Harness>().moved();
+        self.cx.host().stand::<agents_trait::Asked>().moved();
         self.cx.run_until_parked();
         assert_eq!(self.cx.find(self.line).is_some(), works, "{}", self.line);
     }

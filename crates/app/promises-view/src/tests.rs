@@ -4,23 +4,21 @@
 use std::cell::RefCell;
 use std::rc::Rc;
 
-use harness_contract::AskableAgent;
 use promises_contract::{
     Break, Came, Card, Contract, Counted, Ended, Measure, Op, Over, PageResponse, Promise,
     Query as Asks, Reply, Share, Stamp, Tally, TaskAt, Terms,
 };
-use task_contract::{Status, TaskRow};
 use view::methods::{
     ChainHeads, Head, HostNavigate, HostRandom, HostRoute, HostSession, LinkPlace, LinkVisit,
-    Navigation, Session, Visit,
+    NamedSubmit, Navigation, Session, Visit,
 };
 use view::prelude::{Query as Asked, Submit};
 use view::testing::{TestAppContext, applied};
 
 use super::*;
 
-type Tasks = task_contract::Contract;
-type Quickchat = quickchat_contract::Contract;
+type Tasks = tasks_trait::Asked;
+type Questions = questions_trait::Asked;
 
 const MINUTE: u64 = 60_000;
 const HOUR: u64 = 60 * MINUTE;
@@ -29,12 +27,14 @@ const NOW: u64 = 1_798_200_000_000;
 const ME: u64 = 18;
 const ADA: u64 = 21;
 const BO: u64 = 17;
+const KEEPS_TASKS: &str = "ducktape-industries/task";
 
 struct World {
     promises: Vec<Card>,
     counted: Vec<Counted>,
     breaks: Vec<Break>,
-    tasks: Vec<TaskRow>,
+    /// None: the program it was opened at says nothing of its tasks to others.
+    task_41: Option<Stands>,
     owners: Vec<u64>,
     fills_the_tasks_role: Option<&'static str>,
     task_41_was_opened_at: &'static str,
@@ -139,24 +139,8 @@ fn the_last_four() -> Vec<Counted> {
     ]
 }
 
-fn a_task(owner: Option<u64>) -> TaskRow {
-    let at = task_contract::Stamp {
-        by: ADA,
-        height: 1,
-        time: 1,
-    };
-    TaskRow {
-        id: 41,
-        title: "A paid order is sent within 20 minutes".into(),
-        status: Status::Active,
-        owner,
-        requester: None,
-        now: String::new(),
-        created: at,
-        updated: at,
-        finished: None,
-        steps: 0,
-    }
+fn open_with(owner: Option<u64>) -> Stands {
+    Stands { owner, over: None }
 }
 
 fn a_world(promises: Vec<Card>) -> World {
@@ -164,10 +148,10 @@ fn a_world(promises: Vec<Card>) -> World {
         promises,
         counted: the_last_four(),
         breaks: vec![broke(None)],
-        tasks: vec![a_task(Some(ADA))],
+        task_41: Some(open_with(Some(ADA))),
         owners: vec![ME],
-        fills_the_tasks_role: Some(task_contract::PROGRAM),
-        task_41_was_opened_at: task_contract::PROGRAM,
+        fills_the_tasks_role: Some(KEEPS_TASKS),
+        task_41_was_opened_at: KEEPS_TASKS,
     }
 }
 
@@ -224,31 +208,6 @@ fn owned(world: &World, asked: ownership_contract::Query) -> ownership_contract:
     }
 }
 
-fn on_the_network(
-    keeps_work: Option<&str>,
-    asked: programs_contract::Query,
-) -> programs_contract::Reply {
-    use programs_contract::{Entry, Filled, Query, Reply};
-    let filled = keeps_work.map(|program| Filled {
-        role: tasks_trait::NAME.into(),
-        program: program.into(),
-        office: false,
-    });
-    match asked {
-        Query::Filled => Reply::Filled(filled.into_iter().collect()),
-        Query::Program(program) => Reply::Program {
-            height: 1,
-            entry: (program == quickchat_contract::PROGRAM).then(|| Entry {
-                program,
-                code: abi::BlobId::Sha256([1; 32]),
-                params: Vec::new(),
-            }),
-        },
-        Query::Views { .. } => view::testing::no_view_alone(),
-        other => panic!("the view asks programs {other:?}"),
-    }
-}
-
 fn opened_by(account: Option<u64>, world: World, route: &str) -> (TestAppContext, Shared) {
     let (mut cx, world) = seated(account, world);
     cx.host().stream::<HostRoute>().send(route.into());
@@ -269,29 +228,37 @@ fn seated(account: Option<u64>, world: World) -> (TestAppContext, Shared) {
         Ok(answer.unwrap_or_else(|| panic!("the view asks identity {asked:?}")))
     });
     let of = world.clone();
-    host.handle::<Asked<Tasks>>(move |asked| match asked {
-        task_contract::Query::Numbered { tasks, .. } => {
-            assert_eq!(tasks, [41]);
-            Ok(task_contract::Reply::Tasks(page(of.borrow().tasks.clone())))
-        }
-        other => panic!("the view asks task {other:?}"),
+    host.handle::<Asked<Tasks>>(move |tasks_trait::Query::Stands { task }| {
+        assert_eq!(task, 41);
+        let unsaid = || Error::new(error::code::UNSUPPORTED, "it tells others nothing");
+        let stands = of.borrow().task_41.ok_or_else(unsaid)?;
+        Ok(tasks_trait::Reply::Stands(Some(stands)))
     });
-    host.handle::<Asked<harness_contract::Contract>>(|_| {
+    host.handle::<Asked<agents_trait::Asked>>(|_| {
         let agent = |agent: u64, name: &str| AskableAgent {
             agent,
             name: name.into(),
         };
         let agents = vec![agent(BO, "bo"), agent(ADA, "ada")];
-        Ok(harness_contract::Reply::Askable(page(agents)))
+        Ok(agents_trait::Reply::Askable(agents_trait::PageRows {
+            items: agents,
+            next: None,
+        }))
     });
     host.handle::<Submit<Contract>>(|_| Ok(applied(Vec::new())));
     host.handle::<Submit<Tasks>>(|_| Ok(applied(Vec::new())));
-    host.handle::<Submit<Quickchat>>(|_| Ok(applied(abi::encode(&9u64))));
-    host.handle::<HostRandom>(|len| Ok(vec![1; len as usize]));
-    let of = world.clone();
-    host.handle::<Asked<programs_contract::Contract>>(move |asked| {
-        Ok(on_the_network(of.borrow().fills_the_tasks_role, asked))
+    host.handle::<Submit<Questions>>(|_| {
+        let talk = questions_trait::Opened {
+            at: questions_trait::Resource::new("talks", "talk", "9"),
+            path: vec!["9".into()],
+        };
+        Ok(applied(abi::encode(&talk)))
     });
+    host.runs(&[]);
+    host.handle::<HostRandom>(|len| Ok(vec![1; len as usize]));
+    host.fills(questions_trait::NAME, Some("talks"));
+    host.fills(messaging_trait::NAME, Some(messaging_trait::NAME));
+    host.fills(tasks_trait::NAME, world.borrow().fills_the_tasks_role);
     cx.open::<Promises>();
     cx.host().stream::<HostSession>().send(Session {
         account,
@@ -414,13 +381,13 @@ fn a_broken_promise_shows_the_last_few_what_it_takes_and_whom_it_is_with() {
 #[test]
 fn a_task_nobody_holds_is_taken_from_the_promise() {
     let mut world = a_world(vec![broken(7, "A paid order is sent within 20 minutes")]);
-    world.tasks = vec![a_task(None)];
+    world.task_41 = Some(open_with(None));
     let mut cx = opened(world, "7");
     says(&cx, say!(nobody_is_on_it));
     press(&mut cx, "promise-take");
     assert_eq!(
         cx.host().requests::<Submit<Tasks>>(),
-        [task_contract::Op::Assign {
+        [tasks_trait::Op::Assign {
             task: 41,
             owner: Some(ME),
         }]
@@ -435,18 +402,28 @@ fn links_visited_by_pressing(cx: &mut TestAppContext, pressed: &str) -> Vec<Visi
 }
 
 #[test]
-fn work_opened_elsewhere_before_tasks_had_the_role_is_no_task_of_tasks_with_its_number() {
-    for owner in [Some(ADA), None] {
-        let mut world = a_world(vec![broken(7, "A paid order is sent within 20 minutes")]);
-        (world.task_41_was_opened_at, world.tasks) = (ERRANDS, vec![a_task(owner)]);
-        let mut cx = opened(world, "7");
-        says(&cx, "Broken since 9:00 AM");
-        assert!(!cx.has_text("ada"), "{:?}", cx.texts());
-        assert!(!cx.has_text(say!(nobody_is_on_it)), "{:?}", cx.texts());
-        assert!(cx.find("promise-take").is_none(), "nobody said who has it");
-        let there = Visit::to("duck://example-0a1b2c3d/@acme/errands/41", LinkPlace::Here);
-        assert_eq!(links_visited_by_pressing(&mut cx, "promise-task"), [there]);
-    }
+fn work_opened_elsewhere_before_tasks_had_the_role_is_taken_where_it_is() {
+    let mut world = a_world(vec![broken(7, "A paid order is sent within 20 minutes")]);
+    (world.task_41_was_opened_at, world.task_41) = (ERRANDS, Some(open_with(None)));
+    let mut cx = opened(world, "7");
+    says(&cx, say!(nobody_is_on_it));
+    press(&mut cx, "promise-take");
+    let sent = cx.host().requests::<NamedSubmit>();
+    let to: Vec<&str> = sent.iter().map(|sent| sent.target.as_str()).collect();
+    assert_eq!(to, [ERRANDS]);
+}
+
+#[test]
+fn work_opened_at_a_program_that_says_nothing_of_it_is_still_linked_there() {
+    let mut world = a_world(vec![broken(7, "A paid order is sent within 20 minutes")]);
+    (world.task_41_was_opened_at, world.task_41) = (ERRANDS, None);
+    let mut cx = opened(world, "7");
+    says(&cx, "Broken since 9:00 AM");
+    assert!(!cx.has_text("ada"), "{:?}", cx.texts());
+    assert!(!cx.has_text(say!(nobody_is_on_it)), "{:?}", cx.texts());
+    assert!(cx.find("promise-take").is_none(), "nobody said who has it");
+    let there = Visit::to("duck://example-0a1b2c3d/@acme/errands/41", LinkPlace::Here);
+    assert_eq!(links_visited_by_pressing(&mut cx, "promise-task"), [there]);
 }
 
 #[test]
@@ -580,8 +557,8 @@ fn a_sentence_goes_to_an_agent_with_what_it_needs() {
     cx.run_until_parked();
     says(&cx, "Ask ada");
     press(&mut cx, "promises-ask");
-    let asked = cx.host().requests::<Submit<Quickchat>>();
-    let [quickchat_contract::Op::Ask { agent, blocks, .. }] = asked.as_slice() else {
+    let asked = cx.host().requests::<Submit<Questions>>();
+    let [questions_trait::Op::Ask { agent, blocks, .. }] = asked.as_slice() else {
         panic!("{asked:?}");
     };
     assert_eq!(*agent, ADA, "who proposed the last one is asked");
@@ -612,7 +589,7 @@ fn a_change_names_the_promise_it_is_of() {
     cx.simulate_input("promises-sentence", "Within 40 minutes");
     cx.run_until_parked();
     press(&mut cx, "promises-ask");
-    let asked = format!("{:?}", cx.host().requests::<Submit<Quickchat>>());
+    let asked = format!("{:?}", cx.host().requests::<Submit<Questions>>());
     assert!(asked.contains("Send Propose with over 7"), "{asked}");
     let link = "duck://example-0a1b2c3d/@ducktape-industries/promises/7";
     assert!(asked.contains(link), "{asked}");
@@ -626,10 +603,7 @@ fn a_promise_is_discussed_in_its_own_conversation() {
     let view::wire::Node::Embed { link, .. } = cx.node("promise-talk") else {
         panic!("the conversation is no embed");
     };
-    assert!(
-        link.contains("ducktape-industries/conversations/"),
-        "{link}"
-    );
+    assert!(link.contains("/messaging/"), "{link}");
     assert!(link.ends_with("/promise/7"), "{link}");
 }
 
@@ -649,9 +623,9 @@ fn a_promise_is_discussed_under_the_name_promises_runs_by_on_the_network() {
         panic!("the conversation is no embed");
     };
     let there = promises_contract::resource("acme/vows", 7);
-    let there = conversations_contract::Address::of(there);
-    let path = conversations_contract::link::path(&there, None);
+    let there = messaging_trait::Address::of(there);
+    let path = messaging_trait::link::path(&there, None);
     let path: Vec<&str> = path.iter().map(String::as_str).collect();
-    let there = ducklink::mint("example#0a1b2c3d", conversations_contract::PROGRAM, &path);
+    let there = ducklink::mint("example#0a1b2c3d", messaging_trait::NAME, &path);
     assert_eq!(Some(link), there.as_ref());
 }

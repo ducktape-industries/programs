@@ -1,0 +1,882 @@
+{
+  "declaration": "(Op, Query, Reply)",
+  "definitions": [
+    [
+      "()",
+      {
+        "primitive": 0
+      }
+    ],
+    [
+      "(Op, Query, Reply)",
+      {
+        "tuple": {
+          "elements": [
+            "Op",
+            "Query",
+            "Reply"
+          ]
+        }
+      }
+    ],
+    [
+      "(String, Kind)",
+      {
+        "tuple": {
+          "elements": [
+            "String",
+            "Kind"
+          ]
+        }
+      }
+    ],
+    [
+      "(String, u64)",
+      {
+        "tuple": {
+          "elements": [
+            "String",
+            "u64"
+          ]
+        }
+      }
+    ],
+    [
+      "Blob",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "blob",
+                "BlobId"
+              ],
+              [
+                "len",
+                "u64"
+              ],
+              [
+                "media",
+                "String"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "BlobId",
+      {
+        "enum": {
+          "tag_width": 1,
+          "variants": [
+            [
+              0,
+              "Sha256",
+              "BlobId__Sha256"
+            ],
+            [
+              1,
+              "Sha1",
+              "BlobId__Sha1"
+            ]
+          ]
+        }
+      }
+    ],
+    [
+      "BlobId__Sha1",
+      {
+        "struct": {
+          "fields": {
+            "unnamed_fields": [
+              "[u8; 20]"
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "BlobId__Sha256",
+      {
+        "struct": {
+          "fields": {
+            "unnamed_fields": [
+              "[u8; 32]"
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Kind",
+      {
+        "enum": {
+          "tag_width": 1,
+          "variants": [
+            [
+              0,
+              "Text",
+              "Kind__Text"
+            ],
+            [
+              1,
+              "Blob",
+              "Kind__Blob"
+            ]
+          ]
+        }
+      }
+    ],
+    [
+      "Kind__Blob",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "media",
+                "String"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Kind__Text",
+      {
+        "struct": {
+          "fields": "empty"
+        }
+      }
+    ],
+    [
+      "Numbers",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "plurals",
+                "String"
+              ],
+              [
+                "between",
+                "String"
+              ],
+              [
+                "zero",
+                "String"
+              ],
+              [
+                "last",
+                "u8"
+              ],
+              [
+                "others",
+                "u8"
+              ],
+              [
+                "least",
+                "u8"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Op",
+      {
+        "enum": {
+          "tag_width": 1,
+          "variants": [
+            [
+              0,
+              "Set",
+              "Op__Set"
+            ],
+            [
+              1,
+              "Clear",
+              "Op__Clear"
+            ]
+          ]
+        }
+      }
+    ],
+    [
+      "Op__Clear",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "name",
+                "String"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Op__Set",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "name",
+                "String"
+              ],
+              [
+                "value",
+                "Value"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Option<Blob>",
+      {
+        "enum": {
+          "tag_width": 1,
+          "variants": [
+            [
+              0,
+              "None",
+              "()"
+            ],
+            [
+              1,
+              "Some",
+              "Blob"
+            ]
+          ]
+        }
+      }
+    ],
+    [
+      "Option<Numbers>",
+      {
+        "enum": {
+          "tag_width": 1,
+          "variants": [
+            [
+              0,
+              "None",
+              "()"
+            ],
+            [
+              1,
+              "Some",
+              "Numbers"
+            ]
+          ]
+        }
+      }
+    ],
+    [
+      "Option<Value>",
+      {
+        "enum": {
+          "tag_width": 1,
+          "variants": [
+            [
+              0,
+              "None",
+              "()"
+            ],
+            [
+              1,
+              "Some",
+              "Value"
+            ]
+          ]
+        }
+      }
+    ],
+    [
+      "Option<Vec<u8>>",
+      {
+        "enum": {
+          "tag_width": 1,
+          "variants": [
+            [
+              0,
+              "None",
+              "()"
+            ],
+            [
+              1,
+              "Some",
+              "Vec<u8>"
+            ]
+          ]
+        }
+      }
+    ],
+    [
+      "Option<u64>",
+      {
+        "enum": {
+          "tag_width": 1,
+          "variants": [
+            [
+              0,
+              "None",
+              "()"
+            ],
+            [
+              1,
+              "Some",
+              "u64"
+            ]
+          ]
+        }
+      }
+    ],
+    [
+      "PageRequest",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "after",
+                "Option<Vec<u8>>"
+              ],
+              [
+                "limit",
+                "Option<u64>"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "PageRows<Wording>",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "items",
+                "Vec<Wording>"
+              ],
+              [
+                "next",
+                "Option<Vec<u8>>"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Query",
+      {
+        "enum": {
+          "tag_width": 1,
+          "variants": [
+            [
+              0,
+              "Entries",
+              "Query__Entries"
+            ],
+            [
+              1,
+              "Kinds",
+              "Query__Kinds"
+            ],
+            [
+              2,
+              "Owners",
+              "Query__Owners"
+            ],
+            [
+              3,
+              "LinkedLogos",
+              "Query__LinkedLogos"
+            ],
+            [
+              4,
+              "Spoken",
+              "Query__Spoken"
+            ],
+            [
+              5,
+              "Said",
+              "Query__Said"
+            ]
+          ]
+        }
+      }
+    ],
+    [
+      "Query__Entries",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "names",
+                "Vec<String>"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Query__Kinds",
+      {
+        "struct": {
+          "fields": "empty"
+        }
+      }
+    ],
+    [
+      "Query__LinkedLogos",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "links",
+                "Vec<u64>"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Query__Owners",
+      {
+        "struct": {
+          "fields": "empty"
+        }
+      }
+    ],
+    [
+      "Query__Said",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "language",
+                "String"
+              ],
+              [
+                "of",
+                "String"
+              ],
+              [
+                "page",
+                "PageRequest"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Query__Spoken",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "languages",
+                "Vec<String>"
+              ],
+              [
+                "own",
+                "Vec<String>"
+              ],
+              [
+                "of",
+                "Vec<String>"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Reply",
+      {
+        "enum": {
+          "tag_width": 1,
+          "variants": [
+            [
+              0,
+              "Entries",
+              "Reply__Entries"
+            ],
+            [
+              1,
+              "Kinds",
+              "Reply__Kinds"
+            ],
+            [
+              2,
+              "Owners",
+              "Reply__Owners"
+            ],
+            [
+              3,
+              "LinkedLogos",
+              "Reply__LinkedLogos"
+            ],
+            [
+              4,
+              "Spoken",
+              "Reply__Spoken"
+            ],
+            [
+              5,
+              "Said",
+              "Reply__Said"
+            ]
+          ]
+        }
+      }
+    ],
+    [
+      "Reply__Entries",
+      {
+        "struct": {
+          "fields": {
+            "unnamed_fields": [
+              "Vec<Option<Value>>"
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Reply__Kinds",
+      {
+        "struct": {
+          "fields": {
+            "unnamed_fields": [
+              "Vec<(String, Kind)>"
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Reply__LinkedLogos",
+      {
+        "struct": {
+          "fields": {
+            "unnamed_fields": [
+              "Vec<Option<Blob>>"
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Reply__Owners",
+      {
+        "struct": {
+          "fields": {
+            "unnamed_fields": [
+              "Option<u64>"
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Reply__Said",
+      {
+        "struct": {
+          "fields": {
+            "unnamed_fields": [
+              "PageRows<Wording>"
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Reply__Spoken",
+      {
+        "struct": {
+          "fields": {
+            "unnamed_fields": [
+              "Spoken"
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Spoken",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "language",
+                "String"
+              ],
+              [
+                "numbers",
+                "Option<Numbers>"
+              ],
+              [
+                "worded",
+                "Vec<(String, u64)>"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "String",
+      {
+        "sequence": {
+          "elements": "u8",
+          "length_range": {
+            "end": 4294967295,
+            "start": 0
+          },
+          "length_width": 4
+        }
+      }
+    ],
+    [
+      "Value",
+      {
+        "enum": {
+          "tag_width": 1,
+          "variants": [
+            [
+              0,
+              "Text",
+              "Value__Text"
+            ],
+            [
+              1,
+              "Blob",
+              "Value__Blob"
+            ]
+          ]
+        }
+      }
+    ],
+    [
+      "Value__Blob",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "id",
+                "BlobId"
+              ],
+              [
+                "media",
+                "String"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Value__Text",
+      {
+        "struct": {
+          "fields": {
+            "unnamed_fields": [
+              "String"
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Vec<(String, Kind)>",
+      {
+        "sequence": {
+          "elements": "(String, Kind)",
+          "length_range": {
+            "end": 4294967295,
+            "start": 0
+          },
+          "length_width": 4
+        }
+      }
+    ],
+    [
+      "Vec<(String, u64)>",
+      {
+        "sequence": {
+          "elements": "(String, u64)",
+          "length_range": {
+            "end": 4294967295,
+            "start": 0
+          },
+          "length_width": 4
+        }
+      }
+    ],
+    [
+      "Vec<Option<Blob>>",
+      {
+        "sequence": {
+          "elements": "Option<Blob>",
+          "length_range": {
+            "end": 4294967295,
+            "start": 0
+          },
+          "length_width": 4
+        }
+      }
+    ],
+    [
+      "Vec<Option<Value>>",
+      {
+        "sequence": {
+          "elements": "Option<Value>",
+          "length_range": {
+            "end": 4294967295,
+            "start": 0
+          },
+          "length_width": 4
+        }
+      }
+    ],
+    [
+      "Vec<String>",
+      {
+        "sequence": {
+          "elements": "String",
+          "length_range": {
+            "end": 4294967295,
+            "start": 0
+          },
+          "length_width": 4
+        }
+      }
+    ],
+    [
+      "Vec<Wording>",
+      {
+        "sequence": {
+          "elements": "Wording",
+          "length_range": {
+            "end": 4294967295,
+            "start": 0
+          },
+          "length_width": 4
+        }
+      }
+    ],
+    [
+      "Vec<u64>",
+      {
+        "sequence": {
+          "elements": "u64",
+          "length_range": {
+            "end": 4294967295,
+            "start": 0
+          },
+          "length_width": 4
+        }
+      }
+    ],
+    [
+      "Vec<u8>",
+      {
+        "sequence": {
+          "elements": "u8",
+          "length_range": {
+            "end": 4294967295,
+            "start": 0
+          },
+          "length_width": 4
+        }
+      }
+    ],
+    [
+      "Wording",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "of",
+                "String"
+              ],
+              [
+                "name",
+                "String"
+              ],
+              [
+                "english",
+                "String"
+              ],
+              [
+                "line",
+                "String"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "[u8; 20]",
+      {
+        "sequence": {
+          "elements": "u8",
+          "length_range": {
+            "end": 20,
+            "start": 20
+          },
+          "length_width": 0
+        }
+      }
+    ],
+    [
+      "[u8; 32]",
+      {
+        "sequence": {
+          "elements": "u8",
+          "length_range": {
+            "end": 32,
+            "start": 32
+          },
+          "length_width": 0
+        }
+      }
+    ],
+    [
+      "u64",
+      {
+        "primitive": 8
+      }
+    ],
+    [
+      "u8",
+      {
+        "primitive": 1
+      }
+    ]
+  ]
+}

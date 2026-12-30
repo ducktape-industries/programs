@@ -1,0 +1,19 @@
+[package]
+name = "profile-trait"
+edition.workspace = true
+version.workspace = true
+license.workspace = true
+
+[dependencies]
+borsh = { workspace = true }
+crosspond-trait = { path = "../crosspond" }
+ownership-contract = { path = "../../system/ownership/contract" }
+profile-protocol = { path = "../../protocols/profile" }
+program = { path = "../../sdk/program" }
+store = { path = "../../sdk/store" }
+
+[build-dependencies]
+records = { path = "../../sdk/records" }
+
+[dev-dependencies]
+pack = { path = "../../sdk/pack" }

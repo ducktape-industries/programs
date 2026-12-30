@@ -721,6 +721,21 @@ fn folder_named(
     Ok(None)
 }
 
+/// Whose alone what `by` files along these folders is, as the first of them says.
+pub(crate) fn keeper_along(
+    ctx: &QueryCtx,
+    by: AccountNumber,
+    folders: &[String],
+) -> Result<Option<AccountNumber>, Error> {
+    let Some(first) = folders.first() else {
+        return Ok(None);
+    };
+    match folder_named(ctx, by, None, &named(first)?)? {
+        Some(folder) => keeper(ctx, &Parent::Folder(folder)),
+        None => Ok(None),
+    }
+}
+
 pub(crate) fn file_by_path(ctx: &ExecCtx, filed: &str, folders: &[String]) -> Result<(), Error> {
     let by = writer(ctx)?;
     address::read(filed)?;
@@ -923,7 +938,22 @@ pub(crate) fn where_filed(
     addresses.iter().map(shown).collect()
 }
 
+/// One level an entry sits within.
+pub(crate) enum Above {
+    Folder(Folder),
+    Entry(String),
+}
+
 fn trail(ctx: &QueryCtx, filed: &str) -> Result<Option<Vec<Step>>, Error> {
+    let step = |above| match above {
+        Above::Folder(Folder { id, name, .. }) => Step::Folder { folder: id, name },
+        Above::Entry(address) => Step::Entry(address),
+    };
+    let within = above(ctx, filed)?;
+    Ok(within.map(|within| within.into_iter().map(step).collect()))
+}
+
+fn above(ctx: &QueryCtx, filed: &str) -> Result<Option<Vec<Above>>, Error> {
     let Some(mut parent) = filed_under(ctx, filed)? else {
         return Ok(None);
     };
@@ -932,13 +962,14 @@ fn trail(ctx: &QueryCtx, filed: &str) -> Result<Option<Vec<Step>>, Error> {
         parent = match parent {
             Parent::Top => break,
             Parent::Folder(folder) => {
-                let Folder { name, parent, .. } = stored_folder(ctx, folder)?;
-                within.push(Step::Folder { folder, name });
-                under(parent)
+                let folder = stored_folder(ctx, folder)?;
+                let parent = under(folder.parent);
+                within.push(Above::Folder(folder));
+                parent
             }
             Parent::Entry(address) => {
                 let above = filed_under(ctx, &address)?;
-                within.push(Step::Entry(address));
+                within.push(Above::Entry(address));
                 match above {
                     Some(above) => above,
                     None => break,
@@ -962,6 +993,21 @@ pub(crate) fn trails(ctx: &QueryCtx, addresses: &[String]) -> Result<Trails, Err
         Ok((filed.clone(), steps))
     };
     addresses.iter().map(shown).collect()
+}
+
+/// What something sits within, from the top down, and its position there.
+pub(crate) type Located = (Vec<Above>, Vec<u8>);
+
+pub(crate) fn located(ctx: &QueryCtx, filed: &str) -> Result<Option<Located>, Error> {
+    let child = Child::Entry(filed.to_owned());
+    if !Reader::of(ctx).sees_child(&child)? {
+        return Ok(None);
+    }
+    let Some(within) = above(ctx, filed)? else {
+        return Ok(None);
+    };
+    let entry = stored_entry(ctx, &address::read(filed)?.key())?;
+    Ok(entry.map(|entry| (within, entry.position)))
 }
 
 fn holds_what_goes_on(ctx: &QueryCtx, address: &str) -> Result<bool, Error> {

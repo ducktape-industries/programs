@@ -302,7 +302,7 @@ async fn content(host: &Host, ask: &Ask, entry: Option<&EntryRow>) -> Result<Con
         return Ok((Vec::new(), true, None, None));
     };
     let held = file_reads::whole(host, file).await?;
-    let first = file_reads::range(host, file, 0, PREVIEW).await?;
+    let first = file_reads::within(host, &held, 0, PREVIEW).await?;
     let whole = first.len() as u64 == held.size;
     let drawn = drawn_of(host, ask, file, &Held::File(file), (&first, whole)).await?;
     Ok((first, whole, drawn, chunks_of(&held)))
@@ -321,15 +321,15 @@ async fn guard_of(
 }
 
 pub(crate) async fn head(host: &Host, file: &BlobId) -> Result<(Vec<u8>, bool), Error> {
-    let held = file_reads::spans(host, file, 0, PREVIEW).await?;
-    let first = file_reads::held(host, &held).await?;
+    let held = file_reads::whole(host, file).await?;
+    let first = file_reads::within(host, &held, 0, PREVIEW).await?;
     let whole = first.len() as u64 == held.size;
     Ok((first, whole))
 }
 
-fn chunks_of(held: &files_contract::Spans) -> Option<Vec<[u8; 32]>> {
-    (held.spans.iter())
-        .map(|span| match span.blob {
+fn chunks_of(held: &files_trait::Held) -> Option<Vec<[u8; 32]>> {
+    (held.blobs().into_iter())
+        .map(|blob| match blob {
             BlobId::Sha256(digest) => Some(digest),
             BlobId::Sha1(_) => None,
         })

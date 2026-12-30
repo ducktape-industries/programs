@@ -1,5 +1,6 @@
 //! An agent called in the page's own words: typed after an @, picked and written on after, then seen
 //! at work right of that line until its turn is over.
+use abi::open::Open;
 use pages::Style;
 use view::accounts::Accounts;
 use view::methods::Query as Ask;
@@ -25,36 +26,32 @@ fn calls_pim(net: &Net) -> bool {
     line.iter().any(|mark| mark.style == mention)
 }
 
-fn at_work() -> harness::Mark {
-    harness::Mark {
+fn at_work() -> agents_trait::Mark {
+    agents_trait::Mark {
         conversation: 170,
         agent: PIM,
-        place: harness::Place::Part {
-            at: pages::discussed::block_address(SHARED, LINE),
-            root: None,
-        },
-        state: harness::ActivityState::Preparing,
+        at: pages::discussed::block_address(SHARED, LINE),
+        state: agents_trait::ActivityState::Preparing,
     }
 }
 
-/// Harness as it is once pim's turn starts with the words that call it, until `is_over`.
-fn harness_answers(desk: &mut Desk, net: &Net, is_over: &Rc<Cell<bool>>) {
+/// Whoever runs the agents as they are once pim's turn starts with the words that call it, until `is_over`.
+fn agents_answer(desk: &mut Desk, net: &Net, is_over: &Rc<Cell<bool>>) {
     let (net, is_over) = (net.clone(), is_over.clone());
     let host = desk.cx.host();
-    host.handle::<Ask<harness::Harness>>(move |query| match query {
-        harness::Query::MarksInParts { .. } => {
+    host.handle::<Ask<agents_trait::Asked>>(move |query| match query {
+        agents_trait::Query::Marks { .. } => {
             let works = calls_pim(&net) & !is_over.get();
-            Ok(harness::Reply::Marks(harness::PageResponse {
-                height: 3,
-                items: works.then(at_work).into_iter().collect(),
+            Ok(agents_trait::Reply::Marks(agents_trait::PageRows {
+                items: works.then(at_work).iter().map(Open::of).collect(),
                 next: None,
             }))
         }
-        harness::Query::WaitsOnProvider { .. } => Ok(harness::Reply::WaitsOnProvider(Vec::new())),
-        harness::Query::TurnsNow { .. } => Ok(harness::Reply::TurnsNow(Vec::new())),
+        agents_trait::Query::Unanswered { .. } => Ok(agents_trait::Reply::Unanswered(Vec::new())),
+        agents_trait::Query::Turns { .. } => Ok(agents_trait::Reply::Turns(Vec::new())),
         _ => Err(view::host::malformed("not asked in this test".to_owned())),
     });
-    host.answer_held::<Ask<harness::Harness>>();
+    host.answer_held::<Ask<agents_trait::Asked>>();
     desk.cx.run_until_parked();
 }
 
@@ -81,7 +78,7 @@ fn an_agent_called_in_a_line_is_seen_at_work_right_of_it_until_its_turn_is_over(
             view.accounts = Accounts::holding([pim()]);
             cx.notify();
         });
-        harness_answers(&mut ada, &net, &is_over);
+        agents_answer(&mut ada, &net, &is_over);
 
         ada.types(LINE, "@");
         ada.types(LINE, "@pi");

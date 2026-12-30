@@ -1,6 +1,6 @@
 use super::*;
-use ::activity::Activity;
 use abi::Scheme;
+use activity_trait::Sent;
 use identity::Identity;
 use valset::Valset;
 use view::methods::Query;
@@ -23,6 +23,13 @@ mod screens;
 mod status;
 mod trust;
 mod two_writers;
+
+const ROOMS: &str = "acme/rooms";
+
+fn runs_rooms_and_what_is_said(cx: &TestAppContext) {
+    cx.host().fills(rooms_trait::NAME, Some(ROOMS));
+    cx.host().fills(messaging_trait::NAME, Some("acme/talks"));
+}
 
 #[test]
 fn the_root_tracks_the_shared_theme() {
@@ -152,28 +159,31 @@ fn chain(cx: &mut TestAppContext, blocks: Vec<Block>) {
             listed_from: Some(1),
         })
     });
-    cx.host().handle::<Query<Activity>>(move |query| {
-        let ::activity::Query::Acted { account, .. } = query else {
-            panic!("{query:?}")
-        };
-        let frames = blocks
-            .iter()
-            .rev()
-            .flat_map(|block| {
-                let txs = block.txs.iter().enumerate().rev();
-                txs.filter(move |(_, tx)| account_of(&tx.signer) == Some(account))
-                    .map(move |(position, tx)| ::activity::Frame {
-                        height: block.height,
-                        position: position as u32,
-                        time: block.time,
-                        signer: tx.signer.clone(),
-                        target: tx.target.clone(),
-                        applied: true,
-                    })
-            })
-            .collect();
-        Ok(::activity::Reply::Frames(page(frames)))
-    });
+    cx.host()
+        .handle::<Query<activity_trait::Asked>>(move |query| {
+            let activity_trait::Query::Sent { account, .. } = query;
+            let sent = blocks
+                .iter()
+                .rev()
+                .flat_map(|block| {
+                    let txs = block.txs.iter().enumerate().rev();
+                    txs.filter(move |(_, tx)| account_of(&tx.signer) == Some(account))
+                        .map(move |(position, tx)| Sent {
+                            height: block.height,
+                            position: position as u32,
+                            time: block.time,
+                            program: tx.target.clone(),
+                            applied: true,
+                        })
+                })
+                .collect();
+            Ok(sent_rows(sent))
+        });
+}
+
+fn sent_rows(sent: Vec<Sent>) -> activity_trait::Reply {
+    let items = sent.iter().map(abi::open::Open::of).collect();
+    activity_trait::Reply::Sent(store::PageRows { items, next: None })
 }
 
 fn everyone() -> Vec<identity::Account> {
@@ -244,7 +254,8 @@ fn unmoderated(query: &identity::Query) -> Option<identity::Reply> {
 }
 
 fn respond(cx: &mut TestAppContext) {
-    cx.host().runs(&[chat::PROGRAM]);
+    cx.host().runs(&[]);
+    cx.host().fills(rooms_trait::NAME, Some(ROOMS));
     cx.host().handle::<Query<Identity>>(knows(everyone()));
     cx.host()
         .handle::<Query<Valset>>(seats(Some(valset::Role::Validator)));
@@ -317,7 +328,11 @@ fn the_list_groups_people_then_agents_then_programs_and_chooses_no_one() {
     ] {
         assert!(cx.has_text(text), "{text}: {texts:?}");
     }
-    assert!(cx.host().requests::<Query<Activity>>().is_empty());
+    assert!(
+        cx.host()
+            .requests::<Query<activity_trait::Asked>>()
+            .is_empty()
+    );
     assert_ne!(cx.host().stand::<Identity>().standing(), 0);
 }
 
@@ -470,7 +485,7 @@ fn an_agent_names_its_manager_its_standing_and_its_devices() {
     cx.simulate_click("members-open-dm");
     assert_eq!(
         cx.host().visited(view::methods::LinkPlace::Here),
-        vec![ducklink::mint("testnet#0a1b2c3d", chat::PROGRAM, &["dm-7-9"]).unwrap()]
+        vec![ducklink::mint("testnet#0a1b2c3d", ROOMS, &["dm-7-9"]).unwrap()]
     );
     cx.simulate_click("members-manager");
     cx.run_until_parked();
@@ -565,19 +580,23 @@ fn a_program_has_no_devices_and_is_dmed_as_any_account() {
     cx.simulate_click("members-open-dm");
     assert_eq!(
         cx.host().visited(view::methods::LinkPlace::Here),
-        vec![ducklink::mint("testnet#0a1b2c3d", chat::PROGRAM, &["dm-7-8"]).unwrap()]
+        vec![ducklink::mint("testnet#0a1b2c3d", ROOMS, &["dm-7-8"]).unwrap()]
     );
     assert!(cx.find("members-explorer").is_some());
-    assert!(cx.host().requests::<Query<Activity>>().is_empty());
+    assert!(
+        cx.host()
+            .requests::<Query<activity_trait::Asked>>()
+            .is_empty()
+    );
 }
 
 #[test]
-fn open_dm_is_offered_only_while_chat_runs() {
+fn open_dm_is_offered_only_where_a_program_keeps_rooms() {
     let (mut cx, _) = ready();
     cx.simulate_click("members-row-9");
     cx.run_until_parked();
     assert!(cx.find("members-open-dm").is_some());
-    cx.host().runs(&[]);
+    cx.host().fills(rooms_trait::NAME, None);
     cx.run_until_parked();
     assert!(cx.find("members-open-dm").is_none(), "{:?}", cx.texts());
     assert!(cx.has_text("scout's bio"));
@@ -699,8 +718,8 @@ fn a_live_bump_re_reads_and_a_snapshot_restores_the_choice() {
     restored.host().never::<Query<Valset>>();
     restored.host().never::<ChainBlocks>();
     restored.host().never::<Query<ownership::Ownership>>();
-    restored.host().never::<Query<Activity>>();
-    restored.host().runs(&[chat::PROGRAM]);
+    restored.host().never::<Query<activity_trait::Asked>>();
+    restored.host().fills(rooms_trait::NAME, Some(ROOMS));
     let view = restored.restore::<Members>(&bytes).unwrap();
     restored.run_until_parked();
     assert!(restored.has_text("scout's bio"));
@@ -750,13 +769,13 @@ fn an_activity_read_anew_that_lands_the_same_draws_nothing() {
     cx.simulate_click("members-row-7");
     cx.run_until_parked();
     assert!(cx.has_text("block 12 · 0"), "{:?}", cx.texts());
-    let asked = cx.host().requests::<Query<Activity>>().len();
+    let asked = cx.host().requests::<Query<activity_trait::Asked>>().len();
     let renders = cx.renders();
     let shown = view.read(|view| view.member().cloned().expect("a member is shown"));
     cx.update(&shown, |member, _, cx| member.read_activity(cx));
     cx.run_until_parked();
     assert!(
-        cx.host().requests::<Query<Activity>>().len() > asked,
+        cx.host().requests::<Query<activity_trait::Asked>>().len() > asked,
         "read anew"
     );
     assert_eq!(cx.renders(), renders, "the same activity drew nothing");
@@ -855,17 +874,16 @@ fn an_account_chosen_again_shows_its_activity_at_once_and_reads_it_anew() {
 #[test]
 fn recent_activity_says_what_each_transaction_did_and_opens_it() {
     let (mut cx, _) = ready();
-    let frame = |height, position, target: &str, applied| ::activity::Frame {
+    let sent = |height, position, program: &str, applied| Sent {
         height,
         position,
         time: height * 60_000,
-        signer: EDDY.to_vec(),
-        target: target.into(),
+        program: program.into(),
         applied,
     };
-    let frames = vec![frame(12, 0, "chat", true), frame(11, 2, "forge", false)];
+    let sent = vec![sent(12, 0, "chat", true), sent(11, 2, "forge", false)];
     cx.host()
-        .handle::<Query<Activity>>(move |_| Ok(::activity::Reply::Frames(page(frames.clone()))));
+        .handle::<Query<activity_trait::Asked>>(move |_| Ok(sent_rows(sent.clone())));
     cx.simulate_click("members-row-7");
     cx.run_until_parked();
     let label = |key: &str| {

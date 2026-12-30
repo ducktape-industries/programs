@@ -15,9 +15,12 @@ doctest = false
 [dependencies]
 view = { path = "../../sdk/view" }
 quickchat-contract = { path = "../quickchat/contract" }
-quickchat-ask = { path = "../../lib/quickchat-ask" }
-conversations-contract = { path = "../conversations/contract", features = ["document"] }
-harness-contract = { path = "../harness/contract" }
+# a question on its way to an agent
+question-view = { path = "../../sdk/question-view" }
+messaging-trait = { path = "../../traits/messaging" }
+# the frame an open quickchat is drawn in, and an answer as words
+conversation = { path = "../../lib/conversation", features = ["document"] }
+agents-trait = { path = "../../traits/agents" }
 # the agent the reader picked, one for all of the account's devices
 files-sealed = { path = "../../sdk/files-sealed", features = ["view", "personal"] }
 # the conversation's duck:// link, which the embedded frame opens
@@ -37,10 +40,9 @@ sentences = { path = "../../sdk/sentences" }
 # its own `laid`: where the parts of a drawn screen stand
 view = { path = "../../sdk/view", features = ["laid"] }
 quickchat = { path = "../quickchat" }
-conversations = { path = "../conversations" }
 identity = { path = "../../system/identity" }
-harness = { path = "../harness" }
-# the number an open returns, as the fake host answers it
+# what a question opened, as the fake host answers it
+questions-trait = { path = "../../traits/questions" }
 abi = { workspace = true }
 
 [package.metadata.ducktape]

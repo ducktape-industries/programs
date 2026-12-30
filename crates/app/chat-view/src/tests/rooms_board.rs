@@ -1,11 +1,11 @@
 //! The open room's name drops the reader's rooms in a desktop's full-width window alone: by folder, one
 //! press from here, the ones last spoken in first, and those with new messages beside the name.
 use super::archived::answer;
-use super::folders::folder;
+use super::folders::{folder, sits};
 use super::korean::read_in;
 use super::*;
 use crate::rooms_board::LIST;
-use hierarchy::{Folder, Hierarchy, Step};
+use hierarchy_trait::{Asked as Hierarchy, Query as Filing, Reply as Filed};
 use std::cell::Cell;
 use view::methods::{HostNavigate, Navigation, NoticeCount, NoticeCounts, WatchNoticeCounts};
 
@@ -27,36 +27,19 @@ fn rooms() -> Vec<ChannelInfo> {
 // tf (1) files infra and lets-go and holds a folder of its own (2), which files huddle. Work (3) stands
 // after tf and files qa.
 fn workspace(cx: &TestAppContext) {
-    let step = |folder: u64, name: &str| Step::Folder {
-        folder,
-        name: name.to_owned(),
-    };
     cx.host().handle::<Ask<Hierarchy>>(move |asked| {
-        Ok(match asked {
-            hierarchy::Query::Trails { addresses } => {
-                let trails = addresses.into_iter().map(|address| {
-                    let within = match address.rsplit('/').next() {
-                        Some("infra" | "lets-go") => Some(vec![step(1, "tf")]),
-                        Some("huddle") => Some(vec![step(1, "tf"), step(2, "calls")]),
-                        Some("qa") => Some(vec![step(3, "work")]),
-                        _ => None,
-                    };
-                    (address, within)
-                });
-                hierarchy::Reply::Trails(trails.collect())
-            }
-            hierarchy::Query::Folder { folder: 1 } => {
-                hierarchy::Reply::Folder(Some(folder(1, "tf", 0)))
-            }
-            hierarchy::Query::Folder { folder: 2 } => hierarchy::Reply::Folder(Some(Folder {
-                parent: Some(1),
-                ..folder(2, "calls", 0)
-            })),
-            hierarchy::Query::Folder { folder: 3 } => {
-                hierarchy::Reply::Folder(Some(folder(3, "work", 1)))
-            }
-            _ => panic!("unexpected hierarchy question"),
-        })
+        let Filing::Located { addresses } = asked else {
+            panic!("unexpected hierarchy question");
+        };
+        let tf = || folder(1, "tf", 0);
+        let sits = |address: String| match address.rsplit('/').next() {
+            Some("infra") => sits(vec![tf()], 1),
+            Some("lets-go") => sits(vec![tf()], 2),
+            Some("huddle") => sits(vec![tf(), folder(2, "calls", 0)], 0),
+            Some("qa") => sits(vec![folder(3, "work", 1)], 0),
+            _ => None,
+        };
+        Ok(Filed::Located(addresses.into_iter().map(sits).collect()))
     });
 }
 

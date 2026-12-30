@@ -3,13 +3,14 @@
 use std::collections::BTreeMap;
 use std::rc::Rc;
 
+use ::conversation::document::{Mentions, read};
 use abi::open::Open;
-use conversations_contract::document::{Mentions, read};
-use conversations_contract::message::{Block, Mark, every_block};
 use harness_contract::{GistTold, Moment, Place, Principal, SAID_PRIVATELY, Spot};
+use messaging_trait::message::{Block, Mark, every_block};
 use view::accounts::Names;
 use view::labels::Labels;
 
+use crate::places::is_a_room;
 use crate::ui::said::Text;
 use crate::words::{Called, first_words, quoted};
 
@@ -22,7 +23,7 @@ pub(crate) struct Words {
 
 impl Words {
     pub(crate) fn of(text: &str) -> Words {
-        let blocks = conversations_contract::parse_message(text);
+        let blocks = messaging_trait::parse_message(text);
         let read = read(&blocks, &Names::default(), Mentions::NameOnly);
         Words {
             bare: Rc::new(markdown::labels::bare_links(&read)),
@@ -240,7 +241,7 @@ impl Given {
     pub(crate) fn of(ask: &Ask) -> Option<Given> {
         let by = ask.by?;
         let at = ask.at.as_ref();
-        let at_a_thing = at.filter(|spot| spot.resource.program != chat_contract::PROGRAM);
+        let at_a_thing = at.filter(|spot| !is_a_room(&spot.resource));
         if let Some(label) = at_a_thing.and_then(|spot| spot.label.as_ref()) {
             return Some(Given::At(label.title.clone()));
         }

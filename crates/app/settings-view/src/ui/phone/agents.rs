@@ -19,7 +19,6 @@ use super::parts::{
     column, mono, muted_icon, name_input, name_line, named, note, problem_of, quiet, refusal,
 };
 use crate::Settings;
-use crate::queries::HARNESS;
 use crate::queries::{Agent, Seat};
 use crate::state::{Answering, Choice, Sheet};
 use crate::ui::shared::{CHOICES_REST_AT, WORDS, ownership_choices};
@@ -108,7 +107,7 @@ fn agent_row(
     let number = agent.number;
     let revoked = agent.standing() == Standing::Revoked;
     let keys = words::account_keys(number, agent.keys);
-    let about = match revoked || agent.harnessed().is_some() {
+    let about = match revoked || agent.run_here().is_some() {
         true => keys,
         false => say!(
             keys_answers_ownership,
@@ -306,7 +305,7 @@ fn actions(
             design::sheet_row(id, label, ladder, theme, pressed).icon(glyph)
         })
     };
-    if let Some(script) = agent.harnessed() {
+    if let Some(script) = agent.run_here() {
         let link = ducklink::mint(&chain, &script.calls, &[agent_id.as_str()]);
         return column(format!("settings/agents/{number}/actions"))
             .children(change)
@@ -331,13 +330,15 @@ fn actions(
     )
     .icon("key-round");
     let unscripted = agent.script().is_none();
-    let harness = opens(
-        format!("settings/agents/{number}/harness"),
-        say!(run_it_on_harness).to_owned(),
-        ducklink::mint(&chain, HARNESS, &["create", agent_id.as_str()])
-            .filter(|_| unscripted & view.harness.runs()),
-        "bot",
-    );
+    let offered = view.takes_on(number).filter(|_| unscripted);
+    let run = offered.and_then(|(label, link)| {
+        opens(
+            format!("settings/agents/{number}/run"),
+            label,
+            Some(link),
+            "bot",
+        )
+    });
     column(format!("settings/agents/{number}/actions"))
         .child(
             design::sheet_row(
@@ -352,7 +353,7 @@ fn actions(
         .children(change)
         .children(remove)
         .child(key)
-        .children(harness)
+        .children(run)
         .child(
             design::sheet_row(
                 format!("settings/agents/{number}/answers/open"),

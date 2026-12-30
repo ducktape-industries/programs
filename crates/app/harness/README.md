@@ -893,6 +893,11 @@ of reasoning tokens and is never inferred from the agent's current configuration
 
 ## What an agent does in a place, as readers see it
 
+Every view reads what this section and "Who works now" tell by the `agents` trait (`crates/traits/agents`,
+`src/by_trait.rs`), as it would of whichever program ran a network's agents: who may be asked, who is at work and
+at what, what they are writing, and what a post came from. harness's own screens ask it by its contract, beside
+what only it keeps, such as a conversation's frames and what the turns cost.
+
 Each binding of a conversation to a chat channel (`OpenThread`, `Bind`, and a `Renew` heir) adds a
 `by-channel/` row, which stays after the conversation closes.
 `ThreadPlaces { conversations, page }` names, for each conversation, its agent and the channel
@@ -1958,7 +1963,7 @@ If projection itself fails, the failed aggregate still contains every completed 
 read outcomes identify their held `blob` and `read_at`, alongside the projection `error`,
 rather than rerunning child tools or silently discarding successful siblings.
 
-Chat reads harness's sanitized projection (`Marks`, `PostedWork`) for the chat input's place and
+Chat reads harness's sanitized projection (`Marks`) for the chat input's place and
 any forming public `post` destination. Rows are identified by conversation, not
 agent, and report preparing, retrying, answering or tools from the existing loop and call state. Only a public
 `post` contributes answer text; model text, thinking, tool arguments and results are not included.

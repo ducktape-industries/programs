@@ -91,13 +91,9 @@ pub struct Chat {
     pub(crate) named: crate::listed::Named,
     #[serde(skip)]
     pub(crate) spoken: Reread<BTreeMap<String, u64>>,
-    // where the workspace files each room of the list, and each folder that holds one
+    // where the workspace files each room of the list
     #[serde(skip)]
     pub(crate) filed: Reread<crate::filed::Placings>,
-    #[serde(skip)]
-    pub(crate) top_positions: Reread<crate::filed::Positions>,
-    #[serde(skip)]
-    pub(crate) folders: BTreeMap<u64, Reread<Option<hierarchy_contract::Folder>>>,
     // the rooms `#` names, and what moves as they do: the frame's `Given::rooms`
     #[serde(skip)]
     pub(crate) rooms_told: Vec<conversations_contract::frame::NamedRoom>,

@@ -1,7 +1,7 @@
 //! The line a folded run of messages stands behind, one press from the messages themselves: a program's run is a
 //! quiet button, and what agents said to one another a line in the words' column, their faces before their names,
 //! and who saw that line has read what is behind it.
-use chat_contract::Principal;
+use conversations_contract::Principal;
 use view::design::{Ladder, space};
 use view::prelude::*;
 use view::{Div, Rems};

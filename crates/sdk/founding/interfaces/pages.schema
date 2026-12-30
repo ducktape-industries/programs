@@ -7603,8 +7603,33 @@
               "()"
             ],
             [
+              1613034451018116829,
+              "notifier/query/Words",
+              "()"
+            ],
+            [
+              130342276102796793,
+              "notifier/query/Panels",
+              "()"
+            ],
+            [
+              1525640432002046849,
+              "notifier/query/Asks",
+              "()"
+            ],
+            [
               1184262614115755446,
               "personal",
+              "()"
+            ],
+            [
+              1212292086902873331,
+              "personal/op/Kept",
+              "()"
+            ],
+            [
+              3549844927100070557,
+              "personal/query/Alone",
               "()"
             ],
             [
@@ -7613,8 +7638,53 @@
               "()"
             ],
             [
+              4451077027020617466,
+              "resource/query/Access",
+              "()"
+            ],
+            [
+              3911375342441225352,
+              "resource/query/Admits",
+              "()"
+            ],
+            [
+              7264740627683410453,
+              "resource/query/Describe",
+              "()"
+            ],
+            [
+              418354829007678204,
+              "resource/query/Links",
+              "()"
+            ],
+            [
+              8138669943707879872,
+              "resource/query/TakenIn",
+              "()"
+            ],
+            [
+              2092683174897486331,
+              "resource/query/Removals",
+              "()"
+            ],
+            [
               9168117912810244632,
               "shareable",
+              "()"
+            ],
+            [
+              1301606333097156814,
+              "shareable/op/Opening",
+              "()"
+            ],
+            [
+              353923846962718360,
+              "shareable/query/Shown",
+              "()"
+            ],
+            [
+              3644207091088516877,
+              "shareable/query/File",
               "()"
             ]
           ]

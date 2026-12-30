@@ -2,7 +2,6 @@
 //! whose answer it waits on (README).
 use std::collections::{BTreeMap, BTreeSet};
 
-use approvals_contract::ask::Choice;
 use futures::future::{join_all, try_join_all};
 use identity_contract::Reference;
 use serde::{Deserialize, Serialize};
@@ -33,7 +32,7 @@ pub struct Counted {
 /// `id` is what a link to it names: the sha256 of `motion`, the bytes the votes are counted by.
 /// `unasked` are the validators still to vote whose key is on no account, so nobody is asked for theirs.
 /// `from` is the block one that has its votes is carried out at, where it waits for an epoch to open.
-/// `approval` is the number in Approvals of what the reader is asked for it, where theirs is waited on.
+/// `answered_at` is the address of the request the reader answers it at, where theirs is waited on.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Vote {
     pub id: String,
@@ -45,7 +44,7 @@ pub struct Vote {
     #[serde(default)]
     pub unasked: Vec<Vec<u8>>,
     #[serde(default)]
-    pub approval: Option<u64>,
+    pub answered_at: Option<String>,
 }
 
 /// Who asked the validators' people to approve it, what they said it brings, and how each answered.
@@ -231,14 +230,16 @@ async fn on_no_account(host: &Host) -> Result<Vec<Vec<u8>>, Error> {
     Ok(on_none.map(|(key, _)| key).collect())
 }
 
-async fn approval(host: &Host, vote: &Vote, reader: Option<u64>) -> Option<u64> {
+async fn answered_at(host: &Host, vote: &Vote, reader: Option<u64>) -> Option<String> {
     let reader = reader.filter(|_| vote.waits_on(reader))?;
     let motion = Sha256::digest(&vote.motion);
-    let asked = Choice {
+    let asked = approvals_trait::ask::Open {
         program: valset_contract::PROGRAM.to_owned(),
         key: valset_contract::request_key(&motion, reader),
     };
-    host.query(asked).await.unwrap_or_default()
+    let number = host.query(asked).await.ok().flatten()?;
+    let keeps_it = host.seat(approvals_trait::NAME).await.ok()?;
+    ducklink::path(&keeps_it, &[&number.to_string()])
 }
 
 /// Every open vote, the one with the most votes first.
@@ -254,7 +255,7 @@ pub async fn read(host: &Host, reader: Option<u64>) -> Result<Open, Error> {
         from: None,
         request: None,
         unasked: Vec::new(),
-        approval: None,
+        answered_at: None,
     };
     for waiting in counted.waiting {
         let motion = waiting.motion.bytes();
@@ -278,9 +279,9 @@ pub async fn read(host: &Host, reader: Option<u64>) -> Result<Open, Error> {
             vote.unasked = left.cloned().collect();
         }
     }
-    let approvals = join_all(votes.iter().map(|vote| approval(host, vote, reader))).await;
-    for (vote, approval) in votes.iter_mut().zip(approvals) {
-        vote.approval = approval;
+    let requests = join_all(votes.iter().map(|vote| answered_at(host, vote, reader))).await;
+    for (vote, request) in votes.iter_mut().zip(requests) {
+        vote.answered_at = request;
     }
     Ok(Open {
         needed: counted.needed,

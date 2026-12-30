@@ -76,7 +76,7 @@ fn enter_opens_the_page_the_arrows_are_on() {
 fn keys_carry_a_page_among_the_pages_beside_it() {
     let (mut cx, _pages) = two_under_the_first();
     cx.host()
-        .never::<view::methods::Submit<hierarchy::Hierarchy>>();
+        .never::<view::methods::Submit<hierarchy_trait::Asked>>();
     press(&mut cx, "right");
     press(&mut cx, "down");
     press(&mut cx, "down");

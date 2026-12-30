@@ -120,7 +120,7 @@ impl Forge {
                 let event = self.change_event(line)?;
                 let (who, did, wrote) = match event {
                     ChangeEvent::Reply => {
-                        let wrote = conversations_contract::plain_text(&line.blocks);
+                        let wrote = messaging_trait::plain_text(&line.blocks);
                         (&line.author, say!(replied), wrote)
                     }
                     ChangeEvent::Review(review) if !is_mine(&review.author) => {
@@ -129,7 +129,7 @@ impl Forge {
                     }
                     _ => return None,
                 };
-                let who = format!("{} {did}", self.who_did_event(who, event, line));
+                let who = format!("{} {did}", self.who_did_event(who, event));
                 Some(Said::polite(design::heard([who, wrote])).numbered(line.seq))
             })
     }

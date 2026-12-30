@@ -1,7 +1,9 @@
 //! Town's door. Until a computer of the network runs the field there is none to walk in, so this
 //! stands in its place: the press that opens Town, what it waits for, or why nobody could run it.
-//! sessions keeps that of the room town names, and the press sends town's own `prepare`.
+//! Whoever keeps the network's sessions says that of the room town names (the `sessions` trait), and the
+//! press sends town's own `prepare`.
 use abi::session::{Failure, unled};
+use town_contract::Room;
 use view::prelude::*;
 use view::{Div, Stateful};
 
@@ -170,22 +172,15 @@ impl Town {
 }
 
 async fn standing(host: Host) -> Result<Option<Shut>, Error> {
-    let room = host.query(town_contract::ask::Room).await?;
-    let session = sessions_contract::Session {
-        program: room.program,
-        room: room.room,
-    };
-    let row = sessions_contract::ask::Session(session.clone());
-    let row = host.query(row).await?.filter(|row| !row.ended);
-    let Some(row) = row else {
+    let Room { program, room, .. } = host.query(town_contract::ask::Room).await?;
+    let session = sessions_trait::ask::Session { program, room };
+    let Some(session) = host.query(session).await? else {
         return Ok(Some(Shut::Unopened));
     };
-    if row.leader.is_some() {
+    if session.is_led {
         return Ok(None);
     }
-    let failure = sessions_contract::ask::Failure(session);
-    let failure = host.query(failure).await?;
-    Ok(Some(failure.map_or(Shut::Waiting, Shut::Failed)))
+    Ok(Some(session.failure.map_or(Shut::Waiting, Shut::Failed)))
 }
 
 fn cause(failure: &Failure) -> String {

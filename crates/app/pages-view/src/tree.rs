@@ -2,7 +2,7 @@
 //! lands on the row it is over, and the filing that puts it there (`filed.rs`).
 use std::collections::{BTreeMap, BTreeSet, HashSet};
 
-use hierarchy_contract::Step;
+use hierarchy_trait::Step;
 use pages_contract::PageId;
 use view::design::{self, Carries, Carrying, Lands, LetGo};
 use view::prelude::*;
@@ -313,19 +313,19 @@ impl Pages {
         let Some(address) = self.unfolding.take().and_then(address) else {
             return;
         };
-        let asked = hierarchy_contract::ask::Trails {
+        let asked = hierarchy_trait::ask::Located {
             addresses: vec![address],
         };
         let host = cx.host();
         let read = async move { host.query(asked).await };
-        cx.land(read, |view, trails, cx| {
-            let trails = match trails {
-                Ok(trails) => trails,
+        cx.land(read, |view, sits, cx| {
+            let sits = match sits {
+                Ok(sits) => sits,
                 Err(refusal) => return cx.log_refused("where a page sits", &refusal),
             };
-            let above = trails.into_iter().filter_map(|(_, trail)| trail).flatten();
+            let above = sits.into_iter().flatten().flat_map(|sits| sits.within);
             view.unfolded.extend(above.filter_map(|step| match step {
-                Step::Entry(above) => page_of(&above),
+                Step::Resource(above) => page_of(&above),
                 Step::Folder { .. } => None,
             }));
             cx.notify();

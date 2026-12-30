@@ -40,12 +40,15 @@ ducklink = { workspace = true }
 # where a link that stands bare in a message's words ends: `preview`
 typed-link = { path = "../../lib/typed-link" }
 programs-contract = { path = "../../system/programs/contract" }
+# what was said at an address, and what a program says of a thing of its own: `talk`
+messaging-trait = { path = "../../traits/messaging" }
+resource-trait = { path = "../../traits/resource" }
 # an account as identity lists it: `accounts` and `faces`
 identity-contract = { path = "../../system/identity/contract" }
 # a group's name: `accounts`
 ownership-contract = { path = "../../system/ownership/contract" }
 # a linked network's logo, beside its name: `accounts`
-profile-contract = { path = "../../app/profile/contract" }
+profile-trait = { path = "../../traits/profile" }
 serde_json = { workspace = true }
 design = { path = "../design" }
 serde.workspace = true

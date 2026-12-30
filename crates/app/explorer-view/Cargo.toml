@@ -36,7 +36,7 @@ activity-contract = { path = "../activity/contract" }
 valset-contract = { path = "../../system/valset/contract" }
 serde.workspace = true
 futures.workspace = true
-chat-contract = { path = "../chat/contract" }
+rooms-trait = { path = "../../traits/rooms" }
 # an op typed or linked in: JSON read by the program's own schema (its
 # code's `ducktape.schema` section), or its bytes as hex or base64
 borsh-json = { workspace = true }

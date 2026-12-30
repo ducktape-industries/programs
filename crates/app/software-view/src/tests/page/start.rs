@@ -507,7 +507,7 @@ fn an_open_vote_shows_how_far_it_is_and_leads_whoever_it_waits_for_to_their_requ
     assert_eq!(opens(&mut cx, &see), vote_page);
     let approvals = opens(&mut cx, &approve);
     assert!(
-        approvals.ends_with(&format!("ducktape-industries/approvals/{REQUEST}")),
+        approvals.ends_with(&format!("/approvals/{REQUEST}")),
         "{approvals}"
     );
 

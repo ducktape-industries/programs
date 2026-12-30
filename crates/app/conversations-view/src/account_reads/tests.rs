@@ -4,10 +4,11 @@ use super::*;
 use std::cell::{Cell, RefCell};
 use std::collections::BTreeMap;
 
+use attribution::{Op, Query as Asked, Reply as Told, SealedRead};
 use files::Files;
 use identity_contract::mock::{Roster, identity_role_for};
 use identity_contract::{Kind, Profile, Query as Identity, Reply as Known};
-use notifications_contract::{Op, Query as Asked, Reply as Told, SealedRead};
+use program::implements::Called;
 use program::{Book, IdentityAnswers, Interface, MockChain, Origin, ProgramId};
 use view::methods::{HostRandom, Query, ReadPlace, Submit, Submitted};
 use view::testing::{FakeHost, StreamSender, TestNotifier};
@@ -15,7 +16,7 @@ use view::testing::{FakeHost, StreamSender, TestNotifier};
 pub(crate) const ADA: u64 = 1;
 pub(crate) const LAPTOP: &[u8] = b"laptop";
 pub(crate) const PHONE: &[u8] = b"phone";
-const NOTICES: &str = notifications_contract::PROGRAM;
+const NOTICES: &str = attribution::PROGRAM;
 
 pub(crate) fn signed(key: &[u8]) -> Origin {
     Origin::Signed(key.to_vec())
@@ -119,7 +120,12 @@ impl World {
 
     pub(crate) fn node(&self, host: &FakeHost, key: &'static [u8]) {
         self.answers::<Files>(host, key);
-        self.answers::<attribution::Attribution>(host, key);
+        let chain = self.chain.clone();
+        host.handle::<Query<notifications_trait::Asked>>(move |asked| {
+            let asked = Called::sealed(notifications_trait::NAME, &asked);
+            let answer = chain.query_bytes_as(signed(key), NOTICES, &asked)?;
+            Ok(abi::decode(&answer).expect("a reply of the trait"))
+        });
         let world = self.clone();
         host.handle::<Query<identity_contract::Contract>>(move |asked| {
             let people = People {

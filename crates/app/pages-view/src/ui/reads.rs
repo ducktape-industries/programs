@@ -4,13 +4,13 @@
 use std::collections::{BTreeMap, BTreeSet};
 use std::rc::Rc;
 
-use conversations_contract::view::Stored;
 use pages_contract::{BlockId, TITLE};
 use view::RowsMoved;
 use view::accounts::Principal;
 use view::design::{Ladder, Sent};
 use view::faces::Faces;
 use view::find::Found;
+use view::renamed::Renames;
 use working_view::Shown;
 
 use crate::block::{Kind, Shape};
@@ -162,7 +162,8 @@ pub(super) struct Reads {
     reveal: Option<(BlockId, u64)>,
     sizing: Option<Sizing>,
     embeds: BTreeMap<BlockId, bool>,
-    stored: Option<Rc<Stored>>,
+    renames: Option<Rc<Renames>>,
+    files: Option<String>,
     labels: u64,
     pictures: BTreeMap<String, (bool, Option<Picture>)>,
     uploads: BTreeMap<BlockId, (Option<Sent>, Option<String>)>,
@@ -227,7 +228,8 @@ impl Reads {
             reveal: open.reveal,
             sizing: open.sizing.clone(),
             embeds: embeds.map(|((_, row), open)| (*row, *open)).collect(),
-            stored: view.stored.ready().cloned(),
+            renames: view.renames.ready().cloned(),
+            files: view.files.program().map(str::to_owned),
             labels: view.labels.moved(),
             pictures: pictures
                 .map(|(path, picture)| (path.clone(), (picture.is_read, picture.shown.clone())))
@@ -370,10 +372,11 @@ impl Reads {
     fn names_pictures(&self, was: &Reads, doc: &Doc, lines: &mut Lines) {
         lines.at(apart(&was.embeds, &self.embeds));
         lines.at(apart(&was.uploads, &self.uploads));
-        let is_same_rename = match (&was.stored, &self.stored) {
+        let is_same_rename = match (&was.renames, &self.renames) {
             (Some(was), Some(now)) => Rc::ptr_eq(was, now),
             (was, now) => was.is_none() & now.is_none(),
         };
+        let is_same_rename = is_same_rename & (was.files == self.files);
         let are_links_said_alike = is_same_rename & (was.labels == self.labels);
         if was.side_w != self.side_w {
             lines.at(self.said.keys().copied());

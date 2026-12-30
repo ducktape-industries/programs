@@ -50,6 +50,7 @@ mod policies;
 mod post_debug;
 mod previews;
 mod program_schema;
+mod programs;
 mod proof;
 mod proposals;
 mod queries;
@@ -148,12 +149,7 @@ impl View for Conversation {
         self.menu = None;
         self.copy = None;
         self.watch(cx);
-        cx.follow_running(
-            self,
-            ::chat_contract::PROGRAM,
-            |view| &mut view.chat,
-            |_, _| {},
-        );
+        self.follow_seats(cx);
         self.project(cx);
         self.follow_held(cx);
         self.check_deliveries(cx);

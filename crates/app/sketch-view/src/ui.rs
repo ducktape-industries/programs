@@ -526,7 +526,7 @@ impl Sketches {
                 Self::share,
             )
         });
-        let ask = self.quickchat.runs().then(|| {
+        let ask = self.questions.program().is_some().then(|| {
             div()
                 .bg(k.t.highlight_soft)
                 .rounded(design::rem(5.))

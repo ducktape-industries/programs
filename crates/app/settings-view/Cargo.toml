@@ -24,10 +24,13 @@ view = { path = "../../sdk/view" }
 ownership-contract = { path = "../../system/ownership/contract" }
 policy-view = { path = "../../sdk/policy-view" }
 identity-contract = { path = "../../system/identity/contract" }
-# how many reports are new, to whoever runs the network, and why it tells of a message
-conversations-contract = { path = "../conversations/contract" }
+# how many reports are new, to whoever runs the network, and why a message rings
+messaging-trait = { path = "../../traits/messaging" }
 # what rings the account
-notifications-contract = { path = "../attribution/contract" }
+notifications-trait = { path = "../../traits/notifications" }
+notifier-trait = { path = "../../traits/notifier" }
+# where an agent runs, and where one is taken on
+agents-trait = { path = "../../traits/agents" }
 # the dialogs, and unblocking someone
 trust-view = { path = "../../sdk/trust-view" }
 valset-contract = { path = "../../system/valset/contract" }
@@ -35,7 +38,7 @@ valset-contract = { path = "../../system/valset/contract" }
 halo-contract = { path = "../../system/halo/contract" }
 # whether an invite leads a device here, and the vote that mends it
 meeting-view = { path = "../../sdk/meeting-view" }
-# mints the `duck://<chain>/harness/...` links an agent's row opens
+# mints the links an agent's row opens
 ducklink = { workspace = true }
 serde.workspace = true
 futures.workspace = true
@@ -55,13 +58,13 @@ valset = { path = "../../system/valset" }
 # a network that names no server, one its links name, and the vote for it
 halo-contract = { path = "../../system/halo/contract" }
 crosspond-contract = { path = "../../system/crosspond/contract" }
-approvals-contract = { path = "../approvals/contract" }
+approvals-trait = { path = "../../traits/approvals" }
 vote-view = { path = "../../sdk/vote-view" }
 # `examples/settings-live.rs`: the view in the real app over the fake node
 rig = { path = "../../sdk/rig" }
 # the screen export writes the fixtures as JSON
 serde_json.workspace = true
-# the programs role a test answers harness's name from
+# the program a test answers an agent's script by
 programs = { path = "../../system/programs" }
 
 [package.metadata.ducktape]

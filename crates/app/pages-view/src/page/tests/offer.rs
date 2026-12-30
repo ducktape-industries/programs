@@ -1,14 +1,16 @@
 //! What a page nobody has written in offers, from the line pressed to the comment heard on the page,
 //! and how a page just made has its title in hand and is anyone's to write in.
-use conversations::frame::{self, Given};
-use conversations::{Access, PartHead, Posting, Readers};
+use conversation::frame::{self, Given};
+use messaging_trait::{Head, PageRows, Said};
+use resource_trait::before::Access;
+use resource_trait::{Posting, Readers};
 use view::methods::{CreateAsk, HostTitle, WatchCreateAsks};
 
 use super::left::{CHAIN, paragraph};
 use super::*;
 
 type Asked<P> = view::methods::Query<P>;
-type Says = Submit<conversations::Conversations>;
+type Says = Submit<messaging_trait::Asked>;
 type Makes = Submit<pages::Pages>;
 
 const ME: u64 = 15;
@@ -27,10 +29,12 @@ fn unasked<T>() -> Result<T, view::host::Error> {
 
 fn conversations_hold(cx: &TestAppContext, started: &'static [u64]) {
     let host = cx.host();
-    host.handle::<Asked<conversations::Conversations>>(move |query| match query {
-        conversations::Query::Parts { .. } => Ok(conversations::Reply::Parts(answered(Vec::new()))),
-        conversations::Query::Started { at, .. } if at.anchor.is_empty() => {
-            Ok(conversations::Reply::Started(started.to_vec()))
+    host.handle::<Asked<messaging_trait::Asked>>(move |query| match query {
+        messaging_trait::Query::Heads { .. } => {
+            Ok(messaging_trait::Reply::Heads(answered(Vec::new())))
+        }
+        messaging_trait::Query::Begun { at, .. } if at.anchor.is_empty() => {
+            Ok(messaging_trait::Reply::Begun(started.to_vec()))
         }
         _ => unasked(),
     });
@@ -38,7 +42,7 @@ fn conversations_hold(cx: &TestAppContext, started: &'static [u64]) {
 
 fn a_comment_stands_on_the_page(cx: &mut TestAppContext) {
     conversations_hold(cx, &[1]);
-    cx.host().stand::<conversations::Conversations>().moved();
+    cx.host().stand::<messaging_trait::Asked>().moved();
     cx.run_until_parked();
 }
 
@@ -77,14 +81,16 @@ fn new_page_in(
         _ => unasked(),
     });
     conversations_hold(&cx, &[]);
-    host.handle::<Asked<harness::Harness>>(move |query| match query {
-        harness::Query::Askable { account: ME, .. } => {
-            let listed = askable.map(|(agent, name)| harness::AskableAgent {
+    host.handle::<Asked<agents_trait::Asked>>(move |query| match query {
+        agents_trait::Query::Askable { account: ME, .. } => {
+            let listed = askable.map(|(agent, name)| agents_trait::AskableAgent {
                 agent,
                 name: name.to_owned(),
             });
-            let listed = listed.into_iter().collect();
-            Ok(harness::Reply::Askable(answered(listed)))
+            Ok(agents_trait::Reply::Askable(PageRows {
+                items: listed.into_iter().collect(),
+                next: None,
+            }))
         }
         _ => unasked(),
     });
@@ -103,10 +109,13 @@ fn new_page_in(
     (cx, pages)
 }
 
-fn said(cx: &TestAppContext) -> Vec<(conversations::Address, String)> {
+fn said(cx: &TestAppContext) -> Vec<(messaging_trait::Address, String)> {
     let sent = cx.host().requests::<Says>().into_iter();
     let posts = sent.filter_map(|op| match op {
-        conversations::Op::PostText { at, text, .. } => Some((at, text)),
+        messaging_trait::Op::Post(post) => match post.said {
+            Said::Blocks(blocks) => Some((post.at, messaging_trait::plain_text(&blocks))),
+            Said::Notice { .. } => None,
+        },
         _ => None,
     });
     posts.collect()
@@ -146,7 +155,7 @@ fn a_job_pressed_is_said_on_the_page_once_and_discussion_takes_the_offers_place(
         let [(at, text)] = sent.as_slice() else {
             panic!("one comment, not {sent:?}");
         };
-        let page = conversations::Address::of(pages::discussed::resource(PAGE));
+        let page = messaging_trait::Address::of(pages::discussed::resource(PAGE));
         assert_eq!(*at, page);
         let asks = "<@17> Keep this page as my morning board.";
         assert!(text.starts_with(asks), "{text}");
@@ -222,7 +231,7 @@ fn a_page_left_while_its_job_is_on_its_way_says_no_second_one() {
     );
     cx.simulate_click(RELEASE);
     cx.run_until_parked();
-    let of = |page| conversations::Address::of(pages::discussed::resource(page));
+    let of = |page| messaging_trait::Address::of(pages::discussed::resource(page));
     let said_at: Vec<_> = said(&cx).into_iter().map(|(at, _)| at).collect();
     assert_eq!(said_at, [of(PAGE), of(OTHER)]);
 }
@@ -259,10 +268,10 @@ fn the_offer_goes_with_the_first_word_or_comment_and_empty_lines_leave_it() {
     cx.run_until_parked();
     assert!(cx.find(OFFER).is_some());
     cx.update(&pages, |view, _, cx| {
-        let comment = PartHead {
-            anchor: vec![conversations::Part::new(pages::discussed::BLOCK, "5")],
-            count: 1,
-            head: 1,
+        let comment = Head {
+            at: pages::discussed::block_address(PAGE, 5),
+            newest: 1,
+            shown: Some(1),
         };
         *view.open_page.talk.parts = Loadable::Ready(vec![comment]);
         cx.notify();

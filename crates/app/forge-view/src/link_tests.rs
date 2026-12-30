@@ -1262,12 +1262,10 @@ fn where_forge_runs_under_another_name_all_the_view_writes_names_it_by_that_one(
         );
     });
 
-    let talked = cx
-        .host()
-        .requests::<ProgramQuery<::conversations::Conversations>>();
+    let talked = cx.host().requests::<ProgramQuery<messaging_trait::Asked>>();
     let addresses: Vec<_> = (talked.into_iter())
         .filter_map(|query| match query {
-            conversations::Query::Roots { at, .. } => Some(at.resource.program),
+            messaging_trait::Query::Messages { at, .. } => Some(at.resource.program),
             _ => None,
         })
         .collect();

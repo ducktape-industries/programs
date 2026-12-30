@@ -209,9 +209,9 @@ impl Chain {
 pub(super) fn quiet(host: &view::testing::FakeHost) {
     host.never::<view::methods::Query<identity::Identity>>();
     host.never::<view::methods::Query<chat::Chat>>();
-    host.never::<view::methods::Query<conversations::Conversations>>();
-    host.never::<view::methods::Query<harness::Harness>>();
-    host.never::<view::methods::Query<hierarchy::Hierarchy>>();
+    host.never::<view::methods::Query<messaging_trait::Asked>>();
+    host.never::<view::methods::Query<agents_trait::Asked>>();
+    host.never::<view::methods::Query<hierarchy_trait::Asked>>();
     host.handle::<HostRandom>(|_| Ok(vec![14, 0, 0, 0, 0, 0, 0, 0]));
 }
 

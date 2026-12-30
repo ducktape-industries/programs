@@ -19,7 +19,7 @@ sha2.workspace = true
 # who a validator's key belongs to, and who asked for a vote
 identity-contract = { path = "../../system/identity/contract" }
 # where a person answers a request to vote
-approvals-contract = { path = "../../app/approvals/contract" }
+approvals-trait = { path = "../../traits/approvals" }
 valset-contract = { path = "../../system/valset/contract" }
 # whose page in Nodes says how to take on the votes nobody is asked for
 halo-contract = { path = "../../system/halo/contract" }

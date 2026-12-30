@@ -4,9 +4,11 @@ use std::cell::{Cell, RefCell};
 use std::rc::Rc;
 
 use abi::open::Open;
-use conversations_contract::{Address, MsgRow, PageResponse, Principal, Resource};
-use harness_contract::{AskedIn, Contract, PageRows, ProviderWait, WorkNow};
+use agents_trait::{Asked, AskedIn, PageRows, ProviderWait, Stood, Work};
+use messaging_trait::{Message, PageResponse, Principal};
+use newest_view::testing::{InWords, OfAMessage, Talks};
 use program::preview::{Preview, PreviewBody};
+use resource_trait::{Described, Label, What};
 use serde::{Deserialize, Serialize};
 use view::methods::{Capability, Query};
 use view::testing::TestAppContext;
@@ -18,6 +20,7 @@ const CHAIN: &str = "testnet#0a1b2c3d";
 const TECH: u64 = 21;
 const GRACE: u64 = 66;
 const CHIIKAWA: u64 = 39;
+const AGENTS: &str = "ducktape-industries/harness";
 
 #[derive(Default, Serialize, Deserialize)]
 struct Reader {
@@ -67,125 +70,154 @@ impl Render for Reader {
 
 #[derive(Clone, Default)]
 struct Net {
-    works: Rc<RefCell<Vec<WorkNow>>>,
+    works: Rc<RefCell<Vec<Work>>>,
     turns: Rc<RefCell<Vec<TurnNow>>>,
     waits: Rc<RefCell<Vec<ProviderWait>>>,
-    is_older: Rc<Cell<bool>>,
+    refuses_who_waits: Rc<Cell<bool>>,
 }
 
 fn a_node(net: &Net) -> TestAppContext {
     let cx = TestAppContext::new();
     newest_view::testing::serve(&cx, &newest_view::testing::Kept::default());
+    cx.host().fills(agents_trait::NAME, Some(AGENTS));
     let told = net.clone();
-    cx.host().handle::<Query<Contract>>(move |asked| {
+    cx.host().handle::<Query<Asked>>(move |asked| {
         Ok(match asked {
-            harness_contract::Query::AtWork { .. } => harness_contract::Reply::AtWork(PageRows {
+            agents_trait::Query::Works {
+                of: agents_trait::Whose::AtWork,
+                ..
+            } => agents_trait::Reply::Works(PageRows {
                 items: told.works.borrow().iter().map(Open::of).collect(),
                 next: None,
             }),
-            harness_contract::Query::TurnsNow { conversations } => {
+            agents_trait::Query::Turns { conversations } => {
                 let turns = told.turns.borrow();
                 let asked = turns.iter();
                 let asked = asked.filter(|turn| conversations.contains(&turn.conversation));
-                harness_contract::Reply::TurnsNow(asked.map(Open::of).collect())
+                agents_trait::Reply::Turns(asked.map(Open::of).collect())
             }
-            harness_contract::Query::WaitsOnProvider { .. } if told.is_older.get() => {
-                let unread = "this harness has no such query";
+            agents_trait::Query::Unanswered { .. } if told.refuses_who_waits.get() => {
+                let unread = "it does not know who waits";
                 return Err(view::host::Error::new("unsupported", unread));
             }
-            harness_contract::Query::WaitsOnProvider { conversations } => {
+            agents_trait::Query::Unanswered { conversations } => {
                 let waits = told.waits.borrow();
                 let asked = waits.iter();
                 let asked = asked.filter(|wait| conversations.contains(&wait.conversation));
-                harness_contract::Reply::WaitsOnProvider(asked.map(Open::of).collect())
+                agents_trait::Reply::Unanswered(asked.map(Open::of).collect())
             }
-            other => panic!("who works asked harness {other:?}"),
+            other => panic!("who works asked the agents {other:?}"),
         })
     });
     cx.host()
-        .handle::<Query<model_contract::Contract>>(|asked| match asked {
-            model_contract::Query::Standstill { provider } => {
+        .handle::<Query<harness_provider_trait::Asked>>(|asked| match asked {
+            harness_provider_trait::Query::Standstill { provider } => {
                 let is_out = provider == "anthropic";
                 let still = is_out.then(|| Open::of(&nobody_answers(&provider)));
-                Ok(model_contract::Reply::Standstill(still))
+                Ok(harness_provider_trait::Reply::Standstill(still))
             }
             other => panic!("who works asked model {other:?}"),
         });
     cx.host()
-        .handle::<Query<conversations_contract::Contract>>(|asked| Ok(the_rooms(asked)));
+        .handle::<Query<messaging_trait::Asked>>(|asked| Ok(said(asked)));
+    cx.host()
+        .handle::<Query<resource_trait::Asked>>(|asked| Ok(is_called(asked)));
+    cx.host()
+        .handle::<Query<Talks>>(|asked| Ok(in_words(asked)));
     cx
 }
 
-fn nobody_answers(provider: &str) -> model_contract::Standstill {
-    model_contract::Standstill {
+fn nobody_answers(provider: &str) -> Standstill {
+    Standstill {
         provider: provider.to_owned(),
         provider_name: "Anthropic".into(),
+        adds_at: vec![provider.to_owned()],
         limited: None,
         out: Vec::new(),
     }
 }
 
-fn the_rooms(asked: conversations_contract::Query) -> conversations_contract::Reply {
-    use conversations_contract::{Label, Query, Reply};
-    let label = |of: Resource| {
-        let title = match of.id.as_str() {
-            "12" => "Ship the film",
-            "ops" => "Agent ops",
-            "sealed" => "Between two",
-            _ => return None,
-        };
-        Some(Label {
-            title: title.into(),
-            path: vec![of.id],
-        })
+/// What the place an address names is called; two people's own room says no name.
+fn is_called(asked: resource_trait::Query) -> resource_trait::Reply {
+    let resource_trait::Query::Describe {
+        what: What::Object { kind, id, .. },
+    } = asked
+    else {
+        panic!("who works asked a place's program {asked:?}");
     };
-    match asked {
-        Query::PlaceLabel { at } => Reply::Label(label(at.resource)),
-        Query::Label { resource } => Reply::Label(label(resource)),
-        Query::Thread { root_seq, .. } => {
-            let by = match root_seq {
-                36 => CHIIKAWA,
-                _ => GRACE,
-            };
-            Reply::Thread {
-                root: Some(MsgRow::by(Principal::Account(by))),
-                replies: PageResponse {
-                    height: 1,
-                    items: Vec::new(),
-                    next: None,
-                },
-            }
-        }
-        Query::LinkPreview { path, .. } => {
-            let said = match path.last().map(String::as_str) {
-                _ if path.contains(&"sealed".to_owned()) => None,
-                Some("36") => Some("The roll begins at noon."),
-                Some("40") => Some("12:13Z is fine\n• for my halos"),
-                Some("50") => Some("Nightly report"),
-                _ => None,
-            };
-            Reply::LinkPreview(said.map(|said| Preview {
-                title: String::new(),
-                caption: String::new(),
-                body: PreviewBody::Words(said.into()),
-            }))
-        }
-        other => panic!("who works asked conversations {other:?}"),
+    let title = match id.as_str() {
+        "12" => Some("Ship the film"),
+        "ops" => Some("Agent ops"),
+        "sealed" => Some("Between two"),
+        _ => None,
+    };
+    resource_trait::Reply::Described(Some(Described {
+        at: Address::of(Resource::new("", &kind, &id)),
+        seq: None,
+        label: title.map(|title| Label {
+            title: title.into(),
+            path: vec![id],
+        }),
+    }))
+}
+
+/// The message a piece of work began at, by whoever wrote it.
+fn said(asked: messaging_trait::Query) -> messaging_trait::Reply {
+    let messaging_trait::Query::Messages {
+        around: Some(seq), ..
+    } = asked
+    else {
+        panic!("who works asked what was said {asked:?}");
+    };
+    let by = match seq {
+        36 => CHIIKAWA,
+        _ => GRACE,
+    };
+    messaging_trait::Reply::Messages(PageResponse {
+        height: 1,
+        items: vec![Message {
+            seq,
+            ..Message::by(Principal::Account(by))
+        }],
+        next: None,
+    })
+}
+
+fn in_words(asked: OfAMessage) -> InWords {
+    let OfAMessage::LinkPreview { path, .. } = asked;
+    let said = match path.last().map(String::as_str) {
+        _ if path.contains(&"sealed".to_owned()) => None,
+        Some("36") => Some("The roll begins at noon."),
+        Some("40") => Some("12:13Z is fine\n• for my halos"),
+        Some("50") => Some("Nightly report"),
+        _ => None,
+    };
+    InWords::LinkPreview(said.map(|said| Preview {
+        title: String::new(),
+        caption: String::new(),
+        body: PreviewBody::Words(said.into()),
+    }))
+}
+
+fn at_a_task(id: &str) -> Stood {
+    Stood {
+        at: Address::of(Resource::new("ducktape-industries/task", "task", id)),
+        is_a_room: false,
     }
 }
 
-fn at_a_task(id: &str) -> Place {
-    Place::Resource {
-        resource: conversations_contract::Resource::new("ducktape-industries/task", "task", id),
-        root: None,
+fn in_a_room(room: &str, thread: Option<u64>) -> Stood {
+    Stood {
+        at: Address::in_thread(a_room(room), thread),
+        is_a_room: true,
     }
 }
 
-fn work_on(conversation: u64, agent: u64, place: Option<Place>, topic: Option<&str>) -> WorkNow {
-    WorkNow {
+fn work_on(conversation: u64, agent: u64, at: Option<Stood>, topic: Option<&str>) -> Work {
+    Work {
         conversation,
         agent,
-        place,
+        at,
         topic: topic.map(str::to_owned),
         asked: None,
     }
@@ -194,9 +226,8 @@ fn work_on(conversation: u64, agent: u64, place: Option<Place>, topic: Option<&s
 fn asked_in(room: &str, by: u64, seq: u64, thread: Option<u64>) -> Option<AskedIn> {
     Some(AskedIn {
         by: Principal::Account(by),
-        at: Address::of(Resource::new("ducktape-industries/chat", "room", room)),
+        place: in_a_room(room, thread),
         seq,
-        thread,
     })
 }
 
@@ -210,9 +241,6 @@ fn runs(conversation: u64, latest: &str) -> TurnNow {
 #[test]
 fn work_on_a_thing_is_called_as_that_thing_and_any_other_by_its_topic_or_its_room() {
     let net = Net::default();
-    let in_a_room = Place::Channel {
-        channel: "ops".into(),
-    };
     *net.works.borrow_mut() = vec![
         work_on(9, TECH, Some(at_a_task("12")), Some("frames are in")),
         work_on(
@@ -222,7 +250,7 @@ fn work_on_a_thing_is_called_as_that_thing_and_any_other_by_its_topic_or_its_roo
             Some("a task it may not name"),
         ),
         work_on(7, TECH, None, None),
-        work_on(6, GRACE, Some(in_a_room), Some(" ")),
+        work_on(6, GRACE, Some(in_a_room("ops", None)), Some(" ")),
     ];
     *net.turns.borrow_mut() = vec![runs(9, "running a build")];
     let mut cx = a_node(&net);
@@ -242,11 +270,8 @@ fn work_on_a_thing_is_called_as_that_thing_and_any_other_by_its_topic_or_its_roo
 #[test]
 fn work_that_no_thing_names_is_called_by_the_words_that_gave_it() {
     let net = Net::default();
-    let in_a_thread = |root| Place::Thread {
-        channel: "ops".into(),
-        root,
-    };
-    let given = |conversation, place, asked| WorkNow {
+    let in_a_thread = |root| in_a_room("ops", Some(root));
+    let given = |conversation, place, asked| Work {
         asked,
         ..work_on(conversation, GRACE, place, Some("a note to itself"))
     };
@@ -291,27 +316,24 @@ fn work_that_no_thing_names_is_called_by_the_words_that_gave_it() {
 fn work_asked_for_on_a_thing_is_called_as_that_thing_and_never_by_what_was_said_there() {
     let net = Net::default();
     let asked_on = |task: &str| {
-        let at = at_a_task(task).address();
-        let asked = asked_in("ops", CHIIKAWA, 40, None).map(|asked| AskedIn { at, ..asked });
-        WorkNow {
+        let place = at_a_task(task);
+        let asked = asked_in("ops", CHIIKAWA, 40, None).map(|asked| AskedIn { place, ..asked });
+        Work {
             asked,
             ..work_on(6, GRACE, None, Some("a note to itself"))
         }
     };
-    let in_a_room = Place::Channel {
-        channel: "ops".into(),
-    };
     *net.works.borrow_mut() = vec![
-        WorkNow {
+        Work {
             conversation: 3,
             ..asked_on("13")
         },
-        WorkNow {
+        Work {
             conversation: 2,
-            place: Some(in_a_room),
+            at: Some(in_a_room("ops", None)),
             ..asked_on("12")
         },
-        WorkNow {
+        Work {
             conversation: 1,
             ..asked_on("12")
         },
@@ -343,7 +365,7 @@ fn work_that_joins_stands_last_whatever_its_number_and_nothing_changes_places() 
         on_nothing(3, TECH),
         on_nothing(1, GRACE),
     ];
-    cx.host().stand::<Contract>().moved();
+    cx.host().stand::<Asked>().moved();
     cx.run_until_parked();
     let at_work = reader.read(|reader| reader.at_work.clone().expect("attached"));
     let order = at_work.read(|work| work.order());
@@ -359,7 +381,7 @@ fn a_turn_that_goes_on_moves_only_what_is_done_and_work_that_ends_goes() {
     cx.open::<Reader>();
     cx.run_until_parked();
     let drawn = cx.renders();
-    cx.host().stand::<Contract>().moved();
+    cx.host().stand::<Asked>().moved();
     cx.run_until_parked();
     assert_eq!(
         cx.renders(),
@@ -367,20 +389,20 @@ fn a_turn_that_goes_on_moves_only_what_is_done_and_work_that_ends_goes() {
         "a block that says the same draws nothing"
     );
     *net.turns.borrow_mut() = vec![runs(9, "reading a file")];
-    cx.host().stand::<Contract>().moved();
+    cx.host().stand::<Asked>().moved();
     cx.run_until_parked();
     assert_eq!(cx.texts(), ["21: Ship the film | reading a file | task/12"]);
     net.works.borrow_mut().clear();
-    cx.host().stand::<Contract>().moved();
+    cx.host().stand::<Asked>().moved();
     cx.run_until_parked();
     assert!(cx.texts().is_empty(), "{:?}", cx.texts());
 }
 
 #[test]
-fn a_network_whose_harness_does_not_say_who_works_has_nobody_to_show() {
+fn a_network_that_does_not_say_who_works_has_nobody_to_show() {
     let mut cx = a_node(&Net::default());
     cx.host()
-        .refuse::<Query<Contract>>("unknown_query", "no such query");
+        .refuse::<Query<Asked>>("unknown_query", "no such query");
     cx.open::<Reader>();
     cx.run_until_parked();
     assert_eq!(cx.texts(), ["unsaid"]);
@@ -405,15 +427,15 @@ fn work_whose_provider_no_account_answers_says_what_it_waits_for_until_one_does(
     };
     assert_eq!(cx.texts(), says("waiting for an AI account"));
     net.waits.borrow_mut().clear();
-    cx.host().stand::<Contract>().moved();
+    cx.host().stand::<Asked>().moved();
     cx.run_until_parked();
     assert_eq!(cx.texts(), says("thinking"));
 }
 
 #[test]
-fn a_harness_that_does_not_say_who_waits_for_an_account_leaves_the_words_it_had() {
+fn who_waits_for_an_account_left_unsaid_leaves_the_words_that_stood() {
     let net = Net::default();
-    net.is_older.set(true);
+    net.refuses_who_waits.set(true);
     *net.works.borrow_mut() = vec![work_on(9, TECH, Some(at_a_task("12")), None)];
     *net.turns.borrow_mut() = vec![runs(9, "running a build")];
     let mut cx = a_node(&net);

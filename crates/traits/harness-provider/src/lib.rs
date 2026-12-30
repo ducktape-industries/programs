@@ -6,15 +6,20 @@
 use std::future::Future;
 
 use abi::BlobId;
-use abi::open::Open;
+use abi::open::{Later, Open};
 use abi::role::halo::http::Head;
 use borsh::{BorshDeserialize, BorshSchema, BorshSerialize};
-use pending_trait::Delivery;
+pub use model_wire::naming::Naming;
+pub use pending_trait::Delivery;
 use program::awaiting::Root;
-use program::within::{ask_of, filler};
+use program::within::{ByTrait, ask_of, filler};
 use program::{AccountNumber, Ctx, Error, ProgramId, QueryCtx, code, unexpected_reply};
+use store::{PageRequest, PageRows};
 
 program::within!("harness-provider");
+
+/// This trait as whoever calls a program that implements it names it.
+pub type Asked = ByTrait<Op>;
 
 /// What a provider does beside answering in words, which not each of its accounts can.
 #[derive(
@@ -105,6 +110,11 @@ pub struct Provider {
     /// How long, in milliseconds, it holds a conversation it was sent, so that sending it again costs
     /// less. None: as long as nobody knows.
     pub remembers: Option<u64>,
+    /// What people call it.
+    pub name: Later<Option<String>>,
+    /// How its models' ids tell which of a family is the newest. None: they are shown by the names it
+    /// gives them.
+    pub naming: Later<Option<Naming>>,
 }
 
 /// Where an answer is heard as it forms: a lane, the node that says it there, and what to ask of it.
@@ -115,24 +125,88 @@ pub struct Feed {
     pub ask: Vec<u8>,
 }
 
+/// Why a provider answers nobody now, and what would end that. A link to the screen that ends it is its
+/// path under the program that says this.
 #[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
-#[borsh(use_discriminant = true)]
-#[repr(u8)]
-pub enum Op {
-    Request(Request) = 0,
-    /// Refused where the turn goes on without it: its asker brings it with the next request.
-    Returned(Returned) = 1,
+pub struct Standstill {
+    pub provider: String,
+    pub provider_name: String,
+    /// Where an account of it is added.
+    pub adds_at: Vec<String>,
+    pub limited: Option<LimitReached>,
+    /// The accounts out of use, each until somebody acts.
+    pub out: Vec<OutOfUse>,
+}
+
+/// An account takes no more until its limit resets, at a time in ms where that is known.
+#[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
+pub struct LimitReached {
+    pub until: Option<u64>,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
+pub struct OutOfUse {
+    pub owner: AccountNumber,
+    pub back_by: BackBy,
+    /// Whether it is still good, and only no computer runs it.
+    pub is_only_down: bool,
+    /// Where its owner puts it back in use.
+    pub mended_at: Vec<String>,
+}
+
+/// What its owner gives again to put an account back in use.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
+#[borsh(use_discriminant = true)]
+#[repr(u8)]
+pub enum BackBy {
+    /// Nothing: it needs neither.
+    Nothing = 0,
+    Key = 1,
+    SignIn = 2,
+}
+
+/// An account the network holds of a provider, by the provider's word, and whose it is.
+#[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
+pub struct Account {
+    pub provider: String,
+    pub owner: AccountNumber,
+}
+
+/// A request nobody answered yet: its number, the node it was given to, none while nobody takes it,
+/// and the block it has stood so since.
+#[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
+pub struct OpenRequest {
+    pub number: u64,
+    pub node: Option<Vec<u8>>,
+    pub since: u64,
+}
+
+#[derive(
+    Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema, ::program::Act,
+)]
+#[act(Asked)]
+#[borsh(use_discriminant = true)]
+#[repr(u8)]
+pub enum Op {
+    Request(crate::Request) = 0,
+    /// Refused where the turn goes on without it: its asker brings it with the next request.
+    Returned(crate::Returned) = 1,
+}
+
+#[derive(
+    Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema, ::program::Ask,
+)]
+#[ask(Asked)]
 #[borsh(use_discriminant = true)]
 #[repr(u8)]
 pub enum Query {
     /// Which program takes the turns of agents whose settings name this one.
+    #[ask(Reply::Through(Option<ProgramId>))]
     Through = 0,
     /// `asker` is the agent a request would be sent as, since some agents may be answered and others not,
     /// and `talk` what the request would carry, since a conversation may go on where none begins. None:
     /// it is asked of no agent, or of no conversation of theirs.
+    #[ask(Reply::Answering(crate::Answering))]
     Answering {
         provider: String,
         needs: Option<Capability>,
@@ -140,35 +214,52 @@ pub enum Query {
         talk: Option<String>,
     } = 1,
     /// `talk` is the asker's own name for the conversation, the one its requests carry.
+    #[ask(Reply::Turns(crate::Turns))]
     Turns {
         provider: String,
         agent: AccountNumber,
         talk: String,
     } = 2,
     /// Which of the asking program's requests, delivered so, are open and nobody has yet.
-    Waiting {
-        deliveries: Vec<Delivery>,
-    } = 3,
+    #[ask(Reply::Waiting(Vec<Delivery>))]
+    Waiting { deliveries: Vec<Delivery> } = 3,
     /// Where the asking program's request, delivered so, is heard as its answer forms.
-    Feed {
-        delivery: Delivery,
-    } = 4,
-    Provider {
-        provider: String,
-    } = 5,
+    #[ask(Reply::Feed(Option<crate::Feed>))]
+    Feed { delivery: Delivery } = 4,
+    #[ask(Reply::Provider(Option<Open<crate::Provider>>))]
+    Provider { provider: String } = 5,
     /// The provider to ask for what is needed, where nobody named one. `asker` is the account the
     /// request will be sent as, since an account may lie on a computer that takes only some calls.
+    #[ask(Reply::Choice(Option<String>))]
     Choice {
         needs: Option<Capability>,
         asker: Option<AccountNumber>,
     } = 6,
     /// The model a turn that draws goes to, of those a provider offers, each as the JSON its list of
     /// models holds.
+    #[ask(Reply::Draws(Result<String, String>))]
     Draws {
         provider: String,
         offered: Vec<Vec<u8>>,
         asked: Option<String>,
     } = 7,
+    /// Why a provider answers nobody, or none where it does or will.
+    #[ask(Reply::Standstill(Option<Open<crate::Standstill>>))]
+    Standstill { provider: String } = 8,
+    /// How many of a provider's accounts may be given a request now: 0 where none is ready. Where each is
+    /// at its limit, the one whose limit ends first may.
+    #[ask(Reply::Ready(u64))]
+    Ready { provider: String } = 9,
+    /// The accounts the network holds, by provider.
+    #[ask(Reply::Accounts(PageRows<Open<Account>>))]
+    Accounts { page: PageRequest } = 10,
+    /// What a program asked, delivered so, that nobody answered yet.
+    #[ask(Reply::OpenRequests(PageRows<Open<OpenRequest>>))]
+    OpenRequests {
+        asker: ProgramId,
+        delivery: Delivery,
+        page: PageRequest,
+    } = 11,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
@@ -187,6 +278,10 @@ pub enum Reply {
     Choice(Option<String>) = 6,
     /// The model's name, or why it draws with none.
     Draws(Result<String, String>) = 7,
+    Standstill(Option<Open<Standstill>>) = 8,
+    Ready(u64) = 9,
+    Accounts(PageRows<Open<Account>>) = 10,
+    OpenRequests(PageRows<Open<OpenRequest>>) = 11,
 }
 
 /// Turned down by a program that takes no turns itself.
@@ -274,6 +369,27 @@ pub trait HarnessProvider {
     ) -> Result<Result<String, String>, Error> {
         Err(takes_no_turns())
     }
+
+    fn standstill(_ctx: &QueryCtx, _provider: String) -> Result<Option<Standstill>, Error> {
+        Err(takes_no_turns())
+    }
+
+    fn ready(_ctx: &QueryCtx, _provider: String) -> Result<u64, Error> {
+        Err(takes_no_turns())
+    }
+
+    fn accounts(_ctx: &QueryCtx, _page: PageRequest) -> Result<PageRows<Open<Account>>, Error> {
+        Err(takes_no_turns())
+    }
+
+    fn open_requests(
+        _ctx: &QueryCtx,
+        _asker: ProgramId,
+        _delivery: Delivery,
+        _page: PageRequest,
+    ) -> Result<PageRows<Open<OpenRequest>>, Error> {
+        Err(takes_no_turns())
+    }
 }
 
 pub fn take<T: HarnessProvider>(ctx: &Ctx, op: Op) -> Root {
@@ -315,6 +431,17 @@ pub fn answer<T: HarnessProvider>(ctx: &QueryCtx, query: Query) -> Result<Reply,
             offered,
             asked,
         } => T::draws(ctx, provider, offered, asked).map(Reply::Draws),
+        Query::Standstill { provider } => {
+            let standstill = T::standstill(ctx, provider)?;
+            Ok(Reply::Standstill(standstill.as_ref().map(Open::of)))
+        }
+        Query::Ready { provider } => T::ready(ctx, provider).map(Reply::Ready),
+        Query::Accounts { page } => T::accounts(ctx, page).map(Reply::Accounts),
+        Query::OpenRequests {
+            asker,
+            delivery,
+            page,
+        } => T::open_requests(ctx, asker, delivery, page).map(Reply::OpenRequests),
     }
 }
 

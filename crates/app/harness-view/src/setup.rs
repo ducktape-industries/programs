@@ -8,9 +8,9 @@ use serde::{Deserialize, Serialize};
 use view::Paged;
 use view::prelude::*;
 
-use chat_contract::RoomName;
 use harness_contract::config::{PromptConfig, with_front};
 use harness_contract::{AgentSetup, Configured, ServerTool, Thinking};
+use rooms_trait::RoomName;
 
 use crate::create::write_file;
 use crate::problem::{self, Problem};
@@ -113,7 +113,7 @@ fn laid<T: PartialEq>(now: Vec<T>, from: &[T], to: Vec<T>) -> Vec<T> {
     list
 }
 
-/// The rooms chat finds by what the finder holds.
+/// The rooms found by what the finder holds.
 pub(crate) struct RoomsFound {
     pub typed: String,
     pub rooms: Paged<RoomName, Agents>,

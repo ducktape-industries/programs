@@ -16,12 +16,12 @@ doctest = false
 view = { path = "../../sdk/view" }
 abi = { workspace = true }
 error = { path = "../../sdk/error" }
-files-contract = { path = "../files/contract" }
+files-trait = { path = "../../traits/files" }
 compute-contract = { package = "halo-extension-compute-contract", path = "../../halo-extension-compute/contract" }
 # how much of a computer its owner lets the network use
 halo-contract = { path = "../../system/halo/contract" }
 # how the use of a computer went
-metrics-contract = { path = "../metrics/contract" }
+metrics-trait = { path = "../../traits/metrics" }
 ducklink = { workspace = true }
 futures.workspace = true
 serde.workspace = true

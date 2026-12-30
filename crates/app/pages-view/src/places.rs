@@ -4,7 +4,7 @@
 use std::collections::{BTreeMap, BTreeSet};
 use std::future::Future;
 
-use hierarchy_contract::{Parent, Placed};
+use hierarchy_trait::Step;
 use pages_contract::{PageId, PageRequest, Place};
 use view::Paged;
 use view::host::Page;
@@ -112,18 +112,21 @@ pub(crate) async fn titles(
     Ok(titled.collect())
 }
 
+fn addressed(pages: impl Iterator<Item = PageId>) -> (Vec<PageId>, Vec<String>) {
+    pages
+        .filter_map(|page| Some((page, address(page)?)))
+        .unzip()
+}
+
 async fn listed(host: &Host, titled: Vec<(PageId, String)>) -> Result<Vec<Listed>, Error> {
-    let addresses: Vec<String> = (titled.iter())
-        .filter_map(|(page, _)| address(*page))
-        .collect();
+    let (pages, addresses) = addressed(titled.iter().map(|(page, _)| *page));
     let holding: BTreeSet<PageId> = match addresses.is_empty() {
         true => BTreeSet::new(),
         false => {
-            let asked = hierarchy_contract::ask::Holds { addresses };
-            let holds = filed(host.query(asked)).await?.into_iter();
-            let holding = holds.filter(|(_, holds)| *holds);
-            holding
-                .filter_map(|(address, _)| page_of(&address))
+            let asked = hierarchy_trait::ask::Holds { addresses };
+            let holds = filed(host.query(asked)).await?;
+            (pages.into_iter().zip(holds))
+                .filter_map(|(page, holds)| holds.then_some(page))
                 .collect()
         }
     };
@@ -141,22 +144,21 @@ async fn top(host: Host, place: Place, after: Option<Vec<u8>>) -> Result<Page<Li
         list: PageRequest::resume(after, ROWS),
     };
     let titled = host.query(asked).await?;
-    let addresses: Vec<String> = (titled.items.iter())
-        .filter_map(|titled| address(titled.page))
-        .collect();
-    let placings = match addresses.is_empty() {
+    let (pages, addresses) = addressed(titled.items.iter().map(|titled| titled.page));
+    let sits = match addresses.is_empty() {
         true => Vec::new(),
         false => {
-            let asked = hierarchy_contract::ask::Where { addresses };
+            let asked = hierarchy_trait::ask::Located { addresses };
             filed(host.query(asked)).await?
         }
     };
-    let under_a_page: BTreeSet<PageId> = (placings.iter())
-        .filter(|(_, parent)| match parent {
-            Some(Parent::Entry(above)) => page_of(above).is_some(),
-            _ => false,
-        })
-        .filter_map(|(address, _)| page_of(address))
+    let is_under_a_page = |within: &[Step]| match within.last() {
+        Some(Step::Resource(above)) => page_of(above).is_some(),
+        _ => false,
+    };
+    let under_a_page: BTreeSet<PageId> = (pages.into_iter().zip(sits))
+        .filter(|(_, sits)| (sits.as_ref()).is_some_and(|sits| is_under_a_page(&sits.within)))
+        .map(|(page, _)| page)
         .collect();
     let rows = (titled.items.into_iter())
         .filter(|titled| !under_a_page.contains(&titled.page))
@@ -168,16 +170,13 @@ async fn under(host: Host, above: PageId, after: Option<Vec<u8>>) -> Result<Page
     let Some(above) = address(above) else {
         return Ok((Vec::new(), None));
     };
-    let asked = hierarchy_contract::ask::Level {
-        parent: Parent::Entry(above),
+    let asked = hierarchy_trait::ask::Beneath {
+        address: above,
         page: PageRequest::resume(after, ROWS),
     };
     let level = host.query(asked).await?;
     let pages: Vec<PageId> = (level.items.iter())
-        .filter_map(|placed| match placed {
-            Placed::Entry(entry) => page_of(&entry.address),
-            Placed::Folder(_) => None,
-        })
+        .filter_map(|address| page_of(address))
         .collect();
     let mut titles = titles(&host, &pages).await?;
     let rows = (pages.into_iter()).map(|page| (page, titles.remove(&page).unwrap_or_default()));

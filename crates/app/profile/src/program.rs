@@ -9,7 +9,7 @@ use protocol::Peer;
 
 use crate::linked;
 use crate::rules::{clear, entries, named, set};
-use crate::{Op, PROGRAM, Query, Reply, kinds, sentences, words};
+use crate::{GroupId, Kind, Op, PROGRAM, Query, Reply, kinds, sentences, words};
 
 pub struct Profile;
 
@@ -19,9 +19,19 @@ impl profile_protocol::Profile for Profile {
     }
 }
 
+pub(crate) fn owners(ctx: &QueryCtx) -> Result<Option<GroupId>, Error> {
+    ownership_contract::network_owners_or(ctx, &crate::state::OWNERS)
+}
+
+pub(crate) fn taken() -> Vec<(String, Kind)> {
+    let taken = kinds().into_iter();
+    taken.map(|(name, kind)| (name.to_owned(), kind)).collect()
+}
+
 impl Program for Profile {
     const NAME: &'static str = PROGRAM;
-    const FILLS: &'static [&'static str] = &[crate::ROLE];
+    const IMPLEMENTS: Option<::program::implements::Implements> =
+        Some(::program::implements!(Profile: profile_trait));
     type Op = Op;
     type Query = Query;
     type Reply = Reply;
@@ -96,16 +106,8 @@ impl Program for Profile {
                 language,
                 page,
             } => Reply::Sentences(sentences::sentences(ctx, program, of, language, &page)?),
-            Query::Owners => Reply::Owners(ownership_contract::network_owners_or(
-                ctx,
-                &crate::state::OWNERS,
-            )?),
-            Query::Kinds => Reply::Kinds(
-                kinds()
-                    .into_iter()
-                    .map(|(name, kind)| (name.to_owned(), kind))
-                    .collect(),
-            ),
+            Query::Owners => Reply::Owners(owners(ctx)?),
+            Query::Kinds => Reply::Kinds(taken()),
         })
     }
 }

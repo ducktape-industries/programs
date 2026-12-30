@@ -1,7 +1,7 @@
 //! Workspace order, direct folder contents, folding, unread counts and filing a new room.
 use super::*;
 use crate::room_list::Line;
-use hierarchy::{Folder, Hierarchy, Parent, Placed, Step};
+use hierarchy_trait::{Asked as Hierarchy, Place, Query as Filing, Reply as Filed, Sits, Step};
 use std::collections::{BTreeMap, BTreeSet};
 use view::methods::{self, NoticeCount, NoticeCounts, StoreGet, StoreSet, WatchNoticeCounts};
 
@@ -16,26 +16,18 @@ fn rooms() -> Vec<ChannelInfo> {
     ]
 }
 
-pub(super) fn folder(id: u64, name: &str, position: u8) -> Folder {
-    Folder {
-        id,
+pub(super) fn folder(folder: u64, name: &str, position: u8) -> Step {
+    Step::Folder {
+        folder,
         name: name.to_owned(),
-        description: String::new(),
-        parent: None,
         position: vec![position],
-        changed: hierarchy::Stamp { by: 15, height: 1 },
     }
 }
 
-fn within(parent: &Parent) -> Vec<Step> {
-    match parent {
-        Parent::Top => Vec::new(),
-        Parent::Folder(folder) => vec![Step::Folder {
-            folder: *folder,
-            name: format!("folder {folder}"),
-        }],
-        Parent::Entry(entry) => vec![Step::Entry(entry.clone())],
-    }
+/// Something that sits within `within`, at `position` there.
+pub(super) fn sits(within: Vec<Step>, position: u8) -> Option<Sits> {
+    let position = vec![position];
+    Some(Sits { within, position })
 }
 
 // The workspace: tf (1) files infra and lets-go; engineering (2) files ci and stands first.
@@ -44,31 +36,18 @@ fn workspace(cx: &TestAppContext) {
 }
 
 fn workspace_named(cx: &TestAppContext, first: &'static str) {
-    let filed = BTreeMap::from([
-        ("@ducktape-industries/chat/infra".to_owned(), 1u64),
-        ("@ducktape-industries/chat/lets-go".to_owned(), 1),
-        ("@ducktape-industries/chat/ci".to_owned(), 2),
-    ]);
-    cx.host()
-        .handle::<Ask<hierarchy::Hierarchy>>(move |asked| match asked {
-            hierarchy::Query::Trails { addresses } => Ok(hierarchy::Reply::Trails(
-                (addresses.into_iter())
-                    .map(|address| {
-                        let folder = filed.get(&address).copied();
-                        let within = folder.map(|folder| within(&Parent::Folder(folder)));
-                        (address, within)
-                    })
-                    .collect(),
-            )),
-            hierarchy::Query::Folder { folder: 1 } => {
-                Ok(hierarchy::Reply::Folder(Some(folder(1, first, 1))))
-            }
-            hierarchy::Query::Folder { folder: 2 } => {
-                Ok(hierarchy::Reply::Folder(Some(folder(2, "engineering", 0))))
-            }
-            hierarchy::Query::Level { .. } => Ok(hierarchy::Reply::Level(page(Vec::new()))),
-            _ => panic!("unexpected hierarchy question"),
-        });
+    cx.host().handle::<Ask<Hierarchy>>(move |asked| {
+        let Filing::Located { addresses } = asked else {
+            panic!("unexpected hierarchy question");
+        };
+        let sits = |address: String| match address.as_str() {
+            "@ducktape-industries/chat/infra" => sits(vec![folder(1, first, 1)], 0),
+            "@ducktape-industries/chat/lets-go" => sits(vec![folder(1, first, 1)], 1),
+            "@ducktape-industries/chat/ci" => sits(vec![folder(2, "engineering", 0)], 0),
+            _ => None,
+        };
+        Ok(Filed::Located(addresses.into_iter().map(sits).collect()))
+    });
 }
 
 fn desk(folded: &[u64]) -> (TestAppContext, Entity<Chat>) {
@@ -126,76 +105,22 @@ fn lined(pane: &Entity<Chat>) -> Vec<String> {
     })
 }
 
-fn entry(address: &str, position: u8) -> Placed {
-    Placed::Entry(hierarchy::Entry {
-        address: address.into(),
-        parent: Parent::Top,
-        position: vec![position],
-        changed: hierarchy::Stamp { by: 15, height: 1 },
-    })
-}
-
-fn mixed(cx: &TestAppContext, general: Parent, position: u8) {
-    use hierarchy::{Query, Reply};
-    cx.host().handle::<Ask<Hierarchy>>(move |query| {
-        let first = folder(1, "tf", 3);
-        let last = folder(2, "engineering", 7);
-        Ok(match query {
-            Query::Trails { addresses } => Reply::Trails(
-                addresses
-                    .into_iter()
-                    .map(|address| {
-                        let parent = match address.as_str() {
-                            "@ducktape-industries/chat/general" => Some(general.clone()),
-                            "@ducktape-industries/chat/random" => Some(Parent::Top),
-                            "@ducktape-industries/chat/infra"
-                            | "@ducktape-industries/chat/lets-go" => Some(Parent::Folder(1)),
-                            "@ducktape-industries/chat/ci" => Some(Parent::Folder(2)),
-                            other => panic!("not a listed channel: {other}"),
-                        };
-                        (address, parent.as_ref().map(within))
-                    })
-                    .collect(),
-            ),
-            Query::Folder { folder: 1 } => Reply::Folder(Some(first)),
-            Query::Folder { folder: 2 } => Reply::Folder(Some(last)),
-            Query::Level {
-                parent: Parent::Top,
-                page: request,
-            } => {
-                assert_ne!(request.limit, Some(u64::MAX));
-                let mut rows = vec![
-                    entry("@ducktape-industries/pages/9", 1),
-                    entry("@ducktape-industries/chat/hidden", 2),
-                    Placed::Folder(first),
-                    Placed::Folder(folder(3, "empty", 4)),
-                    entry("@ducktape-industries/chat/random", 5),
-                    Placed::Folder(last),
-                ];
-                if general == Parent::Top {
-                    rows.push(entry("@ducktape-industries/chat/general", position));
-                }
-                rows.sort_by_key(|row| match row {
-                    Placed::Folder(folder) => folder.position[0],
-                    Placed::Entry(entry) => entry.position[0],
-                });
-                let items = match request.after.as_deref() {
-                    None => rows.drain(..2).collect(),
-                    Some([1]) => rows.into_iter().skip(2).collect(),
-                    _ => Vec::new(),
-                };
-                let next = match request.after.as_deref() {
-                    None => Some(vec![1]),
-                    Some([1]) => Some(vec![2]),
-                    _ => None,
-                };
-                Reply::Level(hierarchy::PageResponse {
-                    next,
-                    ..page(items)
-                })
-            }
-            _ => panic!("unexpected hierarchy question"),
-        })
+// tf (1) stands fourth and engineering (2) eighth, with random between them. general stands within
+// `general` at `position`.
+fn mixed(cx: &TestAppContext, general: Vec<Step>, position: u8) {
+    cx.host().handle::<Ask<Hierarchy>>(move |asked| {
+        let Filing::Located { addresses } = asked else {
+            panic!("unexpected hierarchy question");
+        };
+        let sits = |address: String| match address.as_str() {
+            "@ducktape-industries/chat/general" => sits(general.clone(), position),
+            "@ducktape-industries/chat/random" => sits(Vec::new(), 5),
+            "@ducktape-industries/chat/infra" => sits(vec![folder(1, "tf", 3)], 0),
+            "@ducktape-industries/chat/lets-go" => sits(vec![folder(1, "tf", 3)], 1),
+            "@ducktape-industries/chat/ci" => sits(vec![folder(2, "engineering", 7)], 0),
+            other => panic!("not a listed channel: {other}"),
+        };
+        Ok(Filed::Located(addresses.into_iter().map(sits).collect()))
     });
 }
 
@@ -214,10 +139,10 @@ fn infra_unread(cx: &mut TestAppContext) {
 }
 
 #[test]
-fn a_same_parent_move_changes_only_order_even_beyond_a_filtered_first_page() {
+fn a_same_parent_move_changes_only_order() {
     let (mut cx, pane) = desk_with(&[1], |cx| {
         let _ = cx.host().stand::<Hierarchy>();
-        mixed(cx, Parent::Top, 8);
+        mixed(cx, Vec::new(), 8);
     });
     let node = cx.host().stand::<Hierarchy>();
     assert!(node.standing() > 0);
@@ -231,7 +156,7 @@ fn a_same_parent_move_changes_only_order_even_beyond_a_filtered_first_page() {
             "0:general"
         ]
     );
-    mixed(&cx, Parent::Top, 6);
+    mixed(&cx, Vec::new(), 6);
     node.moved();
     cx.run_until_parked();
     assert_eq!(
@@ -244,7 +169,7 @@ fn a_same_parent_move_changes_only_order_even_beyond_a_filtered_first_page() {
             "1:ci"
         ]
     );
-    mixed(&cx, Parent::Top, 0);
+    mixed(&cx, Vec::new(), 0);
     node.moved();
     cx.run_until_parked();
     assert_eq!(
@@ -266,13 +191,13 @@ fn a_same_parent_move_changes_only_order_even_beyond_a_filtered_first_page() {
 
 #[test]
 fn a_room_filed_elsewhere_moves_in_the_list_and_stays_in_it_once_nothing_files_it() {
-    let (mut cx, pane) = desk_with(&[], |cx| mixed(cx, Parent::Folder(1), 0));
+    let (mut cx, pane) = desk_with(&[], |cx| mixed(cx, vec![folder(1, "tf", 3)], 0));
     let node = cx.host().stand::<Hierarchy>();
     assert_eq!(
         &lined(&pane)[..4],
         ["folder tf", "1:general", "1:infra", "1:lets-go"]
     );
-    mixed(&cx, Parent::Top, 0);
+    mixed(&cx, Vec::new(), 0);
     node.moved();
     cx.run_until_parked();
     assert_eq!(
@@ -422,7 +347,7 @@ fn the_per_device_folders_and_room_order_are_removed_on_load() {
 fn a_new_rooms_typed_folders_file_it_once_and_its_name_drops_them() {
     let (mut cx, pane) = desk(&[]);
     cx.host()
-        .handle::<Submit<hierarchy::Hierarchy>>(|_| Ok(view::testing::applied(Vec::new())));
+        .handle::<Submit<Hierarchy>>(|_| Ok(view::testing::applied(Vec::new())));
     home(&mut cx, &pane);
     cx.simulate_click("chat-sidebar-new-channel");
     cx.simulate_input("chat-create-name", "tf / infra-2");
@@ -433,8 +358,14 @@ fn a_new_rooms_typed_folders_file_it_once_and_its_name_drops_them() {
         matches!(&sent, Some(Op::CreateChannel { name, .. }) if name == "infra-2"),
         "{sent:?}"
     );
-    let filed = cx.host().requests::<Submit<hierarchy::Hierarchy>>();
-    let [hierarchy::Op::FileByPath { address, folders }] = filed.as_slice() else {
+    let filed = cx.host().requests::<Submit<Hierarchy>>();
+    let [
+        hierarchy_trait::Op::File {
+            address,
+            place: Place::Folders(folders),
+        },
+    ] = filed.as_slice()
+    else {
         panic!("{} filings", filed.len());
     };
     let made = format!("@ducktape-industries/chat/{}", super::MINTED);
@@ -447,7 +378,7 @@ fn a_new_rooms_typed_folders_file_it_once_and_its_name_drops_them() {
 #[test]
 fn a_new_room_its_typed_folders_do_not_take_says_so_in_the_room() {
     let (mut cx, pane) = desk(&[]);
-    cx.host().handle::<Submit<hierarchy::Hierarchy>>(|_| {
+    cx.host().handle::<Submit<Hierarchy>>(|_| {
         Ok(view::methods::Submitted::Refused {
             frame: [0; 32],
             until: 0,
@@ -473,7 +404,7 @@ fn a_new_room_its_typed_folders_do_not_take_says_so_in_the_room() {
 #[test]
 fn a_new_room_named_without_a_slash_is_filed_nowhere() {
     let (mut cx, pane) = desk(&[]);
-    cx.host().never::<Submit<hierarchy::Hierarchy>>();
+    cx.host().never::<Submit<Hierarchy>>();
     home(&mut cx, &pane);
     cx.simulate_click("chat-sidebar-new-channel");
     cx.simulate_input("chat-create-name", "infra-2");
@@ -513,7 +444,7 @@ fn the_phone_lists_the_same_workspace_folders() {
 fn a_first_pass_that_fails_still_watches_the_settings_folder() {
     let (cx, _pane) = desk_with(&[], |cx| {
         let _ = cx.host().stand::<Hierarchy>();
-        mixed(cx, Parent::Top, 8);
+        mixed(cx, Vec::new(), 8);
     });
     let watches = cx.host().requests::<view::methods::Watch<files::Files>>();
     let generations = (cx.host().requests::<Ask<Identity>>().into_iter())

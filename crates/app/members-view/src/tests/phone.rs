@@ -105,7 +105,7 @@ fn the_phone_roster_groups_people_agents_and_programs_and_says_what_each_is() {
 fn the_phone_roster_says_it_is_reading_until_the_roster_lands() {
     let mut cx = TestAppContext::new();
     cx.host().never::<Query<Identity>>();
-    cx.host().runs(&[]);
+    cx.host().fills(rooms_trait::NAME, None);
     cx.open::<Members>();
     on_a_phone(&mut cx);
     assert!(cx.is_reading("Reading the roster"));
@@ -120,7 +120,7 @@ fn a_refused_phone_roster_says_why_and_retry_asks_again() {
     let mut cx = TestAppContext::new();
     cx.host()
         .refuse::<Query<Identity>>("unavailable", "identity is not running here");
-    cx.host().runs(&[]);
+    cx.host().fills(rooms_trait::NAME, None);
     cx.open::<Members>();
     on_a_phone(&mut cx);
     assert!(cx.has_text("identity is not running here"));
@@ -135,7 +135,7 @@ fn a_phone_roster_with_nobody_in_it_says_so() {
     let mut cx = TestAppContext::new();
     cx.host().handle::<Query<Identity>>(knows(vec![]));
     cx.host().handle::<Query<Valset>>(seats(None));
-    cx.host().runs(&[]);
+    cx.host().fills(rooms_trait::NAME, None);
     cx.open::<Members>();
     on_a_phone(&mut cx);
     assert!(cx.has_text("No accounts"));
@@ -304,7 +304,7 @@ fn a_member_page_marks_this_phone_and_links_what_it_sent_explorer_and_a_dm() {
     let device = format!("{:?}", cx.node("members-device-0"));
     assert!(device.contains("icons/key-round.svg"), "{device}");
     cx.simulate_click("members-open-dm");
-    assert!(last_link(&cx).is_some_and(|link| link.contains("/chat/")));
+    assert!(last_link(&cx).is_some_and(|link| link.contains("/rooms/")));
 }
 
 #[test]
@@ -343,13 +343,12 @@ fn a_program_page_has_no_devices_and_opens_a_dm() {
 }
 
 #[test]
-fn a_refused_activity_read_is_said_quietly() {
+fn a_network_that_lists_nobodys_ops_shows_none() {
     let mut cx = phone();
-    cx.host()
-        .refuse::<Query<Activity>>("unknown_program", "activity");
+    cx.host().fills(activity_trait::NAME, None);
     cx.simulate_click("members-row-11");
     cx.run_until_parked();
-    assert!(cx.has_text("This network runs no program called activity."));
+    assert!(cx.has_text("No activity recorded."), "{:?}", cx.texts());
     assert!(cx.find("members-retry").is_none(), "nothing to retry");
 }
 
@@ -378,7 +377,7 @@ fn ada_before_the_roster(answer: impl FnOnce(&mut TestAppContext)) -> TestAppCon
     let mut cx = TestAppContext::new();
     answer(&mut cx);
     cx.host().never::<Query<ownership::Ownership>>();
-    cx.host().runs(&[]);
+    cx.host().fills(rooms_trait::NAME, None);
     let view = cx.open::<Members>();
     on_a_phone(&mut cx);
     cx.update(&view, |members, _, cx| members.open(11, cx));

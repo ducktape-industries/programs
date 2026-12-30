@@ -340,10 +340,10 @@ fn ask_logo<V: View>(view: &mut V, link: LinkId, cx: &mut Context<V>, shown: Sho
     if (shown.of)(view).logos.contains_key(&link) {
         return;
     }
-    let question = profile_contract::ask::LinkedLogos { links: vec![link] };
+    let question = profile_trait::ask::LinkedLogos { links: vec![link] };
     let standing = cx.watch(question, move |view, answer, cx| {
-        let told = answer.into_iter().flatten().next();
-        let logo = told.and_then(|(_, logo)| drawn_from(logo?.shown?.blob));
+        let logo = answer.into_iter().flatten().next().flatten();
+        let logo = logo.and_then(|logo| drawn_from(logo.blob));
         if (shown.of)(view).faces.names.learn_logo(link, logo) {
             shown.moved(view, cx);
         }
@@ -622,7 +622,8 @@ mod tests {
     use std::rc::Rc;
 
     use identity_contract::{Contract, FOREIGN, Face, Kind, Profile, Query, Reply, mock};
-    use profile_contract::{BlobId, Bytes, LinkedLogo, Picture};
+    use profile_trait::Picture;
+    use program::abi::BlobId;
     use program::abi::open::Later;
     use serde::{Deserialize, Serialize};
 
@@ -634,7 +635,7 @@ mod tests {
     use crate::{Context, Entity, IntoElement, ParentElement, Render, View, Window};
 
     type Identity = methods::Query<Contract>;
-    type Logos = methods::Query<profile_contract::Contract>;
+    type Logos = methods::Query<profile_trait::Asked>;
     type People = Rc<RefCell<Vec<Face>>>;
 
     const AFAR: u64 = FOREIGN | 1;
@@ -915,12 +916,6 @@ mod tests {
 
     #[test]
     fn a_person_afar_wears_the_logo_their_network_shows_and_keeps_their_name_without_one() {
-        let logo = |shown: Option<Picture>| LinkedLogo {
-            revision: 1,
-            told: None,
-            bytes: Bytes::Here,
-            shown,
-        };
         let picture = Picture {
             blob: BlobId::Sha256([7; 32]),
             len: 1,
@@ -928,21 +923,19 @@ mod tests {
         };
         let blob = format!("sha256:{}", "07".repeat(32));
         for (answer, worn) in [
-            (Some(Some(logo(Some(picture)))), Some(blob)),
-            (Some(Some(logo(None))), None),
+            (Some(Some(picture)), Some(blob)),
             (Some(None), None),
             (None, None),
         ] {
             let mut cx = TestAppContext::new();
             serve(&cx, &Rc::new(RefCell::new(vec![chief_afar()])));
             cx.host().handle::<Logos>(move |asked| {
-                let profile_contract::Query::LinkedLogos { links } = asked else {
+                let profile_trait::Query::LinkedLogos { links } = asked else {
                     panic!("a linked network's logo alone: {asked:?}");
                 };
                 assert_eq!(links, [1]);
                 let answer = answer.clone();
-                let logos =
-                    answer.map(|logo| profile_contract::Reply::LinkedLogos(vec![(1, logo)]));
+                let logos = answer.map(|logo| profile_trait::Reply::LinkedLogos(vec![logo]));
                 logos.ok_or_else(|| Error::new("not_found", "no such query"))
             });
             let door = cx.open::<Door>();

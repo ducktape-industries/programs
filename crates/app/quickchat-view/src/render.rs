@@ -131,7 +131,7 @@ impl Quickchats {
     }
 
     pub(crate) fn talk(&self, ladder: &Ladder) -> Option<view::Embed> {
-        let given = conversations_contract::frame::Given {
+        let given = conversation::frame::Given {
             story: true,
             full_width: !(ladder.touch | self.in_a_card),
             compose: self.goes_on,
@@ -143,7 +143,7 @@ impl Quickchats {
         let link = self.talk_link(self.opened?)?;
         let talk = view::embed("quickchat-talk", link)
             .body()
-            .given(conversations_contract::frame::encode(&given))
+            .given(conversation::frame::encode(&given))
             .w_full();
         Some(talk)
     }

@@ -17,20 +17,25 @@ working-view = { path = "../../sdk/working-view" }
 # how a program says its own things stand
 store = { path = "../../sdk/store" }
 harness-contract = { path = "../harness/contract" }
-model-contract = { package = "halo-extension-model-contract", path = "../../halo-extension-model/contract" }
+harness-provider-trait = { path = "../../traits/harness-provider" }
 abi.workspace = true
 identity-contract = { path = "../../system/identity/contract" }
-files-contract = { path = "../files/contract" }
+files-trait = { path = "../../traits/files" }
 file-reads = { path = "../../lib/file-reads" }
 # two edits of a prompt put into one
 both-edits = { path = "../../lib/both-edits" }
 ownership-contract = { path = "../../system/ownership/contract" }
 policy-view = { path = "../../sdk/policy-view" }
 program = { path = "../../sdk/program" }
-chat-contract = { path = "../chat/contract" }
+resource-trait = { path = "../../traits/resource" }
+rooms-trait = { path = "../../traits/rooms" }
+agents-trait = { path = "../../traits/agents" }
 # what waits on the reader, by whichever program keeps such a list
-notifications-contract = { path = "../attribution/contract" }
-conversations-contract = { path = "../conversations/contract", features = ["document"] }
+notifications-trait = { path = "../../traits/notifications" }
+notifier-trait = { path = "../../traits/notifier" }
+# what was said, and how it is drawn
+messaging-trait = { path = "../../traits/messaging" }
+conversation = { path = "../../lib/conversation", features = ["document"] }
 # an answer drawn as it was written, and the pictures its fenced blocks draw as
 markdown = { path = "../../sdk/markdown" }
 fence-view = { path = "../../sdk/fence-view" }
@@ -48,16 +53,17 @@ serde_json.workspace = true
 sentences = { path = "../../sdk/sentences" }
 
 [dev-dependencies]
+borsh.workspace = true
 harness = { path = "../harness" }
 halo-contract = { path = "../../system/halo/contract" }
-model = { path = "../../halo-extension-model/chain" }
 identity = { path = "../../system/identity" }
-files = { path = "../files" }
 access = { path = "../../system/access" }
 ownership = { path = "../../system/ownership" }
 programs = { path = "../../system/programs" }
-chat = { path = "../chat" }
-conversations = { path = "../conversations", features = ["document"] }
+# the rooms the first team is set up in, which starting-team opens there
+chat-contract = { path = "../chat/contract" }
+# and the files it works from, which starting-team writes in the same bulk
+files-contract = { path = "../files/contract" }
 # the fake network's forge, whose own labels a wait on a change reads as
 forge = { path = "../forge" }
 # and its task, which says how far along the work of one is

@@ -3,7 +3,7 @@
 use std::cell::RefCell;
 
 use abi::open::Later;
-use attribution::{Attribution, PanelClear, PanelMark, PanelPress, PanelRow, Unanswered};
+use notifier_trait::{PanelClear, PanelMark, PanelPress, PanelRow, Unanswered};
 use view::design;
 use view::host::Error;
 use view::methods::{
@@ -25,7 +25,7 @@ type Asking = Rc<RefCell<Vec<(String, PanelRow)>>>;
 struct Waits {
     cx: TestAppContext,
     asks: Asking,
-    node: Standings<Attribution>,
+    node: Standings<notifications_trait::Asked>,
 }
 
 fn asks(program: &str, n: u64, says: Option<&str>) -> (String, PanelRow) {
@@ -100,7 +100,7 @@ impl Waits {
             let answer = identity::mock::found(&[asker.into()], &query);
             Ok(answer.unwrap_or_else(|| panic!("the sidebar asked identity {query:?}")))
         });
-        let node = cx.host().stand::<Attribution>();
+        let node = cx.host().stand::<notifications_trait::Asked>();
         let asks = Rc::new(RefCell::new(waiting));
         let waits = Self { cx, asks, node };
         waits.answers();
@@ -111,14 +111,14 @@ impl Waits {
         let read = self.asks.clone();
         self.cx
             .host()
-            .handle::<Asked<Attribution>>(move |query| match query {
-                attribution::Query::Asks { of } => {
+            .handle::<Asked<notifications_trait::Asked>>(move |query| match query {
+                notifications_trait::Query::Asks { of } => {
                     let read = read.borrow();
                     let rows = read.iter().filter(|_| of.account == READER);
                     let rows = rows.map(|(program, row)| (program.clone(), Open::of(row)));
-                    Ok(attribution::Reply::Asks(rows.collect()))
+                    Ok(notifications_trait::Reply::Asks(rows.collect()))
                 }
-                other => panic!("the sidebar asked attribution {other:?}"),
+                other => panic!("the sidebar asked of the notices {other:?}"),
             });
     }
 
@@ -144,14 +144,16 @@ impl Waits {
             cx.simulate_resize(390., 844.);
         }
         let mut again = Self::to_start(cx, waiting);
-        again.cx.host().never::<Asked<Attribution>>();
+        again.cx.host().never::<Asked<notifications_trait::Asked>>();
         again.starts();
         again
     }
 
     fn is_read(&mut self) {
         self.answers();
-        self.cx.host().answer_held::<Asked<Attribution>>();
+        self.cx
+            .host()
+            .answer_held::<Asked<notifications_trait::Asked>>();
         self.cx.run_until_parked();
     }
 
@@ -557,8 +559,11 @@ fn the_room_is_held_by_what_was_drawn_last_and_not_by_a_read_that_failed() {
     unread
         .cx
         .host()
-        .refuse::<Asked<Attribution>>("unavailable", "The node is gone");
-    unread.cx.host().answer_held::<Asked<Attribution>>();
+        .refuse::<Asked<notifications_trait::Asked>>("unavailable", "The node is gone");
+    unread
+        .cx
+        .host()
+        .answer_held::<Asked<notifications_trait::Asked>>();
     unread.cx.run_until_parked();
     assert!(!unread.stands("waits-reading"), "nothing is on its way");
 

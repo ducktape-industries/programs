@@ -7,8 +7,11 @@ use ::task::{
     BriefRow, Happened, PageRequest, PageResponse, Query, Reply, Stamp, Status, Step, TaskRow, What,
 };
 use abi::open::Open;
-use conversations::frame::{Given, ROWS, Rows, RowsAsk};
+use agents_trait::Which;
+use conversation::frame::{Given, ROWS, Rows, RowsAsk};
+use resource_trait::{Address, Described, Label, Resource, What as Of};
 use store::said::Line;
+use store::standings::On;
 use view::methods::{
     ChainHeads, FrameAnswer, FrameAnswering, Head, HostRoute, HostSession, HostShowing, HostTitle,
     LinkPlace, NodeStatus, Session,
@@ -47,6 +50,9 @@ const CHAIN: &str = "example-0a1b2c3d";
 const CHANGE: &str = "duck://example-0a1b2c3d/@ducktape-industries/forge/programs/change/1490";
 const CHANGED: &str = "duck://example-0a1b2c3d/forge/programs/change/1669";
 const PAGE_LINK: &str = "duck://example-0a1b2c3d/@ducktape-industries/pages/1796200001";
+/// What keeps what is said here, whichever program that is on a network.
+const TALKS: &str = "ducktape-industries/conversations";
+const AWAITED: &str = "duck://example-0a1b2c3d/@ducktape-industries/forge/programs/change/1902";
 const ASKED_IN: &str = "duck://example-0a1b2c3d/@ducktape-industries/chat/room-1/7";
 const ASKED_FOR: &str = "Cards for every op, so that I can read what one does.";
 const SAID_NOW: &str = "reading the schema";
@@ -129,7 +135,7 @@ fn announced(link: Option<&str>, address: String, kind: &str, event: Vec<u8>) ->
 }
 
 fn forged(kind: &str, tail: &[String], event: &forge::Watched) -> What {
-    let event = conversations::frame::encode(event);
+    let event = conversation::frame::encode(event);
     announced(Some(CHANGE), path(forge::PROGRAM, tail), kind, event)
 }
 
@@ -139,7 +145,7 @@ fn reviewed() -> What {
         n: 1490,
         id: 4,
         verdict: forge::Verdict::Approve,
-        by: conversations::Principal::Account(56),
+        by: messaging_trait::Principal::Account(56),
     };
     forged("reviewed", &forge::change_path("programs", 1490), &review)
 }
@@ -292,7 +298,7 @@ fn checked(state: forge::CheckState, context: &str) -> What {
         repo: "programs".into(),
         commit: "dd75c25e1f04".into(),
         status: forge::CommitStatus {
-            reporter: conversations::Principal::Account(37),
+            reporter: messaging_trait::Principal::Account(37),
             context: context.into(),
             state,
             url: None,
@@ -304,20 +310,20 @@ fn checked(state: forge::CheckState, context: &str) -> What {
 }
 
 fn said(seq: u64, thread: Option<u64>) -> What {
-    let posted = conversations::Posted {
+    let posted = messaging_trait::Posted {
         resource: ::task::resource(1111),
         seq,
         message_id: "m".into(),
-        author: conversations::Principal::Account(17),
+        author: messaging_trait::Principal::Account(17),
         thread,
         mentions: Vec::new(),
         notice: false,
     };
-    let room = conversations::Address::of(::task::resource(1111));
-    let tail = conversations::link::path(&room, thread);
-    let address = path(conversations::PROGRAM, &tail);
-    let event = conversations::frame::encode(&posted);
-    announced(None, address, conversations::POSTED_KIND, event)
+    let room = messaging_trait::Address::of(::task::resource(1111));
+    let tail = messaging_trait::link::path(&room, thread);
+    let address = path(TALKS, &tail);
+    let event = conversation::frame::encode(&posted);
+    announced(None, address, messaging_trait::POSTED_KIND, event)
 }
 
 fn agent(number: u64, name: &str) -> identity::Face {
@@ -329,7 +335,7 @@ fn agent(number: u64, name: &str) -> identity::Face {
             category: identity::Category::Agent,
             standing: identity::Standing::Active,
             script: Some(identity::Script {
-                calls: harness::PROGRAM.into(),
+                calls: agents_trait::NAME.into(),
                 config: format!("/home/{name}/agent.toml"),
             }),
         },
@@ -348,11 +354,11 @@ fn named(cx: &TestAppContext) {
     pictured(cx, None);
 }
 
-fn pictured(cx: &TestAppContext, avatar: Option<harness::BlobId>) {
+fn pictured(cx: &TestAppContext, avatar: Option<abi::BlobId>) {
     wearing(cx, avatar, &[]);
 }
 
-fn wearing(cx: &TestAppContext, avatar: Option<harness::BlobId>, looks: &[identity::Shown]) {
+fn wearing(cx: &TestAppContext, avatar: Option<abi::BlobId>, looks: &[identity::Shown]) {
     let looks: Vec<_> = looks.iter().map(abi::open::Open::of).collect();
     cx.host().handle::<Asked<identity::Identity>>(move |query| {
         let faces = PEOPLE.map(|(number, name)| identity::Face {
@@ -381,25 +387,32 @@ fn hosted(empty: bool) -> TestAppContext {
     cx
 }
 
-fn session(conversation: u64, agent: u64, asking: harness::Asking) -> harness::BoundConversation {
-    harness::BoundConversation {
+fn session(conversation: u64, agent: u64) -> agents_trait::Standing {
+    agents_trait::Standing {
         conversation,
         agent,
-        asking,
-        opened: 1,
-        last_time: NOW,
-        kept: None,
-        waiting: None,
+        is_at_work: false,
+        moved: Some(NOW),
+        waits_on: None,
+        model: None,
     }
 }
 
-fn at_1111() -> harness::WorkNow {
-    harness::WorkNow {
-        conversation: 41,
-        agent: 21,
-        place: Some(harness::Place::Resource {
-            resource: ::task::resource(1111),
-            root: None,
+fn at_1111() -> agents_trait::Work {
+    works_at(41, 21, ::task::resource(1111))
+}
+
+fn works_at(
+    conversation: u64,
+    agent: u64,
+    resource: messaging_trait::Resource,
+) -> agents_trait::Work {
+    agents_trait::Work {
+        conversation,
+        agent,
+        at: Some(agents_trait::Stood {
+            at: messaging_trait::Address::of(resource),
+            is_a_room: false,
         }),
         topic: None,
         asked: None,
@@ -408,43 +421,42 @@ fn at_1111() -> harness::WorkNow {
 
 fn sessions_of_1111(cx: &TestAppContext) {
     cx.host()
-        .handle::<Asked<harness::Harness>>(|query| match query {
-            harness::Query::BoundHere { at, .. } => {
-                let at_1111 = at == conversations::Address::in_thread(::task::resource(1111), None);
-                let mut waiting = session(42, 56, harness::Asking::Idle);
-                waiting.waiting = Some(harness::WaitFor::Change {
-                    repo: "programs".into(),
-                    n: 1902,
-                });
-                let mut resting = session(43, 17, harness::Asking::Idle);
-                resting.waiting = Some(harness::WaitFor::Height { height: 7_200 });
-                let items = match at_1111 {
-                    true => vec![session(41, 21, harness::Asking::Running), waiting, resting],
+        .handle::<Asked<agents_trait::Asked>>(|query| match query {
+            agents_trait::Query::Standing { of, .. } => {
+                let here = messaging_trait::Address::in_thread(::task::resource(1111), None);
+                let working = agents_trait::Standing {
+                    is_at_work: true,
+                    ..session(41, 21)
+                };
+                let waiting = agents_trait::Standing {
+                    waits_on: Some(On::Link(AWAITED.to_owned())),
+                    ..session(42, 56)
+                };
+                let resting = agents_trait::Standing {
+                    waits_on: Some(On::Account(18)),
+                    ..session(43, 17)
+                };
+                let items = match of == Which::At(here) {
+                    true => vec![working, waiting, resting],
                     false => Vec::new(),
                 };
-                Ok(harness::Reply::BoundHere(harness::PageResponse {
-                    height: 1,
-                    items,
+                Ok(agents_trait::Reply::Standing(agents_trait::PageRows {
+                    items: items.iter().map(Open::of).collect(),
                     next: None,
                 }))
             }
-            harness::Query::AtWork { .. } => Ok(harness::Reply::AtWork(harness::PageRows {
-                items: vec![Open::of(&at_1111())],
-                next: None,
-            })),
-            harness::Query::StandingOf { .. } => {
-                Ok(harness::Reply::BoundHere(harness::PageResponse {
-                    height: 1,
-                    items: Vec::new(),
+            agents_trait::Query::Works { .. } => {
+                Ok(agents_trait::Reply::Works(agents_trait::PageRows {
+                    items: vec![Open::of(&at_1111())],
                     next: None,
                 }))
             }
-            harness::Query::WaitsOnProvider { .. } => {
-                Ok(harness::Reply::WaitsOnProvider(Vec::new()))
+            agents_trait::Query::Unanswered { .. } => {
+                Ok(agents_trait::Reply::Unanswered(Vec::new()))
             }
-            harness::Query::TurnsNow { conversations } => Ok(harness::Reply::TurnsNow(
+            agents_trait::Query::Turns { conversations } => Ok(agents_trait::Reply::Turns(
                 (conversations.contains(&41))
-                    .then(|| harness::TurnNow {
+                    .then(|| agents_trait::TurnNow {
                         conversation: 41,
                         tools: 3,
                         latest: "committing code".into(),
@@ -456,18 +468,18 @@ fn sessions_of_1111(cx: &TestAppContext) {
                     .into_iter()
                     .collect(),
             )),
-            other => panic!("unexpected harness query: {other:?}"),
+            other => panic!("unexpected question of agents: {other:?}"),
         });
 }
 
-fn message(seq: u64) -> conversations::MsgRow {
-    use conversations::{Block, MsgRow, Notice, Principal};
+fn message(seq: u64) -> messaging_trait::Message {
+    use messaging_trait::{Block, Message, Notice, Principal};
     let notice = || Notice {
         kind: "task".into(),
         group: "status".into(),
         subject: String::new(),
         link: None,
-        status: conversations::message::Status::Note,
+        status: messaging_trait::message::Status::Note,
         detail: "marked done".into(),
         concerns: Vec::new(),
     };
@@ -475,61 +487,84 @@ fn message(seq: u64) -> conversations::MsgRow {
         7 => (15, ASKED_FOR),
         _ => (17, "What does the card say?"),
     };
-    MsgRow {
+    Message {
         seq,
         time: 90 * DAY - HOUR,
-        text: said.into(),
         blocks: match seq {
             621 | 622 => vec![Block::Notice(notice())],
             _ => vec![Block::paragraph(said)],
         },
-        reply_count: u64::from(seq == 622),
-        ..MsgRow::by(Principal::Account(by))
+        replies: u64::from(seq == 622),
+        ..Message::by(Principal::Account(by))
     }
 }
 
-fn talk(query: conversations::Query) -> Result<conversations::Reply, Error> {
-    use conversations::{Address, Query, Reply, Resource};
+fn talk(query: messaging_trait::Query) -> Result<messaging_trait::Reply, Error> {
+    use messaging_trait::{Query, Reply};
     Ok(match query {
-        Query::PlaceLabel { at } => Reply::Label(Some(conversations::Label {
-            title: "Op cards".into(),
-            path: vec![at.resource.id],
-        })),
-        Query::LinkedAt { link } => Reply::LinkedAt((link == ASKED_IN).then(|| {
-            let room = Resource::new("ducktape-industries/chat", "room", "room-1");
-            (Address::of(room), Some(7))
-        })),
-        Query::Thread { root_seq, .. } => Reply::Thread {
-            root: Some(message(root_seq)),
-            replies: spoken(Vec::new()),
-        },
+        Query::Messages {
+            around: Some(seq), ..
+        } => Reply::Messages(spoken(vec![message(seq)])),
         Query::Speakers { .. } => speakers(&[]),
-        other => panic!("unexpected conversations query: {other:?}"),
+        other => panic!("unexpected question of what was said: {other:?}"),
     })
 }
 
-fn spoken<T>(items: Vec<T>) -> conversations::PageResponse<T> {
-    conversations::PageResponse {
+/// What the programs of the things a task names say of them: the room it was asked in, and the
+/// message there.
+fn described(query: resource_trait::Query) -> Result<resource_trait::Reply, Error> {
+    let resource_trait::Query::Describe { what } = query else {
+        panic!("unexpected question of a thing's program: {query:?}");
+    };
+    let named = match what {
+        Of::Object { kind, id, .. } => {
+            let at = Address::of(Resource::new("", &kind, &id));
+            Some((at, None, Some(called("Op cards", id))))
+        }
+        Of::Link { tail } if tail == ["room-1", "7"] => {
+            let room = Resource::new("ducktape-industries/chat", "room", "room-1");
+            Some((Address::of(room), Some(7), None))
+        }
+        Of::Link { tail } => {
+            let tail: Vec<&str> = tail.iter().map(String::as_str).collect();
+            messaging_trait::link::of(&tail).map(|(at, seq)| (at, seq, None))
+        }
+    };
+    let described = named.map(|(at, seq, label)| Described { at, seq, label });
+    Ok(resource_trait::Reply::Described(described))
+}
+
+fn called(title: &str, id: String) -> Label {
+    Label {
+        title: title.into(),
+        path: vec![id],
+    }
+}
+
+fn spoken<T>(items: Vec<T>) -> messaging_trait::PageResponse<T> {
+    messaging_trait::PageResponse {
         height: 1,
         items,
         next: None,
     }
 }
 
-fn speakers(newest_first: &[u64]) -> conversations::Reply {
-    let speakers = newest_first.iter().map(|account| conversations::Speaker {
-        account: Some(*account),
-        seq: 1,
+fn speakers(newest_first: &[u64]) -> messaging_trait::Reply {
+    let by_first = newest_first.iter().rev().zip(1..);
+    let speakers = by_first.map(|(account, first)| messaging_trait::Speaker {
+        who: messaging_trait::Principal::Account(*account),
+        first,
     });
-    conversations::Reply::Speakers(Open::of(&conversations::Speakers {
-        opened: Some(1),
-        speakers: spoken(speakers.collect()),
-    }))
+    messaging_trait::Reply::Speakers(messaging_trait::PageRows {
+        items: speakers.collect(),
+        next: None,
+    })
 }
 
 fn talked_in(cx: &TestAppContext) {
-    cx.host()
-        .handle::<Asked<conversations::Conversations>>(talk);
+    cx.host().handle::<Asked<messaging_trait::Asked>>(talk);
+    cx.host().fills(messaging_trait::NAME, Some(TALKS));
+    cx.host().handle::<Asked<resource_trait::Asked>>(described);
 }
 
 fn told_by_forge(cx: &TestAppContext) {
@@ -689,7 +724,7 @@ fn talk_given(cx: &TestAppContext) -> Given {
     else {
         panic!("the conversation is no embed");
     };
-    conversations::frame::decode::<Given>(given).expect("the conversation is handed a given")
+    conversation::frame::decode::<Given>(given).expect("the conversation is handed a given")
 }
 
 fn answered(cx: &TestAppContext, ask: u64) -> Vec<u8> {
@@ -700,14 +735,14 @@ fn answered(cx: &TestAppContext, ask: u64) -> Vec<u8> {
 }
 
 fn ask_for_rows(cx: &mut TestAppContext, ask: u64, asked: &RowsAsk) {
-    let body = conversations::frame::encode(asked);
+    let body = conversation::frame::encode(asked);
     cx.simulate_frame_ask("task-talk-frame", Some(ask), ROWS, body);
     cx.run_until_parked();
 }
 
 fn rows_answered(cx: &mut TestAppContext, ask: u64, asked: RowsAsk) -> Rows {
     ask_for_rows(cx, ask, &asked);
-    conversations::frame::decode::<Rows>(&answered(cx, ask)).expect("rows decode")
+    conversation::frame::decode::<Rows>(&answered(cx, ask)).expect("rows decode")
 }
 
 fn rows_asked(cx: &mut TestAppContext, ask: u64, after: Option<Vec<u8>>) -> Rows {

@@ -60,7 +60,7 @@ use std::collections::{BTreeMap, BTreeSet};
 
 use borsh::{BorshDeserialize, BorshSerialize};
 use files_sealed::settings::{Seat, Shared};
-use notifications_contract::Filed;
+use notifier_trait::Filed;
 use serde::{Deserialize, Serialize};
 use view::accounts::Accounts;
 use view::labels::{Glances, Labels, Things};
@@ -165,6 +165,12 @@ pub struct Sidebar {
     #[serde(default)]
     now: now::Now,
     #[serde(default)]
+    news: view::Seat,
+    #[serde(default)]
+    keeps_tasks: view::Seat,
+    #[serde(default)]
+    keeps_rooms: view::Seat,
+    #[serde(default)]
     waits: waits::Waits,
     #[serde(skip)]
     tidy: tidy::Tidy,
@@ -211,19 +217,13 @@ struct Reader {
     chain: String,
     signer: Option<String>,
     account: Option<u64>,
-    quickchat_runs_as: String,
     pages_runs_as: String,
-    task_runs_as: String,
-    chat_runs_as: String,
 }
 
 impl Reader {
     fn of(session: Session) -> Reader {
         Reader {
-            quickchat_runs_as: session.runs_as(quickchat_contract::PROGRAM).to_owned(),
             pages_runs_as: session.runs_as(pages_contract::PROGRAM).to_owned(),
-            task_runs_as: session.runs_as(task_contract::PROGRAM).to_owned(),
-            chat_runs_as: session.runs_as(chat_contract::PROGRAM).to_owned(),
             chain: session.chain_id,
             signer: Some(session.signer),
             account: session.account,
@@ -428,7 +428,9 @@ impl View for Sidebar {
         .detach();
         self.follow_slot(cx);
         self.read_renames(cx);
-        self.follow_quickchat(cx);
+        self.follow_who_takes_questions(cx);
+        self.follow_who_keeps_what_ends(cx);
+        self.follow_who_tells_the_newest(cx);
         self.read_store(cx);
         cx.observe_self(|view, _, cx| view.settle(cx)).detach();
         if self.reader.signer.is_some() {
@@ -514,7 +516,9 @@ impl Sidebar {
         if another_network {
             self.accounts = Accounts::follow(cx, |view| &mut view.accounts);
             self.read_renames(cx);
-            self.follow_quickchat(cx);
+            self.follow_who_takes_questions(cx);
+            self.follow_who_keeps_what_ends(cx);
+            self.follow_who_tells_the_newest(cx);
             self.read_icons(cx);
         }
         self.share(seat, cx);
@@ -555,7 +559,10 @@ impl Sidebar {
         self.icons = before.icons;
         self.listers = before.listers;
         self.renames = before.renames;
-        self.tidy.quickchat = before.tidy.quickchat;
+        self.tidy.questions = before.tidy.questions;
+        self.keeps_tasks = before.keeps_tasks;
+        self.keeps_rooms = before.keeps_rooms;
+        self.news = before.news;
         if let Some(renames) = self.renames.ready().cloned() {
             self.desk.rows.renames_heard(renames);
         }
@@ -726,9 +733,9 @@ impl Sidebar {
     /// The link a press on the app itself opens: by the name its own screen says it shows, so that it
     /// is found as it was left. Where the app is only named, as Tidy names a row, its link is bare.
     fn app_link(&self, program: &str) -> Option<String> {
-        let shown = match program {
-            subscriptions_contract::PROGRAM => subscriptions_contract::NOW,
-            _ => "",
+        let shown = match self.news.program() == Some(program) {
+            true => subscriptions_trait::NOW,
+            false => "",
         };
         self.listed_link(program, shown)
     }

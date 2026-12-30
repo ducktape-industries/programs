@@ -3,8 +3,8 @@
 //! card under them, the newest in full ink and those before it muted, and any other row as one small line in the
 //! words' column, its actors' faces before it. When it was is heard, and stands only on a message. A press on a
 //! link in words is heard by what lies under them too, so what a message's row opens lies under its name alone.
-use chat_contract::Principal;
 use conversations_contract::Block;
+use conversations_contract::Principal;
 use conversations_contract::frame::{Piece, Row, Tone};
 use conversations_contract::message::mention_at;
 use view::design::{Ladder, space};

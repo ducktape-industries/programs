@@ -4,7 +4,7 @@ use abi::open::{Later, Open};
 use borsh::{BorshDeserialize, BorshSchema, BorshSerialize};
 use program::{Cause, Error, ProgramId};
 
-use crate::{Actor, Change, Kind, Notice, Object, Reason, Reported, Said, Source, Words};
+use crate::{Actor, Change, Kind, Notice, Object, Reason, Reported, Source, Told, Words};
 
 /// The tag of the query that takes one `Reported`, and of the reply that answers `Option<Words>`, or
 /// `Option<Open<Drawn>>` where the program reports with `ReportDrawn`.
@@ -30,33 +30,6 @@ pub struct Worded {
     pub ends: Option<u64>,
     /// None where the program that reported it has nothing left to say of it.
     pub words: Option<Words>,
-}
-
-/// `Worded` for a reader no Set of this network brings along, such as a phone's app: what it does
-/// not know costs it that part alone.
-#[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
-pub struct Told {
-    pub notice: Open<Notice>,
-    pub stands: bool,
-    pub ends: Option<u64>,
-    pub words: Option<Open<Words>>,
-    pub said: Later<Option<(ProgramId, Open<Said>)>>,
-    /// As `Drawn` gives it.
-    pub thread: Later<Option<u64>>,
-    /// When its change was recorded, in Unix milliseconds; none of one from before the role kept that.
-    pub at: Later<Option<u64>>,
-}
-
-/// A page of what an account was told, each notice finished and the quiet ones left out.
-#[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
-pub struct ToldPage {
-    pub height: u64,
-    pub items: Vec<Open<Told>>,
-    /// The last of the account's notices this page went through, quiet ones among them: what its
-    /// reader goes on after.
-    pub through: u64,
-    /// Whether the account has notices past `through`.
-    pub more: bool,
 }
 
 impl From<Worded> for Told {

@@ -144,6 +144,13 @@ impl Address {
         }
     }
 
+    /// The same place, in the thread `root` opened there or, with none, in no thread.
+    pub fn threaded(&self, root: Option<u64>) -> Address {
+        let mut anchor = self.timeline().to_vec();
+        anchor.extend(root.map(|root| Part::new(MESSAGE, &root.to_string())));
+        Address::at(self.resource.clone(), anchor)
+    }
+
     pub fn thread(&self) -> Option<u64> {
         match self.anchor.last() {
             Some(part) if part.kind == MESSAGE => part.id.parse().ok(),

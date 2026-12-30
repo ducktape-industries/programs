@@ -7,7 +7,7 @@ use view::methods::Query as Ask;
 
 use super::*;
 
-type OfProfile = Ask<profile_contract::Contract>;
+type OfProfile = Ask<profile_trait::Asked>;
 
 const README: &str = "/shared/readme.txt";
 const OPENS: &str = "files/outside";
@@ -27,16 +27,11 @@ fn at_shared(net: &Network, touch: bool) -> TestAppContext {
     };
     let mut cx = opened_as(net, session, touch);
     cx.host().handle::<OfProfile>(|query| {
-        let profile_contract::Query::Entries { names } = query else {
+        let profile_trait::Query::Entries { names } = query else {
             panic!("only the page that opens links is asked: {query:?}");
         };
-        let page = profile_contract::Entry {
-            value: profile_contract::Value::Text("https://link.example.org".to_owned()),
-            set_by: 1,
-            height: 1,
-        };
-        let named = names.into_iter().map(|name| (name, Some(page.clone())));
-        Ok(profile_contract::Reply::Entries(named.collect()))
+        let page = profile_trait::Value::Text("https://link.example.org".to_owned());
+        Ok(profile_trait::Reply::Entries(vec![Some(page); names.len()]))
     });
     cx.host()
         .handle::<HostRandom>(|bytes| Ok(vec![SECRET; bytes as usize]));

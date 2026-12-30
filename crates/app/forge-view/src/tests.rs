@@ -530,35 +530,37 @@ fn accounts() -> Vec<identity::Account> {
     ]
 }
 
-fn message(seq: u64, author: forge::Principal, text: &str) -> conversations::MsgRow {
-    conversations::MsgRow {
-        root_key: change_root(1),
+/// The block the notice that closes a change ran in.
+const CLOSED_IN: u64 = 8_000;
+
+fn message(seq: u64, author: forge::Principal, text: &str) -> messaging_trait::Message {
+    messaging_trait::Message {
+        at: messaging_trait::Address::of(of_change(1)),
         seq,
         message_id: format!("m{seq}"),
-        blocks: vec![conversations::Block::paragraph(text)],
-        text: text.into(),
-        ..conversations::MsgRow::by(author)
+        blocks: vec![messaging_trait::Block::paragraph(text)],
+        ..messaging_trait::Message::by(author)
     }
 }
 
-fn forge_lines() -> Vec<conversations::MsgRow> {
+fn forge_lines() -> Vec<messaging_trait::Message> {
     let reviews = ["change-reviewed", "change-reviews-next"]
         .into_iter()
         .flat_map(|name| match reply(name) {
             Reply::Change { reviews, .. } => reviews.items,
             _ => panic!("{name} is a change"),
         });
-    let forge_line = |seq: u64, message_id: String| conversations::MsgRow {
+    let forge_line = |seq: u64, message_id: String| messaging_trait::Message {
         message_id,
         ..message(seq, forge::Principal::Account(FORGE), "raw forge text")
     };
-    let review_line = |seq: u64, id: u64| conversations::MsgRow {
-        blocks: vec![conversations::Block::Notice(conversations::Notice {
+    let review_line = |seq: u64, id: u64| messaging_trait::Message {
+        blocks: vec![messaging_trait::Block::Notice(messaging_trait::Notice {
             kind: forge::NOTICE.into(),
             group: format!("review {id} project 1"),
             subject: "project #1".into(),
             link: None,
-            status: conversations::message::Status::Note,
+            status: messaging_trait::message::Status::Note,
             detail: format!("review {id}: commented"),
             concerns: Vec::new(),
         })],
@@ -580,29 +582,35 @@ fn forge_lines() -> Vec<conversations::MsgRow> {
     rows
 }
 
-fn change_root(n: u64) -> String {
-    forge::change_conversation(forge::PROGRAM, "project", n).key()
+fn of_change(n: u64) -> messaging_trait::Resource {
+    forge::change_conversation(forge::PROGRAM, "project", n)
 }
 
-fn chat_answer(query: conversations::Query) -> conversations::Reply {
+fn chat_answer(query: messaging_trait::Query) -> messaging_trait::Reply {
     match query {
-        conversations::Query::Roots { at, .. } => conversations::Reply::Roots(PageResponse {
-            height: 1,
-            items: match at.resource.id.as_str() {
-                "project:1" => forge_lines().into_iter().rev().collect(),
-                "project:2" => (1..=2)
-                    .rev()
-                    .map(|seq| conversations::MsgRow {
-                        root_key: at.resource.key(),
-                        message_id: format!("forge:{seq:016x}"),
-                        ..message(seq, forge::Principal::Account(FORGE), "raw forge text")
-                    })
-                    .collect(),
-                _ => Vec::new(),
-            },
-            next: None,
-        }),
-        other => panic!("unexpected chat query: {other:?}"),
+        messaging_trait::Query::Messages { at, .. } => {
+            messaging_trait::Reply::Messages(PageResponse {
+                height: 1,
+                items: match at.resource.id.as_str() {
+                    "project:1" => forge_lines().into_iter().rev().collect(),
+                    "project:2" => (1..=2)
+                        .rev()
+                        .map(|seq| messaging_trait::Message {
+                            at: at.clone(),
+                            message_id: format!("forge:{seq:016x}"),
+                            ..message(seq, forge::Principal::Account(FORGE), "raw forge text")
+                        })
+                        .collect(),
+                    _ => Vec::new(),
+                },
+                next: None,
+            })
+        }
+        messaging_trait::Query::PostedIn { message_ids } => {
+            let ran = message_ids.iter().map(|_| Some(CLOSED_IN));
+            messaging_trait::Reply::PostedIn(ran.collect())
+        }
+        other => panic!("unexpected question of the conversation: {other:?}"),
     }
 }
 
@@ -650,11 +658,9 @@ pub(crate) fn configure(cx: &mut TestAppContext, mode: &'static str) {
     cx.host()
         .handle::<Ask>(move |query| Ok(answer(&query, mode)));
     cx.host()
-        .handle::<ProgramQuery<::conversations::Conversations>>(|query| Ok(chat_answer(query)));
+        .handle::<ProgramQuery<messaging_trait::Asked>>(|query| Ok(chat_answer(query)));
     cx.host()
-        .handle::<Submit<::conversations::Conversations>>(|_| {
-            Ok(view::testing::applied(Vec::new()))
-        });
+        .handle::<Submit<messaging_trait::Asked>>(|_| Ok(view::testing::applied(Vec::new())));
     cx.host()
         .handle::<SubmitForge>(|_| Ok(view::testing::applied(Vec::new())));
     cx.host()
@@ -674,7 +680,6 @@ pub(crate) fn configure(cx: &mut TestAppContext, mode: &'static str) {
     cx.host()
         .handle::<ProgramQuery<programs::Programs>>(|query| {
             Ok(match query {
-                programs::Query::Filled => programs::Reply::Filled(Vec::new()),
                 programs::Query::Roles => {
                     programs::Reply::Roles(abi::Roles::from_iter([(abi::role::ACCESS, "access")]))
                 }
@@ -790,7 +795,7 @@ fn a_block_that_left_every_answer_as_it_was_asks_and_draws_nothing() {
     let mut cx = project_open("default");
     let (renders, asked) = (cx.renders(), cx.host().requests::<Ask>().len());
     cx.host().stand::<forge::Forge>().moved();
-    cx.host().stand::<::conversations::Conversations>().moved();
+    cx.host().stand::<messaging_trait::Asked>().moved();
     cx.host().stand::<Identity>().moved();
     cx.run_until_parked();
     assert_eq!(cx.host().requests::<Ask>().len(), asked);
@@ -825,8 +830,8 @@ fn a_refused_read_is_answered_once_what_it_reads_moves() {
 fn a_refused_conversation_is_answered_once_it_moves() {
     let mut cx = project_open("default");
     cx.host()
-        .handle::<ProgramQuery<::conversations::Conversations>>(|query| match query {
-            conversations::Query::Roots { .. } => Err(view::host::Error::new(
+        .handle::<ProgramQuery<messaging_trait::Asked>>(|query| match query {
+            messaging_trait::Query::Messages { .. } => Err(view::host::Error::new(
                 "not_connected",
                 "the node is not connected",
             )),
@@ -841,14 +846,14 @@ fn a_refused_conversation_is_answered_once_it_moves() {
         "{:?}",
         cx.texts()
     );
-    let conversations = cx.host().stand::<::conversations::Conversations>();
+    let conversations = cx.host().stand::<messaging_trait::Asked>();
     let renders = cx.renders();
     conversations.moved();
     cx.run_until_parked();
     assert!(cx.find("forge-conversation-refused").is_some());
     assert_eq!(cx.renders(), renders, "a refusal that holds drew nothing");
     cx.host()
-        .handle::<ProgramQuery<::conversations::Conversations>>(|query| Ok(chat_answer(query)));
+        .handle::<ProgramQuery<messaging_trait::Asked>>(|query| Ok(chat_answer(query)));
     conversations.moved();
     cx.run_until_parked();
     assert!(
@@ -3691,13 +3696,12 @@ fn what_is_written_of_a_change_renders_markdown_and_names_whom_it_mentions_on_bo
             Ok(reply)
         });
         cx.host()
-            .handle::<ProgramQuery<::conversations::Conversations>>(|query| {
+            .handle::<ProgramQuery<messaging_trait::Asked>>(|query| {
                 let mut reply = chat_answer(query);
-                if let conversations::Reply::Roots(page) = &mut reply {
+                if let messaging_trait::Reply::Messages(page) = &mut reply {
                     for row in &mut page.items {
-                        if row.text == "Reading it now" {
-                            row.blocks = conversations::parse_message(REPLY);
-                            row.text = conversations::plain_text(&row.blocks);
+                        if messaging_trait::plain_text(&row.blocks) == "Reading it now" {
+                            row.blocks = messaging_trait::parse_message(REPLY);
                         }
                     }
                 }
@@ -3733,7 +3737,7 @@ fn what_is_written_of_a_change_renders_markdown_and_names_whom_it_mentions_on_bo
                 .collect();
             let mut rows = forge.conversation().expect("loaded replies");
             let reply = rows
-                .find(|row| row.blocks == conversations::parse_message(REPLY))
+                .find(|row| row.blocks == messaging_trait::parse_message(REPLY))
                 .expect("reply fixture");
             let reply = reply.message_id.to_string();
             (reviews, ("message", "forge-message-body", reply))

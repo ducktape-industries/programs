@@ -130,6 +130,7 @@ mod written;
 sentence::sentences!();
 
 use borsh::{BorshDeserialize, BorshSchema, BorshSerialize};
+pub use by_trait::describe_by_trait;
 pub use gate::{agent_key, conversation_key, kept_key, thread_key};
 pub use harness_contract::*;
 pub use program::Harness;

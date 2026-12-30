@@ -467,11 +467,11 @@ impl Sidebar {
             div().id(id).flex_none().child(label)
         };
         let agent = says.agent;
-        let chat = says.quickchat.map(|chat| {
+        let chat = says.talk.clone().map(|chat| {
             let word = act("desk-tidy-chat", words::SEE_CHAT);
             match chat {
-                Chat::At(quickchat) => {
-                    let sees = cx.listener(move |view, _, _, cx| view.see_chat(quickchat, cx));
+                Chat::At(opened) => {
+                    let sees = cx.listener(move |view, _, _, cx| view.see_chat(&opened, cx));
                     pressable(widely(word.on_click(sees)), words::SEE_CHAT)
                 }
                 Chat::Coming => widely(word)

@@ -46,7 +46,7 @@ fn kind(place: Option<&Place>, program: &str, is_told: bool) -> Option<String> {
     let Some(resource) = resource else {
         return (!is_told).then(|| design::program_called(program));
     };
-    let called = conversations_contract::view::called(&resource);
+    let called = resource_trait::called(&resource);
     let last = called.rsplit(' ').next();
     let number = last.filter(|last| last.parse::<u64>().is_ok());
     let number = number.map(str::to_owned);

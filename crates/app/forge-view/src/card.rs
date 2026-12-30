@@ -1,8 +1,8 @@
 //! A change in a link's card, whose own lines say which change it is and how it stands and whose press opens
 //! it. The link of the change shows what its author wrote of it over what was said of it since, without the
 //! screen's title, tabs, merge bar or field, and as tall as that is. The link of one message of its
-//! conversation shows that message alone, as conversations draws it, and reads nothing of the change.
-use conversations_contract::frame::{self, Given};
+//! conversation shows that message alone, as the program of conversations draws it, and reads nothing of the change.
+use ::conversation::frame::{self, Given};
 use view::design::{self, Ladder, space};
 use view::prelude::*;
 use view::{Div, Linked, Rems, Stateful, fitted};
@@ -36,11 +36,8 @@ impl Forge {
     pub(crate) fn message_card(&self) -> Option<Stateful<Div>> {
         let (talk, seq) = self.message_alone()?;
         let at = change_conversation(self.program(), talk);
-        let path = conversations_contract::link::path(&at, Some(*seq));
-        let path: Vec<&str> = path.iter().map(String::as_str).collect();
         let chain = &self.session.chain_id;
-        let conversations = self.session.runs_as(conversations_contract::PROGRAM);
-        let link = ducklink::mint(chain, conversations, &path);
+        let link = view::talk::link_to(chain, self.talks.program()?, &at, Some(*seq));
         let message = link.map(|link| {
             view::embed("forge-card-message", link)
                 .body()

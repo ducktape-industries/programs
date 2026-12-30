@@ -1,5 +1,5 @@
 //! A field words are written in with their formatting, the one a message's composer and a letter share. The words are
-//! markdown as a message has it (conversations-contract), so what is drawn while they are written is what is sent:
+//! markdown as a message has it (messaging-trait), so what is drawn while they are written is what is sent:
 //! `preview` marks each formatted run and hides its markup while the caret is elsewhere, `formats` is what a press puts
 //! round the selection, `signs` how the same press ends what it began, `items` and `code` what Enter goes on with, and
 //! `cells` a sheet's cells as a table. The view keeps a [`Writing`] for each field, hands it the host's word

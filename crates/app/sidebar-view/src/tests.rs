@@ -7,7 +7,7 @@ use view::methods::{
 };
 
 use abi::BlobId;
-use abi::open::Open;
+use abi::open::{Later, Open};
 use programs::Programs;
 use view::methods::{
     BlobManifest, BlobSection, CarriedView, HostHaptic, Manifested, Sectioned, SlotFace, SlotRail,
@@ -20,9 +20,9 @@ use view::wire::manifest::Manifest;
 use crate::model::{KeptRow, OpenItem, Rows, Writes, open_key, told_the_person};
 use crate::workspace::Holder;
 use crate::{Mode, Node, Sidebar};
-use attribution::Filed;
 use hierarchy::{Hierarchy, Parent, Placed};
 use network::{Network, lists_asked, rooms, thing, things_asked};
+use notifier_trait::Filed;
 use std::rc::Rc;
 use store::things::Thing;
 
@@ -158,10 +158,10 @@ fn notified(program: &str, item: &str) -> Filed {
     }
 }
 
-fn in_words(notice: attribution::Notice, filed: bool) -> Open<attribution::Told> {
+fn in_words(notice: notifications_trait::Notice, filed: bool) -> Open<notifications_trait::Told> {
     let object = &notice.change.source.object;
     let item = notified(&notice.change.source.program, object.id());
-    let words = attribution::Words {
+    let words = notifier_trait::Words {
         title: item.title.clone(),
         body: notice.change.reason.said(),
         link: None,
@@ -169,33 +169,49 @@ fn in_words(notice: attribution::Notice, filed: bool) -> Open<attribution::Told>
         leave: None,
         waits: false,
     };
-    Open::from(attribution::Told::from(attribution::Worded {
-        words: Some(words),
-        stands: true,
-        ends: None,
-        notice,
-    }))
+    as_told(notice, Some(words))
 }
 
 /// A notice taken back since: what it told is not said again.
-fn taken_back(notice: attribution::Notice) -> Open<attribution::Told> {
-    Open::from(attribution::Told::from(attribution::Worded {
-        words: None,
-        stands: false,
+fn taken_back(notice: notifications_trait::Notice) -> Open<notifications_trait::Told> {
+    as_told(notice, None)
+}
+
+fn as_told(
+    notice: notifications_trait::Notice,
+    words: Option<notifier_trait::Words>,
+) -> Open<notifications_trait::Told> {
+    Open::from(notifications_trait::Told {
+        notice: Open::from(notice),
+        stands: words.is_some(),
         ends: None,
-        notice,
-    }))
+        words: words.map(Open::from),
+        said: Later(None),
+        thread: Later(None),
+        at: Later(None),
+    })
+}
+
+/// What the role answers whoever begins to follow an account, while nothing stands and `newest` is
+/// the newest notice there is.
+fn begins_after(newest: u64) -> notifications_trait::Reply {
+    notifications_trait::Reply::Told(notifications_trait::ToldPage {
+        height: 1,
+        items: Vec::new(),
+        through: newest,
+        more: false,
+    })
 }
 
 /// The page of `notices` after `after` as the role answers it, each finished by `finish`.
 fn told_since(
-    notices: &[attribution::Notice],
+    notices: &[notifications_trait::Notice],
     after: u64,
-    finish: impl Fn(attribution::Notice) -> Open<attribution::Told>,
-) -> attribution::Reply {
+    finish: impl Fn(notifications_trait::Notice) -> Open<notifications_trait::Told>,
+) -> notifications_trait::Reply {
     let newer = || notices.iter().filter(|notice| notice.change.seq > after);
-    let told = newer().filter(|notice| notice.strength != attribution::Strength::Quiet);
-    attribution::Reply::ToldSince(attribution::ToldPage {
+    let told = newer().filter(|notice| notice.strength != notifications_trait::Strength::Quiet);
+    notifications_trait::Reply::Told(notifications_trait::ToldPage {
         height: 1,
         items: told.cloned().map(finish).collect(),
         through: newer()
@@ -207,23 +223,23 @@ fn told_since(
 
 fn notice(
     seq: u64,
-    strength: attribution::Strength,
-    kind: attribution::Kind,
-) -> attribution::Notice {
-    attribution::Notice {
-        change: attribution::Change {
+    strength: notifications_trait::Strength,
+    kind: notifier_trait::Kind,
+) -> notifications_trait::Notice {
+    notifications_trait::Notice {
+        change: notifier_trait::Change {
             seq,
-            source: attribution::Source {
+            source: notifier_trait::Source {
                 program: "pages".into(),
-                object: attribution::Object::new("page", format!("p{seq}")).unwrap(),
+                object: notifier_trait::Object::new("page", format!("p{seq}")).unwrap(),
             },
             revision: 0,
             recipient: READER,
-            reason: attribution::Reason::Mention,
+            reason: notifier_trait::Reason::Mention,
             kind,
             detail: Vec::new(),
-            actor: attribution::Actor::Account(8),
-            cause: attribution::Cause::Direct,
+            actor: notifier_trait::Actor::Account(8),
+            cause: notifier_trait::Cause::Direct,
             height: seq,
         },
         strength,
@@ -269,7 +285,8 @@ fn a_write_carries_only_what_moved_and_a_new_row_is_only_offered_its_place() {
 
 #[test]
 fn a_notice_raises_a_row_only_where_its_strength_told_the_person() {
-    use attribution::{Kind, Strength};
+    use notifications_trait::Strength;
+    use notifier_trait::Kind;
     let cases = [
         (Strength::Ring, true, true),
         (Strength::Alert, true, true),
@@ -1115,14 +1132,19 @@ fn a_refused_roster_is_not_asked_again_on_a_later_rail() {
     };
     rail.send(chat(0));
     cx.run_until_parked();
+    let asked = |cx: &TestAppContext| {
+        let asked = cx.host().requests::<Asked<Programs>>().into_iter();
+        let of_the_roster = asked.filter(|query| *query != programs::Query::Filled);
+        of_the_roster.count()
+    };
     assert_eq!(
-        cx.host().requests::<Asked<Programs>>().len(),
-        8,
-        "the rail's icons, what finds by name, the renames and whether quickchat runs, each once more as the blocks are followed"
+        asked(&cx),
+        6,
+        "the rail's icons, what finds by name and the renames, each once more as the blocks are followed"
     );
     rail.send(chat(3));
     cx.run_until_parked();
-    assert_eq!(cx.host().requests::<Asked<Programs>>().len(), 8);
+    assert_eq!(asked(&cx), 6);
     assert!(cx.host().requests::<BlobManifest>().is_empty());
 }
 
@@ -1504,7 +1526,8 @@ fn clear_drops_every_unstarred_row_of_desk_and_keeps_the_starred() {
 
 #[test]
 fn desk_starts_at_the_newest_notice_then_raises_a_row_for_each_notice_that_told_the_person() {
-    use attribution::{Attribution, Kind, Strength};
+    use notifications_trait::Strength;
+    use notifier_trait::Kind;
     use std::cell::RefCell;
     use view::methods::{
         HostSession, Session, StoreChanges, Submit, WatchSlotUnread, WatchSlotWindows,
@@ -1517,25 +1540,30 @@ fn desk_starts_at_the_newest_notice_then_raises_a_row_for_each_notice_that_told_
     network_running(&cx, &[]);
     let record = Rc::new(RefCell::new(vec![notice(2, Strength::Alert, Kind::Added)]));
     let answering = record.clone();
-    cx.host().handle::<Asked<Attribution>>(move |query| {
-        Ok(match query {
-            attribution::Query::Head => attribution::Reply::Head(3),
-            attribution::Query::ToldSince {
-                recipient: READER,
-                after,
-                ..
-            } => told_since(&answering.borrow(), after, |notice| {
-                let filed = notice.change.seq != FILED_NOWHERE;
-                in_words(notice, filed)
-            }),
-            attribution::Query::Received { account: READER } => attribution::Reply::Received(None),
-            attribution::Query::Asks { .. } => attribution::Reply::Asks(Vec::new()),
-            other => panic!("Desk asked attribution {other:?}"),
-        })
-    });
-    let notices = cx.host().stand::<Attribution>();
     cx.host()
-        .handle::<Submit<Attribution>>(|_| Ok(view::testing::applied(Vec::new())));
+        .handle::<Asked<notifications_trait::Asked>>(move |query| {
+            Ok(match query {
+                notifications_trait::Query::Told { after: None, .. } => begins_after(3),
+                notifications_trait::Query::Told {
+                    account: READER,
+                    after: Some(after),
+                    ..
+                } => told_since(&answering.borrow(), after, |notice| {
+                    let filed = notice.change.seq != FILED_NOWHERE;
+                    in_words(notice, filed)
+                }),
+                notifications_trait::Query::Received { account: READER } => {
+                    notifications_trait::Reply::Received(None)
+                }
+                notifications_trait::Query::Asks { .. } => {
+                    notifications_trait::Reply::Asks(Vec::new())
+                }
+                other => panic!("Desk asked of the notices {other:?}"),
+            })
+        });
+    let notices = cx.host().stand::<notifications_trait::Asked>();
+    cx.host()
+        .handle::<Submit<notifications_trait::Asked>>(|_| Ok(view::testing::applied(Vec::new())));
     let session = cx.host().stream::<HostSession>();
     let slot_windows = cx.host().stream::<WatchSlotWindows>();
     let centre = cx.host().stream::<WatchSlotUnread>();
@@ -1562,8 +1590,10 @@ fn desk_starts_at_the_newest_notice_then_raises_a_row_for_each_notice_that_told_
     );
     assert_eq!(cx.host().kept::<u64>("noticed"), Some(3));
     assert!(
-        cx.host().requests::<Submit<Attribution>>().is_empty(),
-        "starting at the newest notice tells attribution nothing was received"
+        cx.host()
+            .requests::<Submit<notifications_trait::Asked>>()
+            .is_empty(),
+        "starting at the newest notice tells the role nothing was received"
     );
     assert!(
         !row(&cx, "chat", "general"),
@@ -1590,8 +1620,10 @@ fn desk_starts_at_the_newest_notice_then_raises_a_row_for_each_notice_that_told_
     );
     assert_eq!(cx.host().kept::<u64>("noticed"), Some(FILED_NOWHERE));
     assert!(
-        cx.host().requests::<Submit<Attribution>>().is_empty(),
-        "a page Desk takes in tells attribution nothing"
+        cx.host()
+            .requests::<Submit<notifications_trait::Asked>>()
+            .is_empty(),
+        "a page Desk takes in tells the role nothing"
     );
     for shown in [5u64, 6] {
         cx.host().keep("stream/7/shown", &shown);
@@ -1599,10 +1631,10 @@ fn desk_starts_at_the_newest_notice_then_raises_a_row_for_each_notice_that_told_
         cx.run_until_parked();
     }
     assert_eq!(
-        cx.host().requests::<Submit<Attribution>>(),
+        cx.host().requests::<Submit<notifications_trait::Asked>>(),
         [
-            attribution::Op::Received { through: 5 },
-            attribution::Op::Received { through: 6 },
+            notifications_trait::Op::Received { through: 5 },
+            notifications_trait::Op::Received { through: 6 },
         ],
         "each notice this device showed is told received"
     );
@@ -1616,26 +1648,30 @@ fn desk_starts_at_the_newest_notice_then_raises_a_row_for_each_notice_that_told_
     );
 }
 
-fn told_received(kept: &[(&str, u64)], received: Option<u64>) -> Vec<attribution::Op> {
-    use attribution::Attribution;
+fn told_received(kept: &[(&str, u64)], received: Option<u64>) -> Vec<notifications_trait::Op> {
     use view::methods::{HostSession, Session, Submit, WatchSlotUnread, WatchSlotWindows};
     let mut cx = TestAppContext::new();
     shared(&cx, &Rc::new(Tree::default()));
     let _workspace = cx.host().stand::<Hierarchy>();
     network_running(&cx, &[]);
-    cx.host().handle::<Asked<Attribution>>(move |query| {
-        Ok(match query {
-            attribution::Query::ToldSince { after, .. } => told_since(&[], after, taken_back),
-            attribution::Query::Received { account: READER } => {
-                attribution::Reply::Received(received)
-            }
-            attribution::Query::Asks { .. } => attribution::Reply::Asks(Vec::new()),
-            other => panic!("Desk asked attribution {other:?}"),
-        })
-    });
-    let _notices = cx.host().stand::<Attribution>();
     cx.host()
-        .handle::<Submit<Attribution>>(|_| Ok(view::testing::applied(Vec::new())));
+        .handle::<Asked<notifications_trait::Asked>>(move |query| {
+            Ok(match query {
+                notifications_trait::Query::Told {
+                    after: Some(after), ..
+                } => told_since(&[], after, taken_back),
+                notifications_trait::Query::Received { account: READER } => {
+                    notifications_trait::Reply::Received(received)
+                }
+                notifications_trait::Query::Asks { .. } => {
+                    notifications_trait::Reply::Asks(Vec::new())
+                }
+                other => panic!("Desk asked of the notices {other:?}"),
+            })
+        });
+    let _notices = cx.host().stand::<notifications_trait::Asked>();
+    cx.host()
+        .handle::<Submit<notifications_trait::Asked>>(|_| Ok(view::testing::applied(Vec::new())));
     cx.host().keep("noticed", &9u64);
     for (key, place) in kept {
         cx.host().keep(key, place);
@@ -1654,7 +1690,7 @@ fn told_received(kept: &[(&str, u64)], received: Option<u64>) -> Vec<attribution
     slot_windows.send(windows(1, 1, &[(1, "chat", "x")]));
     centre.send(unread(&[("chat", "general", 0)]));
     cx.run_until_parked();
-    cx.host().requests::<Submit<Attribution>>()
+    cx.host().requests::<Submit<notifications_trait::Asked>>()
 }
 
 #[test]
@@ -1662,15 +1698,15 @@ fn a_sidebar_opened_after_a_notice_was_shown_tells_it_received() {
     let shown = [("stream/7", 9), ("stream/7/shown", 9)];
     assert_eq!(
         told_received(&shown, Some(4)),
-        [attribution::Op::Received { through: 9 }]
+        [notifications_trait::Op::Received { through: 9 }]
     );
     assert_eq!(
         told_received(&shown, None),
-        [attribution::Op::Received { through: 9 }]
+        [notifications_trait::Op::Received { through: 9 }]
     );
     assert!(
         told_received(&shown, Some(9)).is_empty(),
-        "what attribution already holds is not told again"
+        "what the role already holds is not told again"
     );
 }
 
@@ -1681,33 +1717,39 @@ fn a_device_that_only_started_reading_tells_nothing_received() {
 
 #[test]
 fn desk_catching_up_raises_a_row_only_for_a_notice_that_still_stands() {
-    use attribution::{Attribution, Kind, Strength};
+    use notifications_trait::Strength;
+    use notifier_trait::Kind;
     use view::methods::{HostSession, Session, Submit, WatchSlotUnread, WatchSlotWindows};
     let mut cx = TestAppContext::new();
     shared(&cx, &Rc::new(Tree::default()));
     let _workspace = cx.host().stand::<Hierarchy>();
     network_running(&cx, &[]);
-    cx.host().handle::<Asked<Attribution>>(|query| {
-        Ok(match query {
-            attribution::Query::ToldSince {
-                recipient: READER,
-                after,
-                ..
-            } => {
-                let missed = [4, 5].map(|seq| notice(seq, Strength::Alert, Kind::Added));
-                told_since(&missed, after, |notice| match notice.change.seq {
-                    4 => in_words(notice, true),
-                    _ => taken_back(notice),
-                })
-            }
-            attribution::Query::Received { account: READER } => attribution::Reply::Received(None),
-            attribution::Query::Asks { .. } => attribution::Reply::Asks(Vec::new()),
-            other => panic!("Desk asked attribution {other:?}"),
-        })
-    });
-    let _notices = cx.host().stand::<Attribution>();
     cx.host()
-        .handle::<Submit<Attribution>>(|_| Ok(view::testing::applied(Vec::new())));
+        .handle::<Asked<notifications_trait::Asked>>(|query| {
+            Ok(match query {
+                notifications_trait::Query::Told {
+                    account: READER,
+                    after: Some(after),
+                    ..
+                } => {
+                    let missed = [4, 5].map(|seq| notice(seq, Strength::Alert, Kind::Added));
+                    told_since(&missed, after, |notice| match notice.change.seq {
+                        4 => in_words(notice, true),
+                        _ => taken_back(notice),
+                    })
+                }
+                notifications_trait::Query::Received { account: READER } => {
+                    notifications_trait::Reply::Received(None)
+                }
+                notifications_trait::Query::Asks { .. } => {
+                    notifications_trait::Reply::Asks(Vec::new())
+                }
+                other => panic!("Desk asked of the notices {other:?}"),
+            })
+        });
+    let _notices = cx.host().stand::<notifications_trait::Asked>();
+    cx.host()
+        .handle::<Submit<notifications_trait::Asked>>(|_| Ok(view::testing::applied(Vec::new())));
     cx.host().keep("noticed", &3u64);
     let session = cx.host().stream::<HostSession>();
     let slot_windows = cx.host().stream::<WatchSlotWindows>();
@@ -2445,22 +2487,67 @@ pub(crate) fn shared(cx: &TestAppContext, tree: &Rc<Tree>) {
     cx.host()
         .handle::<Asked<Hierarchy>>(move |asked| Ok(answering.answer(asked)));
     cx.host().never::<Asked<Programs>>();
-    cx.host().never::<Asked<subscriptions::Subscriptions>>();
-    cx.host().never::<Asked<attribution::Attribution>>();
+    cx.host().never::<Asked<subscriptions_trait::Asked>>();
+    cx.host().never::<Asked<notifications_trait::Asked>>();
     cx.host()
-        .handle::<Asked<conversations::Conversations>>(|query| match query {
-            conversations::Query::Following { .. } => Ok(follows(&[])),
-            other => panic!("the sidebar asked conversations {other:?}"),
+        .handle::<Asked<messaging_trait::Asked>>(|query| match query {
+            messaging_trait::Query::Heard { .. } => Ok(hears(&[])),
+            other => panic!("the sidebar asked of what is said {other:?}"),
         });
 }
 
-fn follows(rooms: &[&str]) -> conversations::Reply {
-    let room = |id: &&str| conversations::Resource::new("chat", "room", id);
-    conversations::Reply::Following(conversations::PageResponse {
+fn page<T>(items: Vec<T>) -> messaging_trait::PageResponse<T> {
+    messaging_trait::PageResponse {
         height: 1,
-        items: rooms.iter().map(room).collect(),
+        items,
         next: None,
-    })
+    }
+}
+
+fn hears(rooms: &[&str]) -> messaging_trait::Reply {
+    let room = |id: &&str| messaging_trait::Resource::new("chat", "room", id);
+    messaging_trait::Reply::Heard(page(rooms.iter().map(room).collect()))
+}
+
+/// Whichever thing is asked about, its program calls it by `title` of its id, and says nothing of one
+/// that has none.
+fn called(cx: &TestAppContext, title: impl Fn(&str) -> Option<String> + 'static) {
+    use resource_trait::{Address, Described, Label, Query, Reply, Resource, What};
+    cx.host()
+        .handle::<Asked<resource_trait::Asked>>(move |query| {
+            let Query::Describe {
+                what: What::Object { kind, id, .. },
+            } = query
+            else {
+                panic!("the sidebar asked a thing's program {query:?}");
+            };
+            Ok(Reply::Described(title(&id).map(|title| Described {
+                at: Address::of(Resource::new("", &kind, &id)),
+                seq: None,
+                label: Some(Label {
+                    title,
+                    path: vec![id],
+                }),
+            })))
+        });
+}
+
+/// How far each place asked about goes.
+fn newest_is(query: messaging_trait::Query, newest: u64) -> messaging_trait::Reply {
+    use messaging_trait::{Head, Places, Query, Reply};
+    let Query::Heads {
+        of: Places::These(places),
+        ..
+    } = query
+    else {
+        panic!("a press asked of what is said {query:?}");
+    };
+    let heads = places.into_iter().map(|at| Head {
+        at,
+        newest,
+        shown: None,
+    });
+    Reply::Heads(page(heads.collect()))
 }
 
 fn network_running(cx: &TestAppContext, runs: &'static [&'static str]) {
@@ -2643,10 +2730,9 @@ fn a_room_with_unread_posts_lowers_its_own_rows_and_no_other_however_many_stand(
 
 #[test]
 fn pressing_a_lit_room_reads_it_through_its_newest_message_threads_included() {
-    use conversations::Conversations;
     use std::cell::RefCell;
     use view::methods::{
-        ReadPlace, SlotItem, SlotOldestUnread, TellShown, Unseen, WatchSlotUnread, refusal,
+        ReadPlace, SlotItem, SlotOldestUnread, TellShown, Unseen, WatchSlotUnread,
     };
     let mut cx = TestAppContext::new();
     let tree = Rc::new(Tree::default());
@@ -2671,17 +2757,12 @@ fn pressing_a_lit_room_reads_it_through_its_newest_message_threads_included() {
         Ok(held.borrow_mut().pop())
     });
     cx.host().handle::<TellShown>(|_| Ok(()));
+    cx.host().fills(
+        messaging_trait::NAME,
+        Some("ducktape-industries/conversations"),
+    );
     cx.host()
-        .handle::<Asked<Conversations>>(|query| match query {
-            conversations::Query::Newest { resources } => {
-                let heads = resources.into_iter().map(|resource| (resource, 9, false));
-                Ok(conversations::Reply::Newest(heads.collect()))
-            }
-            _ => Err(view::host::Error::new(
-                refusal::UNKNOWN_REQUEST,
-                "not asked here",
-            )),
-        });
+        .handle::<Asked<messaging_trait::Asked>>(|query| Ok(newest_is(query, 9)));
     let _view = cx.open::<Sidebar>();
     cx.run_until_parked();
     centre.send(unread(&[("chat", "notes", 3)]));
@@ -2719,10 +2800,9 @@ fn pressing_a_lit_room_reads_it_through_its_newest_message_threads_included() {
 
 #[test]
 fn clicking_a_lit_desk_row_reads_it_as_pressing_it_by_key_does() {
-    use conversations::Conversations;
     use std::cell::RefCell;
     use view::methods::{
-        HostSession, Session, SlotItem, SlotOldestUnread, TellShown, WatchSlotUnread, refusal,
+        HostSession, Session, SlotItem, SlotOldestUnread, TellShown, WatchSlotUnread,
     };
     let mut cx = TestAppContext::new();
     let session = cx.host().stream::<HostSession>();
@@ -2737,17 +2817,12 @@ fn clicking_a_lit_desk_row_reads_it_as_pressing_it_by_key_does() {
     cx.host()
         .handle::<SlotOldestUnread>(move |_: SlotItem| Ok(links.borrow_mut().pop()));
     cx.host().handle::<TellShown>(|_| Ok(()));
+    cx.host().fills(
+        messaging_trait::NAME,
+        Some("ducktape-industries/conversations"),
+    );
     cx.host()
-        .handle::<Asked<Conversations>>(|query| match query {
-            conversations::Query::Newest { resources } => {
-                let heads = resources.into_iter().map(|resource| (resource, 9, false));
-                Ok(conversations::Reply::Newest(heads.collect()))
-            }
-            _ => Err(view::host::Error::new(
-                refusal::UNKNOWN_REQUEST,
-                "not asked here",
-            )),
-        });
+        .handle::<Asked<messaging_trait::Asked>>(|query| Ok(newest_is(query, 9)));
     cx.open::<Sidebar>();
     cx.run_until_parked();
     session.send(Session {
@@ -2783,10 +2858,9 @@ fn clicking_a_lit_desk_row_reads_it_as_pressing_it_by_key_does() {
 
 #[test]
 fn a_press_waits_past_a_task_notice_and_reads_a_block_through_its_part_head() {
-    use conversations::Conversations;
     use std::cell::RefCell;
     use std::collections::VecDeque;
-    use view::methods::{SlotItem, SlotOldestUnread, TellShown, WatchSlotUnread, refusal};
+    use view::methods::{SlotItem, SlotOldestUnread, TellShown, WatchSlotUnread};
     let mut cx = TestAppContext::new();
     let tree = Rc::new(Tree::default());
     tree.put(Parent::Top, filed("chat/notes", Parent::Top));
@@ -2821,25 +2895,12 @@ fn a_press_waits_past_a_task_notice_and_reads_a_block_through_its_part_head() {
         Ok(oldest)
     });
     cx.host().handle::<TellShown>(|_| Ok(()));
+    cx.host().fills(
+        messaging_trait::NAME,
+        Some("ducktape-industries/conversations"),
+    );
     cx.host()
-        .handle::<Asked<Conversations>>(|query| match query {
-            conversations::Query::PartHeads { parts, .. } => {
-                let heads = parts.into_iter().map(|anchor| conversations::PartHead {
-                    anchor,
-                    count: 1,
-                    head: 4,
-                });
-                Ok(conversations::Reply::Parts(conversations::PageResponse {
-                    height: 0,
-                    items: heads.collect(),
-                    next: None,
-                }))
-            }
-            _ => Err(view::host::Error::new(
-                refusal::UNKNOWN_REQUEST,
-                "not asked here",
-            )),
-        });
+        .handle::<Asked<messaging_trait::Asked>>(|query| Ok(newest_is(query, 4)));
     let _view = cx.open::<Sidebar>();
     cx.run_until_parked();
     centre.send(unread(&[("chat", "notes", 2)]));
@@ -2869,7 +2930,6 @@ fn a_press_waits_past_a_task_notice_and_reads_a_block_through_its_part_head() {
 
 #[test]
 fn a_press_on_a_notice_of_a_message_not_listed_yet_reads_it_once_it_is() {
-    use conversations::Conversations;
     use std::cell::Cell;
     use view::methods::{ReadPlace, SlotItem, SlotOldestUnread, TellShown, WatchSlotUnread};
     let mut cx = TestAppContext::new();
@@ -2892,20 +2952,13 @@ fn a_press_on_a_notice_of_a_message_not_listed_yet_reads_it_once_it_is() {
         read.set(place.read_to);
         Ok(())
     });
+    cx.host().fills(
+        messaging_trait::NAME,
+        Some("ducktape-industries/conversations"),
+    );
     let newest = listed.clone();
     cx.host()
-        .handle::<Asked<Conversations>>(move |query| match query {
-            conversations::Query::Newest { resources } => {
-                let heads = resources
-                    .into_iter()
-                    .map(|resource| (resource, newest.get(), false));
-                Ok(conversations::Reply::Newest(heads.collect()))
-            }
-            _ => Err(view::host::Error::new(
-                view::methods::refusal::UNKNOWN_REQUEST,
-                "not asked here",
-            )),
-        });
+        .handle::<Asked<messaging_trait::Asked>>(move |query| Ok(newest_is(query, newest.get())));
     let _view = cx.open::<Sidebar>();
     cx.run_until_parked();
     centre.send(unread(&[("chat", "notes", 1)]));
@@ -4029,10 +4082,11 @@ pub(crate) fn taken_over(cx: &mut TestAppContext) {
     host.never::<view::methods::StoreGet>();
     host.never::<Asked<Hierarchy>>();
     host.never::<Asked<Programs>>();
-    host.never::<Asked<attribution::Attribution>>();
-    host.never::<Asked<conversations::Conversations>>();
+    host.never::<Asked<notifications_trait::Asked>>();
+    host.never::<Asked<messaging_trait::Asked>>();
+    host.never::<Asked<resource_trait::Asked>>();
     host.never::<Asked<identity::Identity>>();
-    host.never::<Asked<subscriptions::Subscriptions>>();
+    host.never::<Asked<subscriptions_trait::Asked>>();
     (cx.restore::<Sidebar>(&state)).expect("new code takes it");
 }
 
@@ -4336,8 +4390,8 @@ fn a_sidebar_built_with_no_node_reached_shows_the_workspace_it_last_showed() {
     away.host().never::<NamedQuery>();
     away.host().never::<BlobSection>();
     away.host().never::<BlobManifest>();
-    away.host().never::<Asked<subscriptions::Subscriptions>>();
-    away.host().never::<Asked<attribution::Attribution>>();
+    away.host().never::<Asked<subscriptions_trait::Asked>>();
+    away.host().never::<Asked<notifications_trait::Asked>>();
     let session = away.host().stream::<HostSession>();
     away.restore::<Sidebar>(&state).expect("the state restores");
     session.send(signed_in);
@@ -4518,8 +4572,8 @@ fn direct_rooms_that_could_not_be_read_say_so_under_their_head() {
             asked => Ok(answering.answer(asked)),
         });
     cx.host().never::<Asked<Programs>>();
-    cx.host().never::<Asked<subscriptions::Subscriptions>>();
-    cx.host().never::<Asked<attribution::Attribution>>();
+    cx.host().never::<Asked<subscriptions_trait::Asked>>();
+    cx.host().never::<Asked<notifications_trait::Asked>>();
     let _node = cx.host().stand::<Hierarchy>();
     seated_in_workspace(&mut cx);
     assert!(cx.find("head-direct").is_some());
@@ -4673,8 +4727,8 @@ fn an_involved_place_dots_its_row_untagged_until_it_is_read_and_a_press_reads_it
     let mut rows = Rows::default();
     let writes = rows.opened(&opened(1, "chat", "general", "#general"));
     applied(&mut rows, writes);
-    let room = conversations::Resource::new("chat", "room", "general");
-    let at = conversations::Address::at(room, vec![]);
+    let room = messaging_trait::Resource::new("chat", "room", "general");
+    let at = messaging_trait::Address::of(room);
     let lit = crate::model::Lit {
         program: "chat".into(),
         item: "general".into(),
@@ -5062,21 +5116,23 @@ fn in_a_pane_of_its_own_the_sidebar_does_not_call_the_app_older() {
     assert!(cx.find("older-host").is_none(), "{:?}", cx.texts());
 }
 
-type Quickchat = Rc<std::cell::RefCell<Vec<conversations::MsgRow>>>;
+const QUICKCHAT: &str = "ducktape-industries/quickchat";
+
+type Quickchat = Rc<std::cell::RefCell<Vec<messaging_trait::Message>>>;
 
 const TIDIER: u64 = 17;
 
-/// The turn the agent asked to tidy has in the quickchat, by harness's mark of it and by what model
-/// says of its account.
+/// The turn the agent asked to tidy has in the talk, by its mark there and by what is said of its
+/// account.
 #[derive(Clone, Default)]
 struct TidiersTurn {
-    state: Option<harness::ActivityState>,
+    state: Option<agents_trait::ActivityState>,
     is_on_its_way: bool,
     is_unanswered: bool,
 }
 
 impl TidiersTurn {
-    fn of(state: harness::ActivityState) -> Self {
+    fn of(state: agents_trait::ActivityState) -> Self {
         Self {
             state: Some(state),
             ..Self::default()
@@ -5084,66 +5140,64 @@ impl TidiersTurn {
     }
 
     fn stands(self, cx: &TestAppContext) {
-        use harness::{Query, Reply};
+        use agents_trait::{Query, Reply, Where};
         const WORKS_IN: u64 = 70;
-        cx.host().handle::<Asked<harness::Harness>>(move |query| {
-            Ok(match query {
-                Query::Askable { .. } => Reply::Askable(harness::PageResponse {
-                    height: 1,
-                    items: vec![harness::AskableAgent {
+        cx.host()
+            .handle::<Asked<agents_trait::Asked>>(move |query| {
+                Ok(match query {
+                    Query::Askable { .. } => askable(vec![agents_trait::AskableAgent {
                         agent: TIDIER,
                         name: "chief".into(),
-                    }],
-                    next: None,
-                }),
-                Query::Marks { at, .. } => {
-                    assert_eq!((&*at.resource.kind, &*at.resource.id), ("quickchat", "7"));
-                    let mark = self.state.clone().map(|state| harness::Mark {
-                        conversation: WORKS_IN,
-                        agent: TIDIER,
-                        place: harness::Place::of(at, None),
-                        state,
-                    });
-                    Reply::Marks(harness::PageResponse {
-                        height: 1,
-                        items: mark.into_iter().collect(),
-                        next: None,
-                    })
-                }
-                Query::TurnsNow { conversations } => {
-                    assert_eq!(conversations, [WORKS_IN]);
-                    let turn = harness::TurnNow {
-                        conversation: WORKS_IN,
-                        tools: 0,
-                        latest: String::new(),
-                        kind: None,
-                        icon: abi::open::Later(None),
-                        is_on_its_way: abi::open::Later(self.is_on_its_way),
-                    };
-                    Reply::TurnsNow(vec![Open::of(&turn)])
-                }
-                Query::WaitsOnProvider { .. } => {
-                    let waits = self.is_unanswered.then(|| harness::ProviderWait {
-                        conversation: WORKS_IN,
-                        provider: "anthropic".into(),
-                    });
-                    Reply::WaitsOnProvider(waits.iter().map(Open::of).collect())
-                }
-                other => panic!("Tidy asked harness {other:?}"),
-            })
-        });
+                    }]),
+                    Query::Marks {
+                        of: Where::At(at), ..
+                    } => {
+                        assert_eq!((&*at.resource.kind, &*at.resource.id), ("quickchat", "7"));
+                        let mark = self.state.map(|state| agents_trait::Mark {
+                            conversation: WORKS_IN,
+                            agent: TIDIER,
+                            at,
+                            state,
+                        });
+                        marked(mark)
+                    }
+                    Query::Turns { conversations } => {
+                        assert_eq!(conversations, [WORKS_IN]);
+                        let turn = agents_trait::TurnNow {
+                            conversation: WORKS_IN,
+                            tools: 0,
+                            latest: String::new(),
+                            kind: None,
+                            icon: Later(None),
+                            is_on_its_way: Later(self.is_on_its_way),
+                        };
+                        Reply::Turns(vec![Open::of(&turn)])
+                    }
+                    Query::Unanswered { .. } => {
+                        let waits = self.is_unanswered.then(|| agents_trait::ProviderWait {
+                            conversation: WORKS_IN,
+                            provider: "anthropic".into(),
+                        });
+                        Reply::Unanswered(waits.iter().map(Open::of).collect())
+                    }
+                    other => panic!("Tidy asked of the agents {other:?}"),
+                })
+            });
         cx.host()
-            .handle::<Asked<model_contract::Contract>>(|query| match query {
-                model_contract::Query::Standstill { provider } => {
-                    let still = model_contract::Standstill {
+            .handle::<Asked<harness_provider_trait::Asked>>(|query| match query {
+                harness_provider_trait::Query::Standstill { provider } => {
+                    let still = harness_provider_trait::Standstill {
                         provider,
                         provider_name: "Anthropic".into(),
+                        adds_at: Vec::new(),
                         limited: None,
                         out: Vec::new(),
                     };
-                    Ok(model_contract::Reply::Standstill(Some(Open::of(&still))))
+                    Ok(harness_provider_trait::Reply::Standstill(Some(Open::of(
+                        &still,
+                    ))))
                 }
-                other => panic!("Tidy asked model {other:?}"),
+                other => panic!("Tidy asked of the AI accounts {other:?}"),
             });
     }
 }
@@ -5152,22 +5206,60 @@ fn posted(
     seq: u64,
     author: u64,
     text: &str,
-    blocks: Vec<conversations::Block>,
-) -> conversations::MsgRow {
-    conversations::MsgRow {
+    blocks: Vec<messaging_trait::Block>,
+) -> messaging_trait::Message {
+    let words = messaging_trait::Block::paragraph(text);
+    messaging_trait::Message {
         seq,
-        text: text.into(),
-        blocks,
-        ..conversations::MsgRow::by(conversations::Principal::Account(author))
+        blocks: std::iter::once(words).chain(blocks).collect(),
+        ..messaging_trait::Message::by(messaging_trait::Principal::Account(author))
     }
+}
+
+fn tidies(text: &str) -> messaging_trait::Block {
+    messaging_trait::Block::Code {
+        lang: Some("desk-tidy".into()),
+        text: text.into(),
+    }
+}
+
+fn opened_seventh(program: &str) -> questions_trait::Opened {
+    questions_trait::Opened {
+        at: questions_trait::Resource::new(program, "quickchat", "7"),
+        path: vec!["7".into()],
+    }
+}
+
+fn asked_and_opened() -> view::methods::Submitted {
+    view::testing::applied(abi::encode(&opened_seventh(QUICKCHAT)))
+}
+
+fn questions_are_taken(cx: &mut TestAppContext, by: Option<&str>) {
+    cx.host().fills(questions_trait::NAME, by);
+    cx.run_until_parked();
+}
+
+fn askable(agents: Vec<agents_trait::AskableAgent>) -> agents_trait::Reply {
+    agents_trait::Reply::Askable(agents_trait::PageRows {
+        items: agents,
+        next: None,
+    })
+}
+
+fn marked(mark: Option<agents_trait::Mark>) -> agents_trait::Reply {
+    agents_trait::Reply::Marks(agents_trait::PageRows {
+        items: mark.iter().map(Open::of).collect(),
+        next: None,
+    })
 }
 
 fn tidy_host(cx: &TestAppContext, quickchat: &Quickchat) {
     use view::methods::{HostRandom, Submit};
     shared(cx, &Rc::new(Tree::default()));
-    network_running(cx, &[quickchat::PROGRAM]);
-    cx.host().never::<Asked<attribution::Attribution>>();
-    TidiersTurn::of(harness::ActivityState::Preparing).stands(cx);
+    network_running(cx, &[]);
+    cx.host().fills(questions_trait::NAME, Some(QUICKCHAT));
+    cx.host().never::<Asked<notifications_trait::Asked>>();
+    TidiersTurn::of(agents_trait::ActivityState::Preparing).stands(cx);
     cx.host().handle::<Asked<identity::Identity>>(|query| {
         let chief = identity::Profile {
             number: TIDIER,
@@ -5178,46 +5270,45 @@ fn tidy_host(cx: &TestAppContext, quickchat: &Quickchat) {
         Ok(answer.unwrap_or_else(|| panic!("Tidy asked identity {query:?}")))
     });
     cx.host()
-        .handle::<Asked<attribution::Attribution>>(|query| match query {
-            attribution::Query::Head => Ok(attribution::Reply::Head(0)),
-            attribution::Query::ToldSince { after, .. } => Ok(told_since(&[], after, taken_back)),
-            attribution::Query::Received { .. } => Ok(attribution::Reply::Received(None)),
-            attribution::Query::Asks { .. } => Ok(attribution::Reply::Asks(Vec::new())),
-            other => panic!("Tidy asked attribution {other:?}"),
+        .handle::<Asked<notifications_trait::Asked>>(|query| match query {
+            notifications_trait::Query::Told { after: None, .. } => Ok(begins_after(0)),
+            notifications_trait::Query::Told {
+                after: Some(after), ..
+            } => Ok(told_since(&[], after, taken_back)),
+            notifications_trait::Query::Received { .. } => {
+                Ok(notifications_trait::Reply::Received(None))
+            }
+            notifications_trait::Query::Asks { .. } => {
+                Ok(notifications_trait::Reply::Asks(Vec::new()))
+            }
+            other => panic!("Tidy asked of the notices {other:?}"),
         });
     cx.host()
         .handle::<HostRandom>(|bytes| Ok(vec![1; bytes as usize]));
     cx.host()
-        .handle::<Submit<quickchat::Quickchat>>(|_| Ok(view::testing::applied(abi::encode(&7u64))));
+        .handle::<Submit<questions_trait::Asked>>(|_| Ok(asked_and_opened()));
+    let put = quickchat.clone();
+    cx.host()
+        .handle::<Asked<questions_trait::Asked>>(move |query| {
+            let questions_trait::Query::Put { message_id } = query;
+            let is_put = put.borrow().iter().any(|row| row.message_id == message_id);
+            let opened = is_put.then(|| opened_seventh(QUICKCHAT));
+            Ok(questions_trait::Reply::Put(opened))
+        });
     let read = quickchat.clone();
     cx.host()
-        .handle::<Asked<conversations::Conversations>>(move |query| {
-            Ok(match query {
-                conversations::Query::MessagesAround { seq, .. } => conversations::Reply::Messages(
-                    (read.borrow().iter())
-                        .filter(|row| row.seq >= seq)
-                        .cloned()
-                        .collect(),
-                ),
-                conversations::Query::MessageById { message_id } => conversations::Reply::Message(
-                    (read.borrow().iter())
-                        .find(|row| row.message_id == message_id)
-                        .cloned(),
-                ),
-                conversations::Query::PlaceOf { .. } => conversations::Reply::Place(None),
-                conversations::Query::Label { resource }
-                    if resource.program == quickchat::PROGRAM =>
-                {
-                    conversations::Reply::Label(Some(conversations::Label {
-                        title: "Tidy my Desk.".into(),
-                        path: vec![resource.id],
-                    }))
-                }
-                conversations::Query::Label { .. } => conversations::Reply::Label(None),
-                conversations::Query::Following { .. } => follows(&[]),
-                other => panic!("Tidy asked conversations {other:?}"),
-            })
+        .handle::<Asked<messaging_trait::Asked>>(move |query| match query {
+            messaging_trait::Query::Messages {
+                around: Some(seq), ..
+            } => {
+                let read = read.borrow();
+                let ahead = read.iter().filter(|row| row.seq >= seq).cloned();
+                Ok(messaging_trait::Reply::Messages(page(ahead.collect())))
+            }
+            messaging_trait::Query::Heard { .. } => Ok(hears(&[])),
+            other => panic!("Tidy asked of what is said {other:?}"),
         });
+    called(cx, |id| (id == "7").then(|| "Tidy my Desk.".to_owned()));
 }
 
 fn seated(cx: &mut TestAppContext) -> Openings {
@@ -5268,7 +5359,7 @@ fn an_agent_answering_without_a_tidy_ends_the_ask_with_its_words_and_desk_as_it_
         .push(posted(1, READER, "Tidy my Desk.", Vec::new()));
     let mut cx = TestAppContext::new();
     tidy_host(&cx, &quickchat);
-    let talk = cx.host().stand::<conversations::Conversations>();
+    let talk = cx.host().stand::<messaging_trait::Asked>();
     let openings = seated(&mut cx);
     openings.send(opened(0, "programs", "a", "Roster"));
     openings.send(opened(0, "programs", "b", "Plans"));
@@ -5320,10 +5411,7 @@ fn a_device_that_did_not_ask_reads_the_answer_applies_it_and_ends_the_record() {
         .kept::<Values>("files-settings/values")
         .expect("the shared record is kept");
 
-    let block = conversations::Block::Code {
-        lang: Some("desk-tidy".into()),
-        text: r#"{"order": [], "remove": [1]}"#.into(),
-    };
+    let block = tidies(r#"{"order": [], "remove": [1]}"#);
     quickchat
         .borrow_mut()
         .push(posted(2, TIDIER, "Roster is finished.", vec![block]));
@@ -5353,7 +5441,7 @@ fn a_device_that_did_not_ask_reads_the_answer_applies_it_and_ends_the_record() {
         "the device that pressed Tidy shows the end another device read: {:?}",
         pressing.texts()
     );
-    now_running(&mut pressing, &[]);
+    questions_are_taken(&mut pressing, None);
     assert!(
         is_tidied(&pressing, 1) & pressing.find("desk-tidy").is_some(),
         "Undo is Desk's own and needs no quickchat: {:?}",
@@ -5377,15 +5465,15 @@ fn a_device_that_did_not_ask_reads_the_answer_applies_it_and_ends_the_record() {
 fn desk_offers_tidy_only_while_quickchat_runs() {
     let mut cx = TestAppContext::new();
     tidy_host(&cx, &Quickchat::default());
-    network_running(&cx, &[]);
+    cx.host().fills(questions_trait::NAME, None);
     let openings = seated(&mut cx);
     openings.send(opened(0, "programs", "a", "Roster"));
     cx.run_until_parked();
     assert!(cx.find("desk-clear").is_some(), "{:?}", cx.texts());
     assert!(cx.find("desk-tidy").is_none(), "{:?}", cx.texts());
-    now_running(&mut cx, &[quickchat::PROGRAM]);
+    questions_are_taken(&mut cx, Some(QUICKCHAT));
     assert!(cx.find("desk-tidy").is_some(), "{:?}", cx.texts());
-    now_running(&mut cx, &[]);
+    questions_are_taken(&mut cx, None);
     assert!(cx.find("desk-tidy").is_none(), "{:?}", cx.texts());
 }
 
@@ -5412,11 +5500,11 @@ fn a_refused_ask_says_why_only_where_tidy_was_pressed_until_the_next_ask() {
     let quickchat = Quickchat::default();
     let mut cx = TestAppContext::new();
     tidy_host(&cx, &quickchat);
-    cx.host().handle::<Submit<quickchat::Quickchat>>(|_| {
+    cx.host().handle::<Submit<questions_trait::Asked>>(|_| {
         Ok(Submitted::Refused {
             frame: [0; 32],
             until: 1,
-            refusal: view::host::Error::new(error::code::UNKNOWN_PROGRAM, quickchat::PROGRAM),
+            refusal: view::host::Error::new(error::code::UNKNOWN_PROGRAM, QUICKCHAT),
         })
     });
     let openings = seated(&mut cx);
@@ -5443,7 +5531,7 @@ fn a_refused_ask_says_why_only_where_tidy_was_pressed_until_the_next_ask() {
     );
 
     cx.host()
-        .handle::<Submit<quickchat::Quickchat>>(|_| Ok(view::testing::applied(abi::encode(&7u64))));
+        .handle::<Submit<questions_trait::Asked>>(|_| Ok(asked_and_opened()));
     cx.simulate_click("desk-tidy");
     cx.run_until_parked();
     cx.simulate_click("desk-tidy-go");
@@ -5460,7 +5548,8 @@ fn a_refused_ask_says_why_only_where_tidy_was_pressed_until_the_next_ask() {
 
 #[test]
 fn pressing_tidy_opens_nothing_and_its_quickchat_raises_no_desk_row_while_tidy_holds_it() {
-    use attribution::{Attribution, Kind, Strength};
+    use notifications_trait::Strength;
+    use notifier_trait::Kind;
     use std::cell::RefCell;
     let quickchat: Quickchat = Rc::default();
     quickchat
@@ -5468,24 +5557,29 @@ fn pressing_tidy_opens_nothing_and_its_quickchat_raises_no_desk_row_while_tidy_h
         .push(posted(1, READER, "Tidy my Desk.", Vec::new()));
     let mut cx = TestAppContext::new();
     tidy_host(&cx, &quickchat);
-    let record: Rc<RefCell<Vec<attribution::Notice>>> = Rc::default();
+    let record: Rc<RefCell<Vec<notifications_trait::Notice>>> = Rc::default();
     let answering = record.clone();
-    cx.host().handle::<Asked<Attribution>>(move |query| {
-        Ok(match query {
-            attribution::Query::Head => attribution::Reply::Head(1),
-            attribution::Query::ToldSince {
-                recipient: READER,
-                after,
-                ..
-            } => told_since(&answering.borrow(), after, |notice| in_words(notice, true)),
-            attribution::Query::Received { account: READER } => attribution::Reply::Received(None),
-            attribution::Query::Asks { .. } => attribution::Reply::Asks(Vec::new()),
-            other => panic!("Desk asked attribution {other:?}"),
-        })
-    });
-    let notices = cx.host().stand::<Attribution>();
+    cx.host()
+        .handle::<Asked<notifications_trait::Asked>>(move |query| {
+            Ok(match query {
+                notifications_trait::Query::Told { after: None, .. } => begins_after(1),
+                notifications_trait::Query::Told {
+                    account: READER,
+                    after: Some(after),
+                    ..
+                } => told_since(&answering.borrow(), after, |notice| in_words(notice, true)),
+                notifications_trait::Query::Received { account: READER } => {
+                    notifications_trait::Reply::Received(None)
+                }
+                notifications_trait::Query::Asks { .. } => {
+                    notifications_trait::Reply::Asks(Vec::new())
+                }
+                other => panic!("Desk asked of the notices {other:?}"),
+            })
+        });
+    let notices = cx.host().stand::<notifications_trait::Asked>();
     let _workspace = cx.host().stand::<Hierarchy>();
-    let talk = cx.host().stand::<conversations::Conversations>();
+    let talk = cx.host().stand::<messaging_trait::Asked>();
     let openings = seated(&mut cx);
     openings.send(opened(0, "programs", "a", "Roster"));
     openings.send(opened(0, "programs", "b", "Plans"));
@@ -5493,9 +5587,9 @@ fn pressing_tidy_opens_nothing_and_its_quickchat_raises_no_desk_row_while_tidy_h
     assert_eq!(
         cx.host().kept::<u64>("noticed"),
         Some(1),
-        "Desk follows the notices from attribution's head"
+        "Desk follows the notices from the newest there is"
     );
-    let asked_in = format!("row-{}", open_key(quickchat::PROGRAM, "7"));
+    let asked_in = format!("row-{}", open_key(QUICKCHAT, "7"));
 
     tidy_with_chief(&mut cx);
     assert!(cx.has_text("chief is tidying"), "{:?}", cx.texts());
@@ -5504,10 +5598,7 @@ fn pressing_tidy_opens_nothing_and_its_quickchat_raises_no_desk_row_while_tidy_h
         "pressing Tidy leaves the person where they are"
     );
 
-    let block = conversations::Block::Code {
-        lang: Some("desk-tidy".into()),
-        text: r#"{"remove": [1]}"#.into(),
-    };
+    let block = tidies(r#"{"remove": [1]}"#);
     quickchat
         .borrow_mut()
         .push(posted(2, TIDIER, "Roster is finished.", vec![block]));
@@ -5536,21 +5627,21 @@ fn pressing_tidy_opens_nothing_and_its_quickchat_raises_no_desk_row_while_tidy_h
         "once Tidy holds it no more, a message there raises its row as any does"
     );
 
-    fn told_in_quickchat(seq: u64) -> attribution::Notice {
-        attribution::Notice {
-            change: attribution::Change {
+    fn told_in_quickchat(seq: u64) -> notifications_trait::Notice {
+        notifications_trait::Notice {
+            change: notifier_trait::Change {
                 seq,
-                source: attribution::Source {
-                    program: quickchat::PROGRAM.into(),
-                    object: attribution::Object::new("quickchat", "7").unwrap(),
+                source: notifier_trait::Source {
+                    program: QUICKCHAT.into(),
+                    object: notifier_trait::Object::new("quickchat", "7").unwrap(),
                 },
                 revision: 0,
                 recipient: READER,
-                reason: attribution::Reason::Defined("direct".into()),
+                reason: notifier_trait::Reason::Defined("direct".into()),
                 kind: Kind::Added,
                 detail: Vec::new(),
-                actor: attribution::Actor::Account(TIDIER),
-                cause: attribution::Cause::Direct,
+                actor: notifier_trait::Actor::Account(TIDIER),
+                cause: notifier_trait::Cause::Direct,
                 height: seq,
             },
             strength: Strength::Alert,
@@ -5560,29 +5651,23 @@ fn pressing_tidy_opens_nothing_and_its_quickchat_raises_no_desk_row_while_tidy_h
 
 #[test]
 fn a_place_the_reader_takes_part_in_lights_as_its_answer_moves_and_one_read_asks_its_page_again() {
-    use conversations::{Address, Conversations, Resource};
+    use messaging_trait::{Address, Query, Reply, Resource};
     use view::methods::{ReadPlace, ReadPlaces, WatchReadPlaces};
     let mut cx = TestAppContext::new();
     shared(&cx, &Rc::new(Tree::default()));
     let unread: Rc<std::cell::RefCell<BTreeSet<String>>> = Rc::default();
     let holding = unread.clone();
-    cx.host().handle::<Asked<Conversations>>(move |query| {
-        Ok(match query {
-            conversations::Query::Unread { places } => conversations::Reply::Unread(
-                (places.iter())
-                    .map(|(at, _)| holding.borrow().contains(&at.resource.id))
-                    .collect(),
-            ),
-            conversations::Query::Label { resource } => {
-                conversations::Reply::Label(Some(conversations::Label {
-                    title: resource.id.clone(),
-                    path: vec![resource.id],
-                }))
+    cx.host()
+        .handle::<Asked<messaging_trait::Asked>>(move |query| match query {
+            Query::Unread { read } => {
+                let holding = holding.borrow();
+                let answers = read.iter().map(|(at, _)| holding.contains(&at.resource.id));
+                Ok(Reply::Unread(answers.collect()))
             }
-            other => panic!("the sidebar asked conversations {other:?}"),
-        })
-    });
-    let talk = cx.host().stand::<Conversations>();
+            other => panic!("the sidebar asked of what is said {other:?}"),
+        });
+    called(&cx, |id| Some(id.to_owned()));
+    let talk = cx.host().stand::<messaging_trait::Asked>();
     let rail = cx.host().stream::<WatchSlotRail>();
     let places = cx.host().stream::<WatchReadPlaces>();
     let view = cx.open::<Sidebar>();
@@ -5599,7 +5684,7 @@ fn a_place_the_reader_takes_part_in_lights_as_its_answer_moves_and_one_read_asks
             anchor: Vec::new(),
         };
         ReadPlace {
-            conversation: conversations::link::path(&room, None).join("/"),
+            conversation: messaging_trait::link::path(&room, None).join("/"),
             read_to: through,
             since: 1,
             ..ReadPlace::default()
@@ -5610,12 +5695,14 @@ fn a_place_the_reader_takes_part_in_lights_as_its_answer_moves_and_one_read_asks
     });
     cx.run_until_parked();
     let asked = |cx: &TestAppContext| -> Vec<usize> {
-        (cx.host().requests::<Asked<Conversations>>().into_iter())
-            .filter_map(|asked| match asked {
-                conversations::Query::Unread { places } => Some(places.len()),
-                _ => None,
-            })
-            .collect()
+        (cx.host()
+            .requests::<Asked<messaging_trait::Asked>>()
+            .into_iter())
+        .filter_map(|asked| match asked {
+            Query::Unread { read } => Some(read.len()),
+            _ => None,
+        })
+        .collect()
     };
     assert_eq!(asked(&cx), [20, 5]);
     let lit = |room: &str| view.read(|sidebar| sidebar.desk.rows.is_unread("chat", room));

@@ -1,11 +1,11 @@
-//! The replies agents are writing, heard beside the chain (`harness_contract::LiveReply`). Harness
-//! says where each is said (`LiveFeeds`), in one question that stands for all the conversations a view
-//! follows, and the view hears it there (`lane.follow`) for as long as harness names that place. A
+//! The replies agents are writing, heard beside the chain (`agents_trait::LiveReply`). `agents`
+//! says where each is said (`Feeds`), in one question that stands for all the conversations a view
+//! follows, and the view hears it there (`lane.follow`) for as long as it names that place. A
 //! host that follows no lane hears none, and every reply is then seen as the chain comes to have it.
 use std::collections::{BTreeMap, BTreeSet};
 
 use abi::open::Open;
-use harness_contract::{LiveFeed, LiveReply};
+use agents_trait::{LiveFeed, LiveReply};
 use view::Whence;
 use view::methods::{FollowLane, HostMethods, LaneFollow, LaneHeard, Method};
 use view::prelude::*;
@@ -36,7 +36,7 @@ struct Hearing {
     reply: LiveReply,
     heard: usize,
     came: usize,
-    /// None once harness names the place no more. The reply stays, for the chain to settle.
+    /// None once the place is named no more. The reply stays, for the chain to settle.
     stream: Option<Task<()>>,
 }
 
@@ -45,14 +45,14 @@ pub trait Hears: Sized + 'static {
     fn replies_heard(&mut self) -> &mut Heard;
     /// The reply of `conversation` began anew or went on.
     fn went_on(&mut self, conversation: u64, cx: &mut Context<Self>);
-    /// Harness names the place of a reply no more: it landed, or broke off.
+    /// The place of a reply is named no more: it landed, or broke off.
     fn went_silent(&mut self, _: &mut Context<Self>) {}
 }
 
 impl Hearing {
     fn of(feed: LiveFeed) -> Hearing {
         Hearing {
-            reply: LiveReply::new(feed.conversation, feed.reply),
+            reply: LiveReply::of(&feed),
             feed,
             heard: 0,
             came: 0,
@@ -100,10 +100,8 @@ impl Heard {
 
 /// The number of the reply `conversation` is forming on chain, whoever may read its words.
 pub async fn reply_forming(host: &Host, conversation: u64) -> Result<Option<u64>, Error> {
-    let asked = harness_contract::ask::ReplyForming {
-        thread: conversation,
-    };
-    host.query(asked).await
+    host.query(agents_trait::ask::Forming { conversation })
+        .await
 }
 
 /// Hears the replies of `conversations`, and lets go of every other.
@@ -145,14 +143,11 @@ fn ask_places<V: Hears>(view: &mut V, cx: &mut Context<V>) {
         cx.keep_with_whence(
             move |_: &mut V, reading| {
                 let host = reading.host();
-                let asked = harness_contract::ask::LiveFeeds {
-                    conversations: conversations.clone(),
-                };
-                async move { host.query_where_known(asked).await }
+                let conversations = conversations.clone();
+                async move { host.query(agents_trait::ask::Feeds { conversations }).await }
             },
             |view, feeds, whence, cx| match (feeds, whence) {
                 (Ok(feeds), Whence::Node) => {
-                    let feeds = feeds.unwrap_or_default();
                     placed(view, feeds.iter().filter_map(Open::read).collect(), cx);
                 }
                 (Ok(_), Whence::Memory) => {}

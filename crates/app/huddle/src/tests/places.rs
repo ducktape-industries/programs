@@ -1,7 +1,7 @@
 use super::*;
 use crate::{Place, Placed};
 use ::program::Principal;
-use resource_trait::{Access, Described, Posting, Resources, To, What};
+use resource_trait::{Access, Address, Described, Posting, Resource, Resources, To, What};
 use std::cell::RefCell;
 
 pub(super) const TEAM: &str = "team";
@@ -238,6 +238,23 @@ fn threads_are_places_of_their_own_and_open_rooms_take_anyone() {
         panic!("live channels reply");
     };
     assert_eq!(live, vec![LOBBY.to_owned()]);
+    let room = |id: &str| Resource::new(chat_contract::PROGRAM, chat_contract::ROOM, id);
+    let of_a_page = Resource::new("ducktape-industries/pages", "page", LOBBY);
+    let places = vec![
+        Address::of(room(TEAM)),
+        Address::of(room(LOBBY)),
+        Address::of(room(LOBBY)).threaded(Some(7)),
+        Address::of(of_a_page),
+    ];
+    let held = <Huddle as calls_trait::Calls>::at(&line.reads(), places).unwrap();
+    let held: Vec<Option<calls_trait::Held>> =
+        (held.iter()).map(|held| held.as_ref()?.read()).collect();
+    let joined: Vec<Option<usize>> = (held.iter())
+        .map(|held| held.as_ref().map(|held| held.joined.len()))
+        .collect();
+    assert_eq!(joined, [Some(0), Some(1), Some(1), None]);
+    let opens_the_thread = held[2].as_ref().unwrap().path.join("/");
+    assert_eq!(opens_the_thread, format!("place/{LOBBY}/7"));
     let Reply::HeldAt(held) =
         Huddle::query(&line.reads(), Query::HeldAt { call: "c2".into() }).unwrap()
     else {

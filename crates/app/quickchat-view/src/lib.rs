@@ -22,7 +22,7 @@ mod talk;
 mod tests;
 mod words;
 
-use quickchat_ask::{Asked, Asking};
+use question_view::{Asked, Asking};
 use quickchat_contract::QuickchatRow;
 use serde::{Deserialize, Serialize};
 use std::collections::BTreeMap;
@@ -113,6 +113,9 @@ pub struct Quickchats {
     draft: TextField,
     asking: BTreeMap<u64, Asking>,
     records: view::unsent::Records,
+    /// What keeps this network's conversations.
+    pub(crate) talks: view::Seat,
+    agents: view::Seat,
     whose: view::Whose,
     circle: circle::Circle,
     history: history::History,
@@ -209,6 +212,13 @@ impl View for Quickchats {
             Err(refused) => cx.log_refused("this device's key", &refused),
         })
         .detach();
+        cx.follow_seat(
+            self,
+            messaging_trait::NAME,
+            |view| &mut view.talks,
+            |_, _| {},
+        );
+        cx.follow_seat(self, agents_trait::NAME, |view| &mut view.agents, |_, _| {});
         cx.follow::<HostSession>((), |view, session, cx| match session {
             Ok(session) => view.seated(session, cx),
             Err(refused) => cx.log_refused("the session", &refused),
@@ -344,8 +354,13 @@ impl Quickchats {
         }
         if let Some(agent) = self.agent_asked() {
             let landed = Self::landed(account, agent);
-            let runs_as = self.runs_as.clone();
-            return quickchat_ask::say_again(self, Self::asking_of(account), runs_as, landed, cx);
+            return question_view::again(
+                self,
+                Self::asking_of(account),
+                question_view::Talk::Going,
+                landed,
+                cx,
+            );
         }
         let text = self.draft.text().trim().to_owned();
         let Some(agent) = self.chosen().filter(|_| !text.is_empty()) else {
@@ -353,16 +368,21 @@ impl Quickchats {
         };
         self.asking.entry(account).or_default();
         let landed = Self::landed(account, agent);
-        let runs_as = self.runs_as.clone();
         let asking = Self::asking_of(account);
-        quickchat_ask::say(self, asking, runs_as, agent, text, landed, cx);
+        question_view::ask(
+            self,
+            asking,
+            (agent, question_view::Talk::Going),
+            text,
+            landed,
+            cx,
+        );
     }
 
     fn look(&mut self, cx: &mut Context<Self>) {
         if let Some((account, agent)) = self.account.zip(self.agent_asked()) {
             let landed = Self::landed(account, agent);
-            let runs_as = self.runs_as.clone();
-            quickchat_ask::look(self, Self::asking_of(account), runs_as, landed, cx);
+            question_view::look(self, Self::asking_of(account), landed, cx);
         }
     }
 
@@ -404,8 +424,17 @@ impl Quickchats {
             self.a_question_ended();
         }
         match asked {
-            Asked::Opened(quickchat) => {
+            Asked::Opened(opened) => {
                 self.posted(account, text);
+                let ours = quickchat_contract::view::of_conversation(&self.runs_as, &opened.at);
+                let Some(quickchat) = ours else {
+                    let link = self.chain.as_deref().and_then(|chain| opened.link(chain));
+                    if let Some(link) = link.filter(|_| asker_is_here) {
+                        cx.host().open_link(&link);
+                    }
+                    cx.notify();
+                    return;
+                };
                 let asked_in_the_circle = asker_is_here & self.is_the_circle();
                 if asked_in_the_circle {
                     self.asked_in_the_circle((quickchat, agent), text, cx);
@@ -530,8 +559,8 @@ impl Quickchats {
     }
 
     pub(crate) fn agents_link(&self) -> Option<String> {
-        let path = [harness_contract::AGENTS];
-        ducklink::mint(self.chain.as_deref()?, harness_contract::PROGRAM, &path)
+        let path = [agents_trait::link::AGENTS];
+        ducklink::mint(self.chain.as_deref()?, self.agents.program()?, &path)
     }
 
     pub(crate) fn show_agents(&self, cx: &mut Context<Self>) {
@@ -545,18 +574,13 @@ impl Quickchats {
         ducklink::mint(chain, &self.runs_as, &[&quickchat.to_string()])
     }
 
-    fn talk_at(&self, quickchat: u64) -> conversations_contract::Address {
-        conversations_contract::Address {
-            resource: quickchat_contract::resource(&self.runs_as, quickchat),
-            anchor: Vec::new(),
-        }
+    fn talk_at(&self, quickchat: u64) -> messaging_trait::Address {
+        messaging_trait::Address::of(quickchat_contract::resource(&self.runs_as, quickchat))
     }
 
     fn talk_link(&self, quickchat: u64) -> Option<String> {
-        let chain = self.chain.as_ref()?;
-        let path = conversations_contract::link::path(&self.talk_at(quickchat), None);
-        let path: Vec<&str> = path.iter().map(String::as_str).collect();
-        ducklink::mint(chain, conversations_contract::PROGRAM, &path)
+        let at = self.talk_at(quickchat);
+        view::talk::link_to(self.chain.as_ref()?, self.talks.program()?, &at, None)
     }
 
     fn settle(&mut self, window: &mut Window, cx: &mut Context<Self>) {

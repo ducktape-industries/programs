@@ -4,11 +4,12 @@
 //! item's pane's to read, and one of a message not listed yet waits until it is.
 use std::collections::BTreeMap;
 
-use conversations_contract::Address;
 use futures::future::try_join_all;
+use messaging_trait::{Address, PageRequest, Places};
 use view::Task;
 use view::methods::{ReadPlace, SlotItem, SlotOldestUnread, SlotUnreadItem, TellShown, Unseen};
 use view::prelude::*;
+use view::renamed::Renames;
 
 use crate::Sidebar;
 
@@ -63,7 +64,8 @@ impl Sidebar {
             pressed.walked = Some(held.clone());
             pressed.awaiting = None;
             let host = cx.host();
-            let walk = async move { read_through(&host, held).await };
+            let renames: Renames = self.desk.rows.names.clone().into_iter().collect();
+            let walk = async move { read_through(&host, &renames, held).await };
             pressed.walking =
                 Some(cx.land(walk, move |view, walked, cx| view.walked(&key, walked, cx)));
         }
@@ -132,7 +134,8 @@ impl Sidebar {
     }
 }
 
-async fn read_through(host: &Host, held: Unread) -> Result<Walked, Error> {
+async fn read_through(host: &Host, renames: &Renames, held: Unread) -> Result<Walked, Error> {
+    let keeper = host.seat(messaging_trait::NAME).await?;
     let mut told: BTreeMap<String, u64> = BTreeMap::new();
     let (mut elsewhere, mut ahead) = (false, Vec::new());
     for row in held.rows {
@@ -141,7 +144,7 @@ async fn read_through(host: &Host, held: Unread) -> Result<Walked, Error> {
             item: row.item,
         };
         while let Some(link) = host.ask::<SlotOldestUnread>(item.clone()).await? {
-            let Some((at, seq)) = message_of(&link) else {
+            let Some((at, seq)) = message_of(&link, renames, &keeper) else {
                 elsewhere = true;
                 break;
             };
@@ -189,32 +192,26 @@ async fn read_to_the_newest(host: &Host, at: &Address) -> Result<u64, Error> {
 }
 
 fn place_of(at: &Address) -> String {
-    conversations_contract::link::path(at, None).join("/")
+    messaging_trait::link::path(at, None).join("/")
 }
 
 async fn head_of(host: &Host, at: &Address) -> Result<Option<u64>, Error> {
-    if at.anchor.is_empty() {
-        let asked = conversations_contract::ask::Newest {
-            resources: vec![at.resource.clone()],
-        };
-        let newest = host.query(asked).await?;
-        return Ok(newest.into_iter().next().map(|(_, head, _)| head));
-    }
-    let asked = conversations_contract::ask::PartHeads {
-        resource: at.resource.clone(),
-        parts: vec![at.anchor.clone()],
-        page: conversations_contract::PageRequest::first(1),
+    let asked = messaging_trait::ask::Heads {
+        of: Places::These(vec![at.clone()]),
+        page: PageRequest::first(1),
     };
     let heads = host.query(asked).await?;
-    Ok(heads.items.into_iter().next().map(|part| part.head))
+    Ok(heads.items.into_iter().next().map(|head| head.newest))
 }
 
-fn message_of(link: &str) -> Option<(Address, u64)> {
+/// The message a link names and the place it is read at, whichever thread of it the link names, where the
+/// program `keeper` keeps what is said.
+fn message_of(link: &str, renames: &Renames, keeper: &str) -> Option<(Address, u64)> {
     let link = ducklink::Link::parse(link).ok()?;
-    if link.program != conversations_contract::PROGRAM {
+    if renames.now(&link.program) != keeper {
         return None;
     }
     let tail: Vec<&str> = link.tail.iter().map(String::as_str).collect();
-    let (at, seq) = conversations_contract::link::of(&tail)?;
-    seq.map(|seq| (at, seq))
+    let (at, seq) = messaging_trait::link::of(&tail)?;
+    seq.map(|seq| (at.threaded(None), seq))
 }

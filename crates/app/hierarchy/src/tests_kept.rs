@@ -26,7 +26,7 @@ const ALONE: Tags = Tags {
 };
 const KEPT: u8 = 20;
 
-fn key(account: u64) -> Vec<u8> {
+pub(crate) fn key(account: u64) -> Vec<u8> {
     format!("key-{account}").into_bytes()
 }
 

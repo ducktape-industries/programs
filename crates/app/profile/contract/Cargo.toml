@@ -9,6 +9,7 @@ borsh = { workspace = true }
 crosspond-trait = { path = "../../../traits/crosspond" }
 ownership-contract = { path = "../../../system/ownership/contract" }
 profile-protocol = { path = "../../../protocols/profile" }
+profile-trait = { path = "../../../traits/profile" }
 program = { path = "../../../sdk/program" }
 store = { path = "../../../sdk/store" }
 

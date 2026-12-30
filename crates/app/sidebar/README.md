@@ -143,8 +143,8 @@ The app seats the view of the program in the `sidebar` role in its sidebar slot.
   any route to the place, so a place, its notices and its panes are one row.
   The view dots each row whose item is here, and each row whose place the reader is involved in
   holds something new, tagged or not (`involved.rs`): for every place the centre keeps a read
-  position of (`host.read_places`, per rail program), it asks conversations' `Unread` as that
-  position moves or a block of conversations moves the place's head, and files a lit place under
+  position of (`host.read_places`, per rail program), it asks `messaging`'s `Unread` as that
+  position moves or the place's head does, and files a lit place under
   the item its `Label` names. The centre owns read, so a read anywhere on the device takes the dot
   away. Neither raises a row: a row comes from a notice the person was told (below). A host before
   level 65 refuses `slot.unread` `unknown_request`, and only involved places are dotted.
@@ -152,7 +152,7 @@ The app seats the view of the program in the `sidebar` role in its sidebar slot.
   press), puts out the light of everything its item holds, threads included, and of every involved place
   lit under it (`read.rs`): for each row that shows as new under it in the centre, the view asks the
   oldest such link (`slot.oldest_unread`), and tells that link's conversation read through its own
-  newest message (conversations' `Newest` for a resource's conversation, `PartHeads` for a part's, such
+  newest message (`messaging`'s `Heads`, of a resource or of a part of it such
   as a page block's comments; `host.shown` with `since` and `read_to` at it), until none is left in a
   conversation not yet told. It says that nobody looked at any of it (`unseen`), so each notice stays
   listed and unread until its own message is on a screen, or it is opened or cleared: with the light
@@ -170,9 +170,9 @@ The app seats the view of the program in the `sidebar` role in its sidebar slot.
   the program says it finds by no such title (`Thing::is_found`), as an HTML page of Files, which is found
   by its name and called by the title inside it. A host before it is handed every row.
 - `slot.askable`, `slot.questions` and `slot.reports` (level 118): what the person presses in the app itself
-  for this network, which the notifier does (`errands.rs`). They can ask the agents harness says hear them
-  (`Askable`), while quickchat runs here; a question goes on in the quickchat the person has going with that agent (`Say`),
-  under the message id `ask-<key>`, and with no words it opens that one (`GoOn`). A
+  for this network, which the notifier does (`errands.rs`). They can ask the agents that hear them (`agents`' `Askable`), while a program here takes
+  questions (the trait `questions`); a question goes on in the conversation the person has going with that agent
+  (`Talk::Going`), under the message id `ask-<key>`, and with no words it opens that one (`Open`). A
   report of a view that stopped is posted, as `report-<key>`, in the conversation this network's profile
   entry `reports` links to, or without one in its one open room called `qa`; with neither, or with two such
   rooms, the person is told so and nothing is posted. Each key is posted once: it is looked for before it is
@@ -229,7 +229,7 @@ Above Desk the view draws Now: the last three things other people and agents did
 (`now.rs`). They are the subscriptions role's `Newest`, the newest activity of each account that this reader may read, as a
 standing question, read and worded by `newest-view`, which the screen of Now alone (`crates/app/subscriptions-view`)
 words its lines with too. A line is shown only where the program that announced it names the thing to this reader
-(`link_previews`, a posted message's own row through conversations), so what the reader may not see leaves no
+(`link_previews`, a posted message's own row through `messaging`), so what the reader may not see leaves no
 trace. The reader's own acts are left out, and so is what a program did by itself, by its own account
 (`Control::System`): compute keeping a run's log is no line. The view reads the newest four (the three lines and the
 reader's own) and, where those hold fewer than three lines it may show, the rest of one page in one question more;
@@ -315,15 +315,15 @@ on Desk.
 
 A Desk no row has ever stood on begins with the places whose conversations its person already
 follows (`begins.rs`), so a newcomer finds the rooms the network seated them in on the first Desk
-they see. The copy that files notices asks conversations' `Following`, as many as its window shows, and
-each one's `Label`, and puts them on Desk in one write, as rows like any other. It asks once the shared
+they see. The copy that files notices asks `messaging`'s `Heard`, as many as its window shows, and
+each one's program what it is called, and puts them on Desk in one write, as rows like any other. It asks once the shared
 settings have settled and the renames are heard, and only while no device of the account ever kept a row
 (`Shared::has_ever_kept`): a Desk its person emptied, or one in use, gets none. The question stands while
 Desk holds no row, so a person who follows nothing yet gets the first room they are seated in. A place whose label is not
-theirs to read is left out, and a conversations that is missing or older than the question leaves Desk
+theirs to read is left out, and a network where nothing fills `messaging` leaves Desk
 empty. A phone says that nothing is on Desk only once this was answered.
 
-A notice raises a row only where the person was told of it (one filed under the quickchat Tidy
+A notice raises a row only where the person was told of it (one filed under the talk Tidy
 holds aside, below), as the notifications role
 (attribution) says, never where Desk judges some activity worth a row.
 Only the copy that files notices (`slot.windows`, below) reads them: attribution's
@@ -462,52 +462,52 @@ opens and shuts by its height (`design::unfolded`), so the rows go along with it
 
 A row's dot is the centre's: it shows while `slot.unread` names the row's item.
 
-Tidy asks an agent to tidy Desk's unstarred rows. It asks through quickchat, which a network may
-not run, so Desk offers it only while the programs role says quickchat runs (`view::Running`), and
-from the block it is added. Pressing it first asks how (`asking.rs`), in a popover under Desk's head or
+Tidy asks an agent to tidy Desk's unstarred rows. It asks by the trait `questions`, which nothing may fill
+on a network, so Desk offers it only while something does (`view::Seat`), and
+from the block it does. Pressing it first asks how (`asking.rs`), in a popover under Desk's head or
 a sheet on a phone: one line that may stay empty, the last three lines said, each a press that tidies
 so again, and who tidies. The arrows go from the line into those three and Enter sends what they are on,
 else the line. While the last tidy can be taken back, Undo of it stands there too, and Desk offers Tidy
-for that alone when there is nothing to ask: no unstarred row, or quickchat not running. The agent is the one the person picks there, among harness's `Askable` agents, kept in the
+for that alone when there is nothing to ask: no unstarred row, or nobody to take a question. The agent is the one the person picks there, among those `agents`' `Askable` answers, kept in the
 shared field `desk/tidier` (an account number); with none kept, Tidy asks who first and goes on
 once one is picked, and no agent is assumed. The choice lists the first page of `Askable`; where more
-answer the reader, a field over it finds them by name (`AskableNamed`, its first page), so what it asks
+answer the reader, a field over it finds them by name (`Whom::Named`, its first page), so what it asks
 stays the same however many agents there are. Those questions stand only while who tidies is asked. Another place turned to, a tidy begun on another device or a
 Desk left with nothing to ask and no tidy to take back closes it. Its sentences and those under Desk's head are in the
 reader's language, as every sentence is.
-Tidy there sends quickchat's `AskAside` from the person's account through `quickchat-ask`'s `send`,
-once, and opens nothing: the person stays where they are, and their quickchats do not list it, for Tidy
+Tidy there sends `questions`' `Ask` with `Talk::Aside` from the person's account through `question-view`'s `send`,
+once, and opens nothing: the person stays where they are, and their list of such talks leaves it out, for Tidy
 reads its answer itself. The request numbers each unstarred
 row by its item's duck link and the group it is in now, with none of the titles Desk keeps, since those
-are sealed and a quickchat is not. A row that is a quickchat is the one that says its title, as the words
-of its link: quickchat keeps that no more sealed than the request, and tells it only to the quickchat's two,
+are sealed and the request is not. A row that is itself a question put to an agent is the one that says its
+title, as the words of its link: that is kept no more sealed than the request and told only to its two,
 so an agent that is neither would have a number to go by. The request asks for one message holding one
 code block whose language is `desk-tidy`, holding
 JSON `{"groups": [{"name": …, "rows": [numbers]}], "remove": [numbers to take off]}`. Tidy asks
 for no order: Desk keeps its own. What the person said heads the request (`Tidy my Desk: …`), so it
-names the quickchat and is as readable there as the rest; it comes before what the request says
+names the talk it opens and is as readable there as the rest; it comes before what the request says
 otherwise, and only then does the request offer `"folded"` on a group and ask that a row out of the
 way for now go in a folded group rather than off Desk. It is for this tidy alone: a row that comes
 later joins no group by it. The last three said, newest first, are the shared field `desk/tidy-said`,
 sealed as every field here is and written with the record as an ask starts. Until the ask ends, the
 shared text field `desk/tidying` is the
-one record every device reads: JSON of `ask` (the message id), `agent`, `quickchat` once opened,
+one record every device reads: JSON of `ask` (the message id), `agent`, `talk` once opened (where it is, and the path that opens it),
 `sent` (the row keys, in the request's numbering) and `said`, if anything was. Every device shows the
 record under Desk's head,
 and any of them stops it: the button that asks says Stop while an ask is open. Every sidebar
-reads the record's quickchat, when the record changes and when conversations' or harness's changes name
-its conversation. On every device the one that files notices (`slot.windows`) ends the ask, and while the
-record of an ask, open or ended, names no quickchat yet, settles it by conversations' `MessageById`,
+reads the record's talk, when the record changes and when something is said there or an agent's turn
+there moves. On every device the one that files notices (`slot.windows`) ends the ask, and while the
+record of an ask, open or ended, names no talk yet, settles it by `questions`' `Put`,
 never sending it again. The agent's first standing
 message there ends the ask either way, in one shared edit that clears the record and keeps how it
-ended in the shared text field `desk/tidied`: JSON of `ask`, `agent`, `quickchat` and `said` (as the
-record had them; an end kept before any of `ask`, `quickchat` and `said` reads as naming none) and `end`, which is the tidy applied
+ended in the shared text field `desk/tidied`: JSON of `ask`, `agent`, `talk` and `said` (as the
+record had them; an end kept before any of `ask`, `talk` and `said` reads as naming none) and `end`, which is the tidy applied
 with what Undo needs (`before`, the rows it changed as they were, `folds`, how each fold it changed
 stood, and `left`, every row's place, star and group as it left Desk), a block that does not read or
 words with no block (Desk as it was). An ask the person stopped ends the same way, as `Stopped`, though no
 message of the agent's is read for it: the agent goes on in its chat, so the line says that they
 stopped it, with See chat, and what the agent answers there after that changes nothing on Desk. It is the
-one end that may come before the ask's quickchat is known: the ask still goes out, so its quickchat is
+one end that may come before the ask's talk is known: the ask still goes out, so its talk is
 taken into `desk/tidied` as it would have been into `desk/tidying`. An end
 stays kept until the next ask or Undo clears it, since
 Undo needs it; whether it still has something to say is a second fact, kept apart from it: the shared
@@ -515,7 +515,7 @@ text field `desk/tidy-heard` is the `ask` whose end the person heard last. So an
 whichever device they look at Desk first, and an ask that ended while they were away is told as they
 come back, also when Desk has moved on and it can no longer be undone. A new end has a new `ask`, and
 an end that names none, kept before it was written, is not told again. An end is told also when
-quickchat no longer runs: only an ask still open needs it. A refused ask clears the record and
+nobody takes questions any more: only an ask still open needs it. A refused ask clears the record and
 is said under Desk's head of the sidebar that pressed Tidy alone: it answers
 one press, so no other device keeps it.
 
@@ -536,19 +536,19 @@ Every device that reads the message reaches the same end,
 so one applying after another writes
 the same rows and names the same `ask`. An agent that never answers leaves the record until Stop is pressed.
 
-While the ask is open the line says how it stands by the same facts the agent's own page shows: harness's
-`Marks` name the agent's turn in the ask's quickchat, and `working-view`'s `Turns` follow what it is at
-and whether an AI account answers it. It says that the agent tidies, waits for an AI account, is reaching
-its computer or stopped on an error. Until harness names a turn, and where it names none because the
+While the ask is open the line says how it stands by the same facts the agent's own page shows:
+`agents`' `Marks` name the agent's turn in the ask's talk, and `working-view`'s `Turns` follow what it is
+at and whether an AI account answers it. It says that the agent tidies, waits for an AI account, is reaching
+its computer or stopped on an error. Until a turn is named there, and where none is because the
 agent is paused or gone, it says only whom was asked. Stop and See chat stand in each case, since the ask
 is still open: it goes on once an account answers, or once somebody has the agent try again in its chat.
 
-The quickchat a tidy was asked in is Tidy's channel, not a Desk row: the agent's answer there is a
-direct message to the person, and while `desk/tidying` or `desk/tidied` names that quickchat, a
+The talk a tidy was asked in is Tidy's channel, not a Desk row: the agent's answer there is a
+direct message to the person, and while `desk/tidying` or `desk/tidied` names that talk, a
 notice filed under it raises no row (Desk's point moves past it as past any notice), since Desk's
 line shows or has shown what the answer did. That line opens it: while the record or the end names a
-quickchat and quickchat runs, See chat stands at the line's end, beside Undo, and a press opens the
-quickchat for a look, which puts no row on Desk. The ask opens its quickchat, so See chat stands from the
+talk, See chat stands at the line's end, beside Undo, and a press opens it
+for a look, which puts no row on Desk. The ask opens a talk, so See chat stands from the
 first drawing of the line, pale and with nothing to press, until the record names it: a word that came late
 could push the rows down under the hand. An ask stopped on its way keeps it so where it was sent from. An
 ask not yet known to have gone through has none. The words that
@@ -647,7 +647,7 @@ Every row a pointer can carry, here and in Workspace, is
 carried by the view SDK's `design::CarriedRows`, which keeps it as it was drawn until what it shows
 moves and clicks under the hand (`Haptic::Tick`) at each new place it would land. Keys carry the same
 rows to the same places (Keys and a screen reader, below). Desk's head folds it (kept in the store) and, while an
-unstarred row is there, offers Clear and, while quickchat runs, Tidy; Tidy also stands while the last tidy
+unstarred row is there, offers Clear and, while a program takes questions, Tidy; Tidy also stands while the last tidy
 can be taken back. Until its height is set it takes at most half the column's
 height and scrolls inside it past that. The line under it sets that height: pressed and dragged it
 follows the pointer (the host holds Desk at the drag once a height is set), and focused, up and down
@@ -880,7 +880,7 @@ The draw only reads, and lowers again only the rows of which something shown mov
   called, and the icons.
 - `menu_bar.rs`: what the notifier has the computer's menu bar list of the notices this device holds.
 - `menu.rs`: what is over the lines, a menu, a name being written or what Tidy asks, which `asking.rs`
-  holds and draws. `offered.rs` is who may tidy, as harness answers it. `carried.rs` is what the pointer holds, `picks.rs` the row picked and what a press or a key does to it.
+  holds and draws. `offered.rs` is who may tidy, as `agents` answers it. `carried.rs` is what the pointer holds, `picks.rs` the row picked and what a press or a key does to it.
 - `read.rs`: each item pressed until what it holds is read. `involved.rs`: where each place was read.
 - `choices.rs`: settles what the app says the person chose (`slot.choices`, held in `slot.rs`) with
   the account's settings, as either is told and only once the seated reader's Desk is read. None of

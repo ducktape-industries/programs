@@ -1138,7 +1138,7 @@ pub(crate) fn change_row(
 pub(crate) fn when(seconds: i64) -> String {
     // a time before 1970 reads as 1970
     let at = u64::try_from(seconds).unwrap_or_default() * 1000;
-    format!("{}, {}", design::day(at), design::clock(at))
+    words::said_at(at)
 }
 
 /// One commit (`parts.tsx` `CommitRow`): its title, `<short> · <author> ·

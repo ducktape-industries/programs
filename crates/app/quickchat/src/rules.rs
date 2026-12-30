@@ -124,7 +124,7 @@ pub(crate) fn say(
     agent: AccountNumber,
     message_id: String,
     blocks: Vec<Block>,
-) -> Result<(), Error> {
+) -> Result<QuickchatId, Error> {
     may_be_said(ctx)?;
     let title = Title::of_a_question(&blocks);
     let mut row = go_on(ctx, agent, title.clone())?;
@@ -133,7 +133,8 @@ pub(crate) fn say(
         row.title = title;
         QUICKCHATS.put(ctx, &row.id, &row);
     }
-    say_in(ctx, (row.id, agent), message_id, blocks)
+    say_in(ctx, (row.id, agent), message_id, blocks)?;
+    Ok(row.id)
 }
 
 /// The quickchat the sender has going with `agent`, opened under this title where none is.

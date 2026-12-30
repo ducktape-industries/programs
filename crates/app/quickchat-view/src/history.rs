@@ -4,7 +4,8 @@ use std::collections::BTreeSet;
 use std::ops::Range;
 use std::rc::Rc;
 
-use conversations_contract::{Address, Block, MsgRow, document};
+use conversation::document;
+use messaging_trait::{Block, Message};
 use quickchat_contract::QuickchatRow;
 use serde::{Deserialize, Serialize};
 use view::design::{Face, Ladder, Nav, Type, space};
@@ -495,15 +496,15 @@ async fn found(
 ) -> Result<(Vec<Entry>, Cursor), Error> {
     loop {
         let hits = host
-            .query(conversations_contract::ask::TextSearchAmong {
+            .query(messaging_trait::ask::Find {
                 text: text.clone(),
                 program: program.clone(),
                 kind: quickchat_contract::QUICKCHAT.to_owned(),
-                page: conversations_contract::PageRequest { after, limit: None },
+                page: messaging_trait::PageRequest { after, limit: None },
             })
             .await?;
         let mut met = BTreeSet::new();
-        let mut said: Vec<(u64, MsgRow)> = (hits.items.into_iter())
+        let mut said: Vec<(u64, Message)> = (hits.items.into_iter())
             .filter_map(|row| Some((quickchat_of(&row)?, row)))
             .collect();
         said.retain(|(quickchat, _)| met.insert(*quickchat));
@@ -522,12 +523,11 @@ async fn found(
     }
 }
 
-fn quickchat_of(row: &MsgRow) -> Option<u64> {
-    let at = Address::of_root_key(&row.root_key)?;
-    at.resource.id.parse().ok()
+fn quickchat_of(row: &Message) -> Option<u64> {
+    row.at.resource.id.parse().ok()
 }
 
-fn entries_of(said: Vec<(u64, MsgRow)>, listed: Vec<QuickchatRow>) -> Vec<Entry> {
+fn entries_of(said: Vec<(u64, Message)>, listed: Vec<QuickchatRow>) -> Vec<Entry> {
     let mut said = said.into_iter();
     let entries = listed.into_iter().filter_map(|row| {
         let (_, message) = said.find(|(quickchat, _)| *quickchat == row.id)?;

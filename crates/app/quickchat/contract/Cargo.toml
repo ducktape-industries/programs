@@ -13,5 +13,4 @@ program = { path = "../../../sdk/program" }
 store = { path = "../../../sdk/store" }
 
 [dev-dependencies]
-conversations = { path = "../../conversations" }
 describe = { path = "../../../sdk/describe" }

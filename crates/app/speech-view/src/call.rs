@@ -5,12 +5,10 @@ use std::collections::BTreeSet;
 use std::rc::Rc;
 
 use abi::open::Open;
-use chat_contract::{PageRequest, Principal};
-use conversations_contract::{Address, MsgRow};
-use harness_contract::post_input::message_id;
-use harness_contract::{LiveFeed, PostFate, PostHeard};
+use agents_trait::{ActivityState, DraftHeld, LiveFeed, Mark, PostFate, PostHeard, Where};
 use huddle_contract::Lent;
 use huddle_contract::words::Fragment;
+use messaging_trait::{Address, Block, Message, PageRequest, Principal, Said};
 use serde::{Deserialize, Serialize};
 use speech_contract::{Contract as SpeechProgram, Standing};
 use view::Ended;
@@ -24,14 +22,13 @@ use view::methods::{
     VoiceSealOffer, VoiceSealed, VoiceSend, VoiceSendEvent,
 };
 use view::prelude::*;
-use working_view::Hears;
+use working_view::{Doing, Hears, Turns};
 
 use crate::talk::{self, Heard, Moment, Talk};
 use crate::{Language, called, failed, log, refused, why_not};
 
 pub const CHANNEL: &str = "oai-events";
 pub const REPLIES_PAGE: u64 = 50;
-pub const WORK_PAGE: u64 = 4;
 
 /// Where the call stands, as the person sees it.
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
@@ -58,12 +55,14 @@ pub struct With {
 }
 
 impl With {
-    fn header_goes_at(&self, session: &str) -> Address {
+    async fn header_goes_at(&self, host: &Host, session: &str) -> Result<Address, Error> {
         if self.is_written_apart {
-            return Address::of(speech_contract::told::place(session));
+            return Ok(Address::of(speech_contract::told::place(session)));
         }
+        let keeper = host.seat(rooms_trait::NAME).await?;
         let thread = self.huddle.as_ref().and_then(|huddle| huddle.thread);
-        Address::in_thread(chat_contract::room(&self.room), thread)
+        let room = rooms_trait::room(&keeper, &self.room);
+        Ok(Address::in_thread(room, thread))
     }
 }
 
@@ -84,7 +83,13 @@ pub(crate) struct Timeline {
 #[derive(Default)]
 struct Follows {
     session: Option<view::Standing>,
-    work: Option<view::Standing>,
+    marks: Option<Task<()>>,
+    /// The agent at work in the call's thread.
+    mark: Option<Mark>,
+    turns: Turns,
+    drafts: Option<view::Standing>,
+    /// The post it writes, as far as the chain has it.
+    written: Option<agents_trait::Draft>,
     replies: Option<Task<()>>,
     /// What the agent writes, as it writes it.
     answers: working_view::Heard,
@@ -108,14 +113,22 @@ async fn fate(host: Host, draft: Draft) -> Result<Option<&'static str>, Error> {
         message: draft.message,
         feed: draft.feed,
     };
-    let asked = harness_contract::ask::PostFates { posts: vec![post] };
+    let asked = agents_trait::ask::Fates { posts: vec![post] };
     let fates = host.query(asked).await?;
-    Ok(match fates.first().and_then(Open::read) {
+    Ok(match fates.first() {
         Some(PostFate::Failed) => Some(say!(agents_answer_failed_to_post)),
         Some(PostFate::Withdrawn) => Some(say!(agents_answer_was_withdrawn)),
         Some(PostFate::BrokeOff) => Some(say!(agents_answer_broke_off_before)),
-        Some(PostFate::Forms | PostFate::Posted) | None => None,
+        Some(PostFate::Forms | PostFate::Posted | PostFate::Other(_)) | None => None,
     })
+}
+
+fn nothing_held(conversation: u64) -> DraftHeld {
+    DraftHeld {
+        conversation,
+        message: None,
+        bytes: 0,
+    }
 }
 
 struct Offered {
@@ -144,7 +157,9 @@ pub struct Call {
     pub muted: bool,
     pub session: Option<String>,
     pub live: Option<String>,
-    pub root: Option<u64>,
+    /// The program that keeps what is said, and the thread the call is written in.
+    posts_to: String,
+    pub thread: Option<Address>,
     pub unfolded: BTreeSet<usize>,
     answered: bool,
     seen: u64,
@@ -180,8 +195,6 @@ pub struct Call {
     #[serde(skip)]
     follows: Follows,
     #[serde(skip)]
-    work: Option<harness_contract::PageResponse<harness_contract::PostedWork>>,
-    #[serde(skip)]
     words: Option<Track<Fragment>>,
     #[serde(skip)]
     words_listening: u32,
@@ -195,6 +208,8 @@ impl Hears for Call {
     }
 
     fn went_on(&mut self, _: u64, cx: &mut Context<Self>) {
+        let said = self.follows.answers.being_said();
+        self.follows.turns.hears(said);
         self.let_go_unsaid(cx);
         self.speak_draft(cx);
         cx.notify();
@@ -222,10 +237,17 @@ impl Call {
             ..Call::default()
         };
         call.attach(names, cx);
-        let posts_to = conversations_contract::PROGRAM.to_owned();
-        let allowing = cx.host().ask::<OpAllow>(posts_to);
+        let host = cx.host();
+        let allowing = async move {
+            let posts_to = host.seat(messaging_trait::NAME).await?;
+            host.ask::<OpAllow>(posts_to.clone()).await?;
+            Ok::<_, Error>(posts_to)
+        };
         let reaching = cx.land(allowing, |call, allowed, cx| match allowed {
-            Ok(()) => call.connect(cx),
+            Ok(posts_to) => {
+                call.posts_to = posts_to;
+                call.connect(cx);
+            }
             Err(refusal) => {
                 let why = refused(&cx.host(), say!(calls_posts), &refusal);
                 call.finish(why, cx);
@@ -686,19 +708,19 @@ impl Call {
             return;
         };
         let message_id = format!("voice-{session}");
-        let at = self.with.header_goes_at(&session);
-        let thread = at.thread();
-        let post = conversations_contract::Op::PostText {
-            at,
-            message_id: message_id.clone(),
-            text: self.to_agent(&talk::root_post(&session, self.with.me, self.with.agent)),
-        };
-        let host = cx.host();
+        let text = self.to_agent(&talk::root_post(&session, self.with.me, self.with.agent));
+        let (host, with) = (cx.host(), self.with.clone());
         let posting = async move {
-            let posted = host
-                .ask::<Submit<conversations_contract::Contract>>(post)
-                .await;
-            let posted = host.ended(conversations_contract::PROGRAM, posted).await;
+            let unread =
+                |refusal: Error| refused(&host, say!(calls_thread_wasnt_posted_so), &refusal);
+            let at = with.header_goes_at(&host, &session).await.map_err(unread)?;
+            let post = messaging_trait::act::Post(messaging_trait::Post {
+                at: at.clone(),
+                message_id: message_id.clone(),
+                said: Said::typed(&text),
+                author: None,
+            });
+            let posted = host.act(post).await;
             let unposted = || {
                 let absent = || {
                     failed(
@@ -712,22 +734,24 @@ impl Call {
             if !matches!(posted, Ended::Applied(_) | Ended::Unknown) {
                 return Err(unposted());
             }
-            let asked = conversations_contract::ask::MessageById { message_id };
-            match host.query(asked).await {
-                Ok(Some(row)) => Ok((thread.unwrap_or(row.seq), row.seq)),
-                Ok(None) => Err(unposted()),
-                Err(refusal) => Err(refused(&host, say!(calls_thread_wasnt_posted_so), &refusal)),
-            }
+            let asked = messaging_trait::ask::Message {
+                message_id,
+                reader: None,
+            };
+            let header = host.query(asked).await.map_err(unread)?;
+            let header = header.ok_or_else(unposted)?.seq;
+            let root = at.thread().unwrap_or(header);
+            Ok((Address::in_thread(at.resource, Some(root)), header))
         };
         cx.see_out(posting, Self::rooted);
     }
 
-    fn rooted(&mut self, posted: Result<(u64, u64), String>, cx: &mut Context<Self>) {
-        let (root, header) = match posted {
+    fn rooted(&mut self, posted: Result<(Address, u64), String>, cx: &mut Context<Self>) {
+        let (thread, header) = match posted {
             Ok(posted) => posted,
             Err(why) => return self.post_failed(say!(calls_thread_wasnt_posted_so), why, cx),
         };
-        self.root = Some(root);
+        self.thread = Some(thread);
         self.seen = header;
         if self.ongoing() {
             self.follow_work(cx);
@@ -740,13 +764,12 @@ impl Call {
         cx.notify();
     }
 
-    pub(crate) fn thread(&self) -> Option<Address> {
-        let place = self.with.header_goes_at(self.session.as_ref()?);
-        Some(Address::in_thread(place.resource, Some(self.root?)))
+    pub(crate) fn posts_to(&self) -> &str {
+        &self.posts_to
     }
 
     fn post_delegations(&mut self, cx: &mut Context<Self>) {
-        let Some(session) = self.session.clone().filter(|_| self.root.is_some()) else {
+        let Some(session) = self.session.clone().filter(|_| self.thread.is_some()) else {
             return;
         };
         for delegation in std::mem::take(&mut self.unposted) {
@@ -761,16 +784,17 @@ impl Call {
     }
 
     fn post(&mut self, suffix: &str, text: String, failing: &'static str, cx: &mut Context<Self>) {
-        let (Some(thread), Some(session)) = (self.thread(), self.session.as_ref()) else {
+        let (Some(thread), Some(session)) = (self.thread.clone(), self.session.as_ref()) else {
             return;
         };
-        let post = conversations_contract::Op::PostText {
+        let post = messaging_trait::act::Post(messaging_trait::Post {
             at: thread,
             message_id: format!("voice-{session}-{suffix}"),
-            text,
-        };
-        let host = cx.host().unfelt();
-        submit::<conversations_contract::Contract>(host, post, cx, move |call, posted, cx| {
+            said: Said::typed(&text),
+            author: None,
+        });
+        let posted = cx.host().unfelt().act(post);
+        cx.see_out(posted, move |call, posted, cx| {
             if let Some(why) = why_not(&cx.host(), failing, &posted) {
                 call.post_failed(failing, why, cx);
             }
@@ -782,30 +806,64 @@ impl Call {
         cx.emit(Told::Unposted(why));
     }
 
-    pub fn work_ask(&self) -> Option<harness_contract::ask::PostedWork> {
-        let place = Address::of(self.thread()?.resource);
-        Some(harness_contract::ask::PostedWork {
-            channel: harness_contract::Place::of(place, None).room(),
-            thread: self.root,
-            page: harness_contract::PageRequest::first(WORK_PAGE),
-        })
-    }
-
     fn follow_work(&mut self, cx: &mut Context<Self>) {
-        let Some(question) = self.work_ask() else {
+        let Some(thread) = self.thread.clone() else {
             return;
         };
-        let work = cx.watch(question, |call: &mut Self, work, cx| match work {
-            Ok(work) => {
-                call.work = Some(work);
-                let answers = call.working().map(|activity| activity.conversation);
-                working_view::hear(call, answers.into_iter().collect(), cx);
-                call.speak_draft(cx);
-                cx.notify();
-            }
-            Err(refusal) => log(&cx.host(), "the agent's work", refusal),
+        let marks = cx.keep(
+            move |_: &mut Self, reading: &Reading| {
+                let (host, at) = (reading.host(), thread.clone());
+                async move {
+                    let marks = host.query_all(|page| agents_trait::ask::Marks {
+                        of: Where::At(at.clone()),
+                        page,
+                    });
+                    let read =
+                        |marks: Vec<Open<Mark>>| marks.iter().filter_map(Open::read).collect();
+                    marks.await.map(read)
+                }
+            },
+            |call: &mut Self, marks: Result<Vec<Mark>, Error>, cx| match marks {
+                Ok(marks) => call.marked(marks, cx),
+                Err(refusal) => log(&cx.host(), "the agent's work", refusal),
+            },
+        );
+        self.follows.marks = Some(marks);
+    }
+
+    fn marked(&mut self, marks: Vec<Mark>, cx: &mut Context<Self>) {
+        let is_the_agents = |mark: &Mark| {
+            let is_here = Some(&mark.at) == self.thread.as_ref();
+            is_here && mark.agent == self.with.agent && mark.state != ActivityState::Stopped
+        };
+        let mark = marks.into_iter().find(is_the_agents);
+        let conversation = mark.as_ref().map(|mark| mark.conversation);
+        let before = std::mem::replace(&mut self.follows.mark, mark);
+        if before.map(|mark| mark.conversation) != conversation {
+            self.follow_drafts(conversation, cx);
+        }
+        working_view::hear(self, conversation.into_iter().collect(), cx);
+        let turns: fn(&mut Self) -> &mut Turns = |call| &mut call.follows.turns;
+        working_view::follow(self, turns, Self::working, conversation, cx);
+        self.speak_draft(cx);
+        cx.notify();
+    }
+
+    fn follow_drafts(&mut self, conversation: Option<u64>, cx: &mut Context<Self>) {
+        self.follows.written = None;
+        self.follows.drafts = conversation.map(|conversation| {
+            let drafts = agents_trait::ask::Drafts {
+                held: vec![nothing_held(conversation)],
+            };
+            cx.watch(drafts, |call: &mut Self, drafts, cx| match drafts {
+                Ok(drafts) => {
+                    call.follows.written = drafts.iter().find_map(Open::read);
+                    call.speak_draft(cx);
+                    cx.notify();
+                }
+                Err(refusal) => log(&cx.host(), "what the agent writes", refusal),
+            })
         });
-        self.follows.work = Some(work);
     }
 
     fn speak_draft(&mut self, cx: &mut Context<Self>) {
@@ -826,16 +884,17 @@ impl Call {
 
     /// The agent's post to speak now, as far as it is known: heard as it is written, or landed.
     fn draft(&self) -> Option<Draft> {
-        let posted = self.posted_work()?;
-        let conversation = posted.activity.conversation;
-        let landed = posted.posting.clone().map(|call| Draft {
-            message: message_id(conversation, &call),
-            conversation,
-            text: posted.activity.text.clone(),
+        let mark = self.mark()?;
+        let written = self.follows.written.as_ref();
+        let written = written.filter(|written| written.at == mark.at);
+        let landed = written.filter(|written| self.talk.awaits(&written.message));
+        let landed = landed.map(|written| Draft {
+            message: written.message.clone(),
+            conversation: written.conversation,
+            text: written.text.clone(),
             feed: None,
         });
-        let landed = landed.filter(|draft| self.talk.awaits(&draft.message));
-        let Some(heard) = self.heard_draft(&posted.activity) else {
+        let Some(heard) = self.heard_draft(mark) else {
             return landed;
         };
         let same = landed.filter(|landed| landed.message == heard.message);
@@ -843,16 +902,16 @@ impl Call {
         Some(further.unwrap_or(heard))
     }
 
-    fn heard_draft(&self, at: &harness_contract::Activity) -> Option<Draft> {
+    fn heard_draft(&self, mark: &Mark) -> Option<Draft> {
         let answers = &self.follows.answers;
-        let reply = answers.reply(at.conversation)?;
-        let mut here = reply.posts().filter(|post| post.place == at.place);
+        let reply = answers.reply(mark.conversation)?;
+        let mut here = reply.posts().filter(|post| post.at == mark.at);
         let post = here.find(|post| self.talk.awaits(&post.message))?;
         Some(Draft {
             message: post.message,
-            conversation: at.conversation,
+            conversation: mark.conversation,
             text: post.text.to_owned(),
-            feed: answers.feed(at.conversation).cloned(),
+            feed: answers.feed(mark.conversation).cloned(),
         })
     }
 
@@ -860,7 +919,7 @@ impl Call {
         let (asked, message) = (draft.clone(), draft.message.clone());
         let fate = cx.keep(
             move |_: &mut Self, reading: &Reading| fate(reading.host(), asked.clone()),
-            move |call: &mut Self, dropped: Result<Option<&'static str>, Error>, cx| match dropped {
+            move |call: &mut Self, fate: Result<Option<&'static str>, Error>, cx| match fate {
                 Ok(Some(why)) => call.dropped(&message, why, cx),
                 Ok(None) => {}
                 Err(refusal) => log(&cx.host(), "the agent's post", refusal),
@@ -896,56 +955,26 @@ impl Call {
         self.draft().map(|draft| draft.text)
     }
 
-    pub fn working(&self) -> Option<&harness_contract::Activity> {
-        self.posted_work().map(|posted| &posted.activity)
+    /// What the agent does, while it is at work in the call's thread.
+    pub fn working(&self) -> Option<Doing> {
+        let mark = self.mark()?;
+        Some(self.follows.turns.doing(mark.conversation, &mark.state))
     }
 
-    fn posted_work(&self) -> Option<&harness_contract::PostedWork> {
+    fn mark(&self) -> Option<&Mark> {
         let live = matches!(self.stage, Stage::Live | Stage::Ending);
-        let work = self.work.as_ref().filter(|_| live)?;
-        work.items.iter().find(|posted| {
-            let busy = !matches!(
-                posted.activity.state,
-                harness_contract::ActivityState::Stopped
-            );
-            busy && posted.activity.agent == self.with.agent
-        })
+        self.follows.mark.as_ref().filter(|_| live)
     }
 
     fn follow_replies(&mut self, cx: &mut Context<Self>) {
-        let (Some(root), Some(thread)) = (self.root, self.thread()) else {
+        let Some(thread) = self.thread.clone() else {
             return;
         };
-        let me = self.with.me;
         let replies = cx.keep(
             move |call: &mut Self, reading: &Reading| {
-                let (host, resource) = (reading.host(), thread.resource.clone());
-                let from = call.seen + 1;
-                async move {
-                    let (mut replies, mut after) = (Vec::new(), None);
-                    loop {
-                        let ask = conversations_contract::ask::RepliesBetween {
-                            resource: resource.clone(),
-                            root_seq: root,
-                            viewer: vec![Principal::Account(me)],
-                            from,
-                            before: None,
-                            page: conversations_contract::PageRequest {
-                                after,
-                                limit: Some(REPLIES_PAGE),
-                            },
-                        };
-                        let (_, read) = host.query(ask).await?;
-                        after = read.next;
-                        replies.extend(read.items);
-                        if after.is_none() {
-                            replies.reverse();
-                            return Ok(replies);
-                        }
-                    }
-                }
+                new_since(reading.host(), thread.clone(), call.seen)
             },
-            |call: &mut Self, replies: Result<Vec<MsgRow>, Error>, cx| match replies {
+            |call: &mut Self, replies: Result<Vec<Message>, Error>, cx| match replies {
                 Ok(replies) => call.replied(replies, cx),
                 Err(refusal) => {
                     let why = refused(&cx.host(), say!(calls_thread), &refusal);
@@ -957,11 +986,11 @@ impl Call {
         self.follows.replies = Some(replies);
     }
 
-    fn replied(&mut self, replies: Vec<MsgRow>, cx: &mut Context<Self>) {
+    fn replied(&mut self, replies: Vec<Message>, cx: &mut Context<Self>) {
         let seen = self.seen;
         self.seen = replies.last().map_or(seen, |row| row.seq.max(seen));
         let agent = Principal::Account(self.with.agent);
-        let from_the_agent: Vec<MsgRow> = replies
+        let from_the_agent: Vec<Message> = replies
             .into_iter()
             .filter(|row| row.seq > seen)
             .filter(|row| row.author == agent)
@@ -984,12 +1013,14 @@ impl Call {
 
     fn tell_replies_shown_through(&self, reply: u64, cx: &mut Context<Self>) {
         let shows_all = self.with.is_written_apart && !self.a_reply_went_unshown;
-        let (true, Some(root), Some(thread)) = (shows_all, self.root, self.thread()) else {
+        let thread = self.thread.as_ref().filter(|_| shows_all);
+        let Some((thread, root)) = thread.and_then(|thread| Some((thread, thread.thread()?)))
+        else {
             return;
         };
-        let conversation = Address::of(thread.resource);
+        let conversation = Address::of(thread.resource.clone());
         cx.host().notify::<TellShown>(ReadPlace {
-            conversation: conversations_contract::link::path(&conversation, None).join("/"),
+            conversation: messaging_trait::link::path(&conversation, None).join("/"),
             read_to: root,
             threads: vec![(root, reply)],
             since: 0,
@@ -1085,7 +1116,7 @@ impl Call {
         self.follows = Follows::default();
         if let Some(session) = self.session.clone() {
             let ending = self.to_agent(&talk::ending_post(&session, &reason));
-            match self.root {
+            match self.thread {
                 Some(_) => self.post_ending(ending, cx),
                 None => self.unposted_end = Some(ending),
             }
@@ -1234,12 +1265,36 @@ pub fn phone_outputs(listed: &[AudioDevice]) -> Option<Outputs> {
     })
 }
 
-fn paragraphs(row: &MsgRow) -> (String, String) {
+/// What was said in the thread after `seen`, oldest first.
+async fn new_since(host: Host, thread: Address, seen: u64) -> Result<Vec<Message>, Error> {
+    let (mut replies, mut after) = (Vec::new(), None);
+    loop {
+        let ask = messaging_trait::ask::Messages {
+            at: thread.clone(),
+            around: None,
+            reader: None,
+            page: PageRequest {
+                after,
+                limit: Some(REPLIES_PAGE),
+            },
+        };
+        let read = host.query(ask).await?;
+        let oldest = read.items.last().map_or(0, |reply| reply.seq);
+        replies.extend(read.items.into_iter().filter(|reply| reply.seq > seen));
+        after = read.next.filter(|_| oldest > seen);
+        if after.is_none() {
+            replies.reverse();
+            return Ok(replies);
+        }
+    }
+}
+
+fn paragraphs(row: &Message) -> (String, String) {
     let blocks: Vec<String> = row
         .blocks
         .iter()
         .filter_map(|block| match block {
-            conversations_contract::Block::Paragraph(spans) => {
+            Block::Paragraph(spans) => {
                 let text: String = spans.iter().map(|span| span.text.as_str()).collect();
                 let said = !text.trim().is_empty();
                 said.then(|| text.trim().to_owned())
@@ -1249,7 +1304,10 @@ fn paragraphs(row: &MsgRow) -> (String, String) {
         .collect();
     match blocks.split_first() {
         Some((first, rest)) => (first.clone(), rest.join("\n\n")),
-        None => (talk::first_paragraph(&row.text), String::new()),
+        None => (
+            talk::first_paragraph(&messaging_trait::plain_text(&row.blocks)),
+            String::new(),
+        ),
     }
 }
 

@@ -8,7 +8,7 @@ use files_contract::delivery::State;
 use files_sealed::settings::custody::{self, Device};
 use files_sealed::settings::envelope::Keys;
 use files_sealed::settings::{Row, Seat, Unopened};
-use notifications_contract::{KeptRead, PageRequest, PageResponse, ask::Reads};
+use notifications_trait::{KeptRead, PageRequest, PageRows, ask::Reads};
 use view::methods::{
     HostSession, ReadMark, ReadsOwed, ReadsTaken, SealedMark, TakeReads, TellReads, WatchReadsOwed,
     refusal,
@@ -124,11 +124,7 @@ impl AccountReads {
         self.follows_record = Some(cx.watch(record, Self::record_moved));
     }
 
-    fn record_moved(
-        &mut self,
-        page: Result<PageResponse<KeptRead>, Error>,
-        cx: &mut Context<Self>,
-    ) {
+    fn record_moved(&mut self, page: Result<PageRows<KeptRead>, Error>, cx: &mut Context<Self>) {
         match page {
             Ok(page) => {
                 self.caught_up = page.items.is_empty();

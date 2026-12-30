@@ -90,16 +90,18 @@ fn a_changed_age_draws_its_own_row_alone() {
 
 fn at_1111_with_a_tool_in_hand(cx: &TestAppContext, does: Rc<Cell<&'static str>>) {
     cx.host()
-        .handle::<Asked<harness::Harness>>(move |query| match query {
-            harness::Query::AtWork { .. } => Ok(harness::Reply::AtWork(harness::PageRows {
-                items: vec![Open::of(&at_1111())],
-                next: None,
-            })),
-            harness::Query::WaitsOnProvider { .. } => {
-                Ok(harness::Reply::WaitsOnProvider(Vec::new()))
+        .handle::<Asked<agents_trait::Asked>>(move |query| match query {
+            agents_trait::Query::Works { .. } => {
+                Ok(agents_trait::Reply::Works(agents_trait::PageRows {
+                    items: vec![Open::of(&at_1111())],
+                    next: None,
+                }))
             }
-            harness::Query::TurnsNow { .. } => {
-                let turn = harness::TurnNow {
+            agents_trait::Query::Unanswered { .. } => {
+                Ok(agents_trait::Reply::Unanswered(Vec::new()))
+            }
+            agents_trait::Query::Turns { .. } => {
+                let turn = agents_trait::TurnNow {
                     conversation: 41,
                     tools: 3,
                     latest: does.get().into(),
@@ -107,9 +109,9 @@ fn at_1111_with_a_tool_in_hand(cx: &TestAppContext, does: Rc<Cell<&'static str>>
                     icon: Default::default(),
                     is_on_its_way: Default::default(),
                 };
-                Ok(harness::Reply::TurnsNow(vec![turn.into()]))
+                Ok(agents_trait::Reply::Turns(vec![turn.into()]))
             }
-            other => panic!("unexpected harness query: {other:?}"),
+            other => panic!("unexpected question of agents: {other:?}"),
         });
 }
 
@@ -123,7 +125,7 @@ fn a_step_of_an_agents_work_draws_the_one_row_it_is_at() {
     has(&cx, &["committing code"]);
     cx.drawn_until_parked();
     does.set("reading code");
-    cx.host().stand::<harness::Harness>().moved();
+    cx.host().stand::<agents_trait::Asked>().moved();
     let drawn: Vec<String> = cx.drawn_until_parked().into_iter().collect();
     has(&cx, &["reading code"]);
     assert_eq!(drawn, ["task-1111"], "{:?}", cx.memos_lowered_for());
@@ -284,19 +286,23 @@ fn a_rename_refused_after_another_task_opened_waits_under_its_own_title() {
     assert_eq!(typed(&cx), None, "a draft never sent goes with its task");
 }
 
+const CREW: &str = "acme/crew";
+
 #[test]
-fn a_linked_conversation_is_found_by_any_name_of_harness_on_this_network_alone_and_read_by_page() {
+fn a_linked_conversation_is_found_by_any_name_of_whoever_runs_agents_on_this_network_alone_and_read_by_page()
+ {
     let link = |chain: &str, conversation| {
-        working_view::work_link(chain, 21, conversation).expect("a conversation has a link")
+        working_view::work_link(chain, CREW, 21, conversation).expect("a conversation has a link")
     };
     let here = "example-0a1b2c3d";
-    let by_its_former_name = link(here, 52).replace("@ducktape-industries/harness", "harness");
+    let by_its_former_name = link(here, 52).replace("@acme/crew", "crew");
     let links = [
         link(here, 51),
         by_its_former_name,
         link("elsewhere-00000000", 53),
     ];
     let mut cx = hosted(false);
+    cx.host().fills(agents_trait::NAME, Some(CREW));
     cx.host()
         .handle::<Asked<::task::Task>>(move |query| match query {
             Query::KindedLinks { task: 1111, .. } => {
@@ -309,8 +315,8 @@ fn a_linked_conversation_is_found_by_any_name_of_harness_on_this_network_alone_a
         Ok(programs_contract::Reply::Program {
             height: 1,
             entry: Some(programs_contract::Entry {
-                program: harness::PROGRAM.to_owned(),
-                code: harness::BlobId::Sha256([1; 32]),
+                program: CREW.to_owned(),
+                code: abi::BlobId::Sha256([1; 32]),
                 params: Vec::new(),
             }),
         })
@@ -319,16 +325,12 @@ fn a_linked_conversation_is_found_by_any_name_of_harness_on_this_network_alone_a
     let asked: Rc<RefCell<Vec<Vec<u64>>>> = Rc::default();
     let asks = asked.clone();
     cx.host()
-        .handle::<Asked<harness::Harness>>(move |query| match query {
-            harness::Query::BoundHere { .. } => {
-                Ok(harness::Reply::BoundHere(page_of(Vec::new(), None)))
+        .handle::<Asked<agents_trait::Asked>>(move |query| match query {
+            agents_trait::Query::Works { .. } => {
+                Ok(agents_trait::Reply::Works(page_of(Vec::new(), None)))
             }
-            harness::Query::AtWork { .. } => Ok(harness::Reply::AtWork(harness::PageRows {
-                items: Vec::new(),
-                next: None,
-            })),
-            harness::Query::StandingOf {
-                conversations,
+            agents_trait::Query::Standing {
+                of: Which::These(conversations),
                 page,
             } => {
                 asks.borrow_mut().push(conversations);
@@ -336,10 +338,13 @@ fn a_linked_conversation_is_found_by_any_name_of_harness_on_this_network_alone_a
                     None => (51, Some(vec![1])),
                     Some(_) => (52, None),
                 };
-                let read = session(read, 21, harness::Asking::Idle);
-                Ok(harness::Reply::BoundHere(page_of(vec![read], next)))
+                let read = vec![Open::of(&session(read, 21))];
+                Ok(agents_trait::Reply::Standing(page_of(read, next)))
             }
-            other => panic!("unexpected harness query: {other:?}"),
+            agents_trait::Query::Standing { .. } => {
+                Ok(agents_trait::Reply::Standing(page_of(Vec::new(), None)))
+            }
+            other => panic!("unexpected question of agents: {other:?}"),
         });
     cx.open::<Tasks>();
     in_session(&mut cx, false);
@@ -357,10 +362,6 @@ fn a_linked_conversation_is_found_by_any_name_of_harness_on_this_network_alone_a
     assert!((asked.borrow().iter()).all(|asked| *asked == [51, 52]));
 }
 
-fn page_of<T>(items: Vec<T>, next: Option<Vec<u8>>) -> harness::PageResponse<T> {
-    harness::PageResponse {
-        height: 1,
-        items,
-        next,
-    }
+fn page_of<T>(items: Vec<T>, next: Option<Vec<u8>>) -> agents_trait::PageRows<T> {
+    agents_trait::PageRows { items, next }
 }

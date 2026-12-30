@@ -37,6 +37,8 @@ pub(crate) struct Forming {
     /// Nothing stands any more for a reply before this one, so a late answer about one is let go.
     past: u64,
     heard: Heard,
+    /// The reply heard last, by its number, as the chain tells one.
+    heard_as: Option<(u64, Partial)>,
     thread: u64,
     /// Whether it was read since the conversation opened: what it held then was not written now.
     is_followed: bool,
@@ -75,10 +77,9 @@ impl Forming {
 
     fn being_written(&self) -> Option<&Partial> {
         let reply = self.reply.as_ref()?;
-        let heard = self.heard.reply(self.thread);
-        let heard = heard.filter(|heard| heard.number == reply.number);
-        let heard = heard.map(|heard| &heard.partial);
-        let heard = heard.filter(|heard| {
+        let heard = self.heard_as.as_ref();
+        let heard = heard.filter(|(number, _)| *number == reply.number);
+        let heard = heard.map(|(_, heard)| heard).filter(|heard| {
             let stands = reply.landed.flow == Flow::Open;
             stands && how_far(heard) >= how_far(&reply.landed)
         });
@@ -201,6 +202,8 @@ impl Hears for Forming {
     }
 
     fn went_on(&mut self, _: u64, cx: &mut Context<Self>) {
+        let heard = self.heard.reply(self.thread);
+        self.heard_as = heard.map(|heard| (heard.number, Partial::from(heard)));
         let is_shown = self.last().is_some_and(|last| self.is_heard(last));
         if !(self.is_followed && is_shown) {
             return;

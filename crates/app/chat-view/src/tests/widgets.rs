@@ -146,39 +146,40 @@ fn serve(cx: &TestAppContext, rooms: Rooms, held: Held) {
     cx.host()
         .handle::<BlobSection>(move |ask| Ok((ask.id == code).then(chat_section)));
     let blobs = held.clone();
-    cx.host().handle::<Ask<files::Files>>(move |query| {
+    cx.host().handle::<Ask<files_trait::Asked>>(move |query| {
         Ok(match query {
-            files::Query::Entries { paths } => {
+            files_trait::Query::Stands { path } => {
                 let held = held.borrow();
-                let row = |path: String| {
-                    let (object, text) = held.get(&path)?;
-                    Some(files::EntryRow {
-                        node: files::NodeRow::File {
+                let entry = held
+                    .get(&path)
+                    .map(|(object, text)| files_trait::EntryInfo {
+                        node: files_trait::Node::File {
                             file: blob_of(&path, *object, false),
                             size: text.len() as u64,
                             exec: false,
                         },
-                        path,
+                        path: path.clone(),
                         meta: Default::default(),
-                    })
-                };
-                files::Reply::Entries(paths.into_iter().map(row).collect())
+                    });
+                files_trait::Reply::Stood(files_trait::Stood {
+                    snapshot: None,
+                    entry,
+                })
             }
-            files::Query::Spans { file, .. } => {
+            files_trait::Query::Held { file } => {
                 let held = held.borrow();
                 let mut named = held.iter();
                 let found = named.find(|(path, (object, _))| blob_of(path, *object, false) == file);
-                files::Reply::Spans(found.map(|(path, (object, text))| files::Spans {
+                files_trait::Reply::Held(found.map(|(path, (object, text))| files_trait::Held {
                     size: text.len() as u64,
                     meta: Default::default(),
-                    spans: vec![files::Span {
+                    sealed: false,
+                    pieces: vec![files_trait::Piece {
                         blob: blob_of(path, *object, true),
-                        from: 0,
                         len: text.len() as u64,
                     }],
                 }))
             }
-            files::Query::ProgramPersonalOf { .. } => files::Reply::PersonalFolder(None),
             query => panic!("unexpected files query: {query:?}"),
         })
     });
@@ -439,16 +440,18 @@ fn a_widget_follows_its_source_and_its_file() {
     cx.run_until_parked();
     assert!(cx.has_text("#Ops at 6"), "{:?}", cx.texts());
     let asked = asked_chat(&cx);
-    let commits = cx.host().stream::<view::methods::Changes<files::Files>>();
+    let commits = cx
+        .host()
+        .stream::<view::methods::Changes<files_trait::Asked>>();
     assert!(!commits.subscribed(), "another file's commit is not heard");
-    cx.host().stand::<files::Files>().moved();
+    cx.host().stand::<files_trait::Asked>().moved();
     cx.run_until_parked();
     assert_eq!(asked_chat(&cx), asked, "the file is as it was");
     held.borrow_mut().insert(
         ROOMS.into(),
         (2, LISTED.replace("#{channel.name} at", "{channel.name}:")),
     );
-    cx.host().stand::<files::Files>().moved();
+    cx.host().stand::<files_trait::Asked>().moved();
     cx.run_until_parked();
     assert!(cx.has_text("Ops: 6"), "{:?}", cx.texts());
 }
@@ -1079,7 +1082,7 @@ fn a_text_widget_draws_the_file_its_row_names_as_markdown_for_the_open_room() {
 
     let moved = SUMMARY.replace("Waiting on:** nothing.", "Waiting on:** chief's merge.");
     held.borrow_mut().insert(NOTES.into(), (2, moved));
-    cx.host().stand::<files::Files>().moved();
+    cx.host().stand::<files_trait::Asked>().moved();
     cx.run_until_parked();
     assert!(
         cx.has_text("Waiting on: chief's merge."),

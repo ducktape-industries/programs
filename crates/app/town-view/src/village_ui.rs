@@ -107,9 +107,7 @@ impl Town {
             .iter()
             .find(|r| &r.key == key)
             .and_then(|r| (self.actions(r).into_iter()).find(|(_, candidate)| candidate == action))
-            .and_then(|(_, action)| {
-                action.link(&self.runtime.session.chain_id, self.runtime.session.account)
-            });
+            .and_then(|(_, action)| self.link_of(&action));
         let Some(link) = link else {
             return;
         };
@@ -117,7 +115,7 @@ impl Town {
             return;
         }
         // `link.visit` owns routing and errors; it has no success receipt.
-        // No chat/harness op, synthetic message, or generation request here.
+        // No op, synthetic message, or generation request here.
         cx.host().open_link(&link);
         cx.notify();
     }

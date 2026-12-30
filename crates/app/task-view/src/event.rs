@@ -1,6 +1,7 @@
 //! What an announced step says happened, read from its announcer's own event: a linked change's as
-//! forge tells it and a post as conversations does, in the words older steps already keep, so one
-//! row draws both. A step of any other program, or at another address, keeps its announced line.
+//! forge tells it and a post as the program of conversations does, in the words older steps already
+//! keep, so one row draws both. A step of any other program, or at another address, keeps its
+//! announced line.
 use ::task_contract::{Happened, Step, What};
 use forge_contract::{Verdict, Watched};
 use view::prelude::*;
@@ -21,7 +22,7 @@ fn names(link: Option<&str>, repo: &str, n: u64) -> bool {
 }
 
 fn forged(link: Option<&str>, event: &[u8]) -> Option<Happened> {
-    let (repo, n, happened) = match conversations_contract::frame::decode::<Watched>(event)? {
+    let (repo, n, happened) = match conversation::frame::decode::<Watched>(event)? {
         Watched::Status { commit, status, .. } => {
             return Some(Happened::Checked {
                 commit,
@@ -49,7 +50,7 @@ fn forged(link: Option<&str>, event: &[u8]) -> Option<Happened> {
 }
 
 fn said(event: &[u8]) -> Option<Happened> {
-    let posted = conversations_contract::frame::decode::<conversations_contract::Posted>(event)?;
+    let posted = conversation::frame::decode::<messaging_trait::Posted>(event)?;
     Some(Happened::Said {
         seq: posted.seq,
         thread: posted.thread,
@@ -61,6 +62,7 @@ async fn by(names: &mut Names, host: &Host, program: &str, other: &str) -> bool 
 }
 
 pub(crate) async fn known(host: &Host, names: &mut Names, mut steps: Vec<Step>) -> Vec<Step> {
+    let talks = host.seat(messaging_trait::NAME).await.unwrap_or_default();
     for step in &mut steps {
         let What::Happened { link, happened } = &mut step.what else {
             continue;
@@ -78,9 +80,9 @@ pub(crate) async fn known(host: &Host, names: &mut Names, mut steps: Vec<Step>) 
             continue;
         };
         let by_forge = by(names, host, &program, forge_contract::PROGRAM).await;
-        let by_conversations = by(names, host, &program, conversations_contract::PROGRAM).await;
-        let posted = kind == conversations_contract::POSTED_KIND;
-        let known = match (by_forge, by_conversations, posted) {
+        let by_talks = by(names, host, &program, &talks).await;
+        let posted = kind == messaging_trait::POSTED_KIND;
+        let known = match (by_forge, by_talks, posted) {
             (true, _, _) => forged(link.as_deref(), event),
             (_, true, true) => said(event),
             _ => None,
@@ -98,11 +100,11 @@ mod tests {
 
     #[test]
     fn a_changes_event_is_read_through_the_link_that_names_the_change_alone() {
-        let merged = conversations::frame::encode(&Watched::Merged {
+        let merged = conversation::frame::encode(&Watched::Merged {
             repo: "programs".into(),
             n: 1490,
             oid: "dd75c25e1f04".into(),
-            by: conversations::Principal::Account(21),
+            by: messaging_trait::Principal::Account(21),
         });
         let on = |link: &str| forged(Some(link), &merged);
         let commit = "dd75c25e1f04".to_owned();

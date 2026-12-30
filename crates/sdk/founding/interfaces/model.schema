@@ -8827,8 +8827,83 @@
               "()"
             ],
             [
+              8775261293732232239,
+              "figures/query/Figures",
+              "()"
+            ],
+            [
               4808163178600425399,
               "harness-provider",
+              "()"
+            ],
+            [
+              5262722700913303020,
+              "harness-provider/op/Request",
+              "()"
+            ],
+            [
+              6837959447464870815,
+              "harness-provider/op/Returned",
+              "()"
+            ],
+            [
+              3061867874078730847,
+              "harness-provider/query/Through",
+              "()"
+            ],
+            [
+              4550401464767954874,
+              "harness-provider/query/Answering",
+              "()"
+            ],
+            [
+              5693864089595840955,
+              "harness-provider/query/Turns",
+              "()"
+            ],
+            [
+              6047446773620292110,
+              "harness-provider/query/Waiting",
+              "()"
+            ],
+            [
+              3543172670317947480,
+              "harness-provider/query/Feed",
+              "()"
+            ],
+            [
+              7774264002286236428,
+              "harness-provider/query/Provider",
+              "()"
+            ],
+            [
+              2000747416176150617,
+              "harness-provider/query/Choice",
+              "()"
+            ],
+            [
+              6307102934241030162,
+              "harness-provider/query/Draws",
+              "()"
+            ],
+            [
+              5988374711265919101,
+              "harness-provider/query/Standstill",
+              "()"
+            ],
+            [
+              4564519070015292892,
+              "harness-provider/query/Ready",
+              "()"
+            ],
+            [
+              7153133780881654700,
+              "harness-provider/query/Accounts",
+              "()"
+            ],
+            [
+              2978348164303897013,
+              "harness-provider/query/OpenRequests",
               "()"
             ],
             [
@@ -8837,13 +8912,103 @@
               "()"
             ],
             [
+              2986777442981874949,
+              "model/op/Request",
+              "()"
+            ],
+            [
+              3421185963539909691,
+              "model/op/Returned",
+              "()"
+            ],
+            [
+              5480791093897705528,
+              "model/query/Answering",
+              "()"
+            ],
+            [
+              7718067272993388986,
+              "model/query/Waiting",
+              "()"
+            ],
+            [
+              4742778555367027496,
+              "model/query/Waits",
+              "()"
+            ],
+            [
+              9154599706741120611,
+              "model/query/Feed",
+              "()"
+            ],
+            [
+              1267478921641123505,
+              "model/query/Turns",
+              "()"
+            ],
+            [
+              5009239764806064613,
+              "model/query/Provider",
+              "()"
+            ],
+            [
+              7713622307698451126,
+              "model/query/Choice",
+              "()"
+            ],
+            [
+              725400533264095128,
+              "model/query/Draws",
+              "()"
+            ],
+            [
               7656384791027928253,
               "notifier",
               "()"
             ],
             [
+              1613034451018116829,
+              "notifier/query/Words",
+              "()"
+            ],
+            [
+              130342276102796793,
+              "notifier/query/Panels",
+              "()"
+            ],
+            [
+              1525640432002046849,
+              "notifier/query/Asks",
+              "()"
+            ],
+            [
               2985693500464071710,
               "pending",
+              "()"
+            ],
+            [
+              1380417324377855038,
+              "pending/op/Named",
+              "()"
+            ],
+            [
+              3287326247567741555,
+              "pending/op/Rejoin",
+              "()"
+            ],
+            [
+              5128500236142362064,
+              "pending/op/Withdraw",
+              "()"
+            ],
+            [
+              9188076215271671700,
+              "pending/op/SentOn",
+              "()"
+            ],
+            [
+              5066402498737357888,
+              "pending/query/Names",
               "()"
             ]
           ]

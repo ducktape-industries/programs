@@ -209,6 +209,7 @@ fn programs_answer(
     running: &'static [&'static str],
     chain: Held,
 ) {
+    cx.host().answers_who_fills();
     let held = chain.clone();
     cx.host().handle::<Asked<Programs>>(move |query| {
         let chain = held.borrow();

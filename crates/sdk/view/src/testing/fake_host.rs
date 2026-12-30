@@ -34,6 +34,8 @@ struct State {
     standing: HashMap<String, Vec<Watcher>>,
     stands_none: bool,
     press_is_spent: bool,
+    fills: BTreeMap<String, Option<String>>,
+    answers_who_fills: bool,
 }
 
 /// The program's store on this device, which hosts sharing it read and write as one.
@@ -82,6 +84,10 @@ enum Opens {
 ///   [`stream`](Self::stream), before or after the view subscribes, but for what a host says to
 ///   every view that asks: one a test has not taken the feed of before the view opens hears that it
 ///   stands in a pane, and that its window holds a visit before the one it shows;
+/// - what a view asks by a role's trait comes to the handler of the trait. The role is filled by a
+///   program of its own name until a test says who [`fills`](Self::fills) it, or that its own handler of
+///   `programs` answers that ([`answers_who_fills`](Self::answers_who_fills));
+/// - no program was renamed, unless a handler of `programs` says so;
 /// - a notify waits for nothing.
 ///
 /// Every request is recorded: [`requests`](Self::requests).
@@ -123,7 +129,9 @@ impl FakeHost {
         &self,
         handler: impl FnMut(C::Request) -> Option<Result<C::Reply, Error>> + 'static,
     ) {
-        (self.0.borrow_mut().asks).insert(key::<C>(), answer::<C>(handler));
+        let mut state = self.0.borrow_mut();
+        state.asks.insert(key::<C>(), answer::<C>(handler));
+        tells_who_fills(&mut state);
     }
 
     pub fn ends<C: Method>(
@@ -281,6 +289,18 @@ impl FakeHost {
         moved(&mut self.0.borrow_mut(), |program| {
             program == programs_contract::PROGRAM
         });
+    }
+
+    pub fn answers_who_fills(&self) {
+        self.0.borrow_mut().answers_who_fills = true;
+    }
+
+    /// The program that fills `role` from now on, or that none does.
+    pub fn fills(&self, role: &str, program: Option<&str>) {
+        let mut state = self.0.borrow_mut();
+        let program = program.map(str::to_owned);
+        state.fills.insert(role.to_owned(), program);
+        tells_who_fills(&mut state);
     }
 
     /// The feed of `C`'s subscriptions: every one the view opens, before or
@@ -628,6 +648,12 @@ impl FakeHost {
                         })
                     } else if asks_for_its_networks_words(&state, target, request) {
                         Some(says_nothing_itself(request.id))
+                    } else if let Some(answer) = said_of_programs(&state, target, request) {
+                        Some(Event::Response {
+                            id: request.id,
+                            result: Ok(answer),
+                            done: true,
+                        })
                     } else if let Some(answer) = find(&mut state.asks, kind, target) {
                         let answered = answer(request);
                         held = answered.is_none();
@@ -983,13 +1009,15 @@ fn writes(kind: &str) -> bool {
     )
 }
 
+/// Whom a request is for: the trait it is asked by, whichever program fills that trait's role, or the
+/// program it names.
 fn target_of(request: &Request) -> Option<String> {
     match request.kind.as_str() {
         "program.changes" => crate::wire::decode_asked::<String>(&request.payload).ok(),
         "program.query" | "op.submit" | "chain.ask" | WATCH => {
-            crate::wire::decode_asked::<methods::Call>(&request.payload)
-                .ok()
-                .map(|call| call.target)
+            let call = crate::wire::decode_asked::<methods::Call>(&request.payload).ok()?;
+            let by_trait = program::implements::Called::read(&call.body);
+            Some(by_trait.map_or(call.target, |called| called.of))
         }
         _ => None,
     }
@@ -1161,14 +1189,93 @@ fn stood(state: &mut State, request: &Request, target: Option<&str>) -> Option<O
 /// The question the kit asks for itself, once a test says what its reader reads. A handler that
 /// takes every program's questions is not asked it: only one given for the profile alone is.
 fn asks_for_its_networks_words(state: &State, target: Option<&str>, request: &Request) -> bool {
-    use profile_contract::{Contract, PROGRAM, Query};
-    let given = ("program.query".to_owned(), Some(PROGRAM.to_owned()));
-    if target != Some(PROGRAM) || state.asks.contains_key(&given) {
+    use profile_trait::{Asked, NAME, Query};
+    let given = ("program.query".to_owned(), Some(NAME.to_owned()));
+    if target != Some(NAME) || state.asks.contains_key(&given) {
+        return false;
+    }
+    let is_question = matches!(request.kind.as_str(), "program.query" | WATCH);
+    let asked = || methods::Query::<Asked>::decode_request(&request.payload);
+    is_question && matches!(asked(), Ok(Query::Spoken { .. }))
+}
+
+fn asks_who_fills_a_role(state: &State, target: Option<&str>, request: &Request) -> bool {
+    use programs_contract::{Contract, PROGRAM, Query};
+    if target != Some(PROGRAM) || state.answers_who_fills {
         return false;
     }
     let is_question = matches!(request.kind.as_str(), "program.query" | WATCH);
     let asked = || methods::Query::<Contract>::decode_request(&request.payload);
-    is_question && matches!(asked(), Ok(Query::Spoken { .. }))
+    is_question && matches!(asked(), Ok(Query::Filled))
+}
+
+/// What `programs` is asked that a test need not answer: who fills the roles, and which programs were
+/// renamed.
+fn said_of_programs(state: &State, target: Option<&str>, request: &Request) -> Option<Vec<u8>> {
+    match asks_who_fills_a_role(state, target, request) {
+        true => Some(filled(state)),
+        false => no_program_was_renamed(state, target, request),
+    }
+}
+
+/// Tells each read that asked who fills the roles, where a test changed that.
+fn tells_who_fills(state: &mut State) {
+    let of = programs_contract::PROGRAM;
+    let mut watchers = state.standing.remove(of).unwrap_or_default();
+    let answer = filled(state);
+    for watcher in &mut watchers {
+        let is_told = asks_who_fills_a_role(state, Some(of), &watcher.question)
+            & (watcher.last.as_ref() != Some(&answer));
+        if is_told {
+            watcher.last = Some(answer.clone());
+            state.events.push(Event::Response {
+                id: watcher.id,
+                result: Ok(pushed_answer(answer.clone())),
+                done: false,
+            });
+        }
+    }
+    state.standing.insert(of.to_owned(), watchers);
+}
+
+/// What `view::renamed::Renames` reads, for a test that answers no question to `programs`.
+fn no_program_was_renamed(
+    state: &State,
+    target: Option<&str>,
+    request: &Request,
+) -> Option<Vec<u8>> {
+    use programs_contract::{Contract, PROGRAM, Query, Reply};
+    let given = ("program.query".to_owned(), Some(PROGRAM.to_owned()));
+    let is_question = matches!(request.kind.as_str(), "program.query" | WATCH);
+    let is_unanswered = is_question & (target == Some(PROGRAM)) & !state.asks.contains_key(&given);
+    let asked = is_unanswered.then(|| methods::Query::<Contract>::decode_request(&request.payload));
+    let reply = match asked?.ok()? {
+        Query::Program(program) if program == PROGRAM => Reply::Program {
+            height: 1,
+            entry: None,
+        },
+        Query::Renames(_) => Reply::Renames(Vec::new()),
+        _ => return None,
+    };
+    Some(methods::encode(&reply))
+}
+
+/// Each role a test says a program fills, and each name it handles, as a role filled by the program so
+/// called: no namespaced name is a role's.
+fn filled(state: &State) -> Vec<u8> {
+    let named = state.asks.keys().filter_map(|(_, target)| target.clone());
+    let named = named.filter(|name| !name.contains('/'));
+    let mut fills: BTreeMap<String, Option<String>> =
+        named.map(|name| (name.clone(), Some(name))).collect();
+    fills.extend(state.fills.clone());
+    let filled = fills.into_iter().filter_map(|(role, program)| {
+        Some(programs_contract::Filled {
+            role,
+            program: program?,
+            office: false,
+        })
+    });
+    methods::encode(&programs_contract::Reply::Filled(filled.collect()))
 }
 
 /// A network that puts no line of its own.
@@ -1184,6 +1291,9 @@ fn says_nothing_itself(id: u64) -> Event {
 }
 
 fn answered(state: &mut State, target: &str, question: &Request) -> Option<Result<Vec<u8>, Error>> {
+    if let Some(said) = said_of_programs(state, Some(target), question) {
+        return Some(Ok(said));
+    }
     let answer = find(&mut state.asks, "program.query", Some(target)).unwrap_or_else(|| {
         panic!(
             "{target} is asked a standing question, which its `Query` handler answers: give it \
@@ -1231,9 +1341,15 @@ pub struct Standings<P> {
 }
 
 impl<P: methods::Interface> Standings<P> {
+    /// What the program was asked moves, and what was asked by a trait whose role a test says it
+    /// [`fills`](FakeHost::fills).
     pub fn moved(&self) -> Vec<<methods::Query<P> as Method>::Request> {
         let mut state = self.host.0.borrow_mut();
         let said = moved(&mut state, |program| program == P::NAME);
+        let roles = state.fills.clone().into_iter();
+        let its = roles.filter(|(_, program)| program.as_deref() == Some(P::NAME));
+        let its: Vec<String> = its.map(|(role, _)| role).collect();
+        moved(&mut state, |asked| its.iter().any(|role| role == asked));
         let blocks = find(&mut state.streams, "program.changes", Some(P::NAME)).cloned();
         let ids = blocks.map_or(Vec::new(), |stream| stream.borrow().ids.clone());
         let nothing_named = methods::Changes::<P>::encode_reply(&None);

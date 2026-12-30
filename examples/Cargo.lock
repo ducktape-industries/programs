@@ -667,6 +667,27 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "cf8baf1c55e62ffcace7a9f06f4bd9cd3f0c4beb022d3b367256b91b87513d98"
 
 [[package]]
+name = "messaging-trait"
+version = "0.1.0"
+dependencies = [
+ "abi",
+ "borsh",
+ "crosspond-trait",
+ "design",
+ "ducklink",
+ "identity-contract",
+ "program",
+ "records",
+ "resource-path",
+ "resource-trait",
+ "serde",
+ "store",
+ "typed-link",
+ "unicode-normalization",
+ "words",
+]
+
+[[package]]
 name = "moxcms"
 version = "0.8.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -762,18 +783,6 @@ dependencies = [
 ]
 
 [[package]]
-name = "profile-contract"
-version = "0.1.0"
-dependencies = [
- "borsh",
- "crosspond-trait",
- "ownership-contract",
- "profile-protocol",
- "program",
- "store",
-]
-
-[[package]]
 name = "profile-protocol"
 version = "0.1.0"
 dependencies = [
@@ -781,6 +790,19 @@ dependencies = [
  "borsh",
  "program",
  "protocol",
+]
+
+[[package]]
+name = "profile-trait"
+version = "0.1.0"
+dependencies = [
+ "borsh",
+ "crosspond-trait",
+ "ownership-contract",
+ "profile-protocol",
+ "program",
+ "records",
+ "store",
 ]
 
 [[package]]
@@ -898,6 +920,22 @@ dependencies = [
  "proc-macro2",
  "quote",
  "syn 3.0.6",
+]
+
+[[package]]
+name = "resource-path"
+version = "0.1.0"
+
+[[package]]
+name = "resource-trait"
+version = "0.1.0"
+dependencies = [
+ "abi",
+ "borsh",
+ "program",
+ "records",
+ "serde",
+ "store",
 ]
 
 [[package]]
@@ -1421,11 +1459,13 @@ dependencies = [
  "file-type",
  "futures",
  "identity-contract",
+ "messaging-trait",
  "ownership-contract",
- "profile-contract",
+ "profile-trait",
  "program",
  "programs-contract",
  "qrcodegen",
+ "resource-trait",
  "sentences",
  "serde",
  "serde_json",

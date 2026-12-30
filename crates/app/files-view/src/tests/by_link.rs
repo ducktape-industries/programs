@@ -97,6 +97,7 @@ fn a_path_that_could_not_be_read_says_why_and_is_read_again_where_it_stands() {
     let mut cx = TestAppContext::new();
     net.back(&cx.host());
     cx.host().refuse::<Ask<files::Files>>("unavailable", WHY);
+    (cx.host()).refuse::<Ask<files_trait::Asked>>("unavailable", WHY);
     a_link_opens(&mut cx, &net, "shared/readme.txt", true);
     assert_eq!(drawn(&cx), ("files-linked", Some(1)));
     assert!(

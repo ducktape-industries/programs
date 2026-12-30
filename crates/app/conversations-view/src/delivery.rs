@@ -190,7 +190,7 @@ impl Waiting {
         if self.waits_unnamed() {
             return None;
         }
-        let author = chat_contract::Principal::writer(self.owner.account)?;
+        let author = conversations_contract::Principal::writer(self.owner.account)?;
         let key = self.target.key();
         let files = self.files.iter().map(|file| stands_as(&key, file));
         let mut row = match self
@@ -219,7 +219,8 @@ impl Waiting {
         self.message_id.as_ref() == Some(&row.message_id)
             && row.root_key == crate::place::address(channel).root_key()
             && row.thread == *thread
-            && Some(row.author.clone()) == chat_contract::Principal::writer(self.owner.account)
+            && Some(row.author.clone())
+                == conversations_contract::Principal::writer(self.owner.account)
     }
 
     pub fn reattach(&mut self) {

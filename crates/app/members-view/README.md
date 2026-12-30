@@ -47,7 +47,7 @@ Custom status is a declaration, not online/offline or observed work activity.
 
 A profile reports the account to whoever runs the network, blocks or unblocks
 it, and lets whoever runs the network suspend or resume it, through
-`trust-view`'s dialogs. Report shows while conversations runs, Suspend only to an
+`trust-view`'s dialogs. Report shows where a program keeps what is said, Suspend only to an
 operator (identity's `Operates`); a blocked account offers no Open DM. The
 reader's own profile and a program's offer none of them. They come together, once
 identity has answered all that decides which of them are offered, and beside Open DM
@@ -56,7 +56,7 @@ and Explorer, never between them, so nothing moves under a press.
 An account of a linked network is in none of the lists, which count this network's own, and
 opens by its link as any other: a press on `<network>/<name>` in a message leads here. Its
 page says that name, its number on its own network and what its last card says it is, and
-offers Open DM (chat's `direct_room` says which room), Report, Block and Explorer. It has no
+offers Open DM (the `rooms` trait's `direct::with` says which room), Report, Block and Explorer. It has no
 Suspend, since only its own network suspends it, and no devices, status, policies or
 activity, which that network keeps. Until its network is named the page says neither its
 bare name nor its number here, since either would read as an account of this network.
@@ -81,7 +81,9 @@ itself and shows what it holds:
   Each account opened stays, at rest while another page is shown, so choosing it again
   shows what it held while it is read anew. The words a program said of a transaction stay
   with its row: a transaction never changes, and a node lets go of the old ones. So a row opens
-  Explorer by the account that sent it, whose record activity keeps, and never by the block alone.
+  Explorer by the account that sent it, whose record outlasts the block, and never by the block alone.
+  What the account sent is asked by the trait `activity`, so a network that counts none of it says that
+  it has no activity recorded.
 - `OpenGroup` and `policy-view`'s `PolicyPage` (`owned.rs`): one group and one policy,
   made anew as they come on top.
 

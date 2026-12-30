@@ -1,4 +1,6 @@
 //! A notice reads finished: in the words the program that reported it gives it now.
+use ::program::within::Sealed;
+
 use super::*;
 use abi::open::{Later, Open};
 
@@ -380,4 +382,51 @@ fn a_page_of_quiet_notices_alone_says_how_far_it_went() {
     }
     assert_eq!(since(&chain, 0, None), (Vec::new(), walked, true));
     assert_eq!(since(&chain, walked, None), (Vec::new(), walked + 1, false));
+}
+
+fn by_the_trait(
+    chain: &MockChain,
+    origin: Origin,
+    asked: &notifications_trait::Query,
+) -> Result<notifications_trait::Reply, Error> {
+    let sealed = Sealed::of::<notifications_trait::Op>(asked);
+    chain.query_as(origin, PROGRAM, &sealed)
+}
+
+#[test]
+fn whoever_begins_to_follow_an_account_reads_what_stands_and_the_number_to_go_on_after() {
+    let chain = worders();
+    act(&chain, &Act::Say("first".into()));
+    draws(&chain, "taken-back", 1, Some(Strength::Alert));
+    draws(&chain, "quiet", 1, Some(Strength::Quiet));
+    draws(&chain, "stands", 1, Some(Strength::Ring));
+    draws(&chain, "taken-back", 2, None);
+    let asked = |after| notifications_trait::Query::Told {
+        account: 1,
+        after,
+        limit: None,
+    };
+    let told = |after| {
+        let notifications_trait::Reply::Told(page) =
+            by_the_trait(&chain, signed(ADA), &asked(after)).unwrap()
+        else {
+            panic!("Told answers a page")
+        };
+        let told = page.items.into_iter().map(|told| told.read().unwrap());
+        (seqs(&told.collect::<Vec<_>>()), page.through)
+    };
+    assert_eq!(told(None), (vec![3], 4));
+    assert_eq!(told(Some(4)), (Vec::new(), 4));
+    draws(&chain, "after", 1, Some(Strength::Alert));
+    assert_eq!(told(Some(4)), (vec![5], 5));
+    assert_eq!(told(Some(0)), since_by_its_own(&chain));
+    for after in [None, Some(0)] {
+        let refused = by_the_trait(&chain, signed(b"nobody"), &asked(after));
+        assert_eq!(refused.unwrap_err().code, code::UNAUTHORIZED);
+    }
+}
+
+fn since_by_its_own(chain: &MockChain) -> (Vec<u64>, u64) {
+    let (told, through, _) = since(chain, 0, None);
+    (seqs(&told), through)
 }

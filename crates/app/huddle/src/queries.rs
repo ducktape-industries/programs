@@ -2,12 +2,13 @@
 //! match and each a bounded read of the tables in `state.rs`.
 use ::program::{Error, QueryCtx, Range, corrupt};
 use abi::open::{Later, Open};
+use calls_trait::{Address, Held};
 use identity_contract::CallsAccount as _;
 use store::drawn::PanelDrawn;
 use store::progress::{Over, Progress, StageMark, Tone};
 use store::{PageRequest, PageResponse, PageRows};
 
-use crate::rules::{asking, knocks, standing, waiting};
+use crate::rules::{asking, is_a_channel, knocks, standing, waiting};
 use crate::state::{CALLS, HERE, KNOCKS, MINE, PLACES, PUBLIC, spot};
 use crate::{Asking, Call, Door, Knocker, Knocking, Listed, Place, Placed, Standing, Which};
 
@@ -210,22 +211,39 @@ fn public_entry(
     }))
 }
 
-pub(crate) fn in_place(ctx: &QueryCtx, place: &Place) -> Result<Option<Placed>, Error> {
+fn on_at(ctx: &QueryCtx, place: &Place) -> Result<Option<Listed>, Error> {
     let Some(id) = HERE.get(ctx, &spot(place))? else {
         return Ok(None);
     };
     let call = CALLS
         .get(ctx, &id)?
         .ok_or_else(|| corrupt(HERE.prefix(), id.as_bytes(), "a place with no call"))?;
-    if call.over() {
-        return Ok(None);
-    }
-    let joined = call.joined.len() as u64;
-    Ok(Some(Placed {
+    Ok((!call.over()).then_some(Listed { id, call }))
+}
+
+pub(crate) fn in_place(ctx: &QueryCtx, place: &Place) -> Result<Option<Placed>, Error> {
+    let on = on_at(ctx, place)?;
+    Ok(on.map(|Listed { id, call }| Placed {
         call: id,
         caller: call.caller,
-        joined,
+        joined: call.joined.len() as u64,
         started: call.started,
+    }))
+}
+
+/// How a place stands for whoever shows it, none for one that is no room of chat's.
+pub(crate) fn held(ctx: &QueryCtx, at: Address) -> Result<Option<Held>, Error> {
+    if !is_a_channel(ctx, &at.resource)? {
+        return Ok(None);
+    }
+    let place = Place {
+        thread: at.thread(),
+        channel: at.resource.id,
+    };
+    let on = on_at(ctx, &place)?;
+    Ok(Some(Held {
+        joined: on.map_or_else(Vec::new, |on| on.call.joined),
+        path: place.path(),
     }))
 }
 

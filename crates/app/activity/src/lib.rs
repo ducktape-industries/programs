@@ -1,6 +1,7 @@
 //! The `activity` program: the frames each account acted in, newest first, and how many it sent
 //! each program and each day, as the kernel tells its hooks. Every frame, by signing key too, is
 //! the node's to list (`chain.blocks`, `/v1/activity`); views list what an account did from here.
+mod by_trait;
 mod kept;
 mod program;
 mod rules;

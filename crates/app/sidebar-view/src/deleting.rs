@@ -146,6 +146,21 @@ async fn what_is_in(
 }
 
 impl Sidebar {
+    pub(crate) fn follow_who_keeps_what_ends(&mut self, cx: &mut Context<Self>) {
+        cx.follow_seat(
+            self,
+            tasks_trait::NAME,
+            |view| &mut view.keeps_tasks,
+            |_, _| {},
+        );
+        cx.follow_seat(
+            self,
+            rooms_trait::NAME,
+            |view| &mut view.keeps_rooms,
+            |_, _| {},
+        );
+    }
+
     pub(crate) fn delete_folder(&mut self, folder: u64, cx: &mut Context<Self>) {
         let Some(by) = self.reader.account else {
             return self.send_op(Op::DeleteFolder { folder }, cx);
@@ -243,12 +258,14 @@ impl Sidebar {
     /// sidebar knows, else by the app's name.
     fn what_goes(&self, deleting: &Deleting) -> Vec<String> {
         let mut counted = deleting.counted();
-        let mut take = |program: &String, is_gone| counted.remove(&(program.clone(), is_gone));
+        let mut take = |program: &str, is_gone| counted.remove(&(program.to_owned(), is_gone));
         let pages = take(&self.reader.pages_runs_as, true);
         let pages = pages.map(|count| say!(deleted_pages, count));
-        let tasks = take(&self.reader.task_runs_as, false);
+        let tasks = self.keeps_tasks.program();
+        let tasks = tasks.and_then(|program| take(program, false));
         let tasks = tasks.map(|count| say!(cancelled_tasks, count));
-        let channels = take(&self.reader.chat_runs_as, false);
+        let channels = self.keeps_rooms.program();
+        let channels = channels.and_then(|program| take(program, false));
         let channels = channels.map(|count| say!(closed_channels, count));
         let known = [pages, tasks, channels].into_iter().flatten();
         let mut said: Vec<String> = known.collect();

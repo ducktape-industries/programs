@@ -293,6 +293,11 @@
               6,
               "Held",
               "ActivityState__Held"
+            ],
+            [
+              255,
+              "Other",
+              "ActivityState__Other"
             ]
           ]
         }
@@ -308,6 +313,14 @@
     ],
     [
       "ActivityState__Held",
+      {
+        "struct": {
+          "fields": "empty"
+        }
+      }
+    ],
+    [
+      "ActivityState__Other",
       {
         "struct": {
           "fields": "empty"
@@ -22104,8 +22117,88 @@
           "tag_width": 8,
           "variants": [
             [
+              6566701235958949911,
+              "agents",
+              "()"
+            ],
+            [
+              8345673074266347765,
+              "agents/op/Retry",
+              "()"
+            ],
+            [
+              7558630632361799277,
+              "agents/query/Askable",
+              "()"
+            ],
+            [
+              4227761572147311546,
+              "agents/query/Marks",
+              "()"
+            ],
+            [
+              8759201163562904198,
+              "agents/query/Works",
+              "()"
+            ],
+            [
+              2343352256393357628,
+              "agents/query/Standing",
+              "()"
+            ],
+            [
+              9093541738365354907,
+              "agents/query/Turns",
+              "()"
+            ],
+            [
+              6392204586681849600,
+              "agents/query/Unanswered",
+              "()"
+            ],
+            [
+              8790946491507504552,
+              "agents/query/Drafts",
+              "()"
+            ],
+            [
+              1470818064860089779,
+              "agents/query/Feeds",
+              "()"
+            ],
+            [
+              1923850537002398862,
+              "agents/query/Forming",
+              "()"
+            ],
+            [
+              2991099490811482776,
+              "agents/query/Told",
+              "()"
+            ],
+            [
+              5987545760615189144,
+              "agents/query/ToldBetween",
+              "()"
+            ],
+            [
+              7465640645392971304,
+              "agents/query/Origins",
+              "()"
+            ],
+            [
+              1304307550040023006,
+              "agents/query/Fates",
+              "()"
+            ],
+            [
               7728696416041888801,
               "subscriber",
+              "()"
+            ],
+            [
+              4493109722917200356,
+              "subscriber/op/Heard",
               "()"
             ],
             [
@@ -22114,13 +22207,38 @@
               "()"
             ],
             [
+              1613034451018116829,
+              "notifier/query/Words",
+              "()"
+            ],
+            [
+              130342276102796793,
+              "notifier/query/Panels",
+              "()"
+            ],
+            [
+              1525640432002046849,
+              "notifier/query/Asks",
+              "()"
+            ],
+            [
               7013947173763757255,
               "figures",
               "()"
             ],
             [
+              8775261293732232239,
+              "figures/query/Figures",
+              "()"
+            ],
+            [
               9044730389022423314,
               "asker",
+              "()"
+            ],
+            [
+              8577442285095243891,
+              "asker/query/Enough",
               "()"
             ]
           ]

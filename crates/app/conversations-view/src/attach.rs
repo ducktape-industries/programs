@@ -16,7 +16,7 @@ pub(crate) use view::pictures::Picture;
 use conversations_contract::message::Attachment;
 use conversations_contract::{Block, KeptFile, SealedFile};
 use file_reads::picked::only_names;
-use files_contract::{BlobId, Change, Content};
+use files_trait::{BlobId, Change, Commit, Node, Snapshot};
 use futures::StreamExt;
 use seal::segments;
 use view::file_preview::{Preview, Shows, drawn_format, of_type};
@@ -737,55 +737,36 @@ impl Conversation {
         said: String,
         cx: &mut Context<Self>,
     ) {
-        let op = files_contract::Op::Commit {
+        let commit = files_trait::act::Commit(Commit {
             base: None,
             message: said,
             changes: vec![Change::Put {
                 path: path.clone(),
                 exec: false,
                 meta: selected.meta.clone(),
-                content: Content::Chunks {
-                    size: selected.size,
-                    chunks: selected.chunks.clone(),
-                },
+                size: selected.size,
+                blobs: selected.chunks.clone(),
             }],
+        });
+        let host = cx.host().unfelt();
+        let (at, standing) = (path.clone(), selected.clone());
+        let landed = async move {
+            let answer = host.send(commit).await;
+            let (Ok(Submitted::Applied { until, .. }) | Ok(Submitted::InDoubt { until, .. })) =
+                answer
+            else {
+                let why = design::failure(&answer).unwrap_or_default();
+                return Err(words::not_up_because(&why, &at));
+            };
+            let said = |refusal: Error| design::sentence(&refusal);
+            let files = host.seat(files_trait::NAME).await.map_err(said)?;
+            let stands = async || held_at(&host, &at, &standing).await;
+            let landed = host.landed_by(&files, until, stands).await.map_err(said)?;
+            landed.ok_or(words::NOT_LANDED.to_owned())
         };
-        let ask = (cx.host().unfelt()).ask::<Submit<files_contract::Contract>>(op);
         let on = target.clone();
-        cx.spawn(async move |this, cx| {
-            let host = cx.host();
-            let mut moved = host.subscribe::<Changes<files_contract::Contract>>(());
-            let landed = async {
-                let answer = ask.await;
-                let until = match &answer {
-                    Ok(
-                        view::methods::Submitted::Applied { until, .. }
-                        | view::methods::Submitted::InDoubt { until, .. },
-                    ) => *until,
-                    _ => {
-                        let why = design::failure(&answer).unwrap_or_default();
-                        return Err(words::not_up_because(&why, &path));
-                    }
-                };
-                let mut past = false;
-                loop {
-                    if let Some(snapshot) = held_at(&host, &path, &selected).await? {
-                        return Ok(snapshot);
-                    }
-                    if past {
-                        return Err(words::NOT_LANDED.to_owned());
-                    }
-                    past = match moved.next().await {
-                        Some(Ok(change)) => change.is_some_and(|change| change.height > until),
-                        Some(Err(refusal)) => return Err(design::sentence(&refusal)),
-                        None => true,
-                    };
-                }
-            }
-            .await;
-            let _ = this.update(cx, |chat, cx| {
-                chat.committed(&on, id, Standing::Filed(path, selected), landed, cx);
-            });
+        cx.hear(landed, move |chat, landed, cx| {
+            chat.committed(&on, id, Standing::Filed(path, selected), landed, cx);
         })
         .detach();
     }
@@ -919,12 +900,11 @@ impl Conversation {
     pub(crate) fn remove_filed(&mut self, filed: Vec<(String, [u8; 32])>, cx: &mut Context<Self>) {
         for (path, snapshot) in filed {
             let name = path.rsplit('/').next().unwrap_or_default().to_owned();
-            let op = files_contract::Op::Commit {
-                base: Some(BlobId::Sha256(snapshot)),
+            let ask = cx.host().send(files_trait::act::Commit(Commit {
+                base: Some(Snapshot::named(BlobId::Sha256(snapshot))),
                 message: words::unattached(&name),
                 changes: vec![Change::Remove { path }],
-            };
-            let ask = cx.host().ask::<Submit<files_contract::Contract>>(op);
+            }));
             cx.spawn(async move |this, cx| {
                 let answer = ask.await;
                 if let Some(said) = design::failure(&answer) {
@@ -1163,32 +1143,33 @@ impl Conversation {
     }
 }
 
-async fn held_at(host: &Host, path: &str, selected: &Selected) -> Result<Option<[u8; 32]>, String> {
-    let stat = files_contract::ask::Stat {
-        path: path.to_owned(),
-        at: None,
+/// The snapshot whose file at `path` is the one put there. A host may answer a commit with what its
+/// node predicts, so the snapshot is read once it stands.
+async fn held_at(host: &Host, path: &str, put: &Selected) -> Result<Option<[u8; 32]>, Error> {
+    let stood = host
+        .query(files_trait::ask::Stat {
+            path: path.to_owned(),
+            at: None,
+        })
+        .await?;
+    let node = stood.entry.map(|entry| entry.node);
+    let (Some(snapshot), Some(Node::File { file, .. })) = (stood.snapshot, node) else {
+        return Ok(None);
     };
-    let answer = host.query(stat).await;
-    let (snapshot, entry) = answer.map_err(|refusal| design::sentence(&refusal))?;
-    match (snapshot, entry.map(|entry| entry.node)) {
-        (Some(BlobId::Sha256(snapshot)), Some(files_contract::Node::File { file, .. })) => {
-            let stored = file_reads::whole(host, &file)
-                .await
-                .map_err(|error| design::sentence(&error))?;
-            let same = stored.size == selected.size
-                && stored.meta == selected.meta
-                && file_reads::blobs(&stored) == selected.chunks;
-            Ok(same.then_some(snapshot))
-        }
-        _ => Ok(None),
-    }
+    let held = file_reads::whole(host, &file).await?;
+    let is_it = held.size == put.size && held.meta == put.meta && held.blobs() == put.chunks;
+    let snapshot = is_it.then(|| snapshot.id());
+    Ok(snapshot.and_then(|id| match id {
+        BlobId::Sha256(id) => Some(id),
+        _ => None,
+    }))
 }
 
 /// A chunk blob for each segment of the held file, sealed by the host under `key`.
 fn sealed_chunks(file: u64, size: u64, key: [u8; 32]) -> Vec<NewBlob> {
     (0..segments::count(size))
         .map(|index| NewBlob {
-            kind: files_contract::CHUNK.into(),
+            kind: files_trait::BLOB_KIND.into(),
             body: BlobBody::Sealed { file, index, key },
         })
         .collect()
@@ -1273,7 +1254,7 @@ async fn locate(
                 Some(id) => (Some(id), true),
                 None => match at_its_snapshot(&once, &file).await {
                     Err(refusal) if refusal.code == program::code::NOT_FOUND => {
-                        (at_the_head(&standing, &file).await?, false)
+                        (file_reads::at(&standing, &file.path).await?, false)
                     }
                     answer => (answer?, true),
                 },
@@ -1284,7 +1265,7 @@ async fn locate(
         return Ok(None);
     };
     let held = file_reads::whole(&standing, &id).await?;
-    let locked = match held.meta.contains_key(files_contract::sealed::WRAP) {
+    let locked = match held.sealed {
         true => Locked::ByItsFolder,
         false => Locked::No,
     };
@@ -1295,7 +1276,7 @@ async fn locate(
     Ok(Some(Located {
         file: Some(id),
         size: held.size,
-        blobs: file_reads::blobs(&held),
+        blobs: held.blobs(),
         voice: Voice::in_meta(&held.meta),
         locked,
     }))
@@ -1387,26 +1368,15 @@ fn chunks(blobs: &[BlobId]) -> Vec<[u8; 32]> {
 }
 
 async fn at_its_snapshot(host: &Host, file: &Attachment) -> Result<Option<BlobId>, Error> {
-    let stat = files_contract::ask::Stat {
+    let stat = files_trait::ask::Stat {
         path: file.path.clone(),
-        at: Some(BlobId::Sha256(file.snapshot)),
+        at: Some(Snapshot::named(BlobId::Sha256(file.snapshot))),
     };
-    let (_, entry) = host.query(stat).await?;
-    Ok(match entry.map(|entry| entry.node) {
-        Some(files_contract::Node::File { file, .. }) => Some(file),
+    let stood = host.query(stat).await?;
+    Ok(match stood.entry.map(|entry| entry.node) {
+        Some(files_trait::Node::File { file, .. }) => Some(file),
         _ => None,
     })
-}
-
-async fn at_the_head(host: &Host, file: &Attachment) -> Result<Option<BlobId>, Error> {
-    let paths = vec![file.path.clone()];
-    let entries = host.query(files_contract::ask::Entries { paths }).await?;
-    Ok(
-        match entries.into_iter().flatten().next().map(|entry| entry.node) {
-            Some(files_contract::NodeRow::File { file, .. }) => Some(file),
-            _ => None,
-        },
-    )
 }
 
 async fn holds_a_site(host: &Host, file: &BlobId, size: u64) -> Result<bool, Error> {

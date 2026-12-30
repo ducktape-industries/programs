@@ -37,7 +37,10 @@ fn stop(cx: &mut TestAppContext) {
 }
 
 fn asked(cx: &TestAppContext) -> String {
-    format!("{:?}", cx.host().requests::<Submit<quickchat::Quickchat>>())
+    format!(
+        "{:?}",
+        cx.host().requests::<Submit<questions_trait::Asked>>()
+    )
 }
 
 fn walks(cx: &TestAppContext) -> Option<wire::ElementIdWire> {
@@ -69,7 +72,7 @@ fn what_is_said_heads_the_ask_and_one_press_says_it_again() {
     say(&mut cx, "  Releases  only ");
     assert!(asked(&cx).contains("Tidy my Desk: Releases only"));
     assert!(
-        asked(&cx).contains("AskAside"),
+        asked(&cx).contains("talk: Aside"),
         "it stays off the list of the reader's own quickchats"
     );
     assert!(cx.find(LINE).is_none(), "the ask closes as it is sent");
@@ -88,6 +91,7 @@ fn what_is_said_heads_the_ask_and_one_press_says_it_again() {
 fn an_app_on_desk_is_named_to_the_agent_by_a_link_with_nothing_in_it() {
     let program = subscriptions::PROGRAM;
     let mut cx = desk_of_two(&Quickchat::default());
+    cx.host().fills(subscriptions_trait::NAME, Some(program));
     cx.host().stream::<WatchSlotRail>().send(SlotRail {
         rows: vec![SlotRow {
             program: program.into(),
@@ -156,19 +160,17 @@ fn the_words_wait_for_who_tidies_and_the_group_the_answer_folds_is_shut_until_un
     let quickchat = Quickchat::default();
     (quickchat.borrow_mut()).push(posted(1, READER, "Tidy my Desk: Releases only", Vec::new()));
     let mut cx = desk_of_two(&quickchat);
-    let talk = cx.host().stand::<conversations::Conversations>();
+    let talk = cx.host().stand::<messaging_trait::Asked>();
     say(&mut cx, WORDS);
     press(&mut cx, &format!("desk-tidier-{TIDIER}"));
     assert!(cx.has_text("· Releases only"), "{:?}", cx.texts());
 
-    let answer = conversations::Block::Code {
-        lang: Some("desk-tidy".into()),
-        text: r#"{"groups": [
+    let answer = tidies(
+        r#"{"groups": [
             {"name": "Release", "rows": [1]},
             {"name": "Later", "rows": [2], "folded": true}
-        ]}"#
-        .into(),
-    };
+        ]}"#,
+    );
     (quickchat.borrow_mut()).push(posted(2, TIDIER, "One is a release.", vec![answer]));
     talk.moved();
     cx.run_until_parked();
@@ -184,55 +186,55 @@ fn the_words_wait_for_who_tidies_and_the_group_the_answer_folds_is_shut_until_un
 }
 
 fn answered_by(cx: &TestAppContext, count: u64) {
+    use agents_trait::{AskableAgent, PageRows, Query, Reply, Whom};
     let agents: Vec<_> = (0..count)
-        .map(|at| harness::AskableAgent {
+        .map(|at| AskableAgent {
             agent: 1_000 + at,
             name: format!("agent {at}"),
         })
         .collect();
-    cx.host().handle::<Asked<harness::Harness>>(move |query| {
-        let (mut listed, page) = match query {
-            harness::Query::Askable { page, .. } => (agents.clone(), page),
-            harness::Query::AskableNamed { starts, page, .. } => {
-                let named = agents
-                    .iter()
-                    .filter(|agent| agent.name.starts_with(&starts));
-                (named.cloned().collect(), page)
-            }
-            harness::Query::Marks { .. } => {
-                return Ok(harness::Reply::Marks(harness::PageResponse {
-                    height: 1,
-                    items: Vec::new(),
-                    next: None,
-                }));
-            }
-            other => panic!("Tidy asked harness {other:?}"),
-        };
-        assert_eq!(page.after, None, "a first page is all it asks");
-        let next = (listed.len() > 20).then(|| vec![1]);
-        listed.truncate(20);
-        Ok(harness::Reply::Askable(harness::PageResponse {
-            height: 1,
-            items: listed,
-            next,
-        }))
-    });
+    cx.host()
+        .handle::<Asked<agents_trait::Asked>>(move |query| {
+            let (of, page) = match query {
+                Query::Askable { of, page, .. } => (of, page),
+                Query::Marks { .. } => return Ok(marked(None)),
+                other => panic!("Tidy asked of the agents {other:?}"),
+            };
+            let mut listed = match of {
+                Whom::Anyone => agents.clone(),
+                Whom::Named(starts) => {
+                    let named = agents
+                        .iter()
+                        .filter(|agent| agent.name.starts_with(&starts));
+                    named.cloned().collect()
+                }
+                Whom::These(_) => panic!("Tidy names no agent it asks for"),
+            };
+            assert_eq!(page.after, None, "a first page is all it asks");
+            let next = (listed.len() > 20).then(|| vec![1]);
+            listed.truncate(20);
+            Ok(Reply::Askable(PageRows {
+                items: listed,
+                next,
+            }))
+        });
 }
 
 #[test]
 fn who_tidies_is_one_question_however_many_agents_answer_and_a_typed_name_finds_the_others() {
-    let harness_asked = |cx: &TestAppContext| {
-        let asked = cx.host().requests::<Asked<harness::Harness>>();
-        let of_the_turn = |query: &&harness::Query| matches!(query, harness::Query::Marks { .. });
+    let agents_asked = |cx: &TestAppContext| {
+        let asked = cx.host().requests::<Asked<agents_trait::Asked>>();
+        let of_the_turn =
+            |query: &&agents_trait::Query| matches!(query, agents_trait::Query::Marks { .. });
         let turns = asked.iter().filter(of_the_turn).count();
-        let standing = cx.host().stand::<harness::Harness>().standing();
+        let standing = cx.host().stand::<agents_trait::Asked>().standing();
         (asked.len() - turns, standing - turns)
     };
     for (count, is_found_by_name) in [(3, false), (20, false), (1_000, true)] {
         let mut cx = desk_of_two(&Quickchat::default());
         answered_by(&cx, count);
         say(&mut cx, WORDS);
-        assert_eq!(harness_asked(&cx), (1, 1), "{count} agents");
+        assert_eq!(agents_asked(&cx), (1, 1), "{count} agents");
         assert!(cx.find("desk-tidier-1002").is_some(), "{:?}", cx.texts());
         assert_eq!(cx.find(NAMED).is_some(), is_found_by_name, "{count} agents");
         assert_eq!(focused(&cx), Some("desk-tidiers"));
@@ -249,7 +251,7 @@ fn who_tidies_is_one_question_however_many_agents_answer_and_a_typed_name_finds_
     assert!(cx.find(NAMED).is_some(), "there is nobody to pick");
     cx.simulate_input(NAMED, "agent 99");
     cx.run_until_parked();
-    assert_eq!(harness_asked(&cx), (3, 2), "one question a name");
+    assert_eq!(agents_asked(&cx), (3, 2), "one question a name");
     assert!(cx.find("desk-tidier-1000").is_none(), "{:?}", cx.texts());
     cx.simulate_field_key(NAMED, "down");
     cx.run_until_parked();
@@ -259,7 +261,7 @@ fn who_tidies_is_one_question_however_many_agents_answer_and_a_typed_name_finds_
     assert!(cx.has_text("Asked Agent 1990"), "{:?}", cx.texts());
     assert!(cx.has_text("· Releases only"), "{:?}", cx.texts());
     assert_eq!(
-        harness_asked(&cx),
+        agents_asked(&cx),
         (3, 0),
         "nothing of who may tidy stands once one is picked"
     );
@@ -274,7 +276,7 @@ fn enter_picks_nobody_until_the_name_typed_last_is_answered() {
     cx.run_until_parked();
     assert!(cx.find("desk-tidier-1001").is_some(), "{:?}", cx.texts());
 
-    cx.host().never::<Asked<harness::Harness>>();
+    cx.host().never::<Asked<agents_trait::Asked>>();
     cx.simulate_input(NAMED, "agent 99");
     cx.run_until_parked();
     let of_the_name_before = |cx: &TestAppContext| cx.find("desk-tidier-1001").is_some();
@@ -284,12 +286,12 @@ fn enter_picks_nobody_until_the_name_typed_last_is_answered() {
     cx.run_until_parked();
     assert_eq!(asked(&cx), "[]", "no agent is asked to tidy");
     answered_by(&cx, 1_000);
-    cx.host().answer_held::<Asked<harness::Harness>>();
+    cx.host().answer_held::<Asked<agents_trait::Asked>>();
     cx.run_until_parked();
     assert!(cx.find("desk-tidier-1099").is_some(), "{:?}", cx.texts());
 
     cx.host()
-        .refuse::<Asked<harness::Harness>>("unreachable", "the link is down");
+        .refuse::<Asked<agents_trait::Asked>>("unreachable", "the link is down");
     cx.simulate_input(NAMED, "agent 5");
     cx.run_until_parked();
     assert!(
@@ -309,7 +311,7 @@ fn a_quickchat_is_asked_about_by_its_title_and_nothing_else_is() {
     tidy_host(&cx, &Quickchat::default());
     let openings = seated(&mut cx);
     openings.send(opened(0, "programs", "a", "Roster"));
-    let (chat, title) = (quickchat::PROGRAM, "The signup form for mobile");
+    let (chat, title) = (QUICKCHAT, "The signup form for mobile");
     openings.send(opened(0, chat, "5", title));
     cx.run_until_parked();
     tidy_with_chief(&mut cx);
@@ -334,7 +336,7 @@ fn the_quickchat_a_tidy_is_asked_in_opens_from_its_line_and_joins_no_desk() {
     let quickchat = Quickchat::default();
     (quickchat.borrow_mut()).push(posted(1, READER, "Tidy my Desk.", Vec::new()));
     let mut cx = desk_of_two(&quickchat);
-    let talk = cx.host().stand::<conversations::Conversations>();
+    let talk = cx.host().stand::<messaging_trait::Asked>();
     tidy_with_chief(&mut cx);
     assert!(cx.has_text("chief is tidying"), "{:?}", cx.texts());
     assert!(cx.has_text("See chat"), "{:?}", cx.texts());
@@ -359,22 +361,19 @@ fn the_quickchat_a_tidy_is_asked_in_opens_from_its_line_and_joins_no_desk() {
 }
 
 #[test]
-fn a_tidied_desk_offers_its_quickchat_beside_undo_only_while_quickchat_runs() {
+fn a_tidied_desk_offers_its_quickchat_beside_undo_only_while_questions_are_taken() {
     let quickchat = Quickchat::default();
     (quickchat.borrow_mut()).push(posted(1, READER, "Tidy my Desk.", Vec::new()));
     let mut cx = desk_of_two(&quickchat);
-    let talk = cx.host().stand::<conversations::Conversations>();
+    let talk = cx.host().stand::<messaging_trait::Asked>();
     tidy_with_chief(&mut cx);
-    let answer = conversations::Block::Code {
-        lang: Some("desk-tidy".into()),
-        text: r#"{"remove": [1]}"#.into(),
-    };
+    let answer = tidies(r#"{"remove": [1]}"#);
     (quickchat.borrow_mut()).push(posted(2, TIDIER, "Roster is finished.", vec![answer]));
     talk.moved();
     cx.run_until_parked();
     assert!(is_tidied(&cx, 1), "{:?}", cx.texts());
     assert!(cx.find(CHAT).is_some() & cx.find("desk-tidy-undo").is_some());
-    now_running(&mut cx, &[]);
+    questions_are_taken(&mut cx, None);
     assert!(cx.find(CHAT).is_none(), "no program is there to open it");
     assert!(cx.find("desk-tidy-undo").is_some());
 }
@@ -382,7 +381,7 @@ fn a_tidied_desk_offers_its_quickchat_beside_undo_only_while_quickchat_runs() {
 #[test]
 fn an_ask_in_doubt_has_no_quickchat_to_open() {
     let mut cx = desk_of_two(&Quickchat::default());
-    cx.host().handle::<Submit<quickchat::Quickchat>>(|_| {
+    cx.host().handle::<Submit<questions_trait::Asked>>(|_| {
         Ok(Submitted::InDoubt {
             frame: [7; 32],
             until: 5,
@@ -395,29 +394,37 @@ fn an_ask_in_doubt_has_no_quickchat_to_open() {
 }
 
 #[test]
-fn where_quickchat_runs_under_another_name_tidy_reads_its_answer_there() {
+fn where_another_program_takes_questions_tidy_reads_its_answer_there() {
     let quickchat = Quickchat::default();
     (quickchat.borrow_mut()).push(posted(1, READER, "Tidy my Desk.", Vec::new()));
     let mut cx = TestAppContext::new();
     tidy_host(&cx, &quickchat);
-    let runs_as = vec![(quickchat::PROGRAM.into(), "quick".into())];
-    let openings = seated_where(&mut cx, runs_as);
+    cx.host().fills(questions_trait::NAME, Some("acme/talks"));
+    cx.host().handle::<Submit<questions_trait::Asked>>(|_| {
+        let opened = opened_seventh("acme/talks");
+        Ok(view::testing::applied(abi::encode(&opened)))
+    });
+    let openings = seated(&mut cx);
     openings.send(opened(0, "programs", "a", "Roster"));
     openings.send(opened(0, "programs", "b", "Plans"));
     cx.run_until_parked();
     tidy_with_chief(&mut cx);
-    let asked = cx.host().requests::<Asked<conversations::Conversations>>();
+    let asked = cx.host().requests::<Asked<messaging_trait::Asked>>();
     let read: Vec<_> = (asked.into_iter())
         .filter_map(|query| match query {
-            conversations::Query::MessagesAround { resource, .. } => Some(resource),
+            messaging_trait::Query::Messages { at, .. } => Some(at.resource),
             _ => None,
         })
         .collect();
-    assert_eq!(read.first(), Some(&quickchat::resource("quick", 7)));
-    let asked = cx.host().requests::<Asked<harness::Harness>>();
+    let talk = opened_seventh("acme/talks").at;
+    assert_eq!(read.first(), Some(&talk));
+    let asked = cx.host().requests::<Asked<agents_trait::Asked>>();
     let turn_in = asked.into_iter().find_map(|query| match query {
-        harness::Query::Marks { at, .. } => Some(at.resource),
+        agents_trait::Query::Marks {
+            of: agents_trait::Where::At(at),
+            ..
+        } => Some(at.resource),
         _ => None,
     });
-    assert_eq!(turn_in, Some(quickchat::resource("quick", 7)));
+    assert_eq!(turn_in, Some(talk));
 }

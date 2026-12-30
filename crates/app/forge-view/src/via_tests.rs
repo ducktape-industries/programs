@@ -72,16 +72,24 @@ fn each_act_the_agent_had_sent_names_it_with_its_person() {
         for who in ["Ada via Wren", "Rae via Wren", "Tal via Wren"] {
             assert!(names(&cx, who), "{who}: {:?}", cx.texts());
         }
-        let asked = cx.host().requests::<ProgramQuery<Identity>>();
-        let merge_asked = asked.iter().any(|query| match query {
-            identity::Query::HadSent { ops } => ops.iter().any(|at| at.height == ASKED_TO_MERGE),
-            _ => false,
-        });
-        assert!(merge_asked, "by the block the merge was asked in");
+        assert!(
+            is_asked_of(&cx, ASKED_TO_MERGE),
+            "the merge was asked in it"
+        );
 
         sent_by_the_agent(&mut cx, ChangeState::Closed, &["change_close"]);
         assert!(names(&cx, "Tal via Wren"), "{:?}", cx.texts());
+        assert!(is_asked_of(&cx, CLOSED_IN), "the change was closed in it");
     }
+}
+
+/// Whether the view asked who had an act of the block `height` sent.
+fn is_asked_of(cx: &TestAppContext, height: u64) -> bool {
+    let asked = cx.host().requests::<ProgramQuery<Identity>>();
+    asked.iter().any(|query| match query {
+        identity::Query::HadSent { ops } => ops.iter().any(|at| at.height == height),
+        _ => false,
+    })
 }
 
 #[test]

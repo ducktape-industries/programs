@@ -1,7 +1,8 @@
 //! `#[derive(Ask)]` on a program's `Query`: one type per variant, asked alone, each knowing the
-//! reply that answers it (`program::Ask`); `#[derive(Described)]` on its `Op` and `Query`: each
-//! variant as it tells an agent; `calls!()`: the programs a crate's manifest links; and
-//! `asks!()`: the traits it asks other programs by.
+//! reply that answers it (`program::Ask`); `#[derive(Act)]` on a trait's `Op`: one type per variant, sent
+//! alone (`program::Act`); `#[derive(Described)]` on an `Op` and a `Query`: each variant as it tells an
+//! agent; `calls!()`: the programs a crate's manifest links; and `asks!()`: the traits it asks other
+//! programs by.
 mod calls;
 
 use proc_macro::TokenStream;
@@ -10,7 +11,7 @@ use quote::{format_ident, quote};
 use syn::parse::{Parse, ParseStream};
 use syn::{
     Attribute, Data, DeriveInput, Error, Expr, ExprLit, Fields, Ident, Lit, LitStr, Meta, Path,
-    Token, Type, braced, parenthesized, parse_macro_input,
+    Token, Type, Variant, braced, parenthesized, parse_macro_input,
 };
 
 #[proc_macro]
@@ -31,6 +32,14 @@ pub fn asks(input: TokenStream) -> TokenStream {
 pub fn derive_ask(input: TokenStream) -> TokenStream {
     let input = parse_macro_input!(input as DeriveInput);
     askable(&input)
+        .unwrap_or_else(Error::into_compile_error)
+        .into()
+}
+
+#[proc_macro_derive(Act, attributes(act))]
+pub fn derive_act(input: TokenStream) -> TokenStream {
+    let input = parse_macro_input!(input as DeriveInput);
+    actable(&input)
         .unwrap_or_else(Error::into_compile_error)
         .into()
 }
@@ -110,6 +119,110 @@ fn docs(attrs: &[Attribute]) -> impl Iterator<Item = &Attribute> {
     attrs.iter().filter(|attr| attr.path().is_ident("doc"))
 }
 
+/// A variant as a type of its own: how it is declared in `module`, and how it is taken apart there and
+/// put together as the variant.
+struct Shaped {
+    shape: Tokens,
+    unpack: Tokens,
+    pack: Tokens,
+}
+
+impl Shaped {
+    fn of(variant: &Variant, of: &Ident, module: &Ident) -> Shaped {
+        let name = &variant.ident;
+        match &variant.fields {
+            Fields::Named(fields) => {
+                let names: Vec<_> = fields.named.iter().map(|f| &f.ident).collect();
+                let declared = fields.named.iter().map(|f| {
+                    let (field_docs, field, ty) = (docs(&f.attrs), &f.ident, &f.ty);
+                    quote!(#(#field_docs)* pub #field: #ty)
+                });
+                Shaped {
+                    shape: quote!({ #(#declared),* }),
+                    unpack: quote!(#module::#name { #(#names),* }),
+                    pack: quote!(#of::#name { #(#names),* }),
+                }
+            }
+            Fields::Unnamed(fields) => {
+                let names: Vec<_> = (0..fields.unnamed.len())
+                    .map(|at| format_ident!("field{at}"))
+                    .collect();
+                let declared = fields.unnamed.iter().map(|f| {
+                    let ty = &f.ty;
+                    quote!(pub #ty)
+                });
+                Shaped {
+                    shape: quote!((#(#declared),*);),
+                    unpack: quote!(#module::#name(#(#names),*)),
+                    pack: quote!(#of::#name(#(#names),*)),
+                }
+            }
+            Fields::Unit => Shaped {
+                shape: quote!(;),
+                unpack: quote!(#module::#name),
+                pack: quote!(#of::#name),
+            },
+        }
+    }
+}
+
+fn actable(input: &DeriveInput) -> syn::Result<Tokens> {
+    let op = &input.ident;
+    let Data::Enum(data) = &input.data else {
+        return Err(Error::new_spanned(
+            op,
+            "`#[derive(Act)]` goes on a trait's `Op` enum",
+        ));
+    };
+    let program: Path = (input.attrs.iter())
+        .find(|attr| attr.path().is_ident("act"))
+        .ok_or_else(|| Error::new_spanned(op, "`#[act(Asked)]` names the trait as a view asks it"))?
+        .parse_args()?;
+    let mut types = Vec::new();
+    let mut impls = Vec::new();
+    for variant in &data.variants {
+        let name = &variant.ident;
+        let said = name.to_string();
+        let variant_docs = docs(&variant.attrs);
+        let Shaped {
+            shape,
+            unpack,
+            pack,
+        } = Shaped::of(variant, op, &format_ident!("act"));
+        types.push(quote! {
+            #(#variant_docs)*
+            #[derive(Debug)]
+            pub struct #name #shape
+        });
+        impls.push(quote! {
+            impl ::core::convert::From<act::#name> for #op {
+                fn from(#unpack: act::#name) -> #op {
+                    #pack
+                }
+            }
+
+            impl ::program::Act for act::#name {
+                type Program = #program;
+                const NAME: &'static str = #said;
+            }
+        });
+    }
+    let doc = format!(
+        "Each [`{op}`] a view sends, as its own type: built like the variant, it is that variant on \
+         the wire, and the view's code says that it sends it."
+    );
+    Ok(quote! {
+        #[doc = #doc]
+        pub mod act {
+            #[allow(unused_imports)]
+            use super::*;
+            #(#types)*
+        }
+
+        #(#impls)*
+    })
+}
+
 fn askable(input: &DeriveInput) -> syn::Result<Tokens> {
     let query = &input.ident;
     let Data::Enum(data) = &input.data else {
@@ -179,35 +292,11 @@ fn askable(input: &DeriveInput) -> syn::Result<Tokens> {
         routes.push_str(&route);
         routes.push('\n');
         let variant_docs = docs(&variant.attrs);
-        let (shape, unpack, pack) = match &variant.fields {
-            Fields::Named(fields) => {
-                let names: Vec<_> = fields.named.iter().map(|f| &f.ident).collect();
-                let declared = fields.named.iter().map(|f| {
-                    let (field_docs, field, ty) = (docs(&f.attrs), &f.ident, &f.ty);
-                    quote!(#(#field_docs)* pub #field: #ty)
-                });
-                (
-                    quote!({ #(#declared),* }),
-                    quote!(ask::#name { #(#names),* }),
-                    quote!(#query::#name { #(#names),* }),
-                )
-            }
-            Fields::Unnamed(fields) => {
-                let names: Vec<_> = (0..fields.unnamed.len())
-                    .map(|at| format_ident!("field{at}"))
-                    .collect();
-                let declared = fields.unnamed.iter().map(|f| {
-                    let ty = &f.ty;
-                    quote!(pub #ty)
-                });
-                (
-                    quote!((#(#declared),*);),
-                    quote!(ask::#name(#(#names),*)),
-                    quote!(#query::#name(#(#names),*)),
-                )
-            }
-            Fields::Unit => (quote!(;), quote!(ask::#name), quote!(#query::#name)),
-        };
+        let Shaped {
+            shape,
+            unpack,
+            pack,
+        } = Shaped::of(variant, query, &format_ident!("ask"));
         types.push(quote! {
             #(#variant_docs)*
             #[derive(Debug)]

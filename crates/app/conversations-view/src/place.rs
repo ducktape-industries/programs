@@ -31,3 +31,9 @@ pub(crate) fn in_thread(id: &str, root: Option<u64>) -> Address {
 pub(crate) fn threads(id: &str) -> bool {
     address(id).anchor.is_empty()
 }
+
+/// The room a conversation is, where it is one whole.
+pub(crate) fn room(at: Address) -> Option<String> {
+    let is_a_room = at.anchor.is_empty() && at.resource.kind == rooms_trait::ROOM;
+    is_a_room.then_some(at.resource.id)
+}

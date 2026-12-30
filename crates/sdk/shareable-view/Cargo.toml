@@ -16,6 +16,7 @@ base64.workspace = true
 ducklink.workspace = true
 # the password is an Ed25519 secret, and signs as the link is made
 ed25519-dalek.workspace = true
+error = { path = "../error" }
 futures.workspace = true
 # keeps each link's password for the reader's own devices
 files-sealed = { path = "../files-sealed", features = ["view", "personal"] }
@@ -24,7 +25,7 @@ identity-contract = { path = "../../system/identity/contract" }
 # the network as a signature names it
 mls-view = { path = "../mls-view" }
 # which web page opens the network's links
-profile-contract = { path = "../../app/profile/contract" }
+profile-trait = { path = "../../traits/profile" }
 # whether a network answers its own alone, and its validators' vote
 valset-contract = { path = "../../system/valset/contract" }
 view = { path = "../view" }

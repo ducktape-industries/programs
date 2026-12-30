@@ -90,9 +90,7 @@ impl Chat {
 }
 
 async fn read(host: Host, path: String) -> Result<Read, Error> {
-    let asked = files_contract::ask::Entries { paths: vec![path] };
-    let entry = host.query(asked).await?.into_iter().flatten().next();
-    let Some(files_contract::NodeRow::File { file, .. }) = entry.map(|entry| entry.node) else {
+    let Some(file) = file_reads::at(&host, &path).await? else {
         return Ok(Read::NotAFile);
     };
     let bytes = file_reads::bytes(&host, &file).await?;

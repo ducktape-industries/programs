@@ -3,7 +3,7 @@
 //! twice.
 use std::collections::BTreeMap;
 
-use quickchat_ask::{Asking, Question};
+use question_view::{Asking, Question};
 use view::methods::{decode, encode};
 use view::prelude::*;
 use view::unsent::{Records, Writes};
@@ -47,8 +47,7 @@ impl Writes for Quickchats {
             view.posted(account, text);
             cx.notify();
         };
-        let runs_as = self.runs_as.clone();
-        quickchat_ask::look(self, Self::asking_of(account), runs_as, posted, cx);
+        question_view::look(self, Self::asking_of(account), posted, cx);
     }
 
     fn hand_over(&mut self, _: &mut Context<Self>) {

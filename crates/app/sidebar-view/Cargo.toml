@@ -24,14 +24,15 @@ ducklink = { workspace = true }
 error = { path = "../../sdk/error" }
 sidebar-contract = { path = "../sidebar/contract" }
 hierarchy-contract = { path = "../hierarchy/contract" }
-notifications-contract = { path = "../attribution/contract" }
-conversations-contract = { path = "../conversations/contract" }
+notifications-trait = { path = "../../traits/notifications" }
+notifier-trait = { path = "../../traits/notifier" }
+messaging-trait = { path = "../../traits/messaging" }
 # Where a report the person sends from the app is posted: the profile's `reports`, else the qa room
-profile-contract = { path = "../profile/contract" }
-chat-contract = { path = "../chat/contract" }
+profile-trait = { path = "../../traits/profile" }
+rooms-trait = { path = "../../traits/rooms" }
 # Now: the newest activity of each account in words, and the program whose screen shows them all
 newest-view = { path = "../../sdk/newest-view" }
-subscriptions-contract = { path = "../subscriptions/contract" }
+subscriptions-trait = { path = "../../traits/subscriptions" }
 # Desk's rows, sealed in the account's personal Files folder for the sidebar
 files-sealed = { path = "../../sdk/files-sealed", features = ["view", "personal"] }
 borsh.workspace = true
@@ -39,12 +40,14 @@ futures.workspace = true
 serde.workspace = true
 # Tidy's shared record and the desk-tidy answer (groups and removals) an agent writes
 serde_json.workspace = true
-quickchat-contract = { path = "../quickchat/contract" }
-# What a page, a task and a room are called where a folder with them in it is deleted
+# Whom the person asks from the app and Tidy asks, and what a question opens
+agents-trait = { path = "../../traits/agents" }
+questions-trait = { path = "../../traits/questions" }
+question-view = { path = "../../sdk/question-view" }
+# Whose things are tasks, where a folder with some in it is deleted
+tasks-trait = { path = "../../traits/tasks" }
+# That a deleted page is brought back from Deleted pages, a screen of its own app
 pages-contract = { path = "../pages/contract" }
-task-contract = { path = "../task/contract" }
-quickchat-ask = { path = "../../lib/quickchat-ask" }
-harness-contract = { path = "../harness/contract" }
 # What the agent asked to tidy Desk is doing, and whether an AI account answers it
 working-view = { path = "../../sdk/working-view" }
 
@@ -56,17 +59,12 @@ newest-view = { path = "../../sdk/newest-view", features = ["testing"] }
 programs = { path = "../../system/programs" }
 sidebar = { path = "../sidebar" }
 hierarchy = { path = "../hierarchy" }
-attribution = { path = "../attribution" }
-conversations = { path = "../conversations" }
-chat = { path = "../chat" }
-profile = { path = "../profile" }
 subscriptions = { path = "../subscriptions" }
 program = { path = "../../sdk/program" }
 identity = { path = "../../system/identity" }
-quickchat = { path = "../quickchat" }
-harness = { path = "../harness" }
+resource-trait = { path = "../../traits/resource" }
 # Why no AI account answers the agent that tidies
-model-contract = { package = "halo-extension-model-contract", path = "../../halo-extension-model/contract" }
+harness-provider-trait = { path = "../../traits/harness-provider" }
 # Desk on two devices, over the rig's real files, ownership and identity
 files = { path = "../files" }
 access = { path = "../../system/access" }
@@ -77,5 +75,4 @@ view = { path = "../../sdk/view", features = ["laid", "scenario"] }
 [package.metadata.ducktape]
 ships = true
 rides = "sidebar"
-asks_first = ["quickchat"]
 host_random = true

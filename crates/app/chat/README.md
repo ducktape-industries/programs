@@ -273,6 +273,10 @@ words saying so, with a button that shows every room.
 What only somebody who changes this program, or writes another client of it, needs. Its contract is
 `contract/src/lib.rs`.
 
+A view of any other program asks chat for rooms by the `rooms` trait (`crates/traits/rooms`, `src/by_trait.rs`):
+the direct rooms of an account (`Directs`), rooms by a word of their names (`Named`), what a room hears of other
+programs (`HeardIn`) and the op that changes it (`Hear`). The trait's module `direct` says which room two people's is.
+
 ## With conversations
 
 Chat registers its hooks with conversations as it is founded (its init, so a founding founds

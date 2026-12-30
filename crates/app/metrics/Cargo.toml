@@ -6,6 +6,8 @@ license.workspace = true
 
 [dependencies]
 metrics-contract = { path = "contract" }
+# how a figure went, asked by screens of other programs
+metrics-trait = { path = "../../traits/metrics" }
 abi = { workspace = true }
 borsh = { workspace = true }
 # what a program answers, read by the schema its code carries

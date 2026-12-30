@@ -1,5 +1,5 @@
 //! Who is writing or thinking in a conversation and beside which message: where each agent's
-//! mark from harness's Marks stands in a pane, what its turn is doing, and its face.
+//! mark from `agents`' Marks stands in a pane, what its turn is doing, and its face.
 
 #[macro_use(say)]
 extern crate view as _;
@@ -40,8 +40,8 @@ pub fn aloud(title: &str) -> String {
 use std::collections::{BTreeMap, BTreeSet};
 
 use abi::open::Open;
-use harness_contract::{ActivityState, Mark, ToolKind, TurnNow};
-use model_contract::Standstill;
+use agents_trait::{ActivityState, Mark, ToolKind, TurnNow};
+use harness_provider_trait::Standstill;
 use view::design::{Ladder, Moved, Moves};
 use view::prelude::*;
 use view::{Div, ElementId, Stateful};
@@ -81,6 +81,7 @@ impl Doing {
                 true => Doing::Reaching,
                 false => Doing::Thinking,
             },
+            ActivityState::Other(_) => Doing::Thinking,
             ActivityState::Tools => Doing::Tool {
                 words: turn.map_or_else(String::new, |turn| turn.latest.clone()),
                 nth: turn.map_or(0, |turn| turn.tools),
@@ -271,7 +272,7 @@ fn read<V: 'static, S: PartialEq + 'static>(
         move |view| &mut at(view).answered,
         shows,
         move |view, reading| {
-            let turns = reading.host().query(harness_contract::ask::TurnsNow {
+            let turns = reading.host().query(agents_trait::ask::Turns {
                 conversations: at(view).asked.clone(),
             });
             async move { Ok(turns.await?.iter().filter_map(Open::read).collect()) }
@@ -295,14 +296,11 @@ fn read_unanswered<V: 'static, S: PartialEq + 'static>(
     );
 }
 
-/// The link of one agent's conversation by its number, which the agents view opens.
-pub fn work_link(chain: &str, agent: u64, conversation: u64) -> Option<String> {
-    let [agent, number] = harness_contract::conversation_path(agent, conversation);
-    ducklink::mint(
-        chain,
-        harness_contract::PROGRAM,
-        &[agent.as_str(), number.as_str()],
-    )
+/// The link of one agent's conversation by its number under `agents`, the program that runs it, which
+/// that program's screen opens.
+pub fn work_link(chain: &str, agents: &str, agent: u64, conversation: u64) -> Option<String> {
+    let [agent, number] = agents_trait::link::path(agent, conversation);
+    ducklink::mint(chain, agents, &[agent.as_str(), number.as_str()])
 }
 
 /// Where a mark stands in one pane.
@@ -318,7 +316,7 @@ pub enum Spot {
 /// stands beside the message it answers when `drawn` holds it and at the end otherwise, or one
 /// thread open in a pane of its own, which shows only the marks answering that thread, at its end.
 pub fn spot(work: &Mark, thread_pane: Option<u64>, drawn: impl Fn(u64) -> bool) -> Option<Spot> {
-    match (thread_pane, work.place.root()) {
+    match (thread_pane, work.at.thread()) {
         (Some(open), Some(root)) if open == root => Some(Spot::End),
         (Some(_), _) => None,
         (None, Some(root)) if drawn(root) => Some(Spot::Beside(root)),
@@ -327,10 +325,11 @@ pub fn spot(work: &Mark, thread_pane: Option<u64>, drawn: impl Fn(u64) -> bool) 
 }
 
 pub fn mark_key(work: &Mark) -> String {
-    format!("{}-{}", work.conversation, work.place.key())
+    let (resource, anchor) = (work.at.resource.key(), work.at.anchor_key());
+    format!("{}-{resource} {anchor}", work.conversation)
 }
 
-/// One mark as a pane draws it: which row of harness's Marks, whose, what it is doing and the
+/// One mark as a pane draws it: which row of Marks, whose, what it is doing and the
 /// words that stood there before, with how often they have changed.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Shown {

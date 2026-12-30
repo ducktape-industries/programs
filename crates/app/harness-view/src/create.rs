@@ -4,6 +4,7 @@
 use std::collections::BTreeMap;
 use std::rc::Rc;
 
+use files_trait::{Commit, Snapshot, act};
 use serde::{Deserialize, Serialize};
 use view::methods::{BlobBody, BulkStep, NewBlob, PutBlobs, bulk_fill, decode, encode};
 use view::prelude::*;
@@ -478,29 +479,27 @@ fn parties_as_field_text(parties: &[Party]) -> String {
 pub(crate) async fn write_file(
     host: &Host,
     path: String,
-    base: Option<BlobId>,
+    base: Option<Snapshot>,
     file: StandingFile,
     message: String,
 ) -> Result<(), Undone> {
-    let op = commit_of(host, path, base, file, message).await?;
-    sends::op::<files_contract::Contract>(host, op)
-        .await
-        .map(|_| ())
+    let commit = commit_of(host, path, base, file, message).await?;
+    sends::by_trait(host, commit).await.map(|_| ())
 }
 
 async fn commit_of(
     host: &Host,
     path: String,
-    base: Option<BlobId>,
+    base: Option<Snapshot>,
     file: StandingFile,
     message: String,
-) -> Result<files_contract::Op, String> {
+) -> Result<act::Commit, String> {
     let size = file.bytes.len() as u64;
     let blobs: Vec<NewBlob> = file
         .bytes
-        .chunks(files_contract::CHUNK_SIZE as usize)
+        .chunks(files_trait::BLOB_SIZE as usize)
         .map(|chunk| NewBlob {
-            kind: files_contract::CHUNK.into(),
+            kind: files_trait::BLOB_KIND.into(),
             body: BlobBody::Bytes(chunk.to_vec()),
         })
         .collect();
@@ -511,17 +510,17 @@ async fn commit_of(
             .await
             .map_err(|refusal| design::sentence(&refusal))?,
     };
-    let chunks = digests.into_iter().map(BlobId::Sha256).collect();
-    Ok(files_contract::Op::Commit {
+    Ok(act::Commit(Commit {
         base,
         message,
-        changes: vec![files_contract::Change::Put {
+        changes: vec![files_trait::Change::Put {
             path,
             exec: file.exec,
             meta: file.meta,
-            content: files_contract::Content::Chunks { size, chunks },
+            size,
+            blobs: digests.into_iter().map(BlobId::Sha256).collect(),
         }],
-    })
+    }))
 }
 
 async fn bundle(host: &Host, made: &Made, form: &Form, plan: &Plan) -> Result<Bundle, String> {
@@ -534,24 +533,23 @@ async fn bundle(host: &Host, made: &Made, form: &Form, plan: &Plan) -> Result<Bu
         steps.push(link::step::<Identity>(&create));
     }
     if let Some((commit, stood)) = configuration(host, made, form).await? {
-        steps.push(link::step::<files_contract::Contract>(&commit));
+        steps.push(host.step(commit).await.map_err(said)?);
         over = stood;
     }
     if let Some(keep) = &plan.keep {
         let path = form.path.clone();
-        let listed = keep.access_step(host, files_contract::PROGRAM, &path).await;
+        let files = host.seat(files_trait::NAME).await.map_err(said)?;
+        let listed = keep.access_step(host, &files, &path).await;
         steps.extend(listed.map_err(said)?);
-        let guarded = host
-            .query(files_contract::ask::Guarded { path: path.clone() })
-            .await
-            .map_err(said)?;
-        if guarded.as_deref() != Some(path.as_str()) {
-            let guard = files_contract::Op::Guard { path: path.clone() };
-            steps.push(link::step::<files_contract::Contract>(&guard));
+        let asked = files_trait::ask::Guards { path: path.clone() };
+        let guards = host.query(asked).await.map_err(said)?;
+        if guards.counts.as_ref() != Some(&guards.own) {
+            let guard = act::Guard { path: path.clone() };
+            steps.push(host.step(guard).await.map_err(said)?);
         }
         let item = policy_view::Item {
-            program: files_contract::PROGRAM.to_owned(),
-            key: files_contract::guard_key(&path),
+            program: files,
+            key: guards.own.item,
             label: policy_view::Label::Name(path),
         };
         let owner = ownership_contract::Party::Account(made.me);
@@ -583,7 +581,7 @@ async fn configuration(
     host: &Host,
     made: &Made,
     form: &Form,
-) -> Result<Option<(files_contract::Op, Option<StandingFile>)>, String> {
+) -> Result<Option<(act::Commit, Option<StandingFile>)>, String> {
     let edits = matches!(form.writes, Writes::Edit { .. });
     let is_opened_from = edits & (made.from == form.path);
     if let (Writes::Edit { body: None, .. }, true) = (&form.writes, is_opened_from) {

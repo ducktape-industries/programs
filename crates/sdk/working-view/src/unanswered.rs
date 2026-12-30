@@ -1,11 +1,11 @@
-//! Which of the conversations at work wait for an AI account: harness says which ask of their provider
-//! no account answers yet, and model why none of that provider's can.
+//! Which of the conversations at work wait for an AI account: `agents` says which ask of their provider
+//! no account answers yet, and `harness-provider` why none of that provider's can.
 use std::collections::BTreeSet;
 
 use abi::open::Open;
+use agents_trait::ProviderWait;
 use futures::future::try_join_all;
-use harness_contract::ProviderWait;
-use model_contract::Standstill;
+use harness_provider_trait::Standstill;
 use view::prelude::*;
 
 /// A conversation whose ask no account of its provider answers, and why.
@@ -19,11 +19,11 @@ pub(crate) async fn unanswered(
     host: Host,
     conversations: Vec<u64>,
 ) -> Result<Vec<Unanswered>, Error> {
-    let waits = host.query(harness_contract::ask::WaitsOnProvider { conversations });
+    let waits = host.query(agents_trait::ask::Unanswered { conversations });
     let waits: Vec<ProviderWait> = waits.await?.iter().filter_map(Open::read).collect();
     let providers: BTreeSet<&String> = waits.iter().map(|wait| &wait.provider).collect();
     let standstills = providers.into_iter().map(|provider| {
-        host.query(model_contract::ask::Standstill {
+        host.query(harness_provider_trait::ask::Standstill {
             provider: provider.clone(),
         })
     });

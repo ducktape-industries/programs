@@ -130,12 +130,7 @@ fn read_through(
         }))
         .children(stopped.map(|reached| {
             let words = no_node_words(reached.provider);
-            let models = opens_models(
-                "agent-no-node-models".to_owned(),
-                &view.chain,
-                theme,
-                ladder,
-            );
+            let models = opens_models("agent-no-node-models".to_owned(), view, theme, ladder);
             notice("agent-no-node", words, models, true, theme, ladder)
         }))
         .child(crate::usage::tabs(
@@ -589,7 +584,7 @@ fn file_part(
     theme: &Theme,
     ladder: &Ladder,
 ) -> AnyElement {
-    let link = file_link(&view.chain, &setup.path);
+    let link = file_link(&view.chain, view.files.program(), &setup.path);
     let path = design::mono(setup.path.clone())
         .text_type(ladder.code)
         .whitespace_normal();

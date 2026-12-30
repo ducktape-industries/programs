@@ -2,6 +2,7 @@
 //! it, and each call it made in the tool's own words, without what the call took or answered.
 use crate::{Place, Principal, Spot, ToolKind};
 use abi::open::Open;
+pub use agents_trait::Since;
 use borsh::{BorshDeserialize, BorshSchema, BorshSerialize};
 
 /// One frame, as `Gists` answers it: what is told of it, in order, and nothing for a frame that is
@@ -121,14 +122,6 @@ pub struct Stretch {
     pub since: Since,
     /// The message id of the post that ends it.
     pub to: Option<String>,
-}
-
-/// Where a stretch begins: at an earlier post, by its message id (its frame where the same
-/// conversation made it, else the time it was made), or at a time in ms.
-#[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
-pub enum Since {
-    Post(String),
-    Time(u64),
 }
 
 /// Who said what to it, and where. `answered_at` is every place where what it posts answers this,

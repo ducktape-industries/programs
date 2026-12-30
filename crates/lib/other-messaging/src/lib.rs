@@ -2,15 +2,15 @@
 //! flat list and shares nothing with the conversations program but the trait. What programs that
 //! post, hear and are talked about do beside it, they do beside any program that fills the role. It
 //! keeps each op it took as well, for a test to read.
-use abi::AccountNumber;
+use abi::{AccountNumber, BlobId};
 use borsh::{BorshDeserialize, BorshSerialize};
 use messaging_trait::{
-    ACCESS_KIND, AccessChanged, Address, Block, Hears, Message, Messaging, News, Op, POSTED_KIND,
-    PageRequest, PageResponse, Place, Post, Posted, Resource, Said, Which, link, mentioned,
-    parse_message,
+    ACCESS_KIND, AccessChanged, Address, Block, Head, Hears, Message, Messaging, News, Op,
+    POSTED_KIND, PageRequest, PageResponse, PageRows, Place, Places, Post, Posted, ReadTo,
+    Reported, Resource, Said, Sealed, Speaker, Which, link, mentioned, parse_message,
 };
 use program::{
-    Error, ExecCtx, MockChain, Principal, Program, QueryCtx, already_exists, not_found,
+    Error, ExecCtx, MockChain, Principal, Program, QueryCtx, already_exists, invalid, not_found,
     unauthorized, wrong_state,
 };
 use resource_trait::{Access, Described, Level, Posting, Resources, What};
@@ -263,6 +263,20 @@ impl Messaging for Board {
         )
     }
 
+    fn report(
+        ctx: &ExecCtx,
+        resource: Resource,
+        seq: Option<u64>,
+        text: Option<String>,
+    ) -> Result<(), Error> {
+        let report = Op::Report {
+            resource,
+            seq,
+            note: text,
+        };
+        note(ctx, report)
+    }
+
     fn message(
         ctx: &QueryCtx,
         message_id: String,
@@ -333,6 +347,71 @@ impl Messaging for Board {
         };
         Ok(asked.into_iter().map(|one| (one, hears(one))).collect())
     }
+
+    fn posted_in(_: &QueryCtx, _: Vec<String>) -> Result<Vec<Option<u64>>, Error> {
+        a_screens()
+    }
+
+    fn heads(_: &QueryCtx, _: Places, _: PageRequest) -> Result<PageResponse<Head>, Error> {
+        a_screens()
+    }
+
+    fn unread(_: &QueryCtx, _: Vec<(Address, ReadTo)>) -> Result<Vec<bool>, Error> {
+        a_screens()
+    }
+
+    fn heard(
+        _: &QueryCtx,
+        _: AccountNumber,
+        _: PageRequest,
+    ) -> Result<PageResponse<Resource>, Error> {
+        a_screens()
+    }
+
+    fn find(
+        _: &QueryCtx,
+        _: String,
+        _: (String, String),
+        _: PageRequest,
+    ) -> Result<PageResponse<Message>, Error> {
+        a_screens()
+    }
+
+    fn attached(_: &QueryCtx, _: String, _: [u8; 32]) -> Result<Option<BlobId>, Error> {
+        a_screens()
+    }
+
+    fn speakers(_: &QueryCtx, _: Address, _: PageRequest) -> Result<PageRows<Speaker>, Error> {
+        a_screens()
+    }
+
+    fn begun(_: &QueryCtx, _: Address, _: Option<u64>, _: u64) -> Result<Vec<u64>, Error> {
+        a_screens()
+    }
+
+    fn reported(_: &QueryCtx) -> Result<Reported, Error> {
+        a_screens()
+    }
+
+    fn told_above(_: &QueryCtx, _: Address, _: u64) -> Result<Option<u64>, Error> {
+        a_screens()
+    }
+
+    fn sealed(_: &QueryCtx, _: Resource, _: Option<u64>) -> Result<Option<Sealed>, Error> {
+        Ok(None)
+    }
+
+    fn repliers(
+        _: &QueryCtx,
+        _: (Address, u64),
+        _: PageRequest,
+    ) -> Result<PageRows<Speaker>, Error> {
+        a_screens()
+    }
+}
+
+fn a_screens<T>() -> Result<T, Error> {
+    Err(invalid("a screen alone asks this, and the board has none"))
 }
 
 impl Resources for Board {

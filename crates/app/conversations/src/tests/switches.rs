@@ -1,9 +1,11 @@
 //! A program's switches over its resources' conversations: with Threads off every way a thread
 //! reply comes is refused, with NotifyParent on a new message at a part leaves one activity notice
 //! one part above it, and a program that turned neither keeps the behaviour from before.
+use messaging_trait::Messaging;
+
 use super::*;
 use crate::message::Status;
-use crate::{Block, Carried, MsgRow, Notice, Switch};
+use crate::{Block, Carried, Conversations, MsgRow, Notice, Switch};
 
 const DEFAULTS: [(Switch, bool); 2] = [(Switch::NotifyParent, false), (Switch::Threads, true)];
 
@@ -217,6 +219,14 @@ fn with_notify_parent_on_a_message_at_a_part_leaves_one_activity_notice_one_part
     let one_part_above = timeline(&talk, block("7"));
     assert_eq!(seqs(&one_part_above), vec![8]);
     assert_eq!(activity(&one_part_above[0]).link, Some(link_of(&deep, 7)));
+    let told_above = |at: Address, seq| {
+        let told = <Conversations as Messaging>::told_above(&talk.reads(), at, seq);
+        told.unwrap()
+    };
+    assert_eq!(told_above(block("5"), 3), Some(4));
+    assert_eq!(told_above(deep, 7), Some(8));
+    assert_eq!(told_above(block("5"), 7), None, "said at another part");
+    assert_eq!(told_above(Address::of(room(GENERAL)), 1), None);
     assert_eq!(
         seqs(&timeline(&talk, Address::of(room(GENERAL)))),
         vec![6, 4, 1]

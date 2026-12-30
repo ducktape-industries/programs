@@ -13,6 +13,7 @@ doctest = false
 # the logo, and its owners' acts on it
 logo-view = { path = "../../sdk/logo-view" }
 profile-contract = { path = "../profile/contract" }
+profile-trait = { path = "../../traits/profile" }
 serde.workspace = true
 view = { path = "../../sdk/view" }
 
@@ -25,4 +26,4 @@ rides = "profile"
 
 [dev-dependencies]
 ownership = { path = "../../system/ownership" }
-profile = { path = "../profile" }
+store = { path = "../../sdk/store" }

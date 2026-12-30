@@ -213,6 +213,15 @@ pub struct Place {
     pub thread: Option<u64>,
 }
 
+impl Place {
+    /// The path of this program's screen that joins the call held there, or starts one.
+    pub fn path(&self) -> Vec<String> {
+        let mut path = vec!["place".to_owned(), self.channel.clone()];
+        path.extend(self.thread.map(|thread| thread.to_string()));
+        path
+    }
+}
+
 /// The call live at a place, as a room's header shows it: whose, how many
 /// are in it, and since when.
 #[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]

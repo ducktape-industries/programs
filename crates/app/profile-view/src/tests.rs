@@ -1,20 +1,17 @@
 use super::*;
 use logo_view::{Digest, LOGO};
-use profile_contract::{BlobId, Contract as Profile, LARGEST_LOGO};
+use profile_contract::Contract;
+use profile_trait::{Asked as Profile, BlobId, LARGEST_LOGO};
 use std::cell::Cell;
 use std::rc::Rc;
 use view::testing::{FakeHost, TestAppContext, TestNotifier};
 
-fn entries(digest: Option<Digest>) -> profile::Reply {
-    let entry = digest.map(|digest| profile::Entry {
-        value: profile::Value::Blob {
-            id: BlobId::Sha256(digest),
-            media: "image/png".into(),
-        },
-        set_by: 1,
-        height: 2,
+fn entries(digest: Option<Digest>) -> profile_trait::Reply {
+    let entry = digest.map(|digest| profile_trait::Value::Blob {
+        id: BlobId::Sha256(digest),
+        media: "image/png".into(),
     });
-    profile::Reply::Entries(vec![(LOGO.into(), entry)])
+    profile_trait::Reply::Entries(vec![entry])
 }
 
 #[test]
@@ -33,18 +30,18 @@ fn the_unopened_view_publishes_replacements_and_removal_to_a_capable_host() {
     host.handle::<Query<Profile>>(move |query| {
         assert_eq!(
             query,
-            profile::Query::Entries {
+            profile_trait::Query::Entries {
                 names: vec![LOGO.into()]
             }
         );
         Ok(entries(read.get()))
     });
-    let changes = host.stream::<Changes<Profile>>();
+    let changes = host.stand::<Profile>();
     cx.start();
     cx.run_until_parked();
     for digest in [Some([2; 32]), None] {
         logo.set(digest);
-        changes.send(None);
+        changes.moved();
         cx.run_until_parked();
     }
     assert_eq!(
@@ -71,8 +68,8 @@ fn brings() -> Vec<String> {
     ["en", "ko"].map(str::to_owned).into()
 }
 
-fn said(line: &str) -> profile::Wording {
-    profile::Wording {
+fn said(line: &str) -> profile_trait::Wording {
+    profile_trait::Wording {
         of: APP.into(),
         name: "save".into(),
         english: "Save".into(),
@@ -82,17 +79,28 @@ fn said(line: &str) -> profile::Wording {
 
 /// The network has `line` for the app in Japanese, or nothing.
 fn words_answer(host: &FakeHost, line: Rc<Cell<Option<&'static str>>>) {
+    let offers = line.clone();
+    host.handle::<Query<Contract>>(move |query| {
+        let profile_contract::Query::Languages { of, name } = query else {
+            panic!("the app's words asked {query:?}")
+        };
+        assert_eq!((&*of, &*name), (APP, "this_language"));
+        let offered = offers.get();
+        let offered = offered.map(|_| ("ja".to_owned(), Some("日本語".to_owned())));
+        let offered = offered.into_iter().collect();
+        Ok(profile_contract::Reply::Languages(offered))
+    });
     host.handle::<Query<Profile>>(move |query| {
         Ok(match query {
-            profile::Query::Spoken { languages, own, of } => {
+            profile_trait::Query::Spoken { languages, own, of } => {
                 assert_eq!(
                     (languages, own, of),
                     (vec!["ja".to_owned()], brings(), vec![APP.to_owned()])
                 );
                 let speaks = line.get().is_some();
-                profile::Reply::Spoken(profile::Spoken {
+                profile_trait::Reply::Spoken(profile_trait::Spoken {
                     language: if speaks { "ja" } else { "en" }.into(),
-                    numbers: Some(profile::Numbers {
+                    numbers: Some(profile_trait::Numbers {
                         plurals: String::new(),
                         between: ",".into(),
                         zero: "0".into(),
@@ -107,15 +115,7 @@ fn words_answer(host: &FakeHost, line: Rc<Cell<Option<&'static str>>>) {
                         .collect(),
                 })
             }
-            profile::Query::Languages { of, name } => {
-                assert_eq!((&*of, &*name), (APP, "this_language"));
-                let offered = line
-                    .get()
-                    .map(|_| ("ja".to_owned(), Some("日本語".to_owned())));
-                profile::Reply::Languages(offered.into_iter().collect())
-            }
-            profile::Query::Said { .. } => profile::Reply::Said(profile::PageResponse {
-                height: 1,
+            profile_trait::Query::Said { .. } => profile_trait::Reply::Said(store::PageRows {
                 items: line.get().map(said).into_iter().collect(),
                 next: None,
             }),
@@ -138,7 +138,8 @@ fn the_app_is_handed_what_its_network_says_for_it_in_the_language_it_wants() {
     let line = Rc::new(Cell::new(Some("保存")));
     words_answer(&host, line.clone());
     let wants = host.stream::<HostWordsWanted>();
-    let changes = host.stream::<Changes<Profile>>();
+    host.fills(profile_trait::NAME, Some(profile_contract::PROGRAM));
+    let changes = host.stand::<Contract>();
     cx.start();
     cx.run_until_parked();
     let of = vec![APP.to_owned()];
@@ -154,7 +155,7 @@ fn the_app_is_handed_what_its_network_says_for_it_in_the_language_it_wants() {
     cx.run_until_parked();
     for next in [Some("書き留める"), None] {
         line.set(next);
-        changes.send(None);
+        changes.moved();
         cx.run_until_parked();
     }
     let handed = host.requests::<HostNetworkWords>().into_iter();
@@ -191,18 +192,18 @@ fn profile_answers(host: &FakeHost, supported: bool) {
 fn profile_answers_with(host: &FakeHost, supported: bool, logo: Option<[u8; 32]>) {
     host.handle::<Query<Profile>>(move |query| {
         Ok(match query {
-            profile::Query::Kinds => profile::Reply::Kinds(if supported {
+            profile_trait::Query::Kinds => profile_trait::Reply::Kinds(if supported {
                 vec![(
                     LOGO.into(),
-                    profile::Kind::Blob {
+                    profile_trait::Kind::Blob {
                         media: "image/".into(),
                     },
                 )]
             } else {
                 vec![]
             }),
-            profile::Query::Owners => profile::Reply::Owners(Some(3)),
-            profile::Query::Entries { .. } => entries(logo),
+            profile_trait::Query::Owners => profile_trait::Reply::Owners(Some(3)),
+            profile_trait::Query::Entries { .. } => entries(logo),
             other => panic!("{other:?}"),
         })
     });
@@ -240,7 +241,6 @@ fn opened(member: bool, supported: bool) -> TestAppContext {
         }])
     });
     host.handle::<Submit<Profile>>(|_| Ok(applied()));
-    let _ = host.stream::<Changes<Profile>>();
     let _ = host.stream::<Changes<ownership::Ownership>>();
     let _ = host.stream::<OpPut>();
     cx.open::<Editor>();
@@ -283,9 +283,9 @@ fn the_picker_is_not_the_picture_and_only_a_held_image_is_submitted() {
     let id = BlobId::Sha256([5; 32]);
     assert_eq!(
         host.requests::<Submit<Profile>>(),
-        [profile::Op::Set {
+        [profile_trait::Op::Set {
             name: LOGO.into(),
-            value: profile::Value::Blob {
+            value: profile_trait::Value::Blob {
                 id,
                 media: "image/png".into()
             }
@@ -358,7 +358,7 @@ fn a_question_about_a_logo_ends_as_that_logo_goes() {
         cx.run_until_parked();
         assert!(cx.find("remove-yes").is_some(), "{:?}", cx.texts());
         profile_answers_with(&host, true, now);
-        host.stream::<Changes<Profile>>().send(None);
+        host.stand::<Profile>().moved();
         cx.run_until_parked();
         assert!(cx.find("remove-yes").is_none(), "{:?}", cx.texts());
         assert_eq!(cx.find("remove").is_some(), now.is_some());
@@ -379,7 +379,7 @@ fn removing_does_not_upload_and_neither_guests_nor_unknown_names_get_controls() 
     removes_the_logo(&mut cx);
     assert_eq!(
         cx.host().requests::<Submit<Profile>>(),
-        [profile::Op::Clear { name: LOGO.into() }]
+        [profile_trait::Op::Clear { name: LOGO.into() }]
     );
     assert!(cx.host().requests::<OpPut>().is_empty());
 }
@@ -389,18 +389,18 @@ fn a_network_with_no_owners_named_says_who_names_them() {
     let mut cx = opened(true, true);
     cx.host().handle::<Query<Profile>>(|query| {
         Ok(match query {
-            profile::Query::Kinds => profile::Reply::Kinds(vec![(
+            profile_trait::Query::Kinds => profile_trait::Reply::Kinds(vec![(
                 LOGO.into(),
-                profile::Kind::Blob {
+                profile_trait::Kind::Blob {
                     media: "image/".into(),
                 },
             )]),
-            profile::Query::Owners => profile::Reply::Owners(None),
-            profile::Query::Entries { .. } => entries(None),
+            profile_trait::Query::Owners => profile_trait::Reply::Owners(None),
+            profile_trait::Query::Entries { .. } => entries(None),
             other => panic!("{other:?}"),
         })
     });
-    cx.host().stream::<Changes<Profile>>().send(None);
+    cx.host().stand::<Profile>().moved();
     cx.run_until_parked();
     assert!(cx.find("change").is_none());
     assert!(cx.has_text(

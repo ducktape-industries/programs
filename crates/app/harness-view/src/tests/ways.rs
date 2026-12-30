@@ -56,7 +56,7 @@ fn the_press_that_leads_to_every_conversation_comes_with_the_rows_above_it() {
         };
         assert_eq!(stand(&cx), [false, false], "{:?}", cx.texts());
         net.borrow_mut().holds = None;
-        cx.host().answer_held::<Query<harness::Harness>>();
+        answer_held(&cx.host());
         cx.run_until_parked();
         assert_eq!(stand(&cx), [true, true], "{:?}", cx.texts());
     }

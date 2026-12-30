@@ -10,15 +10,15 @@ doctest = false
 
 # `testing`: a fake network whose accounts did things, for the tests of the views that link this
 [features]
-testing = ["dep:borsh", "dep:program", "dep:programs-contract"]
+testing = ["dep:borsh", "dep:program", "dep:programs-contract", "dep:resource-trait"]
 
 [dependencies]
 abi.workspace = true
 view = { path = "../view" }
-subscriptions-contract = { path = "../../app/subscriptions/contract" }
-conversations-contract = { path = "../../app/conversations/contract" }
-# which conversation is a room
-chat-contract = { path = "../../app/chat/contract" }
+subscriptions-trait = { path = "../../traits/subscriptions" }
+# what was posted, and where it is read
+messaging-trait = { path = "../../traits/messaging" }
+resource-trait = { path = "../../traits/resource", optional = true }
 identity-contract = { path = "../../system/identity/contract" }
 # how a thing's own program says it stands
 store = { path = "../store" }

@@ -233,9 +233,8 @@ impl Forge {
 
     fn read_talk(&mut self, talk: Talk, cx: &mut Context<Self>) {
         let at = queries::change_conversation(self.program(), &talk);
-        let viewer = self.viewer();
         let page = move |reading: &Reading, after| {
-            queries::conversation(reading.host(), at.clone(), viewer.clone(), after)
+            queries::conversation(reading.host(), at.clone(), after)
         };
         let held = talk.clone();
         let lines = Paged::new(

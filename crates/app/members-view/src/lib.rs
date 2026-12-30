@@ -61,7 +61,7 @@ pub struct Members {
     #[serde(skip)]
     visits: view::Visits,
     #[serde(skip)]
-    chat: view::Running,
+    rooms: view::Seat,
     #[serde(skip)]
     answers: view::design::Answers,
     /// the phone's filter field is open in the title row, in the title's
@@ -107,7 +107,7 @@ impl Default for Members {
             only: None,
             pages: Pages::root(Page::Roster),
             visits: Default::default(),
-            chat: Default::default(),
+            rooms: Default::default(),
             filtering: false,
             cursor: None,
             whose: Default::default(),
@@ -359,15 +359,6 @@ fn opens(link: String) -> impl Fn(&ClickEvent, &mut Window, &mut App) + 'static 
     move |_, _, cx| cx.host().open_link(&link)
 }
 
-/// Account `number`'s page in Explorer.
-fn explorer_account(number: u64) -> String {
-    format!("duck://explorer/account/{number}")
-}
-
-fn explorer_tx(number: u64, height: u64, position: u32) -> String {
-    format!("duck://explorer/account/{number}/tx/{height}/{position}")
-}
-
 fn name_or_number(names: &Names, number: u64) -> String {
     names.called_or_number(number).unwrap_or_default()
 }
@@ -410,16 +401,11 @@ impl View for Members {
             |view| &mut view.visits,
             |view, place, cx| view.return_to(&place, cx),
         );
-        cx.follow_running(
+        cx.follow_seat(self, rooms_trait::NAME, |view| &mut view.rooms, |_, _| {});
+        cx.follow_seat(
             self,
-            chat_contract::PROGRAM,
-            |view| &mut view.chat,
-            |_, _| {},
-        );
-        cx.follow_running(
-            self,
-            conversations_contract::PROGRAM,
-            |view| &mut view.moderation.conversations,
+            messaging_trait::NAME,
+            |view| &mut view.moderation.messaging,
             |_, _| {},
         );
         self.hold_trust(cx);
@@ -727,20 +713,15 @@ impl Members {
     }
 
     /// Open DM's link to `row`: any account but the reader and one they block,
-    /// while chat runs.
+    /// where a program keeps rooms.
     fn dm_link(&self, row: &Face) -> Option<String> {
-        if !self.chat.runs() {
-            return None;
-        }
+        let rooms = self.rooms.program()?;
         if self.blocks(row) {
             return None;
         }
         let me = self.me.filter(|me| *me != row.number)?;
-        ducklink::mint(
-            &self.chain,
-            chat_contract::PROGRAM,
-            &[&chat_contract::direct_room(me, row)],
-        )
+        let room = rooms_trait::direct::with(me, row);
+        ducklink::mint(&self.chain, rooms, &[&room])
     }
 }
 

@@ -2198,8 +2198,58 @@
           "tag_width": 8,
           "variants": [
             [
+              4864860055679270305,
+              "questions",
+              "()"
+            ],
+            [
+              4107504373324834489,
+              "questions/op/Ask",
+              "()"
+            ],
+            [
+              5143102967345186852,
+              "questions/op/Open",
+              "()"
+            ],
+            [
+              416757747297571697,
+              "questions/query/Put",
+              "()"
+            ],
+            [
               6537223359004507802,
               "resource",
+              "()"
+            ],
+            [
+              4451077027020617466,
+              "resource/query/Access",
+              "()"
+            ],
+            [
+              3911375342441225352,
+              "resource/query/Admits",
+              "()"
+            ],
+            [
+              7264740627683410453,
+              "resource/query/Describe",
+              "()"
+            ],
+            [
+              418354829007678204,
+              "resource/query/Links",
+              "()"
+            ],
+            [
+              8138669943707879872,
+              "resource/query/TakenIn",
+              "()"
+            ],
+            [
+              2092683174897486331,
+              "resource/query/Removals",
               "()"
             ]
           ]

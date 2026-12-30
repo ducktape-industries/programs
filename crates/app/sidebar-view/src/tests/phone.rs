@@ -245,7 +245,7 @@ fn tidy_on_a_phone_is_stopped_by_a_second_tap_and_its_undo_stands_over_the_list(
     let quickchat = Quickchat::default();
     (quickchat.borrow_mut()).push(posted(1, READER, "Tidy my Desk.", Vec::new()));
     let mut cx = tidying_phone(&quickchat);
-    let talk = cx.host().stand::<conversations::Conversations>();
+    let talk = cx.host().stand::<messaging_trait::Asked>();
     let chief = format!("desk-tidier-{TIDIER}");
     tap(&mut cx, "desk-tidy");
     tap(&mut cx, "desk-tidy-go");
@@ -267,10 +267,7 @@ fn tidy_on_a_phone_is_stopped_by_a_second_tap_and_its_undo_stands_over_the_list(
     let opened = cx.host().visited(LinkPlace::Here);
     let link = "duck://testnet-0a1b2c3d/@ducktape-industries/quickchat/7";
     assert_eq!(opened, [link]);
-    let answer = conversations::Block::Code {
-        lang: Some("desk-tidy".into()),
-        text: r#"{"remove": [1, 2]}"#.into(),
-    };
+    let answer = tidies(r#"{"remove": [1, 2]}"#);
     (quickchat.borrow_mut()).push(posted(2, TIDIER, "Both are finished.", vec![answer]));
     talk.moved();
     cx.run_until_parked();
@@ -328,7 +325,7 @@ fn who_tidies_is_picked_over_the_line_and_the_words_stay_as_written() {
 #[test]
 fn the_sheet_of_who_tidies_says_why_it_names_no_one() {
     let mut cx = tidying_phone(&Quickchat::default());
-    cx.host().handle::<Asked<harness::Harness>>(|_| {
+    cx.host().handle::<Asked<agents_trait::Asked>>(|_| {
         let unknown = error::code::UNKNOWN_PROGRAM;
         Err(view::host::Error::new(
             unknown,
@@ -342,13 +339,8 @@ fn the_sheet_of_who_tidies_says_why_it_names_no_one() {
         "{:?}",
         cx.texts()
     );
-    cx.host().handle::<Asked<harness::Harness>>(|_| {
-        Ok(harness::Reply::Askable(harness::PageResponse {
-            height: 1,
-            items: Vec::new(),
-            next: None,
-        }))
-    });
+    cx.host()
+        .handle::<Asked<agents_trait::Asked>>(|_| Ok(askable(Vec::new())));
     tap(&mut cx, "desk-tidiers-retry");
     let none = "There is no agent you can ask";
     assert!(cx.has_text(none), "{:?}", cx.texts());

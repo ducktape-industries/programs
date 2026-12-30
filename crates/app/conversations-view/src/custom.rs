@@ -437,7 +437,7 @@ impl Conversation {
             };
             let op = conversations_contract::Op::AddEmoji {
                 name,
-                image: chat_contract::BlobId::Sha256(digest),
+                image: conversations_contract::BlobId::Sha256(digest),
             };
             host.ask::<Submit<::conversations_contract::Contract>>(op)
                 .await

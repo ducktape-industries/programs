@@ -1,6 +1,6 @@
 //! How a promise stands: in words, as a square for each of the last few that were counted, and by
 //! who is on it.
-use promises_contract::{Break, Came, Card, Counted, Over, Promise, Share, Stands, TaskId};
+use promises_contract::{Break, BreakOf, Came, Card, Counted, Over, Promise, Share, Stands};
 use view::design::{self, Kind};
 use view::prelude::*;
 use view::{Div, Rems, Stateful};
@@ -14,8 +14,8 @@ const SQUARE: Rems = design::rem(12.);
 
 /// Who has a promise's task, as far as it is read.
 pub(super) fn holder(view: &Promises, promise: &Promise) -> Holder {
-    let row = view.row_where_task_keeps_it(open::break_whose_task_is_open(promise));
-    match row.map(|row| row.owner) {
+    let standing = view.standing_of(open::break_whose_task_is_open(promise));
+    match standing.map(|standing| standing.owner) {
         Some(Some(owner)) => Holder::Who(view.named(owner)),
         Some(None) => Holder::Nobody,
         None => Holder::Unread,
@@ -176,9 +176,9 @@ pub(super) fn on_it(
         let id = "promise-task";
         design::open_button(id, words::task(task), link, look.ladder, look.theme).kind(Kind::Quiet)
     });
-    let row = view.row_where_task_keeps_it(of);
-    let Some(owner) = row.and_then(|row| row.owner) else {
-        let nobody = row.is_some().then(|| nobody(view, task, look, cx));
+    let standing = view.standing_of(of);
+    let Some(owner) = standing.and_then(|standing| standing.owner) else {
+        let nobody = standing.is_some().then(|| nobody(view, of, look, cx));
         let part = part.children(nobody);
         let part = part.children(opens.map(|opens| verbs(look).child(opens)));
         return Some(part.into_any_element());
@@ -197,11 +197,11 @@ pub(super) fn on_it(
 /// That nobody holds it, and the way to take it.
 fn nobody(
     view: &Promises,
-    task: TaskId,
+    of: BreakOf,
     look: Look,
     cx: &mut Context<Promises>,
 ) -> impl IntoElement + use<> {
-    let take = pressed(cx, move |view, cx| view.take(task, cx));
+    let take = pressed(cx, move |view, cx| view.take(of, cx));
     let take = design::button("promise-take", say!(take_it), look.ladder, look.theme, take)
         .kind(Kind::Outline)
         .busy(view.is_busy());

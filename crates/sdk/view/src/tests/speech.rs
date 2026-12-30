@@ -1,6 +1,6 @@
 //! What a view says to a reader whose language it does not bring, or whose network words it better: played by a reader's
 //! languages and a network's answers, read off the screen.
-use profile_contract::{Contract, Numbers, Query, Reply, Spoken, Wording};
+use profile_trait::{Numbers, Query, Reply, Spoken, Wording};
 use serde::{Deserialize, Serialize};
 
 use crate::methods;
@@ -9,7 +9,7 @@ use crate::sentence::{Given, Line, Pack, Written, said_with};
 use crate::testing::{FakeHost, Standings, TestAppContext};
 use crate::wire;
 
-type Asked = methods::Query<Contract>;
+type Asked = methods::Query<profile_trait::Asked>;
 
 const ENGLISH: Written<'static> = Written {
     plurals: "one: i = 1 and v = 0",
@@ -125,10 +125,14 @@ impl Network {
         ])
     }
 
-    pub(crate) fn answers(&self, host: &FakeHost, language: &'static str) -> Standings<Contract> {
+    pub(crate) fn answers(
+        &self,
+        host: &FakeHost,
+        language: &'static str,
+    ) -> Standings<profile_trait::Asked> {
         let network = self.clone();
         host.handle::<Asked>(move |query| Ok(network.answer(query, language)));
-        host.stand::<Contract>()
+        host.stand::<profile_trait::Asked>()
     }
 
     fn answer(&self, query: Query, language: &str) -> Reply {
@@ -151,8 +155,7 @@ impl Network {
                     .map(|of| (of, lines.len() as u64))
                     .collect(),
             }),
-            Query::Said { of, .. } => Reply::Said(store::PageResponse {
-                height: 0,
+            Query::Said { of, .. } => Reply::Said(store::PageRows {
                 items: lines_of(&of),
                 next: None,
             }),

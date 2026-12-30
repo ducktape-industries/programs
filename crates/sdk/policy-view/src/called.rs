@@ -3,28 +3,31 @@
 //! and for the rest the key's own words.
 use std::collections::BTreeMap;
 
-use conversations_contract::{Address, MsgRow, attributed::mentioned, first_line, with_names};
 use futures::future::try_join_all;
 use identity_contract::AccountNumber;
+use messaging_trait::{Message as Written, first_line, mentioned, with_names};
 use ownership_contract::{Linked, Party};
 use program::code::UNAUTHORIZED;
+use resource_trait::What;
 use store::KeyCodec;
 use view::accounts::{Names, Principal};
 use view::host::Error;
 use view::methods::Session;
 use view::prelude::*;
+use view::talk;
 
 use crate::kinds::{self, Kind, Said};
 use crate::page::hex;
 use crate::reads::named;
 
+const ROOM: &str = "room";
 pub(crate) const NO_ROOM: Words = crate::sentences::room_that_is_gone;
 pub(crate) const NO_MESSAGE: Words = crate::sentences::message_that_is_gone;
 pub(crate) const KEPT_MESSAGE: Words = crate::sentences::message_you_cant_read;
 
-/// A message as conversations answers it to the reader.
+/// A message as the program that keeps it answers it to the reader.
 pub(crate) enum Message {
-    Read(Box<MsgRow>),
+    Read(Box<Written>),
     /// Kept to the readers of its room, whom the reader is not among
     Kept,
 }
@@ -48,7 +51,7 @@ pub(crate) async fn called(
     for linked in items {
         match kinds::item(&session, linked).map(|(_, said)| said) {
             Some(Said::Account(number)) => accounts.push(number),
-            Some(Said::Room(id)) => rooms.push(id),
+            Some(Said::Room(id)) => rooms.push((linked.program.clone(), id)),
             Some(Said::Message(id)) => messages.push(id),
             Some(Said::Words(..)) | None => {}
         }
@@ -66,18 +69,31 @@ pub(crate) async fn called(
     })
 }
 
-async fn rooms_of(host: &Host, ids: Vec<String>) -> Result<BTreeMap<String, String>, Error> {
-    if ids.is_empty() {
-        return Ok(BTreeMap::new());
-    }
-    let named = host.query(chat_contract::ask::Names { ids }).await?;
-    Ok(named.into_iter().collect())
+/// What each room is called, by its id where its program tells the reader no name of it.
+async fn rooms_of(
+    host: &Host,
+    rooms: Vec<(String, String)>,
+) -> Result<BTreeMap<String, String>, Error> {
+    let asked = rooms.into_iter().map(async |(program, id)| {
+        let what = What::Object {
+            kind: ROOM.to_owned(),
+            id: id.clone(),
+            part: Vec::new(),
+        };
+        let room = talk::described(host, &program, what).await?;
+        Ok::<_, Error>(room.map(|room| {
+            let title = room.label.map(|label| label.title);
+            (id.clone(), title.unwrap_or(id))
+        }))
+    });
+    Ok(try_join_all(asked).await?.into_iter().flatten().collect())
 }
 
 async fn messages_of(host: &Host, ids: Vec<String>) -> Result<BTreeMap<String, Message>, Error> {
     let asked = ids.into_iter().map(|id| {
-        let asked = host.query(conversations_contract::ask::MessageById {
+        let asked = host.query(messaging_trait::ask::Message {
             message_id: id.clone(),
+            reader: None,
         });
         async move {
             match asked.await {
@@ -131,30 +147,23 @@ impl Called {
             Said::Account(number) => Some(vec![number.to_string()]),
             Said::Room(id) => self.rooms.contains_key(&id).then(|| vec![id]),
             Said::Message(id) => match self.messages.get(&id)? {
-                Message::Read(row) => {
-                    let at = Address::of_root_key(&row.root_key)?;
-                    Some(conversations_contract::link::path(&at, Some(row.seq)))
-                }
+                Message::Read(row) => Some(messaging_trait::link::path(&row.at, Some(row.seq))),
                 Message::Kept => None,
             },
         }
     }
 
-    fn is_the_owners(&self, row: &MsgRow) -> bool {
+    fn is_the_owners(&self, row: &Written) -> bool {
         let author = row.author.account().map(Party::Account);
         self.owner.is_some() & (self.owner == author)
     }
 
-    fn written(&self, row: &MsgRow) -> String {
+    fn written(&self, row: &Written) -> String {
         let author = self.names.author(&row.author);
         let called = mentioned(&row.blocks)
             .map(|number| (number, self.names.member(&Principal::Account(number))))
             .collect();
-        let named = MsgRow {
-            blocks: with_names(&row.blocks, &called),
-            ..row.clone()
-        };
-        match first_line(&named.blocks) {
+        match first_line(&with_names(&row.blocks, &called)) {
             line if line.is_empty() => say!(message_by_author, author),
             line if self.is_the_owners(row) => line,
             line => format!("{author}: {line}"),

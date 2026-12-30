@@ -1,15 +1,15 @@
-//! What a conversation's agent did, folded from harness's gists one frame at a time, so what was read
+//! What a conversation's agent did, folded from the gists `agents` tells one frame at a time, so what was read
 //! is kept: the steps it took and what it posted on the way, and the story of any stretch of them.
 use std::collections::{BTreeMap, BTreeSet};
 
 use abi::open::Open;
-use harness_contract::{Gist, GistPart, GistTold, ToolKind};
+use agents_trait::{CallPart, Gist, Told, ToolKind};
 
 /// One call it made, in its tool's words. `over` once it came back, with the duck:// links it
 /// answered where it writes.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Step {
-    part: GistPart,
+    part: CallPart,
     pub doing: String,
     pub kind: Option<ToolKind>,
     over: bool,
@@ -31,7 +31,7 @@ impl Step {
 /// What it posted, by the message's id, and how many steps came before it.
 #[derive(Clone, Debug, PartialEq, Eq)]
 struct Post {
-    part: GistPart,
+    part: CallPart,
     message: String,
     time: u64,
     after: usize,
@@ -202,11 +202,10 @@ impl Stories {
         }
     }
 
-    fn one(&mut self, time: u64, told: GistTold) {
+    fn one(&mut self, time: u64, told: Told) {
         match told {
-            GistTold::Ended { text: None } => return,
-            GistTold::Asked(_) | GistTold::Ended { text: Some(_) } => {}
-            GistTold::Called { part, doing, kind } => self.steps.push(Step {
+            Told::Asked | Told::Spoke => {}
+            Told::Called { part, doing, kind } => self.steps.push(Step {
                 part,
                 doing,
                 kind,
@@ -215,13 +214,13 @@ impl Stories {
                 links: Vec::new(),
                 time,
             }),
-            GistTold::Posted { part, message, .. } => self.posts.push(Post {
+            Told::Posted { part, message } => self.posts.push(Post {
                 part,
                 message,
                 time,
                 after: self.steps.len(),
             }),
-            GistTold::CameBack { call, links } => {
+            Told::CameBack { call, links } => {
                 if !self.has_made(&call) {
                     self.made_before.entry(call).or_default().links = links;
                     return;
@@ -233,12 +232,12 @@ impl Stories {
                     step.links.append(&mut links);
                 }
             }
-            GistTold::Refused { call, parts } => {
+            Told::Refused { call, parts } => {
                 if !self.has_made(&call) {
                     self.made_before.entry(call).or_default().refused = Some(parts);
                     return;
                 }
-                let refused = |part: &GistPart| part.call == call && is_refused(part.nth, &parts);
+                let refused = |part: &CallPart| part.call == call && is_refused(part.nth, &parts);
                 self.posts.retain(|post| !refused(&post.part));
                 for step in self.steps.iter_mut().filter(|step| refused(&step.part)) {
                     (step.over, step.refused) = (true, true);
@@ -258,9 +257,7 @@ impl Stories {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use harness_contract::{Asked, Place, Principal};
-
-    fn gist(seq: u64, told: Vec<GistTold>) -> Gist {
+    fn gist(seq: u64, told: Vec<Told>) -> Gist {
         Gist {
             seq,
             time: seq * 1_000,
@@ -268,65 +265,37 @@ mod tests {
         }
     }
 
-    fn asked_in(root: u64, text: &str) -> GistTold {
-        GistTold::Asked(Asked {
-            by: Principal::Account(7),
-            name: Some("eddy".into()),
-            at: None,
-            text: text.into(),
-            answered_at: vec![thread(root)],
-        })
-    }
-
-    fn thread(root: u64) -> Place {
-        Place::Thread {
-            channel: "general".into(),
-            root,
-        }
-    }
-
-    fn ends() -> GistTold {
-        GistTold::Ended { text: None }
-    }
-
-    fn part(call: &str, nth: u32) -> GistPart {
-        GistPart {
+    fn part(call: &str, nth: u32) -> CallPart {
+        CallPart {
             call: call.into(),
             nth,
         }
     }
 
-    fn does(call: &str, doing: &str) -> GistTold {
-        GistTold::Called {
+    fn does(call: &str, doing: &str) -> Told {
+        Told::Called {
             part: part(call, 0),
             doing: doing.into(),
             kind: Some(ToolKind::Looks),
         }
     }
 
-    fn posts(call: &str, nth: u32) -> GistTold {
-        posts_in(1, call, nth)
-    }
-
-    fn posts_in(root: u64, call: &str, nth: u32) -> GistTold {
-        GistTold::Posted {
+    fn posts(call: &str, nth: u32) -> Told {
+        Told::Posted {
             part: part(call, nth),
             message: format!("harness-1-{call}-{nth}"),
-            at: Some(thread(root)),
-            linked: Vec::new(),
-            text: "On it.".into(),
         }
     }
 
-    fn back(call: &str) -> GistTold {
-        GistTold::CameBack {
+    fn back(call: &str) -> Told {
+        Told::CameBack {
             call: call.into(),
             links: Vec::new(),
         }
     }
 
-    fn refused(call: &str, parts: &[u32]) -> GistTold {
-        GistTold::Refused {
+    fn refused(call: &str, parts: &[u32]) -> Told {
+        Told::Refused {
             call: call.into(),
             parts: parts.to_vec(),
         }
@@ -381,17 +350,17 @@ mod tests {
     #[test]
     fn steps_between_two_moments_are_cut_by_no_ask_and_no_post_elsewhere() {
         let mut stories = Stories::of(&[
-            gist(1, vec![asked_in(1, "Build it")]),
-            gist(2, vec![does("a", "a"), posts_in(1, "on it", 0)]),
-            gist(3, vec![does("b", "b"), posts_in(9, "elsewhere", 0)]),
-            gist(4, vec![does("c", "c"), ends()]),
-            gist(5, vec![asked_in(9, "It is")]),
+            gist(1, vec![Told::Asked]),
+            gist(2, vec![does("a", "a"), posts("on it", 0)]),
+            gist(3, vec![does("b", "b"), posts("elsewhere", 0)]),
+            gist(4, vec![does("c", "c")]),
+            gist(5, vec![Told::Asked]),
             gist(6, vec![does("d", "d")]),
         ]);
         let after = "harness-1-on it-0";
         assert_eq!(done(stories.led(Some(after), 2_000, None)), ["b", "c", "d"]);
         stories.fold(&[
-            gist(7, vec![posts_in(1, "built", 0), does("e", "e")]),
+            gist(7, vec![posts("built", 0), does("e", "e")]),
             gist(8, vec![back("e")]),
         ]);
         let built = Some("harness-1-built-0");
@@ -423,7 +392,7 @@ mod tests {
         let mut steps = read.led(None, 0, Some("harness-1-p-0")).unwrap().steps;
         assert!(!are_over(&steps));
         let link = "duck://t-00000000/@o/pages/42";
-        let wrote = GistTold::CameBack {
+        let wrote = Told::CameBack {
             call: "wrote".into(),
             links: vec![link.into()],
         };

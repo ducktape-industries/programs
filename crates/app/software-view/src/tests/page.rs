@@ -817,6 +817,7 @@ fn filled(chain: &Chain) -> Vec<programs::Filled> {
         ("identity", "identity"),
         ("chat", CHAT),
         (abi::role::VALIDATORS, valset::PROGRAM),
+        (approvals_trait::NAME, "acme/approvals"),
     ];
     let filled = filled.into_iter().chain(chain.fills.iter().copied());
     let releases = chain.releases.as_ref();
@@ -832,6 +833,7 @@ fn filled(chain: &Chain) -> Vec<programs::Filled> {
 }
 
 fn programs_answer(cx: &TestAppContext, chain: Held) {
+    cx.host().answers_who_fills();
     cx.host().handle::<Asked<Programs>>(move |query| {
         let chain = chain.borrow();
         let is_known_to_all = matches!(

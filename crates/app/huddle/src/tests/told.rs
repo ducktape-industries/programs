@@ -192,12 +192,7 @@ impl notifications_trait::Notifications for StopsTaking {
         }
     }
 
-    fn concerned(
-        _: &QueryCtx,
-        _: notifier_trait::Object,
-    ) -> Result<Vec<notifications_trait::Relation>, Error> {
-        Ok(Vec::new())
-    }
+    notifications_trait::tells_no_one!();
 }
 
 fn call(chain: &MockChain) -> Call {

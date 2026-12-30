@@ -8,19 +8,20 @@ extern crate view as _;
 pub mod testing;
 
 use abi::open::{Later, Open};
-use conversations_contract::{Address, MsgRow, POSTED_KIND, Posted};
 use futures::StreamExt as _;
 use futures::future::{join, ready};
 use futures::stream::{self, Stream};
 use identity_contract::Kind;
+use messaging_trait::{Address, Message, POSTED_KIND, PageRequest as Lines, Posted, Speaker, link};
 use store::standings::{Stage, Standing};
-use subscriptions_contract::{Newest, PageRequest, Went};
+use subscriptions_trait::{Newest, PageRequest, Went};
 use view::block_clock::BlockClock;
 use view::design;
 use view::host::Page;
 use view::labels::{Named, Stands, of_link};
 use view::motion::{Enter, Motion, Pose};
 use view::prelude::*;
+use view::talk;
 use view::{Div, Stateful};
 
 const DOT: f32 = 6.;
@@ -78,7 +79,7 @@ pub async fn page(
 ) -> Result<Page<Newest>, Error> {
     let page = PageRequest { after, limit };
     let heard = host
-        .query(subscriptions_contract::ask::Newest { page })
+        .query(subscriptions_trait::ask::Newest { page })
         .await?;
     let mut kept: Vec<Newest> = heard.items.iter().filter_map(Open::read).collect();
     let says_no_time = |newest: &Newest| matches!(newest.time, Later(None));
@@ -116,7 +117,7 @@ async fn did(host: &Host, chain: &str, newest: Newest, lines: u64) -> Option<Did
     }
     let link = ducklink::on_chain(chain, &newest.address)?;
     let at = ducklink::Link::parse(&link).ok()?;
-    let is_a_post = (at.program == conversations_contract::PROGRAM) & (newest.kind == POSTED_KIND);
+    let is_a_post = newest.kind == POSTED_KIND && is_by_whoever_keeps_what_is_said(host, &at).await;
     let (link, what, place) = match is_a_post {
         true => said(host, at, &newest, lines).await?,
         false => {
@@ -135,22 +136,35 @@ async fn did(host: &Host, chain: &str, newest: Newest, lines: u64) -> Option<Did
     })
 }
 
+async fn is_by_whoever_keeps_what_is_said(host: &Host, at: &ducklink::Link) -> bool {
+    let seat = host.seat(messaging_trait::NAME).await;
+    seat.is_ok_and(|seat| seat == at.program)
+}
+
 async fn said(
     host: &Host,
     mut link: ducklink::Link,
     newest: &Newest,
     lines: u64,
 ) -> Option<(String, What, Place)> {
-    let posted = conversations_contract::frame::decode::<Posted>(&newest.event)?;
+    let posted: Posted = abi::decode(&newest.event).ok()?;
     let tail: Vec<&str> = link.tail.iter().map(String::as_str).collect();
-    let (at, _) = conversations_contract::link::of(&tail)?;
-    let opened = in_a_thread_all_its_own(host, &posted).await;
-    let seq = opened.unwrap_or(posted.seq);
-    link.tail = conversations_contract::link::path(&read_at(&at, posted.thread), Some(seq));
+    let (at, _) = link::of(&tail)?;
+    let root = match posted.thread {
+        Some(root) => talk::message(host, Address::of(posted.resource.clone()), root)
+            .await
+            .ok()
+            .flatten(),
+        None => None,
+    };
+    let seq = match &root {
+        Some(root) if is_all_its_own(host, &posted, root).await => root.seq,
+        _ => posted.seq,
+    };
+    link.tail = link::path(&read_at(&at, root.as_ref()), Some(seq));
     let program = at.resource.program.clone();
-    let place = host.query(conversations_contract::ask::Label {
-        resource: at.resource,
-    });
+    let place = Address::of(at.resource);
+    let place = talk::label(host, &place);
     let (place, words) = join(place, view::preview::words(host, &link, lines)).await;
     let (title, words) = (place.ok().flatten()?.title, words?);
     let title = view::preview::with_links_named(host, &link.chain, &title).await;
@@ -161,14 +175,13 @@ async fn said(
     Some((link.to_string(), What::Posted(words), place))
 }
 
-/// Where a post is read. A room shows a thread on its own, so a link into one names the thread, and the
-/// room need not find the message first. Anywhere else a reply is read in its whole conversation, which a
-/// link that names the thread would leave out.
-fn read_at(at: &Address, thread: Option<u64>) -> Address {
-    let is_a_room = chat_contract::room_of(&at.resource.key()).is_some();
-    match is_a_room {
-        true => Address::in_thread(at.resource.clone(), thread),
-        false => at.clone(),
+/// Where a post is read. A place that has threads shows one on its own, so a link into it names the
+/// thread, and the message need not be found first. Anywhere else a reply is read in its whole
+/// conversation, which a link that names the thread would leave out.
+fn read_at(at: &Address, root: Option<&Message>) -> Address {
+    match root.filter(|root| root.takes_threads()) {
+        Some(root) => Address::in_thread(at.resource.clone(), Some(root.seq)),
+        None => at.clone(),
     }
 }
 
@@ -180,26 +193,21 @@ fn is_the_same(title: &str, words: &str) -> bool {
     letters(title) == letters(words)
 }
 
-async fn in_a_thread_all_its_own(host: &Host, posted: &Posted) -> Option<u64> {
-    let root_seq = posted.thread?;
-    let resource = &posted.resource;
-    let its_own = |message: &MsgRow| message.author == posted.author;
-    let thread = host.query(conversations_contract::ask::Thread {
-        resource: resource.clone(),
-        root_seq,
-        viewer: Vec::new(),
-        page: conversations_contract::PageRequest::first(1),
-    });
-    let repliers = host.query(conversations_contract::ask::Repliers {
-        resource: resource.clone(),
-        roots: vec![root_seq],
-    });
-    let (thread, repliers) = join(thread, repliers).await;
-    let (root, _) = thread.ok()?;
-    let opened_it = root.as_ref().is_some_and(its_own);
-    let repliers = repliers.ok()?;
-    let nobody_else_answered = repliers.iter().flat_map(|(_, rows)| rows).all(its_own);
-    (opened_it & nobody_else_answered).then_some(root_seq)
+/// Whether the thread a post answers in is its author's alone: they began it, and nobody else replied
+/// there. Two who replied are enough to tell, since only one of them can be the author.
+async fn is_all_its_own(host: &Host, posted: &Posted, root: &Message) -> bool {
+    if root.author != posted.author {
+        return false;
+    }
+    let asked = messaging_trait::ask::Repliers {
+        at: root.at.threaded(Some(root.seq)),
+        page: Lines::first(2),
+    };
+    let repliers = host.query(asked).await;
+    repliers.is_ok_and(|repliers| {
+        let is_the_author = |replier: &Speaker| replier.who == posted.author;
+        repliers.items.iter().all(is_the_author)
+    })
 }
 
 async fn done(host: &Host, at: &ducklink::Link, kind: String) -> Option<What> {

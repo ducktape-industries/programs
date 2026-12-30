@@ -1,7 +1,7 @@
 //! The formats a press puts round the selection or takes away, each with the key it comes with.
 use std::ops::Range;
 
-use conversations_contract::message::{Markup, MarkupKind};
+use messaging_trait::message::{Markup, MarkupKind};
 use view::{ElementId, Shortcut, TextField, wire};
 
 use crate::{code, items, preview, signs};

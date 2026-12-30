@@ -15,7 +15,8 @@ use ::store::PageRequest;
 use futures::{Stream, StreamExt};
 use std::rc::Rc;
 
-use crate::standing::says_the_same;
+use crate::seats::Addressed;
+use crate::standing::{answered, says_the_same};
 use crate::wire::Request;
 use reads::Reads;
 
@@ -580,13 +581,19 @@ impl Host {
         let answer = self.query_unmarked(ask);
         async move { known(answer.await) }
     }
+    /// What is asked by a trait waits for two answers in turn, so it is boxed: a question by name takes no
+    /// more room in what asks it than its own.
     fn query_unmarked<A: program::Ask + 'static>(
         &self,
         ask: A,
     ) -> impl Future<Output = Result<A::Reply, Error>> + 'static + use<A> {
         let alike = Alike::Typed(says_the_same::<A>);
+        if <A::Program as program::Interface>::TRAIT.is_some() {
+            let answer = self.answer_to(Addressed::of(ask), alike);
+            return Either::Left(Box::pin(async move { answered::<A>(&answer.await?) }));
+        }
         let reply = self.ask_alike::<methods::Query<A::Program>>(ask.into(), alike);
-        async move { A::answer(reply.await?).ok_or_else(unexpected_reply_variant) }
+        Either::Right(async move { A::answer(reply.await?).ok_or_else(unexpected_reply_variant) })
     }
     pub fn query_all<A>(
         &self,

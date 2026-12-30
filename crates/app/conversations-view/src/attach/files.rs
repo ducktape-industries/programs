@@ -7,7 +7,7 @@ use std::sync::Arc;
 
 use conversations_contract::SealedFile;
 use conversations_contract::message::Attachment;
-use files_contract::BlobId;
+use files_trait::BlobId;
 use seal::segments;
 use serde::{Deserialize, Deserializer, Serialize, Serializer};
 use view::file_preview::{Preview, Shows, of_type};
@@ -411,7 +411,7 @@ impl Files {
             Some(_) => (0..blobs.len() as u64)
                 .map(|index| segments::length(file.size, index))
                 .collect(),
-            None => files_contract::chunk_lengths(file.size, blobs.len()),
+            None => files_trait::blob_lengths(file.size).collect(),
         };
         Some(VideoFile {
             name: file.name.clone(),

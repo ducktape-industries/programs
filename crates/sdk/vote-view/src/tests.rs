@@ -182,7 +182,7 @@ fn a_computer_is_waited_for_only_by_the_vote_that_seats_it() {
         from: None,
         request: None,
         unasked: vec![],
-        approval: None,
+        answered_at: None,
     };
     let key = vec![7];
     let seats = Motion::Promote { key: key.clone() };

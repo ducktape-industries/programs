@@ -1,13 +1,13 @@
 //! An agent's part of a conversation told as a story, where the embedder asks for it
-//! (`Given::story`): harness's gists of the frames that led to each of its posts here, read once
+//! (`Given::story`): the gists the `agents` trait tells of the frames that led to each of its posts here, read once
 //! and kept by message, and of what it does now, followed on while it works.
 use std::collections::{BTreeMap, BTreeSet};
 
 use abi::open::Open;
-use conversations_contract::{Block, Mark as Marked, MsgRow, every_block};
-use harness_contract::{
-    ActivityState, BoundConversation, Gist, Mark as Work, PageRequest, Since, Stretch,
+use agents_trait::{
+    ActivityState, Gist, Mark as Work, PageRequest, Since, Standing, Stretch, Which,
 };
+use conversations_contract::{Block, Mark as Marked, MsgRow, every_block};
 use view::Task;
 use view::prelude::*;
 use working_view::Hold;
@@ -18,8 +18,8 @@ use crate::room::{room_of, screenful};
 use crate::{Conversation, Pane};
 use view::stamped::fresh_stamp;
 
-impl Write for harness_contract::Op {
-    type To = harness_contract::Contract;
+impl Write for agents_trait::Op {
+    type To = agents_trait::Asked;
 }
 
 /// Where what led to a post begins: when the first of what it answers was written here, else when
@@ -136,7 +136,7 @@ pub(crate) struct Telling {
     answers: BTreeMap<String, Answer>,
     reading: Reread<Vec<(String, Answer)>>,
     lives: BTreeMap<u64, Live>,
-    holding: Reread<Vec<BoundConversation>>,
+    holding: Reread<Vec<Standing>>,
     again: BTreeSet<u64>,
 }
 
@@ -326,7 +326,7 @@ fn named(row: &MsgRow) -> BTreeSet<&String> {
 /// Whether this mark's work is told as a story: one here, and not a message its agent holds while
 /// its turn runs elsewhere.
 fn is_told(work: &Work) -> bool {
-    work.place.root().is_none() && work.state != ActivityState::Held
+    work.at.thread().is_none() && work.state != ActivityState::Held
 }
 
 impl Conversation {
@@ -455,7 +455,7 @@ impl Conversation {
         let mut wanted: Vec<Wanted> = (shown.rows())
             .filter_map(|row| {
                 let begun = telling.begins.posts.get(&row.message_id)?;
-                let conversation = facts.post(row)?.facts.conversation;
+                let conversation = facts.post(row)?.conversation;
                 let known = telling.knows(&row.message_id, conversation, begun);
                 (!known).then(|| Wanted {
                     message: row.message_id.clone(),
@@ -510,11 +510,11 @@ impl Conversation {
         cx.stand(
             self,
             |chat| &mut room_of(chat).telling.holding,
-            harness_contract::ask::StandingOf {
-                conversations: waiting,
+            agents_trait::ask::Standing {
+                of: Which::These(waiting),
                 page,
             },
-            |page| page.items,
+            |page| page.items.iter().filter_map(Open::read).collect(),
             |_, _| {},
         );
     }
@@ -523,9 +523,8 @@ impl Conversation {
     pub(crate) fn holds_here(&self) -> impl Iterator<Item = (u64, Hold)> {
         let held = self.room.iter();
         let held = held.filter_map(|room| room.telling.holding.ready());
-        let chain = &self.session.chain_id;
         held.flatten()
-            .filter_map(move |row| Some((row.conversation, Hold::of(row.waiting.as_ref()?, chain))))
+            .filter_map(|row| Some((row.conversation, Hold::by(row.waits_on.as_ref()?))))
     }
 
     pub(crate) fn led(&self, row: &MsgRow) -> Option<Led> {
@@ -534,7 +533,7 @@ impl Conversation {
     }
 
     /// What this work has come to, told at the timeline's end: none where it stands as a chip, one
-    /// elsewhere or one whose frames harness would not tell.
+    /// elsewhere or one whose frames are not told.
     pub(crate) fn now(&self, pane: Pane, work: &Work) -> Option<Now> {
         let here = self.tells && pane == Pane::Timeline && is_told(work);
         let telling = &self.room.as_ref().filter(|_| here)?.telling;
@@ -583,9 +582,7 @@ impl Conversation {
                 room.telling.again.remove(&conversation);
             }
         };
-        let retry = harness_contract::Op::Retry {
-            thread: conversation,
-        };
+        let retry = agents_trait::Op::Retry { conversation };
         self.submit_then(retry, over, over, cx);
         cx.notify();
     }
@@ -596,7 +593,7 @@ async fn between(
     stretches: Vec<Stretch>,
     page: u64,
 ) -> Result<Vec<(u32, Gist)>, Error> {
-    let told = host.query_all_by(page, |page| harness_contract::ask::GistsBetween {
+    let told = host.query_all_by(page, |page| agents_trait::ask::ToldBetween {
         stretches: stretches.clone(),
         page,
     });
@@ -615,7 +612,7 @@ async fn read_on(
         None => Ok(Vec::new()),
         Some(Next::Since(since)) => {
             let stretch = Stretch {
-                thread: conversation,
+                conversation,
                 since,
                 to: None,
             };
@@ -623,8 +620,8 @@ async fn read_on(
             Ok(told.into_iter().rev().map(|(_, gist)| gist).collect())
         }
         Some(Next::From(from)) => {
-            let told = host.query_all_by(page, |page| harness_contract::ask::Gists {
-                thread: conversation,
+            let told = host.query_all_by(page, |page| agents_trait::ask::Told {
+                conversation,
                 from,
                 page,
             });
@@ -640,7 +637,7 @@ async fn answers(
 ) -> Result<Vec<(String, Answer)>, Error> {
     let stretches: Vec<Stretch> = (wanted.iter())
         .map(|post| Stretch {
-            thread: post.conversation,
+            conversation: post.conversation,
             since: post.begun.since.clone(),
             to: Some(post.message.clone()),
         })

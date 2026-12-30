@@ -64,7 +64,7 @@ fn closed(partial: &mut Partial, model: String, stopped: Stopped, usage: Usage) 
     partial.flow = Flow::Ended;
 }
 
-fn said(block: Block, read: ReadInput) -> Option<Said> {
+pub(crate) fn said(block: Block, read: ReadInput) -> Option<Said> {
     match block {
         Block::Text { text, citations } if citations.is_empty() => Some(Said::Text(text)),
         Block::Text { text, citations } => Some(Said::Cited { text, citations }),

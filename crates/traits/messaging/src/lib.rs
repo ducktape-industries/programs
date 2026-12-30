@@ -8,9 +8,10 @@ pub mod foreign;
 mod heard;
 pub mod link;
 pub mod message;
+pub mod reasons;
 pub mod text;
 
-pub use abi::{AccountNumber, FOREIGN};
+pub use abi::{AccountNumber, BlobId, FOREIGN};
 pub use called::{
     author_name, first_line, linked_message_label, message_label, message_preview, named_author,
     naming_mentions, notice_of, said_by, with_names,
@@ -26,15 +27,22 @@ pub use message::{
 };
 use resource_trait::What;
 pub use resource_trait::{Address, Label, Part, Resource};
-pub use store::{PageRequest, PageResponse};
+pub use store::{PageRequest, PageResponse, PageRows};
 pub use text::{notice_beside, notice_text, plain_text, text_without_its_code};
+
+use std::collections::BTreeMap;
 
 use borsh::{BorshDeserialize, BorshSchema, BorshSerialize};
 pub use program::Principal;
 use program::within::{ask, call, call_as, filled_by, wait, wait_as, wanted_of};
-use program::{Ctx, Error, ExecCtx, MessageId, ProgramId, QueryCtx, code, unexpected_reply};
+use program::{
+    Ctx, Error, ExecCtx, MessageId, ProgramId, QueryCtx, code, invalid, unexpected_reply,
+};
 
 program::within!("messaging");
+
+/// The trait as a view asks it.
+pub type Asked = program::within::ByTrait<Op>;
 
 /// What a post says. A notice is a line of status told only to those it concerns, with `text`
 /// under it.
@@ -82,11 +90,14 @@ pub enum News {
 }
 
 #[allow(clippy::large_enum_variant)]
-#[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
+#[derive(
+    Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema, program::Act,
+)]
+#[act(Asked)]
 #[borsh(use_discriminant = true)]
 #[repr(u8)]
 pub enum Op {
-    Post(Post) = 0,
+    Post(crate::Post) = 0,
     /// By its author, or the program of the resource it stands at.
     Delete {
         message_id: String,
@@ -107,29 +118,150 @@ pub enum Op {
         resource: Resource,
         listening: bool,
     } = 4,
+    /// The sending account tells whoever runs the network of a resource, or of what was said at `seq`
+    /// there.
+    Report {
+        resource: Resource,
+        seq: Option<u64>,
+        note: Option<String>,
+    } = 5,
 }
 
-#[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
+#[derive(
+    Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema, program::Ask,
+)]
+#[ask(Asked)]
 #[borsh(use_discriminant = true)]
 #[repr(u8)]
 pub enum Query {
     /// `reader` is whom the asking program reads for, where the network lets it.
+    #[ask(Reply::Message(Option<crate::Message>))]
     Message {
         message_id: String,
         reader: Option<AccountNumber>,
     } = 0,
     /// What stands at an address, newest first: a place's own messages, or a thread's replies.
     /// With `around`, the messages of the place on both sides of a seq, oldest first.
+    #[ask(Reply::Messages(PageResponse<crate::Message>))]
     Messages {
         at: Address,
         around: Option<u64>,
         reader: Option<AccountNumber>,
         page: PageRequest,
     } = 1,
-    Hearers {
+    #[ask(Reply::Hearers(Vec<(AccountNumber, Hears)>))]
+    Hearers { resource: Resource, which: Which } = 2,
+    /// The block each message was posted in; none for one nobody posted, or not the asker's to read.
+    #[ask(Reply::PostedIn(Vec<Option<u64>>))]
+    PostedIn { message_ids: Vec<String> } = 3,
+    /// Where something was said, and the newest there: of the places named, or of each part of a
+    /// resource. A place nobody spoke at is left out, and one named by a thread of it is refused.
+    #[ask(Reply::Heads(PageResponse<Head>))]
+    Heads { of: Places, page: PageRequest } = 4,
+    /// Whether each place holds something the asker has not read, by where it read the place to: what
+    /// somebody else said there that the asker hears. A place named by a thread of it is refused.
+    #[ask(Reply::Unread(Vec<bool>))]
+    Unread { read: Vec<(Address, ReadTo)> } = 5,
+    /// The resources whose conversations an account hears.
+    #[ask(Reply::Heard(PageResponse<Resource>))]
+    Heard {
+        account: AccountNumber,
+        page: PageRequest,
+    } = 6,
+    /// The messages that hold every word of `text`, newest first, in the conversations of one kind of a
+    /// program's resources. A page may hold none and still have next.
+    #[ask(Reply::Found(PageResponse<crate::Message>))]
+    Find {
+        text: String,
+        program: String,
+        kind: String,
+        page: PageRequest,
+    } = 7,
+    /// The file a message attaches, by the path and the snapshot it names, for as long as the message
+    /// stands.
+    #[ask(Reply::Attached(Option<BlobId>))]
+    Attached { path: String, snapshot: [u8; 32] } = 8,
+    /// Everyone who spoke at a place, its threads counted, each once, with the first message of theirs
+    /// that stands there. The author of a notice a program tells there is one. Refused for a thread,
+    /// which `Repliers` reads.
+    #[ask(Reply::Speakers(PageRows<Speaker>))]
+    Speakers { at: Address, page: PageRequest } = 9,
+    /// The posts somebody began at a place, newest first, from `before` down where that is given: no
+    /// reply, no notice of a program's and none that was deleted. Refused for a thread.
+    #[ask(Reply::Begun(Vec<u64>))]
+    Begun {
+        at: Address,
+        before: Option<u64>,
+        limit: u64,
+    } = 10,
+    /// What was reported and nobody settled yet, for an account that runs the network.
+    #[ask(Reply::Reported(crate::Reported))]
+    Reported = 11,
+    /// The message by which the conversation one part above tells of one said at `at`; none where it tells
+    /// of none.
+    #[ask(Reply::ToldAbove(Option<u64>))]
+    ToldAbove { at: Address, seq: u64 } = 12,
+    /// What the network holds of a conversation only who is in it can read, and of the message `seq` of
+    /// it; none for one it can read itself.
+    #[ask(Reply::Sealed(Option<crate::Sealed>))]
+    Sealed {
         resource: Resource,
-        which: Which,
-    } = 2,
+        seq: Option<u64>,
+    } = 13,
+    /// Everyone who replied in the thread `at` names, each once, with the first reply of theirs, one
+    /// deleted since counted. A notice a program tells there is no reply. Refused for a whole place.
+    #[ask(Reply::Repliers(PageRows<Speaker>))]
+    Repliers { at: Address, page: PageRequest } = 14,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
+#[borsh(use_discriminant = true)]
+#[repr(u8)]
+pub enum Places {
+    These(Vec<Address>) = 0,
+    PartsOf(Resource) = 1,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
+pub struct Head {
+    pub at: Address,
+    /// The newest message there, its threads counted.
+    pub newest: u64,
+    /// How many messages its own timeline shows; none for a whole resource, which nobody counts.
+    pub shown: Option<u64>,
+}
+
+/// Somebody who spoke, and their first message where that was asked.
+#[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
+pub struct Speaker {
+    pub who: Principal,
+    pub first: u64,
+}
+
+/// An encrypted conversation as the network holds it.
+#[derive(Clone, Debug, Default, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
+pub struct Sealed {
+    /// The public keys of who is in it now, by account: one who joined since could not open an earlier
+    /// message, and one who left could.
+    pub keys: Vec<(AccountNumber, Vec<u8>)>,
+    /// The bytes of the message asked for, where it is there.
+    pub message: Option<Vec<u8>>,
+}
+
+/// How many reports wait, and the path of the screen that has them, under the program that answers.
+#[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
+pub struct Reported {
+    pub waiting: u64,
+    pub path: Vec<String>,
+}
+
+/// How far an account has read a place: everything up to `since`, its own timeline up to `timeline`,
+/// and each thread it opened up to the seq beside its root.
+#[derive(Clone, Debug, Default, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
+pub struct ReadTo {
+    pub since: u64,
+    pub timeline: u64,
+    pub threads: BTreeMap<u64, u64>,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
@@ -166,6 +298,23 @@ pub struct Place {
 }
 
 impl Message {
+    /// Nothing said yet, by `author` and nowhere: a view's test says the rest of it.
+    pub fn by(author: Principal) -> Message {
+        Message {
+            message_id: String::new(),
+            at: Address::of(Resource::new("", "", "")),
+            seq: 0,
+            author,
+            time: 0,
+            blocks: Vec::new(),
+            deleted: false,
+            edited: false,
+            replies: 0,
+            client: None,
+            place: None,
+        }
+    }
+
     pub fn takes_threads(&self) -> bool {
         self.place.as_ref().is_none_or(|place| place.threads)
     }
@@ -191,6 +340,18 @@ pub enum Reply {
     Message(Option<Message>) = 0,
     Messages(PageResponse<Message>) = 1,
     Hearers(Vec<(AccountNumber, Hears)>) = 2,
+    PostedIn(Vec<Option<u64>>) = 3,
+    Heads(PageResponse<Head>) = 4,
+    Unread(Vec<bool>) = 5,
+    Heard(PageResponse<Resource>) = 6,
+    Found(PageResponse<Message>) = 7,
+    Attached(Option<BlobId>) = 8,
+    Speakers(PageRows<Speaker>) = 9,
+    Begun(Vec<u64>) = 10,
+    Reported(crate::Reported) = 11,
+    ToldAbove(Option<u64>) = 12,
+    Sealed(Option<crate::Sealed>) = 13,
+    Repliers(PageRows<Speaker>) = 14,
 }
 
 /// What a program does to keep a network's conversations.
@@ -200,6 +361,12 @@ pub trait Messaging {
     fn changed(ctx: &ExecCtx, resource: Resource, news: News) -> Result<(), Error>;
     fn keeps_links(ctx: &ExecCtx, keeps: bool) -> Result<(), Error>;
     fn listen(ctx: &ExecCtx, resource: Resource, listening: bool) -> Result<(), Error>;
+    fn report(
+        ctx: &ExecCtx,
+        resource: Resource,
+        seq: Option<u64>,
+        note: Option<String>,
+    ) -> Result<(), Error>;
 
     fn message(
         ctx: &QueryCtx,
@@ -220,6 +387,53 @@ pub trait Messaging {
         resource: Resource,
         which: Which,
     ) -> Result<Vec<(AccountNumber, Hears)>, Error>;
+
+    fn posted_in(ctx: &QueryCtx, message_ids: Vec<String>) -> Result<Vec<Option<u64>>, Error>;
+
+    fn heads(ctx: &QueryCtx, of: Places, page: PageRequest) -> Result<PageResponse<Head>, Error>;
+
+    fn unread(ctx: &QueryCtx, read: Vec<(Address, ReadTo)>) -> Result<Vec<bool>, Error>;
+
+    fn heard(
+        ctx: &QueryCtx,
+        account: AccountNumber,
+        page: PageRequest,
+    ) -> Result<PageResponse<Resource>, Error>;
+
+    fn find(
+        ctx: &QueryCtx,
+        text: String,
+        within: (String, String),
+        page: PageRequest,
+    ) -> Result<PageResponse<Message>, Error>;
+
+    fn attached(ctx: &QueryCtx, path: String, snapshot: [u8; 32]) -> Result<Option<BlobId>, Error>;
+
+    fn speakers(ctx: &QueryCtx, at: Address, page: PageRequest)
+    -> Result<PageRows<Speaker>, Error>;
+
+    fn begun(
+        ctx: &QueryCtx,
+        at: Address,
+        before: Option<u64>,
+        limit: u64,
+    ) -> Result<Vec<u64>, Error>;
+
+    fn reported(ctx: &QueryCtx) -> Result<Reported, Error>;
+
+    fn told_above(ctx: &QueryCtx, at: Address, seq: u64) -> Result<Option<u64>, Error>;
+
+    fn sealed(
+        ctx: &QueryCtx,
+        resource: Resource,
+        seq: Option<u64>,
+    ) -> Result<Option<Sealed>, Error>;
+
+    fn repliers(
+        ctx: &QueryCtx,
+        thread: (Address, u64),
+        page: PageRequest,
+    ) -> Result<PageRows<Speaker>, Error>;
 }
 
 pub fn take<M: Messaging>(ctx: &ExecCtx, op: Op) -> Result<(), Error> {
@@ -232,10 +446,36 @@ pub fn take<M: Messaging>(ctx: &ExecCtx, op: Op) -> Result<(), Error> {
             resource,
             listening,
         } => M::listen(ctx, resource, listening),
+        Op::Report {
+            resource,
+            seq,
+            note,
+        } => M::report(ctx, resource, seq, note),
+    }
+}
+
+/// A question of whole places is refused where one is named by a thread of it: an answer for all of the
+/// place would read as the thread's.
+fn names_no_thread(query: &Query) -> Result<(), Error> {
+    let places: Vec<&Address> = match query {
+        Query::Heads {
+            of: Places::These(places),
+            ..
+        } => places.iter().collect(),
+        Query::Unread { read } => read.iter().map(|(at, _)| at).collect(),
+        Query::Speakers { at, .. } | Query::Begun { at, .. } => vec![at],
+        _ => Vec::new(),
+    };
+    match places.iter().any(|at| at.thread().is_some()) {
+        true => Err(invalid(
+            "this reads a whole place, not a thread of it, which Messages and Repliers read",
+        )),
+        false => Ok(()),
     }
 }
 
 pub fn answer<M: Messaging>(ctx: &QueryCtx, query: Query) -> Result<Reply, Error> {
+    names_no_thread(&query)?;
     Ok(match query {
         Query::Message { message_id, reader } => {
             Reply::Message(M::message(ctx, message_id, reader)?)
@@ -247,6 +487,28 @@ pub fn answer<M: Messaging>(ctx: &QueryCtx, query: Query) -> Result<Reply, Error
             page,
         } => Reply::Messages(M::messages(ctx, at, around, reader, page)?),
         Query::Hearers { resource, which } => Reply::Hearers(M::hearers(ctx, resource, which)?),
+        Query::PostedIn { message_ids } => Reply::PostedIn(M::posted_in(ctx, message_ids)?),
+        Query::Heads { of, page } => Reply::Heads(M::heads(ctx, of, page)?),
+        Query::Unread { read } => Reply::Unread(M::unread(ctx, read)?),
+        Query::Heard { account, page } => Reply::Heard(M::heard(ctx, account, page)?),
+        Query::Find {
+            text,
+            program,
+            kind,
+            page,
+        } => Reply::Found(M::find(ctx, text, (program, kind), page)?),
+        Query::Attached { path, snapshot } => Reply::Attached(M::attached(ctx, path, snapshot)?),
+        Query::Speakers { at, page } => Reply::Speakers(M::speakers(ctx, at, page)?),
+        Query::Begun { at, before, limit } => Reply::Begun(M::begun(ctx, at, before, limit)?),
+        Query::Reported => Reply::Reported(M::reported(ctx)?),
+        Query::ToldAbove { at, seq } => Reply::ToldAbove(M::told_above(ctx, at, seq)?),
+        Query::Sealed { resource, seq } => Reply::Sealed(M::sealed(ctx, resource, seq)?),
+        Query::Repliers { at, page } => {
+            let root = at
+                .thread()
+                .ok_or_else(|| invalid("Repliers reads a thread: name its first message in at"))?;
+            Reply::Repliers(M::repliers(ctx, (at, root), page)?)
+        }
     })
 }
 

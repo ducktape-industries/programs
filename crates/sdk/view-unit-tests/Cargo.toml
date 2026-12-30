@@ -33,7 +33,9 @@ typed-link = { path = "../../lib/typed-link" }
 programs-contract = { path = "../../system/programs/contract" }
 identity-contract = { path = "../../system/identity/contract" }
 ownership-contract = { path = "../../system/ownership/contract" }
-profile-contract = { path = "../../app/profile/contract" }
+messaging-trait = { path = "../../traits/messaging" }
+resource-trait = { path = "../../traits/resource" }
+profile-trait = { path = "../../traits/profile" }
 serde_json = { workspace = true }
 design = { path = "../design" }
 serde.workspace = true

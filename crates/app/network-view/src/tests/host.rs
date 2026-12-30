@@ -7,12 +7,10 @@ use ::program::requires;
 use abi::open::Open;
 use abi::role::halo::Capability as Grant;
 use abi::version::Version;
-use approvals_contract::Contract as Approvals;
 use crosspond::Crosspond;
 use egress_contract as egress;
 use identity::Identity;
 use ownership::Ownership;
-use profile::Profile;
 use programs::{PageResponse, Programs};
 use valset::protocol::{Activation, Adoption, Binary, Founding, Platform, Source, Start, Upgrade};
 use valset::{
@@ -586,7 +584,6 @@ fn programs_answer(net: &mut Net, query: programs::Query) -> Result<programs::Re
             let runs = match name.as_str() {
                 RELEASER => net.releases.is_some(),
                 egress::PROGRAM => net.web.is_some(),
-                profile::PROGRAM => net.has_a_logo,
                 _ => false,
             };
             let entry = runs.then(|| programs::Entry {
@@ -603,7 +600,11 @@ fn programs_answer(net: &mut Net, query: programs::Query) -> Result<programs::Re
             let programs = (abi::role::PROGRAMS, programs::PROGRAM);
             let releases = net.releases.is_some();
             let releases = releases.then_some((release::ROLE, RELEASER));
-            let filled = [programs].into_iter().chain(releases);
+            let profile = (profile_trait::NAME, "acme/profile");
+            let profile = net.has_a_logo.then_some(profile);
+            let approvals = (approvals_trait::NAME, "acme/approvals");
+            let filled = [programs, approvals].into_iter();
+            let filled = filled.chain(releases).chain(profile);
             let filled = filled.map(|(role, program)| programs::Filled {
                 role: role.to_owned(),
                 program: program.to_owned(),
@@ -814,16 +815,16 @@ fn halo_answers(cx: &TestAppContext, held: Held) {
 }
 
 fn logo_answers(cx: &TestAppContext) {
-    cx.host().handle::<Query<Profile>>(|query| {
-        use profile::{Query as Ask, Reply};
+    cx.host().handle::<Query<profile_trait::Asked>>(|query| {
+        use profile_trait::{Kind, Query as Ask, Reply};
         let logo = || logo_view::LOGO.to_owned();
         Ok(match query {
             Ask::Kinds => {
                 let media = "image/".into();
-                Reply::Kinds(vec![(logo(), profile::Kind::Blob { media })])
+                Reply::Kinds(vec![(logo(), Kind::Blob { media })])
             }
             Ask::Owners => Reply::Owners(Some(3)),
-            Ask::Entries { .. } => Reply::Entries(vec![(logo(), None)]),
+            Ask::Entries { .. } => Reply::Entries(vec![None]),
             other => panic!("unexpected query: {other:?}"),
         })
     });
@@ -860,21 +861,19 @@ pub fn open(net: Net) -> TestAppContext {
 pub const REQUEST: u64 = 41;
 
 fn approvals_answers(cx: &TestAppContext, held: Held) {
-    cx.host().handle::<Query<Approvals>>(move |query| {
-        let approvals_contract::Query::Choice { program, key } = query else {
-            panic!("unexpected query: {query:?}");
-        };
-        assert_eq!(program, valset::PROGRAM);
-        let (vote, who) = key.split_once('/').expect("a motion and whom it asks");
-        let who: u64 = who.parse().expect("an account");
-        let waits = |asked: &Asked| {
-            vote_view::open::id(asked.motion.bytes()) == vote && asked.waits_on.contains(&who)
-        };
-        let is_asked = held.borrow().asked.iter().any(waits);
-        Ok(approvals_contract::Reply::Choice(
-            is_asked.then_some(REQUEST),
-        ))
-    });
+    cx.host()
+        .handle::<Query<approvals_trait::Asked>>(move |query| {
+            let approvals_trait::Query::Open { program, key } = query;
+            assert_eq!(program, valset::PROGRAM);
+            let (vote, who) = key.split_once('/').expect("a motion and whom it asks");
+            let who: u64 = who.parse().expect("an account");
+            let waits = |asked: &Asked| {
+                vote_view::open::id(asked.motion.bytes()) == vote && asked.waits_on.contains(&who)
+            };
+            let is_asked = held.borrow().asked.iter().any(waits);
+            let number = || abi::decode(&abi::encode(&REQUEST)).unwrap();
+            Ok(approvals_trait::Reply::Open(is_asked.then(number)))
+        });
 }
 
 pub fn valset_reads(cx: &TestAppContext, held: Held) {
@@ -909,6 +908,7 @@ pub fn on_chain(net: Net) -> (TestAppContext, Held) {
     valset_reads(&cx, held.clone());
     egress_reads(&cx, held.clone());
     let net = held.clone();
+    cx.host().answers_who_fills();
     cx.host()
         .handle::<Query<Programs>>(move |query| programs_answer(&mut net.borrow_mut(), query));
     approvals_answers(&cx, held.clone());

@@ -1,7 +1,8 @@
-//! What an account did lately, as the `activity` program indexes it: the newest frames the account
-//! acted in, each said by what its transaction did, whether it applied and its place on the chain.
-use ::activity_contract::{Frame, PageRequest};
+//! What an account did lately, as whoever keeps it lists it (the `activity` trait): the newest ops the
+//! account sent, each said by what its transaction did, whether it applied and its place on the chain.
+use activity_trait::Sent;
 use futures::future::join_all;
+use store::PageRequest;
 use view::described;
 use view::prelude::*;
 
@@ -13,7 +14,7 @@ pub struct Recent {
     pub items: Vec<Signed>,
 }
 
-/// One frame it acted in. Described once, it stays so: a frame never changes, and nodes forget it.
+/// One op it sent. Described once, it stays so: an op that ran never changes, and nodes forget it.
 #[derive(Clone, PartialEq)]
 pub struct Signed {
     pub title: String,
@@ -25,23 +26,28 @@ pub struct Signed {
 }
 
 pub async fn recent(host: Host, account: u64, held: Vec<Signed>) -> Result<Recent, Error> {
+    let is_listed_by_none = host.seated(activity_trait::NAME).await?.is_none();
+    if is_listed_by_none {
+        return Ok(Recent::default());
+    }
     let tip = host.ask::<ChainBlocks>(BlockPage {
         before: None,
         limit: 1,
         most: 0,
     });
-    let acted = host.query(::activity_contract::ask::Acted {
+    let sent = host.query(activity_trait::ask::Sent {
         account,
         page: PageRequest::first(SHOWN as u64),
     });
-    let (tip, acted) = futures::try_join!(tip, acted)?;
-    let items = acted.items.into_iter().map(|frame| {
-        let held = held.iter().find(|held| held.is_of(&frame)).cloned();
+    let (tip, sent) = futures::try_join!(tip, sent)?;
+    let sent = sent.items.into_iter().filter_map(|row| row.read());
+    let items = sent.map(|sent| {
+        let held = held.iter().find(|held| held.is_of(&sent)).cloned();
         let host = &host;
         async move {
             match held {
                 Some(held) => held,
-                None => signed(host, frame).await,
+                None => signed(host, sent).await,
             }
         }
     });
@@ -52,27 +58,27 @@ pub async fn recent(host: Host, account: u64, held: Vec<Signed>) -> Result<Recen
 }
 
 impl Signed {
-    fn is_of(&self, frame: &Frame) -> bool {
-        let is_its_place = (self.height, self.position) == (frame.height, frame.position);
+    fn is_of(&self, sent: &Sent) -> bool {
+        let is_its_place = (self.height, self.position) == (sent.height, sent.position);
         self.is_described & is_its_place
     }
 }
 
-async fn signed(host: &Host, frame: Frame) -> Signed {
-    let said = said(host, &frame).await;
+async fn signed(host: &Host, sent: Sent) -> Signed {
+    let said = said(host, &sent).await;
     let is_described = matches!(said, Said::Described(_));
     let title = match said {
         Said::Described(title) => title,
-        Said::Sized(size) => described::sized(&frame.target, size),
-        Said::Nothing => described::untold(&frame.target),
+        Said::Sized(size) => described::sized(&sent.program, size),
+        Said::Nothing => described::untold(&sent.program),
     };
     Signed {
         title,
         is_described,
-        applied: frame.applied,
-        height: frame.height,
-        position: frame.position,
-        time: frame.time,
+        applied: sent.applied,
+        height: sent.height,
+        position: sent.position,
+        time: sent.time,
     }
 }
 
@@ -83,11 +89,11 @@ enum Said {
     Nothing,
 }
 
-async fn said(host: &Host, frame: &Frame) -> Said {
+async fn said(host: &Host, sent: &Sent) -> Said {
     let at = TxAsk {
         tx: TxRef::At {
-            height: frame.height,
-            position: frame.position,
+            height: sent.height,
+            position: sent.position,
         },
         most: described::MOST_READ_FOR_A_ROW,
     };

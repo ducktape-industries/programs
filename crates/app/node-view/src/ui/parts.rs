@@ -127,24 +127,24 @@ pub(super) enum Elsewhere {
     NetworkSettings,
     /// Network settings, from beside what they hold back.
     WhatHoldsItBack,
-    /// Where the use of a computer shows.
-    Compute,
+    /// The screen of whatever runs builds on a computer, where what they use of it shows.
+    Runner,
 }
 
 impl Elsewhere {
-    fn place(self) -> (&'static str, &'static [&'static str]) {
+    fn place(self, view: &Nodes) -> Option<(&str, &'static [&'static str])> {
         match self {
-            Elsewhere::Software => (updates_contract::PROGRAM, &[]),
+            Elsewhere::Software => Some((updates_contract::PROGRAM, &[])),
             Elsewhere::NetworkSettings | Elsewhere::WhatHoldsItBack => {
-                (valset_contract::PROGRAM, &["settings"])
+                Some((valset_contract::PROGRAM, &["settings"]))
             }
-            Elsewhere::Compute => (compute_contract::PROGRAM, &[]),
+            Elsewhere::Runner => Some((view.runner.program()?, &[])),
         }
     }
 }
 
 fn link(view: &Nodes, place: Elsewhere) -> Option<String> {
-    let (program, path) = place.place();
+    let (program, path) = place.place(view)?;
     ducklink::mint(view.chain.as_deref()?, program, path)
 }
 
@@ -164,7 +164,7 @@ pub(super) fn opens(
         Elsewhere::Software => ("nodes-to-software", say!(open_software)),
         Elsewhere::NetworkSettings => ("nodes-to-network-settings", say!(open_network_settings)),
         Elsewhere::WhatHoldsItBack => ("nodes-to-what-holds-it-back", say!(open_network_settings)),
-        Elsewhere::Compute => ("nodes-to-compute", say!(see_what_is_used)),
+        Elsewhere::Runner => ("nodes-to-runner", say!(see_what_is_used)),
     };
     let link = link(view, place)?;
     Some(design::open_button(id, label, link, ladder, theme))

@@ -9,7 +9,7 @@ pub use abi::AccountNumber;
 pub use address::{Address, Part, Resource};
 pub use program::Principal;
 pub use said::{
-    Access, Between, Described, Hearing, Label, Level, Linking, Posting, Readers, To, What,
+    Access, Between, Described, Hearing, Label, Level, Linking, Posting, Readers, To, What, called,
 };
 
 use abi::open::Open;
@@ -20,36 +20,41 @@ use store::{PageRequest, PageRows};
 
 program::within!("resource", of_an_address);
 
+/// The trait as a view asks it, of the program an address names.
+pub type Asked = program::within::ByTrait<Op>;
+
 /// Nothing is done to a program by this trait: it is only asked.
 #[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
 pub struct Op(pub Nothing);
 
-#[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
+#[derive(
+    Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema, program::Ask,
+)]
+#[ask(Asked)]
 #[borsh(use_discriminant = true)]
 #[repr(u8)]
 pub enum Query {
-    Access {
-        kind: String,
-        id: String,
-    } = 0,
+    #[ask(Reply::Access(Option<crate::Access>))]
+    Access { kind: String, id: String } = 0,
+    #[ask(Reply::Admits(Vec<Principal>))]
     Admits {
         kind: String,
         id: String,
         to: To,
         who: Vec<Principal>,
     } = 1,
-    Describe {
-        what: What,
-    } = 2,
+    #[ask(Reply::Described(Option<Described>))]
+    Describe { what: What } = 2,
+    #[ask(Reply::Links(PageRows<Open<Linking>>))]
     Links {
         at: Address,
         between: Vec<Between>,
         page: PageRequest,
     } = 3,
-    TakenIn {
-        at: Vec<Address>,
-    } = 4,
+    #[ask(Reply::TakenIn(Vec<(Address, Resource)>))]
+    TakenIn { at: Vec<Address> } = 4,
     /// Each thing by the rest of its link, as `What::Link` names one.
+    #[ask(Reply::Removals(Vec<Option<Removal>>))]
     Removals {
         tails: Vec<Vec<String>>,
         by: AccountNumber,

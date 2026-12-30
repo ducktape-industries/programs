@@ -7,7 +7,6 @@ use view::faces::Worn;
 use view::motion::{Motion, Timing};
 use view::prelude::*;
 use view::{Div, FontWeight, Memo, Rems, Stateful, relative};
-use working_view::work_link;
 
 use super::tokens::short;
 use super::ways::inset;
@@ -555,7 +554,7 @@ fn stands(view: &Agents, row: &Row, theme: &Theme) -> (String, Hsla) {
     match &row.stands {
         Stands::Working => (say!(working_now).to_owned(), theme.highlight),
         Stands::Held(hold) if shelf(&row.stands, called.names, None) == Shelf::Held => {
-            let held = held_by(hold, row.lead.agent, called, &view.waits());
+            let held = held_by(hold, called, &view.waits());
             (say!(waiting_held, held), theme.warning)
         }
         stands => {
@@ -583,7 +582,7 @@ impl Line {
         let link = match view.look {
             Look::Work => view.link_to_work(&row.about),
             Look::Log | Look::Activity => {
-                work_link(&view.chain, row.lead.agent, row.lead.conversation)
+                crate::links::conversation(&view.chain, row.lead.agent, row.lead.conversation)
             }
         };
         Line {

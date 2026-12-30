@@ -2,7 +2,7 @@
 //! form that gives a bare key an account, and a person's agents with what
 //! their manager does to them.
 use super::*;
-use crate::queries::{Account, Agent, HARNESS};
+use crate::queries::{Account, Agent};
 use crate::state::{AgentPick, Answering, Choice};
 use crate::ui::photo::Presses;
 use identity_contract::{Ownership, Standing};
@@ -376,7 +376,7 @@ fn agents(
     let detail = match picked {
         Some(agent) => {
             let id = ElementId::Name(format!("settings/agents/{}", agent.number).into());
-            let external = agent.harnessed().is_none();
+            let external = agent.run_here().is_none();
             div()
                 .flex()
                 .flex_col()
@@ -526,7 +526,7 @@ fn agent(
     let photo_refused = view
         .photo_stopped(number)
         .and_then(|form| problem(&format!("agents/{number}/photo"), form, "", theme));
-    let external = agent.harnessed().is_none();
+    let external = agent.run_here().is_none();
     let answers = (!revoked && external).then(|| answers(view, agent, cx, theme, ladder));
     let standing_section =
         (!revoked && external).then(|| self::standing_section(view, agent, cx, theme, ladder));
@@ -781,7 +781,7 @@ fn actions(
     let opens = move |id: String, label: String, link: Option<String>| {
         link.map(|link| design::open_button(id, label, link, &design::POINTER, theme))
     };
-    if let Some(script) = agent.harnessed() {
+    if let Some(script) = agent.run_here() {
         let agent_id = number.to_string();
         let link = ducklink::mint(&chain, &script.calls, &[agent_id.as_str()]);
         return div()
@@ -801,14 +801,11 @@ fn actions(
             ))
             .into_any_element();
     }
-    let agent_id = number.to_string();
     let unscripted = agent.script().is_none();
-    let harness = opens(
-        format!("settings/agents/{number}/harness"),
-        say!(run_it_on_harness).to_owned(),
-        ducklink::mint(&chain, HARNESS, &["create", agent_id.as_str()])
-            .filter(|_| unscripted & view.harness.runs()),
-    );
+    let offered = view.takes_on(number).filter(|_| unscripted);
+    let run = offered.and_then(|(label, link)| {
+        opens(format!("settings/agents/{number}/run"), label, Some(link))
+    });
     let keyed = cx.listener(move |v: &mut Settings, _: &ClickEvent, window, cx| {
         v.open_key_for(number, false, cx);
         window.focus("settings/agents/key/request");
@@ -856,7 +853,7 @@ fn actions(
         .children(change)
         .children(remove)
         .child(key)
-        .children(harness)
+        .children(run)
         .into_any_element()
 }
 

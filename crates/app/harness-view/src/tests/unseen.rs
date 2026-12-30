@@ -166,7 +166,7 @@ fn the_keys_wait_for_the_page_the_person_comes_back_to_and_stay_where_they_went_
         assert!(cx.find("agent-conversations-rows").is_none());
         goes_on(&mut cx);
         net.borrow_mut().holds = None;
-        cx.host().answer_held::<Query<harness::Harness>>();
+        answer_held(&cx.host());
         cx.run_until_parked();
         assert!(cx.find("agent-conversations-rows").is_some());
         holds_the_keys(&cx).map(str::to_owned)

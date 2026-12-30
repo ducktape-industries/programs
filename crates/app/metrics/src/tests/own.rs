@@ -1,4 +1,5 @@
 //! Figures a program says of its own answers, in its own code.
+use ::program::within::Sealed;
 use figures_trait::Figures;
 
 use super::*;
@@ -135,6 +136,41 @@ fn what_a_program_says_of_itself_comes_goes_and_changes_with_its_code() {
     let again = &world.of_the_shop()[0];
     assert_eq!((&again.figure, &again.trouble), (&said.figure, &None));
     assert_eq!(world.newest(&said.figure)[1], ("Mill".into(), Some(7)));
+}
+
+#[test]
+fn a_screen_asks_how_a_programs_own_figure_went_by_the_trait() {
+    use metrics_trait::{Op as Asked, Query as Question, Reply as Answer};
+    let world = goes_round();
+    world.installs::<SaysWaiting>();
+    world.opens_three();
+    world.rounds(3);
+    let (to, step) = (world.now(), EVERY);
+    let from = to - 2 * step;
+    let went = |word: &str| {
+        let of = |thing: &str| metrics_trait::Series {
+            program: SHOP.into(),
+            figure: word.into(),
+            thing: thing.into(),
+        };
+        let question = Question::Lines {
+            series: vec![of("Mill"), of("Quay")],
+            from,
+            to,
+            step,
+        };
+        let sealed = Sealed::of::<Asked>(&question);
+        world.chain.borrow().query::<_, Answer>(PROGRAM, &sealed)
+    };
+    let Answer::Lines(lines) = went(WAITING).unwrap();
+    let own = |thing: &str| world.line(&own_figure(SHOP, WAITING), thing, from, to, step);
+    assert_eq!(lines, [own("Mill"), own("Quay")]);
+    assert!(
+        lines[0].contains(&Some(4)),
+        "Mill has four waiting: {lines:?}"
+    );
+    let unknown = went("sold").unwrap_err();
+    assert_eq!(unknown.code, code::NOT_FOUND);
 }
 
 #[test]

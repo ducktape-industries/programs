@@ -135,6 +135,8 @@ impl subscriptions_trait::Subscriptions for Watcher {
     fn is_heard(_: &QueryCtx, _: String, _: Option<ProgramId>) -> Result<bool, Error> {
         Ok(true)
     }
+
+    subscriptions_trait::nobody_did_anything!();
 }
 
 pub const CHECKS: &str = "checks";

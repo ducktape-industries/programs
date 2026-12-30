@@ -139,7 +139,7 @@ fn mentioned_objects(host: &MockHost) -> Vec<attribution::Object> {
         .into_iter()
         .filter(|message| message.target == attribution::PROGRAM)
         .filter_map(|message| Called::opened::<notifications_trait::Op, _>(&message.payload))
-        .flat_map(|notifications_trait::Op::Report { reports }| reports)
+        .flat_map(notifications_trait::Op::reported)
         .map(|report| report.object)
         .collect()
 }

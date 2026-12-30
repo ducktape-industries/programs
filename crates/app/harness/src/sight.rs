@@ -211,7 +211,7 @@ impl Seen<'_> {
     fn sees_forming(&self, tool: &str, input: &str) -> bool {
         if post_input::posts(tool) {
             return match PostInput::of(input).destination() {
-                Destination::At(at) => self.sees(&at.address().resource),
+                Destination::At(at) => self.sees(&at.resource),
                 Destination::Unsaid => true,
                 Destination::Nowhere => false,
             };
@@ -486,7 +486,7 @@ impl Seen<'_> {
                 let told = place.chain([words]);
                 Value::Object(told.map(|(part, told)| (part.to_owned(), told)).collect())
             };
-            return (!self.sees(&at.address().resource)).then(told);
+            return (!self.sees(&at.resource)).then(told);
         }
         let holds_calls = tool == GATHER && input["calls"].is_array();
         let told = match holds_calls {

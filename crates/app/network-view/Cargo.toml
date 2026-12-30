@@ -36,14 +36,14 @@ egress-contract = { path = "../egress/contract" }
 release-contract = { path = "../release/contract" }
 releaser = { path = "../../sdk/releaser" }
 crosspond-contract = { path = "../../system/crosspond/contract" }
-profile-contract = { path = "../profile/contract" }
+profile-trait = { path = "../../traits/profile" }
 
 [build-dependencies]
 sentences = { path = "../../sdk/sentences" }
 
 [dev-dependencies]
 # where the reader is asked for their vote
-approvals-contract = { path = "../approvals/contract" }
+approvals-trait = { path = "../../traits/approvals" }
 valset = { path = "../../system/valset" }
 halo = { path = "../../system/halo" }
 programs = { path = "../../system/programs" }
@@ -51,7 +51,6 @@ identity = { path = "../../system/identity" }
 release = { path = "../release" }
 crosspond = { path = "../../system/crosspond" }
 ownership = { path = "../../system/ownership" }
-profile = { path = "../profile" }
 # the section a program's code states what it needs in
 program = { path = "../../sdk/program" }
 serde_json.workspace = true

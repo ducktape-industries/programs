@@ -100,6 +100,18 @@ impl files_trait::Files for FilesAtSnapshots {
         not_asked()
     }
 
+    fn guard(_: &ExecCtx, _: String) -> Result<(), ::program::Error> {
+        not_asked()
+    }
+
+    fn guards(_: &QueryCtx, _: &str) -> Result<files_trait::Guards, ::program::Error> {
+        not_asked()
+    }
+
+    fn home(_: &QueryCtx, _: files::AccountNumber) -> Result<Option<String>, ::program::Error> {
+        not_asked()
+    }
+
     fn stat(ctx: &QueryCtx, path: &str, at: Option<Snapshot>) -> Result<Stood, ::program::Error> {
         let path = path.to_owned();
         let Some(snapshot) = at else {
@@ -170,10 +182,6 @@ impl files_trait::Files for FilesAtSnapshots {
     fn reads_contents(_: &QueryCtx, _: &[u8]) -> Result<bool, ::program::Error> {
         not_asked()
     }
-
-    fn home(_: &QueryCtx, _: u64) -> Result<Option<String>, ::program::Error> {
-        not_asked()
-    }
 }
 
 const HEAD: BlobId = BlobId::Sha256([9; 32]);
@@ -210,8 +218,10 @@ fn commits(chat: &Talk) -> Vec<(u64, Commit)> {
     (chat.store.take_emissions().into_iter().enumerate())
         .filter(|(_, sent)| sent.target == files::PROGRAM)
         .map(|(nth, sent)| {
-            let files_trait::Op::Commit(commit) =
-                Called::opened::<files_trait::Op, _>(&sent.payload).unwrap();
+            let sent = Called::opened::<files_trait::Op, _>(&sent.payload).unwrap();
+            let files_trait::Op::Commit(commit) = sent else {
+                panic!("a commit: {sent:?}");
+            };
             (nth as u64, commit)
         })
         .collect()

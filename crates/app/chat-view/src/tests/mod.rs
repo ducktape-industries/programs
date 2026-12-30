@@ -183,33 +183,16 @@ fn quiet_methods(cx: &mut TestAppContext) {
     let _ = cx.host().stream::<LiveTracks>();
     let _ = cx.host().stream::<LivePublishTrack>();
     cx.host()
-        .handle::<view::methods::Query<huddle::Huddle>>(|asked| match asked {
-            huddle::Query::InPlace { .. } => Ok(huddle::Reply::Placed(None)),
-            huddle::Query::InChannels { .. } => Ok(huddle::Reply::LiveChannels(Vec::new())),
-            _ => panic!("unexpected huddle question"),
-        });
+        .handle::<view::methods::Query<calls_trait::Asked>>(|asked| Ok(huddles::held(asked, None)));
+    cx.host().fills(calls_trait::NAME, Some(huddle::PROGRAM));
+    cx.host().handle::<Ask<programs::Programs>>(|_| {
+        Err(view::host::Error::new("unsupported", "No preview query"))
+    });
     cx.host()
-        .handle::<Ask<programs::Programs>>(|asked| match asked {
-            programs::Query::Program(name) if name == huddle::PROGRAM => {
-                Ok(programs::Reply::Program {
-                    height: 1,
-                    entry: Some(programs::Entry {
-                        code: abi::BlobId::Sha256([41; 32]),
-                        program: name,
-                        params: vec![],
-                    }),
-                })
+        .handle::<view::methods::Query<hierarchy_trait::Asked>>(|asked| match asked {
+            hierarchy_trait::Query::Located { addresses } => {
+                Ok(hierarchy_trait::Reply::Located(vec![None; addresses.len()]))
             }
-            _ => Err(view::host::Error::new("unsupported", "No preview query")),
-        });
-    cx.host()
-        .handle::<view::methods::Query<hierarchy::Hierarchy>>(|asked| match asked {
-            hierarchy::Query::Trails { addresses } => Ok(hierarchy::Reply::Trails(
-                addresses
-                    .into_iter()
-                    .map(|address| (address, None))
-                    .collect(),
-            )),
             _ => panic!("unexpected hierarchy question"),
         });
     let _ = cx.host().stand::<harness::Harness>();

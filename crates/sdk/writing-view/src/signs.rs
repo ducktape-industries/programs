@@ -2,7 +2,7 @@
 //! format ends it too, as on a keyboard anywhere, and the words written in between keep it.
 use std::ops::Range;
 
-use conversations_contract::message::{Markup, MarkupKind, markup};
+use messaging_trait::message::{Markup, MarkupKind, markup};
 
 use crate::{Format, Rewrite, preview};
 

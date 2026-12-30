@@ -296,6 +296,7 @@ fn now_opens_by_the_name_its_screen_shows_from_every_line_that_is_the_app_itself
     let tree = Tree::default();
     tree.put(Parent::Top, filed(&address, Parent::Top));
     let Workspace { mut cx, .. } = sharing(tree);
+    cx.host().fills(subscriptions_trait::NAME, Some(program));
     cx.host().stream::<WatchSlotRail>().send(SlotRail {
         rows: vec![SlotRow {
             program: program.into(),

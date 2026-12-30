@@ -1,5 +1,5 @@
 //! State stored by the root view and its panes.
-use chat_contract::Principal;
+use conversations_contract::Principal;
 use conversations_contract::{MsgRow, SomeReactors};
 use serde::{Deserialize, Serialize};
 use std::cell::RefCell;
@@ -43,8 +43,12 @@ pub struct Conversation {
     pub(crate) linkings: crate::linking::Linkings,
     #[serde(default)]
     pub(crate) offers: crate::offers::Offers,
-    #[serde(skip)]
-    pub(crate) chat: view::Running,
+    #[serde(default)]
+    pub(crate) chat: view::Seat,
+    #[serde(default)]
+    pub(crate) agents: view::Seat,
+    #[serde(default)]
+    pub(crate) models: view::Seat,
     #[serde(skip)]
     pub(crate) quotes: crate::quoting::Quotes,
     #[serde(default)]
@@ -189,7 +193,7 @@ pub struct Conversation {
     #[serde(skip)]
     pub(crate) custom_followed: Option<view::Task<()>>,
     #[serde(skip)]
-    pub(crate) stored: conversations_contract::view::Stored,
+    pub(crate) stored: crate::programs::Programs,
     #[serde(skip)]
     pub(crate) rooms_shown: Rc<crate::links::Rooms>,
     #[serde(skip)]
@@ -615,7 +619,7 @@ pub struct Folded {
     pub(crate) rows: Vec<MsgRow>,
     pub(crate) names: Names,
     pub(crate) rooms: Rc<crate::links::Rooms>,
-    pub(crate) stored: conversations_contract::view::Stored,
+    pub(crate) stored: crate::programs::Programs,
     pub(crate) facts: Option<crate::origins::Facts>,
     pub(crate) origin_labels: crate::origins::PlaceLabels,
     pub(crate) read: Option<crate::message::ReadTo>,

@@ -1,7 +1,7 @@
 use abi::open::Open;
 use abi::role::halo::Share;
 use compute::{Call, Delivery, Offer as Offered, PageResponse, Query, Queued, Reply, State, Want};
-use metrics_contract::Contract as Metrics;
+use metrics_trait::Asked as Metrics;
 use view::methods::{ClipboardWrite, Head, HostSession, LinkPlace, NodeStatus, Session};
 use view::prelude::Query as Asked;
 use view::testing::TestAppContext;
@@ -137,10 +137,9 @@ fn named(cx: &TestAppContext) {
         let answer = identity::mock::found(&known, &query);
         Ok(answer.unwrap_or_else(|| panic!("unexpected identity query: {query:?}")))
     });
-    cx.host().refuse::<Asked<Metrics>>(
-        error::code::UNKNOWN_PROGRAM,
-        "ducktape-industries/metrics does not run here",
-    );
+    cx.host().fills(metrics_trait::NAME, None);
+    cx.host()
+        .fills(files_trait::NAME, Some("ducktape-industries/files"));
     lent(cx, None);
     let status = NodeStatus {
         height: TIP,

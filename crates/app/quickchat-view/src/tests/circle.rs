@@ -1,6 +1,8 @@
 //! The circle that stands over every screen: called, pressed, folded, dragged and hidden, asked in and of
 //! which agent, and holding the talks whose agents go on, with what it keeps for the next window.
-use conversations_contract::frame::{Given, Ground, decode};
+use abi::open::Open;
+use agents_trait::Where;
+use conversation::frame::{Given, Ground, decode};
 use view::methods::{PartRead, StoreChanges, StoreGet, WatchReadParts};
 use view::testing::drawn_px;
 use view::wire::ElementIdWire;
@@ -75,19 +77,19 @@ impl Talks {
         self.said.borrow_mut().insert(0, (quickchat, seq, text));
     }
 
-    fn marks(&self, at: conversations::Address) -> Vec<harness::Mark> {
+    fn marks(&self, at: messaging_trait::Address) -> Vec<agents_trait::Mark> {
         let at_work = self.at_work.borrow();
         let quickchat = at_work.iter().find(|id| id.to_string() == at.resource.id);
-        let mark = quickchat.map(|quickchat| harness::Mark {
+        let mark = quickchat.map(|quickchat| agents_trait::Mark {
             conversation: 100 + quickchat,
             agent: TECH,
-            place: harness::Place::of(at, None),
-            state: harness::ActivityState::Preparing,
+            at,
+            state: agents_trait::ActivityState::Preparing,
         });
         mark.into_iter().collect()
     }
 
-    fn newest(&self, at: &conversations::Address) -> Vec<conversations::MsgRow> {
+    fn newest(&self, at: &messaging_trait::Address) -> Vec<messaging_trait::Message> {
         let said = self.said.borrow();
         let said = said
             .iter()
@@ -111,26 +113,31 @@ fn knows(cx: &TestAppContext, talks: &Rc<Talks>) {
             query => answer(&read.held, query),
         });
     let read = talks.clone();
-    cx.host().handle::<Asked<harness::Harness>>(move |query| {
-        Ok(match query {
-            harness::Query::Askable { .. } => harness::Reply::Askable(askable(&read.askable)),
-            harness::Query::Marks { at, .. } => harness::Reply::Marks(harness::PageResponse {
-                height: 1,
-                items: read.marks(at),
-                next: None,
-            }),
-            harness::Query::TurnsNow { .. } => harness::Reply::TurnsNow(Vec::new()),
-            harness::Query::WaitsOnProvider { .. } => harness::Reply::WaitsOnProvider(Vec::new()),
-            other => panic!("unexpected harness query: {other:?}"),
-        })
-    });
+    cx.host()
+        .handle::<Asked<agents_trait::Asked>>(move |query| {
+            Ok(match query {
+                agents_trait::Query::Askable { .. } => {
+                    agents_trait::Reply::Askable(askable(&read.askable))
+                }
+                agents_trait::Query::Marks {
+                    of: Where::At(at), ..
+                } => agents_trait::Reply::Marks(agents_trait::PageRows {
+                    items: read.marks(at).iter().map(Open::of).collect(),
+                    next: None,
+                }),
+                agents_trait::Query::Turns { .. } => agents_trait::Reply::Turns(Vec::new()),
+                agents_trait::Query::Unanswered { .. } => {
+                    agents_trait::Reply::Unanswered(Vec::new())
+                }
+                other => panic!("unexpected question of agents: {other:?}"),
+            })
+        });
     let read = talks.clone();
     cx.host()
-        .handle::<Asked<conversations::Conversations>>(move |query| {
+        .handle::<Asked<messaging_trait::Asked>>(move |query| {
             Ok(match query {
-                conversations::Query::MessageById { .. } => conversations::Reply::Message(None),
-                conversations::Query::Roots { at, .. } => {
-                    conversations::Reply::Roots(conversations::PageResponse {
+                messaging_trait::Query::Messages { at, .. } => {
+                    messaging_trait::Reply::Messages(messaging_trait::PageResponse {
                         height: 1,
                         items: read.newest(&at),
                         next: None,
@@ -207,8 +214,8 @@ fn picks(cx: &mut TestAppContext, choice: &str) {
 }
 
 fn moves(cx: &mut TestAppContext) {
-    cx.host().stand::<harness::Harness>().moved();
-    cx.host().stand::<conversations::Conversations>().moved();
+    cx.host().stand::<agents_trait::Asked>().moved();
+    cx.host().stand::<messaging_trait::Asked>().moved();
     cx.host().stand::<quickchat::Quickchat>().moved();
     cx.run_until_parked();
 }
@@ -271,7 +278,7 @@ fn asks_and_waits(cx: &mut TestAppContext) {
     calls(cx, 1);
     cx.host()
         .handle::<HostRandom>(|bytes| Ok(vec![1; bytes as usize]));
-    cx.host().never::<Submit<quickchat::Quickchat>>();
+    cx.host().never::<Submit<questions_trait::Asked>>();
     cx.simulate_input("quickchat-draft", QUESTION);
     cx.simulate_field_key("quickchat-draft", "enter");
     cx.run_until_parked();
@@ -279,8 +286,8 @@ fn asks_and_waits(cx: &mut TestAppContext) {
 
 fn is_refused(cx: &mut TestAppContext) {
     cx.host()
-        .refuse::<Submit<quickchat::Quickchat>>("unauthorized", WHY);
-    cx.host().answer_held::<Submit<quickchat::Quickchat>>();
+        .refuse::<Submit<questions_trait::Asked>>("unauthorized", WHY);
+    cx.host().answer_held::<Submit<questions_trait::Asked>>();
     cx.run_until_parked();
 }
 
@@ -433,7 +440,7 @@ fn it_opens_on_the_talk_going_with_its_agent_until_that_is_renewed() {
     presses(&mut cx);
     assert!(talks_with(&cx, 7).is_some(), "in the next window too");
     renews(&mut cx, &talks, &[]);
-    assert_eq!(asks(&cx), [quickchat::Op::Renew { quickchat: 7 }]);
+    assert_eq!(told_quickchat(&cx), [quickchat::Op::Renew { quickchat: 7 }]);
     assert!(asks_here(&cx) & talks_with(&cx, 7).is_none());
     assert!(has_keys(&cx, "quickchat-draft"));
     assert!(cx.find(RENEW).is_none(), "nothing goes on");
@@ -450,7 +457,7 @@ fn a_talk_begun_with_no_words_and_named_by_nobody_is_renewed_as_any_other() {
     presses(&mut cx);
     assert!(talks_with(&cx, 7).is_some());
     renews(&mut cx, &talks, &[]);
-    assert_eq!(asks(&cx), [quickchat::Op::Renew { quickchat: 7 }]);
+    assert_eq!(told_quickchat(&cx), [quickchat::Op::Renew { quickchat: 7 }]);
     assert!(asks_here(&cx));
 }
 
@@ -542,7 +549,11 @@ fn a_renewal_refused_says_why_and_the_talk_goes_on() {
     for times in 1..=2 {
         cx.simulate_click(RENEW);
         cx.run_until_parked();
-        assert_eq!(asks(&cx).len(), times, "it is there to press again");
+        assert_eq!(
+            told_quickchat(&cx).len(),
+            times,
+            "it is there to press again"
+        );
         let says_why = cx.texts().iter().any(|text| text.contains(WHY));
         assert!(says_why, "{:?}", cx.texts());
         assert!(talks_with(&cx, 7).is_some());
@@ -679,7 +690,7 @@ fn a_question_goes_on_in_it_as_its_talk() {
     cx.host()
         .handle::<HostRandom>(|bytes| Ok(vec![1; bytes as usize]));
     cx.host()
-        .handle::<Submit<quickchat::Quickchat>>(|_| Ok(view::testing::applied(abi::encode(&9u64))));
+        .handle::<Submit<questions_trait::Asked>>(|_| Ok(opens(9)));
     let question = "why is it slow?";
     talks.held.borrow_mut().push(quickchat(9, Some(question)));
     cx.simulate_input("quickchat-draft", question);
@@ -744,18 +755,18 @@ fn a_talk_a_link_opened_has_a_face_before_it_is_read_whose_it_is() {
 fn its_agent_is_at_work_from_the_question_on_until_the_network_says_what_it_is_at() {
     let talks = Talks::two();
     let mut cx = stands(&talks, TestAppContext::new(), "");
-    cx.host().never::<Asked<harness::Harness>>();
+    cx.host().never::<Asked<agents_trait::Asked>>();
     talks.held.borrow_mut().push(quickchat(9, Some(QUESTION)));
     asks_and_waits(&mut cx);
     assert!(draws(&cx, CIRCLE, "thinks"));
     cx.host()
-        .handle::<Submit<quickchat::Quickchat>>(|_| Ok(view::testing::applied(abi::encode(&9u64))));
-    cx.host().answer_held::<Submit<quickchat::Quickchat>>();
+        .handle::<Submit<questions_trait::Asked>>(|_| Ok(opens(9)));
+    cx.host().answer_held::<Submit<questions_trait::Asked>>();
     cx.run_until_parked();
     assert!(talks_with(&cx, 9).is_some(), "its talk is open");
     assert!(draws(&cx, CIRCLE, "thinks"), "nothing is said of it yet");
     knows(&cx, &talks);
-    cx.host().answer_held::<Asked<harness::Harness>>();
+    cx.host().answer_held::<Asked<agents_trait::Asked>>();
     cx.run_until_parked();
     assert!(!draws(&cx, CIRCLE, "thinks"), "its agent is at nothing");
 }
@@ -795,13 +806,13 @@ fn a_question_with_no_answer_back_says_so_beside_the_folded_circle() {
     let mut cx = stands(&Talks::two(), TestAppContext::new(), "");
     asks_and_waits(&mut cx);
     folds(&mut cx);
-    cx.host().handle::<Submit<quickchat::Quickchat>>(|_| {
+    cx.host().handle::<Submit<questions_trait::Asked>>(|_| {
         Ok(Submitted::InDoubt {
             frame: [0; 32],
             until: 1,
         })
     });
-    cx.host().answer_held::<Submit<quickchat::Quickchat>>();
+    cx.host().answer_held::<Submit<questions_trait::Asked>>();
     cx.run_until_parked();
     assert!(draws(&cx, CIRCLE, "stopped"));
     assert!(

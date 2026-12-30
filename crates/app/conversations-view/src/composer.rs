@@ -16,8 +16,8 @@ pub use binding::{Click, Commit, Event, Outcome, Pieces, view};
 pub use draft::{Draft, MentionChoice, Send, focus};
 pub(crate) use draft::{editor_id, matching_choices};
 
-use chat_contract::Principal;
 use conversations_contract::Op;
+use conversations_contract::Principal;
 use conversations_contract::message::Attachment;
 use conversations_contract::{Block, MsgRow, parse_message};
 use serde::{Deserialize, Serialize};

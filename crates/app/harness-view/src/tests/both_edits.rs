@@ -44,7 +44,7 @@ fn failures(cx: &TestAppContext) -> usize {
         .count()
 }
 
-fn configured(config: &Config) -> files::Op {
+fn configured(config: &Config) -> files_trait::Op {
     let message = "Configure agent Scout (account 12)".into();
     edit_of(PATH, config, Some(SNAPSHOT), message)
 }
@@ -128,7 +128,7 @@ fn a_file_changed_while_a_save_is_on_its_way_is_read_again_and_both_changes_stan
     let (mut cx, net) = editing();
     let theirs = told("You are Scout.\nBe brief.\nSay what you checked.\nAnswer in Korean.");
     let is_first = Cell::new(true);
-    cx.host().handle::<Submit<files::Files>>(move |_| {
+    cx.host().handle::<Submit<files_trait::Asked>>(move |_| {
         if !is_first.replace(false) {
             return Ok(applied(Vec::new()));
         }
@@ -147,7 +147,7 @@ fn a_file_changed_while_a_save_is_on_its_way_is_read_again_and_both_changes_stan
 fn a_save_refused_as_stale_over_a_file_nobody_changed_is_sent_once_and_said() {
     let (mut cx, _) = editing();
     cx.host()
-        .handle::<Submit<files::Files>>(|_| Ok(refused("stale", "the path moved")));
+        .handle::<Submit<files_trait::Asked>>(|_| Ok(refused("stale", "the path moved")));
     let mine = "You are Scout, on call.";
     save(&mut cx, mine);
     assert_eq!(commits(&cx), [configured(&told(mine))]);

@@ -21,7 +21,9 @@ fn menu_of(cx: &mut TestAppContext, message: &str) {
 
 #[test]
 fn someone_elses_message_is_reported_with_a_note_and_its_author_can_then_be_blocked() {
-    let (mut cx, _view, talk) = opened();
+    let (mut cx, _view, _) = opened();
+    cx.host()
+        .handle::<Submit<messaging_trait::Asked>>(|_| Ok(view::testing::applied(Vec::new())));
     menu_of(&mut cx, "m2");
     cx.simulate_click(REPORT);
     cx.run_until_parked();
@@ -29,12 +31,13 @@ fn someone_elses_message_is_reported_with_a_note_and_its_author_can_then_be_bloc
     cx.simulate_input("trust-note", "Threatens me");
     cx.simulate_click("trust-confirm");
     cx.run_until_parked();
-    let sent = conversations::Op::Report {
+    let sent = messaging_trait::Op::Report {
         resource: a_page(),
         seq: Some(2),
         note: Some("Threatens me".into()),
     };
-    assert_eq!(*talk.posted.borrow(), [sent]);
+    let asked = cx.host().requests::<Submit<messaging_trait::Asked>>();
+    assert_eq!(asked, [sent]);
     cx.host()
         .handle::<Submit<Identity>>(|_| Ok(view::testing::applied(Vec::new())));
     cx.simulate_click("trust-sent-block");

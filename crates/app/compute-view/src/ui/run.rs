@@ -39,8 +39,8 @@ fn kept_to(
 ) -> Option<Div> {
     let folder = run.what.kept.as_ref()?;
     let segments: Vec<&str> = folder.split('/').filter(|part| !part.is_empty()).collect();
-    let link = ducklink::mint(&view.chain, files_contract::PROGRAM, &segments);
-    let link = link.filter(|_| run.placed == Placed::Ended);
+    let files = view.files.program().filter(|_| run.placed == Placed::Ended);
+    let link = files.and_then(|files| ducklink::mint(&view.chain, files, &segments));
     let open = link.map(|link| {
         let open = design::link("run-kept", say!(open_in_files), link, ladder, theme);
         div().flex().child(open)

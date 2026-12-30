@@ -7,7 +7,7 @@ use view::{Div, Stateful};
 
 use crate::message::ChatMessage;
 use crate::{Conversation, Pane};
-use chat_contract::Principal;
+use conversations_contract::Principal;
 
 /// A row's face, with the ring round it where it has one.
 #[derive(Clone, PartialEq)]

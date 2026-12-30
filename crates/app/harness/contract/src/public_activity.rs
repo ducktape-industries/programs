@@ -1,5 +1,6 @@
 use crate::{AskedIn, CallState, PageResponse, Place};
 use abi::open::Later;
+pub use agents_trait::{ActivityState, DraftHeld, ProviderWait, ToolKind, TurnNow};
 use borsh::{BorshDeserialize, BorshSchema, BorshSerialize};
 
 #[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
@@ -10,17 +11,6 @@ pub struct Activity {
     pub state: ActivityState,
     pub text: String,
     pub tools: PageResponse<ActivityTool>,
-}
-
-#[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
-pub enum ActivityState {
-    Preparing,
-    Answering,
-    Tools,
-    Waiting,
-    Retrying,
-    Stopped,
-    Held,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
@@ -45,42 +35,11 @@ pub struct Mark {
     pub state: ActivityState,
 }
 
-abi::words! {
-    /// What kind of act a tool's call is, read off what the tool sends.
-    pub enum ToolKind {
-        /// It only reads.
-        Looks = 0,
-        /// It changes something.
-        Writes = 1,
-        /// It runs work on a computer.
-        Runs = 2,
-    }
-}
-
 /// One tool an agent gets on its next model call, and the kind of act a call of it is.
 #[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
 pub struct ToolOf {
     pub name: String,
     pub kind: Option<ToolKind>,
-}
-
-/// One conversation's current turn, as `TurnsNow` answers it. `is_on_its_way`: the agent works on a
-/// computer of its own, which has not taken the turn yet.
-#[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
-pub struct TurnNow {
-    pub conversation: u64,
-    pub tools: u64,
-    pub latest: String,
-    pub kind: Option<ToolKind>,
-    pub icon: Later<Option<String>>,
-    pub is_on_its_way: Later<bool>,
-}
-
-/// One conversation whose model ask no account of its provider answers yet, as `WaitsOnProvider` answers it.
-#[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
-pub struct ProviderWait {
-    pub conversation: u64,
-    pub provider: String,
 }
 
 /// What one conversation works on, as `AtWork` and `WorkOf` answer it: whose it is, the place it is bound to, the
@@ -108,14 +67,6 @@ pub struct KeptAtWork {
 pub struct ToldOfRoom {
     pub conversation: u64,
     pub height: u64,
-}
-
-/// How much a reader holds of the post a conversation is writing.
-#[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
-pub struct DraftHeld {
-    pub conversation: u64,
-    pub message: Option<String>,
-    pub bytes: u64,
 }
 
 /// The post a conversation is writing: its text from byte `from` on, and the message it will be.

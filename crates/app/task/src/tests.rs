@@ -2589,7 +2589,7 @@ fn attributed(host: &MockHost) -> Vec<notifications_trait::Report> {
     sent_to(host, attribution::PROGRAM)
         .iter()
         .filter_map(|payload| Called::opened::<notifications_trait::Op, _>(payload))
-        .flat_map(|notifications_trait::Op::Report { reports }| reports)
+        .flat_map(notifications_trait::Op::reported)
         .collect()
 }
 
@@ -2717,7 +2717,7 @@ fn the_walk_reports_each_open_task_once_as_the_program() {
     let reported: Vec<notifications_trait::Report> = emitted
         .iter()
         .filter_map(|sent| Called::opened::<notifications_trait::Op, _>(&sent.message.payload))
-        .flat_map(|notifications_trait::Op::Report { reports }| reports)
+        .flat_map(notifications_trait::Op::reported)
         .collect();
     let ids: Vec<&str> = reported.iter().map(|update| update.object.id()).collect();
     assert_eq!(ids, ["2", "1", "4"], "finished tasks are not reported");

@@ -147,7 +147,7 @@ impl Conversation {
         let asked = conversations_contract::ask::Linking {
             at: place::address(&place),
             between,
-            page: chat_contract::PageRequest::first(limit),
+            page: conversations_contract::PageRequest::first(limit),
         };
         cx.stand(
             self,

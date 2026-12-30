@@ -22,8 +22,8 @@ crate.
 ## Places
 
 Wherever a conversation's place is shown (its title, an agent's line, a failure), it is read
-with `harness_contract::Place` and worded by `words::place_label`: a room by the name chat gives it, a
-direct room by its peer, any other resource as conversations' `view::called` calls it (`task 1952`, or
+with `harness_contract::Place` and worded by `words::place_label`: a room by the name the program that keeps
+it gives it, a direct room by its peer, any other resource as `resource_trait::called` calls it (`task 1952`, or
 `page` where its id is a number nobody counted). A place's key and `Place::words`, which agents read,
 are never drawn.
 
@@ -31,8 +31,8 @@ A link opens this view at a page of it (`src/links.rs`), and at `agents` (`harne
 on the list, where an agent is made: whoever finds no agent to talk to leads there.
 
 `src/places.rs` answers where a place opens, for the Work page, a conversation and an agent's page
-alike: a room in chat, any other place at the path its own program gives, from conversations'
-`PlaceLabel`. A place its program names no way to, or whose answer was refused, is still called the
+alike: a room in the program that keeps it, any other place at the path its own program gives
+(`view::talk::label`). A place its program names no way to, or whose answer was refused, is still called the
 same and offers no button.
 
 ## Work
@@ -157,7 +157,7 @@ The rows that lead there (`src/ui/ways.rs`) are alike on every list of an agent'
 it stands, in the same words as its page or its shelf, and the last thing said of it. A list asks of
 each conversation only what it was opened at (`LinksOf`, once, since that never moves) and its row.
 
-Everything said is drawn through `conversations_contract::document`, as chat draws it, so no mark of the
+Everything said is drawn through `conversation::document`, as chat draws it, so no mark of the
 text is seen, and a link reads as its program calls it. A tool's refusal is the agent's to correct and is
 told in Record alone. A thing made is a link one of its writes answered or its posts gave: not the work
 itself, not a message, nothing of another network. What is not read yet stands as the shape of what
@@ -374,15 +374,15 @@ the numbers in it and one question for each row drawn:
   yet, nothing is asked of any. What was read of the others is kept, so the list stands at once on the
   way back while each is asked again.
 - Every other name is asked for by account as it is drawn (`view::accounts`), a room's by its id with
-  what names it (`read::name_rooms`), and the Setup's room finder asks chat for the rooms a typed
-  word begins (`RoomsNamed`), a page at a time: no screen reads every account or every room. Whichever
+  what names it (`read::name_rooms`), and the Setup's room finder asks for the rooms a typed
+  word begins (`rooms_trait`'s `Named`), a page at a time: no screen reads every account or every room. Whichever
   read came upon a room's name says it to `Agents::hear_rooms`, and every screen calls it by that.
 - An agent's conversations are `SessionNumbers` and one `SessionRows` for each. More asks for more
   numbers, so every row shown is followed.
 - An open conversation asks its own parts (`read::parts`) and the reply forming from after the pieces
   it holds (`PartialSince`). It lists the first page of the input waiting behind the loop and counts
-  the rest. The model calls it waits on are those model holds open for its own deliveries
-  (`DeliveringCalls`), read once as it moves.
+  the rest. The model calls it waits on are those the program that asks the providers holds open for its own
+  deliveries (the `harness-provider` trait's `OpenRequests`), read once as it moves.
 - The words of the reply forming are heard as they are written, where harness says the reply is said
   (`working_view::Heard`), and adding them asks the chain nothing.
   They are shown while the chain is at the same reply and holds no more of it (`Forming::partial`):
@@ -557,7 +557,7 @@ are one choice. A save or a rename with nothing changed sends nothing.
 The accounts agents are served with are the `model` program's, and they are shown and changed
 in its own view, Models (`crates/app/model-view`). This view only reads them:
 `src/read.rs` counts each provider's accounts and how many are ready now and reads its name, and how the
-ids of its models tell which is the newest, from model's `Adapters`, and
+ids of its models tell which is the newest, by the `harness-provider` trait, and
 `src/ui/model_pick.rs` is the one picker of what an agent answers with, a provider, one of its
 models and how hard it thinks: a new agent, an agent's Setup and the first team all draw it.
 

@@ -1,4 +1,4 @@
-//! What a conversation waits on at model, on the page of what it uses: the call, its node or the queue
+//! What a conversation waits on a model for, on the page of what it uses: the call, its node or the queue
 //! and its block, in a window and on a phone, and a turn no call is open for.
 use super::*;
 
@@ -31,16 +31,10 @@ fn a_turn_says_which_model_call_it_waits_on() {
 
 #[test]
 fn a_call_no_node_took_yet_says_it_waits_in_the_queue() {
-    let call = turn_request(41, 7, 9001);
+    let mut call = turn_request(41, 7, 9001);
+    call.open.node = None;
     let net = Net {
-        pending: Vec::new(),
-        queued: vec![model::Queued {
-            id: call.id,
-            requester: call.requester,
-            ask: call.ask,
-            delivery: call.delivery,
-            made: call.assigned,
-        }],
+        pending: vec![call],
         ..Net::default()
     };
     let (cx, _) = opened(net);
@@ -67,19 +61,6 @@ fn another_threads_call_is_not_this_ones_wait() {
 }
 
 #[test]
-fn only_the_conversations_own_calls_are_asked_for() {
-    let (cx, _) = opened(Net::default());
-    let asked = cx.host().requests::<Query<model::Model>>();
-    let lists = |query: &&model::Query| {
-        matches!(
-            query,
-            model::Query::Calls { .. } | model::Query::Queued { .. }
-        )
-    };
-    assert_eq!(asked.iter().filter(lists).count(), 0, "{asked:?}");
-}
-
-#[test]
 fn a_network_without_model_shows_the_conversation() {
     let net = Net {
         runs_no_model: true,
@@ -94,7 +75,7 @@ fn a_turn_no_request_is_open_for_says_so_and_a_write_to_its_row_reads_the_waits_
     let (mut cx, shared) = opened(Net::default());
     let changes = cx.host().stand::<harness::Harness>();
     shared.borrow_mut().pending.clear();
-    cx.host().stand::<model::Model>().moved();
+    cx.host().stand::<harness_provider_trait::Asked>().moved();
     cx.run_until_parked();
     assert!(cx.has_text(WAITING), "{:?}", cx.texts());
     shared.borrow_mut().threads[0].last_time += 1;
@@ -107,20 +88,20 @@ fn a_turn_no_request_is_open_for_says_so_and_a_write_to_its_row_reads_the_waits_
 #[test]
 fn a_call_asked_under_harnesss_old_or_new_id_is_its_wait_across_the_rename() {
     const RENAMED: &str = "ducktape-industries/harness";
-    for requester in [harness::PROGRAM, RENAMED] {
+    for asker in [harness::PROGRAM, RENAMED] {
         let mut net = Net {
             harness_runs_as: RENAMED,
             ..Net::default()
         };
-        net.pending[0].requester = requester.into();
+        net.pending[0].asker = asker.into();
         let (cx, _) = opened(net);
-        assert!(cx.has_text(WAITING), "{requester}: {:?}", cx.texts());
+        assert!(cx.has_text(WAITING), "{asker}: {:?}", cx.texts());
     }
     let mut net = Net {
         harness_runs_as: RENAMED,
         ..Net::default()
     };
-    net.pending[0].requester = "ducktape-industries/other".into();
+    net.pending[0].asker = "ducktape-industries/other".into();
     let (cx, _) = opened(net);
     assert!(cx.has_text(LOST), "{:?}", cx.texts());
 }

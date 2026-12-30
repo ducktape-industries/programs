@@ -1,8 +1,8 @@
 //! How a task, an account and a time are said on screen, the route that opens a task and the task a
 //! link names.
-use conversations_contract::document::{self, Mentions};
-use conversations_contract::parse_message;
+use conversation::document::{self, Mentions};
 use forge_contract::Named;
+use messaging_trait::parse_message;
 use view::App;
 use view::accounts::Principal;
 use view::design;
@@ -120,7 +120,8 @@ pub fn task_linked(link: &str, chain: &str) -> Option<u32> {
     number.parse().ok().filter(|_| names_a_task)
 }
 
-/// The task an address of its own, or of its conversation, names, and the message there.
+/// The task an address of its own names, or of its conversation wherever that is kept, and the message
+/// there.
 fn talked_in(link: &str, chain: &str) -> Option<(u32, Option<u64>)> {
     let link = on_this_chain(link, chain)?;
     let tail: Vec<&str> = link.tail.iter().map(String::as_str).collect();
@@ -129,10 +130,7 @@ fn talked_in(link: &str, chain: &str) -> Option<(u32, Option<u64>)> {
         let message = tail.get(1).and_then(|message| message.parse().ok());
         return Some((task, message));
     }
-    if link.program != conversations_contract::PROGRAM {
-        return None;
-    }
-    let (at, message) = conversations_contract::link::of(&tail)?;
+    let (at, message) = messaging_trait::link::of(&tail)?;
     let is_a_tasks = at.resource.kind == ::task_contract::TASK
         && at.resource.program == ::task_contract::PROGRAM;
     let task = at.resource.id.parse().ok().filter(|_| is_a_tasks)?;

@@ -57,6 +57,8 @@ fn a_checks_log_opens_in_files_from_its_row() {
     let row = format!("forge-check-head-{who}-{CONTEXT}");
     let kept = format!("{NETWORK}/@ducktape-industries/files{LOG}");
     for (mut cx, key) in [(desktop, format!("{row}-log")), (change("default"), row)] {
+        cx.host()
+            .fills(files_trait::NAME, Some("ducktape-industries/files"));
         checked(&mut cx, LOG);
         assert!(!cx.has_text(LOG), "{key}: {:?}", cx.texts());
         press(&mut cx, &key);
@@ -145,8 +147,8 @@ fn a_conversation_that_could_not_be_read_is_read_again_by_a_press() {
     ];
     for (mut cx, row) in to_the_change {
         let host = cx.host();
-        host.handle::<Asked<::conversations::Conversations>>(|query| match query {
-            ::conversations::Query::Roots { .. } => {
+        host.handle::<Asked<messaging_trait::Asked>>(|query| match query {
+            messaging_trait::Query::Messages { .. } => {
                 Err(Error::new("not_connected", "the node is not connected"))
             }
             query => Ok(super::chat_answer(query)),
@@ -159,7 +161,7 @@ fn a_conversation_that_could_not_be_read_is_read_again_by_a_press() {
             cx.texts()
         );
         cx.host()
-            .handle::<Asked<::conversations::Conversations>>(|query| Ok(super::chat_answer(query)));
+            .handle::<Asked<messaging_trait::Asked>>(|query| Ok(super::chat_answer(query)));
         press(&mut cx, "forge-conversation-retry");
         assert!(cx.has_text("Reading it now"), "{:?}", cx.texts());
     }

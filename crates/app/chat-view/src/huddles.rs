@@ -1,14 +1,16 @@
 //! The huddles a room shows: the call live in the open room and in each of its open threads, and
-//! the rooms of the list holding one, as huddle says them, followed while those places are shown.
-//! While the network does not run huddle, nothing of it shows.
+//! the rooms of the list holding one, as the program that fills `calls` says them, followed while those
+//! places are shown. Where none does, nothing of it shows.
 use std::collections::{BTreeMap, BTreeSet};
 use std::rc::Rc;
 
-use huddle_contract::Place;
-use view::Running;
+use abi::open::Open;
+use calls_trait::{Address, Held};
+use view::Seat;
 use view::methods::{LinkPlace, LinkVisit, Visit};
 use view::prelude::*;
 
+use crate::place::in_thread;
 use crate::{Chat, words};
 
 /// The huddle live at a place: how many are in it, and whether the reader is one of them.
@@ -23,7 +25,7 @@ pub(crate) struct Huddles {
     pub(crate) room: Option<Here>,
     pub(crate) threads: BTreeMap<u64, Here>,
     pub(crate) live: BTreeSet<String>,
-    program: Running,
+    program: Seat,
     asked: Option<Asked>,
     answers_as: Option<String>,
     following: Option<Task<()>>,
@@ -32,7 +34,7 @@ pub(crate) struct Huddles {
 
 impl Huddles {
     pub(crate) fn runs(&self) -> bool {
-        self.program.runs()
+        self.program.program().is_some()
     }
 }
 
@@ -45,7 +47,7 @@ impl Chat {
     }
 }
 
-/// The places last asked of huddle, and for whom: the open room, its open threads' roots and the
+/// The places last asked about, and for whom: the open room, its open threads' roots and the
 /// list's rooms.
 #[derive(Clone, PartialEq)]
 struct Asked {
@@ -53,6 +55,17 @@ struct Asked {
     room: Option<String>,
     threads: Vec<u64>,
     channels: Rc<Vec<String>>,
+}
+
+impl Asked {
+    /// Every place asked: a room, or a thread of the open one by its root.
+    fn places(&self) -> Vec<(String, Option<u64>)> {
+        let open = self.room.iter();
+        let roots = std::iter::once(None).chain(self.threads.iter().copied().map(Some));
+        let open = open.flat_map(|room| roots.clone().map(move |root| (room.clone(), root)));
+        let listed = self.channels.iter().map(|room| (room.clone(), None));
+        open.chain(listed).collect()
+    }
 }
 
 /// The huddles live in the places asked.
@@ -63,52 +76,49 @@ struct Live {
     channels: BTreeSet<String>,
 }
 
-async fn live_at(host: &Host, place: Place, reader: Option<u64>) -> Result<Option<Here>, Error> {
-    let placed = host.query(huddle_contract::ask::InPlace { place }).await?;
-    let Some(placed) = placed else {
-        return Ok(None);
+async fn live_in(host: Host, asked: Asked) -> Result<Live, Error> {
+    let places = asked.places();
+    let at = places.iter().map(|(room, root)| in_thread(room, *root));
+    let held = calls_trait::ask::At {
+        places: at.collect(),
     };
-    let id = placed.call;
-    let call = host.query(huddle_contract::ask::Call { id }).await?;
-    let has_reader = (reader.zip(call)).is_some_and(|(reader, call)| call.joined.contains(&reader));
-    Ok(Some(Here {
-        joined: placed.joined,
-        has_reader,
-    }))
+    let held = host.query(held).await?;
+    let is_reader = |account: &u64| asked.reader == Some(*account);
+    let here = |held: Held| Here {
+        joined: held.joined.len() as u64,
+        has_reader: held.joined.iter().any(is_reader),
+    };
+    let held = places.into_iter().zip(held);
+    let live: BTreeMap<_, _> = held
+        .filter_map(|(at, held)| {
+            let live = held?.read().map(here);
+            Some((at, live.filter(|live| live.joined > 0)?))
+        })
+        .collect();
+    let there = |root: Option<u64>| {
+        let room = asked.room.clone()?;
+        live.get(&(room, root)).copied()
+    };
+    let threads = asked.threads.iter();
+    Ok(Live {
+        room: there(None),
+        threads: threads
+            .filter_map(|root| Some((*root, there(Some(*root))?)))
+            .collect(),
+        channels: (asked.channels.iter())
+            .filter(|room| live.contains_key(&((*room).clone(), None)))
+            .cloned()
+            .collect(),
+    })
 }
 
-async fn live_in(host: Host, asked: Asked) -> Result<Live, Error> {
-    let mut room = None;
-    let mut threads = BTreeMap::new();
-    if let Some(channel) = asked.room {
-        let here = Place {
-            channel: channel.clone(),
-            thread: None,
-        };
-        room = live_at(&host, here, asked.reader).await?;
-        for root in asked.threads {
-            let there = Place {
-                channel: channel.clone(),
-                thread: Some(root),
-            };
-            if let Some(live) = live_at(&host, there, asked.reader).await? {
-                threads.insert(root, live);
-            }
-        }
-    }
-    let channels = asked.channels.to_vec();
-    let live = match channels.is_empty() {
-        true => Vec::new(),
-        false => {
-            host.query(huddle_contract::ask::InChannels { channels })
-                .await?
-        }
-    };
-    Ok(Live {
-        room,
-        threads,
-        channels: live.into_iter().collect(),
-    })
+/// The path that opens the huddle at a place, or starts one there.
+async fn way_to(host: &Host, at: Address) -> Result<Vec<String>, Error> {
+    let places = vec![at];
+    let held = host.query(calls_trait::ask::At { places }).await?;
+    let held = held.iter().flatten().find_map(Open::read);
+    held.map(|held| held.path)
+        .ok_or_else(|| Error::new("not_found", as_is!("no call can be held here")))
 }
 
 /// The control that opens a place's huddle: start one, join the one live, or go back to the one
@@ -131,16 +141,16 @@ pub(crate) fn line(live: &Here) -> String {
 
 impl Chat {
     pub(crate) fn follow_huddle(&mut self, cx: &mut Context<Self>) {
-        cx.follow_running(
+        cx.follow_seat(
             self,
-            huddle_contract::PROGRAM,
+            calls_trait::NAME,
             |chat| &mut chat.huddles.program,
             Self::huddle_answered,
         );
     }
 
     fn huddle_answered(&mut self, cx: &mut Context<Self>) {
-        let answers_as = self.huddles.program.runs_as().map(str::to_owned);
+        let answers_as = self.huddles.program.program().map(str::to_owned);
         if answers_as == self.huddles.answers_as {
             return;
         }
@@ -198,21 +208,17 @@ impl Chat {
         self.huddles.opening.is_some() && !self.room.as_ref().is_some_and(stands)
     }
 
-    /// The huddle of the open room, or of its thread under `root`, in a window of its own: huddle's
-    /// view joins the call live there or starts one.
+    /// The huddle of the open room, or of its thread under `root`, in a window of its own, whose view
+    /// joins the call live there or starts one.
     pub(crate) fn open_huddle(&mut self, root: Option<u64>, cx: &mut Context<Self>) {
         let Some(room) = &self.room else {
             return;
         };
-        let Some(program) = self.huddles.program.runs_as() else {
+        let Some(program) = self.huddles.program.program().map(str::to_owned) else {
             return;
         };
-        let mut route = vec!["place".to_owned(), room.id.clone()];
-        route.extend(root.map(|root| root.to_string()));
-        let route: Vec<&str> = route.iter().map(String::as_str).collect();
-        let Some(link) = ducklink::mint(&self.session.chain_id, program, &route) else {
-            return;
-        };
+        let at = in_thread(&room.id, root);
+        let chain = self.session.chain_id.clone();
         if self.huddles.opening.is_some() {
             return;
         }
@@ -223,6 +229,11 @@ impl Chat {
             if let Err(said) = crate::posting::open_dm(&host, first).await {
                 return Ok(Some(said));
             }
+            let way = way_to(&host, at).await?;
+            let way: Vec<&str> = way.iter().map(String::as_str).collect();
+            let link = ducklink::mint(&chain, &program, &way);
+            let link =
+                link.ok_or_else(|| Error::new("not_found", as_is!("no link leads there")))?;
             let window = Visit::to(link, LinkPlace::Window);
             host.ask::<LinkVisit>(window).await.map(|()| None)
         };

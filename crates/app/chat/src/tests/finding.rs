@@ -1,5 +1,7 @@
 //! Rooms found by the words of their name and by how their id starts, the same before the rooms
 //! opened earlier are noted as after.
+use ::program::within::Sealed;
+
 use super::*;
 use crate::finding::{ARCHIVED_BY_NAME, BY_NAME};
 
@@ -178,6 +180,26 @@ fn whoever_looks_for_a_name_finds_rooms_and_then_the_direct_rooms_they_have_by_w
         );
         assert_eq!(links(&chat, &ADA, "bo", limit), Vec::<[String; 3]>::new());
     }
+}
+
+#[test]
+fn a_direct_room_is_told_by_the_trait_to_be_of_the_two_in_it_alone() {
+    let chat = a_few_rooms();
+    let directs = |account| {
+        let asked = rooms_trait::Query::Directs {
+            account,
+            page: PageRequest::every(),
+        };
+        let sealed = Sealed::of::<rooms_trait::Op>(&asked).bytes();
+        ::program::query::<crate::Chat>(&chat.reads(), &sealed).unwrap();
+        match abi::decode(&chat.store.take_response()).unwrap() {
+            rooms_trait::Reply::Directs(rooms) => rooms.items,
+            other => panic!("Directs answers rooms: {other:?}"),
+        }
+    };
+    assert_eq!(directs(1).len(), 1);
+    assert_eq!(directs(1), directs(2));
+    assert!(directs(3).is_empty());
 }
 
 #[test]

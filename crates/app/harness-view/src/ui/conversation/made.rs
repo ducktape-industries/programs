@@ -39,7 +39,7 @@ fn key(link: &str) -> String {
 impl Made {
     fn of(view: &Agents) -> Option<Made> {
         let record = view.record();
-        let (_, lead) = record.lead()?;
+        record.lead()?;
         let every = record.made_shown();
         let is_shown = record.rewound_to().is_none() && !every.is_empty();
         if !is_shown {
@@ -54,7 +54,7 @@ impl Made {
             label: record.labels.title(link).map(Cow::into_owned),
             under: record.labels.under(link),
             stands: (record.standings.answer(link))
-                .and_then(|standing| made_stands(standing, lead.row.agent, view)),
+                .and_then(|standing| made_stands(standing, view)),
             is_unfolded: opened(view, &key(link), false),
         });
         Some(Made {

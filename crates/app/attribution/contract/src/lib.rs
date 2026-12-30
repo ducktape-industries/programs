@@ -6,9 +6,11 @@ mod examples;
 
 pub use abi::AccountNumber;
 use abi::open::Open;
-pub use asked::{PanelsAsk, Told, ToldPage, Worded, WordsAsk};
+pub use asked::{PanelsAsk, Worded, WordsAsk};
 use borsh::{BorshDeserialize, BorshSchema, BorshSerialize};
-pub use notifications_trait::{Noted, Notice, Relation, Strength};
+pub use notifications_trait::{
+    AlertOf, KeptRead, Noted, Notice, Relation, SealedRead, Strength, Told, ToldPage,
+};
 pub use notifier_trait::{
     Actor, Change, DEEPEST, Drawn, Filed, Kind, MOST, Object, Panel, PanelAbout, PanelAt,
     PanelClear, PanelColor, PanelDrawn, PanelFrame, PanelGraph, PanelGroup, PanelInk, PanelMark,
@@ -48,27 +50,6 @@ pub struct Report {
     pub actor: Actor,
     pub relations: Vec<Noted>,
     pub transfers: Vec<Transfer>,
-}
-
-/// One reason an account asks to be alerted of a program's notices for, beside what it alerts of by itself.
-#[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
-pub struct AlertOf {
-    pub program: ProgramId,
-    pub reason: Reason,
-}
-
-/// How far an account has read one place, under a name and in bytes only its own devices make out.
-#[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
-pub struct SealedRead {
-    pub place: [u8; 32],
-    pub sealed: Vec<u8>,
-}
-
-/// A [`SealedRead`] the account keeps, and the number it was kept as.
-#[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
-pub struct KeptRead {
-    pub at: u64,
-    pub read: SealedRead,
 }
 
 pub mod tables {

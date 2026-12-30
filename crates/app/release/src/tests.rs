@@ -921,8 +921,9 @@ fn sent_to(emitted: &[Emitted], target: &str) -> Vec<(u64, Vec<u8>)> {
 }
 
 fn reported(payload: &[u8]) -> notifications_trait::Report {
-    let told = Called::opened::<notifications_trait::Op, _>(payload).unwrap();
-    let notifications_trait::Op::Report { mut reports } = told;
+    let told: Option<notifications_trait::Op> =
+        Called::opened::<notifications_trait::Op, _>(payload);
+    let mut reports = told.unwrap().reported();
     assert_eq!(reports.len(), 1);
     reports.remove(0)
 }

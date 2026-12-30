@@ -1,23 +1,23 @@
 //! What rings the account, on both designs: the step kept, one picked and sent whole, and a refusal
 //! that puts back what stood.
 use super::*;
-use conversations_contract::PROGRAM as MESSAGES;
-use notifications_contract::{AlertOf, Contract as Notifications, Op, Reason};
+use notifications_trait::{AlertOf, Asked as Notifications, Op, PageRows, Query as Asks, Reply};
+use notifier_trait::Reason;
+
+const MESSAGES: &str = "acme/talks";
 
 pub(super) fn kept(cx: &TestAppContext, asked: &'static [(&'static str, &'static str)]) {
+    cx.host().fills(messaging_trait::NAME, Some(MESSAGES));
     cx.host().handle::<Query<Notifications>>(move |q| match q {
-        notifications_contract::Query::Alerts { account: 7, .. } => {
+        Asks::Alerts { account: 7, .. } => {
             let items = asked.iter().map(|(program, reason)| AlertOf {
                 program: (*program).into(),
                 reason: Reason::Defined((*reason).into()),
             });
-            Ok(notifications_contract::Reply::Alerts(
-                notifications_contract::PageResponse {
-                    height: 42,
-                    items: items.collect(),
-                    next: None,
-                },
-            ))
+            Ok(Reply::Alerts(PageRows {
+                items: items.collect(),
+                next: None,
+            }))
         }
         q => panic!("only what the account asked for: {q:?}"),
     });

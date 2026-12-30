@@ -42,6 +42,7 @@ impl Nodes {
         self.peers = Some(cx.new(|_| Peers::default()));
         self.storage = Some(cx.new(|_| Storage::default()));
         self.stowed = Some(cx.new(|_| Stowed::default()));
+        cx.follow_seat(self, runner_trait::NAME, |view| &mut view.runner, |_, _| {});
         self.pane_moved(cx);
         self.read_the_members_and_the_disk(cx);
         self.watch_heads(cx);

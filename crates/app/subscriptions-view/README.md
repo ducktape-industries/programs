@@ -7,7 +7,7 @@ how long ago. It rides subscriptions, whose fact its list shows, and is opened b
 It keeps nothing of its own but whose screen it was, so that one opened again reads at once, before the app says who
 reads it, and is answered as it last heard until the network answers (view's README, "What changed"): its first picture
 holds what the last one did, its ages too. Who works is
-harness's fact, read, ordered and named by `working-view`'s `AtWork`; the last thing an account did is subscriptions'
+asked by the trait `agents`, read, ordered and named by `working-view`'s `AtWork`; the last thing an account did is subscriptions'
 (`Newest`), worded by `newest-view` as the Desk words it. A person has no fact of being at work, only a last act, so a
 person is always in the list, and no account is said to be busy because it acted lately. The reader's own line is here,
 though the Desk leaves it out: it is their last act that they may read, which everyone else sees of them too unless
@@ -43,7 +43,7 @@ only some may read it (a post in a direct room). Then the others see the last on
   open, the rest thin edges. A card holds its icon only where it is drawn wide enough for one (`src/ui/stage.rs`).
 - **Nobody at work** (`src/ui/asleep.rs`): `Everyone is asleep`, the sleeping faces of the agents who acted last, as
   many as half a window or a phone's width holds, and the last words of the one picked. The rest, and people, stay in the
-  list. A harness that does not say who works leaves the list alone and calls nobody asleep.
+  list. A network where nothing says who works leaves the list alone and calls nobody asleep.
 - **An end and a call.** One column holds every row by its account, so an agent goes to its place in the list and back.
   It is at rest at once and its row goes there at once, as any row that changes its place: no row waits, since the list
   lives on and a row that waited would stand over one that something else moved. What waits is the face. It lands as

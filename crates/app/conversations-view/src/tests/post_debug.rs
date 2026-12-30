@@ -1,33 +1,28 @@
 //! A parent notice and the original comment read the same answer, without trading identities.
 use super::*;
+use abi::open::Open;
+use agents_trait::{Made, Origin};
 use conversations::{Block, PROGRAM, namespace};
-use harness::{PostDetails, PostFacts, PostTurn, Thinking};
 
-fn answer(level: Option<Thinking>) -> PostDetails {
-    PostDetails {
-        facts: PostFacts {
-            message: "comment".into(),
-            conversation: 12,
-            bound: None,
-            current: false,
-            topic: None,
-            turn: Some(PostTurn {
-                model: "test-model".into(),
-                usage: harness::Usage {
-                    input: 10,
-                    cache_read: 3,
-                    cache_write: 2,
-                    output: 5,
-                },
-                context: harness::Context::Measured(20),
-                window: Some(100),
-            }),
-        },
-        thinking: level,
+fn answer(effort: Option<&str>) -> Origin {
+    Origin {
+        message: "comment".into(),
+        conversation: 12,
+        at: None,
+        is_inbox: false,
+        topic: None,
+        made: Some(Made {
+            model: "test-model".into(),
+            effort: effort.map(str::to_owned),
+            read: 15,
+            cached: 3,
+            wrote: 5,
+            filled: Some(20),
+        }),
     }
 }
 
-fn answers(cx: &mut TestAppContext, record: Rc<RefCell<PostDetails>>) {
+fn answers(cx: &mut TestAppContext, record: Rc<RefCell<Origin>>) {
     debug::with_agent(cx);
     let _ = cx.host().stand::<conversations::Conversations>();
     let _ = cx.host().stand::<files::Files>();
@@ -36,14 +31,16 @@ fn answers(cx: &mut TestAppContext, record: Rc<RefCell<PostDetails>>) {
         _ => panic!("unexpected files question"),
     });
     cx.host()
-        .handle::<Ask<harness::Harness>>(move |asked| match asked {
-            harness::Query::Marks { .. } => Ok(harness::Reply::Marks(empty())),
-            harness::Query::PostDetails { messages, .. } => {
+        .handle::<Ask<agents_trait::Asked>>(move |asked| match asked {
+            agents_trait::Query::Marks { .. } => Ok(agents_trait::Reply::Marks(empty())),
+            agents_trait::Query::Origins { messages, .. } => {
                 let record = record.borrow().clone();
-                assert_eq!(messages, std::slice::from_ref(&record.facts.message));
-                Ok(harness::Reply::PostDetails(page(vec![record])))
+                assert_eq!(messages, std::slice::from_ref(&record.message));
+                Ok(agents_trait::Reply::Origins(listed(vec![Open::of(
+                    &record,
+                )])))
             }
-            _ => panic!("unexpected harness question"),
+            _ => panic!("unexpected question of agents"),
         });
 }
 
@@ -61,7 +58,7 @@ fn discussion_uses_the_answer_once_and_tracks_it_as_the_turn_records() {
             }
         }
         let mut streaming = answer(None);
-        streaming.facts.turn = None;
+        streaming.made = None;
         let post = Rc::new(RefCell::new(streaming));
         let record = post.clone();
         let (mut cx, _view, _) = open_on(talk, move |cx| answers(cx, record));
@@ -76,12 +73,12 @@ fn discussion_uses_the_answer_once_and_tracks_it_as_the_turn_records() {
         assert!(cx.find(&id).is_some());
         assert!(cx.has_text("C12"));
         assert!(!cx.has_text("test-model"));
-        for level in [None, Some(Thinking::High), Some(Thinking::Off)] {
+        for level in [None, Some("high"), Some("off")] {
             *post.borrow_mut() = answer(level);
-            cx.host().stand::<harness::Harness>().moved();
+            cx.host().stand::<agents_trait::Asked>().moved();
             cx.run_until_parked();
             let effort = level
-                .map(|level| format!(" · Effort {}", level.word()))
+                .map(|level| format!(" · Effort {level}"))
                 .unwrap_or_default();
             let line = format!("C12 · test-model{effort} · In 15 / Out 5 · Cached 3 · Context 20%");
             assert_eq!(

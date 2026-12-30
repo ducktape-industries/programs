@@ -202,7 +202,7 @@ struct Gathered {
 
 /// The two who speak in a direct room: what one of them says there is not another's to open.
 fn between(place: &Place) -> Option<(u64, u64)> {
-    chat_contract::dm_peers(&room_of(place.clone())?)
+    rooms_trait::direct::peers(&room_of(place.clone())?)
 }
 
 async fn spoken_with(host: &Host, agent: u64, place: &Place) -> Option<String> {

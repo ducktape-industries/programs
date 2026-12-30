@@ -101,6 +101,13 @@ impl View for Forge {
     fn attach(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         self.touch = window.touch();
         self.fences = fence_view::Fences::new(cx);
+        cx.follow_seat(self, files_trait::NAME, |forge| &mut forge.files, |_, _| {});
+        cx.follow_seat(
+            self,
+            messaging_trait::NAME,
+            |forge| &mut forge.talks,
+            |_, _| {},
+        );
         cx.follow::<WatchKey>((), |forge, key, cx| match key {
             Ok(key) => {
                 forge.key = Some(key);

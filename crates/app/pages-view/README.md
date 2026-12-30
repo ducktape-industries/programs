@@ -128,9 +128,9 @@ never over the title's: a title is the one block that takes no other kind.
 
 While a page holds nothing but its title and empty lines and nobody commented on it or on a block of
 it, the view offers under them to have an agent write it (`crates/app/pages-view/src/offer.rs`): the
-first agent harness's `Askable` lists for the reader, by face and name, then a few jobs and the
-reader's own words. A job goes out as the reader's own comment on the page (conversations
-`PostText`) that names the agent, and Discussion opens on it. That comment is what ends the offer,
+first agent the `agents` trait's `Askable` lists for the reader, by face and name, then a few jobs and the
+reader's own words. A job goes out as the reader's own comment on the page (the `messaging`
+trait's `Post`) that names the agent, and Discussion opens on it. That comment is what ends the offer,
 for every reader, once the page hears it: pages keeps nothing of the offer, and the view holds the
 job only until then, so a page says one job at a time. The agent goes on from there as from any
 comment, and whatever more is wanted is said in the comments. Own words open Discussion with the
@@ -182,16 +182,16 @@ that is refused or gone says so at once.
 ## Opening a comment
 
 A conversation link naming a message opens Discussion at that message. For a block comment,
-including one opened from a notification, the view selects the requested sequence in the
-block's `MessagesAroundAt` result. It uses that message's ID to find the corresponding
-activity in the page conversation (`MessageById`). A page and its parts share a sequence
+including one opened from a notification, the view asks whichever program keeps the conversations for
+the activity in the page's conversation that tells of it (the `messaging` trait's `ToldAbove`, by the
+block's address and the message's sequence). A page and its parts share a sequence
 space, but a comment and the activity quoting it are distinct messages. Both links target
 the activity's sequence in Discussion.
 This path needs no live block. The quotation in Discussion still opens the block and its
 comment box through the block's comments link, which names no message.
 
 A comment box the reader opens at its block (the lane's control, the toolbar or the shortcut)
-asks its conversation for the keyboard (`conversations_contract::frame::Given { compose }`), so the
+asks its conversation for the keyboard (`conversation::frame::Given { compose }`), so the
 reader writes at once. One opened by a link, a notification's included, or by a comment that just
 rose is opened to be read and asks for nothing. A box closed leaves its block in hand, with the
 caret in its words, a cell's in that cell, under a pointer and with the keyboard down under a finger.
@@ -225,7 +225,7 @@ What others do to an open page shows once where it happens and rests (`crates/ap
 `ui/fresh.rs`). Another account's edit, heard on the page's feed, lights its line under the editor's
 name and clears; a to-do it ticks is struck and slides instead (below, "What a tick does"), and an
 item numbered again as its list counts on is no line written in. A comment
-newer than those the page opened on (conversations' `Quotes`) rises by its block's comment mark: the
+newer than those the page opened on (the `messaging` trait's `ToldAbove`) rises by its block's comment mark: the
 face and name of who said it and how it opens, which is its paragraphs up to the first list, code or
 table, cut between words, without the reader's own name where it begins by calling them. It stands
 over the lines above the mark, or in the margin where the margin holds it, for as long as its words
@@ -478,11 +478,11 @@ their device as marks, never their words, under `reader/<account>/fences-settled
 
 The pages view (`crates/app/pages-view`) reads its side a level at a time, and only while the side
 shows. A place's top is its pages by number and title (`Titles`), the newest first, a hundred at a
-time, less those the hierarchy program's `Where` puts under a page; the level under an unfolded page
-is that program's `Level`, titled by `LinkPreviews`, and `Holds` says which pages unfold. "Show more
-pages" reads the rest of a level. A page opened by its link is unfolded to by the pages `Trails`
-names above it. A page let go elsewhere in the side is filed there with that program's `FileKept`,
-or taken to the top with `UnfileKept`, so a drop never shows a page of a Personal Workspace to
+time, less those the `hierarchy` trait's `Located` puts under a page; the level under an unfolded page
+is the trait's `Beneath`, titled by `LinkPreviews`, and `Holds` says which pages unfold. "Show more
+pages" reads the rest of a level. A page opened by its link is unfolded to by the pages `Located`
+names above it. A page let go elsewhere in the side is filed there, or taken to the top, with the
+trait's `File`, which refuses what would show others something one account keeps, so a drop never shows a page of a Personal Workspace to
 others: it goes back with the reason, or to the top of that workspace. It stands where it was let go
 until the levels it left and joined are read again: under a page that is the place it was given, and
 at the top, which nobody orders by hand, the place its making gives it. An edit to a page's blocks
@@ -500,12 +500,12 @@ places, then the ones `Search` finds by title, and an `@` menu the people identi
 every other name drawn is asked of identity for the accounts drawn alone. Of the open page the view
 keeps its row (`Page`), which says that it moved, that it was deleted or that this account may no
 longer read it; its pictures, each on its file, so one replaced is drawn anew; the comment counts of
-its blocks (conversations `Parts`), whether anyone commented on the page itself (`Started`, since
-`Parts` lists no page's own conversation) and who works for each block (harness `MarksInParts`).
+its blocks (the `messaging` trait's `Heads`), whether anyone commented on the page itself (`Begun`, since
+`Heads` lists no page's own conversation) and who works for each block (the `agents` trait's `Marks`).
 While an agent's mark at a block runs a tool of the kind that looks, a soft light passes over the
 block: it says that the block is read, never which line. Each stands on the node, which answers
 again as a block moves the answer, wherever the answering program keeps it: the view names no table.
-A block's commenters, the first page of conversations' `Writers`, are read as the block nears the
+A block's commenters, the first page of the `messaging` trait's `Speakers`, are read as the block nears the
 screen, and again when that block's comments move.
 
 The History side reads the page's runs by their heads (`RunHeads`), the blocks of the run opened as

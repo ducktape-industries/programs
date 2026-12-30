@@ -12,19 +12,21 @@ mod tests;
 mod ui;
 mod words;
 
+use std::collections::BTreeMap;
 use std::future::Future;
 
-use harness_contract::AskableAgent;
+use agents_trait::AskableAgent;
+use futures::future::try_join_all;
 use promises_contract::{
     BREAK, BreakOf, Card, PROGRAM, PageRequest, PromiseId, TaskAt, TaskId, ask,
 };
-use quickchat_ask::Asking;
+use question_view::Asking;
 use serde::{Deserialize, Serialize};
-use task_contract::TaskRow;
+use tasks_trait::Stands;
+use view::Paged;
 use view::accounts::Accounts;
 use view::methods::ChainHeads;
 use view::prelude::*;
-use view::{Paged, Running};
 
 use agent::AskedOf;
 use open::Open;
@@ -100,26 +102,56 @@ pub(crate) fn route_of(route: &str) -> Option<Route> {
     }
 }
 
-/// The task of a break: which program keeps it, and its number there.
+/// A task at the program it was opened at, which goes on keeping it once another fills the role.
+#[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord)]
+pub(crate) struct KeptAt {
+    pub(crate) kept_by: String,
+    pub(crate) number: TaskId,
+}
+
+/// The task of a break.
 #[derive(Clone, Debug, PartialEq, Eq)]
 struct Kept {
     of: BreakOf,
-    program: String,
-    number: TaskId,
+    at: KeptAt,
 }
 
 impl Kept {
     fn at(task: TaskAt) -> Option<Kept> {
-        let (program, tail) = ducklink::parts(&task.address)?;
+        let (kept_by, tail) = ducklink::parts(&task.address)?;
         let [number] = &tail[..] else {
             return None;
         };
+        let number = number.parse().ok()?;
         Some(Kept {
             of: task.of,
-            number: number.parse().ok()?,
-            program,
+            at: KeptAt { kept_by, number },
         })
     }
+}
+
+/// How each task shown stands, as the program that keeps it says.
+#[derive(Default)]
+struct Standings {
+    of: Vec<KeptAt>,
+    read: BTreeMap<KeptAt, Stands>,
+    reading: Option<Task<()>>,
+}
+
+/// One whose program answers nothing of the tasks of others is left out.
+async fn standings(host: Host, tasks: Vec<KeptAt>) -> Result<BTreeMap<KeptAt, Stands>, Error> {
+    let each = tasks.into_iter().map(|at| {
+        let asked = tasks_trait::ask::Stands { task: at.number };
+        let answer = host.query_of(&at.kept_by, asked);
+        async move {
+            match answer.await {
+                Err(refusal) if refusal.code == error::code::UNSUPPORTED => Ok(None),
+                stands => stands.map(|stands| Some((at, stands?))),
+            }
+        }
+    });
+    let each = try_join_all(each).await?;
+    Ok(each.into_iter().flatten().collect())
 }
 
 #[derive(Default, Serialize, Deserialize)]
@@ -140,17 +172,15 @@ pub struct Promises {
     account: Option<u64>,
     #[serde(skip)]
     accounts: Accounts,
-    #[serde(skip)]
-    quickchat: Running,
-    #[serde(skip)]
-    quickchat_runs_as: String,
+    /// What keeps this network's conversations.
+    pub(crate) talks: view::Seat,
+    /// What opens a conversation for a question to an agent.
+    questions: view::Seat,
     /// The id promises runs under on this network, which its links and conversations are named by.
     #[serde(skip)]
     runs_as: String,
-    #[serde(skip)]
-    task_runs_as: String,
-    #[serde(skip)]
-    does_a_program_keep_tasks: Reread<bool>,
+    /// What keeps this network's tasks.
+    keeps_tasks: view::Seat,
     #[serde(skip)]
     promises: Option<Paged<Card, Promises>>,
     #[serde(skip)]
@@ -158,7 +188,7 @@ pub struct Promises {
     #[serde(skip)]
     tasks_at: Reread<Vec<Kept>>,
     #[serde(skip)]
-    tasks: Reread<Vec<TaskRow>>,
+    standings: Standings,
     #[serde(skip)]
     open: Open,
     /// The group whose members agree, where the network named one.
@@ -217,22 +247,27 @@ impl View for Promises {
             Err(refused) => cx.log_refused("the session", &refused),
         })
         .detach();
+        cx.follow_seat(
+            self,
+            messaging_trait::NAME,
+            |view| &mut view.talks,
+            |_, _| {},
+        );
         cx.follow::<ChainHeads>((), |_, head, cx| match head {
             Ok(head) => cx.time_is(head.time),
             Err(refused) => cx.log_refused("the chain's heads", &refused),
         })
         .detach();
-        cx.follow_running(
+        cx.follow_seat(
             self,
-            quickchat_contract::PROGRAM,
-            |view| &mut view.quickchat,
+            questions_trait::NAME,
+            |view| &mut view.questions,
             |_, _| {},
         );
-        cx.stand(
+        cx.follow_seat(
             self,
-            |view| &mut view.does_a_program_keep_tasks,
-            programs_contract::ask::Filled,
-            |filled| filled.iter().any(|filled| filled.role == tasks_trait::NAME),
+            tasks_trait::NAME,
+            |view| &mut view.keeps_tasks,
             |_, _| {},
         );
         cx.stand(
@@ -244,7 +279,7 @@ impl View for Promises {
         );
         cx.observe_self(|view, window, cx| {
             view.read_where_tasks_are(cx);
-            view.read_who_has_what_task_keeps(cx);
+            view.read_who_has_each_task(cx);
             view.read_owners(cx);
             view.name_what_was_counted(cx);
             view.look_for_agents(window, cx);
@@ -309,40 +344,40 @@ impl Promises {
         );
     }
 
-    fn read_who_has_what_task_keeps(&mut self, cx: &mut Context<Self>) {
-        let tasks = self.tasks_at.ready().into_iter().flatten();
-        let kept = tasks.filter(|task| task.program == self.task_runs_as);
-        let mut tasks: Vec<TaskId> = kept.map(|task| task.number).collect();
+    fn read_who_has_each_task(&mut self, cx: &mut Context<Self>) {
+        let kept = self.tasks_at.ready().into_iter().flatten();
+        let mut tasks: Vec<KeptAt> = kept.map(|kept| kept.at.clone()).collect();
         tasks.sort_unstable();
         tasks.dedup();
-        if tasks.is_empty() {
+        if tasks == self.standings.of {
             return;
         }
-        let page = PageRequest::resume(None, tasks.len() as u64);
-        let asked = task_contract::ask::Numbered { tasks, page };
-        cx.stand(
-            self,
-            |view| &mut view.tasks,
-            asked,
-            |tasks| tasks.items,
-            |_, _| {},
+        let asked = tasks.clone();
+        let reading = cx.keep(
+            move |_, reading| standings(reading.host(), asked.clone()),
+            |view: &mut Self, read, cx| match read {
+                Ok(read) => {
+                    view.standings.read = read;
+                    cx.notify();
+                }
+                Err(refused) => cx.log_refused("how the tasks stand", &refused),
+            },
         );
+        self.standings.of = tasks;
+        self.standings.reading = Some(reading);
     }
 
-    fn task_of(&self, of: BreakOf) -> Option<&Kept> {
-        let mut tasks = self.tasks_at.ready()?.iter();
-        tasks.find(|task| task.of == of)
+    pub(crate) fn task_of(&self, of: BreakOf) -> Option<&KeptAt> {
+        let mut kept = self.tasks_at.ready()?.iter();
+        kept.find(|kept| kept.of == of).map(|kept| &kept.at)
     }
 
-    pub(crate) fn row_where_task_keeps_it(&self, of: BreakOf) -> Option<&TaskRow> {
-        let task = self.task_of(of)?;
-        let task_keeps_it = task.program == self.task_runs_as;
-        let mut tasks = self.tasks.ready().filter(|_| task_keeps_it)?.iter();
-        tasks.find(|row| row.id == task.number)
+    pub(crate) fn standing_of(&self, of: BreakOf) -> Option<&Stands> {
+        self.standings.read.get(self.task_of(of)?)
     }
 
     pub(crate) fn does_no_program_keep_tasks(&self) -> bool {
-        self.does_a_program_keep_tasks.ready() == Some(&false)
+        self.keeps_tasks.stands_empty()
     }
 
     fn read_owners(&mut self, cx: &mut Context<Self>) {
@@ -377,9 +412,7 @@ impl Promises {
             (self.picking, self.refused) = (None, None);
             (self.owns, self.offered) = (Reread::default(), Reread::default());
         }
-        self.quickchat_runs_as = session.runs_as(quickchat_contract::PROGRAM).to_owned();
         self.runs_as = session.runs_as(PROGRAM).to_owned();
-        self.task_runs_as = session.runs_as(task_contract::PROGRAM).to_owned();
         self.chain = Some(session.chain_id);
         self.account = session.account;
         self.look_whether_it_was_asked(cx);
@@ -482,19 +515,13 @@ impl Promises {
     pub(crate) fn link_to_task(&self, of: BreakOf) -> Option<String> {
         let task = self.task_of(of)?;
         let number = task.number.to_string();
-        ducklink::mint(self.chain.as_ref()?, &task.program, &[&number])
+        ducklink::mint(self.chain.as_ref()?, &task.kept_by, &[&number])
     }
 
     /// The conversation about a promise.
     pub(crate) fn talk_link(&self, promise: PromiseId) -> Option<String> {
-        let at = conversations_contract::Address {
-            resource: promises_contract::resource(&self.runs_as, promise),
-            anchor: Vec::new(),
-        };
-        let path = conversations_contract::link::path(&at, None);
-        let path: Vec<&str> = path.iter().map(String::as_str).collect();
-        let conversations = conversations_contract::PROGRAM;
-        ducklink::mint(self.chain.as_ref()?, conversations, &path)
+        let at = messaging_trait::Address::of(promises_contract::resource(&self.runs_as, promise));
+        view::talk::link_to(self.chain.as_ref()?, self.talks.program()?, &at, None)
     }
 
     pub(crate) fn named(&self, account: u64) -> String {

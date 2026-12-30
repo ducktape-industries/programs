@@ -104,8 +104,7 @@ fn list(
 fn sent_row(sent: &Sent, app: &App, theme: &Theme) -> Stateful<Div> {
     let (height, position) = (sent.height, sent.position);
     let (word, color, _) = verdict(sent.applied, theme);
-    let label =
-        activity_contract::view::label(&sent.program, sent.applied, &grouped(height), position);
+    let label = view::explorer::row(&sent.program, sent.applied, &grouped(height), position);
     let refused = (!sent.applied).then(|| div().text_color(color).child(word));
     row(
         ElementId::Name(tx_id(height, position)),

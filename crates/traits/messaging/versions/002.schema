@@ -1,0 +1,2648 @@
+{
+  "declaration": "(Op, Query, Reply)",
+  "definitions": [
+    [
+      "()",
+      {
+        "primitive": 0
+      }
+    ],
+    [
+      "(Address, ReadTo)",
+      {
+        "tuple": {
+          "elements": [
+            "Address",
+            "ReadTo"
+          ]
+        }
+      }
+    ],
+    [
+      "(Op, Query, Reply)",
+      {
+        "tuple": {
+          "elements": [
+            "Op",
+            "Query",
+            "Reply"
+          ]
+        }
+      }
+    ],
+    [
+      "(u64, Hears)",
+      {
+        "tuple": {
+          "elements": [
+            "u64",
+            "Hears"
+          ]
+        }
+      }
+    ],
+    [
+      "(u64, Vec<u8>)",
+      {
+        "tuple": {
+          "elements": [
+            "u64",
+            "Vec<u8>"
+          ]
+        }
+      }
+    ],
+    [
+      "(u64, u64)",
+      {
+        "tuple": {
+          "elements": [
+            "u64",
+            "u64"
+          ]
+        }
+      }
+    ],
+    [
+      "Address",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "resource",
+                "Resource"
+              ],
+              [
+                "anchor",
+                "Vec<Part>"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Attachment",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "path",
+                "String"
+              ],
+              [
+                "snapshot",
+                "[u8; 32]"
+              ],
+              [
+                "name",
+                "String"
+              ],
+              [
+                "size",
+                "u64"
+              ],
+              [
+                "content_type",
+                "String"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "BTreeMap<u64, u64>",
+      {
+        "sequence": {
+          "elements": "(u64, u64)",
+          "length_range": {
+            "end": 4294967295,
+            "start": 0
+          },
+          "length_width": 4
+        }
+      }
+    ],
+    [
+      "BlobId",
+      {
+        "enum": {
+          "tag_width": 1,
+          "variants": [
+            [
+              0,
+              "Sha256",
+              "BlobId__Sha256"
+            ],
+            [
+              1,
+              "Sha1",
+              "BlobId__Sha1"
+            ]
+          ]
+        }
+      }
+    ],
+    [
+      "BlobId__Sha1",
+      {
+        "struct": {
+          "fields": {
+            "unnamed_fields": [
+              "[u8; 20]"
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "BlobId__Sha256",
+      {
+        "struct": {
+          "fields": {
+            "unnamed_fields": [
+              "[u8; 32]"
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Block",
+      {
+        "enum": {
+          "tag_width": 1,
+          "variants": [
+            [
+              0,
+              "Paragraph",
+              "Block__Paragraph"
+            ],
+            [
+              1,
+              "Code",
+              "Block__Code"
+            ],
+            [
+              2,
+              "Quote",
+              "Block__Quote"
+            ],
+            [
+              3,
+              "Divider",
+              "Block__Divider"
+            ],
+            [
+              4,
+              "Attachment",
+              "Block__Attachment"
+            ],
+            [
+              5,
+              "Notice",
+              "Block__Notice"
+            ],
+            [
+              6,
+              "Citations",
+              "Block__Citations"
+            ],
+            [
+              7,
+              "Details",
+              "Block__Details"
+            ]
+          ]
+        }
+      }
+    ],
+    [
+      "Block__Attachment",
+      {
+        "struct": {
+          "fields": {
+            "unnamed_fields": [
+              "Attachment"
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Block__Citations",
+      {
+        "struct": {
+          "fields": {
+            "unnamed_fields": [
+              "Vec<Citation>"
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Block__Code",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "lang",
+                "Option<String>"
+              ],
+              [
+                "text",
+                "String"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Block__Details",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "summary",
+                "Vec<Span>"
+              ],
+              [
+                "blocks",
+                "Vec<Block>"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Block__Divider",
+      {
+        "struct": {
+          "fields": "empty"
+        }
+      }
+    ],
+    [
+      "Block__Notice",
+      {
+        "struct": {
+          "fields": {
+            "unnamed_fields": [
+              "Notice"
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Block__Paragraph",
+      {
+        "struct": {
+          "fields": {
+            "unnamed_fields": [
+              "Vec<Span>"
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Block__Quote",
+      {
+        "struct": {
+          "fields": {
+            "unnamed_fields": [
+              "Vec<Span>"
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Citation",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "reference",
+                "String"
+              ],
+              [
+                "source",
+                "Option<CitationSource>"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "CitationSource",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "title",
+                "String"
+              ],
+              [
+                "url",
+                "String"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Head",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "at",
+                "Address"
+              ],
+              [
+                "newest",
+                "u64"
+              ],
+              [
+                "shown",
+                "Option<u64>"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Hears",
+      {
+        "enum": {
+          "tag_width": 1,
+          "variants": [
+            [
+              0,
+              "Listens",
+              "Hears__Listens"
+            ],
+            [
+              1,
+              "Whole",
+              "Hears__Whole"
+            ],
+            [
+              2,
+              "Unchosen",
+              "Hears__Unchosen"
+            ],
+            [
+              3,
+              "Mentions",
+              "Hears__Mentions"
+            ],
+            [
+              4,
+              "Off",
+              "Hears__Off"
+            ]
+          ]
+        }
+      }
+    ],
+    [
+      "Hears__Listens",
+      {
+        "struct": {
+          "fields": "empty"
+        }
+      }
+    ],
+    [
+      "Hears__Mentions",
+      {
+        "struct": {
+          "fields": "empty"
+        }
+      }
+    ],
+    [
+      "Hears__Off",
+      {
+        "struct": {
+          "fields": "empty"
+        }
+      }
+    ],
+    [
+      "Hears__Unchosen",
+      {
+        "struct": {
+          "fields": "empty"
+        }
+      }
+    ],
+    [
+      "Hears__Whole",
+      {
+        "struct": {
+          "fields": "empty"
+        }
+      }
+    ],
+    [
+      "Label",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "title",
+                "String"
+              ],
+              [
+                "path",
+                "Vec<String>"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Mark",
+      {
+        "enum": {
+          "tag_width": 1,
+          "variants": [
+            [
+              0,
+              "Bold",
+              "Mark__Bold"
+            ],
+            [
+              1,
+              "Italic",
+              "Mark__Italic"
+            ],
+            [
+              2,
+              "Link",
+              "Mark__Link"
+            ],
+            [
+              3,
+              "Mention",
+              "Mark__Mention"
+            ],
+            [
+              4,
+              "Code",
+              "Mark__Code"
+            ],
+            [
+              5,
+              "Citation",
+              "Mark__Citation"
+            ],
+            [
+              6,
+              "RoomMention",
+              "Mark__RoomMention"
+            ]
+          ]
+        }
+      }
+    ],
+    [
+      "Mark__Bold",
+      {
+        "struct": {
+          "fields": "empty"
+        }
+      }
+    ],
+    [
+      "Mark__Citation",
+      {
+        "struct": {
+          "fields": {
+            "unnamed_fields": [
+              "String"
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Mark__Code",
+      {
+        "struct": {
+          "fields": "empty"
+        }
+      }
+    ],
+    [
+      "Mark__Italic",
+      {
+        "struct": {
+          "fields": "empty"
+        }
+      }
+    ],
+    [
+      "Mark__Link",
+      {
+        "struct": {
+          "fields": {
+            "unnamed_fields": [
+              "String"
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Mark__Mention",
+      {
+        "struct": {
+          "fields": {
+            "unnamed_fields": [
+              "Principal"
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Mark__RoomMention",
+      {
+        "struct": {
+          "fields": {
+            "unnamed_fields": [
+              "RoomMention"
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Message",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "message_id",
+                "String"
+              ],
+              [
+                "at",
+                "Address"
+              ],
+              [
+                "seq",
+                "u64"
+              ],
+              [
+                "author",
+                "Principal"
+              ],
+              [
+                "time",
+                "u64"
+              ],
+              [
+                "blocks",
+                "Vec<Block>"
+              ],
+              [
+                "deleted",
+                "bool"
+              ],
+              [
+                "edited",
+                "bool"
+              ],
+              [
+                "replies",
+                "u64"
+              ],
+              [
+                "client",
+                "Option<String>"
+              ],
+              [
+                "place",
+                "Option<Place>"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "News",
+      {
+        "enum": {
+          "tag_width": 1,
+          "variants": [
+            [
+              0,
+              "Access",
+              "News__Access"
+            ],
+            [
+              1,
+              "Joined",
+              "News__Joined"
+            ],
+            [
+              2,
+              "Left",
+              "News__Left"
+            ]
+          ]
+        }
+      }
+    ],
+    [
+      "News__Access",
+      {
+        "struct": {
+          "fields": "empty"
+        }
+      }
+    ],
+    [
+      "News__Joined",
+      {
+        "struct": {
+          "fields": {
+            "unnamed_fields": [
+              "u64"
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "News__Left",
+      {
+        "struct": {
+          "fields": {
+            "unnamed_fields": [
+              "u64"
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Notice",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "kind",
+                "String"
+              ],
+              [
+                "group",
+                "String"
+              ],
+              [
+                "subject",
+                "String"
+              ],
+              [
+                "link",
+                "Option<String>"
+              ],
+              [
+                "status",
+                "Status"
+              ],
+              [
+                "detail",
+                "String"
+              ],
+              [
+                "concerns",
+                "Vec<u64>"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Op",
+      {
+        "enum": {
+          "tag_width": 1,
+          "variants": [
+            [
+              0,
+              "Post",
+              "Op__Post"
+            ],
+            [
+              1,
+              "Delete",
+              "Op__Delete"
+            ],
+            [
+              2,
+              "Changed",
+              "Op__Changed"
+            ],
+            [
+              3,
+              "KeepsLinks",
+              "Op__KeepsLinks"
+            ],
+            [
+              4,
+              "Listen",
+              "Op__Listen"
+            ],
+            [
+              5,
+              "Report",
+              "Op__Report"
+            ]
+          ]
+        }
+      }
+    ],
+    [
+      "Op__Changed",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "resource",
+                "Resource"
+              ],
+              [
+                "news",
+                "News"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Op__Delete",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "message_id",
+                "String"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Op__KeepsLinks",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "keeps",
+                "bool"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Op__Listen",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "resource",
+                "Resource"
+              ],
+              [
+                "listening",
+                "bool"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Op__Post",
+      {
+        "struct": {
+          "fields": {
+            "unnamed_fields": [
+              "Post"
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Op__Report",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "resource",
+                "Resource"
+              ],
+              [
+                "seq",
+                "Option<u64>"
+              ],
+              [
+                "note",
+                "Option<String>"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Option<BlobId>",
+      {
+        "enum": {
+          "tag_width": 1,
+          "variants": [
+            [
+              0,
+              "None",
+              "()"
+            ],
+            [
+              1,
+              "Some",
+              "BlobId"
+            ]
+          ]
+        }
+      }
+    ],
+    [
+      "Option<CitationSource>",
+      {
+        "enum": {
+          "tag_width": 1,
+          "variants": [
+            [
+              0,
+              "None",
+              "()"
+            ],
+            [
+              1,
+              "Some",
+              "CitationSource"
+            ]
+          ]
+        }
+      }
+    ],
+    [
+      "Option<Label>",
+      {
+        "enum": {
+          "tag_width": 1,
+          "variants": [
+            [
+              0,
+              "None",
+              "()"
+            ],
+            [
+              1,
+              "Some",
+              "Label"
+            ]
+          ]
+        }
+      }
+    ],
+    [
+      "Option<Message>",
+      {
+        "enum": {
+          "tag_width": 1,
+          "variants": [
+            [
+              0,
+              "None",
+              "()"
+            ],
+            [
+              1,
+              "Some",
+              "Message"
+            ]
+          ]
+        }
+      }
+    ],
+    [
+      "Option<Place>",
+      {
+        "enum": {
+          "tag_width": 1,
+          "variants": [
+            [
+              0,
+              "None",
+              "()"
+            ],
+            [
+              1,
+              "Some",
+              "Place"
+            ]
+          ]
+        }
+      }
+    ],
+    [
+      "Option<Principal>",
+      {
+        "enum": {
+          "tag_width": 1,
+          "variants": [
+            [
+              0,
+              "None",
+              "()"
+            ],
+            [
+              1,
+              "Some",
+              "Principal"
+            ]
+          ]
+        }
+      }
+    ],
+    [
+      "Option<Sealed>",
+      {
+        "enum": {
+          "tag_width": 1,
+          "variants": [
+            [
+              0,
+              "None",
+              "()"
+            ],
+            [
+              1,
+              "Some",
+              "Sealed"
+            ]
+          ]
+        }
+      }
+    ],
+    [
+      "Option<String>",
+      {
+        "enum": {
+          "tag_width": 1,
+          "variants": [
+            [
+              0,
+              "None",
+              "()"
+            ],
+            [
+              1,
+              "Some",
+              "String"
+            ]
+          ]
+        }
+      }
+    ],
+    [
+      "Option<Vec<u8>>",
+      {
+        "enum": {
+          "tag_width": 1,
+          "variants": [
+            [
+              0,
+              "None",
+              "()"
+            ],
+            [
+              1,
+              "Some",
+              "Vec<u8>"
+            ]
+          ]
+        }
+      }
+    ],
+    [
+      "Option<u64>",
+      {
+        "enum": {
+          "tag_width": 1,
+          "variants": [
+            [
+              0,
+              "None",
+              "()"
+            ],
+            [
+              1,
+              "Some",
+              "u64"
+            ]
+          ]
+        }
+      }
+    ],
+    [
+      "PageRequest",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "after",
+                "Option<Vec<u8>>"
+              ],
+              [
+                "limit",
+                "Option<u64>"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "PageResponse<Head>",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "height",
+                "u64"
+              ],
+              [
+                "items",
+                "Vec<Head>"
+              ],
+              [
+                "next",
+                "Option<Vec<u8>>"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "PageResponse<Message>",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "height",
+                "u64"
+              ],
+              [
+                "items",
+                "Vec<Message>"
+              ],
+              [
+                "next",
+                "Option<Vec<u8>>"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "PageResponse<Resource>",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "height",
+                "u64"
+              ],
+              [
+                "items",
+                "Vec<Resource>"
+              ],
+              [
+                "next",
+                "Option<Vec<u8>>"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "PageRows<Speaker>",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "items",
+                "Vec<Speaker>"
+              ],
+              [
+                "next",
+                "Option<Vec<u8>>"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Part",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "kind",
+                "String"
+              ],
+              [
+                "id",
+                "String"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Place",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "label",
+                "Option<Label>"
+              ],
+              [
+                "threads",
+                "bool"
+              ],
+              [
+                "closed",
+                "bool"
+              ],
+              [
+                "sealed",
+                "bool"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Places",
+      {
+        "enum": {
+          "tag_width": 1,
+          "variants": [
+            [
+              0,
+              "These",
+              "Places__These"
+            ],
+            [
+              1,
+              "PartsOf",
+              "Places__PartsOf"
+            ]
+          ]
+        }
+      }
+    ],
+    [
+      "Places__PartsOf",
+      {
+        "struct": {
+          "fields": {
+            "unnamed_fields": [
+              "Resource"
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Places__These",
+      {
+        "struct": {
+          "fields": {
+            "unnamed_fields": [
+              "Vec<Address>"
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Post",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "at",
+                "Address"
+              ],
+              [
+                "message_id",
+                "String"
+              ],
+              [
+                "said",
+                "Said"
+              ],
+              [
+                "author",
+                "Option<Principal>"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Principal",
+      {
+        "enum": {
+          "tag_width": 1,
+          "variants": [
+            [
+              0,
+              "Account",
+              "Principal__Account"
+            ],
+            [
+              1,
+              "Root",
+              "Principal__Root"
+            ]
+          ]
+        }
+      }
+    ],
+    [
+      "Principal__Account",
+      {
+        "struct": {
+          "fields": {
+            "unnamed_fields": [
+              "u64"
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Principal__Root",
+      {
+        "struct": {
+          "fields": "empty"
+        }
+      }
+    ],
+    [
+      "Query",
+      {
+        "enum": {
+          "tag_width": 1,
+          "variants": [
+            [
+              0,
+              "Message",
+              "Query__Message"
+            ],
+            [
+              1,
+              "Messages",
+              "Query__Messages"
+            ],
+            [
+              2,
+              "Hearers",
+              "Query__Hearers"
+            ],
+            [
+              3,
+              "PostedIn",
+              "Query__PostedIn"
+            ],
+            [
+              4,
+              "Heads",
+              "Query__Heads"
+            ],
+            [
+              5,
+              "Unread",
+              "Query__Unread"
+            ],
+            [
+              6,
+              "Heard",
+              "Query__Heard"
+            ],
+            [
+              7,
+              "Find",
+              "Query__Find"
+            ],
+            [
+              8,
+              "Attached",
+              "Query__Attached"
+            ],
+            [
+              9,
+              "Speakers",
+              "Query__Speakers"
+            ],
+            [
+              10,
+              "Begun",
+              "Query__Begun"
+            ],
+            [
+              11,
+              "Reported",
+              "Query__Reported"
+            ],
+            [
+              12,
+              "ToldAbove",
+              "Query__ToldAbove"
+            ],
+            [
+              13,
+              "Sealed",
+              "Query__Sealed"
+            ],
+            [
+              14,
+              "Repliers",
+              "Query__Repliers"
+            ]
+          ]
+        }
+      }
+    ],
+    [
+      "Query__Attached",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "path",
+                "String"
+              ],
+              [
+                "snapshot",
+                "[u8; 32]"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Query__Begun",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "at",
+                "Address"
+              ],
+              [
+                "before",
+                "Option<u64>"
+              ],
+              [
+                "limit",
+                "u64"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Query__Find",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "text",
+                "String"
+              ],
+              [
+                "program",
+                "String"
+              ],
+              [
+                "kind",
+                "String"
+              ],
+              [
+                "page",
+                "PageRequest"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Query__Heads",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "of",
+                "Places"
+              ],
+              [
+                "page",
+                "PageRequest"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Query__Heard",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "account",
+                "u64"
+              ],
+              [
+                "page",
+                "PageRequest"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Query__Hearers",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "resource",
+                "Resource"
+              ],
+              [
+                "which",
+                "Which"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Query__Message",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "message_id",
+                "String"
+              ],
+              [
+                "reader",
+                "Option<u64>"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Query__Messages",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "at",
+                "Address"
+              ],
+              [
+                "around",
+                "Option<u64>"
+              ],
+              [
+                "reader",
+                "Option<u64>"
+              ],
+              [
+                "page",
+                "PageRequest"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Query__PostedIn",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "message_ids",
+                "Vec<String>"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Query__Repliers",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "at",
+                "Address"
+              ],
+              [
+                "page",
+                "PageRequest"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Query__Reported",
+      {
+        "struct": {
+          "fields": "empty"
+        }
+      }
+    ],
+    [
+      "Query__Sealed",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "resource",
+                "Resource"
+              ],
+              [
+                "seq",
+                "Option<u64>"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Query__Speakers",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "at",
+                "Address"
+              ],
+              [
+                "page",
+                "PageRequest"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Query__ToldAbove",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "at",
+                "Address"
+              ],
+              [
+                "seq",
+                "u64"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Query__Unread",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "read",
+                "Vec<(Address, ReadTo)>"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "ReadTo",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "since",
+                "u64"
+              ],
+              [
+                "timeline",
+                "u64"
+              ],
+              [
+                "threads",
+                "BTreeMap<u64, u64>"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Reply",
+      {
+        "enum": {
+          "tag_width": 1,
+          "variants": [
+            [
+              0,
+              "Message",
+              "Reply__Message"
+            ],
+            [
+              1,
+              "Messages",
+              "Reply__Messages"
+            ],
+            [
+              2,
+              "Hearers",
+              "Reply__Hearers"
+            ],
+            [
+              3,
+              "PostedIn",
+              "Reply__PostedIn"
+            ],
+            [
+              4,
+              "Heads",
+              "Reply__Heads"
+            ],
+            [
+              5,
+              "Unread",
+              "Reply__Unread"
+            ],
+            [
+              6,
+              "Heard",
+              "Reply__Heard"
+            ],
+            [
+              7,
+              "Found",
+              "Reply__Found"
+            ],
+            [
+              8,
+              "Attached",
+              "Reply__Attached"
+            ],
+            [
+              9,
+              "Speakers",
+              "Reply__Speakers"
+            ],
+            [
+              10,
+              "Begun",
+              "Reply__Begun"
+            ],
+            [
+              11,
+              "Reported",
+              "Reply__Reported"
+            ],
+            [
+              12,
+              "ToldAbove",
+              "Reply__ToldAbove"
+            ],
+            [
+              13,
+              "Sealed",
+              "Reply__Sealed"
+            ],
+            [
+              14,
+              "Repliers",
+              "Reply__Repliers"
+            ]
+          ]
+        }
+      }
+    ],
+    [
+      "Reply__Attached",
+      {
+        "struct": {
+          "fields": {
+            "unnamed_fields": [
+              "Option<BlobId>"
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Reply__Begun",
+      {
+        "struct": {
+          "fields": {
+            "unnamed_fields": [
+              "Vec<u64>"
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Reply__Found",
+      {
+        "struct": {
+          "fields": {
+            "unnamed_fields": [
+              "PageResponse<Message>"
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Reply__Heads",
+      {
+        "struct": {
+          "fields": {
+            "unnamed_fields": [
+              "PageResponse<Head>"
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Reply__Heard",
+      {
+        "struct": {
+          "fields": {
+            "unnamed_fields": [
+              "PageResponse<Resource>"
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Reply__Hearers",
+      {
+        "struct": {
+          "fields": {
+            "unnamed_fields": [
+              "Vec<(u64, Hears)>"
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Reply__Message",
+      {
+        "struct": {
+          "fields": {
+            "unnamed_fields": [
+              "Option<Message>"
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Reply__Messages",
+      {
+        "struct": {
+          "fields": {
+            "unnamed_fields": [
+              "PageResponse<Message>"
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Reply__PostedIn",
+      {
+        "struct": {
+          "fields": {
+            "unnamed_fields": [
+              "Vec<Option<u64>>"
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Reply__Repliers",
+      {
+        "struct": {
+          "fields": {
+            "unnamed_fields": [
+              "PageRows<Speaker>"
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Reply__Reported",
+      {
+        "struct": {
+          "fields": {
+            "unnamed_fields": [
+              "Reported"
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Reply__Sealed",
+      {
+        "struct": {
+          "fields": {
+            "unnamed_fields": [
+              "Option<Sealed>"
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Reply__Speakers",
+      {
+        "struct": {
+          "fields": {
+            "unnamed_fields": [
+              "PageRows<Speaker>"
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Reply__ToldAbove",
+      {
+        "struct": {
+          "fields": {
+            "unnamed_fields": [
+              "Option<u64>"
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Reply__Unread",
+      {
+        "struct": {
+          "fields": {
+            "unnamed_fields": [
+              "Vec<bool>"
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Reported",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "waiting",
+                "u64"
+              ],
+              [
+                "path",
+                "Vec<String>"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Resource",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "program",
+                "String"
+              ],
+              [
+                "kind",
+                "String"
+              ],
+              [
+                "id",
+                "String"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "RoomMention",
+      {
+        "enum": {
+          "tag_width": 1,
+          "variants": [
+            [
+              0,
+              "Channel",
+              "RoomMention__Channel"
+            ],
+            [
+              1,
+              "All",
+              "RoomMention__All"
+            ],
+            [
+              2,
+              "Here",
+              "RoomMention__Here"
+            ],
+            [
+              3,
+              "Agents",
+              "RoomMention__Agents"
+            ]
+          ]
+        }
+      }
+    ],
+    [
+      "RoomMention__Agents",
+      {
+        "struct": {
+          "fields": "empty"
+        }
+      }
+    ],
+    [
+      "RoomMention__All",
+      {
+        "struct": {
+          "fields": "empty"
+        }
+      }
+    ],
+    [
+      "RoomMention__Channel",
+      {
+        "struct": {
+          "fields": "empty"
+        }
+      }
+    ],
+    [
+      "RoomMention__Here",
+      {
+        "struct": {
+          "fields": "empty"
+        }
+      }
+    ],
+    [
+      "Said",
+      {
+        "enum": {
+          "tag_width": 1,
+          "variants": [
+            [
+              0,
+              "Blocks",
+              "Said__Blocks"
+            ],
+            [
+              1,
+              "Notice",
+              "Said__Notice"
+            ]
+          ]
+        }
+      }
+    ],
+    [
+      "Said__Blocks",
+      {
+        "struct": {
+          "fields": {
+            "unnamed_fields": [
+              "Vec<Block>"
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Said__Notice",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "notice",
+                "Notice"
+              ],
+              [
+                "text",
+                "Option<String>"
+              ],
+              [
+                "by",
+                "Option<u64>"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Sealed",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "keys",
+                "Vec<(u64, Vec<u8>)>"
+              ],
+              [
+                "message",
+                "Option<Vec<u8>>"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Span",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "text",
+                "String"
+              ],
+              [
+                "marks",
+                "Vec<Mark>"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Speaker",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "who",
+                "Principal"
+              ],
+              [
+                "first",
+                "u64"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Status",
+      {
+        "enum": {
+          "tag_width": 1,
+          "variants": [
+            [
+              0,
+              "Note",
+              "Status__Note"
+            ],
+            [
+              1,
+              "Running",
+              "Status__Running"
+            ],
+            [
+              2,
+              "Passed",
+              "Status__Passed"
+            ],
+            [
+              3,
+              "Failed",
+              "Status__Failed"
+            ]
+          ]
+        }
+      }
+    ],
+    [
+      "Status__Failed",
+      {
+        "struct": {
+          "fields": "empty"
+        }
+      }
+    ],
+    [
+      "Status__Note",
+      {
+        "struct": {
+          "fields": "empty"
+        }
+      }
+    ],
+    [
+      "Status__Passed",
+      {
+        "struct": {
+          "fields": "empty"
+        }
+      }
+    ],
+    [
+      "Status__Running",
+      {
+        "struct": {
+          "fields": "empty"
+        }
+      }
+    ],
+    [
+      "String",
+      {
+        "sequence": {
+          "elements": "u8",
+          "length_range": {
+            "end": 4294967295,
+            "start": 0
+          },
+          "length_width": 4
+        }
+      }
+    ],
+    [
+      "Vec<(Address, ReadTo)>",
+      {
+        "sequence": {
+          "elements": "(Address, ReadTo)",
+          "length_range": {
+            "end": 4294967295,
+            "start": 0
+          },
+          "length_width": 4
+        }
+      }
+    ],
+    [
+      "Vec<(u64, Hears)>",
+      {
+        "sequence": {
+          "elements": "(u64, Hears)",
+          "length_range": {
+            "end": 4294967295,
+            "start": 0
+          },
+          "length_width": 4
+        }
+      }
+    ],
+    [
+      "Vec<(u64, Vec<u8>)>",
+      {
+        "sequence": {
+          "elements": "(u64, Vec<u8>)",
+          "length_range": {
+            "end": 4294967295,
+            "start": 0
+          },
+          "length_width": 4
+        }
+      }
+    ],
+    [
+      "Vec<Address>",
+      {
+        "sequence": {
+          "elements": "Address",
+          "length_range": {
+            "end": 4294967295,
+            "start": 0
+          },
+          "length_width": 4
+        }
+      }
+    ],
+    [
+      "Vec<Block>",
+      {
+        "sequence": {
+          "elements": "Block",
+          "length_range": {
+            "end": 4294967295,
+            "start": 0
+          },
+          "length_width": 4
+        }
+      }
+    ],
+    [
+      "Vec<Citation>",
+      {
+        "sequence": {
+          "elements": "Citation",
+          "length_range": {
+            "end": 4294967295,
+            "start": 0
+          },
+          "length_width": 4
+        }
+      }
+    ],
+    [
+      "Vec<Head>",
+      {
+        "sequence": {
+          "elements": "Head",
+          "length_range": {
+            "end": 4294967295,
+            "start": 0
+          },
+          "length_width": 4
+        }
+      }
+    ],
+    [
+      "Vec<Mark>",
+      {
+        "sequence": {
+          "elements": "Mark",
+          "length_range": {
+            "end": 4294967295,
+            "start": 0
+          },
+          "length_width": 4
+        }
+      }
+    ],
+    [
+      "Vec<Message>",
+      {
+        "sequence": {
+          "elements": "Message",
+          "length_range": {
+            "end": 4294967295,
+            "start": 0
+          },
+          "length_width": 4
+        }
+      }
+    ],
+    [
+      "Vec<Option<u64>>",
+      {
+        "sequence": {
+          "elements": "Option<u64>",
+          "length_range": {
+            "end": 4294967295,
+            "start": 0
+          },
+          "length_width": 4
+        }
+      }
+    ],
+    [
+      "Vec<Part>",
+      {
+        "sequence": {
+          "elements": "Part",
+          "length_range": {
+            "end": 4294967295,
+            "start": 0
+          },
+          "length_width": 4
+        }
+      }
+    ],
+    [
+      "Vec<Resource>",
+      {
+        "sequence": {
+          "elements": "Resource",
+          "length_range": {
+            "end": 4294967295,
+            "start": 0
+          },
+          "length_width": 4
+        }
+      }
+    ],
+    [
+      "Vec<Span>",
+      {
+        "sequence": {
+          "elements": "Span",
+          "length_range": {
+            "end": 4294967295,
+            "start": 0
+          },
+          "length_width": 4
+        }
+      }
+    ],
+    [
+      "Vec<Speaker>",
+      {
+        "sequence": {
+          "elements": "Speaker",
+          "length_range": {
+            "end": 4294967295,
+            "start": 0
+          },
+          "length_width": 4
+        }
+      }
+    ],
+    [
+      "Vec<String>",
+      {
+        "sequence": {
+          "elements": "String",
+          "length_range": {
+            "end": 4294967295,
+            "start": 0
+          },
+          "length_width": 4
+        }
+      }
+    ],
+    [
+      "Vec<bool>",
+      {
+        "sequence": {
+          "elements": "bool",
+          "length_range": {
+            "end": 4294967295,
+            "start": 0
+          },
+          "length_width": 4
+        }
+      }
+    ],
+    [
+      "Vec<u64>",
+      {
+        "sequence": {
+          "elements": "u64",
+          "length_range": {
+            "end": 4294967295,
+            "start": 0
+          },
+          "length_width": 4
+        }
+      }
+    ],
+    [
+      "Vec<u8>",
+      {
+        "sequence": {
+          "elements": "u8",
+          "length_range": {
+            "end": 4294967295,
+            "start": 0
+          },
+          "length_width": 4
+        }
+      }
+    ],
+    [
+      "Which",
+      {
+        "enum": {
+          "tag_width": 1,
+          "variants": [
+            [
+              0,
+              "These",
+              "Which__These"
+            ],
+            [
+              1,
+              "Listening",
+              "Which__Listening"
+            ],
+            [
+              2,
+              "Reached",
+              "Which__Reached"
+            ]
+          ]
+        }
+      }
+    ],
+    [
+      "Which__Listening",
+      {
+        "struct": {
+          "fields": "empty"
+        }
+      }
+    ],
+    [
+      "Which__Reached",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "message_id",
+                "String"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Which__These",
+      {
+        "struct": {
+          "fields": {
+            "unnamed_fields": [
+              "Vec<u64>"
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "[u8; 20]",
+      {
+        "sequence": {
+          "elements": "u8",
+          "length_range": {
+            "end": 20,
+            "start": 20
+          },
+          "length_width": 0
+        }
+      }
+    ],
+    [
+      "[u8; 32]",
+      {
+        "sequence": {
+          "elements": "u8",
+          "length_range": {
+            "end": 32,
+            "start": 32
+          },
+          "length_width": 0
+        }
+      }
+    ],
+    [
+      "bool",
+      {
+        "primitive": 1
+      }
+    ],
+    [
+      "u64",
+      {
+        "primitive": 8
+      }
+    ],
+    [
+      "u8",
+      {
+        "primitive": 1
+      }
+    ]
+  ]
+}

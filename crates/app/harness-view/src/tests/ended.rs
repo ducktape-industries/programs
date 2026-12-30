@@ -42,8 +42,9 @@ fn reads_the_words(query: &harness::Query) -> bool {
 }
 
 fn times_asked_what_forms(cx: &TestAppContext) -> usize {
-    let asked = cx.host().requests::<Query<harness::Harness>>();
-    let what_forms = |query: &&harness::Query| matches!(query, harness::Query::ReplyForming { .. });
+    let asked = cx.host().requests::<Query<agents_trait::Asked>>();
+    let what_forms =
+        |query: &&agents_trait::Query| matches!(query, agents_trait::Query::Forming { .. });
     asked.iter().filter(what_forms).count()
 }
 
@@ -61,7 +62,7 @@ fn the_chain_moves(cx: &mut TestAppContext) {
 
 fn is_answered(cx: &mut TestAppContext, shared: &Shared) {
     shared.borrow_mut().holds = None;
-    cx.host().answer_held::<Query<harness::Harness>>();
+    answer_held(&cx.host());
     cx.run_until_parked();
 }
 

@@ -42,7 +42,7 @@ pub fn by_at(name: &str, time: &str) -> String {
 
 /// The title the program gives a quickchat that begins with this question.
 pub fn title_of(question: &str) -> Option<String> {
-    let question = conversations_contract::parse_message(question);
+    let question = messaging_trait::parse_message(question);
     let title = quickchat_contract::Title::of_a_question(&question);
     title.map(|title| title.text)
 }

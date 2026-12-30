@@ -1,6 +1,6 @@
 //! The card a message's proposed op draws: what the op does in its program's own words, who
 //! signs it and who proposed it, the proposer's reason set apart, who answered, and the verbs.
-use chat_contract::Principal;
+use conversations_contract::Principal;
 use view::FontWeight;
 use view::accounts::Names;
 use view::design::{Ladder, space};

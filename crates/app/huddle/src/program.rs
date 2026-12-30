@@ -16,7 +16,7 @@ pub struct Huddle;
 impl Program for Huddle {
     const NAME: &'static str = PROGRAM;
     const IMPLEMENTS: Option<::program::implements::Implements> =
-        Some(::program::implements!(Huddle: notifier_trait, subscriber_trait));
+        Some(::program::implements!(Huddle: calls_trait, notifier_trait, subscriber_trait));
     const ASKS: ::program::implements::Traits = ::program::asks!();
     type Op = Op;
     type Query = Query;

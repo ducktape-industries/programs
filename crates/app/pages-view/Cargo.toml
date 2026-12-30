@@ -15,7 +15,9 @@ doctest = false
 [dependencies]
 # the @ picker every view shares, over chat's roster of who a mention may name
 mention-view = { path = "../../sdk/mention-view" }
-conversations-contract = { path = "../conversations/contract", features = ["document"] }
+conversation = { path = "../../lib/conversation", features = ["document"] }
+messaging-trait = { path = "../../traits/messaging" }
+resource-trait = { path = "../../traits/resource" }
 view = { path = "../../sdk/view" }
 serde.workspace = true
 # `rc`: a page's blocks are shared by its copies, and kept as the blocks themselves
@@ -24,7 +26,7 @@ pages-contract = { path = "../pages/contract" }
 program = { path = "../../sdk/program" }
 # the question every program answers for its links' titles
 store = { path = "../../sdk/store" }
-files-contract = { path = "../files/contract" }
+files-trait = { path = "../../traits/files" }
 file-reads = { path = "../../lib/file-reads" }
 # whether an embed names a canvas, which a page opens at first
 canvas-files = { path = "../../lib/canvas-files" }
@@ -34,8 +36,8 @@ identity-contract = { path = "../../system/identity/contract" }
 ducklink = { workspace = true }
 # a search's terms and where they stand in a found block's text, as pages cuts them
 words = { path = "../../lib/words" }
-harness-contract = { path = "../harness/contract" }
-hierarchy-contract = { path = "../hierarchy/contract" }
+agents-trait = { path = "../../traits/agents" }
+hierarchy-trait = { path = "../../traits/hierarchy" }
 working-view = { path = "../../sdk/working-view" }
 # a `mermaid` or `json-render` block drawn as the picture it writes
 fence-view = { path = "../../sdk/fence-view" }
@@ -53,17 +55,13 @@ sentences = { path = "../../sdk/sentences" }
 
 [dev-dependencies]
 chat = { path = "../chat" }
-conversations = { path = "../conversations" }
 pages = { path = "../pages" }
-files = { path = "../files" }
 identity = { path = "../../system/identity" }
-harness = { path = "../harness" }
-hierarchy = { path = "../hierarchy" }
 # the secret in a link, the web page the network names to open it, and the votes that open one on a closed
 # network
 base64.workspace = true
 ed25519-dalek.workspace = true
-profile-contract = { path = "../profile/contract" }
+profile-trait = { path = "../../traits/profile" }
 valset-contract = { path = "../../system/valset/contract" }
 programs-contract = { path = "../../system/programs/contract" }
 

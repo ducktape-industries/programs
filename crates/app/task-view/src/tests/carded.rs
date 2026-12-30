@@ -1,7 +1,7 @@
 //! The task in a link's card, no taller than the card lets it be: one message where its link names one,
 //! else what the task says of itself now over its conversation, and nothing the card or the screen
 //! around it says already.
-use conversations::frame::{LANDED, Landed};
+use conversation::frame::{LANDED, Landed};
 use view::methods::{Framing, FramingGiven, LinkVisit};
 use view::testing::drawn_px;
 
@@ -74,8 +74,8 @@ fn a_link_to_a_message_shows_that_message_and_nothing_of_the_screen_around_it() 
             assert!(flows(&cx), "as tall as it is");
             let named = talk_link(&cx);
             assert!(named.ends_with(&format!("/{seq}")), "{named}");
-            let at = conversations::Address::in_thread(::task::resource(1111), None);
-            let landed = conversations::frame::encode(&Landed { at, seq });
+            let at = messaging_trait::Address::in_thread(::task::resource(1111), None);
+            let landed = conversation::frame::encode(&Landed { at, seq });
             cx.simulate_frame_ask("task-talk-frame", None, LANDED, landed);
             route(&mut cx, "1111");
             assert_eq!(talk_link(&cx), named, "it stays the one message");
@@ -99,7 +99,7 @@ fn a_task_says_what_it_says_now_once_over_its_conversation_in_what_the_card_leav
             let newest = rows_asked(&mut cx, 1, None);
             rows_asked(&mut cx, 2, newest.next)
         };
-        let now = [conversations::Block::paragraph(SAID_NOW)];
+        let now = [messaging_trait::Block::paragraph(SAID_NOW)];
         assert!(oldest.items.iter().all(|row| row.blocks != now));
         assert_eq!(oldest.items.len(), 1, "the asking: {oldest:?}");
     }
@@ -132,7 +132,7 @@ fn a_card_opens_once_with_the_conversation_in_it_or_once_that_stopped() {
     for size in [PHONE, WINDOW] {
         for stops in [false, true] {
             let cx = hosted(false);
-            cx.host().never::<Asked<harness::Harness>>();
+            cx.host().never::<Asked<agents_trait::Asked>>();
             let mut cx = unframed(cx, "1111", size);
             in_the_card(&mut cx, size);
             assert!(embeds_the_talk(&cx) & cx.has_text(SAID_NOW));
@@ -145,10 +145,10 @@ fn a_card_opens_once_with_the_conversation_in_it_or_once_that_stopped() {
             cx.run_until_parked();
             assert!(!is_open(&cx), "who works on it is still to come");
             sessions_of_1111(&cx);
-            cx.host().answer_held::<Asked<harness::Harness>>();
+            cx.host().answer_held::<Asked<agents_trait::Asked>>();
             cx.run_until_parked();
             assert!(is_open(&cx), "stops {stops}: {:?}", cx.texts());
-            cx.host().never::<Asked<harness::Harness>>();
+            cx.host().never::<Asked<agents_trait::Asked>>();
             route(&mut cx, "1111");
             assert!(is_open(&cx), "it stays open");
         }

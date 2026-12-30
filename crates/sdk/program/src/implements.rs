@@ -73,13 +73,16 @@ impl Called {
 
 /// The traits a program implements, oldest version first, with their records, the roles among them
 /// (a trait asked of the program an address names is none), those that anyone may ask with no account
-/// (`within!`'s `for_anyone`), and the functions an op and a query made through one run by.
+/// (`within!`'s `for_anyone`), what can be asked by each
+/// ([`within::methods`](crate::within::methods)), and the functions an op and a query made through one
+/// run by.
 #[derive(Clone, Copy)]
 pub struct Implements {
     pub traits: Traits,
     pub roles: fn() -> Vec<&'static str>,
     pub for_anyone: fn() -> Vec<&'static str>,
     pub records: fn() -> Records,
+    pub methods: fn() -> Vec<String>,
     pub take: fn(&Ctx, &Called) -> Root,
     pub answer: fn(&QueryCtx, &Called) -> Result<Vec<u8>, Error>,
 }

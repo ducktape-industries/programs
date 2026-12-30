@@ -27,7 +27,7 @@ struct Stands {
     status: Status,
     owner: Option<u64>,
     waits: Vec<Wait>,
-    works: Vec<(u64, conversations::Resource)>,
+    works: Vec<(u64, messaging_trait::Resource)>,
     spoke: &'static [u64],
 }
 
@@ -52,8 +52,8 @@ fn waits_for(link: &str, awaited: Option<u64>) -> Wait {
     }
 }
 
-fn the_change() -> conversations::Resource {
-    conversations::Resource::new(forge::PROGRAM, "change", "programs/1490")
+fn the_change() -> messaging_trait::Resource {
+    messaging_trait::Resource::new(forge::PROGRAM, "change", "programs/1490")
 }
 
 fn people(cx: &TestAppContext) {
@@ -72,30 +72,22 @@ fn people(cx: &TestAppContext) {
     });
 }
 
-fn at_work(cx: &TestAppContext, works: Vec<(u64, conversations::Resource)>) {
+fn at_work(cx: &TestAppContext, works: Vec<(u64, messaging_trait::Resource)>) {
     cx.host()
-        .handle::<Asked<harness::Harness>>(move |query| match query {
-            harness::Query::AtWork { .. } => {
-                let works = works.iter().map(|(agent, resource)| harness::WorkNow {
-                    conversation: *agent,
-                    agent: *agent,
-                    place: Some(harness::Place::Resource {
-                        resource: resource.clone(),
-                        root: None,
-                    }),
-                    topic: None,
-                    asked: None,
-                });
-                Ok(harness::Reply::AtWork(harness::PageRows {
+        .handle::<Asked<agents_trait::Asked>>(move |query| match query {
+            agents_trait::Query::Works { .. } => {
+                let works = works.iter();
+                let works = works.map(|(agent, at)| works_at(*agent, *agent, at.clone()));
+                Ok(agents_trait::Reply::Works(agents_trait::PageRows {
                     items: works.map(|work| Open::of(&work)).collect(),
                     next: None,
                 }))
             }
-            harness::Query::WaitsOnProvider { .. } => {
-                Ok(harness::Reply::WaitsOnProvider(Vec::new()))
+            agents_trait::Query::Unanswered { .. } => {
+                Ok(agents_trait::Reply::Unanswered(Vec::new()))
             }
-            harness::Query::TurnsNow { conversations } => {
-                let turns = conversations.iter().map(|at| harness::TurnNow {
+            agents_trait::Query::Turns { conversations } => {
+                let turns = conversations.iter().map(|at| agents_trait::TurnNow {
                     conversation: *at,
                     tools: 3,
                     latest: "reading files".into(),
@@ -103,16 +95,15 @@ fn at_work(cx: &TestAppContext, works: Vec<(u64, conversations::Resource)>) {
                     icon: Default::default(),
                     is_on_its_way: Default::default(),
                 });
-                Ok(harness::Reply::TurnsNow(turns.map(Into::into).collect()))
+                Ok(agents_trait::Reply::Turns(turns.map(Into::into).collect()))
             }
-            harness::Query::BoundHere { .. } | harness::Query::StandingOf { .. } => {
-                Ok(harness::Reply::BoundHere(harness::PageResponse {
-                    height: 1,
+            agents_trait::Query::Standing { .. } => {
+                Ok(agents_trait::Reply::Standing(agents_trait::PageRows {
                     items: Vec::new(),
                     next: None,
                 }))
             }
-            other => panic!("unexpected harness query: {other:?}"),
+            other => panic!("unexpected question of agents: {other:?}"),
         });
 }
 
@@ -122,15 +113,23 @@ fn opened(stands: Stands, touch: bool) -> TestAppContext {
     at_work(&cx, stands.works.clone());
     let spoke = stands.spoke;
     cx.host()
-        .handle::<Asked<conversations::Conversations>>(move |query| match query {
-            conversations::Query::Speakers { .. } => Ok(speakers(spoke)),
-            conversations::Query::PlaceLabel { at } if at.resource == the_change() => {
-                Ok(conversations::Reply::Label(Some(conversations::Label {
+        .handle::<Asked<messaging_trait::Asked>>(move |query| match query {
+            messaging_trait::Query::Speakers { .. } => Ok(speakers(spoke)),
+            query => talk(query),
+        });
+    cx.host()
+        .handle::<Asked<resource_trait::Asked>>(|query| match query {
+            resource_trait::Query::Describe {
+                what: Of::Object { id, .. },
+            } if id == the_change().id => Ok(resource_trait::Reply::Described(Some(Described {
+                at: Address::of(the_change()),
+                seq: None,
+                label: Some(Label {
                     title: "Op cards".into(),
                     path: forge::change_path("programs", 1490),
-                })))
-            }
-            query => talk(query),
+                }),
+            }))),
+            query => described(query),
         });
     cx.host()
         .handle::<Asked<::task::Task>>(move |query| match query {

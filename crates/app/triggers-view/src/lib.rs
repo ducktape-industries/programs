@@ -110,6 +110,8 @@ pub struct Triggers {
     account: Option<u64>,
     #[serde(skip)]
     accounts: Accounts,
+    /// What keeps this network's conversations.
+    pub(crate) talks: view::Seat,
     /// The id triggers runs under on this network, which its links and conversations are named by.
     #[serde(skip)]
     runs_as: String,
@@ -161,6 +163,12 @@ impl View for Triggers {
             Err(refused) => cx.log_refused("the session", &refused),
         })
         .detach();
+        cx.follow_seat(
+            self,
+            messaging_trait::NAME,
+            |view| &mut view.talks,
+            |_, _| {},
+        );
         cx.follow::<ChainHeads>((), |_, head, cx| match head {
             Ok(head) => cx.time_is(head.time),
             Err(refused) => cx.log_refused("the chain's heads", &refused),
@@ -317,14 +325,9 @@ impl Triggers {
 
     /// The conversation about one time a trigger was met.
     pub(crate) fn talk_link(&self, (trigger, n): Time) -> Option<String> {
-        let at = conversations_contract::Address {
-            resource: triggers_contract::resource(&self.runs_as, trigger, n),
-            anchor: Vec::new(),
-        };
-        let path = conversations_contract::link::path(&at, None);
-        let path: Vec<&str> = path.iter().map(String::as_str).collect();
-        let conversations = conversations_contract::PROGRAM;
-        ducklink::mint(self.chain.as_ref()?, conversations, &path)
+        let at =
+            messaging_trait::Address::of(triggers_contract::resource(&self.runs_as, trigger, n));
+        view::talk::link_to(self.chain.as_ref()?, self.talks.program()?, &at, None)
     }
 
     pub(crate) fn named(&self, account: u64) -> String {

@@ -3,7 +3,7 @@
 One conversation of any program's place, drawn whole: its messages, the threads under them and the
 composer. A place is what the conversations program keeps a conversation at (a page, a block of
 it, a forge change, a chat room), and the view opens it by its conversations link
-(`conversations_contract::link`): the route names the address and, when it points at a message, that
+(`messaging_trait::link`): the route names the address and, when it points at a message, that
 message's seq. One that names no conversation is said where one would stand. The view reads the conversation and writes to it through the conversations
 program alone; what the place is, its title and who may write it, the place's own program says
 through the conversations program (`Label`, `Access`).
@@ -242,7 +242,7 @@ of it: no Jump to latest. A thread an older post holds draws its
 replies as rows under their root, in the same list. Showing a post loads its replies;
 only replies that appear advance the thread. The replies leave with their post.
 
-What the two say to each other is `conversations_contract::frame`, each in borsh:
+What the two say to each other is `conversation::frame` (`crates/lib/conversation`), each in borsh:
 
 - `Given { entry }`: how far the reader had read on entry, not itself a report of reading. The unread
   line stands over the first message after it that the reader did not write (`ReadTo`), and beside a
@@ -301,8 +301,8 @@ What the two say to each other is `conversations_contract::frame`, each in borsh
   works and its steps with the one under way last, or what it waits for, or that its model did not
   answer and a press that asks again. Its answer keeps those steps as one line over its words, which
   opens to them and to the full log, and what it made on the way as cards. What led to a post is what
-  its agent did since it was asked, or since its post before where nobody wrote in between. A harness
-  that does not tell it (`GistsBetween`) leaves the marks a frame that says false has.
+  its agent did since it was asked, or since its post before where nobody wrote in between. A network
+  whose agents tell none of it leaves the marks a frame that says false has.
 - `Given { visit }`: the embedder's number of the visit it shows, 0 where it numbers none. The view
   keeps where the reader stood at each (`stands.rs`): the row at the top of the room, or of the thread in a
   frame of one thread, as the list comes to rest. Shown an earlier number again, it stands there
@@ -472,9 +472,9 @@ What the two say to each other is `conversations_contract::frame`, each in borsh
   none says it does not open on this device, in the view's own words, and is asked again when
   `seal` moves. The answers are kept for each place while the reader stays the same. The
   view holds no key of the conversation, only each opened message's files' own. "Encryption details" in a sealed message's menu, and the lock by a post just
-  sent, open a card of what the network holds of it, read as the card opens (`proof.rs`): the first
-  bytes and length of its `MlsSealed` row, their SHA-256, its block, and the public keys of
-  `Group`'s leaves by account. With the seal it reads conversations' `Restarts`, and draws "Started again" above the
+  sent, open a card of what the network holds of it, read as the card opens (`proof.rs`, by proof-view and
+  the `messaging` trait's `Sealed`): the first bytes and length of what was posted, their SHA-256, its block,
+  and by account the public keys of who is in the conversation. With the seal it reads conversations' `Restarts`, and draws "Started again" above the
   first message past each place the conversation started again, so a reader sees why the older ones
   above it do not open.
 - `POST` (`PostAsk { at, message_id, blocks, in_timeline, files }`, answered `Posted::Taken` or
@@ -712,7 +712,7 @@ changed list replaces the shown one without reacting or moving the open conversa
 
 The view remembers an attachment’s file object id under its snapshot and full path in the
 host’s per-network, per-account view store. On a miss it asks conversations (`Attached`),
-then files if the message holds no object: `Stat` at the recorded snapshot, then `Entries` for
+then files if the message holds no object: `Stat` at the recorded snapshot, then `Stands` for
 what the path holds now. Until a file is found those answers are followed, so one that lands later
 shows by itself. Only a match at the recorded snapshot is kept, never a sealed file’s wrapped object or a different version found at the head
 when files has pruned that snapshot. The object and chunks still come from the host’s
@@ -822,7 +822,7 @@ thread and a quote are each as wide as their own column.
 ## Where an agent wrote from
 
 After an agent's name stand a few words for the place the conversation that wrote the post is bound to
-(`origins.rs`, from harness's `PostDetails`): `inbox` for the agent's current conversation, a room or
+(`origins.rs`, from the `agents` trait's `Origins`): `inbox` for the agent's current conversation, a room or
 its thread by the title its program gives it, a direct room by its peer, any other resource as
 conversations' `view::called` calls it (`task 1952`, or `page` where its id is a number nobody
 counted), and `conversation N` for one bound nowhere. A room whose title is not read yet draws no
@@ -830,8 +830,8 @@ words, and one that has none for this reader is `a room`. Where that place is no
 words are a link that opens it, by the path its program gives it (conversations `Label`), and a thing
 called by a number says its title too, cut where the line ends: a press goes from what a task's
 conversation said in a room to the task. A pointer over the words reads the
-resource's title, the conversation's topic and its number, a line each. The place's key and harness's
-`Place::words`, which agents read, are never drawn.
+resource's title, the conversation's topic and its number, a line each. The place's key is never
+drawn.
 
 On a phone an agent's name, these words, its badge and the time stand on one line
 (`ui/phone/message.rs`, `byline`), so a post is as tall before who manages the agent is read as after.
@@ -934,8 +934,7 @@ as they were:
   conversation alone): the thing the agent's conversation is bound to, else the words that opened
   the thread it answers, else the words that asked it, else its topic, passing over what the pane
   says itself, so the rows of one thread are told apart by what was asked in it. Under that stand
-  who does it, what it does now and when it was asked. Work nothing names, as with a harness that
-  has no `WorkOf`, is called by who does it. The agent the row of a linked thing names is said by
+  who does it, what it does now and when it was asked. Work nothing names is called by who does it. The agent the row of a linked thing names is said by
   that row alone. One thing is one line, with what is being done after it, and a press opens it.
   More are the first with the rest counted, and a press unfolds them. Marks are read a page at a
   time for the whole conversation, so where more follow, the count says so (`3+`, or `more` past
@@ -986,7 +985,7 @@ depend on debug mode.
 
 On both desktop and phone, debug mode also shows each agent post’s conversation and,
 when the answer has recorded, its model, requested effort (when known), input and output
-tokens, cached input and available context percentage. One standing `PostDetails` read
+tokens, cached input and available context percentage. One standing read of the `agents` trait's `Origins`
 covers the visible agent posts. Parent activity notices such as those in Pages Discussion
 use the original post for diagnostics, not for the notice’s own links, actions or label.
 A later change of settings never supplies a missing effort.
@@ -998,11 +997,11 @@ says `<name> · thinking…`, the tool it called last in words with how many too
 called (`<name> · searching code · tool 9`), `<name> · writing…`, or `waiting…`, `retrying…` or
 `stopped`; `<name> · received, waiting its turn` stands beside each message an agent holds while
 its turn elsewhere runs; one answering no message, or one not loaded, stands at the end. A tool's
-words follow a picture of its kind, which looks, writes or runs something as harness says, and each
+words follow a picture of its kind, which looks, writes or runs something as the `agents` trait says, and each
 new line pushes the one before it up and out. Pressing it opens the
-agent's conversation, by its number, in a pane beside it. The view reads harness's `Marks` for
+agent's conversation, by its number, in a pane beside it. The view reads the marks of the program that runs the agents for
 the whole conversation as one standing question (`working.rs`), and the turns of the
-conversations it holds (`TurnsNow`) as another; where a mark stands, what it
+conversations it holds (`Turns`) as another; where a mark stands, what it
 says and how it is drawn is `working-view`'s, shared with chat-view.
 
 While no AI account answers what is asked here, the mark says that it waits for one, and a line over the field says
@@ -1017,8 +1016,8 @@ It is no message, so it keeps its room rather than lie over one, and it goes as 
 words of the answer are heard, or as some of it lands where none are.
 
 In a frame given `story`, work on the timeline itself is drawn as its story in place of that mark
-(`story.rs`, `ui/story.rs`); a message still held, work in a thread and a harness that tells no steps
-keep the mark. A press on `Try again` sends harness `Retry` for the conversation whose model did not
+(`story.rs`, `ui/story.rs`); a message still held, work in a thread and an agent whose steps nobody tells
+keep the mark. A press on `Try again` sends the `agents` trait's `Retry` for the conversation whose model did not
 answer, once until it is heard how that ended.
 
 A reader who turned the murmur on feels an answer being written here: while `host.felt` says so and
@@ -1036,13 +1035,13 @@ stands. It is asked for the writers of the messages held, a question each (`stat
 
 An answer an agent writes to a public place stands in its place in the list as it is written
 (`forming.rs`): its words come in as it writes them, and the post that lands takes over the same row.
-They are heard, for every conversation at work here, where harness says each reply is said
+They are heard, for every conversation at work here, where the program that runs the agents says each reply is said
 (`working_view::Heard`), and an answer that grows is added to its row and asks the chain nothing. A reply that
 is begun again, by another computer that answers it, takes the row of the first with it. What becomes of it is
-harness's alone to say (`PostFates`, asked by `forming::tell`), in a question that stands from the moment the row is new: a
-row stands until the room lists its message, and leaves only once harness says that it becomes none. That
-conversations has no such message says neither, since a node answers each program's questions apart, so one
-harness calls posted keeps its words until its message is read. Where the host follows no lane, or the chain has more than was heard, harness's `Drafts` tells the text after what is held, for the conversations whose mark says
+for whoever runs the agents alone to say (the `agents` trait's `Fates`, asked by `forming::tell`), in a question that
+stands from the moment the row is new: a row stands until the room lists its message, and leaves only once it is said
+that it becomes none. That conversations has no such message says neither, since a node answers each program's
+questions apart, so one said to be posted keeps its words until its message is read. Where the host follows no lane, or the chain has more than was heard, the `agents` trait's drafts tell the text after what is held, for the conversations whose mark says
 they write or whose words stand here, and for no other, so a mark's own question stays free of text. The two are read
 apart, so words may be told before the mark says that their agent writes: they are then by whoever said the words held.
 
@@ -1071,10 +1070,10 @@ work its messages link that is not finished (`ui/foot.rs`): one line, the work w
 else the one that moved last, with the rest counted beside it and unfolded by pressing the count, and with it
 the work that links them (below); pressing a line opens its work, and the foot goes once all of it is over. The
 view keeps none of it and nobody writes it: whether a thing is over is its program's (`link_standings`, read by
-`view::labels::Standings`), who is there is harness's (`StandingAt`, a standing question
-for each link shown, so an agent that moves is read again at its own link and at no other, with `TurnsNow` for
+`view::labels::Standings`), who is there is told by the program that runs the agents (a standing question
+for each link shown, so an agent that moves is read again at its own link and at no other, with `Turns` for
 the ones at work), and which links a thread's messages write, loaded here or not, is conversations'
-(`ThreadLinks`). How they compose is `working-view`'s `Stood`. Until harness has answered for a link, one its program says is under way shows where it leads and is left out of the foot. A link to a
+(`ThreadLinks`). How they compose is `working-view`'s `Stood`. Until that is answered for a link, one its program says is under way shows where it leads and is left out of the foot. A link to a
 message keeps the message under its title. In a sealed conversation the network reads no links, so a thread's
 foot there lists only the work that links its messages. A listing longer than a screen is asked again twice as
 long until it is whole.
@@ -1167,7 +1166,7 @@ blocked, Block, in its actions on a pointer and on a phone (`trust-view`'s dialo
 message and the reader's own carry neither.
 
 Reports (`src/reports.rs`, `ui/reports.rs`) is what whoever runs the network was told: the route
-`conversations_contract::link::REPORTS` opens the list and `report/<n>` one of them. It takes the
+`messaging_trait::link::REPORTS` opens the list and `report/<n>` one of them. It takes the
 place of the open room, and a room's route puts it away. The list is conversations' `Reports`,
 which refuses everyone else, and says so. A report shows the message as it stood when it was
 reported, opens it where it is, deletes it, suspends or resumes its author, and is settled for

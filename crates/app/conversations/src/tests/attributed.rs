@@ -1459,12 +1459,7 @@ impl notifications_trait::Notifications for Broken {
         Err(::program::wrong_state("no notice is taken today"))
     }
 
-    fn concerned(
-        _: &::program::QueryCtx,
-        _: notifier_trait::Object,
-    ) -> Result<Vec<notifications_trait::Relation>, ::program::Error> {
-        Ok(Vec::new())
-    }
+    notifications_trait::tells_no_one!();
 }
 
 fn refusals(chain: &MockChain, message_id: &str) -> Vec<crate::Refused> {

@@ -5,7 +5,7 @@ edition.workspace = true
 license.workspace = true
 
 [features]
-document = ["dep:prose"]
+document = ["conversation/document"]
 
 [dependencies]
 abi = { workspace = true }
@@ -14,6 +14,7 @@ ducklink = { workspace = true }
 program = { path = "../../../sdk/program", features = ["serde"] }
 serde = { workspace = true }
 store = { path = "../../../sdk/store" }
+conversation = { path = "../../../lib/conversation" }
 crosspond-trait = { path = "../../../traits/crosspond" }
 identity-contract = { path = "../../../system/identity/contract" }
 design = { path = "../../../sdk/design" }
@@ -21,8 +22,6 @@ notifier-trait = { path = "../../../traits/notifier" }
 messaging-trait = { path = "../../../traits/messaging" }
 resource-trait = { path = "../../../traits/resource" }
 mls-groups = { path = "../../../lib/mls-groups" }
-# the document a view draws a message as (`document`)
-prose = { path = "../../../lib/prose", optional = true }
 sha2.workspace = true
 # `Said`, what became of a voice's words, as `Voices` answers it
 transcripts-trait = { path = "../../../traits/transcripts" }

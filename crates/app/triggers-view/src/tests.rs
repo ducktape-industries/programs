@@ -235,6 +235,7 @@ fn seated(account: Option<u64>, world: World) -> (TestAppContext, Shared) {
         Ok(answer.unwrap_or_else(|| panic!("the view asks identity {asked:?}")))
     });
     host.handle::<Submit<Contract>>(|_| Ok(applied(Vec::new())));
+    host.fills(messaging_trait::NAME, Some(messaging_trait::NAME));
     cx.open::<Triggers>();
     cx.host().stream::<HostSession>().send(Session {
         account,

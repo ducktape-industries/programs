@@ -129,6 +129,11 @@ program).
 
 # Inside profile
 
+It fills the role `profile`, and its screens and every view reach it by the trait of that name
+(`crates/traits/profile`, `src/by_trait.rs`): `Entries` and what a program that shows a network needs beside
+them, and `Set` and `Clear`. Which languages are listed (`Languages`) is only its own screen's to ask, and `Say`
+is an owner's or whoever they let in.
+
 ## The network mark
 
 The program ships `profile-view`. Its headless half reads `Entries` for `logo` on connection and again after changes. It passes the digest of the stored picture or an explicit clear to shells advertising `host.network_mark`. A failed read is not a clear. Other shells can still use the profile screen. The shell does not need to understand this program's entries or watch its tables.

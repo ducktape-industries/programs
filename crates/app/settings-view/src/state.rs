@@ -55,7 +55,7 @@ pub struct Settings {
     #[serde(skip)]
     pub(crate) shows_add_device: Option<bool>,
     #[serde(skip)]
-    pub(crate) harness: view::Running,
+    pub(crate) runs_agents: view::Seat,
     #[serde(skip)]
     pub(crate) device: DeviceInviting,
     #[serde(skip)]

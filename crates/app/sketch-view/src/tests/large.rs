@@ -2,6 +2,7 @@
 //! and asking about it reads the agents shown, however many answer.
 use super::kept::says;
 use super::*;
+use agents_trait::Whom;
 use std::collections::BTreeSet;
 use view::{Modifiers, ScrollDelta, ScrollEvent};
 
@@ -371,8 +372,8 @@ fn a_link_to_objects_chooses_those_that_stand_and_says_how_many_are_gone() {
     });
 }
 
-fn agent(agent: u64, name: &str) -> harness::AskableAgent {
-    harness::AskableAgent {
+fn agent(agent: u64, name: &str) -> agents_trait::AskableAgent {
+    agents_trait::AskableAgent {
         agent,
         name: name.to_owned(),
     }
@@ -387,29 +388,29 @@ fn opens_the_agents(cx: &mut TestAppContext) {
 #[test]
 fn whom_to_ask_is_read_a_page_and_one_further_on_is_found_by_name() {
     let (mut cx, editor) = open(false, true);
-    cx.host().handle::<Asked<harness::Harness>>(|query| {
-        let page = |items, next| harness::PageResponse {
-            height: 1,
-            next,
-            items,
-        };
+    cx.host().handle::<Asked<agents_trait::Asked>>(|query| {
+        let page = |items, next| agents_trait::PageRows { items, next };
         let first = || vec![agent(2, "Ada"), agent(3, "Bo")];
-        Ok(harness::Reply::Askable(match query {
-            harness::Query::AskableNamed { starts, .. } if starts == "zz" => {
+        let agents_trait::Query::Askable {
+            of, page: asked, ..
+        } = query
+        else {
+            panic!("unexpected query {query:?}");
+        };
+        Ok(agents_trait::Reply::Askable(match of {
+            Whom::Named(starts) if starts == "zz" => {
                 return Err(Error::new("unavailable", GONE));
             }
-            harness::Query::Askable { page: asked, .. } => {
+            Whom::Anyone => {
                 assert_eq!(asked.after, None, "no further page is read");
                 page(first(), Some(vec![1]))
             }
-            harness::Query::AskableNamed { starts, .. } if starts == "ze" => {
-                page(vec![agent(900, "Zed")], None)
-            }
-            harness::Query::AskableNamed { .. } => page(vec![], None),
-            other => panic!("unexpected query {other:?}"),
+            Whom::Named(starts) if starts == "ze" => page(vec![agent(900, "Zed")], None),
+            Whom::Named(_) => page(vec![], None),
+            Whom::These(agents) => panic!("not asked here: {agents:?}"),
         }))
     });
-    cx.host().never::<Submit<quickchat::Quickchat>>();
+    cx.host().never::<Submit<questions_trait::Asked>>();
     cx.update(&editor, |v, _, cx| v.compose(cx));
     cx.run_until_parked();
     cx.simulate_input("question", "Name this box");
@@ -443,9 +444,9 @@ fn whom_to_ask_is_read_a_page_and_one_further_on_is_found_by_name() {
     assert!(cx.has_text("Zed"), "asked again, the one chosen stays");
     cx.simulate_click("Send");
     cx.run_until_parked();
-    let sent = cx.host().requests::<Submit<quickchat::Quickchat>>();
+    let sent = cx.host().requests::<Submit<questions_trait::Asked>>();
     let asked = sent.iter().map(|op| match op {
-        quickchat::Op::Ask { agent, .. } => *agent,
+        questions_trait::Op::Ask { agent, .. } => *agent,
         other => panic!("only asks: {other:?}"),
     });
     assert_eq!(asked.collect::<Vec<_>>(), [900]);

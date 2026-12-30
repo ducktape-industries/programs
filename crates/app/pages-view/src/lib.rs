@@ -200,7 +200,15 @@ pub struct Pages {
     #[serde(skip)]
     pub(crate) jobs_sent: BTreeMap<pages_contract::PageId, &'static str>,
     #[serde(skip)]
-    pub(crate) stored: Reread<Rc<conversations_contract::view::Stored>>,
+    pub(crate) renames: Reread<Rc<view::renamed::Renames>>,
+    /// The program that keeps the network's files, for the links to them.
+    #[serde(default)]
+    pub(crate) files: view::Seat,
+    /// The one that keeps its conversations, and the one that runs its agents, for theirs.
+    #[serde(default)]
+    pub(crate) talks: view::Seat,
+    #[serde(default)]
+    pub(crate) agents: view::Seat,
     #[serde(skip)]
     pub(crate) is_on_screen: bool,
     #[serde(skip)]
@@ -294,7 +302,10 @@ impl Default for Pages {
             removals: BTreeMap::new(),
             removed: Default::default(),
             jobs_sent: BTreeMap::new(),
-            stored: Default::default(),
+            renames: Default::default(),
+            files: Default::default(),
+            talks: Default::default(),
+            agents: Default::default(),
             is_on_screen: false,
             slots: Default::default(),
             outbox: None,
@@ -359,6 +370,7 @@ impl View for Pages {
         self.follow_accounts(cx);
         self.watch(cx);
         self.hear_what_frames_it(cx);
+        self.follow_seats(cx);
         let hosted = cx.host().hosted();
         cx.spawn(async move |view, cx| {
             let Some(hosted) = hosted.await else { return };
@@ -389,6 +401,22 @@ impl View for Pages {
 }
 
 impl Pages {
+    fn follow_seats(&mut self, cx: &mut Context<Self>) {
+        cx.follow_seat(
+            self,
+            messaging_trait::NAME,
+            |view| &mut view.talks,
+            |_, _| {},
+        );
+        cx.follow_seat(self, agents_trait::NAME, |view| &mut view.agents, |_, _| {});
+        cx.follow_seat(
+            self,
+            files_trait::NAME,
+            |view| &mut view.files,
+            Self::settle_pictures,
+        );
+    }
+
     fn settle(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         if let Some(moved) = self.doc.as_mut().and_then(Doc::take_moved) {
             self.settle_headings(&moved);

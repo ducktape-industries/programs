@@ -37,7 +37,7 @@ impl From<Share> for Limits {
 #[serde(default)]
 pub struct InUse {
     pub height: u64,
-    /// The key metrics keeps its figures by.
+    /// The key its figures are kept by.
     pub computer: String,
     /// When it said so, by the clock.
     pub at: String,

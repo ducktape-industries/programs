@@ -171,6 +171,20 @@ pub(crate) fn work_of(
     })
 }
 
+pub(crate) fn work_of_an_agent(
+    ctx: &QueryCtx,
+    sight: &Sight,
+    agent: AccountNumber,
+    page: &PageRequest,
+) -> Result<PageRows<Open<WorkNow>>, Error> {
+    let open = numbers(ctx, agent, SessionStatus::Live, page)?;
+    let works = open.try_map(|id| {
+        let one = lasting(ctx, id)?.ok_or_else(|| gone(id))?;
+        Ok::<_, Error>(Open::of(&works_on(ctx, sight, &one)?))
+    });
+    Ok(works?.into())
+}
+
 fn works_on(ctx: &QueryCtx, sight: &Sight, one: &Lasting) -> Result<WorkNow, Error> {
     Ok(WorkNow {
         conversation: one.id,

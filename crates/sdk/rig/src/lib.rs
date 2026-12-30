@@ -537,6 +537,31 @@ impl Network {
         ))
     }
 
+    /// `op` of the trait `W` to `program`, as [`submit`](Self::submit) sends one of a program's own.
+    pub fn act<W: ::program::Interface>(
+        &self,
+        who: AccountNumber,
+        program: &str,
+        op: &W::Op,
+    ) -> Result<Vec<u8>, Error> {
+        self.applied(self.run(
+            Origin::Signed(self.key_of(who)),
+            program.to_owned(),
+            ::program::implements::Called::sealed(W::NAME, op),
+        ))
+    }
+
+    /// What `program` answers `query` of the trait `W`, as [`query`](Self::query) asks one of its own.
+    pub fn ask<W: ::program::Interface>(
+        &self,
+        program: &str,
+        query: &W::Query,
+    ) -> Result<W::Reply, Error> {
+        let asked = ::program::implements::Called::sealed(W::NAME, query);
+        let answer = self.0.borrow().chain.query_bytes(program, &asked)?;
+        Ok(methods::decode(&answer).expect("a reply of the trait"))
+    }
+
     /// The computer of `who`'s key tells valset that it follows the network, as its node does by itself:
     /// once it has caught up, and again when a vote would seat it. What valset then sends is dropped.
     pub fn follows(&self, who: AccountNumber) -> Result<(), Error> {
@@ -657,10 +682,16 @@ impl Network {
     /// test did not answer itself is answered here, and each submission's
     /// writes reach the `program.changes` subscriptions of every host it
     /// backs after the next frame of any of them. A typed `handle` on
-    /// `host` for one program still wins.
+    /// `host` for one program still wins. A role is filled by the seated
+    /// program the chain binds it to.
     pub fn back(&self, host: &FakeHost) {
         self.found_roster();
         self.take_changes();
+        let seated = self.seats();
+        let roles = self.roles();
+        for (role, program) in roles.iter().filter(|(_, by)| seated.contains(by)) {
+            host.fills(role, Some(program.as_str()));
+        }
         for kind in [
             "program.query",
             "op.submit",
@@ -1372,11 +1403,14 @@ fn keeps_devices(op: &[u8]) -> bool {
     )
 }
 
+/// Whom a request is for: the trait it is asked by, or the program it names.
 fn target_of(kind: &str, payload: &[u8]) -> Option<String> {
     match kind {
-        "program.query" | "op.submit" => view::wire::decode_asked::<methods::Call>(payload)
-            .ok()
-            .map(|call| call.target),
+        "program.query" | "op.submit" => {
+            let call = view::wire::decode_asked::<methods::Call>(payload).ok()?;
+            let by_trait = ::program::implements::Called::read(&call.body);
+            Some(by_trait.map_or(call.target, |called| called.of))
+        }
         _ => None,
     }
 }

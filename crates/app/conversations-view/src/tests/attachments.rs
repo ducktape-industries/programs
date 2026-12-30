@@ -1,7 +1,7 @@
 //! A file a message carries: read once, and kept when its conversation closes, since its path
 //! and snapshot name bytes that never change.
 use super::*;
-use files::BlobId;
+use files_trait::BlobId;
 use view::methods::{BlobGet, FileShrink, ShrinkPicture};
 
 const SNAPSHOT: [u8; 32] = [5; 32];
@@ -18,13 +18,13 @@ pub(super) fn png(width: u32, height: u32) -> Vec<u8> {
     bytes
 }
 
-pub(super) fn kept_in(chunk: [u8; 32]) -> files::Spans {
-    files::Spans {
+pub(super) fn kept_in(chunk: [u8; 32]) -> files_trait::Held {
+    files_trait::Held {
         size: 3,
         meta: Default::default(),
-        spans: vec![files::Span {
+        sealed: false,
+        pieces: vec![files_trait::Piece {
             blob: BlobId::Sha256(chunk),
-            from: 0,
             len: 3,
         }],
     }
@@ -34,34 +34,42 @@ pub(super) fn blob_id(id: &[u8; 32]) -> String {
     format!("sha256:{}", abi::hex(&id[..]))
 }
 
-pub(super) fn files_reply(query: files::Query) -> files::Reply {
+pub(super) fn files_reply(query: files_trait::Query) -> files_trait::Reply {
     match query {
-        files::Query::Stat { path, .. } => stat(path, OBJECT),
-        files::Query::Spans { .. } => files::Reply::Spans(Some(kept_in(CHUNK))),
-        files::Query::ProgramPersonalOf { .. } => files::Reply::PersonalFolder(None),
+        files_trait::Query::Stat { path, .. } => stat(path, OBJECT),
+        files_trait::Query::Held { .. } => files_trait::Reply::Held(Some(kept_in(CHUNK))),
         query => panic!("unexpected files query: {query:?}"),
     }
 }
 
-pub(super) fn stat(path: String, object: [u8; 32]) -> files::Reply {
-    let node = files::Node::File {
+pub(super) fn stat(path: String, object: [u8; 32]) -> files_trait::Reply {
+    let node = files_trait::Node::File {
         file: BlobId::Sha256(object),
         size: 3,
         exec: false,
     };
-    files::Reply::Stat {
-        snapshot: Some(BlobId::Sha256(SNAPSHOT)),
-        entry: Some(files::EntryInfo {
+    files_trait::Reply::Stood(files_trait::Stood {
+        snapshot: Some(files_trait::Snapshot::named(BlobId::Sha256(SNAPSHOT))),
+        entry: Some(files_trait::EntryInfo {
             path,
             node,
             meta: Default::default(),
         }),
-    }
+    })
+}
+
+/// Conversations' own folder in files, which this account has none of.
+pub(super) fn no_folder(cx: &TestAppContext) {
+    cx.host().handle::<Ask<files::Files>>(|asked| match asked {
+        files::Query::ProgramPersonalOf { .. } => Ok(files::Reply::PersonalFolder(None)),
+        query => panic!("unexpected files query: {query:?}"),
+    });
 }
 
 pub(super) fn files_host(cx: &mut TestAppContext) {
+    no_folder(cx);
     cx.host()
-        .handle::<Ask<files::Files>>(|query| Ok(files_reply(query)));
+        .handle::<Ask<files_trait::Asked>>(|query| Ok(files_reply(query)));
     cx.host().handle::<BlobGet>(|_| Ok(Some(png(96, 96))));
     cx.host()
         .handle::<FileShrink>(|_| Ok(vec![[40, 90, 160, 255], [20, 30, 60, 255]]));
@@ -114,10 +122,10 @@ fn drawn(view: &Entity<Conversation>) -> bool {
 }
 
 fn stats(cx: &TestAppContext) -> usize {
-    let asked = cx.host().requests::<Ask<files::Files>>();
+    let asked = cx.host().requests::<Ask<files_trait::Asked>>();
     asked
         .iter()
-        .filter(|query| matches!(query, files::Query::Stat { .. }))
+        .filter(|query| matches!(query, files_trait::Query::Stat { .. }))
         .count()
 }
 
@@ -153,7 +161,7 @@ fn a_file_said_to_be_a_picture_that_holds_none_ends_its_read_as_no_picture() {
     *talk.rows.borrow_mut() = with_a_picture();
     let (_cx, view, _talk) = open_on(talk, |cx| {
         cx.host()
-            .handle::<Ask<files::Files>>(|query| Ok(files_reply(query)));
+            .handle::<Ask<files_trait::Asked>>(|query| Ok(files_reply(query)));
         cx.host()
             .handle::<BlobGet>(|_| Ok(Some(b"a tape's notes, no picture".to_vec())));
     });
@@ -338,18 +346,16 @@ fn a_zip_holding_an_index_page_is_read_by_its_chunks_and_draws_a_site() {
     *talk.rows.borrow_mut() = with_a_zip;
     let (_cx, view, _) = open_on(talk, move |cx| {
         cx.host()
-            .handle::<Ask<files::Files>>(move |query| match query {
-                files::Query::Stat { path, .. } => Ok(stat(path, object)),
-                files::Query::ProgramPersonalOf { .. } => Ok(files::Reply::PersonalFolder(None)),
-                files::Query::Spans { offset, len, .. } => {
-                    let from = offset.min(size);
-                    Ok(files::Reply::Spans(Some(files::Spans {
+            .handle::<Ask<files_trait::Asked>>(move |query| match query {
+                files_trait::Query::Stat { path, .. } => Ok(stat(path, object)),
+                files_trait::Query::Held { .. } => {
+                    Ok(files_trait::Reply::Held(Some(files_trait::Held {
                         size,
                         meta: Default::default(),
-                        spans: vec![files::Span {
+                        sealed: false,
+                        pieces: vec![files_trait::Piece {
                             blob: BlobId::Sha256(chunk),
-                            from,
-                            len: len.min(size - from),
+                            len: size,
                         }],
                     })))
                 }
@@ -406,12 +412,14 @@ fn reopening_reads_the_held_object_without_asking_where_it_is_and_every_other_fi
     let (reopened, view, _) = open_on(talk, |cx| {
         cx.host().share_store(&first.host());
         files_host(cx);
-        cx.host().handle::<Ask<files::Files>>(|query| {
+        cx.host().handle::<Ask<files_trait::Asked>>(|query| {
             Ok(match query {
-                files::Query::Stat { at, .. } => files::Reply::Stat {
-                    snapshot: at,
-                    entry: None,
-                },
+                files_trait::Query::Stat { at, .. } => {
+                    files_trait::Reply::Stood(files_trait::Stood {
+                        snapshot: at,
+                        entry: None,
+                    })
+                }
                 query => files_reply(query),
             })
         });
@@ -451,13 +459,14 @@ fn a_pruned_snapshots_head_fallback_does_not_become_its_identity() {
     *talk.rows.borrow_mut() = with_a_picture();
     let (first, view, talk) = open_on(talk, |cx| {
         files_host(cx);
-        cx.host().handle::<Ask<files::Files>>(|query| match query {
-            files::Query::Stat { at: Some(_), .. } => {
-                Err(view::host::Error::new(program::code::NOT_FOUND, "pruned"))
-            }
-            files::Query::Entries { paths } => Ok(at_the_head(paths, true)),
-            query => Ok(files_reply(query)),
-        });
+        cx.host()
+            .handle::<Ask<files_trait::Asked>>(|query| match query {
+                files_trait::Query::Stat { at: Some(_), .. } => {
+                    Err(view::host::Error::new(program::code::NOT_FOUND, "pruned"))
+                }
+                files_trait::Query::Stands { path } => Ok(at_the_head(path, true)),
+                query => Ok(files_reply(query)),
+            });
     });
     assert!(drawn(&view));
     assert_eq!(stats(&first), 1);
@@ -475,12 +484,14 @@ fn a_wrapped_file_is_not_remembered_across_reader_checks() {
     *talk.rows.borrow_mut() = with_a_picture();
     let (first, _, talk) = open_on(talk, |cx| {
         files_host(cx);
-        cx.host().handle::<Ask<files::Files>>(|query| {
+        cx.host().handle::<Ask<files_trait::Asked>>(|query| {
             Ok(match query {
-                files::Query::Spans { .. } => files::Reply::Spans(Some(files::Spans {
-                    meta: [(files::sealed::WRAP.into(), "wrapped".into())].into(),
-                    ..kept_in(CHUNK)
-                })),
+                files_trait::Query::Held { .. } => {
+                    files_trait::Reply::Held(Some(files_trait::Held {
+                        sealed: true,
+                        ..kept_in(CHUNK)
+                    }))
+                }
                 query => files_reply(query),
             })
         });
@@ -488,7 +499,8 @@ fn a_wrapped_file_is_not_remembered_across_reader_checks() {
     });
     let (next, view, _) = open_on(talk, |cx| {
         cx.host().share_store(&first.host());
-        cx.host().never::<Ask<files::Files>>();
+        no_folder(cx);
+        cx.host().never::<Ask<files_trait::Asked>>();
     });
     assert_eq!(stats(&next), 1);
     assert!(next.host().requests::<BlobGet>().is_empty());
@@ -511,10 +523,10 @@ fn two_versions_of_the_same_name_reopen_with_their_own_chunks() {
     });
     let objects = |cx: &mut TestAppContext| {
         files_host(cx);
-        cx.host().handle::<Ask<files::Files>>(|query| {
+        cx.host().handle::<Ask<files_trait::Asked>>(|query| {
             Ok(match query {
-                files::Query::Spans { file, .. } if file == BlobId::Sha256([7; 32]) => {
-                    files::Reply::Spans(Some(kept_in([10; 32])))
+                files_trait::Query::Held { file, .. } if file == BlobId::Sha256([7; 32]) => {
+                    files_trait::Reply::Held(Some(kept_in([10; 32])))
                 }
                 query => files_reply(query),
             })
@@ -548,18 +560,20 @@ fn two_versions_of_the_same_name_reopen_with_their_own_chunks() {
     }
 }
 
-fn at_the_head(paths: Vec<String>, stands: bool) -> files::Reply {
-    let entry = |path| files::EntryRow {
+fn at_the_head(path: String, stands: bool) -> files_trait::Reply {
+    let entry = files_trait::EntryInfo {
         path,
-        node: files::NodeRow::File {
+        node: files_trait::Node::File {
             file: BlobId::Sha256(OBJECT),
             size: 3,
             exec: false,
         },
         meta: Default::default(),
     };
-    let entries = paths.into_iter().map(|path| stands.then(|| entry(path)));
-    files::Reply::Entries(entries.collect())
+    files_trait::Reply::Stood(files_trait::Stood {
+        snapshot: None,
+        entry: stands.then_some(entry),
+    })
 }
 
 #[test]
@@ -571,29 +585,29 @@ fn a_file_not_there_yet_is_drawn_once_its_path_holds_one_and_no_other_commit_dra
     let (mut cx, view, _) = open_on(talk, |cx| {
         files_host(cx);
         cx.host()
-            .handle::<Ask<files::Files>>(move |query| match query {
-                files::Query::Stat { .. } => {
+            .handle::<Ask<files_trait::Asked>>(move |query| match query {
+                files_trait::Query::Stat { .. } => {
                     Err(view::host::Error::new(program::code::NOT_FOUND, "pruned"))
                 }
-                files::Query::Entries { paths } => Ok(at_the_head(paths, there.get())),
+                files_trait::Query::Stands { path } => Ok(at_the_head(path, there.get())),
                 query => Ok(files_reply(query)),
             });
     });
     view.read(|chat| assert_eq!(chat.files().tile(&tape()), crate::attach::Tile::Missing));
     let (renders, asked) = (
         cx.renders(),
-        cx.host().requests::<Ask<files::Files>>().len(),
+        cx.host().requests::<Ask<files_trait::Asked>>().len(),
     );
-    cx.host().stand::<files::Files>().moved();
+    cx.host().stand::<files_trait::Asked>().moved();
     cx.run_until_parked();
     assert_eq!(cx.renders(), renders, "a commit elsewhere draws nothing");
     assert_eq!(
-        cx.host().requests::<Ask<files::Files>>().len(),
+        cx.host().requests::<Ask<files_trait::Asked>>().len(),
         asked,
         "and asks nothing"
     );
     stands.set(true);
-    cx.host().stand::<files::Files>().moved();
+    cx.host().stand::<files_trait::Asked>().moved();
     cx.run_until_parked();
     assert!(drawn(&view));
 }
@@ -911,7 +925,7 @@ fn a_file_that_could_not_be_read_is_asked_for_again_with_a_press() {
     let (mut cx, _, _) = open_on(talk, |cx| {
         files_host(cx);
         cx.host()
-            .refuse::<Ask<files::Files>>("unavailable", "the node is catching up");
+            .refuse::<Ask<files_trait::Asked>>("unavailable", "the node is catching up");
     });
     assert!(cx.has_text(&words::FILE_FAILED), "{:?}", cx.texts());
     assert!(cx.find(&format!("{CARD}/save")).is_none());

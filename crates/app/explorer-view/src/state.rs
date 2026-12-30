@@ -380,7 +380,7 @@ pub struct Explorer {
     #[serde(skip)]
     pub(crate) schemas: crate::sending::Schemas,
     #[serde(skip)]
-    pub(crate) chat: view::Running,
+    pub(crate) rooms: view::Seat,
 }
 
 /// A sheet the phone opens over the Programs page (Expo `programs.tsx`);

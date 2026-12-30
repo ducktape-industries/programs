@@ -1,8 +1,6 @@
 //! The promise that is open: how it stands, what was counted for it, when it broke, and the one it
 //! stands in place of or that stands in its place. Opening another drops it whole.
-use promises_contract::{
-    Break, BreakOf, Card, Counted, Measure, Op, PageRequest, Promise, TaskId, ask,
-};
+use promises_contract::{Break, BreakOf, Card, Counted, Measure, Op, PageRequest, Promise, ask};
 use view::labels::Labels;
 use view::prelude::*;
 
@@ -156,10 +154,10 @@ impl Promises {
         cx.notify();
     }
 
-    /// Takes the open promise's task where nobody has it.
-    pub(crate) fn take(&mut self, task: TaskId, cx: &mut Context<Self>) {
-        if let Some(account) = self.account {
-            let work = act::take(cx.host(), task, account);
+    /// Takes the task of a break where nobody has it.
+    pub(crate) fn take(&mut self, of: BreakOf, cx: &mut Context<Self>) {
+        if let Some((task, account)) = self.task_of(of).zip(self.account) {
+            let work = act::take(cx.host(), task.clone(), account);
             self.act(work, cx);
         }
     }

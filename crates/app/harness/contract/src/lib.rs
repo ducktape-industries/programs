@@ -4,7 +4,6 @@ mod asked_with;
 mod channels;
 pub mod config;
 mod context_shares;
-pub mod conversation_link;
 pub mod envelope;
 mod examples;
 pub mod gathered;
@@ -32,13 +31,14 @@ mod wire;
 
 pub use ::program::{BlobId, Principal};
 use abi::open::Open;
+pub use agents_trait::link::{AGENTS, of as conversation_of, path as conversation_path};
+pub use agents_trait::{AskableAgent, LivePost, LiveReply};
 pub use asked_with::AskedWith;
 pub use body::Body;
 use borsh::{BorshDeserialize, BorshSchema, BorshSerialize};
 pub use channels::{BoundConversation, ThreadPlace};
 pub use config::{Config, Malformed, Pin, ServerTool, Settings, Thinking};
 pub use context_shares::{ContextKind, ContextReport, ContextShare, FrameShare, ToolShare};
-pub use conversation_link::{AGENTS, conversation_of, conversation_path};
 pub use envelope::{AskedIn, Closed, Envelope, HeardInput, HeardWhy, Named, Spot, Via};
 pub use gist::{
     Asked, Gist, GistPart, GistTold, Moment, MomentKind, RefusedCall, Since, StepsBy, Stretch,
@@ -46,7 +46,7 @@ pub use gist::{
 };
 pub use identity_contract::{AccountNumber, Standing};
 pub use let_go::Waited;
-pub use live_reply::{LiveFeed, LivePost, LiveReply};
+pub use live_reply::LiveFeed;
 pub use meter::MeterRow;
 pub use network_context::ContextPiece;
 pub use notice::{
@@ -441,6 +441,13 @@ pub struct BoundPlaces {
     pub added: PageResponse<Place>,
 }
 
+impl From<::resource_trait::Address> for Place {
+    fn from(at: ::resource_trait::Address) -> Place {
+        let root = at.thread();
+        Place::of(at, root)
+    }
+}
+
 const THREAD_ROOT: char = '\u{1f}';
 const CHAT_PLACES: &str = "chat";
 
@@ -577,6 +584,15 @@ impl Place {
             Place::Part { at, .. } => at.clone(),
             _ => ::resource_trait::Address::of(self.resource()),
         }
+    }
+
+    /// Its address, with its thread in it.
+    pub fn threaded(&self) -> ::resource_trait::Address {
+        self.address().threaded(self.root())
+    }
+
+    pub fn is_a_room(&self) -> bool {
+        matches!(self, Place::Channel { .. } | Place::Thread { .. })
     }
 
     pub fn thread_address(&self, thread: Option<u64>) -> ::resource_trait::Address {
@@ -753,12 +769,6 @@ pub struct AgentCard {
     pub newest: Option<Spoken>,
     pub asking: Vec<Spoken>,
     pub serving: Option<u64>,
-}
-
-#[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
-pub struct AskableAgent {
-    pub agent: AccountNumber,
-    pub name: String,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]

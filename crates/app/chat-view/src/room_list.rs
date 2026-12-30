@@ -10,7 +10,7 @@ use view::accounts::Found;
 use view::prelude::*;
 
 use crate::Chat;
-use crate::filed::Place;
+use crate::filed::{Folder, Placed};
 use crate::laid::Rows;
 pub(crate) use crate::rooms::RoomList;
 use crate::rooms::held;
@@ -25,7 +25,7 @@ pub(crate) enum Spot {
 // A channel no folder holds, or a folder with its channels.
 pub(crate) enum Group<'a, 'f> {
     Room(&'a ChannelInfo),
-    Folder(&'f hierarchy_contract::Folder, Vec<&'a ChannelInfo>),
+    Folder(Folder<'f>, Vec<&'a ChannelInfo>),
 }
 
 // A line of the channel list: a channel, or a folder's row.
@@ -75,20 +75,18 @@ impl Chat {
         let mut loose = Vec::new();
         for &info in channels {
             match self.placement(&info.channel.id) {
-                Some(Place::Top(position)) => placed.push(((false, position), Group::Room(info))),
-                Some(Place::Folder(id)) => match self.folder(id) {
-                    Some(folder) => {
-                        let (_, rooms) = filed.entry(id).or_insert_with(|| (folder, Vec::new()));
-                        rooms.push(info);
-                    }
-                    None => loose.push(info),
-                },
+                Some(Placed::Top(position)) => placed.push(((false, position), Group::Room(info))),
+                Some(Placed::Folder(folder)) => {
+                    let new = || (folder, Vec::new());
+                    let (_, rooms) = filed.entry(folder.id).or_insert_with(new);
+                    rooms.push(info);
+                }
                 None => loose.push(info),
             }
         }
         for (folder, mut rooms) in filed.into_values() {
             rooms.sort_by_cached_key(|info| info.channel.name.to_lowercase());
-            let key = (folder.parent.is_some(), folder.position.as_slice());
+            let key = (folder.is_inner, folder.position);
             placed.push((key, Group::Folder(folder, rooms)));
         }
         placed.sort_by_key(|(key, _)| *key);
@@ -109,7 +107,7 @@ impl Chat {
                     };
                     lines.push(Line::Folder(FolderLine {
                         id: folder.id,
-                        name: folder.name.clone(),
+                        name: folder.name.to_owned(),
                         open,
                         unread,
                     }));
@@ -308,7 +306,7 @@ impl Chat {
             Spot::Folder(folder) => folder_at(list, *folder),
             // a room a closed folder hides hands its row to that folder
             Spot::Room(id) => at(id)
-                .or_else(|| folder_at(list, self.folder_of(id)?))
+                .or_else(|| folder_at(list, self.folder_of(id)?.id))
                 .or_else(|| self.in_place_of(id, &at)),
         });
         row.unwrap_or(0)

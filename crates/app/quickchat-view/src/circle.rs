@@ -7,7 +7,7 @@ mod drawn;
 mod edges;
 mod place;
 
-use quickchat_ask::Asking;
+use question_view::Asking;
 use quickchat_contract::QuickchatId;
 use view::design::Rim;
 use view::methods::{Haptic, Method as _, OverAll, StoreChanges, WatchOverAll, refusal};

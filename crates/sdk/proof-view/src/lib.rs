@@ -4,11 +4,11 @@
 #[macro_use(say)]
 extern crate view as _;
 
-use conversations_contract::{Resource, ask};
+use messaging_trait::{Resource, ask};
 use sha2::{Digest, Sha256};
 use view::design::{self, Answers, Ladder, ValueToCopy};
 use view::prelude::*;
-use view::{Div, Stateful};
+use view::{Div, Stateful, explorer};
 
 const BYTES_SHOWN: usize = 64;
 const WORDS_SHOWN: usize = 3;
@@ -19,34 +19,20 @@ pub const ENCRYPTION_DETAILS: Words = crate::sentences::encryption_details;
 /// A sealed conversation's message as the network holds it, none where it holds none, and the public
 /// keys of who is in the conversation now, by account: one who joined since could not open that message,
 /// and one who left could.
-#[derive(Clone, Debug, PartialEq)]
+#[derive(Clone, Debug, Default, PartialEq)]
 pub struct Held {
     pub bytes: Option<Vec<u8>>,
-    pub keys: Vec<(u64, [u8; 32])>,
+    pub keys: Vec<(u64, Vec<u8>)>,
 }
 
 pub async fn held(host: Host, resource: Resource, seq: u64) -> Result<Held, Error> {
-    let posted = ask::MlsSealed {
-        resource: resource.clone(),
-        after: seq.saturating_sub(1),
-        limit: 1,
-    };
-    let group = ask::Group { resource };
-    let (posted, group) = futures::future::try_join(host.query(posted), host.query(group)).await?;
-    let bytes = (posted.into_iter())
-        .find(|row| row.seq == seq)
-        .map(|row| row.message);
-    let mut keys: Vec<(u64, [u8; 32])> = (group.into_iter())
-        .flat_map(|group| group.leaves)
-        .flatten()
-        .map(|leaf| (leaf.account, leaf.mls_signature_key))
-        .collect();
-    keys.sort();
-    Ok(Held { bytes, keys })
-}
-
-pub fn block_link(height: u64) -> String {
-    format!("duck://explorer/block/{height}")
+    let seq = Some(seq);
+    let sealed = host.query(ask::Sealed { resource, seq }).await?;
+    let held = sealed.map(|sealed| Held {
+        bytes: sealed.message,
+        keys: sealed.keys,
+    });
+    Ok(held.unwrap_or_default())
 }
 
 /// The sections of a card in the view `V`, each `id` its own on the page. A press on a block leaves the
@@ -164,12 +150,12 @@ impl<V: 'static> Card<'_, V> {
         let leaves = self.leaves;
         let open = cx.listener(move |view, _: &ClickEvent, _, cx| {
             leaves(view, cx);
-            cx.host().open_link(&block_link(height));
+            cx.host().open_link(&explorer::block(height));
             cx.notify();
         });
         div()
             .id(self.named("block"))
-            .resource(block_link(height))
+            .resource(explorer::block(height))
             .role(Role::Link)
             .aria_label(say!(open_block_height_in_explorer, height))
             .focusable()
@@ -186,7 +172,7 @@ impl<V: 'static> Card<'_, V> {
     pub fn keys(
         &self,
         what: impl Into<SharedString>,
-        keys: &[(u64, [u8; 32])],
+        keys: &[(u64, Vec<u8>)],
         whose: impl Fn(u64) -> String,
         cx: &mut Context<V>,
     ) -> Div {

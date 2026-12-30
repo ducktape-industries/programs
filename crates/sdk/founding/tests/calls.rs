@@ -123,7 +123,7 @@ fn waits_for_one_that_takes(caller: &str, callee: &str, op: &str) {
 }
 
 /// The programs whose contracts the kernel's own roles are asked by.
-const SYSTEM: [&str; 10] = [
+pub const SYSTEM: [&str; 10] = [
     "access",
     "awaits",
     "blobs",

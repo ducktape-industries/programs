@@ -8,7 +8,7 @@ use borsh::schema::{BorshSchemaContainer, Definition};
 use pack::{Routes, section};
 use parts::{CALLS, SCHEMA};
 use program::asks::{self, Asked};
-use program::schema::{Callee, Calls, part, roots};
+use program::schema::{Callee, Calls, part, roots, taken_by_trait};
 use wasm_encoder::{CustomSection, Module};
 
 use crate::parts::{built, pack};
@@ -95,6 +95,31 @@ fn a_view_says_what_it_asks_of_a_program_that_its_own_calls_by_a_trait_alone() {
     fs::write(folder.join(format!("bell.{}", CALLS.name)), calls).unwrap();
     let (_, asks) = asked(folder, &[&RIDING, &OF_THE_BELLS, &BUILT]);
     assert_eq!(asks, [program("bells/tower")]);
+}
+
+#[test]
+fn a_view_says_each_op_and_query_it_asks_of_a_role_by_its_trait() {
+    let by_trait = [
+        "trait-query files files Stat Stood",
+        "trait-op files files Commit",
+    ];
+    let folder = tempfile::tempdir().unwrap();
+    let folder = folder.path();
+    asking(folder, &by_trait);
+    let (code, asks) = asked(folder, &[&RIDING, &BUILT]);
+    let files = Callee::Role("files".to_owned());
+    assert_eq!(asks, [files]);
+    let said = section(&code, asks::SECTION).unwrap().unwrap();
+    let said: Calls = abi::decode(&said).unwrap();
+    let said: BorshSchemaContainer = borsh::from_slice(&said[0].1).unwrap();
+    let mut said = taken_by_trait(&said);
+    said.sort();
+    assert_eq!(said, ["files", "files/op/Commit", "files/query/Stat"]);
+
+    let implements = program::schema::asking("bell", &["files"]);
+    fs::write(folder.join(format!("bell.{}", SCHEMA.name)), implements).unwrap();
+    let (_, asks) = asked(folder, &[&RIDING, &BUILT]);
+    assert_eq!(asks, [], "its own program implements the trait");
 }
 
 #[test]

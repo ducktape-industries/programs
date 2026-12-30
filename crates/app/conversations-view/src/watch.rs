@@ -86,7 +86,6 @@ impl Conversation {
                     chat.due = None;
                     chat.check_deliveries(cx);
                 }
-                chat.waits_ticked(head.height, head.time, cx);
                 let today = Some(crate::message::day_of(head.time));
                 if chat.today != today {
                     chat.today = today;

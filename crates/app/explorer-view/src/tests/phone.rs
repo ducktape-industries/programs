@@ -59,9 +59,8 @@ fn on_named_chain(cx: &TestAppContext, account: u64, signer: [u8; 32]) {
     });
 }
 
-fn running(cx: &mut TestAppContext, runs: &[&str]) {
-    let programs = runs.iter().map(|program| entry(program, 0xab)).collect();
-    programs_with(cx, programs, Vec::new(), Vec::new());
+fn keeps_rooms(cx: &mut TestAppContext, program: Option<&str>) {
+    programs_hooking(cx, Vec::new(), Vec::new(), Vec::new(), Vec::new(), program);
     cx.host().stream::<Changes<Programs>>().send(None);
     cx.run_until_parked();
 }
@@ -577,7 +576,7 @@ fn an_account_page_says_the_name_and_the_number_once() {
 fn open_dm_opens_the_readers_room_with_another_account() {
     let mut cx = reader(Some(3), ADA, false, waiting());
     on_named_chain(&cx, 3, ADA);
-    running(&mut cx, &[chat::PROGRAM]);
+    keeps_rooms(&mut cx, Some(chat::PROGRAM));
     click(&mut cx, "explorer-tab-accounts");
     click(&mut cx, "explorer-account-5");
     click(&mut cx, "explorer-open-dm");
@@ -589,7 +588,7 @@ fn open_dm_opens_the_readers_room_with_another_account() {
         back(&mut cx);
     }
     let room = |other: u64| {
-        let room = chat::dm_channel_id(3, other);
+        let room = rooms_trait::direct::between(3, other);
         ducklink::mint(CHAIN, chat::PROGRAM, &[&room]).unwrap()
     };
     assert_eq!(
@@ -611,9 +610,9 @@ fn open_dm_with_someone_of_a_linked_network_opens_the_room_shared_with_it() {
         accounts(cx, vec![ada(), account(afar, "robin", there)])
     });
     on_named_chain(&cx, 3, ADA);
-    running(&mut cx, &[chat::PROGRAM]);
+    keeps_rooms(&mut cx, Some(chat::PROGRAM));
     click(&mut cx, "explorer-open-dm");
-    let room = chat::foreign_dm_channel_id(3, 20, 2);
+    let room = rooms_trait::direct::across(3, 20, 2);
     assert_eq!(
         cx.host().visited(view::methods::LinkPlace::Here),
         [ducklink::mint(CHAIN, chat::PROGRAM, &[&room]).unwrap()]
@@ -621,15 +620,15 @@ fn open_dm_with_someone_of_a_linked_network_opens_the_room_shared_with_it() {
 }
 
 #[test]
-fn a_dm_is_offered_with_an_account_that_stands_only_while_chat_runs() {
+fn a_dm_is_offered_with_an_account_that_stands_only_where_a_program_keeps_rooms() {
     for (number, offered) in [(13, false), (5, true)] {
         let mut cx = opened(&format!("account/{number}"));
         on_named_chain(&cx, 3, ADA);
-        running(&mut cx, &[chat::PROGRAM]);
+        keeps_rooms(&mut cx, Some(chat::PROGRAM));
         shows(&cx, &format!("account {number}"));
         let dm = cx.find("explorer-open-dm").is_some();
         assert_eq!(dm, offered, "account {number}: {:?}", cx.texts());
-        running(&mut cx, &[]);
+        keeps_rooms(&mut cx, None);
         assert!(cx.find("explorer-open-dm").is_none(), "{:?}", cx.texts());
     }
 }
@@ -647,7 +646,7 @@ fn an_account_the_reader_blocks_says_so_and_is_offered_no_dm() {
             });
         });
         on_named_chain(&cx, 3, ADA);
-        running(&mut cx, &[chat::PROGRAM]);
+        keeps_rooms(&mut cx, Some(chat::PROGRAM));
         assert_eq!(cx.find("explorer-open-dm").is_none(), blocks);
         assert_eq!(cx.find("explorer-blocked").is_some(), blocks);
     }

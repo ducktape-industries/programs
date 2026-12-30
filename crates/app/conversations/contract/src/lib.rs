@@ -6,11 +6,8 @@ pub mod access;
 mod across;
 mod attached;
 pub mod attributed;
-#[cfg(feature = "document")]
-pub mod document;
 mod drafts;
 mod examples;
-pub mod frame;
 pub mod hearing;
 mod index;
 mod legacy;
@@ -26,7 +23,6 @@ mod reports;
 pub mod reread;
 mod restarts;
 mod saved;
-mod sealed_post;
 mod speakers;
 mod state;
 pub mod tool;
@@ -44,6 +40,9 @@ pub use access::{
 pub use across::{Across, KeysAsked, News, NewsTold, Undone};
 pub use attached::AttachedIn;
 use borsh::{BorshDeserialize, BorshSchema, BorshSerialize};
+#[cfg(feature = "document")]
+pub use conversation::document;
+pub use conversation::{KeptFile, PostedFile, SealedFile, SealedPost, Unsealed, frame};
 pub use crosspond_trait::LinkId;
 pub use drafts::{DraftWrite, KeptDraft};
 pub use hearing::{Hearer, Hearing, Hears, Level};
@@ -68,7 +67,7 @@ pub use mls_groups::{
 };
 pub use moved::{Held, Moved};
 pub use names::Name;
-pub use parent::{ACTIVITY, activity_id, parent_activity};
+pub use parent::{ACTIVITY, activity_id};
 pub use queries::text_search_after;
 pub use read::ReadPosition;
 pub use refused::Refused;
@@ -79,7 +78,6 @@ pub use resource_trait::{
 };
 pub use restarts::Restart;
 pub use saved::SavedMessage;
-pub use sealed_post::{KeptFile, PostedFile, SealedFile, SealedPost, Unsealed};
 use serde::{Deserialize, Serialize};
 pub use speakers::{Speaker, Speakers};
 pub use state::{Authored, MESSAGE_IDS, RootKey, Seq, newest_first};
@@ -92,6 +90,9 @@ pub use voices::{SOUND_LEVELS, SOUND_MS, Said, Voice};
 pub use web_pages::{LinkedPage, PagePicture, WEB_PICTURE, WebPage, web_links};
 
 pub const PROGRAM: &str = "ducktape-industries/conversations";
+
+/// The folder among the shared files that what people put in their messages stands in.
+pub const FILES_ROOT: &str = "chat";
 
 pub fn owned_key(message_id: &str) -> Vec<u8> {
     state::MESSAGE_IDS.key(&message_id.to_owned())

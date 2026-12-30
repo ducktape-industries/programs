@@ -103,6 +103,8 @@ impl subscriptions_trait::Subscriptions for Listener {
     fn is_heard(_: &QueryCtx, _: String, _: Option<ProgramId>) -> Result<bool, Error> {
         Ok(true)
     }
+
+    subscriptions_trait::nobody_did_anything!();
 }
 
 impl super::World {

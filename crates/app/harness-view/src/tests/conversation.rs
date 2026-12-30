@@ -6,7 +6,6 @@ use ::store::PageResponse;
 use ::store::progress::{Progress, StageMark};
 use ::store::said::Line;
 use ::store::standings::{Stage, Tone};
-use conversations_contract::{Label, Resource};
 use harness::{Envelope, HeardInput, HeardWhy, Spot, TurnNow, Via};
 use view::{Point, ScrollDelta, ScrollSource, TouchPhase};
 
@@ -86,9 +85,9 @@ pub(super) fn in_general(seq: u64, text: &str) -> Frame {
         client: None,
         why: HeardWhy::Mention,
         place: Spot {
-            resource: Resource::new(chat_contract::PROGRAM, "room", "general"),
+            resource: crate::places::room("general"),
             post: None,
-            label: Some(Label {
+            label: Some(resource_trait::Label {
                 path: vec!["general".into()],
                 title: "general".into(),
             }),

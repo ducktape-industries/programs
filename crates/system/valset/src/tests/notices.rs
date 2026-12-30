@@ -83,9 +83,8 @@ fn tells(store: &MockHost) -> Vec<Report> {
     let to_the_feed = emitted.filter(|message| message.target == FEED);
     to_the_feed
         .flat_map(|message| {
-            let told = Called::opened::<Notifies, _>(&message.payload);
-            let Notifies::Report { reports } = told.unwrap();
-            reports
+            let told: Option<Notifies> = Called::opened::<Notifies, _>(&message.payload);
+            told.unwrap().reported()
         })
         .collect()
 }

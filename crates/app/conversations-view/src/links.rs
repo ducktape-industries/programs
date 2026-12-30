@@ -1,12 +1,13 @@
 //! The view's `duck://` links: a conversation or a message to open (`conversations_contract::link`), the
-//! route the app hands back when one is opened, chat's links read as the room's conversation, and
+//! route the app hands back when one is opened, a room's own links read as its conversation, and
 //! what a message's links show.
 use std::collections::BTreeMap;
 use std::ops::Range;
 
 use conversations_contract::message::Attachment;
-use conversations_contract::view::Stored;
 use conversations_contract::{Address, Block, Mark, SealedFile, Span};
+
+use crate::programs::Programs;
 
 /// The link to a message's file in Files. One a sealed message attaches is not there.
 pub(crate) fn file_link(chain: &str, file: &Attachment) -> Option<String> {
@@ -22,7 +23,7 @@ pub(crate) fn path_link(chain: &str, path: &str) -> Option<String> {
 }
 
 pub fn program_link(chain: &str, line: &crate::message::SystemLine) -> Option<String> {
-    let is_programs_room = ::chat_contract::namespace::is_of(&line.room, &line.namespace);
+    let is_programs_room = conversations_contract::namespace::is_of(&line.room, &line.namespace);
     if !is_programs_room {
         return None;
     }
@@ -30,14 +31,6 @@ pub fn program_link(chain: &str, line: &crate::message::SystemLine) -> Option<St
     let path: Vec<&str> = tail.split(':').collect();
     ducklink::mint(chain, &line.program, &path)
 }
-
-pub(crate) fn room_link(chain: &str, channel: &str) -> Option<String> {
-    ducklink::mint(chain, ::chat_contract::PROGRAM, &[channel])
-}
-
-/// `duck://explorer/block/<height>`: the host's short link to a view on
-/// this connection, Explorer at that block.
-pub use proof_view::block_link;
 
 pub fn conversation_link(chain: &str, at: &Address, seq: Option<u64>) -> Option<String> {
     let path = conversations_contract::link::path(at, seq);
@@ -61,27 +54,27 @@ pub fn route_thread(route: &str) -> Option<u64> {
     conversations_contract::link::of(&path)?.0.thread()
 }
 
-pub fn link_target(chain: &str, stored: &Stored, url: &str) -> Option<(String, u64)> {
+pub fn link_target(chain: &str, programs: &Programs, url: &str) -> Option<(String, u64)> {
     let link = ducklink::Link::parse(url).ok()?;
     let tail: Vec<&str> = link.tail.iter().map(String::as_str).collect();
     if ducklink::mint(chain, &link.program, &tail).as_deref() != Some(url) {
         return None;
     }
-    match stored.current_program(&link.program) {
+    match programs.current_program(&link.program) {
         conversations_contract::PROGRAM => route_target(&link.tail.join("/")),
-        ::chat_contract::PROGRAM => chat_target(&tail),
+        chat if programs.keeps_rooms(chat) => room_target(chat, &tail),
         _ => None,
     }
 }
 
 /// Whether only a link's own program can say if it names a message: a link of another program on this network
 /// that ends in a number after what it names.
-pub(crate) fn may_name_a_message(chain: &str, stored: &Stored, url: &str) -> bool {
+pub(crate) fn may_name_a_message(chain: &str, programs: &Programs, url: &str) -> bool {
     let Ok(link) = ducklink::Link::parse(url) else {
         return false;
     };
-    let its_own = [conversations_contract::PROGRAM, ::chat_contract::PROGRAM];
-    let reads_here = its_own.contains(&stored.current_program(&link.program));
+    let program = programs.current_program(&link.program);
+    let reads_here = program == conversations_contract::PROGRAM || programs.keeps_rooms(program);
     let is_here = chain
         .parse()
         .is_ok_and(|here: ducklink::ChainId| here == link.chain);
@@ -94,13 +87,14 @@ pub(crate) fn may_name_a_message(chain: &str, stored: &Stored, url: &str) -> boo
 
 /// Whether a message's card can show what `url` names under it: the app frames no link in a view of the very
 /// program that opens it, and this view opens conversations' own.
-pub(crate) fn unfolds(stored: &Stored, url: &str) -> bool {
+pub(crate) fn unfolds(programs: &Programs, url: &str) -> bool {
     let named = ducklink::Link::parse(url);
-    !named
-        .is_ok_and(|link| stored.current_program(&link.program) == conversations_contract::PROGRAM)
+    !named.is_ok_and(|link| {
+        programs.current_program(&link.program) == conversations_contract::PROGRAM
+    })
 }
 
-fn chat_target(tail: &[&str]) -> Option<(String, u64)> {
+fn room_target(chat: &str, tail: &[&str]) -> Option<(String, u64)> {
     if let Some((at, seq)) =
         conversations_contract::link::of_chat(conversations_contract::link::CHAT_AT, tail)
     {
@@ -111,7 +105,7 @@ fn chat_target(tail: &[&str]) -> Option<(String, u64)> {
         [channel, seq] => (channel, seq.parse().ok()?),
         _ => return None,
     };
-    let at = Address::of(::chat_contract::room(channel));
+    let at = Address::of(rooms_trait::room(chat, channel));
     Some((crate::place::of_address(&at), seq))
 }
 
@@ -123,7 +117,7 @@ pub struct Rooms {
     names: Vec<(String, String)>,
     quotes: BTreeMap<(String, u64), Vec<Span>>,
     previews: BTreeMap<String, String>,
-    stored: Stored,
+    programs: Programs,
 }
 
 impl Rooms {
@@ -149,8 +143,8 @@ impl Rooms {
         self
     }
 
-    pub(crate) fn with_stored(mut self, stored: Stored) -> Self {
-        self.stored = stored;
+    pub(crate) fn with_programs(mut self, programs: Programs) -> Self {
+        self.programs = programs;
         self
     }
 
@@ -165,7 +159,7 @@ impl Rooms {
                 },
                 Block::Quote(spans) => {
                     let quote = Block::Quote(spans.clone());
-                    let shown = quoted_reference(&self.chain, &self.stored, &quote)
+                    let shown = quoted_reference(&self.chain, &self.programs, &quote)
                         .and_then(|(_, source)| self.quotes.get(&source))
                         .cloned();
                     Block::Quote(shown.unwrap_or_else(|| self.spans(&spans)))
@@ -259,7 +253,7 @@ pub(crate) fn notice_link(chain: &str, link: &str) -> Option<String> {
 
 pub(crate) fn quoted_reference(
     chain: &str,
-    stored: &Stored,
+    programs: &Programs,
     block: &Block,
 ) -> Option<(String, (String, u64))> {
     let Block::Quote(spans) = block else {
@@ -274,13 +268,14 @@ pub(crate) fn quoted_reference(
     if text != &*crate::words::QUOTE_MARK {
         return None;
     }
-    let source = link_target(chain, stored, link).filter(|(_, seq)| *seq != 0)?;
+    let source = link_target(chain, programs, link).filter(|(_, seq)| *seq != 0)?;
     Some((link.clone(), source))
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+    use conversations::view::Stored;
 
     const CHAIN: &str = "testnet#0a1b2c3d";
 
@@ -336,46 +331,52 @@ mod tests {
             "duck://testnet-0a1b2c3d/@ducktape-industries/conversations/%40ducktape-industries/pages/page/7/block%3A5/3"
         );
         let place = crate::place::of_root_key(key);
-        let stored = Stored::default();
-        assert_eq!(link_target(CHAIN, &stored, &link), Some((place.clone(), 3)));
+        let programs = Programs::testing();
+        assert_eq!(
+            link_target(CHAIN, &programs, &link),
+            Some((place.clone(), 3))
+        );
         let route = ducklink::Link::parse(&link).unwrap().tail.join("/");
         assert_eq!(route_target(&route), Some((place.clone(), 3)));
         let thread = crate::place::in_thread(&place, Some(9));
         let link = conversation_link(CHAIN, &thread, None).unwrap();
-        assert_eq!(link_target(CHAIN, &stored, &link), Some((place, 9)));
-        assert_eq!(link_target("other#00", &stored, &link), None);
+        assert_eq!(link_target(CHAIN, &programs, &link), Some((place, 9)));
+        assert_eq!(link_target("other#00", &programs, &link), None);
     }
 
     #[test]
     fn a_chat_link_names_its_rooms_conversation() {
         let room = Address::of(::chat::room("general"));
         let place = crate::place::of_address(&room);
-        let stored = Stored::default();
+        let programs = Programs::testing();
         let message = ducklink::mint(CHAIN, ::chat::PROGRAM, &["general", "42"]).unwrap();
         assert_eq!(
-            link_target(CHAIN, &stored, &message),
+            link_target(CHAIN, &programs, &message),
             Some((place.clone(), 42))
         );
         let former = ducklink::mint(CHAIN, "chat", &["general", "42"]).unwrap();
-        assert_eq!(link_target(CHAIN, &stored, &former), None);
-        let renamed = Stored::of(vec![(
-            "chat".to_owned(),
-            conversations::Name::Now(::chat::PROGRAM.to_owned()),
-        )]);
+        assert_eq!(link_target(CHAIN, &programs, &former), None);
+        let renamed = Programs {
+            names: Stored::of(vec![(
+                "chat".to_owned(),
+                conversations::Name::Now(::chat::PROGRAM.to_owned()),
+            )]),
+            ..Programs::testing()
+        };
         assert_eq!(
             link_target(CHAIN, &renamed, &former),
             Some((place.clone(), 42)),
             "a link minted under chat's former name names the same message"
         );
         let whole = ducklink::mint(CHAIN, ::chat::PROGRAM, &["general"]).unwrap();
-        assert_eq!(link_target(CHAIN, &stored, &whole), Some((place, 0)));
+        assert_eq!(link_target(CHAIN, &programs, &whole), Some((place, 0)));
         let key = "ducktape-industries/pages page 7\0block:5";
         let at = Address::of_root_key(key).unwrap();
         let path = ::chat::conversation_path(&at, 3);
         let tail: Vec<&str> = path.iter().map(String::as_str).collect();
         let link = ducklink::mint(CHAIN, ::chat::PROGRAM, &tail).unwrap();
         assert_eq!(
-            link_target(CHAIN, &stored, &link),
+            link_target(CHAIN, &programs, &link),
             Some((crate::place::of_root_key(key), 3))
         );
     }
@@ -407,17 +408,18 @@ mod tests {
         );
         assert_eq!(program_link("forge", "forge", "general"), None);
         assert_eq!(program_link("chat", "chat", "forge:web:3"), None);
-        let link = room_link(CHAIN, "dm-7-14").unwrap();
+        let programs = Programs::testing();
+        let link = programs.room_link(CHAIN, "dm-7-14").unwrap();
         assert_eq!(
             link,
             "duck://testnet-0a1b2c3d/@ducktape-industries/chat/dm-7-14"
         );
         let room = Address::of(::chat::room("dm-7-14"));
         assert_eq!(
-            link_target(CHAIN, &Stored::default(), &link),
+            link_target(CHAIN, &programs, &link),
             Some((crate::place::of_address(&room), 0))
         );
-        assert_eq!(room_link("", "dm-7-14"), None);
+        assert_eq!(programs.room_link("", "dm-7-14"), None);
     }
 
     #[test]

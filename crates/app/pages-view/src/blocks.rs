@@ -7,6 +7,7 @@ use std::rc::Rc;
 use pages_contract::markdown::Node;
 use pages_contract::text::set_style;
 use pages_contract::{BlockId, Marked, Splice, Style, TITLE};
+use view::renamed::Renames;
 use view::wire::{Mark, TextMark, TextRange, TextToken, WidgetCommand};
 
 use crate::block::{Block, Kind, Shape};
@@ -564,12 +565,13 @@ pub(crate) fn wants(rows: &[Row], apart: Option<&BTreeSet<BlockId>>) -> Wants {
     Wants::Words(shown.blocks)
 }
 
-pub(crate) fn names_a_page(link: &str, stored: &conversations_contract::view::Stored) -> bool {
+pub(crate) fn names_a_page(link: &str, renames: &Renames) -> bool {
     let names = ducklink::Link::parse(link);
-    names.is_ok_and(|link| stored.current_program(&link.program) == ::pages_contract::PROGRAM)
+    names.is_ok_and(|link| renames.now(&link.program) == ::pages_contract::PROGRAM)
 }
 
-pub(crate) fn opens_at_first(link: &str, stored: &conversations_contract::view::Stored) -> bool {
+/// Whether an embed is a canvas in `files`, the program that keeps this network's files.
+pub(crate) fn opens_at_first(link: &str, renames: &Renames, files: Option<&str>) -> bool {
     let Ok(link) = ducklink::Link::parse(link) else {
         return false;
     };
@@ -577,25 +579,23 @@ pub(crate) fn opens_at_first(link: &str, stored: &conversations_contract::view::
         let extension = name.rsplit_once('.').map(|(_, extension)| extension);
         extension == Some(canvas_files::EXTENSION)
     };
-    (stored.current_program(&link.program) == files_contract::PROGRAM)
-        & link.tail.iter().any(canvas)
+    (Some(renames.now(&link.program)) == files) & link.tail.iter().any(canvas)
 }
 
 #[cfg(test)]
 mod tests {
-    use conversations::view::Stored;
+    use view::renamed::Renames;
 
     #[test]
     fn a_canvas_embed_opens_at_first_under_any_name_files_ran_under() {
         let canvas = ["shared", "design", "x.grida", "frame-1"];
         let link = |program: &str| ducklink::mint("dognet#b5b6ea90", program, &canvas).unwrap();
-        let unknown = Stored::default();
-        let renamed = Stored::of(vec![(
-            "files".to_owned(),
-            conversations::Name::Now(files::PROGRAM.to_owned()),
-        )]);
-        assert!(super::opens_at_first(&link(files::PROGRAM), &unknown));
-        assert!(!super::opens_at_first(&link("files"), &unknown));
-        assert!(super::opens_at_first(&link("files"), &renamed));
+        let unknown = Renames::default();
+        let renamed = Renames::from_iter([("files".to_owned(), "acme/disk".to_owned())]);
+        let opens =
+            |program, renames| super::opens_at_first(&link(program), renames, Some("acme/disk"));
+        assert!(opens("acme/disk", &unknown));
+        assert!(!opens("files", &unknown));
+        assert!(opens("files", &renamed));
     }
 }

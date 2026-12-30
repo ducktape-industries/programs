@@ -1,6 +1,7 @@
 //! The `profile` program: a network's own profile, named entries each a text or a blob it holds,
 //! written by the owners group the validators' vote names. Every ducktape network answers it the
 //! same way, and its shapes only ever grow (README.md).
+mod by_trait;
 mod linked;
 mod program;
 mod rules;
@@ -10,10 +11,11 @@ mod state;
 mod tests;
 mod words;
 
+pub use by_trait::describe_by_trait;
 pub use profile_contract::*;
 pub use program::Profile;
 
-pub const ROLE: &str = "profile";
+pub const ROLE: &str = profile_trait::NAME;
 pub const OWNED: [&str; 1] = [<state::Say as store::Kind>::KIND];
 pub(crate) const LOGO: &str = "logo";
 

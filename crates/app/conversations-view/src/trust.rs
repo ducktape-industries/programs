@@ -1,7 +1,7 @@
 //! Reporting a message and blocking who wrote it, through `trust_view`: what a message's menu may
 //! offer of them, and the one part that asks and sends.
-use chat_contract::Principal;
 use conversations_contract::MsgRow;
+use conversations_contract::Principal;
 use trust_view::{About, Asking, Message, Someone, Trust};
 use view::design::Ladder;
 use view::prelude::*;

@@ -127,10 +127,10 @@ fn files_holds(net: &Network, file: &Attachment, at: Option<[u8; 32]>) -> bool {
 #[test]
 fn a_posted_picture_names_a_snapshot_files_minted_and_every_app_draws_it_from_there() {
     let net = network();
-    let held: Rc<RefCell<Vec<files::Op>>> = Rc::default();
+    let held: Rc<RefCell<Vec<files_trait::Op>>> = Rc::default();
     let holding = held.clone();
     let next = net.height() + 1;
-    net.handle::<Submit<files::Files>>(move |op| {
+    net.handle::<Submit<files_trait::Asked>>(move |op| {
         holding.borrow_mut().push(op);
         Ok(Submitted::Applied {
             frame: [0; 32],
@@ -143,7 +143,7 @@ fn a_posted_picture_names_a_snapshot_files_minted_and_every_app_draws_it_from_th
     attaches_from_the_device(&mut sender);
     posts(&mut sender, "a picture");
     for op in held.take() {
-        net.submit(net.me(), files::PROGRAM, &op)
+        net.act::<files_trait::Asked>(net.me(), files::PROGRAM, &op)
             .expect("the commit lands");
     }
     sender.simulate_resize(1000., 700.);

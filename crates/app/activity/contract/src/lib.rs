@@ -2,10 +2,10 @@
 //! it keeps, for whoever speaks to it without its code.
 mod examples;
 pub mod tool;
-pub mod view;
 
 use ::program::abi::open::Open;
 use ::program::{AccountNumber, ProgramId};
+pub use activity_trait::Sent;
 use borsh::{BorshDeserialize, BorshSchema, BorshSerialize};
 pub use store::{PageRequest, PageResponse};
 
@@ -49,16 +49,6 @@ pub struct Used {
     pub account: AccountNumber,
     pub program: ProgramId,
     pub frames: u64,
-}
-
-/// An op an account sent, as [`Frame`] keeps it, without the key that signed it.
-#[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
-pub struct Sent {
-    pub height: u64,
-    pub position: u32,
-    pub time: u64,
-    pub program: ProgramId,
-    pub applied: bool,
 }
 
 /// One UTC day an account acted on: the day, counted from 1970, and its frames by hour.

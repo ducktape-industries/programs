@@ -11,6 +11,7 @@ use view::prelude::*;
 use crate::api::Ask as Forge;
 use crate::state::Talk;
 use forge_contract::{PageRequest, PageResponse, Query, Reply};
+use messaging_trait::{Address, Message};
 use ownership_contract::Writers;
 
 pub(crate) const PAGE: PageRequest = PageRequest::every();
@@ -216,40 +217,25 @@ pub(crate) async fn writers(host: Host, program: String, repo: String) -> Result
     Ok(Writing { write, access })
 }
 
+/// What was said at a place, or in a thread of it, newest first.
 pub(crate) async fn conversation(
     host: Host,
-    at: conversations_contract::Address,
-    viewer: Vec<forge_contract::Principal>,
+    at: Address,
     after: Option<Vec<u8>>,
-) -> Result<Page<conversations_contract::MsgRow>, Error> {
-    let page = conversations_contract::PageRequest::resume(after, LINES);
-    let asked = conversations_contract::ask::Roots { at, viewer, page };
+) -> Result<Page<Message>, Error> {
+    let asked = messaging_trait::ask::Messages {
+        at,
+        around: None,
+        reader: None,
+        page: PageRequest::resume(after, LINES),
+    };
     let page = host.query(asked).await?;
     Ok((page.items, page.next))
 }
 
-pub(crate) async fn answers(
-    host: Host,
-    at: conversations_contract::Address,
-    root_seq: u64,
-    viewer: Vec<forge_contract::Principal>,
-    after: Option<Vec<u8>>,
-) -> Result<Page<conversations_contract::MsgRow>, Error> {
-    let asked = conversations_contract::ask::RepliesBetween {
-        resource: at.resource,
-        root_seq,
-        viewer,
-        from: 0,
-        before: None,
-        page: conversations_contract::PageRequest::resume(after, LINES),
-    };
-    let (_, answers) = host.query(asked).await?;
-    Ok((answers.items, answers.next))
-}
-
-pub(crate) fn change_conversation(program: &str, talk: &Talk) -> conversations_contract::Address {
+pub(crate) fn change_conversation(program: &str, talk: &Talk) -> Address {
     let resource = forge_contract::change_conversation(program, &talk.repo, talk.n);
-    conversations_contract::Address::of(resource)
+    Address::of(resource)
 }
 
 #[cfg(test)]

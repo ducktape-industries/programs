@@ -4,9 +4,10 @@ use super::frame::{hosted_row, rows_answered};
 use super::linked::{NOW, Works, ada_the_agent, bound, linking, says, standing, task};
 use super::*;
 use ::store::standings::{On, Stage};
+use abi::open::Open;
+use agents_trait::{ActivityState, AskedIn, Origin, Stood, TurnNow, Work};
 use conversations::frame::{Given, Piece, Row, Rows};
 use conversations::{Block, Mark, Span};
-use harness::{ActivityState, Asking, PostDetails, PostFacts, TurnNow, WorkNow};
 use view::design::Type;
 use view::methods::{
     BlobGet, ChainHeads, Framing, FramingGiven, Head, LinkPlace, LinkVisit, LiveAnnounce, LiveMode,
@@ -63,14 +64,11 @@ pub(super) fn framed(cx: &mut TestAppContext, given: &Given) {
     cx.run_until_parked();
 }
 
-pub(super) fn work(conversation: u64, state: ActivityState) -> harness::Mark {
-    harness::Mark {
+pub(super) fn work(conversation: u64, state: ActivityState) -> agents_trait::Mark {
+    agents_trait::Mark {
         conversation,
         agent: 8,
-        place: harness::Place::Part {
-            at: Address::of(a_page()),
-            root: Some(2),
-        },
+        at: Address::of(a_page()).threaded(Some(2)),
         state,
     }
 }
@@ -352,31 +350,37 @@ fn one_line_over_the_field_says_who_does_what_and_a_press_opens_that_work() {
     }
 }
 
-fn asked(by: u64, seq: u64, thread: Option<u64>) -> Option<harness::AskedIn> {
-    Some(harness::AskedIn {
+fn stood(at: Address) -> Stood {
+    Stood {
+        is_a_room: at.resource.kind == ::chat::ROOM,
+        at,
+    }
+}
+
+fn asked(by: u64, seq: u64, thread: Option<u64>) -> Option<AskedIn> {
+    Some(AskedIn {
         by: Principal::Account(by),
-        at: Address::of(a_page()),
+        place: stood(Address::of(a_page()).threaded(thread)),
         seq,
-        thread,
     })
 }
 
-fn on(place: conversations::Resource, topic: &str) -> WorkNow {
-    WorkNow {
+fn on(place: conversations::Resource, topic: &str) -> Work {
+    Work {
         conversation: 52,
         agent: 8,
-        place: Some(harness::Place::of(Address::of(place), None)),
+        at: Some(stood(Address::of(place))),
         topic: Some(topic.into()),
         asked: asked(7, 12, Some(2)),
     }
 }
 
 /// `ada` at work in the thread under m2, which `eddy` answered four minutes ago.
-fn asked_in_a_thread(work: WorkNow) -> (Works, Talk) {
+fn asked_in_a_thread(work: Work) -> (Works, Talk) {
     let works = at_work();
     works.works.replace(vec![work]);
-    works.previews.set(true);
     let talk = Talk::new();
+    works.talk.replace(Some(talk.clone()));
     talk.replies.replace(vec![MsgRow {
         thread: Some(2),
         time: NOW - 4 * 60_000,
@@ -388,17 +392,17 @@ fn asked_in_a_thread(work: WorkNow) -> (Works, Talk) {
 #[test]
 fn a_row_says_the_work_by_the_words_that_gave_it_and_never_by_those_its_pane_opens_with() {
     for at in [Address::of(a_page()), at()] {
-        let (works, talk) = asked_in_a_thread(WorkNow {
-            asked: asked(7, 12, Some(2)).map(|asked| harness::AskedIn {
-                at: at.clone(),
+        let (works, talk) = asked_in_a_thread(Work {
+            asked: asked(7, 12, Some(2)).map(|asked| AskedIn {
+                place: stood(at.threaded(Some(2))),
                 ..asked
             }),
             ..on(a_page(), "Reading the thread")
         });
         talk.rows.borrow_mut()[1] = row(2, 9, "hi there");
         talk.stands_at.replace(Some(at.clone()));
-        let answering = |root, state| harness::Mark {
-            place: harness::Place::of(at.clone(), Some(root)),
+        let answering = |root, state| agents_trait::Mark {
+            at: at.clone().threaded(Some(root)),
             ..work(52, state)
         };
         let running = answering(2, ActivityState::Tools);
@@ -438,12 +442,9 @@ fn a_row_says_the_work_by_the_words_that_gave_it_and_never_by_those_its_pane_ope
 
 #[test]
 fn work_is_called_by_its_topic_where_its_pane_says_the_rest_and_by_its_agent_where_nothing_does() {
-    let elsewhere = harness::AskedIn {
-        at: Address::of(conversations::Resource::new(
-            "ducktape-industries/chat",
-            "room",
-            "ops",
-        )),
+    let ops = conversations::Resource::new("ducktape-industries/chat", "room", "ops");
+    let elsewhere = AskedIn {
+        place: stood(Address::of(ops).threaded(Some(2))),
         ..asked(7, 12, Some(2)).expect("an ask")
     };
     for said_last in [asked(7, 2, None), Some(elsewhere), None] {
@@ -454,7 +455,7 @@ fn work_is_called_by_its_topic_where_its_pane_says_the_rest_and_by_its_agent_whe
             ),
             (" ", &["ada", "searching code"]),
         ] {
-            let (works, talk) = asked_in_a_thread(WorkNow {
+            let (works, talk) = asked_in_a_thread(Work {
                 asked: said_last.clone(),
                 ..on(a_page(), topic)
             });
@@ -478,9 +479,9 @@ fn work_bound_to_a_thing_is_called_as_that_thing_wherever_it_answers() {
 }
 
 #[test]
-fn a_harness_that_says_no_work_leaves_who_does_what() {
+fn agents_that_say_no_work_leave_who_does_what() {
     let (works, talk) = asked_in_a_thread(on(a_page(), "Reading the thread"));
-    works.harness_refuses.set(true);
+    works.agents_refuse.set(true);
     let (cx, _view) = drawn(true, page_wide(), talk, |cx| works.serve(cx));
     assert_eq!(says(&cx, IN_THE_ROOM), ["ada", "searching code"]);
 }
@@ -520,11 +521,8 @@ fn an_agent_at_work_is_said_before_one_that_waits_its_turn() {
 
 #[test]
 fn work_past_what_was_read_is_offered_whether_or_not_any_read_is_the_panes() {
-    let elsewhere = |conversation| harness::Mark {
-        place: harness::Place::Part {
-            at: Address::of(a_page()),
-            root: Some(1),
-        },
+    let elsewhere = |conversation| agents_trait::Mark {
+        at: Address::of(a_page()).threaded(Some(1)),
         ..work(conversation, ActivityState::Tools)
     };
     for is_read in [true, false] {
@@ -555,7 +553,7 @@ fn a_threads_line_unfolds_to_its_unfinished_work_and_a_press_opens_one() {
         (6, standing(Stage::UnderWay, 1)),
         (7, standing(Stage::Waiting { on: On::Account(7) }, 90)),
     ]);
-    works.there.replace(vec![(6, bound(Asking::Running, None))]);
+    works.there.replace(vec![(6, bound(true, None))]);
     let talk = Talk::new();
     for (seq, n) in [(10, 6), (11, 7)] {
         let reply = MsgRow {
@@ -590,12 +588,12 @@ fn who_a_linked_tasks_row_names_is_said_there_alone_and_whoever_it_does_not_name
         .standings
         .replace(vec![(6, standing(Stage::UnderWay, 1))]);
     let task_6 = conversations::Resource::new(super::linked::TASK, "task", "6");
-    let at_task_6 = |conversation| WorkNow {
+    let at_task_6 = |conversation| Work {
         conversation,
         ..on(task_6.clone(), "Relinking the card")
     };
     works.works.replace([41, 43].map(at_task_6).to_vec());
-    works.there.replace(vec![(6, bound(Asking::Running, None))]);
+    works.there.replace(vec![(6, bound(true, None))]);
     works.marks.replace(vec![work(41, ActivityState::Tools)]);
     let talk = Talk::new();
     let reply = MsgRow {
@@ -606,31 +604,27 @@ fn who_a_linked_tasks_row_names_is_said_there_alone_and_whoever_it_does_not_name
     let (mut cx, _view) = drawn(true, a_whole_page_thread(2), talk, |cx| works.serve(cx));
     assert_eq!(says(&cx, IN_THE_THREAD), ["ada", "Task 6"]);
 
-    let ada = |asking| bound(asking, None);
-    let bo = harness::BoundConversation {
+    let ada = |is_at_work| bound(is_at_work, None);
+    let bo = agents_trait::Standing {
         conversation: 43,
         agent: 9,
-        last_time: 0,
-        ..ada(Asking::Running)
+        moved: Some(0),
+        ..ada(true)
     };
-    let bos = harness::Mark {
+    let bos = agents_trait::Mark {
         agent: 9,
         ..work(43, ActivityState::Tools)
     };
     let running = work(41, ActivityState::Tools);
     for (there, marks, line) in [
         (
-            vec![ada(Asking::Running), bo],
+            vec![ada(true), bo],
             vec![running.clone(), bos],
             ["bo", "Task 6", "+1"],
         ),
+        (vec![ada(false)], vec![running], ["ada", "Task 6", "+1"]),
         (
-            vec![ada(Asking::Idle)],
-            vec![running],
-            ["ada", "Task 6", "+1"],
-        ),
-        (
-            vec![ada(Asking::Running)],
+            vec![ada(true)],
             vec![work(41, ActivityState::Held)],
             ["ada", "received, waiting its turn", "+1"],
         ),
@@ -638,7 +632,7 @@ fn who_a_linked_tasks_row_names_is_said_there_alone_and_whoever_it_does_not_name
         let there = there.into_iter().map(|bound| (6, bound));
         works.there.replace(there.collect());
         works.marks.replace(marks);
-        cx.host().stand::<harness::Harness>().moved();
+        cx.host().stand::<agents_trait::Asked>().moved();
         cx.run_until_parked();
         assert_eq!(says(&cx, IN_THE_THREAD), line);
     }
@@ -870,18 +864,16 @@ fn a_threads_field_is_one_line_until_it_holds_something_to_send() {
     assert!(cx.find(&format!("{key}/to-channel")).is_some());
 }
 
-fn written_from_a_task(message: &str) -> PostDetails {
-    PostDetails {
-        facts: PostFacts {
-            message: message.to_owned(),
-            conversation: 12,
-            bound: harness::Place::of_key("ducktape-industries/task task 1952"),
-            current: false,
-            topic: None,
-            turn: None,
-        },
-        thinking: None,
-    }
+fn written_from_a_task(message: &str) -> Open<Origin> {
+    let task = Address::of_root_key("ducktape-industries/task task 1952");
+    Open::of(&Origin {
+        message: message.to_owned(),
+        conversation: 12,
+        at: task.map(stood),
+        is_inbox: false,
+        topic: None,
+        made: None,
+    })
 }
 
 #[test]
@@ -891,16 +883,16 @@ fn where_a_post_was_written_opens_from_its_name() {
         .replace(vec![row(1, 8, "the first"), row(2, 8, "the next")]);
     let (mut cx, _view) = drawn(true, page_wide(), talk, |cx| {
         cx.host()
-            .handle::<Ask<harness::Harness>>(|asked| match asked {
-                harness::Query::PostDetails { messages, .. } => {
+            .handle::<Ask<agents_trait::Asked>>(|asked| match asked {
+                agents_trait::Query::Origins { messages, .. } => {
                     let written = (messages.iter())
                         .map(|message| written_from_a_task(message))
                         .collect();
-                    Ok(harness::Reply::PostDetails(page(written)))
+                    Ok(agents_trait::Reply::Origins(listed(written)))
                 }
-                harness::Query::Marks { .. } => Ok(harness::Reply::Marks(empty())),
-                harness::Query::StandingAt { .. } => Ok(harness::Reply::StandingAt(empty())),
-                _ => panic!("unexpected harness question"),
+                agents_trait::Query::Marks { .. } => Ok(agents_trait::Reply::Marks(empty())),
+                agents_trait::Query::Standing { .. } => Ok(agents_trait::Reply::Standing(empty())),
+                _ => panic!("unexpected question of agents"),
             });
     });
     debug::debug(&mut cx, true);

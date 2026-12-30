@@ -5,7 +5,6 @@ use std::cell::RefCell;
 use std::rc::Rc;
 
 use abi::reason::INVALID_INPUT;
-use approvals_contract::Contract as Approvals;
 use crosspond_contract::{Contract as Crosspond, Listed};
 use ducklink::{Brings, Computer, Lets, NetworkLink};
 use halo_contract::{Contract as Halo, Coordinator, Coordinators};
@@ -174,7 +173,10 @@ fn answers(cx: &TestAppContext, held: &Held) {
     let net = held.clone();
     host.handle::<Query<Valset>>(move |asked| votes(&net.borrow(), asked));
     host.handle::<Query<Identity>>(|asked| Ok(people(asked)));
-    host.handle::<Query<Approvals>>(|_| Ok(approvals_contract::Reply::Choice(Some(REQUEST))));
+    host.handle::<Query<approvals_trait::Asked>>(|_| {
+        let number = abi::decode(&abi::encode(&REQUEST)).unwrap();
+        Ok(approvals_trait::Reply::Open(Some(number)))
+    });
     host.handle::<ProgramDescribe>(|_| Ok(Some(Description::default())));
     host.handle::<LinkVisit>(|_| Ok(()));
     host.handle::<Submit<Identity>>(|_| Ok(view::testing::applied(Vec::new())));
@@ -204,7 +206,8 @@ fn seated_on(net: Net) -> (TestAppContext, StreamSender<HostSession>, Held) {
     let held = Rc::new(RefCell::new(net));
     answers(&cx, &held);
     cx.set_global(Theme::light());
-    cx.host().runs(&[crate::queries::HARNESS]);
+    cx.host().runs(&[HARNESS]);
+    cx.host().fills(agents_trait::NAME, Some(HARNESS));
     (cx, props, held)
 }
 

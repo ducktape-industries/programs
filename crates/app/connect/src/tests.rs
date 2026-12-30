@@ -2,7 +2,8 @@
 //! node, a fake approvals that numbers each ask and marks each one settled, a probe that records who
 //! acted on it, and a desk that answers when it likes (`calls`).
 use ::program::{
-    Error, ExecCtx, MockChain, MockHost, Origin, Program, QueryCtx, Scheme, code, invalid,
+    Error, ExecCtx, MockChain, MockHost, Origin, Program, ProgramId, QueryCtx, Scheme, code,
+    invalid,
 };
 use abi::open::Open;
 use approvals_trait::{Choice, Settled, ToSign};
@@ -126,6 +127,10 @@ impl approvals_trait::Approvals for FakeApprovals {
         whys.push(choice.why);
         WHYS.put(ctx, &whys);
         Ok(whys.len() as u64)
+    }
+
+    fn open(_: &QueryCtx, _: ProgramId, _: String) -> Result<Option<u64>, Error> {
+        Ok(None)
     }
 
     fn settle(ctx: &ExecCtx, _: String, settled: Settled) -> Result<(), Error> {

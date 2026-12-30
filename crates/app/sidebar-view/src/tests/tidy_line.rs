@@ -1,7 +1,8 @@
 //! Tidy's line once an ask is over: each way it ends is told until the person went on from it, on a
 //! phone and under a pointer, and what the line leaves behind it to undo.
-use attribution::{Attribution, Kind, Object, Source, Strength};
 use files_sealed::settings::Values;
+use notifications_trait::Strength;
+use notifier_trait::{Kind, Object, Source};
 use view::methods::{HostVisible, Submit, Submitted};
 use view::wire;
 
@@ -97,10 +98,10 @@ impl Desk {
             object: Object::new(kind, id).unwrap(),
         };
         let host = self.cx.host();
-        host.handle::<Asked<Attribution>>(move |query| {
+        host.handle::<Asked<notifications_trait::Asked>>(move |query| {
             Ok(devices::answer(std::slice::from_ref(&told), query))
         });
-        host.stand::<Attribution>().moved();
+        host.stand::<notifications_trait::Asked>().moved();
         self.cx.run_until_parked();
         let row = format!("row-{}", open_key(program, id));
         self.cx.find(&row).is_some()
@@ -113,7 +114,7 @@ impl Desk {
         self.answered(&ENDS[0]);
         assert!(self.told(STOPPED), "{:?}", self.texts());
         assert!(self.holds("a") & self.holds("b"));
-        let raised = self.told_in(quickchat::PROGRAM, "quickchat", "7");
+        let raised = self.told_in(QUICKCHAT, "quickchat", "7");
         assert!(!raised, "{:?}", self.texts());
     }
 
@@ -142,11 +143,8 @@ impl Desk {
     }
 
     fn answers(&mut self, words: &str, block: Option<&str>) {
-        let talk = self.cx.host().stand::<conversations::Conversations>();
-        let block = block.map(|text| conversations::Block::Code {
-            lang: Some("desk-tidy".into()),
-            text: text.into(),
-        });
+        let talk = self.cx.host().stand::<messaging_trait::Asked>();
+        let block = block.map(tidies);
         let answer = posted(2, TIDIER, words, block.into_iter().collect());
         self.quickchat.borrow_mut().push(answer);
         talk.moved();
@@ -203,17 +201,15 @@ fn each_way_an_ask_ends_is_told_on_a_phone_until_the_person_leaves_the_screen_it
 fn see_chat_stands_from_the_first_drawing_of_the_line_and_is_pressed_once_there_is_a_chat() {
     for phone in [false, true] {
         let mut desk = Desk::of_two(phone);
-        desk.cx.host().never::<Submit<quickchat::Quickchat>>();
+        desk.cx.host().never::<Submit<questions_trait::Asked>>();
         tidy_with_chief(&mut desk.cx);
         assert!(desk.told("Asked chief"), "{:?}", desk.texts());
         let chat = desk.cx.interactivity(CHAT);
         assert!(chat.on_click.is_none() & (chat.aria.disabled == Some(true)));
 
         let host = desk.cx.host();
-        host.handle::<Submit<quickchat::Quickchat>>(|_| {
-            Ok(view::testing::applied(abi::encode(&7u64)))
-        });
-        host.answer_held::<Submit<quickchat::Quickchat>>();
+        host.handle::<Submit<questions_trait::Asked>>(|_| Ok(asked_and_opened()));
+        host.answer_held::<Submit<questions_trait::Asked>>();
         desk.cx.run_until_parked();
         let chat = desk.cx.interactivity(CHAT);
         assert!(chat.on_click.is_some() & chat.aria.disabled.is_none());
@@ -224,7 +220,7 @@ fn see_chat_stands_from_the_first_drawing_of_the_line_and_is_pressed_once_there_
 /// nothing could.
 #[test]
 fn the_line_says_that_the_agent_tidies_only_while_it_does() {
-    use harness::ActivityState as At;
+    use agents_trait::ActivityState as At;
     let at = TidiersTurn::of;
     let stands = [
         (TidiersTurn::default(), "Asked chief"),
@@ -251,7 +247,7 @@ fn the_line_says_that_the_agent_tidies_only_while_it_does() {
         tidy_with_chief(&mut desk.cx);
         for (turn, says) in &stands {
             turn.clone().stands(&desk.cx);
-            desk.cx.host().stand::<harness::Harness>().moved();
+            desk.cx.host().stand::<agents_trait::Asked>().moved();
             desk.cx.run_until_parked();
             assert!(desk.told(says), "{says}: {:?}", desk.texts());
             assert!(desk.cx.has_text("Stop"), "{says}: {:?}", desk.texts());
@@ -259,7 +255,7 @@ fn the_line_says_that_the_agent_tidies_only_while_it_does() {
         }
         desk.answered(&ENDS[0]);
         assert!(desk.told(ENDS[0].says), "{:?}", desk.texts());
-        let asks = desk.cx.host().stand::<harness::Harness>();
+        let asks = desk.cx.host().stand::<agents_trait::Asked>();
         assert_eq!(asks.standing(), 0, "nothing is asked once it is over");
     }
 }
@@ -276,8 +272,8 @@ fn a_window_behind_says_how_an_ask_stands_and_leaves_its_end_to_the_one_in_front
     };
     tidy_with_chief(&mut desk.cx);
     front(&mut desk, 2);
-    TidiersTurn::of(harness::ActivityState::Stopped).stands(&desk.cx);
-    desk.cx.host().stand::<harness::Harness>().moved();
+    TidiersTurn::of(agents_trait::ActivityState::Stopped).stands(&desk.cx);
+    desk.cx.host().stand::<agents_trait::Asked>().moved();
     desk.cx.run_until_parked();
     let stopped = "chief stopped on an error";
     assert!(desk.told(stopped), "{:?}", desk.texts());
@@ -322,7 +318,7 @@ fn clearing_desk_stops_a_tidy_of_it_and_leaves_no_line() {
 
         desk.answered(&ENDS[0]);
         assert!(desk.cx.find(LINE).is_none(), "{:?}", desk.texts());
-        let raised = desk.told_in(quickchat::PROGRAM, "quickchat", "7");
+        let raised = desk.told_in(QUICKCHAT, "quickchat", "7");
         assert!(!raised, "{:?}", desk.texts());
         let another = desk.another_device(phone);
         assert!(another.cx.find(LINE).is_none(), "{:?}", another.texts());
@@ -349,7 +345,7 @@ fn what_tidy_says_comes_and_goes_in_a_height_the_rows_go_along_with() {
 fn an_ask_stopped_while_it_is_on_its_way_takes_in_its_chat_once_it_landed() {
     for phone in [false, true] {
         let mut desk = Desk::of_two(phone);
-        desk.cx.host().never::<Submit<quickchat::Quickchat>>();
+        desk.cx.host().never::<Submit<questions_trait::Asked>>();
         tidy_with_chief(&mut desk.cx);
         desk.press(TIDY);
         assert!(desk.told(STOPPED), "{:?}", desk.texts());
@@ -357,10 +353,8 @@ fn an_ask_stopped_while_it_is_on_its_way_takes_in_its_chat_once_it_landed() {
         assert!(chat.on_click.is_none() & (chat.aria.disabled == Some(true)));
 
         let host = desk.cx.host();
-        host.handle::<Submit<quickchat::Quickchat>>(|_| {
-            Ok(view::testing::applied(abi::encode(&7u64)))
-        });
-        host.answer_held::<Submit<quickchat::Quickchat>>();
+        host.handle::<Submit<questions_trait::Asked>>(|_| Ok(asked_and_opened()));
+        host.answer_held::<Submit<questions_trait::Asked>>();
         desk.cx.run_until_parked();
         desk.stopped_with_its_chat_to_press();
     }
@@ -369,12 +363,14 @@ fn an_ask_stopped_while_it_is_on_its_way_takes_in_its_chat_once_it_landed() {
 #[test]
 fn an_ask_stopped_in_doubt_takes_in_its_chat_on_any_device_once_its_message_is_found() {
     let mut desk = Desk::of_two(false);
-    desk.cx.host().handle::<Submit<quickchat::Quickchat>>(|_| {
-        Ok(Submitted::InDoubt {
-            frame: [7; 32],
-            until: 5,
-        })
-    });
+    desk.cx
+        .host()
+        .handle::<Submit<questions_trait::Asked>>(|_| {
+            Ok(Submitted::InDoubt {
+                frame: [7; 32],
+                until: 5,
+            })
+        });
     tidy_with_chief(&mut desk.cx);
     assert!(
         desk.told("chief: not yet known whether"),
@@ -391,10 +387,9 @@ fn an_ask_stopped_in_doubt_takes_in_its_chat_on_any_device_once_its_message_is_f
     {
         let mut rows = desk.quickchat.borrow_mut();
         rows[0].message_id = format!("tidy-{}", "01".repeat(16));
-        rows[0].root_key = quickchat::resource(quickchat::PROGRAM, 7).key();
     }
     for device in [&mut desk, &mut another] {
-        (device.cx.host().stand::<conversations::Conversations>()).moved();
+        (device.cx.host().stand::<questions_trait::Asked>()).moved();
         device.cx.run_until_parked();
     }
     desk.stopped_with_its_chat_to_press();
@@ -405,18 +400,18 @@ fn an_ask_stopped_in_doubt_takes_in_its_chat_on_any_device_once_its_message_is_f
 #[test]
 fn an_ask_refused_after_it_was_stopped_stays_stopped() {
     let mut desk = Desk::of_two(true);
-    desk.cx.host().never::<Submit<quickchat::Quickchat>>();
+    desk.cx.host().never::<Submit<questions_trait::Asked>>();
     tidy_with_chief(&mut desk.cx);
     desk.press(TIDY);
     let host = desk.cx.host();
-    host.handle::<Submit<quickchat::Quickchat>>(|_| {
+    host.handle::<Submit<questions_trait::Asked>>(|_| {
         Ok(Submitted::Refused {
             frame: [0; 32],
             until: 1,
-            refusal: view::host::Error::new(error::code::UNKNOWN_PROGRAM, quickchat::PROGRAM),
+            refusal: view::host::Error::new(error::code::UNKNOWN_PROGRAM, QUICKCHAT),
         })
     });
-    host.answer_held::<Submit<quickchat::Quickchat>>();
+    host.answer_held::<Submit<questions_trait::Asked>>();
     desk.cx.run_until_parked();
     assert!(desk.told(STOPPED), "{:?}", desk.texts());
     assert!(desk.cx.find(CHAT).is_none(), "{:?}", desk.texts());
@@ -457,13 +452,15 @@ fn another_place_the_phone_turns_to_leaves_the_line_too() {
 fn an_ask_that_was_refused_is_told_until_the_person_leaves_it_or_puts_it_away() {
     for by_its_cross in [true, false] {
         let mut desk = Desk::of_two(true);
-        desk.cx.host().handle::<Submit<quickchat::Quickchat>>(|_| {
-            Ok(Submitted::Refused {
-                frame: [0; 32],
-                until: 1,
-                refusal: view::host::Error::new(error::code::UNKNOWN_PROGRAM, quickchat::PROGRAM),
-            })
-        });
+        desk.cx
+            .host()
+            .handle::<Submit<questions_trait::Asked>>(|_| {
+                Ok(Submitted::Refused {
+                    frame: [0; 32],
+                    until: 1,
+                    refusal: view::host::Error::new(error::code::UNKNOWN_PROGRAM, QUICKCHAT),
+                })
+            });
         tidy_with_chief(&mut desk.cx);
         assert!(desk.told("chief was not asked"), "{:?}", desk.texts());
         match by_its_cross {
@@ -556,10 +553,10 @@ fn folding_desk_hears_the_line_and_a_tidy_that_ends_in_a_folded_desk_waits_for_i
 }
 
 #[test]
-fn an_end_is_told_also_once_the_network_runs_quickchat_no_more() {
+fn an_end_is_told_also_once_the_network_takes_questions_no_more() {
     let mut desk = Desk::of_two(false);
     desk.tidied(&ENDS[2]);
-    now_running(&mut desk.cx, &[]);
+    questions_are_taken(&mut desk.cx, None);
     assert!(desk.told(ENDS[2].says), "{:?}", desk.texts());
     assert!(desk.cx.find("desk-tidy-chat").is_none());
     desk.press(AWAY);

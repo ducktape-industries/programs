@@ -3,10 +3,9 @@
 //! never takes a page out of a Personal Workspace, which the workspace itself refuses.
 use std::collections::BTreeSet;
 
-use hierarchy_contract::{Child, Filing, Parent, Spot};
+use hierarchy_trait::{Place, Spot, act};
 use pages_contract::PageId;
 use view::host::Ended;
-use view::prelude::*;
 
 use crate::places::{LevelAt, Listed};
 use crate::tree::{Beside, Destination, Found};
@@ -50,35 +49,32 @@ impl Pages {
         let Some(moved) = address(row.page) else {
             return;
         };
-        let op = match to.parent.and_then(address) {
+        let place = match to.parent.and_then(address) {
             Some(above) => {
-                let entry = |page| address(page).map(Child::Entry);
                 let spot = match to.beside {
-                    Beside::Before(page) => entry(page).map(Spot::Before),
-                    Beside::After(page) => entry(page).map(Spot::After),
+                    Beside::Before(page) => address(page).map(Spot::Before),
+                    Beside::After(page) => address(page).map(Spot::After),
                     Beside::Last => Some(Spot::Last),
                 };
                 let Some(spot) = spot else {
                     return;
                 };
-                let filing = Filing {
-                    address: moved,
-                    parent: Parent::Entry(above),
+                Place::Under {
+                    address: above,
                     spot,
-                };
-                hierarchy_contract::Op::FileKept {
-                    filings: vec![filing],
                 }
             }
-            None => hierarchy_contract::Op::UnfileKept {
-                addresses: vec![moved],
-            },
+            None => Place::Out,
+        };
+        let filed = act::File {
+            address: moved,
+            place,
         };
         if let Some(parent) = to.parent {
             self.unfolded.insert(parent);
         }
         let moved = self.stands_at(mine, row, to);
-        self.send_filing(op, moved, cx);
+        self.send_filing(filed, moved, cx);
         cx.notify();
     }
 
@@ -167,12 +163,9 @@ impl Pages {
         said.join(" ")
     }
 
-    fn send_filing(&mut self, op: hierarchy_contract::Op, moved: Moved, cx: Cx) {
+    fn send_filing(&mut self, filed: act::File, moved: Moved, cx: Cx) {
         let host = cx.host();
-        let sent = async move {
-            let answer = host.ask::<Submit<hierarchy_contract::Contract>>(op).await;
-            host.ended(hierarchy_contract::PROGRAM, answer).await
-        };
+        let sent = async move { host.act(filed).await };
         cx.hear(sent, move |view, ended, cx| {
             let is_moved = matches!(ended, Ended::Applied(_));
             view.move_answered(&moved, is_moved, cx);

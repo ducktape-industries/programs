@@ -1,17 +1,15 @@
 //! The answers agents are writing in the open room, each drawn as the message it becomes. Its words
-//! are heard as they are written (`working_view::Heard`), or told by harness's Drafts where nothing is
-//! heard. What becomes of it harness alone tells (`PostFates`): its row stands until its message takes
-//! it, however late that is read, and leaves only once harness says that it becomes none. Words their
+//! are heard as they are written (`working_view::Heard`), or told by the `agents` trait's Drafts where nothing is
+//! heard. What becomes of it whoever runs the agents alone tells (`Fates`): its row stands until its message
+//! takes it, however late that is read, and leaves only once it is said that it becomes none. Words their
 //! agent may yet replace (`Draft::may_give_way`) are grey, and what it says next takes their row once
 //! it has a word to show, so that the row is never empty between the two.
 use std::collections::{BTreeMap, BTreeSet};
 
 use abi::open::Open;
+use agents_trait::{ActivityState, Draft, DraftHeld, LiveFeed, LivePost, PostFate, PostHeard};
 use conversations_contract::message::code_left_open;
 use conversations_contract::{Block, MsgRow, Principal, Span, parse_message};
-use harness_contract::{
-    ActivityState, Draft, DraftHeld, LiveFeed, LivePost, Place, PostFate, PostHeard,
-};
 use view::prelude::*;
 use view::stamped::Stamped;
 use working_view::{Heard, Hears};
@@ -184,7 +182,7 @@ impl Answers {
         let is_new = at.is_none();
         let at = at.unwrap_or_else(|| {
             let author = Principal::Account(agent);
-            let root = post.place.root();
+            let root = post.at.thread();
             let one = Forming::begun(feed.conversation, post.message, root, author);
             self.forming.push(one);
             self.forming.len() - 1
@@ -304,20 +302,20 @@ impl Room {
                     let writer = writers.get(&draft.conversation).copied();
                     let author = (writer.map(Principal::Account))
                         .or_else(|| held.map(|one| one.row.author.clone()));
-                    let stands_here = draft.place == Place::of(here.clone(), draft.place.root());
-                    let gave_way = draft.may_give_way.0
-                        && gone.iter().any(|gone| gone.message == draft.message);
+                    let stands_here = draft.at.threaded(None) == here;
+                    let gave_way =
+                        draft.may_give_way && gone.iter().any(|gone| gone.message == draft.message);
                     let Some(author) = author.filter(|_| stands_here && !gave_way) else {
                         continue;
                     };
                     let message = draft.message.clone();
-                    let root = draft.place.root();
+                    let root = draft.at.thread();
                     forming.push(Forming::begun(draft.conversation, message, root, author));
                     forming.len() - 1
                 }
             };
-            if forming[at].may_give_way != draft.may_give_way.0 {
-                forming[at].may_give_way = draft.may_give_way.0;
+            if forming[at].may_give_way != draft.may_give_way {
+                forming[at].may_give_way = draft.may_give_way;
                 took.drew = true;
             }
             if !forming[at].lacks(draft) {
@@ -424,7 +422,7 @@ impl Conversation {
             ..Took::default()
         };
         for post in posts {
-            let stands_here = post.place == Place::of(here.clone(), post.place.root());
+            let stands_here = post.at.threaded(None) == here;
             if stands_here {
                 took = took.and(room.answers.hear(feed, post, agent));
             }
@@ -533,30 +531,27 @@ async fn tell(host: Host, writers: BTreeMap<u64, u64>, held: Vec<Forming>) -> Re
         true => Vec::new(),
         false => {
             let posts = posts.clone();
-            let asked = harness_contract::ask::PostFates { posts };
-            host.query(asked).await?
+            host.query(agents_trait::ask::Fates { posts }).await?
         }
     };
-    let drafts = harness_contract::ask::Drafts {
+    let drafts = agents_trait::ask::Drafts {
         held: asked.into_values().collect(),
     };
     let drafts = host.query(drafts).await?;
     told.drafts = drafts.iter().filter_map(Open::read).collect();
-    for (post, fate) in posts.into_iter().zip(&fates) {
+    for (post, fate) in posts.into_iter().zip(fates) {
         let mut drafts = told.drafts.iter();
         if drafts.any(|draft| draft.message == post.message) {
             continue;
         }
-        match fate.read() {
-            Some(PostFate::Posted) => {
+        match fate {
+            PostFate::Posted => {
                 let message_id = post.message;
                 let posted = conversations_contract::ask::MessageById { message_id };
                 told.posted.extend(host.query(posted).await?);
             }
-            Some(PostFate::Failed | PostFate::Withdrawn | PostFate::BrokeOff) => {
-                told.left.push(post);
-            }
-            Some(PostFate::Forms) | None => {}
+            PostFate::Failed | PostFate::Withdrawn | PostFate::BrokeOff => told.left.push(post),
+            PostFate::Forms | PostFate::Other(_) => {}
         }
     }
     Ok(told)

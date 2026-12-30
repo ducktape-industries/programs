@@ -2,44 +2,41 @@
 //! marks the room holding it.
 use super::*;
 
+type Calls = view::methods::Query<calls_trait::Asked>;
+
 const ME: u64 = 7;
 
 fn live_in(cx: &TestAppContext, room: String) {
     live_with(cx, room, vec![2, 3]);
 }
 
-/// A huddle Ada started live in `room`, with `joined` in it.
+/// A huddle live in `room`, with `joined` in it.
 fn live_with(cx: &TestAppContext, room: String, joined: Vec<u64>) {
-    let call = huddle::Call {
-        caller: 2,
-        invited: Vec::new(),
-        joined,
-        declined: Vec::new(),
-        started: 0,
-        ended: None,
-    };
     cx.host()
-        .handle::<view::methods::Query<huddle::Huddle>>(move |asked| match asked {
-            huddle::Query::InPlace { place } if place.channel == room && place.thread.is_none() => {
-                Ok(huddle::Reply::Placed(Some(huddle::Placed {
-                    call: "call-1".into(),
-                    caller: 2,
-                    joined: call.joined.len() as u64,
-                    started: 0,
-                })))
-            }
-            huddle::Query::InPlace { .. } => Ok(huddle::Reply::Placed(None)),
-            huddle::Query::Call { id } if id == "call-1" => {
-                Ok(huddle::Reply::Call(Some(call.clone())))
-            }
-            huddle::Query::InChannels { channels } => Ok(huddle::Reply::LiveChannels(
-                channels
-                    .into_iter()
-                    .filter(|channel| *channel == room)
-                    .collect(),
-            )),
-            _ => panic!("unexpected huddle question"),
-        });
+        .handle::<Calls>(move |asked| Ok(held(asked, Some((room.as_str(), joined.as_slice())))));
+    moved(cx);
+}
+
+/// What the program that keeps calls answers with one on in a room, or with none.
+pub(super) fn held(asked: calls_trait::Query, on: Option<(&str, &[u64])>) -> calls_trait::Reply {
+    let calls_trait::Query::At { places } = asked;
+    let held = |at: calls_trait::Address| {
+        let channel = at.resource.id.clone();
+        let place = huddle::Place {
+            thread: at.thread(),
+            channel,
+        };
+        let joined = on.filter(|(room, _)| place.channel == **room && place.thread.is_none());
+        Some(abi::open::Open::of(&calls_trait::Held {
+            joined: joined.map_or_else(Vec::new, |(_, joined)| joined.to_vec()),
+            path: place.path(),
+        }))
+    };
+    calls_trait::Reply::At(places.into_iter().map(held).collect())
+}
+
+fn moved(cx: &TestAppContext) {
+    cx.host().stand::<calls_trait::Asked>().moved();
 }
 
 #[test]
@@ -51,7 +48,6 @@ fn a_live_huddle_shows_in_the_header_and_the_list_and_opens_at_the_room() {
     });
     assert!(cx.has_text("Huddle"), "{:?}", cx.texts());
     live_in(&cx, room.clone());
-    (cx.host().stream::<view::methods::Changes<huddle::Huddle>>()).send(None);
     cx.run_until_parked();
     assert!(
         cx.has_text("A huddle is live \u{b7} 2 in it"),
@@ -82,10 +78,6 @@ fn the_huddle_the_reader_is_in_is_returned_to_and_not_joined() {
         let (mut cx, view) = opened();
         cx.simulate_touch(touch);
         let room = view.read(|chat| chat.room_id());
-        let moved = |cx: &mut TestAppContext| {
-            (cx.host().stream::<view::methods::Changes<huddle::Huddle>>()).send(None);
-            cx.run_until_parked();
-        };
         let press = |cx: &TestAppContext| match touch {
             true => (cx.interactivity("chat-room-huddle").aria.label.as_deref()).map(str::to_owned),
             false => ["Return to huddle", "Join huddle \u{b7} 2"]
@@ -94,12 +86,12 @@ fn the_huddle_the_reader_is_in_is_returned_to_and_not_joined() {
                 .map(str::to_owned),
         };
         live_with(&cx, room.clone(), vec![2, ME]);
-        moved(&mut cx);
+        cx.run_until_parked();
         assert_eq!(press(&cx).as_deref(), Some("Return to huddle"));
         let line = "You're in this huddle \u{b7} 2 in it";
         assert!(cx.has_text(line), "{:?}", cx.texts());
         live_in(&cx, room);
-        moved(&mut cx);
+        cx.run_until_parked();
         assert_eq!(press(&cx).as_deref(), Some("Join huddle \u{b7} 2"));
         assert!(!cx.has_text(line), "{:?}", cx.texts());
     }
@@ -110,7 +102,6 @@ fn a_reader_without_an_account_is_offered_no_huddle_to_start_or_join() {
     let (mut cx, view) = opened();
     let room = view.read(|chat| chat.room_id());
     live_in(&cx, room);
-    (cx.host().stream::<view::methods::Changes<huddle::Huddle>>()).send(None);
     cx.run_until_parked();
     assert!(cx.find("chat-room-huddle").is_some());
     cx.host().stream::<HostSession>().send(Session {
@@ -122,14 +113,13 @@ fn a_reader_without_an_account_is_offered_no_huddle_to_start_or_join() {
 }
 
 #[test]
-fn huddles_show_and_are_asked_for_only_while_huddle_runs() {
+fn huddles_show_and_are_asked_for_only_while_a_program_keeps_calls() {
     let (mut cx, view) = opened();
     let room = view.read(|chat| chat.room.as_ref().map(|room| room.id.clone()).unwrap());
     live_in(&cx, room);
-    (cx.host().stream::<view::methods::Changes<huddle::Huddle>>()).send(None);
     cx.run_until_parked();
     assert!(cx.has_text("Join huddle \u{b7} 2"), "{:?}", cx.texts());
-    cx.host().runs(&[]);
+    cx.host().fills(calls_trait::NAME, None);
     cx.run_until_parked();
     let asked_before = huddle_asks(&cx);
     cx.update(&view, |_, _, cx| cx.notify());
@@ -137,46 +127,27 @@ fn huddles_show_and_are_asked_for_only_while_huddle_runs() {
     assert!(cx.find("chat-room-huddle").is_none(), "{:?}", cx.texts());
     assert!(cx.find("chat-room-huddle-live").is_none());
     assert_eq!(huddle_asks(&cx), asked_before);
-    cx.host().runs(&[huddle::PROGRAM]);
+    cx.host().fills(calls_trait::NAME, Some(huddle::PROGRAM));
     cx.run_until_parked();
     assert!(cx.has_text("Join huddle \u{b7} 2"), "{:?}", cx.texts());
 }
 
 fn huddle_asks(cx: &TestAppContext) -> usize {
-    cx.host()
-        .requests::<view::methods::Query<huddle::Huddle>>()
-        .len()
+    cx.host().requests::<Calls>().len()
 }
 
 #[test]
-fn a_renamed_huddle_is_followed_and_opened_under_the_id_programs_answers() {
-    const RENAMED: &str = "acme/huddle";
+fn another_program_that_takes_calls_over_is_followed_and_opened() {
+    const OTHER: &str = "acme/huddle";
     let (mut cx, view) = opened();
     let (room, chain) = cx.update(&view, |chat, _, _| {
         let room = chat.room.as_ref().map(|room| room.id.clone()).unwrap();
         (room, chat.session.chain_id.clone())
     });
-    cx.host()
-        .handle::<Ask<programs::Programs>>(|asked| match asked {
-            programs::Query::Program(name) if name == huddle::PROGRAM => {
-                Ok(programs::Reply::Program {
-                    height: 1,
-                    entry: Some(programs::Entry {
-                        code: abi::BlobId::Sha256([41; 32]),
-                        program: RENAMED.to_owned(),
-                        params: vec![],
-                    }),
-                })
-            }
-            _ => Err(view::host::Error::new("unsupported", "No preview query")),
-        });
-    (cx.host()
-        .stream::<view::methods::Changes<programs::Programs>>())
-    .send(None);
+    cx.host().fills(calls_trait::NAME, Some(OTHER));
     cx.run_until_parked();
     assert!(cx.has_text("Huddle"), "{:?}", cx.texts());
     live_in(&cx, room.clone());
-    cx.host().stand::<huddle::Huddle>().moved();
     cx.run_until_parked();
     assert!(cx.has_text("Join huddle \u{b7} 2"), "{:?}", cx.texts());
     cx.host().handle::<view::methods::LinkVisit>(|_| Ok(()));
@@ -187,7 +158,7 @@ fn a_renamed_huddle_is_followed_and_opened_under_the_id_programs_answers() {
             .visited(view::methods::LinkPlace::Window)
             .last()
             .cloned(),
-        ducklink::mint(&chain, RENAMED, &["place", &room])
+        ducklink::mint(&chain, OTHER, &["place", &room])
     );
 }
 

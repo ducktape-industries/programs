@@ -27,22 +27,22 @@ pub(crate) struct InSight {
     opened_since: bool,
 }
 
-/// The quickchat of an ask, which the ask itself opens: it comes a moment after the line does.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+/// The conversation of an ask, which the ask itself opens: it comes a moment after the line does.
+#[derive(Clone, Debug, PartialEq, Eq)]
 pub(crate) enum Chat {
     Coming,
-    At(u64),
+    At(question_view::Opened),
 }
 
 /// What the line says: who was asked and how that stands, how many rows it took off, the words it was
-/// asked in, its quickchat, whether Undo puts the rows back and whether it is over, so it can be put away.
+/// asked in, its conversation, whether Undo puts the rows back and whether it is over, so it can be put away.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub(crate) struct Says {
     pub(crate) agent: u64,
     stands: String,
     removed: Option<String>,
     said: Option<String>,
-    pub(crate) quickchat: Option<Chat>,
+    pub(crate) talk: Option<Chat>,
     pub(crate) undoes: bool,
     pub(crate) is_over: bool,
 }
@@ -54,7 +54,7 @@ impl Says {
             stands,
             removed: None,
             said: None,
-            quickchat: None,
+            talk: None,
             undoes: false,
             is_over: false,
         }
@@ -105,19 +105,19 @@ impl Sidebar {
     }
 
     pub(crate) fn tidy_says(&self) -> Option<Says> {
-        let runs = self.tidy.quickchat.runs();
-        let (says, quickchat) = match self.tidying() {
-            Some(_) if !runs => return None,
+        let is_taken = self.tidy.questions.program().is_some();
+        let (says, talk) = match self.tidying() {
+            Some(_) if !is_taken => return None,
             Some(tidying) => self.tidy_asked_says(tidying),
             None => self.tidy_ended(self.tidy_news()?)?,
         };
-        let quickchat = quickchat.filter(|_| runs);
-        Some(Says { quickchat, ..says })
+        let talk = talk.filter(|_| is_taken);
+        Some(Says { talk, ..says })
     }
 
     fn tidy_asked_says(&self, tidying: Tidying) -> (Says, Option<Chat>) {
         let agent = self.agent_name(tidying.agent);
-        let in_doubt = self.tidy.in_doubt & tidying.quickchat.is_none();
+        let in_doubt = self.tidy.in_doubt & tidying.talk.is_none();
         let stands = match in_doubt {
             true => say!(agent_not_yet_known_whether, agent),
             false => self.tidier_stands(agent),
@@ -126,7 +126,7 @@ impl Sidebar {
             said: tidying.said.filter(|_| !in_doubt),
             ..Says::only(tidying.agent, stands)
         };
-        let chat = tidying.quickchat.map_or(Chat::Coming, Chat::At);
+        let chat = tidying.talk.map_or(Chat::Coming, Chat::At);
         (says, (!in_doubt).then_some(chat))
     }
 
@@ -174,7 +174,7 @@ impl Sidebar {
             End::Stopped => over(say!(agent_s_tidy_was_stopped, agent)),
         };
         let on_its_way = (self.tidy.asking.is_some()).then_some(Chat::Coming);
-        Some((says, tidied.quickchat.map(Chat::At).or(on_its_way)))
+        Some((says, tidied.talk.map(Chat::At).or(on_its_way)))
     }
 
     pub(crate) fn told_on_screen(&mut self, on_screen: bool, cx: &mut Context<Self>) {

@@ -40,10 +40,13 @@ pub use behavior::{
     sheet, while_drawn,
 };
 mod embed;
+pub mod explorer;
 mod media;
 mod revised;
 mod running;
 pub use running::Running;
+mod seats;
+pub use seats::Seat;
 mod spotlight;
 mod web;
 pub use element::{
@@ -159,6 +162,7 @@ mod shortcuts;
 pub use shortcuts::Shortcut;
 pub mod stamped;
 pub mod store;
+pub mod talk;
 pub mod testing;
 pub mod undrawn;
 mod window;

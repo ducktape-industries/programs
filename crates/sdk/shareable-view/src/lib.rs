@@ -11,7 +11,7 @@ use files_sealed::settings::{self, Field, Shared, Sharing};
 use identity_contract::{
     EphemeralKey, ListedKey, Op as Identity, PageRequest, ResourceAddress, ask,
 };
-use profile_contract::{LINKS, Value};
+use profile_trait::{LINKS, Value};
 use valset_contract::{Motion, QueryPolicy};
 use view::accounts::Principal;
 use view::block_clock::BlockClock;
@@ -290,21 +290,14 @@ async fn ways(host: Host, reader: Option<u64>, openers: Vec<u64>) -> Result<Ways
             None => Ok(false),
         }
     };
-    let page = profile_contract::ask::Entries {
-        names: vec![LINKS.to_owned()],
-    };
     let (policy, page, votes, clock, faces, operates) = futures::try_join!(
         host.query(valset_contract::ask::QueryPolicy),
-        host.query(page),
+        page(host),
         votes::read(host, reader),
         BlockClock::read(host),
         view::accounts::named(host, openers.iter().copied()),
         operates,
     )?;
-    let page = page.into_iter().find_map(|(_, entry)| match entry?.value {
-        Value::Text(page) => Some(page),
-        Value::Blob { .. } => None,
-    });
     let named = openers.into_iter().filter_map(|account| {
         let name = faces.name(&Principal::Account(account))?;
         Some((account, name.to_owned()))
@@ -317,6 +310,21 @@ async fn ways(host: Host, reader: Option<u64>, openers: Vec<u64>) -> Result<Ways
         names: named.collect(),
         now: clock.time,
     })
+}
+
+/// The address of the page that opens the network's links, none where nothing here names one.
+async fn page(host: &Host) -> Result<Option<String>, Error> {
+    let named = profile_trait::ask::Entries {
+        names: vec![LINKS.to_owned()],
+    };
+    let named = match host.query(named).await {
+        Err(refused) if refused.code == error::code::UNSUPPORTED => Vec::new(),
+        named => named?,
+    };
+    Ok(named.into_iter().flatten().find_map(|entry| match entry {
+        Value::Text(page) => Some(page),
+        Value::Blob { .. } => None,
+    }))
 }
 
 /// The password of a link that this reader's devices keep.

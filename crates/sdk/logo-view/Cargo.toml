@@ -11,7 +11,7 @@ doctest = false
 [dependencies]
 abi.workspace = true
 ownership-contract = { path = "../../system/ownership/contract" }
-profile-contract = { path = "../../app/profile/contract" }
+profile-trait = { path = "../../traits/profile" }
 view = { path = "../view" }
 
 [build-dependencies]

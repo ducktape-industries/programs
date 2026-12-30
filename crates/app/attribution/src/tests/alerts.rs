@@ -1,5 +1,7 @@
 //! What an account asks to be alerted of: raised in its own notices alone, once an act, and followed
 //! through a program's rename.
+use ::program::within::Sealed;
+
 use super::*;
 
 const ANSWER: &str = "answer";
@@ -228,4 +230,48 @@ fn a_program_that_does_not_run_is_refused_and_one_that_is_gone_is_taken_back() {
     assert_eq!(asked(&chain, signed(ADA)).unwrap().len(), 1);
     alert_me_of(&chain, REPORTER, &[]).unwrap();
     assert_eq!(asked(&chain, signed(ADA)).unwrap(), []);
+}
+
+#[test]
+fn what_an_account_chose_and_received_goes_by_the_trait_as_by_its_own_ops() {
+    use notifications_trait::{Op as Asked, Query as Question, Reply as Answer};
+    let chain = chain();
+    tell(&chain, telling("t", 1, Actor::System, vec![quiet(1, POST)]));
+    let sends = |origin: Origin, op: &Asked| {
+        let sent = chain.submit(origin, PROGRAM, &Sealed::of::<Asked>(op));
+        sent.map(drop).map_err(|refusal| refusal.code)
+    };
+    let alert_me_of = Asked::AlertMeOf {
+        program: REPORTER.into(),
+        reasons: vec![defined(ANSWER)],
+    };
+    sends(signed(ADA), &alert_me_of).unwrap();
+    sends(signed(ADA), &Asked::Received { through: 1 }).unwrap();
+    assert_eq!(
+        asked(&chain, signed(ADA)).unwrap(),
+        [(REPORTER.to_owned(), defined(ANSWER))]
+    );
+    let answer = |origin: Origin, question: &Question| {
+        chain.query_as::<_, Answer>(origin, PROGRAM, &Sealed::of::<Asked>(question))
+    };
+    let received = Question::Received { account: 1 };
+    assert_eq!(
+        answer(signed(ADA), &received).unwrap(),
+        Answer::Received(Some(1))
+    );
+    let alerts = Question::Alerts {
+        account: 1,
+        page: PageRequest::default(),
+    };
+    let Answer::Alerts(alerts_of) = answer(signed(ADA), &alerts).unwrap() else {
+        panic!("Alerts answers what an account asked for")
+    };
+    assert_eq!(alerts_of.items.len(), 1);
+    for question in [&received, &alerts] {
+        let refused = answer(signed(b"nobody"), question).unwrap_err();
+        assert_eq!(refused.code, code::UNAUTHORIZED);
+    }
+    let own = crate::describe(&Op::Received { through: 1 });
+    let said = Sealed::of::<Asked>(&Asked::Received { through: 1 }).bytes();
+    assert_eq!(crate::describe_by_trait(&said), Some(own));
 }

@@ -36,6 +36,7 @@ use serde::{Deserialize, Serialize};
 use crate::WidgetCommand;
 pub use describe::{Description, Field, To, Value};
 use program::asks;
+use program::implements::Called;
 pub use program::{Interface, Program};
 
 pub mod older;
@@ -219,7 +220,9 @@ pub const GONE: &[&str] = &[
 // ---------- the node ----------
 
 // A node method is addressed to an [`Interface`]: the impl in the program's
-// contract crate, on its `Contract` (`Query<chat_contract::Contract>`).
+// contract crate, on its `Contract` (`Query<chat_contract::Contract>`), or a
+// trait's (`Query<files_trait::Asked>`), whose name is its role's: the SDK
+// puts there the program that fills it.
 
 /// The envelope of a node method: the program addressed and the bytes it
 /// gets, which the host signs into a frame without reading.
@@ -238,7 +241,7 @@ impl Call {
         asks::every_op::<P>();
         Self {
             target: program.into(),
-            body: encode(op),
+            body: asked_as::<P, _>(op),
         }
     }
 
@@ -247,17 +250,37 @@ impl Call {
         asks::query::<A>();
         Self {
             target: program.into(),
-            body: encode::<<A::Program as Interface>::Query>(&ask.into()),
+            body: asked_as::<A::Program, <A::Program as Interface>::Query>(&ask.into()),
         }
     }
 }
 
-fn decode_call<T: BorshDeserialize>(bytes: &[u8], target: &str) -> Result<T, String> {
+/// An op or a query of `P` as the program that gets it reads it: one of a trait under the trait's name,
+/// which whichever program implements it takes for no op or query of its own.
+fn asked_as<P: Interface, T: BorshSerialize>(asked: &T) -> Vec<u8> {
+    match P::TRAIT {
+        Some(of) => Called::sealed(of, asked),
+        None => encode(asked),
+    }
+}
+
+/// What `P` was asked in a call: one by a trait names whichever program fills the trait's role.
+fn read_as<P: Interface, T: BorshDeserialize>(call: &[u8]) -> Result<T, String> {
+    let Some(of) = P::TRAIT else {
+        return decode(&called(call, P::NAME)?);
+    };
+    let call: Call = crate::decode_asked(call)?;
+    let called = Called::read(&call.body).filter(|called| called.of == of);
+    let called = called.ok_or_else(|| format!("expected what is asked by the trait {of}"))?;
+    decode(&called.asked)
+}
+
+fn called(bytes: &[u8], target: &str) -> Result<Vec<u8>, String> {
     let call: Call = crate::decode_asked(bytes)?;
     if call.target != target {
         return Err(format!("expected target {target}, got {}", call.target));
     }
-    decode(&call.body)
+    Ok(call.body)
 }
 
 /// `program.query`: one query to `P`, answered with the bytes it `Respond`ed.
@@ -275,11 +298,11 @@ impl<P: Interface> Method for Query<P> {
     fn encode_request(request: &P::Query) -> Vec<u8> {
         crate::encode(&Call {
             target: P::NAME.into(),
-            body: encode(request),
+            body: asked_as::<P, _>(request),
         })
     }
     fn decode_request(bytes: &[u8]) -> Result<P::Query, String> {
-        decode_call(bytes, P::NAME)
+        read_as::<P, _>(bytes)
     }
     fn encode_reply(reply: &P::Reply) -> Vec<u8> {
         encode(reply)
@@ -320,7 +343,7 @@ where
         })
     }
     fn decode_request(bytes: &[u8]) -> Result<T::Ask, String> {
-        decode_call(bytes, T::NAME)
+        decode(&called(bytes, T::NAME)?)
     }
     fn encode_reply(reply: &T::Answer) -> Vec<u8> {
         encode(reply)
@@ -528,11 +551,11 @@ impl<P: Interface> Method for Submit<P> {
     fn encode_request(request: &P::Op) -> Vec<u8> {
         crate::encode(&Call {
             target: P::NAME.into(),
-            body: encode(request),
+            body: asked_as::<P, _>(request),
         })
     }
     fn decode_request(bytes: &[u8]) -> Result<P::Op, String> {
-        decode_call(bytes, P::NAME)
+        read_as::<P, _>(bytes)
     }
     fn encode_reply(reply: &Submitted) -> Vec<u8> {
         crate::encode(reply)
@@ -686,11 +709,11 @@ impl<P: Interface> Method for Watch<P> {
     fn encode_request(request: &P::Query) -> Vec<u8> {
         crate::encode(&Call {
             target: P::NAME.into(),
-            body: encode(request),
+            body: asked_as::<P, _>(request),
         })
     }
     fn decode_request(bytes: &[u8]) -> Result<P::Query, String> {
-        decode_call(bytes, P::NAME)
+        read_as::<P, _>(bytes)
     }
     fn encode_reply(reply: &Option<P::Reply>) -> Vec<u8> {
         crate::encode(&Pushed(reply.as_ref().map(encode)))

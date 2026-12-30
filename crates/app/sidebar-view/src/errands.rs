@@ -5,18 +5,19 @@
 //! with its seat.
 use std::collections::BTreeMap;
 
-use chat_contract::RoomName;
-use conversations_contract::{Address, Block, Resource};
-use harness_contract::PageRequest;
-use profile_contract::Value;
-use quickchat_ask::{Asked, Question};
+use agents_trait::Whom;
+use messaging_trait::{Address, Block, Post, Resource, Said};
+use profile_trait::Value;
+use question_view::{Asked, Question, Talk};
+use rooms_trait::RoomName;
 use view::design::sentence;
 use view::methods::{
-    Call, EndSlotErrand, Interface, Session, SetSlotAskable, SlotAskable, SlotAskee, SlotDone,
-    SlotEnd, SlotOp, SlotQuestion, SlotReport, SlotSend, Submitted, WatchSlotQuestions,
-    WatchSlotReports, refusal,
+    Call, EndSlotErrand, Session, SetSlotAskable, SlotAskable, SlotAskee, SlotDone, SlotEnd,
+    SlotOp, SlotQuestion, SlotReport, SlotSend, Submitted, WatchSlotQuestions, WatchSlotReports,
+    refusal,
 };
 use view::prelude::*;
+use view::talk;
 
 use crate::notifier::{SidebarNotices, log_refused};
 
@@ -73,7 +74,7 @@ impl SidebarNotices {
                 }
             }
         }
-        if is_another | (before.runs_as != session.runs_as) {
+        if is_another {
             self.say_who_is_askable(cx);
         }
         self.run_errands(cx);
@@ -89,10 +90,8 @@ impl SidebarNotices {
             cx.host().notify::<SetSlotAskable>(SlotAskable::Nobody);
             return;
         };
-        let quickchat = errands.session.runs_as(quickchat_contract::PROGRAM);
-        let quickchat = quickchat.to_owned();
         errands.askable = Some(cx.keep(
-            move |_, reading| askable(reading.host(), account, quickchat.clone()),
+            move |_, reading| askable(reading.host(), account),
             |_, read, cx| {
                 let who = read.unwrap_or_else(|refused| SlotAskable::Unread(sentence(&refused)));
                 cx.host().notify::<SetSlotAskable>(who);
@@ -113,8 +112,6 @@ impl SidebarNotices {
             out,
             ..
         } = errands;
-        let chat = session.runs_as(chat_contract::PROGRAM);
-        let quickchat = session.runs_as(quickchat_contract::PROGRAM);
         out.retain(|key, _| {
             let asked = questions.iter().map(|question| &question.key);
             asked
@@ -123,15 +120,14 @@ impl SidebarNotices {
         });
         for question in questions {
             if !out.contains_key(&question.key) {
-                let chain = session.chain_id.clone();
-                let answer = ask(cx.host(), chain, quickchat.to_owned(), question.clone());
+                let answer = ask(cx.host(), session.chain_id.clone(), question.clone());
                 let doing = cx.hear(answer, Self::errand_done);
                 out.insert(question.key.clone(), Some(doing));
             }
         }
         for report in reports {
             if !out.contains_key(&report.key) {
-                let answer = post(cx.host(), chat.to_owned(), report.clone());
+                let answer = post(cx.host(), session.chain_id.clone(), report.clone());
                 let doing = cx.hear(answer, Self::errand_done);
                 out.insert(report.key.clone(), Some(doing));
             }
@@ -143,14 +139,17 @@ impl SidebarNotices {
     }
 }
 
-async fn askable(host: Host, account: u64, quickchat: String) -> Result<SlotAskable, Error> {
-    let (_, running, _) = host.query(programs_contract::ask::Roster).await?;
-    let takes_questions = running.iter().any(|entry| entry.program == quickchat);
-    if !takes_questions {
-        return Ok(SlotAskable::Nobody);
+async fn askable(host: Host, account: u64) -> Result<SlotAskable, Error> {
+    match host.seat(questions_trait::NAME).await {
+        Ok(_) => {}
+        Err(refused) if refused.code == error::code::UNSUPPORTED => return Ok(SlotAskable::Nobody),
+        Err(refused) => return Err(refused),
     }
-    let agents =
-        host.query_all(|page: PageRequest| harness_contract::ask::Askable { account, page });
+    let agents = host.query_all(|page| agents_trait::ask::Askable {
+        account,
+        of: Whom::Anyone,
+        page,
+    });
     let agents = agents.await?.into_iter().map(|agent| SlotAskee {
         account: agent.agent,
         name: agent.name,
@@ -160,30 +159,32 @@ async fn askable(host: Host, account: u64, quickchat: String) -> Result<SlotAska
 
 /// Sends the one op of the errand of `key`. The app refuses a second (`needs_gesture`), as to a
 /// notifier that took over from the one that sent it, and how the first went is not known then.
-async fn send<P: Interface>(
+async fn send(
     host: &Host,
     key: &str,
-    op: &P::Op,
+    call: impl Future<Output = Result<Call, Error>>,
 ) -> Option<Result<Submitted, Error>> {
-    let op = SlotOp {
-        key: key.to_owned(),
-        call: Call::op::<P>(P::NAME, op),
+    let sent = match call.await {
+        Ok(call) => {
+            let key = key.to_owned();
+            host.ask::<SlotSend>(SlotOp { key, call }).await
+        }
+        Err(nobody_takes_it) => Err(nobody_takes_it),
     };
-    let sent = host.ask::<SlotSend>(op).await;
     let is_out_already = matches!(&sent, Err(refused) if refused.code == refusal::NEEDS_GESTURE);
     (!is_out_already).then_some(sent)
 }
 
-async fn ask(host: Host, chain: String, runs_as: String, question: SlotQuestion) -> SlotDone {
+async fn ask(host: Host, chain: String, question: SlotQuestion) -> SlotDone {
     let SlotQuestion { key, account, text } = question;
     let question = Question {
         message_id: format!("ask-{key}"),
         agent: account,
         text: text.trim().to_owned(),
     };
-    let end = match asked(host, &runs_as, &key, &question).await {
-        Asked::Opened(quickchat) => SlotEnd::Done {
-            link: link_to(&chain, quickchat).unwrap_or_default(),
+    let end = match asked(host, &key, &question).await {
+        Asked::Opened(opened) => SlotEnd::Done {
+            link: opened.link(&chain).unwrap_or_default(),
             place: String::new(),
         },
         Asked::Refused(why) => SlotEnd::Refused(why),
@@ -192,96 +193,86 @@ async fn ask(host: Host, chain: String, runs_as: String, question: SlotQuestion)
     SlotDone { key, end }
 }
 
-async fn asked(host: Host, runs_as: &str, key: &str, question: &Question) -> Asked {
-    let op = if question.text.is_empty() {
+async fn asked(host: Host, key: &str, question: &Question) -> Asked {
+    let sent = if question.text.is_empty() {
         let agent = question.agent;
-        quickchat_contract::Op::GoOn { agent }
+        let opens = host.addressed(questions_trait::act::Open { agent });
+        send(&host, key, opens).await
     } else {
-        match quickchat_ask::posted(&host, runs_as, question.message_id.clone()).await {
-            Ok(Some(quickchat)) => return Asked::Opened(quickchat),
-            Ok(None) => quickchat_ask::said(question),
+        match question_view::put(&host, question.message_id.clone()).await {
+            Ok(Some(opened)) => return Asked::Opened(opened),
+            Ok(None) => {}
             Err(_) => return Asked::InDoubt,
         }
+        let asks = host.addressed(question_view::act_of(question, Talk::Going));
+        send(&host, key, asks).await
     };
-    match send::<quickchat_contract::Contract>(&host, key, &op).await {
-        Some(sent) => quickchat_ask::settled(host, runs_as, question, sent).await,
+    match sent {
+        Some(sent) => question_view::settled(host, question, sent).await,
         None => Asked::InDoubt,
     }
 }
 
-fn link_to(chain: &str, quickchat: u64) -> Option<String> {
-    ducklink::mint(
-        chain,
-        quickchat_contract::PROGRAM,
-        &[&quickchat.to_string()],
-    )
-}
-
-async fn post(host: Host, chat: String, report: SlotReport) -> SlotDone {
+async fn post(host: Host, chain: String, report: SlotReport) -> SlotDone {
     let key = report.key.clone();
-    let end = match posted(&host, &chat, report).await {
+    let end = match posted(&host, &chain, report).await {
         Ok(end) => end,
         Err(refused) => SlotEnd::Refused(sentence(&refused)),
     };
     SlotDone { key, end }
 }
 
-async fn posted(host: &Host, chat: &str, report: SlotReport) -> Result<SlotEnd, Error> {
+async fn posted(host: &Host, chain: &str, report: SlotReport) -> Result<SlotEnd, Error> {
     let message_id = format!("report-{}", report.key);
     match posted_in(host, &message_id).await {
-        Ok(Some(place)) => return Ok(reported(host, chat, place).await),
+        Ok(Some(place)) => return Ok(reported(host, place).await),
         Ok(None) => {}
         Err(_) => return Ok(SlotEnd::InDoubt),
     }
-    let place = where_reports_go(host, chat).await?;
-    let op = conversations_contract::Op::Post {
+    let place = where_reports_go(host, chain).await?;
+    let post = Post {
         at: Address::of(place.clone()),
         message_id: message_id.clone(),
-        blocks: vec![
+        said: Said::Blocks(vec![
             Block::paragraph(report.title),
             Block::Code {
                 lang: None,
                 text: report.details,
             },
-        ],
-        in_timeline: false,
+        ]),
+        author: None,
     };
-    let undone = match send::<conversations_contract::Contract>(host, &report.key, &op).await {
-        Some(Ok(Submitted::Applied { .. })) => return Ok(reported(host, chat, place).await),
+    let posts = host.addressed(messaging_trait::act::Post(post));
+    let undone = match send(host, &report.key, posts).await {
+        Some(Ok(Submitted::Applied { .. })) => return Ok(reported(host, place).await),
         Some(Ok(Submitted::Refused { refusal, .. }) | Err(refusal)) => {
             SlotEnd::Refused(sentence(&refusal))
         }
         Some(Ok(Submitted::InDoubt { .. })) | None => SlotEnd::InDoubt,
     };
     match posted_in(host, &message_id).await {
-        Ok(Some(place)) => Ok(reported(host, chat, place).await),
+        Ok(Some(place)) => Ok(reported(host, place).await),
         Ok(None) | Err(_) => Ok(undone),
     }
 }
 
 /// The conversation a message was posted in, once it is.
 async fn posted_in(host: &Host, message_id: &str) -> Result<Option<Resource>, Error> {
-    let message_id = message_id.to_owned();
-    let asked = conversations_contract::ask::MessageById { message_id };
-    let row = host.query(asked).await?;
-    Ok(row.and_then(|row| Resource::of_key(&row.root_key)))
-}
-
-/// A room of the network's chat, which runs as `chat` there.
-fn room_of(chat: &str, id: &str) -> Resource {
-    Resource {
-        program: chat.to_owned(),
-        ..chat_contract::resource(id)
-    }
+    let asked = messaging_trait::ask::Message {
+        message_id: message_id.to_owned(),
+        reader: None,
+    };
+    let said = host.query(asked).await?;
+    Ok(said.map(|said| said.at.resource))
 }
 
 /// A report that is there, and what the person knows its place by.
-async fn reported(host: &Host, chat: &str, resource: Resource) -> SlotEnd {
-    let is_room = resource == room_of(chat, &resource.id);
+async fn reported(host: &Host, resource: Resource) -> SlotEnd {
+    let rooms = host.seat(rooms_trait::NAME).await.ok();
+    let is_room = rooms.is_some_and(|rooms| resource == rooms_trait::room(&rooms, &resource.id));
     let id = resource.id.clone();
-    let asked = conversations_contract::ask::Label { resource };
-    let label = host.query(asked).await.ok().flatten();
-    let title = label.map_or(id, |label| label.title);
+    let label = talk::label(host, &Address::of(resource)).await;
+    let title = label.ok().flatten().map_or(id, |label| label.title);
     SlotEnd::Done {
         link: String::new(),
         place: if is_room { format!("#{title}") } else { title },
@@ -290,35 +281,35 @@ async fn reported(host: &Host, chat: &str, resource: Resource) -> SlotEnd {
 
 /// Where this network reads reports: the conversation its profile's `reports` links to, or without one
 /// its room called qa.
-async fn where_reports_go(host: &Host, chat: &str) -> Result<Resource, Error> {
+async fn where_reports_go(host: &Host, chain: &str) -> Result<Resource, Error> {
     let names = vec![REPORTS.to_owned()];
-    let entries = host.query(profile_contract::ask::Entries { names }).await?;
-    match entries.into_iter().find_map(|(_, entry)| entry) {
-        None => the_qa_room(host, chat).await,
-        Some(entry) => match entry.value {
-            Value::Text(link) => the_linked(host, link).await,
-            Value::Blob { .. } => Err(misplaced()),
-        },
+    let entries = host.query(profile_trait::ask::Entries { names }).await?;
+    match entries.into_iter().next().flatten() {
+        None => the_qa_room(host).await,
+        Some(Value::Text(link)) => the_linked(host, chain, &link).await,
+        Some(Value::Blob { .. }) => Err(misplaced()),
     }
 }
 
-async fn the_linked(host: &Host, link: String) -> Result<Resource, Error> {
-    let asked = conversations_contract::ask::Linked { link };
-    match host.query(asked).await? {
-        Some((resource, None)) => Ok(resource),
-        Some((_, Some(_))) | None => Err(misplaced()),
+async fn the_linked(host: &Host, chain: &str, link: &str) -> Result<Resource, Error> {
+    match talk::named(host, chain, link).await? {
+        Some((at, None)) if at.anchor.is_empty() => Ok(at.resource),
+        Some(_) | None => Err(misplaced()),
     }
 }
 
-async fn the_qa_room(host: &Host, chat: &str) -> Result<Resource, Error> {
-    let rooms = host.query_all(|page| chat_contract::ask::RoomsNamed {
+async fn the_qa_room(host: &Host) -> Result<Resource, Error> {
+    let rooms = host.query_all(|page| rooms_trait::ask::Named {
         starts: QA.to_owned(),
         page,
     });
     let is_qa = |room: &RoomName| room.name.rsplit('/').next() == Some(QA);
-    let mut rooms = rooms.await?.into_iter().filter(is_qa);
-    match (rooms.next(), rooms.next()) {
-        (Some(room), None) => Ok(room_of(chat, &room.id)),
+    let mut named_qa = rooms.await?.into_iter().filter(is_qa);
+    match (named_qa.next(), named_qa.next()) {
+        (Some(room), None) => {
+            let keeper = host.seat(rooms_trait::NAME).await?;
+            Ok(rooms_trait::room(&keeper, &room.id))
+        }
         (None, _) => Err(nowhere(say!(this_network_has_no_open))),
         (Some(_), Some(_)) => Err(nowhere(say!(this_network_has_more_than))),
     }

@@ -259,6 +259,7 @@ fn a_change_the_head_reached_is_read_again_and_runs_once_programs_lists_it_no_mo
         by: None,
     };
     let at = tip.clone();
+    cx.host().answers_who_fills();
     cx.host().handle::<Query<Programs>>(move |query| {
         let height = *at.borrow();
         Ok(match query {

@@ -11,7 +11,7 @@ doctest = false
 
 [dependencies]
 view = { path = "../../sdk/view" }
-files-contract = { path = "../files/contract" }
+files-trait = { path = "../../traits/files" }
 file-reads = { path = "../../lib/file-reads" }
 canvas-files = { path = "../../lib/canvas-files" }
 futures.workspace = true
@@ -24,6 +24,3 @@ sentences = { path = "../../sdk/sentences" }
 
 [package.metadata.ducktape]
 ships = true
-
-[dev-dependencies]
-files = { path = "../files" }

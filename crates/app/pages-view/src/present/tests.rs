@@ -130,9 +130,9 @@ fn seat(me: u64, relay: &Relay, says: &Says) -> Seat {
     let host = cx.host();
     host.never::<view::methods::Query<identity::Identity>>();
     host.never::<view::methods::Query<chat::Chat>>();
-    host.never::<view::methods::Query<conversations::Conversations>>();
-    host.never::<view::methods::Query<harness::Harness>>();
-    host.never::<view::methods::Query<hierarchy::Hierarchy>>();
+    host.never::<view::methods::Query<messaging_trait::Asked>>();
+    host.never::<view::methods::Query<agents_trait::Asked>>();
+    host.never::<view::methods::Query<hierarchy_trait::Asked>>();
     host.handle::<HostRandom>(|n| Ok(vec![7; n as usize]));
     host.handle::<Submit<pages::Pages>>(|_| applied());
     reads_answer(&host, says);

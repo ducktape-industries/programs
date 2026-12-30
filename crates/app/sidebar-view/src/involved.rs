@@ -1,15 +1,16 @@
 //! The places the reader is involved in that hold something past where this device read them: each
-//! place the centre keeps a read position of (`host.read_places`), asked of conversations' `Unread`
+//! place the centre keeps a read position of (`host.read_places`), asked by messaging's `Unread`
 //! a page of places at a time, and filed under the item its label names. A page stands by itself, so
 //! a place read here, or a post in one, asks its own page again and no other.
 use std::collections::{BTreeMap, BTreeSet};
 
-use conversations_contract::{Address, Label, ReadPosition};
 use futures::future::try_join_all;
+use messaging_trait::{Address, Label, ReadTo};
 use view::Task;
 use view::host::unanswered;
 use view::methods::{ReadPlaces, WatchReadPlaces, refusal};
 use view::prelude::*;
+use view::talk;
 
 use crate::Sidebar;
 use crate::model::Lit;
@@ -28,13 +29,13 @@ pub(crate) struct Involved {
 /// One page of places with where each was read, and those of them that hold something unread.
 #[derive(Default)]
 struct Page {
-    positions: BTreeMap<String, ReadPosition>,
+    positions: BTreeMap<String, ReadTo>,
     lit: Reread<Vec<Lit>>,
 }
 
 impl Involved {
     /// Files where a place was read, and names its page if that moved.
-    fn read(&mut self, conversation: String, position: ReadPosition) -> Option<usize> {
+    fn read(&mut self, conversation: String, position: ReadTo) -> Option<usize> {
         let at = match self.page_of.get(&conversation) {
             Some(at) => *at,
             None => {
@@ -108,7 +109,7 @@ impl Sidebar {
     fn places_read(&mut self, places: ReadPlaces, cx: &mut Context<Self>) {
         let mut moved = BTreeSet::new();
         for place in places.places {
-            let position = ReadPosition {
+            let position = ReadTo {
                 since: place.since,
                 timeline: place.read_to,
                 threads: place.threads.into_iter().collect(),
@@ -130,7 +131,7 @@ impl Sidebar {
         );
     }
 
-    fn asked_places(&self, page: usize) -> Vec<(Address, ReadPosition)> {
+    fn asked_places(&self, page: usize) -> Vec<(Address, ReadTo)> {
         let page = self.involved.pages.get(&page);
         (page.into_iter().flat_map(|page| &page.positions))
             .filter_map(|(conversation, position)| {
@@ -158,9 +159,9 @@ impl Sidebar {
     }
 }
 
-async fn lit_of(host: Host, places: Vec<(Address, ReadPosition)>) -> Result<Vec<Lit>, Error> {
-    let asked = conversations_contract::ask::Unread {
-        places: places.clone(),
+async fn lit_of(host: Host, places: Vec<(Address, ReadTo)>) -> Result<Vec<Lit>, Error> {
+    let asked = messaging_trait::ask::Unread {
+        read: places.clone(),
     };
     let unread = host.query(asked).await?;
     let unread = places.into_iter().zip(unread).filter(|(_, unread)| *unread);
@@ -169,15 +170,12 @@ async fn lit_of(host: Host, places: Vec<(Address, ReadPosition)>) -> Result<Vec<
 }
 
 pub(crate) async fn label_of(host: &Host, at: &Address) -> Result<Option<Label>, Error> {
-    let resource = at.resource.clone();
-    let label = host
-        .query(conversations_contract::ask::Label { resource })
-        .await;
-    match label {
+    let whole = Address::of(at.resource.clone());
+    match talk::label(host, &whole).await {
         Ok(label) => Ok(label),
         Err(unread) if unanswered(&unread) => Err(unread),
         Err(refused) => {
-            let place = conversations_contract::link::path(at, None).join("/");
+            let place = messaging_trait::link::path(at, None).join("/");
             host.log(format!("Sidebar: the label of {place} refused: {refused}"));
             Ok(None)
         }
@@ -195,5 +193,5 @@ async fn filed(host: &Host, at: Address) -> Result<Option<Lit>, Error> {
 
 fn address_of(conversation: &str) -> Option<Address> {
     let path: Vec<&str> = conversation.split('/').collect();
-    conversations_contract::link::of(&path).map(|(at, _)| at)
+    messaging_trait::link::of(&path).map(|(at, _)| at)
 }

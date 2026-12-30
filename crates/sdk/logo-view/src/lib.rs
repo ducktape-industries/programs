@@ -5,7 +5,8 @@ extern crate view as _;
 
 mod render;
 
-use profile_contract::{BlobId, Contract as Profile, LARGEST_LOGO, Value};
+use abi::BlobId;
+use profile_trait::{GroupId, Kind, LARGEST_LOGO, Value, act, ask};
 use view::Ended;
 use view::prelude::*;
 
@@ -30,7 +31,7 @@ enum Access {
     Unowned,
     ReadOnly,
     Membership {
-        group: profile_contract::GroupId,
+        group: GroupId,
         account: u64,
         member: bool,
     },
@@ -55,13 +56,9 @@ enum Edit {
 }
 
 pub async fn logo(host: Host) -> Result<Option<Digest>, Error> {
-    let entries = host
-        .query(profile_contract::ask::Entries {
-            names: vec![LOGO.into()],
-        })
-        .await?;
-    let value = entries.into_iter().next().and_then(|(_, entry)| entry);
-    Ok(match value.map(|entry| entry.value) {
+    let names = vec![LOGO.into()];
+    let entries = host.query(ask::Entries { names }).await?;
+    Ok(match entries.into_iter().next().flatten() {
         Some(Value::Blob {
             id: BlobId::Sha256(id),
             media,
@@ -220,14 +217,14 @@ impl Logo {
 }
 
 async fn access(host: Host, account: Option<u64>) -> Result<Access, Error> {
-    let kinds = host.query(profile_contract::ask::Kinds).await?;
+    let kinds = host.query(ask::Kinds).await?;
     let supported = kinds
         .into_iter()
-        .any(|(name, kind)| name == LOGO && matches!(kind, profile_contract::Kind::Blob { .. }));
+        .any(|(name, kind)| name == LOGO && matches!(kind, Kind::Blob { .. }));
     if !supported {
         return Ok(Access::Unsupported);
     }
-    let Some(group) = host.query(profile_contract::ask::Owners).await? else {
+    let Some(group) = host.query(ask::Owners).await? else {
         return Ok(Access::Unowned);
     };
     let Some(account) = account else {
@@ -245,18 +242,13 @@ async fn access(host: Host, account: Option<u64>) -> Result<Access, Error> {
 
 async fn write(host: Host, picture: Option<(Digest, &'static str)>) -> Ended {
     let name = LOGO.to_owned();
-    let op = match picture {
-        Some((digest, media)) => profile_contract::Op::Set {
-            name,
-            value: Value::Blob {
-                id: BlobId::Sha256(digest),
-                media: media.into(),
-            },
-        },
-        None => profile_contract::Op::Clear { name },
+    let Some((digest, media)) = picture else {
+        return host.act(act::Clear { name }).await;
     };
-    let answer = host.ask::<Submit<Profile>>(op).await;
-    host.ended(profile_contract::PROGRAM, answer).await
+    let id = BlobId::Sha256(digest);
+    let media = media.to_owned();
+    let value = Value::Blob { id, media };
+    host.act(act::Set { name, value }).await
 }
 
 view::sentences!();

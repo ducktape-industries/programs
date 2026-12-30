@@ -57,7 +57,8 @@ impl View for Settings {
         .detach();
         self.ask_hosted(cx);
         self.watch(cx);
-        cx.follow_running(self, queries::HARNESS, |view| &mut view.harness, |_, _| {});
+        let agents = agents_trait::NAME;
+        cx.follow_seat(self, agents, |view| &mut view.runs_agents, |_, _| {});
     }
 }
 

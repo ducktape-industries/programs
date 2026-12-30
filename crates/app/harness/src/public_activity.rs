@@ -249,7 +249,8 @@ pub(crate) fn wrote(
         match PostInput::of(&input).destination() {
             Destination::Unsaid if still_forming => {}
             Destination::Unsaid | Destination::Nowhere => POST_PLACES.put(ctx, &key, &None),
-            Destination::At(place) => {
+            Destination::At(at) => {
+                let place = Place::from(at);
                 POST_PLACES.put(ctx, &key, &Some(place.clone()));
                 filed(ctx, conversation, &place)?;
                 crate::unsettled::posts_behind(ctx, conversation, block, &place)?;
@@ -585,7 +586,10 @@ fn mid_turn(activity: &Activity) -> bool {
     match activity.state {
         ActivityState::Preparing | ActivityState::Retrying | ActivityState::Answering => true,
         ActivityState::Tools => !activity.tools.items.is_empty(),
-        ActivityState::Waiting | ActivityState::Stopped | ActivityState::Held => false,
+        ActivityState::Waiting
+        | ActivityState::Stopped
+        | ActivityState::Held
+        | ActivityState::Other(_) => false,
     }
 }
 

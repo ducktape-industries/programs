@@ -65,6 +65,11 @@ pub(crate) async fn op<P: Interface>(host: &Host, op: P::Op) -> Result<Vec<u8>, 
     output(host.ended(P::NAME, answer).await, "")
 }
 
+/// An op of a role's trait, to the program that fills the role.
+pub(crate) async fn by_trait<A: program::Act>(host: &Host, act: A) -> Result<Vec<u8>, Undone> {
+    output(host.act(act).await, "")
+}
+
 /// Sends the steps as one, and says how they ended.
 pub(crate) async fn steps(host: &Host, steps: Vec<BulkStep>) -> Ended {
     let program = steps.first().map(|step| step.target.clone());

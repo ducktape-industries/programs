@@ -267,7 +267,7 @@ fn on_a_phone_a_review_under_way_is_finished_from_its_files() {
 
 #[test]
 fn on_a_phone_a_reply_that_comes_brings_the_conversation_to_its_end() {
-    type Chat = ::conversations::Conversations;
+    type Talks = messaging_trait::Asked;
     let mut cx = change("default");
     cx.simulate_input("forge-reply", "Looks good");
     press(&mut cx, "forge-reply-send");
@@ -279,22 +279,23 @@ fn on_a_phone_a_reply_that_comes_brings_the_conversation_to_its_end() {
     };
     assert_eq!(went_to_the_end(&cx), 0, "it is not among the lines yet");
 
-    let sent = cx.host().requests::<Submit<Chat>>();
-    let [conversations::Op::Post { message_id, .. }] = sent.as_slice() else {
+    let sent = cx.host().requests::<Submit<Talks>>();
+    let [messaging_trait::Op::Post(messaging_trait::Post { message_id, .. })] = sent.as_slice()
+    else {
         panic!("one reply is sent: {sent:?}");
     };
-    let posted = conversations::MsgRow {
+    let posted = messaging_trait::Message {
         message_id: message_id.clone(),
         ..message(99, forge::Principal::Account(2), "Looks good")
     };
-    cx.host().handle::<ProgramQuery<Chat>>(move |query| {
+    cx.host().handle::<ProgramQuery<Talks>>(move |query| {
         let mut answered = chat_answer(query);
-        if let conversations::Reply::Roots(page) = &mut answered {
+        if let messaging_trait::Reply::Messages(page) = &mut answered {
             page.items.insert(0, posted.clone());
         }
         Ok(answered)
     });
-    cx.host().stand::<Chat>().moved();
+    cx.host().stand::<Talks>().moved();
     cx.run_until_parked();
     assert_eq!(went_to_the_end(&cx), 1);
 }

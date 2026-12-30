@@ -1,10 +1,10 @@
 //! A link to something said on a change opens the change at those words, wherever in its conversation they
 //! stand, and a reply of the reader's is over once its line is read.
 use super::*;
-use conversations::{Address, MsgRow};
+use messaging_trait::{Address, Message, plain_text};
 use view::methods::{HostNavigate, HostReturn, HostRoute, Navigation};
 
-type Chat = ::conversations::Conversations;
+type Talks = messaging_trait::Asked;
 type Identities = ProgramQuery<Identity>;
 type Programs = ProgramQuery<programs::Programs>;
 
@@ -16,30 +16,31 @@ const REVIEWED: u64 = 2;
 
 fn seq_of_the_reply() -> u64 {
     let lines = forge_lines();
-    let reply = lines.iter().find(|line| line.text == "Reading it now");
+    let is_the_reply = |line: &&Message| plain_text(&line.blocks) == "Reading it now";
+    let reply = lines.iter().find(is_the_reply);
     reply.expect("somebody replied").seq
 }
 
-fn answers_under(root: u64) -> Vec<MsgRow> {
+fn answers_under(root: u64) -> Vec<Message> {
     let answer = |nth: u64| {
         let said = format!("Answer {nth} to {root}");
-        message(
-            100 * root + nth,
-            forge::Principal::Account(4 + nth % 2),
-            &said,
-        )
+        let by = forge::Principal::Account(4 + nth % 2);
+        Message {
+            at: Address::in_thread(of_change(1), Some(root)),
+            ..message(100 * root + nth, by, &said)
+        }
     };
     (1..=5).map(answer).collect()
 }
 
-fn answered(roots: &[u64]) -> Vec<MsgRow> {
+fn answered(roots: &[u64]) -> Vec<Message> {
     let mut lines = forge_lines();
     let named = lines.iter_mut().filter(|line| roots.contains(&line.seq));
-    named.for_each(|line| line.reply_count = 5);
+    named.for_each(|line| line.replies = 5);
     lines
 }
 
-fn newest_first(mut rows: Vec<MsgRow>, asked: &PageRequest) -> PageResponse<MsgRow> {
+fn newest_first(mut rows: Vec<Message>, asked: &PageRequest) -> PageResponse<Message> {
     rows.reverse();
     let from = asked.after.as_ref().map_or(0, |after| after[0] as usize);
     let to = (from + PAGE).min(rows.len());
@@ -50,37 +51,34 @@ fn newest_first(mut rows: Vec<MsgRow>, asked: &PageRequest) -> PageResponse<MsgR
     }
 }
 
-fn said_under(link: &str) -> Option<(Address, Option<u64>)> {
-    let (change, seq) = link.rsplit_once('/')?;
-    assert!(change.ends_with("/forge/project/change/1"), "{link}");
-    let seq: u64 = seq.parse().ok()?;
-    let answers = forge_lines().into_iter().flat_map(|line| {
-        let answers = answers_under(line.seq).into_iter();
-        let answers = answers.map(move |answer| (line.seq, answer.seq));
-        std::iter::once((line.seq, line.seq)).chain(answers)
+fn said(seq: u64) -> Vec<Message> {
+    let lines = forge_lines().into_iter();
+    let lines = lines.flat_map(|line| {
+        let answers = answers_under(line.seq);
+        std::iter::once(line).chain(answers)
     });
-    let (root, seq) = answers.into_iter().find(|(_, said)| *said == seq)?;
-    let change = forge::change_conversation(forge::PROGRAM, "project", 1);
-    let thread = (root != seq).then_some(root);
-    Some((Address::in_thread(change, thread), Some(seq)))
+    lines.filter(|line| line.seq == seq).collect()
 }
 
-fn talks(cx: &TestAppContext, lines: Vec<MsgRow>) {
+fn talks(cx: &TestAppContext, lines: Vec<Message>) {
     cx.host()
-        .handle::<ProgramQuery<Chat>>(move |query| match query {
-            conversations::Query::Roots { page, .. } => Ok(conversations::Reply::Roots(
-                newest_first(lines.clone(), &page),
-            )),
-            conversations::Query::RepliesBetween { root_seq, page, .. } => {
-                Ok(conversations::Reply::Thread {
-                    root: None,
-                    replies: newest_first(answers_under(root_seq), &page),
-                })
+        .handle::<ProgramQuery<Talks>>(move |query| match query {
+            messaging_trait::Query::Messages {
+                at, around, page, ..
+            } => {
+                assert_eq!(at.resource, of_change(1));
+                let said = match (around, at.thread()) {
+                    (Some(seq), _) => PageResponse {
+                        height: 1,
+                        items: said(seq),
+                        next: None,
+                    },
+                    (None, Some(root)) => newest_first(answers_under(root), &page),
+                    (None, None) => newest_first(lines.clone(), &page),
+                };
+                Ok(messaging_trait::Reply::Messages(said))
             }
-            conversations::Query::LinkedAt { link } => {
-                Ok(conversations::Reply::LinkedAt(said_under(&link)))
-            }
-            other => panic!("unexpected chat query: {other:?}"),
+            other => panic!("unexpected question of the conversation: {other:?}"),
         });
 }
 
@@ -201,7 +199,6 @@ fn what_a_link_leads_to_comes_late(cx: &TestAppContext) {
     });
     cx.host().handle_or_hold::<Programs>(|query| match query {
         programs::Query::Roles => Some(Ok(programs::Reply::Roles(abi::Roles::default()))),
-        programs::Query::Filled => Some(Ok(programs::Reply::Filled(Vec::new()))),
         _ => None,
     });
 }
@@ -314,22 +311,23 @@ fn a_message_says_how_many_answers_it_has_and_a_press_shows_them() {
 fn a_reply_is_over_once_its_line_is_read() {
     for size in [PHONE, WINDOW] {
         let (mut cx, view) = opened_at(size, "project/change/1");
-        cx.host().never::<Submit<Chat>>();
+        cx.host().never::<Submit<Talks>>();
         cx.simulate_input("forge-reply", "Looks good");
         press(&mut cx, "forge-reply-send");
         view.read(|forge| assert_eq!(forge.pending.len(), 1));
 
-        let sent = cx.host().requests::<Submit<Chat>>();
-        let [conversations::Op::Post { message_id, .. }] = sent.as_slice() else {
+        let sent = cx.host().requests::<Submit<Talks>>();
+        let [messaging_trait::Op::Post(messaging_trait::Post { message_id, .. })] = sent.as_slice()
+        else {
             panic!("one reply is sent: {sent:?}");
         };
         let mut lines = forge_lines();
-        lines.push(MsgRow {
+        lines.push(Message {
             message_id: message_id.clone(),
             ..message(99, forge::Principal::Account(2), "Looks good")
         });
         talks(&cx, lines);
-        cx.host().stand::<Chat>().moved();
+        cx.host().stand::<Talks>().moved();
         cx.run_until_parked();
         view.read(|forge| {
             assert!(forge.pending.is_empty());

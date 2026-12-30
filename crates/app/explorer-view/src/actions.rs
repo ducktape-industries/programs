@@ -255,7 +255,8 @@ impl Explorer {
 
     pub(crate) fn dm_link(&self, page: &OpenAccount) -> Option<String> {
         let account = page.account()?;
-        if !self.chat.runs() || !page.may_be_written() {
+        let keeps_rooms = self.rooms.program()?;
+        if !page.may_be_written() {
             return None;
         }
         let me = self.reader.account?;
@@ -265,8 +266,8 @@ impl Explorer {
         if account.revoked() {
             return None;
         }
-        let room = chat_contract::direct_room(me, &account.face());
-        ducklink::mint(&self.session_chain, chat_contract::PROGRAM, &[&room])
+        let room = rooms_trait::direct::with(me, &account.face());
+        ducklink::mint(&self.session_chain, keeps_rooms, &[&room])
     }
 
     pub(crate) fn copy(&mut self, text: String, control: &'static str, cx: &mut Context<Self>) {

@@ -1667,7 +1667,7 @@ fn a_mails_encryption_details_show_what_the_network_holds_and_the_message_that_b
         desk.sees("Invoice for December");
         desk.clicks("proof-1");
         desk.clicks("email-proof-block");
-        let block = proof_view::block_link(mail.kept.height);
+        let block = view::explorer::block(mail.kept.height);
         assert_eq!(desk.cx.host().requests::<LinkVisit>()[0].link, block);
         assert!(!desk.cx.has_text("Mina Park wrote"), "it left the card");
     }

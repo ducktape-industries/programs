@@ -5,20 +5,20 @@
 use std::collections::{BTreeMap, BTreeSet};
 use std::iter;
 
-use harness_contract::{Op, Place};
+use harness_contract::Op;
 use view::design::{Hand, HandOver, Moves, Stand};
 use view::faces::Wearer;
 use view::prelude::*;
 use working_view::asks::{self, Ask, Asked, AskedHand, Pressed, icon_of};
-use working_view::{AtWork, Busy, Hold, On, work_link};
+use working_view::{AtWork, Busy, Hold, On};
 
 use crate::Agents;
-use crate::places::Opening;
+use crate::links;
 use crate::told::tell;
 use crate::ui::work::{called, says};
 use crate::waits::held_by;
 use crate::walked::List;
-use crate::words::{place_label, serving_of};
+use crate::words::{models_link, place_label, serving_of};
 use crate::work::{Page, Row, Shelf, Shelved, Stands};
 
 const FIRST: usize = 5;
@@ -113,6 +113,8 @@ pub(crate) struct Listed {
 #[derive(Clone, Debug, Default, PartialEq)]
 pub(crate) struct Read {
     pub chain: String,
+    /// The link to where the accounts of the providers are mended.
+    pub models: Option<String>,
     pub agents: BTreeMap<u64, (String, Wearer)>,
     pub stopped: Vec<Stop>,
     pub asks: Vec<Ask>,
@@ -338,7 +340,7 @@ impl Front {
                 title,
                 at_once: 1,
                 again: self.asks_again(work.conversation),
-                link: work_link(&self.read.chain, busy.agent, work.conversation),
+                link: links::conversation(&self.read.chain, busy.agent, work.conversation),
             };
             pieces.push((link, piece));
         }
@@ -382,7 +384,7 @@ impl Front {
                 title: line.title.clone(),
                 at_once: 1,
                 again: true,
-                link: work_link(&self.read.chain, line.agent, line.conversation),
+                link: links::conversation(&self.read.chain, line.agent, line.conversation),
             };
             match groups.iter_mut().find(|group| group.agent == line.agent) {
                 Some(group) => {
@@ -534,28 +536,12 @@ impl Agents {
         let names = self.called();
         let (title, topic) = called(self, &row.about, lead);
         let hold = row.stands.hold();
-        let listens_at = match hold {
-            Some(Hold::Message { channel, .. }) => Place::at(channel, None).ok(),
-            _ => None,
-        };
-        let is_a_room =
-            |place: &&Place| matches!(place, Place::Channel { .. } | Place::Thread { .. });
-        let room = listens_at.as_ref().filter(is_a_room);
-        let is_elsewhere = |room: &&Place| {
-            let here = lead.place.as_ref().map(Place::room);
-            here != Some(room.room())
-        };
-        let link = match room.filter(is_elsewhere) {
-            Some(Place::Channel { channel } | Place::Thread { channel, .. }) => {
-                Opening::room(channel, None).link(&self.chain)
-            }
-            _ => (self.work().named(&row.about)).and_then(|named| named.link.clone()),
-        };
-        let at = room.or(lead.place.as_ref());
+        let link = (self.work().named(&row.about)).and_then(|named| named.link.clone());
+        let at = lead.place.as_ref();
         let place = match at {
             Some(place) => {
                 let label = place_label(lead.agent, place, names);
-                match is_a_room(&place) {
+                match place.is_a_room() {
                     true => say!(in_label, label),
                     false => say!(on_label, label),
                 }
@@ -573,10 +559,7 @@ impl Agents {
             Hold::Account(_) | Hold::Accounts(_) => {
                 say!(agent_waits_on_you, agent = names.name(lead.agent))
             }
-            hold => say!(
-                waiting_names,
-                names = held_by(hold, lead.agent, names, &self.waits())
-            ),
+            hold => say!(waiting_names, names = held_by(hold, names, &self.waits())),
         });
         let said = topic.or(waits);
         let ask = Ask {
@@ -631,6 +614,7 @@ impl Agents {
         });
         Read {
             chain: self.chain.clone(),
+            models: models_link(self),
             agents: agents.collect(),
             stopped: (rows(Shelf::Failing))
                 .filter_map(|row| self.front_stop(row))

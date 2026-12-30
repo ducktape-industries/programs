@@ -1141,7 +1141,7 @@ fn embedded(view: &Pages, row: u64, link: &str, cx: Cx, k: &Kit) -> AnyElement {
         cx.listener(move |view: &mut Pages, _: &ClickEvent, _, cx| view.follow(opened.clone(), cx));
     let under = view.labels.under(link);
     let title = view.labels.title(link);
-    let shows = match crate::blocks::names_a_page(link, &view.stored()) {
+    let shows = match crate::blocks::names_a_page(link, &view.renames()) {
         true => design::LinkShows::Drawn(None),
         false => design::LinkShows::Framed(|_| px(EMBED_MAX_H)),
     };
@@ -2391,13 +2391,23 @@ mod row_tests {
         ])
     }
 
-    #[test]
-    fn a_blocks_words_keep_their_box_whatever_is_drawn_beside_them() {
-        let mut cx = TestAppContext::new();
+    /// The view's host where nothing is answered yet, on a network with a program for what is said and
+    /// one for its files.
+    fn on_a_network() -> TestAppContext {
+        let cx = TestAppContext::new();
         let host = cx.host();
         host.never::<view::methods::Query<pages::Pages>>();
         host.never::<view::methods::Query<identity::Identity>>();
         host.never::<view::methods::Query<chat::Chat>>();
+        host.never::<view::methods::Query<messaging_trait::Asked>>();
+        host.never::<view::methods::Query<files_trait::Asked>>();
+        host.fills(files_trait::NAME, Some("ducktape-industries/files"));
+        cx
+    }
+
+    #[test]
+    fn a_blocks_words_keep_their_box_whatever_is_drawn_beside_them() {
+        let mut cx = on_a_network();
         let pages = cx.open::<Pages>();
         cx.simulate_resize(1800., 1000.);
         let mut words = Vec::new();
@@ -2455,11 +2465,7 @@ mod row_tests {
                 3,
             ),
         ]);
-        let mut cx = TestAppContext::new();
-        let host = cx.host();
-        host.never::<view::methods::Query<pages::Pages>>();
-        host.never::<view::methods::Query<identity::Identity>>();
-        host.never::<view::methods::Query<chat::Chat>>();
+        let mut cx = on_a_network();
         let pages = cx.open::<Pages>();
         for (touch, width, height) in [(false, 1800., 1000.), (true, 390., 844.)] {
             cx.simulate_touch(touch);
@@ -2530,11 +2536,8 @@ mod row_tests {
 
     #[test]
     fn a_command_click_opens_the_link_under_the_caret_and_an_arrow_onto_one_opens_nothing() {
-        let mut cx = TestAppContext::new();
+        let mut cx = on_a_network();
         let host = cx.host();
-        host.never::<view::methods::Query<pages::Pages>>();
-        host.never::<view::methods::Query<identity::Identity>>();
-        host.never::<view::methods::Query<chat::Chat>>();
         let pages = cx.open::<Pages>();
         cx.simulate_resize(1800., 1000.);
         cx.update(&pages, |view, _, cx| {
@@ -2575,11 +2578,7 @@ mod row_tests {
 
     #[test]
     fn the_header_leads_to_history_under_a_pointer_and_a_finger() {
-        let mut cx = TestAppContext::new();
-        let host = cx.host();
-        host.never::<view::methods::Query<pages::Pages>>();
-        host.never::<view::methods::Query<identity::Identity>>();
-        host.never::<view::methods::Query<chat::Chat>>();
+        let mut cx = on_a_network();
         let pages = cx.open::<Pages>();
         cx.simulate_resize(1800., 1000.);
         for me in [17, 15] {
@@ -2697,11 +2696,7 @@ mod row_tests {
             .map(|[when, what]| [when.as_str(), what.as_str()])
             .collect();
         let lines: Vec<&[&str]> = cells.iter().map(|cells| cells.as_slice()).collect();
-        let mut cx = TestAppContext::new();
-        let host = cx.host();
-        host.never::<view::methods::Query<pages::Pages>>();
-        host.never::<view::methods::Query<identity::Identity>>();
-        host.never::<view::methods::Query<chat::Chat>>();
+        let mut cx = on_a_network();
         let pages = cx.open::<Pages>();
         cx.simulate_resize(1800., 1000.);
         cx.update(&pages, |view, _, cx| {
@@ -2733,11 +2728,7 @@ mod row_tests {
             let words = format!("line {at}");
             block(5 + u64::from(at), pages::Kind::Paragraph, words, at + 2)
         }));
-        let mut cx = TestAppContext::new();
-        let host = cx.host();
-        host.never::<view::methods::Query<pages::Pages>>();
-        host.never::<view::methods::Query<identity::Identity>>();
-        host.never::<view::methods::Query<chat::Chat>>();
+        let mut cx = on_a_network();
         let pages = cx.open::<Pages>();
         cx.simulate_resize(1800., 1000.);
         cx.update(&pages, |view, _, cx| {
@@ -2767,11 +2758,7 @@ mod row_tests {
                 "HNDL. the ciphertext stays public on the chain",
             ],
         ]);
-        let mut cx = TestAppContext::new();
-        let host = cx.host();
-        host.never::<view::methods::Query<pages::Pages>>();
-        host.never::<view::methods::Query<identity::Identity>>();
-        host.never::<view::methods::Query<chat::Chat>>();
+        let mut cx = on_a_network();
         let pages = cx.open::<Pages>();
         for (width, height) in [(1800., 1000.), (390., 844.)] {
             cx.simulate_resize(width, height);
@@ -2854,7 +2841,8 @@ mod row_tests {
     #[test]
     fn a_line_as_wide_as_the_page_is_drawn_once_for_every_width_of_it() {
         let (mut cx, pages) = paged(700., false, |_| {});
-        cx.host().never::<view::methods::Query<files::Files>>();
+        cx.host()
+            .never::<view::methods::Query<files_trait::Asked>>();
         cx.update(&pages, |view, _, cx| {
             as_wide_as_the_page(view, cx);
             cx.notify();
@@ -2884,11 +2872,8 @@ mod row_tests {
 
     #[test]
     fn a_dragged_column_edge_widens_its_column_in_every_line_and_its_release_keeps_the_widths() {
-        let mut cx = TestAppContext::new();
+        let mut cx = on_a_network();
         let host = cx.host();
-        host.never::<view::methods::Query<pages::Pages>>();
-        host.never::<view::methods::Query<identity::Identity>>();
-        host.never::<view::methods::Query<chat::Chat>>();
         host.never::<view::methods::Submit<pages::Pages>>();
         host.handle::<view::methods::HostRandom>(|len| Ok(vec![14; len as usize]));
         let pages = cx.open::<Pages>();
@@ -2952,11 +2937,7 @@ mod row_tests {
 
     #[test]
     fn every_line_of_a_table_takes_the_pages_width_as_it_turns_wide_and_back() {
-        let mut cx = TestAppContext::new();
-        let host = cx.host();
-        host.never::<view::methods::Query<pages::Pages>>();
-        host.never::<view::methods::Query<identity::Identity>>();
-        host.never::<view::methods::Query<chat::Chat>>();
+        let mut cx = on_a_network();
         let pages = cx.open::<Pages>();
         cx.simulate_resize(1800., 1000.);
         for (wide, column) in [(false, 720.), (true, 960.), (false, 720.)] {
@@ -2978,11 +2959,8 @@ mod row_tests {
 
     #[test]
     fn an_arrow_on_a_focused_column_edge_keeps_one_step_at_once() {
-        let mut cx = TestAppContext::new();
+        let mut cx = on_a_network();
         let host = cx.host();
-        host.never::<view::methods::Query<pages::Pages>>();
-        host.never::<view::methods::Query<identity::Identity>>();
-        host.never::<view::methods::Query<chat::Chat>>();
         host.never::<view::methods::Submit<pages::Pages>>();
         host.handle::<view::methods::HostRandom>(|len| Ok(vec![14; len as usize]));
         let pages = cx.open::<Pages>();
@@ -3027,11 +3005,7 @@ mod row_tests {
     #[test]
     fn a_table_takes_a_sideways_swipe_only_the_ways_it_still_slides_and_clips_only_then() {
         use view::wire::Pans;
-        let mut cx = TestAppContext::new();
-        let host = cx.host();
-        host.never::<view::methods::Query<pages::Pages>>();
-        host.never::<view::methods::Query<identity::Identity>>();
-        host.never::<view::methods::Query<chat::Chat>>();
+        let mut cx = on_a_network();
         let pages = cx.open::<Pages>();
         cx.simulate_resize(390., 844.);
         let drawn = |cx: &mut TestAppContext, columns: usize| {
@@ -3099,11 +3073,7 @@ mod row_tests {
 
     #[test]
     fn at_phone_width_the_words_take_the_pane_and_the_table_draws_in_it() {
-        let mut cx = TestAppContext::new();
-        let host = cx.host();
-        host.never::<view::methods::Query<pages::Pages>>();
-        host.never::<view::methods::Query<identity::Identity>>();
-        host.never::<view::methods::Query<chat::Chat>>();
+        let mut cx = on_a_network();
         let pages = cx.open::<Pages>();
         cx.simulate_resize(390., 844.);
         cx.update(&pages, |view, _, cx| {
@@ -3139,18 +3109,15 @@ mod row_tests {
 
     #[test]
     fn a_row_drawn_before_its_writers_picture_lands_draws_it_once_it_does() {
-        let mut cx = TestAppContext::new();
+        let mut cx = on_a_network();
         let host = cx.host();
-        host.never::<view::methods::Query<pages::Pages>>();
-        host.never::<view::methods::Query<identity::Identity>>();
-        host.never::<view::methods::Query<chat::Chat>>();
         host.handle::<view::methods::BlobGet>(|_| Ok(Some(b"\x89PNG\r\n\x1a\nface".to_vec())));
         let pages = cx.open::<Pages>();
         cx.simulate_resize(1800., 1000.);
         cx.update(&pages, |view, _, cx| {
             view.me = Some(15);
             view.accounts.meet([identity::Face {
-                avatar: Some(files::BlobId::Sha256([17; 32])),
+                avatar: Some(files_trait::BlobId::Sha256([17; 32])),
                 ..person(17, "chief")
             }]);
             view.doc = Some(Doc::of(page(), Sync::of(1, 0, tree()), 100));
@@ -3170,37 +3137,35 @@ mod row_tests {
         png.extend(b"IHDR");
         png.extend(2296u32.to_be_bytes());
         png.extend(1488u32.to_be_bytes());
-        let mut cx = TestAppContext::new();
+        let mut cx = on_a_network();
         let host = cx.host();
-        host.never::<view::methods::Query<pages::Pages>>();
-        host.never::<view::methods::Query<identity::Identity>>();
-        host.never::<view::methods::Query<chat::Chat>>();
-        host.handle::<view::methods::Query<files::Files>>(|query| match query {
-            files::Query::Entries { paths } => {
-                let entry = |path| {
-                    Some(files::EntryRow {
-                        path,
-                        node: files::NodeRow::File {
-                            file: files::BlobId::Sha256(OBJECT),
-                            size: 3,
-                            exec: false,
-                        },
-                        meta: Default::default(),
-                    })
+        host.handle::<view::methods::Query<files_trait::Asked>>(|query| match query {
+            files_trait::Query::Stands { path } => {
+                let entry = files_trait::EntryInfo {
+                    path,
+                    node: files_trait::Node::File {
+                        file: files_trait::BlobId::Sha256(OBJECT),
+                        size: 3,
+                        exec: false,
+                    },
+                    meta: Default::default(),
                 };
-                Ok(files::Reply::Entries(
-                    paths.into_iter().map(entry).collect(),
-                ))
+                Ok(files_trait::Reply::Stood(files_trait::Stood {
+                    snapshot: None,
+                    entry: Some(entry),
+                }))
             }
-            files::Query::Spans { .. } => Ok(files::Reply::Spans(Some(files::Spans {
-                size: 3,
-                meta: Default::default(),
-                spans: vec![files::Span {
-                    blob: files::BlobId::Sha256(CHUNK),
-                    from: 0,
-                    len: 3,
-                }],
-            }))),
+            files_trait::Query::Held { .. } => {
+                Ok(files_trait::Reply::Held(Some(files_trait::Held {
+                    size: 3,
+                    meta: Default::default(),
+                    sealed: false,
+                    pieces: vec![files_trait::Piece {
+                        blob: files_trait::BlobId::Sha256(CHUNK),
+                        len: 3,
+                    }],
+                })))
+            }
             _ => Err(view::host::malformed("not asked in this test".to_owned())),
         });
         host.handle::<view::methods::BlobGet>(move |_| Ok(Some(png.clone())));
@@ -3236,10 +3201,10 @@ mod row_tests {
             data,
             &Some(view::wire::ImageData::Blobs(vec![named(&CHUNK)]))
         );
-        let read = host.requests::<view::methods::Query<files::Files>>();
+        let read = host.requests::<view::methods::Query<files_trait::Asked>>();
         assert!(read.iter().all(|query| matches!(
             query,
-            files::Query::Entries { .. } | files::Query::Spans { .. }
+            files_trait::Query::Stands { .. } | files_trait::Query::Held { .. }
         )));
         let style = cx.style("pages-image-5");
         assert_eq!(style.size.width, Some(super::rem(720.).into()));
@@ -3269,12 +3234,8 @@ mod row_tests {
         "duck://dognet-b5b6ea90/@ducktape-industries/files/shared/design/x.grida/frame-1";
 
     fn with_blocks(blocks: Vec<(u64, pages::Kind, &str)>) -> (TestAppContext, Entity<Pages>) {
-        let mut cx = TestAppContext::new();
+        let mut cx = on_a_network();
         let host = cx.host();
-        host.never::<view::methods::Query<pages::Pages>>();
-        host.never::<view::methods::Query<identity::Identity>>();
-        host.never::<view::methods::Query<chat::Chat>>();
-        host.never::<view::methods::Query<files::Files>>();
         host.never::<view::methods::Submit<pages::Pages>>();
         let pages = cx.open::<Pages>();
         cx.simulate_resize(1800., 1000.);
@@ -3464,11 +3425,7 @@ mod row_tests {
 
     #[test]
     fn a_blocks_menu_paints_after_every_block_and_takes_the_press_over_them() {
-        let mut cx = TestAppContext::new();
-        let host = cx.host();
-        host.never::<view::methods::Query<pages::Pages>>();
-        host.never::<view::methods::Query<identity::Identity>>();
-        host.never::<view::methods::Query<chat::Chat>>();
+        let mut cx = on_a_network();
         let pages = cx.open::<Pages>();
         cx.simulate_resize(1800., 1000.);
         cx.update(&pages, |view, _, cx| {
@@ -3605,11 +3562,8 @@ mod row_tests {
     }
 
     fn opened_on_two_blocks() -> (TestAppContext, Entity<Pages>) {
-        let mut cx = TestAppContext::new();
+        let mut cx = on_a_network();
         let host = cx.host();
-        host.never::<view::methods::Query<pages::Pages>>();
-        host.never::<view::methods::Query<identity::Identity>>();
-        host.never::<view::methods::Query<chat::Chat>>();
         host.never::<view::methods::Submit<pages::Pages>>();
         let pages = cx.open::<Pages>();
         cx.simulate_resize(1800., 1000.);
@@ -3748,11 +3702,7 @@ mod row_tests {
 
     #[test]
     fn a_heading_shows_who_else_is_editing_its_section() {
-        let mut cx = TestAppContext::new();
-        let host = cx.host();
-        host.never::<view::methods::Query<pages::Pages>>();
-        host.never::<view::methods::Query<identity::Identity>>();
-        host.never::<view::methods::Query<chat::Chat>>();
+        let mut cx = on_a_network();
         let pages = cx.open::<Pages>();
         for width in [1800., 600.] {
             cx.simulate_resize(width, 1000.);
@@ -3777,11 +3727,7 @@ mod row_tests {
 
     #[test]
     fn the_lane_shows_who_wrote_each_run_who_else_changed_a_block_and_who_commented_on_it() {
-        let mut cx = TestAppContext::new();
-        let host = cx.host();
-        host.never::<view::methods::Query<pages::Pages>>();
-        host.never::<view::methods::Query<identity::Identity>>();
-        host.never::<view::methods::Query<chat::Chat>>();
+        let mut cx = on_a_network();
         let pages = cx.open::<Pages>();
         let written = |id, pos, by| pages::PageBlock {
             id,
@@ -3841,11 +3787,7 @@ mod row_tests {
 
     #[test]
     fn a_field_the_host_echoes_at_a_newer_revision_is_drawn_again_before_its_line_stands() {
-        let mut cx = TestAppContext::new();
-        let host = cx.host();
-        host.never::<view::methods::Query<pages::Pages>>();
-        host.never::<view::methods::Query<identity::Identity>>();
-        host.never::<view::methods::Query<chat::Chat>>();
+        let mut cx = on_a_network();
         let pages = cx.open::<Pages>();
         cx.simulate_resize(2000., 1000.);
         cx.update(&pages, |view, _, cx| {
@@ -3902,14 +3844,11 @@ mod row_tests {
 
     const CHAIN: &str = "dognet#b5b6ea90";
 
-    fn heard(block: u64, count: u64) -> conversations::PartHead {
-        conversations::PartHead {
-            anchor: vec![conversations::Part::new(
-                pages::discussed::BLOCK,
-                &block.to_string(),
-            )],
-            count,
-            head: count,
+    fn heard(block: u64, count: u64) -> messaging_trait::Head {
+        messaging_trait::Head {
+            at: pages::discussed::block_address(1, block),
+            newest: count,
+            shown: Some(count),
         }
     }
 
@@ -3931,13 +3870,9 @@ mod row_tests {
         touch: bool,
         set: impl FnOnce(&mut Pages),
     ) -> (TestAppContext, view::Entity<Pages>) {
-        let mut cx = TestAppContext::new();
+        let mut cx = on_a_network();
         let host = cx.host();
-        host.never::<view::methods::Query<pages::Pages>>();
-        host.never::<view::methods::Query<identity::Identity>>();
-        host.never::<view::methods::Query<chat::Chat>>();
-        host.never::<view::methods::Query<conversations::Conversations>>();
-        host.never::<view::methods::Query<harness::Harness>>();
+        host.never::<view::methods::Query<agents_trait::Asked>>();
         let pages = cx.open::<Pages>();
         cx.simulate_touch(touch);
         cx.simulate_resize(width, 1000.);
@@ -3955,20 +3890,18 @@ mod row_tests {
 
     fn conversation(block: u64) -> Option<String> {
         let at = pages::discussed::block_address(1, block);
-        let path = conversations::link::path(&at, None);
-        let path: Vec<&str> = path.iter().map(String::as_str).collect();
-        ducklink::mint(CHAIN, conversations::PROGRAM, &path)
+        view::talk::link_to(CHAIN, messaging_trait::NAME, &at, None)
     }
 
     fn framed(cx: &mut TestAppContext, key: &str) -> Option<String> {
         cx.find(key)?;
         match cx.node(key).clone() {
             Node::Embed { link, given, .. } => {
-                let given = conversations::frame::decode::<conversations::frame::Given>(&given)
+                let given = conversation::frame::decode::<conversation::frame::Given>(&given)
                     .expect("the frame is handed a given");
                 assert_eq!(
                     given,
-                    conversations::frame::Given {
+                    conversation::frame::Given {
                         close_only: key.starts_with("pages-bubble-"),
                         compose: given.compose,
                         ..Default::default()
@@ -4263,7 +4196,7 @@ mod row_tests {
 
     #[test]
     fn under_a_finger_each_way_to_a_pages_comments_opens_them() {
-        let phone = |talk: Vec<conversations::PartHead>| {
+        let phone = |talk: Vec<messaging_trait::Head>| {
             discussed_on(390., true, move |view| {
                 view.open_page.focus = Focus::on(Some(5));
                 *view.open_page.talk.parts = Loadable::Ready(talk);
@@ -4297,7 +4230,7 @@ mod row_tests {
         cx.simulate_frame_ask(
             "pages-bubble-5-frame",
             None,
-            conversations::frame::CLOSE,
+            conversation::frame::CLOSE,
             Vec::new(),
         );
         cx.run_until_parked();
@@ -4387,15 +4320,12 @@ mod row_tests {
         assert!(cx.find("pages-discussion-room").is_none());
     }
 
-    fn at_work(block: u64, agent: u64) -> harness::Mark {
-        harness::Mark {
+    fn at_work(block: u64, agent: u64) -> agents_trait::Mark {
+        agents_trait::Mark {
             conversation: agent * 10,
             agent,
-            place: harness::Place::Part {
-                at: pages::discussed::block_address(1, block),
-                root: None,
-            },
-            state: harness::ActivityState::Preparing,
+            at: pages::discussed::block_address(1, block),
+            state: agents_trait::ActivityState::Preparing,
         }
     }
 
@@ -4408,7 +4338,7 @@ mod row_tests {
         Accounts::holding([person(17, "ada")])
     }
 
-    fn mark_on(block: u64, work: &harness::Mark) -> String {
+    fn mark_on(block: u64, work: &agents_trait::Mark) -> String {
         format!("pages-row-{block}-working-{}", working_view::mark_key(work))
     }
 
@@ -4419,7 +4349,7 @@ mod row_tests {
         within(cx.node(outer), inner)
     }
 
-    fn does(work: &harness::Mark) -> String {
+    fn does(work: &agents_trait::Mark) -> String {
         format!("{}-does", mark_on(5, work))
     }
 
@@ -4469,14 +4399,14 @@ mod row_tests {
 
     #[test]
     fn a_ring_goes_round_an_agent_only_while_its_turn_runs() {
-        use harness::ActivityState;
+        use agents_trait::ActivityState;
         for (state, runs) in [
             (ActivityState::Preparing, true),
             (ActivityState::Answering, true),
             (ActivityState::Held, false),
             (ActivityState::Stopped, false),
         ] {
-            let work = harness::Mark {
+            let work = agents_trait::Mark {
                 state,
                 ..at_work(5, 17)
             };
@@ -4520,7 +4450,8 @@ mod row_tests {
             cx.host().handle::<LinkVisit>(|_| Ok(()));
             cx.simulate_click(&mark);
             cx.run_until_parked();
-            let link = working_view::work_link(CHAIN, 17, 170).expect("a conversation's link");
+            let link = working_view::work_link(CHAIN, agents_trait::NAME, 17, 170)
+                .expect("a conversation's link");
             let beside = Visit::to(link, LinkPlace::Beside);
             assert_eq!(cx.host().requests::<LinkVisit>(), [beside], "{width}");
         }
@@ -4536,8 +4467,8 @@ mod row_tests {
         for (width, shows_faces) in [(864., true), (2000., true), (863., false), (600., false)] {
             let (mut cx, pages) = paged(width, false, |view| {
                 view.accounts = agent_named();
-                let held = harness::Mark {
-                    state: harness::ActivityState::Held,
+                let held = agents_trait::Mark {
+                    state: agents_trait::ActivityState::Held,
                     ..at_work(5, 17)
                 };
                 view.open_page.working =
@@ -4627,15 +4558,15 @@ mod row_tests {
         assert!(cx.find(&wrote).is_some());
     }
 
-    fn turns_now(cx: &mut TestAppContext, pages: &Entity<Pages>, kind: harness::ToolKind) {
+    fn turns_now(cx: &mut TestAppContext, pages: &Entity<Pages>, kind: agents_trait::ToolKind) {
         cx.host()
-            .handle::<view::methods::Query<harness::Harness>>(move |query| match query {
-                harness::Query::WaitsOnProvider { .. } => {
-                    Ok(harness::Reply::WaitsOnProvider(Vec::new()))
+            .handle::<view::methods::Query<agents_trait::Asked>>(move |query| match query {
+                agents_trait::Query::Unanswered { .. } => {
+                    Ok(agents_trait::Reply::Unanswered(Vec::new()))
                 }
-                harness::Query::TurnsNow { conversations } => {
+                agents_trait::Query::Turns { conversations } => {
                     let turn = |conversation| {
-                        abi::open::Open::of(&harness::TurnNow {
+                        abi::open::Open::of(&agents_trait::TurnNow {
                             conversation,
                             tools: 1,
                             latest: "pages".into(),
@@ -4645,9 +4576,9 @@ mod row_tests {
                         })
                     };
                     let turns = conversations.into_iter().map(turn).collect();
-                    Ok(harness::Reply::TurnsNow(turns))
+                    Ok(agents_trait::Reply::Turns(turns))
                 }
-                query => panic!("unexpected harness query: {query:?}"),
+                query => panic!("unexpected question of agents: {query:?}"),
             });
         cx.update(pages, |view, _, cx| view.follow_turns(cx));
         cx.run_until_parked();
@@ -4656,15 +4587,15 @@ mod row_tests {
     #[test]
     fn a_light_passes_over_a_block_only_while_an_agent_there_reads() {
         for (kind, read) in [
-            (harness::ToolKind::Looks, true),
-            (harness::ToolKind::Writes, false),
+            (agents_trait::ToolKind::Looks, true),
+            (agents_trait::ToolKind::Writes, false),
         ] {
             let (mut cx, pages) = paged(2000., false, |view| {
-                let state = harness::ActivityState::Tools;
+                let state = agents_trait::ActivityState::Tools;
                 let works = at_work(5, 17);
                 view.accounts = agent_named();
                 view.open_page.working =
-                    Loadable::Ready(vec![harness::Mark { state, ..works }]).into();
+                    Loadable::Ready(vec![agents_trait::Mark { state, ..works }]).into();
             });
             assert!(cx.find("pages-row-5-read").is_none(), "no turn is read yet");
             turns_now(&mut cx, &pages, kind);
@@ -4677,12 +4608,13 @@ mod row_tests {
     fn the_light_over_a_table_goes_with_the_agent_that_read_it() {
         let (mut cx, pages) = paged(2000., false, |view| {
             view.doc = Some(Doc::of(page(), Sync::of(1, 0, table()), 100));
-            let state = harness::ActivityState::Tools;
+            let state = agents_trait::ActivityState::Tools;
             let works = at_work(6, 17);
             view.accounts = agent_named();
-            view.open_page.working = Loadable::Ready(vec![harness::Mark { state, ..works }]).into();
+            view.open_page.working =
+                Loadable::Ready(vec![agents_trait::Mark { state, ..works }]).into();
         });
-        turns_now(&mut cx, &pages, harness::ToolKind::Looks);
+        turns_now(&mut cx, &pages, agents_trait::ToolKind::Looks);
         let stands_in =
             |cx: &TestAppContext, line: &str, key: &str| drawn_deferred(cx.node(line), false, key);
         let (head, foot) = ("pages-row-6-7-whole", "pages-row-6-10-whole");
@@ -4701,8 +4633,8 @@ mod row_tests {
 
     #[test]
     fn an_agent_called_in_a_cell_stands_right_of_the_line_the_cell_is_in() {
-        let (cell, state) = (11, harness::ActivityState::Tools);
-        let work = harness::Mark {
+        let (cell, state) = (11, agents_trait::ActivityState::Tools);
+        let work = agents_trait::Mark {
             state,
             ..at_work(cell, 17)
         };
@@ -4713,7 +4645,7 @@ mod row_tests {
                 view.accounts = agent_named();
                 view.open_page.working = Loadable::Ready(vec![work.clone()]).into();
             });
-            turns_now(&mut cx, &pages, harness::ToolKind::Looks);
+            turns_now(&mut cx, &pages, agents_trait::ToolKind::Looks);
             assert!(holds(&cx, "pages-row-6-10-lane", &mark), "{width}");
             assert!(!holds(&cx, "pages-row-6-7-whole", &mark), "{width}");
             assert!(cx.find("pages-row-6-10-read").is_some(), "{width}");
@@ -4721,7 +4653,8 @@ mod row_tests {
             cx.host().handle::<LinkVisit>(|_| Ok(()));
             cx.simulate_click(&mark);
             cx.run_until_parked();
-            let link = working_view::work_link(CHAIN, 17, 170).expect("a conversation's link");
+            let link = working_view::work_link(CHAIN, agents_trait::NAME, 17, 170)
+                .expect("a conversation's link");
             let beside = Visit::to(link, LinkPlace::Beside);
             assert_eq!(cx.host().requests::<LinkVisit>(), [beside], "{width}");
         }
@@ -4755,17 +4688,14 @@ mod row_tests {
 
     #[test]
     fn one_agent_working_in_one_thread_of_a_block_and_held_in_another_stands_there_twice() {
-        let in_thread = |root, state| harness::Mark {
-            place: harness::Place::Part {
-                at: pages::discussed::block_address(1, 5),
-                root: Some(root),
-            },
+        let in_thread = |root, state| agents_trait::Mark {
+            at: pages::discussed::block_address(1, 5).threaded(Some(root)),
             state,
             ..at_work(5, 17)
         };
         let both = vec![
-            in_thread(3, harness::ActivityState::Preparing),
-            in_thread(7, harness::ActivityState::Held),
+            in_thread(3, agents_trait::ActivityState::Preparing),
+            in_thread(7, agents_trait::ActivityState::Held),
         ];
         let marks: Vec<String> = (both.iter()).map(|work| mark_on(5, work)).collect();
         let cx = discussed(2000., move |view| {
@@ -4835,7 +4765,7 @@ mod row_tests {
     fn the_pages_own_conversation_is_its_resources_with_no_block_in_its_address() {
         assert_eq!(
             pages::discussed::block_address(1, pages::TITLE),
-            conversations::Address::of(pages::discussed::resource(1))
+            messaging_trait::Address::of(pages::discussed::resource(1))
         );
         let mut cx = discussed(2000., |view| view.side = crate::Side::Discussion);
         assert_eq!(

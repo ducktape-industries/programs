@@ -92,6 +92,8 @@ pub struct Nodes {
     #[serde(skip)]
     pub(crate) stowed: Told<Stowed>,
     #[serde(skip)]
+    pub(crate) runner: view::Seat,
+    #[serde(skip)]
     pub(crate) led: Option<Led>,
     #[serde(skip)]
     pub(crate) answers: design::Answers,

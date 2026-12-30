@@ -3,10 +3,10 @@
 //! and once it can be read the conversation is told to ask again.
 use std::collections::{BTreeMap, BTreeSet};
 
-use conversations_contract::Address;
-use conversations_contract::frame::{
+use conversation::frame::{
     self, Given, LANDED, Landed, ROWS, Row, RowsAsk, THREAD_OPEN, ThreadOpened,
 };
+use messaging_trait::Address;
 use view::fitted;
 use view::methods::{FrameAnswer, FrameAnswering};
 use view::prelude::*;
@@ -87,9 +87,7 @@ impl Tasks {
 
     fn talk_link(&self, seq: Option<u64>) -> Option<String> {
         let chain = self.chain.as_ref()?;
-        let path = conversations_contract::link::path(&self.talk_at()?, seq);
-        let path: Vec<&str> = path.iter().map(String::as_str).collect();
-        ducklink::mint(chain, conversations_contract::PROGRAM, &path)
+        view::talk::link_to(chain, self.talks.program()?, &self.talk_at()?, seq)
     }
 
     fn frame_asked(&mut self, asked: &view::FrameAsked, cx: &mut Context<Self>) {

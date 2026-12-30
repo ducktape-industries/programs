@@ -1,5 +1,5 @@
 use super::*;
-use conversations_contract as conversations;
+use messaging_trait::{Asked as Talks, Reported};
 use view::methods::LinkPlace;
 
 fn page<T>(items: Vec<T>) -> identity::PageResponse<T> {
@@ -49,11 +49,16 @@ fn governed(operators: Vec<u64>, blocked: Vec<(u64, &'static str)>, touch: bool)
             }
         })
     });
-    cx.host()
-        .handle::<Query<conversations::Contract>>(|q| match q {
-            conversations::Query::NewReports => Ok(conversations::Reply::NewReports(2)),
-            q => panic!("only how many reports are new: {q:?}"),
-        });
+    cx.host().handle::<Query<Talks>>(|q| match q {
+        messaging_trait::Query::Reported => {
+            let reported = Reported {
+                waiting: 2,
+                path: vec!["reports".into()],
+            };
+            Ok(messaging_trait::Reply::Reported(reported))
+        }
+        q => panic!("only how many reports are new: {q:?}"),
+    });
     cx.host()
         .handle::<Submit<Identity>>(|_| Ok(view::testing::applied(Vec::new())));
     if touch {
@@ -82,10 +87,7 @@ fn who_runs_the_network_opens_its_reports_from_account() {
         );
         cx.simulate_click("settings/running/open");
         let opened = cx.host().visited(LinkPlace::Here);
-        assert!(
-            matches!(opened.as_slice(), [link] if link.ends_with("/conversations/reports")),
-            "{opened:?}"
-        );
+        assert_eq!(opened, ["duck://garage-0a1b2c3d/@acme/talks/reports"]);
     }
 }
 
@@ -94,7 +96,7 @@ fn who_does_not_run_the_network_is_shown_nothing_of_its_reports() {
     let cx = governed(vec![9], Vec::new(), false);
     assert!(cx.find("settings/running").is_none());
     assert!(cx.find("settings/blocked").is_none(), "nobody is blocked");
-    let asked = cx.host().requests::<Query<conversations::Contract>>();
+    let asked = cx.host().requests::<Query<Talks>>();
     assert!(asked.is_empty(), "{asked:?}");
 }
 

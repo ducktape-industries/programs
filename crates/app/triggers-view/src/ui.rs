@@ -5,7 +5,7 @@ mod list;
 mod parts;
 mod trigger;
 
-use conversations_contract::frame::{self, Given};
+use conversation::frame::{self, Given};
 use view::design::{self, Ladder};
 use view::prelude::*;
 use view::{Div, Rems, Stateful};

@@ -1,9 +1,10 @@
 //! Typed reads of conversations. Every list takes a `PageRequest` and answers a
 //! `PageResponse`; `next` is the cursor of the page after it.
 use abi::open::Open;
-use chat_contract::{PageRequest, Principal};
 use conversations_contract::reread::RowsHeld;
-use conversations_contract::{AttachedIn, MsgRow, RowHeld, RowNow, Rows, SomeReactors};
+use conversations_contract::{
+    AttachedIn, MsgRow, PageRequest, Principal, RowHeld, RowNow, Rows, SomeReactors,
+};
 use std::collections::BTreeSet;
 use std::rc::Rc;
 use view::prelude::*;

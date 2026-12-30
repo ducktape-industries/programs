@@ -26,14 +26,15 @@ required-features = ["examples"]
 view = { path = "../../sdk/view" }
 abi.workspace = true
 borsh.workspace = true
-chat-contract = { path = "../chat/contract" }
 # what the program in the ci role answers
 forge-ci-contract = { path = "../forge-ci/contract" }
-conversations-contract = { path = "../conversations/contract", features = ["document"] }
+# what is said on a change, and how the message of a card is shown
+messaging-trait = { path = "../../traits/messaging" }
+conversation = { path = "../../lib/conversation", features = ["document"] }
 ducklink = { workspace = true }
 error = { path = "../../sdk/error" }
 # where a check's log is kept
-files-contract = { path = "../files/contract" }
+files-trait = { path = "../../traits/files" }
 forge-contract = { path = "../forge/contract" }
 identity-contract = { path = "../../system/identity/contract" }
 ownership-contract = { path = "../../system/ownership/contract" }
@@ -63,7 +64,6 @@ sentences = { path = "../../sdk/sentences" }
 both-edits = { path = "../../lib/both-edits" }
 access = { path = "../../system/access" }
 chat = { path = "../chat" }
-conversations = { path = "../conversations", features = ["document"] }
 forge = { path = "../forge" }
 identity = { path = "../../system/identity" }
 ownership = { path = "../../system/ownership" }

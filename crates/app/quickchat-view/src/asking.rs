@@ -2,7 +2,7 @@
 //! agent they go to and what is in their way. The circle draws it under that agent's name, and the page of
 //! a host that keeps no place for a circle beside a chip that says it. A press on either lists the other
 //! agents. The words go on in the talk going with the agent (`going`), and begin one where there is none.
-use quickchat_ask::Asking;
+use question_view::Asking;
 use view::design::{Face, Ladder, PickerList, space};
 use view::prelude::*;
 use view::wire::KeyClaim;

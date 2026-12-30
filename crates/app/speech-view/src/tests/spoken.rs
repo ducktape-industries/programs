@@ -6,7 +6,6 @@ use view::methods::{FollowLane, LaneHeard};
 use super::*;
 
 const REPLY: u64 = 4;
-const FIRST: &str = "harness-1-toolu_post";
 
 /// What the chain has of the agent's work: the reply it forms, which attempt at it is heard, and what
 /// became of its first post.
@@ -14,34 +13,37 @@ const FIRST: &str = "harness-1-toolu_post";
 struct Chain {
     forms: Rc<Cell<Option<u64>>>,
     attempt: Rc<Cell<u8>>,
-    first: Rc<Cell<Option<harness::PostFate>>>,
+    first: Rc<Cell<Option<PostFate>>>,
 }
 
 fn answers_the(cx: &mut TestAppContext, chain: &Chain) {
     chain.forms.set(Some(REPLY));
-    let chain = chain.clone();
-    cx.host().handle::<Asked<harness::Harness>>(move |query| {
-        Ok(match query {
-            harness::Query::PostFates { posts } => became(&posts, |post| {
-                let first = chain.first.get().filter(|_| post.message == FIRST);
-                first.unwrap_or(harness::PostFate::Forms)
-            }),
-            harness::Query::LiveFeeds { conversations } => {
-                let feeds = conversations.iter().filter_map(|conversation| {
-                    let reply = chain.forms.get()?;
-                    Some(Open::of(&harness::LiveFeed {
-                        conversation: *conversation,
-                        reply,
-                        lane: "model/live-model-feed".into(),
-                        node: vec![7; 32],
-                        ask: vec![reply as u8, chain.attempt.get()],
-                    }))
-                });
-                harness::Reply::LiveFeeds(feeds.collect())
-            }
-            query => harnessed(query, &[AGENT], working(Some("forge_log"))),
-        })
-    });
+    let at = chain.clone();
+    cx.host()
+        .handle::<Asked<agents_trait::Asked>>(move |query| {
+            Ok(match query {
+                agents_trait::Query::Forming { .. } => agents_trait::Reply::Forming(at.forms.get()),
+                agents_trait::Query::Feeds { conversations } => {
+                    let feeds = conversations.iter().filter_map(|conversation| {
+                        let reply = at.forms.get()?;
+                        Some(Open::of(&agents_trait::LiveFeed {
+                            conversation: *conversation,
+                            reply,
+                            lane: "model/live-model-feed".into(),
+                            node: vec![7; 32],
+                            ask: vec![reply as u8, at.attempt.get()],
+                            posts_as: format!("harness-{conversation}-"),
+                        }))
+                    });
+                    agents_trait::Reply::Feeds(feeds.collect())
+                }
+                agents_trait::Query::Fates { posts } => became(&posts, |post| {
+                    let first = at.first.get().filter(|_| post.message == POST);
+                    first.unwrap_or(PostFate::Forms)
+                }),
+                query => agents_say(query, &[AGENT], working(Some("forge_log"))),
+            })
+        });
     live(cx);
     cx.host()
         .stream::<VoiceConnect>()
@@ -117,30 +119,21 @@ fn each_sentence_is_spoken_as_it_is_heard_and_the_post_adds_only_the_rest() {
     writes(&mut cx, vec![grows(0, "ge 821")]);
     assert_eq!(words(&cx), ["It shipped."]);
     writes(&mut cx, ends(0));
-    chain.first.set(Some(harness::PostFate::Posted));
+    chain.first.set(Some(PostFate::Posted));
     chain.forms.set(None);
+    let landed = || Message {
+        message_id: POST.into(),
+        ..row(9, AGENT, &["It shipped. Change 821"])
+    };
     cx.host()
-        .handle::<Asked<conversations::Conversations>>(|query| {
+        .handle::<Asked<messaging_trait::Asked>>(move |query| {
             Ok(match query {
-                conversations::Query::RepliesBetween { .. } => {
-                    let posted = MsgRow {
-                        message_id: FIRST.into(),
-                        ..row(9, AGENT, &["It shipped. Change 821"])
-                    };
-                    conversations::Reply::Thread {
-                        root: None,
-                        replies: conversations::PageResponse {
-                            height: 9,
-                            items: vec![posted],
-                            next: None,
-                        },
-                    }
-                }
+                messaging_trait::Query::Messages { .. } => replies(vec![landed()]),
                 query => chat_reply(query),
             })
         });
-    cx.host().stand::<harness::Harness>().moved();
-    cx.host().stand::<conversations::Conversations>().moved();
+    cx.host().stand::<agents_trait::Asked>().moved();
+    cx.host().stand::<messaging_trait::Asked>().moved();
     cx.run_until_parked();
     assert_eq!(words(&cx), ["It shipped.", "Change 821"]);
 }
@@ -148,7 +141,7 @@ fn each_sentence_is_spoken_as_it_is_heard_and_the_post_adds_only_the_rest() {
 #[test]
 fn a_post_that_broke_off_says_so_and_the_next_one_heard_is_spoken() {
     let next_reply = |chain: &Chain| {
-        chain.first.set(Some(harness::PostFate::BrokeOff));
+        chain.first.set(Some(PostFate::BrokeOff));
         chain.forms.set(Some(REPLY + 1));
     };
     let another_attempt = |chain: &Chain| chain.attempt.set(1);
@@ -161,7 +154,7 @@ fn a_post_that_broke_off_says_so_and_the_next_one_heard_is_spoken() {
         assert_eq!(words(&cx), ["It shipped."]);
         assert!(problems(&mut cx, &voice).is_empty(), "it may land still");
         begins_again(&chain);
-        cx.host().stand::<harness::Harness>().moved();
+        cx.host().stand::<agents_trait::Asked>().moved();
         cx.run_until_parked();
         writes(&mut cx, begins(0, "toolu_again", "It did. An"));
         assert_eq!(words(&cx), ["It shipped.", "It did."]);
@@ -177,9 +170,9 @@ fn a_post_whose_reply_is_over_did_not_break_off_while_its_message_is_yet_to_be_r
     answers_the(&mut cx, &chain);
     writes(&mut cx, begins(0, "toolu_post", "It shipped. Ch"));
     writes(&mut cx, vec![grows(0, "ange 821. An")]);
-    chain.first.set(Some(harness::PostFate::Posted));
+    chain.first.set(Some(PostFate::Posted));
     chain.forms.set(None);
-    cx.host().stand::<harness::Harness>().moved();
+    cx.host().stand::<agents_trait::Asked>().moved();
     cx.run_until_parked();
     assert!(problems(&mut cx, &voice).is_empty(), "it is posted");
     assert_eq!(words(&cx), ["It shipped.", "Change 821."]);

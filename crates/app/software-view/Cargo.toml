@@ -51,7 +51,7 @@ sentences = { path = "../../sdk/sentences" }
 # a code's rows laid out as the app lays them
 view = { path = "../../sdk/view", features = ["laid"] }
 # where the reader is asked for their vote
-approvals-contract = { path = "../approvals/contract" }
+approvals-trait = { path = "../../traits/approvals" }
 identity = { path = "../../system/identity" }
 programs = { path = "../../system/programs" }
 halo = { path = "../../system/halo" }

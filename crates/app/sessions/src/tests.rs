@@ -1271,3 +1271,37 @@ fn whose_key_leads_is_said_where_a_session_is_read() {
     ));
     assert!(told("Sessions").contains("as session answers it"));
 }
+
+fn stands_by_the_trait(host: &MockHost) -> Option<sessions_trait::Status> {
+    let Session { program, room } = session();
+    let asked = sessions_trait::Query::Session { program, room };
+    let answer = sessions_trait::answer::<crate::Sessions>(&host.query(at(1)), asked);
+    let sessions_trait::Reply::Session(status) = answer.unwrap();
+    status
+}
+
+#[test]
+fn a_rooms_session_is_told_by_the_trait_until_its_program_ends_it() {
+    let host = host();
+    assert_eq!(stands_by_the_trait(&host), None);
+    declared(&host);
+    let waits = sessions_trait::Status {
+        declared: declaration(),
+        is_led: false,
+        is_recovering: false,
+        failure: None,
+    };
+    assert_eq!(stands_by_the_trait(&host), Some(waits.clone()));
+    claimed(&host, NODE, 2).unwrap();
+    let led = sessions_trait::Status {
+        is_led: true,
+        ..waits
+    };
+    assert_eq!(stands_by_the_trait(&host), Some(led));
+    let ends = Op::Declare {
+        room: "plaza".into(),
+        declared: None,
+    };
+    run(&host, at(3).from_program("town", None), ends).unwrap();
+    assert_eq!(stands_by_the_trait(&host), None);
+}

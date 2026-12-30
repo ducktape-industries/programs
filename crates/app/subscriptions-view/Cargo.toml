@@ -20,7 +20,6 @@ newest-view = { path = "../../sdk/newest-view" }
 working-view = { path = "../../sdk/working-view" }
 # the name a link to this screen holds
 subscriptions-contract = { path = "../subscriptions/contract" }
-harness-contract = { path = "../harness/contract" }
 # whether an account is an agent, which sleeps, or a person
 identity-contract = { path = "../../system/identity/contract" }
 # the picture of a network where nobody did anything yet
@@ -37,7 +36,9 @@ sentences = { path = "../../sdk/sentences" }
 
 [dev-dependencies]
 abi.workspace = true
-conversations-contract = { path = "../conversations/contract" }
+agents-trait = { path = "../../traits/agents" }
+messaging-trait = { path = "../../traits/messaging" }
+subscriptions-trait = { path = "../../traits/subscriptions" }
 newest-view = { path = "../../sdk/newest-view", features = ["testing"] }
 subscriptions = { path = "../subscriptions" }
 

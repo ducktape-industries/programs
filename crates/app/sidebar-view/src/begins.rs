@@ -2,9 +2,9 @@
 //! person already follows go on it, so a newcomer finds the rooms the network seated them in: as many
 //! as the window shows, in one write, each a row like any other from then on. A Desk its person
 //! emptied held rows before, so it stays as they left it.
-use conversations_contract::{Address, PageRequest};
 use futures::future::try_join_all;
-use notifications_contract::Filed;
+use messaging_trait::{Address, PageRequest};
+use notifier_trait::Filed;
 use view::prelude::*;
 
 use crate::involved::label_of;
@@ -63,7 +63,7 @@ impl Sidebar {
 }
 
 async fn followed_by(host: Host, account: u64, shows: u32) -> Result<Vec<Filed>, Error> {
-    let asked = conversations_contract::ask::Following {
+    let asked = messaging_trait::ask::Heard {
         account,
         page: PageRequest::first(shows.into()),
     };

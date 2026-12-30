@@ -4,17 +4,21 @@
 //! of its accounts at a glance and the words of what it tells an account's owner.
 use std::future::Future;
 
+use ::program::abi::open::{Later, Open};
 use ::program::{AccountNumber, Ctx, Error, ProgramId, QueryCtx, invalid, wrong_state};
 use halo_queue::Delivery;
 use harness_provider_trait::{
-    Answering, Capability, Feed, HarnessProvider, Provider, Request, Returned, Turns,
+    Account, Answering, BackBy, Capability, Feed, HarnessProvider, OpenRequest, Provider, Request,
+    Returned, Standstill, Turns,
 };
 use notifier_trait::{Change, Drawn, Notifier, Panel, PanelsFor};
 use pending_trait::Pending;
+use store::{PageRequest, PageRows};
 
 use crate::feed::LiveFeed;
 use crate::{
-    Destination, Model, Op, Purpose, Whose, adapters, destinations, requested, supports, withdrawn,
+    ACCOUNTS, Destination, Kind, LimitReached, MAX_PAGE, Model, Op, OutOfUse, Purpose, State,
+    Whose, adapters, destinations, requested, supports, withdrawn,
 };
 
 /// A provider is named by its word, or by the program that adapts it.
@@ -64,6 +68,53 @@ impl HarnessProvider for Model {
         Ok(heard.map(|LiveFeed { lane, node, ask }| Feed { lane, node, ask }))
     }
 
+    fn standstill(ctx: &QueryCtx, provider: String) -> Result<Option<Standstill>, Error> {
+        let provider = adapters::word_of(ctx, provider)?.map_err(wrong_state)?;
+        let standstill = crate::standstill::of(ctx, &provider)?;
+        Ok(standstill.map(|still| Standstill {
+            adds_at: vec![still.provider.clone()],
+            out: still.out.into_iter().map(out_of_use).collect(),
+            limited: still
+                .limited
+                .map(|LimitReached { until }| harness_provider_trait::LimitReached { until }),
+            provider: still.provider,
+            provider_name: still.provider_name,
+        }))
+    }
+
+    fn ready(ctx: &QueryCtx, provider: String) -> Result<u64, Error> {
+        match adapters::word_of(ctx, provider)? {
+            Ok(provider) => Ok(destinations(ctx, &provider, Purpose::Route, None)?.routable()),
+            Err(_) => Ok(0),
+        }
+    }
+
+    fn accounts(ctx: &QueryCtx, page: PageRequest) -> Result<PageRows<Open<Account>>, Error> {
+        let page = page.bounded(u64::from(MAX_PAGE));
+        let held = ACCOUNTS.range(ctx, &page)?.map(|((provider, _), kept)| {
+            let owner = kept.owner;
+            Open::of(&Account { provider, owner })
+        });
+        Ok(PageRows::from(held))
+    }
+
+    fn open_requests(
+        ctx: &QueryCtx,
+        asker: ProgramId,
+        delivery: Delivery,
+        page: PageRequest,
+    ) -> Result<PageRows<Open<OpenRequest>>, Error> {
+        let open = halo_queue::open_calls(ctx, &asker, &delivery, &page)?;
+        let open = open.map(|call| {
+            Open::of(&OpenRequest {
+                number: call.id,
+                node: call.node,
+                since: call.since,
+            })
+        });
+        Ok(PageRows::from(open))
+    }
+
     fn turns(_: &QueryCtx, _: String, _: AccountNumber, _: String) -> Result<Turns, Error> {
         Ok(Turns::Replies)
     }
@@ -76,6 +127,8 @@ impl HarnessProvider for Model {
         Ok(about.map(|about| Provider {
             word: about.provider,
             remembers: about.remembers,
+            name: Later(Some(about.name)),
+            naming: Later(about.naming),
         }))
     }
 
@@ -120,6 +173,19 @@ impl HarnessProvider for Model {
             Ok(adapter) => model_adapter_trait::draws(ctx, adapter.program, offered, asked),
             Err(why) => Ok(Err(why)),
         }
+    }
+}
+
+fn out_of_use(OutOfUse { account, .. }: OutOfUse) -> harness_provider_trait::OutOfUse {
+    harness_provider_trait::OutOfUse {
+        owner: account.owner,
+        back_by: match account.kind {
+            Kind::None => BackBy::Nothing,
+            Kind::Key => BackBy::Key,
+            Kind::Grant => BackBy::SignIn,
+        },
+        is_only_down: matches!(account.state, State::Failed(_)),
+        mended_at: vec![account.provider, account.name],
     }
 }
 

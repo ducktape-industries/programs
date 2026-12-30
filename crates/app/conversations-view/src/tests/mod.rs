@@ -578,6 +578,7 @@ fn waiting_id(view: &Entity<Conversation>) -> String {
 
 fn quiet_methods(cx: &mut TestAppContext) {
     cx.host().runs(&[::chat::PROGRAM]);
+    cx.host().fills(rooms_trait::NAME, Some(::chat::PROGRAM));
     cx.host().mints(0);
     cx.host().handle::<view::methods::ChainTx>(|_| Ok(None));
     cx.host().handle::<view::methods::ChainStatus>(|()| {
@@ -605,13 +606,13 @@ fn quiet_methods(cx: &mut TestAppContext) {
     let _ = cx.host().stream::<view::methods::FramingGiven>();
     let _ = cx.host().stream::<view::methods::WatchReadParts>();
     cx.host().handle::<view::methods::TellShown>(|_| Ok(()));
-    let _ = cx.host().stand::<harness::Harness>();
+    let _ = cx.host().stand::<agents_trait::Asked>();
     cx.host()
-        .handle::<Ask<harness::Harness>>(|asked| match asked {
-            harness::Query::PostDetails { .. } => Ok(harness::Reply::PostDetails(empty())),
-            harness::Query::Marks { .. } => Ok(harness::Reply::Marks(empty())),
-            harness::Query::StandingAt { .. } => Ok(harness::Reply::StandingAt(empty())),
-            _ => panic!("unexpected harness question"),
+        .handle::<Ask<agents_trait::Asked>>(|asked| match asked {
+            agents_trait::Query::Origins { .. } => Ok(agents_trait::Reply::Origins(empty())),
+            agents_trait::Query::Marks { .. } => Ok(agents_trait::Reply::Marks(empty())),
+            agents_trait::Query::Standing { .. } => Ok(agents_trait::Reply::Standing(empty())),
+            _ => panic!("unexpected question of agents"),
         });
     roster(cx, vec![person(7, "eddy"), person(8, "ada")]);
     cx.host().handle::<Ask<ownership::Ownership>>(|query| {
@@ -623,12 +624,12 @@ fn quiet_methods(cx: &mut TestAppContext) {
     });
 }
 
-fn empty<T>() -> harness::PageResponse<T> {
-    harness::PageResponse {
-        height: 0,
-        items: Vec::new(),
-        next: None,
-    }
+fn empty<T>() -> agents_trait::PageRows<T> {
+    listed(Vec::new())
+}
+
+fn listed<T>(items: Vec<T>) -> agents_trait::PageRows<T> {
+    agents_trait::PageRows { items, next: None }
 }
 
 fn roster(cx: &mut TestAppContext, accounts: Vec<identity::Account>) {

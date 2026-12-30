@@ -3,7 +3,7 @@ use std::cell::RefCell;
 use std::rc::Rc;
 
 use abi::open::Open;
-use harness_contract::{Contract, LiveFeed};
+use agents_trait::{Asked, LiveFeed};
 use model_wire::forming::line;
 use model_wire::{Block, Event};
 use serde::{Deserialize, Serialize};
@@ -49,27 +49,26 @@ impl Render for Listener {
     }
 }
 
-/// Harness, saying where the reply is heard.
+/// The agents' program, saying where the reply is heard.
 #[derive(Clone, Default)]
 struct Said(Rc<RefCell<Option<LiveFeed>>>);
 
 impl Said {
     fn answers(&self, cx: &TestAppContext) {
         let said = self.clone();
-        cx.host()
-            .handle::<Query<Contract>>(move |asked| match asked {
-                harness_contract::Query::LiveFeeds { conversations } => {
-                    assert_eq!(conversations, [TALK]);
-                    let feeds = said.0.borrow().iter().map(Open::of).collect();
-                    Ok(harness_contract::Reply::LiveFeeds(feeds))
-                }
-                other => panic!("unexpected question {other:?}"),
-            });
+        cx.host().handle::<Query<Asked>>(move |asked| match asked {
+            agents_trait::Query::Feeds { conversations } => {
+                assert_eq!(conversations, [TALK]);
+                let feeds = said.0.borrow().iter().map(Open::of).collect();
+                Ok(agents_trait::Reply::Feeds(feeds))
+            }
+            other => panic!("unexpected question {other:?}"),
+        });
     }
 
     fn now(&self, cx: &mut TestAppContext, feed: Option<LiveFeed>) {
         *self.0.borrow_mut() = feed;
-        cx.host().stand::<Contract>().moved();
+        cx.host().stand::<Asked>().moved();
         cx.run_until_parked();
     }
 }
@@ -81,6 +80,7 @@ fn feed(reply: u64, ask: u8) -> Option<LiveFeed> {
         lane: "model/live-model-feed".to_owned(),
         node: vec![7; 32],
         ask: vec![ask],
+        posts_as: "post-".to_owned(),
     })
 }
 
@@ -103,10 +103,7 @@ fn says(cx: &mut TestAppContext, bytes: &[u8]) {
 }
 
 fn begins(words: &str) -> Vec<u8> {
-    let block = Block::Text {
-        text: String::new(),
-        citations: Vec::new(),
-    };
+    let block = said("");
     [line(&Event::Block { index: 0, block }), grows(words)].concat()
 }
 
@@ -115,15 +112,22 @@ fn grows(words: &str) -> Vec<u8> {
     line(&Event::Delta { index: 0, text })
 }
 
-fn heard(listener: &Entity<Listener>) -> Option<(u64, Vec<harness_contract::Said>)> {
+fn heard(listener: &Entity<Listener>) -> Option<(u64, Vec<Block>)> {
     listener.read(|listener| {
         let reply = listener.heard.reply(TALK)?;
-        Some((reply.number, reply.partial.said.clone()))
+        Some((reply.number, reply.said().to_vec()))
     })
 }
 
-fn words(number: u64, text: &str) -> Option<(u64, Vec<harness_contract::Said>)> {
-    Some((number, vec![harness_contract::Said::Text(text.into())]))
+fn words(number: u64, text: &str) -> Option<(u64, Vec<Block>)> {
+    Some((number, vec![said(text)]))
+}
+
+fn said(text: &str) -> Block {
+    Block::Text {
+        text: text.into(),
+        citations: Vec::new(),
+    }
 }
 
 fn asked(cx: &TestAppContext) -> Vec<Vec<u8>> {
@@ -132,7 +136,7 @@ fn asked(cx: &TestAppContext) -> Vec<Vec<u8>> {
 }
 
 #[test]
-fn a_reply_is_heard_where_harness_says_it_is_and_the_next_one_begins_anew() {
+fn a_reply_is_heard_where_it_is_said_to_be_and_the_next_one_begins_anew() {
     let (mut cx, listener, said) = opened();
     assert!(asked(&cx).is_empty(), "nobody writes");
     said.now(&mut cx, feed(8, 1));

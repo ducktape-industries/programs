@@ -620,7 +620,7 @@ pub(crate) fn programs_with(
     views: Vec<programs::View>,
     scheduled: Vec<programs::Pending>,
 ) {
-    programs_hooking(cx, programs, views, scheduled, Vec::new());
+    programs_hooking(cx, programs, views, scheduled, Vec::new(), None);
 }
 
 pub(crate) fn programs_hooking(
@@ -629,6 +629,7 @@ pub(crate) fn programs_hooking(
     views: Vec<programs::View>,
     scheduled: Vec<programs::Pending>,
     hooks: Vec<String>,
+    keeps_rooms: Option<&str>,
 ) {
     fn whole<T>(items: Vec<T>) -> programs::PageResponse<T> {
         programs::PageResponse {
@@ -637,6 +638,12 @@ pub(crate) fn programs_hooking(
             next: None,
         }
     }
+    let keeps_rooms = keeps_rooms.map(|program| programs::Filled {
+        role: rooms_trait::NAME.to_owned(),
+        program: program.to_owned(),
+        office: false,
+    });
+    cx.host().answers_who_fills();
     cx.host().handle::<Query<Programs>>(move |query| {
         Ok(match query {
             programs::Query::Roster => programs::Reply::Roster {
@@ -668,7 +675,8 @@ pub(crate) fn programs_hooking(
                     program: program.to_owned(),
                     office: true,
                 });
-                programs::Reply::Filled(filled.into())
+                let filled = filled.into_iter().chain(keeps_rooms.clone());
+                programs::Reply::Filled(filled.collect())
             }
             programs::Query::Program(name) => programs::Reply::Program {
                 height: 1,

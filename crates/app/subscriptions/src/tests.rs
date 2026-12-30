@@ -5,8 +5,9 @@ use ::program::{
     Error, ExecCtx, MockChain, MockHost, Origin, Program, ProgramId, QueryCtx, Reply as Wanted,
     Work, code,
 };
+use abi::open::Open;
 use borsh::{BorshDeserialize, BorshSerialize};
-use store::Item;
+use store::{Item, PageRows};
 
 use crate::*;
 
@@ -178,9 +179,10 @@ impl World {
         let address = address.to_owned();
         let asked = subscriptions_trait::Query::IsHeard { address, by };
         let sealed = Sealed::of::<subscriptions_trait::Op>(&asked);
-        let subscriptions_trait::Reply::IsHeard(is_heard) =
-            self.chain.query(PROGRAM, &sealed).unwrap();
-        is_heard
+        match self.chain.query(PROGRAM, &sealed).unwrap() {
+            subscriptions_trait::Reply::IsHeard(is_heard) => is_heard,
+            other => panic!("IsHeard was answered {other:?}"),
+        }
     }
 
     fn announce(&self, address: &str, related: &[&str]) -> Result<Vec<u8>, Error> {
@@ -203,17 +205,35 @@ impl World {
         self.send(FORGE, op).unwrap();
     }
 
+    fn newest_by_the_trait(
+        &self,
+        reader: Option<AccountNumber>,
+        page: PageRequest,
+    ) -> PageRows<Open<subscriptions_trait::Newest>> {
+        let key = reader.map_or_else(Vec::new, |reader| vec![reader as u8]);
+        let asked =
+            Sealed::of::<subscriptions_trait::Op>(&subscriptions_trait::Query::Newest { page });
+        let answer = self.chain.query_as(Origin::Signed(key), PROGRAM, &asked);
+        let subscriptions_trait::Reply::Newest(page) = answer.unwrap() else {
+            panic!("Newest answers Newest");
+        };
+        page
+    }
+
     fn newest_page(
         &self,
         reader: Option<AccountNumber>,
         page: PageRequest,
     ) -> (Vec<(AccountNumber, String)>, Option<Vec<u8>>) {
         let key = reader.map_or_else(Vec::new, |reader| vec![reader as u8]);
+        let page_asked = page.clone();
         let asked = Query::Newest { page };
         let answer = self.chain.query_as(Origin::Signed(key), PROGRAM, &asked);
         let Reply::Newest(page) = answer.unwrap() else {
             panic!("Newest answers Newest");
         };
+        let by_trait = self.newest_by_the_trait(reader, page_asked);
+        assert_eq!((&by_trait.items, &by_trait.next), (&page.items, &page.next));
         let rows = page.items.iter().map(|row| row.read().unwrap());
         (rows.map(|row| (row.by, row.text)).collect(), page.next)
     }

@@ -7,6 +7,7 @@ mod attached;
 mod awaited;
 mod blob_put;
 mod buried;
+mod by_trait;
 mod cached;
 mod citations;
 mod codex_search;

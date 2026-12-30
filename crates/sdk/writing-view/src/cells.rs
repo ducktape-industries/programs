@@ -71,7 +71,7 @@ fn quoted(text: &str) -> Option<(String, &str)> {
 #[cfg(test)]
 mod tests {
     use super::table;
-    use conversations_contract::document::{self, Mentions};
+    use conversation::document::{self, Mentions};
     use view::accounts::Names;
 
     #[test]
@@ -101,7 +101,7 @@ mod tests {
             table(&lines.join("\n")).expect("cells")
         };
         let written = format!("{}\n{}\n", copied(&first), copied(&second));
-        let blocks = conversations_contract::parse_message(&written);
+        let blocks = messaging_trait::parse_message(&written);
         let drawn = document::read(&blocks, &Names::empty(), Mentions::PressThroughToAccount);
         let drawn: Vec<Vec<Vec<&str>>> = (drawn.iter())
             .map(|block| match block {

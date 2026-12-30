@@ -303,7 +303,7 @@ pub(crate) fn says(view: &Agents, shelf: Shelf, row: &work::Row) -> String {
         Stands::Failing(reason) => say!(stopped_reason, reason),
         Stands::Again(reason) => say!(asking_again_by_itself_reason, reason),
         Stands::Held(hold) => {
-            let held = held_by(hold, lead.agent, called, &view.waits());
+            let held = held_by(hold, called, &view.waits());
             say!(waiting_held, held)
         }
         Stands::Stopped => say!(stopped_and_nothing_says_what).to_owned(),

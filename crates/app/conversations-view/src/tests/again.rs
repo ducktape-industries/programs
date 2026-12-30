@@ -11,7 +11,7 @@ use crate::attach::picking::DEVICE;
 use crate::composer::Target;
 use conversations::message::Attachment;
 use conversations::{AttachedIn, Posting};
-use files::{BlobId, Change, Content};
+use files_trait::{BlobId, Change};
 use std::collections::BTreeMap;
 use view::host::Error;
 use view::methods::{BlobGet, FilePick, FileShrink, OpPut, Picked, Putting};
@@ -166,9 +166,9 @@ pub(super) fn note(view: &Entity<Conversation>, target: &Target) -> String {
 }
 
 fn changes(cx: &TestAppContext) -> Vec<Change> {
-    let ops = cx.host().requests::<Submit<files::Files>>();
+    let ops = cx.host().requests::<Submit<files_trait::Asked>>();
     let changes = ops.into_iter().map(|op| match op {
-        files::Op::Commit { changes, .. } => changes,
+        files_trait::Op::Commit(files_trait::Commit { changes, .. }) => changes,
         op => panic!("only commits are asked of files: {op:?}"),
     });
     changes.flatten().collect()
@@ -178,7 +178,7 @@ fn put(cx: &TestAppContext) -> BTreeMap<String, Vec<BlobId>> {
     let puts = changes(cx).into_iter().filter_map(|change| match change {
         Change::Put {
             path,
-            content: Content::Chunks { chunks, .. },
+            blobs: chunks,
             ..
         } => Some((path, chunks)),
         _ => None,
@@ -415,7 +415,7 @@ fn a_file_picked_in_place_of_one_that_did_not_go_again_is_read_as_its_own_bytes(
     let (talk, kept) = carrying(&[(picture(4, "tape.png"), FIRST)]);
     let serves = kept.clone();
     let (mut cx, view, talk) = opened_on((talk, kept), false);
-    cx.host().never::<Submit<files::Files>>();
+    cx.host().never::<Submit<files_trait::Asked>>();
     attaches_from_the_menu(&mut cx, PICTURE, false);
     let target = under(&view, None);
     cx.simulate_input(&format!("{}/editor", target.key()), "the tape");
@@ -425,8 +425,8 @@ fn a_file_picked_in_place_of_one_that_did_not_go_again_is_read_as_its_own_bytes(
         draft.waiting[0].message_id.clone().expect("its id")
     });
     cx.host()
-        .refuse::<Submit<files::Files>>("not_found", "its bytes are gone");
-    cx.host().answer_held::<Submit<files::Files>>();
+        .refuse::<Submit<files_trait::Asked>>("not_found", "its bytes are gone");
+    cx.host().answer_held::<Submit<files_trait::Asked>>();
     cx.run_until_parked();
 
     reads(&mut cx, &serves);
@@ -504,7 +504,7 @@ fn a_file_files_does_not_take_again_says_so_on_the_draft_and_is_not_posted() {
     let tape = (picture(4, "tape.png"), FIRST);
     let (mut cx, view, talk) = opened_on(carrying(&[tape]), false);
     cx.host()
-        .refuse::<Submit<files::Files>>("not_found", "its bytes are gone");
+        .refuse::<Submit<files_trait::Asked>>("not_found", "its bytes are gone");
     attaches_from_the_menu(&mut cx, PICTURE, false);
     let target = under(&view, None);
     view.read(|chat| {

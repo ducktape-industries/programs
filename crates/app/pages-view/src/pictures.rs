@@ -7,7 +7,7 @@ use std::collections::BTreeMap;
 use std::sync::Arc;
 
 use file_reads::picked;
-use files_contract::{BlobId, Change, Content};
+use files_trait::{BLOB_SIZE, BlobId, Change, Snapshot};
 use pages_contract::{BlockId, PageId};
 use view::design::{Moves, Sent};
 use view::file_preview::{Shows, drawn_format};
@@ -105,7 +105,7 @@ async fn photo_of(host: &Host, file: Held) -> Result<Option<Photo>, Error> {
             len,
         })
     };
-    let first = read(size.min(files_contract::CHUNK_SIZE)).await?;
+    let first = read(size.min(BLOB_SIZE)).await?;
     let drawn = drawn_format(&first, Shows::default()).zip(picture_size(&first));
     let Some((format, drawn_at)) = drawn else {
         return Ok(None);
@@ -221,10 +221,8 @@ impl Upload {
             path,
             exec: false,
             meta: meta.map(|(key, said)| (key.to_owned(), said)).collect(),
-            content: Content::Chunks {
-                size: self.bytes,
-                chunks: chunks.into_iter().map(BlobId::Sha256).collect(),
-            },
+            size: self.bytes,
+            blobs: chunks.into_iter().map(BlobId::Sha256).collect(),
         }
     }
 }
@@ -457,7 +455,7 @@ impl Pages {
         &mut self,
         at: At,
         path: String,
-        filed: Result<Option<BlobId>, String>,
+        filed: Result<Option<Snapshot>, String>,
         cx: &mut Context<Self>,
     ) {
         match (filed, self.awaits(at)) {
@@ -490,7 +488,7 @@ impl Pages {
     }
 
     /// Takes a picture out of files again whose place went while files was asked for its path.
-    fn takes_out(&mut self, path: String, base: Option<BlobId>, cx: &mut Context<Self>) {
+    fn takes_out(&mut self, path: String, base: Option<Snapshot>, cx: &mut Context<Self>) {
         let Some(base) = base else { return };
         let name = path.rsplit('/').next().unwrap_or_default();
         let message = words::out_of_a_page(name);

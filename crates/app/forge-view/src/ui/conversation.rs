@@ -12,8 +12,8 @@ use crate::ui::components::{badge, button, check_mark, empty_state, id, line_com
 use crate::ui::{reading, scroller, segments};
 use crate::via::Act;
 use crate::words;
-use conversations_contract::MsgRow;
 use forge_contract::{Change, CheckState, CommitStatus, PageResponse, Reply, Review};
+use messaging_trait::Message;
 use view::design::{Ladder, UNDER_NAME, timeline_head};
 use view::faces::Wearer;
 
@@ -90,7 +90,7 @@ pub(crate) fn talk(
     };
     let mut talk = unplaced(forge, reviews, cx, theme, ladder);
     let stands_there =
-        |lines: &view::Paged<MsgRow, Forge>| lines.failed().is_some() | !lines.rows().is_empty();
+        |lines: &view::Paged<Message, Forge>| lines.failed().is_some() | !lines.rows().is_empty();
     if forge.talk_lines().is_some_and(stands_there) {
         talk.push(messages(forge, cx, theme, ladder));
     }
@@ -187,7 +187,7 @@ fn review_card(
 
 fn line(
     forge: &Forge,
-    row: &conversations_contract::MsgRow,
+    row: &messaging_trait::Message,
     event: ChangeEvent,
     cx: &mut Context<Forge>,
     theme: &Theme,
@@ -203,14 +203,14 @@ fn line(
         ChangeEvent::Merged { by, oid } => (by, words::merged_into(&change.into, oid)),
         ChangeEvent::Closed { by } => (by, say!(closed_this_change).to_owned()),
     };
-    let who = by.map(|by| forge.who_did_event(by, event, row));
+    let who = by.map(|by| forge.who_did_event(by, event));
     let wearer = by.map_or_else(Wearer::unknown, |by| forge.faces().by(by));
     let line = design::timeline_event(
         id(format!("forge-event-{key}")),
         design::face(wearer, design::size::AVATAR, theme),
         who,
         &what,
-        words::block(row.height),
+        words::said_at(row.time),
         theme,
     );
     Some(line.into_any_element())
@@ -218,7 +218,7 @@ fn line(
 
 fn message(
     forge: &Forge,
-    message: &MsgRow,
+    message: &Message,
     cx: &mut Context<Forge>,
     ladder: &Ladder,
     theme: &Theme,
@@ -227,7 +227,7 @@ fn message(
     let wearer = forge.faces().by(&message.author);
     let part = format!("message-{}", message.message_id);
     let drawn_as = format!("forge-message-body-{}", message.message_id);
-    let when = words::block(message.height);
+    let when = words::said_at(message.time);
     let said = design::heard([say!(author_replied, author), when.clone()]);
     div()
         .id(id(format!("forge-message-{}", message.message_id)))
@@ -278,7 +278,7 @@ fn messages(forge: &Forge, cx: &mut Context<Forge>, theme: &Theme, ladder: &Ladd
         )
         .into_any_element();
     }
-    let unknown = |line: &MsgRow| forge.is_forge_line(line).is_none();
+    let unknown = |line: &Message| forge.is_forge_line(line).is_none();
     if lines.rows().iter().all(unknown) {
         return reading("forge-conversation", forge.talk_to_come(), theme, ladder);
     }

@@ -462,7 +462,8 @@ Quoting never makes a thread.
 
 A place can hold any number of people and messages, so what a screen shows of them is asked a few at a time
 (`SomeReactors`, `ReactorsOf`, `Writers`, `RepliesBetween`, `RepliesFrom`). `Writers` reads one row a writer (`WROTE`, a row for
-every message that stands) and `Repliers` one a person (`REPLIED`, noted as a reply is kept, `src/repliers.rs`); until the
+every message that stands) and `Repliers` one a person (`REPLIED`, noted as a reply is kept, `src/repliers.rs`), which
+the `messaging` trait's `Repliers` answers a page at a time without the replies; until the
 messages kept before those tables are noted in them, they read the messages instead. `Reactors` answers everyone at once
 and stays for clients built before these.
 
@@ -1622,7 +1623,8 @@ before the same path (`chat/at/...` and `chat/embed/...`, always with a seq): `l
 ## The view and its frame
 
 conversations-view (`crates/app/conversations-view`) draws one conversation, opened by its link,
-and a view that owns a place embeds it there. What the two hand each other is `frame`, in borsh:
+and a view that owns a place embeds it there. What the two hand each other is `frame` of
+`crates/lib/conversation`, which every such view links and none of them this program, in borsh:
 `Given { entry }` is how far the reader had read on entry, and the unread line stands over the first
 message after it that they did not write; `THREAD_OPEN` asks the embedder to
 open a thread, on the reply `seq` names where one was pressed or linked

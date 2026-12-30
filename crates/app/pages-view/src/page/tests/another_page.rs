@@ -11,7 +11,7 @@ const ANOTHER: PageId = 4;
 fn holding(cx: &TestAppContext, another: Rc<RefCell<String>>) {
     answer(cx, Rc::new(Cell::new(true)));
     let host = cx.host();
-    host.handle::<view::methods::Query<hierarchy::Hierarchy>>(super::beside::unfiled);
+    host.handle::<view::methods::Query<hierarchy_trait::Asked>>(super::beside::unfiled);
     host.handle::<view::methods::Query<pages::Pages>>(move |query| {
         let titles = |items| Reply::Titles(answered(items).into());
         Ok(match query {

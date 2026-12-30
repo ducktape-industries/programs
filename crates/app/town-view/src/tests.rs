@@ -52,7 +52,8 @@ pub(super) fn prepare_host(host: &FakeHost) {
         "fixture_unavailable",
         "directory not in this fixture",
     );
-    host.refuse::<Query<harness::Harness>>("fixture_unavailable", "directory not in this fixture");
+    host.never::<Query<agents_trait::Asked>>();
+    host.never::<Query<rooms_trait::Asked>>();
     door::tests::open_and_run(host);
     let next = Rc::new(Cell::new(0));
     host.handle::<SessionSendInput>(move |_| {

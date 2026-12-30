@@ -6,7 +6,7 @@ mod parts;
 mod promise;
 mod standing;
 
-use conversations_contract::frame::{self, Given};
+use conversation::frame::{self, Given};
 use promises_contract::Stands;
 use view::design::{self, Ladder};
 use view::prelude::*;

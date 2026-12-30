@@ -1,4 +1,4 @@
-//! Sidebar's notifier against a fake host: attribution's notices as scripted answers, finished as it
+//! Sidebar's notifier against a fake host: an account's notices as scripted answers, finished as the role
 //! answers them, and a device store that outlives its runs.
 use super::*;
 use std::cell::{Cell, RefCell};
@@ -7,7 +7,7 @@ use std::rc::Rc;
 use std::collections::BTreeSet;
 
 use abi::open::{Later, Open};
-use attribution::{Actor, Attribution, Cause, Change, Object, PageResponse, Reason, Source};
+use notifier_trait::{Actor, Cause, Change, Object, Reason, Source};
 use view::methods::{
     HostSession, Hosted, NoticeOfChange, Query as Ask, Session, StoreGet, StoreSet, UnsealedNotice,
 };
@@ -28,12 +28,14 @@ fn session() -> Session {
     }
 }
 
+const CONVERSATIONS: &str = "ducktape-industries/conversations";
+
 fn mention(seq: u64, actor: Actor, kind: Kind) -> Change {
     Change {
         seq,
         source: Source {
-            program: conversations::PROGRAM.into(),
-            object: Object::new(conversations::attributed::MESSAGE, format!("m{seq}")).unwrap(),
+            program: CONVERSATIONS.into(),
+            object: Object::new(messaging_trait::MESSAGE, format!("m{seq}")).unwrap(),
         },
         revision: 0,
         recipient: READER,
@@ -48,7 +50,7 @@ fn mention(seq: u64, actor: Actor, kind: Kind) -> Change {
 
 fn in_thread(seq: u64) -> Change {
     Change {
-        reason: Reason::Defined(conversations::attributed::THREAD.into()),
+        reason: Reason::Defined(messaging_trait::reasons::THREAD.into()),
         ..mention(seq, Actor::Account(8), Kind::Added)
     }
 }
@@ -64,7 +66,6 @@ fn block_mention(seq: u64) -> Change {
 }
 
 const PAGES: &str = "ducktape-industries/pages";
-const RECEIVED: &str = "received";
 
 fn assigned(seq: u64) -> Change {
     Change {
@@ -110,7 +111,7 @@ struct World {
     strengths: Rc<RefCell<BTreeMap<u64, Strength>>>,
     kept: Rc<RefCell<BTreeMap<String, Vec<u8>>>>,
     down: Rc<Cell<bool>>,
-    refused: Rc<RefCell<BTreeMap<String, &'static str>>>,
+    received_is_down: Rc<Cell<bool>>,
     height: Rc<Cell<u64>>,
     received: Rc<Cell<Option<u64>>>,
     taken_back: Rc<RefCell<BTreeSet<u64>>>,
@@ -136,51 +137,26 @@ impl World {
         });
         let world = self.clone();
         let answered = move |query| match query {
-            attribution::Query::Head => {
-                let (changes, live) = (world.changes.borrow(), world.live.borrow());
-                let after = world.made_after_head.borrow();
-                let made = changes
-                    .keys()
-                    .copied()
-                    .chain(live.iter().map(|change| change.seq));
-                let by_then = made.filter(|seq| !after.contains(seq));
-                Ok(attribution::Reply::Head(by_then.max().unwrap_or(0)))
+            notifications_trait::Query::Told { .. } if world.down.get() => Err(away()),
+            notifications_trait::Query::Told { after: None, .. } => {
+                Ok(notifications_trait::Reply::Told(world.standing()))
             }
-            attribution::Query::LiveNotices { .. } => {
-                let mut newest_first = world.live.borrow().clone();
-                newest_first.sort_by_key(|change| std::cmp::Reverse(change.seq));
-                let items = newest_first.into_iter().map(|change| world.told(change));
-                Ok(attribution::Reply::Notices(PageResponse {
-                    height: 1,
-                    items: items.collect(),
-                    next: None,
-                }))
-            }
-            attribution::Query::ToldSince { .. } if world.down.get() => Err(away()),
-            attribution::Query::ToldSince { after, limit, .. } => Ok(
-                attribution::Reply::ToldSince(world.told_since(after, limit)),
-            ),
-            attribution::Query::Received { .. }
-                if world.refused.borrow().contains_key(RECEIVED) =>
-            {
+            notifications_trait::Query::Told {
+                after: Some(after),
+                limit,
+                ..
+            } => Ok(notifications_trait::Reply::Told(
+                world.told_since(after, limit),
+            )),
+            notifications_trait::Query::Received { .. } if world.received_is_down.get() => {
                 Err(away())
             }
-            attribution::Query::Received { .. } => {
-                Ok(attribution::Reply::Received(world.received.get()))
+            notifications_trait::Query::Received { .. } => {
+                Ok(notifications_trait::Reply::Received(world.received.get()))
             }
-            attribution::Query::Told { seq } => {
-                let live = world.live.borrow();
-                let change = live.iter().find(|change| change.seq == seq).cloned();
-                let change = change.expect("a notice of a first run");
-                if let Some(code) = world.refused.borrow().get(change.source.object.id()) {
-                    return Err(view::host::Error::new(*code, "kept to its readers"));
-                }
-                let told = world.finished(world.told(change));
-                Ok(attribution::Reply::Told(Some(told)))
-            }
-            other => panic!("the notifier asked attribution {other:?}"),
+            other => panic!("the notifier asked of the notices {other:?}"),
         };
-        host.handle::<Ask<Attribution>>(answered);
+        host.handle::<Ask<notifications_trait::Asked>>(answered);
         notifier
     }
 
@@ -191,7 +167,7 @@ impl World {
     fn makes(&self, cx: &mut TestNotifier<SidebarNotices>, change: Change) {
         self.height.set(change.height);
         self.heard(change);
-        cx.host().stand::<Attribution>().moved();
+        cx.host().stand::<notifications_trait::Asked>().moved();
         cx.run_until_parked();
     }
 
@@ -209,18 +185,33 @@ impl World {
         let at = self.times.borrow().get(&change.seq).copied();
         let said = self.said.borrow().get(&change.seq).cloned();
         let said = said.map(|said| (change.source.program.clone(), Open::from(said)));
-        let told = Told::from(attribution::Worded {
-            words: stands.then(|| words(change)),
+        Open::from(Told {
+            words: stands.then(|| Open::from(words(change))),
             stands,
             ends: None,
-            notice,
-        });
-        Open::from(Told {
+            notice: Open::from(notice),
             said: Later(said),
             thread: Later(thread),
             at: Later(at),
-            ..told
         })
+    }
+
+    fn standing(&self) -> ToldPage {
+        let later = self.made_after_head.borrow();
+        let mut stands = self.live.borrow().clone();
+        stands.retain(|change| !later.contains(&change.seq));
+        stands.sort_by_key(|change| change.seq);
+        let changes = self.changes.borrow();
+        let made = changes.keys().filter(|seq| !later.contains(seq));
+        let made = made.copied().chain(stands.iter().map(|change| change.seq));
+        ToldPage {
+            height: 1,
+            through: made.max().unwrap_or(0),
+            items: (stands.iter())
+                .map(|change| self.finished(self.told(change.clone())))
+                .collect(),
+            more: false,
+        }
     }
 
     fn told_since(&self, after: u64, limit: Option<u64>) -> ToldPage {
@@ -248,7 +239,7 @@ impl World {
 fn words(change: &Change) -> Words {
     let object = &change.source.object;
     let (program, item, title) = match object.kind() {
-        conversations::attributed::MESSAGE => ("chat", "engineering", "engineering"),
+        messaging_trait::MESSAGE => ("chat", "engineering", "engineering"),
         "block" => (PAGES, "31", "Notifications"),
         _ => (change.source.program.as_str(), object.id(), "Notifications"),
     };
@@ -507,7 +498,7 @@ fn a_notice_is_filed_only_where_its_strength_tells_the_person() {
         ..assigned(5)
     };
     let called_here = Change {
-        reason: Reason::Defined(conversations::attributed::HERE.into()),
+        reason: Reason::Defined(messaging_trait::reasons::HERE.into()),
         ..mention(7, Actor::Account(8), Kind::Added)
     };
     let mut strengths = world.strengths.borrow_mut();
@@ -560,7 +551,7 @@ fn a_restart_catches_up_after_the_kept_change_withdrawals_included() {
     drop(started(&world));
     world.heard(mention(9, Actor::Account(8), Kind::Withdrawn));
     let here = Change {
-        reason: Reason::Defined(conversations::attributed::HERE.into()),
+        reason: Reason::Defined(messaging_trait::reasons::HERE.into()),
         ..mention(11, Actor::Account(8), Kind::Added)
     };
     world.heard(here);
@@ -627,7 +618,7 @@ fn sealed(by: Option<u64>, message: &[u8]) -> Said {
         text: Reason::Mention.said(),
         picture: None,
         answer: None,
-        sealed: Later(Some(attribution::Sealed {
+        sealed: Later(Some(notifier_trait::Sealed {
             form: "someones/form".into(),
             message: message.to_vec(),
         })),
@@ -796,7 +787,7 @@ fn a_device_cut_off_while_it_ran_catches_up_as_one_that_starts() {
         world.heard(mention(seq, Actor::Account(8), Kind::Added));
     }
     let called_here = Change {
-        reason: Reason::Defined(conversations::attributed::HERE.into()),
+        reason: Reason::Defined(messaging_trait::reasons::HERE.into()),
         ..mention(10, Actor::Account(8), Kind::Added)
     };
     world.heard(called_here);
@@ -804,7 +795,7 @@ fn a_device_cut_off_while_it_ran_catches_up_as_one_that_starts() {
     world.received.set(Some(6));
     world.taken_back.borrow_mut().insert(7);
     world.height.set(400);
-    cx.host().stand::<Attribution>().moved();
+    cx.host().stand::<notifications_trait::Asked>().moved();
     cx.run_until_parked();
     assert_eq!(
         raised(&cx),
@@ -813,34 +804,18 @@ fn a_device_cut_off_while_it_ran_catches_up_as_one_that_starts() {
     );
 }
 
-fn first_run_refused(code: &'static str) -> World {
+#[test]
+fn a_first_run_the_node_did_not_answer_files_nothing_until_it_does() {
     let world = World::default();
     let mentions = [5, 6].map(|seq| mention(seq, Actor::Account(8), Kind::Added));
     world.live.borrow_mut().push(assigned(4));
     world.live.borrow_mut().extend(mentions);
-    (world.refused.borrow_mut()).insert("m5".into(), code);
-    world
-}
-
-#[test]
-fn a_first_run_passes_a_notice_the_role_refuses_and_files_the_others() {
-    let world = first_run_refused(::error::code::UNAUTHORIZED);
-    let cx = started(&world);
-    assert_eq!(handed_seqs(&cx), [4, 6]);
-    assert_eq!(
-        world.kept.borrow().get(&since_key(READER)),
-        Some(&borsh::to_vec(&6u64).unwrap())
-    );
-}
-
-#[test]
-fn a_first_run_the_node_did_not_answer_whole_files_nothing_until_it_does() {
-    let world = first_run_refused(refusal::NODE_FAILED);
+    world.down.set(true);
     let mut cx = started(&world);
     assert!(handed_seqs(&cx).is_empty());
     assert!(!world.kept.borrow().contains_key(&since_key(READER)));
-    world.refused.borrow_mut().clear();
-    cx.host().stand::<Attribution>().moved();
+    world.down.set(false);
+    cx.host().stand::<notifications_trait::Asked>().moved();
     cx.run_until_parked();
     assert_eq!(handed_seqs(&cx), [4, 5, 6]);
 }
@@ -848,17 +823,17 @@ fn a_first_run_the_node_did_not_answer_whole_files_nothing_until_it_does() {
 #[test]
 fn a_catch_up_waits_until_the_node_says_how_far_another_device_received() {
     let world = away_since_4();
-    (world.refused.borrow_mut()).insert(RECEIVED.into(), refusal::NODE_FAILED);
+    world.received_is_down.set(true);
     let mut cx = started(&world);
     assert!(handed_seqs(&cx).is_empty());
-    world.refused.borrow_mut().clear();
-    cx.host().stand::<Attribution>().moved();
+    world.received_is_down.set(false);
+    cx.host().stand::<notifications_trait::Asked>().moved();
     cx.run_until_parked();
     assert_eq!(raised(&cx), [(6, Received), (9, New)]);
 }
 
 #[test]
-fn missed_notices_are_asked_for_a_page_at_a_time_and_none_by_itself() {
+fn missed_notices_are_asked_for_a_page_at_a_time() {
     let world = World::default();
     world.live.borrow_mut().push(assigned(4));
     drop(started(&world));
@@ -869,10 +844,12 @@ fn missed_notices_are_asked_for_a_page_at_a_time_and_none_by_itself() {
     }
     let cx = started(&world);
     assert_eq!(handed_seqs(&cx), missed);
-    let asked = cx.host().requests::<Ask<Attribution>>().into_iter();
+    let asked = cx
+        .host()
+        .requests::<Ask<notifications_trait::Asked>>()
+        .into_iter();
     let read = asked.filter_map(|query| match query {
-        attribution::Query::ToldSince { after, .. } => Some(after),
-        attribution::Query::Told { seq } => panic!("notice {seq} is asked for by itself"),
+        notifications_trait::Query::Told { after, .. } => after,
         _ => None,
     });
     let read: BTreeSet<u64> = read.collect();

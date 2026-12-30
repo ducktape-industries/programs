@@ -14,15 +14,12 @@ fn drawn(shapes: usize) -> &'static str {
 }
 
 fn chunk(blob: BlobId, size: u64) -> Reply {
-    let span = Span {
-        blob,
-        from: 0,
-        len: size,
-    };
-    Reply::Spans(Some(Spans {
+    let span = Piece { blob, len: size };
+    Reply::Held(Some(Held {
         size,
         meta: Default::default(),
-        spans: vec![span],
+        sealed: false,
+        pieces: vec![span],
     }))
 }
 
@@ -30,44 +27,33 @@ fn takes_a_save(cx: &mut TestAppContext, before: &'static str) {
     let is_saved = Rc::new(Cell::new(false));
     let lands = is_saved.clone();
     cx.host().ends::<OpPut>(|_| Ok(Putting::Held(vec![SENT])));
-    cx.host().handle::<Submit<files::Files>>(move |_| {
+    cx.host().handle::<Submit<files_trait::Asked>>(move |_| {
         lands.set(true);
         Ok(view::testing::applied(Vec::new()))
     });
     let size = before.len() as u64;
-    cx.host().handle::<Query<files::Files>>(move |query| {
+    cx.host().handle::<Query<files_trait::Asked>>(move |query| {
         let file = match is_saved.get() {
             true => SAVED,
             false => OBJECT,
         };
         Ok(match query {
-            files::Query::Entries { paths } => {
-                let node = NodeRow::File {
-                    file,
-                    size,
-                    exec: false,
-                };
-                let entry = |path| EntryRow {
-                    path,
-                    node: node.clone(),
-                    meta: Default::default(),
-                };
-                Reply::Entries(paths.into_iter().map(|path| Some(entry(path))).collect())
+            files_trait::Query::Stands { path } | files_trait::Query::Stat { path, .. } => {
+                Reply::Stood(files_trait::Stood {
+                    snapshot: None,
+                    entry: Some(files_trait::EntryInfo {
+                        path,
+                        node: files_trait::Node::File {
+                            file,
+                            size,
+                            exec: false,
+                        },
+                        meta: Default::default(),
+                    }),
+                })
             }
-            files::Query::Stat { path, .. } => Reply::Stat {
-                snapshot: None,
-                entry: Some(files::EntryInfo {
-                    path,
-                    node: files::Node::File {
-                        file,
-                        size,
-                        exec: false,
-                    },
-                    meta: Default::default(),
-                }),
-            },
-            files::Query::Spans { file: SAVED, .. } => chunk(BlobId::Sha256(SENT), size),
-            files::Query::Spans { .. } => chunk(CHUNK, size),
+            files_trait::Query::Held { file: SAVED, .. } => chunk(BlobId::Sha256(SENT), size),
+            files_trait::Query::Held { .. } => chunk(CHUNK, size),
             other => panic!("unexpected query: {other:?}"),
         })
     });

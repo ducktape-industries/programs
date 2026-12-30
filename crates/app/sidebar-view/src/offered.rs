@@ -1,6 +1,6 @@
 //! Who may tidy Desk: the first page of the agents that answer the reader and, where more do, those
 //! a typed name finds. Both stand only while who tidies is asked.
-use harness_contract::{AskableAgent, PageRequest, ask};
+use agents_trait::{AskableAgent, PageRequest, Whom, ask};
 use view::prelude::*;
 
 use crate::Sidebar;
@@ -86,7 +86,11 @@ impl Sidebar {
         cx.stand(
             self,
             |view| &mut view.tidy.offered.first,
-            ask::Askable { account, page },
+            ask::Askable {
+                account,
+                of: Whom::Anyone,
+                page,
+            },
             |page| First {
                 goes_on: page.next.is_some(),
                 agents: page.items,
@@ -101,9 +105,9 @@ impl Sidebar {
         cx.stand(
             self,
             |view| &mut view.tidy.offered.found,
-            ask::AskableNamed {
+            ask::Askable {
                 account,
-                starts,
+                of: Whom::Named(starts),
                 page,
             },
             move |page| Found {

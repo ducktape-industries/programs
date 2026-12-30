@@ -16,6 +16,7 @@ identity-contract = { path = "../../system/identity/contract" }
 # who writes the profile: the members of the owners group, as ownership lists them
 ownership-contract = { path = "../../system/ownership/contract" }
 profile-protocol = { path = "../../protocols/profile" }
+profile-trait = { path = "../../traits/profile" }
 program = { path = "../../sdk/program" }
 # what a running program's code says of its screen
 programs-contract = { path = "../../system/programs/contract" }

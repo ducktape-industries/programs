@@ -549,26 +549,20 @@ impl Forge {
     fn send_reply(
         &mut self,
         id: u64,
-        at: conversations_contract::Address,
+        at: messaging_trait::Address,
         posting: Posting,
         cx: &mut Context<Self>,
     ) {
-        let post = conversations_contract::Op::Post {
+        let post = messaging_trait::act::Post(messaging_trait::Post {
             at,
             message_id: posting.message_id.clone(),
-            blocks: conversations_contract::parse_message(&posting.text),
-            in_timeline: false,
-        };
+            said: messaging_trait::Said::typed(&posting.text),
+            author: None,
+        });
         if let Some(op) = self.pending.iter_mut().find(|op| op.id == id) {
             op.posts = Some(posting);
         }
-        let host = cx.host();
-        let post = async move {
-            let answer = host
-                .ask::<Submit<::conversations_contract::Contract>>(post)
-                .await;
-            host.ended(::conversations_contract::PROGRAM, answer).await
-        };
+        let post = cx.host().act(post);
         cx.hear(post, move |forge, ended, cx| {
             forge.reply_ended(id, &ended);
             cx.notify();

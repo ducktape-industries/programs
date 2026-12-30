@@ -4,32 +4,16 @@
 mod examples;
 
 pub use abi::AccountNumber;
-use abi::open::{Later, Open};
+use abi::open::Open;
 use borsh::{BorshDeserialize, BorshSchema, BorshSerialize};
 pub use program::{Env, ProgramId};
 pub use store::{PageRequest, PageResponse};
 pub use subscriber_trait::{Announcement, canonical, lineage, program_of, spelled, under};
-pub use subscriptions_trait::{Announced, Went};
+pub use subscriptions_trait::{Announced, NOW, Newest, Went};
 
 pub const PROGRAM: &str = "ducktape-industries/subscriptions";
 
 pub const ROLE: &str = "subscriptions";
-
-/// What this program's own screen, Now, says it shows, and so the name every link to it holds. The
-/// app looks for a window of it, open or closed, under this name alone.
-pub const NOW: &str = "now";
-
-#[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
-pub struct Newest {
-    pub by: AccountNumber,
-    pub n: u64,
-    pub height: u64,
-    pub address: String,
-    pub kind: String,
-    pub text: String,
-    pub event: Vec<u8>,
-    pub time: Later<Option<u64>>,
-}
 
 #[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
 pub struct Undelivered {

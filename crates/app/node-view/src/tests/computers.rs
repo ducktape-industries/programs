@@ -24,7 +24,7 @@ mod others;
 
 const READER: u64 = 1;
 const SHELL: &str = "example/shell";
-const TESTS: &str = compute_contract::PROGRAM;
+const TESTS: &str = "example/tests";
 const SILENT: &str = "example/silent";
 const LETTERS: &str = "example/letters";
 const GONE: &str = "example/gone";

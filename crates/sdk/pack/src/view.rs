@@ -4,7 +4,7 @@ use std::path::{Path, PathBuf};
 
 use borsh::schema::BorshSchemaContainer;
 use program::asks;
-use program::schema::{Calls, asks_by_trait_alone, part};
+use program::schema::{Callee, Calls, asking, asks_by_trait_alone, part};
 
 use crate::{Result, interface, read};
 
@@ -25,11 +25,12 @@ pub struct View<'a> {
     pub interfaces: &'a [Interfaces],
 }
 
-/// The program a view is packed into: its id, and whom it calls.
+/// The program a view is packed into: its id, whom it calls, and what it takes by a trait.
 #[derive(Default)]
 pub(crate) struct Rides {
     pub(crate) program: Option<String>,
     pub(crate) calls: Calls,
+    pub(crate) takes: Vec<String>,
 }
 
 pub(crate) struct Read {
@@ -47,8 +48,8 @@ impl View<'_> {
     }
 
     /// Whom `code` asks beside its own program, which runs with it, and those that program calls by their
-    /// contract, which its calls name whole. One it calls by a trait alone is named here: a trait says
-    /// nothing of the ops and queries a view asks.
+    /// contract, which its calls name whole. One it calls by a trait alone is named here: its calls say
+    /// nothing of what of the trait a view asks. A trait its own program implements runs with it too.
     fn asks(&self, code: &[u8], rides: &Rides) -> Result<Calls> {
         let mut called = Vec::new();
         for (callee, built_against) in &rides.calls {
@@ -66,7 +67,15 @@ impl View<'_> {
             let part = part::asked(&whole, &asked)?;
             Ok((asked.callee, borsh::to_vec(&part)?))
         });
-        each.collect()
+        let mut asks = each.collect::<Result<Calls>>()?;
+        let by_trait = asks::by_trait(code)?.into_iter();
+        let by_trait = by_trait.filter(|(role, _)| !rides.takes.contains(role));
+        asks.extend(by_trait.map(|(role, methods)| {
+            let methods: Vec<String> = methods.into_iter().collect();
+            let asked = asking(&role, &methods);
+            (Callee::Role(role), asked)
+        }));
+        Ok(asks)
     }
 
     fn recorded(&self, program: &str) -> Result<BorshSchemaContainer> {

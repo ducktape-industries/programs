@@ -4,7 +4,7 @@ use view::Ended;
 use view::prelude::*;
 
 /// The forge program's two methods (`forge::Forge` the program, apart from
-/// this view's `Forge`). Chat is read by its typed asks (`chat_contract::ask`).
+/// this view's `Forge`).
 pub type Ask = Query<forge_contract::Contract>;
 pub type SubmitForge = Submit<forge_contract::Contract>;
 

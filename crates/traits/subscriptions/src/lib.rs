@@ -2,11 +2,19 @@
 //! be told of what happens at an address, whichever program that address is of. Who asks implements
 //! the `subscriber` trait, by which it is told.
 use abi::AccountNumber;
+use abi::open::{Later, Open};
 use borsh::{BorshDeserialize, BorshSchema, BorshSerialize};
 use program::within::{Within, ask, call, call_of, filled_by, wanted_of};
-use program::{Error, ExecCtx, MessageId, ProgramId, QueryCtx};
+use program::{Error, ExecCtx, MessageId, ProgramId, QueryCtx, unexpected_reply};
+pub use store::{PageRequest, PageRows};
 
 program::within!("subscriptions");
+
+/// The trait as a view asks it.
+pub type Asked = program::within::ByTrait<Op>;
+
+/// The path, under the program at this role, of the screen that shows the [`Newest`], where it has one.
+pub const NOW: &str = "now";
 
 #[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
 pub struct Announced {
@@ -19,6 +27,20 @@ pub struct Announced {
     pub closed: bool,
     pub related: Vec<String>,
     pub event: Vec<u8>,
+}
+
+/// The last thing an account did, as it was announced: where, in the announcer's word for it (`kind`)
+/// and by its own event. The place may be closed or gone since.
+#[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
+pub struct Newest {
+    pub by: AccountNumber,
+    pub n: u64,
+    pub height: u64,
+    pub address: String,
+    pub kind: String,
+    pub text: String,
+    pub event: Vec<u8>,
+    pub time: Later<Option<u64>>,
 }
 
 /// How something one party asked another for goes (`crates/app/subscriptions/README.md`,
@@ -140,16 +162,23 @@ pub enum Op {
     } = 2,
 }
 
-#[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
+#[derive(
+    Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema, program::Ask,
+)]
+#[ask(Asked)]
 #[borsh(use_discriminant = true)]
 #[repr(u8)]
 pub enum Query {
     /// Whether a program is subscribed at exactly this address, by its name or by a role that its
     /// program fills now: this program, or any where none is named.
+    #[ask(Reply::IsHeard(bool))]
     IsHeard {
         address: String,
         by: Option<ProgramId>,
     } = 0,
+    /// The last thing each account did that the reader may read, newest first.
+    #[ask(Reply::Newest(PageRows<Open<crate::Newest>>))]
+    Newest { page: PageRequest } = 1,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
@@ -157,6 +186,7 @@ pub enum Query {
 #[repr(u8)]
 pub enum Reply {
     IsHeard(bool) = 0,
+    Newest(PageRows<Open<crate::Newest>>) = 1,
 }
 
 pub trait Subscriptions {
@@ -171,6 +201,8 @@ pub trait Subscriptions {
     fn unsubscribe(ctx: &ExecCtx, at: Place) -> Result<(), Error>;
 
     fn is_heard(ctx: &QueryCtx, address: String, by: Option<ProgramId>) -> Result<bool, Error>;
+
+    fn newest(ctx: &QueryCtx, page: PageRequest) -> Result<PageRows<Open<Newest>>, Error>;
 }
 
 pub fn take<S: Subscriptions>(ctx: &ExecCtx, op: Op) -> Result<(), Error> {
@@ -184,6 +216,7 @@ pub fn take<S: Subscriptions>(ctx: &ExecCtx, op: Op) -> Result<(), Error> {
 pub fn answer<S: Subscriptions>(ctx: &QueryCtx, query: Query) -> Result<Reply, Error> {
     match query {
         Query::IsHeard { address, by } => S::is_heard(ctx, address, by).map(Reply::IsHeard),
+        Query::Newest { page } => S::newest(ctx, page).map(Reply::Newest),
     }
 }
 
@@ -223,8 +256,36 @@ pub fn is_heard(ctx: &QueryCtx, address: String, by: Option<ProgramId>) -> Resul
     if seated(ctx).is_none() {
         return Ok(false);
     }
-    let Reply::IsHeard(is_heard) = ask::<Op>(ctx, &Query::IsHeard { address, by })?;
-    Ok(is_heard)
+    let asked = Query::IsHeard { address, by };
+    match ask::<Op>(ctx, &asked)? {
+        Reply::IsHeard(is_heard) => Ok(is_heard),
+        other => Err(unexpected_reply(NAME, "IsHeard", &other)),
+    }
+}
+
+/// Writes `newest` for a program test's stand-in at the role, whose accounts did nothing.
+#[cfg(not(target_arch = "wasm32"))]
+#[macro_export]
+macro_rules! nobody_did_anything {
+    () => {
+        fn newest(
+            _: &$crate::answers::QueryCtx,
+            _: $crate::PageRequest,
+        ) -> ::core::result::Result<$crate::answers::Listed, $crate::answers::Error> {
+            Ok($crate::PageRows {
+                items: Vec::new(),
+                next: None,
+            })
+        }
+    };
+}
+
+#[doc(hidden)]
+#[cfg(not(target_arch = "wasm32"))]
+pub mod answers {
+    pub use program::{Error, QueryCtx};
+
+    pub type Listed = store::PageRows<abi::open::Open<crate::Newest>>;
 }
 
 #[cfg(all(test, not(target_arch = "wasm32")))]

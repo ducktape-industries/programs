@@ -254,10 +254,11 @@ impl List {
             return;
         };
         let link = question.link().to_owned();
+        let chain = self.around.chain.clone().unwrap_or_default();
         cx.reread(
             self,
             |list| &mut list.yours.shown.pictures,
-            move |_, reading| read_pictures(reading.host(), link),
+            move |_, reading| read_pictures(reading.host(), chain, link),
             Self::read_its_pictures,
         );
     }

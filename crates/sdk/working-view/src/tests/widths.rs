@@ -49,7 +49,6 @@ fn line_of(stands: Stands) -> Line {
     let stood = Stood { stands, since: 0 };
     let mut names = Names {
         account: &mut |_| "tech".into(),
-        place: &|_| Some("#engineering".into()),
         waits: &Waits::default(),
     };
     Line::of(&stood, &mut names, |_| Wearer::unknown(), Some(0))
@@ -172,14 +171,9 @@ fn a_line_is_read_whole_in_a_pane_narrower_than_a_phone() {
 #[test]
 fn no_word_of_a_line_is_drawn_over_another_at_any_phones_width() {
     in_each_language(|| {
-        let message = Hold::Message {
-            channel: "eng".into(),
-            from: Some(18),
-        };
         let lines = [
             held(Hold::Account(21)),
             held(Hold::Words(LONG.into())),
-            held(message),
             line_of(Stands::Stopped),
         ];
         for width in (280..=430).step_by(10) {

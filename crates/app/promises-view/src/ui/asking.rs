@@ -38,7 +38,7 @@ pub(super) fn page(
     }
     if !view.may_ask_an_agent() {
         let (title, hint) = (say!(ask_agent_in_room), say!(tell_it_what_should_stay_true));
-        return empty("promises-no-quickchat", title, hint, look);
+        return empty("promises-nobody-asked", title, hint, look);
     }
     let in_place_of = over.filter(|_| look.alone).map(|over| {
         let said = say!(in_place_of, words = over.terms.words);
@@ -193,9 +193,8 @@ fn asked_of(view: &Promises, asked: &AskedOf, look: Look) -> impl IntoElement + 
             say!(who_is_working_on_it, who = who_was_asked(view, asked)),
             theme,
         ));
-    let link = asked
-        .conversation
-        .and_then(|n| view.conversation_with_it(n));
+    let talk = asked.talk.as_ref();
+    let link = talk.and_then(|talk| view.link_to_talk(talk));
     let opens = link.map(|link| {
         let named = say!(open_conversation);
         design::open_button("promises-asked", named, link, ladder, theme)

@@ -11,9 +11,10 @@ pub mod words;
 #[cfg(test)]
 mod tests;
 
-use conversations_contract::{Contract as Conversations, Resource};
+use std::future::Future;
+
 use identity_contract::Contract as Identity;
-use program::Interface;
+use messaging_trait::{Resource, act};
 use view::design::{self, Kind, Ladder, space};
 use view::host::Ended;
 use view::prelude::*;
@@ -173,13 +174,13 @@ impl Trust {
             blocked: false,
         };
         let done = words::UNBLOCKED.to_owned();
-        self.send::<Identity>(Whom::Account(account), op, None, done, cx);
+        self.moderate(Whom::Account(account), op, done, cx);
     }
 
     pub fn resume(&mut self, account: u64, cx: &mut Context<Self>) {
         let op = identity_contract::Op::Resume { account };
         let done = words::RESUMED.to_owned();
-        self.send::<Identity>(Whom::Account(account), op, None, done, cx);
+        self.moderate(Whom::Account(account), op, done, cx);
     }
 
     fn act_on(&self, whom: &Whom) -> Option<&Stands> {
@@ -215,13 +216,15 @@ impl Trust {
                     About::Message(message) => (message.resource.clone(), Some(message.seq)),
                     About::Account(who) => (account(who.account), None),
                 };
-                let op = conversations_contract::Op::Report {
+                let report = act::Report {
                     resource,
                     seq,
                     note: Some(note).filter(|note| !note.is_empty()),
                 };
                 let next = Some(Asking::Sent(about));
-                self.send::<Conversations>(whom, op, next, words::SENT.to_owned(), cx);
+                let host = cx.host();
+                let reported = move || host.act(report);
+                self.send(whom, reported, next, words::SENT.to_owned(), cx);
             }
             Asking::Block(who) => {
                 let op = identity_contract::Op::Block {
@@ -229,23 +232,38 @@ impl Trust {
                     blocked: true,
                 };
                 let done = words::blocked_now(&who.name);
-                self.send::<Identity>(whom, op, None, done, cx);
+                self.moderate(whom, op, done, cx);
             }
             Asking::Suspend(who) => {
                 let op = identity_contract::Op::Suspend {
                     account: who.account,
                 };
                 let done = words::suspended_now(&who.name);
-                self.send::<Identity>(whom, op, None, done, cx);
+                self.moderate(whom, op, done, cx);
             }
             Asking::Sent(_) => self.close(cx),
         }
     }
 
-    fn send<C: Interface + 'static>(
+    fn moderate(
         &mut self,
         whom: Whom,
-        op: C::Op,
+        op: identity_contract::Op,
+        done: String,
+        cx: &mut Context<Self>,
+    ) {
+        let host = cx.host();
+        let sent = move || async move {
+            let answer = host.ask::<Submit<Identity>>(op).await;
+            host.ended(identity_contract::PROGRAM, answer).await
+        };
+        self.send(whom, sent, None, done, cx);
+    }
+
+    fn send<E: Future<Output = Ended> + 'static>(
+        &mut self,
+        whom: Whom,
+        sent: impl FnOnce() -> E,
         next: Option<Asking>,
         done: String,
         cx: &mut Context<Self>,
@@ -260,10 +278,7 @@ impl Trust {
         });
         cx.notify();
         let from = self.asking.clone();
-        let host = cx.host();
-        let answer = host.ask::<Submit<C>>(op);
-        let sent = async move { host.ended(C::NAME, answer.await).await };
-        cx.hear(sent, move |trust, ended, cx| {
+        cx.hear(sent(), move |trust, ended, cx| {
             trust.forget(&whom);
             cx.notify();
             if ended.is_declined() {

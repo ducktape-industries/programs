@@ -13,7 +13,7 @@ pub(crate) fn fates(ctx: &QueryCtx, posts: Vec<PostHeard>) -> Result<Vec<Open<Po
 }
 
 // a call taken back may have posted before it was, and so may one that failed
-fn fate(ctx: &QueryCtx, post: &PostHeard) -> Result<PostFate, Error> {
+pub(crate) fn fate(ctx: &QueryCtx, post: &PostHeard) -> Result<PostFate, Error> {
     let Some((conversation, call)) = call_of(&post.message) else {
         return Ok(PostFate::BrokeOff);
     };

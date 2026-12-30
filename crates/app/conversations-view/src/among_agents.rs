@@ -4,7 +4,7 @@
 use std::collections::BTreeMap;
 
 use abi::open::Open;
-use chat_contract::Principal;
+use conversations_contract::Principal;
 use conversations_contract::attributed::mentioned;
 use conversations_contract::{PageRequest, Speakers, ask};
 use view::accounts::Names;

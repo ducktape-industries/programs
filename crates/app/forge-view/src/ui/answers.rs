@@ -1,6 +1,6 @@
 //! A line of a change's conversation among the others: marked where a link named it, and under it what was
 //! answered to it, folded until its reader asks or a link names one of the answers.
-use conversations_contract::MsgRow;
+use messaging_trait::Message;
 use view::Paged;
 use view::design::{Kind, Ladder, space};
 use view::prelude::*;
@@ -11,25 +11,25 @@ use crate::words;
 
 /// How a design draws one message somebody wrote.
 pub(crate) type DrawsMessage =
-    fn(&Forge, &MsgRow, &mut Context<Forge>, &Ladder, &Theme) -> AnyElement;
+    fn(&Forge, &Message, &mut Context<Forge>, &Ladder, &Theme) -> AnyElement;
 
 pub(crate) fn with_its_answers(
     forge: &Forge,
-    row: &MsgRow,
+    row: &Message,
     said: AnyElement,
     draws: DrawsMessage,
     cx: &mut Context<Forge>,
     (ladder, theme): (&Ladder, &Theme),
 ) -> AnyElement {
     let said = marked(forge, row, said, Stands::Line, (ladder, theme));
-    let is_answered = row.reply_count > 0;
+    let is_answered = row.replies > 0;
     if !is_answered | forge.in_a_card {
         return said;
     }
     let root = row.seq;
     let unfolded = forge.on_page.answers_to.get(&root);
     let press = cx.listener(move |forge, _: &ClickEvent, _, cx| forge.fold_answers(root, cx));
-    let count = words::replies(row.reply_count);
+    let count = words::replies(row.replies);
     let fold = design::button(
         id(format!("forge-answers-{root}")),
         count,
@@ -75,7 +75,7 @@ pub(crate) fn with_its_answers(
 fn answers(
     forge: &Forge,
     root: u64,
-    lines: &Paged<MsgRow, Forge>,
+    lines: &Paged<Message, Forge>,
     draws: DrawsMessage,
     cx: &mut Context<Forge>,
     (ladder, theme): (&Ladder, &Theme),
@@ -115,7 +115,7 @@ enum Stands {
 
 fn marked(
     forge: &Forge,
-    row: &MsgRow,
+    row: &Message,
     said: AnyElement,
     stands: Stands,
     (ladder, theme): (&Ladder, &Theme),

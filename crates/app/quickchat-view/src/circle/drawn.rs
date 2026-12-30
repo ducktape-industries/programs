@@ -4,8 +4,9 @@
 //! opens it whole or puts it away, what was said, and the field. The name stands on no strip: the words
 //! fade out right under it. The picture is drawn last and apart from the shape, so a hand that drags it
 //! keeps hold of it while the shape turns to another side of it.
-use conversations_contract::frame::{Given, ToWrite, encode};
-use conversations_contract::{Block, document};
+use conversation::document;
+use conversation::frame::{Given, ToWrite, encode};
+use messaging_trait::Block;
 use quickchat_contract::QuickchatId;
 use view::accounts::Names;
 use view::design::{Afloat, Face, Ladder, Rim, space};

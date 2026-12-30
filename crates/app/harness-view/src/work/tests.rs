@@ -158,10 +158,9 @@ impl Told {
                 self.seats.insert(conversation, seat);
             }
             (3 | 4, Some(seat)) => {
-                let on = WaitFor::Message {
-                    channel: "room-0".to_owned(),
-                    from: Some(account),
-                    mentions_me: true,
+                let on = WaitFor::Work {
+                    program: "ducktape-industries/compute".to_owned(),
+                    about: None,
                 };
                 if let Some(open) = &mut seat.open {
                     open.waiting = open.waiting.is_none().then_some(on);

@@ -3,8 +3,11 @@
 //! grouped into runs the way Slack groups them.
 use std::collections::HashMap;
 
-use chat_contract::{AccountNumber, Principal};
-use conversations_contract::{Block, Mark, MsgRow, Notice, Reaction, Span};
+use conversations_contract::{
+    AccountNumber, Address, Block, Category, Kind, Mark, MsgRow, Notice, Principal, Reaction, Span,
+    namespace as ids,
+};
+use rooms_trait::lines;
 use view::HighlightStyle;
 use view::prelude::*;
 
@@ -68,7 +71,7 @@ pub struct ChatMessage {
     // code block
     pub system: Option<SystemLine>,
     pub origin: Option<Origin>,
-    pub(crate) post: Option<std::rc::Rc<harness_contract::PostDetails>>,
+    pub(crate) post: Option<std::rc::Rc<agents_trait::Origin>>,
     pub joined: bool,
     pub failed: bool,
     /// It goes out once its network is back, and says so under its words.
@@ -122,7 +125,7 @@ pub struct SystemLine {
 // `<program>:<name>:<n>` and reads `<name> #<n> <event>`: `opened programs 213` is
 // `programs #213 opened`, about `forge:programs:213`.
 pub fn system_line(program: &str, namespace: &str, code: &str, channel: &str) -> SystemLine {
-    let own = chat_contract::namespace::is_of(channel, namespace);
+    let own = ids::is_of(channel, namespace);
     let about = || {
         let (rest, n) = code.rsplit_once(' ')?;
         let n: u64 = n.parse().ok()?;
@@ -134,7 +137,7 @@ pub fn system_line(program: &str, namespace: &str, code: &str, channel: &str) ->
             program: program.into(),
             namespace: namespace.into(),
             said: format!("{name} #{n} {event}"),
-            room: chat_contract::namespace::id(namespace, &format!("{name}:{n}")),
+            room: ids::id(namespace, &format!("{name}:{n}")),
         },
         None => SystemLine {
             program: program.into(),
@@ -222,18 +225,15 @@ pub fn chat_message(
     row: MsgRow,
     names: &Names,
     rooms: &crate::links::Rooms,
-    stored: &conversations_contract::view::Stored,
+    stored: &crate::programs::Programs,
 ) -> ChatMessage {
     let room = crate::message::room_id(&row);
     let system = conversations_contract::program_post(&row, names.program(&row.author))
         .map(|(program, code)| system_line(program, stored.program(program), code, &room));
-    let joined = chat_contract::joined_by(
-        stored.program(chat_contract::PROGRAM),
-        &row.message_id,
-        &row.blocks,
-    )
-    .filter(|_| !row.deleted)
-    .map(|by| words::joined(by.map(|by| names.author(by)).as_deref()));
+    let joined = (stored.chat_kept())
+        .and_then(|chat| lines::joined_by(chat, &row.message_id, &row.blocks))
+        .filter(|_| !row.deleted)
+        .map(|by| words::joined(by.map(|by| names.author(by)).as_deref()));
     let is_joined = joined.is_some();
     let from = told_by(&row, names, stored);
     let time = (row.seq != 0).then_some(row.time);
@@ -298,26 +298,22 @@ pub fn chat_message(
     }
 }
 
-/// Whom a message is shown as from: its author, or the program whose news a line of chat's tells.
-fn told_by(
-    row: &MsgRow,
-    names: &Names,
-    stored: &conversations_contract::view::Stored,
-) -> Principal {
-    let chat = stored.program(chat_contract::PROGRAM);
+/// Whom a message is shown as from: its author, or the program whose news a room's line tells.
+fn told_by(row: &MsgRow, names: &Names, stored: &crate::programs::Programs) -> Principal {
+    let chat = stored.chat_kept();
     names
         .program(&row.author)
-        .filter(|author| stored.program(author) == chat)
-        .and_then(|_| chat_contract::heard_from(chat, &row.message_id))
+        .filter(|author| Some(stored.program(author)) == chat)
+        .and_then(|author| lines::heard_from(stored.program(author), &row.message_id))
         .map_or_else(|| row.author.clone(), Principal::Account)
 }
 
 /// Whether the roster says `principal` is an agent.
-pub fn agent(names: &Names, principal: &chat_contract::Principal) -> bool {
+pub fn agent(names: &Names, principal: &Principal) -> bool {
     matches!(
         names.kind(principal),
-        Some(chat_contract::Kind::Program {
-            category: chat_contract::Category::Agent,
+        Some(Kind::Program {
+            category: Category::Agent,
             ..
         })
     )
@@ -1099,7 +1095,8 @@ pub(crate) fn citation_spans(
 }
 
 pub(crate) fn room_id(row: &MsgRow) -> String {
-    chat_contract::room_of(&row.root_key).unwrap_or_default()
+    let at = Address::of_root_key(&row.root_key);
+    at.and_then(crate::place::room).unwrap_or_default()
 }
 
 #[cfg(test)]
@@ -1113,7 +1110,7 @@ mod tests {
             blocks: vec![Block::paragraph("hi")],
             ..MsgRow::by(Principal::Account(7))
         };
-        let stored = conversations::view::Stored::default();
+        let stored = crate::programs::Programs::testing();
         chat_message(
             row,
             &Names::empty(),
@@ -1180,7 +1177,7 @@ mod tests {
                     .collect(),
                 ..MsgRow::by(Principal::Account(7))
             };
-            let stored = conversations::view::Stored::default();
+            let stored = crate::programs::Programs::testing();
             chat_message(
                 row,
                 &Names::of([]),
@@ -1223,7 +1220,7 @@ mod tests {
                 blocks: vec![Block::paragraph("New: Open Day")],
                 ..MsgRow::by(Principal::Account(author))
             };
-            let stored = conversations::view::Stored::default();
+            let stored = crate::programs::Programs::testing();
             let shown = chat_message(row, &names, &crate::links::Rooms::default(), &stored);
             (shown.author, shown.from)
         };

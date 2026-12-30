@@ -161,6 +161,7 @@ fn a_picture_sent_alone_rises_once_and_has_one_name_until_it_is_delivered() {
     let at = general();
     let (mut cx, view, talk) = opened_at(&at);
     cx.host().never::<Ask<files::Files>>();
+    cx.host().never::<Ask<files_trait::Asked>>();
     sends_a_picture_alone(&mut cx, &view, &at);
     let named = waiting_id(&view);
     assert_eq!(rises(&cx, &named), Some(22.));

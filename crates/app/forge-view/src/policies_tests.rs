@@ -270,7 +270,6 @@ fn roles(cx: &TestAppContext, access: bool) {
     cx.host()
         .handle::<ProgramQuery<programs::Programs>>(move |query| {
             Ok(match query {
-                programs::Query::Filled => programs::Reply::Filled(Vec::new()),
                 programs::Query::Roles => {
                     let bound = access.then_some((abi::role::ACCESS, "access"));
                     programs::Reply::Roles(abi::Roles::from_iter(bound))

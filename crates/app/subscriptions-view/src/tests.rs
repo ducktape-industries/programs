@@ -1,14 +1,14 @@
-//! Now's screen against the fake network `newest_view::testing` keeps, with a harness that says who
+//! Now's screen against the fake network `newest_view::testing` keeps, with a program that says who
 //! works: who stands above the rule and who under it, and what a hand, an end and a call move.
 use std::cell::RefCell;
 use std::rc::Rc;
 
 use abi::open::Open;
-use conversations_contract::{Address, Principal};
-use harness_contract::{AskedIn, Contract as Harness, PageRows, Place, ToolKind, TurnNow, WorkNow};
+use agents_trait::{Asked as Agents, AskedIn, PageRows, Stood, ToolKind, TurnNow, Work};
+use messaging_trait::{Address, Principal, Resource};
 use newest_view::testing::{
-    ADA, BEN, CLO, COMPUTE, DOV, DOVS_THREAD, DOVS_THREAD_ANSWERED, Kept, READER, a_busy_network,
-    a_room, answered, did, posted, serve, who,
+    ADA, BEN, CLO, COMPUTE, DOV, DOVS_THREAD, DOVS_THREAD_ANSWERED, Kept, READER, TALKS,
+    a_busy_network, a_room, answered, did, posted, serve, who,
 };
 use subscriptions::Subscriptions;
 use view::methods::{
@@ -30,7 +30,7 @@ const THE_FILM: &str = "duck://testnet-0a1b2c3d/@ducktape-industries/task/12";
 #[derive(Clone, Default)]
 struct Net {
     kept: Kept,
-    works: Rc<RefCell<Vec<WorkNow>>>,
+    works: Rc<RefCell<Vec<Work>>>,
     turns: Rc<RefCell<Vec<TurnNow>>>,
 }
 
@@ -42,7 +42,7 @@ impl Net {
         }
     }
 
-    fn begins(&self, work: WorkNow) {
+    fn begins(&self, work: Work) {
         self.works.borrow_mut().push(work);
     }
 
@@ -67,45 +67,43 @@ impl Net {
     fn serve(&self, cx: &TestAppContext) {
         serve(cx, &self.kept);
         let net = self.clone();
-        cx.host().handle::<Asked<Harness>>(move |asked| {
+        cx.host().handle::<Asked<Agents>>(move |asked| {
             Ok(match asked {
-                harness_contract::Query::AtWork { .. } => {
-                    harness_contract::Reply::AtWork(PageRows {
-                        items: net.works.borrow().iter().map(Open::of).collect(),
-                        next: None,
-                    })
+                agents_trait::Query::Works { .. } => agents_trait::Reply::Works(PageRows {
+                    items: net.works.borrow().iter().map(Open::of).collect(),
+                    next: None,
+                }),
+                agents_trait::Query::Unanswered { .. } => {
+                    agents_trait::Reply::Unanswered(Vec::new())
                 }
-                harness_contract::Query::WaitsOnProvider { .. } => {
-                    harness_contract::Reply::WaitsOnProvider(Vec::new())
-                }
-                harness_contract::Query::TurnsNow { conversations } => {
+                agents_trait::Query::Turns { conversations } => {
                     let turns = net.turns.borrow();
                     let asked = turns.iter();
                     let asked = asked.filter(|turn| conversations.contains(&turn.conversation));
-                    harness_contract::Reply::TurnsNow(asked.map(Open::of).collect())
+                    agents_trait::Reply::Turns(asked.map(Open::of).collect())
                 }
-                other => panic!("Now asked harness {other:?}"),
+                other => panic!("Now asked of the agents {other:?}"),
             })
         });
     }
 }
 
-fn work(conversation: u64, agent: u64, topic: &str) -> WorkNow {
-    WorkNow {
+fn work(conversation: u64, agent: u64, topic: &str) -> Work {
+    Work {
         conversation,
         agent,
-        place: None,
+        at: None,
         topic: Some(topic.into()),
         asked: None,
     }
 }
 
-fn on_the_film(conversation: u64, agent: u64) -> WorkNow {
-    let task = conversations_contract::Resource::new("ducktape-industries/task", "task", "12");
-    WorkNow {
-        place: Some(Place::Resource {
-            resource: task,
-            root: None,
+fn on_the_film(conversation: u64, agent: u64) -> Work {
+    let task = Resource::new("ducktape-industries/task", "task", "12");
+    Work {
+        at: Some(Stood {
+            at: Address::of(task),
+            is_a_room: false,
         }),
         ..work(conversation, agent, "a note to itself")
     }
@@ -217,7 +215,7 @@ fn a_step_of_one_agents_work_and_a_hand_on_its_cards_draw_its_row_alone() {
     cx.drawn_until_parked();
     let of_ada = [format!("now-{ADA}")];
     net.uses(10, "reading code", ToolKind::Looks, None);
-    cx.host().stand::<Harness>().moved();
+    cx.host().stand::<Agents>().moved();
     let drawn: Vec<String> = cx.drawn_until_parked().into_iter().collect();
     assert_eq!(drawn, of_ada, "{:?}", cx.memos_lowered_for());
     cx.simulate_click("now-hand-11");
@@ -226,11 +224,11 @@ fn a_step_of_one_agents_work_and_a_hand_on_its_cards_draw_its_row_alone() {
 }
 
 fn work_moves(cx: &mut TestAppContext) {
-    cx.host().stand::<Harness>().moved();
+    cx.host().stand::<Agents>().moved();
     cx.run_until_parked();
 }
 
-fn hear(cx: &mut TestAppContext, net: &Net, newest: subscriptions::Newest) {
+fn hear(cx: &mut TestAppContext, net: &Net, newest: subscriptions_trait::Newest) {
     net.kept.borrow_mut().retain(|held| held.by != newest.by);
     net.kept.borrow_mut().push(newest);
     cx.host().stand::<Subscriptions>().moved();
@@ -401,7 +399,9 @@ fn assert_drawn_within_its_row(cx: &TestAppContext, account: u64) {
 }
 
 fn reads(cx: &TestAppContext) -> usize {
-    cx.host().requests::<Asked<Subscriptions>>().len()
+    cx.host()
+        .requests::<Asked<subscriptions_trait::Asked>>()
+        .len()
 }
 
 #[test]
@@ -411,12 +411,14 @@ fn who_works_stands_above_the_rule_with_what_they_are_at_and_everyone_else_under
         .borrow_mut()
         .push(did(6, COMPUTE, MERGED, "merged"));
     net.uses(10, "running a build", ToolKind::Runs, None);
-    net.begins(WorkNow {
+    net.begins(Work {
         asked: Some(AskedIn {
             by: Principal::Account(READER),
-            at: a_room(),
+            place: Stood {
+                at: a_room(),
+                is_a_room: true,
+            },
             seq: 36,
-            thread: None,
         }),
         ..work(13, HAL, "a note to itself")
     });
@@ -950,12 +952,12 @@ fn a_line_scrolled_to_says_who_at_once_or_waits_unseen_for_the_name() {
 }
 
 #[test]
-fn a_harness_that_does_not_say_who_works_leaves_the_list_and_calls_nobody_asleep() {
+fn a_program_that_does_not_say_who_works_leaves_the_list_and_calls_nobody_asleep() {
     let net = Net::of(a_busy_network());
     let cx = TestAppContext::new();
     net.serve(&cx);
     cx.host()
-        .refuse::<Asked<Harness>>("unknown_query", "no such query");
+        .refuse::<Asked<Agents>>("unknown_query", "no such query");
     let cx = shown(cx);
     assert!(!cx.has_text("Everyone is asleep"));
     assert_eq!(at_rest(&cx), [READER, ADA, BEN, CLO]);
@@ -976,9 +978,7 @@ fn an_answer_under_ones_own_post_is_told_as_that_post_until_another_answers() {
     };
     let named = |root: u64, seq: u64| {
         let thread = Address::in_thread(a_room().resource, Some(root));
-        let tail = conversations_contract::link::path(&thread, Some(seq));
-        let tail: Vec<&str> = tail.iter().map(String::as_str).collect();
-        ducklink::mint("testnet#0a1b2c3d", conversations_contract::PROGRAM, &tail)
+        view::talk::link_to("testnet#0a1b2c3d", TALKS, &thread, Some(seq))
     };
     assert_eq!(opens(&mut cx), named(DOVS_THREAD, DOVS_THREAD));
     hear(
@@ -1065,7 +1065,7 @@ fn who_acts_moves_to_the_top_and_only_an_account_not_seen_before_comes_in() {
 fn how_long_ago_follows_the_chains_time_and_draws_only_where_it_reads_otherwise() {
     let net = at_rest_under(a_busy_network());
     net.kept.borrow_mut().retain(|newest| newest.by != CLO);
-    let unrecorded = subscriptions::Newest {
+    let unrecorded = subscriptions_trait::Newest {
         time: Default::default(),
         ..did(1, CLO, MERGED, "merged")
     };
@@ -1130,7 +1130,7 @@ fn a_page_refused_on_the_way_says_so_under_the_lines_and_is_asked_again() {
     net.kept.borrow_mut().extend(everyone);
     let mut cx = opened(&net);
     cx.host()
-        .refuse::<Asked<Subscriptions>>("busy", "not at the moment");
+        .refuse::<Asked<subscriptions_trait::Asked>>("busy", "not at the moment");
     cx.simulate_bounds("now-rest-20", (0., 560.), (800., 36.));
     cx.run_until_parked();
     assert_eq!(at_rest(&cx).len(), 20, "the lines read stay");
@@ -1156,7 +1156,7 @@ fn a_refused_read_says_why_and_try_again_reads_it() {
     let cx = TestAppContext::new();
     net.serve(&cx);
     cx.host()
-        .refuse::<Asked<Subscriptions>>("busy", "not at the moment");
+        .refuse::<Asked<subscriptions_trait::Asked>>("busy", "not at the moment");
     let mut cx = shown(cx);
     assert!(at_rest(&cx).is_empty());
     net.serve(&cx);
@@ -1255,11 +1255,11 @@ fn now_opened_again_holds_what_it_left_in_its_first_picture_before_anything_answ
     at(&mut left, 10_000);
     let state = left.snapshot().unwrap();
     let mut cx = TestAppContext::new();
-    cx.host().never::<Asked<conversations_contract::Contract>>();
-    cx.host().never::<Asked<Harness>>();
+    cx.host().never::<Asked<messaging_trait::Asked>>();
+    cx.host().never::<Asked<Agents>>();
     cx.host().never::<Asked<identity_contract::Contract>>();
     cx.host().never::<Asked<programs_contract::Contract>>();
-    cx.host().never::<Asked<subscriptions_contract::Contract>>();
+    cx.host().never::<Asked<subscriptions_trait::Asked>>();
     cx.host().never::<NamedQuery>();
     cx.host().never::<BlobManifest>();
     cx.host().never::<BlobSection>();
@@ -1279,7 +1279,7 @@ fn now_opened_again_stands_as_it_was_left_before_the_network_has_said_it_all() {
     let state = left.snapshot().unwrap();
     let mut cx = TestAppContext::new();
     net.serve(&cx);
-    cx.host().never::<Asked<conversations_contract::Contract>>();
+    cx.host().never::<Asked<messaging_trait::Asked>>();
     cx.host().never::<NamedQuery>();
     let session = cx.host().stream::<HostSession>();
     cx.restore::<Now>(&state).unwrap();

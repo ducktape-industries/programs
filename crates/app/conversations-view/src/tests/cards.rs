@@ -320,7 +320,7 @@ fn an_activity_notice_with_no_subject_quotes_its_block_over_the_comment() {
         &notice,
         &Names::empty(),
         &chain,
-        &conversations::view::Stored::default(),
+        &crate::programs::Programs::default(),
         None,
         &|_| false,
         true,

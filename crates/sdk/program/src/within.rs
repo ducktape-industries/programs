@@ -1,6 +1,7 @@
 //! A trait inside one network: what a program does for the others there, asked by its name and
 //! never by the program's. A crate under `crates/traits` states it, a program implements it
 //! ([`implements!`](crate::implements)), and [`call`] and [`ask`] reach whichever program does.
+use crate::asks;
 use crate::crosspond::Version;
 use crate::implements::Called;
 use crate::{
@@ -9,21 +10,39 @@ use crate::{
 use borsh::schema::{BorshSchemaContainer, Declaration, Definition};
 use borsh::{BorshDeserialize, BorshSchema, BorshSerialize};
 use std::collections::BTreeMap;
+use std::fmt::Debug;
+use std::marker::PhantomData;
 
 /// A trait, by its wire op: its name, its question and the answer, and each version the three were
 /// written in, oldest first, by the sha256 of its record. One whose `IS_ROLE` holds is asked of the
 /// program that fills the role of its name; any other of the program an address names. The queries of
 /// one whose `FOR_ANYONE` holds reach its crate from a key on no account too, also on a network that
 /// answers its own alone, so that crate itself judges whom each of them is answered.
-pub trait Within: BorshSerialize + BorshDeserialize + BorshSchema {
+pub trait Within: BorshSerialize + BorshDeserialize + BorshSchema + Debug {
     const NAME: &'static str;
     const IS_ROLE: bool = true;
     const FOR_ANYONE: bool = false;
     const VERSIONS: &'static [Version];
-    type Query: BorshSerialize + BorshDeserialize + BorshSchema;
+    type Query: BorshSerialize + BorshDeserialize + BorshSchema + Debug;
     type Reply: BorshSerialize + BorshDeserialize + BorshSchema;
 
     fn records() -> &'static [&'static [u8]];
+}
+
+/// The trait `W` as an [`Interface`](crate::Interface), for a view, which speaks it to whichever program
+/// fills the role now, or to the one an address names.
+pub struct ByTrait<W>(PhantomData<W>);
+
+impl<W: Within> crate::Interface for ByTrait<W> {
+    const NAME: &'static str = W::NAME;
+    const ROLE: Option<&'static str> = match W::IS_ROLE {
+        true => Some(W::NAME),
+        false => None,
+    };
+    const TRAIT: Option<&'static str> = Some(W::NAME);
+    type Op = W;
+    type Query = W::Query;
+    type Reply = W::Reply;
 }
 
 pub fn recorded<W: Within>() -> (String, Vec<Vec<u8>>) {
@@ -84,6 +103,33 @@ macro_rules! within {
     };
 }
 
+/// What can be asked by the trait `W`: the trait, then each of its ops and queries, as
+/// `files/query/Stat`. A program's interface names them, so that whoever judges an update sees what
+/// the one that runs was built before.
+pub fn methods<W: Within>() -> Vec<String> {
+    let of = |kind: &str, names: Vec<String>| {
+        let named = names.into_iter().map(|name| method(W::NAME, kind, &name));
+        named.collect::<Vec<_>>()
+    };
+    let ops = of(asks::OP, variants::<W>());
+    let queries = of(asks::QUERY, variants::<W::Query>());
+    [vec![W::NAME.to_owned()], ops, queries].concat()
+}
+
+pub(crate) fn method(of: &str, kind: &str, name: &str) -> String {
+    format!("{of}/{kind}/{name}")
+}
+
+fn variants<T: BorshSchema>() -> Vec<String> {
+    let schema = BorshSchemaContainer::for_type::<T>();
+    match schema.get_definition(schema.declaration()) {
+        Some(Definition::Enum { variants, .. }) => {
+            variants.iter().map(|(_, name, _)| name.clone()).collect()
+        }
+        _ => Vec::new(),
+    }
+}
+
 pub fn record<W: Within>() -> BorshSchemaContainer {
     BorshSchemaContainer::for_type::<(W, W::Query, W::Reply)>()
 }
@@ -141,6 +187,12 @@ macro_rules! implements {
                     ::std::vec![$($crate::within::recorded::<$within::Op>()),+]
                 }
                 records
+            },
+            methods: {
+                fn methods() -> ::std::vec::Vec<::std::string::String> {
+                    [$($crate::within::methods::<$within::Op>()),+].concat()
+                }
+                methods
             },
             take: {
                 fn take(

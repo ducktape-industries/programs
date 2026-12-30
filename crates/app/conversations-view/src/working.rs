@@ -1,11 +1,12 @@
-//! Where agents are working in the open conversation: harness's Marks, one standing question for
-//! the whole conversation, each mark beside the message it answers or at the end of its pane,
+//! Where agents are working in the open conversation: the `agents` trait's marks, one standing question
+//! for the whole conversation, each mark beside the message it answers or at the end of its pane,
 //! saying what its turn is doing. A step an agent takes draws the marks that say it, and nothing
 //! around them.
 use crate::message::ChatMessage;
 use crate::{Control, Conversation, Pane};
-use harness_contract::{Mark, PageRequest, PageResponse};
-use model_contract::Standstill;
+use abi::open::Open;
+use agents_trait::{Mark, PageRequest, PageRows, Where};
+use harness_provider_trait::Standstill;
 use std::collections::BTreeMap;
 use view::design::Ladder;
 use view::prelude::*;
@@ -40,10 +41,10 @@ pub(crate) struct AtWork {
     pub(crate) given: Option<Given>,
 }
 
-impl From<PageResponse<Mark>> for Work {
-    fn from(page: PageResponse<Mark>) -> Self {
+impl From<PageRows<Open<Mark>>> for Work {
+    fn from(page: PageRows<Open<Mark>>) -> Self {
         Work {
-            marks: page.items,
+            marks: page.items.iter().filter_map(Open::read).collect(),
             more: page.next.is_some(),
         }
     }
@@ -68,8 +69,8 @@ impl Working {
     }
 
     fn ask(&mut self, cx: &mut Context<Self>) {
-        let asked = harness_contract::ask::Marks {
-            at: crate::place::address(&self.room),
+        let asked = agents_trait::ask::Marks {
+            of: Where::At(crate::place::address(&self.room)),
             page: PageRequest::first(self.limit),
         };
         cx.stand(
@@ -145,7 +146,7 @@ impl Working {
             let Some(still) = still else {
                 continue;
             };
-            let thread = mark.place.root().filter(|root| open.contains(root));
+            let thread = mark.at.thread().filter(|root| open.contains(root));
             let (within, _) = told.entry(&still.provider).or_insert((thread, still));
             *within = within.or(thread);
         }
@@ -232,7 +233,12 @@ impl Conversation {
     }
 
     pub(crate) fn work_link(&self, agent: u64, conversation: u64) -> Option<String> {
-        working_view::work_link(&self.session.chain_id, agent, conversation)
+        working_view::work_link(
+            &self.session.chain_id,
+            self.agents.program()?,
+            agent,
+            conversation,
+        )
     }
 
     pub(crate) fn open_work(&mut self, agent: u64, conversation: u64, cx: &mut Context<Self>) {
@@ -253,7 +259,7 @@ fn shown(chat: &Conversation, at_work: &AtWork, cx: &App) -> Shown {
 }
 
 fn name(chat: &Conversation, mark: &Mark) -> String {
-    let agent = chat_contract::Principal::Account(mark.agent);
+    let agent = conversations_contract::Principal::Account(mark.agent);
     crate::ui::answering::name(chat, &agent)
 }
 
@@ -378,7 +384,7 @@ pub(crate) fn answering_the_reader(chat: &Conversation, pane: Pane) -> BTreeMap<
     (under_way.into_iter())
         .filter(|(_, _, spot)| answers_the_reader(*spot))
         .map(|(mark, agent, _)| {
-            let agent = chat_contract::Principal::Account(agent);
+            let agent = conversations_contract::Principal::Account(agent);
             (mark, crate::ui::answering::name(chat, &agent))
         })
         .collect()

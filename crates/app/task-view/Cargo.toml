@@ -14,6 +14,7 @@ doctest = false
 
 [dependencies]
 view = { path = "../../sdk/view" }
+abi.workspace = true
 # the stage a linked code change stands at, in the store's own shape
 store = { path = "../../sdk/store" }
 error = { path = "../../sdk/error" }
@@ -22,11 +23,12 @@ scene-view = { path = "../../sdk/scene-view" }
 gallery-view = { path = "../../sdk/gallery-view" }
 task-contract = { path = "../task/contract" }
 identity-contract = { path = "../../system/identity/contract" }
-conversations-contract = { path = "../conversations/contract", features = ["document"] }
-# names the program whose message a task was asked for in
-chat-contract = { path = "../chat/contract" }
+# what is said on a task, and the message it was asked in
+messaging-trait = { path = "../../traits/messaging" }
+# the frame of its conversation, drawn in its screen
+conversation = { path = "../../lib/conversation", features = ["document"] }
 forge-contract = { path = "../forge/contract" }
-harness-contract = { path = "../harness/contract" }
+agents-trait = { path = "../../traits/agents" }
 working-view = { path = "../../sdk/working-view" }
 # reads the pictures a question came with
 file-reads = { path = "../../lib/file-reads" }
@@ -41,14 +43,12 @@ serde.workspace = true
 sentences = { path = "../../sdk/sentences" }
 
 [dev-dependencies]
-abi.workspace = true
 task = { path = "../task" }
 identity = { path = "../../system/identity" }
-conversations = { path = "../conversations" }
+resource-trait = { path = "../../traits/resource" }
 forge = { path = "../forge" }
 # the fake host answers which blobs hold a picture's file
-files-contract = { path = "../files/contract" }
-harness = { path = "../harness" }
+files-trait = { path = "../../traits/files" }
 # the fake host answers the program lookups a link's label reads
 programs-contract = { path = "../../system/programs/contract" }
 # the interface that lookup finds, which the label is asked by

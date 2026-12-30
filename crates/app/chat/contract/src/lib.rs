@@ -1,11 +1,9 @@
 //! The `chat` program's contract: the ops it takes, the questions it answers and the rows
 //! it keeps, for whoever speaks to it without its code.
 #![allow(deprecated)]
-mod arrivals;
 mod delivery;
 mod discussed;
 mod examples;
-mod heard;
 mod state;
 pub mod tool;
 
@@ -13,17 +11,21 @@ pub use ::program::view_sign::VIEW_SIGN;
 pub use ::program::{AccountNumber, BlobId, NetworkId, Principal};
 pub use abi::hex;
 use abi::open::Open;
-pub use arrivals::{JOINED, joined_by};
 use borsh::{BorshDeserialize, BorshSchema, BorshSerialize};
 use conversations_contract::{Block, NewsTold, Undone};
-pub use conversations_contract::{foreign_of, is_foreign};
+pub use conversations_contract::{FILES_ROOT, foreign_of, is_foreign};
 pub use crosspond_trait::LinkId;
 pub use discussed::{
     ROOM, address_of_place, address_of_root_key, place, resource, resource as room, room_of,
 };
-pub use heard::{HEARD, heard_from, heard_id};
 pub use identity_contract::{Category, FOREIGN, Face, Kind, Profile, Standing};
 pub use mls_groups::{Group, Leaf, credential};
+pub use rooms_trait::RoomName;
+pub use rooms_trait::direct::{
+    across as foreign_dm_channel_id, between as dm_channel_id, is_direct, peers as dm_peers,
+    peers_across as foreign_dm_peers, with as direct_room,
+};
+pub use rooms_trait::lines::{HEARD, JOINED, heard_from, heard_id, joined_by};
 use serde::{Deserialize, Serialize};
 pub use state::{CHANNELS, ChannelId};
 use std::collections::BTreeMap;
@@ -34,8 +36,6 @@ pub const PROGRAM: &str = "ducktape-industries/chat";
 pub fn owned_key(channel_id: &str) -> Vec<u8> {
     state::CHANNELS.key(&channel_id.to_owned())
 }
-
-pub const FILES_ROOT: &str = "chat";
 
 pub fn conversation_path(at: &conversations_contract::Address, seq: u64) -> Vec<String> {
     conversations_contract::link::chat_path(conversations_contract::link::CHAT_AT, at, seq)
@@ -563,23 +563,6 @@ pub struct OpenedRoom {
     pub seated: Vec<String>,
 }
 
-/// A room as a finder shows it.
-#[derive(
-    BorshSerialize,
-    BorshDeserialize,
-    BorshSchema,
-    Serialize,
-    Deserialize,
-    Debug,
-    Clone,
-    PartialEq,
-    Eq,
-)]
-pub struct RoomName {
-    pub id: String,
-    pub name: String,
-}
-
 #[derive(
     BorshSerialize,
     BorshDeserialize,
@@ -613,40 +596,6 @@ pub struct Peer {
     pub channel_id: String,
 }
 
-pub fn dm_channel_id(a: AccountNumber, b: AccountNumber) -> String {
-    format!("dm-{}-{}", a.min(b), a.max(b))
-}
-
-pub fn dm_peers(channel_id: &str) -> Option<(AccountNumber, AccountNumber)> {
-    let (a, b) = channel_id.strip_prefix("dm-")?.split_once('-')?;
-    Some((a.parse().ok()?, b.parse().ok()?))
-}
-
-pub fn foreign_dm_channel_id(
-    account: AccountNumber,
-    theirs: AccountNumber,
-    link: LinkId,
-) -> String {
-    format!("dm-{account}-{theirs}@{link}")
-}
-
-pub fn direct_room(mine: AccountNumber, peer: &Face) -> String {
-    match peer.kind {
-        Kind::Foreign { link, account } => foreign_dm_channel_id(mine, account, link),
-        Kind::User | Kind::Program { .. } | Kind::System(_) => dm_channel_id(mine, peer.number),
-    }
-}
-
-pub fn foreign_dm_peers(channel_id: &str) -> Option<(AccountNumber, LinkId, AccountNumber)> {
-    let (account, there) = channel_id.strip_prefix("dm-")?.split_once('-')?;
-    let (theirs, link) = there.split_once('@')?;
-    let account = account.parse().ok()?;
-    let theirs = theirs.parse().ok()?;
-    let link = link.parse().ok()?;
-    let canonical = foreign_dm_channel_id(account, theirs, link) == channel_id;
-    canonical.then_some((account, link, theirs))
-}
-
 pub fn pond_channel_id(link: LinkId) -> String {
     format!("pond@{link}")
 }
@@ -674,10 +623,6 @@ pub fn copied_from(message_id: &str) -> Option<(LinkId, &str)> {
     let number: LinkId = link.parse().ok()?;
     let canonical = number.to_string() == link;
     canonical.then_some((number, there))
-}
-
-pub fn is_direct(channel_id: &str) -> bool {
-    dm_peers(channel_id).is_some() || foreign_dm_peers(channel_id).is_some()
 }
 
 pub mod namespace {

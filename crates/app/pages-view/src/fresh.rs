@@ -3,7 +3,8 @@
 //! title's ring. What is no longer drawn is forgotten, so coming back to it shows nothing again.
 use std::collections::BTreeMap;
 
-use conversations_contract::{Block, Mark, MsgRow, PageRequest, Principal, document};
+use conversation::document;
+use messaging_trait::{Address, Block, Mark, Message, Principal, mentioned};
 use pages_contract::{BlockId, Change, Event, Kind, PageId, TITLE};
 use view::accounts::Names;
 use view::prelude::*;
@@ -59,13 +60,13 @@ fn rewrites(change: &Change) -> Option<BlockId> {
     }
 }
 
-async fn spoken(host: Host, page: PageId, seq: u64) -> Result<Option<(MsgRow, Names)>, Error> {
-    let Some(row) = message(host.clone(), page, seq).await? else {
+async fn spoken(host: Host, page: PageId, seq: u64) -> Result<Option<(Message, Names)>, Error> {
+    let at = Address::of(pages_contract::discussed::resource(page));
+    let Some(said) = view::talk::message(&host, at, seq).await? else {
         return Ok(None);
     };
-    let mentioned = conversations_contract::attributed::mentioned(&row.blocks);
-    let names = view::accounts::named(&host, mentioned).await?;
-    Ok(Some((row, names)))
+    let names = view::accounts::named(&host, mentioned(&said.blocks)).await?;
+    Ok(Some((said, names)))
 }
 
 pub(crate) fn columns(words: &str) -> usize {
@@ -126,16 +127,6 @@ fn opening(blocks: &[Block], names: &Names, reader: Option<u64>) -> String {
         true => format!("{}…", kept.trim_end_matches(['.', ',', ':', ';', '•', ' '])),
         false => kept.to_owned(),
     }
-}
-
-async fn message(host: Host, page: PageId, seq: u64) -> Result<Option<MsgRow>, Error> {
-    let quoted = host
-        .query(conversations_contract::ask::Quotes {
-            sources: vec![(pages_contract::discussed::resource(page), seq)],
-            page: PageRequest::first(1),
-        })
-        .await?;
-    Ok(quoted.items.into_iter().find_map(|(_, row)| row))
 }
 
 impl Fresh {
@@ -247,7 +238,11 @@ impl Pages {
         let Some(parts) = self.open_page.talk.parts.ready() else {
             return;
         };
-        let newest = parts.iter().map(|part| part.head).max().unwrap_or_default();
+        let newest = parts
+            .iter()
+            .map(|part| part.newest)
+            .max()
+            .unwrap_or_default();
         let heard = self.open_page.talk.newest_heard.replace(newest);
         let Some(heard) = heard else {
             return;
@@ -271,7 +266,7 @@ impl Pages {
     fn comment_read(
         &mut self,
         block: BlockId,
-        read: Result<Option<(MsgRow, Names)>, Error>,
+        read: Result<Option<(Message, Names)>, Error>,
         cx: &mut Context<Self>,
     ) {
         let row = match read {

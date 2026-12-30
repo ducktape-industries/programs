@@ -32,6 +32,10 @@ impl approvals_trait::Approvals for Approvals {
         }
     }
 
+    fn open(ctx: &QueryCtx, program: ProgramId, key: String) -> Result<Option<u64>, Error> {
+        rules::choice(ctx, &program, key)
+    }
+
     fn settle(ctx: &ExecCtx, key: String, settled: Settled) -> Result<(), Error> {
         match settled {
             Settled::Approved { by } => rules::settle(ctx, key, by, true),

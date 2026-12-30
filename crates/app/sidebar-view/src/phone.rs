@@ -498,12 +498,12 @@ impl Sidebar {
     ) -> Stateful<Div> {
         let act = |id, label| bare_word(id, label, theme, ladder).text_type(ladder.secondary);
         let agent = says.agent;
-        let chat = says.quickchat.map(|chat| {
+        let chat = says.talk.clone().map(|chat| {
             let word = act("desk-tidy-chat", words::SEE_CHAT);
             match chat {
-                Chat::At(quickchat) => {
-                    let press = cx
-                        .listener(move |view, _: &ClickEvent, _, cx| view.see_chat(quickchat, cx));
+                Chat::At(opened) => {
+                    let press =
+                        cx.listener(move |view, _: &ClickEvent, _, cx| view.see_chat(&opened, cx));
                     design::pressed(word.on_click(press), ladder)
                 }
                 Chat::Coming => word.aria_disabled(true).opacity(0.5),

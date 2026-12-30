@@ -1,6 +1,7 @@
 //! The headless half hands the app the words this network puts for the app's own sentences and for its programs' names:
 //! the app says for which it wants them, in which languages, and knows nothing of this program.
-use profile_contract::{Numbers, Spoken, Wording, ask};
+use profile_contract::ask;
+use profile_trait::{Numbers, Spoken, Wording};
 use view::prelude::*;
 use view::sentence::{Lines, network_says};
 
@@ -71,7 +72,7 @@ async fn has_now(
     if languages.is_empty() {
         return Ok((offered, Said::default()));
     }
-    let asked = ask::Spoken { languages, own, of };
+    let asked = profile_trait::ask::Spoken { languages, own, of };
     let (spoken, lines) = network_says(standing, host, asked, before).await?;
     Ok((offered, (Some(spoken), lines)))
 }

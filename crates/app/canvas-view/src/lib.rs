@@ -13,7 +13,9 @@ mod viewer;
 
 use std::collections::BTreeMap;
 
-use files_contract::{BlobId, Change, Content, EntryRow, PageRequest};
+use files_trait::{
+    BLOB_KIND, BLOB_SIZE, BlobId, Change, Commit, EntryInfo, Node, PageRequest, Snapshot, Which,
+};
 use futures::StreamExt;
 use serde::{Deserialize, Serialize};
 use view::host::{Ended, Page};
@@ -77,7 +79,7 @@ pub struct Canvas {
     #[serde(skip)]
     in_place: bool,
     #[serde(skip)]
-    shelf: Option<Paged<EntryRow, Canvas>>,
+    shelf: Option<Paged<EntryInfo, Canvas>>,
     #[serde(skip)]
     page: WebHandle,
     #[serde(skip)]
@@ -286,14 +288,14 @@ fn unhex(room: &str) -> Option<String> {
     (room_at(&path)? == room).then_some(path)
 }
 
-fn canvas_row(entry: &EntryRow, ladder: &design::Ladder, theme: &Theme) -> Stateful<Div> {
+fn canvas_row(entry: &EntryInfo, ladder: &design::Ladder, theme: &Theme) -> Stateful<Div> {
     let (folder, name) = entry.path.rsplit_once('/').unwrap_or_default();
     let folder = match folder {
         "" => "/",
         folder => folder,
     };
     let weight = match &entry.node {
-        files_contract::NodeRow::File { size, .. } => Some(design::byte_size(*size)),
+        Node::File { size, .. } => Some(design::byte_size(*size)),
         _ => None,
     };
     let said = [name, folder, weight.as_deref().unwrap_or_default()];
@@ -957,14 +959,11 @@ impl Canvas {
         let task = cx.land(taking, move |view: &mut Canvas, taken, cx| {
             let why = match taken {
                 Ok(Some((size, chunks))) => {
-                    let content = Content::Chunks {
-                        size,
-                        chunks: chunks.clone(),
-                    };
                     if let Some(held) = view.rooms.get_mut(&named) {
+                        let chunks = chunks.clone();
                         held.sent = Some(Sent { chunks, document });
                     }
-                    return view.save(&named, write, content, over, cx);
+                    return view.save(&named, write, (size, chunks), over, cx);
                 }
                 Ok(None) => say!(node_took_none_of_it).to_owned(),
                 Err(refusal) => design::sentence(&refusal),
@@ -979,7 +978,7 @@ impl Canvas {
         &mut self,
         room: &str,
         write: u64,
-        content: Content,
+        content: (u64, Vec<BlobId>),
         over: Option<BlobId>,
         cx: &mut Context<Self>,
     ) {
@@ -1009,9 +1008,10 @@ impl Held {
     }
 }
 
-async fn canvases(host: Host, after: Option<Vec<u8>>) -> Result<Page<EntryRow>, Error> {
-    let asked = files_contract::ask::WithExtension {
-        extension: EXTENSION.to_owned(),
+async fn canvases(host: Host, after: Option<Vec<u8>>) -> Result<Page<EntryInfo>, Error> {
+    let asked = files_trait::ask::List {
+        which: Which::WithExtension(EXTENSION.to_owned()),
+        at: None,
         page: PageRequest { after, limit: None },
     };
     let page = host.query(asked).await?;
@@ -1019,16 +1019,15 @@ async fn canvases(host: Host, after: Option<Vec<u8>>) -> Result<Page<EntryRow>, 
 }
 
 async fn read_room(host: Host, path: String, known: Known) -> Result<Result<Found, String>, Error> {
-    let paths = vec![path.clone()];
-    let entries = host.query(files_contract::ask::Entries { paths }).await?;
-    let object = match entries.into_iter().flatten().next().map(|entry| entry.node) {
+    let stands = file_reads::stands(&host, &path).await?;
+    let object = match stands.map(|entry| entry.node) {
         None => {
             return Ok(Ok(Found {
                 object: None,
                 document: Document::default(),
             }));
         }
-        Some(files_contract::NodeRow::File { file, .. }) => file,
+        Some(Node::File { file, .. }) => file,
         Some(_) => return Ok(Err(say!(path_is_no_file, path))),
     };
     let found = known.found.unwrap_or_default();
@@ -1036,13 +1035,13 @@ async fn read_room(host: Host, path: String, known: Known) -> Result<Result<Foun
     if is_read {
         return Ok(Ok(found));
     }
-    let spans = file_reads::whole(&host, &object).await?;
-    let chunks = file_reads::blobs(&spans);
+    let held = file_reads::whole(&host, &object).await?;
+    let chunks = held.blobs();
     let sent = known.sent.filter(|sent| sent.chunks == chunks);
     let document = match sent {
         Some(sent) => sent.document,
         None => {
-            let file = file_reads::held(&host, &spans).await?;
+            let file = file_reads::within(&host, &held, 0, held.size).await?;
             let Ok(document) = Document::read(&file, &found.document) else {
                 return Ok(Err(say!(path_holds_no_canvas_document, path)));
             };
@@ -1062,9 +1061,9 @@ async fn take(
 ) -> Result<Option<(u64, Vec<BlobId>)>, Error> {
     let bytes = serde_json::to_vec(&document)
         .map_err(|_| view::host::malformed(say!(path_document_did_not_encode, path)))?;
-    let blobs = (bytes.chunks(files_contract::CHUNK_SIZE as usize))
+    let blobs = (bytes.chunks(BLOB_SIZE as usize))
         .map(|chunk| NewBlob {
-            kind: files_contract::CHUNK.into(),
+            kind: BLOB_KIND.into(),
             body: BlobBody::Bytes(chunk.to_vec()),
         })
         .collect();
@@ -1081,28 +1080,28 @@ async fn take(
     Ok(Some((bytes.len() as u64, chunks)))
 }
 
-fn put(path: String, content: Content) -> Change {
+fn put(path: String, (size, blobs): (u64, Vec<BlobId>)) -> Change {
     Change::Put {
         path,
         exec: false,
         meta: BTreeMap::new(),
-        content,
+        size,
+        blobs,
     }
 }
 
 async fn commit(
     host: &Host,
-    base: Option<BlobId>,
+    base: Option<Snapshot>,
     message: String,
     changes: Vec<Change>,
 ) -> Written {
-    let commit = files_contract::Op::Commit {
+    let commit = files_trait::act::Commit(Commit {
         base,
         message,
         changes,
-    };
-    let answer = host.ask::<Submit<files_contract::Contract>>(commit).await;
-    match host.ended(files_contract::PROGRAM, answer).await {
+    });
+    match host.act(commit).await {
         Ended::Applied(_) => Written::Landed,
         Ended::Refused(refusal) if refusal.code == "stale" => Written::Overtaken,
         Ended::Refused(refusal) => Written::Refused(design::sentence(&refusal)),
@@ -1115,23 +1114,23 @@ async fn commit(
 async fn save_room(
     host: Host,
     path: String,
-    content: Content,
+    content: (u64, Vec<BlobId>),
     over: Option<BlobId>,
 ) -> Result<Written, Error> {
-    let stat = files_contract::ask::Stat {
+    let stat = files_trait::ask::Stat {
         path: path.clone(),
         at: None,
     };
-    let (base, entry) = host.query(stat).await?;
-    let stands = match entry.map(|entry| entry.node) {
-        Some(files_contract::Node::File { file, .. }) => Some(file),
+    let stood = host.query(stat).await?;
+    let stands = match stood.entry.map(|entry| entry.node) {
+        Some(Node::File { file, .. }) => Some(file),
         _ => None,
     };
     if stands != over {
         return Ok(Written::Overtaken);
     }
     let message = say!(canvas_path, path);
-    let ended = commit(&host, base, message, vec![put(path, content)]).await;
+    let ended = commit(&host, stood.snapshot, message, vec![put(path, content)]).await;
     Ok(ended)
 }
 
