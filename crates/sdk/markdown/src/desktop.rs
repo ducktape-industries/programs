@@ -614,14 +614,14 @@ mod view_tests {
             view::testing::drawn_px(after.map(Into::into)).expect("in pixels")
         };
         let hit = view::design::TOUCH.hit.0 * view::design::ROOT as f32;
-        assert!(after("copied-code") > hit, "the line scrolls clear of it");
+        assert_eq!(after("copied-code"), hit, "the line scrolls clear of it");
         assert!(after("bare-code") < hit);
         let page = view::Theme::light();
-        let said = page.background.blend(page.on_any_ground().surface_raised);
-        assert_eq!(said.a, 1., "no letter shows through it");
-        for (key, ground) in [("copied", page.surface_raised), ("said", said)] {
-            let under = cx.style(&format!("{key}-end-ground")).background.clone();
-            assert_eq!(under, Some(ground.into()), "{key}");
+        assert_eq!(page.background.a, 1., "no letter shows through it");
+        for key in ["copied", "said"] {
+            let ground = cx.style(&format!("{key}-end-ground"));
+            assert_eq!(ground.background, Some(page.background.into()), "{key}");
+            assert!(ground.border_color.is_some(), "{key}: an edge");
         }
     }
 

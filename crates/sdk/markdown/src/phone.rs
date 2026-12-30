@@ -10,7 +10,6 @@ use view::{
     StrikethroughStyle, StyledText, UnderlineStyle,
 };
 
-use view::wire::gpui::{linear_color_stop, linear_gradient};
 use view::wire::{Mark, TextMark};
 
 use crate::{Block, DrawFence, Marker, OnLink, Text, id, marker_sign};
@@ -20,8 +19,8 @@ use crate::{Block, DrawFence, Marker, OnLink, Text, id, marker_sign};
 const MARKER_W: Pixels = px(18.);
 const MARKER_DROP: Pixels = px(2.);
 
-// Over how much of its end a line of code fades out before what stands there.
-const FADE_W: Rems = design::space::XL;
+// The side of what is seen of a press that lies over a line of code.
+const END_SIDE: Rems = design::space::XL;
 
 // `blocks` drawn under the element `name`: blocks 10 apart in body text;
 // headings medium on the heading and title roles; lists with mono markers;
@@ -327,7 +326,7 @@ pub fn code_box_with(
         .flex_col()
         .items_start()
         .p(design::space::LG)
-        .when(end.is_some(), |code| code.pr(ladder.hit + FADE_W))
+        .when(end.is_some(), |code| code.pr(ladder.hit))
         .overflow_x_scroll()
         .child(
             div()
@@ -349,28 +348,27 @@ pub fn code_box_with(
         .into_any_element()
 }
 
-// `end` on the panel's ground at the first line's end, no taller than that line, the line fading
-// out before it: no letter shows through it, and the second line is whole. On a message the panel is
-// a wash (`Theme::on_any_ground`), so the ground here is what that comes to on the page.
+// `end` over the first line's end, on a ground and in an edge of its own that leave the second line's
+// letters whole. What the panel stands on is not known here (a message's row is at rest, lit, pressed
+// or afloat), so nothing is painted to look like it.
 fn over_first_line(key: &str, end: AnyElement, ladder: &Ladder, theme: &Theme) -> Stateful<Div> {
-    let ground = theme.background.blend(theme.surface_raised);
-    let height = design::space::LG + ladder.code.line_h();
-    let faded = linear_gradient(
-        90.,
-        linear_color_stop(ground.opacity(0.), 0.),
-        linear_color_stop(ground, 1.),
-    );
-    let under = div().id(id(format!("{key}-end-ground"))).absolute();
-    let under = under.top_0().left_0().w_full().h(height).bg(ground);
+    let inset = (ladder.hit - END_SIDE) * 0.5;
+    let ground = div()
+        .id(id(format!("{key}-end-ground")))
+        .absolute()
+        .top(inset)
+        .right(inset)
+        .size(END_SIDE)
+        .border_1()
+        .border_color(theme.border_strong)
+        .bg(theme.background);
     div()
         .id(id(format!("{key}-end")))
         .absolute()
         .top_0()
         .right_0()
-        .flex()
-        .items_start()
-        .child(div().w(FADE_W).h(height).bg(faded))
-        .child(div().relative().child(under).child(end))
+        .child(ground)
+        .child(end)
 }
 
 // A run of prose (`Runs`): bold medium, italic, struck through, inline
