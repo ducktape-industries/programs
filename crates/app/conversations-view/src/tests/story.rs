@@ -886,8 +886,9 @@ fn stopped_it_says_why_and_a_press_opens_where_its_model_is_asked_again() {
         ] {
             seen.says(text);
         }
-        let its_log = format!("{}-stopped-log", row_at_work(ActivityState::Stopped));
-        seen.presses(&its_log);
+        let again = format!("{}-again", row_at_work(ActivityState::Stopped));
+        assert_eq!(linked::says(&seen.cx, &again), ["Open to try again"]);
+        seen.presses(&again);
         let opened = seen.cx.host().visited(LinkPlace::Beside);
         assert!(
             opened

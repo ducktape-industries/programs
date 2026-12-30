@@ -228,6 +228,7 @@
     "open_title_caption": "Open {title}, {caption}",
     "open_title_caption_ago": "Open {title}, {caption}, {ago}",
     "open_title_line": "Open {title}, {line}",
+    "open_to_try_again": "Open to try again",
     "opening": "Opening",
     "opening_thread": "Opening the thread",
     "owner_s_provider_account_is": "{owner}’s {provider} account is signed out. Agents answer once it’s signed in again.",

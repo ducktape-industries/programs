@@ -770,6 +770,7 @@ pub(crate) const WRITING: Words = crate::sentences::writing;
 pub(crate) const WAITING: Words = crate::sentences::waiting;
 pub(crate) const STOPPED: Words = crate::sentences::stopped;
 pub(crate) const MODEL_DID_NOT_ANSWER: Words = crate::sentences::model_did_not_answer;
+pub(crate) const OPEN_TO_TRY_AGAIN: Words = crate::sentences::open_to_try_again;
 pub(crate) const TRY_AGAIN: Words = crate::sentences::try_again;
 
 pub(crate) fn working_since(time: u64) -> String {

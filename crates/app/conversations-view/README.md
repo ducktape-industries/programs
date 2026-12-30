@@ -1053,7 +1053,7 @@ words of the answer are heard, or as some of it lands where none are.
 
 In a frame given `story`, work on the timeline itself is drawn as its story in place of that mark
 (`story.rs`, `ui/story.rs`); a message still held, work in a thread and an agent whose steps nobody tells
-keep the mark. Where a model did not answer, the link to the full log opens the conversation on the screen of the
+keep the mark. Where a model did not answer, `Open to try again` opens the conversation on the screen of the
 program that runs its agent, where the model is asked again.
 
 A reader who turned the murmur on feels an answer being written here: while `host.felt` says so and

@@ -345,7 +345,7 @@ fn steps_under_way(
     as_wide_as_it_is(press(key, log_of(&now.led), drawn, cx)).into_any_element()
 }
 
-/// That its model did not answer, and the way to its conversation, where it is asked again.
+/// That its model did not answer, and the press to its conversation, where it is asked again.
 fn stopped(
     chat: &Conversation,
     id: &str,
@@ -353,7 +353,19 @@ fn stopped(
     cx: &mut Context<Conversation>,
     (theme, ladder): Look,
 ) -> AnyElement {
-    let log = steps::log(format!("{id}-stopped-log"), theme, ladder);
+    let (agent, conversation) = (led.agent, led.conversation);
+    let open = cx.listener(move |chat, _: &ClickEvent, _, cx| {
+        chat.open_work(agent, conversation, cx);
+    });
+    let open = design::button(
+        format!("{id}-again"),
+        words::OPEN_TO_TRY_AGAIN,
+        ladder,
+        theme,
+        open,
+    )
+    .small()
+    .leads_to(chat.work_link(agent, conversation));
     div()
         .flex()
         .flex_col()
@@ -365,7 +377,7 @@ fn stopped(
                 .text_color(theme.muted)
                 .child(words::MODEL_DID_NOT_ANSWER),
         )
-        .child(pressed(chat, log_of(led), log, cx))
+        .child(open)
         .into_any_element()
 }
 

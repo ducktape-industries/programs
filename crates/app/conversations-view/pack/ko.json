@@ -959,6 +959,10 @@
     "Open {title}, {line}",
     "{title} 열기, {line}"
   ],
+  "open_to_try_again": [
+    "Open to try again",
+    "열어서 다시 시도"
+  ],
   "opening": [
     "Opening",
     "여는 중"
