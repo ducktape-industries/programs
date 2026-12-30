@@ -1,14 +1,13 @@
-//! The places the reader is involved in that hold something past where this device read them: each
-//! place the centre keeps a read position of (`host.read_places`), asked by messaging's `Unread`
-//! a page of places at a time, and filed under the item its label names. A page stands by itself, so
-//! a place read here, or a post in one, asks its own page again and no other.
+//! For each place the centre says was read, activity begins after both the device's start and
+//! what the reader passed. Only messaging's Unread sees that combined position. When it moves,
+//! its page stops listening for the answer at the old position.
 use std::collections::{BTreeMap, BTreeSet};
 
 use futures::future::try_join_all;
 use messaging_trait::{Address, Label, ReadTo};
 use view::Task;
 use view::host::unanswered;
-use view::methods::{ReadPlaces, WatchReadPlaces, refusal};
+use view::methods::{PartRead, ReadPart, ReadPlaces, WatchReadParts, WatchReadPlaces, refusal};
 use view::prelude::*;
 use view::talk;
 
@@ -30,12 +29,13 @@ pub(crate) struct Involved {
 #[derive(Default)]
 struct Page {
     positions: BTreeMap<String, ReadTo>,
+    needs_origins: bool,
+    origins: Option<Task<()>>,
     lit: Reread<Vec<Lit>>,
 }
 
 impl Involved {
-    /// Files where a place was read, and names its page if that moved.
-    fn read(&mut self, conversation: String, position: ReadTo) -> Option<usize> {
+    fn read(&mut self, conversation: String, mut position: ReadTo) -> Option<usize> {
         let at = match self.page_of.get(&conversation) {
             Some(at) => *at,
             None => {
@@ -48,9 +48,21 @@ impl Involved {
                 at
             }
         };
-        let positions = &mut self.page(at).positions;
-        let before = positions.insert(conversation, position.clone());
-        (before != Some(position)).then_some(at)
+        let page = self.page(at);
+        match page.positions.get(&conversation) {
+            Some(before) => {
+                position.since = position.since.max(before.since);
+                if *before == position {
+                    return None;
+                }
+            }
+            None => {
+                page.needs_origins = true;
+                page.origins = None;
+            }
+        }
+        page.positions.insert(conversation, position);
+        Some(at)
     }
 
     fn page(&mut self, at: usize) -> &mut Page {
@@ -77,6 +89,25 @@ impl Involved {
 }
 
 impl Page {
+    fn began(&mut self, parts: Vec<PartRead>) -> bool {
+        let mut changed = std::mem::take(&mut self.needs_origins);
+        let mut complete = parts.len() == self.positions.len();
+        for (position, part) in self.positions.values_mut().zip(parts) {
+            let Some(start) = part.display_after else {
+                complete = false;
+                continue;
+            };
+            if start > position.since {
+                position.since = start;
+                changed = true;
+            }
+        }
+        if complete {
+            self.origins = None;
+        }
+        changed
+    }
+
     fn holds(&self, at: &Address) -> bool {
         let mut places = self.positions.keys();
         places.any(|place| address_of(place).as_ref() == Some(at))
@@ -117,8 +148,41 @@ impl Sidebar {
             moved.extend(self.involved.read(place.conversation, position));
         }
         for page in moved {
-            self.read_page(page, cx);
+            self.position_moved(page, cx);
         }
+    }
+
+    fn position_moved(&mut self, at: usize, cx: &mut Context<Self>) {
+        let page = self.involved.page(at);
+        page.lit = Reread::default();
+        if !page.needs_origins {
+            return self.read_page(at, cx);
+        }
+        if page.origins.is_some() {
+            return;
+        }
+        let parts = page.positions.keys().map(|conversation| ReadPart {
+            conversation: conversation.clone(),
+            thread: None,
+        });
+        let parts = parts.collect();
+        let watch = cx.follow::<WatchReadParts>(parts, move |view, answer, cx| {
+            let page = view.involved.page(at);
+            let moved = match answer {
+                Ok(parts) => page.began(parts),
+                Err(refused) => {
+                    if refused.code != refusal::UNKNOWN_REQUEST {
+                        cx.log_refused("where this device began showing activity", &refused);
+                    }
+                    page.origins = None;
+                    std::mem::take(&mut page.needs_origins)
+                }
+            };
+            if moved {
+                view.position_moved(at, cx);
+            }
+        });
+        page.origins = Some(watch);
     }
 
     fn read_page(&mut self, page: usize, cx: &mut Context<Self>) {

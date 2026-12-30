@@ -34,6 +34,7 @@ mod by_hand;
 mod by_keys;
 mod coming;
 mod deleting;
+mod desk_dots;
 mod devices;
 mod finding;
 mod folder_names;
@@ -5656,6 +5657,7 @@ fn a_place_the_reader_takes_part_in_lights_as_its_answer_moves_and_one_read_asks
     use messaging_trait::{Address, Query, Reply, Resource};
     use view::methods::{ReadPlace, ReadPlaces, WatchReadPlaces};
     let mut cx = TestAppContext::new();
+    desk_dots::without_origins(&cx);
     shared(&cx, &Rc::new(Tree::default()));
     let unread: Rc<std::cell::RefCell<BTreeSet<String>>> = Rc::default();
     let holding = unread.clone();

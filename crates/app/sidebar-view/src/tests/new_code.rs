@@ -100,6 +100,7 @@ fn new_code_draws_the_sidebar_that_stood_before_it_is_told_anything() {
 fn a_room_the_reader_takes_part_in_keeps_its_dot_until_its_own_page_is_read_by_new_code() {
     let mut cx = TestAppContext::new();
     workspace_host(&cx, &Rc::new(Tree::default()));
+    desk_dots::without_origins(&cx);
     conversations_find(&cx, &["notes", "everyone"], None);
     let rail = cx.host().stream::<WatchSlotRail>();
     let places = cx.host().stream::<WatchReadPlaces>();

@@ -144,11 +144,16 @@ The app seats the view of the program in the `sidebar` role in its sidebar slot.
   The view dots each row whose item is here, and each row whose place the reader is involved in
   holds something new, tagged or not (`involved.rs`): for every place the centre keeps a read
   position of (`host.read_places`, per rail program), it asks `messaging`'s `Unread` as that
-  position moves or the place's head does, and files a lit place under
-  the item its `Label` names. The centre owns read, so a read anywhere on the device takes the dot
-  away. Neither raises a row: a row comes from a notice the person was told (below). A host before
+  position moves or the place's head does, and files a lit place under the item its `Label` names.
+  A page first asks `host.read_parts` where this device began showing activity, and follows any
+  starts not yet given. For `Unread` alone, `since` is the later of that start (`display_after`)
+  and the reader's `since`. Without a start the read position alone counts. An old reply thus
+  stays old on a first visit, without passing a single post or hiding a notice. A new position
+  replaces the question for that page without waiting for an answer at the old position. The
+  centre owns reads, so a read anywhere on the device takes the dot away. Neither source of dots
+  raises a row: a row comes from a notice the person was told (below). A host before
   level 65 refuses `slot.unread` `unknown_request`, and only involved places are dotted.
-  Pressing a row, in Desk or Workspace, by a click or by Enter or Space (each reaches the view's one
+  Pressing a row, in Desk or Workspace, by tap, click, Enter or Space (each reaches the view's one
   press), puts out the light of everything its item holds, threads included, and of every involved place
   lit under it (`read.rs`): for each row that shows as new under it in the centre, the view asks the
   oldest such link (`slot.oldest_unread`), and tells that link's conversation read through its own
@@ -462,7 +467,8 @@ the sidebar and no menu, name or ask is open there, since it pushes the rows dow
 press one; once it stands, what is said may change in its place. A screen reader is told at once. It
 opens and shuts by its height (`design::unfolded`), so the rows go along with it.
 
-A row's dot is the centre's: it shows while `slot.unread` names the row's item.
+A row's dot shows while `slot.unread` names its item or a place filed under it has new activity
+for the reader. Both Desk and Workspace use that same mark.
 
 Tidy asks an agent to tidy Desk's unstarred rows. It asks by the trait `questions`, which nothing may fill
 on a network, so Desk offers it only while something does (`view::Seat`), and

@@ -303,6 +303,7 @@ fn a_place_whose_label_is_refused_leaves_the_others_lit() {
     use resource_trait::{Described, Label, Resource, What};
     use view::methods::{ReadPlace, ReadPlaces, WatchReadPlaces};
     let mut cx = TestAppContext::new();
+    desk_dots::without_origins(&cx);
     shared(&cx, &Rc::new(Tree::default()));
     cx.host()
         .handle::<Asked<messaging_trait::Asked>>(|query| match query {
