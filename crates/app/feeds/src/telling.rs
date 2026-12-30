@@ -83,27 +83,44 @@ fn moved_words(row: &FeedRow, moved: &[Moved]) -> String {
 }
 
 /// Tells of each entry that moved at its own address, which is heard at the feed's too. Where a whole page
-/// did, as when a calendar is written anew, those that are over with it are told at once, and so are the rest.
-pub(crate) fn moved(ctx: &ExecCtx, row: &FeedRow, mut moved: Vec<Moved>) -> String {
+/// did, as when a calendar is written anew, only those that somebody hears at their own address are told in
+/// words of their own. The rest are told at once, those that are over with it apart.
+pub(crate) fn moved(ctx: &ExecCtx, row: &FeedRow, moved: Vec<Moved>) -> Result<String, Error> {
     let words = moved_words(row, &moved);
-    moved.sort_by_key(|one| one.ends);
-    for alike in moved.chunk_by(|one, next| one.ends == next.ends) {
-        let at_once = match alike.len() > TITLES_TOLD {
-            true => alike.len(),
-            false => 1,
-        };
-        for told in alike.chunks(at_once) {
-            let ends = told.iter().all(|one| one.ends);
-            let addresses = { told.iter() }.filter_map(|one| entry_address(ctx, &row.name, one.n));
-            let said = Announced {
-                settles: ends,
-                closed: ends,
-                ..of(MOVED, None, moved_words(row, told))
-            };
-            announce_at(ctx, addresses.collect(), said);
+    let (over, goes_on): (Vec<Moved>, Vec<Moved>) = moved.into_iter().partition(|one| one.ends);
+    for alike in [goes_on, over] {
+        let is_many = alike.len() > TITLES_TOLD;
+        let mut at_once = Vec::new();
+        for one in alike {
+            if is_many && !is_heard(ctx, row, one.n)? {
+                at_once.push(one);
+            } else {
+                tell_moved(ctx, row, &[one]);
+            }
+        }
+        if !at_once.is_empty() {
+            tell_moved(ctx, row, &at_once);
         }
     }
-    words
+    Ok(words)
+}
+
+fn is_heard(ctx: &QueryCtx, row: &FeedRow, n: u64) -> Result<bool, Error> {
+    match entry_address(ctx, &row.name, n) {
+        Some(address) => subscriptions_trait::is_heard(ctx, address, None),
+        None => Ok(false),
+    }
+}
+
+fn tell_moved(ctx: &ExecCtx, row: &FeedRow, told: &[Moved]) {
+    let ends = told.iter().all(|one| one.ends);
+    let addresses = { told.iter() }.filter_map(|one| entry_address(ctx, &row.name, one.n));
+    let said = Announced {
+        settles: ends,
+        closed: ends,
+        ..of(MOVED, None, moved_words(row, told))
+    };
+    announce_at(ctx, addresses.collect(), said);
 }
 
 /// Tells whoever waits at an entry that was still open, if anybody does, that its feed is no longer read

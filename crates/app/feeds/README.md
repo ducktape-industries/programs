@@ -140,9 +140,15 @@ What comes of it is kept, told and waited for as if it had been looked at from h
    would write a null there instead and hide that, so the command above picks out what is there. The other places are
    missed by nobody: an entry then has no `link`, `author` or `text`, and what `leave_out` names keeps nothing out any
    more. Without `pull_request` above, each pull request would come as an issue.
-4. **Do so again as often as you said.** harness's guide has how an agent books its next command, `## Later, and when
-   something happens`. Once two such times went by with no page, be it the first, `behind` lists the feed, so that a
-   computer that was switched off doesn't pass for a repository in which nothing happens.
+4. **Do so again as often as you said.** An agent books a note to itself (harness's guide, `## Later, and when
+   something happens`) and runs the command each time the note wakes it. The command itself can't be booked: outside a
+   call of the agent's, `ducktape` acts as nobody and is refused. Once two such times went by with no page, be it the
+   first, `behind` lists the feed, so that a computer that was switched off doesn't pass for a repository in which
+   nothing happens.
+
+Somebody who opened the feed themselves needs no agent for this. In their own terminal the last line is
+`ducktape op ducktape-industries/feeds - --land`, with the op as its input, so there the page may have its whole 1 MB,
+and the timer of their computer runs it as often as they said.
 
 What such a page says rests on the word of whoever opened the feed. So they alone hand it in, and `feed` says who that
 is, in `by`. With a page that egress fetched, the whole answer of the server stands on the chain.
@@ -156,6 +162,9 @@ its key.
 That entries came is announced at the feed's address, `@ducktape-industries/feeds/<name>`, once a look, with
 their titles. That one stands otherwise than before is announced at its own, `…/<name>/14`: another title, state or
 date, a day on which it does not take place, or that a calendar no longer has it though it was still ahead.
+Where many do since the last look, as when a calendar is written anew, they are told together, and only one that
+somebody hears at its own address is told by itself.
+
 Either is heard at that address and at any path above it, so all these take
 `@ducktape-industries/feeds/library-releases` too:
 

@@ -378,7 +378,7 @@ fn a_web_page_that_comes_in_place_of_a_calendar_leads_nowhere() {
 }
 
 #[test]
-fn many_that_move_at_once_are_told_at_once_and_each_wait_hears() {
+fn many_that_move_at_once_are_told_at_once_but_one_that_is_heard_for_itself() {
     let world = followed(CALENDAR);
     let all = |hour: u64| {
         let one = |n| {
@@ -391,15 +391,26 @@ fn many_that_move_at_once_are_told_at_once_and_each_wait_hears() {
     };
     world.web(all(5));
     world.minutes_later(10);
-    world.hears(&format!("/{KIT}/3"));
     world.web(all(6));
     let heard = world.heard();
     assert_eq!(heard.len(), 1, "{heard:?}");
-    assert!(
-        heard[0].1.starts_with(&format!("7 moved at {KIT}: ")),
-        "{heard:?}"
-    );
-    assert_eq!(world.kit().moved.0, 7);
+    let all_of_them = format!("7 moved at {KIT}: ");
+    assert!(heard[0].1.starts_with(&all_of_them), "{heard:?}");
+
+    world.minutes_later(10);
+    world.hears(&format!("/{KIT}/1"));
+    world.web(all(7));
+    let entries = world.entries();
+    let (_, title) = entries.iter().find(|(n, _)| *n == 1).unwrap();
+    let heard = world.heard();
+    let begins = |with: String| {
+        let told = heard.iter().skip(1);
+        told.filter(|(_, text)| text.starts_with(&with)).count()
+    };
+    let own = begins(format!("Moved at {KIT}: {title}: "));
+    let rest = begins(format!("6 moved at {KIT}: "));
+    assert_eq!((heard.len(), own, rest), (3, 1, 1), "{heard:?}");
+    assert_eq!(world.kit().moved.0, 14);
 }
 
 #[test]

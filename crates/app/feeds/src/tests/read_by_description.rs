@@ -100,7 +100,7 @@ fn whoever_had_a_sample_read_hears_that_it_waits_and_then_how_many_stand_there()
     world.web(tagged);
     let said: Vec<String> = world.ends().into_iter().map(|end| end.said).collect();
     let sample = "was read once, as a sample: 1 entry stands there. Show whoever asked for it its \
-                  `entries`: nothing more is read until somebody sends `confirm`";
+                  `entries`: what comes after it is told to nobody until somebody sends `confirm`";
     let followed = "is followed: 1 entry stands there, and what comes after them is news";
     assert_eq!(
         said,

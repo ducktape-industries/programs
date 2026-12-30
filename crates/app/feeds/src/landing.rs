@@ -48,7 +48,10 @@ pub(crate) fn landed(
         row.overflowed = Some(ctx.env().time);
     }
     let came = (!brought.came.is_empty()).then(|| telling::came(ctx, row, &brought.came));
-    let moved = (!brought.moved.is_empty()).then(|| telling::moved(ctx, row, brought.moved));
+    let moved = match brought.moved.is_empty() {
+        true => None,
+        false => Some(telling::moved(ctx, row, brought.moved)?),
+    };
     let told: Vec<String> = came.into_iter().chain(moved).collect();
     Ok(Ok(match told.is_empty() {
         true => nothing_new,
@@ -66,7 +69,7 @@ fn first_read(ctx: &ExecCtx, row: &FeedRow, brought: &Brought) -> String {
     match SAMPLES.has(ctx, &row.id) {
         true => format!(
             "{name} was read once, as a sample: {stand} there. Show whoever asked for it its `entries`: \
-             nothing more is read until somebody sends `confirm`"
+             what comes after it is told to nobody until somebody sends `confirm`"
         ),
         false => format!("{name} is followed: {stand} there, and what comes after them is news"),
     }
