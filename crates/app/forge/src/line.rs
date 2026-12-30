@@ -1,7 +1,8 @@
 //! The merge line: each target branch's changes waiting to land, front first. As many as the
 //! repository's depth are tested at once: the front one's squash on the target's head, each next
 //! one's on the squash in front of it. Only the front change lands or leaves by its test. One whose
-//! test says it would leave is stepped over: it holds its place, and nothing is tested on it.
+//! test says it would leave is stepped over: it holds its place, and nothing is tested on it. A
+//! change comes in at its turn, the ask it first came in by, behind what is tested already.
 use ::program::{
     Ctx, Error, ExecCtx, QueryCtx, Range, Reply, invalid, not_found, stale, unauthorized,
     wrong_state,
@@ -18,9 +19,9 @@ use crate::made_from::ThroughSquashes;
 use crate::objects::ObjectStore;
 use crate::ops::cap;
 use crate::state::{
-    MERGE_ASKED_AT, MERGE_ASKS, MERGE_BY_COMMIT, MERGE_DEPTH, MERGE_LEFT, MERGE_LINE, MERGE_PLACE,
-    MERGE_STAGED, MERGE_TESTED, STATUS_REQUIRED, load_bounds, load_change, load_ref, load_repo,
-    next, parse_oid, protected, repo_hash, resolve, set_ref,
+    MERGE_ASKED_AT, MERGE_ASKS, MERGE_BY_COMMIT, MERGE_DEPTH, MERGE_LEFT, MERGE_LINE, MERGE_MOVED,
+    MERGE_PLACE, MERGE_STAGED, MERGE_TESTED, MERGE_TURN, STATUS_REQUIRED, load_bounds, load_change,
+    load_ref, load_repo, next, parse_oid, protected, repo_hash, resolve, set_ref,
 };
 use crate::{
     Change, CheckState, MergeLeft, MergeTested, MergeWaiting, MergedHeads, Op, OpReply,
@@ -34,6 +35,10 @@ type Line = (String, Vec<u8>);
 
 fn line_of(repo: &str, into: &[u8]) -> Line {
     (repo.to_owned(), into.to_vec())
+}
+
+fn moved_in(line: &Line, n: u64) -> (String, Vec<u8>, u64) {
+    (line.0.clone(), line.1.clone(), n)
 }
 
 fn place_at(line: &Line, seq: u64) -> (String, Vec<u8>, u64) {
@@ -53,9 +58,18 @@ struct Untested {
 
 /// The one thing a merge line has to do next.
 enum Work {
+    Follow(u64),
     Stage(Untested),
     Land(StagedMerge),
-    Leave { n: u64, reason: String },
+    Leave { n: u64, reason: String, turn: Turn },
+}
+
+/// What becomes of the turn of a change that leaves its line: it is over where a required check
+/// failed on the change or somebody took it out, and kept where anything else stood in its way.
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub(crate) enum Turn {
+    Kept,
+    Over,
 }
 
 type Place = (u64, MergeWaiting);
@@ -76,13 +90,18 @@ fn first_in(ctx: &QueryCtx, places: Range) -> Result<Option<Place>, Error> {
 
 fn next_work(ctx: &QueryCtx, line: &Line) -> Result<Option<Work>, Error> {
     let (repo, into) = line;
+    let moved = MERGE_MOVED.scan(ctx, MERGE_MOVED.prefix_of(line).limit(1))?;
+    if let Some((_, _, n)) = moved.into_iter().next() {
+        return Ok(Some(Work::Follow(n)));
+    }
     let Some((front, first)) = front_of(ctx, line)? else {
         return Ok(None);
     };
     let hash = repo_hash(&load_repo(ctx, repo)?);
     let Some(target) = load_ref(ctx, repo, into, hash)? else {
         let reason = "its target branch is gone".to_owned();
-        return Ok(Some(Work::Leave { n: first.n, reason }));
+        let (n, turn) = (first.n, Turn::Kept);
+        return Ok(Some(Work::Leave { n, reason, turn }));
     };
     let depth = depth(ctx, repo)?;
     let mut in_front = target.to_hex();
@@ -96,8 +115,8 @@ fn next_work(ctx: &QueryCtx, line: &Line) -> Result<Option<Work>, Error> {
                 return Ok(None);
             }
             if let Some(reason) = failed_head(ctx, repo, &waiting.source)? {
-                let n = waiting.n;
-                return Ok(Some(Work::Leave { n, reason }));
+                let (n, turn) = (waiting.n, Turn::Over);
+                return Ok(Some(Work::Leave { n, reason, turn }));
             }
             let base = in_front;
             return Ok(Some(Work::Stage(Untested { seq, waiting, base })));
@@ -139,8 +158,8 @@ fn if_it_were_the_front(
     let staged = match tested {
         MergeTested::Staged(staged) => staged,
         MergeTested::Refused(RefusedMerge { n, reason, .. }) => {
-            let (n, reason) = (*n, reason.clone());
-            return Ok(Some(Work::Leave { n, reason }));
+            let (n, reason, turn) = (*n, reason.clone(), Turn::Kept);
+            return Ok(Some(Work::Leave { n, reason, turn }));
         }
     };
     let n = staged.n;
@@ -151,7 +170,8 @@ fn if_it_were_the_front(
             Some(CheckState::Pending) | None => {
                 let never = crate::checks::never_comes(ctx, &check.context, &check.reporter)?;
                 if let Some(reason) = never {
-                    return Ok(Some(Work::Leave { n, reason }));
+                    let turn = Turn::Kept;
+                    return Ok(Some(Work::Leave { n, reason, turn }));
                 }
                 waits = true;
             }
@@ -162,7 +182,11 @@ fn if_it_were_the_front(
                     ended.word(),
                     short(&staged.commit)
                 );
-                return Ok(Some(Work::Leave { n, reason }));
+                let turn = match ended {
+                    CheckState::Failed => Turn::Over,
+                    _ => Turn::Kept,
+                };
+                return Ok(Some(Work::Leave { n, reason, turn }));
             }
         }
     }
@@ -177,6 +201,7 @@ pub(crate) fn stage(ctx: &ExecCtx, repo: &str, into: &[u8]) -> Result<(), Error>
     }
     let line = line_of(repo, into);
     let work = match next_work(ctx, &line)? {
+        Some(Work::Follow(n)) => return follow(ctx, &line, n),
         Some(Work::Stage(place)) => {
             build(ctx, &line, place)?;
             next_work(ctx, &line)?
@@ -189,8 +214,8 @@ pub(crate) fn stage(ctx: &ExecCtx, repo: &str, into: &[u8]) -> Result<(), Error>
 fn end_front_or_stage_on(ctx: &ExecCtx, line: &Line, work: Option<Work>) -> Result<(), Error> {
     match work {
         Some(Work::Land(staged)) => land(ctx, line, staged),
-        Some(Work::Leave { n, reason }) => left(ctx, &line.0, n, &reason).map(|_| ()),
-        Some(Work::Stage(_)) => book_step(ctx, line),
+        Some(Work::Leave { n, reason, turn }) => left(ctx, &line.0, n, &reason, turn).map(|_| ()),
+        Some(Work::Follow(_) | Work::Stage(_)) => book_step(ctx, line),
         None => Ok(()),
     }
 }
@@ -255,7 +280,7 @@ fn set_tested(
 
 fn unbuilt(base: &str, refused: &Error) -> String {
     format!(
-        "its squash on {} could not be built: {}",
+        "its squash on {} could not be built, and once that is settled and it is asked again it has its turn back: {}",
         short(base),
         refused.message
     )
@@ -292,7 +317,7 @@ fn land(ctx: &ExecCtx, line: &Line, staged: StagedMerge) -> Result<(), Error> {
     let change = load_change(ctx, repo, staged.n)?;
     let source = parse_oid(hash, &staged.source)?;
     if let Err(refused) = crate::changes::require_review(ctx, repo, Some(&change), source) {
-        return left(ctx, repo, staged.n, &refused.message).map(|_| ());
+        return left(ctx, repo, staged.n, &refused.message, Turn::Kept).map(|_| ());
     }
     let Some((seq, waiting)) = waiting_of(ctx, repo, staged.n)? else {
         return Err(not_found(format!(
@@ -339,25 +364,94 @@ pub(crate) fn enter(
         )));
     }
     let line = line_of(repo, &change.into);
-    let ahead = MERGE_LINE.scan(ctx, MERGE_LINE.prefix_of(&line))?;
-    let ahead: Vec<MergeWaiting> = ahead.into_iter().map(|(_, waiting)| waiting).collect();
-    let unbuildable = refused_whatever_is_ahead(ctx, &line, &change, source, &ahead)?;
-    let seq = next(MERGE_ASKS.get(ctx)?.unwrap_or(0))?;
-    MERGE_ASKS.put(ctx, &seq);
     let waiting = MergeWaiting {
         n,
         source: source.to_hex(),
         by: actor.clone(),
     };
-    MERGE_LINE.put(ctx, &(repo.to_owned(), change.into.clone(), seq), &waiting);
-    MERGE_PLACE.put(ctx, &place, &(change.into.clone(), seq));
     MERGE_ASKED_AT.put(ctx, &place, &ctx.env().height);
+    if let Some((seq, _)) = waiting_of(ctx, repo, n)? {
+        return stands_at(ctx, &line, seq, &waiting);
+    }
+    let ahead = comes_in(ctx, &line, &waiting)?;
+    let unbuildable = refused_whatever_is_ahead(ctx, &line, &change, source, &ahead)?;
     MERGE_LEFT.remove(ctx, &place);
     crate::announced::merge_asked(ctx, repo, n, actor);
     match unbuildable {
-        Some(reason) => left(ctx, repo, n, &reason).map(|_| ()),
+        Some(reason) => left(ctx, repo, n, &reason, Turn::Kept).map(|_| ()),
         None => Ok(()),
     }
+}
+
+fn turn_of(ctx: &QueryCtx, line: &Line, n: u64, seq: u64) -> Result<u64, Error> {
+    let kept = MERGE_TURN.get(ctx, &(line.0.clone(), n))?;
+    let here = kept.filter(|(into, _)| *into == line.1);
+    Ok(here.map_or(seq, |(_, turn)| turn))
+}
+
+fn waits_at(ctx: &ExecCtx, line: &Line, seq: u64, turn: u64, waiting: &MergeWaiting) {
+    let (change, into) = ((line.0.clone(), waiting.n), line.1.clone());
+    MERGE_LINE.put(ctx, &place_at(line, seq), waiting);
+    MERGE_PLACE.put(ctx, &change, &(into.clone(), seq));
+    MERGE_TURN.put(ctx, &change, &(into, turn));
+}
+
+/// Puts a change in at its turn, in front of those whose turn is later and are not tested yet, and
+/// answers those it stands behind.
+fn comes_in(
+    ctx: &ExecCtx,
+    line: &Line,
+    waiting: &MergeWaiting,
+) -> Result<Vec<MergeWaiting>, Error> {
+    let mut free = next(MERGE_ASKS.get(ctx)?.unwrap_or(0))?;
+    MERGE_ASKS.put(ctx, &free);
+    let turn = turn_of(ctx, line, waiting.n, free)?;
+    let mut ahead = MERGE_LINE.scan(ctx, MERGE_LINE.prefix_of(line))?;
+    while let Some(((_, _, seq), other)) = ahead.last() {
+        let (seq, others_turn) = (*seq, turn_of(ctx, line, other.n, *seq)?);
+        if others_turn < turn || MERGE_TESTED.has(ctx, &place_at(line, seq)) {
+            break;
+        }
+        waits_at(ctx, line, free, others_turn, other);
+        free = seq;
+        ahead.pop();
+    }
+    waits_at(ctx, line, free, turn, waiting);
+    Ok(ahead.into_iter().map(|(_, waiting)| waiting).collect())
+}
+
+/// Has a waiting change stand at another head of its source where it is.
+fn stands_at(ctx: &ExecCtx, line: &Line, seq: u64, waiting: &MergeWaiting) -> Result<(), Error> {
+    MERGE_MOVED.remove(ctx, &moved_in(line, waiting.n));
+    MERGE_LINE.put(ctx, &place_at(line, seq), waiting);
+    set_tested(ctx, line, seq, None)
+}
+
+/// Follows a waiting change to the head its source moved to: it stays where that head only merged the
+/// target in cleanly, and leaves with its turn kept where there is something new to approve.
+fn follow(ctx: &ExecCtx, line: &Line, n: u64) -> Result<(), Error> {
+    let (repo, into) = line;
+    MERGE_MOVED.remove(ctx, &moved_in(line, n));
+    let Some((seq, waiting)) = waiting_of(ctx, repo, n)? else {
+        return go_on(ctx, line);
+    };
+    let hash = repo_hash(&load_repo(ctx, repo)?);
+    let asked = parse_oid(hash, &waiting.source)?;
+    let head = resolve(ctx, repo, &load_change(ctx, repo, n)?.from, hash)?;
+    if head == asked {
+        return go_on(ctx, line);
+    }
+    let source = head.to_hex();
+    if crate::covers::one_covers(ctx, repo, into, &[asked].into(), &head)? {
+        stands_at(ctx, line, seq, &MergeWaiting { source, ..waiting })?;
+        return go_on(ctx, line);
+    }
+    let reason = format!(
+        "its source moved to {}, past the head {} it was asked at: once that is approved, ask again and it has its turn back",
+        short(&source),
+        short(&waiting.source)
+    );
+    left(ctx, repo, n, &reason, Turn::Kept).map(|_| ())
 }
 
 fn refused_whatever_is_ahead(
@@ -467,19 +561,39 @@ pub(crate) fn leave(
 }
 
 pub(crate) fn given_up(ctx: &ExecCtx, repo: &str, n: u64, why: &str) -> Result<bool, Error> {
-    left_as(ctx, repo, n, why, WorkWent::Withdrawn)
+    left_as(ctx, repo, n, why, (WorkWent::Withdrawn, Turn::Over))
 }
 
-pub(crate) fn left(ctx: &ExecCtx, repo: &str, n: u64, reason: &str) -> Result<bool, Error> {
-    left_as(ctx, repo, n, reason, WorkWent::Failed)
+pub(crate) fn left(
+    ctx: &ExecCtx,
+    repo: &str,
+    n: u64,
+    reason: &str,
+    turn: Turn,
+) -> Result<bool, Error> {
+    left_as(ctx, repo, n, reason, (WorkWent::Failed, turn))
 }
 
-fn left_as(ctx: &ExecCtx, repo: &str, n: u64, reason: &str, went: WorkWent) -> Result<bool, Error> {
+fn left_as(
+    ctx: &ExecCtx,
+    repo: &str,
+    n: u64,
+    reason: &str,
+    (went, turn): (WorkWent, Turn),
+) -> Result<bool, Error> {
     let place = (repo.to_owned(), n);
+    if turn == Turn::Over {
+        MERGE_TURN.remove(ctx, &place);
+    }
     let Some((into, seq)) = MERGE_PLACE.get(ctx, &place)? else {
         return Ok(false);
     };
     let line = line_of(repo, &into);
+    if turn == Turn::Kept {
+        let kept = turn_of(ctx, &line, n, seq)?;
+        MERGE_TURN.put(ctx, &place, &(into.clone(), kept));
+    }
+    MERGE_MOVED.remove(ctx, &moved_in(&line, n));
     MERGE_PLACE.remove(ctx, &place);
     MERGE_LINE.remove(ctx, &place_at(&line, seq));
     set_tested(ctx, &line, seq, None)?;
@@ -516,20 +630,15 @@ pub(crate) fn waiting_of(
     Ok(Some((seq, waiting)))
 }
 
-pub(crate) fn source_moved(ctx: &ExecCtx, repo: &str, n: u64, head: &str) -> Result<(), Error> {
-    let Some((_, waiting)) = waiting_of(ctx, repo, n)? else {
-        MERGE_LEFT.remove(ctx, &(repo.to_owned(), n));
+pub(crate) fn source_moved(ctx: &ExecCtx, repo: &str, n: u64) -> Result<(), Error> {
+    let change = (repo.to_owned(), n);
+    let Some((into, _)) = MERGE_PLACE.get(ctx, &change)? else {
+        MERGE_LEFT.remove(ctx, &change);
         return Ok(());
     };
-    if waiting.source == head {
-        return Ok(());
-    }
-    let reason = format!(
-        "its source moved to {}, past the head {} it was asked at",
-        short(head),
-        short(&waiting.source)
-    );
-    left(ctx, repo, n, &reason).map(|_| ())
+    let line = line_of(repo, &into);
+    MERGE_MOVED.insert(ctx, &moved_in(&line, n));
+    book_step(ctx, &line)
 }
 
 pub(crate) fn target_moved(ctx: &ExecCtx, repo: &str, into: &[u8]) -> Result<(), Error> {
@@ -562,8 +671,8 @@ fn step_refused(ctx: &ExecCtx, line: &Line, refusal: &str) -> Result<(), Error> 
             let n = waiting.n;
             untestable(ctx, line, seq, RefusedMerge { n, base, reason })
         }
-        Some(Work::Land(StagedMerge { n, .. }) | Work::Leave { n, .. }) => {
-            left(ctx, &line.0, n, &reason).map(|_| ())
+        Some(Work::Follow(n) | Work::Land(StagedMerge { n, .. }) | Work::Leave { n, .. }) => {
+            left(ctx, &line.0, n, &reason, Turn::Kept).map(|_| ())
         }
         None => Ok(()),
     }

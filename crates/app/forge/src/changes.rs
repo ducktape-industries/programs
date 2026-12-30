@@ -573,7 +573,13 @@ pub(crate) fn merged(
     crate::watchers::tell(ctx, &merged)?;
     let said = format!("{repo} change {} merged as {}", change.n, result.to_hex());
     crate::ends::merge_ended(ctx, repo, change.n, WorkWent::Done, said)?;
-    crate::line::left(ctx, repo, change.n, "it merged outside the line")?;
+    crate::line::left(
+        ctx,
+        repo,
+        change.n,
+        "it merged outside the line",
+        crate::line::Turn::Over,
+    )?;
     delete_merged_source(ctx, repo, &change)
 }
 

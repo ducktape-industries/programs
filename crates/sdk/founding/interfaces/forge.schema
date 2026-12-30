@@ -11194,6 +11194,14 @@
                 "MergeLeft"
               ],
               [
+                "merge-turn/",
+                "(Vec<u8>, u64)"
+              ],
+              [
+                "merge-moved/",
+                "()"
+              ],
+              [
                 "merge-asked-at/",
                 "u64"
               ],

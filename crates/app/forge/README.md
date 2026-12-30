@@ -77,7 +77,7 @@ Whoever reviews a change does not push to it, merge it or release it: then nobod
 
 ## Settle a merge that conflicts
 
-forge merges lines that only one side changed by itself. Where both changed one place, it writes nothing and refuses, naming each clash. Settle it on the change's own branch, by merging the target into it:
+forge merges lines that only one side changed by itself. Where both changed one place, it writes nothing and refuses, naming each clash. Only then merge the target into a change that waits: it is tested and lands on the newest target anyway, so a merge that settles nothing only has its test begun again. Settle the clash on the change's own branch:
 
 ```json
 {"repo": "bakery-site", "branch": "fix/closing-time", "merge": "main", "files": [], "message": "Take main in"}
@@ -87,7 +87,7 @@ Sent like this, `forge_commit` commits the merge if nothing clashes, and an appr
 
 - A merge without a clash can still be wrong. If the other side renamed or removed something, nothing clashes where your change uses the old name, so search the result for it.
 - A file that a program writes, such as a lock file or a list built from other files, is made again by that program and not put together by hand.
-- The merge is a commit of yours, so it is read again and approved again.
+- The merge is a commit of yours, so it is read again and approved again. The change lost its place over the clash but not its turn: ask again once it is approved, and it stands in front of all that asked later and are not tested yet.
 
 ## Let changes stand on each other
 
@@ -106,7 +106,7 @@ Ask forge, not the clues around it:
 - `blocked` says why in words: an approval that is missing or was for an earlier commit, a required check that failed on its head, nothing left to merge.
 - `waiting` means it stands in the merge line of its target. `merge_line` shows who is in front, and `merge_tested` the commit each one is tested as; `statuses` at that commit shows its checks.
 - The name of an op means nothing is in the way: send `merge_ask`.
-- `left` says why it last fell out of its line. Read that, mend the cause on the branch, and ask again.
+- `left` says why it last fell out of its line. Read that, mend the cause on the branch, and ask again. It has its turn back, unless a failed check or somebody took it out.
 
 The merge line is how a repository with required checks keeps its target working. A change in it is tested as the target will be once it has landed, and only that test counts. The checks on the branch itself are an early sign, and only one that failed there keeps the change out. So a change can pass alone and fail in line: the target moved, or it and the one in front don't agree. Read the log of the check that failed on the squash before you change anything (the `url` of its status leads there).
 
@@ -618,10 +618,27 @@ names the op that turns it on. A commit that brings a workflow file to a reposit
 is answered with that op too (`checks` of `forge_commit`), since nothing starts the file.
 With `RequireStatus { context, reporter, required: true }`, `Merge` and `SquashMerge` refuse
 `wrong_state`, pointing to the merge line. `MergeAsk { repo, n, expected_from }` (whoever the
-repository's policy admits, under the same review requirement as a merge) puts change `n` at the
-end of its target's line while its source is still at `expected_from`. Changes land in the order
-they were asked. An ask for a change that waits there at that head keeps its place, one for a change
-that landed from it answers `Merged`, and neither tells anyone again.
+repository's policy admits, under the same review requirement as a merge) puts change `n` in
+its target's line while its source is still at `expected_from`. Changes land in the order they first
+asked. An ask for a change that waits there keeps its place, one for a change that landed from that
+head answers `Merged`, and neither tells anyone again.
+
+Each change has a turn: the number of the ask it first came in by (`MERGE_TURN`), kept until it
+merges or closes. One that left asks again and comes in by that turn, in front of the changes whose
+turn is later, but behind each one that is tested already, so nobody's test is thrown away for it
+(`comes_in`, `src/line.rs`). So a clash, which the changes landing before it brought, costs a change
+the time to settle it and not its place as well, in which more would land that it clashes with. The
+turn is over, and the next ask is at the end, where a required check that ended `Failed` on its head
+or squash took the change out, since each one behind a change that fails is tested again, and where
+`MergeLeave` did. A turn is of one target: in another's line the change begins anew.
+
+A push to a waiting change marks it (`MERGE_MOVED`), and the line's next step follows it to the new
+head before anything else (`follow`), so that a push doesn't pay for reading the branch's history.
+Where that head only merged the target in without a clash, by the rule an approval is held to
+(`src/covers.rs`), the change stays where it is and is tested as it is now. Anything else is new work
+and the change leaves, its turn kept. An ask at the new head that comes before that step keeps the
+place, since it says that the new head is to land, and is from then on the ask the change waits by
+(who merges it, and `MergeAskedAt`).
 
 A change whose own head failed a required check does not enter: its squash would most likely fail
 the same one, and every squash tested behind it would be built and tested again without it. The ask
@@ -660,7 +677,7 @@ behind it do:
 
 - **The front change lands.** The next one is the front, on a squash that stands on the target's new
   head already: its test goes on, or it lands at once where that passed before.
-- **A change leaves**, by its test, by a head that failed before its turn, by a moved source, by a
+- **A change leaves**, by its test, by a head that failed before its turn, by new work on its source, by a
   close or by `MergeLeave { repo, n }` (its author, or whom the repository's policy admits).
   `Left { repo, n, into, reason }` is told (after `Closed` or `Merged` when the change ended), and
   after a `MergeLeave` its reason names who sent it. The squashes behind it held it, so each is built and
@@ -1174,8 +1191,8 @@ review is held against the head the same way.
 
 From `merge_asked` on somebody waits for the change to land, so whoever measures how long that takes
 begins there and not at the approval, which its author may hold back on purpose. It names as its `by` who
-asked, and carries no `event`. An ask at the head that waits already is answered as it stands and not
-told again, and one at a newer head, or after the change left its line, is told anew.
+asked, and carries no `event`. An ask while the change waits is not told
+again, at a newer head either, and one after it left its line is told anew.
 
 A watch a program kept from before is told each event as it always was (`deliver ++ borsh(Watched)`)
 until that program drops it with `DropWatch`, once it is subscribed: no walk of an upgrade drops one,

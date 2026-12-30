@@ -350,6 +350,26 @@ impl Story {
         tip.to_hex()
     }
 
+    /// `git merge <theirs>` on feature, its clash settled by keeping theirs whole.
+    pub fn push_settled(&mut self, rig: &mut Rig, theirs: &str) -> String {
+        let kept = self.push_branch(rig, "kept", theirs, "kept.txt", b"kept\n");
+        let [ours, theirs, kept] = [self.feature.as_str(), theirs, &kept]
+            .map(|id| Oid::from_hex(Hash::Sha1, id.as_bytes()).unwrap());
+        let s = &mut self.objects;
+        let tree = tree_of(s, &kept);
+        let tip = commit(s, tree, &[ours, theirs], TIME as i64, "Settle");
+        let pack = held_blob(&rig.sandbox, forge::PACK_KIND, &pack_of(s, &[tip]));
+        rig.execute(&Op::Push {
+            repo: REPO.into(),
+            request: push_request(&[(ours, tip, "refs/heads/feature")]),
+            pack: Some(pack),
+        })
+        .unwrap();
+        forget(&rig.sandbox, pack);
+        self.feature = tip.to_hex();
+        tip.to_hex()
+    }
+
     pub fn open(&self, title: &str) -> Op {
         Op::ChangeOpen {
             repo: REPO.into(),

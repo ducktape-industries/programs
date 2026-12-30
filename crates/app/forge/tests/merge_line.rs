@@ -306,12 +306,13 @@ fn a_moved_source_takes_the_change_out() {
     let head = story.feature.clone();
     asked(&mut rig, 1, &head);
     let tip = story.push_follow_up(&mut rig, "later.txt", b"later\n");
+    settle(&mut rig);
     assert_eq!(
         left(&rig),
         vec![(
             1,
             format!(
-                "its source moved to {}, past the head {} it was asked at",
+                "its source moved to {}, past the head {} it was asked at: once that is approved, ask again and it has its turn back",
                 &tip[..12],
                 &head[..12]
             )
@@ -722,16 +723,6 @@ fn open_from(rig: &mut Rig, branches: [&str; 2]) {
     }
 }
 
-fn main_takes(rig: &mut Rig, story: &Story, tip: &str) {
-    let request = push_request(&[(oid(&story.root), oid(tip), "refs/heads/main")]);
-    rig.execute(&Op::Push {
-        repo: REPO.into(),
-        request,
-        pack: None,
-    })
-    .unwrap();
-}
-
 #[test]
 fn a_change_its_target_conflicts_with_leaves_as_it_is_asked_behind_another() {
     let mut rig = Rig::start(bounds(), HashKind::Sha1);
@@ -757,23 +748,10 @@ fn a_change_waits_behind_one_that_settles_its_conflict_with_the_target() {
     main_takes(&mut rig, &story, &story.conflict);
     let (feature, main) = (story.feature.clone(), story.conflict.clone());
     let upper = story.push_branch(&mut rig, "upper", &feature, "upper.txt", b"upper\n");
-    let kept = story.push_branch(&mut rig, "kept", &main, "kept.txt", b"kept\n");
-    let kept = story.objects.get(&oid(&kept)).unwrap().unwrap();
-    let tree = Commit::parse(&kept.body, Hash::Sha1).unwrap().tree;
-    let parents = [oid(&feature), oid(&main)];
-    let settled = commit(&mut story.objects, tree, &parents, TIME as i64, "Settle");
-    let pack = pack_of(&story.objects, &[settled]);
-    let pack = held_blob(&rig.sandbox, forge::PACK_KIND, &pack);
-    let request = push_request(&[(oid(&feature), settled, "refs/heads/feature")]);
-    rig.execute(&Op::Push {
-        repo: REPO.into(),
-        request,
-        pack: Some(pack),
-    })
-    .unwrap();
+    let settled = story.push_settled(&mut rig, &main);
     open_from(&mut rig, ["feature", "upper"]);
     require_merge(&mut rig);
-    asked(&mut rig, 1, &settled.to_hex());
+    asked(&mut rig, 1, &settled);
     let answer = asked(&mut rig, 2, &upper);
     assert!(matches!(answer, OpReply::Change { n: 2, .. }), "{answer:?}");
     let first = staged(&rig).commit;

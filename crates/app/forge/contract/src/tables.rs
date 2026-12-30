@@ -125,6 +125,10 @@ pub const UNREACHED: Item<Unreached> = Item::new("unreached");
 pub const MERGE_LINE: Map<(String, Vec<u8>, u64), MergeWaiting> = Map::new("merge-line/");
 pub const MERGE_PLACE: Map<(String, u64), (Vec<u8>, u64)> = Map::new("merge-place/");
 pub const MERGE_LEFT: Map<(String, u64), MergeLeft> = Map::new("merge-left/");
+/// Each change's turn in a target's line: the number of the ask it first came in by.
+pub const MERGE_TURN: Map<(String, u64), (Vec<u8>, u64)> = Map::new("merge-turn/");
+/// The changes waiting in a target's line whose source moved, until the line follows them.
+pub const MERGE_MOVED: Set<(String, Vec<u8>, u64)> = Set::new("merge-moved/");
 // The height the merge of a change was asked at, by the ask that landed it or waits in its line.
 pub const MERGE_ASKED_AT: Map<(String, u64), u64> = Map::new("merge-asked-at/");
 pub const MERGE_DEPTH: Map<String, u64> = Map::new("merge-depth/");

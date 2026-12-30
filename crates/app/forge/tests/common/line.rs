@@ -224,6 +224,16 @@ pub fn open_too_large_to_land(rig: &mut Rig) {
     }
 }
 
+pub fn main_takes(rig: &mut Rig, story: &Story, tip: &str) {
+    let [from, to] = [story.root.as_str(), tip].map(|id| Oid::from_hex(Hash::Sha1, id).unwrap());
+    rig.execute(&Op::Push {
+        repo: REPO.into(),
+        request: push_request(&[(from, to, "refs/heads/main")]),
+        pack: None,
+    })
+    .unwrap();
+}
+
 pub fn step_out_of_fuel() -> Op {
     Op::MergeStageRefused {
         repo: REPO.into(),
