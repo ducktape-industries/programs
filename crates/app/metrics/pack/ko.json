@@ -47,6 +47,22 @@
     "How many blocks the network made each minute, by the clock of one of its computers. Everything people and agents do waits for the next one.",
     "1분에 만들어진 블록 수입니다. 한 컴퓨터의 시계로 잽니다. 사람과 에이전트가 하는 모든 일이 다음 블록을 기다립니다."
   ],
+  "bytes_received": [
+    "Received over connections",
+    "연결로 받은 양"
+  ],
+  "bytes_received_means": [
+    "What a computer received from other computers over its connections.",
+    "컴퓨터가 다른 컴퓨터에게서 연결로 받은 양입니다."
+  ],
+  "bytes_sent": [
+    "Sent over connections",
+    "연결로 보낸 양"
+  ],
+  "bytes_sent_means": [
+    "What a computer sent to other computers over its connections.",
+    "컴퓨터가 다른 컴퓨터에게 연결로 보낸 양입니다."
+  ],
   "disk_free": [
     "Free disk",
     "남은 디스크"
@@ -59,21 +75,53 @@
     "Figures",
     "숫자"
   ],
+  "followed_anew": [
+    "Blocks followed anew",
+    "블록을 다시 따라가기 시작한 횟수"
+  ],
+  "followed_anew_means": [
+    "How many times a computer's halo began to follow the blocks: once as it starts, and again each time they stopped coming.",
+    "컴퓨터의 halo가 블록을 따라가기 시작한 횟수입니다. 켜질 때 한 번, 블록이 끊겨 다시 이을 때마다 한 번씩 셉니다."
+  ],
+  "halo_behind": [
+    "Program host behind",
+    "프로그램 실행기가 뒤처진 시간"
+  ],
+  "halo_behind_means": [
+    "How long ago the newest block was made that a computer's halo, which runs programs there, knew as it told its numbers. It grows while the halo lags behind the network.",
+    "컴퓨터에서 프로그램을 실행하는 halo가 숫자를 보낼 때 알고 있던 가장 새 블록이 얼마나 전의 것인지입니다. halo가 네트워크를 따라가지 못하면 늘어납니다."
+  ],
+  "halo_started": [
+    "Since its program host started",
+    "프로그램 실행기가 켜진 뒤 지난 시간"
+  ],
+  "halo_started_means": [
+    "How long ago a computer's halo, which runs programs there, started. It falls to nothing each time the halo starts again.",
+    "컴퓨터에서 프로그램을 실행하는 halo가 시작한 지 얼마나 됐는지입니다. 다시 시작하면 0으로 떨어집니다."
+  ],
   "links": [
     "Connections",
     "연결"
   ],
-  "links_lost": [
-    "Connections lost",
+  "links_broken": [
+    "Connections broken off",
     "끊긴 연결"
   ],
+  "links_broken_means": [
+    "How many of its connections neither side closed: the other computer fell silent or started over, or the relay between them broke off.",
+    "어느 쪽도 닫지 않았는데 끝난 연결의 수입니다. 상대 컴퓨터가 조용해졌거나 다시 시작했거나, 둘 사이의 중계가 끊긴 경우입니다."
+  ],
+  "links_lost": [
+    "Connections ended",
+    "끝난 연결"
+  ],
   "links_lost_means": [
-    "How many of its connections broke off.",
-    "끊어진 연결의 수입니다."
+    "How many of its connections ended, the ones closed in order too.",
+    "끝난 연결의 수입니다. 정상적으로 닫힌 연결도 셉니다."
   ],
   "links_means": [
-    "How many other computers of the network a computer is connected with.",
-    "컴퓨터가 연결된 다른 컴퓨터의 수입니다."
+    "How many other computers a computer is connected with, members of the network or not.",
+    "컴퓨터가 연결된 다른 컴퓨터의 수입니다. 네트워크의 멤버가 아닌 컴퓨터도 셉니다."
   ],
   "links_relayed": [
     "Relayed connections",
@@ -115,6 +163,10 @@
     "How many of those runs the program refused.",
     "그 가운데 프로그램이 거절한 횟수입니다."
   ],
+  "parts_asks": [
+    "What it asks",
+    "요청한 일"
+  ],
   "parts_ops": [
     "Ops",
     "동작"
@@ -127,13 +179,53 @@
     "Tables",
     "테이블"
   ],
+  "placed_ask_longest": [
+    "Longest without an answer",
+    "가장 오래 답이 없는 요청"
+  ],
+  "placed_ask_longest_means": [
+    "How long the one that waits longest had waited when it was counted. A server that fell silent in the middle of its answer shows here as http.next. What waits for something to happen, such as a lock or a message, may wait for as long as it likes.",
+    "가장 오래 기다린 요청이 셀 때까지 기다린 시간입니다. 답하던 중에 조용해진 서버는 http.next로 여기에 나타납니다. 잠금이나 메시지처럼 일이 생기기를 기다리는 요청은 오래 기다려도 이상한 것이 아닙니다."
+  ],
+  "placed_ask_time": [
+    "Time until answered",
+    "답을 받기까지 걸린 시간"
+  ],
+  "placed_ask_time_means": [
+    "How long one of those took to be answered. http.connect is the computer's own way out to a server, http.open the wait until the server began to answer, http.next the wait for each next piece of its answer.",
+    "그 요청 하나가 답을 받기까지 걸린 시간입니다. http.connect는 컴퓨터가 서버에 연결하는 시간, http.open은 서버가 답을 시작할 때까지, http.next는 답의 다음 조각을 기다린 시간입니다."
+  ],
+  "placed_asks": [
+    "Asked of computers",
+    "컴퓨터에 요청한 횟수"
+  ],
+  "placed_asks_means": [
+    "How many times a program's own code asked something of the computer it runs on and was answered, by what it asked and by computer: a server's answer, a write to the network, a file.",
+    "프로그램 코드가 실행 중인 컴퓨터에 무언가를 요청해 답을 받은 횟수입니다. 요청한 일과 컴퓨터별로 나눕니다. 서버의 답, 네트워크에 쓰기, 파일 같은 것입니다."
+  ],
+  "placed_asks_refused": [
+    "Asked and refused",
+    "요청이 거절된 횟수"
+  ],
+  "placed_asks_refused_means": [
+    "How many of those were answered with a refusal. One that a program had no right to ask is not among them.",
+    "그 가운데 거절로 답한 횟수입니다. 프로그램에 권한이 없어 받지도 않은 요청은 여기에 없습니다."
+  ],
+  "placed_asks_waiting": [
+    "Waiting for an answer",
+    "답을 기다리는 요청"
+  ],
+  "placed_asks_waiting_means": [
+    "How many of what a program asked of a computer had no answer yet when it was counted.",
+    "프로그램이 컴퓨터에 요청한 것 가운데 셀 때 아직 답이 없던 것의 수입니다."
+  ],
   "placed_runs": [
     "Runs on computers",
     "컴퓨터에서 실행한 횟수"
   ],
   "placed_runs_means": [
-    "How many times a program's own code ran on the computers it is placed on.",
-    "프로그램이 놓인 컴퓨터에서 그 코드가 실행된 횟수입니다."
+    "How many times a program's own code ran on the member computers of the network it is placed on. Nobody counts what it did on any other computer.",
+    "프로그램이 놓인 멤버 컴퓨터에서 그 코드가 실행된 횟수입니다. 멤버가 아닌 컴퓨터에서 실행된 것은 세지 않습니다."
   ],
   "placed_runs_refused": [
     "Runs refused",
@@ -182,6 +274,14 @@
   "query_work_means": [
     "How much work one answer to each query takes, counted in steps, so a busy computer doesn't change it.",
     "질문마다 한 번 답하는 데 드는 일의 양입니다. 시간이 아니라 계산한 단계를 세므로 컴퓨터가 바빠도 달라지지 않습니다."
+  ],
+  "round_trip": [
+    "Round trip to the network",
+    "네트워크까지 왕복 시간"
+  ],
+  "round_trip_means": [
+    "How long a word takes there and back between a computer and the member of the network it goes through.",
+    "컴퓨터와, 그 컴퓨터가 네트워크로 들어가는 멤버 사이를 신호가 한 번 다녀오는 시간입니다."
   ],
   "rows": [
     "Rows",
@@ -276,7 +376,7 @@
     "써질 때까지 걸린 시간"
   ],
   "write_time_means": [
-    "How long what a program on a computer sent took to come back in a block.",
-    "컴퓨터의 프로그램이 보낸 것이 블록에 담겨 돌아올 때까지 걸린 시간입니다."
+    "How long what a program on a computer sent, and waited for, took to come back in a block.",
+    "컴퓨터의 프로그램이 보내고 기다린 것이 블록에 담겨 돌아올 때까지 걸린 시간입니다."
   ]
 }

@@ -1,11 +1,15 @@
 //! The call id and delivery survive handoff; each assignment owns one registration and its evidence. A
 //! call its node lost before delivering anything, or whose login's refusal is past, is assigned again, and
 //! one its account sent nothing for goes to one that has not said so of it. An end waits for its events.
+use abi::open::Later;
+
 use super::*;
 
 pub const ASSIGNMENTS: Map<u64, AttemptState> = Map::new("assignment/");
 pub(crate) const UNREACHED: Map<Key, (u64, String)> = Map::new("unreached/");
 pub(super) const UNSENT: Map<u64, Vec<String>> = Map::new("unsent/");
+/// The answers that are open, by the account asked and since when, so that an account's oldest is first.
+pub(super) const OPEN: Set<(Key, u64, u64)> = Set::new("open-answer/");
 
 #[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
 pub enum AttemptState {
@@ -29,6 +33,8 @@ pub struct Assignment {
     pub summary: Option<String>,
     ended: bool,
     consumes: bool,
+    /// Since when it is in `OPEN`.
+    asked: Later<Option<u64>>,
 }
 
 pub(super) fn assign(ctx: &ExecCtx, call: u64, ask: &Ask) -> Result<(), Error> {
@@ -51,12 +57,17 @@ pub(super) fn assign(ctx: &ExecCtx, call: u64, ask: &Ask) -> Result<(), Error> {
     let since = readings::rows::revision(ctx, &key)?;
     let target = ask.head.target.split('?').next().unwrap_or_default();
     let consumes = matches!(target, model_wire::TURN | model_wire::SUMMARY);
+    let asked = consumes.then_some(ctx.env().time);
+    if let Some(asked) = asked {
+        OPEN.insert(ctx, &(key, asked, call));
+    }
     let assignment = Assignment {
         attempt,
         since,
         summary: None,
         consumes,
         ended: false,
+        asked: Later(asked),
     };
     ASSIGNMENTS.put(ctx, &call, &AttemptState::Assigned(assignment));
     Ok(())
@@ -77,8 +88,22 @@ pub(crate) fn numbered(
     Ok(next)
 }
 
+fn open_no_more(ctx: &ExecCtx, assignment: &Assignment) {
+    let Attempt { call, account, .. } = &assignment.attempt;
+    if let Some(asked) = assignment.asked.0 {
+        OPEN.remove(ctx, &(account.key(), asked, *call));
+    }
+}
+
+/// Since when the oldest answer open of an account is.
+pub(super) fn open_since(ctx: &QueryCtx, key: &Key) -> Result<Option<u64>, Error> {
+    let oldest = OPEN.scan(ctx, OPEN.prefix_of(key).limit(1))?.pop();
+    Ok(oldest.map(|(_, asked, _)| asked))
+}
+
 pub(super) fn returned(ctx: &ExecCtx, call: u64) -> Result<(), Error> {
     if let Some(AttemptState::Assigned(last)) = ASSIGNMENTS.get(ctx, &call)? {
+        open_no_more(ctx, &last);
         ASSIGNMENTS.put(ctx, &call, &AttemptState::Returned(last.attempt.turn));
     }
     Ok(())
@@ -99,11 +124,15 @@ pub(super) fn interrupted(ctx: &ExecCtx, call: u64) -> Result<(), Error> {
     Ok(())
 }
 
-pub(super) fn forgotten(ctx: &ExecCtx, call: u64) {
+pub(super) fn forgotten(ctx: &ExecCtx, call: u64) -> Result<(), Error> {
+    if let Some(AttemptState::Assigned(last)) = ASSIGNMENTS.get(ctx, &call)? {
+        open_no_more(ctx, &last);
+    }
     ASSIGNMENTS.remove(ctx, &call);
     REQUIREMENTS.remove(ctx, &call);
     ASKERS.remove(ctx, &call);
     UNSENT.remove(ctx, &call);
+    Ok(())
 }
 
 pub(super) fn passed(ctx: &QueryCtx, call: u64, returner: &str) -> Result<Vec<String>, Error> {
@@ -247,7 +276,7 @@ pub(super) async fn report(ctx: &Ctx, attempt: Attempt, report: Report) -> Resul
         }
     }
     if halo_queue::call_of(ctx, id)?.is_none() {
-        forgotten(ctx, id);
+        forgotten(ctx, id)?;
     }
     Ok(())
 }

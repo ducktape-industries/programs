@@ -4,22 +4,21 @@
 use std::collections::{BTreeMap, BTreeSet};
 
 use ::program::{Error, ExecCtx, ProgramId, QueryCtx, invalid, unauthorized, wrong_state};
-use halo_contract::{Query as Halo, Reply as FromHalo};
+use halo_contract::{Query as Halo, Reply as FromHalo, beside};
 use valset_contract::{Query as Valset, Reply as FromValset};
 
-use crate::shelf::{self, Reading, Shelf, Teller, read_as, slot_at};
+use crate::shelf::{self, Reading, Shelf, Teller, ToldOn, read_as, slot_at};
 use crate::state::{LEADS, Place, Slot};
 use crate::{
     Count, Counted, Counter, Counts, Told, Whose, Work, part_of, program_in, telling, work,
 };
 
-/// A computer by the key it is a member of the network with. Placed code runs and signs under the key of
-/// its halo, and a computer that keeps the chain is a member with that of the node beside it.
+/// A computer by the key [`halo_contract::computer`] names it by.
 pub(crate) struct Computer(pub(crate) Vec<u8>);
 
 impl Computer {
     pub(crate) fn of(halo: &[u8], node: Option<Vec<u8>>) -> Self {
-        Self(node.unwrap_or_else(|| halo.to_vec()))
+        Self(halo_contract::computer(halo, node))
     }
 }
 
@@ -49,11 +48,6 @@ pub(crate) fn member_told(answer: FromValset) -> Result<bool, Error> {
     }
 }
 
-fn beside(ctx: &QueryCtx, key: &[u8]) -> Result<Option<Vec<u8>>, Error> {
-    let halo = ctx.env().role(abi::role::HALO)?.clone();
-    beside_told(ctx.query(halo, &beside_asked(key))?)
-}
-
 fn computer(ctx: &QueryCtx, halo: &[u8]) -> Result<Option<Computer>, Error> {
     if halo_queue::placed_on(ctx, halo)?.is_none() {
         return Ok(None);
@@ -70,12 +64,16 @@ pub(crate) fn tells(ctx: &QueryCtx, key: &[u8]) -> Result<bool, Error> {
 }
 
 pub(crate) fn thing_of(told: &Told, counted: Counted, by: &str) -> String {
-    match (&told.program, &told.part, counted.whose()) {
-        (_, _, Whose::Its) => by.to_owned(),
-        (Some(program), Some(part), _) => part_of(program, part),
-        (Some(program), None, _) => program.clone(),
-        (None, Some(part), _) => part.clone(),
-        (None, None, _) => String::new(),
+    let thing = match (&told.program, &told.part) {
+        (Some(program), Some(part)) => part_of(program, part),
+        (Some(program), None) => program.clone(),
+        (None, Some(part)) => part.clone(),
+        (None, None) => String::new(),
+    };
+    match counted.whose() {
+        Whose::Its => by.to_owned(),
+        Whose::OnIt => part_of(&thing, by),
+        Whose::Everyones | Whose::AnyOnes => thing,
     }
 }
 
@@ -83,6 +81,7 @@ pub(crate) fn shelf_of<'a>(told: &'a Told, counted: Counted, by: &'a str) -> She
     let program = told.program.as_deref().unwrap_or_default();
     match counted.whose() {
         Whose::Its => Shelf::Computer(by, counted.counter()),
+        Whose::OnIt => Shelf::On(program, by, counted.counter()),
         Whose::Everyones => Shelf::Together(program, counted.counter()),
         Whose::AnyOnes => Shelf::Alike(program),
     }
@@ -113,7 +112,7 @@ fn says(told: &[Told], is_meant: impl Fn(Whose) -> bool) -> bool {
 fn taken(told: &[Told], leads: bool) -> Vec<Whose> {
     let mut taken = Vec::new();
     if says(told, |whose| whose != Whose::AnyOnes) {
-        taken.extend([Whose::Its, Whose::Everyones]);
+        taken.extend([Whose::Its, Whose::OnIt, Whose::Everyones]);
     }
     if leads {
         taken.push(Whose::AnyOnes);
@@ -121,6 +120,9 @@ fn taken(told: &[Told], leads: bool) -> Vec<Whose> {
     taken
 }
 
+/// A program named with nothing new stands as it did, on the shelves of what is added up and of what is
+/// alike. What it does on one computer is no part of that: a halo that counts it says so each time, by
+/// what waits, and one that doesn't would otherwise read as one on which nothing is asked.
 fn by_shelf<'a>(
     told: &'a [Told],
     counter: Counter,
@@ -211,10 +213,9 @@ pub(crate) fn renamed(ctx: &ExecCtx, from: &ProgramId, to: &ProgramId) -> Result
         }
         place
     };
-    for (stood, now) in Shelf::of_a_program(from)
-        .into_iter()
-        .zip(Shelf::of_a_program(to))
-    {
+    let computers = ToldOn::of(ctx, from)?;
+    let shelves = computers.shelves(from).into_iter();
+    for (stood, now) in shelves.zip(computers.shelves(to)) {
         if let Some(shelf) = shelf::renamed(ctx, stood, now, called)? {
             work::go_on(ctx, Work::Sweep { shelf });
         }

@@ -136,7 +136,8 @@ async fn tell(ctx: &Ctx) -> Result<(), Error> {
     let node = health::counted(&health(ctx).await?, &key)
         .map_err(|why| wrong_state(format!("a node's health does not read: {why}")))?;
     let halo: Option<Open<HaloCounted>> = asked_where_known(ctx, HALO_COUNTED, Vec::new()).await?;
-    let halo = halo.and_then(|halo| halo.read()).map(counted::counted);
+    let halo = halo.and_then(|halo| halo.read());
+    let halo = halo.map(|halo| counted::counted(halo, ctx.env().time));
     let news = |counts: Option<Counts>| match counts {
         Some(counts) => news(ctx, &key, counts),
         None => Ok(None),

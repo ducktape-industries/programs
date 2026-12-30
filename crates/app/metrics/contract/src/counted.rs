@@ -10,6 +10,9 @@ use crate::{Takes, Unit};
 pub enum Whose {
     /// Each computer counts itself: the figure is of the one that tells it.
     Its,
+    /// Each computer counts what a program does on it: the figure is of the program's part there, so
+    /// that one computer is told from another.
+    OnIt,
     /// Each computer counts a part of the whole, so theirs are added up.
     Everyones,
     /// Every node counts the same blocks, so one of them tells it at a time.
@@ -84,14 +87,26 @@ counted! {
     19 QueriesCut "queries-cut-off" Count Growing Node Everyones "Queries of a program that used up all they may."
     20 QueryTime "query-time" Microseconds Mean Node Everyones "How long a program takes to answer one."
     21 Memory "memory" Bytes Standing Node AnyOnes "The most memory one run of a program held since the node that tells it started."
-    22 PlacedRuns "placed-runs" Count Growing Halo Everyones "Runs of a program's own code on the computers it is placed on."
+    22 PlacedRuns "placed-runs" Count Growing Halo Everyones "Runs of a program's own code on the member computers it is placed on."
     23 PlacedRefused "placed-runs-refused" Count Growing Halo Everyones "Of those runs, the ones that ended refused."
-    24 Links "links" Count Standing Halo Its "Other computers its halo is linked with."
+    24 Links "links" Count Standing Halo Its "Other computers its halo is linked with, members of the network or not."
     25 LinksRelayed "links-relayed" Count Standing Halo Its "Of those, the ones it reaches only through a relay."
-    26 LinksLost "links-lost" Count Growing Halo Its "Links to other computers that ended."
-    27 WriteTime "write-time" Microseconds Mean Halo Its "How long an op a program on it sent took to come back from a block."
+    26 LinksLost "links-lost" Count Growing Halo Its "Links to other computers that ended, the ones closed in order too."
+    27 WriteTime "write-time" Microseconds Mean Halo Its "How long an op a program on it sent, and waited for, took to come back from a block."
     28 QueriesByName "queries-by-name" Count Growing Node Everyones "Each query of a program: how many were answered."
     29 QueryWork "query-work" Count Mean Node Everyones "Each query of a program: how much one takes to answer, in fuel."
+    30 HaloBehind "halo-behind" Microseconds Since Halo Its "How long ago the newest block its halo knew was made, as what it told of itself came into a block."
+    31 HaloStarted "halo-started" Microseconds Since Halo Its "How long ago its halo started."
+    32 LinksBroken "links-broken" Count Growing Halo Its "Of the links that ended, those neither side let go."
+    33 BytesReceived "bytes-received" Bytes Growing Halo Its "What came over its halo's links."
+    34 BytesSent "bytes-sent" Bytes Growing Halo Its "What went over its halo's links."
+    35 RoundTrip "round-trip" Microseconds Standing Halo Its "A round trip to the member of the network its halo goes through."
+    36 HeadsBegun "blocks-followed-anew" Count Growing Halo Its "How many times its halo began to follow the blocks: once as it starts, and again each time they broke off."
+    37 PlacedAsks "placed-asks" Count Growing Halo OnIt "Each thing a program asks of a computer it is placed on: how many were answered."
+    38 PlacedAsksRefused "placed-asks-refused" Count Growing Halo OnIt "Of those, the ones answered with a refusal."
+    39 PlacedAskTime "placed-ask-time" Microseconds Mean Halo OnIt "How long one took to be answered."
+    40 PlacedAsksWaiting "placed-asks-waiting" Count Standing Halo OnIt "How many wait for their answer now."
+    41 PlacedAskLongest "placed-ask-longest" Microseconds Standing Halo OnIt "How long the one that waits longest has waited by now."
 }
 
 /// One count, as the computer has it: what stands, or all there has been since it began to count; for

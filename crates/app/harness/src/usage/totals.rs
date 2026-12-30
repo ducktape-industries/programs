@@ -1,16 +1,20 @@
-//! All there has been of each model, added to as a usage record is saved: each number only grows, so
-//! what came of any time is the difference of two reads, and nobody has to add up the hours for it.
+//! All there has been of each model, and where the time of its answers went, added to as a usage record
+//! is saved: each number only grows, so what came of any time is the difference of two reads, and nobody
+//! has to add up the hours for it.
 use abi::open::Open;
 use program::{Error, ExecCtx, QueryCtx};
 use store::{Map, PageRequest, PageRows};
 
 use super::{UsageKind, UsageRecord};
-use crate::state::MODEL_KEPT;
-use crate::{AskedOfAModel, Usage, UsageTotal};
+use crate::state::{MODEL_KEPT, PACES};
+use crate::{AskedOfAModel, Paced, Usage, UsagePace, UsageTotal};
 
 const MICROSECONDS: u64 = 1_000;
 
 pub(crate) const TOTALS: Map<String, AskedOfAModel> = Map::new("usage-total/");
+/// By the model and the computer that received its answers, by the key [`halo_contract::computer`] names it
+/// by, in hex.
+pub(crate) const PACED: Map<(String, String), Paced> = Map::new("usage-pace/");
 
 fn plus(all: Usage, more: &Usage) -> Usage {
     Usage {
@@ -55,14 +59,54 @@ pub(crate) fn saved(ctx: &ExecCtx, record: &UsageRecord) -> Result<(), Error> {
         }
         UsageKind::Tool { .. } | UsageKind::ToolRefusal { .. } | UsageKind::Egress { .. } => {}
     }
-    let is_an_answer = matches!(record.kind, UsageKind::Model { .. });
     let times = record.started.zip(record.finished);
-    if let Some((started, finished)) = times.filter(|_| is_an_answer) {
+    if let (UsageKind::Model { usage, .. }, Some((started, finished))) = (&record.kind, times) {
+        let took_us = finished.saturating_sub(started) * MICROSECONDS;
         asked.timed += 1;
-        asked.took_us += finished.saturating_sub(started) * MICROSECONDS;
+        asked.took_us += took_us;
+        paced(ctx, record.conversation, &model, took_us, usage.output)?;
     }
     TOTALS.put(ctx, &model, &asked);
     Ok(())
+}
+
+/// The answer's pace is the conversation's until here: one answer is counted once.
+fn paced(
+    ctx: &ExecCtx,
+    conversation: u64,
+    model: &str,
+    took_us: u64,
+    output: u64,
+) -> Result<(), Error> {
+    let Some(pace) = PACES.get(ctx, &conversation)? else {
+        return Ok(());
+    };
+    PACES.remove(ctx, &conversation);
+    let Some(halo) = abi::unhex(&pace.on) else {
+        return Ok(());
+    };
+    let computer = halo_contract::computer(&halo, halo_contract::beside(ctx, &halo)?);
+    let of = (model.to_owned(), abi::hex(&computer));
+    let mut paced = PACED.get(ctx, &of)?.unwrap_or_default();
+    paced.answers += 1;
+    paced.first_us += pace.first_us;
+    paced.written_us += pace.whole_us.saturating_sub(pace.first_us);
+    paced.ours_us += took_us.saturating_sub(pace.whole_us);
+    paced.output += output;
+    PACED.put(ctx, &of, &paced);
+    Ok(())
+}
+
+pub(crate) fn paces(
+    ctx: &QueryCtx,
+    page: &PageRequest,
+) -> Result<PageRows<Open<UsagePace>>, Error> {
+    let paces = PACED.range(ctx, page)?;
+    let paces = paces.map(|((model, on), paced)| {
+        let of = format!("{model} {on}");
+        Open::of(&UsagePace { of, paced })
+    });
+    Ok(paces.into())
 }
 
 pub(crate) fn totals(

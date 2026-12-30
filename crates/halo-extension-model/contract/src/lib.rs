@@ -519,7 +519,7 @@ pub enum Query {
         nonce: String,
     },
     #[ask(Reply::InShort(PageRows<Open<crate::AccountInShort>>))]
-    #[tool_query(description = "Each account in one line of plain values: how it stands (full is ready and refused until a window is full again), how much is used of the window it runs out of first, in millionths, when that one is full again, in Unix milliseconds, and how many answers and refusals there have been of it. What a figure of the accounts is read from; Status says all there is of each. A page at a time.", example = crate::asks::in_short)]
+    #[tool_query(description = "Each account in one line of plain values: how it stands (full is ready and refused until a window is full again), how much is used of the window it runs out of first, in millionths, when that one is full again, in Unix milliseconds, how many answers and refusals there have been of it, and when the answer of it that is open longest was asked of its computer (open_since), in Unix milliseconds, null while none is open. What a figure of the accounts is read from; Status says all there is of each. A page at a time.", example = crate::asks::in_short)]
     InShort { page: PageRequest },
     #[ask(Reply::HowManyWait(u64))]
     #[tool_query(description = "How many calls no computer has yet, however many that is. Queued answers them.", example = crate::asks::how_many_wait)]

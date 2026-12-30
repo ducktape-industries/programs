@@ -65,7 +65,7 @@ fn places(view: &Metrics, program: &str, figure: &Figure, series: &Series) -> (S
         (true, "") => (say!(what_it_answers).to_owned(), titled),
         (true, _) => (titled, view.called(series)),
         (false, thing) if thing == program => (say!(whole_program).to_owned(), titled),
-        (false, thing) => (words::part(program, thing).to_owned(), titled),
+        (false, thing) => (view.on_its_computer(words::part(program, thing)), titled),
     }
 }
 

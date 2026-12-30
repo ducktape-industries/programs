@@ -5629,6 +5629,16 @@
       }
     ],
     [
+      "Later<Option<Pace>>",
+      {
+        "tuple": {
+          "elements": [
+            "Option<Pace>"
+          ]
+        }
+      }
+    ],
+    [
       "Later<Option<String>>",
       {
         "tuple": {
@@ -6728,6 +6738,10 @@
               [
                 "origin",
                 "Option<Place>"
+              ],
+              [
+                "pace",
+                "Later<Option<Pace>>"
               ]
             ]
           }
@@ -8257,6 +8271,19 @@
       }
     ],
     [
+      "Open<UsagePace>",
+      {
+        "sequence": {
+          "elements": "u8",
+          "length_range": {
+            "end": 4294967295,
+            "start": 0
+          },
+          "length_width": 4
+        }
+      }
+    ],
+    [
       "Open<UsageTotal>",
       {
         "sequence": {
@@ -9000,6 +9027,26 @@
               1,
               "Some",
               "Open<KeptAtWork>"
+            ]
+          ]
+        }
+      }
+    ],
+    [
+      "Option<Pace>",
+      {
+        "enum": {
+          "tag_width": 1,
+          "variants": [
+            [
+              0,
+              "None",
+              "()"
+            ],
+            [
+              1,
+              "Some",
+              "Pace"
             ]
           ]
         }
@@ -10003,6 +10050,60 @@
               [
                 "owners",
                 "Option<u64>"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Pace",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "first_us",
+                "u64"
+              ],
+              [
+                "whole_us",
+                "u64"
+              ],
+              [
+                "on",
+                "String"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Paced",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "answers",
+                "u64"
+              ],
+              [
+                "first_us",
+                "u64"
+              ],
+              [
+                "written_us",
+                "u64"
+              ],
+              [
+                "ours_us",
+                "u64"
+              ],
+              [
+                "output",
+                "u64"
               ]
             ]
           }
@@ -11307,6 +11408,25 @@
               [
                 "items",
                 "Vec<Open<Moment>>"
+              ],
+              [
+                "next",
+                "Option<Vec<u8>>"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "PageRows<Open<UsagePace>>",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "items",
+                "Vec<Open<UsagePace>>"
               ],
               [
                 "next",
@@ -13106,6 +13226,11 @@
               140,
               "PostFates",
               "Query__PostFates"
+            ],
+            [
+              141,
+              "UsagePaces",
+              "Query__UsagePaces"
             ]
           ]
         }
@@ -14913,6 +15038,21 @@
       }
     ],
     [
+      "Query__UsagePaces",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "page",
+                "PageRequest"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
       "Query__UsageStats",
       {
         "struct": {
@@ -15997,6 +16137,11 @@
               120,
               "PostFates",
               "Reply__PostFates"
+            ],
+            [
+              121,
+              "UsagePaces",
+              "Reply__UsagePaces"
             ]
           ]
         }
@@ -17017,6 +17162,18 @@
           "fields": {
             "unnamed_fields": [
               "UsageNames"
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Reply__UsagePaces",
+      {
+        "struct": {
+          "fields": {
+            "unnamed_fields": [
+              "PageRows<Open<UsagePace>>"
             ]
           }
         }
@@ -19941,6 +20098,10 @@
                 "AskedOfAModel"
               ],
               [
+                "usage-pace/",
+                "Paced"
+              ],
+              [
                 "by-channel-indexed",
                 "Vec<u8>"
               ],
@@ -22382,6 +22543,25 @@
       }
     ],
     [
+      "UsagePace",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "of",
+                "String"
+              ],
+              [
+                "paced",
+                "Paced"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
       "UsagePage",
       {
         "struct": {
@@ -23381,6 +23561,19 @@
       {
         "sequence": {
           "elements": "Open<TurnNow>",
+          "length_range": {
+            "end": 4294967295,
+            "start": 0
+          },
+          "length_width": 4
+        }
+      }
+    ],
+    [
+      "Vec<Open<UsagePace>>",
+      {
+        "sequence": {
+          "elements": "Open<UsagePace>",
           "length_range": {
             "end": 4294967295,
             "start": 0

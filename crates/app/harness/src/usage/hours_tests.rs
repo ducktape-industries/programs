@@ -1,7 +1,8 @@
 use super::hours::{HOUR, PROVIDERS, by_model, by_stretch, by_thread, fill_page};
 use super::*;
-use crate::state::PRICES;
+use crate::state::{PACES, PRICES};
 use crate::{ModelPrice, Price};
+use model_wire::pace::Pace;
 use program::{MockHost, Principal};
 
 fn record(agent: u64, conversation: u64, time: u64, model: &str, input: u64) -> UsageRecord {
@@ -164,6 +165,49 @@ fn a_models_totals_only_grow_and_hold_its_answers_its_failures_and_its_time() {
         ("m2".to_owned(), of(1, 0, 5, 0, 0)),
     ];
     assert_eq!(totals, expected);
+}
+
+#[test]
+fn an_answers_time_is_parted_by_the_computer_that_received_it_and_counted_once() {
+    let host = MockHost::default();
+    host.sibling::<halo::Halo>(halo::PROGRAM, &MockHost::default());
+    let ctx = host.exec(MockHost::env(crate::PROGRAM));
+    let answered = |output| UsageRecord {
+        started: Some(1_000),
+        finished: Some(3_500),
+        kind: UsageKind::Model {
+            model: "m1".into(),
+            usage: Usage {
+                output,
+                ..Usage::default()
+            },
+            tools: Vec::new(),
+        },
+        ..record(21, 7, HOUR, "m1", 100)
+    };
+    let received = |on: &str| Pace {
+        first_us: 400_000,
+        whole_us: 2_000_000,
+        on: on.to_owned(),
+    };
+    for (on, output) in [("ab", 100), ("ab", 60), ("cd", 7)] {
+        PACES.put(&ctx, &7, &received(on));
+        insert(&ctx, answered(output)).unwrap();
+    }
+    insert(&ctx, answered(1_000)).unwrap();
+    let paces = totals::paces(&ctx, &PageRequest::default()).unwrap().items;
+    let paces: Vec<crate::UsagePace> = paces.iter().map(|pace| pace.read().unwrap()).collect();
+    let of = |of: &str, answers, output| crate::UsagePace {
+        of: of.to_owned(),
+        paced: crate::Paced {
+            answers,
+            first_us: answers * 400_000,
+            written_us: answers * 1_600_000,
+            ours_us: answers * 500_000,
+            output,
+        },
+    };
+    assert_eq!(paces, [of("m1 ab", 2, 160), of("m1 cd", 1, 7)]);
 }
 
 const DAY: u64 = 24 * HOUR;

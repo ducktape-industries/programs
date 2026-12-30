@@ -2,6 +2,8 @@
   "a_network_may_word": {
     "account_answers": "Answers from an AI account",
     "account_answers_means": "How many answers came from each AI account.",
+    "account_longest_open": "Longest open answer",
+    "account_longest_open_means": "How long the answer of each AI account that is open longest has been open: from its computer being asked until now. An answer that never ends shows here and in no other figure, since the others count the ones that ended. No answer open is no value.",
     "account_refusals": "AI account refusals",
     "account_refusals_means": "How many times each AI account's provider refused it because a limit was reached.",
     "account_states": "States of an AI account",

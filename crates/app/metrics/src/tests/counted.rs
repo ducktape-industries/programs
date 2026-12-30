@@ -234,6 +234,99 @@ fn what_a_computer_counts_of_itself_is_told_of_no_other() {
 }
 
 #[test]
+fn what_a_program_asks_is_kept_by_computer_and_what_waits_on_one_is_not_halved_by_another() {
+    let world = network();
+    let next = Some("http.next");
+    let tells = |key: &[u8], answered, took, longest| {
+        let asks = Told {
+            program: Some(SHOP.to_owned()),
+            part: next.map(str::to_owned),
+            counts: vec![
+                Count {
+                    of: Counted::PlacedAskTime,
+                    total: took,
+                    per: Some(answered),
+                },
+                Count {
+                    of: Counted::PlacedAskLongest,
+                    total: longest,
+                    per: None,
+                },
+            ],
+        };
+        let halo = Counts {
+            began: START,
+            told: vec![asks],
+        };
+        let tell = Op::Tell {
+            node: None,
+            halo: Some(halo),
+        };
+        world.submit(key, &tell).unwrap();
+    };
+    let on = |node: &[u8]| part_of(&part_of(SHOP, "http.next"), &abi::hex(node));
+    let (here, there) = (on(NODE_HERE), on(NODE_THERE));
+    tells(HERE, 10, 100, 0);
+    tells(THERE, 10, 100, 0);
+    world.rounds(1);
+    tells(HERE, 20, 300, 600);
+    tells(THERE, 20, 200, 0);
+    let longest = Counted::PlacedAskLongest.name();
+    let stands = [(here.clone(), Some(600)), (there.clone(), Some(0))];
+    assert_eq!(world.newest(longest), stands);
+    let time = Counted::PlacedAskTime.name();
+    let took = [(here.clone(), Some(20)), (there.clone(), Some(10))];
+    assert_eq!(world.newest(time), took);
+    world.rounds(1);
+    tells(THERE, 21, 210, 0);
+    let as_it_was = [(here.clone(), Some(600)), (there.clone(), Some(0))];
+    assert_eq!(
+        world.newest(longest),
+        as_it_was,
+        "what one tells first takes nothing from another that tells later"
+    );
+    let all_of_it = Query::Program {
+        program: SHOP.to_owned(),
+        page: PageRequest::first(50),
+    };
+    let Reply::Standings(all_of_it) = world.ask(&all_of_it).unwrap() else {
+        panic!("Program answers standings");
+    };
+    let standings = all_of_it.items.iter().map(|one| one.read().unwrap());
+    let things: Vec<String> = standings
+        .filter(|one: &Standing| one.series.figure == longest)
+        .map(|one| one.series.thing)
+        .collect();
+    assert_eq!(things, [here.clone(), there]);
+    let runs = Told {
+        program: Some(SHOP.to_owned()),
+        part: None,
+        counts: vec![Count {
+            of: Counted::PlacedRuns,
+            total: 5,
+            per: None,
+        }],
+    };
+    world.rounds(1);
+    let of_an_older_halo = Some(Counts {
+        began: world.now(),
+        told: vec![runs],
+    });
+    let tell = Op::Tell {
+        node: None,
+        halo: of_an_older_halo,
+    };
+    world.submit(HERE, &tell).unwrap();
+    let now = world.now();
+    let line = world.line(time, &here, now - 3 * EVERY, now + EVERY, EVERY);
+    assert_eq!(
+        line,
+        [Some(20), None, None, None],
+        "a halo that doesn't count it is no halo on which nothing is asked"
+    );
+}
+
+#[test]
 fn a_program_that_runs_under_another_name_keeps_its_figures() {
     let world = network();
     let ops = Counted::Ops.name();

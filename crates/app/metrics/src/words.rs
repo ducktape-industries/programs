@@ -50,6 +50,18 @@ words! {
     WriteTime write_time write_time_means
     QueriesByName queries_by_name queries_by_name_means
     QueryWork query_work query_work_means
+    HaloBehind halo_behind halo_behind_means
+    HaloStarted halo_started halo_started_means
+    LinksBroken links_broken links_broken_means
+    BytesReceived bytes_received bytes_received_means
+    BytesSent bytes_sent bytes_sent_means
+    RoundTrip round_trip round_trip_means
+    HeadsBegun followed_anew followed_anew_means
+    PlacedAsks placed_asks placed_asks_means
+    PlacedAsksRefused placed_asks_refused placed_asks_refused_means
+    PlacedAskTime placed_ask_time placed_ask_time_means
+    PlacedAsksWaiting placed_asks_waiting placed_asks_waiting_means
+    PlacedAskLongest placed_ask_longest placed_ask_longest_means
 }
 
 fn kind(name: &str, (title, also): (String, Vec<Named>)) -> Kind {
@@ -72,6 +84,7 @@ fn of(counted: Counted) -> Of {
         }
         counted => match counted.whose() {
             Whose::Its => Of::Computers,
+            Whose::OnIt => Of::Parts(kind("ask", Named::each(&PACK, || say!(parts_asks)))),
             Whose::Everyones | Whose::AnyOnes => Of::Programs,
         },
     }

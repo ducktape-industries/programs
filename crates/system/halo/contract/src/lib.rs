@@ -74,6 +74,23 @@ pub fn claimed_owner(ctx: &QueryCtx, node: &[u8]) -> Result<Option<AccountNumber
     }
 }
 
+/// The other key of the computer `key` is of, a node's for its halo's and the other way round, or none
+/// where the computer has the one alone.
+pub fn beside(ctx: &QueryCtx, key: &[u8]) -> Result<Option<Vec<u8>>, Error> {
+    let halo = ctx.env().role(abi::role::HALO)?.clone();
+    match ctx.query(&halo, &Query::Beside { key: key.to_vec() })? {
+        Reply::Beside(other) => Ok(other),
+        other => Err(unexpected_reply(&halo, "Beside", &other)),
+    }
+}
+
+/// The one key to keep and show what a computer did by, so that whoever counts by computer counts by the
+/// same: the one it is a member of the network with. Placed code runs and signs under the key of its
+/// halo, and a computer that keeps the chain is a member with that of the `node` beside it.
+pub fn computer(halo: &[u8], node: Option<Vec<u8>>) -> Vec<u8> {
+    node.unwrap_or_else(|| halo.to_vec())
+}
+
 /// As [`ExecCtx::signed_by_an_account`], for a program whose placed code signs its ops with the
 /// node's own key: a node an account claimed passes too. A claim gives a node's key an account,
 /// but one claimed before claims did may hold none yet.

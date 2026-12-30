@@ -1,5 +1,7 @@
 {
   "a_network_may_word": {
+    "answer_begins": "Time until an answer begins",
+    "answer_begins_means": "How long a model takes from being asked until its answer begins, by the computer that asked it. An answer begins with its first piece, which can be a thought it opens before a word of it. Slow on every computer is the AI company; slow on one is that computer's own connection.",
     "answer_time": "Time for an answer",
     "answer_time_means": "How long a model takes to finish one answer.",
     "answers": "Model answers",
@@ -10,6 +12,11 @@
     "failed": "Model asks that failed",
     "failed_means": "How many times an agent asked a model and got no answer. Each try counts.",
     "models": "AI models",
+    "models_on_computers": "AI models on each computer",
+    "own_time": "Time of an answer on the network's side",
+    "own_time_means": "What an answer took beyond the model: waiting for an account, reaching the computer that asks, and coming back into a block.",
+    "token_time": "Time to write one token",
+    "token_time_means": "How long a model takes for each token once its answer began, the ones it thinks with included. 10 ms is 100 tokens a second.",
     "tokens_cached": "Tokens read from cache",
     "tokens_cached_means": "Tokens each model read that its provider had kept from an earlier ask, which cost far less.",
     "tokens_in": "Tokens read and not kept",

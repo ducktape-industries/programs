@@ -400,6 +400,9 @@ impl Harness {
             Query::UsageTotals { page } => Ok(Reply::UsageTotals(crate::usage::totals::totals(
                 ctx, &page,
             )?)),
+            Query::UsagePaces { page } => {
+                Ok(Reply::UsagePaces(crate::usage::totals::paces(ctx, &page)?))
+            }
             Query::LiveFeeds { conversations } => Ok(Reply::LiveFeeds(crate::heard_live::feeds(
                 ctx,
                 sight,

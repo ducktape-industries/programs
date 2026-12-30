@@ -5,12 +5,13 @@
 use ::program::{Error, ExecCtx, QueryCtx, Range};
 use abi::role::halo::http;
 use model_trait::Answering;
+use model_wire::pace::Pace;
 use store::{PageRequest, PageResponse};
 
 use crate::model_program::answering;
 use crate::providers::Reach;
 use crate::resume::header;
-use crate::state::{ANSWERED, PICKS, PREFERRED, Pick, ROUTES, THREADS};
+use crate::state::{ANSWERED, PACES, PICKS, PREFERRED, Pick, ROUTES, THREADS};
 use crate::{Answerer, Route, Routed, ThreadRow};
 
 pub(crate) fn route(ctx: &QueryCtx, thread: u64) -> Result<Option<Route>, Error> {
@@ -100,6 +101,10 @@ pub(crate) fn heard(ctx: &ExecCtx, thread: u64, response: &http::Response) {
         .filter(|account| !account.is_empty())
         .map(str::to_owned);
     PICKS.put(ctx, &thread, &pick);
+    match Pace::of(&response.headers) {
+        Some(pace) => PACES.put(ctx, &thread, &pace),
+        None => PACES.remove(ctx, &thread),
+    }
 }
 
 pub(crate) fn answered(ctx: &ExecCtx, thread: u64, seq: u64) -> Result<(), Error> {

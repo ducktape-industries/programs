@@ -4,6 +4,7 @@ pub mod budget;
 pub mod forming;
 pub mod named;
 pub mod naming;
+pub mod pace;
 pub mod picture;
 pub mod unseal;
 

@@ -6,10 +6,12 @@
 //! said on its attempt's feed as it forms, to the listeners model admits.
 use std::collections::{BTreeMap, VecDeque};
 
-use abi::role::halo::http::{Head, Method, Opened};
+use abi::open::Open;
+use abi::role::halo::http::{self, Head, Method, Opened};
 use abi::role::halo::{self, BlobsRead, Event, LaneAsk, QueryHere, SecretAsk, Seeding};
 use abi::{BLOCK_BYTES, Blob, BlobId};
 use contract::{Answer, Ask, Attempt, Call, Delivery, End, Evidence, Op, Report, Use};
+use model_wire::pace::Pace;
 use program::awaiting::{Step, resume, start};
 use program::{Called, Error, MockHost, code};
 use serde_json::{Value, json};
@@ -96,6 +98,9 @@ struct Node {
     unreadable: Option<BlobId>,
     sent: Vec<u8>,
     says: Option<VecDeque<Vec<u8>>>,
+    /// How many pieces of its answer came, a millisecond apart.
+    came: u64,
+    tells_pace: bool,
     accounts: Vec<Account>,
     grants: Vec<halo::Capability>,
     opens: Error,
@@ -118,6 +123,8 @@ impl Node {
             unreadable: None,
             sent: Vec::new(),
             says: None,
+            came: 0,
+            tells_pace: true,
             accounts,
             grants: vec![halo::Capability::Secrets],
             opens: Error::new(code::WRONG_STATE, "the connection closed"),
@@ -229,8 +236,17 @@ impl Node {
             halo::HTTP_OPEN => Err(self.opens.clone()),
             halo::HTTP_NEXT => {
                 let said = self.says.as_mut().and_then(VecDeque::pop_front);
+                self.came += u64::from(said.is_some());
                 Ok(abi::encode(&said))
             }
+            halo::HTTP_PACE if self.tells_pace => Ok(abi::encode(&Open::of(&http::Pace {
+                head_us: 1,
+                newest_us: Some(self.came * 1_000),
+            }))),
+            halo::HTTP_PACE => Err(Error::new(
+                code::UNSUPPORTED,
+                "this halo serves no http.pace",
+            )),
             halo::LAND => {
                 let refused = self.refuses.take_if(|before| *before == self.landed.len());
                 if refused.is_some() {
@@ -451,6 +467,27 @@ fn a_long_silent_thought() -> Vec<Value> {
     says
 }
 
+fn pace_in(output: &[u8]) -> Option<Pace> {
+    let response: http::Response = abi::decode(output).unwrap();
+    assert_eq!(response.status, 200);
+    Pace::of(&response.headers)
+}
+
+#[test]
+fn an_answer_stands_without_its_pace_on_a_halo_that_cannot_tell_it() {
+    let mut node = Node::streaming_a_turn_of_openai(&a_long_silent_thought());
+    node.tells_pace = false;
+    node.runs(&assigned()).unwrap();
+    let Some(Op::Report {
+        report: Report::Completed { output, .. },
+        ..
+    }) = node.landed.last()
+    else {
+        panic!("{:?}", node.landed);
+    };
+    assert_eq!(pace_in(output), None);
+}
+
 #[test]
 fn a_model_that_streams_silence_writes_only_what_it_says() {
     let mut node = Node::streaming_a_turn_of_openai(&a_long_silent_thought());
@@ -463,8 +500,13 @@ fn a_model_that_streams_silence_writes_only_what_it_says() {
         };
         let events = match report {
             Report::Events(events) => events,
-            Report::Completed { last, events, .. } => {
-                ended = Some(*events);
+            Report::Completed {
+                last,
+                events,
+                output,
+                ..
+            } => {
+                ended = Some((*events, pace_in(output)));
                 last
             }
             other => panic!("{other:?}"),
@@ -483,7 +525,12 @@ fn a_model_that_streams_silence_writes_only_what_it_says() {
     else {
         panic!("{} events: {said:?}", said.len());
     };
-    assert_eq!((text.as_str(), ended), ("Hm.", Some(4)));
+    let pace = Pace {
+        first_us: 1_000,
+        whole_us: 604_000,
+        on: abi::hex(&NODE),
+    };
+    assert_eq!((text.as_str(), ended), ("Hm.", Some((4, Some(pace)))));
     assert!(
         node.landed.len() <= 5,
         "600 silent events add no write: {} ops",

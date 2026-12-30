@@ -1,10 +1,11 @@
 //! A placed program's request to a server outside, which its halo sends. That server may send
 //! without end, so its answer is read piece by piece, and whole no further than a block carries.
 use abi::BLOCK_BYTES;
-use abi::role::halo::http::{Head, Opened, Response};
-use abi::role::halo::{HTTP_NEXT, HTTP_OPEN};
+use abi::open::Open;
+use abi::role::halo::http::{Head, Opened, Pace, Response};
+use abi::role::halo::{HTTP_NEXT, HTTP_OPEN, HTTP_PACE};
 
-use crate::{Ctx, Error, capacity};
+use crate::{Ctx, Error, capacity, wrong_state};
 
 impl Ctx {
     pub async fn http(&self, head: &Head, body: &[u8]) -> Result<Response, Error> {
@@ -27,6 +28,13 @@ impl Ctx {
 
     pub async fn http_next(&self, stream: u64) -> Result<Option<Vec<u8>>, Error> {
         self.call(HTTP_NEXT, &stream).await
+    }
+
+    /// How long after it was asked for an open stream began to answer, and the newest piece of it came.
+    pub async fn http_pace(&self, stream: u64) -> Result<Pace, Error> {
+        let pace: Open<Pace> = self.call(HTTP_PACE, &stream).await?;
+        pace.read()
+            .ok_or_else(|| wrong_state("the halo answered a pace that does not read"))
     }
 
     /// What the stream still sends, to its end; refused once that is more than a block carries.

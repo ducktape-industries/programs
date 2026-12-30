@@ -329,6 +329,16 @@ fn a_trigger_says_its_limits_in_its_figures_words() {
 }
 
 #[test]
+fn what_is_told_of_each_computer_apart_is_said_with_the_short_of_its_key() {
+    let computer = "ab".repeat(32);
+    let thing = words::thing(None, &format!("acme/orders http.open {computer}"), |_| {
+        panic!("it is no account")
+    });
+    let short = view::design::short_hex(&computer);
+    assert_eq!(thing, format!("acme/orders http.open, {short}"));
+}
+
+#[test]
 fn one_whose_figure_ended_says_that_it_watches_nothing() {
     let mut card = watching(9, "A disk is nearly full");
     card.trigger.terms.when[0].figure = "19".into();

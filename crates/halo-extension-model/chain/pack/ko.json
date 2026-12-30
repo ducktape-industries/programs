@@ -7,6 +7,14 @@
     "How many answers came from each AI account.",
     "AI 계정마다 답을 몇 번 줬는지입니다."
   ],
+  "account_longest_open": [
+    "Longest open answer",
+    "가장 오래 열려 있는 답"
+  ],
+  "account_longest_open_means": [
+    "How long the answer of each AI account that is open longest has been open: from its computer being asked until now. An answer that never ends shows here and in no other figure, since the others count the ones that ended. No answer open is no value.",
+    "AI 계정마다 아직 끝나지 않은 답 가운데 가장 오래된 것이 열려 있는 시간입니다. 그 계정이 있는 컴퓨터에 요청한 때부터 셉니다. 다른 숫자는 끝난 답만 세므로, 끝나지 않는 답은 여기에서만 보입니다. 열린 답이 없으면 값도 없습니다."
+  ],
   "account_refusals": [
     "AI account refusals",
     "AI 계정이 거절한 횟수"

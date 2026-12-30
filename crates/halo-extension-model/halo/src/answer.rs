@@ -11,6 +11,7 @@ use model_adapter_trait::{
 };
 use model_wire::budget::ACCOUNT;
 use model_wire::forming::Forming;
+use model_wire::pace::{self, Pace};
 use model_wire::{
     Class, Event, Failure, LISTED, MODELS, Request, SUMMARY, SummaryEvent, TURN, Target,
     summary_sse,
@@ -30,7 +31,8 @@ const READ: u16 = 200;
 const UNANSWERED: u16 = 502;
 const UNAUTHORIZED: u16 = 401;
 const LIMITED: u16 = 429;
-const UNRELAYED: [&str; 5] = [
+const UNRELAYED: [&str; 6] = [
+    pace::HEADER,
     "content-length",
     "content-type",
     "content-encoding",
@@ -475,17 +477,21 @@ impl Answering<'_> {
         &self,
         replying: &mut Replying,
         stream: u64,
-        headers: Vec<(String, String)>,
+        mut headers: Vec<(String, String)>,
     ) -> Result<(), Error> {
         let ctx = self.adapter.ctx;
         let mut lines = Lines::of(stream);
         let mut state = Vec::new();
+        let mut first = None;
         let mut ended = false;
         while !ended {
             let (bytes, last) = lines.next(ctx, replying).await?;
             for event in self.heard::<Event>(&mut state, bytes, last).await? {
                 if ended || event.says_nothing() {
                     continue;
+                }
+                if first.is_none() {
+                    first = Some(came_after(ctx, stream).await);
                 }
                 let event = kept(ctx, event).await;
                 ended = event.ends();
@@ -498,6 +504,8 @@ impl Answering<'_> {
                 return Err(unended(&self.adapter.provider));
             }
         }
+        let pace = pace_of(ctx, stream, first.flatten()).await;
+        headers.extend(pace.map(|pace| pace.header()));
         replying
             .respond(ctx, response(READ, headers, EVENT_STREAM, Vec::new()))
             .await
@@ -540,6 +548,23 @@ impl Answering<'_> {
         };
         replying.respond(ctx, said).await
     }
+}
+
+/// How long after the request the newest of its answer came. None where nobody can say it any more, as of a
+/// stream that is over, or this halo doesn't know how: an answer stands without it.
+async fn came_after(ctx: &Ctx, stream: u64) -> Option<u64> {
+    ctx.http_pace(stream).await.ok()?.newest_us
+}
+
+async fn pace_of(ctx: &Ctx, stream: u64, first_us: Option<u64>) -> Option<Pace> {
+    let first_us = first_us?;
+    let whole_us = came_after(ctx, stream).await?;
+    let on = hosted::placement(ctx).await.ok()?.node;
+    Some(Pace {
+        first_us,
+        whole_us,
+        on: abi::hex(&on),
+    })
 }
 
 fn unended(provider: &str) -> Error {

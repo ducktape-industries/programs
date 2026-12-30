@@ -5,6 +5,7 @@ use std::collections::BTreeSet;
 
 use ::program::schema::Table;
 use ::program::{BlobId, EntryId, Error, ExecCtx, Order, QueryCtx, Range};
+use abi::open::Later;
 use borsh::{BorshDeserialize, BorshSchema, BorshSerialize};
 use store::{Map, Set};
 
@@ -63,6 +64,7 @@ impl Stored {
             clocks: self.clocks,
             input: self.input,
             origin: self.origin,
+            pace: Later(None),
         };
         Rows {
             lasting,

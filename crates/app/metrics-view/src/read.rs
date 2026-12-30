@@ -5,6 +5,7 @@ use std::collections::BTreeSet;
 use identity_contract::Reference;
 use metrics_contract::{
     EVERY, Figure, FigureId, Line, Moved, Of, PageRequest, Series, Standing, UNREAD, ask,
+    is_a_computer, on_a_computer,
 };
 use view::Paged;
 use view::prelude::*;
@@ -15,8 +16,6 @@ use crate::{Metrics, Route};
 pub(crate) const PAGE: u64 = 50;
 
 const OF_EACH_PROGRAM: &str = "block-time";
-
-const KEY: usize = 64;
 
 /// What stands whatever page is open.
 #[derive(Default)]
@@ -261,8 +260,11 @@ impl Metrics {
         let moved = self.kept.moved.as_ref().map(Paged::rows);
         let moved = moved.unwrap_or_default().iter();
         let moved = moved.map(|moved| &moved.series.thing);
-        let named: BTreeSet<&String> = things.chain(moved).filter(|thing| is_key(thing)).collect();
-        named.into_iter().cloned().collect()
+        let named: BTreeSet<&str> = things
+            .chain(moved)
+            .filter_map(|thing| computer_in(thing))
+            .collect();
+        named.into_iter().map(str::to_owned).collect()
     }
 
     fn name_computers(&mut self, cx: &mut Context<Self>) {
@@ -288,10 +290,20 @@ impl Metrics {
         Some(name.to_owned())
     }
 
+    /// A thing with the computer it is told of by that computer's name.
+    pub(crate) fn on_its_computer(&self, thing: &str) -> String {
+        let named = |key: &str| self.computer(key).unwrap_or_else(|| words::short(key));
+        match on_a_computer(thing) {
+            Some((what, computer)) => format!("{what}, {}", named(computer)),
+            None if is_a_computer(thing) => named(thing),
+            None => thing.to_owned(),
+        }
+    }
+
     pub(crate) fn called(&self, series: &Series) -> String {
         let thing = &series.thing;
-        if is_key(thing) {
-            return self.computer(thing).unwrap_or_else(|| words::short(thing));
+        if computer_in(thing).is_some() {
+            return self.on_its_computer(thing);
         }
         let figure = self.kept.figure(&series.figure);
         match figure.map(|figure| &figure.of) {
@@ -308,7 +320,7 @@ impl Metrics {
     }
 }
 
-pub(crate) fn is_key(thing: &str) -> bool {
-    let is_hex = thing.bytes().all(|byte| byte.is_ascii_hexdigit());
-    (thing.len() == KEY) & is_hex
+fn computer_in(thing: &str) -> Option<&str> {
+    let itself = is_a_computer(thing).then_some(thing);
+    itself.or_else(|| Some(on_a_computer(thing)?.1))
 }

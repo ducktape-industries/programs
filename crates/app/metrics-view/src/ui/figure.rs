@@ -136,7 +136,10 @@ fn row(view: &Metrics, figure: &Figure, standing: &Standing, cx: &mut Context<Me
         Of::Programs => (design::program_called(thing), Some(thing.as_str())),
         Of::Parts(_) => {
             let program = program_in(thing);
-            (words::part(program, thing).to_owned(), Some(program))
+            (
+                view.on_its_computer(words::part(program, thing)),
+                Some(program),
+            )
         }
         Of::Network | Of::Accounts | Of::Computers | Of::Things(_) => (view.called(&series), None),
     };

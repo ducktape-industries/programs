@@ -152,6 +152,10 @@
               [
                 "limited",
                 "u64"
+              ],
+              [
+                "open_since",
+                "Later<Option<u64>>"
               ]
             ]
           }
@@ -455,6 +459,10 @@
               [
                 "consumes",
                 "bool"
+              ],
+              [
+                "asked",
+                "Later<Option<u64>>"
               ]
             ]
           }
@@ -8545,6 +8553,10 @@
               [
                 "assignment/",
                 "AttemptState"
+              ],
+              [
+                "open-answer/",
+                "()"
               ],
               [
                 "windows-read/",

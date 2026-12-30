@@ -1,4 +1,12 @@
 {
+  "answer_begins": [
+    "Time until an answer begins",
+    "답이 시작될 때까지"
+  ],
+  "answer_begins_means": [
+    "How long a model takes from being asked until its answer begins, by the computer that asked it. An answer begins with its first piece, which can be a thought it opens before a word of it. Slow on every computer is the AI company; slow on one is that computer's own connection.",
+    "모델에 물은 뒤 답이 시작될 때까지의 시간입니다. 물어본 컴퓨터별로 나눕니다. 답은 첫 조각이 오면 시작된 것으로 보며, 아직 한 글자도 쓰지 않고 막 시작한 생각도 첫 조각입니다. 모든 컴퓨터에서 느리면 AI 회사 쪽이고, 한 컴퓨터에서만 느리면 그 컴퓨터의 연결입니다."
+  ],
   "answer_time": [
     "Time for an answer",
     "답 하나에 걸린 시간"
@@ -38,6 +46,26 @@
   "models": [
     "AI models",
     "AI 모델"
+  ],
+  "models_on_computers": [
+    "AI models on each computer",
+    "컴퓨터별 AI 모델"
+  ],
+  "own_time": [
+    "Time of an answer on the network's side",
+    "답에서 네트워크가 쓴 시간"
+  ],
+  "own_time_means": [
+    "What an answer took beyond the model: waiting for an account, reaching the computer that asks, and coming back into a block.",
+    "답 하나에서 모델이 쓴 시간을 뺀 나머지입니다. 계정을 기다리고, 물어볼 컴퓨터에 닿고, 답이 블록에 담겨 돌아오는 시간입니다."
+  ],
+  "token_time": [
+    "Time to write one token",
+    "토큰 하나를 쓰는 시간"
+  ],
+  "token_time_means": [
+    "How long a model takes for each token once its answer began, the ones it thinks with included. 10 ms is 100 tokens a second.",
+    "답이 시작된 뒤 모델이 토큰 하나를 쓰는 데 걸리는 시간입니다. 생각하며 쓴 토큰도 셉니다. 10ms면 1초에 100토큰입니다."
   ],
   "tokens_cached": [
     "Tokens read from cache",

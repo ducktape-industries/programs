@@ -141,6 +141,13 @@ fn a_world() -> World {
                 Of::Computers,
                 Takes::Standing,
             ),
+            counted(
+                "placed-asks",
+                "Asked of computers",
+                Unit::Count,
+                Of::Parts(kind("ask", "What it asks")),
+                Takes::Growing,
+            ),
             waiting(),
         ],
         stand: vec![
@@ -150,6 +157,7 @@ fn a_world() -> World {
             stands("op-time", "acme/orders place_order", 3_400),
             stands("blocks-a-minute", "", 60),
             stands("disk-free", KEY, 5 << 30),
+            stands("placed-asks", &format!("{SHOP} http.open {KEY}"), 41),
         ],
         moved: Vec::new(),
         values: vec![Some(3), None, None, Some(9)],
@@ -370,6 +378,16 @@ fn a_computer_is_called_by_its_name() {
     let cx = opened(a_world(), "disk-free");
     says(&cx, "attic");
     says(&cx, "5 GB");
+}
+
+#[test]
+fn what_a_program_does_on_a_computer_names_that_computer_too() {
+    for route in ["placed-asks", "program/acme/orders"] {
+        let cx = opened(a_world(), route);
+        says(&cx, "http.open, attic");
+    }
+    let one = opened(a_world(), &format!("placed-asks/{SHOP} http.open {KEY}"));
+    says(&one, "acme/orders http.open, attic");
 }
 
 #[test]

@@ -103,3 +103,11 @@ account alone, `unpinned` the service's choice, which a request that names no ta
 Each answer names the account that gave it in `x-harness-account` (model-wire `budget::ACCOUNT`),
 the label a pin names, and harness pins the conversation to it. What an account has used is model's
 to read (`Usage`), never an answer header.
+
+A turn's answer may say how long it took where it was received, in `x-harness-pace` (model-wire `pace`): a JSON
+object with `first_us`, from the request sent on until the answer began, `whole_us`, until the last of it came,
+both by the clock of the computer that received it, and `on`, the key of the halo there in hex. An answer begins
+with its first event but an empty piece of text. A block that opens counts, so what a model thinks in silence
+after that is writing, as its tokens are. harness takes the time the whole answer took it, by the blocks, less
+`whole_us` for the network's own, and asks the halo program which computer the halo is of (`Beside`). An answer
+without it stands as it is: the halo that received it is of before it could tell, or the stream was over.

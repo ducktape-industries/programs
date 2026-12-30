@@ -1,6 +1,7 @@
 //! What a node and a halo are told as: a node's programs by the names their code gives, and without what
 //! an older node does not count.
-use abi::role::halo::{HaloCounted, PlacedRuns};
+use abi::open::{Later, Open};
+use abi::role::halo::{HTTP_NEXT, HaloCounted, PlacedAsk, PlacedRuns};
 use serde_json::{Value, json};
 
 use super::counted;
@@ -152,7 +153,7 @@ fn what_a_newer_node_counts_too_is_told() {
 
 #[test]
 fn a_halo_is_told_of_itself_and_of_what_is_placed_on_it() {
-    let Counts { began, told } = counted::counted(HaloCounted {
+    let halo = HaloCounted {
         runs: vec![PlacedRuns {
             program: "acme/orders".to_owned(),
             ended: 30,
@@ -163,19 +164,72 @@ fn a_halo_is_told_of_itself_and_of_what_is_placed_on_it() {
         links: 3,
         links_relayed: 1,
         links_ended: 6,
-        disk_free: None,
         began_ms: 7,
-    });
+        ..HaloCounted::default()
+    };
+    let Counts { began, told } = counted::counted(halo, 90);
     assert_eq!(began, 7);
     let of = |of| total(&told, None, of);
     assert_eq!(of(Counted::PlacedRuns), Some((30, None)));
     assert_eq!(of(Counted::PlacedRefused), Some((4, None)));
     assert_eq!(of(Counted::WriteTime), Some((5_000, Some(10))));
     assert_eq!(of(Counted::LinksLost), Some((6, None)));
-    assert_eq!(of(Counted::DiskFree), None);
+    assert_eq!(of(Counted::HaloBehind), Some((90, None)));
+    assert_eq!(of(Counted::HaloStarted), Some((7, None)));
     assert_eq!(
         (told[0].program.as_deref(), told[1].program.as_deref()),
         (None, Some("acme/orders"))
+    );
+    let nothing_an_older_halo_counts = [
+        Counted::DiskFree,
+        Counted::LinksBroken,
+        Counted::BytesReceived,
+        Counted::BytesSent,
+        Counted::RoundTrip,
+        Counted::HeadsBegun,
+    ];
+    assert_eq!(nothing_an_older_halo_counts.map(of), [None; 6]);
+    assert_eq!(told.len(), 2, "nor is anything told of what programs ask");
+}
+
+#[test]
+fn what_a_program_asks_of_a_halo_is_told_by_what_it_asked_and_what_waits_with_it() {
+    let asks = PlacedAsk {
+        program: "acme/orders".to_owned(),
+        ask: HTTP_NEXT.to_owned(),
+        answered: 40,
+        refused: 2,
+        took_us: 8_000,
+        waiting: 1,
+        longest_us: 900_000_000,
+    };
+    let halo = HaloCounted {
+        asks: Later(Some(vec![Open::of(&asks)])),
+        links_broken: Later(Some(0)),
+        bytes_received: Later(Some(70)),
+        bytes_sent: Later(Some(30)),
+        round_trip_us: Later(None),
+        heads_begun: Later(Some(1)),
+        ..HaloCounted::default()
+    };
+    let Counts { told, .. } = counted::counted(halo, 90);
+    let of = |part, of| total(&told, part, of);
+    let next = Some(HTTP_NEXT);
+    assert_eq!(of(next, Counted::PlacedAsks), Some((40, None)));
+    assert_eq!(of(next, Counted::PlacedAsksRefused), Some((2, None)));
+    assert_eq!(of(next, Counted::PlacedAskTime), Some((8_000, Some(40))));
+    assert_eq!(of(next, Counted::PlacedAsksWaiting), Some((1, None)));
+    assert_eq!(
+        of(next, Counted::PlacedAskLongest),
+        Some((900_000_000, None))
+    );
+    assert_eq!(of(None, Counted::LinksBroken), Some((0, None)));
+    assert_eq!(of(None, Counted::BytesReceived), Some((70, None)));
+    assert_eq!(of(None, Counted::HeadsBegun), Some((1, None)));
+    assert_eq!(
+        of(None, Counted::RoundTrip),
+        None,
+        "it goes through no member now"
     );
 }
 

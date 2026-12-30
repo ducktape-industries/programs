@@ -20,6 +20,7 @@ fn of_an_account(word: &str, field: &str, takes: Takes, (title, meaning, also): 
     };
     let unit = match takes {
         Takes::Growing => Unit::Count,
+        Takes::Since => Unit::Microseconds,
         _ => Unit::Millionths,
     };
     Own {
@@ -100,11 +101,15 @@ impl Figures for Model {
         let refusals = Tongue::each(&PACK, || {
             (say!(account_refusals), say!(account_refusals_means))
         });
+        let open = Tongue::each(&PACK, || {
+            (say!(account_longest_open), say!(account_longest_open_means))
+        });
         vec![
             accounts_by_state(),
             of_an_account("ai-account-used", "used", Takes::Standing, used),
             of_an_account("ai-account-answers", "answered", Takes::Growing, answers),
             of_an_account("ai-account-refusals", "limited", Takes::Growing, refusals),
+            of_an_account("ai-account-longest-open", "open_since", Takes::Since, open),
             calls_waiting(),
         ]
     }

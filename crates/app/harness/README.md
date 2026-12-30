@@ -2818,6 +2818,16 @@ trait), beside `AtWork`: a figure's query is fixed text, so it cannot ask for th
 adding up all the hours at each reading would cost more with every hour there is. An unattributed record
 counts in none, and the count begins with the code that keeps it.
 
+`UsagePaces { page }` parts that time by who took it, of each model on each computer that received its
+answers (`usage-pace/`). A computer is named by the key it is a member of the network with, its node's, or its
+halo's where it runs no node (`halo_contract::computer`), as `metrics` names it. An answer says in a header how
+long its computer waited until it began and for the last of it (`docs/harness-wire.md`, "Answer header"); a
+conversation keeps that beside its row until the answer's usage is saved, which counts it once. `first_us` and `written_us` are the provider's and the way to it, and
+`ours_us` is the rest of the time by the blocks: the wait for an account, the way to the computer, and back. The
+three figures made of it are of the same things, so that a trigger can lay one beside another. A computer that
+is no member of the network is in them too, since they are told by the answer and not by the computer. A
+summary, and an answer of a computer that cannot tell, count only in `UsageTotals`.
+
 ## Usage stats
 
 Every saved usage record is also counted in usage stats (`usage-stat/`), per agent, per UTC hour and

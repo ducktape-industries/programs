@@ -5,8 +5,10 @@ use std::cell::RefCell;
 
 use ::program::schema::Table;
 use ::program::{BlobId, Error, ExecCtx, Order, QueryCtx, Range, corrupt};
+use abi::open::Later;
 use borsh::{BorshDeserialize, BorshSchema, BorshSerialize};
 use identity_contract::AccountNumber;
+use model_wire::pace::Pace;
 use store::{Batch, Item, Map, Set};
 
 use crate::moments::Noted;
@@ -83,6 +85,7 @@ pub(crate) struct Now {
     pub input: Option<(u64, Place)>,
     /// Where what the turn answers was said.
     pub origin: Option<Place>,
+    pub pace: Later<Option<Pace>>,
 }
 
 /// The model call a conversation waits on, made at block `made` with the configuration `config`.

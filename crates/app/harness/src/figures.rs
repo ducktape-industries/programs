@@ -45,6 +45,33 @@ fn how_long_an_answer_takes() -> Own {
     own
 }
 
+/// Where an answer's time went, by the model and the computer that received it.
+fn paced(word: &str, field: &str, per: &str, (title, meaning, also): Worded) -> Own {
+    let (models, others) = Named::each(&PACK, || say!(models_on_computers));
+    let source = Source {
+        query: r#"{"usage_paces":{"page":{"limit":500}}}"#.to_owned(),
+        at: format!("/usage_paces/items/*/paced/{field}"),
+        thing: Some("/usage_paces/items/*/of".to_owned()),
+        per: Some(format!("/usage_paces/items/*/paced/{per}")),
+    };
+    Own {
+        word: word.to_owned(),
+        figure: Definition {
+            title,
+            meaning,
+            also,
+            unit: Unit::Microseconds,
+            of: Of::Things(Kind {
+                name: "model-on-computer".to_owned(),
+                title: models,
+                also: others,
+            }),
+            takes: Takes::Mean,
+            source,
+        },
+    }
+}
+
 fn unanswered() -> Own {
     let said = Tongue::each(&PACK, || (say!(unanswered), say!(unanswered_means)));
     let (title, meaning, also) = said;
@@ -104,12 +131,18 @@ impl Figures for Harness {
         let read = Tongue::each(&PACK, || (say!(tokens_in), say!(tokens_in_means)));
         let kept = Tongue::each(&PACK, || (say!(tokens_kept), say!(tokens_kept_means)));
         let cached = Tongue::each(&PACK, || (say!(tokens_cached), say!(tokens_cached_means)));
+        let begins = Tongue::each(&PACK, || (say!(answer_begins), say!(answer_begins_means)));
+        let token = Tongue::each(&PACK, || (say!(token_time), say!(token_time_means)));
+        let ours = Tongue::each(&PACK, || (say!(own_time), say!(own_time_means)));
         vec![
             at_work(),
             unanswered(),
             of_a_model("model-answers", "answers", answers),
             of_a_model("model-failures", "failed", failed),
             how_long_an_answer_takes(),
+            paced("model-answer-begins", "first_us", "answers", begins),
+            paced("model-token-time", "written_us", "output", token),
+            paced("model-own-time", "ours_us", "answers", ours),
             of_a_model("tokens-out", "usage/output", written),
             of_a_model("tokens-in", "usage/input", read),
             of_a_model("tokens-kept", "usage/cache_write", kept),

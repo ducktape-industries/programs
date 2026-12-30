@@ -8,7 +8,7 @@ use abi::open::Open;
 use store::{PageRequest, PageResponse};
 
 use crate::asked::{self, Answered};
-use crate::shelf::{self, PER_DAY, PER_HOUR, Shelf, Shelves, slot_at, time_of};
+use crate::shelf::{self, PER_DAY, PER_HOUR, Shelf, Shelves, ToldOn, slot_at, time_of};
 use crate::state::{MADE, Made, OF, ON, ShelfId, Slot};
 use crate::words::{comes_by_itself, counted};
 use crate::{
@@ -266,7 +266,8 @@ fn of_a_program(
     let figures = OF.scan(ctx, OF.prefix_of(&program))?;
     let figures = figures.iter().map(|(_, figure)| Shelf::Figure(figure));
     let mut all = Vec::new();
-    for shelf in figures.chain(Shelf::of_a_program(&program)) {
+    let computers = ToldOn::of(ctx, &program)?;
+    for shelf in figures.chain(computers.shelves(&program)) {
         if let Some(shelf) = shelf::id_of(ctx, shelf)? {
             all.extend(most_first(&shelves, stood(ctx, &shelves, shelf, None)?)?);
         }

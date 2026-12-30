@@ -75,6 +75,46 @@ fn what_is_left_is_drawn_for_every_size_and_an_empty_account_says_when_it_is_ful
 }
 
 #[test]
+fn an_account_in_short_says_since_when_the_oldest_answer_of_it_is_open() {
+    let chain = chain();
+    say(&chain, OWNER_KEY, NODE, "a");
+    let open_since = || {
+        let page = PageRequest::default();
+        let asked = chain.query(PROGRAM, &Query::InShort { page });
+        let Reply::InShort(accounts) = asked.unwrap() else {
+            panic!("InShort answers the accounts in short");
+        };
+        let account = accounts.items[0].read().unwrap();
+        account.open_since.0
+    };
+    let ends = |call| {
+        let done = Report::Answer(Answer::Output(b"turned".to_vec()), evidence(Use::Completed));
+        node_says(&chain, NODE, &on_attempt(&chain, call, done)).unwrap();
+    };
+    assert_eq!(open_since(), None);
+    for (height, time) in [(2, 10), (3, 20), (4, 30)] {
+        chain.at(height, time);
+        ask(&chain, HARNESS, None);
+    }
+    assert_eq!(open_since(), Some(10));
+    ends(2);
+    assert_eq!(open_since(), Some(10), "a later one ended");
+    chain.at(5, 40);
+    let lost = Report::Answer(Answer::Lost("restarted".into()), evidence(Use::None));
+    node_says(&chain, NODE, &on_attempt(&chain, 1, lost)).unwrap();
+    assert_eq!(
+        open_since(),
+        Some(30),
+        "one given out again is open since then, and hides none that is older"
+    );
+    ends(3);
+    assert_eq!(open_since(), Some(40));
+    chain.at(6, 50);
+    ends(1);
+    assert_eq!(open_since(), None);
+}
+
+#[test]
 fn an_account_in_short_says_how_much_is_used_of_the_window_it_runs_out_of_first() {
     let chain = chain();
     say(&chain, OWNER_KEY, NODE, "a");

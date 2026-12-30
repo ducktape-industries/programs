@@ -35,6 +35,8 @@ pub(crate) enum Shelf<'a> {
     Rounds,
     /// What a computer, by its key in hex, counts of itself.
     Computer(&'a str, Counter),
+    /// What a program does on a computer, by that key.
+    On(&'a str, &'a str, Counter),
     /// What each computer counts a part of: of a program, or of the network by the empty text.
     Together(&'a str, Counter),
     /// What every node counts alike of a program, or of the network by the empty text.
@@ -44,6 +46,12 @@ pub(crate) enum Shelf<'a> {
 impl Shelf<'_> {
     pub(crate) fn key(self) -> (String, String) {
         let (sort, name) = match self {
+            Shelf::On(program, name, Counter::Node) => {
+                return (format!("node on {program}"), name.to_owned());
+            }
+            Shelf::On(program, name, Counter::Halo) => {
+                return (format!("halo on {program}"), name.to_owned());
+            }
             Shelf::Figure(figure) => ("figure", figure),
             Shelf::Rounds => ("rounds", ""),
             Shelf::Computer(name, Counter::Node) => ("node", name),
@@ -55,17 +63,13 @@ impl Shelf<'_> {
         (sort.to_owned(), name.to_owned())
     }
 
-    pub(crate) fn of_a_program(program: &str) -> [Shelf<'_>; 3] {
-        [
-            Shelf::Alike(program),
-            Shelf::Together(program, Counter::Node),
-            Shelf::Together(program, Counter::Halo),
-        ]
-    }
-
     fn has_one_teller(self) -> bool {
         match self {
-            Shelf::Figure(_) | Shelf::Rounds | Shelf::Computer(..) | Shelf::Alike(_) => true,
+            Shelf::Figure(_)
+            | Shelf::Rounds
+            | Shelf::Computer(..)
+            | Shelf::On(..)
+            | Shelf::Alike(_) => true,
             Shelf::Together(..) => false,
         }
     }
@@ -73,8 +77,37 @@ impl Shelf<'_> {
     fn names_all(self) -> bool {
         match self {
             Shelf::Figure(_) | Shelf::Rounds => true,
-            Shelf::Computer(..) | Shelf::Together(..) | Shelf::Alike(_) => false,
+            Shelf::Computer(..) | Shelf::On(..) | Shelf::Together(..) | Shelf::Alike(_) => false,
         }
+    }
+}
+
+/// Which computers told what a program does on them.
+pub(crate) struct ToldOn([(Counter, Vec<String>); 2]);
+
+impl ToldOn {
+    pub(crate) fn of(ctx: &QueryCtx, program: &str) -> Result<ToldOn, Error> {
+        let on = |counter: Counter| {
+            let (sort, _) = Shelf::On(program, "", counter).key();
+            let shelves = SHELVES.scan(ctx, SHELVES.prefix_of(&sort))?.into_iter();
+            let computers = shelves.map(|((_, computer), _)| computer).collect();
+            Ok::<_, Error>((counter, computers))
+        };
+        Ok(ToldOn([on(Counter::Node)?, on(Counter::Halo)?]))
+    }
+
+    /// Every shelf the computers fill of a program, by whichever name it runs, in one order.
+    pub(crate) fn shelves<'a>(&'a self, program: &'a str) -> Vec<Shelf<'a>> {
+        let mut shelves = vec![
+            Shelf::Alike(program),
+            Shelf::Together(program, Counter::Node),
+            Shelf::Together(program, Counter::Halo),
+        ];
+        for (counter, computers) in &self.0 {
+            let on = |by| Shelf::On(program, by, *counter);
+            shelves.extend(computers.iter().map(|by| on(by.as_str())));
+        }
+        shelves
     }
 }
 

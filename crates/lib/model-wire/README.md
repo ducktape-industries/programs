@@ -24,7 +24,9 @@ the account was refused, and model marks it lapsed and hands the call to another
 holds a later access, and while the login is being renewed its calls wait for that.
 
 Every answer also names the account that gave it in `x-harness-account` (`budget::ACCOUNT`). What an
-account has used is model's to read from its provider (model `Usage`), never an answer header.
+account has used is model's to read from its provider (model `Usage`), never an answer header. A turn's
+answer says how long it took there in `x-harness-pace` (`pace.rs`), where the computer can tell. Model's own code
+writes it, and drops one a provider sends.
 
 How the vocabulary grows, and what each side does with a word it was not built for, is
 `docs/harness-wire.md`'s to say; `tests/later.rs` holds both sides to it.

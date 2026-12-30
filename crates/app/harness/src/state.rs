@@ -8,6 +8,7 @@ pub(crate) use harness_contract::{CONVERSATIONS, Conversations};
 use borsh::{BorshDeserialize, BorshSchema, BorshSerialize};
 
 use identity_contract::AccountNumber;
+use model_wire::pace::Pace;
 use notifier_trait::Source;
 use pending_trait::Delivery;
 use store::{Counted, Item, Map, Set, Shrunk};
@@ -145,6 +146,8 @@ pub const EVERY_THREAD_SWEPT: Item<bool> = Item::new("every-thread-swept");
 pub const ROUTES: Part<crate::Route> = part!(route);
 // the account each thread's latest model call went to, and who answered it
 pub const PICKS: Part<Pick> = part!(pick);
+/// How long the newest answer took where it was received, until it is counted (`usage::totals`).
+pub(crate) const PACES: Part<Pace> = Part::new(|now| &now.pace.0, |now| &mut now.pace.0);
 // the services a thread's failed calls passed over, until it is answered (`routes::pass_over`)
 // the service and account that last answered each thread: its next call there names it first
 pub const PREFERRED: Part<(String, String)> = part!(preferred);
@@ -540,6 +543,7 @@ pub(crate) const TABLES: &[::program::schema::Table] = &[
     crate::usage::stats::FILL_DONE.table(),
     crate::usage::unsummed::UNSUMMED.table(),
     crate::usage::totals::TOTALS.table(),
+    crate::usage::totals::PACED.table(),
     crate::channels::INDEXED.table(),
     crate::channels::INDEX_DONE.table(),
     crate::channels::OPEN_FILLED.table(),

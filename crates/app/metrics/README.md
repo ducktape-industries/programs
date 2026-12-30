@@ -163,7 +163,18 @@ For every program, by the names in its code:
 | `queries`, `queries-cut-off`, `query-time` | each program | queries answered, those that used up all they may, and how long one takes |
 | `queries-by-name`, `query-work` | each query | how many were answered, whoever asked, and how much work one takes: in fuel, which a busy computer doesn't change as it does the time |
 | `memory` | each program | the most one run held |
-| `placed-runs`, `placed-runs-refused` | each program | runs of its own code on computers, and those that ended refused |
+| `placed-runs`, `placed-runs-refused` | each program | runs of its own code on member computers, and those that ended refused |
+| `placed-asks`, `placed-asks-refused`, `placed-ask-time` | each thing it asks, on each computer | how many were answered there, how many of those with a refusal, and how long an answer took |
+| `placed-asks-waiting`, `placed-ask-longest` | the same | how many wait for their answer now, and how long the one that waits longest has |
+
+What a program asks of the computer its own code runs on goes by the names of the host calls: `http.open` is the
+wait until a server begins to answer, `http.next` the wait for each next piece of that answer, `submit` an op it
+sends. Two are no calls: `http.connect` is the computer's own way out to a server, from the name to the
+handshake, and `submit.landed` how long an op it sent took to be in a block. So a server that is slow shows at
+`http.open` or `http.next` on every computer, and a computer's own connection at `http.connect` on that one. An
+answer that never ends counts nowhere until it does, and shows in `placed-ask-longest` meanwhile. An ask that is
+there to wait, such as a lock, a lane or a watched key, waits long with nothing wrong, so set a condition on the
+asks you mean and not on all.
 
 For the network and its computers:
 
@@ -174,15 +185,19 @@ For the network and its computers:
 | `work-a-block`, `behind-now` | each computer | how long its node works on a block, and how old its newest one is |
 | `blobs-kept`, `blobs-to-free`, `disk-free` | each computer | what files and code take there, what nobody uses any more, what is left |
 | `asks-open` | each computer | requests its node is answering |
-| `write-time` | each computer | how long what a program there sent took to come back in a block |
-| `links`, `links-relayed`, `links-lost` | each computer | other computers it is linked with, those only over a relay, and links that ended |
+| `write-time` | each computer | how long what a program there sent, and waited for, took to come back in a block |
+| `halo-behind`, `halo-started` | each computer | how old the newest block is that its halo knew as it told, and how long ago the halo started |
+| `links`, `links-relayed` | each computer | other computers it is linked with, members or not, and those only over a relay |
+| `links-lost`, `links-broken` | each computer | links that ended, closed in order or not, and those of them neither side let go |
+| `bytes-received`, `bytes-sent`, `round-trip` | each computer | what went over those links, and how far the member is it goes through |
+| `blocks-followed-anew` | each computer | how many times its halo began to follow the blocks: once as it starts, then each time they broke off |
 | `silent-for` | each computer | how long it told nothing of all this, while the network ran |
 | `stood-still` | the network | how long no block came once a round was due |
 | `unread-for` | each figure made of an answer | how long it was not read, while the network ran |
 
 A thing of a program is written with a space: `acme/orders place_order` is the op `place_order` of
 `acme/orders`. A computer is the key it is a member of the network with, in hex: its node's, or its halo's
-where it runs no node.
+where it runs no node. What is told of each computer apart ends with that key: `acme/orders http.open <key>`.
 
 The `subscriptions` program says figures of its own that hold for any program that announces how what was
 asked of it goes: how many things were asked of it, done, could not be done and were taken back.
@@ -192,7 +207,8 @@ that metrics is placed on and that is a member of the network, which every node 
 network that added metrics later, the Software page offers to run it on your node, and so does a computer's own
 page. A computer that is no member, such as somebody's laptop, tells nothing: its silence would tell everybody
 when it is off. A member that runs only a halo tells what that did, and what every node counts alike where no
-other computer tells it.
+other computer tells it. So what a program does on a computer that is no member is in that program's own
+figures alone, where it says them of each thing it finished there, as `harness` does of each model's answer.
 
 An older node or halo does not count all of it yet. What it does not count is not there, and nothing says 0
 in its place.
@@ -253,8 +269,10 @@ Everything a computer tells is a total since it began to count, which it says be
 the contract says how the totals of several come together: `Its` is each computer's own; `Everyones` are parts
 of a whole, such as the queries each node answered, and are added up; `AnyOnes` are the same on every node,
 since every node runs the same blocks, so one tells them (`leads`) and another takes over once that one missed
-a round. A computer leads by telling them: one that held them back because another led as it looked does not,
-since its silence would read as a count that began anew.
+a round. `OnIt` are parts of a program again, but each computer's stays its own, since what they tell is where
+the time goes: one that waits is not halved by another that does not. A computer leads by telling them: one
+that held them back because another led as it looked does not, since its silence would read as a count that
+began anew.
 
 A placement tells only what is new, because an op's body stays in its block for good. A program of which
 nothing is new is named with no counts, which says that all of it stands as it did.
@@ -277,10 +295,10 @@ only what was due.
 ## How it is kept
 
 A shelf holds what one teller says at once: a figure made of an answer, a computer, or for a program what its
-computers count together or alike. Each reading of a shelf is one row with all there has been until then at
-each of its places (`at/`), so what came between any two times is one row less the other, at the cost of two
-rows however long the time is, and a mean over a day is the sum of that day over its number and not a mean of
-means.
+computers count together or alike, or what it does on one of them. Each reading of a shelf is one row with all
+there has been until then at each of its places (`at/`), so what came between any two times is one row less
+the other, at the cost of two rows however long the time is, and a mean over a day is the sum of that day over
+its number and not a mean of means.
 
 What came since a teller said something last is told by two things, who it is and when its count `began`. The
 same count goes on, and what came is the difference. A count begun anew after that, as by a restart, came whole

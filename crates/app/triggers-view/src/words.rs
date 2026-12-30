@@ -1,6 +1,6 @@
 //! What the triggers view says of a trigger and of a time one was met, beside the sentences of its
 //! `pack/`.
-use metrics_contract::{Figure, Of, Unit};
+use metrics_contract::{Figure, Of, Unit, on_a_computer};
 use triggers_contract::{
     Card, Crossing, Firing, Is, Over, Part, Silent, Span, Stood, Terms, Than, Trigger,
 };
@@ -230,6 +230,9 @@ impl Figures<'_> {
 /// A thing as its reader knows it. An account goes by its name, which `named` answers.
 pub(crate) fn thing(of: Option<&Of>, thing: &str, named: impl Fn(u64) -> String) -> String {
     let account = thing.parse().ok();
+    if let Some((what, computer)) = on_a_computer(thing) {
+        return format!("{what}, {}", design::short_hex(computer));
+    }
     match (of, account) {
         _ if thing.is_empty() => say!(the_whole_network).to_owned(),
         (Some(Of::Accounts), Some(account)) => named(account),

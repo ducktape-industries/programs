@@ -11,7 +11,7 @@ use borsh::{BorshDeserialize, BorshSchema, BorshSerialize};
 pub use counted::{Count, Counted, Counter, Counts, Told, Whose};
 pub use figure::{
     Changed, Definition, Figure, FigureId, From, Kind, MILLION, Maker, Named, Of, Own, Source,
-    Takes, Tongue, Trouble, Unit, own_figure, part_of, program_in,
+    Takes, Tongue, Trouble, Unit, is_a_computer, on_a_computer, own_figure, part_of, program_in,
 };
 pub use program::ProgramId;
 use scheduler_contract::RunRefused;

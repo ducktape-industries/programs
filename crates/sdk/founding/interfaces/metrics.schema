@@ -300,6 +300,66 @@
               29,
               "QueryWork",
               "Counted__QueryWork"
+            ],
+            [
+              30,
+              "HaloBehind",
+              "Counted__HaloBehind"
+            ],
+            [
+              31,
+              "HaloStarted",
+              "Counted__HaloStarted"
+            ],
+            [
+              32,
+              "LinksBroken",
+              "Counted__LinksBroken"
+            ],
+            [
+              33,
+              "BytesReceived",
+              "Counted__BytesReceived"
+            ],
+            [
+              34,
+              "BytesSent",
+              "Counted__BytesSent"
+            ],
+            [
+              35,
+              "RoundTrip",
+              "Counted__RoundTrip"
+            ],
+            [
+              36,
+              "HeadsBegun",
+              "Counted__HeadsBegun"
+            ],
+            [
+              37,
+              "PlacedAsks",
+              "Counted__PlacedAsks"
+            ],
+            [
+              38,
+              "PlacedAsksRefused",
+              "Counted__PlacedAsksRefused"
+            ],
+            [
+              39,
+              "PlacedAskTime",
+              "Counted__PlacedAskTime"
+            ],
+            [
+              40,
+              "PlacedAsksWaiting",
+              "Counted__PlacedAsksWaiting"
+            ],
+            [
+              41,
+              "PlacedAskLongest",
+              "Counted__PlacedAskLongest"
             ]
           ]
         }
@@ -354,6 +414,22 @@
       }
     ],
     [
+      "Counted__BytesReceived",
+      {
+        "struct": {
+          "fields": "empty"
+        }
+      }
+    ],
+    [
+      "Counted__BytesSent",
+      {
+        "struct": {
+          "fields": "empty"
+        }
+      }
+    ],
+    [
       "Counted__DiskFree",
       {
         "struct": {
@@ -362,7 +438,39 @@
       }
     ],
     [
+      "Counted__HaloBehind",
+      {
+        "struct": {
+          "fields": "empty"
+        }
+      }
+    ],
+    [
+      "Counted__HaloStarted",
+      {
+        "struct": {
+          "fields": "empty"
+        }
+      }
+    ],
+    [
+      "Counted__HeadsBegun",
+      {
+        "struct": {
+          "fields": "empty"
+        }
+      }
+    ],
+    [
       "Counted__Links",
+      {
+        "struct": {
+          "fields": "empty"
+        }
+      }
+    ],
+    [
+      "Counted__LinksBroken",
       {
         "struct": {
           "fields": "empty"
@@ -426,6 +534,46 @@
       }
     ],
     [
+      "Counted__PlacedAskLongest",
+      {
+        "struct": {
+          "fields": "empty"
+        }
+      }
+    ],
+    [
+      "Counted__PlacedAskTime",
+      {
+        "struct": {
+          "fields": "empty"
+        }
+      }
+    ],
+    [
+      "Counted__PlacedAsks",
+      {
+        "struct": {
+          "fields": "empty"
+        }
+      }
+    ],
+    [
+      "Counted__PlacedAsksRefused",
+      {
+        "struct": {
+          "fields": "empty"
+        }
+      }
+    ],
+    [
+      "Counted__PlacedAsksWaiting",
+      {
+        "struct": {
+          "fields": "empty"
+        }
+      }
+    ],
+    [
       "Counted__PlacedRefused",
       {
         "struct": {
@@ -475,6 +623,14 @@
     ],
     [
       "Counted__QueryWork",
+      {
+        "struct": {
+          "fields": "empty"
+        }
+      }
+    ],
+    [
+      "Counted__RoundTrip",
       {
         "struct": {
           "fields": "empty"

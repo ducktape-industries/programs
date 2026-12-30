@@ -213,6 +213,7 @@ const OWN: &[Table] = &[
     VERIFIED.table(),
     LABELS.table(),
     ASSIGNMENTS.table(),
+    attempts::OPEN.table(),
     readings::rows::WINDOWS_READ.table(),
     readings::rows::HEARD.table(),
     readings::rows::TOGETHER.table(),
@@ -1717,7 +1718,7 @@ async fn swept_for(
 }
 
 async fn unanswered(ctx: &Ctx, call: u64, why: String) -> Result<(), Error> {
-    attempts::forgotten(ctx, call);
+    attempts::forgotten(ctx, call)?;
     halo_queue::fail_queued(ctx, call, why).await
 }
 
@@ -1760,7 +1761,7 @@ async fn given_back(ctx: &Ctx, id: u64, ask: Ask, failing: String) -> Result<(),
     let passed = attempts::passed(ctx, id, &ask.account)?;
     let next = match (others.another(ctx, &passed, whose)?, others.checking) {
         (None, false) => {
-            attempts::forgotten(ctx, id);
+            attempts::forgotten(ctx, id)?;
             return halo_queue::answer(ctx, id, Answer::Failed(failing)).await;
         }
         (next, _) => next,
@@ -1795,7 +1796,7 @@ async fn withdrawn(ctx: &Ctx, delivery: Delivery) -> Result<(), Error> {
             }
             None => halo_queue::cut(ctx, id, why).await?,
         }
-        attempts::forgotten(ctx, id);
+        attempts::forgotten(ctx, id)?;
     }
     Ok(())
 }
@@ -1834,7 +1835,7 @@ async fn lost(ctx: &Ctx, node: Vec<u8>, limit: u64) -> Result<(), Error> {
             continue;
         }
         let why = format!("node {hex} holds model's placement no more");
-        attempts::forgotten(ctx, call.id);
+        attempts::forgotten(ctx, call.id)?;
         halo_queue::lose(ctx, call.id, why).await?;
     }
     let forgets_it = !left && halo_queue::off_the_list(ctx, &node)?;

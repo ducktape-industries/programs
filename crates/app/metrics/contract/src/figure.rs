@@ -23,6 +23,35 @@ pub fn program_in(thing: &str) -> &str {
     thing.split(' ').next().unwrap_or(thing)
 }
 
+const KEY_IN_HEX: usize = 64;
+
+pub fn is_a_computer(thing: &str) -> bool {
+    let is_hex = thing.bytes().all(|byte| byte.is_ascii_hexdigit());
+    (thing.len() == KEY_IN_HEX) & is_hex
+}
+
+/// What is told of each computer apart is called by what it is and then the computer's key in hex, as
+/// `part_of` joins them: these two, where a thing is one of those.
+pub fn on_a_computer(thing: &str) -> Option<(&str, &str)> {
+    let (what, computer) = thing.rsplit_once(' ')?;
+    is_a_computer(computer).then_some((what, computer))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{on_a_computer, part_of};
+
+    #[test]
+    fn a_thing_told_of_each_computer_apart_says_which() {
+        let computer = "ab".repeat(32);
+        let asks = part_of("acme/orders", "http.next");
+        let there = part_of(&asks, &computer);
+        assert_eq!(on_a_computer(&there), Some((&*asks, &*computer)));
+        assert_eq!(on_a_computer(&asks), None);
+        assert_eq!(on_a_computer(&computer), None);
+    }
+}
+
 /// Whose a figure made of a program's answer is.
 #[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
 #[borsh(use_discriminant = true)]

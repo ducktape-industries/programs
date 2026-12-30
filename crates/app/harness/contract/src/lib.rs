@@ -71,10 +71,10 @@ pub use state::{CONVERSATIONS, Conversations};
 pub use store::{PageRequest, PageResponse, PageRows};
 pub use under_way::{UnderWay, UnderWayOf, Waiter};
 pub use usage::{
-    AgentUsageStat, AskedOfAModel, FacetName, Summed, ThreadHour, Timing, UsageByAgent, UsageCause,
-    UsageEgress, UsageFacet, UsageFacets, UsageHour, UsageKind, UsageNames, UsagePage, UsageRecord,
-    UsageStat, UsageStatRow, UsageStats, UsageSum, UsageTool, UsageTotal, cause_code, facets,
-    named,
+    AgentUsageStat, AskedOfAModel, FacetName, Paced, Summed, ThreadHour, Timing, UsageByAgent,
+    UsageCause, UsageEgress, UsageFacet, UsageFacets, UsageHour, UsageKind, UsageNames, UsagePace,
+    UsagePage, UsageRecord, UsageStat, UsageStatRow, UsageStats, UsageSum, UsageTool, UsageTotal,
+    cause_code, facets, named,
 };
 pub use wire::{
     CALL_CLOSED_EARLY, CALL_MAY_RUN, EndOf, ReadInput, SYSTEM_CHANGED, SYSTEM_RESTORED, end_told,
@@ -2083,6 +2083,9 @@ pub enum Query {
     #[ask(Reply::PostFates(Vec<Open<PostFate>>))]
     #[tool_query(description = "What became of posts heard as their agent wrote them, in the order asked, all told of one block: whoever shows such words asks this, and only this, whether to go on showing them. Name each by its message and by the feed it was heard at, as LiveFeeds answered it, or null where Drafts or PostedWork told of it. Forms: it may still become its message. Posted: it is that message, which conversations' MessageById answers; where that still answers null, the message is on its way to you, so keep the words until it is there. Failed: its call was refused. Withdrawn: it was taken back, as where the reply was begun anew. BrokeOff: the reply that said it ended without it. The last three become no message for good. Anyone may.", example = examples::post_fates)]
     PostFates { posts: Vec<PostHeard> },
+    #[ask(Reply::UsagePaces(PageRows<Open<UsagePace>>))]
+    #[tool_query(description = "Where the time of the AI models' answers went, by the model and the computer that received them (after a space, the key it is a member of the network with in hex: its node's, or its halo's where it runs no node), a page at a time: how many answers, and how long they took together until each began, be it with a thought or a tool call opened before a word of it (first_us), and from there to their end (written_us, for output tokens), both the provider's work and the way to it, and beyond that on the network's own side (ours_us): waiting for an account, to that computer and back into a block. Only answers whose computer can tell are in it. Each only grows, so what came between two times is the difference of two reads, which metrics keeps. A model slow on every computer is its provider's doing, one slow on a single computer that computer's. Anyone may.", example = examples::usage_paces)]
+    UsagePaces { page: PageRequest },
 }
 
 /// What one read of a search asks one program: every text by links_found, the one at this place
@@ -2195,6 +2198,7 @@ pub enum Reply {
     ReplyForming(Option<u64>),
     UsageTotals(PageRows<Open<UsageTotal>>),
     PostFates(Vec<Open<PostFate>>),
+    UsagePaces(PageRows<Open<UsagePace>>),
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
@@ -2510,6 +2514,7 @@ fn query_variants_only_append() {
             "UsageTotals",
             "Searched",
             "PostFates",
+            "UsagePaces",
         ]
     );
 }

@@ -5,6 +5,7 @@ use super::accounts::{
     turns_open,
 };
 use super::*;
+use model_wire::pace::Pace;
 use model_wire::{Block, Usage};
 
 const GPT: &str = "gpt-test";
@@ -55,6 +56,62 @@ fn says(chain: &MockChain, row: &Called, text: &str) {
         citations: Vec::new(),
     }];
     replied(chain, row, said, Usage::default(), answer_headers(ACCOUNT));
+}
+
+#[test]
+fn an_answer_that_says_how_long_it_took_where_it_was_received_is_counted_there() {
+    const HALO: [u8; 32] = [0xab; 32];
+    let world = a_probe_that_answers_scout_alone();
+    let chain = &world.chain;
+    let register = halo::Op::Register { owner: world.ada };
+    chain
+        .submit(signed(&HALO), halo::PROGRAM, &register)
+        .unwrap();
+    for (key, other) in [(HALO, NODE), (NODE, HALO)] {
+        let beside = halo::Op::Beside {
+            key: other.to_vec(),
+        };
+        chain.submit(signed(&key), halo::PROGRAM, &beside).unwrap();
+    }
+    let (_, row) = asked(&world, "m1");
+    chain.at(4, 5);
+    let pace = Pace {
+        first_us: 300,
+        whole_us: 900,
+        on: abi::hex(&HALO),
+    };
+    let headers = [answer_headers(ACCOUNT), vec![pace.header()]].concat();
+    let said = vec![Block::Text {
+        text: "there".into(),
+        citations: Vec::new(),
+    }];
+    let usage = Usage {
+        output: 40,
+        ..Usage::default()
+    };
+    replied(chain, &row, said, usage, headers);
+    let page = PageRequest::default();
+    let Reply::UsagePaces(paces) = chain.query(PROGRAM, &Query::UsagePaces { page }).unwrap()
+    else {
+        panic!("UsagePaces answers paces");
+    };
+    let [of_it] = paces.items.as_slice() else {
+        panic!("{:?}", paces.items);
+    };
+    let of_it: UsagePace = of_it.read().unwrap();
+    assert_eq!(
+        of_it.of,
+        format!("{MODEL} {}", abi::hex(&NODE)),
+        "the node beside the halo that received it is what names the computer"
+    );
+    let paced = Paced {
+        answers: 1,
+        first_us: 300,
+        written_us: 600,
+        ours_us: 5_000 - 900,
+        output: 40,
+    };
+    assert_eq!(of_it.paced, paced);
 }
 
 #[test]
