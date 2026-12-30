@@ -20,6 +20,7 @@ use super::*;
 use words::NOTHING;
 
 mod dashboards;
+mod ranges;
 
 const NOW: u64 = 1_798_459_320_000;
 const SHOP: &str = "acme/orders";

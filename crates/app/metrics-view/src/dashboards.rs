@@ -243,6 +243,9 @@ impl Metrics {
     }
 
     pub(crate) fn looks_back(&mut self, past: words::Past, cx: &mut Context<Self>) {
+        if past == self.past {
+            return;
+        }
         self.past = past;
         self.open.picked = None;
         self.read_dashboard(cx);

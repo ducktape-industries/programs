@@ -29,12 +29,13 @@ pub(super) fn of(
         let opens = design::button("metrics-its-program", said, look.ladder, look.theme, opens);
         div().flex().child(opens.small())
     });
+    let (reach, line) = drawn(view, figure, look, cx);
     worded()
         .gap(design::space::LG)
         .children(standing.map(|standing| stands(figure, standing, look)))
-        .child(reaches(view, look, cx))
-        .child(drawn(view, figure, look, cx))
-        .child(design::quiet(view.reach.each_point(), look.theme))
+        .child(reaches(reach, look, cx))
+        .child(line)
+        .child(design::quiet(reach.each_point(), look.theme))
         .children(program)
 }
 
@@ -60,7 +61,7 @@ fn stands(figure: &Figure, standing: &Standing, look: Look) -> Div {
     design::figures(stood.into(), look.ladder)
 }
 
-fn reaches(view: &Metrics, look: Look, cx: &mut Context<Metrics>) -> Div {
+fn reaches(shown: Reach, look: Look, cx: &mut Context<Metrics>) -> Div {
     let choices = Reach::ALL.iter().enumerate();
     let choices = choices.map(|(at, reach)| {
         let id = ElementId::from(format!("metrics-reach-{at}"));
@@ -70,7 +71,7 @@ fn reaches(view: &Metrics, look: Look, cx: &mut Context<Metrics>) -> Div {
         let reach = Reach::ALL.get(picked).copied();
         view.reaches(reach.unwrap_or_default(), cx);
     });
-    let picked = Reach::ALL.iter().position(|reach| *reach == view.reach);
+    let picked = Reach::ALL.iter().position(|reach| *reach == shown);
     let reaches = design::segmented(
         "metrics-reaches",
         say!(how_far_back),
@@ -83,31 +84,46 @@ fn reaches(view: &Metrics, look: Look, cx: &mut Context<Metrics>) -> Div {
     div().flex().child(reaches)
 }
 
-fn drawn(view: &Metrics, figure: &Figure, look: Look, cx: &mut Context<Metrics>) -> AnyElement {
-    let (id, title) = ("metrics-line", words::title(figure).to_owned());
+fn drawn(
+    view: &Metrics,
+    figure: &Figure,
+    look: Look,
+    cx: &mut Context<Metrics>,
+) -> (Reach, AnyElement) {
     let line = &view.open.line;
-    if let Some(refusal) = line.failed() {
+    if line.is_tried() {
+        let reading = design::quiet(say!(reading), look.theme);
+        return (view.reach, reading.into_any_element());
+    }
+    let shown = line
+        .ready()
+        .filter(|went| went.reach == view.reach || line.refused().is_none());
+    if let Some(went) = shown {
+        let drawn = match went.values.iter().any(Option::is_some) {
+            true => chart(view, figure, went, look, cx).into_any_element(),
+            false => {
+                design::quiet(say!(nothing_was_read_in_that_time), look.theme).into_any_element()
+            }
+        };
+        return (went.reach, drawn);
+    }
+    if let Some(refusal) = line.failed().or(line.refused()) {
         let again = |view: &mut Metrics, cx: &mut Context<Metrics>| {
-            view.open.line = Reread::default();
+            view.open.line.try_anew();
             view.read_line(cx);
         };
-        return parts::refused("metrics-line-unread", refusal, look, cx, again);
+        let refused = parts::refused("metrics-line-unread", refusal, look, cx, again);
+        return (view.reach, refused);
     }
-    let Some(went) = line.ready() else {
-        return design::chart_to_come(id, title, say!(reading), look.ladder, look.theme)
-            .into_any_element();
-    };
-    let is_read = went.values.iter().any(Option::is_some);
-    if !is_read {
-        return design::quiet(say!(nothing_was_read_in_that_time), look.theme).into_any_element();
-    }
-    chart(view, figure, went, look, cx).into_any_element()
+    let (id, title) = ("metrics-line", words::title(figure).to_owned());
+    let chart = design::chart_to_come(id, title, say!(reading), look.ladder, look.theme);
+    (view.reach, chart.into_any_element())
 }
 
 fn chart(
     view: &Metrics,
     figure: &Figure,
-    Went { times, values }: &Went,
+    Went { times, values, .. }: &Went,
     look: Look,
     cx: &mut Context<Metrics>,
 ) -> Stateful<Div> {

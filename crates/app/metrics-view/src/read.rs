@@ -54,6 +54,7 @@ pub(crate) struct Times {
 /// How a series went, oldest first, null where nothing was read.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub(crate) struct Went {
+    pub(crate) reach: Reach,
     pub(crate) times: Times,
     pub(crate) values: Vec<Option<u64>>,
 }
@@ -350,7 +351,8 @@ impl Metrics {
         let Some(series) = self.series().filter(|_| self.now > 0) else {
             return;
         };
-        let times = Times::back(self.reach.spans(), self.now);
+        let reach = self.reach;
+        let times = Times::back(reach.spans(), self.now);
         cx.stand(
             self,
             |view| &mut view.open.line,
@@ -363,6 +365,7 @@ impl Metrics {
             move |lines| {
                 let values = lines.into_iter().flat_map(|line: Line| line.values);
                 Went {
+                    reach,
                     times,
                     values: values.collect(),
                 }
@@ -372,9 +375,11 @@ impl Metrics {
     }
 
     pub(crate) fn reaches(&mut self, reach: Reach, cx: &mut Context<Self>) {
+        if reach == self.reach {
+            return;
+        }
         self.reach = reach;
         self.open.picked = None;
-        self.open.line = Reread::default();
         self.read_line(cx);
         cx.notify();
     }
