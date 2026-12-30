@@ -47,7 +47,9 @@ fn drawn(
 }
 
 /// As large as `size`, but no wider than the pane, in its own shape. Each box around a picture is laid
-/// out so too, since one that asks the picture for its height hears the height at its full width.
+/// out so too, since one that asks the picture for its height hears the height at its full width. A
+/// column asks as well, and would end blank under a picture that a narrow pane made smaller, so in one
+/// it stands in a block, which is as tall as the picture has become.
 fn in_its_shape<E: Styled>(drawn: E, (wide, high): (f32, f32)) -> E {
     drawn
         .w(px(wide))
@@ -214,15 +216,15 @@ fn itself(
             }
             None => button.into_any_element(),
         };
-        let holds = div().relative().flex().self_start();
+        let holds = in_its_shape(div().relative().flex(), size);
         let room = match view::file_preview::may_move(&file.content_type, &file.name) {
             true => design::play_room(size.0, ladder, cx),
             false => Rems::ZERO,
         };
-        return in_its_shape(holds, size)
+        return div()
+            .w_full()
             .mb(room)
-            .child(button)
-            .children(line)
+            .child(holds.child(button).children(line))
             .into_any_element();
     }
     if let Some(text) = shown.and_then(|shown| shown.text.as_deref()) {

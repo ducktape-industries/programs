@@ -944,6 +944,54 @@ fn a_picture_in_a_narrow_pane_keeps_its_shape_and_its_line_right_beneath_it() {
 }
 
 #[test]
+fn what_follows_a_picture_that_moves_stands_right_beneath_it_in_a_pane_of_any_width() {
+    let mut tape = tape();
+    (tape.name, tape.content_type) = ("tape.gif".into(), "image/gif".into());
+    let line = "chat-message-m4-block-1/play/line";
+    let mut parted = Vec::new();
+    for (touch, full_width, fold) in [
+        (false, false, false),
+        (false, false, true),
+        (false, true, false),
+        (false, true, true),
+        (true, false, false),
+        (true, false, true),
+        (true, true, false),
+        (true, true, true),
+    ] {
+        let talk = carrying(vec![]);
+        let held = conversations::Block::Attachment(tape.clone());
+        let said = |text| row(4, 8, text).blocks;
+        let blocks = [said("the takeoff"), vec![held], said("and landed")].concat();
+        talk.rows.borrow_mut().last_mut().expect("it").blocks = blocks;
+        let (mut cx, _, _) = open_on(talk, |cx| {
+            files_host(cx);
+            cx.host().handle::<BlobGet>(|_| Ok(Some(png(480, 240))));
+        });
+        cx.simulate_touch(touch);
+        let given = conversations::frame::Given {
+            full_width,
+            fold,
+            ..Default::default()
+        };
+        super::full_width::framed(&mut cx, &given);
+        cx.simulate_media_state("chat-message-m4-block-1/film", at_a_second(0));
+        for pane in [1100., 300.] {
+            let row = laid(cx.node("chat-message-m4-row"), cx.styles(), pane);
+            let line = row.place(line).expect("its line is drawn");
+            let mut said = row.said().into_iter();
+            let under = said.rfind(|said| said.says == "and landed");
+            let under = under.expect("what follows is drawn");
+            let apart = under.drawn.top - line.bottom;
+            parted.push(((touch, full_width, fold), pane, apart));
+        }
+    }
+    let far = |(_, _, apart): &&(_, _, f32)| !(0. ..16.).contains(apart);
+    let far: Vec<_> = parted.iter().filter(far).collect();
+    assert!(far.is_empty(), "{far:?} of {parted:?}");
+}
+
+#[test]
 fn a_picture_too_narrow_for_a_hand_to_go_along_has_no_line_in_its_message() {
     let (mut cx, _, _) = opened_carrying(vec![tape()]);
     cx.simulate_media_state(format!("{CARD}/film"), at_a_second(0));
