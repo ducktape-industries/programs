@@ -219,6 +219,25 @@
       }
     ],
     [
+      "Compared",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "day",
+                "u64"
+              ],
+              [
+                "had_others",
+                "bool"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
       "Comparing",
       {
         "struct": {
@@ -1858,6 +1877,19 @@
       }
     ],
     [
+      "Open<Compared>",
+      {
+        "sequence": {
+          "elements": "u8",
+          "length_range": {
+            "end": 4294967295,
+            "start": 0
+          },
+          "length_width": 4
+        }
+      }
+    ],
+    [
       "Open<Dashboard>",
       {
         "sequence": {
@@ -1983,6 +2015,26 @@
               1,
               "Some",
               "Counts"
+            ]
+          ]
+        }
+      }
+    ],
+    [
+      "Option<Open<Compared>>",
+      {
+        "enum": {
+          "tag_width": 1,
+          "variants": [
+            [
+              0,
+              "None",
+              "()"
+            ],
+            [
+              1,
+              "Some",
+              "Open<Compared>"
             ]
           ]
         }
@@ -2377,6 +2429,11 @@
               11,
               "ChartLines",
               "Query__ChartLines"
+            ],
+            [
+              12,
+              "Compared",
+              "Query__Compared"
             ]
           ]
         }
@@ -2406,6 +2463,14 @@
               ]
             ]
           }
+        }
+      }
+    ],
+    [
+      "Query__Compared",
+      {
+        "struct": {
+          "fields": "empty"
         }
       }
     ],
@@ -2681,8 +2746,25 @@
               9,
               "DashboardChanges",
               "Reply__DashboardChanges"
+            ],
+            [
+              10,
+              "Compared",
+              "Reply__Compared"
             ]
           ]
+        }
+      }
+    ],
+    [
+      "Reply__Compared",
+      {
+        "struct": {
+          "fields": {
+            "unnamed_fields": [
+              "Option<Open<Compared>>"
+            ]
+          }
         }
       }
     ],
@@ -3140,6 +3222,10 @@
               [
                 "dashboard-change/",
                 "DashboardChange"
+              ],
+              [
+                "alone",
+                "u32"
               ]
             ]
           }

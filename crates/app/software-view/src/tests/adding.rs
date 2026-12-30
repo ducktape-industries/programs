@@ -755,6 +755,29 @@ fn of_two_nodes_the_one_pressed_is_seen_to_go() {
 }
 
 #[test]
+fn a_node_the_app_runs_on_is_named_over_its_press_where_the_reader_has_another() {
+    let is_named = |more_nodes: u8| {
+        let on = Hosting {
+            chat: Some(CALLS_OUT.to_vec()),
+            takes: CALLS_OUT.to_vec(),
+            slot: Some(vec![21]),
+            more_nodes,
+            ..Hosting::default()
+        };
+        let cx = chat_on_a_node(false, on, false);
+        assert!(
+            cx.has_text("Stop running it on your node"),
+            "{:?}",
+            cx.texts()
+        );
+        let name = format!("on-node-named-{}", abi::hex(&HERE));
+        cx.find(&name).is_some()
+    };
+    assert!(is_named(1));
+    assert!(!is_named(0), "the line over it says which");
+}
+
+#[test]
 fn a_node_is_busy_on_the_page_of_the_app_pressed_and_on_no_others() {
     let mut cx = opened(Network {
         runs: &["chat", RANK],

@@ -97,7 +97,7 @@ pub fn state(on: On, app: &str) -> (&'static str, Tone) {
             None => (say!(not_added), Tone::Quiet),
         };
     }
-    match (view.is_allowed(app), view.needs_a_node(app)) {
+    match (shelf.is_allowed(app), shelf.needs_a_node(app)) {
         (false, _) => (say!(not_allowed_yet), Tone::Warning),
         (true, true) => (say!(needs_node), Tone::Warning),
         (true, false) if shelf.is_newest(app) => (say!(up_to_date), Tone::Quiet),
@@ -117,7 +117,7 @@ pub fn caption(on: On) -> String {
     let apps = shelf.rows();
     let running = apps.iter().filter(|app| shelf.runs(app)).count();
     let waits = apps.iter().filter(|app| !shelf.is_update(app));
-    let waits = waits.filter(|app| !on.view.is_allowed(app)).count();
+    let waits = waits.filter(|app| !shelf.is_allowed(app)).count();
     let to_add = apps.len() - running;
     let runs = say!(apps_run, running);
     let runs = match waits {

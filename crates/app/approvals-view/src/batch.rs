@@ -26,6 +26,15 @@ pub(crate) struct Each {
 }
 
 impl Each {
+    pub(crate) fn names(&self) -> impl Iterator<Item = u64> {
+        let over = match &self.stood {
+            Stood::Over(Over::Answered { by, .. } | Over::TakenBack { by }) => Some(*by),
+            _ => None,
+        };
+        let asked = self.asked.asks.accounts().into_iter();
+        asked.chain(self.passed_to.iter().copied()).chain(over)
+    }
+
     pub(crate) fn waits_for(&self, names: &Names) -> Option<String> {
         let is_passed_on = self.stood == Stood::Landed && !self.passed_to.is_empty();
         is_passed_on.then(|| {

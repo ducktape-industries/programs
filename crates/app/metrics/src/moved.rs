@@ -6,9 +6,12 @@ use abi::open::Open;
 use store::{PageRequest, PageResponse};
 
 use crate::shelf::{self, Over, PER_DAY, SWEPT_AT_ONCE, Shelves};
-use crate::state::{COMPARED, COMPARING, Comparing, Day, Keeps, MADE, MOVES, Place, ShelfId, Slot};
+use crate::state::{
+    ALONE, COMPARED, COMPARING, Comparing, Day, Keeps, MADE, MOVES, Place, ShelfId, Slot,
+};
 use crate::{
-    DAY, MILLION, Moved, SLOWEST, Series, Work, at_percentile, figure_and_percentile, words, work,
+    Compared, DAY, MILLION, Moved, SLOWEST, Series, Work, at_percentile, figure_and_percentile,
+    words, work,
 };
 
 const KEPT_FOR: Day = 8;
@@ -180,6 +183,9 @@ fn step(ctx: &ExecCtx, comparing: Comparing) -> Result<(), Error> {
     let next = match shelf::after(ctx, comparing.last)? {
         Some(last) => Comparing { last, ..comparing },
         None if comparing.is_weighed => {
+            if comparing.wholes.is_empty() {
+                ALONE.put(ctx, &comparing.day);
+            }
             COMPARED.put(ctx, &comparing.day);
             COMPARING.remove(ctx);
             return Ok(());
@@ -193,6 +199,16 @@ fn step(ctx: &ExecCtx, comparing: Comparing) -> Result<(), Error> {
     COMPARING.put(ctx, &next);
     work::go_on(ctx, Work::Compare);
     Ok(())
+}
+
+pub(crate) fn compared(ctx: &QueryCtx) -> Result<Option<Compared>, Error> {
+    let Some(day) = COMPARED.get(ctx)? else {
+        return Ok(None);
+    };
+    Ok(Some(Compared {
+        day: u64::from(day) * DAY,
+        had_others: ALONE.get(ctx)? != Some(day),
+    }))
 }
 
 fn is_there(ctx: &QueryCtx, moved: &Moved) -> bool {

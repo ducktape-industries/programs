@@ -157,7 +157,8 @@ impl Gathered {
             return false;
         };
         let said = |at: usize| {
-            let value = asked[at].told().map(|told| told.facts[varies].text(names));
+            let fact = asked[at].told().map(|told| &told.facts[varies]);
+            let value = fact.map(|fact| fact.text_so_far(names));
             (asked[at].why.as_str(), value.unwrap_or_default())
         };
         let (why, value) = said(at);

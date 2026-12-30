@@ -14,17 +14,10 @@ pub(super) fn page(view: &Metrics, look: Look, cx: &mut Context<Metrics>) -> Any
         return column(look).child(unread).into_any_element();
     }
     let Some(list) = list.filter(|list| !list.rows().is_empty()) else {
-        return parts::empty(
-            "metrics-nothing-moved",
-            say!(nothing_moved_far),
-            say!(what_moved_shows_after_two_days),
-            look,
-        );
+        return nothing(view, look, cx);
     };
     let day = list.rows().first().map(|moved| moved.day);
-    let day = day.unwrap_or_default();
-    let at = |time: u64| design::moment(time, view.now);
-    let (from, to) = (at(day), at(day + DAY));
+    let (from, to) = begins_and_ends(view, day.unwrap_or_default());
     let title = design::heading("metrics-moved-title", say!(moved_yesterday), 1, look.theme);
     let words = worded()
         .when(!look.alone, |words| words.child(title))
@@ -49,6 +42,37 @@ pub(super) fn page(view: &Metrics, look: Look, cx: &mut Context<Metrics>) -> Any
         .child(list.drawn(&view.open.stand, rows, look, cx))
         .children(more)
         .into_any_element()
+}
+
+fn begins_and_ends(view: &Metrics, day: u64) -> (String, String) {
+    let at = |time: u64| design::moment(time, view.now);
+    (at(day), at(day + DAY))
+}
+
+fn nothing(view: &Metrics, look: Look, cx: &mut Context<Metrics>) -> AnyElement {
+    let compared = &view.kept.compared;
+    if let Some(refusal) = compared.failed() {
+        let again = |view: &mut Metrics, cx: &mut Context<Metrics>| {
+            view.kept.compared = Reread::default();
+            view.read_what_was_compared(cx);
+        };
+        return parts::refused("metrics-moved-unread", refusal, look, cx, again);
+    }
+    let Some(last) = compared.ready() else {
+        return parts::rows_to_come(look);
+    };
+    let id = "metrics-nothing-moved";
+    match last.as_ref().filter(|last| last.had_others) {
+        Some(last) => {
+            let (from, to) = begins_and_ends(view, last.day);
+            let hint = say!(nothing_was_far_from_to, from, to);
+            parts::empty(id, say!(nothing_moved_far), &hint, look)
+        }
+        None => {
+            let hint = say!(what_moved_shows_after_two_days);
+            parts::empty(id, say!(nothing_to_compare_yet), hint, look)
+        }
+    }
 }
 
 fn row(view: &Metrics, moved: &Moved, cx: &mut Context<Metrics>) -> Option<Row> {

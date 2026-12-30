@@ -172,6 +172,10 @@ pub(crate) fn moved() -> Query {
     }
 }
 
+pub(crate) fn compared() -> Query {
+    Query::Compared
+}
+
 pub(crate) fn try_it() -> Query {
     Query::Try {
         program: FORGE.into(),

@@ -30,7 +30,8 @@ Mina says: "the shop has felt slow since yesterday." The shop runs on `acme/orde
    whole network, largest change first.
 
 You need no name to begin with. `figures` lists what there is, and `moved`, which answers of yesterday unless
-you name a day, is a good first question on any morning.
+you name a day, is a good first question on any morning. Where it answers nothing, `compared` says whether the
+day had another to be laid beside at all: on a network's first day none has.
 
 **A null is a time in which nothing was read, never a zero.** So what is younger than a week has none for
 the week before, and 0 means that it was read and there was none. How one is taken over an hour or a day
@@ -399,6 +400,8 @@ computers count is gone once nothing came of it for eight days, such as an op a 
 
 Once a day is over it is laid beside the day before and the same day a week before (`src/moved.rs`), over all
 shelves first to add up how much there was of each figure and then again to keep what moved, for eight days.
+Where the first pass found no thing with either of the two, the day is kept as one that stood alone, since an
+empty answer of `moved` looks the same as that of a day on which nothing moved (`compared`).
 
 ## Dashboards
 
@@ -435,7 +438,7 @@ things that was taken off before is put on again under the new name and not by w
 | `said-spread/` | (shelf, teller) → the buckets it said last |
 | `last-dashboard`, `dashboard/` | the number given last; number → its title, whose it is, and its charts in order |
 | `dashboard-change/` | (dashboard, change) → by whom, when and what, with what stood there until then |
-| `comparing`, `compared`, `moved/` | how far the day being laid beside others is, the last that was, and (day, largest first) → what moved |
+| `comparing`, `compared`, `alone`, `moved/` | how far the day being laid beside others is, the last that was, the last that had no other, and (day, largest first) → what moved |
 
 Nothing here is owned in the ownership program: who may change a figure is said in `src/figures.rs`. When a
 program is renamed, its figures, shelves and charts go on under its new id, and what its own code says is called by

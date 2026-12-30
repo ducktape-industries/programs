@@ -107,6 +107,14 @@ pub struct Moved {
     pub change: u64,
 }
 
+/// The last day of UTC, which began at `day`, that was laid beside the day before it and the same day a week
+/// before. `had_others` says whether anything of it had either of the two.
+#[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
+pub struct Compared {
+    pub day: u64,
+    pub had_others: bool,
+}
+
 /// What a definition would read now: each thing with what was read of it, for a mean its two totals, or
 /// in `trouble` why it would not read. `is_whole` is as a figure's `from` says it.
 #[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
@@ -269,6 +277,9 @@ pub enum Query {
         to: u64,
         step: u64,
     } = 11,
+    #[ask(Reply::Compared(Option<Open<Compared>>))]
+    #[tool_query(description = "The last day of UTC (when it began, in ms) that was laid beside the day before it and the same day a week before, which is the one moved answers of when it is asked for no day. had_others false says that nothing of it had either of the two, as on a network's first day: then moved answers nothing since there was nothing to compare, and not since nothing moved. null until a first day was laid beside others.", example = crate::examples::compared)]
+    Compared = 12,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
@@ -285,6 +296,7 @@ pub enum Reply {
     Dashboards(PageResponse<Open<Dashboard>>) = 7,
     Dashboard(Option<Open<Dashboard>>) = 8,
     DashboardChanges(PageResponse<Open<DashboardChange>>) = 9,
+    Compared(Option<Open<Compared>>) = 10,
 }
 
 pub struct Contract;
@@ -346,7 +358,8 @@ fn variants_only_append() {
             "Dashboards",
             "Dashboard",
             "DashboardChanges",
-            "ChartLines"
+            "ChartLines",
+            "Compared"
         ]
     );
 }

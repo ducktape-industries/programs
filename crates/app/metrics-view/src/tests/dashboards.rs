@@ -93,6 +93,16 @@ fn the_first_dashboard_opens_with_a_line_for_each_thing_of_its_charts() {
 }
 
 #[test]
+fn what_moved_says_that_no_day_could_be_compared_when_opened_from_a_dashboard_too() {
+    let (mut cx, _) = seated(World {
+        compared: None,
+        ..speed()
+    });
+    press(&mut cx, "metrics-moved");
+    says(&cx, say!(nothing_to_compare_yet));
+}
+
+#[test]
 fn the_dashboard_metrics_brings_is_called_in_the_readers_language() {
     let (mut cx, _) = seated(speed());
     cx.simulate_locale(&["ko"]);

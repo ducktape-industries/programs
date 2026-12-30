@@ -195,6 +195,14 @@ impl Metrics {
         is_read & self.dashboards().is_empty()
     }
 
+    pub(crate) fn shows_what_moved(&self) -> bool {
+        match self.route {
+            Route::Moved | Route::Figures => true,
+            Route::List => self.has_no_dashboard(),
+            _ => false,
+        }
+    }
+
     pub(crate) fn dashboard(&self) -> Option<&Dashboard> {
         let mut dashboards = self.dashboards().iter();
         match self.route {

@@ -150,18 +150,13 @@ fn is_sought(sought: &str, row: &Row) -> bool {
 
 fn moved(view: &Metrics, look: Look, cx: &mut Context<Metrics>) -> Row {
     let is_beside = !look.alone;
-    let is_open = match view.route {
-        Route::Moved | Route::Figures => true,
-        Route::List => view.has_no_dashboard(),
-        _ => false,
-    };
     Row {
         id: "metrics-moved".to_owned(),
         head: None,
         title: say!(moved_yesterday).to_owned(),
         about: String::new(),
         value: String::new(),
-        is_open: is_beside & is_open,
+        is_open: is_beside & view.shows_what_moved(),
         address: view.link_to(&Route::Moved),
         press: pressed(cx, |view, cx| view.go(Route::Moved, cx)),
     }

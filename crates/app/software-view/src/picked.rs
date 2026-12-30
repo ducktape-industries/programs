@@ -47,9 +47,9 @@ async fn shown(host: &Host, reader: &Reader, shelf: &Shelf, app: &str) -> Result
     for each in &new {
         adds.push((each.id.clone(), pack.whose(host, reader, each).await?));
     }
-    let program = pack.offer(app).filter(|offer| !offer.view);
     let runs = pack.runs.get(app).map(|runs| runs.code.clone());
-    let code = program.map(|offer| runs.unwrap_or_else(|| offer.code.clone()));
+    let program = pack.offer(app).filter(|offer| !offer.view);
+    let code = runs.or_else(|| program.map(|offer| offer.code.clone()));
     let hosted = match code {
         Some(code) => {
             hosting_view::read(host.clone(), reader.clone(), app.to_owned(), code).await?

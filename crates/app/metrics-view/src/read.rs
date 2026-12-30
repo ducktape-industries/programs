@@ -4,8 +4,8 @@ use std::collections::{BTreeMap, BTreeSet};
 
 use identity_contract::Reference;
 use metrics_contract::{
-    Dashboard, EVERY, Figure, FigureId, Line, Moved, Of, PageRequest, SLOWEST, Series, Standing,
-    UNREAD, ask, figure_and_percentile, is_a_computer, on_a_computer, program_in,
+    Compared, Dashboard, EVERY, Figure, FigureId, Line, Moved, Of, PageRequest, SLOWEST, Series,
+    Standing, UNREAD, ask, figure_and_percentile, is_a_computer, on_a_computer, program_in,
 };
 use view::Paged;
 use view::prelude::*;
@@ -24,6 +24,7 @@ pub(crate) struct Kept {
     pub(crate) figures: Option<Paged<Figure, Metrics>>,
     pub(crate) programs: Option<Paged<Standing, Metrics>>,
     pub(crate) moved: Option<Paged<Moved, Metrics>>,
+    pub(crate) compared: Reread<Option<Compared>>,
     pub(crate) dashboards: Option<Paged<Dashboard, Metrics>>,
     pub(crate) owns: Reread<bool>,
     owners: Reread<Option<u64>>,
@@ -206,6 +207,7 @@ impl Metrics {
         self.read_line(cx);
         self.read_dashboard(cx);
         self.read_unlisted(cx);
+        self.read_what_was_compared(cx);
         self.read_whether_they_own(cx);
         self.name_computers(cx);
     }
@@ -217,6 +219,7 @@ impl Metrics {
         self.read_unlisted(cx);
         self.read_line(cx);
         self.read_dashboard(cx);
+        self.read_what_was_compared(cx);
     }
 
     fn unlisted(&self) -> BTreeSet<FigureId> {
@@ -254,6 +257,21 @@ impl Metrics {
                 ask::Figure { figure },
                 |figure| figure.and_then(|figure| figure.read()),
                 |view, cx| view.read_line(cx),
+            );
+        }
+    }
+
+    pub(crate) fn read_what_was_compared(&mut self, cx: &mut Context<Self>) {
+        let moved = self.kept.moved.as_ref();
+        let moved = moved.filter(|moved| !moved.is_loading() & moved.failed().is_none());
+        let is_empty = moved.is_some_and(|moved| moved.rows().is_empty());
+        if is_empty & self.shows_what_moved() {
+            cx.stand(
+                self,
+                |view| &mut view.kept.compared,
+                ask::Compared,
+                |compared| compared.and_then(|compared| compared.read()),
+                |_, _| {},
             );
         }
     }

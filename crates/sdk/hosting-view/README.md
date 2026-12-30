@@ -93,7 +93,8 @@ can name, and is neither allowed nor run from here: nobody can agree to what is 
 A node of the reader's is called by the fingerprint of its key (`called`), the name the app's own card asks about
 it by and Nodes shows on its page, so whoever is asked can tell which computer it is. Anybody else's, which no card
 asks about, is called by its key as Nodes shortens it. Each node's button names its node by ear, since a reader with
-two hears the same verb twice.
+two hears the same verb twice, and the name stands over the button too. Only the node an app runs on is not named
+again over the press that stops it there where the reader has no other: the line that says where the app runs does.
 
 On a node whose owner has not said yes to all the app asks for there, `Press::Run` sends that yes and the place
 as one act (`in_one_act`): `AllowProgram` names this app and those powers, and the app shows the owner one card for

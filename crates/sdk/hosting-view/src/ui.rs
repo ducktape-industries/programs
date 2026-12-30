@@ -187,9 +187,10 @@ pub fn section<V: 'static>(
     let runs = design::read_as(runs, which(design::spelled));
     let section = section.child(design::fact(say!(runs_on), runs, ladder, theme));
     let offered = |node: &&Mine| node.slot.is_some() || never_run(hosted).is_none();
-    let nodes: Vec<Div> = (hosted.mine.iter())
-        .filter(offered)
-        .map(|node| node_row(node, shown, ladder, theme, cx, press))
+    let nodes: Vec<&Mine> = hosted.mine.iter().filter(offered).collect();
+    let is_alone = nodes.len() == 1;
+    let nodes: Vec<Div> = (nodes.into_iter())
+        .map(|node| node_row(node, is_alone, shown, ladder, theme, cx, press))
         .collect();
     section
         .children(unstarted(hosted).map(|why| design::quiet(why, theme)))
@@ -221,6 +222,7 @@ fn cannot(node: &Mine) -> String {
 
 fn node_row<V: 'static>(
     node: &Mine,
+    is_alone: bool,
     shown: &Shown<'_>,
     ladder: &Ladder,
     theme: &Theme,
@@ -243,6 +245,8 @@ fn node_row<V: 'static>(
                 Some(Answers::ItsOwners { .. }) => Some(say!(you_and_all_your_agents)),
                 Some(Answers::Named(_) | Answers::Anyone) | None => None,
             };
+            let name = (!is_alone).then(|| design::fact(say!(your_node), which, ladder, theme));
+            let row = row.children(name);
             let row = row.children(for_whom.map(|words| design::quiet(words, theme)));
             (
                 row,

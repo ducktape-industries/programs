@@ -125,6 +125,8 @@ impl Lists {
                 rows.map(|group| numbers_of(waiting, group))
             })
             .collect();
+        let asked = self.waits().into_iter().flat_map(|waiting| &waiting.asked);
+        self.names.want(asked.flat_map(Asked::names));
         self.waiting_drawn.follow_from_top(&self.waiting_rows, &now);
         self.waiting_rows = now;
     }
@@ -214,6 +216,8 @@ impl Lists {
 
     fn sort(&mut self) {
         let given = self.answers.rows();
+        let asked = given.iter().map(|given| &given.asked);
+        self.names.want(asked.flat_map(Asked::names));
         let day = |given: &Given| given.at.map(|at| day_of(at, self.today));
         self.groups = alike::answers(&self.names, given, day);
         let mut lines = Vec::new();
@@ -542,6 +546,10 @@ fn waiting_row(
     };
     let open = view.screen.request();
     let opened = open.is_some_and(|open| numbers.contains(&open));
+    let members = group.members.iter().map(|at| &waiting.asked[*at]);
+    let accounts: Vec<u64> = members.flat_map(|asked| asked.asks.accounts()).collect();
+    let does = does.iter().map(|does| does.drawn(ladder, theme));
+    let does = does.map(|does| view.once_named(does, accounts.iter().copied()));
     let words = div()
         .id(id)
         .w_full()
@@ -550,7 +558,7 @@ fn waiting_row(
         .gap(space::XS)
         .py(space::MD)
         .child(why)
-        .children(does.iter().map(|does| does.drawn(ladder, theme)))
+        .children(does)
         .children(stopped)
         .child(ui::by_in_a_row(view, first.asker, from, ladder, theme));
     let words = design::pressed(words, ladder)
@@ -832,6 +840,13 @@ fn answered_row(
     let title = design::wraps(div().flex().items_center().gap(space::MD), ladder)
         .child(design::one_line(design::beside(div()), ladder).child(said))
         .child(answer);
+    let does = design::one_line(div(), ladder)
+        .text_type(ladder.secondary)
+        .text_color(theme.muted)
+        .child(does);
+    let members = group.members.iter().map(|at| &given[*at].asked);
+    let accounts = members.flat_map(|asked| asked.asks.accounts());
+    let does = view.once_named(does, accounts);
     let row = div()
         .id(format!("approval-answered-{n}-at-{height}"))
         .w_full()
@@ -845,12 +860,7 @@ fn answered_row(
         .when(made.is_lit(at), |row| row.bg(theme.hover))
         .when(opened, |row| row.bg(theme.accent_soft))
         .child(title)
-        .child(
-            design::one_line(div(), ladder)
-                .text_type(ladder.secondary)
-                .text_color(theme.muted)
-                .child(does),
-        )
+        .child(does)
         .child(ui::by(view, asker, &format!(" · {when}"), ladder, theme));
     let row = design::pressed_row(row, ladder)
         .when_some(alone(view, n, group), |row, address| row.resource(address))

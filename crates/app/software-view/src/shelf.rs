@@ -1,5 +1,6 @@
 //! What the page lists, put together from its parts, each a read of its own: what the node offers,
-//! what the network runs, what the networks it follows sent, and what is planned for all of it (README).
+//! what the network runs, what the networks it follows sent, what is planned for all of it, and how
+//! what runs stands on a node (README).
 use std::collections::{BTreeMap, BTreeSet};
 
 use release_contract::LinkId;
@@ -11,6 +12,7 @@ use view::prelude::*;
 use crate::channel::{Channels, Origins, Release, Sent, Update};
 use crate::pack::{Asked, Before, Checked, Offers, Pack, Runs, Stands};
 use crate::picked::Shown;
+use crate::place::{Group, Place};
 use crate::senders::Senders;
 use crate::{names, pack, web_app};
 
@@ -58,6 +60,10 @@ pub struct Shelf {
     pub offering: Offering,
     pub sent_unread: Option<Error>,
     pub senders_unread: Option<Error>,
+    #[serde(default)]
+    pub not_allowed: BTreeSet<String>,
+    #[serde(default)]
+    pub on_no_node: BTreeSet<String>,
 }
 
 impl Roster {
@@ -130,6 +136,44 @@ impl Parts {
 impl Shelf {
     pub fn offers_apps(&self) -> bool {
         self.offering == Offering::Apps
+    }
+
+    pub fn is_allowed(&self, app: &str) -> bool {
+        !self.not_allowed.contains(app)
+    }
+
+    pub fn needs_a_node(&self, app: &str) -> bool {
+        self.on_no_node.contains(app)
+    }
+
+    fn group(&self, app: &str) -> Group {
+        let is_view = self.pack.offer(app).is_some_and(|offer| offer.view);
+        let is_new = self.is_update(app) || self.changes_otherwise(app);
+        match (is_new, self.runs(app), is_view) {
+            (true, ..) => Group::Updates,
+            (false, true, _) if !self.is_allowed(app) => Group::NotAllowed,
+            (false, true, _) => Group::Running,
+            (false, false, false) => Group::ToAdd,
+            (false, false, true) => Group::Views,
+        }
+    }
+
+    pub fn grouped(&self) -> Vec<(Group, Vec<Place>)> {
+        let of = |group: Group| {
+            let rows = self.rows().into_iter();
+            let rows = rows.filter(|row| self.group(row) == group);
+            let rows = rows.map(|row| Place::App(row.to_owned()));
+            (group, rows.collect())
+        };
+        let apps = [
+            Group::Updates,
+            Group::NotAllowed,
+            Group::Running,
+            Group::ToAdd,
+            Group::Views,
+        ];
+        let nodes = (Group::Nodes, vec![Place::Core, Place::Halo]);
+        [nodes].into_iter().chain(apps.map(of)).collect()
     }
 
     pub fn follows_nothing(&self) -> bool {

@@ -109,6 +109,8 @@ pub const SAID_SPREADS: Map<(ShelfId, Vec<u8>), Vec<u8>> = Map::new("said-spread
 
 pub const COMPARING: Item<Comparing> = Item::new("comparing");
 pub const COMPARED: Item<Day> = Item::new("compared");
+/// The last day that had no other to be laid beside.
+pub const ALONE: Item<Day> = Item::new("alone");
 pub const MOVES: Map<(Day, u64, ShelfId, u32), Moved> = Map::new("moved/");
 
 pub const LAST_DASHBOARD: Item<u32> = Item::new("last-dashboard");
@@ -140,4 +142,5 @@ pub const TABLES: &[Table] = &[
     LAST_DASHBOARD.table(),
     DASHBOARDS.table(),
     CHANGES.table(),
+    ALONE.table(),
 ];

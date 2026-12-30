@@ -252,6 +252,17 @@ impl View for Requests {
 export_view!(Requests);
 
 impl Requests {
+    pub(crate) fn once_named<E: Styled>(
+        &self,
+        line: E,
+        accounts: impl IntoIterator<Item = u64>,
+    ) -> E {
+        let accounts = accounts.into_iter().map(Principal::Account);
+        let names: Vec<String> = accounts.map(|who| self.names().member(&who)).collect();
+        self.accounts
+            .once_named(line, names.iter().map(String::as_str))
+    }
+
     pub(crate) fn names(&self) -> &Names {
         self.accounts.names()
     }

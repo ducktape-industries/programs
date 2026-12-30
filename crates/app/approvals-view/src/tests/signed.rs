@@ -1,9 +1,10 @@
 //! The signature a request ends in: whose it is, when a pen writes it before the reader, that the card
 //! is as tall signed as it was with its verbs, and that nobody's stands under what was done unasked.
 use approvals::Answered;
+use view::methods::{ChainFacts, FactsPage};
 use view::testing::TestAppContext;
 
-use super::{Book, EDDY, ORTHORY, answered, builds, opened, press, shows};
+use super::{Book, EDDY, ORTHORY, answered, builds, opened, opening, press, shows};
 
 const SIGNATURE: &str = "approval-signature";
 
@@ -44,6 +45,19 @@ fn a_request_opened_after_it_was_approved_stands_signed_and_nothing_writes() {
     assert!(!is_being_written(&cx));
     assert!(cx.has_text("eddy · 15 Jan 2027"), "{:?}", cx.texts());
     assert!(cx.has_text("Asked by tech"), "the signature says by whom");
+}
+
+#[test]
+fn a_request_approved_just_now_is_signed_with_its_time_though_the_node_keeps_no_block_of_then() {
+    let mut cx = opening(&ended(EDDY, Answered::Ran), 3);
+    cx.host().handle::<ChainFacts>(|_| {
+        Ok(FactsPage {
+            blocks: Vec::new(),
+            listed_from: Some(901),
+        })
+    });
+    cx.run_until_parked();
+    assert!(cx.has_text("eddy · 15 Jan 2027"), "{:?}", cx.texts());
 }
 
 #[test]

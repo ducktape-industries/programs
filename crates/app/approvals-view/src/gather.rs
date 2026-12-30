@@ -128,7 +128,9 @@ pub(crate) fn batch(
                 let each = batch.each.iter().find(|each| each.asked.n == asked.n)?;
                 let waits = design::capital(&each.waits_for(view.names())?);
                 let id = format!("approval-passed-to-{}", asked.n);
-                Some(ui::quiet(id, waits, ladder, theme))
+                let waits = ui::quiet(id, waits, ladder, theme);
+                let waits = view.once_named(div().child(waits), each.names());
+                Some(waits.into_any_element())
             };
             written_out(
                 Within { view, cx },
@@ -526,14 +528,13 @@ fn stood_after(
     theme: &Theme,
     cx: &mut Context<Requests>,
 ) -> Div {
-    let names = view.names();
     let mut laid = div().flex().flex_col().gap(space::MD);
     for (stands, id, head) in SECTIONS {
         let each = batch.each.iter().enumerate();
         let ours = each.filter(|(_, each)| each.stands() == Some(stands));
         let ours: Vec<AnyElement> = ours
             .map(|(at, each)| match stands {
-                Stands::Unknown => landed_one(names, each, steps, ladder, theme),
+                Stands::Unknown => landed_one(view, each, steps, ladder, theme),
                 _ => stopped_one(view, at, each, steps, ladder, theme, cx),
             })
             .collect();
@@ -544,7 +545,7 @@ fn stood_after(
     }
     let over = (batch.each.iter()).filter(|each| matches!(each.stood, Stood::Over(_)));
     let over: Vec<AnyElement> = over
-        .map(|each| landed_one(names, each, steps, ladder, theme))
+        .map(|each| landed_one(view, each, steps, ladder, theme))
         .collect();
     if !over.is_empty() {
         laid = laid.child(ui::quiet(
@@ -576,7 +577,7 @@ fn stood_after(
                 .filter(|at| places.contains(at))
                 .collect();
             laid = laid.children(landed_group(
-                names, batch, group, &ours, steps, ladder, theme,
+                view, batch, group, &ours, steps, ladder, theme,
             ));
         }
     }
@@ -584,12 +585,13 @@ fn stood_after(
 }
 
 fn landed_one(
-    names: &Names,
+    view: &Requests,
     each: &Each,
     steps: &Steps,
     ladder: &Ladder,
     theme: &Theme,
 ) -> AnyElement {
+    let names = view.names();
     let line = match &*each.asked.asks {
         Asks::One(Said::Described(told)) => words::line(names, told, None),
         Asks::One(Said::Unread(_)) => headline(&each.asked.why).to_owned(),
@@ -613,12 +615,12 @@ fn landed_one(
         .gap(space::MD)
         .text_type(ladder.secondary)
         .child(mark(each, steps, ladder, theme))
-        .child(div().min_w_0().child(line))
+        .child(view.once_named(div().min_w_0().child(line), each.names()))
         .into_any_element()
 }
 
 fn landed_group(
-    names: &Names,
+    view: &Requests,
     batch: &Batch,
     group: &Group,
     ours: &[usize],
@@ -626,9 +628,10 @@ fn landed_group(
     ladder: &Ladder,
     theme: &Theme,
 ) -> Option<AnyElement> {
+    let names = view.names();
     let first = batch.each.get(*ours.first()?)?;
     let Some(varies) = group.varies else {
-        return Some(landed_one(names, first, steps, ladder, theme));
+        return Some(landed_one(view, first, steps, ladder, theme));
     };
     let title = match &*first.asked.asks {
         Asks::One(said) => words::said_line(names, said, group.varies),
@@ -643,18 +646,22 @@ fn landed_group(
             .text_type(ladder.secondary)
             .child(mark(each, steps, ladder, theme))
             .child(
-                div()
-                    .min_w_0()
-                    .child(value_of(names, &each.asked.asks, varies)),
+                view.once_named(
+                    div()
+                        .min_w_0()
+                        .child(value_of(names, &each.asked.asks, varies)),
+                    each.names(),
+                ),
             )
             .into_any_element()
     });
+    let title = div().text_type(ladder.secondary).child(title);
     Some(
         div()
             .flex()
             .flex_col()
             .gap(space::SM)
-            .child(div().text_type(ladder.secondary).child(title))
+            .child(view.once_named(title, first.names()))
             .child(ui::columns(values.collect(), ladder))
             .into_any_element(),
     )
@@ -676,7 +683,8 @@ fn stopped_one(
     let told = (each.stop.as_ref()).filter(|_| stands != Some(Stands::NeedsPress));
     let why = told.map(|stop| {
         let why = words::stopped(names, stop, &asked.asks);
-        ui::refusal(format!("approval-refusal-{n}"), why, ladder, theme)
+        let why = ui::refusal(format!("approval-refusal-{n}"), why, ladder, theme);
+        view.once_named(why, asked.asks.accounts())
     });
     let needs = each.stop.as_ref().map(|stop| stop.whom(names));
     let needs = needs.unwrap_or_default();
@@ -701,10 +709,13 @@ fn stopped_one(
         let press = cx.listener(move |view: &mut Requests, _: &ClickEvent, _, cx| {
             view.answer_again(at, verb, cx)
         });
-        design::button(id, word, ladder, theme, press)
+        let button = design::button(id, word, ladder, theme, press)
             .kind(design::Kind::Outline)
-            .enabled(!view.answering.is_sending())
-            .into_any_element()
+            .enabled(!view.answering.is_sending());
+        match (verb, &each.stop) {
+            (Verb::PassOn, Some(stop)) => ui::asks_whom(view, stop, button),
+            _ => button.into_any_element(),
+        }
     });
     div()
         .id(format!("approval-refused-one-{n}"))

@@ -1,5 +1,6 @@
 //! What an app does on a node: the vote that updates it allows what its new code newly does there, and
 //! what a running app still lacks is allowed by a vote of its own.
+use super::older::BOARD;
 use super::*;
 
 const BEFORE: &[Capability] = &[Capability::Http, Capability::Submit];
@@ -194,6 +195,46 @@ pub(super) fn running_files_waits() -> Network {
     }
 }
 
+const ONE_WAITS: &str = "3 apps run, 1 of them not allowed yet · 2 to add";
+
+#[test]
+fn an_app_that_waits_stands_among_those_that_do_from_the_first_the_list_is_seen() {
+    let (mut cx, chain) = on_chain(Network {
+        otherwise: |cx| cx.host().never::<Asked<Halo>>(),
+        ..running_files_waits()
+    });
+    has_none(&cx, &["app-files"]);
+    let does = Network::default().does;
+    halo_answers(&cx, chain, vec![LIVE], (does, Vec::new()), Vec::new());
+    cx.host().answer_held::<Asked<Halo>>();
+    cx.run_until_parked();
+    reads(&cx, &[ONE_WAITS, "Not allowed yet"]);
+}
+
+#[test]
+fn a_list_kept_from_before_still_has_the_app_that_waits_where_it_stood() {
+    let mut cx = network(running_files_waits());
+    let left = cx.snapshot().unwrap();
+    cx.host().never::<Asked<Halo>>();
+    cx.restore::<Software>(&left).unwrap();
+    cx.run_until_parked();
+    reads(&cx, &[ONE_WAITS, "Not allowed yet"]);
+}
+
+#[test]
+fn what_a_running_app_does_on_a_node_is_said_though_this_node_offers_no_such_app() {
+    let apps = ["identity", CROSSPOND, "files", BOARD];
+    let mut cx = network(Network {
+        runs: [Network::default().runs, vec![(BOARD, 8)]].concat(),
+        takes_connections: vec![LIVE],
+        rows: apps.map(|app| (app, row(AFTER))).to_vec(),
+        ..Network::default()
+    });
+    press(&mut cx, &format!("app-{BOARD}"));
+    assert!(cx.find("on-a-node").is_some(), "{:?}", cx.texts());
+    reads(&cx, &[TAKES_CONNECTIONS]);
+}
+
 #[test]
 fn a_running_app_that_lacks_something_on_a_node_is_allowed_by_a_vote_one_press_starts() {
     for touch in [false, true] {
@@ -201,7 +242,7 @@ fn a_running_app_that_lacks_something_on_a_node_is_allowed_by_a_vote_one_press_s
             touch,
             ..running_files_waits()
         });
-        reads(&cx, &["3 apps run, 1 of them not allowed yet · 2 to add"]);
+        reads(&cx, &[ONE_WAITS]);
         press(&mut cx, "app-files");
         reads(
             &cx,

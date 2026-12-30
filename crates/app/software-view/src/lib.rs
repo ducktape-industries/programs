@@ -346,8 +346,12 @@ impl Software {
 
     fn laid_out(&self) -> Option<Shelf> {
         let parts = self.parts()?;
-        let is_out = is_out(&self.plan) || is_out(&self.senders);
-        if is_out {
+        let is_out = [
+            is_out(&self.plan),
+            is_out(&self.senders),
+            is_out(&self.nodes),
+        ];
+        if is_out.contains(&true) {
             return None;
         }
         let offering = match (self.catalog.failed(), parts.catalog.apps.is_empty()) {
@@ -362,6 +366,7 @@ impl Software {
             (None, Some(refusal)) => parts.unplanned(refusal.clone()),
             (None, None) => return None,
         };
+        let nodes = self.nodes.ready().cloned().unwrap_or_default();
         Some(Shelf {
             pack: plan.pack,
             channels: plan.channels,
@@ -369,6 +374,8 @@ impl Software {
             offering,
             sent_unread,
             senders_unread: self.senders.failed().cloned(),
+            not_allowed: nodes.not_allowed(),
+            on_no_node: nodes.on_no_node,
         })
     }
 
@@ -391,7 +398,7 @@ impl Software {
             |view| &mut view.nodes,
             |_, reading| nodes::read(reading.host()),
             Self::reread_nodes,
-            Self::read_picked,
+            Self::lay_out,
         );
     }
 
@@ -491,10 +498,6 @@ impl Software {
         self.nodes.ready()?.unvoted.get(app)
     }
 
-    fn is_allowed(&self, app: &str) -> bool {
-        !self.unvoted(app).is_some_and(Row::lacks_a_need)
-    }
-
     fn checked_for(&self, place: &Place) -> Option<&Checked> {
         let checked = self.checked.as_ref();
         checked.filter(|checked| checked.asked.place() == *place)
@@ -509,41 +512,6 @@ impl Software {
     fn needs_rules(&self, app: &str) -> bool {
         let checked = self.checked.as_ref();
         checked.is_some_and(|checked| checked.needs_rules.contains(app))
-    }
-
-    fn needs_a_node(&self, app: &str) -> bool {
-        let nodes = self.nodes.ready();
-        nodes.is_some_and(|nodes| nodes.on_no_node.iter().any(|name| name == app))
-    }
-
-    fn group(&self, shelf: &Shelf, app: &str) -> Group {
-        let is_view = shelf.pack.offer(app).is_some_and(|offer| offer.view);
-        let is_new = shelf.is_update(app) || shelf.changes_otherwise(app);
-        match (is_new, shelf.runs(app), is_view) {
-            (true, ..) => Group::Updates,
-            (false, true, _) if !self.is_allowed(app) => Group::NotAllowed,
-            (false, true, _) => Group::Running,
-            (false, false, false) => Group::ToAdd,
-            (false, false, true) => Group::Views,
-        }
-    }
-
-    fn grouped(&self, shelf: &Shelf) -> Vec<(Group, Vec<Place>)> {
-        let of = |group: Group| {
-            let rows = shelf.rows().into_iter();
-            let rows = rows.filter(|row| self.group(shelf, row) == group);
-            let rows = rows.map(|row| Place::App(row.to_owned()));
-            (group, rows.collect())
-        };
-        let apps = [
-            Group::Updates,
-            Group::NotAllowed,
-            Group::Running,
-            Group::ToAdd,
-            Group::Views,
-        ];
-        let nodes = (Group::Nodes, vec![Place::Core, Place::Halo]);
-        [nodes].into_iter().chain(apps.map(of)).collect()
     }
 
     fn query(&self) -> String {
@@ -568,7 +536,7 @@ impl Software {
                 Filter::ToAdd => !runs,
             }
         };
-        let groups = self.grouped(shelf).into_iter();
+        let groups = shelf.grouped().into_iter();
         let groups = groups.map(|(group, places)| {
             let places: Vec<Place> = places.into_iter().filter(is_listed).collect();
             (group, places)

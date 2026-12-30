@@ -21,6 +21,7 @@ use view::methods::{
 };
 use view::prelude::Query as Asks;
 use view::testing::TestAppContext;
+use view::wire::Node;
 
 use super::*;
 
@@ -29,6 +30,7 @@ mod items;
 mod linked;
 mod lists;
 mod many;
+mod named;
 mod narrow;
 mod origin;
 mod passed_on;
@@ -564,6 +566,25 @@ fn opening(book: &Book, n: u64) -> TestAppContext {
 
 fn shows(cx: &TestAppContext, key: &str) -> bool {
     cx.find(key).is_some()
+}
+
+/// The words under `node` a person sees: a line that waits for a name is in the tree at no opacity.
+fn seen_under(cx: &TestAppContext, node: &Node) -> Vec<String> {
+    let style = node.style().map(|style| &cx.styles()[style]);
+    if style.is_some_and(|style| style.opacity == Some(0.)) {
+        return Vec::new();
+    }
+    let own = match node {
+        Node::Text(text) => Some(text.content.clone()),
+        _ => None,
+    };
+    let within = node.children().iter();
+    let within = within.flat_map(|child| seen_under(cx, child));
+    own.into_iter().chain(within).collect()
+}
+
+fn seen_in(cx: &TestAppContext, key: &str) -> Vec<String> {
+    seen_under(cx, cx.node(key))
 }
 
 fn press(cx: &mut TestAppContext, key: &str) {

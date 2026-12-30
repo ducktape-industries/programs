@@ -16,7 +16,7 @@ pub(super) fn titled(book: &Book, n: u64) -> TestAppContext {
     cx
 }
 
-fn is_told_of_the_card(cx: &TestAppContext) {
+pub(super) fn is_told_of_the_card(cx: &TestAppContext) {
     let given = Given {
         inline: true,
         titled: true,

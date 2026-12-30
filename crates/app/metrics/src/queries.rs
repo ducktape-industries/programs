@@ -51,6 +51,7 @@ pub(crate) fn query(ctx: &QueryCtx, query: Query) -> Result<Reply, Error> {
             to,
             step,
         } => Reply::Lines(chart_lines(ctx, chart, from, to, step)?),
+        Query::Compared => Reply::Compared(moved::compared(ctx)?.map(Open::from)),
     })
 }
 

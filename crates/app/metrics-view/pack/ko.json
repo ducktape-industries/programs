@@ -224,8 +224,16 @@
     "지금은 아무것도 없습니다"
   ],
   "nothing_moved_far": [
-    "Nothing moved far yesterday",
-    "어제 크게 달라진 것이 없습니다"
+    "Nothing moved far",
+    "크게 달라진 것이 없습니다"
+  ],
+  "nothing_to_compare_yet": [
+    "Nothing to compare yet",
+    "아직 견줄 것이 없습니다"
+  ],
+  "nothing_was_far_from_to": [
+    "Nothing was far from both the day before and the week before, from {from} to {to}.",
+    "{from}부터 {to}까지, 그 전날과도 일주일 전과도 크게 다른 것이 없었습니다."
   ],
   "nothing_was_read_in_that_time": [
     "Nothing was read in that time.",
@@ -344,8 +352,8 @@
     "이 프로그램이 답한 것"
   ],
   "what_it_is": [
-    "How the network, each program and each computer are doing and went: ops, time, rows, queries, and what a program says of itself, read every five minutes.",
-    "네트워크와 프로그램과 컴퓨터가 지금 어떻고 그동안 어땠는지: 동작, 걸린 시간, 줄, 질문, 그리고 프로그램이 스스로 말하는 숫자를 5분마다 읽어 둡니다."
+    "How the network, its programs and its computers are doing now, and how they did before: how much they do, how long it takes and what they keep, read every five minutes.",
+    "네트워크와 프로그램과 컴퓨터가 지금 어떤지, 전에는 어땠는지 봅니다. 얼마나 많은 일을 했는지, 얼마나 걸렸는지, 무엇을 쌓아 두었는지를 5분마다 읽어 둡니다."
   ],
   "what_it_is_called": [
     "What it is called",

@@ -6,13 +6,13 @@ use std::rc::Rc;
 
 use abi::open::Open;
 use metrics_contract::{
-    Chart, Charted, Contract, DAY, Dashboard, DashboardChange, Definition, Did, EVERY, Figure,
-    From, HOUR, Kind, Line, Maker, Moved, Named, Of, Op, PageResponse, Query as Asks, Reply,
-    Series, Source, Standing, Takes, Tongue, Trouble, Unit,
+    Chart, Charted, Compared, Contract, DAY, Dashboard, DashboardChange, Definition, Did, EVERY,
+    Figure, From, HOUR, Kind, Line, Maker, Moved, Named, Of, Op, PageResponse, Query as Asks,
+    Reply, Series, Source, Standing, Takes, Tongue, Trouble, Unit,
 };
 use view::methods::{
-    ChainHeads, Head, HostNavigate, HostRoute, HostSession, Navigation, Query as Asked, Session,
-    Submit,
+    ChainHeads, Head, HostBefore, HostNavigate, HostRoute, HostSession, Navigation, Query as Asked,
+    Session, Submit,
 };
 use view::testing::{TestAppContext, applied};
 
@@ -32,6 +32,7 @@ struct World {
     stand: Vec<Standing>,
     moved: Vec<Moved>,
     values: Vec<Option<u64>>,
+    compared: Option<Compared>,
     dashboards: Vec<Dashboard>,
     changes: Vec<DashboardChange>,
     is_an_owner: bool,
@@ -118,6 +119,11 @@ fn waiting() -> Figure {
     }
 }
 
+fn yesterday(had_others: bool) -> Compared {
+    let day = NOW / DAY * DAY - DAY;
+    Compared { day, had_others }
+}
+
 fn a_world() -> World {
     let ops = || Of::Parts(kind("op", "Ops"));
     World {
@@ -171,6 +177,7 @@ fn a_world() -> World {
         ],
         moved: Vec::new(),
         values: vec![Some(3), None, None, Some(9)],
+        compared: Some(yesterday(true)),
         dashboards: Vec::new(),
         changes: Vec::new(),
         is_an_owner: false,
@@ -222,6 +229,7 @@ fn answer(world: &World, asked: Asks) -> Reply {
             values: world.values.clone(),
         }]),
         Asks::Moved { .. } => Reply::Moved(page(world.moved.clone())),
+        Asks::Compared => Reply::Compared(world.compared.clone().map(Open::from)),
         Asks::Dashboards { .. } => Reply::Dashboards(page(world.dashboards.clone())),
         Asks::DashboardChanges { .. } => Reply::DashboardChanges(page(world.changes.clone())),
         Asks::ChartLines { chart, .. } => {
@@ -490,6 +498,47 @@ fn yesterday_says_what_moved_and_from_what() {
     says(&cx, "Time in blocks: acme/orders");
     says(&cx, "2 s the day before");
     says(&cx, "1 min");
+}
+
+#[test]
+fn a_day_with_no_other_to_lay_it_beside_says_so_and_not_that_nothing_moved() {
+    let read_on = |compared: Option<Compared>| {
+        let world = World {
+            compared,
+            ..a_world()
+        };
+        seated(world).0
+    };
+    for compared in [None, Some(yesterday(false))] {
+        let cx = read_on(compared);
+        says(&cx, say!(nothing_to_compare_yet));
+        says(&cx, say!(what_moved_shows_after_two_days));
+        assert!(!cx.has_text(say!(nothing_moved_far)));
+    }
+    let last = yesterday(true);
+    let at = |time: u64| view::design::moment(time, NOW);
+    let (from, to) = (at(last.day), at(last.day + DAY));
+    let cx = read_on(Some(last));
+    says(&cx, say!(nothing_moved_far));
+    says(&cx, &say!(nothing_was_far_from_to, from, to));
+    assert!(!cx.has_text(say!(nothing_to_compare_yet)));
+}
+
+#[test]
+fn a_page_a_link_landed_on_leads_to_the_list_it_stands_in() {
+    for (route, row) in [
+        ("moved", "metrics-figure-ops"),
+        ("ops", "metrics-figure-ops"),
+        ("program/acme/orders", "metrics-program-acme/orders"),
+    ] {
+        let (mut cx, _) = seated(a_world());
+        cx.simulate_touch(true);
+        cx.host().stream::<HostBefore>().send(true);
+        cx.host().stream::<HostRoute>().send(route.into());
+        cx.run_until_parked();
+        press(&mut cx, "metrics-page-list");
+        assert!(cx.find(row).is_some(), "{route}: {:?}", cx.texts());
+    }
 }
 
 #[test]

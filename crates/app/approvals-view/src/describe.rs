@@ -50,7 +50,16 @@ pub(crate) struct Fact {
 
 impl Fact {
     pub(crate) fn text(&self, names: &Names) -> String {
-        shown(&self.value, names)
+        shown(&self.value, &|account| names.spoken(account))
+    }
+
+    /// As `text`, with nothing where an account's name is not read: what is looked for in a why.
+    pub(crate) fn text_so_far(&self, names: &Names) -> String {
+        shown(&self.value, &|account| names.member(account))
+    }
+
+    pub(crate) fn accounts(&self) -> Vec<u64> {
+        accounts(&self.value)
     }
 
     pub(crate) fn link(&self, chain: Option<&str>) -> Option<String> {
@@ -100,14 +109,7 @@ impl Asks {
     }
 
     pub(crate) fn accounts(&self) -> Vec<u64> {
-        let named = |said: &Said| match said {
-            Said::Described(told) => {
-                let values = told.facts.iter().map(|fact| &fact.value);
-                values.flat_map(accounts).collect()
-            }
-            Said::Unread(_) => Vec::new(),
-        };
-        self.ops().iter().flat_map(named).collect()
+        self.ops().iter().flat_map(Said::accounts).collect()
     }
 
     pub(crate) fn is_told_whole_in_a_card(&self, names: &Names) -> bool {
@@ -138,6 +140,11 @@ impl Said {
             Said::Described(told) => Some(told),
             Said::Unread(_) => None,
         }
+    }
+
+    pub(crate) fn accounts(&self) -> Vec<u64> {
+        let facts = self.told().into_iter().flat_map(|told| &told.facts);
+        facts.flat_map(Fact::accounts).collect()
     }
 
     pub(crate) fn program(&self) -> Option<&str> {
@@ -306,10 +313,10 @@ fn cut(value: &Value) -> bool {
     }
 }
 
-fn shown(value: &Value, names: &Names) -> String {
+fn shown(value: &Value, called: &dyn Fn(&Principal) -> String) -> String {
     match value {
         Value::Text(text) => text.clone(),
-        Value::Account(number) => names.member(&Principal::Account(*number)),
+        Value::Account(number) => called(&Principal::Account(*number)),
         Value::Key(bytes) | Value::Hash(bytes) => abi::hex(bytes),
         Value::Program(name) => name.clone(),
         Value::Amount { value, decimals } => amount(*value, *decimals),
@@ -319,10 +326,10 @@ fn shown(value: &Value, names: &Names) -> String {
             false => abi::hex(preview),
         },
         Value::List(items) => {
-            let items: Vec<String> = items.iter().map(|item| shown(item, names)).collect();
+            let items: Vec<String> = items.iter().map(|item| shown(item, called)).collect();
             items.join(", ")
         }
-        Value::Op { op, .. } => shown(&Value::bytes(op), names),
+        Value::Op { op, .. } => shown(&Value::bytes(op), called),
         Value::Item { said, .. } => said.clone(),
     }
 }

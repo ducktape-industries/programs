@@ -11,7 +11,7 @@ use crate::answering::Press;
 use crate::card::Card;
 use crate::describe::{Asks, Fact, Said};
 use crate::read::{Asked, Reply, Shown};
-use crate::send::Stands;
+use crate::send::{Stands, Stop};
 use crate::{Requests, Screen, gather, lists, signature, words};
 
 const LIST: f32 = 400.;
@@ -241,7 +241,7 @@ fn under_its_title(
             answer(view, card, shown, ladder, theme, cx),
         ),
         _ => (
-            summed(names, asks, ladder, theme),
+            summed(view, asks, ladder, theme),
             Some(review(asks, ladder, theme, cx).into_any_element()),
         ),
     };
@@ -256,7 +256,10 @@ fn under_its_title(
         .px(space::XS)
         .pb(space::XS)
         .children(under_the_headline(&shown.asked.why))
-        .child(by(view, shown.asked.asker, &answered, ladder, theme))
+        .child(view.once_named(
+            by(view, shown.asked.asker, &answered, ladder, theme),
+            shown.names_beside_its_asker(),
+        ))
         .children(refused(shown, ladder, theme))
         .children(origin(view, card, shown, ladder, theme, cx))
         .child(boxed("approval-op", theme).child(told))
@@ -271,19 +274,19 @@ fn under_its_title(
         .into_any_element()
 }
 
-fn summed(names: &Names, asks: &Asks, ladder: &Ladder, theme: &Theme) -> AnyElement {
-    let line = |said: String| design::one_line(div().min_w_0(), ladder).child(said);
+fn summed(view: &Requests, asks: &Asks, ladder: &Ladder, theme: &Theme) -> AnyElement {
+    let names = view.names();
+    let line = |line: String, said: &Said| {
+        let line = design::one_line(div().min_w_0(), ladder).child(line);
+        view.once_named(line, said.accounts())
+    };
     let (together, lines) = match asks {
-        Asks::One(said) => (None, vec![line(words::said_line(names, said, None))]),
+        Asks::One(said) => (None, vec![line(words::said_line(names, said, None), said)]),
         Asks::Several { ops, groups } => {
             let each = groups.iter().map(|group| {
                 let first = &ops[group.first()];
-                line(words::summed(
-                    names,
-                    group.members.len(),
-                    first,
-                    group.varies,
-                ))
+                let summed = words::summed(names, group.members.len(), first, group.varies);
+                line(summed, first)
             });
             (Some(together(ops.len(), ladder)), each.collect())
         }
@@ -346,7 +349,9 @@ fn alone(
             || words::ended_as(&status.word),
             |said| design::capital(&said),
         );
-        design::status("approval-badge", said, tone(status.tone), theme).text_type(ladder.caption)
+        let badge = design::status("approval-badge", said, tone(status.tone), theme);
+        let who = shown.declined().map(|reply| reply.by);
+        view.once_named(badge.text_type(ladder.caption), who)
     });
     let standing = div()
         .flex()
@@ -355,12 +360,15 @@ fn alone(
         .gap_x(space::MD)
         .gap_y(space::XS)
         .children(badge)
-        .child(by(
-            view,
-            shown.asked.asker,
-            &standing(names, shown, view.reader),
-            ladder,
-            theme,
+        .child(view.once_named(
+            by(
+                view,
+                shown.asked.asker,
+                &standing(names, shown, view.reader),
+                ladder,
+                theme,
+            ),
+            shown.names_beside_its_asker(),
         ));
     let told = div()
         .flex()
@@ -543,14 +551,17 @@ fn answer(
                 false => design::day,
             };
             let when = (signed.at.map(told)).unwrap_or_else(|| words::block(signed.height));
-            let signer = called(names, signed.by);
+            let signed_by = signed.by;
+            let signer = called(names, signed_by);
             let signed = signature::Signed {
                 name: &signer,
                 said: words::answered_by(&signed.answered, &signer),
                 caption: format!("{signer} · {when}"),
                 is_new,
             };
-            signature::signature(signed, ladder, theme).into_any_element()
+            let drawn = signature::signature(signed, ladder, theme);
+            view.once_named(div().child(drawn), [signed_by])
+                .into_any_element()
         }
         (None, None) => return None,
     };
@@ -571,7 +582,7 @@ fn tone(tone: approvals_contract::Tone) -> design::Tone {
 }
 
 pub(crate) fn called(names: &Names, account: u64) -> String {
-    names.member(&Principal::Account(account))
+    names.spoken(&Principal::Account(account))
 }
 
 pub(crate) fn asked_by(view: &Requests, asker: u64) -> String {
@@ -632,14 +643,15 @@ pub(crate) fn by_with_its_origin(
 
 fn beside_its_face(view: &Requests, account: u64, ladder: &Ladder, theme: &Theme) -> Div {
     let wearer = view.accounts.faces().of(account);
-    div()
+    let line = div()
         .flex()
         .min_w_0()
         .items_center()
         .gap(space::XS)
         .text_type(ladder.caption)
         .text_color(theme.muted)
-        .child(design::face(wearer, ladder.avatar_inline, theme))
+        .child(design::face(wearer, ladder.avatar_inline, theme));
+    view.once_named(line, [account])
 }
 
 fn boxed(id: impl Into<ElementId>, theme: &Theme) -> Stateful<Div> {
@@ -757,7 +769,8 @@ fn facts(
                 let id = format!("approval-op-field-{at}");
                 let place = format!("{place}-{at}");
                 let drawn = value(within, place, own, ladder, theme);
-                fact(id, &own.label, drawn, own.is_to_copy())
+                let drawn = fact(id, &own.label, drawn, own.is_to_copy());
+                within.view.once_named(drawn, own.accounts())
             });
             let rest = told.in_full.iter();
             own.chain(rest.map(|rest| in_full(say!(in_full), say!(in_full_in_text), rest)))
@@ -797,7 +810,11 @@ fn value(
             ladder,
             theme,
         ),
-        (None, false) => plain(said),
+        (None, false) => {
+            let said = div().min_w_0().child(said);
+            let said = within.view.once_named(said, fact.accounts());
+            said.into_any_element()
+        }
     }
 }
 
@@ -829,10 +846,6 @@ fn opened(
         .into_any_element()
 }
 
-fn plain(said: String) -> AnyElement {
-    div().min_w_0().child(said).into_any_element()
-}
-
 fn copied(
     Within { view, cx }: Within<'_>,
     place: String,
@@ -860,7 +873,10 @@ pub(crate) fn varying(
             let place = format!("{place}-{varies}");
             value(within, place, &told.facts[varies], ladder, theme)
         }
-        Said::Unread(raw) => plain(raw.why.clone()),
+        Said::Unread(raw) => {
+            let why = div().min_w_0().child(raw.why.clone());
+            why.into_any_element()
+        }
     }
 }
 
@@ -960,7 +976,14 @@ pub(crate) fn stopped(
 ) -> Option<Stateful<Div>> {
     let stop = view.answering.stop_of(asked.n)?;
     let why = words::stopped(view.names(), stop, &asked.asks);
-    Some(refusal(id, why, ladder, theme))
+    let why = refusal(id, why, ladder, theme);
+    Some(view.once_named(why, asked.asks.accounts()))
+}
+
+/// The button that names whom a request is passed on to.
+pub(crate) fn asks_whom(view: &Requests, stop: &Stop, button: impl IntoElement) -> AnyElement {
+    let button = view.once_named(div().child(button), stop.names());
+    button.into_any_element()
 }
 
 pub(crate) fn refusal(
@@ -1008,13 +1031,13 @@ fn verbs(
             _ => true,
         }
     });
-    let needs = stop.map(|stop| stop.whom(view.names())).unwrap_or_default();
-    let mut buttons = Vec::new();
-    if !needs.is_empty() {
+    let asks = stop.filter(|stop| !stop.needs.is_empty()).map(|stop| {
         let id = "approval-pass-on".to_owned();
-        let label = words::ask(&needs);
-        buttons.push(button(Press::PassOn, id, label, design::Kind::Primary));
-    }
+        let label = words::ask(&stop.whom(view.names()));
+        let button = button(Press::PassOn, id, label, design::Kind::Primary);
+        asks_whom(view, stop, button)
+    });
+    let mut buttons: Vec<AnyElement> = asks.into_iter().collect();
     for (at, action) in offered {
         let kind = match at {
             0 => design::Kind::Primary,

@@ -34,6 +34,10 @@ impl Asked {
         self.asks.told()
     }
 
+    pub(crate) fn names(&self) -> impl Iterator<Item = u64> {
+        self.asks.accounts().into_iter().chain([self.asker])
+    }
+
     fn is_a_vote(&self) -> bool {
         self.asks.ops().iter().any(|said| said.vote().is_some())
     }
@@ -119,6 +123,12 @@ impl Shown {
             refused: None,
             answers,
         }
+    }
+
+    pub(crate) fn names_beside_its_asker(&self) -> impl Iterator<Item = u64> {
+        let answered = self.answers.iter().map(|reply| reply.by);
+        let others = self.passed_on.iter().chain(&self.waits_on).copied();
+        answered.chain(others)
     }
 
     /// The answer that ended it unapproved, which its status says whole.
@@ -428,18 +438,21 @@ impl Source {
         waits_on.retain(|signer| is_open && !answered(signer));
         let mut answers = approval.answers.iter();
         let went_through = answers.any(|answer| words::went_through(&answer.answered));
-        let suggested = self.suggested_now(n, went_through);
         let source = &self;
-        let answers = join_all(approval.answers.into_iter().map(|answer| async move {
+        let answers = approval.answers.into_iter().map(|answer| async move {
             Reply {
                 by: answer.by,
                 at: source.time(answer.height).await,
                 height: answer.height,
                 answered: answer.answered,
             }
-        }));
-        let (status, actions, suggested, answers) =
-            futures::join!(status, actions, suggested, answers);
+        });
+        let suggested_and_then_answers = async {
+            let suggested = source.suggested_now(n, went_through).await;
+            (suggested, join_all(answers).await)
+        };
+        let (status, actions, (suggested, answers)) =
+            futures::join!(status, actions, suggested_and_then_answers);
         let actions = actions?;
         let suggested = suggested?;
         let answers_it = |action: &LinkAction| action.label == approvals_contract::DECLINE;

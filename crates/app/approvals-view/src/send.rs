@@ -4,7 +4,7 @@
 use abi::bulk::Bulk;
 use approvals_contract::{Answered, Approval, Called, LinkAction, LinkOp, Op, PageRequest, State};
 use program::{Ending, Unsigned};
-use view::accounts::Names;
+use view::accounts::{Names, Principal};
 use view::bulk;
 use view::host::{Ended, did_not_go, is_declined};
 use view::methods::{BulkStep, Bulked, Call, NamedSubmit, Submitted, refusal};
@@ -127,13 +127,22 @@ impl Stop {
 
     pub(crate) fn whom(&self, names: &Names) -> Vec<String> {
         let called = |account: &u64| {
-            let read = crate::ui::called(names, *account);
+            let account = Principal::Account(*account);
             match &self.called_in_the_refusal {
-                Some(told) if read.is_empty() => told.clone(),
-                _ => read,
+                Some(told) if names.member(&account).is_empty() => told.clone(),
+                _ => names.spoken(&account),
             }
         };
         self.needs.iter().map(called).collect()
+    }
+
+    /// Those only a read of names can call by theirs.
+    pub(crate) fn names(&self) -> impl Iterator<Item = u64> {
+        let unnamed: &[u64] = match self.called_in_the_refusal {
+            Some(_) => &[],
+            None => &self.needs[..],
+        };
+        unnamed.iter().copied()
     }
 
     fn is_refused(&self) -> bool {

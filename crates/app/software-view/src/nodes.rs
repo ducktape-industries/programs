@@ -1,15 +1,22 @@
 //! What the apps that run do on a node: which run on none, and what the vote has yet to say of the
 //! code of each there (README).
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 
-use futures::future::try_join_all;
+use futures::future::{try_join, try_join_all};
 use hosting_view::Row;
 use view::prelude::*;
 
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct Nodes {
-    pub on_no_node: Vec<String>,
+    pub on_no_node: BTreeSet<String>,
     pub unvoted: BTreeMap<String, Row>,
+}
+
+impl Nodes {
+    pub fn not_allowed(&self) -> BTreeSet<String> {
+        let rows = self.unvoted.iter().filter(|(_, row)| row.lacks_a_need());
+        rows.map(|(program, _)| program.clone()).collect()
+    }
 }
 
 pub async fn read(host: Host) -> Result<Nodes, Error> {
@@ -18,13 +25,15 @@ pub async fn read(host: Host) -> Result<Nodes, Error> {
         .into_iter()
         .map(|entry| (entry.program, schedule_view::code_id(&entry.code)))
         .collect();
+    let reads = try_join(on_no_node(&host, &runs), unvoted(&host, runs.clone()));
+    let (on_no_node, unvoted) = reads.await?;
     Ok(Nodes {
-        on_no_node: on_no_node(&host, &runs).await?,
-        unvoted: unvoted(&host, runs).await?,
+        on_no_node,
+        unvoted,
     })
 }
 
-async fn on_no_node(host: &Host, live: &[(String, String)]) -> Result<Vec<String>, Error> {
+async fn on_no_node(host: &Host, live: &[(String, String)]) -> Result<BTreeSet<String>, Error> {
     let mut rows = Vec::new();
     let mut after = None;
     loop {

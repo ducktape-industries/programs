@@ -18,10 +18,7 @@ pub fn checked<'a>(on: On<'a>, app: &str) -> Option<&'a Checked> {
 
 fn waits(on: On, app: &str, cx: &mut Context<Software>) -> Option<Div> {
     let On { ladder, theme, .. } = on;
-    let row = on.view.unvoted(app)?;
-    if on.view.is_allowed(app) {
-        return None;
-    }
+    let row = on.view.unvoted(app).filter(|row| row.lacks_a_need())?;
     let lead = say!(code_this_one_runs_now_asks);
     let asks = row.asks().into_iter();
     let waits = group()
@@ -66,10 +63,7 @@ fn asks_the_reader(on: On, app: &str) -> Option<Div> {
 /// What the vote has yet to say of an app that works without that word: what it could do on a computer
 /// beside its work, and whether it works for each computer's owner.
 fn undecided(on: On, app: &str, cx: &mut Context<Software>) -> Option<Div> {
-    let row = on.view.unvoted(app)?;
-    if !on.view.is_allowed(app) {
-        return None;
-    }
+    let row = on.view.unvoted(app).filter(|row| !row.lacks_a_need())?;
     let is_for_owners = row.undecided.is_some();
     let for_owners = is_for_owners.then_some(say!(it_works_on_computer_once));
     let undecided = group()
@@ -113,7 +107,8 @@ fn on_a_node(on: On, app: &str, cx: &mut Context<Software>) -> Option<Div> {
         return line.map(|line| design::section(on.theme).child(line));
     }
     let hosted = view.hosted(app)?;
-    let is_all_asked_above = is_running && !hosted.allowed && !view.is_allowed(app);
+    let is_waiting = view.unvoted(app).is_some_and(|row| row.lacks_a_need());
+    let is_all_asked_above = is_running && !hosted.allowed && is_waiting;
     if is_all_asked_above {
         return None;
     }

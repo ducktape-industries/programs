@@ -54,7 +54,9 @@
         "nothing_is_counted_yet": "Nothing is counted yet",
         "nothing_is_known_of_it": "Nothing is known of it",
         "nothing_is_there_now": "Nothing is there now",
-        "nothing_moved_far": "Nothing moved far yesterday",
+        "nothing_moved_far": "Nothing moved far",
+        "nothing_to_compare_yet": "Nothing to compare yet",
+        "nothing_was_far_from_to": "Nothing was far from both the day before and the week before, from {from} to {to}.",
         "nothing_was_read_in_that_time": "Nothing was read in that time.",
         "now": "Now",
         "number_days": "{number} days",
@@ -98,6 +100,6 @@
     },
     "the_manifest_says": {
         "metrics": "Metrics",
-        "what_it_is": "How the network, each program and each computer are doing and went: ops, time, rows, queries, and what a program says of itself, read every five minutes."
+        "what_it_is": "How the network, its programs and its computers are doing now, and how they did before: how much they do, how long it takes and what they keep, read every five minutes."
     }
 }

@@ -5,7 +5,9 @@ and the vote that brings what is new. It has a row for the core, for the halo, f
 program and view that runs, and for each app that could be added. Each row says the version's day and one word for
 how it stands; the pane beside it says the rest and holds the one press there is. What only a read of the
 picked app tells (its last update, its part on a node, its code) stands in the pane under what is known
-without it, and comes all at once (`ui/detail.rs` `read`), so nothing a reader is at moves. Under a finger, and
+without it, and comes all at once (`ui/detail.rs` `read`), so nothing a reader is at moves. For the same reason
+the list is drawn only once all that says where a row stands in it is read (`Software::laid_out`), and the page
+keeps all of that for when it opens next (`Shelf`). Under a finger, and
 where the two do not fit (`design::one_page`), the list is a page and each row opens one of its own.
 A link whose `host.route` is the id an app runs by opens that app; one that names an app the network
 does not list leaves the page at its list and is said over it once everything that fills the list is read
@@ -429,7 +431,8 @@ A core is judged beside no app: no version it brings needs an app's update (core
 ## An app's part on a node
 
 An app whose code runs partly on nodes states what it asks for there (`Program::REQUIRES`, packed as
-`ducktape.requires`). The picked app shows that in plain words, where it runs, and one button for each
+`ducktape.requires`). The picked app shows that in plain words, whether or not the connected node offers the
+app, with where it runs, and one button for each
 node of the reader's that can run it, with what pressing it also allows there; for one whose computer does
 not accept what the app asks for, what to change there (crates/sdk/hosting-view). It is left out for a running
 app the network allows nothing yet: the vote above it lists all the app asks for, and no node may run it before. A running app halo has a
@@ -489,6 +492,8 @@ The page is put together from these reads (`lib.rs`, `shelf.rs`):
 - what is planned over those three: what is scheduled and in which order, the open votes (valset `Waiting`,
   `Asked`), what release says of the codes that run (`Origins`), the protocol, the clock;
 - the networks whose updates come here, by name (`senders.rs`), and what is still coming (`Coming`);
+- how the apps that run stand on a node: what the vote has yet to allow the code of each, and which run on none
+  (`nodes.rs`);
 - the core, with its own reading of the open votes, so nothing refused there costs an app its row.
 
 What the node offers, its apps and its core, follows the release channel the node was built from, and no block
@@ -501,7 +506,8 @@ so in place of the node's words, and the next one brings what took its place.
 The rest are programs' answers, and those stand: the node says when one moved, and the page also reads them
 after each press and as a block something waits for passes, one a change lands in or one newer rules begin at.
 What is planned is made of the first three, so it starts once none of those is on its way, and the page changes
-once both are in: an app that has just landed is not shown as one to update between two reads.
+once that and how the apps stand on a node are in: an app that has just landed is not shown as one to update
+between two reads, and one that waits to be allowed is not first shown among those that run.
 
 A question that a program does not know yet costs nothing here: what it would have told is left out
 (`Host::query_where_known`), since an update of that program is what the page is there to bring.

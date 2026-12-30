@@ -164,7 +164,7 @@ impl View for Metrics {
 
     fn attach(&mut self, _: &mut Window, cx: &mut Context<Self>) {
         self.accounts = Accounts::follow(cx, |view| &mut view.accounts);
-        view::Visits::follow_links(cx, |view| &mut view.visits, route_of, Self::go);
+        view::Visits::follow_links(cx, |view| &mut view.visits, route_of, Self::lands);
         self.visits = view::Visits::follow(
             cx,
             self.where_it_stands(),
@@ -198,6 +198,18 @@ impl View for Metrics {
 export_view!(Metrics);
 
 impl Metrics {
+    fn lands(&mut self, route: Route, cx: &mut Context<Self>) {
+        let by = match route {
+            Route::Program(_) => By::Programs,
+            Route::Moved | Route::Figure(_) | Route::Thing(..) => By::Figures,
+            Route::List | Route::Dashboard(_) | Route::Figures => self.by,
+        };
+        if by != self.by {
+            self.lists(by, cx);
+        }
+        self.go(route, cx);
+    }
+
     pub(crate) fn go(&mut self, route: Route, cx: &mut Context<Self>) {
         let opens_over = self.route.depth() + 1 == route.depth();
         let is_another = route != self.route;

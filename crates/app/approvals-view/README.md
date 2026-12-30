@@ -67,8 +67,11 @@ request last moved comes with them, so the block a row names is asked of the cha
 another.
 
 Waiting is read whole in one question, since a request can be alike with any other that waits.
-History is read a page at a time as it is scrolled (`view::Paged`). Both draw only the rows that
-show, however many there are. A request that comes or goes takes its row in or out where
+History is read a page at a time as it is scrolled (`view::Paged`). The names of who asked are read as
+the rows are, before one is drawn, and a line that names somebody, who asked or whom an op is about,
+stays unseen, in its place, until its names are in (`Requests::once_named`), in a row as on a card:
+nobody is shown a number, or nothing, where a name comes a moment later. Where the names cannot be read
+the line says the account's number. Both draw only the rows that show, however many there are. A request that comes or goes takes its row in or out where
 it stood and moves no other, and a list that was not drawn for a while, under a request on a phone,
 stands where it was left. Each says that it is empty only once its read has
 answered, and shows a refused read's sentence with Try again. Another account that signs in gets its

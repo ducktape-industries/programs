@@ -383,6 +383,30 @@ fn a_program_that_runs_under_another_name_keeps_its_figures() {
 }
 
 #[test]
+fn a_day_says_whether_it_had_another_to_be_laid_beside() {
+    let world = network();
+    let round = Op::Work { work: Work::Round };
+    world.submit(OTHER, &round).unwrap();
+    let compared = || match world.ask(&Query::Compared).unwrap() {
+        Reply::Compared(compared) => compared.map(|one| one.read().unwrap()),
+        other => panic!("Compared answers the last day laid beside others: {other:?}"),
+    };
+    assert_eq!(compared(), None);
+    world.rounds(3);
+    let first = START / DAY * DAY;
+    let the_last = |day: u64, had_others: bool| Some(Compared { day, had_others });
+    let unread = first - DAY;
+    assert_eq!(compared(), the_last(unread, false));
+    for (day, had_others) in [(first, false), (first + DAY, true)] {
+        let before = compared();
+        world.at_the_time(day + DAY);
+        assert_eq!(compared(), before, "the day is only over");
+        world.rounds(3);
+        assert_eq!(compared(), the_last(day, had_others));
+    }
+}
+
+#[test]
 fn what_moved_a_figure_most_in_a_day_stands_first() {
     let world = network();
     let round = Op::Work { work: Work::Round };
