@@ -19,7 +19,7 @@ use crate::counts::{Brought, may_go, stays};
 use crate::stages::Upload;
 use crate::state::{
     BROUGHT_BY, HeldLink, LINKS, MADE_FROM, MadeFrom, OBJECTS, OnSpine, PLACED_BY_TREE, Place,
-    SPINES, place_of,
+    SPINES, TAKEN_IN_BY, place_of,
 };
 
 // What one run may spend, in fuel: three quarters of what a network founded with the default limits
@@ -265,6 +265,12 @@ impl<'a> ObjectStore<'a> {
         let rows = self.listed(&BROUGHT_BY, under)?.into_iter();
         rows.map(|(_, by)| Oid::from_bytes(start.hash(), &by))
             .collect()
+    }
+
+    pub(crate) fn is_taken_in_by(&self, side: &Oid, by: &Oid) -> gitcore::Result<bool> {
+        self.spend_row()?;
+        let row = (side.as_bytes().to_vec(), by.as_bytes().to_vec());
+        Ok(TAKEN_IN_BY.has(self.sandbox, &row))
     }
 
     pub(crate) fn placed_with(&self, tree: &Oid, under: &AtDepth) -> gitcore::Result<Vec<AtDepth>> {

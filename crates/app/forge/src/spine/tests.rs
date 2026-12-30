@@ -6,7 +6,7 @@ use std::collections::{BTreeMap, BTreeSet};
 
 use gitcore::walk::{commits, is_ancestor, merge_bases, squash_bases};
 use gitcore::{Hash, Link, Objects, Oid};
-use program::{ExecCtx, MockHost};
+use program::{ExecCtx, MockHost, Work};
 
 use super::{Reads, Shortened};
 use crate::apart::{Apart, apart};
@@ -22,6 +22,7 @@ use crate::{Bounds, Change, ChangeState, Principal, ReviewCounts, Revision};
 const WALK: usize = 1_000;
 const REPO: &str = "project";
 const OPEN_CHANGES: u64 = 3;
+const ROWS_OF_A_LONGER_WAY_DOWN: u64 = 80;
 
 struct Draw(u64);
 
@@ -274,10 +275,27 @@ impl Drawn {
         }
     }
 
-    fn reached(&self, tips: &[Oid]) -> Vec<Oid> {
+    fn reached(&self, tips: &[Oid], reads: Reads) -> Vec<Oid> {
         let whole = ctx(&self.whole);
-        let history = Shortened::whole(ObjectStore::new(&whole), Reads::ForAMerge);
-        history.reached(tips).unwrap().into_iter().collect()
+        let history = Shortened::whole(ObjectStore::new(&whole), reads);
+        let mut left = tips.to_vec();
+        let mut reached = BTreeSet::new();
+        while let Some(id) = left.pop() {
+            if reached.insert(id) {
+                left.extend(history.parents(&id).unwrap());
+            }
+        }
+        reached.into_iter().collect()
+    }
+
+    fn grows(&mut self, parents: &[Oid]) -> Oid {
+        let at = self.commits.len();
+        self.hold(parents.to_vec(), id(1_000 + at), None);
+        id(at)
+    }
+
+    fn grows_by(&mut self, commits: usize, from: Oid) -> Oid {
+        (0..commits).fold(from, |tip, _| self.grows(&[tip]))
     }
 
     fn names(&self) -> BTreeMap<Oid, Vec<Oid>> {
@@ -311,7 +329,7 @@ impl Drawn {
 
     fn lets_go(&mut self, percent: usize) -> Vec<Oid> {
         let tips: Vec<Oid> = (0..4).map(|_| self.any()).collect();
-        self.commits = self.reached(&tips);
+        self.commits = self.reached(&tips, Reads::ForAMerge);
         let mut gone = self.no_longer_reached();
         gone.truncate(gone.len() * percent / 100);
         for host in [&self.placed, &self.whole] {
@@ -344,7 +362,7 @@ impl Drawn {
             }
         }
         let tips = [&self.commits[..], &[tip]].concat();
-        self.commits = self.reached(&tips);
+        self.commits = self.reached(&tips, Reads::ForAMerge);
     }
 
     fn lacks_a_place(&self, commit: &Oid) -> bool {
@@ -491,6 +509,53 @@ fn a_history_reads_by_its_places_as_it_reads_whole() {
             drawn.reads_alike();
         }
     }
+}
+
+#[test]
+fn a_place_counts_each_commit_its_own_holds_once() {
+    let many_merges = Shape {
+        merges: 40,
+        ..MIXED
+    };
+    for seed in 0..60 {
+        for shape in [MIXED, many_merges] {
+            let drawn = Drawn::of(shape, seed);
+            drawn.place();
+            for commit in &drawn.commits {
+                let place = SPINES.get(&ctx(&drawn.placed), &key(commit)).unwrap();
+                let held = drawn.reached(&[*commit], Reads::AsGit).len() as u64;
+                assert_eq!(place.unwrap().holds, held, "{seed}: {commit:?}");
+            }
+        }
+    }
+}
+
+#[test]
+fn a_merges_place_costs_what_it_brings_however_often_its_branch_took_main_in() {
+    let nothing = Shape {
+        commits: 0,
+        ..MIXED
+    };
+    let [few, many] = [10, 300].map(|times| {
+        let mut drawn = Drawn::of(nothing, 0);
+        let mut main = drawn.grows(&[]);
+        let mut branch = drawn.grows_by(10, main);
+        for _ in 0..times {
+            main = drawn.grows_by(5, main);
+            branch = drawn.grows(&[branch, main]);
+        }
+        main = drawn.grows_by(5, main);
+        drawn.place();
+        let merge = drawn.grows(&[branch, main]);
+        drawn.placed.borrow_mut().work = Work::default();
+        drawn.place_under(&[merge]);
+        let work = drawn.placed.borrow().work;
+        work.gets + work.scanned
+    });
+    assert!(
+        many <= few + ROWS_OF_A_LONGER_WAY_DOWN,
+        "{few} rows where the branch took main in 10 times, {many} where it did 300 times"
+    );
 }
 
 #[test]

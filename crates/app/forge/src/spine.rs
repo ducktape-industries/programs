@@ -92,10 +92,6 @@ impl<'a> Shortened<'a> {
         Ok(Shortened { kept, ..whole })
     }
 
-    pub(crate) fn is_whole(&self) -> bool {
-        self.kept.is_empty()
-    }
-
     pub(crate) fn left_out(&self, id: &Oid) -> u64 {
         self.kept.get(id).map_or(0, |step| step.left_out)
     }
@@ -137,17 +133,6 @@ impl<'a> Shortened<'a> {
             true => Ok(Vec::new()),
             false => Ok(parents),
         }
-    }
-
-    pub(crate) fn reached(&self, tips: &[Oid]) -> Result<BTreeSet<Oid>> {
-        let mut left = tips.to_vec();
-        let mut reached = BTreeSet::new();
-        while let Some(id) = left.pop() {
-            if reached.insert(id) {
-                left.extend(self.parents(&id)?);
-            }
-        }
-        Ok(reached)
     }
 
     pub(crate) fn made_from(&self, id: &Oid) -> Result<Vec<Oid>> {
@@ -220,7 +205,7 @@ impl ObjectStore<'_> {
         Ok(Placed { id, row })
     }
 
-    fn down_to(&self, mut at: Placed, depth: u64) -> Result<Placed> {
+    pub(crate) fn down_to(&self, mut at: Placed, depth: u64) -> Result<Placed> {
         while at.row.depth > depth {
             let jumped = self.placed(oid_of(&at.row.jump))?;
             at = match (jumped.row.depth >= depth, at.below()) {

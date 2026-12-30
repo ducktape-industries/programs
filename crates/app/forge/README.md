@@ -866,6 +866,8 @@ stretches by rows it keeps of each commit, which `src/placing.rs` writes and `sr
 - **What a commit brought in** is a merge's other sides, or what a squash or a rebase was made from. A
   branch can stand on any commit of it, so `BROUGHT_BY` leads from the first commits of it, those with no
   parent in it, to the commit of the spine that brought them. Every walk down such a side ends at one.
+  A side that a merge is the first of its spine to take in stands in `TAKEN_IN_BY` too, beside that merge:
+  from there on the spine holds the side with all beneath it.
 - **A tree** that a commit of the source shares with one of the spine says the source landed so far by a
   squash forge did not make. `PLACED_BY_TREE` finds the deepest such commit of the spine, which tells as
   much as all of them would.
@@ -885,6 +887,10 @@ same edits may conflict.
   deleted branch touches it. A commit whose parents forge does not hold, or that brought in more than one
   run reads, starts a spine of its own and claims nothing of what lies below it: a side that ends below
   there is read whole.
+- **A place costs what its commit brings.** The walk down the commit's other sides (`src/bringing.rs`) ends at
+  the spine, or at a side that stands in `TAKEN_IN_BY`, so a branch that takes its target in every hour pays
+  for the last hour each time. A merge that got its place before forge kept `TAKEN_IN_BY` has no row there,
+  so the next merge above it walks on past its side once more.
 - **Every commit another one stands on has its place first and loses it last**, but for those under a start,
   so forge gives places down to the first commit that has one and looks no further. A commit
   and its place go together, before all the commit names, so what goes over many blocks leaves no gap,

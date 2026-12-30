@@ -9,13 +9,14 @@ use gitcore::walk::held_without_parents;
 use gitcore::{CommitLink, Error as GitError, Link, Objects, Oid};
 
 use crate::Op;
+use crate::bringing::Bringing;
 use crate::held::oid_from;
 use crate::objects::{ObjectStore, ROW_WRITTEN, blob_id_of, oid_of};
 use crate::ops::cap;
-use crate::spine::{Placed, Reads, Shortened};
+use crate::spine::{Placed, Reads};
 use crate::state::{
-    BROUGHT_BY, OnSpine, PLACED_BY_TREE, PLACED_TO, PLACING, PlacedTo, REFS, SPINES, TO_PLACE,
-    load_bounds, storage,
+    BROUGHT_BY, OnSpine, PLACED_BY_TREE, PLACED_TO, PLACING, PlacedTo, REFS, SPINES, TAKEN_IN_BY,
+    TO_PLACE, load_bounds, storage,
 };
 
 const ROWS_A_PAGE: u64 = 100;
@@ -48,7 +49,9 @@ pub(crate) fn let_go(ctx: &ExecCtx, id: &[u8]) -> Result<(), Error> {
     SPINES.remove(ctx, &id);
     PLACED_BY_TREE.remove(ctx, &(bytes_of(&row.tree), row.depth, id.clone()));
     for start in &row.brought {
-        BROUGHT_BY.remove(ctx, &(bytes_of(start), id.clone()));
+        let by = (bytes_of(start), id.clone());
+        BROUGHT_BY.remove(ctx, &by);
+        TAKEN_IN_BY.remove(ctx, &by);
     }
     Ok(())
 }
@@ -166,10 +169,22 @@ struct Placing<'a> {
     rows: Cell<u64>,
 }
 
-/// What a commit brings onto the longest history among its parents.
+/// What a commit brings onto the longest history among its parents, and the sides it is the first to take in.
 struct Brought {
     commits: u64,
     starts: BTreeSet<Oid>,
+    taken_in: BTreeSet<Oid>,
+}
+
+struct Place {
+    row: OnSpine,
+    taken_in: BTreeSet<Oid>,
+}
+
+impl Place {
+    fn rows(&self) -> usize {
+        ROWS_OF_A_PLACE + self.row.brought.len() + self.taken_in.len()
+    }
 }
 
 impl Placing<'_> {
@@ -221,7 +236,7 @@ impl Placing<'_> {
             return Ok(());
         }
         match self.above(&id, &commit, parents)? {
-            Some(row) => self.put(id, row),
+            Some(place) => self.put(id, place),
             None => self.start(id),
         }
     }
@@ -245,7 +260,7 @@ impl Placing<'_> {
         id: &Oid,
         commit: &CommitLink,
         mut sides: Vec<Oid>,
-    ) -> gitcore::Result<Option<OnSpine>> {
+    ) -> gitcore::Result<Option<Place>> {
         let mut below: Option<Placed> = None;
         for parent in &commit.parents {
             below = Placed::longer(below, self.store.placed(*parent)?);
@@ -258,22 +273,26 @@ impl Placing<'_> {
             .filter(|side| commit.parents.contains(side))
             .collect();
         let named = self.named_by(id)?;
-        let Some(for_a_merge) = self.brought(Reads::ForAMerge, &sides, named, below.id)? else {
+        let Some(for_a_merge) = self.brought(Reads::ForAMerge, &sides, named, &below)? else {
             return Ok(None);
         };
-        let Some(as_git) = self.brought(Reads::AsGit, &of_git, Vec::new(), below.id)? else {
+        let Some(as_git) = self.brought(Reads::AsGit, &of_git, Vec::new(), &below)? else {
             return Ok(None);
         };
-        let starts = for_a_merge.starts.union(&as_git.starts);
-        Ok(Some(OnSpine {
+        let taken_in = for_a_merge.taken_in;
+        let mut brought = for_a_merge.starts;
+        brought.extend(as_git.starts);
+        brought.extend(&taken_in);
+        let row = OnSpine {
             depth: below.row.depth + 1,
             below: Some(blob_id_of(&below.id)),
             jump: self.jump_from(&below)?,
             holds: below.row.holds + as_git.commits + 1,
             reaches_a_root: below.row.reaches_a_root,
             tree: blob_id_of(&commit.tree),
-            brought: starts.map(blob_id_of).collect(),
-        }))
+            brought: brought.iter().map(blob_id_of).collect(),
+        };
+        Ok(Some(Place { row, taken_in }))
     }
 
     fn jump_from(&self, below: &Placed) -> gitcore::Result<BlobId> {
@@ -300,28 +319,14 @@ impl Placing<'_> {
         reads: Reads,
         sides: &[Oid],
         mut named: Vec<Oid>,
-        below: Oid,
+        below: &Placed,
     ) -> gitcore::Result<Option<Brought>> {
-        let mut tips = sides.to_vec();
-        for id in &named {
-            if self.store.has(id)? {
-                tips.push(*id);
-            }
-        }
-        if tips.is_empty() {
-            return Ok(Some(Brought {
-                commits: 0,
-                starts: named.into_iter().collect(),
-            }));
-        }
-        let history = Shortened::within(self.store.clone(), reads, &tips, &[below], self.walk)?;
-        if history.is_whole() {
-            return Ok(None);
-        }
-        let under = history.reached(&[below])?;
-        let mut new = history.reached(sides)?;
-        new.retain(|id| !under.contains(id));
+        let mut onto = Bringing::onto(self.store.clone(), reads, below.clone(), self.walk);
+        onto.walk(sides)?;
+        let mut new = onto.new_ones();
         let commits = new.len() as u64;
+        let taken_in = sides.iter().copied().filter(|side| new.contains(side));
+        let taken_in = taken_in.collect();
         for id in &new {
             if self.lacks_a_parent(id)? {
                 return Ok(None);
@@ -330,18 +335,34 @@ impl Placing<'_> {
                 named.extend(self.named_by(id)?);
             }
         }
-        new.extend(named.into_iter().filter(|id| !under.contains(id)));
+        let named: BTreeSet<Oid> = named.into_iter().collect();
+        let mut gone = BTreeSet::new();
+        for id in &named {
+            if !self.store.has(id)? {
+                gone.insert(*id);
+            }
+        }
+        let still_held: Vec<Oid> = named.difference(&gone).copied().collect();
+        onto.walk(&still_held)?;
+        if onto.may_go_on_below_the_spine() {
+            return Ok(None);
+        }
+        new.extend(named.into_iter().filter(|id| !onto.holds(id)));
         let mut starts = BTreeSet::new();
         for id in &new {
-            let parents = match self.store.has(id)? {
-                true => history.parents(id)?,
-                false => Vec::new(),
+            let parents = match gone.contains(id) {
+                true => Vec::new(),
+                false => onto.parents(id)?,
             };
             if !parents.iter().any(|parent| new.contains(parent)) {
                 starts.insert(*id);
             }
         }
-        Ok(Some(Brought { commits, starts }))
+        Ok(Some(Brought {
+            commits,
+            starts,
+            taken_in,
+        }))
     }
 
     fn start(&self, id: Oid) -> gitcore::Result<()> {
@@ -358,24 +379,29 @@ impl Placing<'_> {
             brought: Vec::new(),
         };
         self.store.worked(ROW_WRITTEN * ROWS_OF_A_PLACE as u64);
-        self.write(id, row);
+        let taken_in = BTreeSet::new();
+        self.write(id, Place { row, taken_in });
         Ok(())
     }
 
-    fn put(&self, id: Oid, row: OnSpine) -> gitcore::Result<()> {
-        self.pay_for(ROWS_OF_A_PLACE + row.brought.len())?;
-        self.write(id, row);
+    fn put(&self, id: Oid, place: Place) -> gitcore::Result<()> {
+        self.pay_for(place.rows())?;
+        self.write(id, place);
         Ok(())
     }
 
-    fn write(&self, id: Oid, row: OnSpine) {
+    fn write(&self, id: Oid, place: Place) {
+        self.wrote(place.rows());
+        let Place { row, taken_in } = place;
         let key = id.as_bytes().to_vec();
         SPINES.put(self.ctx, &key, &row);
         PLACED_BY_TREE.insert(self.ctx, &(bytes_of(&row.tree), row.depth, key.clone()));
         for start in &row.brought {
             BROUGHT_BY.insert(self.ctx, &(bytes_of(start), key.clone()));
         }
-        self.wrote(ROWS_OF_A_PLACE + row.brought.len());
+        for side in taken_in {
+            TAKEN_IN_BY.insert(self.ctx, &(side.as_bytes().to_vec(), key.clone()));
+        }
         self.store.now_on_spine(id, row);
     }
 }

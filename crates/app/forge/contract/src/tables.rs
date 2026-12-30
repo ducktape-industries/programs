@@ -104,6 +104,7 @@ pub const LINKS: Map<Vec<u8>, HeldLink> = Map::new("links/");
 pub const MADE_FROM: Map<Vec<u8>, MadeFrom> = Map::new("made-from/");
 pub const SPINES: Map<Vec<u8>, OnSpine> = Map::new("spines/");
 pub const BROUGHT_BY: Set<(Vec<u8>, Vec<u8>)> = Set::new("spine-brought/");
+pub const TAKEN_IN_BY: Set<(Vec<u8>, Vec<u8>)> = Set::new("spine-sides/");
 pub const PLACED_BY_TREE: Set<(Vec<u8>, u64, Vec<u8>)> = Set::new("spine-trees/");
 pub const TO_PLACE: Set<(u64, Vec<u8>)> = Set::new("spine-queue/");
 pub const PLACING: Map<u64, Vec<u8>> = Map::new("spine-path/");

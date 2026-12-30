@@ -1,0 +1,153 @@
+//! What a commit brings onto the spine below it. A walk down its other sides ends at the spine, or at a side
+//! that a merge of the spine took in whole, since the spine holds all beneath that one too: so a commit's place
+//! costs what the commit brings, however often and however much its spine was merged into before.
+use std::collections::BTreeSet;
+
+use gitcore::{Error, Oid, Result};
+
+use crate::objects::ObjectStore;
+use crate::spine::{Placed, Reads, Shortened};
+
+/// A walk down a commit's other sides: `ends`, where it stopped, and `held`, what the spine holds of the rest.
+pub(crate) struct Bringing<'a> {
+    store: ObjectStore<'a>,
+    history: Shortened<'a>,
+    spine: Placed,
+    walk: usize,
+    walked: BTreeSet<Oid>,
+    ends: BTreeSet<Oid>,
+    held: BTreeSet<Oid>,
+    ended_elsewhere: bool,
+}
+
+/// A merge of the spine that brought a commit in.
+struct BroughtBy {
+    sides: Vec<Oid>,
+    took_it_in: bool,
+}
+
+impl BroughtBy {
+    fn sides_but_one_taken_in(&self, id: &Oid) -> Vec<Oid> {
+        let is_left = |side: &&Oid| !self.took_it_in || *side != id;
+        self.sides.iter().filter(is_left).copied().collect()
+    }
+}
+
+impl<'a> Bringing<'a> {
+    pub(crate) fn onto(
+        store: ObjectStore<'a>,
+        reads: Reads,
+        spine: Placed,
+        walk: usize,
+    ) -> Bringing<'a> {
+        Bringing {
+            history: Shortened::whole(store.clone(), reads),
+            store,
+            spine,
+            walk,
+            walked: BTreeSet::new(),
+            ends: BTreeSet::new(),
+            held: BTreeSet::new(),
+            ended_elsewhere: false,
+        }
+    }
+
+    pub(crate) fn walk(&mut self, tips: &[Oid]) -> Result<()> {
+        let mut left = tips.to_vec();
+        while let Some(id) = left.pop() {
+            if !self.walked.insert(id) {
+                continue;
+            }
+            if self.is_on_the_spine(&id)? {
+                self.ends.insert(id);
+                continue;
+            }
+            let brought_by = self.brought_by(&id)?;
+            for by in &brought_by {
+                self.hold_all_beneath(&by.sides_but_one_taken_in(&id))?;
+            }
+            let is_taken_in = brought_by.iter().any(|by| by.took_it_in);
+            if is_taken_in {
+                self.ends.insert(id);
+                continue;
+            }
+            left.extend(self.goes_on_from(&id)?);
+        }
+        Ok(())
+    }
+
+    pub(crate) fn new_ones(&self) -> BTreeSet<Oid> {
+        let walked = self.walked.iter().copied();
+        walked.filter(|id| !self.holds(id)).collect()
+    }
+
+    pub(crate) fn holds(&self, walked: &Oid) -> bool {
+        self.ends.contains(walked) || self.held.contains(walked)
+    }
+
+    pub(crate) fn may_go_on_below_the_spine(&self) -> bool {
+        self.ended_elsewhere && !self.spine.row.reaches_a_root
+    }
+
+    pub(crate) fn parents(&self, id: &Oid) -> Result<Vec<Oid>> {
+        self.history.parents(id)
+    }
+
+    fn hold_all_beneath(&mut self, sides: &[Oid]) -> Result<()> {
+        let mut left = sides.to_vec();
+        while let Some(id) = left.pop() {
+            if self.held.contains(&id) {
+                continue;
+            }
+            let is_an_end = match sides.contains(&id) {
+                true => self.is_on_the_spine(&id)?,
+                false => self.is_on_the_spine(&id)? || self.is_taken_in(&id)?,
+            };
+            if is_an_end {
+                self.ends.insert(id);
+                continue;
+            }
+            self.held.insert(id);
+            left.extend(self.goes_on_from(&id)?);
+        }
+        Ok(())
+    }
+
+    fn goes_on_from(&mut self, id: &Oid) -> Result<Vec<Oid>> {
+        if self.walked.len() + self.held.len() > self.walk {
+            return Err(Error::CapReached);
+        }
+        let parents = self.history.parents(id)?;
+        self.ended_elsewhere |= parents.is_empty();
+        Ok(parents)
+    }
+
+    fn is_on_the_spine(&self, id: &Oid) -> Result<bool> {
+        let Some(row) = self.store.on_spine(id)? else {
+            return Ok(false);
+        };
+        if row.depth > self.spine.row.depth {
+            return Ok(false);
+        }
+        Ok(self.store.down_to(self.spine.clone(), row.depth)?.id == *id)
+    }
+
+    fn is_taken_in(&self, id: &Oid) -> Result<bool> {
+        Ok(self.brought_by(id)?.iter().any(|by| by.took_it_in))
+    }
+
+    fn brought_by(&self, id: &Oid) -> Result<Vec<BroughtBy>> {
+        let mut of_the_spine = Vec::new();
+        for by in self.store.brought_by(id)? {
+            if !self.is_on_the_spine(&by)? {
+                continue;
+            }
+            let below = self.store.placed(by)?.below();
+            let mut sides = self.history.parents(&by)?;
+            sides.retain(|side| Some(*side) != below);
+            let took_it_in = sides.contains(id) && self.store.is_taken_in_by(id, &by)?;
+            of_the_spine.push(BroughtBy { sides, took_it_in });
+        }
+        Ok(of_the_spine)
+    }
+}
