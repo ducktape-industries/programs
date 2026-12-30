@@ -186,10 +186,7 @@ fn user_parts(blocks: &[UserBlock], names: &BTreeMap<String, String>) -> Vec<Val
     for block in blocks {
         match block {
             UserBlock::Text { text } if !text.is_empty() => rest.push(json!({ "text": text })),
-            UserBlock::Text { .. }
-            | UserBlock::SealedImage { .. }
-            | UserBlock::Kept { .. }
-            | UserBlock::Tools { .. } => {}
+            UserBlock::Text { .. } | UserBlock::Kept { .. } | UserBlock::Tools { .. } => {}
             UserBlock::Image { media, data } => rest.push(inline(media, data)),
             UserBlock::Result {
                 call,
@@ -201,7 +198,7 @@ fn user_parts(blocks: &[UserBlock], names: &BTreeMap<String, String>) -> Vec<Val
                     match shown {
                         Shown::Text { text: said } => text.push(said.as_str()),
                         Shown::Image { media, data } => rest.push(inline(media, data)),
-                        Shown::SealedImage { .. } | Shown::Kept { .. } => {}
+                        Shown::Kept { .. } => {}
                     }
                 }
                 let key = match failed {

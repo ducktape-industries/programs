@@ -39,7 +39,6 @@ notifier-trait = { path = "../../traits/notifier" }
 ownership-contract = { path = "../../system/ownership/contract" }
 pending-trait = { path = "../../traits/pending" }
 program = { path = "../../sdk/program" }
-programs-contract = { path = "../../system/programs/contract" }
 scheduler-contract = { path = "../../system/scheduler/contract" }
 store = { path = "../../sdk/store" }
 

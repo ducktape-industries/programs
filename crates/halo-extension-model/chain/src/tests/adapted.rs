@@ -56,7 +56,7 @@ fn with_a_strangers_adapter() -> MockChain {
     let mut chain = MockChain::founded(MockHost::roles());
     seated(&mut chain);
     chain.seat::<LlamaCpp>(LLAMACPP);
-    founded_with(&chain, Vec::new(), &[LLAMACPP]);
+    founded_with(&chain, &[LLAMACPP]);
     let own = programs::Op::Own {
         program: LLAMACPP.into(),
         holder: programs::Holder::Account(account_of(&chain, OTHER_KEY)),

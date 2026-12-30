@@ -132,7 +132,7 @@ fn user_messages(mut said: Vec<Said>, blocks: &[UserBlock]) -> Vec<Value> {
                             Said::Text(text) => words.push(text),
                             shown => said.push(shown),
                         },
-                        Shown::SealedImage { .. } | Shown::Kept { .. } => {}
+                        Shown::Kept { .. } => {}
                     }
                 }
                 let begins = match failed {
@@ -145,10 +145,7 @@ fn user_messages(mut said: Vec<Said>, blocks: &[UserBlock]) -> Vec<Value> {
                     "content": format!("{begins}{}", words.join("\n")),
                 }));
             }
-            UserBlock::Text { .. }
-            | UserBlock::SealedImage { .. }
-            | UserBlock::Kept { .. }
-            | UserBlock::Tools { .. } => {}
+            UserBlock::Text { .. } | UserBlock::Kept { .. } | UserBlock::Tools { .. } => {}
         }
     }
     messages.extend(user_message(said));

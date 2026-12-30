@@ -164,12 +164,7 @@ async fn fitted(adapter: &Adapter<'_>, request: &Request) -> Result<Request, Err
     Ok(fit::fit(request, reader, &plains))
 }
 
-pub(crate) async fn answer(
-    ctx: &Ctx,
-    requester: &str,
-    ask: &Ask,
-    replying: &mut Replying,
-) -> Result<(), Error> {
+pub(crate) async fn answer(ctx: &Ctx, ask: &Ask, replying: &mut Replying) -> Result<(), Error> {
     let failed = |failure: Json| response(400, Vec::new(), JSON, failure);
     let body = match parts(ctx, ask).await {
         Ok(body) => body,
@@ -185,7 +180,6 @@ pub(crate) async fn answer(
     if asking.ask == Asked::Turn {
         replying.forms(Forming::of(&ask.head.headers));
     }
-    crate::sealed::opened(ctx, &mut asking.request, requester).await?;
     if let Err(failure) = crate::named::shown(ctx, &mut asking.request).await {
         return replying.respond(ctx, failed(json(&failure))).await;
     }

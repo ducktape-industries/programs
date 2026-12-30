@@ -1,3 +1,4 @@
+#![allow(deprecated)]
 use ::program::MockHost;
 use serde_json::{Value, json};
 use workspace::{Button, Tool, ToolCall, Want};

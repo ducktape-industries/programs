@@ -289,9 +289,7 @@ impl Agent {
                 }),
                 false => words(&format!("(A file, {media}, which you can't be shown.)")),
             },
-            UserBlock::SealedImage { .. } | UserBlock::Kept { .. } => {
-                words("(A picture that can't be shown here.)")
-            }
+            UserBlock::Kept { .. } => words("(A picture that can't be shown here.)"),
             UserBlock::Result { call, content, .. } => {
                 let came = words(&format!("What came of your call {call}:"));
                 let content = content.into_iter().map(UserBlock::from);

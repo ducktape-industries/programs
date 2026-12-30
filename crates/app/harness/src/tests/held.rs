@@ -308,26 +308,31 @@ fn the_next_close_books_again_a_page_whose_run_was_refused() {
     nothing_is_leaving(chain);
 }
 
+// a picture of a screen as an earlier build kept it: its blob on a line of the conversation
+#[allow(deprecated)]
+fn of_a_screen(exec: &::program::ExecCtx, thread: u64, name: String) -> Picture {
+    let blob = (exec.blob_put(HashKind::Sha256, crate::PART, name.clone().into_bytes())).unwrap();
+    let line = crate::pictures::source_line(thread, &blob);
+    exec.blob_hold_on(blob, line).unwrap();
+    let source = PictureSource::Sealed {
+        blob,
+        len: 9,
+        agent: 7,
+        node: Vec::new(),
+    };
+    Picture { name, source }
+}
+
 fn called_and_pictured(chain: &MockChain, thread: u64, times: u64) {
     let exec = chain.host(PROGRAM).exec(MockHost::env(PROGRAM));
-    let put = |said: String| {
-        exec.blob_put(HashKind::Sha256, crate::PART, said.into_bytes())
-            .unwrap()
-    };
     for n in 0..times {
         let call = format!("call_{n}");
         let line = crate::tools::held_for(thread, &call);
-        exec.blob_hold_on(put(format!("answer {n}")), line).unwrap();
+        let answer = format!("answer {n}").into_bytes();
+        let answer = (exec.blob_put(HashKind::Sha256, crate::PART, answer)).unwrap();
+        exec.blob_hold_on(answer, line).unwrap();
         CALL_POSITIONS.put(&exec, &(thread, call.clone()), &(1, 0));
-        let picture = Picture {
-            name: format!("screen {n}"),
-            source: PictureSource::Sealed {
-                blob: put(format!("screen {n}")),
-                len: 9,
-                agent: 7,
-                node: Vec::new(),
-            },
-        };
+        let picture = of_a_screen(&exec, thread, format!("screen {n}"));
         crate::pictures::added(&exec, thread, &call, picture).unwrap();
         let taken = crate::pictures::taken(&exec, thread, &call).unwrap();
         PICTURES.put(&exec, &(thread, 1_000 + n), &taken);
@@ -363,18 +368,7 @@ fn a_dropped_calls_sealed_picture_is_held_no_more() {
     let thread = summarizing(&world);
     let exec = chain.host(PROGRAM).exec(MockHost::env(PROGRAM));
     let before = lines_of(chain, thread).len();
-    let screen = b"screen".to_vec();
-    let picture = Picture {
-        name: "screen".to_owned(),
-        source: PictureSource::Sealed {
-            blob: exec
-                .blob_put(HashKind::Sha256, crate::PART, screen)
-                .unwrap(),
-            len: 6,
-            agent: 7,
-            node: Vec::new(),
-        },
-    };
+    let picture = of_a_screen(&exec, thread, "screen".to_owned());
     crate::pictures::added(&exec, thread, "call", picture).unwrap();
     assert_eq!(lines_of(chain, thread).len(), before + 1);
     crate::pictures::dropped(&exec, thread, "call").unwrap();

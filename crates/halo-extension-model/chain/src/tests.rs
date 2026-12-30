@@ -24,6 +24,7 @@ mod callers;
 mod feeds;
 mod lapses;
 mod letting_in;
+mod opener;
 mod panels;
 mod registration;
 mod standstill;
@@ -88,17 +89,13 @@ fn user(chain: &MockChain, key: &[u8], name: &str) -> AccountNumber {
 }
 
 fn chain() -> MockChain {
-    chain_with(Vec::new())
+    founded_on(MockHost::roles())
 }
 
-fn chain_with(params: Vec<u8>) -> MockChain {
-    founded_on(MockHost::roles(), params)
-}
-
-fn founded_on(roles: abi::Roles, params: Vec<u8>) -> MockChain {
+fn founded_on(roles: abi::Roles) -> MockChain {
     let mut chain = MockChain::founded(roles);
     seated(&mut chain);
-    founded_with(&chain, params, &[]);
+    founded_with(&chain, &[]);
     chain
 }
 
@@ -121,10 +118,10 @@ fn seated(chain: &mut MockChain) {
         .unwrap();
 }
 
-fn founded_with(chain: &MockChain, params: Vec<u8>, others: &[&str]) {
+fn founded_with(chain: &MockChain, others: &[&str]) {
     let owner = user(chain, OWNER_KEY, "Owner");
     let other = user(chain, OTHER_KEY, "Other");
-    holding(chain, params, others);
+    holding(chain, others);
     let nodes = [
         (NODE, owner, OWNER_KEY),
         (OTHER, owner, OWNER_KEY),
@@ -183,13 +180,13 @@ fn code() -> Vec<u8> {
     code
 }
 
-fn holding(chain: &MockChain, params: Vec<u8>, others: &[&str]) {
-    let entry = |program: &str, params: Vec<u8>| Entry {
+fn holding(chain: &MockChain, others: &[&str]) {
+    let entry = |program: &str| Entry {
         program: program.into(),
         code: chain.put_blob(programs::CODE_KIND, code()).unwrap(),
-        params,
+        params: Vec::new(),
     };
-    let mut programs = vec![entry(PROGRAM, params)];
+    let mut programs = vec![entry(PROGRAM)];
     let always = [
         "valset",
         model_adapter_anthropic::PROGRAM,
@@ -197,7 +194,7 @@ fn holding(chain: &MockChain, params: Vec<u8>, others: &[&str]) {
         model_adapter_openai::PROGRAM,
     ];
     let rest = always.iter().chain(others);
-    programs.extend(rest.map(|program| entry(program, Vec::new())));
+    programs.extend(rest.map(|program| entry(program)));
     let genesis = Genesis {
         programs,
         blobs: Vec::new(),
@@ -1972,149 +1969,6 @@ impl ::program::Program for HoldsEveryBlobAsCode {
         };
         Ok(blob::contract::Reply::Held(Some(holding)))
     }
-}
-
-const OPENER: [u8; 32] = [5; 32];
-
-fn opening() -> MockChain {
-    chain_with(abi::encode(&Config {
-        opener: Some(OPENER),
-    }))
-}
-
-fn opener_of(chain: &MockChain) -> Option<[u8; 32]> {
-    let Reply::Opener(key) = chain.query(PROGRAM, &Query::Opener).unwrap() else {
-        panic!("Opener answers a key or none")
-    };
-    key
-}
-
-fn give(chain: &MockChain, from: &[u8], node: [u8; 32]) -> Result<(), ::program::Error> {
-    let op = Op::Opener {
-        node: node.to_vec(),
-        key: OPENER,
-        sealed: b"sealed to the node".to_vec(),
-    };
-    chain
-        .submit(Origin::Signed(from.to_vec()), PROGRAM, &op)
-        .map(drop)
-}
-
-fn given(chain: &MockChain, node: [u8; 32]) -> Option<SealedOpener> {
-    let ctx = chain.host(PROGRAM).query(chain.env(PROGRAM));
-    OPENERS.get(&ctx, &node.to_vec()).unwrap()
-}
-
-#[test]
-fn the_opener_is_the_key_models_params_name_and_none_while_they_name_none() {
-    assert_eq!(opener_of(&chain()), None);
-    assert_eq!(opener_of(&opening()), Some(OPENER));
-}
-
-#[test]
-fn a_node_is_given_the_opener_by_its_owner_or_another_model_node_for_the_key_named_now() {
-    let chain = opening();
-    give(&chain, OWNER_KEY, NODE).unwrap();
-    let kept = given(&chain, NODE).unwrap();
-    assert_eq!(kept.key, OPENER, "the row names the key it was given for");
-    assert_eq!(kept.sealed, b"sealed to the node".to_vec());
-    give(&chain, &NODE, OTHER).unwrap();
-    assert!(given(&chain, OTHER).is_some(), "a model node passes it on");
-    give(&chain, &NODE, RIVAL).unwrap();
-    assert!(given(&chain, RIVAL).is_some(), "to any node model runs on");
-}
-
-#[test]
-fn no_one_else_gives_a_node_the_opener_nor_to_a_node_model_does_not_run_on() {
-    let chain = opening();
-    let refused = give(&chain, OTHER_KEY, NODE).unwrap_err();
-    assert_eq!(
-        refused.code,
-        ::program::code::UNAUTHORIZED,
-        "OTHER_KEY owns RIVAL, not NODE"
-    );
-    let refused = give(&chain, &NODE, NODE).unwrap_err();
-    assert_eq!(
-        refused.code,
-        ::program::code::UNAUTHORIZED,
-        "a node does not give itself the key"
-    );
-    unplaced(&chain, OTHER);
-    let refused = give(&chain, &OTHER, RIVAL).unwrap_err();
-    assert_eq!(
-        refused.code,
-        ::program::code::UNAUTHORIZED,
-        "OTHER runs model no more"
-    );
-    let refused = give(&chain, &NODE, OTHER).unwrap_err();
-    assert_eq!(refused.code, ::program::code::WRONG_STATE);
-    assert_eq!(given(&chain, OTHER), None);
-}
-
-#[test]
-fn a_secret_for_another_key_than_the_one_named_now_is_refused() {
-    let chain = opening();
-    let op = Op::Opener {
-        node: NODE.to_vec(),
-        key: [9; 32],
-        sealed: b"sealed to the node".to_vec(),
-    };
-    let refused = chain
-        .submit(Origin::Signed(OWNER_KEY.to_vec()), PROGRAM, &op)
-        .unwrap_err();
-    assert_eq!(refused.code, ::program::code::WRONG_STATE);
-    assert_eq!(given(&chain, NODE), None);
-}
-
-#[test]
-fn with_no_opener_named_no_node_is_given_one() {
-    let chain = chain();
-    let refused = give(&chain, OWNER_KEY, NODE).unwrap_err();
-    assert_eq!(refused.code, ::program::code::WRONG_STATE);
-    assert_eq!(given(&chain, NODE), None);
-}
-
-fn draw(chain: &MockChain, node: [u8; 32], key: [u8; 32]) -> Result<(), ::program::Error> {
-    let op = Op::Opener {
-        node: node.to_vec(),
-        key,
-        sealed: b"sealed to the node".to_vec(),
-    };
-    chain
-        .submit(Origin::Signed(node.to_vec()), PROGRAM, &op)
-        .map(drop)
-}
-
-#[test]
-fn the_first_model_node_draws_the_opener_and_no_other_draws_while_a_model_node_holds_it() {
-    let chain = chain();
-    draw(&chain, NODE, OPENER).unwrap();
-    assert_eq!(opener_of(&chain), Some(OPENER));
-    assert_eq!(given(&chain, NODE).unwrap().key, OPENER);
-    let refused = draw(&chain, OTHER, [9; 32]).unwrap_err();
-    assert_eq!(refused.code, ::program::code::WRONG_STATE);
-    let refused = draw(&chain, OTHER, OPENER).unwrap_err();
-    assert_eq!(refused.code, ::program::code::UNAUTHORIZED);
-    give(&chain, &NODE, OTHER).unwrap();
-    unplaced(&chain, OTHER);
-    assert_eq!(opener_of(&chain), Some(OPENER));
-}
-
-#[test]
-fn a_node_draws_a_new_opener_once_no_model_node_holds_the_drawn_one() {
-    let chain = chain();
-    draw(&chain, OTHER, OPENER).unwrap();
-    unplaced(&chain, OTHER);
-    let refused = draw(&chain, OTHER, [9; 32]).unwrap_err();
-    assert_eq!(refused.code, ::program::code::WRONG_STATE);
-    draw(&chain, NODE, [9; 32]).unwrap();
-    assert_eq!(opener_of(&chain), Some([9; 32]));
-    unplaced(&chain, NODE);
-    serves(&chain, &OTHER);
-    assert_eq!(given(&chain, OTHER).unwrap().key, OPENER);
-    draw(&chain, OTHER, [8; 32]).unwrap();
-    assert_eq!(opener_of(&chain), Some([8; 32]));
-    assert_eq!(given(&chain, OTHER).unwrap().key, [8; 32]);
 }
 
 fn answerers(chain: &MockChain) -> Vec<Vec<u8>> {

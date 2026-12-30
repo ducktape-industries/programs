@@ -70,7 +70,7 @@ fn asks_go_to<Seat: Program>() -> MockChain {
     seated(&mut chain);
     chain.seat::<Seat>(approvals::PROGRAM);
     chain.seat::<Links>(crosspond_trait::NAME);
-    founded_with(&chain, Vec::new(), &[halo::PROGRAM, approvals::PROGRAM]);
+    founded_with(&chain, &[halo::PROGRAM, approvals::PROGRAM]);
     for program in [PROGRAM, HARNESS, approvals::PROGRAM] {
         let register = abi::kernel::identity::Ask::RegisterProgram {
             program: program.into(),

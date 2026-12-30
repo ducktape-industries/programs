@@ -5,7 +5,7 @@ use ::program::{Error, MockChain, MockHost, Origin, code};
 use serde_json::{Value, json};
 use workspace_trait::{AsAgent, Call, Does, Workspace as _};
 
-use super::route::{NODE_B, World, agent, pending, world};
+use super::route::{NODE_B, World, agent, at_the_screen, pending, world};
 use super::{AccountNumber, Fake, HARNESS, OTHER_KEY};
 use crate::*;
 
@@ -48,15 +48,11 @@ fn a_tool_is_called_by_its_name_and_a_command_alone_acts_as_its_agent() {
     let bash = json!({ "command": "ducktape call", "background": false });
     asked(&chain, scout, call("bash", bash));
     asked(&chain, scout, call("read", json!({ "path": "notes.md" })));
-    asked(&chain, scout, call("screenshot", json!({})));
-    let small = json!({ "longest": 200 });
-    asked(&chain, scout, call("screenshot", small));
     let rows = pending(&chain, &NODE_B);
     let tools = rows.iter().map(|row| {
         let calling: Calling = abi::decode(&row.ask).unwrap();
         calling.call.tool
     });
-    let looks = |longest| Tool::Screenshot { longest };
     let wanted = [
         Tool::Bash {
             command: "ducktape call".into(),
@@ -68,8 +64,6 @@ fn a_tool_is_called_by_its_name_and_a_command_alone_acts_as_its_agent() {
             limit: None,
             pages: None,
         },
-        looks(Some(1568)),
-        looks(Some(200)),
     ];
     assert_eq!(tools.collect::<Vec<_>>(), wanted);
     let ctx = chain.host(PROGRAM).query(chain.env(PROGRAM));
@@ -77,23 +71,17 @@ fn a_tool_is_called_by_its_name_and_a_command_alone_acts_as_its_agent() {
         let carry = CARRIES.get(&ctx, &row.id).unwrap();
         (carry, READS.get(&ctx, &row.id).unwrap())
     });
-    let nobody = (None, None);
     let AsAgent { sends, reads } = as_agent();
     assert_eq!(
         kept.collect::<Vec<_>>(),
-        [
-            (Some(sends), Some(reads)),
-            nobody.clone(),
-            nobody.clone(),
-            nobody
-        ]
+        [(Some(sends), Some(reads)), (None, None)]
     );
     let commands = rows.iter().map(|row| {
         let command = Workspace::command(&ctx, row.id).unwrap();
         command.map(|command| (command.agent, command.node, command.asked_by))
     });
     let bash = Some((scout, NODE_B.to_vec(), HARNESS.to_owned()));
-    assert_eq!(commands.collect::<Vec<_>>(), [bash, None, None, None]);
+    assert_eq!(commands.collect::<Vec<_>>(), [bash, None]);
 }
 
 #[test]
@@ -109,12 +97,6 @@ fn a_call_says_what_it_does_and_one_that_would_be_refused_says_why() {
         sealed: false,
     };
     assert_eq!([bash(false), bash(true)], [said(false), said(true)]);
-    let looks = Does {
-        about: "workspace screenshot".into(),
-        goes_on: false,
-        sealed: true,
-    };
-    assert_eq!(does("screenshot", "{}").unwrap(), looks);
     let long = json!({ "path": "a".repeat(200) }).to_string();
     let cut = format!("workspace read: {}…", "a".repeat(80));
     assert_eq!(does("read", &long).unwrap().about, cut);
@@ -128,18 +110,25 @@ fn a_call_says_what_it_does_and_one_that_would_be_refused_says_why() {
         assert_eq!(why.code, code::INVALID_INPUT);
         assert!(why.message.contains(names), "{}", why.message);
     }
+    for (tool, input) in at_the_screen() {
+        let why = does(tool, &input.to_string()).unwrap_err();
+        let said = (why.code.as_str(), why.message.as_str());
+        assert_eq!(said, (code::WRONG_STATE, NO_SCREEN));
+    }
 }
 
 #[test]
-fn every_tool_is_listed_with_what_it_is_doing() {
+fn every_tool_is_listed_with_what_it_is_doing_but_those_for_a_screen() {
     let unknown = serde_json::from_str::<Tool>(r#"{"dig": {}}"#).unwrap_err();
     let unknown = unknown.to_string();
-    let every: Vec<&str> = unknown.split('`').skip(3).step_by(2).collect();
+    let every = unknown.split('`').skip(3).step_by(2);
+    let refused = at_the_screen().map(|(name, _)| name);
+    let offered: Vec<&str> = every.filter(|name| !refused.contains(name)).collect();
     let host = MockHost::default();
     let ctx = host.query(MockHost::env(PROGRAM));
     let listed = <Workspace as workspace_trait::Workspace>::tools(&ctx).unwrap();
     let names: Vec<&str> = listed.iter().map(|tool| tool.name.as_str()).collect();
-    assert_eq!(names, every);
+    assert_eq!(names, offered);
     assert!(listed.iter().all(|tool| !tool.doing.is_empty()));
 }
 
@@ -236,15 +225,10 @@ fn the_answer_to_a_tool_call_reads_as_its_words_and_no_other_ops_does() {
     for op in &ops {
         assert_eq!(said(op, &ran), Some(read.clone()), "{op:?}");
     }
-    let shown_by_a_tool_file_alone = [
-        (SCREENSHOT, [0xff, 0].as_slice()),
-        (PICTURE, br#"{"media": "image/png"}"#.as_slice()),
-    ];
-    for (media, body) in shown_by_a_tool_file_alone {
-        let picture = said(&ops[0], &answered(media, body)).unwrap();
-        let why = picture["unread"].as_str().unwrap();
-        assert!(why.contains("tool file"), "{picture}");
-        assert!(picture.get("body").is_none(), "{picture}");
-    }
+    let shown_by_a_tool_file_alone = answered(PICTURE, br#"{"media": "image/png"}"#);
+    let picture = said(&ops[0], &shown_by_a_tool_file_alone).unwrap();
+    let why = picture["unread"].as_str().unwrap();
+    assert!(why.contains("tool file"), "{picture}");
+    assert!(picture.get("body").is_none(), "{picture}");
     assert_eq!(said(&abi::encode(&Op::CarryOn), &ran), None);
 }

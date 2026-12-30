@@ -185,7 +185,10 @@ pub enum Op {
     Withdraw { delivery: Delivery } = 15,
     #[tool_op(ends = at_once, description = "Sent by itself: halo has the scheduler run it on model once a computer stops running model or is off its list. Any account, or a node an account claimed, may send it for a node that holds model's placement no more: at most limit of the calls still named to it go to another ready account, or wait for one while an account is being checked, or, once one sent events or with none ready, end lost with their node. Of a computer off halo's list the accounts sealed to it go too, which no other can open. Refused while the node holds the placement, whose calls end by what it sends.", example = crate::examples::lost)]
     Lost { node: Vec<u8>, limit: u64 },
-    #[tool_op(ends = at_once, description = "Sent by a node: give a node model runs on the secret of the opener key, sealed to that node. Another node model runs on sends it with its own key, or the node's owner does. Refused unless key is the opener key now. While no node model runs on holds one and the validators' vote names none, a node model runs on gives itself one it drew, which is the opener key from then on.", example = crate::examples::opener)]
+    #[deprecated(
+        note = "no picture is sealed to the computers that answer models, so no key opens one"
+    )]
+    #[tool_op(ends = at_once, description = "Refused: no picture is sealed to the computers that answer models, so no key opens one.")]
     Opener {
         node: Vec<u8>,
         key: [u8; 32],
@@ -414,7 +417,12 @@ pub enum Query {
     #[tool_query(description = "The calls named to a computer and not answered yet, a page at a time. Calls that stay here belong to a computer that is off or gone.", example = crate::asks::calls)]
     Calls { node: Vec<u8>, page: PageRequest },
     #[ask(Reply::Opener(Option<[u8; 32]>))]
-    #[tool_query(description = "The opener key, for a client that sends a picture model alone may open: it is sealed to this key, whose secret only the nodes model runs on hold. The first such node draws it, unless the validators' vote names one in model's params, which wins; null until one is drawn.", example = crate::asks::opener)]
+    #[deprecated(
+        note = "no picture is sealed to the computers that answer models, so no key opens one"
+    )]
+    #[tool_query(
+        description = "Refused: no picture is sealed to the computers that answer models, so no key opens one."
+    )]
     Opener,
     #[ask(Reply::Order(Vec<String>))]
     #[tool_query(description = "A provider's account names in the order model asks them, the first that can answer taking every call. Order and Ahead move one, and model sends one that cannot answer to the end; any the order does not list come last, by name.", example = crate::asks::order)]

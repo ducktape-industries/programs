@@ -37,6 +37,10 @@ pub(crate) const MOVES: &[Move] = &[
         Ok(moves::clear(ctx, &["reports"], after, 1))
     })
     .out_of(&["reports"]),
+    Move::new("key that opened screenshots", |ctx, after| {
+        Ok(moves::clear(ctx, OPENER, after, PAGE))
+    })
+    .out_of(OPENER),
     Move::new(
         "what each window says apart from how it became known",
         crate::readings::rows::moved_apart,
@@ -57,6 +61,7 @@ pub(crate) const MOVES: &[Move] = &[
     .refilling(&[PAST.table()]),
 ];
 
+const OPENER: &[&str] = &["opener/", "opener-key"];
 const SIGN_INS: &str = "sign-in/";
 const LOGINS: &str = "login/";
 const BY_OPS: &[&str] = &[

@@ -43,9 +43,8 @@ How the vocabulary grows, and what each side does with a word it was not built f
   before it fits it), and a `cache_key` the conversation's calls share (harness sends its
   conversation's number, and to who does whole turns the name of the talk's place). A user message holds text, images, tool results and tool changes; an image whose media
   is `application/pdf` (`PDF`) is a PDF, which each adapter sends as its provider's document. An image is
-  carried as base64 (`Image`), or named for the node that answers to read: by the blobs its bytes are in, in
-  turn (`Kept`, `named.rs`), or by the blob that holds a screenshot sealed to the model nodes
-  (`SealedImage`, `unseal.rs`). The node puts each back as an `Image`, or as words where it can't read one of its
+  carried as base64 (`Image`), or named for the node that answers to read, by the blobs its bytes are in, in
+  turn (`Kept`, `named.rs`). The node puts each back as an `Image`, or as words where it can't read one of its
   blobs, before an adapter is asked to write the request;
   a tool change (`tools`) names the tools defined anew or differently (`defined`) and the ones taken
   away (`withdrawn`) from that message on, while `tools` stays as first sent, so what a provider

@@ -5,6 +5,10 @@ use borsh::{BorshDeserialize, BorshSchema, BorshSerialize};
 use crate::Registered;
 use crate::sign_in::Opening;
 
+/// Why the op and the query of the key that opened a screenshot are refused.
+pub const NO_OPENER: &str =
+    "no picture is sealed to the computers that answer models, so no key opens one";
+
 pub const GONE: &str = "a key is added, and a login signed in or in again, on the app's Models screen, which hands it to its node over halo";
 
 #[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]

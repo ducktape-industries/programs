@@ -4,7 +4,7 @@
 use ::program::implements::Called;
 use serde_json::{Value, json};
 
-use crate::{Answered, Response, is_picture, is_screenshot};
+use crate::{Answered, Response, is_picture};
 
 const ROUTE_TO: u8 = 19;
 const ROUTE_ASKING: u8 = 22;
@@ -23,18 +23,13 @@ pub(crate) fn said(op: &[u8], output: &[u8]) -> Option<Value> {
     let Answered { node, output } = abi::decode(output).ok()?;
     let response: Response = abi::decode(&output).ok()?;
     let mut said = json!({ "ok": true, "node": abi::hex(&node), "status": response.status });
-    let shown_by_a_step = match (is_screenshot(&response), is_picture(&response)) {
-        (true, _) => Some("a screenshot"),
-        (_, true) => Some("a picture"),
-        _ => None,
-    };
-    match shown_by_a_step {
-        Some(what) => {
-            said["unread"] = json!(format!(
-                "{what}: an agent that harness runs sees it through a tool file's step, as harness's guide says under ### Calling a workspace, and nothing else shows it"
-            ));
+    match is_picture(&response) {
+        true => {
+            said["unread"] = json!(
+                "a picture: an agent that harness runs sees it through a tool file's step, as harness's guide says under ### Calling a workspace, and nothing else shows it"
+            );
         }
-        None => {
+        false => {
             said["body"] = serde_json::from_slice(&response.body)
                 .unwrap_or_else(|_| json!(String::from_utf8_lossy(&response.body)));
         }

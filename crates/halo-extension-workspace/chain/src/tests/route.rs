@@ -2,8 +2,8 @@
 //! its want and the agent, on a machine granting its tool, or waits queued for one of several to claim,
 //! and its answer names that node; a claim by a node they do not take, or a call not made by the
 //! program the agent's script calls (a fake harness seated as "harness"), is refused.
-use ::program::{Env, Error, MockChain, MockHost, Origin, code};
-use abi::carrier::{self, halo as carried};
+use ::program::{Error, MockChain, MockHost, Origin, code};
+use serde_json::{Value, json};
 
 use ::identity;
 
@@ -15,18 +15,6 @@ pub(super) const NODE_B: [u8; 32] = [8; 32];
 pub(super) struct World {
     pub(super) chain: MockChain,
     pub(super) placed: [halo::PlacementId; 2],
-}
-
-fn described(chain: &MockChain, node: &[u8], accepts: Vec<halo::Capability>) {
-    let store = chain.host(halo::PROGRAM);
-    let env = Env {
-        origin: Origin::Signed(node.to_vec()),
-        ..MockHost::env(halo::PROGRAM)
-    };
-    let act = carrier::Act::Halo(carried::Act::Describe { accepts });
-    store
-        .attempt(|| halo::Halo::carrier(&store.exec(env), act))
-        .unwrap();
 }
 
 pub(super) fn world() -> World {
@@ -56,12 +44,10 @@ pub(super) fn world() -> World {
     for node in [NODE_A, NODE_B] {
         halo::mock::joins(&chain, &node, owner, OWNER_KEY);
     }
-    let screened = vec![halo::Capability::Shell, halo::Capability::Screen];
-    described(&chain, &NODE_B, screened.clone());
-    halo::mock::needs(&chain, PROGRAM, &[halo::Capability::Shell]);
-    halo::mock::may_ask_for(&chain, PROGRAM, &[halo::Capability::Screen]);
+    let shell = [halo::Capability::Shell];
+    halo::mock::needs(&chain, PROGRAM, &shell);
     for node in [NODE_A, NODE_B] {
-        halo::mock::serves(&chain, OWNER_KEY, &node, PROGRAM, &screened);
+        halo::mock::serves(&chain, OWNER_KEY, &node, PROGRAM, &shell);
     }
     World {
         chain,
@@ -111,17 +97,6 @@ pub(super) fn read() -> Tool {
         offset: None,
         limit: None,
         pages: None,
-    }
-}
-
-pub(super) fn click() -> Tool {
-    Tool::Click {
-        x: 4,
-        y: 9,
-        width: 800,
-        height: 600,
-        button: None,
-        count: None,
     }
 }
 
@@ -235,23 +210,44 @@ fn a_call_only_one_nodes_terms_carry_is_that_nodes_at_once_with_no_claim() {
     assert_eq!(pending(&chain, &NODE_B).len(), 1);
 }
 
+pub(super) fn at_the_screen() -> [(&'static str, Value); 7] {
+    [
+        ("screenshot", json!({ "longest": null })),
+        (
+            "move",
+            json!({ "x": 4, "y": 9, "width": 800, "height": 600 }),
+        ),
+        (
+            "click",
+            json!({ "x": 4, "y": 9, "width": 800, "height": 600 }),
+        ),
+        (
+            "drag",
+            json!({ "from": [4, 9], "to": [5, 9], "width": 800, "height": 600 }),
+        ),
+        (
+            "scroll",
+            json!({ "x": 4, "y": 9, "width": 800, "height": 600, "dx": 0, "dy": 3 }),
+        ),
+        ("type", json!({ "text": "hello" })),
+        ("key", json!({ "keys": ["ctrl", "c"] })),
+    ]
+}
+
 #[test]
-fn a_tool_only_one_machine_grants_goes_to_its_node_and_one_no_machine_grants_is_refused() {
+fn a_tool_for_a_screen_a_mouse_or_a_keyboard_is_refused_and_asks_no_owner_for_anything() {
     let World { chain, .. } = world();
     let scout = agent(&chain, "scout");
-    let shot = Tool::Screenshot { longest: None };
-    through_harness(&chain, scout, wanting(&[], shot.clone()));
-    let [row] = pending(&chain, &NODE_B).try_into().unwrap();
-    let Calling { call, .. } = abi::decode(&row.ask).unwrap();
-    assert_eq!(call.tool, shot);
-    through_harness(&chain, scout, wanting(&[], click()));
-    let answers: Answers = chain.query(HARNESS, &()).unwrap();
-    let input = answers.last().unwrap().clone().unwrap_err();
-    assert_eq!(input.code, code::WRONG_STATE, "{}", input.message);
-    assert!(input.message.contains("input"), "{}", input.message);
-    assert!(claimed(&chain, &NODE_B, 2).is_err());
+    for (name, input) in at_the_screen() {
+        let tool = serde_json::from_value(json!({ name: input })).unwrap();
+        through_harness(&chain, scout, wanting(&[], tool));
+        let answers: Answers = chain.query(HARNESS, &()).unwrap();
+        let refused = answers.last().unwrap().clone().unwrap_err();
+        let said = (refused.code.as_str(), refused.message.as_str());
+        assert_eq!(said, (code::WRONG_STATE, NO_SCREEN));
+    }
     assert!(pending(&chain, &NODE_A).is_empty());
-    assert_eq!(pending(&chain, &NODE_B).len(), 1);
+    assert!(pending(&chain, &NODE_B).is_empty());
 }
 
 #[test]
@@ -700,7 +696,7 @@ fn a_call_that_names_its_node_is_that_nodes_at_once_and_refused_when_it_takes_no
     assert_eq!(codes(&chain), [code::WRONG_STATE], "node A takes it, B not");
     let answers: Answers = chain.query(HARNESS, &()).unwrap();
     let refused = answers.last().unwrap().clone().unwrap_err();
-    let does = [halo::Capability::Shell, halo::Capability::Screen];
+    let does = [halo::Capability::Shell];
     let lets_in = halo::Callers::Named(vec![scout]);
     let opens = halo::placing(&abi::hex(&NODE_B), PROGRAM, &does, &lets_in);
     assert!(refused.message.contains(&opens), "{refused}");

@@ -78,10 +78,6 @@ pub(crate) fn answerers() -> Query {
     Query::Answerers { page: page() }
 }
 
-pub(crate) fn opener() -> Query {
-    Query::Opener
-}
-
 pub(crate) fn calls() -> Query {
     Query::Calls {
         node: NODE.to_vec(),

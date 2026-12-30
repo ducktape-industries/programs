@@ -6,11 +6,12 @@ use std::pin::Pin;
 use std::task::{Context, Poll};
 
 use abi::BlobId;
-use abi::role::halo::{BLOBS_PUT, BlobsAsk, BlobsPut};
+use abi::role::halo::{BLOBS_PUT, BlobsAsk, BlobsPut, LAND, QUERY, QueryAsk};
+use blob::contract::{Op as Blobs, Released};
 use program::{Ctx, Error};
 
 use crate::answer::{Answering, Refused, Whole};
-use crate::{desktop, hosted};
+use crate::hosted;
 
 pub(crate) struct Named {
     pub(crate) whole: Whole,
@@ -51,7 +52,39 @@ pub(crate) async fn put(
 }
 
 async fn let_go(ctx: &Ctx, bundle: Bundle) -> Result<(), Error> {
-    desktop::let_go_of(ctx, bundle.number, &bundle.kind).await
+    let blobs = blobs_program(ctx).await?;
+    let mut from = Some(bundle.number);
+    while let Some(at) = from {
+        let release = Blobs::Release {
+            from: at,
+            to: bundle.number + 1,
+            kind: bundle.kind.clone(),
+        };
+        let asked = (blobs.clone(), abi::encode(&release));
+        let answer = ctx.call_raw(LAND, abi::encode(&asked)).await?;
+        let released: Released = abi::decode(&answer).map_err(program::kernel::error_from)?;
+        from = released.next;
+    }
+    Ok(())
+}
+
+pub(crate) async fn blobs_program(ctx: &Ctx) -> Result<String, Error> {
+    let roles = QueryAsk {
+        program: programs_contract::PROGRAM.to_owned(),
+        query: abi::encode(&programs_contract::Query::Roles),
+    };
+    let answer = ctx.call_raw(QUERY, abi::encode(&roles)).await?;
+    let programs_contract::Reply::Roles(roles) =
+        abi::decode(&answer).map_err(program::kernel::error_from)?
+    else {
+        return Err(program::invalid(
+            "programs answered Roles with another reply",
+        ));
+    };
+    let blobs = roles
+        .bound(abi::role::BLOBS)
+        .map_err(program::kernel::error_from)?;
+    Ok(blobs.to_owned())
 }
 
 type Going<'a> = Pin<Box<dyn Future<Output = Result<(), Error>> + 'a>>;

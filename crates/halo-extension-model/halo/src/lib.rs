@@ -1,6 +1,6 @@
 //! The model extension's placed code: it answers the calls model assigns to this node as its accounts
 //! (one a restart left is lost, one whose run broke fails with why), takes added accounts, renews
-//! grants, names a login to its registrant, makes a signed-in account, keeps the opener secret.
+//! grants, names a login to its registrant and makes a signed-in account.
 mod accounts;
 mod adapting;
 mod answer;
@@ -9,9 +9,7 @@ mod hosted;
 mod kept;
 mod login;
 mod named;
-mod opening;
 mod reply;
-mod sealed;
 mod sending;
 mod sign_in;
 mod speaking;
@@ -81,7 +79,7 @@ async fn handled(ctx: &Ctx, row: Call) -> Result<(), Error> {
             return replying.failed(ctx, why).await;
         }
     };
-    match answer::answer(ctx, &row.requester, &ask, &mut replying).await {
+    match answer::answer(ctx, &ask, &mut replying).await {
         Ok(()) => Ok(()),
         Err(error) => replying.failed(ctx, error.message).await,
     }
@@ -96,6 +94,14 @@ async fn opened(ctx: &Ctx) -> Result<(), Error> {
     halo_contract::placed_opens(ctx, &lanes, &contract::Op::OpenLanes).await
 }
 
+// the key that opened screenshots, which each computer that answered models kept: nothing opens with it
+async fn opener_forgotten(ctx: &Ctx) -> Result<(), Error> {
+    match hosted::keeps_secrets(&hosted::placement(ctx).await?) {
+        true => hosted::forget(ctx, "opener").await,
+        false => Ok(()),
+    }
+}
+
 async fn taken_up(ctx: &Ctx) -> Result<(), Error> {
     followed(ctx).await?;
     let renewal = accounts::renew(ctx).await;
@@ -108,7 +114,6 @@ async fn followed(ctx: &Ctx) -> Result<(), Error> {
     halo_queue::placed_follow_assigned(ctx, &placement.node).await?;
     halo_queue::placed_follow(ctx, &taking::following(&ctx.env().program, &placement.node)).await?;
     halo_queue::placed_follow(ctx, &usage::following(&ctx.env().program, &placement.node)).await?;
-    halo_queue::placed_follow(ctx, &opening::following(&ctx.env().program)).await?;
     let halo = ctx.env().role(abi::role::HALO)?.clone();
     halo_queue::placed_follow(ctx, &whom::following(&halo, placement.id)).await?;
     let lost = contract::Op::Lost {
@@ -146,7 +151,8 @@ impl Awaiting for ModelHalo {
         match event {
             Event::Placed { .. } => {
                 let opened = opened(&ctx).await;
-                opened.and(taken_up(&ctx).await)
+                let forgotten = opener_forgotten(&ctx).await;
+                opened.and(forgotten).and(taken_up(&ctx).await)
             }
             Event::Unfinished { .. } => taken_up(&ctx).await,
             Event::Seeded {
@@ -175,21 +181,6 @@ impl Awaiting for ModelHalo {
             } => {
                 let placement = hosted::placement(&ctx).await?;
                 taking::unanswered(&ctx, &placement.node, height, &writes, why).await
-            }
-            Event::Seeded {
-                id: opening::FOLLOWED,
-                ..
-            }
-            | Event::Changed {
-                id: opening::FOLLOWED,
-                ..
-            }
-            | Event::Unanswered {
-                id: opening::FOLLOWED,
-                ..
-            } => {
-                let placement = hosted::placement(&ctx).await?;
-                opening::given(&ctx, &placement).await
             }
             Event::Changed {
                 id: usage::FOLLOWED,

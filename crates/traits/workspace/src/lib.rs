@@ -6,7 +6,7 @@ mod carried;
 
 use std::future::Future;
 
-pub use answered::{Answered, PICTURE, Picture, SCREENSHOT, Screenshot, is_picture, is_screenshot};
+pub use answered::{Answered, PICTURE, Picture, is_picture};
 use borsh::{BorshDeserialize, BorshSchema, BorshSerialize};
 pub use carried::{AsAgent, Carried, CarriedAnswer, CarriedQuery, CarriedRequest};
 use pending_trait::Delivery;
@@ -87,8 +87,7 @@ pub struct Does {
     pub about: String,
     /// It goes on for as long as it likes, so its end is heard as a stream's.
     pub goes_on: bool,
-    /// It answers a [`Screenshot`], shown to a model and read by nobody else, so its answer is neither
-    /// kept nor followed as it comes.
+    /// Always false: no tool's answer is sealed.
     pub sealed: bool,
 }
 

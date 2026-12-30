@@ -1,10 +1,8 @@
 //! The workspace extension's words: a tool call a program makes for an agent, routed by the labels it
 //! wants of a machine, or to the node it names, and how far each agent's shell reaches on a node. A call
 //! answers its node and an http `Response` whole, or streams what `told` names.
-use abi::role::halo::Capability;
 use borsh::{BorshDeserialize, BorshSchema, BorshSerialize};
 use identity_contract::AccountNumber;
-use serde::Deserialize;
 
 pub use abi::role::halo::http::Response;
 pub use halo_queue::{Answer, Delivery, End, Event, Row, stream};
@@ -12,133 +10,19 @@ pub use store::{PageRequest, PageResponse};
 
 mod examples;
 mod told;
+mod tool;
 
 pub use told::{Begun, Edited, Fault, Long, Note, Ran, Refused, Stopped, Told, Written};
+pub use tool::{Button, NO_SCREEN, Tool};
 pub use workspace_trait::{
-    Answered, Carried, CarriedAnswer, CarriedQuery, CarriedRequest, PICTURE, Picture, SCREENSHOT,
-    Screenshot, is_picture, is_screenshot,
+    Answered, Carried, CarriedAnswer, CarriedQuery, CarriedRequest, PICTURE, Picture, is_picture,
 };
 
 pub const PROGRAM: &str = "ducktape-industries/workspace";
 
-#[derive(
-    Clone, Copy, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema, Deserialize,
-)]
-#[serde(rename_all = "snake_case")]
-pub enum Button {
-    Left,
-    Right,
-    Middle,
-}
-
 #[derive(Clone, Debug, Default, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
 pub struct Want {
     pub labels: Vec<String>,
-}
-
-#[derive(
-    Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema, Deserialize,
-)]
-#[serde(rename_all = "snake_case", deny_unknown_fields)]
-pub enum Tool {
-    Bash {
-        command: String,
-        #[serde(default)]
-        background: bool,
-    },
-    Stop {
-        id: u64,
-    },
-    Read {
-        path: String,
-        offset: Option<u64>,
-        limit: Option<u64>,
-        pages: Option<u32>,
-    },
-    Write {
-        path: String,
-        content: String,
-    },
-    Edit {
-        path: String,
-        old: String,
-        new: String,
-        all: Option<bool>,
-    },
-    Grep {
-        pattern: String,
-        path: Option<String>,
-        glob: Option<String>,
-        ignore_case: Option<bool>,
-        output_mode: Option<String>,
-        before: Option<u64>,
-        after: Option<u64>,
-        context: Option<u64>,
-        multiline: Option<bool>,
-    },
-    Glob {
-        pattern: String,
-        path: Option<String>,
-    },
-    Screenshot {
-        longest: Option<u32>,
-    },
-    Move {
-        x: u32,
-        y: u32,
-        width: u32,
-        height: u32,
-    },
-    Click {
-        x: u32,
-        y: u32,
-        width: u32,
-        height: u32,
-        button: Option<Button>,
-        count: Option<u8>,
-    },
-    Drag {
-        from: (u32, u32),
-        to: (u32, u32),
-        width: u32,
-        height: u32,
-        button: Option<Button>,
-    },
-    Scroll {
-        x: u32,
-        y: u32,
-        width: u32,
-        height: u32,
-        dx: i32,
-        dy: i32,
-    },
-    Type {
-        text: String,
-    },
-    Key {
-        keys: Vec<String>,
-    },
-}
-
-impl Tool {
-    pub fn grant(&self) -> Capability {
-        match self {
-            Tool::Screenshot { .. } => Capability::Screen,
-            Tool::Move { .. }
-            | Tool::Click { .. }
-            | Tool::Drag { .. }
-            | Tool::Scroll { .. }
-            | Tool::Type { .. }
-            | Tool::Key { .. } => Capability::Input,
-            Tool::Bash { .. }
-            | Tool::Stop { .. }
-            | Tool::Read { .. }
-            | Tool::Write { .. }
-            | Tool::Edit { .. }
-            | Tool::Grep { .. }
-            | Tool::Glob { .. } => Capability::Shell,
-        }
-    }
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
@@ -212,7 +96,7 @@ pub struct Reached {
     Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema, ::program::Described,
 )]
 #[tool_about(
-    "An agent's hands on a real computer: a shell and files. Reach for it when somebody asks you to use their computer or a server, to run a script or a tool this network has no op for, to open a spreadsheet, an archive or another file nothing here reads, or to look at a machine. RouteTo with delivery whole runs one command and answers what it printed; for what you do often, keep a tool file. You work in an empty folder of your own there, and a person's files are open to you only once its owner says so (Reach). No computer shows you its screen or takes your clicks today: say so, and see the guide's ## When something has to be clicked. Not here: which computers take you and who lets you in is halo's (Does), builds and test runs are compute's, and what others should find goes into files. The guide has ## Do one thing on a computer, ## Keep tools for what you do often and ## Let agents work on a computer."
+    "An agent's hands on a real computer: a shell and files. Reach for it when somebody asks you to use their computer or a server, to run a script or a tool this network has no op for, to open a spreadsheet, an archive or another file nothing here reads, or to look at a machine. RouteTo with delivery whole runs one command and answers what it printed; for what you do often, keep a tool file. You work in an empty folder of your own there, and a person's files are open to you only once its owner says so (Reach). You neither see its screen nor click there: see the guide's ## When something has to be clicked. Not here: which computers take you and who lets you in is halo's (Does), builds and test runs are compute's, and what others should find goes into files. The guide has ## Do one thing on a computer, ## Keep tools for what you do often and ## Let agents work on a computer."
 )]
 #[borsh(use_discriminant = true)]
 #[repr(u8)]
@@ -252,7 +136,7 @@ pub enum Op {
     Hear = 17,
     #[tool_op(ends = at_once, description = "A node, with its own key, says that the command of a call it was on, which was withdrawn or expired before the node answered it, is stopped or never started there: the row that asks the node to stop it goes. assigned is the block the call became the node's at.", example = crate::examples::stopped)]
     Stopped { call: u64, assigned: u64 } = 18,
-    #[tool_op(ends = at_once, description = "Run one thing on a computer and get what came of it: a command (bash), a file read, written, edited or searched, or what the mouse and keyboard do, for which no computer hands over a display today. You send it with network_call and delivery whole, which harness makes the call for; a screenshot, and output followed as it comes, take a tool file's step. node is the computer's key (halo's NodesOf lists a person's), null with no labels for any that takes it. One that works for its owner takes only calls that name it, a label is a name its halo terms carry, and how far you reach there is its owner's to say (Reach). Refused at once, saying who could change it and with which op, where no computer would take the call: workspace does not stand there or does not answer you, or it lacks the grant the tool needs, shell for bash, stop, read, write, edit, grep and glob, screen for screenshot, input for move, click, drag, scroll, type and key. Where several would take it, the first to claim it has it. A call has no deadline: one to a computer that is off waits. wait names a number of blocks after which it ends, counted anew from what its computer sends. It ends early too, refused, when the computer stops running workspace or its owner takes back a reach it uses. It answers node, the computer, and output, an HTTP response whose body is the tool's text, or JSON, {error} where its status is no success. A bash command is answered when it ends: id, node, exit_code or signal, stdout and stderr (stdout_hex, stderr_hex where they are no text), and for an output over 30,000 bytes its end, with stdout_long or stderr_long {bytes, at, unkept} naming the file in your folder that holds all of it. With background it runs on, its output in a log on that computer that read reads, and stop ends it by its id, which is the call's. A picture read comes as its media, size, width, height and the files chunk blobs it was put in. Leave carry out: harness puts its own there, the op prefix it takes what a command sends as its agent under.", returns = Answered, example = crate::examples::route_to)]
+    #[tool_op(ends = at_once, description = "Run one thing on a computer and get what came of it: a command (bash), a file read, written, edited or searched, in its shell. You send it with network_call and delivery whole, which harness makes the call for; a picture an agent looks at, and output followed as it comes, take a tool file's step. node is the computer's key (halo's NodesOf lists a person's), null with no labels for any that takes it. One that works for its owner takes only calls that name it, a label is a name its halo terms carry, and how far you reach there is its owner's to say (Reach). Refused at once, saying who could change it and with which op, where no computer would take the call: workspace does not stand there or does not answer you, or its owner grants it no shell. The tools for a screen, a mouse and a keyboard are refused everywhere: no computer hands those over. Where several would take it, the first to claim it has it. A call has no deadline: one to a computer that is off waits. wait names a number of blocks after which it ends, counted anew from what its computer sends. It ends early too, refused, when the computer stops running workspace or its owner takes back a reach it uses. It answers node, the computer, and output, an HTTP response whose body is the tool's text, or JSON, {error} where its status is no success. A bash command is answered when it ends: id, node, exit_code or signal, stdout and stderr (stdout_hex, stderr_hex where they are no text), and for an output over 30,000 bytes its end, with stdout_long or stderr_long {bytes, at, unkept} naming the file in your folder that holds all of it. With background it runs on, its output in a log on that computer that read reads, and stop ends it by its id, which is the call's. A picture read comes as its media, size, width, height and the files chunk blobs it was put in. Leave carry out: harness puts its own there, the op prefix it takes what a command sends as its agent under.", returns = Answered, example = crate::examples::route_to)]
     RouteTo {
         node: Option<Vec<u8>>,
         want: Want,

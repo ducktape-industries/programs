@@ -7,7 +7,6 @@ pub mod naming;
 pub mod pace;
 pub mod picture;
 pub mod time;
-pub mod unseal;
 
 use serde::de::IgnoredAny;
 use serde::{Deserialize, Deserializer, Serialize};
@@ -187,12 +186,6 @@ pub enum UserBlock {
         failed: bool,
         content: Vec<Shown>,
     },
-    SealedImage {
-        media: String,
-        blob: String,
-        agent: u64,
-        node: String,
-    },
     Kept {
         media: String,
         blobs: Vec<String>,
@@ -206,27 +199,13 @@ pub enum UserBlock {
 }
 
 // what a tool result shows: its text, and the pictures it carries, or names by the blobs that hold
-// their bytes (`Kept`) or their sealed bytes (`SealedImage`), as `UserBlock` does (`named`)
+// their bytes (`Kept`), as `UserBlock` does (`named`)
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(tag = "kind", rename_all = "snake_case", deny_unknown_fields)]
 pub enum Shown {
-    Text {
-        text: String,
-    },
-    Image {
-        media: String,
-        data: String,
-    },
-    SealedImage {
-        media: String,
-        blob: String,
-        agent: u64,
-        node: String,
-    },
-    Kept {
-        media: String,
-        blobs: Vec<String>,
-    },
+    Text { text: String },
+    Image { media: String, data: String },
+    Kept { media: String, blobs: Vec<String> },
 }
 
 const SHOWN_OF_A_CALL: usize = 500;
@@ -258,17 +237,6 @@ impl From<Shown> for UserBlock {
         match shown {
             Shown::Text { text } => UserBlock::Text { text },
             Shown::Image { media, data } => UserBlock::Image { media, data },
-            Shown::SealedImage {
-                media,
-                blob,
-                agent,
-                node,
-            } => UserBlock::SealedImage {
-                media,
-                blob,
-                agent,
-                node,
-            },
             Shown::Kept { media, blobs } => UserBlock::Kept { media, blobs },
         }
     }

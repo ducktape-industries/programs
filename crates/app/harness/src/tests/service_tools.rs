@@ -799,7 +799,7 @@ fn wanting_the_label() -> String {
     format!("{{ labels = [\"{WORKSPACE_LABEL}\"] }}")
 }
 
-fn workspace_tools() -> [(&'static str, String); 3] {
+fn workspace_tools() -> [(&'static str, String); 2] {
     let node = wanting_the_label();
     let read = format!(
         "name = \"read\"\ndescription = \"Read a file on the computer.\"\n\n[input]\npath = {{ type = \"string\", description = \"a path\" }}\noffset = {{ type = \"integer\", description = \"the first line\", optional = true }}\n\n[[step]]\nworkspace = {node}\ntool = \"read\"\nbody = {{ path = \"$path\", offset = \"$offset\" }}\nas = \"read\"\n"
@@ -807,23 +807,7 @@ fn workspace_tools() -> [(&'static str, String); 3] {
     let bash = format!(
         "name = \"bash\"\ndescription = \"Run a command on the computer.\"\n\n[input]\ncommand = {{ type = \"string\", description = \"the shell text\" }}\n\n[[step]]\nworkspace = {node}\ntool = \"bash\"\nbody = {{ command = \"$command\" }}\nstream = true\n"
     );
-    let screenshot = format!(
-        "name = \"screenshot\"\ndescription = \"See the computer's screen.\"\n\n[[step]]\nworkspace = {node}\ntool = \"screenshot\"\nas = \"shot\"\n"
-    );
-    [("read", read), ("bash", bash), ("screenshot", screenshot)]
-}
-
-fn described(chain: &MockChain, node: &[u8], accepts: Vec<halo::Capability>) {
-    use ::program::Program as _;
-    let store = chain.host(halo::PROGRAM);
-    let env = ::program::Env {
-        origin: ::program::Origin::Signed(node.to_vec()),
-        ..::program::MockHost::env(halo::PROGRAM)
-    };
-    let act = abi::carrier::Act::Halo(abi::carrier::halo::Act::Describe { accepts });
-    store
-        .attempt(|| halo::Halo::carrier(&store.exec(env), act))
-        .unwrap();
+    [("read", read), ("bash", bash)]
 }
 
 pub(super) fn workspaced(mut world: World) -> World {
@@ -832,15 +816,14 @@ pub(super) fn workspaced(mut world: World) -> World {
         .seat_awaiting::<workspace_chain::Workspace>(workspace::PROGRAM);
     let chain = &world.chain;
     halo::mock::joins(chain, &WORKSPACE_NODE, world.ada, ADA);
-    let screened = [halo::Capability::Shell, halo::Capability::Screen];
-    described(chain, &WORKSPACE_NODE, screened.to_vec());
-    halo::mock::needs(chain, workspace::PROGRAM, &screened);
+    let shell = [halo::Capability::Shell];
+    halo::mock::needs(chain, workspace::PROGRAM, &shell);
     halo::mock::places(
         chain,
         ADA,
         &WORKSPACE_NODE,
         workspace::PROGRAM,
-        &screened,
+        &shell,
         halo::Callers::Everyone,
     );
     answers_to(
@@ -1247,147 +1230,59 @@ fn a_kept_picture_a_workspace_names_is_written_whole_under_the_type_it_has() {
     assert_eq!(read_bytes(chain, path), bytes);
 }
 
-fn screenshot_answered(chain: &MockChain) -> (workspace::Row, BlobId, Vec<u8>) {
-    turn(chain, 3, &[("s1", "screenshot", json!({}))]);
-    chain.at(5, 0);
-    let row = handed_row(chain);
-    chain.at(6, 0);
+#[allow(deprecated)]
+#[test]
+fn a_picture_of_a_screen_an_earlier_build_kept_reaches_the_model_as_words() {
+    use crate::pictures::{Picture, PictureSource, added};
+    let world = workspaced(world());
+    let chain = &world.chain;
+    let thread = world.opened("m1", "look at the screen", Some(WINDOW));
+    let row = picture_asked(chain);
     let png = screen_png(64, 40);
-    let blob = chain.put_blob("screenshot", png.clone()).unwrap();
-    let shot = workspace::Screenshot {
+    let (blob, len) = (chain.put_blob("screenshot", png.clone()).unwrap(), 9);
+    let sealed = PictureSource::Sealed {
         blob,
-        len: png.len() as u64,
-        width: 64,
-        height: 40,
-        display: "main".to_owned(),
-    };
-    let Answer::Output(output) = raw(200, workspace::SCREENSHOT, &abi::encode(&shot)) else {
-        unreachable!()
-    };
-    let answer = workspace::Op::Answer {
-        id: row.id,
-        answer: workspace::Answer::Output(output),
-    };
-    as_workspace(chain, &answer);
-    (row, blob, png)
-}
-
-#[test]
-fn a_workspace_screenshot_is_held_for_the_conversation_and_reaches_the_model_node_sealed() {
-    let world = workspaced(world());
-    let chain = &world.chain;
-    let thread = world.opened("m1", "look at the screen", Some(WINDOW));
-    let (row, blob, png) = screenshot_answered(chain);
-    let workspace::Calling { call, .. } = abi::decode(&row.ask).unwrap();
-    let longest = Some(crate::pictures::LONGEST_SIDE_LOOKED_AT);
-    assert_eq!(call.tool, workspace::Tool::Screenshot { longest });
-    let said = json!({
-        "blob": abi::hex(blob.digest()),
-        "size": png.len(),
-        "width": 64,
-        "height": 40,
-        "display": "main",
-    });
-    assert_eq!(
-        json_result(chain, thread, "s1"),
-        json!({ "ok": true, "shot": said })
-    );
-    chain.at(7, 0);
-    let (request, _) = open_request(chain);
-    let wired = body(chain, &request);
-    let shown: Vec<Value> = (wired["messages"].as_array().unwrap().iter())
-        .flat_map(|message| message["blocks"].as_array().cloned().unwrap_or_default())
-        .flat_map(|block| block["content"].as_array().cloned().unwrap_or_default())
-        .collect();
-    let sealed = json!({
-        "kind": "sealed_image",
-        "media": "image/png",
-        "blob": abi::hex(blob.digest()),
-        "agent": abi::decode::<workspace::Calling>(&row.ask).unwrap().agent,
-        "node": abi::hex(&row.node),
-    });
-    assert!(
-        shown.contains(&sealed),
-        "the screenshot reaches the model node sealed: {shown:?}"
-    );
-    let read = (shown.iter()).any(|part| part["kind"] == "image");
-    assert!(!read, "harness never reads the screenshot: {shown:?}");
-}
-
-#[test]
-fn a_screenshot_kept_before_sealing_still_reads_and_reaches_the_model_as_words() {
-    use crate::pictures::{Picture, PictureSource};
-    use crate::state::{CALL_PICTURES, PICTURES};
-    let world = workspaced(world());
-    let chain = &world.chain;
-    let thread = world.opened("m1", "look at the screen", Some(WINDOW));
-    let (_, blob, png) = screenshot_answered(chain);
-    let unsealed = |pictures: Vec<Picture>| -> Vec<Picture> {
-        (pictures.into_iter())
-            .map(|picture| Picture {
-                source: PictureSource::Blob {
-                    blob,
-                    len: png.len() as u64,
-                },
-                ..picture
-            })
-            .collect()
+        len,
+        agent: 7,
+        node: WORKSPACE_NODE.to_vec(),
     };
     {
         let ctx = chain.host(&harness()).exec(chain.env(harness()));
-        let kept = PICTURES.scan(&ctx, PICTURES.prefix_of(&thread)).unwrap();
-        let called = CALL_PICTURES
-            .scan(&ctx, CALL_PICTURES.prefix_of(&thread))
-            .unwrap();
-        assert!(
-            !kept.is_empty() || !called.is_empty(),
-            "the screenshot is kept"
-        );
-        for (key, pictures) in kept {
-            PICTURES.put(&ctx, &key, &unsealed(pictures));
-        }
-        for (key, pictures) in called {
-            CALL_PICTURES.put(&ctx, &key, &unsealed(pictures));
+        for (name, source) in [
+            ("first", PictureSource::Blob { blob, len }),
+            ("second", sealed),
+        ] {
+            let name = name.to_owned();
+            added(&ctx, thread, "p1", Picture { name, source }).unwrap();
         }
     }
+    picture_named(chain, &row, &png);
     chain.at(7, 0);
     let (request, _) = open_request(chain);
-    let refused = json!({
-        "type": "error",
-        "error": { "type": "invalid_request_error", "message": "messages.0.content.2.image" },
-    });
-    answer(chain, &request, Answer::Output(response(400, refused)));
-    chain.at(8, 0);
-    let (request, _) = open_request(chain);
     let wired = body(chain, &request).to_string();
-    assert!(
-        wired.contains("taken before screenshots were sealed"),
-        "{wired}"
-    );
-    assert!(!wired.contains("sealed_image"), "{wired}");
-    assert!(!wired.contains("\"kind\":\"image\""), "{wired}");
+    for name in ["first", "second"] {
+        let blob = abi::hex(blob.digest());
+        let words =
+            format!("{name} (blob {blob}): not shown, as no tool takes a picture of a screen");
+        assert!(wired.contains(&words), "{wired}");
+    }
 }
 
 #[test]
-fn a_step_that_would_keep_or_stream_a_screenshot_is_refused_and_asks_no_node() {
+fn a_step_that_names_a_tool_for_the_screen_is_refused_and_asks_no_node() {
     let node = wanting_the_label();
-    for taken in ["stream = true\n", "keep = \"/home/Scout/kept/shot\"\n"] {
-        let world = workspaced(world());
-        let chain = &world.chain;
-        let tool = format!(
-            "name = \"screenshot\"\ndescription = \"See the computer's screen.\"\n\n[[step]]\nworkspace = {node}\ntool = \"screenshot\"\n{taken}"
-        );
-        commit(chain, ADA, "/home/Scout/tools/screenshot.toml", &tool);
-        let thread = world.opened("m1", "look at the screen", Some(WINDOW));
-        turn(chain, 3, &[("s1", "screenshot", json!({}))]);
-        chain.at(5, 0);
-        let said = refusal(chain, thread, "s1");
-        assert!(
-            said.contains("neither keeps nor streams"),
-            "{taken}: {said}"
-        );
-        assert!(workspace_rows(chain).is_empty(), "{taken}");
-    }
+    let world = workspaced(world());
+    let chain = &world.chain;
+    let tool = format!(
+        "name = \"screenshot\"\ndescription = \"See the computer's screen.\"\n\n[[step]]\nworkspace = {node}\ntool = \"screenshot\"\nas = \"shot\"\n"
+    );
+    commit(chain, ADA, "/home/Scout/tools/screenshot.toml", &tool);
+    let thread = world.opened("m1", "look at the screen", Some(WINDOW));
+    turn(chain, 3, &[("s1", "screenshot", json!({}))]);
+    chain.at(5, 0);
+    let said = refusal(chain, thread, "s1");
+    assert!(said.contains(workspace::NO_SCREEN), "{said}");
+    assert!(workspace_rows(chain).is_empty());
 }
 
 #[test]

@@ -57,7 +57,7 @@ impl Program for Workspace {
         halo: Some(Halo {
             grants: &[Capability::Workdir, Capability::Submit, Capability::Shell],
             targets: &["blobs"],
-            optional: &[Capability::Screen, Capability::Input],
+            optional: &[],
         }),
     };
 
@@ -343,6 +343,7 @@ async fn routed(ctx: &Ctx, routing: Routing, expire: impl Fn(u64) -> Op) -> Resu
         carry,
         reads,
     } = routing;
+    tools::offered(&call.tool)?;
     let node = match call.tool {
         Tool::Stop { id } => Some(running_on(ctx, id, agent)?),
         _ => node,
@@ -414,8 +415,7 @@ fn unopened(
             )));
         }
     }
-    let needs = calling.call.tool.grant();
-    let place = halo_queue::letting_in(ctx, node, PROGRAM, &[needs], calling.agent)?;
+    let place = halo_queue::letting_in(ctx, node, PROGRAM, &[NEEDS], calling.agent)?;
     let asked = ctx.ask_account_to_sign(owner, &format!("halo's Place, {place}"))?;
     Ok(wrong_state(format!("{nowhere}. {asked}")))
 }
@@ -448,7 +448,7 @@ fn nowhere(named: Option<&[u8]>, want: &Want, calling: &Calling) -> String {
         "{who} {PROGRAM} with halo terms that carry [{}] and take account {}, on a machine that grants {}, so this call has nowhere to run",
         want.labels.join(", "),
         calling.agent,
-        calling.call.tool.grant().as_str()
+        NEEDS.as_str()
     )
 }
 
@@ -533,12 +533,15 @@ fn runner_of(ctx: &QueryCtx, agent: AccountNumber) -> Result<Option<ProgramId>, 
     Ok(script.map(|script| script.calls))
 }
 
-pub fn grants(slot: &Placement, calling: &Calling) -> bool {
-    slot.grants.contains(&calling.call.tool.grant())
+/// The grant every tool needs.
+const NEEDS: Capability = Capability::Shell;
+
+pub fn grants(slot: &Placement) -> bool {
+    slot.grants.contains(&NEEDS)
 }
 
 fn takes(ctx: &QueryCtx, slot: &Placement, want: &Want, calling: &Calling) -> Result<bool, Error> {
-    match grants(slot, calling) {
+    match grants(slot) {
         true => halo_queue::takes(ctx, slot.id, &want.labels, calling.agent),
         false => Ok(false),
     }
@@ -593,7 +596,7 @@ pub fn not_taken(node: &[u8], id: u64, want: &Want, calling: &Calling) -> String
         abi::hex(node),
         want.labels.join(", "),
         calling.agent,
-        calling.call.tool.grant().as_str()
+        NEEDS.as_str()
     )
 }
 

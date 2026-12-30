@@ -40,10 +40,7 @@ fn writer(ctx: &QueryCtx, sound: &[BlobId]) -> Option<ProgramId> {
 fn sounds(ctx: &QueryCtx, pictures: &[Picture]) -> Vec<(ProgramId, Vec<BlobId>)> {
     let unwritten = |picture: &Picture| match &picture.source {
         PictureSource::Voice { sound, .. } => Some((writer(ctx, sound)?, sound.clone())),
-        PictureSource::File { .. }
-        | PictureSource::PlainJpeg { .. }
-        | PictureSource::Blob { .. }
-        | PictureSource::Sealed { .. } => None,
+        _ => None,
     };
     pictures.iter().filter_map(unwritten).collect()
 }

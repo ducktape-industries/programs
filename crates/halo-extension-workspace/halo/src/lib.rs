@@ -1,9 +1,8 @@
 //! The workspace extension's placed code: it claims each routed call its placement takes as it
-//! queues, and all still waiting when its terms move, runs each request its node is handed (shell
-//! tools as far as the agent reaches, screen, mouse, keyboard), and stops what the chain says to.
+//! queues, and all still waiting when its terms move, runs each request its node is handed (its
+//! shell, as far as the agent reaches), and stops what the chain says to.
 mod answer;
 mod ask;
-mod desktop;
 mod files;
 mod hosted;
 mod in_answer;
@@ -15,7 +14,7 @@ mod runs;
 mod search;
 
 use abi::role::halo::{Event, FollowAsk, Heads, Placement, ProcessAsk, Started};
-use contract::{Answer, Calling, End, Op, Tool, Want};
+use contract::{Answer, Calling, End, NO_SCREEN, Op, Tool, Want};
 use halo_queue::{Come, Queued};
 use program::{Awaiting, Ctx, Error, Placed, Program, QueryCtx};
 
@@ -64,7 +63,6 @@ struct Called {
     agent: u64,
     shell: Shell,
     tool: Tool,
-    bound: Vec<u8>,
 }
 
 async fn routed(
@@ -73,12 +71,7 @@ async fn routed(
     kept: runs::Kept,
     answering: Answering,
 ) -> Result<(), Error> {
-    let Called {
-        agent,
-        shell,
-        tool,
-        bound,
-    } = called;
+    let Called { agent, shell, tool } = called;
     let shell = &shell;
     let answered = match tool {
         Tool::Bash {
@@ -150,16 +143,14 @@ async fn routed(
             search::grep(ctx, shell, kept.call, asked).await
         }
         Tool::Glob { pattern, path } => search::glob(ctx, shell, kept.call, pattern, path).await,
-        Tool::Screenshot { longest } => {
-            let shot = desktop::screenshot(ctx, longest, bound).await;
-            return named::answered(ctx, answering, shot).await;
-        }
-        tool @ (Tool::Move { .. }
+        #[allow(deprecated)]
+        Tool::Screenshot { .. }
+        | Tool::Move { .. }
         | Tool::Click { .. }
         | Tool::Drag { .. }
         | Tool::Scroll { .. }
         | Tool::Type { .. }
-        | Tool::Key { .. }) => desktop::input(ctx, tool).await,
+        | Tool::Key { .. } => Err(Refused::new(409, NO_SCREEN)),
     };
     let whole = answered.unwrap_or_else(|refused| Whole::refused(&refused));
     answering.whole(ctx, &whole).await
@@ -189,17 +180,15 @@ async fn called(ctx: &Ctx, row: &halo_queue::Call) -> Result<Called, Refused> {
     })?;
     let reach = workspace::placed_reach(ctx, row.id, &row.node, agent).map_err(Refused::of)?;
     let shell = Shell::of(agent, Some(reach));
-    let bound = model_wire::unseal::bound(&row.requester, agent, &abi::hex(&row.node));
     Ok(Called {
         agent,
         shell,
         tool: call.tool,
-        bound,
     })
 }
 
 async fn takes(ctx: &Ctx, slot: &Placement, want: &Want, calling: &Calling) -> Result<bool, Error> {
-    match workspace::grants(slot, calling) {
+    match workspace::grants(slot) {
         true => halo_queue::placed_takes(ctx, slot.id, &want.labels, calling.agent).await,
         false => Ok(false),
     }
@@ -368,9 +357,6 @@ impl Placed for WorkspaceHalo {
 
 impl Awaiting for WorkspaceHalo {
     async fn execute(ctx: Ctx, event: Event) -> Result<(), Error> {
-        if let Event::Placed { .. } = event {
-            desktop::let_go_every(&ctx).await?;
-        }
         if let Event::Placed { .. } | Event::Unfinished { .. } = event {
             return followed(&ctx).await;
         }

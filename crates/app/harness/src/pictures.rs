@@ -1,8 +1,10 @@
 //! What an agent sees: each image a message carries, `image_view` opens or a workspace answers, kept
-//! as its source (a files snapshot or a blob held for the conversation) by its frame. Each request names
+//! as its source (a files snapshot) by its frame. Each request names
 //! a picture by the blobs that hold its bytes, which the model node reads: the file's own chunks, or a
 //! scaled copy's blob. Which of them is settled once: at once for a plain JPEG a call answered with its
 //! sides and chunks, else by a member that looks at it through `$reads`. One the model can't take is words.
+mod kept;
+
 use std::borrow::Cow;
 use std::collections::{BTreeMap, BTreeSet};
 use std::io::Cursor;
@@ -12,7 +14,8 @@ use ::program::{BlobId, Ctx, Error, ExecCtx, HashKind, QueryCtx, Range, all, cod
 use abi::role::reads;
 use borsh::{BorshDeserialize, BorshSchema, BorshSerialize};
 use files_trait::{EntryInfo, Node};
-use heard_text::{amount, named_with_what_opens_it};
+use heard_text::amount;
+pub use kept::{Picture, PictureSource};
 pub(crate) use model_wire::picture::{Format, dimensions, format, plain_jpeg};
 
 use crate::calls::refusal;
@@ -41,69 +44,6 @@ fn fits_a_side(width: u32, height: u32) -> Result<(), String> {
         false => Err(format!(
             "{width}×{height} px, too large to show: an image may be at most {LONGEST_SIDE} px on a side"
         )),
-    }
-}
-
-#[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
-pub struct Picture {
-    pub name: String,
-    pub source: PictureSource,
-}
-
-#[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
-#[borsh(use_discriminant = true)]
-#[repr(u8)]
-pub enum PictureSource {
-    File {
-        path: String,
-        snapshot: BlobId,
-    } = 0,
-    Blob {
-        blob: BlobId,
-        len: u64,
-    } = 1,
-    Sealed {
-        blob: BlobId,
-        len: u64,
-        agent: u64,
-        node: Vec<u8>,
-    } = 2,
-    Voice {
-        path: String,
-        snapshot: BlobId,
-        sound: Vec<BlobId>,
-    } = 3,
-    /// A file whose bytes are a plain JPEG (model-wire's `plain_jpeg`), as whoever read them for the call
-    /// that answered it said, with what its request needs of it.
-    PlainJpeg {
-        path: String,
-        snapshot: BlobId,
-        width: u32,
-        height: u32,
-        size: u64,
-        chunks: Vec<BlobId>,
-    } = 4,
-}
-
-impl Picture {
-    pub(crate) fn label(&self) -> String {
-        match &self.source {
-            PictureSource::File { path, snapshot }
-            | PictureSource::PlainJpeg { path, snapshot, .. }
-            | PictureSource::Voice { path, snapshot, .. } => {
-                named_with_what_opens_it(&self.name, path, snapshot)
-            }
-            PictureSource::Blob { blob, .. } => {
-                format!(
-                    "{} (screenshot blob {})",
-                    self.name,
-                    abi::hex(blob.digest())
-                )
-            }
-            PictureSource::Sealed { blob, .. } => {
-                format!("{} (sealed blob {})", self.name, abi::hex(blob.digest()))
-            }
-        }
     }
 }
 
@@ -151,12 +91,6 @@ pub(crate) enum Look {
         media: String,
         blobs: Vec<BlobId>,
     },
-    Sealed {
-        label: String,
-        blob: BlobId,
-        agent: u64,
-        node: Vec<u8>,
-    },
     Words(String),
 }
 
@@ -198,7 +132,6 @@ pub(crate) fn opened(ctx: &ExecCtx, thread: u64, call: &str, pictures: Vec<Pictu
 }
 
 pub(crate) fn added(ctx: &ExecCtx, thread: u64, call: &str, picture: Picture) -> Result<(), Error> {
-    held_from(ctx, thread, std::slice::from_ref(&picture))?;
     let key = (thread, call.to_owned());
     let mut pictures = CALL_PICTURES.get(ctx, &key)?.unwrap_or_default();
     pictures.push(picture);
@@ -222,7 +155,6 @@ pub(crate) fn dropped(ctx: &ExecCtx, thread: u64, call: &str) -> Result<(), Erro
 pub(crate) fn forked(ctx: &ExecCtx, from: u64, to: u64, frames: &[Frame]) -> Result<(), Error> {
     for frame in frames {
         if let Some(pictures) = PICTURES.get(ctx, &(from, frame.seq))? {
-            held_from(ctx, to, &pictures)?;
             PICTURES.put(ctx, &(to, frame.seq), &pictures);
         }
     }
@@ -232,15 +164,8 @@ pub(crate) fn forked(ctx: &ExecCtx, from: u64, to: u64, frames: &[Frame]) -> Res
     Ok(())
 }
 
-fn held_from(ctx: &ExecCtx, thread: u64, pictures: &[Picture]) -> Result<(), Error> {
-    for picture in pictures {
-        if let PictureSource::Sealed { blob, .. } = &picture.source {
-            ctx.blob_hold_on(*blob, source_line(thread, blob))?;
-        }
-    }
-    Ok(())
-}
-
+// the blob an earlier build held for the conversation beside such a picture
+#[allow(deprecated)]
 pub(crate) fn let_go_of_sources(ctx: &ExecCtx, thread: u64, pictures: &[Picture]) {
     for picture in pictures {
         if let PictureSource::Sealed { blob, .. } = &picture.source {
@@ -249,7 +174,7 @@ pub(crate) fn let_go_of_sources(ctx: &ExecCtx, thread: u64, pictures: &[Picture]
     }
 }
 
-fn source_line(thread: u64, blob: &BlobId) -> Vec<u8> {
+pub(crate) fn source_line(thread: u64, blob: &BlobId) -> Vec<u8> {
     let line = [b"picture-blob/".as_slice(), &abi::encode(blob)].concat();
     held_on(thread, &line)
 }
@@ -705,7 +630,7 @@ pub(crate) fn marks_of(looks: &[Look]) -> Vec<(String, BlobId)> {
         .iter()
         .filter_map(|look| match look {
             Look::Image { part, .. } => Some((crate::reading::mark(part), *part)),
-            Look::Words(_) | Look::Kept { .. } | Look::Sealed { .. } => None,
+            Look::Words(_) | Look::Kept { .. } => None,
         })
         .collect()
 }
@@ -773,29 +698,11 @@ fn kept_look(
         let said = crate::voices::said(ctx, sound);
         return Ok(Look::Words(heard_text::voice_told(&picture.label(), said)));
     }
-    if let PictureSource::Blob { .. } = &picture.source {
+    if picture.source.of_a_screen() {
         return Ok(Look::Words(format!(
-            "{}: not shown, as it was taken before screenshots were sealed; take it again",
+            "{}: not shown, as no tool takes a picture of a screen any more",
             picture.label()
         )));
-    }
-    if let PictureSource::Sealed {
-        blob, agent, node, ..
-    } = &picture.source
-    {
-        let label = picture.label();
-        return Ok(match hidden {
-            Some(hidden) => Look::Words(format!(
-                "{label}: not shown, as the model refused a request with it: {}",
-                hidden.why
-            )),
-            None => Look::Sealed {
-                label,
-                blob: *blob,
-                agent: *agent,
-                node: node.clone(),
-            },
-        });
     }
     if let Some(hidden) = hidden {
         return Ok(Look::Words(format!(
@@ -913,9 +820,9 @@ fn source(ctx: &QueryCtx, thread: u64, picture: &Picture) -> Result<(File, bool)
         | PictureSource::PlainJpeg { path, snapshot, .. } => {
             file(ctx, thread, path, snapshot, &decoding_limits())
         }
-        PictureSource::Blob { .. } => Err("it was taken before screenshots were sealed".into()),
-        PictureSource::Sealed { .. } => {
-            Err("it is sealed to the model nodes, which open it themselves".into())
+        #[allow(deprecated)]
+        PictureSource::Blob { .. } | PictureSource::Sealed { .. } => {
+            Err("it is a picture of a screen, which nothing opens".into())
         }
         PictureSource::Voice { .. } => Err("it is a voice, which transcripts writes down".into()),
     }

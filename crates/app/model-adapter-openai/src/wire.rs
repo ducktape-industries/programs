@@ -233,7 +233,7 @@ fn user(input: &mut Vec<Value>, blocks: &[UserBlock]) {
         match block {
             UserBlock::Text { text } => content.push(input_text(text)),
             UserBlock::Image { media, data } => content.push(input_image(media, data)),
-            UserBlock::SealedImage { .. } | UserBlock::Kept { .. } | UserBlock::Tools { .. } => {}
+            UserBlock::Kept { .. } | UserBlock::Tools { .. } => {}
             UserBlock::Result {
                 call,
                 content: shown,
@@ -243,9 +243,7 @@ fn user(input: &mut Vec<Value>, blocks: &[UserBlock]) {
                     .iter()
                     .filter_map(|shown| match shown {
                         Shown::Text { text } => Some(text.as_str()),
-                        Shown::Image { .. } | Shown::SealedImage { .. } | Shown::Kept { .. } => {
-                            None
-                        }
+                        Shown::Image { .. } | Shown::Kept { .. } => None,
                     })
                     .collect();
                 input.push(json!({
@@ -255,7 +253,7 @@ fn user(input: &mut Vec<Value>, blocks: &[UserBlock]) {
                 }));
                 let images = shown.iter().filter_map(|shown| match shown {
                     Shown::Image { media, data } => Some(input_image(media, data)),
-                    Shown::Text { .. } | Shown::SealedImage { .. } | Shown::Kept { .. } => None,
+                    Shown::Text { .. } | Shown::Kept { .. } => None,
                 });
                 content.extend(images);
             }

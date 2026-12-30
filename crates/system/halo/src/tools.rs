@@ -137,7 +137,7 @@ impl Described for Ops {
             ),
             op(
                 "Place",
-                "Put a program to work on a computer, or let one that stands there do more or answer more: the computer's owner alone. This one act is the whole of it, and nobody is asked anything again. does names the program's powers there: http (the web), secrets (keys kept there, sealed), process (commands in a sandbox), workdir (a folder of its own), shell (any command, as the computer's user), screen, input, loopback (the servers that listen only inside that computer, such as a model its person runs) and command (the commands a person approves for it one by one, with ApproveCommand). DoesThere answers under placing the ones to send, and under asks what the person may let it have beside. callers says who may use it there: {\"named\": [<accounts>]}, who join whoever may already, the owner being one from the start, or \"everyone\" in the network, an agent of anybody's too. A program has a power on a computer by this alone. No vote, no update of its code and no other program placed there gives it one, so a new version that wants more waits for this op with what it wants. The app asks the person with a card of the network's own that names the program, each power and who may use it, whoever wrote the op, so an account they entrusted with it (identity's Entrust) is refused, unless they agreed ahead to all that one asks (AgreeAhead). An agent places on its own computers with nobody's yes. One that stands keeps its slot and all it had: to give a program less take it off (Unplace) and place it again, and to take an account off its list send ChangeTerms. A new slot is called by naming its computer, whose own label is node=<key hex>. Refused where the program has no grants row (Grants), where the computer cannot do what it needs, with its own reason where it told one, and where does leaves out something the program would do there: that refusal writes the op out whole.",
+                "Put a program to work on a computer, or let one that stands there do more or answer more: the computer's owner alone. This one act is the whole of it, and nobody is asked anything again. does names the program's powers there: http (the web), secrets (keys kept there, sealed), process (commands in a sandbox), workdir (a folder of its own), shell (any command, as the computer's user), loopback (the servers that listen only inside that computer, such as a model its person runs) and command (the commands a person approves for it one by one, with ApproveCommand). DoesThere answers under placing the ones to send, and under asks what the person may let it have beside. callers says who may use it there: {\"named\": [<accounts>]}, who join whoever may already, the owner being one from the start, or \"everyone\" in the network, an agent of anybody's too. A program has a power on a computer by this alone. No vote, no update of its code and no other program placed there gives it one, so a new version that wants more waits for this op with what it wants. The app asks the person with a card of the network's own that names the program, each power and who may use it, whoever wrote the op, so an account they entrusted with it (identity's Entrust) is refused, unless they agreed ahead to all that one asks (AgreeAhead). An agent places on its own computers with nobody's yes. One that stands keeps its slot and all it had: to give a program less take it off (Unplace) and place it again, and to take an account off its list send ChangeTerms. A new slot is called by naming its computer, whose own label is node=<key hex>. Refused where the program has no grants row (Grants), where the computer cannot do what it needs, with its own reason where it told one, and where does leaves out something the program would do there: that refusal writes the op out whole.",
                 Op::Place {
                     node: node_key(),
                     program: "ducktape-industries/workspace".into(),
@@ -178,8 +178,8 @@ impl Described for Ops {
                 "Optional",
                 "Name the grants a program can do without, whole, or none to clear them: it is handed each on every computer that takes it, beyond those its Grants row needs. The validators' vote alone, refused, naming each computer, where the program runs on one that would then hand it a power its owner hasn't let it have (Place). ChangeOptional adds and takes back one and leaves the rest.",
                 Op::Optional {
-                    program: "ducktape-industries/workspace".into(),
-                    grants: vec![Capability::Screen, Capability::Input],
+                    program: "ducktape-industries/model".into(),
+                    grants: vec![Capability::Loopback],
                 },
             ),
             op(
@@ -332,8 +332,8 @@ impl Described for Ops {
                 "ChangeOptional",
                 "Add grants to those a program can do without (Optional) and take some back, and leave the rest as they are: the validators' vote alone, refused where Optional is.",
                 Op::ChangeOptional {
-                    program: "ducktape-industries/workspace".into(),
-                    add: vec![Capability::Screen],
+                    program: "ducktape-industries/model".into(),
+                    add: vec![Capability::Loopback],
                     remove: Vec::new(),
                 },
             ),
@@ -459,7 +459,7 @@ impl Described for Queries {
             ),
             query(
                 "Machine",
-                "The grants a computer can do as it told them, or null: it told none, and can do every grant but screen and input.",
+                "The grants a computer can do as it told them, or null: it told none, and can do every grant but screen and input, which no computer hands out.",
                 Query::Machine { key: node_key() },
             ),
             answered(

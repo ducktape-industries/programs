@@ -3,9 +3,7 @@
 //! let its agent in.
 use ::program::{MockChain, Origin, code};
 
-use super::route::{
-    World, agent_of, click, codes, pending, read, terms, through_harness, to_node, world,
-};
+use super::route::{World, agent_of, codes, pending, read, terms, through_harness, to_node, world};
 use super::{AccountNumber, Answers, HARNESS, OTHER_KEY, OWNER_KEY};
 use crate::*;
 
@@ -84,17 +82,10 @@ fn an_owner_is_asked_for_one_placement_that_names_the_agent_and_all_that_is_done
     let scout = agent_of(&chain, OWNER_KEY, "scout");
     through_harness(&chain, scout, to_node(Some(LAPTOP), read(), 1));
     let to_run = last_refusal(&chain);
-    let op = |does: &[halo::Capability]| {
-        let node = abi::hex(&LAPTOP);
-        let callers = halo_queue::Callers::Named(vec![scout]);
-        halo_queue::placing(&node, PROGRAM, does, &callers)
-    };
-    let shell = halo::Capability::Shell;
-    assert!(to_run.contains(&op(&[shell])), "{to_run}");
-    through_harness(&chain, scout, to_node(Some(LAPTOP), click(), 2));
-    let to_click = last_refusal(&chain);
-    let beside = op(&[shell, halo::Capability::Input]);
-    assert!(to_click.contains(&beside), "{to_click}");
+    let callers = halo_queue::Callers::Named(vec![scout]);
+    let shell = [halo::Capability::Shell];
+    let op = halo_queue::placing(&abi::hex(&LAPTOP), PROGRAM, &shell, &callers);
+    assert!(to_run.contains(&op), "{to_run}");
 }
 
 #[test]

@@ -8152,25 +8152,6 @@
       }
     ],
     [
-      "SealedOpener",
-      {
-        "struct": {
-          "fields": {
-            "named_fields": [
-              [
-                "key",
-                "[u8; 32]"
-              ],
-              [
-                "sealed",
-                "Vec<u8>"
-              ]
-            ]
-          }
-        }
-      }
-    ],
-    [
       "SignIn",
       {
         "struct": {
@@ -8733,10 +8714,6 @@
                 "u64"
               ],
               [
-                "opener/",
-                "SealedOpener"
-              ],
-              [
                 "order/",
                 "Vec<String>"
               ],
@@ -8807,10 +8784,6 @@
               [
                 "askers/",
                 "u64"
-              ],
-              [
-                "opener-key",
-                "[u8; 32]"
               ],
               [
                 "owners",
@@ -9893,6 +9866,10 @@
               ],
               [
                 "number of the last report let go",
+                "()"
+              ],
+              [
+                "key that opened screenshots",
                 "()"
               ],
               [

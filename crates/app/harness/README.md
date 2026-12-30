@@ -628,8 +628,7 @@ placement's terms take it (the terms, whose labels the program's placers or the 
 every label it wants, a `reserved` placement takes only calls that want some, and terms that name
 callers only theirs; one that works for its owner, as on a computer a person added, takes the calls of
 their agents and of whom they lent it to, and only those that name the node, which the refusal of one
-that names none lists) and whose machine grants the tool: shell for bash, stop, read, write, edit,
-grep and glob, screen for screenshot, input for move, click, drag, scroll, type and key. That
+that names none lists) and whose machine grants it a shell. That
 node's workspace placement runs it on that computer as far as the node's owner lets the agent
 reach (workspace `Reach`): by default confined to the agent's own folder under the placement's,
 which it writes, and the computer's system folders, which it reads, plus each path the owner opens
@@ -661,28 +660,6 @@ included), or with `stream = true` on the last step as a service stream, its eve
 the program that was asked alone. A picture answered whole comes named, never carried: its node
 puts it as files chunk blobs and answers their ids (`Picture`), and harness holds them for the call and
 commits the file from them, so no block carries the picture.
-A screenshot answers a blob the node put, sealed to model's opener key and bound to
-the program, agent and node the call came from: harness holds it for the conversation without
-reading it, beside the agent and the node the whole answer names, and the model node that answers opens it and shows
-it to the model with the result only where those match; and `as` holds `{blob, size, width, height, display}`. A step that takes a
-screenshot neither keeps nor streams it. Until a node runs model there is no opener key, and a screenshot is
-refused.
-
-The opener key is one ed25519 key. The first node model is placed on draws it and records its
-public half with its own node key, so no person holds the secret and no vote is needed; when no
-node model runs on holds the key named now, the next one draws another, also a node that comes back
-holding an earlier key. The secret
-lives only on the nodes model is placed on: a node keeps the secret model's row for it carries only
-when it is that key's, and each node holding it seals it on only to the other nodes halo places
-model on now and model's accounts sit on. So whoever may place model on a node can read every screenshot taken while that node holds the
-secret. Taking a node off model does not take the secret back. The validators' vote may name a new key in
-model's params, which wins over the drawn one, and a
-screenshot sealed to the old one reaches the model as words, to be taken again. No node holds a
-voted key's secret until one is given it, so the first node gets that secret by hand, and until
-then every screenshot reaches the model as words: the validators make the key pair on a trusted machine, seal its 32-byte seed
-with the program's name (`abi::encode(&("ducktape-industries/model", seed))`) to that node's key as an age file, send
-model `Opener { node, key, sealed }` as the node's owner, and delete the pair; the nodes pass it on
-from there.
 
 ### Running on a compute machine
 
@@ -1219,9 +1196,8 @@ that message or reads it through the chat tools: its name, its path and snapshot
 it is shown and told of it, since a message handed on to another conversation goes with its text alone. A file
 that files does not show at that snapshot (its path changed since, or it never came from a linked network) is
 said to be one, with no snapshot to open.
-The pictures harness kept before each named its source (a files path at a snapshot, or a sealed blob
-held for the conversation, as a workspace screenshot is, which harness never reads and the model
-node that answers opens; a screenshot kept unsealed before that reads as words, never shown) move to the rows that name it by
+The pictures harness kept before each named its source (a files path at a snapshot; one of a screen, which
+earlier builds could keep, reads as words and is never shown) move to the rows that name it by
 an upgrade, a bounded page a run. A picture shown before requests named blobs is the base64 a request
 splices, which its sealed messages still hold: another walk moves its row (`picture-part/`) to the ones
 read now, where it stays that part until its conversation is summarized. The notice queue harness kept before conversations owned the

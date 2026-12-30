@@ -9,7 +9,6 @@ use model_adapter_trait::{self as adapter, Adapter, Ask, Told};
 use crate::accounts::{self, Account, Auth, Grant};
 use crate::answer::{Asking, body_of, limited_report, windows};
 use crate::kept;
-use crate::opening;
 use crate::reply::Replying;
 use crate::sending::{headed, merged_into};
 use crate::taking;
@@ -822,44 +821,6 @@ fn a_logins_usage_is_its_windows_or_why_none_was_read() {
     assert!(matches!(another, Reading::Unread(_)), "{another:?}");
 }
 
-fn sealed_for(program: &str, key: [u8; 32], value: &[u8]) -> Vec<u8> {
-    let seeds = delivery::Seeds {
-        ephemeral: [3; 32],
-        file_key: [4; delivery::FILE_KEY],
-        nonce: [5; delivery::PAYLOAD_NONCE],
-    };
-    let plain = abi::encode(&(program.to_owned(), value.to_vec()));
-    delivery::seal(delivery::node_recipient(&key).unwrap(), &seeds, &plain).unwrap()
-}
-
-#[test]
-fn a_shot_sealed_to_the_opener_key_opens_with_its_seed_naming_whom_it_was_sealed_for() {
-    let seed = [11; 32];
-    let key = opening::key_of(&seed);
-    let shot = abi::encode(&(b"bound".to_vec(), b"png".to_vec()));
-    let file = sealed_for("model", key, &shot);
-    assert_eq!(
-        opening::shot(&seed, &file),
-        Ok(("model".to_owned(), b"bound".to_vec(), b"png".to_vec()))
-    );
-    let rotated = opening::shot(&[12; 32], &file).unwrap_err();
-    assert!(rotated.contains("take it again"), "{rotated}");
-    let elsewhere = sealed_for("workspace", key, &shot);
-    assert_eq!(opening::shot(&seed, &elsewhere).unwrap().0, "workspace");
-}
-
-#[test]
-fn a_shot_is_this_programs_under_the_id_it_runs_as_or_a_name_a_rename_moved_it_from() {
-    assert!(opening::for_me("owner/model", "owner/model", None));
-    assert!(opening::for_me("owner/model", "model", Some("owner/model")));
-    assert!(!opening::for_me(
-        "owner/model",
-        "workspace",
-        Some("workspace")
-    ));
-    assert!(!opening::for_me("owner/model", "gone", None));
-}
-
 #[test]
 fn every_follow_a_refused_run_left_is_worked_again_as_the_change_it_was_handed() {
     use abi::role::halo::Event;
@@ -869,7 +830,7 @@ fn every_follow_a_refused_run_left_is_worked_again_as_the_change_it_was_handed()
         let _step = program::awaiting::start::<crate::ModelHalo>(exec, &abi::encode(&event));
         host.take_calls().len()
     };
-    for id in [0, taking::FOLLOWED, opening::FOLLOWED, whom::FOLLOWED] {
+    for id in [0, taking::FOLLOWED, whom::FOLLOWED] {
         let changed = began(Event::Changed {
             id,
             since: 1,
@@ -885,42 +846,6 @@ fn every_follow_a_refused_run_left_is_worked_again_as_the_change_it_was_handed()
         });
         assert_eq!((id, changed, unanswered), (id, 1, 1));
     }
-}
-
-#[test]
-fn a_sealed_opener_is_kept_only_as_the_seed_of_the_key_its_row_names() {
-    let seed = [11; 32];
-    let key = opening::key_of(&seed);
-    assert_eq!(opening::seed_of(key, &seed), Some(seed));
-    assert_eq!(opening::seed_of(key, &[12; 32]), None, "another key's");
-    assert_eq!(opening::seed_of(key, &seed[..31]), None, "no seed at all");
-}
-
-#[test]
-fn a_seed_kept_from_before_another_key_was_drawn_is_not_the_opener_now() {
-    let seed = [11; 32];
-    let named = Some(opening::key_of(&seed));
-    assert_eq!(opening::current(Some(seed), named), Some(seed));
-    assert_eq!(opening::current(Some(seed), Some([1; 32])), None);
-    assert_eq!(opening::current(Some(seed), None), None);
-    assert_eq!(opening::current(None, named), None);
-}
-
-#[test]
-fn the_secret_goes_on_to_each_other_node_whose_row_names_another_key_or_none() {
-    let key = [1; 32];
-    let (me, holds, stale, none) = (vec![9; 32], vec![2; 32], vec![3; 32], vec![4; 32]);
-    let row = |key: [u8; 32]| model::SealedOpener {
-        key,
-        sealed: Vec::new(),
-    };
-    let on_node = [&stale, &holds, &none, &stale, &me].map(|node| node.clone());
-    let given = [(holds.clone(), row(key)), (stale.clone(), row([7; 32]))];
-    assert_eq!(
-        opening::unopened(&me, key, &on_node, &given),
-        [stale, none],
-        "each node once, never this one"
-    );
 }
 
 #[test]

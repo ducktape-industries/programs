@@ -1,12 +1,9 @@
 //! What a call answered whole comes back as: the computer it was made on, and what the tool said there
-//! as an HTTP response, whose media type tells a picture and a screenshot from words.
-use abi::BlobId;
+//! as an HTTP response, whose media type tells a picture from words.
 use abi::role::halo::http::Response;
 use borsh::{BorshDeserialize, BorshSchema, BorshSerialize};
 use serde::{Deserialize, Serialize};
 
-/// The type of an answer whose body is a [`Screenshot`], in Borsh.
-pub const SCREENSHOT: &str = "application/x-ducktape-screenshot";
 /// The type of an answer whose body is a [`Picture`], as JSON.
 pub const PICTURE: &str = "application/x-ducktape-picture";
 
@@ -15,16 +12,6 @@ pub const PICTURE: &str = "application/x-ducktape-picture";
 pub struct Answered {
     pub node: Vec<u8>,
     pub output: Vec<u8>,
-}
-
-/// A picture of a screen, sealed to the computers that answer models: a blob nobody else reads.
-#[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
-pub struct Screenshot {
-    pub blob: BlobId,
-    pub len: u64,
-    pub width: u32,
-    pub height: u32,
-    pub display: String,
 }
 
 /// An image a tool found or a PDF's page it drew, of type `media`: `size` bytes, in the `chunk`
@@ -45,20 +32,12 @@ pub struct Picture {
     pub plain: bool,
 }
 
-pub fn is_screenshot(response: &Response) -> bool {
-    is_of(response, SCREENSHOT)
-}
-
 pub fn is_picture(response: &Response) -> bool {
-    is_of(response, PICTURE)
-}
-
-fn is_of(response: &Response, media: &str) -> bool {
     let named = response
         .headers
         .iter()
         .find(|(name, _)| name.eq_ignore_ascii_case("content-type"))
         .and_then(|(_, value)| value.split(';').next())
-        .is_some_and(|value| value.trim().eq_ignore_ascii_case(media));
+        .is_some_and(|value| value.trim().eq_ignore_ascii_case(PICTURE));
     named & (200..300).contains(&response.status)
 }

@@ -99,9 +99,7 @@ fn shows(shown: &Shown) -> Value {
             "type": "resource",
             "resource": { "uri": "ducktape:attachment", "mimeType": media, "blob": data },
         }),
-        Shown::SealedImage { .. } | Shown::Kept { .. } => {
-            words("(A picture that can't be shown here.)")
-        }
+        Shown::Kept { .. } => words("(A picture that can't be shown here.)"),
     }
 }
 

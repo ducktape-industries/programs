@@ -30,7 +30,7 @@ use ::program::schema::{Table, joined};
 use ::program::tools::Tools;
 use ::program::{
     Awaiting, Cause, Ctx, Error, ExecCtx, MessageId, Outcome, Program, QueryCtx, already_exists,
-    decoded, invalid, not_found, unauthorized, unexpected_reply, wrong_state,
+    invalid, not_found, unauthorized, unexpected_reply, wrong_state,
 };
 use abi::AccountNumber;
 use abi::open::Open;
@@ -52,17 +52,6 @@ use status::{LABELS, LAST_NUMBER, number};
 use std::collections::{BTreeMap, BTreeSet};
 use store::glance::{Glance, GlanceMark};
 use store::{Item, KeyCodec, Map, Set};
-
-#[derive(Clone, Debug, Default, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
-pub struct Config {
-    pub opener: Option<[u8; 32]>,
-}
-
-#[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
-pub struct SealedOpener {
-    pub key: [u8; 32],
-    pub sealed: Vec<u8>,
-}
 
 type Key = (String, String);
 
@@ -134,8 +123,6 @@ const MEMBERS: Set<Vec<u8>> = Set::new("members/");
 const USAGE: Map<Key, LastRead> = Map::new("usage/");
 const COUNTS: Map<Key, Counts> = Map::new("counts/");
 pub const USAGE_ASKED: Item<u64> = Item::new("usage-asked");
-pub const OPENERS: Map<Vec<u8>, SealedOpener> = Map::new("opener/");
-pub const OPENER: Item<[u8; 32]> = Item::new("opener-key");
 const OWNERS: Item<ownership_contract::GroupId> = Item::new("owners");
 const ORDER: Map<String, Vec<String>> = Map::new("order/");
 pub const ARRIVED: Set<(String, u64)> = Set::new("arrived/");
@@ -213,7 +200,6 @@ const OWN: &[Table] = &[
     USAGE.table(),
     COUNTS.table(),
     USAGE_ASKED.table(),
-    OPENERS.table(),
     ORDER.table(),
     ARRIVED.table(),
     RETURNED.table(),
@@ -232,7 +218,6 @@ const OWN: &[Table] = &[
     RETURNED_FOR.table(),
     REQUIREMENTS.table(),
     ASKERS.table(),
-    OPENER.table(),
     OWNERS.table(),
     RENEWALS.table(),
     LAPSES.table(),
@@ -366,7 +351,7 @@ impl Program for Model {
     Limits(ctx, request) => limits_of(ctx, &request.page),
     Unreached(ctx, request) => unreached_of(ctx, &request.page),
     Answerers(ctx, request) => answerers(ctx, &request.page),
-    Opener(ctx, _) => opener_key(ctx),
+    Opener(_ctx, _) => Err(invalid(contract::on_chain::NO_OPENER)),
     Order(ctx, request) => Ok(names(&ordered(ctx, &request.provider)?)),
     Owners(ctx, _) => ownership_contract::network_owners_or(ctx, &OWNERS),
     Calls(ctx, request) => halo_queue::pending_calls(ctx, &request.node, &request.page),
@@ -537,7 +522,7 @@ impl Awaiting for Model {
                 };
                 halo_queue::hear_lost(&ctx, &lost)
             }
-            Op::Opener { node, key, sealed } => opener(&ctx, node, key, sealed),
+            Op::Opener { .. } => Err(invalid(contract::on_chain::NO_OPENER)),
             Op::Order { provider, name, at } => reorder(&ctx, (provider, name), at),
             Op::Ahead { provider, name, of } => ahead(&ctx, (provider, name), &of),
             Op::Hand { .. } => Err(invalid(
@@ -559,88 +544,6 @@ impl Awaiting for Model {
             | Op::ReportLogin { .. } => Err(invalid(contract::on_chain::GONE)),
         }
     }
-}
-
-pub fn config(ctx: &QueryCtx) -> Result<Config, Error> {
-    let programs = ctx.env().role(abi::role::PROGRAMS)?.clone();
-    let asked = programs_contract::Query::Program(ctx.env().program.clone());
-    match ctx.query::<programs_contract::Query, programs_contract::Reply>(programs, &asked)? {
-        programs_contract::Reply::Program {
-            entry: Some(entry), ..
-        } if !entry.params.is_empty() => decoded(PROGRAM, "Config", &entry.params),
-        programs_contract::Reply::Program { .. } => Ok(Config::default()),
-        _ => Err(wrong_state("programs answered Program with another reply")),
-    }
-}
-
-pub fn opener_key(ctx: &QueryCtx) -> Result<Option<[u8; 32]>, Error> {
-    match config(ctx)?.opener {
-        Some(voted) => Ok(Some(voted)),
-        None => OPENER.get(ctx),
-    }
-}
-
-fn keeps_secrets(ctx: &QueryCtx, node: &[u8]) -> Result<bool, Error> {
-    let slot = halo_queue::placed_on(ctx, node)?;
-    Ok(slot.is_some_and(|slot| slot.grants.contains(&Grant::Secrets)))
-}
-
-fn undrawn(ctx: &QueryCtx) -> Result<bool, Error> {
-    if config(ctx)?.opener.is_some() {
-        return Ok(false);
-    }
-    let Some(drawn) = OPENER.get(ctx)? else {
-        return Ok(true);
-    };
-    for (node, row) in OPENERS.all(ctx)? {
-        let held = row.key == drawn && keeps_secrets(ctx, &node)?;
-        if held {
-            return Ok(false);
-        }
-    }
-    Ok(true)
-}
-
-fn opener(ctx: &ExecCtx, node: Vec<u8>, key: [u8; 32], sealed: Vec<u8>) -> Result<(), Error> {
-    let signer = ctx.env().signer()?;
-    let draws = signer.as_slice() == node.as_slice() && undrawn(ctx)?;
-    let named = match draws {
-        true => key,
-        false => opener_key(ctx)?.ok_or_else(|| {
-            wrong_state("no opener key is drawn yet: the first node model runs on draws it")
-        })?,
-    };
-    if key != named {
-        return Err(wrong_state(format!(
-            "the opener key is {} now, not {}",
-            abi::hex(&named),
-            abi::hex(&key)
-        )));
-    }
-    if sealed.is_empty() {
-        return Err(invalid("the opener's secret comes sealed to the node"));
-    }
-    if !keeps_secrets(ctx, &node)? {
-        return Err(wrong_state(format!(
-            "node {} does not run model, or does not let it keep secrets: only one that does holds the opener",
-            abi::hex(&node)
-        )));
-    }
-    let from_a_model_node =
-        signer.as_slice() != node.as_slice() && halo_queue::placed_on(ctx, &signer)?.is_some();
-    let its_owner = ctx.sender_account().ok() == Some(halo_queue::owner_of(ctx, &node)?);
-    let may_give = draws || from_a_model_node || its_owner;
-    if !may_give {
-        return Err(unauthorized(format!(
-            "only another node model is placed on, or node {}'s owner, gives it the opener",
-            abi::hex(&node)
-        )));
-    }
-    if draws {
-        OPENER.put(ctx, &key);
-    }
-    OPENERS.put(ctx, &node, &SealedOpener { key, sealed });
-    Ok(())
 }
 
 fn open_lanes(ctx: &ExecCtx) -> Result<(), Error> {
@@ -2056,7 +1959,6 @@ fn first_of_each<K: KeyCodec>(
 }
 
 fn forgotten(ctx: &ExecCtx, node: &Vec<u8>, limit: u64) -> Result<bool, Error> {
-    OPENERS.remove(ctx, node);
     let first = PageRequest::first(limit.clamp(1, u64::from(MAX_PAGE)));
     let sealed_to_it = ON_NODE.range_of(ctx, node, &first)?;
     for (_, key) in sealed_to_it.items {
@@ -2343,7 +2245,7 @@ pub fn describe(op: &Op) -> describe::Description {
             Vec::new(),
         ),
         Op::Opener { node, .. } => (
-            format!("Give node {} the opener key", abi::hex(node)),
+            format!("Give node {} a key, which is refused", abi::hex(node)),
             Vec::new(),
         ),
         Op::Order { provider, name, at } => (

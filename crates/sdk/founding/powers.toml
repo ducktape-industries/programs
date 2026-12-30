@@ -15,4 +15,4 @@
 "ducktape-industries/storage-bucket" = ["http", "secrets"]
 "ducktape-industries/storage-folder" = ["secrets", "workdir"]
 "ducktape-industries/transcripts" = ["process"]
-"ducktape-industries/workspace" = ["input", "screen", "shell", "workdir"]
+"ducktape-industries/workspace" = ["shell", "workdir"]

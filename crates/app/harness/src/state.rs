@@ -245,7 +245,7 @@ impl ToolAsked {
             node: self.node,
             delivery,
             as_agent: None,
-            longest: Some(crate::pictures::LONGEST_SIDE_LOOKED_AT),
+            longest: None,
         }
     }
 }

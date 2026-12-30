@@ -1,6 +1,6 @@
-//! The host calls the model placement makes: its secrets (the accounts and opener secret it holds,
-//! their grants, a value sealed to it or another node), its randomness, this placement, the node's ops
-//! landed, queries, a lane's streams and feeds, HOLD and a lock.
+//! The host calls the model placement makes: its secrets (the accounts it holds, their grants, a value
+//! sealed to it or another node), its randomness, this placement, the node's ops landed, queries, a
+//! lane's streams and feeds, HOLD and a lock.
 use abi::role::halo::{
     BLOBS_READ, BlobsRead, Capability, HOLD, LAND, LANE, LOCK, LaneAsk, Lock, LockAsk, PLACEMENT,
     Placement, QUERY, QUERY_AT, QUERY_HERE, QueryAsk, QueryAt, QueryHere, SECRETS, SecretAsk,
@@ -52,13 +52,20 @@ pub(crate) async fn keep(ctx: &Ctx, name: &str, value: Vec<u8>) -> Result<(), Er
     ctx.call_raw(SECRETS, abi::encode(&ask)).await.map(drop)
 }
 
+pub(crate) async fn forget(ctx: &Ctx, name: &str) -> Result<(), Error> {
+    let ask = SecretAsk::Remove {
+        name: name.to_owned(),
+    };
+    ctx.call_raw(SECRETS, abi::encode(&ask)).await.map(drop)
+}
+
 pub(crate) async fn placement(ctx: &Ctx) -> Result<Placement, Error> {
     let answer = ctx.call_raw(PLACEMENT, Vec::new()).await?;
     read("Placement", &answer)
 }
 
 /// Whether this computer lets model keep secrets. One that doesn't holds only accounts that need
-/// nothing, such as a server of its owner's, and no opener key.
+/// nothing, such as a server of its owner's.
 pub(crate) fn keeps_secrets(placement: &Placement) -> bool {
     placement.grants.contains(&Capability::Secrets)
 }

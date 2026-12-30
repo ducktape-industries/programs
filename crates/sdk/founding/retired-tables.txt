@@ -100,6 +100,8 @@ attribution live/ what each account held of them, which its standing notices ans
 attribution live-walk how far the walk that filled live/ had come: cleared by the same walk "changes by account let go"
 valset asked-newest/ the newest ask of a few kinds, before every ask stood under each thing it changes (asked-under/): cleared by the walk "newest ask of a kind let go"
 valset reports how many reports valset made to the notifications role, which numbers them itself: cleared by the walk "number of the last report let go"
+model opener/ the secret of the key that opened screenshots, sealed to each computer that answered models: cleared by the walk "key that opened screenshots"
+model opener-key the public half of that key: cleared by the walk "key that opened screenshots"
 model reports how many reports model made to the notifications role, which numbers them itself: cleared by the walk "number of the last report let go"
 harness covers/ what each resource told of the places it takes in, which its program answers (`resource`, taken_in): its programs moved to givers/ and cleared by the walk "programs that told of what they cover"
 harness covered/ the same by the place taken in: cleared by the same walk "programs that told of what they cover"

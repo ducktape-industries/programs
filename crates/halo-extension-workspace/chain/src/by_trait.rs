@@ -9,8 +9,8 @@ use pending_trait::Pending;
 use workspace_trait::{AsAgent, Call, Command, Does};
 
 use crate::{
-    Calling, Delivery, Routing, Tool, ToolCall, Want, Workspace, expiring, routed, runs_a_command,
-    said, tools, withdrawn,
+    Calling, Delivery, Routing, ToolCall, Want, Workspace, expiring, routed, runs_a_command, said,
+    tools, withdrawn,
 };
 
 impl workspace_trait::Workspace for Workspace {
@@ -25,6 +25,7 @@ impl workspace_trait::Workspace for Workspace {
 
     fn does(_: &QueryCtx, tool: String, input: Vec<u8>) -> Result<Does, Error> {
         let read = tools::read(&tool, &input)?;
+        tools::offered(&read)?;
         Ok(tools::does(&tool, &read))
     }
 
@@ -59,12 +60,9 @@ fn asked(call: Call) -> Result<Routing, Error> {
         node,
         delivery,
         as_agent,
-        longest,
+        longest: _,
     } = call;
-    let tool = match tools::read(&tool, &input)? {
-        Tool::Screenshot { longest: None } => Tool::Screenshot { longest },
-        tool => tool,
-    };
+    let tool = tools::read(&tool, &input)?;
     let routing = Routing {
         node,
         want: Want { labels },

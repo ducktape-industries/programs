@@ -95,7 +95,7 @@ She signs it, as the computer's owner, and reads the folder on a card first. So 
 
 ## When something has to be clicked
 
-No computer shows an agent its screen today, or takes a click or a key from one, whatever its owner allows: Ducktape has the ops for it (`screenshot`, `click`, `type` and the rest) and hands them no display on any computer. So say that first, ask for no permission that would change nothing, and offer what does work:
+No computer shows an agent its screen or takes a click or a key from one, and no permission changes that. So say that first, and offer what does work:
 
 - **Do it without the screen.** Much of what is done in a window has a command, a file or an address on the web behind it, and those you reach from the shell: a print job, a setting, the export of a spreadsheet.
 - **Lead them through it.** What only a window does, its person clicks. Give them one step at a time, by the words that stand on the button, and ask for a picture of what they see where you can't know what comes next.
@@ -120,7 +120,7 @@ A call names the labels it wants (`Want { labels }`, none for any computer), the
 
 - halo places workspace on it;
 - the placement's halo terms carry every label wanted and take the agent's account;
-- the placement holds the grant the tool needs: `shell` for `bash`, `stop`, `read`, `write`, `edit`, `grep` and `glob`; `screen` for `screenshot`; `input` for `move`, `click`, `drag`, `scroll`, `type` and `key`.
+- the placement holds the grant `shell`, which every tool needs.
 
 A call no placed node would take is refused at once, naming the labels, the account and the grant, and for a named computer whose it is and the `place` of halo its owner signs to let that account in, with what the tool needs. One that a single node takes is that node's at once. Where several take it, the first to claim it runs it, so one that is off takes none. A node judges a call by its slot's terms once more as it comes to start it, and refuses one they no longer take: an agent an owner took off a sleeping computer runs nothing there once it wakes. A label is any text a placement's terms carry; `host=<name>` is the custom for one computer. A slot starts out taking only calls that name the node's own label, `node=<key>`, until the vote sends it others too, and a call that names the node has named it: its want carries that label without the caller writing it.
 
@@ -149,8 +149,7 @@ over, as ripgrep passes it over.
 
 No answer carries a picture's bytes, since a block would. The node puts them as blobs of a bundle of its own, answers what names them, and lets the bundle go once a block holds its answer. Whoever hears the answer holds what it wants of them as it hears it, in that block unless its fuel is spent:
 
-- `read` of a png, jpeg, gif or webp puts the file as files `chunk` blobs and answers `Picture`, as JSON under the media type `application/x-ducktape-picture`: its media type, size and sides, whether it is a JPEG any reader takes (`plain`: baseline or progressive, eight bits a sample, in grey or three colours, and not cut short), so that whoever shows it need not read it first, and the chunks' ids in turn, from which a file is committed without reading one. Asked as a stream, whose events name no blob anyone holds, it is refused;
-- `screenshot` puts what it took sealed to the model nodes and answers `Screenshot`, borsh under `application/x-ducktape-screenshot`.
+- `read` of a png, jpeg, gif or webp puts the file as files `chunk` blobs and answers `Picture`, as JSON under the media type `application/x-ducktape-picture`: its media type, size and sides, whether it is a JPEG any reader takes (`plain`: baseline or progressive, eight bits a sample, in grey or three colours, and not cut short), so that whoever shows it need not read it first, and the chunks' ids in turn, from which a file is committed without reading one. Asked as a stream, whose events name no blob anyone holds, it is refused.
 
 A halo that stops between the two leaves that one bundle held.
 

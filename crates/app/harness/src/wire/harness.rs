@@ -122,22 +122,6 @@ fn shown(look: &Look) -> Vec<Shown> {
                 blobs: blobs.iter().map(|blob| abi::hex(blob.digest())).collect(),
             },
         ],
-        Look::Sealed {
-            label,
-            blob,
-            agent,
-            node,
-        } => vec![
-            Shown::Text {
-                text: label.clone(),
-            },
-            Shown::SealedImage {
-                media: crate::pictures::Format::Png.media().to_owned(),
-                blob: abi::hex(blob.digest()),
-                agent: *agent,
-                node: abi::hex(node),
-            },
-        ],
         Look::Words(text) => vec![Shown::Text { text: text.clone() }],
     }
 }

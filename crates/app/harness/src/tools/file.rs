@@ -1442,16 +1442,7 @@ fn walk(ctx: &ExecCtx, mut walk: Walk) -> Result<Run, Error> {
                 let input = body.unwrap_or_else(|| json!({})).to_string().into_bytes();
                 let does = workspace_trait::does(ctx, tool.clone(), input.clone())
                     .map_err(|error| labelled(&label, error))?;
-                let workspace_trait::Does {
-                    about,
-                    goes_on,
-                    sealed,
-                } = does;
-                if sealed & (keep.is_some() | *stream) {
-                    return Err(invalid(format!(
-                        "{label}: what {tool} answers is sealed to the model nodes and shown to the model alone, so a step that takes it neither keeps nor streams it"
-                    )));
-                }
+                let workspace_trait::Does { about, goes_on, .. } = does;
                 let asked = ToolAsked {
                     tool,
                     input,
@@ -1471,7 +1462,7 @@ fn walk(ctx: &ExecCtx, mut walk: Walk) -> Result<Run, Error> {
                 }];
                 let step = Some(label.clone());
                 let then = move |ctx: &ExecCtx, output: &[u8]| {
-                    let (node, response) =
+                    let response =
                         workspace_answered(output).map_err(|error| labelled(&label, error))?;
                     if let Some(path) = keep {
                         let body = match workspace_trait::is_picture(&response) {
@@ -1481,7 +1472,7 @@ fn walk(ctx: &ExecCtx, mut walk: Walk) -> Result<Run, Error> {
                         let body = body.map_err(|error| labelled(&label, error))?;
                         return kept(ctx, walk, index, label, path, body);
                     }
-                    let answer = answered_by_a_machine(&about, node, response)
+                    let answer = answered_by_a_machine(&about, response)
                         .map_err(|error| labelled(&label, error))?;
                     heard_back(ctx, walk, index, label, answer)
                 };
@@ -1520,7 +1511,6 @@ enum Served {
     Said(Value),
     Image(Vec<u8>, Format),
     Picture(workspace_trait::Picture),
-    Blob(workspace_trait::Screenshot, Vec<u8>),
 }
 
 fn answered(output: &[u8]) -> Result<http::Response, Error> {
@@ -1530,15 +1520,15 @@ fn answered(output: &[u8]) -> Result<http::Response, Error> {
     })
 }
 
-fn workspace_answered(output: &[u8]) -> Result<(Vec<u8>, http::Response), Error> {
-    let workspace_trait::Answered { node, output } = abi::decode(output).map_err(|fault| {
+fn workspace_answered(output: &[u8]) -> Result<http::Response, Error> {
+    let workspace_trait::Answered { output, .. } = abi::decode(output).map_err(|fault| {
         let why = format!(
             "the answer is no node and its HTTP response: {}",
             fault.sentence
         );
         Error::new(code::UNEXPECTED_REPLY, why)
     })?;
-    Ok((node, answered(&output)?))
+    answered(&output)
 }
 
 fn media(response: &http::Response) -> String {
@@ -1555,29 +1545,13 @@ fn picture(response: &http::Response) -> Result<workspace_trait::Picture, Error>
     })
 }
 
-// what a machine answered: a picture it put on the network and names, a screenshot it sealed, or, as
-// any service answers, the body itself
-fn answered_by_a_machine(
-    about: &str,
-    node: Vec<u8>,
-    response: http::Response,
-) -> Result<Served, Error> {
-    if workspace_trait::is_screenshot(&response) {
-        return screenshot(&response, node);
-    }
+// what a machine answered: a picture it put on the network and names, or, as any service answers, the
+// body itself
+fn answered_by_a_machine(about: &str, response: http::Response) -> Result<Served, Error> {
     if workspace_trait::is_picture(&response) {
         return picture(&response).map(Served::Picture);
     }
     served(about, response)
-}
-
-fn screenshot(response: &http::Response, node: Vec<u8>) -> Result<Served, Error> {
-    abi::decode::<workspace_trait::Screenshot>(&response.body)
-        .map(|shot| Served::Blob(shot, node))
-        .map_err(|fault| {
-            let why = format!("the answer is no screenshot: {}", fault.sentence);
-            Error::new(code::UNEXPECTED_REPLY, why)
-        })
 }
 
 fn served(service: &str, response: http::Response) -> Result<Served, Error> {
@@ -1624,9 +1598,6 @@ fn heard_back(
         Served::Said(value) => {
             bind(&mut walk.bound, name, value);
             return self::walk(ctx, walk);
-        }
-        Served::Blob(shot, node) => {
-            return screenshot_shown(ctx, walk, index, name, shot, node);
         }
         Served::Picture(picture) => {
             let format = format_of(&picture.media)?;
@@ -1831,35 +1802,6 @@ fn shown(
     let picture = Picture {
         name: seen.file,
         source,
-    };
-    pictures::added(ctx, walk.thread, &walk.call, picture)?;
-    bind(&mut walk.bound, name, said);
-    self::walk(ctx, walk)
-}
-
-fn screenshot_shown(
-    ctx: &ExecCtx,
-    mut walk: Walk,
-    index: usize,
-    name: Option<String>,
-    shot: workspace_trait::Screenshot,
-    node: Vec<u8>,
-) -> Result<Run, Error> {
-    let said = json!({
-        "blob": super::blob(&shot.blob),
-        "size": shot.len,
-        "width": shot.width,
-        "height": shot.height,
-        "display": shot.display,
-    });
-    let picture = Picture {
-        name: format!("{}-{}-{} screenshot", walk.thread, walk.call, index + 1),
-        source: pictures::PictureSource::Sealed {
-            blob: shot.blob,
-            len: shot.len,
-            agent: walk.agent,
-            node,
-        },
     };
     pictures::added(ctx, walk.thread, &walk.call, picture)?;
     bind(&mut walk.bound, name, said);

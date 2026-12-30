@@ -67,14 +67,6 @@ pub(crate) fn lost() -> Op {
     }
 }
 
-pub(crate) fn opener() -> Op {
-    Op::Opener {
-        node: vec![7; 32],
-        key: [5; 32],
-        sealed: b"age-encryption.org/v1 ...".to_vec(),
-    }
-}
-
 pub(crate) fn ask_usage() -> Op {
     Op::AskUsage
 }

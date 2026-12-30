@@ -146,7 +146,7 @@ fn an_account_whose_node_runs_model_no_more_is_out_of_use_however_it_stood() {
 
 fn attributing() -> MockChain {
     let roles = MockHost::roles_with(notifications_contract::ROLE, SEAT);
-    let mut chain = founded_on(roles, Vec::new());
+    let mut chain = founded_on(roles);
     chain.seat::<attribution::Attribution>(SEAT);
     chain
 }
