@@ -379,7 +379,10 @@ with that.
 whoever asks by the trait `rooms` (`HasPeople`) is told in one read whether what is said there is said to
 people or only among agents. harness asks it: where people talk, one conversation of an agent speaks. A room
 linked to another network has people whoever sits here. An upgrade notes the seats from before a page a run
-(`seated-person-noted`), and until it has, the room's own seats are read.
+(`seated-person-noted`), and until it has, the room's own seats are read. The walk right before that one
+lets go of the seats an early build kept under the id of another network (`old_seats.rs`): no code reads their
+keys now, and one such row refuses every page of `member/` that holds it, that walk's and a room's `Members`
+alike. The room's kept count goes with it, so the next asker counts the seats that are left.
 
 ### The room newcomers are seated in
 

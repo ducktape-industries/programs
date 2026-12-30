@@ -28,6 +28,7 @@ chat: rooms handed to another owner
 chat: what was kept of rooms nothing was said in let go
 chat: seating walks let go
 chat: a copy of a linked file for each message
+chat: seats under the id of another network let go
 chat: people who sit in each room
 compute: the block from which no offer is needed
 compute: offers and runs
