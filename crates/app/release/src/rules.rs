@@ -31,9 +31,9 @@ use valset_contract::protocol::{Activation, Core};
 use valset_contract::{ADOPTED_KIND, Adopted, Motion, web};
 
 use crate::checksum;
-use crate::codes::{Call, Codes};
+use crate::codes::{self, Call, Codes};
 use crate::composing::{Beside, Met, Together};
-use crate::newer_rules::waits_for_rules;
+use crate::newer_rules::{Needed, ask_to_begin, newest_needed, waits_for_rules};
 use crate::state::{
     ANSWERS, ARRIVALS, ASKING, AUTO, Brought, COMES_WITH, FOLLOWS, GOING, HEARD, HEARS, HELD_FOR,
     ISSUED, ISSUED_CHECKSUMS, LANDS, LATEST, NEWEST, NEXT_ARRIVAL, NEXT_IN, NOTES, ORIGINS,
@@ -42,7 +42,7 @@ use crate::state::{
 use crate::upgrade::{CODES_BY_CHANNEL, has_walked};
 use crate::{
     Answered, Arrival, Fetch, Follow, Following, Newest, Note, OBJECT, Op, Origin, Published, Ring,
-    STABLE, Source, State, UPDATES, along, coming, composing, newer_rules, telling, wanted,
+    STABLE, Source, State, UPDATES, along, coming, composing, telling, wanted,
 };
 
 pub(crate) const PAGE: u64 = crosspond_trait::MAX_PAGE as u64;
@@ -1362,6 +1362,11 @@ fn change_scheduled(ctx: &ExecCtx, due: &Due) -> Result<(), Error> {
 
 fn change_ended(ctx: &ExecCtx, ended: &ChangeEnded) -> Result<(), Error> {
     let key = (ended.height, ended.program.clone());
+    if ended.unlanded.is_none()
+        && let Some(code) = replaced_by(ctx, ended)?
+    {
+        codes::forget(ctx, code)?;
+    }
     let Some(brought) = LANDS.get(ctx, &key)? else {
         return lands_unasked(ctx, &ended.program);
     };
@@ -1370,6 +1375,32 @@ fn change_ended(ctx: &ExecCtx, ended: &ChangeEnded) -> Result<(), Error> {
     match &ended.unlanded {
         None => landed(ctx, &mut arrived),
         Some(why) => did_not_land(ctx, &mut arrived, &brought, ended, why),
+    }
+}
+
+/// The code whose place a change took as it landed, as programs keeps it, newest first.
+fn replaced_by(ctx: &QueryCtx, ended: &ChangeEnded) -> Result<Option<crate::BlobId>, Error> {
+    use programs_contract::{Query, Reply};
+    let programs = ctx.env().role(abi::role::PROGRAMS)?.clone();
+    let mut after = None;
+    loop {
+        let page = PageRequest { after, limit: None };
+        let landed = match ctx.query(programs.clone(), &Query::Landed { page })? {
+            Reply::Landed(landed) => landed,
+            other => return Err(unexpected_reply(&programs, "Landed", &other)),
+        };
+        for landed in landed.items {
+            if landed.height < ended.height {
+                return Ok(None);
+            }
+            if landed.height == ended.height && landed.program == ended.program {
+                return Ok(landed.before);
+            }
+        }
+        let Some(next) = landed.next else {
+            return Ok(None);
+        };
+        after = Some(next);
     }
 }
 
@@ -1733,12 +1764,26 @@ fn place(ctx: &ExecCtx, mut arrived: Arrival) -> Result<(), Error> {
     if is_the_votes(&arrived.released.what) {
         return waits_for_a_set(ctx, &mut arrived);
     }
-    let codes = &Codes::of(ctx);
-    let is_told_and_may = told_go && set_of(codes, standing, &arrived)?.is_some();
-    match (is_told_and_may, is_automatic(ctx, &arrived)) {
-        (true, _) => apply_unless_held(ctx, codes, standing, arrived, Vec::new()),
-        (false, true) => install_unasked(ctx, codes, standing, arrived),
-        (false, false) => waits_for_a_set(ctx, &mut arrived),
+    if !is_automatic(ctx, &arrived) {
+        return waits_for_a_set(ctx, &mut arrived);
+    }
+    let judged = codes::judged(ctx, |codes| placed(codes, standing, &arrived, told_go))?;
+    let Some(placed) = judged else {
+        return judge_next_block(ctx, arrived.n);
+    };
+    match placed {
+        Placed::OnceKnown(over) => {
+            ask_what_it_replaces(ctx, &arrived, over)?;
+            match origin_of(ctx, arrived.link, over)? {
+                Some(_) => place(ctx, arrived),
+                None => move_to(ctx, &mut arrived, State::Requesting),
+            }
+        }
+        Placed::Alone(set) => apply(ctx, arrived, set),
+        Placed::Together(steps) => apply_together(ctx, steps),
+        Placed::ByTheVote(arrivals) => go_by_the_vote(ctx, arrivals),
+        Placed::Waits => waits_for_a_set(ctx, &mut arrived),
+        Placed::Held(held) => hold(ctx, arrived, held),
     }
 }
 
@@ -1751,17 +1796,17 @@ fn waits_for_a_set(ctx: &ExecCtx, arrived: &mut Arrival) -> Result<(), Error> {
     }
 }
 
-/// Leaves `arrivals` of one channel to one vote. What is held here for one of them is judged again,
-/// since it may be what that one needs.
-fn go_by_the_vote(ctx: &ExecCtx, codes: &Codes<'_>, arrivals: Vec<Arrival>) -> Result<(), Error> {
+/// Leaves arrivals of one channel to one vote, each with what it `brings`. What is held here for one of
+/// them is judged again, since it may be what that one needs.
+fn go_by_the_vote(ctx: &ExecCtx, arrivals: Vec<(Arrival, Vec<String>)>) -> Result<(), Error> {
     let mut brought = Vec::new();
     let mut were_held = Vec::new();
-    for mut arrived in arrivals {
+    for (mut arrived, brings) in arrivals {
         if coming::is_waiting(ctx, &arrived)? {
             continue;
         }
         TOLD_GO.remove(ctx, &arrived.n);
-        brought.extend(composing::brings(codes, &arrived)?);
+        brought.extend(brings);
         match arrived.state {
             State::Review { .. } => were_held.push(arrived),
             _ => move_to(ctx, &mut arrived, State::ReadyToSet)?,
@@ -1771,42 +1816,12 @@ fn go_by_the_vote(ctx: &ExecCtx, codes: &Codes<'_>, arrivals: Vec<Arrival>) -> R
     judge_callers(ctx, brought.into_iter())
 }
 
-fn install_unasked(
-    ctx: &ExecCtx,
-    codes: &Codes<'_>,
-    standing: Option<&Standing>,
-    mut arrived: Arrival,
-) -> Result<(), Error> {
-    let what = &arrived.released.what;
-    let Some(over) = code_under(ctx, what, standing)? else {
-        return apply_unless_held(ctx, codes, standing, arrived, Vec::new());
-    };
-    if origin_of(ctx, arrived.link, over)?.is_none() {
-        ask_what_it_replaces(ctx, &arrived, over)?;
-    }
-    match origin_of(ctx, arrived.link, over)? {
-        Some(origin) => {
-            let may_be_older = may_be_older(&arrived, origin);
-            let undone = was_undone(ctx, what, standing)?;
-            let doubts = may_be_older.into_iter().chain(undone).collect();
-            apply_unless_held(ctx, codes, standing, arrived, doubts)
-        }
-        None => move_to(ctx, &mut arrived, State::Requesting),
-    }
-}
-
 /// Why a release is held for review, each reason with the program whose word has it judged again, a
 /// callee it is about, the role that one is yet to fill, or the validators' own for newer rules, and over
 /// what code.
 struct Unfit {
     reasons: Vec<Holds>,
     over: crate::BlobId,
-}
-
-impl Unfit {
-    fn waits_only_for_others(&self) -> bool {
-        self.reasons.iter().all(|holds| holds.whom.is_some())
-    }
 }
 
 struct Holds {
@@ -1866,42 +1881,97 @@ fn way_in(codes: &Codes<'_>, arrived: &Arrival) -> Result<WayIn, Error> {
     Ok(WayIn::OneVote(arrivals.filter(came_the_same_way).collect()))
 }
 
-fn apply_unless_held(
-    ctx: &ExecCtx,
+/// What comes of a release of a channel that installs by itself.
+enum Placed {
+    /// First somebody has to say what the code is that it replaces.
+    OnceKnown(crate::BlobId),
+    Alone(Setting),
+    Together(Vec<(Arrival, Step)>),
+    ByTheVote(Vec<(Arrival, Vec<String>)>),
+    /// Its Set takes a person.
+    Waits,
+    Held(Held),
+}
+
+struct Held {
+    unfit: Unfit,
+    /// The apps its code split off, which its channel may have told of.
+    split_off: Vec<ProgramId>,
+    needs_rules: Option<Needed>,
+    goes_on_by_itself: bool,
+}
+
+fn placed(
     codes: &Codes<'_>,
     standing: Option<&Standing>,
-    mut arrived: Arrival,
-    doubts: Vec<judge::Reason>,
-) -> Result<(), Error> {
-    let is_releases_own = set_of(codes, standing, &arrived)?.is_some();
-    let goes_by_the_vote = !is_releases_own && puts_code_alone(&arrived.released.what);
+    arrived: &Arrival,
+    told_go: bool,
+) -> Result<Placed, Error> {
+    let ctx = codes.ctx;
+    let what = &arrived.released.what;
+    let set = set_of(codes, standing, arrived)?;
+    let is_told_and_may = told_go && set.is_some();
+    let over = code_under(ctx, what, standing)?;
+    let mut doubts = Vec::new();
+    if let Some(over) = over.filter(|_| !is_told_and_may) {
+        let Some(origin) = origin_of(ctx, arrived.link, over)? else {
+            return Ok(Placed::OnceKnown(over));
+        };
+        doubts.extend(may_be_older(arrived, origin));
+        doubts.extend(was_undone(ctx, what, standing)?);
+    }
+    let goes_by_the_vote = set.is_none() && puts_code_alone(what);
     if goes_by_the_vote {
-        return go_by_the_vote(ctx, codes, vec![arrived]);
+        return by_the_vote(codes, vec![arrived.clone()]);
     }
-    let mut unfit = review(codes, standing, &arrived.released.what, doubts)?;
-    let waits_only_for_others = unfit.as_ref().is_some_and(Unfit::waits_only_for_others);
-    let brings_more =
-        waits_only_for_others && is_releases_own && along::take_up(ctx, codes, &arrived)?;
-    if brings_more {
-        unfit = review(codes, standing, &arrived.released.what, Vec::new())?;
-    }
-    let Some(Unfit { mut reasons, over }) = unfit else {
-        return apply(ctx, codes, standing, arrived, None);
+    let Some(mut unfit) = review(codes, standing, what, doubts)? else {
+        return Ok(match set {
+            Some(set) => Placed::Alone(setting(codes, set)?),
+            None => Placed::Waits,
+        });
     };
-    if waits_only_for_others && is_releases_own {
-        match way_in(codes, &arrived)? {
-            WayIn::Itself(steps) => return apply_together(ctx, steps),
-            WayIn::OneVote(arrivals) => return go_by_the_vote(ctx, codes, arrivals),
-            WayIn::NoOneVote(why) => reasons.push(Holds::from(why)),
+    let waits_only_for_others = unfit.reasons.iter().all(|holds| holds.whom.is_some());
+    let mut split_off = Vec::new();
+    if waits_only_for_others && set.is_some() {
+        match way_in(codes, arrived)? {
+            WayIn::Itself(steps) => return Ok(Placed::Together(steps)),
+            WayIn::OneVote(arrivals) => return by_the_vote(codes, arrivals),
+            WayIn::NoOneVote(why) => unfit.reasons.push(Holds::from(why)),
             WayIn::NotYet => {}
         }
+        split_off = along::split_off(codes, arrived)?;
     }
-    if waits_only_for_others {
-        newer_rules::ask_to_begin(ctx, codes, &[&arrived])?;
+    let needs_rules = match waits_only_for_others {
+        true => newest_needed(codes, &[arrived]),
+        false => None,
+    };
+    let goes_on_by_itself = may_yet_go_in(codes, arrived, &unfit.reasons)?
+        || unfit.reasons.iter().all(|holds| holds.ends_with_an_update);
+    Ok(Placed::Held(Held {
+        unfit,
+        split_off,
+        needs_rules,
+        goes_on_by_itself,
+    }))
+}
+
+fn by_the_vote(codes: &Codes<'_>, arrivals: Vec<Arrival>) -> Result<Placed, Error> {
+    let each = arrivals.into_iter().map(|arrived| {
+        let brings = composing::brings(codes, &arrived)?;
+        Ok((arrived, brings))
+    });
+    Ok(Placed::ByTheVote(each.collect::<Result<_, Error>>()?))
+}
+
+fn hold(ctx: &ExecCtx, mut arrived: Arrival, held: Held) -> Result<(), Error> {
+    let brings_more = along::take_up(ctx, &arrived, held.split_off)?;
+    if brings_more {
+        return judge_next_block(ctx, arrived.n);
     }
+    ask_to_begin(ctx, held.needs_rules)?;
+    let Unfit { reasons, over } = held.unfit;
+    let goes_on_by_itself = held.goes_on_by_itself;
     let takes_no_choice = reasons.iter().all(|holds| holds.whom.is_some());
-    let goes_on_by_itself = may_yet_go_in(codes, &arrived, &reasons)?
-        || reasons.iter().all(|holds| holds.ends_with_an_update);
     let mut why = Vec::new();
     for holds in reasons {
         if let Some(whom) = holds.whom {
@@ -2016,7 +2086,7 @@ pub(crate) fn met(
     let filled_by = |role: &str| ctx.env().roles.get(role).map(ToString::to_string);
     let callees: Vec<_> = calls
         .iter()
-        .map(|call| (call, judge::callee(&call.sent.callee, filled_by)))
+        .map(|call| (call, judge::callee(&call.callee, filled_by)))
         .collect();
     let needed: Vec<ProgramId> = needs
         .iter()
@@ -2032,7 +2102,7 @@ pub(crate) fn met(
     let mut called = called.iter();
     let mut found = along::met(codes, (code, over), brought)?;
     for (call, callee) in callees {
-        let stops = call.sent.stops(needs.as_ref(), lacks_one);
+        let stops = call.stops(needs.as_ref(), lacks_one);
         let callee = match callee {
             Ok(callee) => callee,
             Err(why) => {
@@ -2069,7 +2139,7 @@ fn at_an_empty_role(
     now: Option<judge::Reason>,
     brought: &Beside,
 ) -> Option<Met> {
-    let Callee::Role(role) = &call.sent.callee else {
+    let Callee::Role(role) = &call.callee else {
         return None;
     };
     let filled_by = brought.seats.get(role);
@@ -2100,8 +2170,8 @@ pub(crate) fn comes_after(
     };
     let filled_by = |role: &str| ctx.env().roles.get(role).map(ToString::to_string);
     let called = calls.iter().filter_map(|call| {
-        let callee = judge::callee(&call.sent.callee, filled_by).ok()?;
-        Some((callee, (call.sent.stops(needs.as_ref(), false), call)))
+        let callee = judge::callee(&call.callee, filled_by).ok()?;
+        Some((callee, (call.stops(needs.as_ref(), false), call)))
     });
     let called: Vec<_> = called.collect();
     let names = called.iter().map(|(callee, _)| callee.clone()).collect();
@@ -2240,32 +2310,35 @@ pub(crate) fn is_releases_to_set(codes: &Codes<'_>, arrived: &Arrival) -> Result
     Ok(set_of(codes, standing.as_ref(), arrived)?.is_some())
 }
 
-fn apply(
-    ctx: &ExecCtx,
-    codes: &Codes<'_>,
-    standing: Option<&Standing>,
-    mut arrived: Arrival,
-    reviewed_over: Option<crate::BlobId>,
-) -> Result<(), Error> {
-    let Some((change, over)) = set_of(codes, standing, &arrived)? else {
-        return waits_for_a_set(ctx, &mut arrived);
+/// A Set of release's own: over which code, and after whose changes.
+struct Setting {
+    change: Change,
+    over: crate::BlobId,
+    after: Vec<ProgramId>,
+}
+
+fn setting(codes: &Codes<'_>, (change, over): (Change, crate::BlobId)) -> Result<Setting, Error> {
+    let after = match change.code() {
+        Some(code) => comes_after(codes, (code, over))?,
+        None => BTreeSet::new(),
     };
+    Ok(Setting {
+        change,
+        over,
+        after: after.into_iter().collect(),
+    })
+}
+
+fn apply(ctx: &ExecCtx, mut arrived: Arrival, set: Setting) -> Result<(), Error> {
     TOLD_GO.remove(ctx, &arrived.n);
     let programs = ctx.env().role(abi::role::PROGRAMS)?.clone();
-    let expected = Some(reviewed_over.unwrap_or(over));
-    let after = match &arrived.released.what {
-        What::Program { code, .. } | What::View { code, .. } => {
-            comes_after(codes, (code.blob, over))?
-        }
-        _ => BTreeSet::new(),
-    };
     let scheduled = programs_contract::Op::ScheduleAfter {
         scheduled: Scheduled {
             height: where_a_set_lands(ctx),
-            change,
+            change: set.change,
         },
-        expected,
-        after: after.into_iter().collect(),
+        expected: Some(set.over),
+        after: set.after,
     };
     if arrived.state != State::Held {
         move_to(ctx, &mut arrived, State::Held)?;
@@ -2354,7 +2427,7 @@ fn holds_release(ctx: &QueryCtx, account: Option<AccountNumber>) -> Result<bool,
 }
 
 pub(crate) fn go(ctx: &ExecCtx, n: u64) -> Result<(), Error> {
-    let arrived = arrival(ctx, n)?;
+    let mut arrived = arrival(ctx, n)?;
     if let Some(whose) = someone_elses_set(ctx, &arrived)? {
         return Err(wrong_state(whose));
     }
@@ -2371,7 +2444,11 @@ pub(crate) fn go(ctx: &ExecCtx, n: u64) -> Result<(), Error> {
             )));
         }
         let standing = standing_of(ctx, &arrived.released.what, where_a_set_lands(ctx))?;
-        return apply(ctx, codes, standing.as_ref(), arrived, Some(over));
+        let Some(set) = set_of(codes, standing.as_ref(), &arrived)? else {
+            return waits_for_a_set(ctx, &mut arrived);
+        };
+        let set = setting(codes, set)?;
+        return apply(ctx, arrived, Setting { over, ..set });
     }
     if !takes_go(ctx, &arrived)? {
         return Err(wrong_state(format!(

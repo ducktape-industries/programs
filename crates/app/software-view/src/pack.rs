@@ -1555,7 +1555,7 @@ async fn judged(
         let by_id = needs.iter().flat_map(|needs| &needs.programs);
         let lacks_one = by_id.into_iter().any(absent);
         for call in &calls {
-            let stops = call.stops(needs.as_ref(), lacks_one);
+            let stops = judge::stops(&call.callee, call.by_its_view, needs.as_ref(), lacks_one);
             let callee = judge::callee(&call.callee, |role| pack.filled_by(role, set));
             let beside = callee.as_ref().ok();
             let beside = beside.and_then(|callee| pack.code_beside(callee, set));

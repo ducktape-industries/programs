@@ -8,6 +8,39 @@
       }
     ],
     [
+      "(String, Lies)",
+      {
+        "tuple": {
+          "elements": [
+            "String",
+            "Lies"
+          ]
+        }
+      }
+    ],
+    [
+      "(String, Option<String>)",
+      {
+        "tuple": {
+          "elements": [
+            "String",
+            "Option<String>"
+          ]
+        }
+      }
+    ],
+    [
+      "(String, Vec<u8>)",
+      {
+        "tuple": {
+          "elements": [
+            "String",
+            "Vec<u8>"
+          ]
+        }
+      }
+    ],
+    [
       "(WorkWent, String)",
       {
         "tuple": {
@@ -166,6 +199,32 @@
       }
     ],
     [
+      "BTreeMap<String, Lies>",
+      {
+        "sequence": {
+          "elements": "(String, Lies)",
+          "length_range": {
+            "end": 4294967295,
+            "start": 0
+          },
+          "length_width": 4
+        }
+      }
+    ],
+    [
+      "BTreeMap<String, Vec<u8>>",
+      {
+        "sequence": {
+          "elements": "(String, Vec<u8>)",
+          "length_range": {
+            "end": 4294967295,
+            "start": 0
+          },
+          "length_width": 4
+        }
+      }
+    ],
+    [
       "BTreeSet<u64>",
       {
         "sequence": {
@@ -235,6 +294,37 @@
               [
                 "by",
                 "Option<u64>"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Called",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "name",
+                "String"
+              ],
+              [
+                "is_a_role",
+                "bool"
+              ],
+              [
+                "by_its_view",
+                "bool"
+              ],
+              [
+                "built_against",
+                "[u8; 32]"
+              ],
+              [
+                "lies",
+                "Lies"
               ]
             ]
           }
@@ -707,6 +797,25 @@
               [
                 "over",
                 "Vec<(WorkWent, String)>"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Lies",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "offset",
+                "u64"
+              ],
+              [
+                "len",
+                "u64"
               ]
             ]
           }
@@ -2161,6 +2270,26 @@
       }
     ],
     [
+      "Option<(String, Option<String>)>",
+      {
+        "enum": {
+          "tag_width": 1,
+          "variants": [
+            [
+              0,
+              "None",
+              "()"
+            ],
+            [
+              1,
+              "Some",
+              "(String, Option<String>)"
+            ]
+          ]
+        }
+      }
+    ],
+    [
       "Option<(u64, u64)>",
       {
         "enum": {
@@ -2355,6 +2484,26 @@
               1,
               "Some",
               "String"
+            ]
+          ]
+        }
+      }
+    ],
+    [
+      "Option<Unmet>",
+      {
+        "enum": {
+          "tag_width": 1,
+          "variants": [
+            [
+              0,
+              "None",
+              "()"
+            ],
+            [
+              1,
+              "Some",
+              "Unmet"
             ]
           ]
         }
@@ -3694,6 +3843,26 @@
       }
     ],
     [
+      "Result<Vec<Called>, String>",
+      {
+        "enum": {
+          "tag_width": 1,
+          "variants": [
+            [
+              1,
+              "Ok",
+              "Vec<Called>"
+            ],
+            [
+              0,
+              "Err",
+              "String"
+            ]
+          ]
+        }
+      }
+    ],
+    [
       "Result<Vec<u8>, Refusal>",
       {
         "enum": {
@@ -3804,6 +3973,29 @@
               [
                 "note",
                 "String"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Says",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "short",
+                "BTreeMap<String, Vec<u8>>"
+              ],
+              [
+                "long",
+                "BTreeMap<String, Lies>"
+              ],
+              [
+                "calls",
+                "Result<Vec<Called>, String>"
               ]
             ]
           }
@@ -4228,6 +4420,18 @@
                 "String"
               ],
               [
+                "says/",
+                "Says"
+              ],
+              [
+                "breaks/",
+                "Option<(String, Option<String>)>"
+              ],
+              [
+                "meets/",
+                "Option<Unmet>"
+              ],
+              [
                 "coming/",
                 "Coming"
               ],
@@ -4398,6 +4602,80 @@
       }
     ],
     [
+      "Unmet",
+      {
+        "enum": {
+          "tag_width": 1,
+          "variants": [
+            [
+              0,
+              "Absent",
+              "Unmet__Absent"
+            ],
+            [
+              1,
+              "Older",
+              "Unmet__Older"
+            ],
+            [
+              2,
+              "Newer",
+              "Unmet__Newer"
+            ],
+            [
+              3,
+              "Unlike",
+              "Unmet__Unlike"
+            ]
+          ]
+        }
+      }
+    ],
+    [
+      "Unmet__Absent",
+      {
+        "struct": {
+          "fields": "empty"
+        }
+      }
+    ],
+    [
+      "Unmet__Newer",
+      {
+        "struct": {
+          "fields": {
+            "unnamed_fields": [
+              "String"
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Unmet__Older",
+      {
+        "struct": {
+          "fields": {
+            "unnamed_fields": [
+              "String"
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Unmet__Unlike",
+      {
+        "struct": {
+          "fields": {
+            "unnamed_fields": [
+              "String"
+            ]
+          }
+        }
+      }
+    ],
+    [
       "Vec<(WorkWent, String)>",
       {
         "sequence": {
@@ -4441,6 +4719,19 @@
       {
         "sequence": {
           "elements": "BlobId",
+          "length_range": {
+            "end": 4294967295,
+            "start": 0
+          },
+          "length_width": 4
+        }
+      }
+    ],
+    [
+      "Vec<Called>",
+      {
+        "sequence": {
+          "elements": "Called",
           "length_range": {
             "end": 4294967295,
             "start": 0

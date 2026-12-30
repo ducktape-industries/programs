@@ -4,7 +4,7 @@
 use std::collections::{BTreeMap, BTreeSet};
 
 use ::program::schema::judge;
-use ::program::{BlobId, Error, ExecCtx, ProgramId, QueryCtx, Roles, code, unexpected_reply};
+use ::program::{BlobId, Error, ProgramId, QueryCtx, Roles, code, unexpected_reply};
 use halo_contract::{Capability, Grants};
 use programs_contract::{Change, Standing, Step, the_votes_alone};
 use release_protocol::{Code, Platform as Released, What};
@@ -13,13 +13,13 @@ use valset_contract::protocol::{Binary, Platform};
 use valset_contract::{CoreUpdate, Later, WebUpdate};
 
 use crate::codes::Codes;
-use crate::newer_rules::{ask_to_begin, waits_for_rules};
+use crate::newer_rules::{Needed, newest_needed, waits_for_rules};
 use crate::rules::{
     arrival, change_by_vote, code_under, comes_after, has_yet_to_go_in, held_under, in_force,
     is_releases_to_set, may_be_older, met, new_here, newest_under, of_valset, origin_of,
     served_web, standing_of, takes_on, takes_seats_alone, was_undone, where_a_set_lands,
 };
-use crate::state::{COMES_WITH, HELD_FOR, LATEST};
+use crate::state::{COMES_WITH, LATEST};
 use crate::{Arrival, State, along, coming};
 
 /// A program or view whose release fits by itself, and how it meets each program it calls. One new here
@@ -131,18 +131,19 @@ impl Asks {
 
 /// What becomes of the releases that wait: what is asked for, and in a vote of its own what may be older
 /// than what runs with all that needs it, so that nobody declines the one for the other; and how each
-/// that only a person can choose stands.
+/// that only a person can choose stands. Then what each of the rest waits for, by the arrival: the newest
+/// rules any of them needs, and the programs and roles whose change has them judged again.
 pub(crate) struct Composed {
     pub(crate) known_newer: Asks,
     pub(crate) maybe_older: Asks,
     pub(crate) held_back: BTreeMap<u64, State>,
+    pub(crate) needs_rules: Option<Needed>,
+    pub(crate) held_for: BTreeSet<(ProgramId, u64)>,
 }
 
-pub(crate) fn composed(
-    ctx: &ExecCtx,
-    codes: &Codes<'_>,
-    waiting: &[Arrival],
-) -> Result<Composed, Error> {
+pub(crate) fn composed(codes: &Codes<'_>, waiting: &[Arrival]) -> Result<Composed, Error> {
+    let ctx = codes.ctx;
+    let mut held_for = BTreeSet::new();
     let mut known_newer = Asks::default();
     let mut maybe_older = Asks::default();
     let mut held_back = BTreeMap::new();
@@ -168,7 +169,7 @@ pub(crate) fn composed(
             what @ (What::Program { .. } | What::View { .. }) => {
                 if waits_for_newer_programs(codes, what)? {
                     let programs = ctx.env().role(abi::role::PROGRAMS)?.clone();
-                    HELD_FOR.insert(ctx, &(programs, arrived.n));
+                    held_for.insert((programs, arrived.n));
                     continue;
                 }
                 match proposes(codes, arrived)? {
@@ -178,16 +179,15 @@ pub(crate) fn composed(
                     Alone::NeedsNewerRules => need_newer_rules.push(arrived),
                     Alone::IsAPersons(review) => {
                         held_back.insert(arrived.n, review);
-                        for ends_it in brings(codes, arrived)? {
-                            HELD_FOR.insert(ctx, &(ends_it, arrived.n));
-                        }
+                        let end_it = brings(codes, arrived)?.into_iter();
+                        held_for.extend(end_it.map(|ends_it| (ends_it, arrived.n)));
                     }
                     Alone::StaysOut => {}
                 }
             }
         }
     }
-    ask_to_begin(ctx, codes, &need_newer_rules)?;
+    let needs_rules = newest_needed(codes, &need_newer_rules);
     let brought = meet_beside_each_other(codes, &mut proposed)?;
     let known = proposed
         .iter()
@@ -202,7 +202,7 @@ pub(crate) fn composed(
             (true, _) => &mut known_newer,
             (false, true) => &mut maybe_older,
             (false, false) => {
-                waits_for_its_callees(ctx, &proposed);
+                held_for.extend(waits_for_its_callees(&proposed));
                 unfit.push(proposed);
                 continue;
             }
@@ -236,6 +236,8 @@ pub(crate) fn composed(
         known_newer,
         maybe_older,
         held_back,
+        needs_rules,
+        held_for,
     })
 }
 
@@ -585,11 +587,9 @@ fn staying(
     }
 }
 
-fn waits_for_its_callees(ctx: &ExecCtx, proposed: &Proposed) {
+fn waits_for_its_callees(proposed: &Proposed) -> impl Iterator<Item = (ProgramId, u64)> {
     let unmet = proposed.met.iter().filter(|met| met.now.is_some());
-    for callee in unmet.filter_map(|met| met.callee.clone()) {
-        HELD_FOR.insert(ctx, &(callee, proposed.arrival));
-    }
+    unmet.filter_map(|met| Some((met.callee.clone()?, proposed.arrival)))
 }
 
 fn step(codes: &Codes<'_>, proposed: Proposed) -> Result<Step, Error> {

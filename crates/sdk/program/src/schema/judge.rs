@@ -3,8 +3,8 @@
 //! the code before may come back (`no_way_back`), over sections each caller reads its own way.
 use std::fmt;
 
-use borsh::BorshDeserialize;
 use borsh::schema::BorshSchemaContainer;
+use borsh::{BorshDeserialize, BorshSchema, BorshSerialize};
 
 use super::{CALLS_SECTION, Callee, Calls, SECTION, TAKES_BY_TRAIT, diff};
 use crate::answers::{self, Routes};
@@ -65,7 +65,7 @@ impl fmt::Display for Reason {
 }
 
 /// How a program that code calls differs from the one the code was built against.
-#[derive(Clone, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
 pub enum Unmet {
     /// It runs nowhere here.
     Absent,
@@ -219,18 +219,22 @@ pub struct Call {
     pub by_its_view: bool,
 }
 
-impl Call {
-    /// Whether the code cannot go in where its callee runs nowhere. A view draws without it.
-    pub fn stops(&self, needs: Option<&Stated>, lacks_a_stated_program: bool) -> bool {
-        !self.by_its_view
-            && match (&self.callee, needs) {
-                (_, None) => true,
-                (Callee::Program(name), Some(needs)) => needs.programs.contains(name),
-                (Callee::Role(role), Some(needs)) => {
-                    needs.roles.contains(role) || lacks_a_stated_program
-                }
+/// Whether code that states `needs` cannot go in where `callee`, whom it calls, runs nowhere. A view draws
+/// without it.
+pub fn stops(
+    callee: &Callee,
+    by_its_view: bool,
+    needs: Option<&Stated>,
+    lacks_a_stated_program: bool,
+) -> bool {
+    !by_its_view
+        && match (callee, needs) {
+            (_, None) => true,
+            (Callee::Program(name), Some(needs)) => needs.programs.contains(name),
+            (Callee::Role(role), Some(needs)) => {
+                needs.roles.contains(role) || lacks_a_stated_program
             }
-    }
+        }
 }
 
 /// Whom a program calls.

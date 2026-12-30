@@ -1,9 +1,10 @@
 //! Everything release keeps: what this network published, for whom, and what it follows; each arrived
 //! release, the ones told go or waiting to land, the calls that wait for what comes of a go, and what
 //! waits for whom; what came for an app that does not run here; and what its senders said of the code
-//! each replaces.
-use std::collections::BTreeSet;
+//! each replaces; and what the codes it judges say of themselves and of each other.
+use std::collections::{BTreeMap, BTreeSet};
 
+use ::program::schema::judge::Unmet;
 use awaits_contract::Several;
 use store::{Item, Map, Set};
 
@@ -39,6 +40,36 @@ pub struct Said {
     pub n: u64,
     pub note: String,
 }
+
+/// Where something lies in a code.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
+pub struct Lies {
+    pub offset: u64,
+    pub len: u64,
+}
+
+/// What a code says of itself: the short sections a judging asks for as they stand in it, where the long
+/// ones lie, and whom it calls, or why that can't be told.
+#[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
+pub struct Says {
+    pub short: BTreeMap<String, Vec<u8>>,
+    pub long: BTreeMap<String, Lies>,
+    pub calls: Result<Vec<Called>, String>,
+}
+
+/// One whom a code calls or its view asks, by the role or the program it names, and the interface of that
+/// one it was built against: its SHA-256, and where it lies in the code.
+#[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
+pub struct Called {
+    pub name: String,
+    pub is_a_role: bool,
+    pub by_its_view: bool,
+    pub built_against: [u8; 32],
+    pub lies: Lies,
+}
+
+/// A `judge::Reason` as it is kept: what it says, and what the code shows of it.
+pub type Shown = (String, Option<String>);
 
 pub const NEXT_IN: Map<String, u64> = Map::new("next/");
 pub const PUBLISHED: Map<(String, u64), Published> = Map::new("published/");
@@ -81,6 +112,14 @@ pub const ISSUED: Map<(Vec<u8>, String), u64> = Map::new("issued/");
 pub const ISSUED_CHECKSUMS: Map<(String, u64), Checksum> = Map::new("issued_checksums/");
 pub const CHECKSUMS: Map<Vec<u8>, Checksum> = Map::new("checksums/");
 pub const PENDING: Map<u64, Pending> = Map::new("pending/");
+
+/// What each code that runs or waits says of itself, by its id, as far as a judging asked.
+pub const SAYS: Map<Vec<u8>, Says> = Map::new("says/");
+/// Why the first code may not take the place of the second, none where it may.
+pub const BREAKS: Map<(Vec<u8>, Vec<u8>), Option<Shown>> = Map::new("breaks/");
+/// How the first code, run under that name, meets who was built against the interface of that SHA-256:
+/// none where it reads and answers all they send.
+pub const MEETS: Map<(Vec<u8>, ProgramId, [u8; 32]), Option<Unmet>> = Map::new("meets/");
 
 /// The arrival a waiting change brings, and who scheduled that change (null for the vote).
 #[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]

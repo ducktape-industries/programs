@@ -30,22 +30,37 @@ pub(crate) fn waits_for_rules(
     })
 }
 
-/// Has valset ask for the newest rules any of `waiting` needs, unless people are asked for those or newer
-/// ones already. valset keeps the ask until enough validators execute them, and only then reaches their
-/// people.
-pub(crate) fn ask_to_begin(
-    ctx: &ExecCtx,
-    codes: &Codes<'_>,
-    waiting: &[&Arrival],
-) -> Result<(), Error> {
+/// The newest rules that code which waits needs, and the arrival and the name it came as.
+#[derive(Clone, PartialEq, Eq, PartialOrd, Ord)]
+pub(crate) struct Needed {
+    version: u64,
+    arrival: u64,
+    name: String,
+}
+
+pub(crate) fn newest_needed(codes: &Codes<'_>, waiting: &[&Arrival]) -> Option<Needed> {
     let needs = waiting.iter().filter_map(|arrived| {
         let What::Program { name, code, .. } = &arrived.released.what else {
             return None;
         };
-        let version = codes.since(code.blob).ok()??;
-        Some((version, arrived.n, name))
+        Some(Needed {
+            version: codes.since(code.blob).ok()??,
+            arrival: arrived.n,
+            name: name.clone(),
+        })
     });
-    let Some((version, arrival, name)) = needs.max() else {
+    needs.max()
+}
+
+/// Has valset ask for the rules `needed`, unless people are asked for those or newer ones already. valset
+/// keeps the ask until enough validators execute them, and only then reaches their people.
+pub(crate) fn ask_to_begin(ctx: &ExecCtx, needed: Option<Needed>) -> Result<(), Error> {
+    let Some(Needed {
+        version,
+        arrival,
+        name,
+    }) = needed
+    else {
         return Ok(());
     };
     let decided = of_valset(ctx, ProtocolAt { height: u64::MAX })?;

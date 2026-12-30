@@ -821,43 +821,105 @@ fn large(module: &[u8]) -> Vec<u8> {
     [begins, &[INSTRUCTIONS], &size, &instructions, says].concat()
 }
 
-#[test]
-fn a_judging_reads_each_code_once_however_many_releases_need_each_other() {
-    const PROGRAMS: u64 = 12;
-    let host = automatic();
+const APPS: u64 = 24;
+
+fn app(n: u64) -> (String, BlobId) {
+    (format!("{BOARD}-{n}"), BlobId::Sha256([100 + n as u8; 32]))
+}
+
+/// Each app here runs older code, and the release of each needs the next one's, the last one's the first.
+fn each_app_needs_the_next(host: &MockHost) {
+    BOARD_CODE.set(Some(LIVE_OLDER));
     let hold = |code: BlobId, module: &[u8]| {
         let kind = programs::CODE_KIND.to_owned();
         let body = large(module);
-        host.borrow_mut()
-            .blobs
-            .insert(code, abi::Blob { kind, body });
+        let mut mock = host.borrow_mut();
+        mock.blobs.insert(code, abi::Blob { kind, body });
     };
     let ours = ::program::schema::interface::<Release>();
-    let older = before_its_last_query(&ours);
-    hold(
-        LIVE_OLDER,
-        &module_declaring(&older, Some(Vec::new()), None),
-    );
-    let name = |n: u64| format!("{BOARD}-{n}");
-    for n in 1..=PROGRAMS {
-        let others = (1..=PROGRAMS).filter(|other| *other != n);
-        let calls = others.map(|other| (Callee::Program(name(other)), &ours));
-        let blob = BlobId::Sha256([100 + n as u8; 32]);
-        hold(blob, &module_declaring(&ours, Some(calls.collect()), None));
+    let older = module_declaring(&before_its_last_query(&ours), Some(Vec::new()), None);
+    hold(LIVE_OLDER, &older);
+    MOST_PIECES.set(0);
+    for n in 1..=APPS {
+        let (next, _) = app(n % APPS + 1);
+        let calls = vec![(Callee::Program(next), &ours)];
+        let (name, blob) = app(n);
+        hold(blob, &module_declaring(&ours, Some(calls), None));
         let what = What::Program {
-            name: name(n),
+            name,
             code: Code { blob, len: LEN },
             params: Params::Kept,
         };
-        host.borrow_mut().work = Work::default();
-        arrives(&host, n, what, blob);
+        arrives(host, n, what, blob);
     }
-    let read = host.borrow().work.blob_pieces;
+}
+
+#[test]
+fn a_vote_for_more_than_one_run_can_judge_is_asked_for_by_runs_that_each_find_some() {
+    let one_run_judges_all = 100_000_000_000;
+    let most_read = [one_run_judges_all, 1_000_000_000, 500_000_000, 2].map(|fuel| {
+        a_vote_is_asked_for_all_the_apps(fuel);
+        MOST_PIECES.get()
+    });
+    let goes_by_the_limit = most_read.is_sorted_by(|more, less| more > less);
+    assert!(goes_by_the_limit, "{most_read:?} pieces");
+}
+
+fn a_vote_is_asked_for_all_the_apps(fuel: u64) {
+    let host = follows();
+    FUEL.set(Some(fuel));
+    each_app_needs_the_next(&host);
+    hears_they_go_together(&host, "Rooms open faster.");
+    let (motion, _) = the_one_ask(&host);
+    let steps = (1..=APPS).map(|n| {
+        let ((name, code), (next, _)) = (app(n), app(n % APPS + 1));
+        (name.clone(), step(&name, code, LIVE_OLDER, &[&next]))
+    });
+    let steps: std::collections::BTreeMap<_, _> = steps.collect();
+    let steps: Vec<_> = steps.into_values().collect();
+    assert_eq!(programs_asked_for(&motion), steps);
+    host.borrow_mut().work = Work::default();
+    hears_they_go_together(&host, "Rooms open faster.");
+    assert_eq!(asked_of_the_validators(&host), []);
+    assert_eq!(host.borrow().work.blob_pieces, 0, "all of it was known");
+}
+
+#[test]
+fn more_releases_that_need_each_other_than_one_run_can_judge_install_by_themselves() {
+    let host = automatic();
+    each_app_needs_the_next(&host);
     let at = base().height + programs::NOTICE;
-    let stand: Vec<State> = (1..=PROGRAMS).map(|n| stands(&host, n)).collect();
-    assert_eq!(stand, vec![State::Scheduled { at }; PROGRAMS as usize]);
-    let codes = PROGRAMS + 1;
-    assert_eq!(read, codes * LARGE_PIECES);
+    for n in 1..=APPS {
+        assert_eq!(stands(&host, n), State::Scheduled { at });
+    }
+    let most = MOST_PIECES.get();
+    assert!(most < APPS * LARGE_PIECES, "{most} pieces");
+}
+
+fn knows(host: &MockHost, code: BlobId) -> bool {
+    use crate::state::{BREAKS, MEETS, SAYS};
+    let rows = host.exec(base());
+    let code = abi::encode(&code);
+    let breaks = BREAKS.scan(&rows, BREAKS.prefix_of(&code)).unwrap();
+    let meets = MEETS.scan(&rows, MEETS.prefix_of(&code)).unwrap();
+    SAYS.has(&rows, &code) || !breaks.is_empty() || !meets.is_empty()
+}
+
+#[test]
+fn what_is_known_of_a_code_is_kept_until_it_neither_runs_nor_waits() {
+    let host = follows();
+    arrives(&host, 1, board(CALLS_THIS_CHAT), CALLS_THIS_CHAT);
+    arrives(&host, 2, chat(CALLS_OUT, Params::Kept), CALLS_OUT);
+    hears_they_go_together(&host, "Rooms open faster.");
+    for code in [CALLS_THIS_CHAT, CALLS_OUT, LIVE_OLDER] {
+        assert!(knows(&host, code), "{code:?}");
+    }
+    arrives(&host, 3, board(NEW), NEW);
+    assert!(!knows(&host, CALLS_THIS_CHAT), "a newer release came");
+    REPLACED.set(Some(LIVE_OLDER));
+    release_hears(&host, chat_ended((1, CALLS_OUT), None));
+    assert!(!knows(&host, LIVE_OLDER), "another code runs in its place");
+    assert!(knows(&host, CALLS_OUT));
 }
 
 /// Both releases came, release put in neither, and one vote is asked for them.

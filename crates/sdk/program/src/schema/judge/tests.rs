@@ -2,7 +2,7 @@ use borsh::{BorshSchema, BorshSerialize};
 
 use super::{
     BuiltAgainst, Call, NoWayBack, Read, Reason, Runs, Unmet, asks, breaks, callee, calls, needs,
-    no_way_back, since,
+    no_way_back, since, stops,
 };
 use crate::answers;
 use crate::requires::{self, Stated};
@@ -404,14 +404,9 @@ fn an_absent_callee_stops_code_that_needs_it_or_states_no_needs_and_never_for_it
         roles: roles.iter().map(|role| (*role).to_owned()).collect(),
         ..Stated::default()
     };
-    let sends = |callee: &Callee, by_its_view| Call {
-        callee: callee.clone(),
-        built_against: Vec::new(),
-        by_its_view,
-    };
     let stops = |callee: &Callee, needs: Option<&Stated>, lacks_one| {
-        assert!(!sends(callee, true).stops(needs, lacks_one), "a view draws");
-        sends(callee, false).stops(needs, lacks_one)
+        assert!(!stops(callee, true, needs, lacks_one), "a view draws");
+        stops(callee, false, needs, lacks_one)
     };
     let by_id = states(&[&files], &[]);
     let needs = Some(&by_id);

@@ -67,20 +67,33 @@ fn absent(ctx: &QueryCtx, programs: Vec<ProgramId>) -> Result<Vec<ProgramId>, Er
     Ok(absent.map(|(program, _)| program).collect())
 }
 
-/// Takes up what the code of `arrived` split off and does not run here, as the same channel told it
-/// last, and answers whether one is on its way in now.
-pub(crate) fn take_up(ctx: &ExecCtx, codes: &Codes<'_>, arrived: &Arrival) -> Result<bool, Error> {
+/// What the code of `arrived` split off and does not run here.
+pub(crate) fn split_off(codes: &Codes<'_>, arrived: &Arrival) -> Result<Vec<ProgramId>, Error> {
+    let ctx = codes.ctx;
     let what = &arrived.released.what;
-    let What::Program { name, code, .. } = what else {
-        return Ok(false);
+    let What::Program { code, .. } = what else {
+        return Ok(Vec::new());
     };
     let standing = standing_of(ctx, what, where_a_set_lands(ctx))?;
-    let Some(over) = code_under(ctx, what, standing.as_ref())? else {
+    match code_under(ctx, what, standing.as_ref())? {
+        Some(over) => absent(ctx, before(codes, code.blob, over).split_off),
+        None => Ok(Vec::new()),
+    }
+}
+
+/// Takes up `split_off`, which the code of `arrived` split off, as the same channel told it last, and
+/// answers whether one is on its way in now.
+pub(crate) fn take_up(
+    ctx: &ExecCtx,
+    arrived: &Arrival,
+    split_off: Vec<ProgramId>,
+) -> Result<bool, Error> {
+    let What::Program { name, .. } = &arrived.released.what else {
         return Ok(false);
     };
     let (link, channel) = came_from(arrived);
     let mut is_on_its_way = false;
-    for program in absent(ctx, before(codes, code.blob, over).split_off)? {
+    for program in split_off {
         let key = (link, channel.clone(), subject_of(&program));
         let Some(sent) = TURNED_DOWN.get(ctx, &key)? else {
             continue;

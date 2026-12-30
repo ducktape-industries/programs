@@ -109,6 +109,11 @@ thread_local! {
     static IS_NAMED: Cell<bool> = const { Cell::new(true) };
     /// The code search runs, and from which block on.
     static SEARCH_CODE: Cell<Option<(u64, BlobId)>> = const { Cell::new(None) };
+    /// The code that last ran where a change landed, and the fuel a run may spend.
+    static REPLACED: Cell<Option<BlobId>> = const { Cell::new(None) };
+    static FUEL: Cell<Option<u64>> = const { Cell::new(None) };
+    /// The most pieces of codes that one run read.
+    static MOST_PIECES: Cell<u64> = const { Cell::new(0) };
 }
 const LEN: u64 = 5;
 const IN_FORCE: u64 = 4;
@@ -262,6 +267,23 @@ fn programs_role(env: Env, request: &[u8]) -> Result<Vec<u8>, Error> {
             };
             Reply::Before(names.into_iter().map(undone).collect())
         }
+        Query::Landed { .. } => {
+            let landed = REPLACED.get().map(|before| programs::Landed {
+                height: 1,
+                time: 0,
+                program: CHAT.to_owned(),
+                change: sets(CHAT, LIVE_CODE.get()),
+                before: Some(before),
+                by: None,
+                asked: None,
+                source: None,
+            });
+            Reply::Landed(store::PageResponse {
+                height: env.height,
+                items: landed.into_iter().collect(),
+                next: None,
+            })
+        }
         Query::LandAsOne if !PROGRAMS_IS_OLDER.get() => {
             Reply::LandAsOne(RULES.get() >= abi::version::Version::AsOne as u64)
         }
@@ -336,6 +358,13 @@ fn validators_answer(query: &valset_contract::Query) -> Result<valset_contract::
             Reply::RulesAsked(RULES_ASKED.with_borrow(|asked| asked.as_ref().map(Open::of)))
         }
         Query::Decisions => Reply::Decisions(DECIDED.get()),
+        Query::Limits => Reply::Limits {
+            now: FUEL.get().map(|fuel| valset_contract::Limits {
+                fuel,
+                ..Default::default()
+            }),
+            next: None,
+        },
         Query::Validators => Reply::Validators(vec![vec![0xbb; 32], vec![0xaa; 32]]),
         other => return Err(Error::new(code::UNSUPPORTED, format!("{other:?}"))),
     })
@@ -554,7 +583,11 @@ fn hears() -> [String; 3] {
 }
 
 fn run_alone(host: &MockHost, env: Env, op: Op) -> Result<(), Error> {
-    host.attempt(|| Release::execute(&host.exec(env), op))
+    let before = host.borrow().work.blob_pieces;
+    let ran = host.attempt(|| Release::execute(&host.exec(env), op));
+    let pieces = host.borrow().work.blob_pieces - before;
+    MOST_PIECES.set(MOST_PIECES.get().max(pieces));
+    ran
 }
 
 fn run(host: &MockHost, env: Env, op: Op) -> Result<(), Error> {

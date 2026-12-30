@@ -10,10 +10,11 @@ use release_protocol::{Bundled, What};
 use scheduler_contract::{RunRefused, When};
 use store::{PageRequest, PageResponse};
 
-use crate::codes::Codes;
+use crate::codes::{self, Codes};
 use crate::composing::{Asks, Composed, composed};
+use crate::newer_rules::ask_to_begin;
 use crate::rules::{
-    PAGE, arrival, ask_what_it_replaces, came_from, code_under, is_the_votes,
+    PAGE, arrival, ask_what_it_replaces, blob_ids, came_from, code_under, is_the_votes,
     judge_those_that_lack, move_to, origin_of, puts_code_alone, standing_of, takes_on,
     where_a_set_lands,
 };
@@ -105,6 +106,11 @@ pub(crate) fn moved(ctx: &ExecCtx, arrived: &Arrival) -> Result<(), Error> {
     if matches!(arrived.state, State::Landed | State::Superseded) {
         SAID_OF.remove(ctx, &arrived.n);
         COMES_WITH.remove(ctx, &arrived.n);
+    }
+    if matches!(arrived.state, State::Superseded | State::Withdrawn) {
+        for code in blob_ids(&arrived.released.what) {
+            codes::forget(ctx, code)?;
+        }
     }
     if coming != was {
         COMING.put(ctx, &key, &coming);
@@ -236,20 +242,36 @@ pub(crate) fn ask_for_votes(ctx: &ExecCtx, link: LinkId, channel: String) -> Res
     };
     let waiting = coming.waiting.iter().map(|n| arrival(ctx, *n));
     let waiting = waiting.collect::<Result<Vec<_>, _>>()?;
-    let codes = &Codes::of(ctx);
     let waits_to_hear = ask_what_each_replaces(ctx, &waiting)?;
-    let mut brings_more = false;
-    for arrived in &waiting {
-        brings_more |= along::take_up(ctx, codes, arrived)?;
+    if waits_to_hear {
+        return Ok(());
     }
-    if waits_to_hear || brings_more {
+    let judged = codes::judged(ctx, |codes| {
+        let split_off = waiting.iter().map(|each| along::split_off(codes, each));
+        let split_off = split_off.collect::<Result<Vec<_>, _>>()?;
+        Ok((split_off, composed(codes, &waiting)?))
+    })?;
+    let Some((split_off, composed)) = judged else {
+        return ask_once_whole(ctx, key);
+    };
+    let mut brings_more = false;
+    for (arrived, split_off) in waiting.iter().zip(split_off) {
+        brings_more |= along::take_up(ctx, arrived, split_off)?;
+    }
+    if brings_more {
         return Ok(());
     }
     let Composed {
         known_newer,
         maybe_older,
         held_back,
-    } = composed(ctx, codes, &waiting)?;
+        needs_rules,
+        held_for,
+    } = composed;
+    ask_to_begin(ctx, needs_rules)?;
+    for held in &held_for {
+        HELD_FOR.insert(ctx, held);
+    }
     hold_back(ctx, &waiting, &held_back)?;
     let coming = kept(ctx, &key)?;
     let holds = &known_newer.holds | &maybe_older.holds;

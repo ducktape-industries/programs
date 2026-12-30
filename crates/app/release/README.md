@@ -449,8 +449,14 @@ stateDiagram-v2
   or spends all there is, undoes neither the bytes nor the op that brought them, and the scheduler
   tells release (`JudgeRefused`), which ends the arrival `SetRefused` with that reason. Every judging
   goes this way: a go over held bytes, each of a page of them (`GoLatest`), and one held for its
-  callee. That run has what the network lets every run spend, so a judging walks each code once and holds
-  each two against each other once, however often it comes back to them (`codes`). One a newer release
+  callee. That run has what the network lets every run spend, and what waits may be of any number. So what
+  a code says of itself and how two of them meet is found once and kept (`SAYS`, `BREAKS`, `MEETS`), a run
+  finds only as much of it as half of its fuel buys (valset's `Limits`), and a judging that asks more
+  does nothing but keep what it found and book itself for the next block, until all of it is known
+  (`codes::judged`). The last of these runs judges by what is known alone. It is one run, whose reads
+  grow with the programs that wait and with whom they call. What is kept of a
+  code goes as it neither runs nor waits any more, and all of it as new code of release's own lands, which
+  may read codes otherwise. One a newer release
   replaced before its judging ends `Superseded` there. A go said to one that is `Held` is kept, and its
   judging reads it.
 - release Sets a program release whose publisher kept params over the code that will run there with
@@ -546,11 +552,12 @@ stateDiagram-v2
   the vote or were held back from it (`Review`). `says` is the publisher's word, null until it is heard and
   again as a newer release arrives. A publisher that speaks no version of the protocol with that word counts as having said it, so what it
   sends is asked for as it comes.
-- The asking is a run of release's own, booked for the next block (`AskForVotes`), so whatever refuses
-  there undoes no arrival. `NotAsked`, and valset's own refusal, are kept as `refused`, which `Coming`
-  answers until a vote is asked for or a newer release arrives. What valset refused is asked for again as
-  the program in that role changes (`HELD_FOR`), since an older one may not read a vote that a newer one
-  takes. The other vote asked for beside it stands.
+- The asking is a run of release's own, booked for the next block (`AskForVotes`) and again for each
+  after it until it knows how all that waits meets, so whatever refuses there undoes no arrival.
+  `NotAsked`, and valset's own refusal, are kept as `refused`, which `Coming` answers until a vote is
+  asked for or a newer release arrives. What valset refused is asked for again as the program in that
+  role changes (`HELD_FOR`), since an older one may not read a vote that a newer one takes. The other
+  vote asked for beside it stands.
 - `composed` judges what waits as the update it makes. Each program is judged as above, over the code
   that will run where the vote's changes land, and against each program it calls twice: as that program
   runs, and as this update would leave it. What does not fit is left out, then what needs it, until all
