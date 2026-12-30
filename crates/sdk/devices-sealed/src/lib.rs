@@ -37,6 +37,8 @@ type Targets = BTreeMap<u64, Vec<Target>>;
 pub struct Local {
     devices: RefCell<Option<(String, u64)>>,
     recovered: RefCell<Option<Vec<mls_view::recovery::Opened>>>,
+    /// The newest archive key found of each generation. A way to one asks for every generation since.
+    reached: RefCell<BTreeMap<u64, Archive>>,
     pass: futures::lock::Mutex<()>,
     enrolled: RefCell<Option<Vec<u8>>>,
     writes: Cell<bool>,
@@ -51,6 +53,17 @@ impl Local {
             self.owes.set(true);
         }
         may
+    }
+
+    fn reached(&self, generation: u64, epoch: u64) -> Option<Archive> {
+        let archive = self.reached.borrow().get(&generation).copied();
+        archive.filter(|(at, _)| epoch <= *at)
+    }
+
+    fn reach(&self, generation: u64, archive: Archive) {
+        let mut reached = self.reached.borrow_mut();
+        let newest = reached.entry(generation).or_insert(archive);
+        *newest = archive.max(*newest);
     }
 
     /// The place and generation of the group this device stands in, once a pass found it there.
@@ -560,17 +573,15 @@ async fn shared_archive<P: Groups>(
     held: &Held<P>,
     kept: &str,
     generation: u64,
-    reached: &BTreeMap<u64, Archive>,
 ) -> Result<Option<Archive>, Error> {
     let place = devices_place(kept, held.account, generation);
     let Some((name, secret)) = share_row::<P>(host, held, kept, place.as_bytes()).await? else {
         return Ok(None);
     };
-    let under = reached.get(&secret.generation).copied();
-    let Some((at, top)) = under.filter(|(at, _)| secret.epoch <= *at) else {
+    let from = secret.generation;
+    let Some((at, top)) = P::shared(&held.local).reached(from, secret.epoch) else {
         return Ok(None);
     };
-    let from = secret.generation;
     let Some(key) = descend::<P>(host, held, kept, from, top, at, secret.epoch).await? else {
         return Ok(None);
     };
@@ -610,32 +621,46 @@ pub async fn key_at<P: Groups>(
     epoch: u64,
 ) -> Result<Option<[u8; KEY]>, Error> {
     let kept = P::named(host, held).await?;
-    let own = held_archive::<P>(host, held, &kept, generation).await?;
-    if let Some((at, top)) = own.filter(|(at, _)| epoch <= *at) {
-        return descend::<P>(host, held, &kept, generation, top, at, epoch).await;
+    let known = P::shared(&held.local);
+    if let Some(own) = held_archive::<P>(host, held, &kept, generation).await? {
+        known.reach(generation, own);
     }
-    let Some(now) = device_group(host, &kept, held.account).await? else {
-        return Ok(None);
-    };
-    let mut reached: BTreeMap<u64, Archive> = BTreeMap::new();
-    for from in (generation..=now.generation).rev() {
-        let own = held_archive::<P>(host, held, &kept, from).await?;
-        let shared = shared_archive::<P>(host, held, &kept, from, &reached).await?;
-        let Some(here) = own.max(shared).max(reached.get(&from).copied()) else {
-            continue;
-        };
-        reached.insert(from, here);
-        if from > generation
-            && let Some((earlier, archive)) = carry::<P>(host, held, &kept, from, here).await?
-        {
-            let newest = reached.entry(earlier).or_insert(archive);
-            *newest = archive.max(*newest);
-        }
+    if known.reached(generation, epoch).is_none() {
+        walk_back::<P>(host, held, &kept, generation).await?;
     }
-    let Some((at, top)) = (reached.get(&generation).copied()).filter(|(at, _)| epoch <= *at) else {
+    let Some((at, top)) = known.reached(generation, epoch) else {
         return Ok(None);
     };
     descend::<P>(host, held, &kept, generation, top, at, epoch).await
+}
+
+/// Finds the archive keys from the newest generation down to one, each under a later one's.
+async fn walk_back<P: Groups>(
+    host: &P::Host,
+    held: &Held<P>,
+    kept: &str,
+    generation: u64,
+) -> Result<(), Error> {
+    let Some(now) = device_group(host, kept, held.account).await? else {
+        return Ok(());
+    };
+    let known = P::shared(&held.local);
+    for from in (generation..=now.generation).rev() {
+        let own = held_archive::<P>(host, held, kept, from).await?;
+        let shared = shared_archive::<P>(host, held, kept, from).await?;
+        for found in own.into_iter().chain(shared) {
+            known.reach(from, found);
+        }
+        let Some(here) = known.reached(from, 0) else {
+            continue;
+        };
+        if from > generation
+            && let Some((earlier, archive)) = carry::<P>(host, held, kept, from, here).await?
+        {
+            known.reach(earlier, archive);
+        }
+    }
+    Ok(())
 }
 
 pub async fn opened<P: Groups>(

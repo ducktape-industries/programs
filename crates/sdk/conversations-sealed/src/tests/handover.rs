@@ -1,12 +1,14 @@
 //! Two people's devices in one sealed direct room, over the real identity, conversations and chat: a
 //! device enters its account, loses its keys, changes its signing key, is closed at any moment or
 //! comes back by the words its person wrote down, the room starts again, and each still reads on.
+use std::any::TypeId;
 use std::cell::Cell;
 use std::marker::PhantomData;
 use std::rc::Rc;
 use std::sync::Arc;
 
 use conversations::{Address, Block, KeptFile, SealedPost};
+use devices_sealed::key_at;
 use futures::executor::block_on;
 use futures::future::{join_all, poll_fn};
 use futures::lock::{Mutex, OwnedMutexGuard};
@@ -82,6 +84,7 @@ struct Machine {
     reads_out: Option<Out>,
     sends_out: Option<Out>,
     refuses_the_next: Cell<bool>,
+    asks_of_shares: Cell<usize>,
 }
 
 // How many are out at a time, now and at most.
@@ -207,6 +210,9 @@ impl Device for Machine {
             return Err(fault("the node cannot be reached"));
         }
         self.others_run().await;
+        if TypeId::of::<A>() == TypeId::of::<identity::ask::SharedSecret>() {
+            self.asks_of_shares.set(self.asks_of_shares.get() + 1);
+        }
         let query: <A::Program as Interface>::Query = ask.into();
         let origin = signed(self.key);
         let reply = (self.chain).query_as(origin, <A::Program as Interface>::NAME, &query)?;
@@ -362,6 +368,7 @@ impl Hand {
                 reads_out: None,
                 sends_out: None,
                 refuses_the_next: Cell::new(false),
+                asks_of_shares: Cell::new(0),
             },
             account,
             room: DM.to_owned(),
@@ -1065,6 +1072,31 @@ fn a_device_that_started_the_group_alone_reads_what_came_before_with_chat_closed
     let all = ["hello", "hi", "new phone?"];
     assert_eq!(phone.reads(), all);
     assert_eq!(laptop.reads(), all, "it forgot nothing of its own");
+}
+
+#[test]
+fn a_device_walks_back_to_an_earlier_generation_once() {
+    let (chain, laptop, _desk) = talking();
+    approve(&chain, LAPTOP, PHONE);
+    let phone = Hand::new(&chain, ADA, PHONE);
+    assert!(phone.press());
+    laptop.keep_unseen();
+    phone.keep_unseen();
+    assert!(laptop.keep_unseen());
+
+    let phone = phone.closed();
+    let (host, held) = (&phone.machine, phone.held());
+    let back = || block_on(key_at::<Sealed<RoomsOf<Now>>>(host, &held, 0, 0)).unwrap();
+    let first = back();
+    assert!(first.is_some());
+    let asked = host.asks_of_shares.get();
+    assert!(asked > 0, "the laptop's share is how it gets there");
+    assert_eq!(back(), first);
+    assert_eq!(
+        host.asks_of_shares.get(),
+        asked,
+        "it asks for no share again"
+    );
 }
 
 #[test]
