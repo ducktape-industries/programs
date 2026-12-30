@@ -1273,12 +1273,23 @@ fn that_there_is_no_microphone_is_the_microphones_to_tell() {
     assert!(cx.has_text("Unmute to test your microphone."));
     cx.simulate_click("huddle-mic");
     cx.run_until_parked();
-    let key = mic_key(&cx);
-    cx.simulate_media_state(key, status(MediaStatus::NoDevice));
+    let first = mic_key(&cx);
+    cx.simulate_media_state(first.clone(), status(MediaStatus::NoDevice));
     let (picker, row, is_checked) = picked(&mut cx);
     assert_eq!(picker, "Microphone: None found");
     assert_eq!(row, ["None found"]);
     assert!(!is_checked);
+    cx.simulate_click("huddle-microphone-retry");
+    cx.run_until_parked();
+    let again = mic_key(&cx);
+    assert_ne!(again, first, "a new piece, which has told nothing yet");
+    let (picker, row, is_checked) = picked(&mut cx);
+    assert_eq!(picker, "Microphone: None found");
+    assert_eq!(row, ["None found"]);
+    assert!(!is_checked);
+    cx.simulate_media_state(again, live("Built-in Microphone"));
+    let (picker, ..) = picked(&mut cx);
+    assert_ne!(picker, "Microphone: None found");
 }
 
 /// Two devices of one name are told apart by their ids' ends.

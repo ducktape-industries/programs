@@ -98,6 +98,22 @@ pub(crate) fn muted_mark() -> Hsla {
     Theme::dark().danger
 }
 
+/// Your thumbnail has no room for the chip: the muted mark alone stands in its corner, `glyph` large.
+pub(crate) fn thumbnail_muted(glyph: Rems, theme: &Theme) -> Stateful<Div> {
+    div()
+        .id("huddle-thumbnail-muted")
+        .absolute()
+        .left_0()
+        .bottom_0()
+        .p(px(3.))
+        .flex()
+        .bg(theme.danger)
+        .text_color(theme.ink_on(theme.danger))
+        .role(Role::Image)
+        .aria_label(say!(muted))
+        .child(design::icon(MIC_OFF, glyph))
+}
+
 /// What the ids of `device`'s fixes begin with, in both designs
 /// (`huddle-camera-retry`, `huddle-microphone-settings`).
 pub(crate) fn fixes_id(device: Device) -> &'static str {

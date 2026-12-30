@@ -140,8 +140,7 @@ fn at_the_door(view: &Huddle) -> Option<String> {
 
 fn rooms(view: &Huddle) -> Option<String> {
     let rooms = view.entry.rooms.as_ref().filter(|_| view.browses())?;
-    let is_reading =
-        rooms.is_loading() || rooms.is_reading_more() || view.entry.still_reads_yours();
+    let is_reading = rooms.is_reading_more() || view.entry.still_reads_public();
     let is_refused = rooms.failed().or(rooms.refused()).is_some();
     match (is_reading, is_refused) {
         (true, _) => Some(say!(reading_public_huddles).to_owned()),

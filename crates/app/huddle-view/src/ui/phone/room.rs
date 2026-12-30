@@ -420,7 +420,7 @@ fn mic_trouble_card(
 
 /// Your tile: the picture covering it, mirrored as the model says (or
 /// your face, the camera off), the camera's card, a ring while you speak,
-/// the chip; `alone`, filling the stage, else a thumbnail the caller sizes.
+/// the chip; `alone`, filling the stage, else a thumbnail the caller sizes, with the muted mark alone.
 fn tile(
     view: &Huddle,
     alone: bool,
@@ -470,6 +470,9 @@ fn tile(
             tile.children(parts::state_card(view, cx, ladder, theme))
         })
         .children((view.speaks().filter(|_| !off)).map(|speaks| people::ring(speaks, theme)))
+        .when(!alone & view.is_off(Device::Microphone), |tile| {
+            tile.child(look::thumbnail_muted(parts::MARK, theme))
+        })
         .when(alone, |tile| {
             let solo = solo(view, ladder).filter(|_| ladder.narrow);
             tile.child(parts::chip(view, speaking, ladder, theme))

@@ -17,9 +17,9 @@ use crate::{Huddle, Screen};
 pub(super) const FLIP: &str = "switch-camera";
 pub(super) const SMARTPHONE: &str = "smartphone";
 
-/// How tall the chip is, and its mark (SPEC §1.1).
+/// How tall the chip is, and its mark (SPEC §1.1), which stands alone in your thumbnail.
 pub(super) const CHIP: view::Rems = design::rem(24.);
-const MARK: view::Rems = design::rem(12.);
+pub(super) const MARK: view::Rems = design::rem(12.);
 
 /// A camera opening says so in the kit's empty state's measures: its
 /// glyph, and how wide its line runs (SPEC §3).

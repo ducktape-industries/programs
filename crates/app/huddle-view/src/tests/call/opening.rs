@@ -4,7 +4,7 @@ use view::Styled as _;
 use view::methods::{HostFloat, HostPlacement, HostTitle, Placement};
 
 use super::*;
-use crate::tests::disabled;
+use crate::tests::{disabled, toggled};
 
 fn browsing(line: &mut Line) {
     line.cx
@@ -327,6 +327,26 @@ fn your_thumbnail_stands_on_black_only_once_your_picture_is_drawn() {
 }
 
 #[test]
+fn your_thumbnail_and_the_control_agree_on_whether_you_are_heard() {
+    let shown = |line: &Line| {
+        let is_marked_muted = line.cx.find("huddle-thumbnail-muted").is_some();
+        (toggled(&line.cx, "huddle-mic"), is_marked_muted)
+    };
+    for is_phone in [false, true] {
+        let (mut line, _tracks, microphone) = in_adas_call(is_phone);
+        let _placement = (!is_phone).then(|| {
+            sized(&mut line, (320., 200.));
+            floats(&mut line)
+        });
+        line.tell(&microphone, up());
+        assert_eq!(shown(&line), (Some(true), false));
+        line.cx.simulate_click("huddle-mic");
+        line.cx.run_until_parked();
+        assert_eq!(shown(&line), (Some(false), true));
+    }
+}
+
+#[test]
 fn a_call_entered_by_its_link_stays_where_it_is() {
     let mut line = line(false);
     let placement = line.cx.host().stream::<HostPlacement>();
@@ -338,20 +358,47 @@ fn a_call_entered_by_its_link_stays_where_it_is() {
     assert!(line.cx.host().requests::<HostFloat>().is_empty());
 }
 
+/// The sizes of all that stands in your tile.
+fn sizes(line: &Line) -> Vec<String> {
+    let mut sizes = Vec::new();
+    walk(line.cx.node("huddle-tile-you"), &mut |node| {
+        let size = node.style().map(|style| &line.cx.styles()[style].size);
+        sizes.push(format!("{size:?}"));
+    });
+    sizes
+}
+
 #[test]
 fn your_face_is_as_large_at_the_first_look_as_after_the_stage_is_laid_out() {
     let mut line = line(false);
     line.cx.simulate_click("huddle-camera");
     line.cx.simulate_click("huddle-join");
     line.cx.run_until_parked();
-    let sizes = |line: &Line| {
-        let mut sizes = Vec::new();
-        walk(line.cx.node("huddle-tile-you"), &mut |node| {
-            let size = node.style().map(|style| &line.cx.styles()[style].size);
-            sizes.push(format!("{size:?}"));
-        });
-        sizes
-    };
+    let first = sizes(&line);
+    line.cx
+        .simulate_bounds("huddle-grid-at", (16., 16.), (734., 421.));
+    line.cx.run_until_parked();
+    assert_eq!(sizes(&line), first);
+}
+
+/// A room that floated as it was joined was never laid out on the desk it comes back to.
+#[test]
+fn your_face_is_as_large_at_once_where_the_room_comes_back_to() {
+    let mut line = line(false);
+    let placement = line.cx.host().stream::<HostPlacement>();
+    placement.send(Placement::default());
+    line.cx.run_until_parked();
+    line.cx.simulate_click("huddle-camera");
+    line.cx.simulate_click("huddle-join");
+    line.cx.run_until_parked();
+    placement.send(Placement {
+        floating: true,
+        on_top: true,
+    });
+    line.cx.run_until_parked();
+    sized(&mut line, (320., 200.));
+    line.cx.simulate_click("huddle-back");
+    line.cx.run_until_parked();
     let first = sizes(&line);
     line.cx
         .simulate_bounds("huddle-grid-at", (16., 16.), (734., 421.));
@@ -565,6 +612,7 @@ fn a_public_huddle_is_named_with_who_opened_it_before_it_is_joined() {
 
 #[test]
 fn a_public_huddle_you_left_is_offered_no_more_while_the_leave_is_on_its_way() {
+    let says_none = |line: &Line| line.cx.has_text("No public huddles right now.");
     for touch in [false, true] {
         let mut line = line(touch);
         browsing(&mut line);
@@ -579,6 +627,7 @@ fn a_public_huddle_you_left_is_offered_no_more_while_the_leave_is_on_its_way() {
         let join = format!("huddle-public-join-{MINTED}");
         assert!(line.cx.find("huddle-check-private").is_some());
         assert!(line.cx.find(&join).is_none(), "{:?}", line.cx.texts());
+        assert!(!says_none(&line), "others may be in it still");
         line.block(
             ME,
             Op::Leave {
@@ -591,6 +640,7 @@ fn a_public_huddle_you_left_is_offered_no_more_while_the_leave_is_on_its_way() {
         line.cx.host().answer_held::<Submit<Calls>>();
         line.cx.run_until_parked();
         assert!(line.cx.find(&join).is_none(), "{:?}", line.cx.texts());
+        assert!(says_none(&line), "{:?}", line.cx.texts());
         let other = Op::StartPublic {
             call: ADAS.into(),
             title: None,
@@ -598,6 +648,34 @@ fn a_public_huddle_you_left_is_offered_no_more_while_the_leave_is_on_its_way() {
         line.block(ADA, other);
         let offered = format!("huddle-public-join-{ADAS}");
         assert!(line.cx.find(&offered).is_some(), "read again");
+    }
+}
+
+#[test]
+fn a_public_huddle_that_goes_on_without_you_is_never_said_not_to_be_there() {
+    let says_none = |line: &Line| line.cx.has_text("No public huddles right now.");
+    for touch in [false, true] {
+        let mut line = line(touch);
+        browsing(&mut line);
+        assert!(says_none(&line));
+        line.cx.simulate_click("huddle-create-public");
+        line.cx.run_until_parked();
+        line.cx.simulate_click("huddle-join");
+        line.cx.run_until_parked();
+        let call = String::from(MINTED);
+        line.block(ADA, Op::Join { call: call.clone() });
+        line.cx.host().never::<Submit<Calls>>();
+        line.cx.simulate_click("huddle-leave");
+        line.wrote();
+        assert!(!says_none(&line), "the leave is on its way");
+        line.block(ME, Op::Leave { call });
+        line.cx.host().never::<Ask<Calls>>();
+        line.cx
+            .host()
+            .handle::<Submit<Calls>>(|_| Ok(view::testing::applied(Vec::new())));
+        line.cx.host().answer_held::<Submit<Calls>>();
+        line.cx.run_until_parked();
+        assert!(!says_none(&line), "the list is read again");
     }
 }
 

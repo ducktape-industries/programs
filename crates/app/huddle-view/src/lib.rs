@@ -478,19 +478,29 @@ impl Huddle {
         (*state, *tried) = (MediaState::default(), None);
     }
 
-    /// The trouble the screen has room for: what `device`'s piece told, and while it is tried again
-    /// what the piece before told, until the new one answers. A device that fails again at once
-    /// then moves nothing. What stands in that room meanwhile is `look::why`'s.
-    pub(crate) fn trouble_said(&self, device: Device) -> Option<&MediaState> {
-        let (is_off, tried) = match device {
-            Device::Camera => (self.camera_off, &self.camera_tried),
-            Device::Microphone => (!self.sends_voice(), &self.mic_tried),
-        };
+    /// What `device` told last: its piece, and while it is tried again the piece before, until the
+    /// new one answers. A device that fails again at once then moves nothing.
+    fn told(&self, device: Device) -> &MediaState {
         let state = self.state(device);
+        let tried = match device {
+            Device::Camera => &self.camera_tried,
+            Device::Microphone => &self.mic_tried,
+        };
         let tried = tried.as_ref();
-        let tried = tried.filter(|_| state.status == MediaStatus::Starting);
-        let said = tried.or(Some(state).filter(|state| trouble(state)));
-        said.filter(|_| !is_off)
+        tried
+            .filter(|_| state.status == MediaStatus::Starting)
+            .unwrap_or(state)
+    }
+
+    /// The trouble the screen has room for. What stands in that room while `device` is tried again
+    /// is `look::why`'s.
+    pub(crate) fn trouble_said(&self, device: Device) -> Option<&MediaState> {
+        let is_off = match device {
+            Device::Camera => self.camera_off,
+            Device::Microphone => !self.sends_voice(),
+        };
+        let told = self.told(device);
+        (trouble(told) && !is_off).then_some(told)
     }
 
     /// `device` answered. One tried again that is in trouble still says so on the control it was
@@ -924,6 +934,7 @@ impl Huddle {
     /// elsewhere.
     pub(crate) fn join(&mut self, cx: &mut Context<Self>) {
         self.enter_room(cx);
+        self.desk.joined_in(cx.measure(|size| size));
         if !self.no_float {
             self.float(true, cx);
         }
@@ -1141,12 +1152,12 @@ impl Huddle {
     }
 
     fn has_none(&self, kind: Kind) -> bool {
-        let state = match kind {
-            Kind::Camera => &self.camera_state,
-            Kind::Microphone => &self.mic_state,
+        let device = match kind {
+            Kind::Camera => Device::Camera,
+            Kind::Microphone => Device::Microphone,
             Kind::Speaker | Kind::Person => return false,
         };
-        state.status == MediaStatus::NoDevice
+        self.told(device).status == MediaStatus::NoDevice
     }
 
     /// What the one in use is called where no list names it.

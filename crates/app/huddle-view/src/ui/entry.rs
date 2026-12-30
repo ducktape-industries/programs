@@ -235,9 +235,7 @@ fn standing(
 ) -> Option<Stateful<Div>> {
     let rooms = view.entry.rooms.as_ref();
     let id = "huddle-public-status";
-    let comes_after_a_leave = view.session.connected & rooms.is_none();
-    let is_on_its_way = comes_after_a_leave | reading(rooms) | view.entry.still_reads_yours();
-    if is_on_its_way {
+    if view.session.connected & view.entry.still_reads_public() {
         let rooms = design::coming(id, say!(reading_public_huddles), ladder, theme);
         let rooms = rooms.rows(design::Lead::Nothing, design::placeholder::PAGE);
         return Some(rooms.build());
@@ -277,10 +275,6 @@ fn more(
         theme,
         next,
     )
-}
-
-fn reading(rooms: Option<&Paged<PublicRoom, Huddle>>) -> bool {
-    rooms.is_some_and(Paged::is_loading)
 }
 
 fn invitations(

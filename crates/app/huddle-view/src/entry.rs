@@ -31,8 +31,16 @@ impl Entry {
     }
 
     /// Which public huddles you are in is not read yet.
-    pub(crate) fn still_reads_yours(&self) -> bool {
+    fn still_reads_yours(&self) -> bool {
         self.active.is_loading()
+    }
+
+    /// Whether there is a public huddle to join is not known yet. The one you are leaving goes on if
+    /// others are in it, and that is read once the Leave ended.
+    pub(crate) fn still_reads_public(&self) -> bool {
+        let is_first = self.rooms.as_ref().is_none_or(Paged::is_loading);
+        let is_left_to_read = !self.leaving.is_empty() & self.to_join().is_empty();
+        is_first | self.still_reads_yours() | is_left_to_read
     }
 
     /// The public huddles to join. One you are in stands among your active ones and nowhere else.
@@ -60,9 +68,14 @@ impl Entry {
         self.inside = None;
     }
 
-    /// The Leave of `id` ended. Out of it, what `active` read before that is not shown again.
+    /// The Leave of `id` ended. Out of it, what `active` read before that is not shown again, nor is a
+    /// list of public huddles that had no other.
     pub(crate) fn left(&mut self, id: &str, is_out: bool) {
+        let had_no_other = self.to_join().is_empty();
         let is_done = self.leaving.remove(id) & is_out;
+        if is_done & had_no_other {
+            self.rooms = None;
+        }
         if let Some(listed) = self.active.ready_mut().filter(|_| is_done) {
             listed.retain(|listed| listed.id != id);
         }

@@ -864,8 +864,9 @@ fn a_microphone_in_trouble_moves_nothing_that_works_without_it() {
     }
 }
 
-/// Whether others hear you reads the same on your picture as on the microphone's control, whatever
-/// became of the microphone and whether or not what is said of it was let be.
+/// Whether others hear you reads the same on your picture as on the microphone's control, on the
+/// check as in the room, whatever became of the microphone and whether or not what is said of it was
+/// let be.
 #[test]
 fn your_picture_and_the_control_agree_on_whether_you_are_heard() {
     let joined = |mut cx: TestAppContext| {
@@ -873,16 +874,27 @@ fn your_picture_and_the_control_agree_on_whether_you_are_heard() {
         cx.run_until_parked();
         cx
     };
-    for mut cx in [joined(opened().0), in_a_small_window(), joined(phone().0)] {
-        let shown = |cx: &TestAppContext| {
-            let is_marked_muted = cx.find("huddle-mark-muted").is_some();
-            (toggled(cx, "huddle-mic"), is_marked_muted)
-        };
-        let microphone = mic_key(&cx);
+    let shown = |cx: &TestAppContext| {
+        let is_marked_muted = cx.find("huddle-mark-muted").is_some();
+        (toggled(cx, "huddle-mic"), is_marked_muted)
+    };
+    let fails = |cx: &mut TestAppContext| {
+        let microphone = mic_key(cx);
         cx.simulate_media_state(microphone.clone(), live("Built-in"));
-        assert_eq!(shown(&cx), (Some(true), false));
+        assert_eq!(shown(cx), (Some(true), false));
         cx.simulate_media_state(microphone, status(MediaStatus::Failed));
-        assert_eq!(shown(&cx), (Some(false), true), "in trouble");
+        assert_eq!(shown(cx), (Some(false), true), "in trouble");
+    };
+    for mut cx in [opened().0, phone().0] {
+        let (camera, ..) = camera_piece(&cx).expect("your camera");
+        cx.simulate_media_state(camera, live("Front Camera"));
+        fails(&mut cx);
+        cx.simulate_click("huddle-camera");
+        cx.run_until_parked();
+        assert_eq!(shown(&cx), (Some(false), true), "the camera off too");
+    }
+    for mut cx in [joined(opened().0), in_a_small_window(), joined(phone().0)] {
+        fails(&mut cx);
         cx.simulate_click("huddle-microphone-off");
         cx.run_until_parked();
         assert_eq!(shown(&cx), (Some(false), true), "let be");

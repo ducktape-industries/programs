@@ -85,6 +85,12 @@ impl Desk {
             .map(|(_, bounds)| *bounds)
     }
 
+    /// The room was joined in a pane of `size` and floats from then on. Taken back, it is drawn for
+    /// that size at the first look, since no layout has told the size it stands in whole.
+    pub(crate) fn joined_in(&mut self, size: Size<Pixels>) {
+        self.grid.get_or_insert_with(|| grid_in(size));
+    }
+
     fn set_anchor(&mut self, opener: &'static str, bounds: Bounds<Pixels>) {
         self.anchors.retain(|(at, _)| *at != opener);
         self.anchors.push((opener, bounds));
@@ -549,12 +555,13 @@ fn mirror_toggle(mirrored: bool, enabled: bool, cx: &mut Context<Huddle>) -> Sta
     }
 }
 
-/// "You" in the picture's corner, "· mirrored" while it is; the camera's
-/// opening said here while it opens.
+/// "You" in the picture's corner, marked as in the room while the microphone's control is drawn off,
+/// "· mirrored" while the picture is; the camera's opening said here while it opens.
 fn chip(view: &Huddle, off: bool, theme: &Theme) -> Div {
     let troubled = view.trouble_said(Device::Camera).is_some();
     let opening = view.camera_opening() && !troubled;
     let mirrored = !view.unmirrored && !off && !troubled;
+    let is_muted = view.is_off(Device::Microphone);
     div()
         .absolute()
         .left(design::space::SM)
@@ -574,6 +581,12 @@ fn chip(view: &Huddle, off: bool, theme: &Theme) -> Div {
                 .border_color(theme.border),
             false => chip.bg(glass()).text_color(white()),
         })
+        .children((is_muted && !opening).then(|| {
+            says_muted(match off {
+                true => theme.danger,
+                false => muted_mark(),
+            })
+        }))
         .child(match opening {
             true => say!(waiting_for_camera),
             false => say!(you),
@@ -1320,15 +1333,16 @@ struct Laid {
     face: f32,
 }
 
+/// The grid's size in a pane of `size`, until layout tells it: above the bar, inside its margins.
+fn grid_in(size: Size<Pixels>) -> (f32, f32) {
+    let around = 2. * f(design::space::LG);
+    let (width, height) = (f32::from(size.width), f32::from(size.height));
+    (width - around, height - around - f(BAR))
+}
+
 fn laid(view: &Huddle, cx: &App) -> Laid {
     let others = (view.call.as_ref()).map_or(0, |call| call.order().len());
-    let (width, height) = view.desk.grid.unwrap_or_else(|| {
-        let around = 2. * f(design::space::LG);
-        cx.measure(move |size| {
-            let (width, height) = (f32::from(size.width), f32::from(size.height));
-            (width - around, height - around - f(BAR))
-        })
-    });
+    let (width, height) = (view.desk.grid).unwrap_or_else(|| cx.measure(grid_in));
     let (cols, rows) = call::grid(call::shown(others) + 1, width, height);
     let face = people::face_in(call::cell(width, cols));
     Laid { cols, rows, face }
@@ -1402,22 +1416,7 @@ fn tile(
     match shown {
         Shown::Thumbnail => {
             return tile.when(view.is_off(Device::Microphone), |tile| {
-                tile.child(
-                    div()
-                        .id("huddle-thumbnail-muted")
-                        .absolute()
-                        .left_0()
-                        .bottom_0()
-                        .size(px(16.))
-                        .flex()
-                        .items_center()
-                        .justify_center()
-                        .bg(theme.danger)
-                        .text_color(theme.ink_on(theme.danger))
-                        .role(Role::Image)
-                        .aria_label(say!(muted))
-                        .child(design::icon(MIC_OFF, design::rem(10.))),
-                )
+                tile.child(look::thumbnail_muted(design::rem(10.), theme))
             });
         }
         Shown::Grid => {
@@ -1470,17 +1469,20 @@ fn tile(
 /// microphone's control is drawn off.
 fn mark(view: &Huddle, speaking: bool) -> Option<Stateful<Div>> {
     match (view.is_off(Device::Microphone), speaking) {
-        (true, _) => Some(
-            div()
-                .id("huddle-mark-muted")
-                .flex()
-                .role(Role::Image)
-                .aria_label(say!(muted))
-                .child(design::icon(MIC_OFF, design::rem(12.)).text_color(muted_mark())),
-        ),
+        (true, _) => Some(says_muted(muted_mark())),
         (false, true) => Some(speaking_mark(white())),
         (false, false) => None,
     }
+}
+
+/// The muted mark, named for a reader.
+fn says_muted(color: Hsla) -> Stateful<Div> {
+    div()
+        .id("huddle-mark-muted")
+        .flex()
+        .role(Role::Image)
+        .aria_label(say!(muted))
+        .child(design::icon(MIC_OFF, design::rem(12.)).text_color(color))
 }
 
 /// The speaking mark, named for a reader.
