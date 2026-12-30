@@ -3,6 +3,7 @@
 use super::*;
 use files_trait::BlobId;
 use view::methods::{BlobGet, FileShrink, ShrinkPicture};
+use view::testing::laid::laid;
 use view::wire;
 
 const SNAPSHOT: [u8; 32] = [5; 32];
@@ -899,6 +900,47 @@ fn a_picture_that_moves_says_how_far_it_is_in_its_message_and_whole_and_one_that
         "{:?}",
         cx.texts()
     );
+}
+
+#[test]
+fn a_picture_in_a_narrow_pane_keeps_its_shape_and_its_line_right_beneath_it() {
+    let mut tape = tape();
+    (tape.name, tape.content_type) = ("tape.gif".into(), "image/gif".into());
+    let (mut cx, _, _) = open_on(carrying(vec![tape]), |cx| {
+        files_host(cx);
+        cx.host().handle::<BlobGet>(|_| Ok(Some(png(480, 240))));
+    });
+    let tall = |cx: &TestAppContext, pane| {
+        let row = laid(cx.node("chat-message-m4-row"), cx.styles(), pane);
+        let card = row.place("chat-message-m4-card");
+        card.expect("a message is drawn").height()
+    };
+    let before = [1100., 300.].map(|pane| tall(&cx, pane));
+    cx.simulate_media_state(format!("{CARD}/film"), at_a_second(0));
+    let after = [1100., 300.].map(|pane| tall(&cx, pane));
+    assert_eq!(before, after, "no message moves as a line comes");
+    for (pane, wide) in [(1100., 360.), (300., 0.)] {
+        let row = laid(cx.node("chat-message-m4-row"), cx.styles(), pane);
+        let card = row.place("chat-message-m4-card");
+        let card = card.expect("a message is drawn");
+        let picture = row.pictures().pop().expect("the picture is drawn last");
+        let line = row.place(&format!("{CARD}/play/line"));
+        let line = line.expect("its line is drawn");
+        assert!(picture.width() > 120. && picture.right <= pane);
+        assert!(wide == 0. || picture.width() == wide, "{picture:?}");
+        let off_its_shape = picture.width() - picture.height() * 2.;
+        assert!(
+            off_its_shape.abs() < 3.,
+            "{pane}: its shape, give or take a pixel: {picture:?}"
+        );
+        assert_eq!((line.left, line.right), (picture.left, picture.right));
+        assert!(line.top < picture.bottom, "{pane}: a hand has room to miss");
+        assert!(line.bottom - picture.bottom < 10., "{pane}: {line:?}");
+        assert!(
+            line.bottom <= card.bottom,
+            "{pane}: the next message's ground covers none of it: {line:?} in {card:?}"
+        );
+    }
 }
 
 #[test]

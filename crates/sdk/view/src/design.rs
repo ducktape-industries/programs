@@ -181,7 +181,7 @@ pub use picker::{
     picker_with,
 };
 pub use placeholder::{Coming, Lead, coming};
-pub use play_line::{PlayAct, PlayLine, PlayTold, Played, play_line};
+pub use play_line::{PlayAct, PlayLine, PlayTold, Played, play_line, play_room};
 pub use program::preview::byte_size;
 pub use progress::{
     DONE, DOT_STEP_MS, FAILED, LOADING_CIRCLE, dots, dots_after, dots_toned, gleams, reading,

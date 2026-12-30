@@ -49,16 +49,8 @@ pub const SCHEMA_SUFFIX: &str = ".schema";
 // What a file sent as `content_type` and named `name` previews as where the host `shows` so much;
 // a type that names nothing (none, or bare bytes) is read from the name.
 pub fn of_type(content_type: &str, name: &str, shows: Shows) -> Preview {
-    let essence = content_type
-        .split(';')
-        .next()
-        .unwrap_or_default()
-        .trim()
-        .to_ascii_lowercase();
-    let essence = match essence.as_str() {
-        "" | "application/octet-stream" => file_type::content_type(name),
-        typed => typed,
-    };
+    let essence = essence(content_type, name);
+    let essence = essence.as_str();
     let lower = name.to_ascii_lowercase();
     let is_spec = lower.ends_with(SPEC_SUFFIX);
     let is_schema = lower.ends_with(SCHEMA_SUFFIX);
@@ -74,6 +66,24 @@ pub fn of_type(content_type: &str, name: &str, shows: Shows) -> Preview {
         typed if typed.starts_with("audio/") => Preview::Sound,
         _ => Preview::File,
     }
+}
+
+fn essence(content_type: &str, name: &str) -> String {
+    let typed = content_type.split(';').next().unwrap_or_default().trim();
+    match typed.to_ascii_lowercase() {
+        bare if matches!(bare.as_str(), "" | "application/octet-stream") => {
+            file_type::content_type(name).to_owned()
+        }
+        typed => typed,
+    }
+}
+
+// Whether such a file may be a picture that moves, which its type alone never says for sure.
+pub fn may_move(content_type: &str, name: &str) -> bool {
+    matches!(
+        essence(content_type, name).as_str(),
+        "image/gif" | "image/webp"
+    )
 }
 
 // What a file named `name` holds by its name alone, as a listing names it without its bytes.
@@ -160,6 +170,16 @@ mod tests {
             of_type("application/octet-stream", "Makefile", shows(false)),
             Preview::File
         );
+    }
+
+    #[test]
+    fn only_a_picture_of_a_type_that_holds_several_may_move() {
+        assert!(may_move("image/gif", "a"));
+        assert!(may_move("IMAGE/WEBP; q=1", "a"));
+        assert!(may_move("application/octet-stream", "a.gif"));
+        assert!(!may_move("image/png", "a.gif"));
+        assert!(!may_move("video/mp4", "a.mp4"));
+        assert!(!may_move("", "a.jpg"));
     }
 
     #[test]

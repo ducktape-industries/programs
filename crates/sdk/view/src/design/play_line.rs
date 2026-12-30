@@ -13,6 +13,7 @@ use crate::{
     CursorStyle, Div, FontWeight, Img, PlayHandle, Plays, Rems, Stateful, Video, relative,
 };
 
+const GAP: Rems = rem(2.);
 const TALL: Rems = rem(3.);
 const TALL_HELD: Rems = rem(5.);
 const TALL_TOUCHED: Rems = rem(6.);
@@ -23,6 +24,7 @@ const REACH_TOUCHED: (Rems, Rems) = (rem(28.), rem(13.));
 const TAG: Rems = rem(88.);
 const LEAST: Rems = rem(120.);
 const IN_A_ROW: Rems = rem(200.);
+const DIGIT: f32 = 0.6;
 const LONGEST_STEP_MS: u64 = 5_000;
 
 /// How one piece plays where a view draws it, kept by that view.
@@ -288,11 +290,30 @@ pub fn play_line(
     })
 }
 
+/// What a place keeps free beneath a piece `wide` pixels across, whether its line is there yet or not,
+/// where what comes next is drawn over what hangs into it.
+pub fn play_room(wide: f32, ladder: &Ladder, cx: &App) -> Rems {
+    let (tall, grip) = match ladder.touch {
+        true => (TALL_TOUCHED, GRIP_TOUCHED.1),
+        false => (TALL_HELD, GRIP.1),
+    };
+    match has_a_way(wide, cx) {
+        true => GAP + tall * 0.5 + grip * 0.5,
+        false => Rems::ZERO,
+    }
+}
+
+/// Whether a hand has a way to go along a piece so wide.
+fn has_a_way(wide: f32, cx: &App) -> bool {
+    px(wide) >= LEAST.to_pixels(cx.rem_size())
+}
+
 impl PlayLine<'_> {
-    /// From the lower edge of what holds the piece, over what comes beneath it, so it takes no room. A piece
-    /// `wide` pixels across has none where a hand would have no way to go.
+    /// Just beneath what holds the piece, apart from it so that a dark picture's edge doesn't swallow it. It
+    /// takes no room of its own ([`play_room`]). A piece `wide` pixels across has none where a hand would
+    /// have no way to go.
     pub fn under(self, wide: f32, ladder: &Ladder, theme: &Theme, cx: &App) -> Option<AnyElement> {
-        if px(wide) < LEAST.to_pixels(cx.rem_size()) {
+        if !has_a_way(wide, cx) {
             return None;
         }
         let (over, below) = match ladder.touch {
@@ -304,6 +325,7 @@ impl PlayLine<'_> {
             .absolute()
             .left_0()
             .top(relative(1.))
+            .mt(GAP)
             .w_full()
             .child(
                 div()
@@ -319,6 +341,7 @@ impl PlayLine<'_> {
     }
 
     /// With what holds the piece and has it go on, where it is and how long it is, in the room its row gives.
+    /// The line stays where it is while the time beside it changes.
     pub fn in_a_row(self, ladder: &Ladder, theme: &Theme) -> Div {
         let stands = self.played.stands();
         let (glyph, name) = match stands {
@@ -332,7 +355,11 @@ impl PlayLine<'_> {
         let glyph = super::icon(glyph, ladder.icon);
         let hold = super::icon_button(self.part("hold"), glyph, name, ladder, theme, press);
         let (at, length) = self.played.times();
-        let time = |said: String| div().flex_none().text_type(ladder.secondary).child(said);
+        let time = |said: String| {
+            let wide = ladder.secondary.size * (DIGIT * length.len() as f32);
+            let time = div().flex_none().min_w(wide).text_type(ladder.secondary);
+            time.child(said)
+        };
         let over = (ladder.hit - TALL) * 0.5;
         let line = self.line(over, true, ladder, theme);
         div()
@@ -342,9 +369,9 @@ impl PlayLine<'_> {
             .items_center()
             .gap(space::SM)
             .child(hold)
-            .child(time(at).text_color(theme.foreground))
+            .child(time(at).text_right().text_color(theme.foreground))
             .child(div().flex_1().h(ladder.hit).child(line))
-            .child(time(length).text_color(theme.muted))
+            .child(time(length.clone()).text_color(theme.muted))
     }
 
     fn is_held(&self) -> bool {

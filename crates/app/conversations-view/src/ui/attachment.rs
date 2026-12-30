@@ -6,6 +6,7 @@ pub(crate) mod line;
 
 use conversations_contract::message::Attachment;
 use gallery_view::{Around, InPlace, PicturePlace, opens_in_place};
+use view::Rems;
 use view::design::{Ladder, PlayAct, play_line};
 use view::prelude::*;
 use view::{Div, Img, Stateful};
@@ -25,7 +26,7 @@ pub(crate) const WHOLE_OVERLAY: &str = "chat-picture-overlay";
 
 fn drawn(
     from: DrawnFrom,
-    (wide, high): (f32, f32),
+    size: (f32, f32),
     fit: fn() -> ObjectFit,
     name: String,
     theme: Theme,
@@ -42,12 +43,17 @@ fn drawn(
             })
             .with_fallback(move || not_drawn(&name, &theme).size_full().into_any_element()),
     };
+    in_its_shape(drawn, size).object_fit(fit())
+}
+
+/// As large as `size`, but no wider than the pane, in its own shape. Each box around a picture is laid
+/// out so too, since one that asks the picture for its height hears the height at its full width.
+fn in_its_shape<E: Styled>(drawn: E, (wide, high): (f32, f32)) -> E {
     drawn
         .w(px(wide))
-        .h(px(high))
-        .flex_none()
         .max_w_full()
-        .object_fit(fit())
+        .aspect_ratio(wide / high)
+        .flex_none()
 }
 
 fn not_drawn(name: &str, theme: &Theme) -> Div {
@@ -71,12 +77,12 @@ fn standing(
     id: String,
     place: InPlace,
     drawn: impl IntoElement,
-    (wide, high): (f32, f32),
+    size: (f32, f32),
     theme: &Theme,
 ) -> Stateful<Div> {
-    let stands = div().id(id).flex().flex_none().max_w_full();
+    let stands = in_its_shape(div().id(id).flex(), size);
     match place {
-        InPlace::Gone => stands.w(px(wide)).h(px(high)).bg(theme.surface),
+        InPlace::Gone => stands.bg(theme.surface),
         InPlace::Beside => stands.child(drawn),
         InPlace::Named(name) => stands.motion(opens_in_place(name)).child(drawn),
     }
@@ -208,11 +214,13 @@ fn itself(
             }
             None => button.into_any_element(),
         };
-        return div()
-            .relative()
-            .flex()
-            .self_start()
-            .max_w_full()
+        let holds = div().relative().flex().self_start();
+        let room = match view::file_preview::may_move(&file.content_type, &file.name) {
+            true => design::play_room(size.0, ladder, cx),
+            false => Rems::ZERO,
+        };
+        return in_its_shape(holds, size)
+            .mb(room)
             .child(button)
             .children(line)
             .into_any_element();
