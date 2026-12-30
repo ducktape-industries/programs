@@ -1,14 +1,15 @@
-//! What the writers of the messages held say they are up to, as identity keeps it, said beside each
-//! name over its posts. A line that changes while it is on screen rolls up out of the way of the next.
+//! What the writers of the messages held, and of those being written here, say they are up to, as
+//! identity keeps it, said beside each name over its posts. A line that changes while it is on screen
+//! rolls up out of the way of the next.
 use std::collections::{BTreeMap, BTreeSet};
 
 use identity_contract::AccountNumber;
 use view::prelude::*;
 use view::{Div, Standing, Stateful};
 
-use crate::Conversation;
 use crate::message::ChatMessage;
 use crate::state::Pane;
+use crate::{Conversation, Room};
 
 #[derive(Default)]
 pub(crate) struct Statuses {
@@ -34,8 +35,11 @@ impl Statuses {
 impl Conversation {
     pub(crate) fn follow_statuses(&mut self, cx: &mut Context<Self>) {
         let held = self.room.as_ref().map(|room| room.held());
+        let being_written = self.room.iter().flat_map(Room::unlisted);
+        let being_written = being_written.map(|one| &one.row);
         let writers: BTreeSet<AccountNumber> = (held.iter())
             .flat_map(|held| held.rows())
+            .chain(being_written)
             .filter_map(|row| row.author.account())
             .collect();
         drop(held);

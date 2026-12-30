@@ -13,7 +13,7 @@ use crate::markup::Part;
 use crate::message::{ChatMessage, SystemLine};
 use crate::shortcuts::{DELETE, EDIT};
 use crate::state::Spot;
-use crate::ui::columns::Head;
+use crate::ui::columns::{BADGE_YIELDS, CUT_TO, Head, ORIGIN_YIELDS, Told};
 use crate::ui::message::{RowDeps, Seen, Shared, taken};
 use crate::ui::proof;
 use crate::ui::reply_mark::ThreadButton;
@@ -34,12 +34,6 @@ const THREAD_BUTTON: Rems = design::rem(32.);
 const THREAD_ICON: Rems = design::rem(16.);
 const ACTIONS: i32 = 1;
 const BADGE: Rems = design::rem(20.);
-/// The least a badge and a status are cut to: "Agent" is still read whole.
-const CUT_TO: Rems = design::rem(56.);
-/// A row shares what it lacks by these, a name's being 1, so the badge is at its least before the
-/// words after a name lose a hair of their width, and they are gone before the name does.
-const BADGE_YIELDS: f32 = 1e10;
-const ORIGIN_YIELDS: f32 = 1e5;
 
 pub(super) fn row(
     chat: &Conversation,
@@ -378,6 +372,11 @@ pub(super) fn beside_the_name(
     ladder: &Ladder,
 ) -> Vec<AnyElement> {
     let look = (theme, ladder);
+    let head = Head::of(chat, pane, ladder);
+    let level_with = match head.told {
+        Told::BesideTheName => head.name.size,
+        Told::UnderTheName => ladder.caption.size,
+    };
     let sent = crate::ui::message::delivery(chat, message, cx, theme, ladder);
     let saved = (chat.is_saved(message.seq))
         .then(|| crate::saved::saved_mark(&message.id, theme, ladder).into_any_element());
@@ -389,6 +388,7 @@ pub(super) fn beside_the_name(
             .child(status)
     });
     let status = status.map(IntoElement::into_any_element);
+    let status = crate::ui::story::by_the_name(chat, message, level_with, status, look);
     let accessory = crate::ui::accessory::pressed(chat, message, Slot::Byline, pane, cx, look);
     let lock = lock(chat, message, pane, cx, theme, ladder);
     (sent.into_iter().chain(lock).chain(accessory))

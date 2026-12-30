@@ -1043,7 +1043,8 @@ answer opened midway comes whole at once, and its first pieces may be felt at on
 The custom status an account sets on its profile (identity's `Status`) stands last in the head of
 its posts, after the name and the time, on every width. One that changes while its post is on screen
 rolls up out of the way of the next (`design::rolls`), and a post that scrolls into view shows what
-stands. It is asked for the writers of the messages held, a question each (`statuses.rs`).
+stands. It is asked for the writers of the messages held and of the answers being written, a question
+each (`statuses.rs`), so the head of an agent's first answer here has it before the message lands.
 
 ## An answer as it is written, and the face beside it
 
@@ -1069,9 +1070,10 @@ that is no message yet (`design::unconfirmed`). They stay through whatever the a
 takes their row as soon as it has a word to show, so the row is never empty between the two and nothing that looked
 like its message is taken back. What is heard may be ahead of the chain, so words that gave way to a post heard are not
 taken up again while the chain tells them still. They are ink once the turn has ended on them.
-In a frame given `story` the line over them says what the agent does meanwhile, and that agent stands nowhere else:
-not at the end either while the room lists the answer and the marks, which a node answers apart, still say that it writes
-(`told_by_its_answer`).
+In a frame given `story` the head of an answer being written says by its writer's name that it writes, or what the agent
+does while such words stand, where the time lands with the message (`by_the_name`): so no line over the words goes as they
+become one, and what is read stands still. That agent stands nowhere else: not at the end either while the room lists the
+answer and the marks, which a node answers apart, still say that it writes (`told_by_its_answer`).
 
 The newest face of an agent in a list says whether the agent is at work there (`worn.rs`,
 `design::stirring`): asleep while the marks hold none of its own, up and swelling once where its row

@@ -9,8 +9,10 @@ use agents_trait::{
     ActivityState, CallPart, Draft, Gist, Origin, PostFate, Query, Reply, Since, Stood, Stretch,
     Told, ToolKind, TurnNow, Which,
 };
+use conversations::frame::Given;
 use std::collections::BTreeMap;
 use view::methods::{Framing, FramingGiven, LinkPlace};
+use view::testing::laid::{Said, laid};
 
 const ANSWER: &str = "harness-41-answer";
 const EIGHT_IN_THE_MORNING: u64 = 1_800_000_000_000;
@@ -42,6 +44,8 @@ struct Works {
     draft: Option<&'static str>,
     may_give_way: bool,
     waits: Option<On>,
+    /// The agent's name and what it says it is up to, where a test gives it others.
+    called: Option<(&'static str, Option<&'static str>)>,
     tells_nothing: bool,
     stretches: Vec<Stretch>,
     read_on_from: Vec<u64>,
@@ -233,6 +237,7 @@ impl Works {
                 model: None,
             })])),
             Query::Standing { .. } => Reply::Standing(empty()),
+            Query::Works { .. } => Reply::Works(empty()),
             Query::ToldBetween { .. } | Query::Told { .. } if self.tells_nothing => {
                 return Err(untold());
             }
@@ -287,6 +292,22 @@ fn made_card(message: &str, at: usize) -> String {
     of_answer(message, &format!("made-{at}-card"))
 }
 
+fn with_agent_called(cx: &mut TestAppContext, name: &str, says: Option<&'static str>) {
+    let mut agent = debug::agent();
+    agent.card.name = name.into();
+    let accounts = vec![person(7, "eddy"), agent];
+    cx.host().handle::<Ask<Identity>>(move |query| match query {
+        identity::Query::Status { account } => {
+            let says = says.filter(|_| account == 8);
+            Ok(identity::Reply::Status(says.map(|text| identity::Status {
+                text: text.to_owned(),
+                set_by: Vec::new(),
+            })))
+        }
+        query => in_the_roster(&accounts, query),
+    });
+}
+
 struct Seen {
     cx: TestAppContext,
     view: Entity<Conversation>,
@@ -315,9 +336,13 @@ impl Agent {
         let talk = Talk::new();
         talk.rows.replace(rows);
         let works = self.0.clone();
+        let called = works.borrow().called;
         let (mut cx, view, talk) = open_on(talk, move |cx| {
             linked::Works::default().serve(cx);
-            debug::with_agent(cx);
+            match called {
+                Some((name, status)) => with_agent_called(cx, name, status),
+                None => debug::with_agent(cx),
+            }
             cx.host()
                 .handle::<Ask<agents_trait::Asked>>(move |asked| works.borrow_mut().answer(asked));
         });
@@ -326,25 +351,29 @@ impl Agent {
         if phone {
             cx.simulate_resize(390., 640.);
         }
-        let given = conversations::frame::Given {
-            story,
-            ..Default::default()
-        };
-        cx.host().stream::<FramingGiven>().send(Framing {
-            given: conversations::frame::encode(&given),
-            ..Framing::default()
-        });
-        cx.run_until_parked();
-        Seen {
+        let mut seen = Seen {
             cx,
             view,
             talk,
             agent: self.clone(),
-        }
+        };
+        seen.framed(Given {
+            story,
+            ..Default::default()
+        });
+        seen
     }
 }
 
 impl Seen {
+    fn framed(&mut self, given: Given) {
+        self.cx.host().stream::<FramingGiven>().send(Framing {
+            given: conversations::frame::encode(&given),
+            ..Framing::default()
+        });
+        self.cx.run_until_parked();
+    }
+
     fn goes_on(&mut self, then: impl FnOnce(&mut Works)) {
         then(&mut self.agent.0.borrow_mut());
         self.cx.host().stand::<agents_trait::Asked>().moved();
@@ -475,6 +504,81 @@ fn the_steps_fold_over_the_answer_as_it_is_written_and_stay_once_it_is_posted() 
         assert!(opened[0].ends_with("41"), "{opened:?}");
         seen.presses(&of_answer(ANSWER, "steps"));
         seen.never_says("Reading code");
+    }
+}
+
+/// The answer's row as it stands in a pane as wide as `width`: how far down its words begin, and what of
+/// it says `said`.
+fn stands_in(seen: &Seen, width: f32, said: &str) -> (f32, Option<Said>) {
+    let row = of_answer(ANSWER, "row");
+    let laid = laid(seen.cx.node(&row), seen.cx.styles(), width);
+    let find = |begins: &str| {
+        let mut said = laid.said().into_iter();
+        said.find(|said| said.says.starts_with(begins))
+    };
+    let top = laid.place(&row).expect("its row").top;
+    let words = find("Both are").expect("its words").drawn.top;
+    (words - top, find(said))
+}
+
+#[test]
+fn what_an_agent_does_is_said_in_the_head_and_its_words_stand_still_until_they_have_landed() {
+    let steps = [vec![(0, vec![asks()])], its_steps()];
+    for (phone, width) in [(false, 900.), (false, 420.), (true, 390.)] {
+        for (full_width, status) in [
+            (false, None),
+            (true, None),
+            (false, Some("Lunch")),
+            (true, Some("Lunch")),
+        ] {
+            for steps in steps.clone() {
+                let on = format!(
+                    "phone {phone}, {width}, {full_width}, {status:?}, {}",
+                    steps.len()
+                );
+                let agent = Agent::at_work(ActivityState::Preparing, steps);
+                agent.0.borrow_mut().called = Some(("Ada Lovelace", status));
+                agent.0.borrow_mut().waits =
+                    Some(On::Words("the nightly report of every harbor".into()));
+                let mut seen = agent.seen(asked(), phone);
+                seen.framed(Given {
+                    story: true,
+                    full_width,
+                    ..Default::default()
+                });
+                let says_its_status = |seen: &Seen| {
+                    let Some(status) = status else { return };
+                    let (_, says) = stands_in(seen, width, status);
+                    let is_read = says.is_some_and(|says| says.whole <= says.within.width());
+                    assert!(is_read, "{on}: {:?}", seen.cx.texts());
+                };
+                seen.goes_on(|works| {
+                    works.state = Some(ActivityState::Answering);
+                    works.draft = Some("Both are");
+                    works.may_give_way = true;
+                });
+                says_its_status(&seen);
+                let (written, writes) = stands_in(&seen, width, "Writing");
+                let writes = writes.expect("its head says that its agent writes");
+                assert!(writes.whole <= writes.within.width(), "{on}: {writes:?}");
+
+                seen.goes_on(|works| works.state = Some(ActivityState::Waiting));
+                let (held_up, waits) = stands_in(&seen, width, "Waiting on");
+                assert!(waits.is_some(), "{on}: {:?}", seen.cx.texts());
+                assert_eq!(held_up, written, "{on}");
+                says_its_status(&seen);
+
+                seen.goes_on(|works| {
+                    works.state = Some(ActivityState::Answering);
+                    works.may_give_way = false;
+                });
+                seen.lists(answered(2, ANSWER, 4, "Both are sent."));
+                let (landed, writes) = stands_in(&seen, width, "Writing");
+                assert!(writes.is_none(), "{on}: {writes:?}");
+                assert_eq!(landed, written, "{on}");
+                says_its_status(&seen);
+            }
+        }
     }
 }
 

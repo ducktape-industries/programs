@@ -252,7 +252,8 @@ impl Room {
         }
     }
 
-    fn unlisted(&self) -> impl Iterator<Item = &Forming> {
+    /// The answers held that no pane lists as messages yet.
+    pub(crate) fn unlisted(&self) -> impl Iterator<Item = &Forming> {
         let forming = self.answers.forming.iter();
         forming.filter(|one| !self.has_listed(one))
     }

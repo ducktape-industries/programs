@@ -9,7 +9,7 @@ use view::{Div, FontStyle, FontWeight, HighlightStyle, Stateful, UnderlineStyle}
 
 use crate::message::{ChatMessage, Newest, SpanStyle, SystemLine};
 use crate::threads_open::StripShows;
-use crate::ui::columns::Head;
+use crate::ui::columns::{BADGE_YIELDS, CUT_TO, Head, ORIGIN_YIELDS};
 use crate::ui::reply_mark::{Replies, ThreadButton};
 use crate::ui::{badge, floating, full, proof};
 use crate::{Control, Conversation, Mode, Pane};
@@ -82,6 +82,7 @@ pub(crate) struct Seen {
     counted: bool,
     strip: crate::threads_open::StripShows,
     status: crate::statuses::Status,
+    waits_for: Option<String>,
     arrives: bool,
 }
 
@@ -210,6 +211,7 @@ impl Seen {
             counted: Replies::counted(chat, seq),
             strip: chat.strip_shows(pane, seq),
             status: chat.status(pane, message, cx),
+            waits_for: super::story::waits_for(chat, message),
             arrives: chat.arrives(pane, &message.id),
         }
     }
@@ -1455,9 +1457,10 @@ fn header(
                 let origin = design::item(origin, view::Role::Link, cells.on(&control));
                 grid_cell(&crate::origins::id(message), true, origin)
                     .min_w(px(0.))
+                    .flex_shrink(ORIGIN_YIELDS)
                     .into_any_element()
             }
-            None => origin.into_any_element(),
+            None => origin.flex_shrink(ORIGIN_YIELDS).into_any_element(),
         });
     }
     if let Some(label) = badge_said(chat, pane, message) {
@@ -1472,10 +1475,15 @@ fn header(
             foreground,
             background,
         );
-        header = header.child(badge.min_w(px(0.)).truncate());
+        let badge = badge.min_w(px(0.)).flex_shrink(BADGE_YIELDS);
+        header = header.child(badge.truncate());
     }
     let status = crate::statuses::draw(chat, message, pane, cx, theme, ladder);
-    let status = status.map(|status| div().flex_1().min_w(px(0.)).flex().child(status));
+    let status = status.map(|status| div().flex_1().min_w(CUT_TO).flex().child(status));
+    let status = status.map(IntoElement::into_any_element);
+    let level_with = Head::of(chat, pane, ladder).name.size;
+    let look = (theme, ladder);
+    let status = super::story::by_the_name(chat, message, level_with, status, look);
     let after = after_the_name(chat, message, pane, cells, cx, theme, ladder);
     let header = header.children(after).children(status);
     (chat.accounts.once_named(header, [message.author.as_str()])).into_any_element()

@@ -1,14 +1,16 @@
 //! An agent's part of a conversation as a story (`crate::story`), the same parts on both designs:
-//! over an answer's words the line its steps fold into and what it made as cards, and at the
-//! timeline's end an agent at work, how it stands and its steps with the one under way last.
+//! over an answer's words the line its steps fold into and what it made as cards, by its writer's name
+//! how the agent stands until the message lands, and at the timeline's end an agent at work, how it
+//! stands and its steps with the one under way last.
 use agents_trait::Mark as Work;
-use view::design::{Ladder, Rim, Stirs};
+use view::design::{Ladder, Rim, Stirs, Type};
 use view::prelude::*;
-use view::{Div, FontWeight, Hsla, Stateful};
+use view::{Div, FontWeight, Hsla, Rems, Stateful};
 use working_view::{Doing, Shown, steps, story};
 
 use crate::message::ChatMessage;
 use crate::story::Led;
+use crate::ui::columns::CUT_TO;
 use crate::{Control, Conversation, Pane, words};
 
 const CARDS: usize = 3;
@@ -73,8 +75,7 @@ pub(crate) fn controls(chat: &Conversation, message: &ChatMessage) -> Vec<Contro
     controls
 }
 
-/// What stands over a message's words: that they are being written, the steps that led to them and
-/// what those made.
+/// What stands over a message's words: the steps that led to them and what those made.
 pub(crate) fn over_the_words(
     chat: &Conversation,
     message: &ChatMessage,
@@ -86,15 +87,41 @@ pub(crate) fn over_the_words(
         return Vec::new();
     };
     let id = message_id(message);
-    let (theme, ladder) = look;
-    let writing = message.is_told_as_written().then(|| {
-        let (said, ink) = writes(chat, message, led, theme);
-        stands(&id, said, ink, ladder).into_any_element()
-    });
-    (writing.into_iter())
-        .chain(folded(chat, &id, led, press, cx, look))
+    (folded(chat, &id, led, press, cx, look).into_iter())
         .chain(cards(chat, message, press, cx, look))
         .collect()
+}
+
+/// What a head says last: its author's `status`, and before that how the agent stands whose answer is
+/// being written here, on the baseline of a text as large as `beside`. The time lands there with the
+/// message, which so takes no line from over the words. The two have what room the name leaves, however
+/// long they are, so a head is as tall whatever its agent does.
+pub(crate) fn by_the_name(
+    chat: &Conversation,
+    message: &ChatMessage,
+    beside: Rems,
+    status: Option<AnyElement>,
+    (theme, ladder): Look,
+) -> Option<AnyElement> {
+    let Some(led) = message.led.as_ref().filter(|_| message.is_written()) else {
+        return status;
+    };
+    let (said, ink) = writes(chat, message, led, theme);
+    let said = stands(&message_id(message), said, ink, ladder.caption);
+    let said = design::on_baseline(said, ladder.caption.size, beside);
+    let least = match &status {
+        Some(_) => CUT_TO + design::space::SM + CUT_TO,
+        None => CUT_TO,
+    };
+    let last = div()
+        .flex_1()
+        .min_w(least)
+        .flex()
+        .items_center()
+        .gap(design::space::SM)
+        .child(said.min_w(px(0.)).truncate())
+        .children(status);
+    Some(last.into_any_element())
 }
 
 /// How the agent that writes a message stands. Words that may give way stay while it does something
@@ -128,10 +155,10 @@ fn held_up(
     }
 }
 
-fn stands(id: &str, said: String, ink: Hsla, ladder: &Ladder) -> Stateful<Div> {
+fn stands(id: &str, said: String, ink: Hsla, of: Type) -> Stateful<Div> {
     div()
         .id(format!("{id}-stands"))
-        .text_type(ladder.secondary)
+        .text_type(of)
         .text_color(ink)
         .child(said)
 }
@@ -280,7 +307,7 @@ pub(crate) fn at_work(
                 .child(name)
                 .children(badge),
         )
-        .child(stands(&id, said, ink, ladder))
+        .child(stands(&id, said, ink, ladder.secondary))
         .children(steps)
         .children(stopped);
     let row = div()
@@ -297,11 +324,22 @@ pub(crate) fn at_work(
 }
 
 fn waiting(chat: &Conversation, conversation: u64) -> String {
-    let hold = chat.holds_here().find(|(held, _)| *held == conversation);
-    match hold {
-        Some((_, hold)) => words::waiting(&chat.hold_said(&hold)),
+    match hold_of(chat, conversation) {
+        Some(hold) => words::waiting(&hold),
         None => words::WAITING.to_owned(),
     }
+}
+
+fn hold_of(chat: &Conversation, conversation: u64) -> Option<String> {
+    let mut holds = chat.holds_here();
+    let (_, hold) = holds.find(|(held, _)| *held == conversation)?;
+    Some(chat.hold_said(&hold))
+}
+
+/// What the agent waits for whose answer is being written here, as its head says it (`by_the_name`).
+pub(crate) fn waits_for(chat: &Conversation, message: &ChatMessage) -> Option<String> {
+    let led = message.led.as_ref().filter(|_| message.is_written())?;
+    hold_of(chat, led.conversation)
 }
 
 fn steps_under_way(

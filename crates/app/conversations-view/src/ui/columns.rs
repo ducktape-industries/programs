@@ -55,6 +55,14 @@ pub(crate) struct Head {
     pub(crate) told: Told,
 }
 
+/// The least that a badge, a status and how an agent stands are cut to in a head: "Agent" is still
+/// read whole.
+pub(crate) const CUT_TO: Rems = view::design::rem(56.);
+/// A head shares what it lacks by these, a name's being 1, so the badge is at its least before the
+/// words after a name lose a hair of their width, and they are gone before the name does.
+pub(crate) const BADGE_YIELDS: f32 = 1e10;
+pub(crate) const ORIGIN_YIELDS: f32 = 1e5;
+
 /// Where a head says when its post was written and what else is told of it, or that its author types.
 #[derive(Clone, Copy)]
 pub(crate) enum Told {
