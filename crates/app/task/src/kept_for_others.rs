@@ -3,7 +3,6 @@
 use ::program::{AccountNumber, Error, ExecCtx, Program, QueryCtx};
 use tasks_trait::{Over, Stands, Tasks, Work};
 
-use crate::filed::Made;
 use crate::program::Task;
 use crate::rules::Opening;
 use crate::{Op, Query, Status, TaskId};
@@ -23,7 +22,7 @@ impl Tasks for Task {
             now: String::new(),
             links,
             brief,
-            made: Made::default(),
+            parent: None,
         };
         crate::rules::open(ctx, opening)
     }

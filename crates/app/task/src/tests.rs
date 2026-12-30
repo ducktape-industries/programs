@@ -3212,7 +3212,7 @@ fn a_task_opened_with_no_parent_is_registered_with_who_opens_it() {
 }
 
 #[test]
-fn work_another_program_opens_is_registered_with_nobody_as_its_maker() {
+fn work_another_program_opens_stands_at_the_top_as_what_anyone_makes_does() {
     let host = host_numbered_from(1590);
     let work = tasks_trait::Work {
         title: "A paid order is sent within 20 minutes".into(),
@@ -3223,7 +3223,11 @@ fn work_another_program_opens_is_registered_with_nobody_as_its_maker() {
     let env = env().from_program("acme/shop", Some(9));
     let opened = || <Task as tasks_trait::Tasks>::open(&host.exec(env), work);
     assert_eq!(host.attempt(opened).unwrap(), 1590);
-    assert_eq!(told_the_workspace(&host), [registered(&[1590])]);
+    let hierarchy_trait::Op::Made(mut made) = registered(&[1590]) else {
+        panic!("registered tells what was made");
+    };
+    made[0].by = Some(9);
+    assert_eq!(told_the_workspace(&host), [hierarchy_trait::Op::Made(made)]);
 }
 
 #[test]
