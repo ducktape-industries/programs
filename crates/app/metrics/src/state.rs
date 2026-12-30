@@ -1,5 +1,6 @@
 //! Every table metrics keeps: the round, the figures made of answers with the round each was asked for in
-//! and when it was read, the shelves values stand on, what each teller said last, and what moved each day.
+//! and when it was read, the shelves values stand on and how those spread, what each teller said last, and
+//! what moved each day.
 use std::collections::BTreeMap;
 
 use ::program::ProgramId;
@@ -89,6 +90,9 @@ pub const ON: Set<(String, ShelfId)> = Set::new("on/");
 pub const AT: Map<(ShelfId, Slot), Vec<u8>> = Map::new("at/");
 pub const SAID: Map<(ShelfId, Vec<u8>), Said> = Map::new("said/");
 
+pub const SPREADS: Map<(ShelfId, Slot), Vec<u8>> = Map::new("spread/");
+pub const SAID_SPREADS: Map<(ShelfId, Vec<u8>), Vec<u8>> = Map::new("said-spread/");
+
 pub const COMPARING: Item<Comparing> = Item::new("comparing");
 pub const COMPARED: Item<Day> = Item::new("compared");
 pub const MOVES: Map<(Day, u64, ShelfId, u32), Moved> = Map::new("moved/");
@@ -110,6 +114,8 @@ pub const TABLES: &[Table] = &[
     ON.table(),
     AT.table(),
     SAID.table(),
+    SPREADS.table(),
+    SAID_SPREADS.table(),
     COMPARING.table(),
     COMPARED.table(),
     MOVES.table(),

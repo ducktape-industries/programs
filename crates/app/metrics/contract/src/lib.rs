@@ -8,10 +8,11 @@ mod figure;
 pub use abi::AccountNumber;
 use abi::open::Open;
 use borsh::{BorshDeserialize, BorshSchema, BorshSerialize};
-pub use counted::{Count, Counted, Counter, Counts, Told, Whose};
+pub use counted::{Count, Counted, Counter, Counts, Spreads, Tally, Told, Whose};
 pub use figure::{
     Changed, Definition, Figure, FigureId, From, Kind, MILLION, Maker, Named, Of, Own, Source,
-    Takes, Tongue, Trouble, Unit, is_a_computer, on_a_computer, own_figure, part_of, program_in,
+    Takes, Tongue, Trouble, Unit, at_percentile, figure_and_percentile, is_a_computer,
+    on_a_computer, own_figure, part_of, program_in,
 };
 pub use program::ProgramId;
 use scheduler_contract::RunRefused;
@@ -30,9 +31,13 @@ pub const EACH_FOR: u64 = 2 * DAY;
 
 pub const HOURLY_FOR: u64 = 90 * DAY;
 
+pub const SPREADS_HOURLY_FOR: u64 = 9 * DAY;
+
 pub const GONE_AFTER: u64 = 8 * DAY;
 
 pub const THINGS: usize = 500;
+
+pub const SLOWEST: u8 = 95;
 
 pub const POINTS: usize = 10_000;
 
@@ -136,7 +141,7 @@ pub enum Work {
 #[borsh(use_discriminant = true)]
 #[repr(u8)]
 pub enum Op {
-    #[tool_op(ends = at_once, description = "Makes a figure of what a program answers already: what people read, the unit, what it is of, and where it is: one of the program's queries as JSON text and the place in the reply. A number there is itself and a list is how many it holds; with thing, each of a list is a thing of its own, at most 500. takes says whether what is read stands (standing), only grows (growing), is two growing totals (mean, with per) or is a time (since). It is read every five minutes from then on, with one question, and stays read when the program changes, as long as the place is still there. Refused, saying what is there instead, where the query or the place is none of the program's, and where the answer goes on past its page: ask try first, which shows what it would read and keeps nothing. Look in figures before, since somebody may have made it. Any account. Returns the figure's number, by which standings, lines and any condition on it name it.", returns = FigureId, example = crate::examples::define)]
+    #[tool_op(ends = at_once, description = "Makes a figure of what a program answers already: what people read, the unit, what it is of, and where it is: one of the program's queries as JSON text and the place in the reply. A number there is itself and a list is how many it holds; with thing, each of a list is a thing of its own, at most 500. takes says whether what is read stands (standing), only grows (growing), is two growing totals (mean, with per), is such a total and how many were how large (spread, with per at a list of [bucket, count]) or is a time (since). It is read every five minutes from then on, with one question, and stays read when the program changes, as long as the place is still there. Refused, saying what is there instead, where the query or the place is none of the program's, and where the answer goes on past its page: ask try first, which shows what it would read and keeps nothing. Look in figures before, since somebody may have made it. Any account. Returns the figure's number, by which standings, lines and any condition on it name it.", returns = FigureId, example = crate::examples::define)]
     Define {
         program: ProgramId,
         figure: Definition,
@@ -156,11 +161,13 @@ pub enum Op {
     Work { work: Work } = 4,
     #[tool_op(ends = at_once, description = "Only the scheduler sends it: a piece of work was refused, so metrics says why on the figure it was of and goes on with the next.", example = crate::examples::work_refused)]
     WorkRefused { work: Work, refused: RunRefused } = 5,
-    #[tool_op(ends = at_once, description = "Only a member computer of the network that metrics is placed on sends it, once a round: what its node and its halo counted, as totals since each of them started.", example = crate::examples::tell)]
+    #[tool_op(ends = at_once, description = "What a computer that runs older code of metrics sends in place of tally: the same without how its means are made up.", example = crate::examples::tell)]
     Tell {
         node: Option<Counts>,
         halo: Option<Counts>,
     } = 6,
+    #[tool_op(ends = at_once, description = "Only a member computer of the network that metrics is placed on sends it, once a round: what its node and its halo counted, as totals since each of them started, and of what they tell a mean of, how many were how large.", example = crate::examples::tally)]
+    Tally { tally: Open<Tally> } = 7,
 }
 
 #[derive(
@@ -179,10 +186,10 @@ pub enum Op {
 #[repr(u8)]
 pub enum Query {
     #[ask(Reply::Figures(PageResponse<Open<Figure>>))]
-    #[tool_query(description = "Every figure this network has, a page at a time: its id, what it is called and means, its unit (count, millionths of a whole, microseconds or bytes), what it is of, how it is taken over a time (standing: the mean, growing: how many came, mean: the mean of what came, since: how long ago), and where it comes from: the computers, a program's own code or somebody's definition. trouble says why one is not read now, changed when how it is read was changed last. standings answers what they are.", example = crate::examples::figures)]
+    #[tool_query(description = "Every figure this network has, a page at a time: its id, what it is called and means, its unit (count, millionths of a whole, microseconds or bytes), what it is of, how it is taken over a time (standing: the mean, growing: how many came, mean: the mean of what came, spread: that mean, and by the figure's id with @95 after it what 95 of 100 stayed under, since: how long ago), and where it comes from: the computers, a program's own code or somebody's definition. trouble says why one is not read now, changed when how it is read was changed last. standings answers what they are.", example = crate::examples::figures)]
     Figures { page: PageRequest } = 0,
     #[ask(Reply::Figure(Option<Open<Figure>>))]
-    #[tool_query(description = "One figure by its id, as figures answers it. null for none: one that ended is gone, and its number is nobody else's.", example = crate::examples::figure)]
+    #[tool_query(description = "One figure by its id, as figures answers it. One that takes a spread also goes by its id and a number from 1 to 99, here and wherever a figure is named: op-time@95 is what 95 of 100 stayed under, so what a few slow ones do to a program shows there while the mean stands still. null for none: one that ended is gone, and its number is nobody else's.", example = crate::examples::figure)]
     Figure { figure: FigureId } = 1,
     #[ask(Reply::Standings(PageResponse<Open<Standing>>))]
     #[tool_query(description = "How a figure stands, for each thing it is of or for those named in things, what was most over the last day first: what the newest reading said and when, what it is over the last hour and the last day, and what it was over the same hour and day a week before. Growing figures say how many came in that time. A null is a time in which nothing was read, or for a growing figure one that goes back past its first reading, as day does until it was read for a whole one. It is never a zero.", example = crate::examples::standings)]
@@ -192,13 +199,13 @@ pub enum Query {
         page: PageRequest,
     } = 2,
     #[ask(Reply::Standings(PageResponse<Open<Standing>>))]
-    #[tool_query(description = "Everything known of one program, a page at a time, as standings answers it: the figures made of its answers, and what the computers count of it, of each of its ops, of each of its tables, and then of what it is asked, each of its queries by name with how many were answered and how much work one takes, in that order, and of each of these what was most over the last day first. Ask it first when somebody says that a program is slow, fails or behaves differently.", example = crate::examples::program)]
+    #[tool_query(description = "Everything known of one program, a page at a time, as standings answers it: the figures made of its answers, and what the computers count of it, of each of its ops, of each of its tables, and then of what it is asked, each of its queries by name with how many were answered and how much work one takes, in that order, and of each of these what was most over the last day first. Beside each mean that has a spread stands what 95 of 100 stayed under, as op-time@95. Ask it first when somebody says that a program is slow, fails or behaves differently.", example = crate::examples::program)]
     Program {
         program: ProgramId,
         page: PageRequest,
     } = 3,
     #[ask(Reply::Lines(Vec<Line>))]
-    #[tool_query(description = "How things of figures went from one time to another, in steps of step ms, 300000 or more: one value a step, oldest first, null where nothing was read. Each reading is kept for two days, one an hour for ninety, one a day for good, so a finer step than that is mostly null. What landed in that time is in programs landed, and a bend where a program's code changed is worth reading against it.", example = crate::examples::lines)]
+    #[tool_query(description = "How things of figures went from one time to another, in steps of step ms, 300000 or more: one value a step, oldest first, null where nothing was read. Each reading is kept for two days, one an hour for ninety, one a day for good, so a finer step than that is mostly null; what so many of 100 stayed under (op-time@95) is kept by the hour for nine days. What landed in that time is in programs landed, and a bend where a program's code changed is worth reading against it.", example = crate::examples::lines)]
     Lines {
         series: Vec<Series>,
         from: u64,
@@ -206,7 +213,7 @@ pub enum Query {
         step: u64,
     } = 4,
     #[ask(Reply::Moved(PageResponse<Open<Moved>>))]
-    #[tool_query(description = "What moved most on a day of UTC, the last whole one or the one that holds day (ms), on the whole network and largest first: every thing of a figure that was far from what it was both the day before and the same day a week before, where there are such days. change is how far, in millionths of all there was of that figure, so a program that went from 1% to 30% of the time in blocks stands before an op that came three times in place of once; less than 1% is left out. A day is laid beside the others in the first minutes after it, and kept for eight days. A good first question on any morning.", example = crate::examples::moved)]
+    #[tool_query(description = "What moved most on a day of UTC, the last whole one or the one that holds day (ms), on the whole network and largest first: every thing of a figure that was far from what it was both the day before and the same day a week before, where there are such days. change is how far, in millionths of all there was of that figure, so a program that went from 1% to 30% of the time in blocks stands before an op that came three times in place of once; less than 1% is left out. What 95 of 100 stayed under is laid beside its days too, as op-time@95. A day is laid beside the others in the first minutes after it, and kept for eight days. A good first question on any morning.", example = crate::examples::moved)]
     Moved { day: Option<u64>, page: PageRequest } = 5,
     #[ask(Reply::Tried(Open<Tried>))]
     #[tool_query(description = "What a definition would read now, keeping nothing: each thing with its value, or in trouble why it does not read, naming what the program's answer has in its place. is_whole false says that a list came which is no page, so nobody can tell whether it is all there is. Ask it before define and mend.", example = crate::examples::try_it)]
@@ -254,7 +261,8 @@ fn variants_only_append() {
             "End",
             "Work",
             "WorkRefused",
-            "Tell"
+            "Tell",
+            "Tally"
         ]
     );
     assert_eq!(

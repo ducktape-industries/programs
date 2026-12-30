@@ -5,8 +5,9 @@ use std::collections::BTreeMap;
 
 use serde::Deserialize;
 
-use super::{count, mean, of};
-use crate::{Count, Counted, Counts, MINUTE, Told, Whose};
+use super::{Tallied, count, mean, of, spreads};
+use crate::spread::Buckets;
+use crate::{Count, Counted, Counts, MINUTE, Spreads, Told, Whose};
 
 #[derive(Default, Deserialize)]
 #[serde(default)]
@@ -44,6 +45,7 @@ struct Tip {
 struct Applied {
     blocks: u64,
     total_us: u64,
+    spread: Vec<(u16, u64)>,
     programs: Vec<Ran>,
     counted: Lists,
 }
@@ -81,6 +83,10 @@ struct Ran {
     parking_us: u64,
     #[serde(default)]
     instances_us: u64,
+    #[serde(default)]
+    queries_us: u64,
+    #[serde(default)]
+    spread: Vec<(u16, u64)>,
 }
 
 impl Ran {
@@ -91,6 +97,7 @@ impl Ran {
             + self.loading_us
             + self.parking_us
             + self.instances_us
+            + self.queries_us
     }
 }
 
@@ -114,6 +121,8 @@ struct Answered {
     us: u64,
     #[serde(default)]
     fuel: Option<u64>,
+    #[serde(default)]
+    spread: Vec<(u16, u64)>,
 }
 
 #[derive(Deserialize)]
@@ -146,7 +155,10 @@ struct Requests {
     open: u64,
 }
 
-pub(super) fn counted(health: &[u8], computer: &[u8]) -> Result<Option<Counts>, serde_json::Error> {
+pub(super) fn counted(
+    health: &[u8],
+    computer: &[u8],
+) -> Result<Option<Tallied>, serde_json::Error> {
     let health: Health = serde_json::from_slice(health)?;
     let Some(began) = health.build.started_ms else {
         return Ok(None);
@@ -162,11 +174,22 @@ pub(super) fn counted(health: &[u8], computer: &[u8]) -> Result<Option<Counts>, 
         ..
     } = health;
     told.extend(applied.programs.into_iter().filter_map(program));
+    let mut spread: Vec<Spreads> = Vec::new();
+    spread.extend(spreads(Counted::BlockWork, None, None, applied.spread));
     let ran = applied.counted.runs.into_iter().flatten();
-    told.extend(ran.filter_map(op));
+    for mut ran in ran {
+        let took = std::mem::take(&mut ran.spread);
+        if let Some(op) = op(ran) {
+            let (program, part) = (op.program.clone(), op.part.clone());
+            spread.extend(spreads(Counted::OpTime, program, part, took));
+            told.push(op);
+        }
+    }
     let tables = applied.counted.tables.into_iter().flatten();
     told.extend(tables.filter_map(table));
-    told.extend(answers(queries.unwrap_or_default()));
+    let queries = queries.unwrap_or_default();
+    spread.extend(answering(&queries));
+    told.extend(answers(queries));
     told.extend(stored.into_iter().flatten().map(kept));
     told.extend(memory.into_iter().map(|held| {
         of(
@@ -178,7 +201,11 @@ pub(super) fn counted(health: &[u8], computer: &[u8]) -> Result<Option<Counts>, 
     if !is_of_here {
         told.iter_mut().for_each(alike);
     }
-    Ok(Some(Counts { began, told }))
+    let counts = Counts { began, told };
+    Ok(Some(Tallied {
+        counts,
+        spreads: spread,
+    }))
 }
 
 fn alike(told: &mut Told) {
@@ -305,6 +332,24 @@ impl Took {
         counts.extend(work);
         counts
     }
+}
+
+fn answering(answered: &[Answered]) -> Vec<Spreads> {
+    let mut programs: BTreeMap<&String, Buckets> = BTreeMap::new();
+    for kind in answered {
+        let Some(program) = &kind.program else {
+            continue;
+        };
+        let took = programs.entry(program).or_default();
+        for (bucket, held) in &kind.spread {
+            *took.entry(*bucket).or_default() += held;
+        }
+    }
+    let programs = programs.into_iter().filter_map(|(program, took)| {
+        let took = took.into_iter().collect();
+        spreads(Counted::QueryTime, Some(program.clone()), None, took)
+    });
+    programs.collect()
 }
 
 fn answers(answered: Vec<Answered>) -> Vec<Told> {

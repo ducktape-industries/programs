@@ -15,6 +15,18 @@ pub fn own_figure(program: &str, word: &str) -> FigureId {
     format!("{}:{word}", program.replace('/', "."))
 }
 
+pub fn at_percentile(figure: &str, percentile: u8) -> FigureId {
+    format!("{figure}@{percentile}")
+}
+
+pub fn figure_and_percentile(id: &str) -> (&str, Option<u8>) {
+    let parted = id.rsplit_once('@').and_then(|(figure, percentile)| {
+        let number = percentile.parse().ok().filter(|n| (1..100).contains(n))?;
+        (at_percentile(figure, number) == id).then_some((figure, Some(number)))
+    });
+    parted.unwrap_or((id, None))
+}
+
 pub fn part_of(program: &str, part: &str) -> String {
     format!("{program} {part}")
 }
@@ -39,7 +51,29 @@ pub fn on_a_computer(thing: &str) -> Option<(&str, &str)> {
 
 #[cfg(test)]
 mod tests {
-    use super::{on_a_computer, part_of};
+    use super::{figure_and_percentile, on_a_computer, part_of};
+
+    #[test]
+    fn a_percentile_is_told_from_the_figure_it_is_of() {
+        let parted = [
+            ("op-time@95", ("op-time", Some(95))),
+            ("acme.orders:wait@5", ("acme.orders:wait", Some(5))),
+        ];
+        for (id, of) in parted {
+            assert_eq!(figure_and_percentile(id), of);
+        }
+        for id in [
+            "op-time",
+            "17",
+            "op-time@0",
+            "op-time@100",
+            "op-time@095",
+            "op-time@+5",
+            "a@b",
+        ] {
+            assert_eq!(figure_and_percentile(id), (id, None));
+        }
+    }
 
     #[test]
     fn a_thing_told_of_each_computer_apart_says_which() {

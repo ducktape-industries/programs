@@ -4,8 +4,8 @@ use std::collections::BTreeSet;
 
 use identity_contract::Reference;
 use metrics_contract::{
-    EVERY, Figure, FigureId, Line, Moved, Of, PageRequest, Series, Standing, UNREAD, ask,
-    is_a_computer, on_a_computer,
+    EVERY, Figure, FigureId, Line, Moved, Of, PageRequest, SLOWEST, Series, Standing, UNREAD, ask,
+    figure_and_percentile, is_a_computer, on_a_computer,
 };
 use view::Paged;
 use view::prelude::*;
@@ -23,6 +23,7 @@ pub(crate) struct Kept {
     pub(crate) figures: Option<Paged<Figure, Metrics>>,
     pub(crate) programs: Option<Paged<Standing, Metrics>>,
     pub(crate) moved: Option<Paged<Moved, Metrics>>,
+    unlisted: Reread<Option<Figure>>,
     computers: Reread<Vec<(String, Option<u64>)>>,
 }
 
@@ -130,7 +131,9 @@ impl Kept {
     }
 
     pub(crate) fn figure(&self, figure: &str) -> Option<&Figure> {
-        let mut figures = self.figures.as_ref()?.rows().iter();
+        let listed = self.figures.as_ref().map(Paged::rows).unwrap_or_default();
+        let unlisted = self.unlisted.ready().into_iter().flatten();
+        let mut figures = listed.iter().chain(unlisted);
         figures.find(|one| one.figure == figure)
     }
 }
@@ -168,7 +171,36 @@ impl Metrics {
         if self.open.things.is_none() {
             self.open.things = self.things_of_the_open(cx);
         }
+        self.read_unlisted(cx);
         self.read_line(cx);
+    }
+
+    fn unlisted(&self) -> Option<&FigureId> {
+        let (Route::Figure(figure) | Route::Thing(figure, _)) = &self.route else {
+            return None;
+        };
+        let (_, percentile) = figure_and_percentile(figure);
+        let is_left_out = percentile.is_some_and(|percentile| percentile != SLOWEST);
+        is_left_out.then_some(figure)
+    }
+
+    pub(crate) fn awaits_unlisted(&self) -> bool {
+        let read = &self.kept.unlisted;
+        let is_out = read.refused().is_none() & !matches!(read.ready(), Some(None));
+        self.unlisted().is_some() & is_out
+    }
+
+    fn read_unlisted(&mut self, cx: &mut Context<Self>) {
+        let Some(figure) = self.unlisted().cloned() else {
+            return;
+        };
+        cx.stand(
+            self,
+            |view| &mut view.kept.unlisted,
+            ask::Figure { figure },
+            |figure| figure.and_then(|figure| figure.read()),
+            |view, cx| view.read_line(cx),
+        );
     }
 
     fn things_of_the_open(&self, cx: &mut Context<Self>) -> Option<Paged<Standing, Metrics>> {

@@ -53,6 +53,17 @@
       }
     ],
     [
+      "(u16, u64)",
+      {
+        "tuple": {
+          "elements": [
+            "u16",
+            "u64"
+          ]
+        }
+      }
+    ],
+    [
       "(u32, u32)",
       {
         "tuple": {
@@ -1268,6 +1279,11 @@
               6,
               "Tell",
               "Op__Tell"
+            ],
+            [
+              7,
+              "Tally",
+              "Op__Tally"
             ]
           ]
         }
@@ -1347,6 +1363,21 @@
               [
                 "also",
                 "Vec<Tongue>"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Op__Tally",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "tally",
+                "Open<Tally>"
               ]
             ]
           }
@@ -1434,6 +1465,19 @@
     ],
     [
       "Open<Standing>",
+      {
+        "sequence": {
+          "elements": "u8",
+          "length_range": {
+            "end": 4294967295,
+            "start": 0
+          },
+          "length_width": 4
+        }
+      }
+    ],
+    [
+      "Open<Tally>",
       {
         "sequence": {
           "elements": "u8",
@@ -2195,6 +2239,33 @@
       }
     ],
     [
+      "Spreads",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "of",
+                "Counted"
+              ],
+              [
+                "program",
+                "Option<String>"
+              ],
+              [
+                "part",
+                "Option<String>"
+              ],
+              [
+                "buckets",
+                "Vec<(u16, u64)>"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
       "Standing",
       {
         "struct": {
@@ -2352,6 +2423,14 @@
                 "Said"
               ],
               [
+                "spread/",
+                "Vec<u8>"
+              ],
+              [
+                "said-spread/",
+                "Vec<u8>"
+              ],
+              [
                 "comparing",
                 "Comparing"
               ],
@@ -2393,6 +2472,11 @@
               3,
               "Since",
               "Takes__Since"
+            ],
+            [
+              4,
+              "Spread",
+              "Takes__Spread"
             ]
           ]
         }
@@ -2423,10 +2507,41 @@
       }
     ],
     [
+      "Takes__Spread",
+      {
+        "struct": {
+          "fields": "empty"
+        }
+      }
+    ],
+    [
       "Takes__Standing",
       {
         "struct": {
           "fields": "empty"
+        }
+      }
+    ],
+    [
+      "Tally",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "node",
+                "Option<Counts>"
+              ],
+              [
+                "halo",
+                "Option<Counts>"
+              ],
+              [
+                "spreads",
+                "Vec<Spreads>"
+              ]
+            ]
+          }
         }
       }
     ],
@@ -2611,6 +2726,19 @@
       }
     ],
     [
+      "Vec<(u16, u64)>",
+      {
+        "sequence": {
+          "elements": "(u16, u64)",
+          "length_range": {
+            "end": 4294967295,
+            "start": 0
+          },
+          "length_width": 4
+        }
+      }
+    ],
+    [
       "Vec<(u32, u32)>",
       {
         "sequence": {
@@ -2732,6 +2860,19 @@
       {
         "sequence": {
           "elements": "Series",
+          "length_range": {
+            "end": 4294967295,
+            "start": 0
+          },
+          "length_width": 4
+        }
+      }
+    ],
+    [
+      "Vec<Spreads>",
+      {
+        "sequence": {
+          "elements": "Spreads",
           "length_range": {
             "end": 4294967295,
             "start": 0
@@ -2948,6 +3089,12 @@
       "u128",
       {
         "primitive": 16
+      }
+    ],
+    [
+      "u16",
+      {
+        "primitive": 2
       }
     ],
     [

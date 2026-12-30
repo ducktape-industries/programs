@@ -54,6 +54,9 @@ Some conditions need more than one part, and all parts have to be so of one and 
 
 - **More than usual**: `{"over": {"week_before": 2000000}}` over an hour is twice the same hour a week before.
   Add a part with a `number`, since twice nothing is nothing.
+- **A few are slow while the mean is fine**: a figure that takes a spread also goes by its id with `@95`, what 95
+  of 100 stayed under. A person feels the slow one, so for a time somebody waits set the limit on `op-time@95`
+  and not on `op-time`.
 - **A share of something**: `{"over": {"share_of": {"figure": "ops", "millionths": 200000}}}` is more than a
   fifth of what `ops` says of the same thing. Add a part with a `number` here too: one of two is half.
 - **Something stopped**: `under` a number, over an hour or a day. What grows has no value over a day until
@@ -119,7 +122,8 @@ No figure and no limit stands in this code. What a network watches is its own to
 
 ## How it is judged
 
-Triggers hears metrics' `read` at the address of each figure a trigger stands on. Hearing it only marks the figure
+Triggers hears metrics' `read` at the address of each figure a trigger stands on, which for `op-time@95` is
+`op-time`: metrics reads the two as one. Hearing it only marks the figure
 as due and books `Judge`, at one cost however many triggers stand on it, since whoever hears spends what the
 announcer has. Each `Judge` judges one trigger in a run of its own and books the next. One that is refused comes
 back as `JudgeRefused`: why stands on that trigger as `stuck`, and the next one's turn comes.

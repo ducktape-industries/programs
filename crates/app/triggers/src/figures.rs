@@ -3,7 +3,7 @@ use std::collections::BTreeMap;
 
 use ::program::{Error, QueryCtx, not_found, unexpected_reply, wrong_state};
 pub(crate) use metrics_contract::{
-    DAY, EVERY, Figure, HOUR, Line, Of, READ, Series, Standing, Unit,
+    DAY, EVERY, Figure, HOUR, Line, Of, READ, Series, Standing, Unit, figure_and_percentile,
 };
 
 use metrics_contract::{PROGRAM as METRICS, PageRequest, Query, Reply, own_figure, program_in};
@@ -225,9 +225,15 @@ pub(crate) fn follow(ctx: &QueryCtx, terms: &mut Terms, from: &str, to: &str) {
 fn a_figure_of_a_programs_own_is_called_by_its_id() {
     let now = |figure| called(figure, "acme/orders", "acme/shop");
     assert_eq!(now("acme.orders:waiting"), "acme.shop:waiting");
+    assert_eq!(now("acme.orders:wait@95"), "acme.shop:wait@95");
     for other in ["17", "ops", "acme.orders-old:waiting"] {
         assert_eq!(now(other), other);
     }
+}
+
+pub(crate) fn read_for(figure: &str) -> String {
+    let (read, _) = figure_and_percentile(figure);
+    read.to_owned()
 }
 
 /// Where it is announced that a figure was read.

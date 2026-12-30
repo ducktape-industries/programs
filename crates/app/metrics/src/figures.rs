@@ -5,7 +5,7 @@ use std::collections::BTreeMap;
 use ::program::{AccountNumber, Error, ExecCtx, ProgramId, not_found, unauthorized, wrong_state};
 use ownership_contract::Party;
 
-use crate::asked::{self, Answered, Found};
+use crate::asked::{self, Amount, Answered, Found};
 use crate::shelf::{self, Fell, Reading, Shelf, Teller, read_as, slot_at};
 use crate::state::{ASKED, LAST_NUMBER, LAST_READ, MADE, Made, OF, Place};
 use crate::{
@@ -193,9 +193,16 @@ fn are_the_same_things(one: &Of, other: &Of) -> bool {
     }
 }
 
+fn without_a_spread(definition: &Definition) -> Takes {
+    match definition.takes {
+        Takes::Spread => Takes::Mean,
+        takes => takes,
+    }
+}
+
 fn is_alike(one: &Definition, other: &Definition) -> bool {
     let is_of_the_same = are_the_same_things(&one.of, &other.of);
-    is_of_the_same & (one.unit == other.unit) & (one.takes == other.takes)
+    is_of_the_same & (one.unit == other.unit) & (without_a_spread(one) == without_a_spread(other))
 }
 
 fn goes_on(
@@ -262,10 +269,13 @@ pub(crate) fn said_by(ctx: &ExecCtx, program: &ProgramId, own: Vec<Own>) -> Resu
 
 fn readings(ctx: &ExecCtx, figure: &str, takes: Takes, found: Found) -> Vec<Reading> {
     let now = ctx.env().time;
-    let readings = found.into_iter().map(|(thing, (value, per))| Reading {
-        figure: figure.to_owned(),
-        thing,
-        read: read_as(takes, value, per, now),
+    let readings = found.into_iter().map(|(thing, amount)| {
+        let Amount { value, per, spread } = amount;
+        let read = read_as(takes, value, per, now);
+        Reading {
+            spread,
+            ..Reading::new(figure, thing, read)
+        }
     });
     readings.collect()
 }

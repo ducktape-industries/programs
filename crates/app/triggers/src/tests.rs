@@ -7,9 +7,10 @@ use ::program::{
     AccountNumber, BlobId, Error, ExecCtx, HashKind, MockChain, MockHost, Origin, Program,
     QueryCtx, Scheme, blob_id, code, interface_code,
 };
+use abi::spread::Spread;
 use borsh::{BorshDeserialize, BorshSchema, BorshSerialize};
 use messaging_trait::{Post, Said, Status};
-use metrics_contract::{Definition, Kind, MINUTE, Op as Figures, Source, Takes};
+use metrics_contract::{Definition, Kind, MINUTE, Op as Figures, Source, Takes, at_percentile};
 use ownership_contract::{Op as Owning, Party};
 use programs_contract::{
     Change, Entry, Landed, PageRows, Query as Asked, Reply as Answered, Running,
@@ -74,11 +75,20 @@ enum Put {
 #[derive(Debug, BorshSerialize, BorshDeserialize, BorshSchema)]
 enum Orders {
     Shops { page: PageRequest },
+    Packing,
+}
+
+/// How long the orders took to pack: a millisecond each that was taken, eight seconds each that waits.
+#[derive(Debug, BorshSerialize, BorshDeserialize, BorshSchema)]
+struct Packing {
+    took: u64,
+    each: Spread,
 }
 
 #[derive(Debug, BorshSerialize, BorshDeserialize, BorshSchema)]
 enum Counter {
     Shops(PageResponse<Shop>),
+    Packing(Packing),
 }
 
 /// A shop's program, whose maker never heard of figures or of triggers.
@@ -99,9 +109,19 @@ impl Program for Shops {
         Ok(())
     }
 
-    fn query(ctx: &QueryCtx, Orders::Shops { page }: Orders) -> Result<Counter, Error> {
+    fn query(ctx: &QueryCtx, asked: Orders) -> Result<Counter, Error> {
         let shops = SHOPS.all(ctx)?.into_iter().map(|(_, shop)| shop);
         let shops: Vec<Shop> = shops.collect();
+        let Orders::Shops { page } = asked else {
+            let (mut took, mut each) = (0, Spread::default());
+            for shop in shops {
+                for (orders, one) in [(shop.taken, 1_000), (shop.waiting, 8_000_000)] {
+                    took += orders * one;
+                    (0..orders).for_each(|_| each.count(one));
+                }
+            }
+            return Ok(Counter::Packing(Packing { took, each }));
+        };
         let listing = page.listing(ctx, PageRequest::scope_of(&"shops"))?;
         Ok(Counter::Shops(listing.slice(&shops)?))
     }

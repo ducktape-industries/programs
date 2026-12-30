@@ -5,6 +5,7 @@ use sentence::say;
 use crate::sentences::PACK;
 use crate::{
     Counted, Figure, From, Kind, Named, Of, SILENT, STOOD, Takes, Tongue, UNREAD, Unit, Whose,
+    at_percentile,
 };
 
 pub(crate) const OF_THE_ROUNDS: [&str; 3] = [UNREAD, SILENT, STOOD];
@@ -128,6 +129,31 @@ pub(crate) fn figure(counted: Counted) -> Figure {
         said: said(counted),
     };
     known.figure()
+}
+
+pub(crate) fn percentile_of(figure: Figure, percentile: u8) -> Figure {
+    let n = percentile.to_string();
+    let said = || (say!(percentile, n = &n), say!(percentile_means, n = &n));
+    let (title, meaning, tongues) = Tongue::each(&PACK, said);
+    let called = |of: &str, title: &str| format!("{of} {title}");
+    let explained = |meaning: &str, of: &str| format!("{meaning} {of}");
+    let also = figure.also.into_iter().map(|of| {
+        let known = tongues.iter().find(|tongue| tongue.tag == of.tag);
+        let (title, meaning) =
+            known.map_or((&title, &meaning), |known| (&known.title, &known.meaning));
+        Tongue {
+            title: called(&of.title, title),
+            meaning: explained(meaning, &of.meaning),
+            tag: of.tag,
+        }
+    });
+    Figure {
+        also: also.collect(),
+        figure: at_percentile(&figure.figure, percentile),
+        title: called(&figure.title, &title),
+        meaning: explained(&meaning, &figure.meaning),
+        ..figure
+    }
 }
 
 fn of_a_round(name: &'static str, of: Of, said: Worded) -> Figure {

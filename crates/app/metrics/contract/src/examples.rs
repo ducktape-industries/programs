@@ -1,12 +1,13 @@
 //! A working value of each op and query, as `#[tool_op]` and `#[tool_query]` name them: what an
 //! agent edits rather than build one from the schema. Each works as it stands where `forge` runs.
+use abi::open::Open;
 use scheduler_contract::RunRefused;
 use store::PageRequest;
 use store::labels::LinkPreviews;
 
 use crate::{
-    Count, Counted, Counts, DAY, Definition, HOUR, Kind, Of, Op, Query, Series, Source, Takes,
-    Told, Unit, Work,
+    Count, Counted, Counts, DAY, Definition, HOUR, Kind, Of, Op, Query, Series, Source, Spreads,
+    Takes, Tally, Told, Unit, Work,
 };
 
 const FORGE: &str = "ducktape-industries/forge";
@@ -89,7 +90,7 @@ pub(crate) fn work_refused() -> Op {
     }
 }
 
-pub(crate) fn tell() -> Op {
+fn counted() -> Tally {
     let count = |of, total, per| Count { of, total, per };
     let placed = Told {
         program: Some(FORGE.into()),
@@ -102,9 +103,26 @@ pub(crate) fn tell() -> Op {
     };
     let free = count(Counted::DiskFree, 289_910_292_480, None);
     let since = |began, told| Some(Counts { began, told });
-    Op::Tell {
+    Tally {
         node: since(MONDAY, vec![placed]),
         halo: since(MONDAY + HOUR, vec![Told::itself(vec![free])]),
+        spreads: vec![Spreads {
+            of: Counted::OpTime,
+            program: Some(FORGE.into()),
+            part: Some("merge_ask".into()),
+            buckets: vec![(75, 1_180), (76, 11), (105, 13)],
+        }],
+    }
+}
+
+pub(crate) fn tell() -> Op {
+    let Tally { node, halo, .. } = counted();
+    Op::Tell { node, halo }
+}
+
+pub(crate) fn tally() -> Op {
+    Op::Tally {
+        tally: Open::of(&counted()),
     }
 }
 

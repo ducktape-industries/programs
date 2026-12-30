@@ -112,6 +112,10 @@ pub enum Takes {
     Mean = 2,
     /// What was read is a time (ms), such as when the oldest came: the figure is how long ago.
     Since = 3,
+    /// What was read is a mean's total and, where its second one would stand, how many were how large: a
+    /// list of `[bucket, count]` as `abi::spread::Spread` keeps one, both only ever growing. Over an hour
+    /// it is the mean of that hour's too, and also what 95 of 100 of them stayed under.
+    Spread = 4,
 }
 
 /// Where in a program's answer a figure is. `query` is JSON as network_query takes it, such as
@@ -119,7 +123,7 @@ pub enum Takes {
 /// shows, such as `/orders/items`: a number there is itself, a list is how many it holds, a yes is one,
 /// and nothing there is nothing to say. A step `*` is each of a list; `thing` says where each says what
 /// it is called, through the same list (`/orders/items/*/shop`), two called alike are added up, and
-/// without it all are. `per` is where a mean's second total stands.
+/// without it all are. `per` is where a mean's second total stands, or the list of its spread.
 #[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
 pub struct Source {
     pub query: String,

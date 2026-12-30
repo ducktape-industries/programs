@@ -3,11 +3,11 @@
 use abi::open::Open;
 use abi::role::halo::{HaloCounted, PlacedAsk, PlacedRuns};
 
-use super::{count, mean, of};
+use super::{Tallied, count, mean, of, spreads};
 use crate::{Counted, Counts, Told};
 
 /// `head` is when the newest block the halo knows was made.
-pub(super) fn counted(halo: HaloCounted, head: u64) -> Counts {
+pub(super) fn counted(halo: HaloCounted, head: u64) -> Tallied {
     let mut itself = vec![
         count(Counted::Links, halo.links),
         count(Counted::LinksRelayed, halo.links_relayed),
@@ -30,14 +30,23 @@ pub(super) fn counted(halo: HaloCounted, head: u64) -> Counts {
     itself.extend(where_known.filter_map(|(of, total)| Some(count(of, total?))));
     let runs = halo.runs.into_iter().map(ran);
     let asks = halo.asks.0.unwrap_or_default();
-    let asks = asks.iter().filter_map(Open::read).map(asked);
-    let of_programs = runs.chain(asks);
-    Counts {
+    let asks: Vec<PlacedAsk> = asks.iter().filter_map(Open::read).collect();
+    let landings = halo.landing_spread.0;
+    let landings = spreads(Counted::WriteTime, None, None, landings.buckets().to_vec());
+    let of_asks = asks.iter().filter_map(|asks| {
+        let (program, ask) = (asks.program.clone(), asks.ask.clone());
+        let took = asks.spread.0.buckets().to_vec();
+        spreads(Counted::PlacedAskTime, Some(program), Some(ask), took)
+    });
+    let spreads = landings.into_iter().chain(of_asks).collect();
+    let of_programs = runs.chain(asks.into_iter().map(asked));
+    let counts = Counts {
         began: halo.began_ms,
         told: std::iter::once(Told::itself(itself))
             .chain(of_programs)
             .collect(),
-    }
+    };
+    Tallied { counts, spreads }
 }
 
 fn asked(asks: PlacedAsk) -> Told {

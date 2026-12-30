@@ -67,7 +67,7 @@ macro_rules! counted {
 counted! {
     0 BlockPace "blocks-a-minute" Count Mean Node AnyOnes "Blocks a minute, by the clock of the node that tells it: heights times 60000, for each ms."
     1 BlockBehind "behind-now" Microseconds Standing Node Its "How long ago the newest block its node has was made."
-    2 BlockWork "work-a-block" Microseconds Mean Node Its "How long its node works on a block."
+    2 BlockWork "work-a-block" Microseconds Spread Node Its "How long its node works on a block."
     3 SignedBehind "signed-behind" Count Standing Node AnyOnes "How many blocks a validator's signature is behind the newest."
     4 DiskFree "disk-free" Bytes Standing Halo Its "What is free on the disk it keeps the network's files on."
     5 BlobsKept "blobs-kept" Bytes Standing Node Its "What its node keeps of files, programs and other blobs."
@@ -79,20 +79,20 @@ counted! {
     11 Rows "rows" Count Standing Node AnyOnes "How many rows a program keeps."
     12 Ops "ops" Count Growing Node AnyOnes "Each op of a program: how many were carried out or refused."
     13 OpsRefused "ops-refused" Count Growing Node AnyOnes "Each op of a program: how many of them were refused."
-    14 OpTime "op-time" Microseconds Mean Node AnyOnes "Each op of a program: how long one takes in a block."
+    14 OpTime "op-time" Microseconds Spread Node AnyOnes "Each op of a program: how long one takes in a block."
     15 RowsAdded "rows-added" Count Growing Node AnyOnes "Each table of a program: rows that were not there before."
     16 RowsWritten "rows-written" Count Growing Node AnyOnes "Each table of a program: rows written, new or not."
     17 RowsDeleted "rows-deleted" Count Growing Node AnyOnes "Each table of a program: rows taken out."
     18 Queries "queries" Count Growing Node Everyones "Queries a program answered to people, agents and computers."
     19 QueriesCut "queries-cut-off" Count Growing Node Everyones "Queries of a program that used up all they may."
-    20 QueryTime "query-time" Microseconds Mean Node Everyones "How long a program takes to answer one."
+    20 QueryTime "query-time" Microseconds Spread Node Everyones "How long a program takes to answer one."
     21 Memory "memory" Bytes Standing Node AnyOnes "The most memory one run of a program held since the node that tells it started."
     22 PlacedRuns "placed-runs" Count Growing Halo Everyones "Runs of a program's own code on the member computers it is placed on."
     23 PlacedRefused "placed-runs-refused" Count Growing Halo Everyones "Of those runs, the ones that ended refused."
     24 Links "links" Count Standing Halo Its "Other computers its halo is linked with, members of the network or not."
     25 LinksRelayed "links-relayed" Count Standing Halo Its "Of those, the ones it reaches only through a relay."
     26 LinksLost "links-lost" Count Growing Halo Its "Links to other computers that ended, the ones closed in order too."
-    27 WriteTime "write-time" Microseconds Mean Halo Its "How long an op a program on it sent, and waited for, took to come back from a block."
+    27 WriteTime "write-time" Microseconds Spread Halo Its "How long an op a program on it sent, and waited for, took to come back from a block."
     28 QueriesByName "queries-by-name" Count Growing Node Everyones "Each query of a program: how many were answered."
     29 QueryWork "query-work" Count Mean Node Everyones "Each query of a program: how much one takes to answer, in fuel."
     30 HaloBehind "halo-behind" Microseconds Since Halo Its "How long ago the newest block its halo knew was made, as what it told of itself came into a block."
@@ -104,7 +104,7 @@ counted! {
     36 HeadsBegun "blocks-followed-anew" Count Growing Halo Its "How many times its halo began to follow the blocks: once as it starts, and again each time they broke off."
     37 PlacedAsks "placed-asks" Count Growing Halo OnIt "Each thing a program asks of a computer it is placed on: how many were answered."
     38 PlacedAsksRefused "placed-asks-refused" Count Growing Halo OnIt "Of those, the ones answered with a refusal."
-    39 PlacedAskTime "placed-ask-time" Microseconds Mean Halo OnIt "How long one took to be answered."
+    39 PlacedAskTime "placed-ask-time" Microseconds Spread Halo OnIt "How long one took to be answered."
     40 PlacedAsksWaiting "placed-asks-waiting" Count Standing Halo OnIt "How many wait for their answer now."
     41 PlacedAskLongest "placed-ask-longest" Microseconds Standing Halo OnIt "How long the one that waits longest has waited by now."
 }
@@ -134,6 +134,26 @@ pub struct Told {
     pub program: Option<ProgramId>,
     pub part: Option<String>,
     pub counts: Vec<Count>,
+}
+
+/// How what one of the means told beside it is made of spreads: how many were how large, by the buckets of
+/// `abi::spread`, lowest first. As its total, a bucket counts all there have been since the computer began
+/// to count, and one that stands as it was told last is left out.
+#[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
+pub struct Spreads {
+    pub of: Counted,
+    pub program: Option<ProgramId>,
+    pub part: Option<String>,
+    pub buckets: Vec<(u16, u64)>,
+}
+
+/// What a computer counted, in one: what its node did, what its halo did, and how their means are made up.
+/// It grows at its end.
+#[derive(Clone, Debug, Default, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
+pub struct Tally {
+    pub node: Option<Counts>,
+    pub halo: Option<Counts>,
+    pub spreads: Vec<Spreads>,
 }
 
 impl Told {

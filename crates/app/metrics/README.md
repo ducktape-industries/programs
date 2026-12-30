@@ -21,7 +21,8 @@ Mina says: "the shop has felt slow since yesterday." The shop runs on `acme/orde
    long one takes, each of its tables with the rows added, written and deleted, its time in blocks, each
    of its queries with how many were answered and how much work one takes, and the figures somebody made
    of its answers. Each says what the newest reading was, what it is over the last hour and day, and what
-   it was over the same hour and day a week before.
+   it was over the same hour and day a week before. Read `op-time@95` beside `op-time`: it is what 95 of
+   100 ops stayed under, so a few that take seconds show there while the mean looks fine.
 2. **See how one went.** `lines` answers one value a step from one time to another. A bend is a time to
    look at: `landed` of programs says which code went live around it.
 3. **Look beside it.** Where the program itself is as it was, something else holds the network up:
@@ -38,6 +39,11 @@ mean of all that came then, and of a time it is how long ago that was. Where a s
 grows is as many as would have come at that pace. What came before the first reading nobody knows, so what
 grows has no `day` until it was read for a whole one: until then `hour` and `newest` say how it goes, and
 what was most since stands first all the same.
+
+**A figure that `takes` a spread knows more than its mean.** Its id with `@` and a number from 1 to 99 after it is
+what so many of 100 stayed under: `op-time@50` is the middle one, `op-time@95` what one in twenty was past. It
+goes wherever a figure's id goes, `figures` and `moved` name the `@95` of each by themselves, and any other figure
+has none. What is answered is the upper end of a bucket, less than a tenth above what was measured.
 
 Three figures say why others stand still. `unread-for` is how long a figure made of an answer was not read,
 and such a figure says why itself, in `trouble`. `silent-for` is how long a computer told nothing. Both count
@@ -89,8 +95,12 @@ on 17 never comes to measure something else.
   are added up and `of` is `network`.
 - **`takes`** is `standing` for what is so now (orders that wait), `growing` for a total that only grows
   (orders ever sent: you then read how many came), `mean` for two totals that only grow, of which `at` is
-  told for each one of `per` (time spent and answers given), and `since` for a time (the oldest order that
-  waits: you then read how long ago, in microseconds).
+  told for each one of `per` (time spent and answers given), `spread` for such a mean of which it is known how
+  many were how large, and `since` for a time (the oldest order that waits: you then read how long ago, in
+  microseconds).
+- **A spread is worth having for a time people wait.** The program keeps a `Spread` of core's `abi::spread` beside
+  its sum, calls `took` on it with each one it counts, and answers both. `at` is then the sum and `per` the
+  spread, a list of `[bucket, count]`, whose counts are how many there were.
 - **One figure asks one question.** Write the query's page as `{"limit": 500}`, which is as many things as a
   figure may have. An answer that goes on past its page is refused, since following it would have metrics
   walk another program's whole list every five minutes. Where there may be more than that, have the
@@ -141,7 +151,8 @@ minutes of new code landing. It is called by the program and that word, `acme.or
 Under the same word it is the same thing in the next version, wherever that version reads it from. A word the
 code says no more, or says of something else (other things, another unit or another `takes`), is read no more
 and says so in `trouble`. What was kept stands, so code that is put back and brought again goes on where it
-was, with a gap. Give what is counted otherwise a word of its own.
+was, with a gap. Give what is counted otherwise a word of its own. A `mean` that becomes a `spread` is no such
+change: it keeps its word and all that was kept, and counts anew once, since its second total comes from elsewhere.
 
 Nobody mends one from outside. A member of the network's owners takes away what was kept of one with `end`,
 and while the code says it, it begins anew at once.
@@ -175,6 +186,9 @@ handshake, and `submit.landed` how long an op it sent took to be in a block. So 
 answer that never ends counts nowhere until it does, and shows in `placed-ask-longest` meanwhile. An ask that is
 there to wait, such as a lock, a lane or a watched key, waits long with nothing wrong, so set a condition on the
 asks you mean and not on all.
+
+`op-time`, `query-time`, `placed-ask-time`, `work-a-block` and `write-time` take a spread, so each of them has its
+`@95`. A computer whose core is from before there were spreads tells their means alone, and `@95` is null.
 
 For the network and its computers:
 
@@ -230,6 +244,7 @@ where somebody listens at that address. What several computers count is announce
   each went. Send it beside a number you name, so that whoever reads it sees where it comes from.
 - `duck://example-0a1b2c3d/@ducktape-industries/metrics/17/Quay` opens one thing of it. A thing that
   holds a `/` or a space is written encoded: `.../metrics/ops/acme%2Forders%20place_order`.
+- `duck://example-0a1b2c3d/@ducktape-industries/metrics/op-time%4095` opens what 95 of 100 stayed under.
 - `duck://example-0a1b2c3d/@ducktape-industries/metrics/program/acme/orders` opens all there is of one
   program. Send it when somebody asks how a program does.
 - `duck://example-0a1b2c3d/@ducktape-industries/metrics/moved` opens what moved most yesterday.
@@ -240,11 +255,13 @@ where somebody listens at that address. What several computers count is announce
 
 A figure is counted where it is known, and metrics only keeps it.
 
-- **The computers** tell theirs with `Tell`, from metrics' own code placed there (`src/halo.rs`). It asks its
+- **The computers** tell theirs with `Tally`, from metrics' own code placed there (`src/halo.rs`). It asks its
   node for `/v1/health` with the lists it needs (`health.counted`) and its halo for what that did
   (`halo.counted`), and takes a refusal of either for the answer of an older build, which it then asks for
-  what every build answers. It needs only `Submit`. `Tell` asks the validators' role whether the computer is a
-  member, since what a computer says of itself its owner can change.
+  what every build answers. It needs only `Submit`. `Tally` asks the validators' role whether the computer is a
+  member, since what a computer says of itself its owner can change. Totals and spreads come in one op, so that a
+  mean and its percentiles are always of the same round. `Tell` is the same without spreads, which a computer that
+  still runs older code sends.
 - **Which computer tells** (`Computer` in `src/told.rs`) is asked of the halo role. A computer that keeps the
   chain has two keys: its node is the member, and placed code runs and signs under the key of the halo beside it.
   Both sides ask `Beside` for the node of the key that signs, and name the computer by that; a key with no node
@@ -275,7 +292,8 @@ that held them back because another led as it looked does not, since its silence
 began anew.
 
 A placement tells only what is new, because an op's body stays in its block for good. A program of which
-nothing is new is named with no counts, which says that all of it stands as it did.
+nothing is new is named with no counts, which says that all of it stands as it did, and of a spread only the
+buckets that hold more than when they were told last are named.
 
 ## The round
 
@@ -307,11 +325,20 @@ time before it is a gap. So it is with a count that began before what was told l
 halo asks that one now, and its total holds what was told already. For a figure made of an answer nobody says when
 a count began, so one whose total fell goes on as if another teller had taken over, and says so in `trouble`.
 
+How a mean spreads stands in rows of its own (`spread/`), since most places have none and one of a program's ops
+takes as much room as a hundred totals. They hold all there has been in each bucket, as `at/` holds each total, so
+the percentile of any span comes of one row less the other too, and never of percentiles of its parts. What a teller
+said of a spread stands and falls with the total it said beside it: another count or another teller begins both anew,
+and a place where that total is still none has its first spread known whole. A place that told a total before it told
+a spread begins at its first one, since nobody knows how many came since. The buckets are those of `abi::spread`,
+eight for each doubling.
+
 Each row begins with how many rounds were read until then, by which a span that was read in part is told from
 one that was read whole.
 
 Rows thin out as they age, and none is ever folded: each reading stays for two days, one an hour for ninety,
-one a day for good. A figure that ends leaves its shelf at once, and `Sweep` takes the rows out some at a time.
+one a day for good. A spread is kept by the hour for nine days, which is enough to lay an hour beside the same one
+a week before, and then once a day. A figure that ends leaves its shelf at once, and `Sweep` takes the rows out some at a time.
 
 A thing of a figure made of an answer is there until an answer is read that names it no more. Its place stays
 for when it comes back, and on a shelf of 500 a new thing takes the place of the one gone longest. A thing the
@@ -337,6 +364,8 @@ shelves first to add up how much there was of each figure and then again to keep
 | `on/` | (figure, shelf): the shelves a figure stands on |
 | `at/` | (shelf, round) → all there was at each place until then, packed |
 | `said/` | (shelf, teller) → what it said last, since when it counts, and what its answer left out |
+| `spread/` | (shelf, round) → all there was in each bucket of each place until then, packed |
+| `said-spread/` | (shelf, teller) → the buckets it said last |
 | `comparing`, `compared`, `moved/` | how far the day being laid beside others is, the last that was, and (day, largest first) → what moved |
 
 Nothing here is owned in the ownership program: who may change a figure is said in `src/figures.rs`. When a

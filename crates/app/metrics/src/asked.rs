@@ -8,15 +8,23 @@ use borsh::schema::{Definition as Declared, Fields};
 use borsh_json::{Interface, MAX_DEPTH, spoken};
 use serde_json::Value;
 
-use crate::place::{Place, Together, amounts};
+use crate::place::{Place, Together, amounts, spreads};
+use crate::spread::{Buckets, held};
 use crate::{Definition, Of, Source, THINGS, Takes, Unit};
 
 const PAGES: [&str; 2] = ["PageResponse<", "PageRows<"];
 const LISTS: [&str; 3] = ["Vec<", "BTreeSet<", "BTreeMap<"];
 const AROUND: [&str; 3] = ["Option<", "Open<", "Later<"];
 
-/// What was read of one thing, and for a mean how many of what.
-pub(crate) type Found = BTreeMap<String, (u64, Option<u64>)>;
+/// What was read of one thing, for a mean how many it is of, and where those were told apart by how large
+/// they were, how they spread.
+pub(crate) struct Amount {
+    pub(crate) value: u64,
+    pub(crate) per: Option<u64>,
+    pub(crate) spread: Option<Buckets>,
+}
+
+pub(crate) type Found = BTreeMap<String, Amount>;
 
 pub(crate) struct Answered {
     pub(crate) found: Found,
@@ -66,10 +74,10 @@ fn agreed(definition: &Definition) -> Result<Places, Error> {
         ..
     } = definition;
     titled(title)?;
-    let is_mean = *takes == Takes::Mean;
-    if is_mean != source.per.is_some() {
+    let has_two = matches!(takes, Takes::Mean | Takes::Spread);
+    if has_two != source.per.is_some() {
         return Err(invalid(
-            "per is where the second total of a mean stands: a mean has one, and nothing else does",
+            "per is where the second total of a mean stands, or the list of its spread: those two have one, and nothing else does",
         ));
     }
     let is_of_things = *of != Of::Network;
@@ -183,15 +191,25 @@ pub(crate) fn read(
     }
     let is_whole = is_whole(&interface, at, &answer)?;
     let together = match takes {
-        Takes::Standing | Takes::Growing | Takes::Mean => Together::Added,
+        Takes::Standing | Takes::Growing | Takes::Mean | Takes::Spread => Together::Added,
         Takes::Since => Together::Least,
     };
     let read = |place| amounts(&answer, place, thing.as_ref(), together).map_err(invalid);
-    let mut totals = per.as_ref().map(read).transpose()?;
-    let found = read(at)?.into_iter().map(|(thing, amount)| {
-        let per = totals.as_mut();
-        let per = per.map(|totals| totals.remove(&thing).unwrap_or(0));
-        (thing, (amount, per))
+    let is_spread = *takes == Takes::Spread;
+    let (mut totals, mut lists) = (BTreeMap::new(), BTreeMap::new());
+    match per {
+        Some(per) if is_spread => lists = spreads(&answer, per, thing.as_ref()).map_err(invalid)?,
+        Some(per) => totals = read(per)?,
+        None => {}
+    }
+    let found = read(at)?.into_iter().map(|(thing, value)| {
+        let spread = is_spread.then(|| lists.remove(&thing).unwrap_or_default());
+        let mut total = || totals.remove(&thing).unwrap_or(0);
+        let per = match &spread {
+            Some(spread) => Some(held(spread)),
+            None => per.as_ref().map(|_| total()),
+        };
+        (thing, Amount { value, per, spread })
     });
     let found: Found = found.collect();
     if found.len() > THINGS {

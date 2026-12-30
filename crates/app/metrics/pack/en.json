@@ -45,6 +45,8 @@
     "parts_ops": "Ops",
     "parts_queries": "Questions",
     "parts_tables": "Tables",
+    "percentile": "({n} of 100)",
+    "percentile_means": "{n} of 100 were at most this, and the rest more.",
     "placed_ask_longest": "Longest without an answer",
     "placed_ask_longest_means": "How long the one that waits longest had waited when it was counted. A server that fell silent in the middle of its answer shows here as http.next. What waits for something to happen, such as a lock or a message, may wait for as long as it likes.",
     "placed_ask_time": "Time until answered",

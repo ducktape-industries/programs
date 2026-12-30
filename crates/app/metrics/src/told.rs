@@ -8,9 +8,11 @@ use halo_contract::{Query as Halo, Reply as FromHalo, beside};
 use valset_contract::{Query as Valset, Reply as FromValset};
 
 use crate::shelf::{self, Reading, Shelf, Teller, ToldOn, read_as, slot_at};
+use crate::spread::Buckets;
 use crate::state::{LEADS, Place, Slot};
 use crate::{
-    Count, Counted, Counter, Counts, Told, Whose, Work, part_of, program_in, telling, work,
+    Count, Counted, Counter, Counts, Spreads, Tally, Told, Whose, Work, part_of, program_in,
+    telling, work,
 };
 
 /// A computer by the key [`halo_contract::computer`] names it by.
@@ -120,11 +122,23 @@ fn taken(told: &[Told], leads: bool) -> Vec<Whose> {
     taken
 }
 
+/// How the means that were told spread, by what they are of.
+type Spread<'a> = BTreeMap<(Counted, Option<&'a str>, Option<&'a str>), Buckets>;
+
+fn spread(spreads: &[Spreads]) -> Spread<'_> {
+    let spreads = spreads.iter().map(|spread| {
+        let of = (spread.of, spread.program.as_deref(), spread.part.as_deref());
+        (of, spread.buckets.iter().copied().collect())
+    });
+    spreads.collect()
+}
+
 /// A program named with nothing new stands as it did, on the shelves of what is added up and of what is
 /// alike. What it does on one computer is no part of that: a halo that counts it says so each time, by
 /// what waits, and one that doesn't would otherwise read as one on which nothing is asked.
 fn by_shelf<'a>(
     told: &'a [Told],
+    spread: &Spread,
     counter: Counter,
     by: &'a str,
     taken: &[Whose],
@@ -147,10 +161,11 @@ fn by_shelf<'a>(
             if !(is_taken & (count.of.counter() == counter)) {
                 continue;
             }
+            let of = (count.of, told.program.as_deref(), told.part.as_deref());
+            let read = read_as(count.of.takes(), count.total, count.per, now);
             let reading = Reading {
-                figure: count.of.name().to_owned(),
-                thing: thing_of(told, count.of, by),
-                read: read_as(count.of.takes(), count.total, count.per, now),
+                spread: spread.get(&of).cloned(),
+                ..Reading::new(count.of.name(), thing_of(told, count.of, by), read)
             };
             let shelf = shelf_of(told, count.of, by);
             shelves.entry(shelf).or_default().push(reading);
@@ -166,7 +181,13 @@ fn words_read(counter: Counter, taken: &[Whose]) -> impl Iterator<Item = String>
     read.map(|counted| counted.name().to_owned())
 }
 
-pub(crate) fn tell(ctx: &ExecCtx, node: Option<Counts>, halo: Option<Counts>) -> Result<(), Error> {
+pub(crate) fn tell(ctx: &ExecCtx, tally: Tally) -> Result<(), Error> {
+    let Tally {
+        node,
+        halo,
+        spreads,
+    } = tally;
+    let spread = spread(&spreads);
     let env = ctx.env();
     let Some(Computer(key)) = computer(ctx, &env.signer()?)? else {
         return Err(unauthorized(
@@ -196,7 +217,7 @@ pub(crate) fn tell(ctx: &ExecCtx, node: Option<Counts>, halo: Option<Counts>) ->
         let teller = Teller { by: &key, began };
         let taken = taken(&told, leads & (counter == Counter::Node));
         let mut is_kept = false;
-        for (shelf, readings) in by_shelf(&told, counter, &by, &taken, env.time) {
+        for (shelf, readings) in by_shelf(&told, &spread, counter, &by, &taken, env.time) {
             is_kept |= shelf::keep(ctx, shelf, teller, readings)?;
         }
         if is_kept {

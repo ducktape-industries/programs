@@ -31,6 +31,7 @@ fn health(node: Option<&[u8]>, orders: u64) -> Vec<u8> {
         "applied": { "counted": { "runs": [{
             "program": SHOP, "name": "place_order", "call": "op", "runs": orders,
             "own_us": 5, "state_us": 0, "blobs_us": 0, "loading_us": 0, "parking_us": 0,
+            "spread": [[80, orders]],
         }] } },
         "queries": [{ "program": SHOP, "queries": orders, "ran_out": 0, "us": 5 }],
     });
@@ -107,7 +108,9 @@ fn a_computer_tells_by_its_member_key_and_a_halo_alone_of_no_nodes_own() {
     }
     let of_the_shop = |counted: Counted| world.newest(counted.name());
     let placing = part_of(SHOP, "place_order");
-    assert_eq!(of_the_shop(Counted::Ops), [(placing, Some(10))]);
+    assert_eq!(of_the_shop(Counted::Ops), [(placing.clone(), Some(10))]);
+    let slowest = world.newest(&at_percentile(Counted::OpTime.name(), 95));
+    assert_eq!(slowest, [(placing, Some(1_024))]);
     let once = all(&[(SHOP, Some(10))]);
     assert_eq!(of_the_shop(Counted::Queries), once);
     let on_both = all(&[(SHOP, Some(20))]);

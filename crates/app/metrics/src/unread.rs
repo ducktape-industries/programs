@@ -35,21 +35,17 @@ pub(crate) fn keep(ctx: &ExecCtx) -> Result<bool, Error> {
             true => 0,
             false => said.get(&series).map_or(0, |said| said.sum),
         };
-        let (figure, thing) = series;
-        Reading {
+        let (_, thing) = series;
+        Reading::new(
             figure,
             thing,
-            read: Read::Standing(so_far.saturating_add(A_ROUND)),
-        }
+            Read::Standing(so_far.saturating_add(A_ROUND)),
+        )
     };
     let figures = LAST_READ.all(ctx)?.into_iter();
     let computers = computers(ctx)?.into_iter();
     let mut readings: Vec<Reading> = figures.map(|figure| missed(UNREAD, figure)).collect();
     readings.extend(computers.map(|computer| missed(SILENT, computer)));
-    readings.push(Reading {
-        figure: STOOD.to_owned(),
-        thing: String::new(),
-        read: Read::Standing(stood),
-    });
+    readings.push(Reading::new(STOOD, String::new(), Read::Standing(stood)));
     shelf::keep(ctx, Shelf::Rounds, Teller::default(), readings)
 }

@@ -179,6 +179,16 @@ fn answer(world: &World, asked: Asks) -> Reply {
     let stand = world.stand.iter().cloned();
     match asked {
         Asks::Figures { .. } => Reply::Figures(page(world.figures.clone())),
+        Asks::Figure { figure } => {
+            let middle = counted(
+                "op-time@50",
+                "Time an op takes (50 of 100)",
+                Unit::Microseconds,
+                Of::Parts(kind("op", "Ops")),
+                Takes::Spread,
+            );
+            Reply::Figure((figure == middle.figure).then(|| middle.into()))
+        }
         Asks::Standings { figure, things, .. } => {
             let asked = |one: &Standing| {
                 let is_it = things.is_empty() | things.contains(&one.series.thing);
@@ -437,6 +447,18 @@ fn back_from_one_thing_leads_to_the_page_it_was_opened_from() {
 #[test]
 fn a_link_to_a_figure_that_is_none_says_so() {
     let cx = opened(a_world(), "99");
+    says(&cx, say!(no_such_figure));
+}
+
+#[test]
+fn a_link_opens_a_percentile_that_the_list_leaves_out() {
+    let mut world = a_world();
+    let middle = stands("op-time@50", "acme/orders place_order", 2_100);
+    world.stand.push(middle);
+    let cx = opened(world, "op-time@50");
+    says(&cx, "Time an op takes (50 of 100)");
+    says(&cx, "2.1 ms");
+    let cx = opened(a_world(), "op-time@51");
     says(&cx, say!(no_such_figure));
 }
 

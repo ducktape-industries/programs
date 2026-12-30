@@ -1,7 +1,7 @@
 //! What each op says of itself where somebody is asked to sign it or reads what was done.
 use describe::{Description, Field, Value, field};
 
-use crate::{Counts, Definition, Op, Source, Work};
+use crate::{Counts, Definition, Op, Source, Tally, Work};
 
 fn read_from(source: &Source) -> [Field; 2] {
     [
@@ -26,6 +26,15 @@ fn piece(work: &Work) -> (&'static str, Vec<Field>) {
             vec![field("shelf", Value::count(u64::from(*shelf)))],
         ),
     }
+}
+
+fn counted(node: Option<&Counts>, halo: Option<&Counts>) -> (&'static str, Vec<Field>) {
+    let told = |counts: Option<&Counts>| counts.map_or(0, |counts| counts.told.len() as u64);
+    let fields = vec![
+        field("things its node counted", Value::count(told(node))),
+        field("things its halo counted", Value::count(told(halo))),
+    ];
+    ("Tell what a computer counted", fields)
 }
 
 pub fn describe(op: &Op) -> Description {
@@ -74,15 +83,10 @@ pub fn describe(op: &Op) -> Description {
             fields.push(field("since", Value::text(&refused.refusal.sentence)));
             ("Go on past work that was refused", fields)
         }
-        Op::Tell { node, halo } => {
-            let told = |counts: &Option<Counts>| {
-                counts.as_ref().map_or(0, |counts| counts.told.len() as u64)
-            };
-            let fields = vec![
-                field("things its node counted", Value::count(told(node))),
-                field("things its halo counted", Value::count(told(halo))),
-            ];
-            ("Tell what a computer counted", fields)
+        Op::Tell { node, halo } => counted(node.as_ref(), halo.as_ref()),
+        Op::Tally { tally } => {
+            let Tally { node, halo, .. } = tally.read().unwrap_or_default();
+            counted(node.as_ref(), halo.as_ref())
         }
     };
     Description {

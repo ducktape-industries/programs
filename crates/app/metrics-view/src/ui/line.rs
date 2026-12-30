@@ -41,7 +41,7 @@ pub(super) fn of(
 fn stands(figure: &Figure, standing: &Standing, look: Look) -> Div {
     let newest = match figure.takes {
         Takes::Growing => say!(last_five_minutes),
-        Takes::Standing | Takes::Mean | Takes::Since => say!(now),
+        Takes::Standing | Takes::Mean | Takes::Spread | Takes::Since => say!(now),
     };
     let stood = [
         ("metrics-now", newest, standing.newest),

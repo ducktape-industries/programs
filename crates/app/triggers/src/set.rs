@@ -61,8 +61,9 @@ pub(crate) fn set(
 }
 
 /// The figure whose readings it is judged by.
-fn judged_on(trigger: &Trigger) -> Option<&String> {
-    trigger.terms.when.first().map(|part| &part.figure)
+fn judged_on(trigger: &Trigger) -> Option<String> {
+    let first = trigger.terms.when.first();
+    first.map(|part| figures::read_for(&part.figure))
 }
 
 fn is_heard(ctx: &QueryCtx, figure: &String) -> Result<bool, Error> {
@@ -97,8 +98,8 @@ fn hear_no_more(ctx: &ExecCtx, figure: &String) -> Result<(), Error> {
 
 fn stands_on(ctx: &ExecCtx, trigger: &Trigger) -> Result<(), Error> {
     if let Some(figure) = judged_on(trigger) {
-        hear(ctx, figure)?;
-        ON.insert(ctx, &(figure.clone(), trigger.id));
+        hear(ctx, &figure)?;
+        ON.insert(ctx, &(figure, trigger.id));
     }
     Ok(())
 }
@@ -106,7 +107,7 @@ fn stands_on(ctx: &ExecCtx, trigger: &Trigger) -> Result<(), Error> {
 fn stops_on(ctx: &ExecCtx, trigger: &Trigger) -> Result<(), Error> {
     if let Some(figure) = judged_on(trigger) {
         ON.remove(ctx, &(figure.clone(), trigger.id));
-        hear_no_more(ctx, figure)?;
+        hear_no_more(ctx, &figure)?;
     }
     Ok(())
 }

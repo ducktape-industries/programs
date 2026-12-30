@@ -10,10 +10,11 @@ use store::{PageRequest, PageResponse};
 use crate::asked::{self, Answered};
 use crate::shelf::{self, PER_DAY, PER_HOUR, Shelf, Shelves, ToldOn, slot_at, time_of};
 use crate::state::{MADE, Made, OF, ON, ShelfId, Slot};
-use crate::words::{comes_by_itself, counted};
+use crate::words::counted;
 use crate::{
     Counted, Definition, EVERY, Figure, FigureId, From, GONE_AFTER, Line, MOVED, OF_A_PROGRAM,
-    POINTS, Query, Reply, Series, Standing, Takes, Tried, moved, words,
+    POINTS, Query, Reply, SLOWEST, Series, Standing, Takes, Tried, at_percentile,
+    figure_and_percentile, moved, words,
 };
 
 const PER_WEEK: Slot = 7 * PER_DAY;
@@ -81,7 +82,16 @@ fn made(figure: FigureId, made: Made) -> Figure {
     }
 }
 
-fn named(ctx: &QueryCtx, figure: &str) -> Result<Option<Figure>, Error> {
+fn named(ctx: &QueryCtx, id: &str) -> Result<Option<Figure>, Error> {
+    let (figure, percentile) = figure_and_percentile(id);
+    let Some(percentile) = percentile else {
+        return whole(ctx, figure);
+    };
+    let figure = whole(ctx, figure)?.filter(|figure| figure.takes == Takes::Spread);
+    Ok(figure.map(|figure| words::percentile_of(figure, percentile)))
+}
+
+fn whole(ctx: &QueryCtx, figure: &str) -> Result<Option<Figure>, Error> {
     if let Some(counted) = counted(figure) {
         return Ok(Some(words::figure(counted)));
     }
@@ -94,27 +104,87 @@ fn named(ctx: &QueryCtx, figure: &str) -> Result<Option<Figure>, Error> {
     Ok(stood.map(|stood| made(figure, stood)))
 }
 
+/// What `figures` lists one after another. Every figure that takes a spread stands there twice: as it is,
+/// and by what the slowest twentieth of it is past.
+#[derive(Clone, Copy)]
+enum Listed {
+    Made,
+    ByItself,
+    Slowest,
+}
+
+fn slowest_of(figure: Figure) -> Option<Figure> {
+    let has_a_spread = figure.takes == Takes::Spread;
+    has_a_spread.then(|| words::percentile_of(figure, SLOWEST))
+}
+
 fn figures(ctx: &QueryCtx, page: &PageRequest) -> Result<PageResponse<Open<Figure>>, Error> {
     let listing = page.listing(ctx, PageRequest::scope_of(&"figures"))?;
-    let figures = listing.each([(0_u8, true), (1, false)], |_, is_made, page| {
-        if is_made {
+    let listed = [
+        (0_u8, Listed::Made),
+        (1, Listed::ByItself),
+        (2, Listed::Slowest),
+    ];
+    let figures = listing.each(listed, |_, listed, page| match listed {
+        Listed::Made => {
             let stood = MADE.range(ctx, page)?;
-            return Ok(stood.map(|(figure, stood)| made(figure, stood)));
+            Ok(stood.map(|(figure, stood)| made(figure, stood)))
         }
-        let counted = Counted::ALL.iter().map(|counted| words::figure(*counted));
-        let by_itself: Vec<Figure> = words::of_the_rounds().into_iter().chain(counted).collect();
-        let listing = page.listing(ctx, PageRequest::scope_of(&"by itself"))?;
-        listing.slice(&by_itself)
+        Listed::ByItself => {
+            let counted = Counted::ALL.iter().map(|counted| words::figure(*counted));
+            let counted = counted.flat_map(|counted| {
+                let slowest = slowest_of(counted.clone());
+                std::iter::once(counted).chain(slowest)
+            });
+            let by_itself: Vec<Figure> =
+                words::of_the_rounds().into_iter().chain(counted).collect();
+            let listing = page.listing(ctx, PageRequest::scope_of(&"by itself"))?;
+            listing.slice(&by_itself)
+        }
+        Listed::Slowest => {
+            let stood = MADE.range(ctx, page)?;
+            Ok(stood.filter_map(|(figure, stood)| slowest_of(made(figure, stood))))
+        }
     });
     Ok(figures?.map(Open::from))
 }
 
-/// Where one thing of a figure stands.
+/// Where one thing of a figure stands, and which percentile of it is meant.
 #[derive(Clone, Debug)]
 struct Stood {
     series: Series,
     shelf: ShelfId,
     place: usize,
+    percentile: Option<u8>,
+}
+
+impl Stood {
+    fn at(self, percentile: u8) -> Stood {
+        let Series { figure, thing } = self.series;
+        Stood {
+            series: Series {
+                figure: at_percentile(&figure, percentile),
+                thing,
+            },
+            percentile: Some(percentile),
+            ..self
+        }
+    }
+
+    fn over(&self, shelves: &Shelves, from: Slot, to: Slot) -> Result<Option<u64>, Error> {
+        let over = match self.percentile {
+            None => shelves.over(self.shelf, self.place, from, to)?,
+            Some(percentile) => shelves.under(self.shelf, self.place, percentile, from, to)?,
+        };
+        Ok(over.map(|over| over.value))
+    }
+
+    fn most(&self, shelves: &Shelves, from: Slot, to: Slot) -> Result<Option<u64>, Error> {
+        match self.percentile {
+            None => shelves.most(self.shelf, self.place, from, to),
+            Some(_) => self.over(shelves, from, to),
+        }
+    }
 }
 
 fn stood(
@@ -144,6 +214,7 @@ fn stood(
                 },
                 shelf,
                 place: at,
+                percentile: None,
             });
         }
     }
@@ -151,10 +222,26 @@ fn stood(
 }
 
 fn everywhere(ctx: &QueryCtx, shelves: &Shelves, figure: &str) -> Result<Vec<Stood>, Error> {
+    let (figure, percentile) = figure_and_percentile(figure);
     let on = ON.scan(ctx, ON.prefix_of(&figure.to_owned()))?;
     let mut all = Vec::new();
     for (_, shelf) in on {
         all.extend(stood(ctx, shelves, shelf, Some(figure))?);
+    }
+    let all = all.into_iter().map(|stood| match percentile {
+        Some(percentile) => stood.at(percentile),
+        None => stood,
+    });
+    Ok(all.collect())
+}
+
+fn with_the_slowest(shelves: &Shelves, stood: Vec<Stood>) -> Result<Vec<Stood>, Error> {
+    let mut all = Vec::new();
+    for one in stood {
+        let has_a_spread = shelves.has_a_spread(one.shelf, one.place)?;
+        let slowest = has_a_spread.then(|| one.clone().at(SLOWEST));
+        all.push(one);
+        all.extend(slowest);
     }
     Ok(all)
 }
@@ -186,12 +273,7 @@ fn lately(shelves: &Shelves, stood: &Stood) -> Result<Option<u64>, Error> {
     let Some(newest) = shelves.newest(stood.shelf)? else {
         return Ok(None);
     };
-    shelves.most(
-        stood.shelf,
-        stood.place,
-        newest.saturating_sub(PER_DAY),
-        newest,
-    )
+    stood.most(shelves, newest.saturating_sub(PER_DAY), newest)
 }
 
 fn was(shelves: &Shelves, stood: &Stood, span: Slot, ago: Slot) -> Result<Option<u64>, Error> {
@@ -199,8 +281,7 @@ fn was(shelves: &Shelves, stood: &Stood, span: Slot, ago: Slot) -> Result<Option
         return Ok(None);
     };
     let to = newest.saturating_sub(ago);
-    let over = shelves.over(stood.shelf, stood.place, to.saturating_sub(span), to)?;
-    Ok(over.map(|over| over.value))
+    stood.over(shelves, to.saturating_sub(span), to)
 }
 
 fn standing(shelves: &Shelves, stood: Stood) -> Result<Option<Standing>, Error> {
@@ -269,18 +350,18 @@ fn of_a_program(
     let computers = ToldOn::of(ctx, &program)?;
     for shelf in figures.chain(computers.shelves(&program)) {
         if let Some(shelf) = shelf::id_of(ctx, shelf)? {
-            all.extend(most_first(&shelves, stood(ctx, &shelves, shelf, None)?)?);
+            let stood = with_the_slowest(&shelves, stood(ctx, &shelves, shelf, None)?)?;
+            all.extend(most_first(&shelves, stood)?);
         }
     }
     standings(ctx, &shelves, &all, page, &program)
 }
 
 fn there_is(ctx: &QueryCtx, figure: &str) -> Result<(), Error> {
-    let is_made = MADE.has(ctx, &figure.to_owned());
-    match comes_by_itself(figure) | is_made {
-        true => Ok(()),
-        false => Err(not_found(format!(
-            "no figure {figure} here: figures lists what there is"
+    match named(ctx, figure)? {
+        Some(_) => Ok(()),
+        None => Err(not_found(format!(
+            "no figure {figure} here: figures lists what there is, and one that takes a spread also goes by its id with @1 to @99 after it"
         ))),
     }
 }
@@ -310,12 +391,11 @@ fn lines(
         there_is(ctx, &series.figure)?;
         let place = place_of(ctx, &shelves, &series)?;
         let value = |at: Slot| {
-            let Some((shelf, place)) = place else {
-                return Ok(None);
-            };
             let from = slot_at(from) + at * step;
-            let over = shelves.over(shelf, place, from, from + step)?;
-            Ok::<_, Error>(over.map(|over| over.value))
+            match &place {
+                Some(stood) => stood.over(&shelves, from, from + step),
+                None => Ok::<_, Error>(None),
+            }
         };
         lines.push(Line {
             series,
@@ -325,18 +405,20 @@ fn lines(
     Ok(lines)
 }
 
-fn place_of(
-    ctx: &QueryCtx,
-    shelves: &Shelves,
-    series: &Series,
-) -> Result<Option<(ShelfId, usize)>, Error> {
-    for (_, shelf) in ON.scan(ctx, ON.prefix_of(&series.figure))? {
+fn place_of(ctx: &QueryCtx, shelves: &Shelves, series: &Series) -> Result<Option<Stood>, Error> {
+    let (figure, percentile) = figure_and_percentile(&series.figure);
+    for (_, shelf) in ON.scan(ctx, ON.prefix_of(&figure.to_owned()))? {
         let places = shelves.places(shelf)?;
         let place = places
             .iter()
-            .position(|place| (place.figure == series.figure) & (place.thing == series.thing));
+            .position(|place| (place.figure == figure) & (place.thing == series.thing));
         if let Some(place) = place {
-            return Ok(Some((shelf, place)));
+            return Ok(Some(Stood {
+                series: series.clone(),
+                shelf,
+                place,
+                percentile,
+            }));
         }
     }
     Ok(None)
@@ -346,12 +428,12 @@ fn tried(ctx: &QueryCtx, program: &str, definition: &Definition) -> Tried {
     let now = ctx.env().time;
     match asked::read(ctx, program, definition) {
         Ok(Answered { found, is_whole }) => {
-            let values = found.into_iter().map(|(thing, (value, per))| {
+            let values = found.into_iter().map(|(thing, amount)| {
                 let value = match definition.takes {
-                    Takes::Since => shelf::ago(value, now),
-                    Takes::Standing | Takes::Growing | Takes::Mean => value,
+                    Takes::Since => shelf::ago(amount.value, now),
+                    Takes::Standing | Takes::Growing | Takes::Mean | Takes::Spread => amount.value,
                 };
-                (thing, value, per)
+                (thing, value, amount.per)
             });
             Tried {
                 values: values.collect(),

@@ -5,6 +5,8 @@ use std::collections::BTreeMap;
 use ::program::{Error, invalid};
 use serde_json::Value;
 
+use crate::spread::Buckets;
+
 const EACH: &str = "*";
 const NEXT: &str = "next";
 const NOBODY: &str = "-";
@@ -153,6 +155,27 @@ fn called(value: &Value) -> String {
     }
 }
 
+fn named<'v>(answer: &'v Value, at: &Place, thing: Option<&Place>) -> Vec<(String, &'v Value)> {
+    let names: Option<BTreeMap<Through, String>> = thing.map(|thing| {
+        let named = thing.reach(answer).into_iter();
+        named
+            .map(|(through, name)| (through, called(name)))
+            .collect()
+    });
+    let found = at.reach(answer).into_iter().map(|(through, value)| {
+        let name = match &names {
+            None => String::new(),
+            Some(names) => {
+                let mut around = (0..=through.len()).rev().map(|lists| &through[..lists]);
+                let name = around.find_map(|around| names.get(around));
+                name.cloned().unwrap_or_else(|| NOBODY.to_owned())
+            }
+        };
+        (name, value)
+    });
+    found.collect()
+}
+
 /// How two of one thing come together.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum Together {
@@ -172,23 +195,9 @@ pub(crate) fn amounts(
         amounts.insert(String::new(), 0);
     }
     let is_each = at.steps.last().is_some_and(|step| step == EACH);
-    let names: Option<BTreeMap<Through, String>> = thing.map(|thing| {
-        let named = thing.reach(answer).into_iter();
-        named
-            .map(|(through, name)| (through, called(name)))
-            .collect()
-    });
-    for (through, value) in at.reach(answer) {
+    for (name, value) in named(answer, at, thing) {
         let Some(amount) = amount(value, is_each)? else {
             continue;
-        };
-        let name = match &names {
-            None => String::new(),
-            Some(names) => {
-                let mut around = (0..=through.len()).rev().map(|lists| &through[..lists]);
-                let name = around.find_map(|around| names.get(around));
-                name.cloned().unwrap_or_else(|| NOBODY.to_owned())
-            }
         };
         let so_far = amounts.entry(name);
         let so_far = so_far.or_insert(match together {
@@ -203,11 +212,31 @@ pub(crate) fn amounts(
     Ok(amounts)
 }
 
+pub(crate) fn spreads(
+    answer: &Value,
+    at: &Place,
+    thing: Option<&Place>,
+) -> Result<BTreeMap<String, Buckets>, String> {
+    let mut spreads: BTreeMap<String, Buckets> = BTreeMap::new();
+    for (name, value) in named(answer, at, thing) {
+        let buckets: Option<Vec<(u16, u64)>> =
+            serde_json::from_value(value.clone()).map_err(|_| {
+                format!("{value} stands there, which is no list of [bucket, count] as abi's Spread keeps one")
+            })?;
+        let spread = spreads.entry(name).or_default();
+        for (bucket, held) in buckets.unwrap_or_default() {
+            let so_far = spread.entry(bucket).or_default();
+            *so_far = so_far.saturating_add(held);
+        }
+    }
+    Ok(spreads)
+}
+
 #[cfg(all(test, not(target_arch = "wasm32")))]
 mod tests {
     use serde_json::json;
 
-    use super::{Place, Together, amounts};
+    use super::{Buckets, Place, Together, amounts, spreads};
 
     fn place(written: &str) -> Place {
         Place::read(written).unwrap()
@@ -255,6 +284,25 @@ mod tests {
         assert_eq!(
             read("/orders/items/*/placed", None, Together::Least),
             all(&[("", 40)])
+        );
+    }
+
+    #[test]
+    fn spreads_of_things_called_alike_are_added_up_by_bucket() {
+        let answer = json!({ "orders": [
+            { "shop": "Mill", "packed": [[80, 2], [81, 1]] },
+            { "shop": "Quay", "packed": null },
+            { "shop": "Mill", "packed": [[81, 4]] },
+        ] });
+        let read = |at: &str| spreads(&answer, &place(at), Some(&place("/orders/*/shop")));
+        let packed = read("/orders/*/packed").unwrap();
+        let buckets = |held: &[(u16, u64)]| held.iter().copied().collect::<Buckets>();
+        assert_eq!(packed["Mill"], buckets(&[(80, 2), (81, 5)]));
+        assert_eq!(packed["Quay"], buckets(&[]));
+        assert!(
+            read("/orders/*/shop")
+                .unwrap_err()
+                .contains("[bucket, count]")
         );
     }
 

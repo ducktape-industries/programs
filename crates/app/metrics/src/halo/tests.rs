@@ -2,11 +2,12 @@
 //! an older node does not count.
 use abi::open::{Later, Open};
 use abi::role::halo::{HTTP_NEXT, HaloCounted, PlacedAsk, PlacedRuns};
+use abi::spread::Spread;
 use serde_json::{Value, json};
 
-use super::counted;
 use super::health::counted as of_the_node;
-use crate::{Counted, Counts, Told};
+use super::{Tallied, counted};
+use crate::{Counted, Counts, Spreads, Told};
 
 const HERE: &[u8] = &[0xa1];
 const ME: &str = "a1";
@@ -52,8 +53,21 @@ fn health() -> Value {
     })
 }
 
-fn counts(health: &Value) -> Option<Counts> {
+fn tallied(health: &Value) -> Option<Tallied> {
     of_the_node(health.to_string().as_bytes(), HERE).unwrap()
+}
+
+fn counts(health: &Value) -> Option<Counts> {
+    tallied(health).map(|tallied| tallied.counts)
+}
+
+fn spread(spreads: &[Spreads], of: Counted, part: Option<&str>) -> Vec<(u16, u64)> {
+    let mut of_it = spreads
+        .iter()
+        .filter(|spread| (spread.of == of) & (spread.part.as_deref() == part));
+    let one = of_it.next().map(|spread| spread.buckets.clone());
+    assert_eq!(of_it.next(), None);
+    one.unwrap_or_default()
 }
 
 fn read(health: &Value) -> Vec<Told> {
@@ -78,11 +92,11 @@ fn every_program_is_told_of_by_the_names_in_its_code() {
     assert_eq!(of(Some("place_order"), Counted::Ops), Some((9, None)));
     assert_eq!(
         of(Some("place_order"), Counted::OpTime),
-        Some((50, Some(9)))
+        Some((750, Some(9)))
     );
     assert_eq!(of(Some("orders"), Counted::Ops), None);
     assert_eq!(of(Some("order"), Counted::RowsWritten), Some((12, None)));
-    assert_eq!(of(None, Counted::BlockTime), Some((50, None)));
+    assert_eq!(of(None, Counted::BlockTime), Some((750, None)));
     assert_eq!(of(None, Counted::Queries), Some((6, None)));
     assert_eq!(of(None, Counted::QueryTime), Some((90, Some(6))));
     assert_eq!(of(None, Counted::OpenAsks), Some((3, None)));
@@ -152,6 +166,27 @@ fn what_a_newer_node_counts_too_is_told() {
 }
 
 #[test]
+fn how_a_mean_spreads_is_told_where_the_node_says_it() {
+    let mut health = health();
+    assert_eq!(tallied(&health).unwrap().spreads, []);
+    health["applied"]["spread"] = json!([[90, 10]]);
+    health["applied"]["counted"]["runs"][0]["spread"] = json!([[50, 8], [77, 1]]);
+    health["applied"]["counted"]["runs"][1]["spread"] = json!([[40, 9]]);
+    health["queries"][0]["spread"] = json!([[34, 3], [35, 1]]);
+    health["queries"][1]["spread"] = json!([[35, 2]]);
+    let told = tallied(&health).unwrap().spreads;
+    let of = |of, part| spread(&told, of, part);
+    assert_eq!(of(Counted::BlockWork, None), [(90, 10)]);
+    assert_eq!(of(Counted::OpTime, Some("place_order")), [(50, 8), (77, 1)]);
+    assert_eq!(of(Counted::QueryTime, None), [(34, 3), (35, 3)]);
+    assert_eq!(
+        told.len(),
+        3,
+        "how long a query runs in a block is no op's time"
+    );
+}
+
+#[test]
 fn a_halo_is_told_of_itself_and_of_what_is_placed_on_it() {
     let halo = HaloCounted {
         runs: vec![PlacedRuns {
@@ -167,7 +202,9 @@ fn a_halo_is_told_of_itself_and_of_what_is_placed_on_it() {
         began_ms: 7,
         ..HaloCounted::default()
     };
-    let Counts { began, told } = counted::counted(halo, 90);
+    let Tallied { counts, spreads } = counted::counted(halo, 90);
+    let Counts { began, told } = counts;
+    assert_eq!(spreads, [], "an older halo says of none");
     assert_eq!(began, 7);
     let of = |of| total(&told, None, of);
     assert_eq!(of(Counted::PlacedRuns), Some((30, None)));
@@ -194,6 +231,11 @@ fn a_halo_is_told_of_itself_and_of_what_is_placed_on_it() {
 
 #[test]
 fn what_a_program_asks_of_a_halo_is_told_by_what_it_asked_and_what_waits_with_it() {
+    let spread_of = |values: &[u64]| {
+        let mut spread = Spread::default();
+        values.iter().for_each(|value| spread.count(*value));
+        Later(spread)
+    };
     let asks = PlacedAsk {
         program: "acme/orders".to_owned(),
         ask: HTTP_NEXT.to_owned(),
@@ -202,6 +244,7 @@ fn what_a_program_asks_of_a_halo_is_told_by_what_it_asked_and_what_waits_with_it
         took_us: 8_000,
         waiting: 1,
         longest_us: 900_000_000,
+        spread: spread_of(&[2, 2, 1_000]),
     };
     let halo = HaloCounted {
         asks: Later(Some(vec![Open::of(&asks)])),
@@ -210,11 +253,16 @@ fn what_a_program_asks_of_a_halo_is_told_by_what_it_asked_and_what_waits_with_it
         bytes_sent: Later(Some(30)),
         round_trip_us: Later(None),
         heads_begun: Later(Some(1)),
+        landing_spread: spread_of(&[1_000]),
         ..HaloCounted::default()
     };
-    let Counts { told, .. } = counted::counted(halo, 90);
-    let of = |part, of| total(&told, part, of);
+    let Tallied { counts, spreads } = counted::counted(halo, 90);
+    assert_eq!(spread(&spreads, Counted::WriteTime, None), [(80, 1)]);
     let next = Some(HTTP_NEXT);
+    let took = spread(&spreads, Counted::PlacedAskTime, next);
+    assert_eq!(took, [(8, 2), (80, 1)]);
+    let told = counts.told;
+    let of = |part, of| total(&told, part, of);
     assert_eq!(of(next, Counted::PlacedAsks), Some((40, None)));
     assert_eq!(of(next, Counted::PlacedAsksRefused), Some((2, None)));
     assert_eq!(of(next, Counted::PlacedAskTime), Some((8_000, Some(40))));

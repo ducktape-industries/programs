@@ -7,7 +7,9 @@ use store::{PageRequest, PageResponse};
 
 use crate::shelf::{self, Over, PER_DAY, SWEPT_AT_ONCE, Shelves};
 use crate::state::{COMPARED, COMPARING, Comparing, Day, Keeps, MADE, MOVES, Place, ShelfId, Slot};
-use crate::{DAY, MILLION, Moved, Series, Work, words, work};
+use crate::{
+    DAY, MILLION, Moved, SLOWEST, Series, Work, at_percentile, figure_and_percentile, words, work,
+};
 
 const KEPT_FOR: Day = 8;
 const WEEK: Day = 7;
@@ -48,12 +50,17 @@ impl Beside {
         shelves: &Shelves,
         shelf: ShelfId,
         place: usize,
+        percentile: Option<u8>,
         day: Day,
     ) -> Result<Option<Beside>, Error> {
         let on = |back: Day| match day.checked_sub(back) {
             Some(day) => {
                 let from = day * PER_DAY;
-                shelves.over(shelf, place, from, from + PER_DAY)
+                let to = from + PER_DAY;
+                match percentile {
+                    None => shelves.over(shelf, place, from, to),
+                    Some(percentile) => shelves.under(shelf, place, percentile, from, to),
+                }
             }
             None => Ok(None),
         };
@@ -100,15 +107,22 @@ fn lay(ctx: &ExecCtx, comparing: &mut Comparing, shelf: ShelfId) -> Result<(), E
         ..
     } = comparing;
     let shelves = Shelves::new(ctx);
-    for (at, place) in shelves.places(shelf)?.iter().enumerate() {
-        let Some(beside) = Beside::of(&shelves, shelf, at, *day)? else {
+    let places = shelves.places(shelf)?;
+    let taken = places.iter().enumerate();
+    let taken = taken.flat_map(|(at, place)| [(at, place, None), (at, place, Some(SLOWEST))]);
+    for (number, (at, place, percentile)) in (0..).zip(taken) {
+        let Some(beside) = Beside::of(&shelves, shelf, at, percentile, *day)? else {
             continue;
         };
+        let figure = match percentile {
+            None => place.figure.clone(),
+            Some(percentile) => at_percentile(&place.figure, percentile),
+        };
         if !*is_weighed {
-            *wholes.entry(place.figure.clone()).or_default() += beside.whole(place);
+            *wholes.entry(figure).or_default() += beside.whole(place);
             continue;
         }
-        let whole = wholes.get(&place.figure).copied().unwrap_or(0);
+        let whole = wholes.get(&figure).copied().unwrap_or(0);
         let change = beside.change(place, whole);
         if change < LEAST {
             continue;
@@ -116,7 +130,7 @@ fn lay(ctx: &ExecCtx, comparing: &mut Comparing, shelf: ShelfId) -> Result<(), E
         let value = |over: Option<Over>| over.map(|over| over.value);
         let moved = Moved {
             series: Series {
-                figure: place.figure.clone(),
+                figure,
                 thing: place.thing.clone(),
             },
             day: u64::from(*day) * DAY,
@@ -126,7 +140,7 @@ fn lay(ctx: &ExecCtx, comparing: &mut Comparing, shelf: ShelfId) -> Result<(), E
             change,
         };
         let largest_first = u64::MAX - change;
-        MOVES.put(ctx, &(*day, largest_first, shelf, at as u32), &moved);
+        MOVES.put(ctx, &(*day, largest_first, shelf, number), &moved);
     }
     Ok(())
 }
@@ -182,8 +196,8 @@ fn step(ctx: &ExecCtx, comparing: Comparing) -> Result<(), Error> {
 }
 
 fn is_there(ctx: &QueryCtx, moved: &Moved) -> bool {
-    let figure = &moved.series.figure;
-    words::comes_by_itself(figure) | MADE.has(ctx, figure)
+    let (figure, _) = figure_and_percentile(&moved.series.figure);
+    words::comes_by_itself(figure) | MADE.has(ctx, &figure.to_owned())
 }
 
 pub(crate) fn on(

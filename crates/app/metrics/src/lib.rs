@@ -1,6 +1,6 @@
-//! The network's figures: `told` keeps what the computers count (`halo` tells it from there), `figures` what
-//! is made of a program's answers (`asked`, at a `place` in one) and `looked` finds those a program says of
-//! itself; `work` does it a piece at a time, `shelf` keeps it, `moved` compares days, `queries` answers.
+//! The network's figures: `told` keeps what computers count (`halo` tells it there), `figures` what is made of
+//! a program's answers (`asked`, at a `place` in one), `looked` finds those a program says of itself; `work` does
+//! it piece by piece, `shelf` keeps it, `spread` how large each was, `moved` compares days, `queries` answers.
 mod asked;
 mod description;
 mod figures;
@@ -12,6 +12,7 @@ mod place;
 mod queries;
 mod reading;
 mod shelf;
+mod spread;
 pub mod state;
 mod telling;
 #[cfg(all(test, not(target_arch = "wasm32")))]
@@ -24,7 +25,7 @@ mod work;
 use ::program::requires::{Halo, OnAComputer, Requires};
 use ::program::schema::Table;
 use ::program::tools::Tools;
-use ::program::{Awaiting, Ctx, Error, ExecCtx, MessageId, Outcome, Program, QueryCtx};
+use ::program::{Awaiting, Ctx, Error, ExecCtx, MessageId, Outcome, Program, QueryCtx, invalid};
 use abi::role;
 use abi::role::halo::Capability;
 pub use description::describe;
@@ -111,7 +112,21 @@ impl Awaiting for Metrics {
                 ctx.sent_by(&scheduler)?;
                 work::refused(&ctx, work, &refused.refusal.sentence)
             }
-            Op::Tell { node, halo } => told::tell(&ctx, node, halo),
+            Op::Tell { node, halo } => {
+                let spreads = Vec::new();
+                let tally = Tally {
+                    node,
+                    halo,
+                    spreads,
+                };
+                told::tell(&ctx, tally)
+            }
+            Op::Tally { tally } => {
+                let tally = tally.read().ok_or_else(|| {
+                    invalid("this tally says something the code metrics runs here does not know")
+                })?;
+                told::tell(&ctx, tally)
+            }
         }
     }
 }

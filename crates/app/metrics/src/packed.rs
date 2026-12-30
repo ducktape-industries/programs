@@ -20,7 +20,7 @@ const LOW: u64 = 0x7F;
 const MORE: u8 = 0x80;
 const BITS: u32 = 7;
 
-fn put(out: &mut Vec<u8>, mut number: u64) {
+pub(crate) fn put(out: &mut Vec<u8>, mut number: u64) {
     while number > LOW {
         out.push((number & LOW) as u8 | MORE);
         number >>= BITS;
@@ -28,7 +28,7 @@ fn put(out: &mut Vec<u8>, mut number: u64) {
     out.push(number as u8);
 }
 
-fn take(bytes: &mut &[u8]) -> Option<u64> {
+pub(crate) fn take(bytes: &mut &[u8]) -> Option<u64> {
     let mut number = 0;
     let mut shift = 0;
     loop {

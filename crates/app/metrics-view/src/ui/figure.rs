@@ -17,7 +17,8 @@ pub(super) fn page(
     let list = view.kept.figures.as_ref();
     let of: At<Figure> = |view| &mut view.kept.figures;
     let Some(figure) = view.kept.figure(figure) else {
-        let is_still_read = list.is_some_and(|list| list.goes_on() & list.refused().is_none());
+        let goes_on = list.is_some_and(|list| list.goes_on() & list.refused().is_none());
+        let is_still_read = goes_on | view.awaits_unlisted();
         let unread = parts::unread("metrics-figure", list, of, look, cx);
         let unread = unread.or_else(|| is_still_read.then(|| parts::rows_to_come(look)));
         return unread.unwrap_or_else(|| {

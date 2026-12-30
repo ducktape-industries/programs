@@ -67,6 +67,56 @@ fn a_limit_may_be_one_to_stay_over() {
 }
 
 #[test]
+fn a_few_slow_ones_meet_a_limit_that_their_mean_stays_under() {
+    let world = world();
+    let packing = Definition {
+        title: "Time to pack an order".into(),
+        meaning: String::new(),
+        also: Vec::new(),
+        unit: Unit::Microseconds,
+        of: Of::Network,
+        takes: Takes::Spread,
+        source: Source {
+            query: r#""packing""#.into(),
+            at: "/packing/took".into(),
+            thing: None,
+            per: Some("/packing/each".into()),
+        },
+    };
+    let packing = Figures::Define {
+        program: SHOP.into(),
+        figure: packing,
+    };
+    let packing: String = abi::decode(&world.figures(&packing)).unwrap();
+    let slowest = at_percentile(&packing, 95);
+    let over_five_seconds = |figure: &str| Terms {
+        when: vec![part(
+            figure,
+            Span::Reading,
+            Is::Over(Than::Number(5_000_000)),
+        )],
+        readings: 1,
+        ..world.terms()
+    };
+    for figure in [&packing, &slowest] {
+        world.sets(over_five_seconds(figure));
+    }
+    let refused = Op::Set {
+        terms: over_five_seconds(&at_percentile(WAITING, 95)),
+        in_place_of: None,
+    };
+    assert!(world.submit(MAKER, &refused).is_err());
+    world.shop("Quay", 8, 194);
+    world.readings(1);
+    assert_eq!([1, 2].map(|trigger| is_met(&world, trigger)), [false, true]);
+    let (_, _, text) = world.said().pop().unwrap();
+    assert!(text.contains("95"), "{text}");
+    world.shop("Quay", 8, 294);
+    world.readings(1);
+    assert_eq!([1, 2].map(|trigger| is_met(&world, trigger)), [false; 2]);
+}
+
+#[test]
 fn what_has_no_week_before_it_is_not_judged_by_one() {
     let world = world();
     let twice = Is::Over(Than::WeekBefore(2 * MILLION));

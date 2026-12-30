@@ -190,7 +190,7 @@ pub(crate) fn beside(figure: &Figure, standing: &Standing) -> String {
             let hour = standing.hour.filter(|_| standing.day.is_some()).map(said);
             hour.map(|amount| say!(amount_in_the_last_hour, amount))
         }
-        Takes::Standing | Takes::Mean | Takes::Since => {
+        Takes::Standing | Takes::Mean | Takes::Spread | Takes::Since => {
             let day = standing.day.map(said);
             day.map(|amount| say!(amount_over_the_last_day, amount))
         }

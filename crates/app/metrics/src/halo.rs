@@ -20,12 +20,14 @@ use borsh::{BorshDeserialize, BorshSerialize};
 use program::kernel::error_from;
 use program::{Awaiting, Ctx, Error, Placed, Program, QueryCtx, code, wrong_state};
 
-use crate::shelf::{LastSaid, Teller, read_as, said_from_here, slot_at};
+use crate::shelf::{
+    LastSaid, SpreadsSaid, Teller, read_as, said_from_here, slot_at, spreads_said_from_here,
+};
 use crate::state::{LEADS, ROUND};
 use crate::told::{
     Computer, beside_asked, beside_told, leads, member_asked, member_told, shelf_of, thing_of,
 };
-use crate::{Count, Counted, Counts, Op, Takes, Told, Whose, Work};
+use crate::{Count, Counted, Counts, Op, Spreads, Takes, Tally, Told, Whose, Work};
 
 pub(crate) const ROUNDS: u32 = 0;
 const LISTS: [&str; 4] = ["runs", "tables", "queries", "stored"];
@@ -138,15 +140,45 @@ async fn tell(ctx: &Ctx) -> Result<(), Error> {
     let halo: Option<Open<HaloCounted>> = asked_where_known(ctx, HALO_COUNTED, Vec::new()).await?;
     let halo = halo.and_then(|halo| halo.read());
     let halo = halo.map(|halo| counted::counted(halo, ctx.env().time));
-    let news = |counts: Option<Counts>| match counts {
-        Some(counts) => news(ctx, &key, counts),
-        None => Ok(None),
+    let mut spreads = Vec::new();
+    let mut news = |tallied: Option<Tallied>| {
+        let news = tallied.map(|tallied| news(ctx, &key, tallied));
+        let news = news.transpose()?.flatten();
+        Ok::<_, Error>(news.map(|news| {
+            spreads.extend(news.spreads);
+            news.counts
+        }))
     };
     let (node, halo) = (news(node)?, news(halo)?);
     if node.is_none() & halo.is_none() {
         return Ok(());
     }
-    submit(ctx, &Op::Tell { node, halo }).await
+    let tally = Open::of(&Tally {
+        node,
+        halo,
+        spreads,
+    });
+    submit(ctx, &Op::Tally { tally }).await
+}
+
+/// What a node or a halo counted, and how what it tells a mean of spreads.
+struct Tallied {
+    counts: Counts,
+    spreads: Vec<Spreads>,
+}
+
+fn spreads(
+    of: Counted,
+    program: Option<ProgramId>,
+    part: Option<String>,
+    buckets: Vec<(u16, u64)>,
+) -> Option<Spreads> {
+    (!buckets.is_empty()).then_some(Spreads {
+        of,
+        program,
+        part,
+        buckets,
+    })
 }
 
 fn count(of: Counted, total: u64) -> Count {
@@ -173,8 +205,11 @@ fn of(program: ProgramId, part: Option<String>, counts: Vec<Count>) -> Told {
     }
 }
 
-fn news(ctx: &QueryCtx, here: &[u8], counts: Counts) -> Result<Option<Counts>, Error> {
-    let Counts { began, told } = counts;
+fn news(ctx: &QueryCtx, here: &[u8], tallied: Tallied) -> Result<Option<Tallied>, Error> {
+    let Tallied {
+        counts: Counts { began, told },
+        spreads,
+    } = tallied;
     let leader = LEADS.row_of(ctx, &ctx.env().program)?;
     let leads = leads(leader.as_ref(), here, slot_at(ctx.env().time));
     let teller = Teller { by: here, began };
@@ -198,7 +233,7 @@ fn news(ctx: &QueryCtx, here: &[u8], counts: Counts) -> Result<Option<Counts>, E
             let total = read_as(count.of.takes(), count.total, count.per, 0).total();
             let stood = said[&key].get(&series) == Some(&total);
             let stands_still = match count.of.takes() {
-                Takes::Growing | Takes::Mean => stood,
+                Takes::Growing | Takes::Mean | Takes::Spread => stood,
                 Takes::Standing | Takes::Since => false,
             };
             if !stands_still {
@@ -222,5 +257,47 @@ fn news(ctx: &QueryCtx, here: &[u8], counts: Counts) -> Result<Option<Counts>, E
         part: None,
         counts: Vec::new(),
     }));
-    Ok(Some(Counts { began, told: news }))
+    let spreads = new_spreads(ctx, &by, teller, &news, spreads)?;
+    let counts = Counts { began, told: news };
+    Ok(Some(Tallied { counts, spreads }))
+}
+
+fn new_spreads(
+    ctx: &QueryCtx,
+    by: &str,
+    teller: Teller,
+    news: &[Told],
+    spreads: Vec<Spreads>,
+) -> Result<Vec<Spreads>, Error> {
+    let mut held: BTreeMap<_, Vec<(u16, u64)>> = BTreeMap::new();
+    for spread in spreads {
+        let Spreads {
+            of,
+            program,
+            part,
+            buckets,
+        } = spread;
+        held.insert((of, program, part), buckets);
+    }
+    let mut said: BTreeMap<_, SpreadsSaid> = BTreeMap::new();
+    let mut new = Vec::new();
+    for told in news {
+        for count in &told.counts {
+            let of = (count.of, told.program.clone(), told.part.clone());
+            let Some(mut buckets) = held.remove(&of) else {
+                continue;
+            };
+            let shelf = shelf_of(told, count.of, by);
+            let key = shelf.key();
+            if !said.contains_key(&key) {
+                said.insert(key.clone(), spreads_said_from_here(ctx, shelf, teller)?);
+            }
+            let series = (count.of.name().to_owned(), thing_of(told, count.of, by));
+            if let Some(said) = said[&key].get(&series) {
+                buckets.retain(|(bucket, held)| said.get(bucket) != Some(held));
+            }
+            new.extend(self::spreads(of.0, of.1, of.2, buckets));
+        }
+    }
+    Ok(new)
 }

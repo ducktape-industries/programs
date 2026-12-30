@@ -6,16 +6,21 @@ use std::collections::{BTreeMap, BTreeSet};
 use std::rc::Rc;
 
 use ::program::{Error, ExecCtx, QueryCtx, Range};
+use store::Map;
 
 use crate::packed::{Row, Total, pack, unpack};
-use crate::state::{AT, Keeps, LAST_SHELF, ON, PLACES, Place, SAID, SHELVES, Said, ShelfId, Slot};
+use crate::spread::{self, Buckets};
+use crate::state::{
+    AT, Keeps, LAST_SHELF, ON, PLACES, Place, SAID, SAID_SPREADS, SHELVES, SPREADS, Said, ShelfId,
+    Slot,
+};
 use crate::{Counter, DAY, EACH_FOR, EVERY, HOUR, HOURLY_FOR, THINGS, Takes};
 
 pub(crate) const PER_HOUR: Slot = (HOUR / EVERY) as Slot;
 pub(crate) const PER_DAY: Slot = (DAY / EVERY) as Slot;
-const EACH: Slot = (EACH_FOR / EVERY) as Slot;
+pub(crate) const EACH: Slot = (EACH_FOR / EVERY) as Slot;
 const HOURLY: Slot = (HOURLY_FOR / EVERY) as Slot;
-const NEWEST: Slot = Slot::MAX - 1;
+pub(crate) const NEWEST: Slot = Slot::MAX - 1;
 pub(crate) const SWEPT_AT_ONCE: u64 = 500;
 
 pub(crate) fn slot_at(time: u64) -> Slot {
@@ -150,13 +155,25 @@ pub(crate) struct Reading {
     pub(crate) figure: String,
     pub(crate) thing: String,
     pub(crate) read: Read,
+    pub(crate) spread: Option<Buckets>,
+}
+
+impl Reading {
+    pub(crate) fn new(figure: &str, thing: String, read: Read) -> Reading {
+        Reading {
+            figure: figure.to_owned(),
+            thing,
+            read,
+            spread: None,
+        }
+    }
 }
 
 pub(crate) fn read_as(takes: Takes, value: u64, per: Option<u64>, now: u64) -> Read {
     match takes {
         Takes::Standing => Read::Standing(value),
         Takes::Growing => Read::Growing(value),
-        Takes::Mean => Read::Mean {
+        Takes::Mean | Takes::Spread => Read::Mean {
             sum: value,
             count: per.unwrap_or(0),
         },
@@ -240,10 +257,38 @@ fn seat(shelf: Shelf, by: &[u8]) -> Vec<u8> {
     }
 }
 
-/// How a reading stands to the one its teller said before it.
+/// How the buckets of a figure at each thing stood when its teller said them last.
+pub(crate) type SpreadsSaid = BTreeMap<(String, String), Buckets>;
+
+pub(crate) fn spreads_said_from_here(
+    ctx: &QueryCtx,
+    shelf: Shelf,
+    teller: Teller,
+) -> Result<SpreadsSaid, Error> {
+    let program = ctx.env().program.clone();
+    let Some(id) = SHELVES.row_of(ctx, &program, &shelf.key())? else {
+        return Ok(BTreeMap::new());
+    };
+    let seat = (id, seat(shelf, teller.by));
+    let said = SAID.row_of(ctx, &program, &seat)?;
+    if !said.is_some_and(|said| goes_on(&said, teller)) {
+        return Ok(BTreeMap::new());
+    }
+    let places = PLACES.row_of(ctx, &program, &id)?.unwrap_or_default();
+    let said = spread::said_from_here(ctx, &seat)?.into_iter();
+    let named = said.filter_map(|(place, buckets)| {
+        let Place { figure, thing, .. } = places.get(place)?;
+        Some(((figure.clone(), thing.clone()), buckets))
+    });
+    Ok(named.collect())
+}
+
+/// How a reading stands to the one its teller said before it. Where it is of a count begun anew, or of another
+/// teller's, what was said before is no part of it: neither the totals nor how they spread.
 struct After {
     said: Vec<Total>,
     is_known: bool,
+    is_anew: bool,
     covers: Slot,
 }
 
@@ -259,6 +304,7 @@ impl After {
             return After {
                 said: nothing,
                 is_known: false,
+                is_anew: true,
                 covers: 0,
             };
         };
@@ -267,6 +313,7 @@ impl After {
             return After {
                 said: filled(unpack(places, &said.totals), places.len()),
                 is_known: true,
+                is_anew: false,
                 covers,
             };
         }
@@ -274,6 +321,7 @@ impl After {
         After {
             said: nothing,
             is_known: true,
+            is_anew: true,
             covers: covers.min(counted),
         }
     }
@@ -338,8 +386,12 @@ pub(crate) fn keep(
     let After {
         mut said,
         is_known,
+        is_anew,
         covers,
     } = After::of(last.as_ref(), teller, &places, now);
+    if is_anew {
+        spread::forget_said(ctx, &seat);
+    }
     let mut row = Row {
         covered: covered(ctx, id, slot, covers, newest.as_ref())?,
         totals: newest
@@ -348,6 +400,7 @@ pub(crate) fn keep(
     };
     row.totals = filled(row.totals, places.len());
     let mut room = Room::of(shelf, &places, last.map(|last| last.gone), &readings, slot);
+    let mut spreads = BTreeMap::new();
     for reading in readings {
         let total = reading.read.total();
         let place = room.place(&mut places, &reading, slot);
@@ -358,17 +411,20 @@ pub(crate) fn keep(
             said[place] = Total::default();
             row.totals[place] = Total::default();
         }
+        let before = std::mem::replace(&mut said[place], total);
+        let is_known = is_known & !took_over;
         let came = match reading.read {
             Read::Standing(_) => total,
-            Read::Growing(_) | Read::Mean { .. } if is_known & !took_over => {
-                less(total, said[place])
-            }
+            Read::Growing(_) | Read::Mean { .. } if is_known => less(total, before),
             Read::Growing(_) | Read::Mean { .. } => Total::default(),
         };
-        said[place] = total;
         let so_far = &mut row.totals[place];
         so_far.sum = so_far.sum.saturating_add(came.sum);
         so_far.count = so_far.count.saturating_add(came.count);
+        if let Some(buckets) = reading.spread {
+            let is_first = is_known & (before.count == 0);
+            spreads.insert(place, spread::Told { buckets, is_first });
+        }
     }
     if room.has_changed {
         let figures: BTreeSet<&String> = places.iter().map(|place| &place.figure).collect();
@@ -386,9 +442,10 @@ pub(crate) fn keep(
         gone: room.gone(),
     };
     SAID.put(ctx, &seat, &said);
+    spread::keep(ctx, &seat, slot, spreads, &room.took_over)?;
     if let Some((before, _)) = newest {
-        thin(ctx, id, before, slot, EACH, PER_HOUR)?;
-        thin(ctx, id, before, slot, HOURLY, PER_DAY)?;
+        thin(ctx, AT, id, before, slot, EACH, PER_HOUR)?;
+        thin(ctx, AT, id, before, slot, HOURLY, PER_DAY)?;
     }
     Ok(true)
 }
@@ -490,8 +547,9 @@ impl Room {
     }
 }
 
-fn thin(
+pub(crate) fn thin(
     ctx: &ExecCtx,
+    rows: Map<(ShelfId, Slot), Vec<u8>>,
     id: ShelfId,
     before: Slot,
     now: Slot,
@@ -503,12 +561,12 @@ fn thin(
     if from == to {
         return Ok(());
     }
-    let aged = Range::new(AT.key(&(id, from)), Some(AT.key(&(id, to))));
+    let aged = Range::new(rows.key(&(id, from)), Some(rows.key(&(id, to))));
     let mut left = None;
-    for (key, _) in AT.scan(ctx, aged)? {
+    for (key, _) in rows.scan(ctx, aged)? {
         let of = key.1 / step;
         match left == Some(of) {
-            true => AT.remove(ctx, &key),
+            true => rows.remove(ctx, &key),
             false => left = Some(of),
         }
     }
@@ -541,6 +599,7 @@ pub(crate) fn breaks_off(ctx: &ExecCtx, shelf: Shelf) -> Result<(), Error> {
 pub(crate) fn counts_anew(ctx: &ExecCtx, id: ShelfId) -> Result<(), Error> {
     for (key, _) in SAID.scan(ctx, SAID.prefix_of(&id))? {
         SAID.remove(ctx, &key);
+        SAID_SPREADS.remove(ctx, &key);
     }
     Ok(())
 }
@@ -565,10 +624,13 @@ pub(crate) fn sweep(ctx: &ExecCtx, id: ShelfId) -> Result<bool, Error> {
     if !is_let_go(ctx, id, &places(ctx, id)?) {
         return Ok(false);
     }
-    let rows = AT.scan(ctx, AT.prefix_of(&id).limit(SWEPT_AT_ONCE))?;
-    let is_all = (rows.len() as u64) < SWEPT_AT_ONCE;
-    for (key, _) in rows {
-        AT.remove(ctx, &key);
+    let mut is_all = true;
+    for kept in [AT, SPREADS] {
+        let rows = kept.scan(ctx, kept.prefix_of(&id).limit(SWEPT_AT_ONCE))?;
+        is_all &= (rows.len() as u64) < SWEPT_AT_ONCE;
+        for (key, _) in rows {
+            kept.remove(ctx, &key);
+        }
     }
     if is_all {
         counts_anew(ctx, id)?;
@@ -637,7 +699,7 @@ pub(crate) fn gone(ctx: &QueryCtx, id: ShelfId) -> Result<BTreeSet<usize>, Error
     Ok(gone.map(|(place, _)| place as usize).collect())
 }
 
-/// What a place was over a time, and for a mean how many it is the mean of.
+/// What a place was over a time, and of a mean how many that is of.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) struct Over {
     pub(crate) value: u64,
@@ -682,12 +744,14 @@ impl Between {
 }
 
 type Reached = Option<Rc<(Slot, Row)>>;
+type Spread = Option<Rc<(Slot, Vec<u8>)>>;
 
 /// Reads shelves, each row once however many figures stand on it.
 pub(crate) struct Shelves<'a> {
     ctx: &'a QueryCtx,
     places: RefCell<BTreeMap<ShelfId, Rc<Vec<Place>>>>,
     rows: RefCell<BTreeMap<(ShelfId, Slot), Reached>>,
+    spreads: RefCell<BTreeMap<(ShelfId, Slot), Spread>>,
 }
 
 impl<'a> Shelves<'a> {
@@ -696,6 +760,7 @@ impl<'a> Shelves<'a> {
             ctx,
             places: RefCell::default(),
             rows: RefCell::default(),
+            spreads: RefCell::default(),
         }
     }
 
@@ -716,6 +781,43 @@ impl<'a> Shelves<'a> {
         let row = until(self.ctx, id, slot, &places)?.map(Rc::new);
         self.rows.borrow_mut().insert((id, slot), row.clone());
         Ok(row)
+    }
+
+    fn spread_until(&self, id: ShelfId, slot: Slot) -> Result<Spread, Error> {
+        if let Some(row) = self.spreads.borrow().get(&(id, slot)) {
+            return Ok(row.clone());
+        }
+        let row = spread::until(self.ctx, id, slot)?.map(Rc::new);
+        self.spreads.borrow_mut().insert((id, slot), row.clone());
+        Ok(row)
+    }
+
+    pub(crate) fn has_a_spread(&self, id: ShelfId, place: usize) -> Result<bool, Error> {
+        let newest = self.spread_until(id, NEWEST)?;
+        let held = newest.and_then(|row| spread::at(&row.1, place));
+        Ok(held.is_some_and(|held| !held.is_empty()))
+    }
+
+    pub(crate) fn under(
+        &self,
+        id: ShelfId,
+        place: usize,
+        percentile: u8,
+        from: Slot,
+        to: Slot,
+    ) -> Result<Option<Over>, Error> {
+        let own = self.places(id)?[place].from;
+        let row_of_its_own = |slot: Slot| {
+            let row = self.spread_until(id, slot)?;
+            Ok::<_, Error>(row.filter(|row| row.0 >= own))
+        };
+        let Some(end) = row_of_its_own(to)? else {
+            return Ok(None);
+        };
+        let start = row_of_its_own(from)?;
+        let before = start.and_then(|start| spread::at(&start.1, place));
+        let now = spread::at(&end.1, place);
+        Ok(now.and_then(|now| spread::under(&now, before.as_ref(), percentile)))
     }
 
     pub(crate) fn newest(&self, id: ShelfId) -> Result<Option<Slot>, Error> {

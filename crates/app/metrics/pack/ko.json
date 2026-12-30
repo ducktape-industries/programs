@@ -179,6 +179,14 @@
     "Tables",
     "테이블"
   ],
+  "percentile": [
+    "({n} of 100)",
+    "(100개 중 {n}개)"
+  ],
+  "percentile_means": [
+    "{n} of 100 were at most this, and the rest more.",
+    "100개 가운데 {n}개는 이 값 이하였고, 나머지는 더 컸습니다."
+  ],
   "placed_ask_longest": [
     "Longest without an answer",
     "가장 오래 답이 없는 요청"

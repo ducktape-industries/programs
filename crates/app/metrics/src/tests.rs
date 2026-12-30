@@ -20,6 +20,7 @@ mod counted;
 mod heard;
 mod own;
 mod placed;
+mod spread;
 
 const SHOP: &str = "acme/orders";
 const HALOS: &str = "halo";
