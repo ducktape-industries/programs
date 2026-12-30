@@ -112,6 +112,7 @@ mod tags;
 mod taken;
 mod thinking;
 mod tool_continuation;
+mod tool_totals;
 mod transcript;
 mod two_writers;
 mod under_way;

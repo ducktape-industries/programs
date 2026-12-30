@@ -1,6 +1,6 @@
 //! All there has been of each model, and where the time of its answers went, added to as a usage record
-//! is saved: each number only grows, so what came of any time is the difference of two reads, and nobody
-//! has to add up the hours for it.
+//! is saved, and of each tool, added to as a call of it ends: each number only grows, so what came of any
+//! time is the difference of two reads, and nobody has to add up the hours for it.
 use std::collections::BTreeMap;
 
 use abi::open::Open;
@@ -10,7 +10,7 @@ use store::{Map, PageRequest, PageRows};
 
 use super::{UsageKind, UsageRecord};
 use crate::state::{MODEL_KEPT, PACES};
-use crate::{AskedOfAModel, Paced, Usage, UsagePace, UsageTotal};
+use crate::{AskedOfAModel, CallsOfATool, Paced, ToolTotal, Usage, UsagePace, UsageTotal};
 
 const MICROSECONDS: u64 = 1_000;
 
@@ -18,6 +18,7 @@ pub(crate) const TOTALS: Map<String, AskedOfAModel> = Map::new("usage-total/");
 /// By the model and the computer that received its answers, by the key [`halo_contract::computer`] names it
 /// by, in hex.
 pub(crate) const PACED: Map<(String, String), Paced> = Map::new("usage-pace/");
+pub(crate) const TOOLS: Map<String, CallsOfATool> = Map::new("tool-total/");
 
 fn plus(all: Usage, more: &Usage) -> Usage {
     Usage {
@@ -111,6 +112,24 @@ fn paced(
     }
     PACED.put(ctx, &of, &paced);
     Ok(())
+}
+
+pub(super) fn ended(ctx: &ExecCtx, tool: &str, failed: bool) -> Result<(), Error> {
+    let tool = tool.to_owned();
+    let mut calls = TOOLS.get(ctx, &tool)?.unwrap_or_default();
+    calls.ended += 1;
+    calls.failed += u64::from(failed);
+    TOOLS.put(ctx, &tool, &calls);
+    Ok(())
+}
+
+pub(crate) fn tools(
+    ctx: &QueryCtx,
+    page: &PageRequest,
+) -> Result<PageRows<Open<ToolTotal>>, Error> {
+    let tools = TOOLS.range(ctx, page)?;
+    let tools = tools.map(|(tool, calls)| Open::of(&ToolTotal { tool, calls }));
+    Ok(tools.into())
 }
 
 pub(crate) fn paces(

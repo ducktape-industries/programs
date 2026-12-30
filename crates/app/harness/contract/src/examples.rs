@@ -892,6 +892,10 @@ pub(crate) fn usage_totals() -> Query {
     Query::UsageTotals { page: page() }
 }
 
+pub(crate) fn tool_totals() -> Query {
+    Query::ToolTotals { page: page() }
+}
+
 pub(crate) fn usage_paces() -> Query {
     Query::UsagePaces { page: page() }
 }

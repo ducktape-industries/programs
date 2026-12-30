@@ -1,5 +1,5 @@
 //! Which of what harness answers is worth following over time: who works now, who stands without an answer,
-//! and how each model does.
+//! and how each model and each tool does.
 use figures_trait::{
     Definition, Figures, Kind, Named, Of, Own, Source, Takes, Tongue, Unit, Worded,
 };
@@ -28,6 +28,32 @@ fn of_a_model(word: &str, field: &str, (title, meaning, also): Worded) -> Own {
             of: Of::Things(Kind {
                 name: "model".to_owned(),
                 title: models,
+                also: others,
+            }),
+            takes: Takes::Growing,
+            source,
+        },
+    }
+}
+
+fn of_a_tool(word: &str, field: &str, (title, meaning, also): Worded) -> Own {
+    let (tools, others) = Named::each(&PACK, || say!(tools));
+    let source = Source {
+        query: r#"{"tool_totals":{"page":{"limit":500}}}"#.to_owned(),
+        at: format!("/tool_totals/items/*/calls/{field}"),
+        thing: Some("/tool_totals/items/*/tool".to_owned()),
+        per: None,
+    };
+    Own {
+        word: word.to_owned(),
+        figure: Definition {
+            title,
+            meaning,
+            also,
+            unit: Unit::Count,
+            of: Of::Things(Kind {
+                name: "tool".to_owned(),
+                title: tools,
                 also: others,
             }),
             takes: Takes::Growing,
@@ -134,6 +160,8 @@ impl Figures for Harness {
         let begins = Tongue::each(&PACK, || (say!(answer_begins), say!(answer_begins_means)));
         let token = Tongue::each(&PACK, || (say!(token_time), say!(token_time_means)));
         let ours = Tongue::each(&PACK, || (say!(own_time), say!(own_time_means)));
+        let calls = Tongue::each(&PACK, || (say!(tool_calls), say!(tool_calls_means)));
+        let failures = Tongue::each(&PACK, || (say!(tool_failures), say!(tool_failures_means)));
         vec![
             at_work(),
             unanswered(),
@@ -147,6 +175,8 @@ impl Figures for Harness {
             of_a_model("tokens-in", "usage/input", read),
             of_a_model("tokens-kept", "usage/cache_write", kept),
             of_a_model("tokens-cached", "usage/cache_read", cached),
+            of_a_tool("tool-calls", "ended", calls),
+            of_a_tool("tool-failures", "failed", failures),
         ]
     }
 }

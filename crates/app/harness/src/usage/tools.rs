@@ -64,6 +64,7 @@ pub(crate) fn finished(
         failed: Some(failed),
     };
     RECORDS.put(ctx, &key, &record);
+    totals::ended(ctx, name, failed)?;
     stats::changed(ctx, &before, &record)
 }
 

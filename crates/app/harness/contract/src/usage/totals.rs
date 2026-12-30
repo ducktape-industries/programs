@@ -1,4 +1,4 @@
-//! All there has been of each model since harness began to count it.
+//! All there has been of each model, and of each tool, since harness began to count it.
 use std::collections::BTreeMap;
 
 use abi::open::Later;
@@ -23,6 +23,19 @@ pub struct AskedOfAModel {
 pub struct UsageTotal {
     pub model: String,
     pub asked: AskedOfAModel,
+}
+
+/// How many calls of a tool ended, and how many of those `failed`, all told: each of these only grows.
+#[derive(Clone, Debug, Default, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
+pub struct CallsOfATool {
+    pub ended: u64,
+    pub failed: u64,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
+pub struct ToolTotal {
+    pub tool: String,
+    pub calls: CallsOfATool,
 }
 
 /// Where the time of the answers went that came with a pace (model-wire's `pace`), all told: each of

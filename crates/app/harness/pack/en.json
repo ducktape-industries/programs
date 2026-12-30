@@ -25,6 +25,11 @@
     "tokens_kept_means": "Tokens each model read that its provider kept for a later ask, which cost somewhat more.",
     "tokens_out": "Tokens written",
     "tokens_out_means": "Tokens each model wrote in its answers.",
+    "tool_calls": "Uses of each tool",
+    "tool_calls_means": "How many times the agents here used each of their tools, whether it worked or not.",
+    "tool_failures": "Uses of a tool that failed",
+    "tool_failures_means": "How many times an agent used a tool and it failed: the tool is broken, it was used wrong, or what it was asked for was refused. A tool that fails every time is broken for everybody.",
+    "tools": "Tools of agents",
     "unanswered": "Conversations no model answers",
     "unanswered_means": "An agent's conversations whose last ask of a model brought no answer, each with how many asks in a row went so. Whoever wrote there waits for nothing until this is mended."
   },

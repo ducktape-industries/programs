@@ -3025,6 +3025,16 @@ three figures made of it are of the same things, so that a trigger can lay one b
 is no member of the network is in them too, since they are told by the answer and not by the computer. A
 summary, and an answer of a computer that cannot tell, count only in `UsageTotals`.
 
+## All there has been of a tool
+
+`ToolTotals { page }` answers, by the name of each tool agents called, how many calls of it ended and how many of
+those failed (`src/usage/totals.rs`, `tool-total/`), counted as each ends. A call refused before it ran, of a
+tool there is none of or with an input that does not fit it, counts in neither, so an agent's slip of that kind
+does not look like a broken tool. A call that goes on after it answered counts by that answer. The figures
+`tool-calls` and `tool-failures` are these, of the same things, so a trigger can say `tool-failures` over a share
+of `tool-calls`: a tool whose every use fails is broken for everybody, and each agent that meets it only sees
+its own call fail. Which agents called it, and when, is in the stats below.
+
 ## Usage stats
 
 Every saved usage record is also counted in usage stats (`usage-stat/`), per agent, per UTC hour and

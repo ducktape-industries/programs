@@ -71,10 +71,10 @@ pub use state::{CONVERSATIONS, Conversations};
 pub use store::{PageRequest, PageResponse, PageRows};
 pub use under_way::{UnderWay, UnderWayOf, Waiter};
 pub use usage::{
-    AgentUsageStat, AskedOfAModel, FacetName, Paced, PacedSpread, Summed, ThreadHour, Timing,
-    UsageByAgent, UsageCause, UsageEgress, UsageFacet, UsageFacets, UsageHour, UsageKind,
-    UsageNames, UsagePace, UsagePage, UsageRecord, UsageStat, UsageStatRow, UsageStats, UsageSum,
-    UsageTool, UsageTotal, cause_code, facets, named,
+    AgentUsageStat, AskedOfAModel, CallsOfATool, FacetName, Paced, PacedSpread, Summed, ThreadHour,
+    Timing, ToolTotal, UsageByAgent, UsageCause, UsageEgress, UsageFacet, UsageFacets, UsageHour,
+    UsageKind, UsageNames, UsagePace, UsagePage, UsageRecord, UsageStat, UsageStatRow, UsageStats,
+    UsageSum, UsageTool, UsageTotal, cause_code, facets, named,
 };
 pub use wire::{
     CALL_CLOSED_EARLY, CALL_MAY_RUN, EndOf, ReadInput, SYSTEM_CHANGED, SYSTEM_RESTORED, end_told,
@@ -2145,6 +2145,9 @@ pub enum Query {
     #[ask(Reply::Serving(Option<Open<Serving>>))]
     #[tool_query(description = "Whether an agent would be answered if somebody asked it something new now, or one conversation if it were asked on, as the program that takes the turns says. Ask of a conversation by its own number, since one that began may go on where no new one does, and keeps the provider it began with. held is why nobody takes the turn, in that program's own words, which say what ends it, and null where somebody takes it or soon will by itself. lacks_an_account says whether what is missing is an account of the provider, to add or to put back in use on the Models screen: where it is false, held says what mends it. ready is how many may take it at once: the ready accounts of the provider that may answer this agent, 0 while each is at its limit, or 1 where a program does the turns itself, such as a coding agent on its person's computer, which waits for that computer and says nothing of whether it is on. accounts_of is what people call the provider whose accounts answer, null where none is asked. Why a conversation's last ask went unanswered is its FinalError. It moves with the accounts and approvals and never as the agent works. null for an account that is no agent harness runs, for one whose settings name no provider or do not read (Card says why), and for a conversation that is closed, that there is none of, or whose model is being changed. Anyone may.", example = examples::serving)]
     Serving { of: ServingOf },
+    #[ask(Reply::ToolTotals(PageRows<Open<ToolTotal>>))]
+    #[tool_query(description = "All there has been of each tool agents here call since harness began to count it, by the tool's name, a page at a time: how many calls of it ended (ended), and how many of those failed (failed), be it that the tool is broken, that it was used wrong or that what it was asked for was refused. A call refused before it ran, of a tool there is none of or with an input that does not fit it, counts in neither. Each only grows, so what came between two times is the difference of two reads, which metrics keeps: ask its figures tool-calls and tool-failures for how a tool went, and lay one beside the other for the share that fails. A call that goes on after it answered, such as a command on a computer, counts by that first answer. Of a span you name, per agent, ask usage_stats. Anyone may.", example = examples::tool_totals)]
+    ToolTotals { page: PageRequest },
 }
 
 /// What one read of a search asks one program: every text by links_found, the one at this place
@@ -2260,6 +2263,7 @@ pub enum Reply {
     UsagePaces(PageRows<Open<UsagePace>>),
     AccountsOf(Option<String>),
     Serving(Option<Open<Serving>>),
+    ToolTotals(PageRows<Open<ToolTotal>>),
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
@@ -2590,6 +2594,7 @@ fn query_variants_only_append() {
             "UsagePaces",
             "AccountsOf",
             "Serving",
+            "ToolTotals",
         ]
     );
 }

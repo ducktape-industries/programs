@@ -2284,6 +2284,25 @@
       }
     ],
     [
+      "CallsOfATool",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "ended",
+                "u64"
+              ],
+              [
+                "failed",
+                "u64"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
       "Carried",
       {
         "struct": {
@@ -8517,6 +8536,19 @@
       }
     ],
     [
+      "Open<ToolTotal>",
+      {
+        "sequence": {
+          "elements": "u8",
+          "length_range": {
+            "end": 4294967295,
+            "start": 0
+          },
+          "length_width": 4
+        }
+      }
+    ],
+    [
       "Open<TurnNow>",
       {
         "sequence": {
@@ -11902,6 +11934,25 @@
       }
     ],
     [
+      "PageRows<Open<ToolTotal>>",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "items",
+                "Vec<Open<ToolTotal>>"
+              ],
+              [
+                "next",
+                "Option<Vec<u8>>"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
       "PageRows<Open<UsagePace>>",
       {
         "struct": {
@@ -13724,6 +13775,11 @@
               143,
               "Serving",
               "Query__Serving"
+            ],
+            [
+              144,
+              "ToolTotals",
+              "Query__ToolTotals"
             ]
           ]
         }
@@ -15327,6 +15383,21 @@
       }
     ],
     [
+      "Query__ToolTotals",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "page",
+                "PageRequest"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
       "Query__Tools",
       {
         "struct": {
@@ -16698,6 +16769,11 @@
               123,
               "Serving",
               "Reply__Serving"
+            ],
+            [
+              124,
+              "ToolTotals",
+              "Reply__ToolTotals"
             ]
           ]
         }
@@ -17610,6 +17686,18 @@
           "fields": {
             "unnamed_fields": [
               "Vec<Open<ToolOf>>"
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Reply__ToolTotals",
+      {
+        "struct": {
+          "fields": {
+            "unnamed_fields": [
+              "PageRows<Open<ToolTotal>>"
             ]
           }
         }
@@ -20848,6 +20936,10 @@
                 "Paced"
               ],
               [
+                "tool-total/",
+                "CallsOfATool"
+              ],
+              [
                 "by-channel-indexed",
                 "Vec<u8>"
               ],
@@ -21997,6 +22089,25 @@
               [
                 "code",
                 "BlobId"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "ToolTotal",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "tool",
+                "String"
+              ],
+              [
+                "calls",
+                "CallsOfATool"
               ]
             ]
           }
@@ -24521,6 +24632,19 @@
       {
         "sequence": {
           "elements": "Open<ToolOf>",
+          "length_range": {
+            "end": 4294967295,
+            "start": 0
+          },
+          "length_width": 4
+        }
+      }
+    ],
+    [
+      "Vec<Open<ToolTotal>>",
+      {
+        "sequence": {
+          "elements": "Open<ToolTotal>",
           "length_range": {
             "end": 4294967295,
             "start": 0
