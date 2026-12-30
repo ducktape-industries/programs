@@ -247,6 +247,19 @@ impl crate::Render for Gallery {
                 .child(meter("meter-warning", "Memory", "85%", 0.85, l, t))
                 .child(meter("meter-full", "Queue", "100%", 1., l, t).note("Full since 09:12"))
                 .into_any_element(),
+            div()
+                .w_full()
+                .flex()
+                .flex_col()
+                .gap(space::XXS)
+                .child(meter("line-low", "Disk", "40%", 0.4, l, t).in_a_line())
+                .child(
+                    meter("line-full", "Queue", "100%", 1., l, t)
+                        .note("Full since 09:12")
+                        .beside_the_note("As of 09:14")
+                        .in_a_line(),
+                )
+                .into_any_element(),
         ];
         let faces = vec![
             person("Ada", l.avatar_inline, t),

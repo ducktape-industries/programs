@@ -20,6 +20,7 @@ mod linked;
 mod screens;
 mod shown;
 mod two_writers;
+mod widths;
 
 const EDDY: u64 = 18;
 const NODE_OWNER: u64 = 15;

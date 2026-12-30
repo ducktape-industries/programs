@@ -54,6 +54,14 @@ number in it. Under a finger a row's head holds only
 its name and menu, and **Sign in again** or **Enter a new key** is a full-width
 button under the row. In large letters, where they have no room beside each other, the menu goes under the name.
 
+For a pointer the page is one column that stops growing at `ui::WIDEST`, past which a bar would only be
+longer and its row harder to follow, and in its rows only the usage grows. An account's limits stand one
+under the other, each a meter in a line (`Meter::in_a_line`): the limit, its bar, how much is used, its
+reset, and after the last one when the account was read. Words that have no room on the line go under it. So
+every bar on the page is as long as the next, however many limits an account has and whatever it says of
+them. **Sign in again** or **Enter a new key** stands under the standing that asks for it and takes no room
+from a bar.
+
 - **Name.** The public display name its registrant gave it (`Join`'s `label`, changed with
   `Label`), or the key it was added under when it has none; with a name, the key follows it.
 - **Which login it is.** To the account that added a subscription sign-in, the sign-in email

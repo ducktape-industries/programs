@@ -43,17 +43,19 @@ fn every_kind() -> Vec<AccountStatus> {
         NOON + HOUR,
     );
     let revoked = State::Lapsed("revoked".into());
+    let signed_out = held("claude-18-4", Some("eddy@hong"), revoked.clone());
     let mut openai = held("chatgpt-18-1", Some("eddy@openai"), State::Ready);
     openai.account.provider = "openai".into();
+    let openai = read(openai, "10080_minutes", 250_000, NOON + 4 * DAY);
     vec![
         ready("claude-18-5", "eddy@robin", 40_000),
         owned(half, 15),
         two,
         full("claude-18-2", "eddy@duck", NOON + 2 * DAY),
         owned(full("claude-15-2", "spare", NOON + DAY), 15),
-        held("claude-18-4", Some("eddy@hong"), revoked.clone()),
+        read(signed_out, "seven_day", 1_000_000, NOON + DAY),
         owned(held("claude-15-4", None, revoked), 15),
-        read(openai, "10080_minutes", 250_000, NOON + 4 * DAY),
+        read(openai, "codex/secondary", 0, 0),
     ]
 }
 
@@ -120,8 +122,23 @@ const fn screen(name: &'static str, touch: bool, height: u32) -> Screen {
     }
 }
 
-const SCREENS: [Screen; 16] = [
+const fn all_in_a_pane(name: &'static str, width: u32) -> Screen {
+    Screen {
+        name,
+        state: "all",
+        width,
+        height: 800,
+        touch: false,
+    }
+}
+
+const SCREENS: [Screen; 21] = [
     screen("all", false, 1100),
+    all_in_a_pane("all-1008", 1008),
+    all_in_a_pane("all-1168", 1168),
+    all_in_a_pane("all-1388", 1388),
+    all_in_a_pane("all-1648", 1648),
+    all_in_a_pane("all-2288", 2288),
     screen("limited", false, 560),
     screen("left", false, 1100),
     screen("sorting", false, 560),

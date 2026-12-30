@@ -3,7 +3,7 @@
 use view::accounts::Principal;
 use view::design::{Ladder, Nav, space, width};
 use view::prelude::*;
-use view::{Div, Entity};
+use view::{Div, Entity, Rems};
 
 use crate::accounts::{Adding, ModelNodes, Needed, Press, Problem};
 use crate::form::{Asks, Form, Sending};
@@ -12,6 +12,8 @@ use crate::{Models, Picked};
 
 mod controls;
 mod rows;
+
+const WIDEST: Rems = design::rem(1620.);
 
 fn pressing(
     press: Press,
@@ -626,17 +628,25 @@ pub(crate) fn render(view: &Models, window: &mut Window, cx: &mut Context<Models
                 .gap(space::LG)
                 .child(words)
                 .children(add);
+            let column = div()
+                .id("models-column")
+                .flex_none()
+                .w_full()
+                .max_w(WIDEST)
+                .flex()
+                .flex_col()
+                .gap(space::SM)
+                .child(head)
+                .children(controls)
+                .child(list);
             let scroller = div()
                 .id("models-scroll")
                 .size_full()
                 .overflow_y_scroll()
                 .flex()
                 .flex_col()
-                .gap(space::SM)
                 .p(space::BLOCK)
-                .child(head)
-                .children(controls)
-                .child(list);
+                .child(column);
             let page = div().size_full().flex().flex_col();
             page.children(nowhere)
                 .children(problem)

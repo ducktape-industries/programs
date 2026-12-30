@@ -1,7 +1,7 @@
 //! The parts a desktop pane reads its state by: a number under its label
 //! ([`figure`]), a meter in the Agents form ([`meter`]) over its [`bar`] and a
 //! state as a dot and a word ([`status`]).
-use super::{Ladder, Type, placeholder, rem, space};
+use super::{Ladder, Type, placeholder, rem, space, widths};
 use crate::prelude::*;
 use crate::{Div, FontWeight, Hsla, Pixels, Rems, Stateful, px, relative};
 
@@ -232,6 +232,7 @@ pub fn meter(
         rests: false,
         tone: None,
         stop: None,
+        in_a_line: false,
         ladder: *ladder,
         theme: *theme,
     }
@@ -241,6 +242,12 @@ pub fn meter(
 /// width bar under them that turns the warning colour from 80% and the
 /// danger colour when used up, and a note under the bar if it needs one,
 /// with other words at the far end of its line, or under it where both have no room there.
+///
+/// [`in_a_line`](Meter::in_a_line), for a list of them, puts all of it on one line, each column but the
+/// bar's as wide as in every other such meter and held where a meter says nothing there. So the bars of
+/// the list are as long as each other, whatever each meter says. Where a line has no room for the words
+/// beside the note, and then for the note, they go under it: the note under what is measured, the other
+/// words under the bar.
 pub struct Meter {
     id: ElementId,
     label: SharedString,
@@ -251,6 +258,7 @@ pub struct Meter {
     rests: bool,
     tone: Option<Tone>,
     stop: Option<f32>,
+    in_a_line: bool,
     ladder: Ladder,
     theme: Theme,
 }
@@ -276,6 +284,10 @@ impl Meter {
     }
     pub fn stop(mut self, at: f32) -> Self {
         self.stop = Some(at.clamp(0., 1.));
+        self
+    }
+    pub fn in_a_line(mut self) -> Self {
+        self.in_a_line = true;
         self
     }
 }
@@ -329,24 +341,13 @@ impl IntoElement for Meter {
             let note = div().max_w_full().child(note);
             note.when(self.rests, |note| note.text_color(theme.foreground))
         });
-        let line = div().text_type(ladder.caption).text_color(theme.muted);
-        let under = match self.beside {
-            None => note.map(|note| line.child(note)),
-            Some(beside) => {
-                let line = line.flex().flex_wrap().justify_between().gap_x(space::LG);
-                let beside = div().max_w_full().child(beside);
-                Some(line.children(note).child(beside))
-            }
-        };
+        let line = || div().text_type(ladder.caption).text_color(theme.muted);
         let named = div()
             .flex()
-            .justify_between()
-            .gap(space::XS)
             .text_type(ladder.caption)
-            .when(self.rests, |named| named.text_color(theme.muted))
-            .child(super::one_line(div().min_w_0(), &ladder).child(self.label))
-            .child(div().flex_none().child(self.reading));
-        div()
+            .when(self.rests, |named| named.text_color(theme.muted));
+        let how_much = div().flex_none().child(self.reading);
+        let meter = div()
             .id(self.id)
             .role(Role::Meter)
             .aria_label(label)
@@ -356,12 +357,40 @@ impl IntoElement for Meter {
             .aria_max_numeric_value(1.)
             .when_some(described, |meter, words| meter.aria_description(words))
             .flex()
-            .flex_col()
-            .gap(space::HAIR)
-            .min_w_0()
-            .child(named)
-            .child(track)
-            .children(under)
+            .gap_y(space::HAIR)
+            .min_w_0();
+        if self.in_a_line {
+            let named = named
+                .flex_1()
+                .flex_basis(widths::DETAIL)
+                .min_w_0()
+                .items_center()
+                .gap(space::LG)
+                .child(div().flex_none().w(widths::COLUMN).child(self.label))
+                .child(div().flex_1().min_w_0().child(track))
+                .child(how_much.w(widths::NUMBER).text_right());
+            let column = || line().flex_none().w(widths::COLUMN);
+            return meter
+                .flex_wrap()
+                .gap_x(space::LG)
+                .child(named)
+                .child(column().children(note))
+                .child(column().children(self.beside));
+        }
+        let under = match self.beside {
+            None => note.map(|note| line().child(note)),
+            Some(beside) => {
+                let line = line().flex().flex_wrap().justify_between().gap_x(space::LG);
+                let beside = div().max_w_full().child(beside);
+                Some(line.children(note).child(beside))
+            }
+        };
+        let named = named
+            .justify_between()
+            .gap(space::XS)
+            .child(super::one_line(div().min_w_0(), &ladder).child(self.label))
+            .child(how_much);
+        meter.flex_col().child(named).child(track).children(under)
     }
 }
 
@@ -531,6 +560,26 @@ mod tests {
         };
         assert_eq!(look(note, &styles).text.color, Some(theme.foreground));
         assert_eq!(look(beside, &styles).text.color, None);
+    }
+
+    #[cfg(feature = "laid")]
+    #[test]
+    fn meters_in_a_line_have_bars_as_long_as_each_other_whatever_each_says() {
+        let theme = Theme::light();
+        let full = |label: &str, reading: &str| meter("m", label, reading, 1., &POINTER, &theme);
+        let bar = |meter: Meter, width: f32| {
+            let (node, styles) = lower_styled(meter.in_a_line());
+            let laid = crate::testing::laid::laid(&node, &styles, width);
+            laid.place("fill").expect("the whole of the bar")
+        };
+        for width in [280., 430., 600., 700., 980.] {
+            let short = bar(full("7 days", "2%"), width);
+            assert!(short.right - short.left >= 48., "{width}: {short:?}");
+            let long = full("codex · secondary", "100% used").note("Resets 31 Dec 5:00 PM");
+            let long = bar(long.beside_the_note("As of 5:47 PM · used since"), width);
+            let ends = |bar: crate::testing::laid::Place| (bar.left, bar.right);
+            assert_eq!(ends(short), ends(long), "{width}");
+        }
     }
 
     #[test]

@@ -229,6 +229,12 @@ html, body { margin: 0; }
 .kit-meter[data-tone="danger"] .kit-meter-fill { background: var(--danger); }
 .kit-meter-note { color: var(--muted); font-size: var(--type-caption-size); line-height: var(--type-caption-line); }
 .kit-meter-track { position: relative; }
+.kit-meter[data-in-a-line] { flex-flow: row wrap; gap: var(--space-hair) var(--space-lg); }
+.kit-meter[data-in-a-line] .kit-meter-named { flex: 1 1 var(--width-detail); min-width: 0; align-items: center; gap: var(--space-lg); }
+.kit-meter[data-in-a-line] .kit-meter-named > :first-child { flex: none; width: var(--width-column); overflow: visible; white-space: normal; }
+.kit-meter[data-in-a-line] .kit-meter-named > :last-child { flex: none; width: var(--width-number); text-align: right; }
+.kit-meter[data-in-a-line] .kit-meter-track { flex: 1; min-width: 0; }
+.kit-meter[data-in-a-line] .kit-meter-note { flex: none; width: var(--width-column); }
 .kit-meter-stop { position: absolute; top: 0; bottom: 0; left: calc(var(--at, 1) * 100%); width: var(--space-hair); background: var(--foreground); }
 
 .kit-block { display: flex; flex-direction: column; gap: var(--space-sm); padding: var(--space-md) var(--space-block); border-bottom: 1px solid var(--border); }

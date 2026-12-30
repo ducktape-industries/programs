@@ -16,6 +16,8 @@ use crate::{MenuOf, Models, key, login, registered, words};
 /// The faces of those answered that are shown; the rest are counted.
 const FACES: usize = 4;
 
+const NAME: Rems = design::rem(240.);
+
 /// Room for how many answers are on the way beside three faces.
 const STANDING: Rems = design::rem(200.);
 
@@ -206,6 +208,7 @@ fn usage(
             .flush()
     });
     let is_unread = told.bars.is_empty() && told.past.is_empty();
+    let is_small_beside_the_name = !ladder.touch && !is_unread;
     let unknown = is_unread.then(|| {
         div()
             .id(SharedString::from(format!("account-unread-{slug}")))
@@ -216,32 +219,40 @@ fn usage(
             .child(div().flex().children(again))
     });
     let takes_calls = told.standing.stand.takes_calls();
-    let is_alone = told.bars.len() == 1;
-    let beside = told.read_at.as_ref().filter(|_| is_alone);
-    let meters = told.bars.iter().map(|bar| {
+    let last = told.bars.len().checked_sub(1);
+    let says_when = last.filter(|last| !ladder.touch | (*last == 0));
+    let meters = told.bars.iter().enumerate().map(|(at, bar)| {
         let id = SharedString::from(format!("account-usage-{slug}-{}", bar.window));
         let (label, reading) = (bar.label.clone(), bar.reading.clone());
         let meter = design::meter(id, label, reading, bar.share, ladder, theme)
             .note(bar.note.clone())
             .rests(!takes_calls);
-        let meter = match beside {
-            Some(read_at) => meter.beside_the_note(read_at.clone()),
+        let meter = match told.read_at.clone().filter(|_| says_when == Some(at)) {
+            Some(read_at) => meter.beside_the_note(read_at),
             None => meter,
         };
-        div()
-            .flex_1()
-            .flex_basis(design::rem(width::LABEL))
-            .min_w_0()
-            .child(meter)
+        match ladder.touch {
+            true => div()
+                .flex_1()
+                .flex_basis(design::rem(width::LABEL))
+                .min_w_0()
+                .child(meter)
+                .into_any_element(),
+            false => meter.in_a_line().into_any_element(),
+        }
     });
-    let meters = div().flex().flex_wrap().gap(space::LG).children(meters);
-    let read_at = told.read_at.iter().filter(|_| !is_alone);
+    let meters = match ladder.touch {
+        true => div().flex().flex_wrap().gap(space::LG).children(meters),
+        false => div().flex().flex_col().gap(space::XXS).children(meters),
+    };
+    let read_at = told.read_at.iter().filter(|_| says_when.is_none());
     let lines = told.past.iter().chain(read_at);
     div()
         .flex()
         .flex_col()
         .gap(space::XS)
         .min_w_0()
+        .when(is_small_beside_the_name, |cell| cell.pt(space::HAIR))
         .children(unknown)
         .children((!told.bars.is_empty()).then_some(meters))
         .children(lines.map(|line| caption(line.clone(), theme, ladder)))
@@ -320,7 +331,6 @@ fn row(
     let usage = usage(view, told, cx, theme, ladder);
     let again = sign_in_again(view, told, cx, theme, ladder);
     let menu = menu(view, told, cx, theme, ladder);
-    let actions = div().flex().flex_none().items_center().gap(space::XS);
     let title = words::title(told);
     let heard = match is_numbered {
         true => say!(told_place_of_of, told = title, place, of),
@@ -339,7 +349,7 @@ fn row(
             let head = design::wraps(div().flex().gap(space::SM), ladder)
                 .items_start()
                 .child(design::beside(identity))
-                .child(actions.children(menu));
+                .children(menu.map(|menu| menu.flex_none()));
             frame
                 .flex()
                 .flex_col()
@@ -360,23 +370,26 @@ fn row(
             .child(
                 identity(view, told, None, theme, ladder)
                     .flex_none()
-                    .w(design::rem(width::SIDE))
+                    .w(NAME)
                     .max_w_full(),
             )
-            .child(state.flex_none().w(STANDING))
+            .child(
+                div()
+                    .flex_none()
+                    .w(STANDING)
+                    .flex()
+                    .flex_col()
+                    .gap(space::XS)
+                    .child(state)
+                    .children(again.map(|button| div().flex().child(button))),
+            )
             .child(
                 usage
                     .flex_1()
-                    .flex_basis(design::rem(width::LABEL))
+                    .flex_basis(design::rem(width::SIDE))
                     .min_w_0(),
             )
-            .child(
-                actions
-                    .ml_auto()
-                    .min_w(ladder.hit)
-                    .children(again)
-                    .children(menu),
-            ),
+            .child(div().flex_none().ml_auto().min_w(ladder.hit).children(menu)),
     }
 }
 
