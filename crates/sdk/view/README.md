@@ -2629,21 +2629,29 @@ The app keeps one history per window, across every view in it, and its Back walk
 history. A view keeps none of its own: no trail, no record of where the reader came from. Its
 part is `view::Visits`, one field of its state:
 
-- **Name the place.** Each time the reader settles somewhere, call
-  `visits.settle((depth, place), cx)`: `place` is bytes only this view reads (the empty place is
-  its root), `depth` how many pages it draws over its root. The place holds everything that makes
-  the page that page and no other: its tab, the commit, file or folder open on it, the lines a
-  link marked. A return shows only what those bytes hold, and two pages named by one place are
-  one place to the host, so a link from one to the other adds no step. It names a thing that
-  changes by its name, never by the version that stood there (a file by its ref and path, not its
-  blob): what the name holds by the return is its program's to say. A return enters the page with no
-  press, so what the reader wrote there and has not sent is kept under what it is about, never as the
-  page's one form that the way in resets. A tab turned on the page
-  itself renames its visit (`replaces()`); what is only the keyboard's or a side panel's stays out.
-  `Visits` sends `host.navigate` a `Visit` when the place moved.
+- **Name the page.** Each time the reader settles somewhere, call
+  `visits.settle(Stands::page(depth, name), cx)`: `name` is bytes only this view reads, `depth` how
+  many pages it draws over its first one, which is `Stands::root()`. The name holds everything that
+  makes the page that page and no other: the commit, file or folder open on it, the lines a link
+  marked. It opens the page by itself, and two pages of one name are one page to the host, so a link
+  from one to the other adds no step. It names a thing that changes by its name, never by the version
+  that stood there (a file by its ref and path, not its blob): what the name holds by the return is
+  its program's to say. A return enters the page with no press, so what the reader wrote there and has
+  not sent is kept under what it is about, never as the page's one form that the way in resets.
+  `Visits` sends `host.navigate` a `Visit` when the page moved.
+- **A tab is no step.** One Back always leads to another page than the one on the screen, from
+  whichever of its tabs. So the tab a page is on, the range it is read over, the branch or the folders
+  open in it never go into its name: `Stands::page(..).on(place)` (or `Stands::root().on(place)`, whose
+  tabs are one page too) says how the page stands, `Visits` keeps that by the page's name, and a return
+  to the page is handed `place` in the name's stead. The host never hears of it. It is kept with the
+  view's code: a page returned to after new code came opens as its name alone says. What is only the
+  keyboard's or a side panel's stays out of both. What a reader opens from a row and leaves by Back is
+  a page: Files' history is one under a finger and a tab under a pointer. `cx.simulate_turn(tab)`
+  presses a tab in a view's test and fails where the press was named to the host, and `sdk/conformance`
+  holds that every view with tabs has one.
 - **Say where it opens.** `attach` makes the field: `self.visits = Visits::follow(cx, opens_on, ..)`,
-  where `opens_on` is the depth and place the view stands on as it opens, from the one function every
-  settle takes them from. Where `attach` itself opens again what was kept, follow after that. The
+  where `opens_on` is the `Stands` of the page the view opens on, from the one function every
+  settle takes it from. Where `attach` itself opens again what was kept, follow after that. The
   reader's first press is then a visit over the page they pressed it on. A view opening on its root
   sends nothing by it: the host reads a view that has named no place as on its root, so a link into a
   view just opened has no root under it. A view opening elsewhere (its state restored) says where it
@@ -2672,10 +2680,12 @@ part is `view::Visits`, one field of its state:
   followed from there adds two. What it draws meanwhile has the depth of the page to come, or none
   (`Nav::arriving`) where that is what it reads: the app slides one page over another only where
   both have a depth and the two differ, so what was read is put where its reading stood.
-- **Return.** `Visits::follow` hands its last argument, `|view, place, cx| ..`, the place the window's
-  Back or Forward leads to: show it and settle, marked `returned()`.
+- **Return.** `Visits::follow` hands its last argument, `|view, place, cx| ..`, what the window's
+  Back or Forward leads to, as the page stood when the reader left it, or the page's name where
+  nothing is kept of that: show it and settle, marked `returned()`.
   A place the view can no longer show settles on what it shows instead, and a place an earlier
-  build of the view named still opens: a window's history outlives a view's code.
+  build of the view named still opens: a window's history outlives a view's code. One that settles
+  on the page under it instead puts that page into the history twice, and Back shows it again.
 - **Scroll.** The app stands each scroller of the page where it stood as the reader left that
   visit, by its path in the tree, as its content arrives; a scroll the reader or the view makes
   first wins. Where the view steps back itself (`replaces()` to a place named earlier), only the
@@ -2709,10 +2719,12 @@ part is `view::Visits`, one field of its state:
   `store::things`). A title row the view draws itself puts `design::list_button` before its own
   controls.
 
-A step up names the place it lands on with the bytes the view named it by when the reader was
+A step up names the page it lands on with the bytes the view named it by when the reader was
 there. The host finds that visit in the view's unbroken run of visits and returns to it past every
-visit made since, however many places the page left took (a tab pressed, a thread opened over it); a place
-the view did not name there only rewrites the current visit.
+visit made since, however many the page left took (a thread opened over it); a page
+the view did not name there only rewrites the current visit. That is why a tab never goes by
+`replaces()`: where links led from a page to another and back to the first, its next tab would throw
+the page between away.
 
 A route that is an act and not a place (joining a call) names nothing.
 
@@ -2721,7 +2733,7 @@ true for every page over the root: Back is the view's page stack alone. A host f
 101 does not say whether a visit is before, so a landed page is always the window's to leave there,
 and such a host returns a window's only visit to its view's root.
 
-The host reads equal bytes as one place, so a link that lands on something in the place already
+The host reads equal bytes as one page, so a link that lands on something in the page already
 shown (a message of the open room or task, a block of the open page) needs the visits told apart in
 those bytes: `view::VisitNumber`, a second field of the view's state. `opens(here, landing)`, called as
 a place is opened, begins a visit where that moves the reader and none where it does not (the place

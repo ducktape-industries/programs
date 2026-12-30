@@ -163,10 +163,10 @@ fn place_of(route: &str) -> Option<Option<String>> {
 }
 
 impl Storages {
-    fn where_it_stands(&self) -> (usize, Vec<u8>) {
+    fn where_it_stands(&self) -> view::Stands {
         let path = self.open.as_ref().map(|name| format!("{STORAGE}/{name}"));
         let depth = usize::from(self.open.is_some());
-        (depth, path.unwrap_or_default().into_bytes())
+        view::Stands::page(depth, path.unwrap_or_default())
     }
 
     fn watch_heads(&mut self, is_drawn: bool, cx: &mut Context<Self>) {

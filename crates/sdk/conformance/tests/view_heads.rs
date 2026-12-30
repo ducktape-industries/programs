@@ -1,7 +1,8 @@
 //! Every view that follows the chain's heads hears one in its own tests, where the test host refuses
 //! a draw that shows nothing new (`crates/sdk/view/README.md`, "When a view renders"), and every view
-//! that shares settings declares the blocks an unanswered pass goes on at, and every
-//! view that opens links says in its tests what one that opens nothing there shows.
+//! that shares settings declares the blocks an unanswered pass goes on at, every
+//! view that opens links says in its tests what one that opens nothing there shows, and every view
+//! with tabs turns one in its tests, where the test host refuses it as a step of the window's history.
 use std::path::Path;
 
 fn source(folder: &Path, text: &mut String) {
@@ -83,6 +84,23 @@ fn every_view_that_opens_links_says_in_its_tests_what_one_that_opens_nothing_sho
         }
     }
     assert!(opening > 0, "the views moved: this test reads none");
+}
+
+#[test]
+fn every_view_with_tabs_turns_one_in_its_tests_and_adds_no_step_by_it() {
+    let mut tabbed = 0;
+    for (view, text) in views() {
+        let has_tabs = text.contains("design::tab(") && text.contains("Visits::follow(");
+        if has_tabs {
+            tabbed += 1;
+            assert!(
+                text.contains("simulate_turn("),
+                "{view} draws tabs, and no test of it turns one \
+                 (crates/sdk/view/README.md, \"The window's history\")"
+            );
+        }
+    }
+    assert!(tabbed > 0, "the views moved: this test reads none");
 }
 
 #[test]

@@ -664,8 +664,11 @@ impl Email {
         self.visits.settle(self.where_it_stands(), cx);
     }
 
-    fn where_it_stands(&self) -> (usize, Vec<u8>) {
-        (self.depth(), self.route.path().into_bytes())
+    fn where_it_stands(&self) -> view::Stands {
+        match self.route.listed() {
+            Some(_) => view::Stands::root().on(self.route.path()),
+            None => view::Stands::page(self.depth(), self.route.path()),
+        }
     }
 
     /// Goes a step back from what the reader is at, the list among it where that is on screen.

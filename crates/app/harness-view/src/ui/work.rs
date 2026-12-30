@@ -350,7 +350,7 @@ pub(crate) fn tabs(
         .orientation(Orientation::Horizontal)
         .active(at.unwrap_or(0), TABS.len())
         .on_move(cx.processor(|view: &mut Agents, index: usize, _, cx| {
-            view.turn_to(TABS[index].0, cx);
+            view.go(TABS[index].0, cx);
         }));
     let items = bar.items();
     let tabs: Vec<_> = TABS

@@ -1711,7 +1711,7 @@ fn a_change_a_link_landed_on_names_its_repository_and_opens_it_in_a_visit_of_its
     let place = view.read(|forge| {
         assert_eq!(forge.nav().change, None);
         assert_eq!(forge.repo_name(), "project");
-        forge.place()
+        forge.page_name()
     });
     assert!(cx.find("forge-page-repo").is_some(), "{:?}", cx.texts());
     let steps = cx.host().requests::<HostNavigate>();

@@ -502,11 +502,11 @@ fn a_phone_has_the_dashboards_and_the_list_under_tabs() {
     cx.simulate_touch(true);
     cx.run_until_parked();
     says(&cx, "Time by program");
-    press(&mut cx, "metrics-front-dashboard-2");
+    cx.simulate_turn("metrics-front-dashboard-2");
     says(&cx, "Free disk");
     says(&cx, "attic");
     assert!(!cx.has_text("Time by program"));
-    press(&mut cx, "metrics-front-figures");
+    cx.simulate_turn("metrics-front-figures");
     press(&mut cx, "metrics-program-acme/orders");
     says(&cx, "3.4 ms");
     cx.simulate_back();

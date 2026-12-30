@@ -443,8 +443,8 @@ impl Promises {
         self.visits.settle(self.where_it_stands(), cx);
     }
 
-    fn where_it_stands(&self) -> (usize, Vec<u8>) {
-        (self.route.depth(), self.route.path().into_bytes())
+    fn where_it_stands(&self) -> view::Stands {
+        view::Stands::page(self.route.depth(), self.route.path())
     }
 
     pub(crate) fn step_back(&mut self, cx: &mut Context<Self>) {

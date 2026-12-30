@@ -630,10 +630,10 @@ impl Software {
         self.visits.settle(self.where_it_stands(), cx);
     }
 
-    fn where_it_stands(&self) -> (usize, Vec<u8>) {
+    fn where_it_stands(&self) -> view::Stands {
         let opened = self.selected.as_ref().filter(|_| self.opened);
         let address = opened.map(Place::address).unwrap_or_default();
-        (usize::from(self.opened), address.as_bytes().to_vec())
+        view::Stands::page(usize::from(self.opened), address.as_bytes())
     }
 
     fn point(&mut self, place: Place, cx: &mut Context<Self>) {

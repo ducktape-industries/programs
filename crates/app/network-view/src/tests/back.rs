@@ -97,10 +97,7 @@ fn a_setting_the_window_returns_to_is_shown_again_and_so_is_the_list() {
         ..Net::alone()
     });
     press(&mut cx, "block-time");
-    assert_eq!(
-        steps(&cx),
-        [visit("settings"), visit("settings/block-time")]
-    );
+    assert_eq!(steps(&cx), [visit(""), visit("settings/block-time")]);
     let returns = cx.host().stream::<HostReturn>();
     for (place, shown) in [
         ("", false),
@@ -121,11 +118,7 @@ fn beside_the_list_a_picked_row_and_the_other_screen_are_the_visit_that_stands()
     press(&mut cx, "network-to-settings");
     press(&mut cx, "block-time");
     let kept = |place: &str| Navigation::Replace(place.into());
-    let stood = [
-        visit(&vote()),
-        kept("settings"),
-        kept("settings/block-time"),
-    ];
+    let stood = [visit(&vote()), kept(""), kept("settings/block-time")];
     assert_eq!(steps(&cx), stood);
 }
 

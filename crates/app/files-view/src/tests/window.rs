@@ -41,18 +41,17 @@ fn back_and_forward_lead_to_every_page_a_press_opened() {
     for touch in [false, true] {
         let net = seeded();
         let mut cx = opened_as(&net, net.session(), touch);
-        let history = match touch {
-            true => "files/place/history",
-            false => "files/tab/history",
-        };
-        let from_places = [
-            vec![
-                ("files/place/everything", "Everything"),
-                ("files/entry/shared", "a folder"),
-                ("files/entry/readme.txt", "a file"),
-            ],
-            vec![(history, "the history"), ("files/snapshot/2", "a snapshot")],
-        ];
+        let mut from_places = vec![vec![
+            ("files/place/everything", "Everything"),
+            ("files/entry/shared", "a folder"),
+            ("files/entry/readme.txt", "a file"),
+        ]];
+        if touch {
+            from_places.push(vec![
+                ("files/place/history", "the history"),
+                ("files/snapshot/2", "a snapshot"),
+            ]);
+        }
         let places: Vec<u8> = Vec::new();
         let mut visits = vec![(places.clone(), "Places")];
         for presses in from_places {
@@ -77,6 +76,20 @@ fn back_and_forward_lead_to_every_page_a_press_opened() {
         let is_a_path = |route: &String| !route.starts_with('/');
         assert!(shown.iter().all(is_a_path), "what links open: {shown:?}");
     }
+}
+
+#[test]
+fn under_a_pointer_the_history_is_a_tab_and_back_from_a_snapshot_shows_it_again() {
+    let net = seeded();
+    let mut cx = desktop_at(&net, 1440.);
+    for tab in ["history", "places", "history"] {
+        cx.simulate_turn(&format!("files/tab/{tab}"));
+    }
+    press(&mut cx, "files/snapshot/2");
+    assert_eq!(page(&cx), "a snapshot");
+    assert!(matches!(last_step(&cx), Some(Navigation::Visit(_))));
+    returned(&mut cx, b"");
+    assert_eq!(page(&cx), "the history");
 }
 
 #[test]

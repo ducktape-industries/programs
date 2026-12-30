@@ -557,10 +557,10 @@ impl Sketches {
         }
         cx.notify();
     }
-    fn where_it_stands(&self) -> (usize, Vec<u8>) {
+    fn where_it_stands(&self) -> view::Stands {
         let board = self.session.route.board;
         let id = board.map(|id| id.to_string()).unwrap_or_default();
-        (usize::from(board.is_some()), id.into_bytes())
+        view::Stands::page(usize::from(board.is_some()), id)
     }
     fn showing(&mut self, cx: &mut Context<Self>) {
         self.editor.show();

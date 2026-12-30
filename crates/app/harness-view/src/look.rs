@@ -17,7 +17,7 @@ pub enum Look {
 }
 
 impl Look {
-    /// The page the view opens on, which the empty place of its window's history names.
+    /// The tab the view opens on, and a return to its first page where none is kept as left.
     pub(crate) fn root(self) -> Screen {
         match self {
             Look::Log | Look::Activity => Screen::List,

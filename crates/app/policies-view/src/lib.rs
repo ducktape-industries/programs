@@ -238,9 +238,9 @@ impl Policies {
         cx.notify();
     }
 
-    fn where_it_stands(&self) -> (usize, Vec<u8>) {
+    fn where_it_stands(&self) -> view::Stands {
         let place = self.pages.top().way().join("/");
-        (self.pages.depth(), place.into_bytes())
+        view::Stands::page(self.pages.depth(), place)
     }
 
     /// A page of this program.

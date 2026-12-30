@@ -156,7 +156,7 @@ fn back_from_an_agent_opened_in_stats_leads_to_stats() {
         let (mut cx, _) = seated_wearing(Net::default(), EDDY, by_work);
         cx.simulate_touch(touch);
         cx.run_until_parked();
-        press(&mut cx, stats);
+        cx.simulate_turn(stats);
         press(&mut cx, "stats-figures");
         assert!(cx.find("stats").is_none(), "{:?}", cx.texts());
         match touch {

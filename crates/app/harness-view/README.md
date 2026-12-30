@@ -231,11 +231,14 @@ an agent opens its details. Pressing the selected row in the docked list returns
 a tab. Back from an agent or a form returns to the tab it was opened from (`Agents::home`). Explicit
 links and restored details keep their destination.
 
-Each page names a place for its window's history (`Agents::place`), which `return_to` opens again. The
-empty place is the tab a look opens on (`Look::root`) and no other page: the host takes it for the root of
-the view, so Back leaves from there and leads there from anywhere else. A tab turned, of these or of an
-agent's page, renames the visit it is turned in, and a form that was sent gives its place to the agent it
-made, so Back steps through neither. An agent's tabs and their ranges are one item to the host
+Each page has a name in its window's history (`Agents::where_it_stands`), which `return_to` opens again.
+The first page, on whichever of its tabs, is the root, whose name is empty: the host takes it for the
+root of the view, so Back leaves from there and leads there from anywhere else. An agent's page is its
+number alone. The tab shown and its range are only how such a page stands (`Agents::place`): they are no
+step, and a return shows the ones it was left on. What no tab of the look opens is a page and has a name
+of its own: `<agent>/conversations`, all of an agent's conversations where a button leads there, and
+`part/<agent>/<part>`, a part of its setup on a phone. A form that was sent gives its place to the agent
+it made, so Back does not lead to it. An agent's tabs and their ranges are one item to the host
 (`links::item_of`, answered to `host.items`), so the Desk keeps one row for an agent, wherever its page was
 left; a conversation of its own is an item of its own. A form's place says whose it is and whether it edits or begins
 (`Draft::place`). Back opens it again as it was left only while the draft held is that form. Otherwise an

@@ -234,8 +234,11 @@ impl Metrics {
         self.visits.settle(self.where_it_stands(), cx);
     }
 
-    fn where_it_stands(&self) -> (usize, Vec<u8>) {
-        (self.route.depth(), self.route.path().into_bytes())
+    fn where_it_stands(&self) -> view::Stands {
+        match self.route.depth() {
+            0 => view::Stands::root().on(self.route.path()),
+            depth => view::Stands::page(depth, self.route.path()),
+        }
     }
 
     pub(crate) fn under(&self) -> Route {

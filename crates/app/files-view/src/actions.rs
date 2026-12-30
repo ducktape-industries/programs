@@ -392,16 +392,21 @@ impl Files {
         cx.notify();
     }
 
-    pub(crate) fn where_it_stands(&self) -> (usize, Vec<u8>) {
+    /// Under a pointer the history is the other tab of the first page. Under a finger it is a page
+    /// opened from a row of that one.
+    pub(crate) fn where_it_stands(&self, cx: &Context<Self>) -> view::Stands {
         let visit = self.page().visit(self.is_from_a_list());
-        (self.pages.depth(), visit.into_bytes())
+        match self.page() {
+            Route::History if !cx.touch() => view::Stands::root().on(visit),
+            _ => view::Stands::page(self.pages.depth(), visit),
+        }
     }
 
     pub(crate) fn settle_showing(&mut self, cx: &mut Context<Self>) {
         if self.left.is_some() {
             return;
         }
-        self.visits.settle(self.where_it_stands(), cx);
+        self.visits.settle(self.where_it_stands(cx), cx);
         let open = self.page().in_the_open(self).path();
         cx.set_showing(open.trim_start_matches('/'));
         cx.set_title(words::called(&open, self.reader.home().ok().as_deref()));

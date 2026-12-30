@@ -315,9 +315,13 @@ impl Tables {
         self.go(route.unwrap_or_default(), cx);
     }
 
-    fn where_it_stands(&self) -> (usize, Vec<u8>) {
-        let place = self.route.tail().join("/").into_bytes();
-        (self.route.depth(), place)
+    fn where_it_stands(&self) -> view::Stands {
+        let place = |route: Route| route.tail().join("/");
+        let page = |route: Route| view::Stands::page(route.depth(), place(route));
+        match self.route {
+            Route::View(table, _) => page(Route::Table(table)).on(place(self.route)),
+            route => page(route),
+        }
     }
 
     /// The page a row was opened over: its table, in the view that was open.

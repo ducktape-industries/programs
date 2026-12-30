@@ -305,11 +305,11 @@ impl Pulse {
         self.ui.visits.settle(self.where_it_stands(), cx);
     }
 
-    fn where_it_stands(&self) -> (usize, Vec<u8>) {
+    fn where_it_stands(&self) -> view::Stands {
         match self.ui.stage {
-            Stage::Lobby => (0, Vec::new()),
-            Stage::Public { .. } => (1, b"public".to_vec()),
-            Stage::Practice(_) => (1, b"solo".to_vec()),
+            Stage::Lobby => view::Stands::root(),
+            Stage::Public { .. } => view::Stands::page(1, "public"),
+            Stage::Practice(_) => view::Stands::page(1, "solo"),
         }
     }
 

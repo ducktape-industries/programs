@@ -188,7 +188,7 @@ pub use cards::{Cards, ProgressAsk};
 mod card_opens;
 pub use card_opens::{CardOpens, Linked};
 mod visits;
-pub use visits::{VisitNumber, Visits};
+pub use visits::{Stands, VisitNumber, Visits};
 mod whose;
 pub use whose::Whose;
 pub use wire::methods;

@@ -502,12 +502,12 @@ impl Nodes {
         self.visits.settle(self.where_it_stands(), cx);
     }
 
-    fn where_it_stands(&self) -> (usize, Vec<u8>) {
+    fn where_it_stands(&self) -> view::Stands {
         let led = self.led.map(|led| led.route().to_owned());
         let page = led.or_else(|| self.opened.then(|| self.pick.address()));
         let is_over_another = self.opened && self.above().is_some();
         let depth = usize::from(page.is_some()) + usize::from(is_over_another);
-        (depth, page.unwrap_or_default().into_bytes())
+        view::Stands::page(depth, page.unwrap_or_default())
     }
 
     pub(crate) fn opens_as_led(&mut self, cx: &mut Context<Self>) {

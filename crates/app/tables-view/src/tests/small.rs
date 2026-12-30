@@ -127,8 +127,8 @@ fn the_tab_of_the_view_that_is_open_opens_what_is_done_with_that_view() {
         is_at(&cx, "1");
         press(&mut cx, "table-view-all");
         assert!(cx.find("tables-menu-0").is_none(), "every row is no view");
-        press(&mut cx, "table-view-1");
-        is_at(&cx, "1/view/1");
+        cx.simulate_turn("table-view-1");
+        is_at(&cx, "1");
         assert!(cx.find("tables-menu-0").is_none(), "a tab first opens");
     }
 }

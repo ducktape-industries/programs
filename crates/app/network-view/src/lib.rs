@@ -319,8 +319,11 @@ impl Operations {
         self.visits.settle(self.where_it_stands(), cx);
     }
 
-    fn where_it_stands(&self) -> (usize, Vec<u8>) {
-        (usize::from(self.opened), self.address().into_bytes())
+    fn where_it_stands(&self) -> view::Stands {
+        match self.opened {
+            true => view::Stands::page(1, self.address()),
+            false => view::Stands::root().on(self.address()),
+        }
     }
 
     /// The other of the two screens, a tab of the page more than a page of its own.

@@ -371,13 +371,16 @@ impl Canvas {
         self.visits.settle(self.where_it_stands(), cx);
     }
 
-    fn where_it_stands(&self) -> (usize, Vec<u8>) {
-        let place = match (self.room.is_empty(), &self.frame) {
-            (true, _) => String::new(),
-            (false, Some(frame)) => format!("{}/{frame}", path_of(&self.room)),
-            (false, None) => path_of(&self.room),
-        };
-        (usize::from(!self.room.is_empty()), place.into_bytes())
+    fn where_it_stands(&self) -> view::Stands {
+        if self.room.is_empty() {
+            return view::Stands::root();
+        }
+        let path = path_of(&self.room);
+        let canvas = view::Stands::page(1, path.as_str());
+        match &self.frame {
+            Some(frame) => canvas.on(format!("{path}/{frame}")),
+            None => canvas,
+        }
     }
 
     fn refresh(&mut self, cx: &mut Context<Self>) {

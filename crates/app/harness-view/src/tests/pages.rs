@@ -150,6 +150,26 @@ fn a_range_that_is_refused_says_why_where_the_last_ones_figures_stood() {
 }
 
 #[test]
+fn an_agents_page_is_one_visit_whatever_tab_and_range_it_stands_on() {
+    use view::methods::{HostNavigate, HostReturn, Navigation};
+    let (mut cx, _) = seated(Net::default(), EDDY);
+    presses(&mut cx, &["agent-12"]);
+    let agent = [Navigation::Visit("12".into())];
+    assert_eq!(cx.host().requests::<HostNavigate>(), agent);
+    for tab in ["agent-tab-setup", "agent-tab-calls", "agent-tab-metrics"] {
+        cx.simulate_turn(tab);
+    }
+    presses(&mut cx, &["usage-span-24h"]);
+    assert_eq!(cx.host().requests::<HostNavigate>(), agent);
+    cx.simulate_turn("agent-tab-calls");
+    presses(&mut cx, &["agent-tab-conversations", "thread-7"]);
+    cx.host().stream::<HostReturn>().send("12".into());
+    cx.run_until_parked();
+    let picked = cx.interactivity("agent-tab-conversations").aria.selected;
+    assert_eq!(picked, Some(true), "the tab it was left on");
+}
+
+#[test]
 fn calls_that_are_refused_over_those_of_another_range_say_why() {
     let (mut cx, net) = seated(Net::default(), EDDY);
     let to_the_figures = ["agent-tab-metrics", "usage-span-24h"];

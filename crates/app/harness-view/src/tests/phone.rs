@@ -582,30 +582,47 @@ fn all_the_conversations_of_an_agent_a_link_opened_name_the_agents_from_their_fi
 }
 
 #[test]
-fn the_tab_a_look_opens_on_is_its_root_and_each_page_past_it_a_place_of_its_own() {
+fn a_part_of_an_agents_setup_is_a_page_the_window_returns_to() {
+    use view::methods::{HostNavigate, HostReturn, Navigation};
+    let (mut cx, _) = phone(Net::default(), EDDY);
+    tap(&mut cx, &["agent-12"]);
+    cx.simulate_turn("agent-tab-setup");
+    tap(&mut cx, &["agent-part-prompt"]);
+    let named = |cx: &TestAppContext| cx.host().requests::<HostNavigate>().pop();
+    let prompt = "part/12/prompt";
+    assert_eq!(named(&cx), Some(Navigation::Visit(prompt.into())));
+    let is_the_prompt = |cx: &TestAppContext| cx.find("agent-part-prompt").is_none();
+    assert!(is_the_prompt(&cx), "{:?}", cx.texts());
+    for (place, stands_on_the_part) in [("12", false), (prompt, true)] {
+        cx.host().stream::<HostReturn>().send(place.into());
+        cx.run_until_parked();
+        assert_eq!(named(&cx), Some(Navigation::Replace(place.into())));
+        assert_eq!(is_the_prompt(&cx), stands_on_the_part, "{:?}", cx.texts());
+    }
+}
+
+#[test]
+fn every_tab_of_a_look_is_its_root_and_each_page_past_it_a_place_of_its_own() {
     use view::methods::{HostNavigate, HostReturn, Navigation};
     let (mut cx, _) = phone_wearing(Net::default(), EDDY, work::by_work);
     let steps = |cx: &TestAppContext| cx.host().requests::<HostNavigate>();
     assert!(cx.find("agents-work-page").is_some(), "{:?}", cx.texts());
     assert_eq!(steps(&cx), [], "it opens on its root");
-    tap(&mut cx, &["agents-tab-stats", "agents-tab-agents"]);
-    assert_eq!(
-        steps(&cx),
-        ["stats", "agents"].map(|tab| Navigation::Replace(tab.into())),
-        "a tab turned is no step of its own"
-    );
+    for tab in ["agents-tab-stats", "agents-tab-agents"] {
+        cx.simulate_turn(tab);
+    }
     tap(&mut cx, &["agents-create"]);
     assert_eq!(steps(&cx).last(), Some(&Navigation::Visit("create".into())));
     let returns = cx.host().stream::<HostReturn>();
-    for (place, shows) in [
-        ("agents", "agent-12"),
-        ("create", "create-next"),
-        ("", "agents-work-page"),
+    for (place, page, shows) in [
+        ("", "", "agent-12"),
+        ("create", "create", "create-next"),
+        ("agents", "", "agent-12"),
     ] {
         returns.send(place.into());
         cx.run_until_parked();
         assert!(cx.find(shows).is_some(), "{place}: {:?}", cx.texts());
-        assert_eq!(steps(&cx).last(), Some(&Navigation::Replace(place.into())));
+        assert_eq!(steps(&cx).last(), Some(&Navigation::Replace(page.into())));
     }
 }
 

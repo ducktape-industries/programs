@@ -354,7 +354,7 @@ fn setup_rows(
             view.go(Screen::Part(agent, part), cx)
         });
         opening_row(
-            format!("agent-part-{}", part_key(part)),
+            format!("agent-part-{}", part.word()),
             glyph(icon, theme, ladder),
             design::row_words(design::row_title(title, ladder, theme))
                 .child(design::row_caption(caption, ladder, theme)),
@@ -405,14 +405,6 @@ fn setup_rows(
         ))
         .children(file_row)
         .child(prompt_row)
-}
-
-fn part_key(part: Part) -> &'static str {
-    match part {
-        Part::Model => "model",
-        Part::File => "file",
-        Part::Prompt => "prompt",
-    }
 }
 
 pub(super) fn part(

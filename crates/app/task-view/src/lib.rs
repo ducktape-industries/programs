@@ -521,11 +521,11 @@ impl Tasks {
         cx.set_showing(showing);
     }
 
-    fn where_it_stands(&self) -> (usize, Vec<u8>) {
+    fn where_it_stands(&self) -> view::Stands {
         let number = self.visit.shown();
         let visit = self.opened.map(|task| words::Visit { task, number });
         let depth = usize::from(visit.is_some());
-        (depth, visit.map(words::Visit::place).unwrap_or_default())
+        view::Stands::page(depth, visit.map(words::Visit::place).unwrap_or_default())
     }
 
     fn see_who_works(&mut self, cx: &mut Context<Self>) {

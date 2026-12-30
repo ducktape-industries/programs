@@ -608,9 +608,9 @@ impl Quickchats {
         self.opened.map(|id| id.to_string()).unwrap_or_default()
     }
 
-    fn where_it_stands(&self) -> (usize, Vec<u8>) {
+    fn where_it_stands(&self) -> view::Stands {
         let depth = usize::from(self.opened.is_some());
-        (depth, self.showing().into_bytes())
+        view::Stands::page(depth, self.showing())
     }
 
     /// Who answers here: nothing while its name is being read, and its number once no name comes.

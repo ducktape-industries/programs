@@ -745,9 +745,9 @@ impl Members {
         self.visits.settle(self.where_it_stands(), cx);
     }
 
-    fn where_it_stands(&self) -> (usize, Vec<u8>) {
+    fn where_it_stands(&self) -> view::Stands {
         let place = place_of(*self.pages.top());
-        (self.pages.depth(), place.into_bytes())
+        view::Stands::page(self.pages.depth(), place)
     }
 
     /// The desktop's Close on a floating detail: the roster again.

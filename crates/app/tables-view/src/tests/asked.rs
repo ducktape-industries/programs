@@ -158,7 +158,7 @@ fn what_is_asked_is_saved_as_a_view_and_opens_by_its_own_link() {
         panic!("no view was saved: {:?}", sent(&cx))
     };
     assert_eq!((name.as_str(), saved), ("Quiet ones", Some(pick)));
-    is_at(&cx, "1/view/1");
+    is_at(&cx, "1");
     says(&cx, "Quiet ones");
     assert!(
         cx.find("table-save-view").is_none(),
@@ -167,9 +167,10 @@ fn what_is_asked_is_saved_as_a_view_and_opens_by_its_own_link() {
 
     let mut cx = opened(&net, "1/view/1");
     assert_eq!(names(&cx), ["Harbour Gym", "Northside Dental"]);
-    press(&mut cx, "table-view-all");
-    is_at(&cx, "1");
+    cx.simulate_turn("table-view-all");
     assert_eq!(names(&cx).len(), 4);
+    cx.simulate_turn("table-view-1");
+    is_at(&cx, "1");
 }
 
 #[test]

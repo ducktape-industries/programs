@@ -296,8 +296,55 @@ impl Nav {
         }
     }
 
-    /// What the window's history names a visit by: the open file by its path alone, as the one
-    /// going there, since the version it stands at is forge's to say when Back returns.
+    /// The page on top as the window's history knows it. The tab it stands on, the branch its code is
+    /// read at and the folders open in its tree are how it stands ([`Nav::place`]).
+    pub fn named(&self) -> Self {
+        let of_repo = Self {
+            repo: self.repo.clone(),
+            ..Self::default()
+        };
+        let of_change = Self {
+            change: self.change,
+            ..of_repo.clone()
+        };
+        match self.pages().last().copied().unwrap_or(Page::Repos) {
+            Page::Repos => Self::default(),
+            Page::Repo => of_repo,
+            Page::Change => of_change,
+            Page::File => Self {
+                change_tab: ChangeTab::Files,
+                diff_path: self.diff_path.clone(),
+                all_files: self.all_files,
+                ..of_change
+            },
+            Page::Commit if self.change.is_some() => Self {
+                change_tab: ChangeTab::Commits,
+                commit: self.commit.clone(),
+                ..of_change
+            },
+            Page::Commit => Self {
+                tab: RepoTab::Commits,
+                commit: self.commit.clone(),
+                ..of_repo
+            },
+            Page::Folder | Page::Blob | Page::Missing | Page::Landing => {
+                let place = self.place();
+                Self {
+                    tab: RepoTab::Code,
+                    rev: place.rev,
+                    folder: place.folder,
+                    goto: place.goto,
+                    marked: place.marked,
+                    linked: place.linked,
+                    gone: place.gone,
+                    ..of_repo
+                }
+            }
+        }
+    }
+
+    /// What a return opens the page by: the open file by its path alone, as the one going there, since
+    /// the version it stands at is forge's to say when Back returns.
     pub fn place(&self) -> Self {
         let open = self.blob.as_ref().map(|(path, _)| path);
         let file = self.goto.as_ref().or(open).or(self.missing.as_ref());

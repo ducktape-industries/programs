@@ -147,12 +147,12 @@ impl Pages {
         self.close(cx);
     }
 
-    pub(crate) fn where_it_stands(&self) -> (usize, Vec<u8>) {
+    pub(crate) fn where_it_stands(&self) -> view::Stands {
         let number = self.visit.shown();
         let page = self.page_stood_at();
         let visit = page.map(|page| Visit { page, number });
         let depth = usize::from(visit.is_some());
-        (depth, visit.map(Visit::place).unwrap_or_default())
+        view::Stands::page(depth, visit.map(Visit::place).unwrap_or_default())
     }
 
     pub(crate) fn settle_showing(&mut self, cx: &mut Context<Self>) {

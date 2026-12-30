@@ -1660,6 +1660,22 @@ impl TestAppContext {
             "Back went on as a new visit: the page the view pops is marked `visits.replaces()`"
         );
     }
+    /// A tab of the page pressed. It stands picked and is no step of the window's history: Back leaves
+    /// the page from any of its tabs.
+    pub fn simulate_turn(&mut self, tab: &str) {
+        let before = self.host().requests::<HostNavigate>().len();
+        self.simulate_click(tab);
+        self.run_until_parked();
+        let is_picked = self.interactivity(tab).aria.selected == Some(true);
+        assert!(is_picked, "{tab:?} is no tab, or its press turned none");
+        let steps = self.host().requests::<HostNavigate>();
+        assert!(
+            steps[before..].is_empty(),
+            "the tab {tab:?} was named to the window's history as {:?}: it is how its page stands \
+             (`view::Stands::on`)",
+            &steps[before..]
+        );
+    }
     /// The root's `on_back` route, when the view has somewhere to go back to.
     pub fn back_handler(&self) -> Option<u32> {
         self.root().interactivity()?.on_back

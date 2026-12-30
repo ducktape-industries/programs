@@ -466,9 +466,13 @@ impl Requests {
         cx.notify();
     }
 
-    fn where_it_stands(&self) -> (usize, Vec<u8>) {
-        let depth = usize::from(self.screen != Screen::Lists);
-        (depth, self.screen.place().into_bytes())
+    fn where_it_stands(&self) -> view::Stands {
+        let place = self.screen.place();
+        match (self.screen, self.screen.request()) {
+            (Screen::Lists, _) => view::Stands::root(),
+            (_, Some(n)) => view::Stands::page(1, n.to_string()).on(place),
+            (_, None) => view::Stands::page(1, place),
+        }
     }
 
     fn back(&mut self, cx: &mut Context<Self>) {

@@ -259,7 +259,7 @@ fn the_strip_opens_each_page_as_the_root() {
         ("programs", "explorer-programs-list"),
         ("overview", "explorer-stats"),
     ] {
-        click(&mut cx, &format!("explorer-tab-{tab}"));
+        cx.simulate_turn(&format!("explorer-tab-{tab}"));
         assert!(cx.find(list).is_some(), "{tab}: {:?}", cx.texts());
         assert!(cx.back_handler().is_none(), "{tab} is a root");
     }
@@ -1268,8 +1268,7 @@ fn a_linked_page_is_the_windows_to_leave_and_a_page_over_it_the_views() {
     assert_eq!(last(&cx), Some(Navigation::Replace(b"block/12".to_vec())));
     assert!(cx.find("explorer-block-title").is_some() && cx.back_handler().is_none());
     click(&mut cx, "explorer-block-list");
-    let blocks = Route::Blocks.path().into_bytes();
-    assert_eq!(last(&cx), Some(Navigation::Visit(blocks)));
+    assert_eq!(last(&cx), Some(Navigation::Visit(Vec::new())));
     assert!(cx.find("explorer-root").is_some(), "{:?}", cx.texts());
     cx.host().stream::<HostReturn>().send(b"account/3".to_vec());
     cx.run_until_parked();

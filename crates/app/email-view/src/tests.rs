@@ -633,9 +633,9 @@ fn the_mail_of_every_address_is_one_list_and_each_says_whose_it_is() {
     desk.clicks("email-tab-1");
     desk.sees("Invoice for December");
     assert!(!desk.cx.has_text("Refund for December"));
-    desk.clicks("email-tab-archive");
+    desk.cx.simulate_turn("email-tab-archive");
     desk.sees("Nothing in the archive");
-    desk.clicks("email-tab-all");
+    desk.cx.simulate_turn("email-tab-all");
     desk.sees("Refund for December");
 }
 

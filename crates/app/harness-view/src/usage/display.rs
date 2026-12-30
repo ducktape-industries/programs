@@ -121,7 +121,6 @@ pub(crate) fn tabs(
         .wrap()
         .active(at.unwrap_or(0), shown.len())
         .on_move(cx.processor(|view: &mut Agents, index: usize, _, cx| {
-            view.visits.replaces();
             view.usage_tab(view.look.tabs()[index], cx);
         }));
     let items = bar.items();

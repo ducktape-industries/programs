@@ -133,6 +133,13 @@ impl Forge {
         }
     }
 
+    pub(crate) fn page_name(&self) -> Vec<u8> {
+        match self.nav.repo {
+            None => Vec::new(),
+            Some(_) => serde_json::to_vec(&self.nav.named()).unwrap_or_default(),
+        }
+    }
+
     pub(crate) fn return_to(&mut self, place: Vec<u8>, cx: &mut Context<Self>) {
         self.visits.returned();
         let Ok(nav) = serde_json::from_slice::<Nav>(&place) else {

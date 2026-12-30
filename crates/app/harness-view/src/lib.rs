@@ -238,6 +238,7 @@ pub(crate) enum Led {
 const TEAM_PLACE: &str = "team";
 const THREAD_PLACE: &str = "thread/";
 const STEPS_PLACE: &str = "steps/";
+const PART_PLACE: &str = "part/";
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub(crate) enum Screen {
@@ -261,6 +262,18 @@ pub(crate) enum Part {
     Prompt,
 }
 
+impl Part {
+    const ALL: [Part; 3] = [Part::Model, Part::File, Part::Prompt];
+
+    pub(crate) fn word(self) -> &'static str {
+        match self {
+            Part::Model => "model",
+            Part::File => "file",
+            Part::Prompt => "prompt",
+        }
+    }
+}
+
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub(crate) enum Sheet {
     Agent,
@@ -268,6 +281,12 @@ pub(crate) enum Sheet {
 }
 
 impl Screen {
+    fn part_at(place: &str) -> Option<Screen> {
+        let (agent, word) = place.strip_prefix(PART_PLACE)?.split_once('/')?;
+        let part = Part::ALL.into_iter().find(|part| part.word() == word)?;
+        Some(Screen::Part(agent.parse().ok()?, part))
+    }
+
     fn agent(self) -> Option<u64> {
         match self {
             Screen::Agent(agent) | Screen::Part(agent, _) => Some(agent),
@@ -931,11 +950,6 @@ impl Agents {
         }
     }
 
-    pub(crate) fn turn_to(&mut self, tab: Screen, cx: &mut Context<Self>) {
-        self.visits.replaces();
-        self.go(tab, cx);
-    }
-
     pub(crate) fn enter(&mut self, screen: Screen, cx: &mut Context<Self>) {
         self.go(screen, cx);
         self.keys.owe(walked::Turned::Into);
@@ -999,6 +1013,7 @@ impl Agents {
             (Screen::Thread(thread) | Screen::Usage(thread), _) => {
                 format!("{THREAD_PLACE}{thread}")
             }
+            (Screen::Part(agent, part), _) => format!("{PART_PLACE}{agent}/{}", part.word()),
             _ => self.route(),
         };
         match self.on_page.is_of_a_stretch() {
@@ -1012,13 +1027,15 @@ impl Agents {
         let place = String::from_utf8(place).unwrap_or_default();
         let place = place.strip_prefix(STEPS_PLACE).unwrap_or(&place);
         let numbered = |of: &str| place.strip_prefix(of)?.parse().ok();
-        match (numbered(THREAD_PLACE), numbered(EDIT_PLACE), place) {
+        let part = Screen::part_at(place);
+        match (numbered(THREAD_PLACE), part, numbered(EDIT_PLACE), place) {
             (Some(thread), ..) => self.go(Screen::Thread(thread), cx),
+            (_, Some(part), ..) => self.go(part, cx),
             (.., "") => self.go(self.look.root(), cx),
             (.., harness_contract::AGENTS) => self.go(Screen::List, cx),
             (.., TEAM_PLACE) => self.go(Screen::Team, cx),
             (.., form) if self.draft.stands_at(form) => self.go(Screen::Create, cx),
-            (_, Some(agent), _) => self.go(Screen::Agent(agent), cx),
+            (.., Some(agent), _) => self.go(Screen::Agent(agent), cx),
             (.., NEW_PLACE) => self.start_create(cx),
             (.., route) => self.open_route(route, cx),
         }
@@ -1082,8 +1099,22 @@ impl Agents {
         cx.set_showing(showing);
     }
 
-    fn where_it_stands(&self) -> (usize, Vec<u8>) {
-        (self.depth(), self.place().into_bytes())
+    fn where_it_stands(&self) -> view::Stands {
+        let place = self.place();
+        match self.depth() {
+            0 => view::Stands::root().on(place),
+            depth => view::Stands::page(depth, self.page_at(&place)).on(place),
+        }
+    }
+
+    /// An agent's page is one on any of its tabs and over any range. What no tab of this look opens is
+    /// a page of its own.
+    fn page_at(&self, place: &str) -> String {
+        match links::usage_target(place) {
+            Some((agent, tab, _)) if self.look.tabs().contains(&tab) => agent.to_string(),
+            Some((agent, tab, _)) => format!("{agent}/{}", tab.word()),
+            None => place.to_owned(),
+        }
     }
 
     fn open_route(&mut self, route: &str, cx: &mut Context<Self>) {

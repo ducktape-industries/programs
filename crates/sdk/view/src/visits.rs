@@ -1,15 +1,55 @@
-//! A view's part in its window's history, which the host keeps: the place it names as it settles, and
+//! A view's part in its window's history, which the host keeps: the page it names as it settles, and
 //! whether Back on a page is the view's own pop to that page's parent or the window's, which it is
 //! only while the window holds a visit before this one (`host.before`). A step of the view's own is a
 //! visit over the one it was taken in, so that one is before it from the drawing that shows the step,
-//! ahead of the host's word. A link the app opens here that names no place of the view is said until
-//! the reader goes on.
+//! ahead of the host's word. How a page stands, such as on which of its tabs, is no step and the host
+//! never hears of it: it is kept here for the return to that page. A link the app opens here that
+//! names no place of the view is said until the reader goes on.
+use std::collections::BTreeMap;
+
 use serde::{Deserialize, Serialize};
 
 use crate::design::{self, Ladder};
 use crate::methods::{HostBefore, HostNavigate, HostReturn, HostRoute, Method, Navigation};
 use crate::prelude::Theme;
 use crate::{ClickEvent, Context, Div, View, Window};
+
+/// Where a view stands: the page it shows, how many pages that is over its root, and how the page
+/// stands. The window's history has one visit for a page, however it stands.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct Stands {
+    depth: usize,
+    page: Vec<u8>,
+    on: Option<Vec<u8>>,
+}
+
+impl Stands {
+    /// The view's first page.
+    #[must_use]
+    pub fn root() -> Self {
+        Self::default()
+    }
+
+    /// The page `depth` pages over the root whose name, in bytes only this view reads, opens it again.
+    #[must_use]
+    pub fn page(depth: usize, page: impl Into<Vec<u8>>) -> Self {
+        Self {
+            depth,
+            page: page.into(),
+            on: None,
+        }
+    }
+
+    /// The same page on one of its tabs, over a range or under a filter: `place` is what a return to
+    /// the page opens in place of its name.
+    #[must_use]
+    pub fn on(self, place: impl Into<Vec<u8>>) -> Self {
+        Self {
+            on: Some(place.into()),
+            ..self
+        }
+    }
+}
 
 /// What a view keeps of its window's history: nothing of the visits themselves, which are the host's.
 #[derive(Default)]
@@ -19,6 +59,8 @@ pub struct Visits {
     depth: usize,
     landed: usize,
     named: Vec<u8>,
+    /// How each page stands, or stood as the reader left it, by the page's name.
+    stood: BTreeMap<Vec<u8>, Vec<u8>>,
     arriving: Option<Arriving>,
     unsent: Vec<Navigation>,
     nowhere: Option<String>,
@@ -32,12 +74,12 @@ enum Arriving {
 }
 
 impl Visits {
-    /// The history of a view that opens on `place`, `depth` pages over its root: the reader's first
-    /// step from there is a visit over it.
+    /// The history of a view that opens where it `stands`: the reader's first step from there is a
+    /// visit over it.
     #[must_use]
     pub fn follow<V: View>(
         cx: &mut Context<V>,
-        (depth, place): (usize, Vec<u8>),
+        stands: Stands,
         of: fn(&mut V) -> &mut Visits,
         mut returned: impl FnMut(&mut V, Vec<u8>, &mut Context<V>) + 'static,
     ) -> Self {
@@ -63,8 +105,11 @@ impl Visits {
                         .detach(),
                     false => of(view).before = Some(true),
                 }
-                cx.follow::<HostReturn>((), move |view, place, cx| match place {
-                    Ok(place) => returned(view, place, cx),
+                cx.follow::<HostReturn>((), move |view, page, cx| match page {
+                    Ok(page) => {
+                        let place = of(view).stood_at(page);
+                        returned(view, place, cx);
+                    }
                     Err(refusal) => cx.log_refused("the place to return to", &refusal),
                 })
                 .detach();
@@ -72,14 +117,30 @@ impl Visits {
             });
         })
         .detach();
-        let is_its_root = place.is_empty();
-        let opens = (!is_its_root).then(|| Navigation::Replace(place.clone()));
-        Self {
+        let Stands { depth, page, on } = stands;
+        let is_its_root = page.is_empty();
+        let opens = (!is_its_root).then(|| Navigation::Replace(page.clone()));
+        let mut visits = Self {
             depth,
-            named: place,
+            named: page.clone(),
             unsent: opens.into_iter().collect(),
             ..Self::default()
-        }
+        };
+        visits.keeps(page, on);
+        visits
+    }
+
+    /// Keeps how a page stands, and says whether it stood otherwise.
+    fn keeps(&mut self, page: Vec<u8>, on: Option<Vec<u8>>) -> bool {
+        let stood = match on.clone() {
+            Some(on) => self.stood.insert(page, on),
+            None => self.stood.remove(&page),
+        };
+        stood != on
+    }
+
+    fn stood_at(&self, page: Vec<u8>) -> Vec<u8> {
+        self.stood.get(&page).cloned().unwrap_or(page)
     }
 
     fn answered<V: 'static>(&mut self, serves: bool, cx: &mut Context<V>) {
@@ -169,28 +230,30 @@ impl Visits {
         self.arriving = Some(Arriving::SteppingUnder);
     }
 
-    pub fn settle<V: 'static>(&mut self, (depth, place): (usize, Vec<u8>), cx: &mut Context<V>) {
-        let moved = std::mem::replace(&mut self.named, place.clone()) != place;
+    pub fn settle<V: 'static>(&mut self, stands: Stands, cx: &mut Context<V>) {
+        let Stands { depth, page, on } = stands;
+        let turned = self.keeps(page.clone(), on);
+        let moved = std::mem::replace(&mut self.named, page.clone()) != page;
         let left = std::mem::replace(&mut self.depth, depth);
         let landed_there = left > 0 && self.landed >= left;
         let is_the_links_own = matches!(self.arriving, Some(Arriving::Routed | Arriving::Returned));
-        if moved && !is_the_links_own {
+        if (moved || turned) && !is_the_links_own {
             self.nowhere = None;
         }
         let step = match self.arriving.take() {
             Some(Arriving::Routed) => {
                 self.landed = depth;
-                Some(Navigation::Visit(place))
+                Some(Navigation::Visit(page))
             }
             Some(Arriving::Returned) => {
                 self.landed = depth;
-                Some(Navigation::Replace(place))
+                Some(Navigation::Replace(page))
             }
             Some(Arriving::Replacing) => {
                 if landed_there {
                     self.landed = depth;
                 }
-                moved.then_some(Navigation::Replace(place))
+                moved.then_some(Navigation::Replace(page))
             }
             Some(Arriving::SteppingUnder) | None => moved.then(|| {
                 let was_landed_on = self.landed_on(depth);
@@ -199,7 +262,7 @@ impl Visits {
                 if self.landed_on(depth) != was_landed_on {
                     cx.notify();
                 }
-                Navigation::Visit(place)
+                Navigation::Visit(page)
             }),
         };
         match (step, self.served) {
@@ -276,6 +339,7 @@ mod tests {
     #[derive(Default, Serialize, Deserialize)]
     struct Shelf {
         open: Vec<String>,
+        tab: Option<String>,
         #[serde(skip)]
         visits: Visits,
     }
@@ -299,24 +363,41 @@ mod tests {
     }
 
     impl Shelf {
-        fn where_it_stands(&self) -> (usize, Vec<u8>) {
-            (self.open.len(), self.open.join("/").into_bytes())
+        fn where_it_stands(&self) -> Stands {
+            let page = self.open.join("/");
+            let stands = Stands::page(self.open.len(), page.as_str());
+            match &self.tab {
+                Some(tab) => stands.on(format!("{page}?{tab}")),
+                None => stands,
+            }
         }
 
         fn show(&mut self, place: Vec<u8>, cx: &mut Context<Self>) {
             let place = String::from_utf8(place).unwrap_or_default();
-            let pages = place.split('/').filter(|page| !page.is_empty());
+            let (page, tab) = match place.split_once('?') {
+                Some((page, tab)) => (page, Some(tab.to_owned())),
+                None => (place.as_str(), None),
+            };
+            let pages = page.split('/').filter(|page| !page.is_empty());
             self.open = pages.map(str::to_owned).collect();
+            self.tab = tab;
             self.settle(cx);
         }
 
         fn enter(&mut self, page: &str, cx: &mut Context<Self>) {
             self.open.push(page.to_owned());
+            self.tab = None;
+            self.settle(cx);
+        }
+
+        fn turn(&mut self, tab: &str, cx: &mut Context<Self>) {
+            self.tab = Some(tab.to_owned());
             self.settle(cx);
         }
 
         fn pop(&mut self, cx: &mut Context<Self>) {
             self.open.pop();
+            self.tab = None;
             self.visits.replaces();
             self.settle(cx);
         }
@@ -378,6 +459,18 @@ mod tests {
         cx.run_until_parked();
     }
 
+    fn turn(cx: &mut TestAppContext, view: &Entity<Shelf>, tab: &'static str) {
+        cx.update(view, |shelf, _, cx| shelf.turn(tab, cx));
+        cx.run_until_parked();
+    }
+
+    fn back_to(cx: &mut TestAppContext, view: &Entity<Shelf>, page: &str) -> (String, String) {
+        cx.host().stream::<HostReturn>().send(place(page));
+        cx.run_until_parked();
+        assert_eq!(steps(cx).last(), Some(&Navigation::Replace(place(page))));
+        view.read(|shelf| (shelf.open.join("/"), shelf.tab.clone().unwrap_or_default()))
+    }
+
     #[test]
     fn a_view_opening_on_its_root_names_nothing_and_then_each_place_once_as_it_settles_there() {
         let (mut cx, view) = opened();
@@ -386,6 +479,71 @@ mod tests {
         cx.update(&view, |shelf, _, cx| shelf.settle(cx));
         cx.run_until_parked();
         assert_eq!(steps(&cx), [Navigation::Visit(place("a"))]);
+    }
+
+    #[test]
+    fn a_page_is_one_visit_however_many_of_its_tabs_are_turned_and_back_from_any_leaves_it() {
+        let (mut cx, view) = opened();
+        for tab in ["log", "files", "log"] {
+            turn(&mut cx, &view, tab);
+        }
+        assert!(steps(&cx).is_empty(), "the tabs of the first page");
+        enter(&mut cx, &view, "a");
+        for tab in ["log", "files"] {
+            turn(&mut cx, &view, tab);
+        }
+        assert_eq!(steps(&cx), [Navigation::Visit(place("a"))]);
+        cx.simulate_back();
+        cx.run_until_parked();
+        assert_eq!(steps(&cx).last(), Some(&Navigation::Replace(Vec::new())));
+        view.read(|shelf| assert!(shelf.open.is_empty()));
+    }
+
+    #[test]
+    fn a_page_returned_to_stands_on_the_tab_it_was_left_on() {
+        let (mut cx, view) = opened();
+        turn(&mut cx, &view, "log");
+        enter(&mut cx, &view, "a");
+        turn(&mut cx, &view, "files");
+        enter(&mut cx, &view, "b");
+        let left = |page: &str, tab: &str| (page.to_owned(), tab.to_owned());
+        assert_eq!(back_to(&mut cx, &view, "a"), left("a", "files"));
+        assert_eq!(back_to(&mut cx, &view, ""), left("", "log"));
+        assert_eq!(back_to(&mut cx, &view, "a/b"), left("a/b", ""));
+    }
+
+    #[test]
+    fn a_tab_turned_after_links_led_away_and_back_keeps_the_pages_between() {
+        let (mut cx, view) = opened();
+        for link in ["a", "b", "a?files"] {
+            route(&mut cx, link);
+        }
+        let pages = ["a", "b", "a"].map(|page| Navigation::Visit(place(page)));
+        assert_eq!(steps(&cx), pages);
+        for tab in ["log", "files"] {
+            turn(&mut cx, &view, tab);
+        }
+        assert_eq!(steps(&cx), pages, "nothing is stepped back past");
+        assert_eq!(cx.back_handler(), None, "Back is the window's, to b");
+    }
+
+    #[test]
+    fn a_link_to_another_tab_of_the_page_shown_names_the_same_page() {
+        let (mut cx, view) = opened();
+        enter(&mut cx, &view, "a");
+        route(&mut cx, "a?files");
+        let page = Navigation::Visit(place("a"));
+        assert_eq!(steps(&cx), [page.clone(), page], "which adds no visit");
+        view.read(|shelf| assert_eq!(shelf.tab.as_deref(), Some("files")));
+    }
+
+    #[test]
+    fn a_place_an_older_view_named_with_its_tab_still_opens() {
+        let (mut cx, view) = opened();
+        cx.host().stream::<HostReturn>().send(place("a?files"));
+        cx.run_until_parked();
+        view.read(|shelf| assert_eq!(shelf.tab.as_deref(), Some("files")));
+        assert_eq!(steps(&cx).last(), Some(&Navigation::Replace(place("a"))));
     }
 
     #[test]
@@ -440,6 +598,9 @@ mod tests {
         cx.update(&view, |shelf, _, cx| shelf.settle(cx));
         cx.run_until_parked();
         assert!(says_nothing_opened(&cx), "nobody went anywhere");
+        turn(&mut cx, &view, "log");
+        assert!(!says_nothing_opened(&cx), "a tab is going on too");
+        cx.simulate_link_to_nothing("gone/7");
         enter(&mut cx, &view, "b");
         assert!(!says_nothing_opened(&cx));
     }

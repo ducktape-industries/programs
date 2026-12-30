@@ -44,9 +44,13 @@ The window's Back and Forward know a page by the bytes Files names it with (`Rou
 pages with the same bytes are one page to them: a press from one to the other is no step, and Back
 passes over it. A folder or a file is its path without the leading slash, and Places, the first page,
 is empty. A name that starts with a slash is then free for the others: `/` is Everything, `/history`
-the history, `/snapshot/<id>` a snapshot and `/beside/<path>` a file opened from a list, which returns
-beside its folder's and not as the page a link to it opens. A new page takes such a name too, and
-`Route::visited` reads it back as the pages it stands on.
+the history under a finger, `/snapshot/<id>` a snapshot and `/beside/<path>` a file opened from a list,
+which returns beside its folder's and not as the page a link to it opens. A new page takes such a name
+too, and `Route::visited` reads it back as the pages it stands on.
+
+Under a pointer the history is the other tab of the first page, and a tab is no step. So it is only how
+that page stands there (`Files::where_it_stands`), and the first page is returned to on the tab it was
+left on.
 
 A link to the file already on the screen is no step either: it takes the list away at once, since nothing
 is left to look up, and stands in the same visit (`stands_alone`). So does a link into a pane that starts

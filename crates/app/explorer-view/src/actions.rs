@@ -99,8 +99,12 @@ impl Explorer {
         self.visits.settle(self.where_it_stands(), cx);
     }
 
-    pub(crate) fn where_it_stands(&self) -> (usize, Vec<u8>) {
-        (self.pages.depth(), self.pages.top().path().into_bytes())
+    pub(crate) fn where_it_stands(&self) -> view::Stands {
+        let top = self.pages.top();
+        match top.listed() {
+            true => view::Stands::root().on(top.path()),
+            false => view::Stands::page(self.pages.depth(), top.path()),
+        }
     }
 
     fn stay(&mut self, routed: bool, cx: &mut Context<Self>) {

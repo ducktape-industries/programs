@@ -813,8 +813,7 @@ fn a_link_that_names_no_repository_says_so_over_the_list_until_the_reader_goes_o
 fn back_from_a_link_shows_the_tab_the_commit_or_the_file_it_was_pressed_in() {
     for (mut cx, view) in [desktop(), phone()] {
         follow(&mut cx, "project");
-        press(&mut cx, "forge-tab-commits");
-        assert_eq!(visits(&cx), 1, "a tab is no step of its own");
+        cx.simulate_turn("forge-tab-commits");
         let log = place(&cx);
         press(&mut cx, &format!("forge-commit-{COMMIT}"));
         assert_eq!(visits(&cx), 2, "a commit opened from the list is one step");
@@ -854,8 +853,7 @@ fn links_to_two_commits_of_one_repository_are_two_places() {
 fn back_from_a_change_shows_the_tab_and_the_file_a_link_was_pressed_in() {
     let (mut cx, view) = phone();
     follow(&mut cx, "project/change/1");
-    press(&mut cx, "forge-change-tab-files");
-    assert_eq!(visits(&cx), 1, "a tab is no step of its own");
+    cx.simulate_turn("forge-change-tab-files");
     let files = place(&cx);
     press(&mut cx, "forge-file-src/lib.rs");
     assert_eq!(visits(&cx), 2, "a file is a page over the change");

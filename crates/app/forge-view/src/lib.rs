@@ -240,8 +240,8 @@ impl Forge {
         cx.set_showing(showing);
     }
 
-    fn where_it_stands(&self) -> (usize, Vec<u8>) {
-        (self.nav.depth(), self.place())
+    fn where_it_stands(&self) -> view::Stands {
+        view::Stands::page(self.nav.depth(), self.page_name()).on(self.place())
     }
 }
 

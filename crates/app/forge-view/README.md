@@ -14,14 +14,16 @@ and asks who can edit of whatever program fills the `ownership` role (`policy-vi
   `Nav::pages`, with one overlay over it (`Forge::overlay`: a ref picker, a
   sheet, New repository, Finish your review, or a policy sheet), which Back
   closes first.
-- The place a page is named by for the window's Back (`Nav::place`, sent by `Forge::place`) is its `Nav`,
-  all but the keyboard's row and the dock, so Back shows the tab, commit, file and open folders a link
-  was pressed in. It names the file by its path, never by the version it stood at: Back opens it as a
+- The window's Back knows a page by its name (`Nav::named`, sent by `Forge::page_name`): the repository,
+  the change, the commit, or the file or folder at its ref. The tab of a repository or of a change, the
+  branch picked on a repository's page and the folders open in its tree are only how that page stands
+  (`Nav::place`): they are no step, the app never hears of them, and a return shows them as they were
+  left. The name holds the file by its path, never by the version it stood at: Back opens it as a
   link does (`Nav::goto`), at the ref's head by then. The lines a link marked are the file's: they are
   named with it, go as it closes (`Nav::close_file`), and are scrolled to as the link opens it, not as
   Back returns, since the app puts the page back where it stood. A page over this one (a commit, a file
-  on the phone) is a visit of its own; a tab, or the next file on the same page, renames the visit it
-  stands in (`Forge::settle_showing`).
+  in the code) is a visit of its own; the next file of a change's diff, beside the last, renames the
+  visit it stands in (`Forge::settle_showing`).
 - Who can edit (`policies.rs`): a repository's Settings tab (both designs) and a
   change's details (the desktop sidebar, the phone's Details tab) carry
   policy-view's "Who can edit" row for its `CUSTODY` and `AUTHORSHIP` keys, and

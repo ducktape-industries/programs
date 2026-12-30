@@ -111,13 +111,13 @@ impl Chat {
         self.visits.settle(self.where_it_stands(cx), cx);
     }
 
-    pub(crate) fn where_it_stands(&self, cx: &App) -> (usize, Vec<u8>) {
+    pub(crate) fn where_it_stands(&self, cx: &App) -> view::Stands {
         let place = match &self.room {
             Some(room) => place_of(&room.id, room.thread, self.visit.shown()),
             None if self.inbox_open => INBOX.to_vec(),
             None => Vec::new(),
         };
-        (self.pages(cx).depth(), place)
+        view::Stands::page(self.pages(cx).depth(), place)
     }
 
     pub(crate) fn step_back(&mut self, cx: &mut Context<Self>) {
