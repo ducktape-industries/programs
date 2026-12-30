@@ -1,6 +1,7 @@
 //! The line a folded run of messages stands behind, one press from the messages themselves: a program's run is a
-//! quiet button, and what agents said to one another a line in the words' column, their faces before their names,
-//! and who saw that line has read what is behind it.
+//! quiet button, and what agents said to one another a line in the words' column, their faces before their names and
+//! under them, as far as it fits, the last that was said, which tells how it came out; and who saw that line has read
+//! what is behind it.
 use conversations_contract::Principal;
 use view::design::{Ladder, space};
 use view::prelude::*;
@@ -25,6 +26,16 @@ pub(crate) fn said(chat: &Conversation, burst: &Burst, unfolded: bool) -> String
             words::agents_burst(&names, burst.count, *until)
         }
     }
+}
+
+fn last_said(chat: &Conversation, pane: Pane, burst: &Burst) -> Option<String> {
+    let messages = chat.messages(pane);
+    let last = messages
+        .iter()
+        .rfind(|message| message.seq == *burst.held.end())?;
+    let words = crate::message::quoted(last, chat.names());
+    let on_one_line: Vec<&str> = words.split_whitespace().collect();
+    (!on_one_line.is_empty()).then(|| words::last_said(&last.author, &on_one_line.join(" ")))
 }
 
 pub(crate) fn row(
@@ -54,27 +65,38 @@ pub(crate) fn row(
         }
         Of::Agents { who, .. } => {
             let columns = Columns::of(chat, pane, ladder);
+            let last = is_folded_talk
+                .then(|| last_said(chat, pane, &burst))
+                .flatten();
+            let heard = words::with_state(&label, last.as_deref());
+            let who_talked = div()
+                .flex()
+                .items_center()
+                .gap(space::SM)
+                .child(small_faces(chat, who, theme))
+                .child(div().min_w_0().child(label))
+                .child(design::drop_mark(burst.expanded, ladder.icon_row));
             let line = div()
                 .id(toggle)
                 .w_full()
                 .flex()
-                .items_center()
-                .gap(space::SM)
+                .flex_col()
+                .justify_center()
+                .gap(space::XXS)
                 .pl(columns.words())
                 .pr(columns.edge)
                 .py(space::XS)
                 .when(ladder.touch, |line| line.min_h(ladder.hit))
                 .role(Role::Button)
-                .aria_label(label.clone())
+                .aria_label(heard)
                 .aria_expanded(burst.expanded)
                 .focusable()
                 .on_click(click)
                 .consumes_click()
                 .text_type(ladder.caption)
                 .text_color(theme.muted)
-                .child(small_faces(chat, who, theme))
-                .child(div().min_w_0().child(label))
-                .child(design::drop_mark(burst.expanded, ladder.icon_row));
+                .child(who_talked)
+                .children(last.map(|last| div().truncate().child(last)));
             design::pressed_row(line, ladder).into_any_element()
         }
     };

@@ -170,6 +170,7 @@
     "name_is_answering_here_since": "{name} is answering here since block {height}",
     "name_is_typing": "{name} is typing",
     "name_unread_replies": "{name}, unread replies",
+    "name_words": "{name}: {words}",
     "named_and_others_more": "{named} and {others} more",
     "names": "names",
     "names_and_last": "{names} and {last}",

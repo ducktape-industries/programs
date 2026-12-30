@@ -1657,7 +1657,8 @@ stands; `Given { rows }` with `ROWS` lets the
 embedder supply rows of its own in pages (`RowsAsk`, answered `Rows`), newest first and as far down
 as the screen reaches, each whole under a key of its own, read again from the top on a new revision until a page's `reached`, the
 place in the embedder's order of the oldest entry it read, meets the newest place the view read, and with
-`said_to`, whom the embedder knows a message there was put to though its words name nobody;
+`said_to`, whom the embedder knows a message there was put to though its words name nobody, and
+`told_by`, whose work the conversation is about, so that what that account says there to nobody by name is for whoever follows it;
 `Given { writes_to }` names whom the words written there go to where the title does not, for the field to ask by;
 `Given { hidden }` says the embedder puts the frame away and keeps it in its tree: the view stands as it was for as
 long as the host has it on the screen, as in a page that slides off, and once `host.visible` says that it is off, it

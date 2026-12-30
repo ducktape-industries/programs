@@ -54,6 +54,7 @@ pub(crate) struct Hosted {
     asking: bool,
     refused: bool,
     said_to: BTreeSet<(u64, u64)>,
+    pub(crate) told_by: Option<u64>,
     /// The room is known not to be sealed, so its rows may lie in the view's snapshot.
     is_open: bool,
 }
@@ -82,6 +83,7 @@ impl Serialize for Hosted {
                 reached: self.mark,
                 time: self.whole_down_to,
                 said_to: self.said_to.iter().copied().collect(),
+                told_by: self.told_by,
             },
         });
         read_so_far.serialize(s)
@@ -161,6 +163,7 @@ impl Hosted {
         self.asking = false;
         self.refused = false;
         self.said_to.clear();
+        self.told_by = None;
     }
 
     pub(crate) fn said_to(&self, message: u64) -> impl Iterator<Item = u64> {
@@ -253,8 +256,10 @@ impl Hosted {
             reached,
             time,
             said_to,
+            told_by,
         } = answer;
         self.said_to.extend(said_to);
+        self.told_by = told_by;
         let met = reached.zip(self.mark).is_some_and(|(at, mark)| at <= mark);
         let whole_down_to = time.or(items.last().map(|row| row.time));
         self.take(asked, items);
@@ -633,6 +638,7 @@ mod tests {
         let read = Rows {
             time: Some(3),
             said_to: vec![(4, 7)],
+            told_by: Some(21),
             ..page(vec![row("b", 5), row("a", 4)], Some(1)).expect("a page")
         };
         hosted.landed(Asked::Down, true, Some(read));
@@ -642,6 +648,7 @@ mod tests {
         let mut new = taken_over(&hosted);
         assert_eq!(keys(&new), ["b", "a"]);
         assert_eq!(new.said_to(4).collect::<Vec<_>>(), [7]);
+        assert_eq!(new.told_by, Some(21));
         assert!(
             !new.enter("room", true),
             "it is the room they were read for"

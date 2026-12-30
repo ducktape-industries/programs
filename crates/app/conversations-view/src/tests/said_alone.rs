@@ -126,6 +126,7 @@ fn older_pages_are_read_until_there_are_words() {
 
 const TECH: u64 = 21;
 const REVIEWER: u64 = 56;
+const LEAD: u64 = 22;
 const MINUTE: u64 = 60_000;
 const DAY: u64 = 24 * 60;
 const NOON_OF_A_DAY: u64 = 20_000 * 86_400_000 + 43_200_000;
@@ -145,7 +146,8 @@ pub(super) fn agent(number: u64, name: &str) -> identity::Account {
 fn with_agents(cx: &mut TestAppContext) {
     let tech = agent(TECH, "tech");
     let reviewer = agent(REVIEWER, "reviewer");
-    roster(cx, vec![person(7, "eddy"), tech, reviewer]);
+    let lead = agent(LEAD, "lead");
+    roster(cx, vec![person(7, "eddy"), tech, reviewer, lead]);
 }
 
 pub(super) fn said_to(seq: u64, author: u64, named: u64, text: &str) -> MsgRow {
@@ -200,7 +202,7 @@ fn what_agents_say_to_one_another_is_one_line_and_what_is_said_to_a_person_stand
         cx.simulate_touch(touch);
         framed(&mut cx, false);
         assert_eq!(stands(&view), [1, 2, 3, 4, 5, 6], "a room of its own");
-        framed(&mut cx, true);
+        work_of(&mut cx, TECH);
         assert_eq!(stands(&view), [1, 2, 3, 5, 6]);
         assert!(cx.has_text("it was the clock"), "it answers eddy");
         assert!(
@@ -214,11 +216,14 @@ fn what_agents_say_to_one_another_is_one_line_and_what_is_said_to_a_person_stand
             cx.texts()
         );
         assert!(!cx.has_text("approved"));
+        let how_it_came_out = "reviewer: approved";
+        assert!(cx.has_text(how_it_came_out), "{:?}", cx.texts());
         assert!(says_its_author(&view, 5), "it stands under another's line");
         cx.simulate_click("chat-burst-m3-toggle");
         cx.run_until_parked();
         assert_eq!(stands(&view), [1, 2, 3, 4, 5, 6]);
         assert!(cx.has_text("approved"), "{:?}", cx.texts());
+        assert!(!cx.has_text(how_it_came_out), "it stands whole under it");
         let is_talk = |id: &str| view.read(|chat| chat.is_among_agents(Pane::Timeline, id));
         assert!(is_talk("m3") && is_talk("m4"));
         assert!(!is_talk("m5"));
@@ -309,7 +314,7 @@ fn a_run_a_link_opened_stands_so_until_its_reader_leaves_the_room() {
     let folded = [1, 2, 3, 5, 6];
     for presses in [0, 1, 2] {
         let (mut cx, view, _) = open_on(holding(an_agents_work()), with_agents);
-        framed(&mut cx, true);
+        work_of(&mut cx, TECH);
         for _ in 0..presses {
             cx.simulate_click(run);
             cx.run_until_parked();
@@ -325,7 +330,7 @@ fn a_run_a_link_opened_stands_so_until_its_reader_leaves_the_room() {
         assert_eq!(stands(&view), [1, 2, 3, 4, 5, 6], "{presses} presses");
         let state = cx.snapshot().expect("the view hands its state over");
         let view = (cx.restore::<Conversation>(&state)).expect("new code takes the state");
-        framed(&mut cx, true);
+        work_of(&mut cx, TECH);
         assert_eq!(stands(&view), [1, 2, 3, 4, 5, 6], "as new code takes over");
         goes(&mut cx, &Address::of(a_page()), None);
         goes(&mut cx, &at(), None);
@@ -345,7 +350,7 @@ fn an_unfolded_message_of_agents_shows_two_lines_of_its_words_and_the_rest_when_
     for touch in [false, true] {
         let (mut cx, _view, _) = open_on(holding(rows.clone()), with_agents);
         cx.simulate_touch(touch);
-        framed(&mut cx, true);
+        work_of(&mut cx, TECH);
         cx.simulate_click("chat-burst-m3-toggle");
         cx.run_until_parked();
         let logs = |cx: &TestAppContext| {
@@ -362,7 +367,7 @@ fn an_unfolded_message_of_agents_shows_two_lines_of_its_words_and_the_rest_when_
         assert_eq!(logs(&cx), 2, "{:?}", cx.texts());
         let state = cx.snapshot().expect("the view hands its state over");
         (cx.restore::<Conversation>(&state)).expect("new code takes the state");
-        framed(&mut cx, true);
+        work_of(&mut cx, TECH);
         assert_eq!(logs(&cx), 2, "as new code takes over: {:?}", cx.texts());
         assert!(is_open(&cx), "{:?}", cx.texts());
         cx.simulate_click("chat-message-m3-fold-toggle");
@@ -394,7 +399,7 @@ fn who_manages_an_agent_gives_way_to_the_time_where_a_pane_is_narrow() {
 
 fn stands_when_said(rows: Vec<MsgRow>) -> Vec<u64> {
     let (mut cx, view, _) = open_on(holding(rows), with_agents);
-    framed(&mut cx, true);
+    work_of(&mut cx, LEAD);
     stands(&view)
 }
 
@@ -430,7 +435,7 @@ fn an_answer_stands_whole_while_the_page_that_may_hold_its_question_is_not_read(
         rows.extend((2..many).map(|seq| said_to(seq, REVIEWER, TECH, "read")));
         rows.push(row(many, TECH, "it is live"));
         let (mut cx, view, _) = open_on(holding(rows), with_agents);
-        framed(&mut cx, true);
+        work_of(&mut cx, LEAD);
         let has_older = view.read(|chat| chat.room.as_ref().is_some_and(|room| room.has_older));
         assert!(has_older, "one page does not hold them all");
         stands(&view).contains(&many)
@@ -452,7 +457,7 @@ fn a_message_someone_replied_to_stands_whole_with_its_thread() {
         let a_place_with_threads = conversations::link::path(&Address::of(a_page()), None);
         let route = a_place_with_threads.join("/");
         cx.host().stream::<HostRoute>().send(route);
-        framed(&mut cx, true);
+        work_of(&mut cx, TECH);
         assert_eq!(stands(&view), [1, 2, 3, 4, 5, 6]);
         assert!(
             cx.has_text("tech and reviewer · 1 message"),
@@ -466,7 +471,7 @@ fn a_message_someone_replied_to_stands_whole_with_its_thread() {
 #[test]
 fn who_saw_the_line_has_read_what_agents_said_behind_it() {
     let (mut cx, _view, _) = open_on(holding(an_agents_work()), with_agents);
-    framed(&mut cx, true);
+    work_of(&mut cx, TECH);
     appeared(&mut cx, 3);
     assert_eq!(read_to(&cx), [4]);
     appeared(&mut cx, 6);
@@ -483,6 +488,14 @@ fn with_rows(cx: &mut TestAppContext, rows: Vec<(&str, u64)>) {
     };
     let rows = Rows {
         items: rows.into_iter().map(said).collect(),
+        ..Rows::default()
+    };
+    supplied(cx, rows);
+}
+
+pub(super) fn work_of(cx: &mut TestAppContext, account: u64) {
+    let rows = Rows {
+        told_by: Some(account),
         ..Rows::default()
     };
     supplied(cx, rows);
@@ -510,19 +523,100 @@ fn a_question_that_names_nobody_stands_whole_once_the_embedder_says_it_was_put_t
         row(3, TECH, "read this"),
         row(4, TECH, "what was built"),
     ];
-    let (mut cx, view, _) = open_on(holding(work), with_agents);
-    framed(&mut cx, true);
-    assert_eq!(stands(&view), [1], "the embedder says of none of them");
-    supplied(
-        &mut cx,
-        Rows {
+    for (whose, stand_unasked, stand) in [
+        (LEAD, vec![1], vec![1, 2, 3]),
+        (TECH, vec![1, 2, 3, 4], vec![1, 2, 3, 4]),
+    ] {
+        let (mut cx, view, _) = open_on(holding(work.clone()), with_agents);
+        work_of(&mut cx, whose);
+        assert_eq!(
+            stands(&view),
+            stand_unasked,
+            "whom each was put to is not said"
+        );
+        framed(&mut cx, true);
+        let rows = Rows {
             said_to: vec![(2, 7), (3, REVIEWER)],
+            told_by: Some(whose),
             ..Rows::default()
+        };
+        supplied(&mut cx, rows);
+        assert_eq!(stands(&view), stand, "a line on each side");
+        assert!(cx.has_text("may it go live?"), "{:?}", cx.texts());
+        assert!(!cx.has_text("read this"), "it was put to an agent");
+    }
+}
+
+#[test]
+fn what_the_agent_whose_work_it_is_says_to_nobody_by_name_stands_and_what_others_tell_it_folds() {
+    let work = || {
+        vec![
+            row(1, TECH, "it was the clock"),
+            said_to(2, TECH, REVIEWER, "read this"),
+            row(3, REVIEWER, "approved"),
+            row(4, TECH, "what was built"),
+        ]
+    };
+    for touch in [false, true] {
+        let (mut cx, view, _) = open_on(holding(work()), with_agents);
+        cx.simulate_touch(touch);
+        work_of(&mut cx, TECH);
+        assert_eq!(stands(&view), [1, 2, 4]);
+        assert!(cx.has_text("what was built"), "{:?}", cx.texts());
+        assert!(cx.has_text("reviewer: approved"), "{:?}", cx.texts());
+        let label = cx.interactivity("chat-burst-m2-toggle").aria.label.clone();
+        let label = label.map_or_else(String::new, |label| label.to_string());
+        let heard = "tech and reviewer · 2 messages, reviewer: approved";
+        assert_eq!(label, heard);
+        cx.simulate_click("chat-burst-m2-toggle");
+        cx.run_until_parked();
+        assert_eq!(stands(&view), [1, 2, 3, 4]);
+    }
+    let a_persons = Some(7);
+    for whose in [None, a_persons] {
+        let (mut cx, view, _) = open_on(holding(work()), with_agents);
+        let rows = Rows {
+            told_by: whose,
+            ..Rows::default()
+        };
+        supplied(&mut cx, rows);
+        assert_eq!(stands(&view), [1, 2, 3, 4], "no agent there tells it");
+        assert!(cx.has_text("approved"), "{:?}", cx.texts());
+    }
+}
+
+#[test]
+fn a_message_is_put_to_the_agent_it_opens_by_naming_and_not_to_one_named_after_its_words() {
+    let ends_by_naming = |seq, author, words: &str, named: u64| MsgRow {
+        blocks: parse_message(&format!("{words} <@{named}>")),
+        ..row(seq, author, words)
+    };
+    let result = vec![
+        said_to(1, TECH, REVIEWER, "read this"),
+        ends_by_naming(2, TECH, "It is live. Thank you,", REVIEWER),
+        said_to(3, REVIEWER, TECH, "gladly"),
+    ];
+    let of_its_own = |rows: Vec<MsgRow>| {
+        let (mut cx, view, _) = open_on(holding(rows), with_agents);
+        work_of(&mut cx, TECH);
+        stands(&view)
+    };
+    assert_eq!(of_its_own(result), [1, 2, 3], "a line on each side");
+    let both_named = vec![
+        said_to(1, TECH, REVIEWER, "read this"),
+        MsgRow {
+            blocks: parse_message(&format!("<@{REVIEWER}> it is live, as <@7> asked")),
+            ..row(2, TECH, "it is live")
         },
-    );
-    assert_eq!(stands(&view), [1, 2, 3], "a line on each side");
-    assert!(cx.has_text("may it go live?"), "{:?}", cx.texts());
-    assert!(!cx.has_text("read this"), "it was put to an agent");
+    ];
+    assert_eq!(of_its_own(both_named), [1, 2], "a person is named in it");
+    let by_another = vec![
+        row(1, TECH, "it was the clock"),
+        ends_by_naming(2, REVIEWER, "Approved,", TECH),
+        row(3, REVIEWER, "and merged"),
+        row(4, TECH, "it is live"),
+    ];
+    assert_eq!(of_its_own(by_another), [1, 2, 4], "what one tells it folds");
 }
 
 #[test]
@@ -531,7 +625,7 @@ fn words_the_embedder_supplies_stand_between_messages_and_part_what_stood_togeth
         after_minutes(row(1, 7, "one"), 0),
         after_minutes(row(2, 7, "two"), 2),
         after_minutes(said_to(3, TECH, REVIEWER, "read this"), 3),
-        after_minutes(row(4, REVIEWER, "approved"), 5),
+        after_minutes(said_to(4, REVIEWER, TECH, "approved"), 5),
     ];
     let (mut cx, view, _) = open_on(holding(rows), with_agents);
     framed(&mut cx, true);

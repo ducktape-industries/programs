@@ -669,6 +669,10 @@ pub(crate) fn agents_burst(names: &[String], count: usize, until: Option<u64>) -
     }
 }
 
+pub(crate) fn last_said(name: &str, words: &str) -> String {
+    say!(name_words, name, words)
+}
+
 pub(crate) fn not_drawn(name: &str) -> String {
     say!(name_cant_be_shown_here, name)
 }

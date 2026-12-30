@@ -2,7 +2,7 @@
 //! the text held, and its posted message in the same row once it lands. Then one heard where
 //! whoever runs it says it is, which the chain is asked nothing of while it is written.
 use super::heard::line as named;
-use super::said_alone::{agent, framed, holding, said_to, stands};
+use super::said_alone::{agent, holding, said_to, stands, work_of};
 use super::standstill::{LINE, still};
 use super::working::at_end;
 use super::*;
@@ -505,6 +505,7 @@ fn the_posted_message_takes_the_answers_row_and_the_room_lists_it_once() {
 #[test]
 fn an_answer_read_as_it_was_written_folds_with_what_agents_say_only_once_its_reader_left() {
     const REVIEWER: u64 = 56;
+    const LEAD: u64 = 22;
     for touch in [false, true] {
         let writer = Writer::at(None, "Two words");
         let rows = vec![
@@ -512,12 +513,16 @@ fn an_answer_read_as_it_was_written_folds_with_what_agents_say_only_once_its_rea
             row(2, REVIEWER, "approved"),
         ];
         let (mut cx, view, talk) = open_on(holding(rows), |cx| {
-            let agents = [agent(8, "tech"), agent(REVIEWER, "reviewer")];
+            let agents = [
+                agent(8, "tech"),
+                agent(REVIEWER, "reviewer"),
+                agent(LEAD, "lead"),
+            ];
             roster(cx, agents.into_iter().chain([person(7, "eddy")]).collect());
             writer.answers()(cx);
         });
         cx.simulate_touch(touch);
-        framed(&mut cx, true);
+        work_of(&mut cx, LEAD);
         assert_eq!(stands(&view), [1, 0], "it is written under the line");
         let posted = MsgRow {
             message_id: ANSWER.into(),
@@ -534,10 +539,10 @@ fn an_answer_read_as_it_was_written_folds_with_what_agents_say_only_once_its_rea
             .push(row(4, REVIEWER, "posted unread"));
         moved(&mut cx);
         assert_eq!(stands(&view), [1, 3, 4]);
-        assert!(!says(&cx, "posted unread"), "{:?}", cx.texts());
+        assert!(!cx.has_text("posted unread"), "{:?}", cx.texts());
         let state = cx.snapshot().expect("the view hands its state over");
         let view = (cx.restore::<Conversation>(&state)).expect("new code takes the state");
-        framed(&mut cx, true);
+        work_of(&mut cx, LEAD);
         assert_eq!(stands(&view), [1, 3, 4], "as new code takes over");
         for to in [Address::of(a_page()), at()] {
             let route = conversations::link::path(&to, None).join("/");

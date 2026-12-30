@@ -1,12 +1,12 @@
 //! What agents say to one another in a conversation told with its words alone (`Given::said_alone`): which messages those
-//! are, and whose talk a run of them is. One that names nobody is said to a person as long as a person may be waiting on
-//! its author, whomever else that agent asks for help meanwhile.
+//! are, and whose talk a run of them is. One that opens by naming an agent is put to that agent. One that opens with its
+//! own words is there for whoever follows the work, where the agent whose work it is wrote it (`Rows::told_by`); another's
+//! is said to that agent, unless a person may be waiting on its author, whomever else it asks for help meanwhile.
 use std::collections::BTreeMap;
 
 use abi::open::Open;
-use conversations_contract::Principal;
 use conversations_contract::attributed::mentioned;
-use conversations_contract::{PageRequest, Speakers, ask};
+use conversations_contract::{Block, Mark, PageRequest, Principal, Speakers, ask};
 use view::accounts::Names;
 use view::prelude::*;
 
@@ -56,6 +56,17 @@ impl Turns {
     }
 }
 
+fn opens_by_naming(blocks: &[Block]) -> bool {
+    let Some(Block::Paragraph(spans)) = blocks.first() else {
+        return false;
+    };
+    let first_said = spans.iter().find(|span| !span.text.trim().is_empty());
+    first_said.is_some_and(|span| {
+        let mut marks = span.marks.iter();
+        marks.any(|mark| matches!(mark, Mark::Mention(_)))
+    })
+}
+
 pub(crate) fn are_among_agents(
     messages: &[ChatMessage],
     hosted: &Hosted,
@@ -69,6 +80,8 @@ pub(crate) fn are_among_agents(
             false => Answers::AgentsAlone,
         },
     };
+    let told_by = hosted.told_by.map(Principal::Account);
+    let told_by_an_agent = told_by.as_ref().filter(|by| agent(names, by));
     let of_each = messages.iter().map(|message| {
         if names.program(&message.from).is_some() {
             return false;
@@ -82,10 +95,12 @@ pub(crate) fn are_among_agents(
         let named: Vec<Principal> = said_to.map(Principal::Account).collect();
         let next = named.iter().find(|named| agent(names, named));
         turns.an_agent_speaks(&message.from, next);
-        match named.is_empty() {
-            true => turns.of(&message.from) == Answers::AgentsAlone,
-            false => named.iter().all(|named| agent(names, named)),
-        }
+        let names_a_person = named.iter().any(|named| !agent(names, named));
+        let is_put_to_an_agent =
+            opens_by_naming(&message.blocks) || hosted.said_to(message.seq).next().is_some();
+        let is_said_to_another = told_by_an_agent.is_some_and(|by| *by != message.from);
+        let no_person_waits = turns.of(&message.from) == Answers::AgentsAlone;
+        !names_a_person && (is_put_to_an_agent || (is_said_to_another && no_person_waits))
     });
     of_each.collect()
 }

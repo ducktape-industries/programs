@@ -1,5 +1,5 @@
-//! What the task itself puts in its flow: at the very end, the message it was asked for in; and which messages there
-//! wait for whose answer. Its steps, the reviews among them, are its record's to show (`rows.rs`), and its NOW, which is
+//! What the task itself puts in its flow: at the very end, the message it was asked for in; which messages there wait for
+//! whose answer; and whose work is told there, its owner's. Its steps, the reviews among them, are its record's to show (`rows.rs`), and its NOW, which is
 //! no message, stands at its head (`detail.rs`).
 use ::task_contract::{Happened, Step, TaskRow, What};
 use conversation::frame::{Piece, Row, Rows, RowsAsk};
@@ -113,6 +113,7 @@ pub(crate) async fn read(
             reached: oldest.map(|step| u64::from(step.seq)),
             time: time.into_iter().flatten().min(),
             said_to: waits.collect(),
+            told_by: owner,
         },
         asked_in,
         reviewers: (steps.iter())

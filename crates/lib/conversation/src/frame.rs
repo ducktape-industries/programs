@@ -478,6 +478,8 @@ pub struct Rows {
     pub reached: Option<u64>,
     pub time: Option<u64>,
     pub said_to: Vec<(u64, u64)>,
+    /// Whose work the conversation is about: what that account says there is for whoever follows it.
+    pub told_by: Option<u64>,
 }
 
 impl BorshSerialize for Rows {
@@ -486,7 +488,8 @@ impl BorshSerialize for Rows {
         self.next.serialize(writer)?;
         self.reached.serialize(writer)?;
         self.time.serialize(writer)?;
-        self.said_to.serialize(writer)
+        self.said_to.serialize(writer)?;
+        self.told_by.serialize(writer)
     }
 }
 
@@ -500,12 +503,14 @@ impl BorshDeserialize for Rows {
         let reached = Option::<u64>::deserialize(&mut rest).ok().flatten();
         let time = Option::<u64>::deserialize(&mut rest).ok().flatten();
         let said_to = Vec::<(u64, u64)>::deserialize(&mut rest).unwrap_or_default();
+        let told_by = Option::<u64>::deserialize(&mut rest).ok().flatten();
         Ok(Rows {
             items,
             next,
             reached,
             time,
             said_to,
+            told_by,
         })
     }
 }
@@ -891,6 +896,7 @@ mod tests {
             reached: Some(4),
             time: Some(9),
             said_to: vec![(41, 18)],
+            told_by: Some(21),
         };
         assert_eq!(decode::<Rows>(&encode(&rows)), Some(rows));
     }
@@ -925,6 +931,7 @@ mod tests {
             reached: Some(5),
             time: Some(70),
             said_to: vec![(41, 18)],
+            told_by: Some(21),
         };
         let before_reached = encode(&(Vec::<Vec<u8>>::new(), Some(vec![2u8])));
         assert_eq!(
@@ -933,6 +940,7 @@ mod tests {
                 reached: None,
                 time: None,
                 said_to: Vec::new(),
+                told_by: None,
                 ..rows.clone()
             })
         );
@@ -942,6 +950,7 @@ mod tests {
             Some(Rows {
                 time: None,
                 said_to: Vec::new(),
+                told_by: None,
                 ..rows.clone()
             })
         );
@@ -955,6 +964,21 @@ mod tests {
             decode::<Rows>(&before_said_to),
             Some(Rows {
                 said_to: Vec::new(),
+                told_by: None,
+                ..rows.clone()
+            })
+        );
+        let before_told_by = encode(&(
+            Vec::<Vec<u8>>::new(),
+            Some(vec![2u8]),
+            Some(5u64),
+            Some(70u64),
+            vec![(41u64, 18u64)],
+        ));
+        assert_eq!(
+            decode::<Rows>(&before_told_by),
+            Some(Rows {
+                told_by: None,
                 ..rows.clone()
             })
         );

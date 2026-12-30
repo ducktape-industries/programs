@@ -197,7 +197,7 @@ fn how_a_task_went_says_why_it_was_not_read_and_nothing_where_it_said_one_thing(
 }
 
 #[test]
-fn the_flow_is_told_whose_answer_a_message_of_it_waits_for() {
+fn the_flow_is_told_whose_work_it_is_and_whose_answer_a_message_of_it_waits_for() {
     let mut cx = in_a_window("1111");
     cx.host()
         .handle::<Asked<::task::Task>>(|query| match query {
@@ -211,7 +211,9 @@ fn the_flow_is_told_whose_answer_a_message_of_it_waits_for() {
             }
             query => answer(query, false),
         });
-    assert_eq!(rows_asked(&mut cx, 1, None).said_to, [(41, 18)]);
+    let rows = rows_asked(&mut cx, 1, None);
+    assert_eq!(rows.said_to, [(41, 18)]);
+    assert_eq!(rows.told_by, Some(21), "the task's owner");
 }
 
 #[test]
