@@ -414,6 +414,7 @@ fn a_text_draws_one_child_over_the_words_of_each_range_it_names() {
             code_line: None,
             drawn_ranges: ranges.into_iter().map(|(start, end)| start..end).collect(),
             children,
+            aux_ranges: Default::default(),
         }),
         ..Frame::default()
     };

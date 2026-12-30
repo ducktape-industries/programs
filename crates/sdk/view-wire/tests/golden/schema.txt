@@ -1727,6 +1727,7 @@ Node enum
     code_line: Option(TypeName("CodeLine"))
     drawn_ranges: Seq(TypeName("Range"))
     children: Seq(TypeName("Node"))
+    aux_ranges: Seq(Tuple([TypeName("Range"), U32]))
   1 Anchored struct
     anchor: TypeName("Anchor")
     fit: TypeName("AnchoredFitMode")

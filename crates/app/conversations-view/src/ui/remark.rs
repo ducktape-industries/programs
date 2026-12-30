@@ -4,14 +4,16 @@
 use view::prelude::*;
 
 use super::full;
+use super::message::Whose;
 use crate::Conversation;
+use crate::pressed_on::opens_the_menu_of;
 
 pub(crate) fn view(
     chat: &Conversation,
     id: String,
     link: &str,
     said: Vec<AnyElement>,
-    at_the_right: bool,
+    whose: Whose<'_>,
     cx: &mut Context<Conversation>,
     theme: &Theme,
 ) -> AnyElement {
@@ -23,8 +25,8 @@ pub(crate) fn view(
     let open = cx.listener(move |chat: &mut Conversation, _: &ClickEvent, _, cx| {
         chat.open_in_pane(opens.clone(), cx)
     });
-    let quoted = div()
-        .id(format!("{id}-place"))
+    let quoted = div().id(format!("{id}-place"));
+    let quoted = opens_the_menu_of(quoted, link, whose.menu_of, cx)
         .role(view::Role::Link)
         .aria_label(say!(open_place, place))
         .focusable()
@@ -37,7 +39,7 @@ pub(crate) fn view(
         .child(place)
         .on_click(open)
         .consumes_click();
-    full::quote_on_its_side(chat, id, row, at_the_right)
+    full::quote_on_its_side(chat, id, row, whose.at_the_right)
         .flex()
         .flex_col()
         .gap(design::space::XXS)

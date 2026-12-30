@@ -13,6 +13,7 @@ use view::file_preview::{Preview, Shows, of_type};
 use view::prelude::*;
 
 use crate::Conversation;
+use crate::pressed_on::{Holder, held_on_a_link};
 use crate::programs::Programs;
 use crate::ui::message::Whose;
 use crate::ui::pill::Posted;
@@ -325,15 +326,24 @@ pub(crate) fn standing<'p, 'a>(
         .collect()
 }
 
-pub(crate) fn opens(chat: &Conversation, cx: &mut Context<Conversation>, theme: &Theme) -> OnLink {
+pub(crate) fn opens(
+    chat: &Conversation,
+    menu_of: Option<Holder>,
+    cx: &mut Context<Conversation>,
+    theme: &Theme,
+) -> OnLink {
     let posted = Posted::of(chat, theme);
     let press = cx.listener(|chat, target: &String, _, cx| {
         chat.open_link(target.clone(), cx);
     });
-    OnLink::new(press).drawing(move |target, words| {
+    let opens = OnLink::new(press).drawing(move |target, words| {
         let tag = posted.as_ref()?.tag(target, words)?;
         Some(tag.pill(None))
-    })
+    });
+    match menu_of {
+        Some(holder) => opens.holding(held_on_a_link(holder, cx)),
+        None => opens,
+    }
 }
 
 fn attached_page(block: &Block, chain: &str) -> Option<String> {

@@ -358,6 +358,8 @@ pub(crate) const REPLY_IN_THREAD: Words = crate::sentences::reply_in_thread;
 pub(crate) const ALSO_TO_CHANNEL: Words = crate::sentences::share_to_channel;
 pub(crate) const IN_A_THREAD: Words = crate::sentences::replied_in_thread;
 pub(crate) const COPY_LINK: Words = crate::sentences::copy_link;
+pub(crate) const COPY_LINK_ADDRESS: Words = crate::sentences::copy_link_address;
+pub(crate) const COPY_MESSAGE_LINK: Words = crate::sentences::copy_message_link;
 pub(crate) const OPEN_SEPARATELY: Words = crate::sentences::open_separately;
 pub(crate) const HIDE: Words = crate::sentences::hide;
 pub(crate) const OPEN_THREAD: Words = crate::sentences::open_thread;
@@ -385,6 +387,7 @@ pub(crate) const DELETE_QUESTION: Words = crate::sentences::delete_this_message;
 pub(crate) const DELETE_LEAVES: Words = crate::sentences::it_leaves_room_for_everyone;
 pub(crate) const DELETE_ASKED: Words = crate::sentences::delete_this_message_it_leaves;
 pub(crate) const MESSAGE_LINK: Words = crate::sentences::message_link;
+pub(crate) const LINK_ADDRESS: Words = crate::sentences::link_address;
 
 pub(crate) fn copied(what: &str) -> String {
     say!(copied_what, what)

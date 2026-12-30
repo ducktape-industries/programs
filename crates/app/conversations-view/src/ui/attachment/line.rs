@@ -4,7 +4,7 @@
 use super::gallery::played;
 use crate::attach::line::{HIGH, wide};
 use crate::attach::{Drawing, Place, Tile};
-use crate::copy_picture::Holder;
+use crate::pressed_on::{Holder, PressedOn};
 use crate::ui::message::Whose;
 use crate::{Conversation, words};
 use conversations_contract::message::Attachment;
@@ -135,8 +135,8 @@ fn tile(
         .child(shown);
     match holder.filter(|_| chat.opens_over()) {
         Some(holder) => {
-            let picture = (file.path.clone(), file.snapshot);
-            crate::copy_picture::opens_its_menu(tile, picture, holder, touch, cx).into_any_element()
+            let picture = PressedOn::Picture((file.path.clone(), file.snapshot));
+            crate::pressed_on::opens_its_menu(tile, picture, holder, touch, cx).into_any_element()
         }
         None => tile.into_any_element(),
     }

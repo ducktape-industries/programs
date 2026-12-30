@@ -158,6 +158,9 @@ pub(super) fn gen_rich_text(rng: &mut Rng) -> Node {
         2 => children.push(gen_text(rng)),
         _ => {}
     }
+    let aux_ranges = (0..rng.next_range(3))
+        .map(|at| (rng.next_range(4)..rng.next_range(8), at as u32))
+        .collect();
     Node::RichText {
         id: Some(gen_id(rng)),
         style: PLAIN,
@@ -173,6 +176,7 @@ pub(super) fn gen_rich_text(rng: &mut Rng) -> Node {
         code_line: None,
         drawn_ranges: drawn_ranges.into(),
         children,
+        aux_ranges,
     }
 }
 

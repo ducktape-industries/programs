@@ -12,6 +12,7 @@ use view::HighlightStyle;
 use view::prelude::*;
 
 use crate::Conversation;
+use crate::pressed_on::{Holder, heard_on_its_links};
 use crate::ui::pill::{Posted, Tag};
 use crate::words;
 use view::accounts::Names;
@@ -934,7 +935,7 @@ pub(crate) fn drawn_line(
     id: ElementId,
     spans: &[Span],
     chat: &Conversation,
-    found: &crate::find::Found,
+    heard: (&crate::find::Found, Option<Holder>),
     height: view::Rems,
     newest: Option<(Newest<'_>, &Theme)>,
     cx: &mut Context<Conversation>,
@@ -949,17 +950,17 @@ pub(crate) fn drawn_line(
     if one_text_holds_it {
         let pictures = shows.then_some((custom, height));
         let Some((newest, theme)) = newest else {
-            let line = one_text(id, &styled, pictures, found, None, cx, run);
+            let line = one_text(id, &styled, pictures, heard, None, cx, run);
             return Line::Text(line);
         };
         let text: String = styled.iter().map(|span| span.text.as_str()).collect();
         let ink = newest.ink(theme);
         let stands = Some((newest.begins(&text, chat.names()), ink));
         let piece = format!("{id}-written-{}", text.len());
-        let line = one_text(id, &styled, pictures, found, stands, cx, run);
+        let line = one_text(id, &styled, pictures, heard, stands, cx, run);
         return Line::Written(comes_clear(piece, ink).child(line));
     }
-    let flow = flow(id, &styled, custom, found, height, cx, run);
+    let flow = flow(id, &styled, custom, heard.0, height, cx, run);
     Line::Flow(flow.w_full())
 }
 
@@ -1043,7 +1044,7 @@ fn one_text(
     id: ElementId,
     styled: &[ChatSpan],
     pictures: Option<(&crate::custom::Custom, view::Rems)>,
-    found: &crate::find::Found,
+    (found, menu_of): (&crate::find::Found, Option<Holder>),
     stands: Option<(usize, Hsla)>,
     cx: &mut Context<Conversation>,
     run: impl Fn(&ChatSpan) -> Run,
@@ -1096,12 +1097,14 @@ fn one_text(
     let line = match targets.is_empty() {
         true => line,
         false => {
+            let leads = targets.clone();
             let open = cx.processor(move |chat, index: usize, _window, cx| {
                 if let Some(target) = targets.get(index) {
                     chat.open_link(target.clone(), cx);
                 }
             });
-            line.on_click(clickable, open)
+            heard_on_its_links(line, clickable.clone(), leads, menu_of, cx)
+                .on_click(clickable, open)
         }
     };
     (over.into_iter()).fold(line, |line, (range, over)| line.draw_over(range, over))

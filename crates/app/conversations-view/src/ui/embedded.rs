@@ -23,6 +23,7 @@ fn a_third_of_the_pane(size: Size<Pixels>) -> Pixels {
 /// The message a card stands under.
 #[derive(Clone, Copy, Default, PartialEq)]
 pub(crate) struct Under {
+    pub(crate) menu_of: Option<crate::pressed_on::Holder>,
     pub(crate) arrives: bool,
     pub(crate) at_the_right: bool,
 }
@@ -36,6 +37,7 @@ pub(crate) fn linking(
     ladder: &Ladder,
 ) -> Vec<AnyElement> {
     let under = Under {
+        menu_of: super::message::menu_of(chat, message, pane),
         arrives: chat.arrives(pane, &message.id),
         at_the_right: super::full::is_own(chat, message),
     };
@@ -183,7 +185,10 @@ fn drawn(
         true => super::full::COLUMN,
         false => design::widths::DETAIL,
     };
-    let drawn = design::link_card(id, linked, &card.ladder, theme, toggle, open)
+    let has_its_menu =
+        |shown| crate::pressed_on::opens_the_menu_of(shown, link, card.under.menu_of, cx);
+    let ladder = &card.ladder;
+    let drawn = design::link_card_hearing(id, linked, ladder, theme, toggle, open, has_its_menu)
         .w(widest)
         .max_w_full()
         .bg(theme.background);

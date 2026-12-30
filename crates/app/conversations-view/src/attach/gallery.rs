@@ -1,6 +1,6 @@
 //! One open selection for one attachment or several, sent or still staged in a composer, as the
 //! gallery they are seen in holds it, and handoff to the device viewer.
-use crate::copy_picture::Holder;
+use crate::pressed_on::Holder;
 use crate::{
     Conversation,
     attach::{

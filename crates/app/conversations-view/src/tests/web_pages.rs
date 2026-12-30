@@ -5,7 +5,8 @@ use super::*;
 use conversations::frame::POST;
 use conversations::{Block, LinkedPage, Mark, Op, PagePicture, Span, WebPage};
 use view::methods::{
-    self, FrameAsk, HostMethods, Hosted, LinkPage, LinkPlace, Method, OpPut, Putting,
+    self, ClipboardWrite, FrameAsk, HostMethods, Hosted, LinkPage, LinkPlace, Method, OpPut,
+    Putting,
 };
 use view::testing::laid::laid;
 use view::wire::Node;
@@ -224,6 +225,28 @@ fn a_page_shows_its_title_site_words_and_picture_and_opens_where_it_is_pressed()
         cx.simulate_click(&part("open"));
         cx.run_until_parked();
         assert_eq!(cx.host().visited(LinkPlace::Here), [LINK]);
+    }
+}
+
+#[test]
+fn a_menu_opened_on_a_page_copies_its_link_among_several() {
+    for (touch, copies) in [
+        (false, "chat-menu-copy-link-address"),
+        (true, "chat-actions-copy-link-address"),
+    ] {
+        let talk = showing(a_page_says());
+        let another = Span {
+            text: "the tape".into(),
+            marks: vec![Mark::Link("https://example.com/tape".into())],
+        };
+        for row in talk.rows.borrow_mut().iter_mut() {
+            row.blocks.push(Block::Paragraph(vec![another.clone()]));
+        }
+        let (mut cx, _view) = beside_faces(touch, talk);
+        cx.host().handle::<ClipboardWrite>(|_| Ok(()));
+        again::opens_the_menu(&mut cx, &part("open"), touch);
+        again::clicks(&mut cx, copies);
+        assert_eq!(cx.host().requests::<ClipboardWrite>(), [LINK]);
     }
 }
 

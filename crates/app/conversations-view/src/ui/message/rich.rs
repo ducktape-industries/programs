@@ -2,7 +2,7 @@
 //! designs share ([`crate::message::drawn_line`]).
 use super::*;
 use crate::find::Found;
-use crate::message::{ChatSpan, Line, Newest, Run, drawn_line};
+use crate::message::{ChatSpan, Line, Run, drawn_line};
 use crate::ui::pill::Posted;
 
 pub(crate) fn rich_line(
@@ -10,26 +10,28 @@ pub(crate) fn rich_line(
     id: ElementId,
     spans: &[Span],
     found: &Found,
+    whose: Whose<'_>,
     cx: &mut Context<Conversation>,
     theme: &Theme,
 ) -> Line {
-    written_line(chat, id, spans, found, None, cx, theme)
+    written_line(chat, id, spans, found, whose.written_out(), cx, theme)
 }
 
-/// A line of which `newest` came last, or one that is written to its end.
+/// A line of which `whose` newest came last, or one that is written to its end.
 pub(super) fn written_line(
     chat: &Conversation,
     id: ElementId,
     spans: &[Span],
     found: &Found,
-    newest: Option<Newest<'_>>,
+    whose: Whose<'_>,
     cx: &mut Context<Conversation>,
     theme: &Theme,
 ) -> Line {
     let posted = Posted::of(chat, theme);
     let height = crate::custom::height(design::POINTER.body);
-    let newest = newest.map(|newest| (newest, theme));
-    drawn_line(id, spans, chat, found, height, newest, cx, |span| {
+    let newest = whose.newest.map(|newest| (newest, theme));
+    let heard = (found, whose.menu_of);
+    drawn_line(id, spans, chat, heard, height, newest, cx, |span| {
         run(span, posted.as_ref(), theme)
     })
 }

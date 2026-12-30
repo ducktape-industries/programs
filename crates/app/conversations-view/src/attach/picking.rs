@@ -156,7 +156,7 @@ impl Conversation {
             let kept = files.kept(file);
             kept.is_some_and(|kept| kept.sealed.is_some() == is_sealed)
         });
-        let Some(pressed) = &self.menu_picture else {
+        let Some(pressed) = self.menu_picture() else {
             return known;
         };
         let pressed = known.into_iter().find(|file| key_of(file) == *pressed);

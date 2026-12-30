@@ -6,7 +6,9 @@ use view::FontWeight;
 use view::prelude::*;
 
 use crate::links::{self, Rooms};
+use crate::pressed_on::opens_the_menu_of;
 use crate::ui::full;
+use crate::ui::message::Whose;
 use crate::{Conversation, Pane, composer::Target, links_shown::LinksShown, words};
 
 #[derive(Default)]
@@ -45,7 +47,7 @@ pub(crate) fn card(
     key: &str,
     quoted: (String, Option<&MsgRow>),
     body: Vec<AnyElement>,
-    at_the_right: bool,
+    whose: Whose<'_>,
     cx: &mut Context<Conversation>,
     theme: &Theme,
 ) -> AnyElement {
@@ -56,8 +58,8 @@ pub(crate) fn card(
     };
     let address = link.clone();
     let opens = cx.listener(move |chat, _: &ClickEvent, _, cx| chat.open_link(link.clone(), cx));
-    let header = div()
-        .id(format!("{key}-source"))
+    let header = div().id(format!("{key}-source"));
+    let header = opens_the_menu_of(header, &address, whose.menu_of, cx)
         .resource(address)
         .role(view::Role::Link)
         .aria_label(say!(open_quoted_message_by_source, source))
@@ -68,7 +70,7 @@ pub(crate) fn card(
         .child(source)
         .on_click(opens)
         .consumes_click();
-    let card = full::quote_on_its_side(chat, key.to_owned(), row, at_the_right);
+    let card = full::quote_on_its_side(chat, key.to_owned(), row, whose.at_the_right);
     let body = div()
         .id(format!("{key}-quoted"))
         .flex()

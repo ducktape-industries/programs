@@ -6,8 +6,8 @@ use view::prelude::*;
 use view::sentence;
 
 use crate::composer::Target;
-use crate::copy_picture::Holder;
 use crate::message::{Around, ChatMessage, chat_message, mark_message_groups, unread_seq, zone};
+use crate::pressed_on::Holder;
 use crate::state::{RowStamps, Spot};
 use crate::{
     Closing, Control, Conversation, CopyRange, Folded, InThread, Menu, Mode, Pane, links, queries,
@@ -154,7 +154,9 @@ impl Conversation {
             .menu
             .as_ref()
             .is_some_and(|menu| menu.pane == pane && menu.seq == seq && menu.mode == mode);
-        self.settle_menu_picture(pane, seq, reopened);
+        if !reopened {
+            self.menu_on = None;
+        }
         self.menu = Some(Menu::new(pane, seq, mode, from));
         self.lift = self.lift.opened_anew();
         self.menu_cursor = 0;
@@ -190,7 +192,7 @@ impl Conversation {
 
     pub(crate) fn close_menu(&mut self) {
         self.menu = None;
-        self.menu_picture = None;
+        self.menu_on = None;
         self.reactors_shown = None;
     }
 
@@ -709,7 +711,7 @@ impl Conversation {
             .count()
     }
 
-    /// None before the session names a chain: Copy link is not offered.
+    /// None before the session names a chain: Copy message link is not offered.
     pub(crate) fn message_link(&self, seq: u64) -> Option<String> {
         let id = self.room_id();
         let chain = &self.session.chain_id;

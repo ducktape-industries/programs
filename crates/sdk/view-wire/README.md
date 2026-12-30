@@ -1145,6 +1145,16 @@ with more ranges than children, or fewer, is refused. A text whose style cuts it
 ellipsis draws its words. A host below it holds no children of a text, so a view gives them only to a
 host at that level (`Hosted::draws_text_ranges`).
 
+At wire level 137 (`AUX_RANGE_LEVEL`) the words at a range in a `Node::RichText`'s `aux_ranges` hear
+what a node hears by `on_aux_click`: the range's route gets `Event::AuxClick`. It comes as the second
+button goes down on them, for that is when a menu opens, as a finger held on them is recognized, and,
+where the range is also in `clickable_ranges`, as the Menu key or Shift+F10 is pressed or a screen
+reader asks for the menu while the keys or the reader are on it (`ClickEvent::Keyboard`, which says
+where the words stand). The press is then the text's: no node around it hears it, and the finger that
+lifts clicks nothing. A press on other words is what it was. A range that doesn't fall on the text's
+letters is left out. A host below this level skips the ranges and gives the nodes around the text every
+press, so a view needs not ask: it hears there what it heard before.
+
 A `Node::Field` carries `marks` (styles, comments and a find's matches over
 byte ranges of its text) and `edge_claims` (keys the view takes only with the caret on the field's
 first or last row), and a `TextChange` carries the marks where the host's edits

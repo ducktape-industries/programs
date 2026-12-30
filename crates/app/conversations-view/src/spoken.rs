@@ -10,9 +10,9 @@ use view::prelude::*;
 use view::{Div, Stateful};
 
 use crate::attach::{FileKey, key_of};
-use crate::copy_picture::Holder;
 use crate::find::Found;
 use crate::message::ChatMessage;
+use crate::pressed_on::Holder;
 use crate::{Conversation, Pane, words};
 
 type Key = (u64, FileKey);

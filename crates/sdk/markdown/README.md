@@ -45,7 +45,9 @@ its `parse` feature, pulldown-cmark. It reads nothing from a network and writes 
   folder, each segment's `%XX` read by ducklink; never above the root). forge-view opens a path
   in the repository, files-view in the network's files; chat-view opens a link or a mention as it
   opens one in a paragraph. `OnLink::drawing` draws a div of the caller's over a link's words, as
-  conversations-view does over a mention's.
+  conversations-view does over a mention's. `OnLink::holding` hears the second button and a held
+  finger on a link, as conversations-view does to copy it; without it the nodes around the document
+  hear them.
 - Labels (`crates/lib/prose/src/labels.rs`): `labels::bare_links(blocks)` lists the links drawn as their own address, and
   `labels::labelled(blocks, label)` draws each of them as the label `label` gives it (a view's
   `view::labels::Labels::label`), pressed to its address as before; a `[text](url)` link keeps

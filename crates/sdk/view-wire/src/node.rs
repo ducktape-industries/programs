@@ -188,6 +188,10 @@ pub enum Node {
         drawn_ranges: Box<[std::ops::Range<usize>]>,
         #[serde(default)]
         children: Vec<Node>,
+        /// The words that hear a press of the second button or a held finger, each range with the
+        /// route of its [`crate::Event::AuxClick`], ahead of what the nodes around the text hear.
+        #[serde(default)]
+        aux_ranges: Box<[(std::ops::Range<usize>, u32)]>,
     },
     /// A native GPUI anchored element. The host owns fitting and clipping.
     Anchored {

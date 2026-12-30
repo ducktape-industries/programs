@@ -1519,6 +1519,21 @@ impl TestAppContext {
         };
         self.run(vec![event]);
     }
+    /// The words at `index` of those the rich text `key` hears aux clicks on take `click`: the second
+    /// button, a held finger or the keys' ask for a menu. The nodes around the text hear none of it.
+    pub fn simulate_rich_aux_click(&mut self, key: &str, index: usize, click: &gpui::ClickEvent) {
+        let Node::RichText { aux_ranges, .. } = self.node(key) else {
+            panic!("{key:?} is no rich text");
+        };
+        let Some((_, handler)) = aux_ranges.get(index) else {
+            panic!("{key:?} hears aux clicks on {} ranges", aux_ranges.len());
+        };
+        let event = Event::AuxClick {
+            handler: *handler,
+            event: click.into(),
+        };
+        self.run(vec![event]);
+    }
     /// The pointer moves to character `index` of the rich text `key`
     /// (`None`: off its text): its hover route, and over a character, its
     /// tooltip's request for that character.

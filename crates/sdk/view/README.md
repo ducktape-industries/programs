@@ -1407,6 +1407,12 @@ token's id as its own, so ids inside it meet none of another token's.
 selection, a copy and a screen reader still meet the words
 (`Hosted::draws_text_ranges`).
 
+`InteractiveText::on_aux_click(ranges, listener)` hears which of `ranges` the second button went down
+on, a finger was held on, or the Menu key asked about, so a menu can be of the very link under the
+hand. The nodes around the text don't hear that press. In an app from before it they hear every one, as
+they hear one beside the ranges, so what the menu does without a link stays with them. A link drawn as
+a card hears it on its link: `design::link_card_hearing` puts the listener there.
+
 ## When a view renders, and who decides
 
 A view renders on the tick after it called `cx.notify()`, once however many

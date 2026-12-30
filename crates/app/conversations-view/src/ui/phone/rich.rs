@@ -14,7 +14,7 @@ use crate::Conversation;
 use crate::Pane;
 use crate::fences::message_key;
 use crate::markup::{Drawn, Piece, Standing, folded_key, nested, opens, pieces, standing};
-use crate::message::{ChatMessage, ChatSpan, Line, Newest, Run, SpanStyle, drawn_line};
+use crate::message::{ChatMessage, ChatSpan, Line, Run, SpanStyle, drawn_line};
 use crate::ui::full;
 use crate::ui::message::Whose;
 use crate::ui::pill::Posted;
@@ -135,7 +135,7 @@ fn piece_view(
                 ),
                 None => Vec::new(),
             };
-            crate::ui::remark::view(chat, id, &link, said, whose.at_the_right, cx, theme)
+            crate::ui::remark::view(chat, id, &link, said, whose, cx, theme)
         }
         Piece::Fenced(lang, text) => {
             let (block, place) = whose.fence_at(&id);
@@ -156,7 +156,7 @@ fn piece_view(
             chat.fences.draw(fence, ladder, theme, cx)
         }
         Piece::Markdown(block) => {
-            let opens = opens(chat, cx, theme);
+            let opens = opens(chat, whose.menu_of, cx, theme);
             if let (markdown::Block::Table(rows), true) = (&block, chat.full_width) {
                 return markdown::phone::ruled_table(&id, rows, &opens, ladder, theme);
             }
@@ -185,6 +185,7 @@ fn block_view(
                         chat,
                         ElementId::from(format!("{id}-source-{}", citation.reference)),
                         &spans,
+                        whose,
                         cx,
                         theme,
                     )
@@ -211,7 +212,7 @@ fn block_view(
             };
             let label: String = said.iter().map(|span| span.text.as_str()).collect();
             let said_id = ElementId::from(format!("{id}-said"));
-            let summary = runs(chat, said_id, &said, cx, theme);
+            let summary = runs(chat, said_id, &said, whose, cx, theme);
             let folded = chat.opened(&id).then(|| {
                 let folded_id = folded_key(&id);
                 let whose = whose.among_words();
@@ -243,15 +244,14 @@ fn block_view(
                     ),
                     None => Vec::new(),
                 };
-                let at_the_right = whose.at_the_right;
-                crate::quoting::card(chat, &id, (link, row), body, at_the_right, cx, theme)
+                crate::quoting::card(chat, &id, (link, row), body, whose, cx, theme)
             }
             None => div()
                 .border_l_2()
                 .border_color(theme.border_strong)
                 .pl(QUOTE_INSET)
                 .text_color(theme.muted)
-                .child(runs(chat, id.into(), spans, cx, theme))
+                .child(runs(chat, id.into(), spans, whose, cx, theme))
                 .into_any_element(),
         },
         Block::Attachment(file) => crate::ui::attachment::view(
@@ -280,6 +280,7 @@ fn block_view(
                 chat,
                 id.into(),
                 &crate::message::notice_spans(notice, &chat.session.chain_id),
+                whose,
                 cx,
                 theme,
             )))
@@ -306,14 +307,12 @@ fn block_view(
                     chat,
                     id.into(),
                     &item,
-                    whose.newest,
+                    whose,
                     cx,
                     theme,
                 )))
                 .into_any_element(),
-            None => {
-                written_runs(chat, id.into(), spans, whose.newest, cx, theme).into_any_element()
-            }
+            None => written_runs(chat, id.into(), spans, whose, cx, theme).into_any_element(),
         },
     }
 }
@@ -374,26 +373,28 @@ fn runs(
     chat: &Conversation,
     id: ElementId,
     spans: &[Span],
+    whose: Whose<'_>,
     cx: &mut Context<Conversation>,
     theme: &Theme,
 ) -> Line {
-    written_runs(chat, id, spans, None, cx, theme)
+    written_runs(chat, id, spans, whose.written_out(), cx, theme)
 }
 
-/// A line of which `newest` came last, or one that is written to its end.
+/// A line of which `whose` newest came last, or one that is written to its end.
 fn written_runs(
     chat: &Conversation,
     id: ElementId,
     spans: &[Span],
-    newest: Option<Newest<'_>>,
+    whose: Whose<'_>,
     cx: &mut Context<Conversation>,
     theme: &Theme,
 ) -> Line {
     let posted = Posted::of(chat, theme);
     let found = crate::find::Found::default();
     let height = crate::custom::height(design::TOUCH.body);
-    let newest = newest.map(|newest| (newest, theme));
-    drawn_line(id, spans, chat, &found, height, newest, cx, |span| {
+    let newest = whose.newest.map(|newest| (newest, theme));
+    let heard = (&found, whose.menu_of);
+    drawn_line(id, spans, chat, heard, height, newest, cx, |span| {
         run(span, posted.as_ref(), theme)
     })
 }

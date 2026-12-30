@@ -253,9 +253,7 @@ pub struct Conversation {
     #[serde(skip)]
     pub(crate) voices: crate::voice::Voices,
     #[serde(skip)]
-    pub(crate) picture_pressed_for_menu: Option<crate::attach::FileKey>,
-    #[serde(skip)]
-    pub(crate) menu_picture: Option<crate::attach::FileKey>,
+    pub(crate) menu_on: Option<crate::pressed_on::PressedOn>,
     /// The draft whose files the person is picking on this device.
     #[serde(skip)]
     pub(crate) picks_for: Option<String>,

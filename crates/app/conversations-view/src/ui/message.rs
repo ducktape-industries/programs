@@ -20,11 +20,11 @@ use view::accounts::Names;
 mod cells;
 mod controls;
 pub(crate) mod rich;
-use crate::copy_picture::Holder;
 use crate::fences::message_key;
 use crate::find::Found;
 use crate::in_place::says_it_shows_more;
 use crate::markup::{Drawn, Part, Piece, Standing, folded_key, nested, opens, pieces, standing};
+use crate::pressed_on::Holder;
 use crate::state::Spot;
 use crate::words;
 use crate::worn::Beside;
@@ -113,7 +113,7 @@ impl Seen {
         cx: &mut Context<Conversation>,
     ) -> Self {
         let seq = message.seq;
-        let holder = crate::copy_picture::holder(pane, message);
+        let holder = crate::pressed_on::holder(pane, message);
         let files = chat.files();
         let written = crate::markup::embedded_in(chat, &message.blocks, Some(&message.from));
         let made = crate::ui::story::made(chat, message);
@@ -933,7 +933,7 @@ fn said(
         });
     let debug = crate::post_debug::draw(chat, message, theme, ladder);
     let proposal = proposal_controls(chat, message, pane, cells, cx, theme, ladder);
-    let link_cards = crate::ui::link_card::cards(chat, message, cx, theme, ladder);
+    let link_cards = crate::ui::link_card::cards(chat, message, pane, cx, theme, ladder);
     let linking = crate::ui::embedded::linking(chat, message, pane, cx, theme, ladder);
     let fold = fold_control(chat, message, pane, cells, cx, theme, ladder);
     let look = (theme, ladder);
@@ -1064,6 +1064,8 @@ pub(crate) struct Whose<'a> {
     drawn_as: &'a str,
     pub(crate) author: Option<&'a Principal>,
     pub(crate) holder: Option<Holder>,
+    /// The message whose menu a press in its words opens, a message it quotes included.
+    pub(crate) menu_of: Option<Holder>,
     pub(crate) carded: Option<&'a conversations_contract::message::Attachment>,
     pub(crate) arrives: bool,
     in_thread: bool,
@@ -1074,6 +1076,10 @@ pub(crate) struct Whose<'a> {
     pub(crate) at_the_right: bool,
     /// The cards of what its words link stand under them.
     pub(crate) unfolds_links: bool,
+}
+
+pub(crate) fn menu_of(chat: &Conversation, message: &ChatMessage, pane: Pane) -> Option<Holder> {
+    crate::pressed_on::holder(pane, message).filter(|_| chat.opens_over())
 }
 
 impl<'a> Whose<'a> {
@@ -1087,7 +1093,8 @@ impl<'a> Whose<'a> {
             message_id: &message.id,
             drawn_as,
             author: Some(&message.from),
-            holder: crate::copy_picture::holder(pane, message),
+            holder: crate::pressed_on::holder(pane, message),
+            menu_of: menu_of(chat, message, pane),
             carded: chat.drawn_by_card(message),
             arrives: chat.arrives(pane, &message.id),
             in_thread: matches!(pane, Pane::Thread(_)),
@@ -1105,6 +1112,7 @@ impl<'a> Whose<'a> {
             drawn_as: key,
             author,
             holder: None,
+            menu_of: None,
             carded: None,
             arrives: false,
             in_thread: false,
@@ -1118,6 +1126,7 @@ impl<'a> Whose<'a> {
 
     pub(crate) fn under(self) -> super::embedded::Under {
         super::embedded::Under {
+            menu_of: self.menu_of,
             arrives: self.arrives,
             at_the_right: self.at_the_right,
         }
@@ -1127,6 +1136,13 @@ impl<'a> Whose<'a> {
         let last = block + 1 == blocks.len();
         Self {
             newest: self.newest.filter(|_| last),
+            ..self
+        }
+    }
+
+    pub(crate) fn written_out(self) -> Self {
+        Self {
+            newest: None,
             ..self
         }
     }
@@ -1144,6 +1160,7 @@ impl<'a> Whose<'a> {
             drawn_as,
             author: Some(&row.author),
             holder: None,
+            menu_of: self.menu_of,
             carded: None,
             arrives: false,
             in_thread: self.in_thread,
@@ -1264,7 +1281,7 @@ fn piece_view(
                 ),
                 None => Vec::new(),
             };
-            crate::ui::remark::view(chat, id, &link, said, whose.at_the_right, cx, theme)
+            crate::ui::remark::view(chat, id, &link, said, whose, cx, theme)
         }
         Piece::Fenced(lang, text) => {
             let (block, place) = whose.fence_at(&id);
@@ -1285,7 +1302,7 @@ fn piece_view(
             chat.fences.draw(fence, &chat.layout.ladder, theme, cx)
         }
         Piece::Markdown(block) => {
-            let opens = opens(chat, cx, theme);
+            let opens = opens(chat, whose.menu_of, cx, theme);
             let drawn = match (&block, chat.full_width) {
                 (markdown::Block::Table(rows), true) => {
                     markdown::desktop::ruled_table(&id, rows, theme, &opens)
@@ -1685,6 +1702,7 @@ fn block_view(
                         ElementId::from(format!("{key}-source-{}", citation.reference)),
                         &spans,
                         found,
+                        whose,
                         cx,
                         theme,
                     )
@@ -1711,7 +1729,7 @@ fn block_view(
             };
             let label: String = said.iter().map(|span| span.text.as_str()).collect();
             let said_id = ElementId::from(format!("{key}-said"));
-            let summary = rich_line(chat, said_id, &said, found, cx, theme);
+            let summary = rich_line(chat, said_id, &said, found, whose, cx, theme);
             let folded = chat.opened(&key).then(|| {
                 let folded_key = folded_key(&key);
                 let whose = whose.among_words();
@@ -1757,8 +1775,7 @@ fn block_view(
                     ),
                     None => Vec::new(),
                 };
-                let at_the_right = whose.at_the_right;
-                crate::quoting::card(chat, &key, (link, row), body, at_the_right, cx, theme)
+                crate::quoting::card(chat, &key, (link, row), body, whose, cx, theme)
             }
             None => div()
                 .border_l_2()
@@ -1766,7 +1783,7 @@ fn block_view(
                 .pl(design::space::SM)
                 .cursor_text()
                 .text_color(theme.muted)
-                .child(rich_line(chat, id, spans, found, cx, theme))
+                .child(rich_line(chat, id, spans, found, whose, cx, theme))
                 .into_any_element(),
         },
         Block::Attachment(file) => crate::ui::attachment::view(
@@ -1798,6 +1815,7 @@ fn block_view(
                     id,
                     &crate::message::notice_spans(notice, &chat.session.chain_id),
                     found,
+                    whose,
                     cx,
                     theme,
                 )
@@ -1825,12 +1843,12 @@ fn block_view(
                         }),
                 )
                 .child(
-                    written_line(chat, id, &item, found, whose.newest, cx, theme)
+                    written_line(chat, id, &item, found, whose, cx, theme)
                         .flex_1()
                         .min_w(px(0.)),
                 )
                 .into_any_element(),
-            None => written_line(chat, id, spans, found, whose.newest, cx, theme)
+            None => written_line(chat, id, spans, found, whose, cx, theme)
                 .cursor_text()
                 .into_any_element(),
         },

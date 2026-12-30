@@ -72,16 +72,10 @@ fn rich(element_id: String, text: &Text, theme: &Theme, on_link: &OnLink) -> Any
     let styled = StyledText::new(text.text.clone())
         .with_highlights(highlights)
         .with_marks(said);
-    let on_link = on_link.clone();
     let words = InteractiveText::new(id(element_id), styled);
-    (drawn.into_iter())
-        .fold(words, |words, (range, over)| words.draw_over(range, over))
-        .on_click(links, move |index, window, cx| {
-            if let Some(target) = targets.get(index) {
-                (on_link.press)(target, window, cx);
-            }
-        })
-        .into_any_element()
+    let words =
+        (drawn.into_iter()).fold(words, |words, (range, over)| words.draw_over(range, over));
+    (on_link.heard_on(words, links, targets)).into_any_element()
 }
 
 // A markdown body that is not a file (a change's), its links pressed
@@ -346,6 +340,7 @@ mod view_tests {
     #[derive(Default, serde::Serialize, serde::Deserialize)]
     struct Doc {
         pressed: Vec<String>,
+        held: Vec<String>,
     }
 
     impl View for Doc {
@@ -359,6 +354,14 @@ mod view_tests {
             let on_link = crate::OnLink::new(move |dest, _, cx| {
                 doc.update(cx, |doc, cx| {
                     doc.pressed.push(dest.clone());
+                    cx.notify();
+                })
+                .unwrap();
+            });
+            let doc = cx.weak_entity();
+            let on_link = on_link.holding(move |dest, _, _, cx| {
+                doc.update(cx, |doc, cx| {
+                    doc.held.push(dest.clone());
                     cx.notify();
                 })
                 .unwrap();
@@ -389,6 +392,16 @@ mod view_tests {
             doc.read(|doc| doc.pressed.clone()),
             ["duck://net-1/forge/rfcs", "../a.md", "https://x.example"]
         );
+    }
+
+    #[test]
+    fn a_held_link_hands_its_destination_to_the_caller_and_opens_nothing() {
+        let mut cx = TestAppContext::new();
+        let doc = cx.open::<Doc>();
+        cx.run_until_parked();
+        cx.simulate_rich_aux_click("doc-1", 1, &view::ClickEvent::default());
+        let heard = doc.read(|doc| (doc.held.clone(), doc.pressed.clone()));
+        assert_eq!(heard, (vec!["../a.md".to_owned()], Vec::new()));
     }
 
     #[test]

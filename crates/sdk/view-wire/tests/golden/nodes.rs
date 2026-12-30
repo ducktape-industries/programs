@@ -338,6 +338,7 @@ fn first_nodes() -> Vec<Node> {
             code_line: None,
             drawn_ranges: Default::default(),
             children: Vec::new(),
+            aux_ranges: Default::default(),
         },
         Node::Anchored {
             anchor: Anchor::TopLeft,
@@ -747,6 +748,7 @@ fn full_nodes() -> Vec<Node> {
             code_line: Some(view_wire::CodeLine { source: 7, line: 3 }),
             drawn_ranges: Box::new([Range { start: 5, end: 9 }]),
             children: vec![text("drawn")],
+            aux_ranges: Box::new([(Range { start: 0, end: 4 }, 41)]),
         },
         Node::RichText {
             id: None,
@@ -786,6 +788,7 @@ fn full_nodes() -> Vec<Node> {
             code_line: None,
             drawn_ranges: Default::default(),
             children: Vec::new(),
+            aux_ranges: Default::default(),
         },
         Node::Anchored {
             anchor: Anchor::TopLeft,

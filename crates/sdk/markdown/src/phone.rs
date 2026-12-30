@@ -422,14 +422,8 @@ fn runs(element_id: &str, text: &Text, on_link: &OnLink, theme: &Theme) -> AnyEl
     let styled = StyledText::new(text.text.clone())
         .with_highlights(highlights)
         .with_marks(said);
-    let on_link = on_link.clone();
     let words = InteractiveText::new(id(element_id.to_owned()), styled);
-    (drawn.into_iter())
-        .fold(words, |words, (range, over)| words.draw_over(range, over))
-        .on_click(links, move |index, window, cx| {
-            if let Some(target) = targets.get(index) {
-                (on_link.press)(target, window, cx);
-            }
-        })
-        .into_any_element()
+    let words =
+        (drawn.into_iter()).fold(words, |words, (range, over)| words.draw_over(range, over));
+    (on_link.heard_on(words, links, targets)).into_any_element()
 }

@@ -119,6 +119,12 @@ fn valid_range(text: &str, range: &Range<usize>) -> bool {
         && text.is_char_boundary(range.end)
 }
 
+pub(super) fn sanitize_aux(text: &str, ranges: &mut Box<[(Range<usize>, u32)]>) {
+    let mut kept = std::mem::take(ranges).into_vec();
+    kept.retain(|(range, _)| valid_range(text, range));
+    *ranges = kept.into();
+}
+
 pub(super) fn validate_drawn(
     text: &str,
     ranges: &[Range<usize>],
@@ -282,6 +288,7 @@ mod tests {
             code_line: None,
             drawn_ranges: Default::default(),
             children: Vec::new(),
+            aux_ranges: Default::default(),
         };
         let mut duplicate = Frame {
             root: Some(Node::Container(crate::ContainerNode {

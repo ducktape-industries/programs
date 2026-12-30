@@ -259,7 +259,8 @@ pub(super) fn cells(
             Box::new(quote),
         );
     }
-    let pressed_picture = (chat.picture_to_copy(pane, seq)).filter(|_| chat.pressed_a_picture());
+    let pressed_picture =
+        (chat.picture_to_copy(pane, seq)).filter(|_| chat.menu_picture().is_some());
     match pressed_picture {
         Some(file) => {
             let copy = cx.listener(move |chat, _: &ClickEvent, _window, cx| {
@@ -290,6 +291,18 @@ pub(super) fn cells(
             );
         }
         None => {}
+    }
+    if let Some(link) = chat.menu_link().cloned() {
+        let copy = cx.listener(move |chat, _: &ClickEvent, _window, cx| {
+            chat.copy_link(link.clone(), cx);
+        });
+        cells.push(
+            "chat-actions-copy-pressed-link",
+            "link",
+            words::COPY_LINK,
+            &words::COPY_LINK_ADDRESS,
+            Box::new(copy),
+        );
     }
     if offered.edit {
         cells.push(
@@ -404,6 +417,18 @@ pub(super) fn more(
             Box::new(save),
         );
     }
+    if let Some(link) = chat.link_to_copy(pane, seq) {
+        let copy = cx.listener(move |chat, _: &ClickEvent, _window, cx| {
+            chat.copy_link(link.clone(), cx);
+        });
+        row(
+            "chat-actions-copy-link-address".into(),
+            "link",
+            &words::COPY_LINK_ADDRESS,
+            None,
+            Box::new(copy),
+        );
+    }
     if let Some(link) = chat.message_link(seq) {
         let copy = cx.listener(move |chat, _: &ClickEvent, _window, cx| {
             cx.notify();
@@ -412,8 +437,8 @@ pub(super) fn more(
         });
         row(
             "chat-actions-copy-link".into(),
-            "link-2",
-            &words::COPY_LINK,
+            "message-square-share",
+            &words::COPY_MESSAGE_LINK,
             None,
             Box::new(copy),
         );

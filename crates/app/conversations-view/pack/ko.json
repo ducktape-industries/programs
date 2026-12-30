@@ -239,6 +239,14 @@
     "Copy link",
     "링크 복사"
   ],
+  "copy_link_address": [
+    "Copy link address",
+    "링크 주소 복사"
+  ],
+  "copy_message_link": [
+    "Copy message link",
+    "메시지 링크 복사"
+  ],
   "copy_quote": [
     "Copy quote",
     "인용문 복사"
@@ -562,6 +570,10 @@
   "link_answered_status": [
     "The link answered {status}",
     "링크 응답 코드: {status}"
+  ],
+  "link_address": [
+    "link address",
+    "링크 주소"
   ],
   "link_copied": [
     "Link copied",

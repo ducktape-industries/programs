@@ -196,6 +196,7 @@ enum Action {
     Save,
     CopyText,
     CopyLink,
+    CopyMessageLink,
     CopyImage,
     AttachAgain,
     Proof,
@@ -224,7 +225,8 @@ fn more_items(chat: &Conversation, menu: &Menu) -> Vec<Action> {
         (Action::React, offers.react),
         (Action::Save, chat.may_save(pane, seq)),
         (Action::CopyText, text_of(chat, pane, seq).is_some()),
-        (Action::CopyLink, chat.message_link(seq).is_some()),
+        (Action::CopyLink, chat.link_to_copy(pane, seq).is_some()),
+        (Action::CopyMessageLink, chat.message_link(seq).is_some()),
         (Action::CopyImage, chat.picture_to_copy(pane, seq).is_some()),
         (
             Action::AttachAgain,
@@ -353,9 +355,16 @@ fn action_item(action: Action, chat: &Conversation, menu: &Menu, theme: &Theme) 
             *theme,
         ),
         Action::CopyLink => Item::new(
-            "chat-menu-copy-link",
+            "chat-menu-copy-link-address",
             "link",
-            &words::COPY_LINK,
+            &words::COPY_LINK_ADDRESS,
+            press,
+            *theme,
+        ),
+        Action::CopyMessageLink => Item::new(
+            "chat-menu-copy-link",
+            "message-square-share",
+            &words::COPY_MESSAGE_LINK,
             press,
             *theme,
         ),
@@ -451,6 +460,11 @@ fn act(
             }
         }
         Action::CopyLink => {
+            if let Some(link) = chat.link_to_copy(pane, seq) {
+                chat.copy_link(link, cx);
+            }
+        }
+        Action::CopyMessageLink => {
             let link = chat.message_link(seq);
             chat.close_menu();
             match link {

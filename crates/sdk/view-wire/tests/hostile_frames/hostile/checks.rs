@@ -113,6 +113,7 @@ pub(super) fn check_bounds(node: &Node, styles: &Styles, depth: usize, ctx: &str
             clickable_ranges,
             drawn_ranges,
             children,
+            aux_ranges,
             ..
         } => {
             let valid = |range: &std::ops::Range<usize>| {
@@ -131,6 +132,7 @@ pub(super) fn check_bounds(node: &Node, styles: &Styles, depth: usize, ctx: &str
             }
             assert!(font_family_overrides.iter().all(|(range, _)| valid(range)));
             assert!(clickable_ranges.iter().all(valid));
+            assert!(aux_ranges.iter().all(|(range, _)| valid(range)));
             assert!(drawn_ranges.iter().all(valid));
             assert!(
                 drawn_ranges

@@ -521,8 +521,15 @@ right edge (`full::on_its_side`).
 A link or a mention in a message's words opens at the press, on a desktop and a phone
 (`Conversation::open_link`, the host's `link.visit`), and the app decides where: to the right of
 the room with the secondary key held, else where it opens any link. The view puts nothing in between, since the
-link's card says what it holds. Copying the message copies an address its words write out; one under
-other words is copied from what it opened.
+link's card says what it holds.
+
+A right press, a held finger or the Menu key on a link opens the message's menu on it
+(`src/pressed_on.rs`), and Copy link address then copies the whole address of that link, whatever
+words it stands under. The words hear it themselves (`InteractiveText::on_aux_click`), so the view
+is told which link it was, and a card of a link opens the menu on that link too. A mention is no link
+to copy. Opened anywhere else, from the ⋯ button or in an app that doesn't tell of the link, the menu
+copies the only link the message has beside a message it quotes; of several it offers none, since
+which one is meant was not said. A picture pressed so is copied the same way (`src/copy_picture.rs`).
 
 ## Web links
 
@@ -551,7 +558,7 @@ A bare link to a message on this network is drawn as the view SDK's link card, a
 is, titled by the name its place's program gives the place (conversations `PlaceLabel`: a page's
 block reads as its first line; followed while the card shows), captioned by the message's author and text as it reads now
 (`Quotes`), a notice by what it says beside that title, under its author's name unless a program sent it (`named_author`), and opened, when its words are pressed, at the place's own link where the program gives one (a block opens its
-page at the block). A link that conversations mints itself, which is what Copy link gives, is its card
+page at the block). A link that conversations mints itself, which is what Copy message link gives, is its card
 alone, with nothing to unfold: the app frames no view in one of the same program (`links::unfolds`). A
 link of any other program unfolds. Unfolded it has no caption, since the message in it says who wrote it,
 when and what, and it stands whole, as tall as the message drawn in a room: a long one is cut at its Show

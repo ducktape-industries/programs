@@ -4232,6 +4232,19 @@ pub fn link_card(
     toggle: impl Fn(&ClickEvent, &mut Window, &mut App) + 'static,
     open: impl Fn(&ClickEvent, &mut Window, &mut App) + 'static,
 ) -> Stateful<Div> {
+    link_card_hearing(id, card, ladder, theme, toggle, open, |link| link)
+}
+
+/// A [`link_card`] whose link hears what `hears` adds to it, such as the press that asks for its menu.
+pub fn link_card_hearing(
+    id: &str,
+    card: LinkCard,
+    ladder: &Ladder,
+    theme: &Theme,
+    toggle: impl Fn(&ClickEvent, &mut Window, &mut App) + 'static,
+    open: impl Fn(&ClickEvent, &mut Window, &mut App) + 'static,
+    hears: impl FnOnce(Stateful<Div>) -> Stateful<Div>,
+) -> Stateful<Div> {
     let said = match card.unfolded {
         true => say!(hide_it),
         false => say!(show_it_here),
@@ -4361,6 +4374,7 @@ pub fn link_card(
         .focusable()
         .on_click(open)
         .consumes_click();
+    let opens = hears(opens);
     let (id, link, unfolded) = (id.to_owned(), card.link.to_owned(), card.unfolded);
     let card_id = id.clone();
     let drawn = move |cx: &mut App| {

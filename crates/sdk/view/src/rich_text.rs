@@ -5,12 +5,16 @@ use crate::{
     wire,
 };
 use gpui::{
-    HighlightStyle, MouseMoveEvent, SharedString, StyleRefinement, Styled, TextRun, TextStyle,
+    ClickEvent, HighlightStyle, MouseMoveEvent, SharedString, StyleRefinement, Styled, TextRun,
+    TextStyle,
 };
 use std::ops::Range;
+use std::rc::Rc;
 
 type ClickListener = Box<dyn Fn(usize, &mut Window, &mut App)>;
 type HoverListener = Box<dyn Fn(Option<usize>, MouseMoveEvent, &mut Window, &mut App)>;
+type AuxClickListener = Rc<dyn Fn(usize, &ClickEvent, &mut Window, &mut App)>;
+type AuxClicks = Box<(Vec<Range<usize>>, AuxClickListener)>;
 
 pub struct StyledText {
     text: SharedString,
@@ -27,6 +31,7 @@ struct Extras {
     language: Option<String>,
     code_line: Option<wire::CodeLine>,
     drawn: Vec<(Range<usize>, AnyElement)>,
+    aux_ranges: Box<[(Range<usize>, u32)]>,
 }
 
 impl StyledText {
@@ -151,6 +156,7 @@ impl StyledText {
             code_line: extras.code_line,
             drawn_ranges: drawn_ranges.into(),
             children,
+            aux_ranges: extras.aux_ranges,
         }
     }
 }
@@ -181,6 +187,7 @@ pub struct InteractiveText {
     on_click: Option<ClickListener>,
     on_hover: Option<HoverListener>,
     tooltip: Option<crate::slots::RichTextTooltipBuilder>,
+    on_aux_click: Option<AuxClicks>,
 }
 
 impl InteractiveText {
@@ -192,6 +199,7 @@ impl InteractiveText {
             on_click: None,
             on_hover: None,
             tooltip: None,
+            on_aux_click: None,
         }
     }
 
@@ -202,6 +210,18 @@ impl InteractiveText {
     ) -> Self {
         self.clickable_ranges = ranges;
         self.on_click = Some(Box::new(listener));
+        self
+    }
+
+    /// Hears which of `ranges` the second button went down on, a finger was held on, or the keys ask
+    /// the menu of, and keeps that press from the nodes around the text. A press beside `ranges`, and
+    /// any in an app from before [`wire::AUX_RANGE_LEVEL`], is theirs as ever.
+    pub fn on_aux_click(
+        mut self,
+        ranges: Vec<Range<usize>>,
+        listener: impl Fn(usize, &ClickEvent, &mut Window, &mut App) + 'static,
+    ) -> Self {
+        self.on_aux_click = Some(Box::new((ranges, Rc::new(listener))));
         self
     }
 
@@ -253,11 +273,12 @@ impl Element for InteractiveText {
 
     fn lower(self: Box<Self>, lowering: &mut Lowering<'_>) -> wire::Node {
         let Self {
-            text,
+            mut text,
             clickable_ranges,
             on_click,
             on_hover,
             tooltip,
+            on_aux_click,
             ..
         } = *self;
         let id = lowering.current_path().last().cloned();
@@ -288,6 +309,23 @@ impl Element for InteractiveText {
             )
         });
         let tooltip = tooltip.map(|builder| lowering.rich_text_tooltip(builder));
+        if let Some(aux_clicks) = on_aux_click {
+            let (ranges, listener) = *aux_clicks;
+            let routed = |(at, range)| {
+                let listener = listener.clone();
+                let route = lowering.route(
+                    crate::slots::Kind::AuxClick,
+                    move |event: &ClickEvent, window, cx| {
+                        let pressed = |cx: &mut App| listener(at, event, window, cx);
+                        let opens = |app: &App| app.inner.dirty.get();
+                        crate::interactivity::feel(Haptic::Catch, opens, cx, pressed);
+                    },
+                );
+                (range, route)
+            };
+            text.extras.get_or_insert_default().aux_ranges =
+                ranges.into_iter().enumerate().map(routed).collect();
+        }
         text.lower(lowering, id, clickable_ranges, on_click, on_hover, tooltip)
     }
 }
@@ -299,7 +337,7 @@ impl gpui::prelude::FluentBuilder for InteractiveText {}
 mod tests {
     use super::*;
     use crate::ParentElement;
-    use std::{cell::RefCell, rc::Rc};
+    use std::cell::RefCell;
 
     #[test]
     fn a_new_frame_replaces_the_old_rich_text_callback() {
@@ -408,5 +446,39 @@ mod tests {
             ));
         }
         assert_eq!(&*hits.borrow(), &[0, 1]);
+    }
+
+    #[test]
+    fn each_range_that_hears_aux_clicks_has_a_route_of_its_own() {
+        let hits = Rc::new(RefCell::new(Vec::new()));
+        let routed = hits.clone();
+        let mut app = App::for_driver();
+        let mut window = app.window();
+        let node = Lowering::new(&mut window, &mut app).lower(
+            InteractiveText::new("rich", StyledText::new("one two"))
+                .on_click(vec![0..3, 4..7], |_, _, _| panic!("no click"))
+                .on_aux_click(vec![0..3, 4..7], move |index, event, _, _| {
+                    let by_keys = matches!(event, ClickEvent::Keyboard(_));
+                    routed.borrow_mut().push((index, by_keys))
+                }),
+        );
+        let wire::Node::RichText { aux_ranges, .. } = node else {
+            panic!("rich text")
+        };
+        let slots = app.inner.slots.clone();
+        for (_, handler) in aux_ranges.iter().rev() {
+            let mut window = app.window();
+            let event = ClickEvent::Keyboard(Default::default());
+            assert!(crate::slots::run_route(
+                &slots,
+                *handler,
+                &event,
+                &mut window,
+                &mut app,
+            ));
+        }
+        let heard: Vec<_> = aux_ranges.iter().map(|(range, _)| range.clone()).collect();
+        assert_eq!(heard, [0..3, 4..7]);
+        assert_eq!(&*hits.borrow(), &[(1, true), (0, true)]);
     }
 }

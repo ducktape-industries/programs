@@ -81,7 +81,7 @@ by_variant! {
     fields: [
         RichText {
             id, style, text, runs, font_family_overrides, clickable_ranges, on_click, on_hover,
-            tooltip, marks, language, code_line, drawn_ranges, children,
+            tooltip, marks, language, code_line, drawn_ranges, children, aux_ranges,
         },
         Anchored { anchor, fit, position, position_mode, offset, children },
         UniformList {

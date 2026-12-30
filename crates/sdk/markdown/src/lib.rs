@@ -12,10 +12,11 @@ mod parse;
 pub mod phone;
 pub mod ruled;
 
+use std::ops::Range;
 use std::rc::Rc;
 
-use view::Div;
 use view::prelude::*;
+use view::{Div, InteractiveText};
 
 #[cfg(feature = "parse")]
 pub use parse::parse;
@@ -34,15 +35,18 @@ fn marker_sign(marker: &Marker, theme: &Theme) -> AnyElement {
 pub const NESTED_LIST_STEP: view::Rems = design::space::LG;
 
 type PressLink = Rc<dyn Fn(&String, &mut Window, &mut App)>;
+type HoldLink = Rc<dyn Fn(&String, &ClickEvent, &mut Window, &mut App)>;
 type LeadsTo = Rc<dyn Fn(&str) -> Option<String>>;
 type DrawnOver = Rc<dyn Fn(&str, &str) -> Option<Div>>;
 
-/// What a document's links do, each given its raw destination: a press on one, the `duck://` address
-/// of what it leads to, which is the destination itself unless the caller reads it otherwise, and what
-/// the caller draws over its words, for a host that draws a text's ranges.
+/// What a document's links do, each given its raw destination: a press on one, a press of the second
+/// button or a held finger, which is the nodes' around the text unless the caller takes it, the
+/// `duck://` address of what it leads to, which is the destination itself unless the caller reads it
+/// otherwise, and what the caller draws over its words, for a host that draws a text's ranges.
 #[derive(Clone)]
 pub struct OnLink {
     press: PressLink,
+    hold: Option<HoldLink>,
     leads: LeadsTo,
     draws: DrawnOver,
 }
@@ -51,9 +55,42 @@ impl OnLink {
     pub fn new(press: impl Fn(&String, &mut Window, &mut App) + 'static) -> Self {
         Self {
             press: Rc::new(press),
+            hold: None,
             leads: Rc::new(|destination| Some(destination.to_owned())),
             draws: Rc::new(|_, _| None),
         }
+    }
+
+    pub fn holding(
+        self,
+        hold: impl Fn(&String, &ClickEvent, &mut Window, &mut App) + 'static,
+    ) -> Self {
+        Self {
+            hold: Some(Rc::new(hold)),
+            ..self
+        }
+    }
+
+    fn heard_on(
+        &self,
+        words: InteractiveText,
+        links: Vec<Range<usize>>,
+        targets: Vec<String>,
+    ) -> InteractiveText {
+        let (press, targets) = (self.press.clone(), Rc::new(targets));
+        let held = self.hold.clone().map(|hold| (hold, targets.clone()));
+        let words = match held {
+            Some((hold, targets)) => words
+                .on_aux_click(links.clone(), move |index, event, window, cx| {
+                    hold(&targets[index], event, window, cx)
+                }),
+            None => words,
+        };
+        words.on_click(links, move |index, window, cx| {
+            if let Some(target) = targets.get(index) {
+                press(target, window, cx);
+            }
+        })
     }
 
     pub fn leading(self, leads: impl Fn(&str) -> Option<String> + 'static) -> Self {

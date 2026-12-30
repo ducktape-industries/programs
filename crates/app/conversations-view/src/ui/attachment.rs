@@ -15,7 +15,7 @@ use super::{button, full};
 use crate::attach::gallery::seen;
 use crate::attach::{DrawnFrom, Enlarged, Place, Unread, Watching};
 use crate::composer::attachments::is_on_its_way;
-use crate::copy_picture::Holder;
+use crate::pressed_on::{Holder, PressedOn};
 use crate::{Conversation, words};
 
 pub(crate) const FILE_W: Pixels = px(360.);
@@ -211,8 +211,8 @@ fn itself(
         let button = design::focus_shown(button, &theme, |button| button);
         let button = match holder.filter(|_| chat.opens_over()) {
             Some(holder) => {
-                crate::copy_picture::opens_its_menu(button, key.clone(), holder, touch, cx)
-                    .into_any_element()
+                let on = PressedOn::Picture(key.clone());
+                crate::pressed_on::opens_its_menu(button, on, holder, touch, cx).into_any_element()
             }
             None => button.into_any_element(),
         };

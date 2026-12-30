@@ -170,10 +170,12 @@ fn sanitize_fields(node: &mut Node, walk: &mut Walk) -> Result<(), Refused> {
             marks,
             drawn_ranges,
             children,
+            aux_ranges,
             ..
         } => {
             walk.style(*style)?;
             rich_text::sanitize(text, runs, font_family_overrides, clickable_ranges);
+            rich_text::sanitize_aux(text, aux_ranges);
             crate::validate_marks(text, marks)?;
             rich_text::validate_drawn(text, drawn_ranges, children.len())?;
         }

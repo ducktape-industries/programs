@@ -10,25 +10,28 @@ use view::{Div, Stateful};
 use super::attachment::{FILE_W, PICTURE_H};
 use crate::in_place::toggles;
 use crate::message::ChatMessage;
+use crate::pressed_on::{Holder, opens_the_menu_of};
 use crate::previews::LinkShown;
-use crate::{Conversation, words};
+use crate::{Conversation, Pane, words};
 
 pub(crate) fn cards(
     chat: &Conversation,
     message: &ChatMessage,
+    pane: Pane,
     cx: &mut Context<Conversation>,
     theme: &Theme,
     ladder: &Ladder,
 ) -> Vec<AnyElement> {
     let embeds = crate::markup::embeds_links(Some(&message.from), chat.host_draws_embeds);
     let at_the_right = super::full::is_own(chat, message);
+    let menu_of = super::message::menu_of(chat, message, pane);
     chat.bare_links(&message.blocks)
         .into_iter()
         .enumerate()
         .filter_map(|(at, link)| {
             let id = format!("chat-message-{}-link-{at}", message.id);
             let card = match chat.web_page(message.seq, link) {
-                Some(page) => web_card(chat, id, link, page, cx, theme, ladder),
+                Some(page) => web_card(chat, id, (link, menu_of), page, cx, theme, ladder),
                 None => {
                     let shown = chat.link_shown(link).filter(|_| !embeds)?;
                     card(id, last_part(link), shown, theme, ladder)
@@ -42,7 +45,7 @@ pub(crate) fn cards(
 fn web_card(
     chat: &Conversation,
     id: String,
-    link: &str,
+    (link, menu_of): (&str, Option<Holder>),
     page: &WebPage,
     cx: &mut Context<Conversation>,
     theme: &Theme,
@@ -91,7 +94,8 @@ fn web_card(
         arriving: false,
         slim,
     };
-    design::link_card(&id, card, ladder, theme, toggle, open)
+    let has_its_menu = |shown| opens_the_menu_of(shown, link, menu_of, cx);
+    design::link_card_hearing(&id, card, ladder, theme, toggle, open, has_its_menu)
         .max_w(design::widths::DETAIL)
         .bg(theme.background)
 }

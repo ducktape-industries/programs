@@ -378,12 +378,12 @@ fn row_menu(
         .item(
             design::menu_item(
                 "saved-menu/copy-link",
-                words::COPY_LINK,
+                words::COPY_MESSAGE_LINK,
                 ladder,
                 theme,
                 copy,
             )
-            .icon("link"),
+            .icon("message-square-share"),
         )
         .item(
             design::menu_item(
