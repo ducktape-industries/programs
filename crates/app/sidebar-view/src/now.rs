@@ -225,11 +225,12 @@ impl Sidebar {
     ) -> Div {
         let gone = self.now.room - did.len();
         let kept = (gone > 0).then(|| div().h(Rems(each(ladder).0 * gone as f32)));
-        let mut lines = div().flex().flex_col();
+        let mut lines = div().id("now-lines").flex().flex_col().overflow_hidden();
         for did in did {
             lines = lines.child(self.did_row(did, came.contains_key(&did.n), ladder, theme, cx));
         }
-        lines.children(kept).child(rule(theme))
+        let lines = lines.flex_none().children(kept);
+        div().flex().flex_col().child(lines).child(rule(theme))
     }
 
     fn now_alone(&self) -> Option<String> {

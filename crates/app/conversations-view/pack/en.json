@@ -128,7 +128,7 @@
     "light_skin_tone": "Light skin tone",
     "link_answered_status": "The link answered {status}",
     "linked_message": "Linked message",
-    "linked_message_is_unavailable": "The linked message is unavailable.",
+    "linked_message_was_deleted_or": "The linked message was deleted, or its link is wrong.",
     "loading_encrypted_message": "Loading encrypted message",
     "manage_reactions": "Manage reactions",
     "mark_settled": "Mark settled",

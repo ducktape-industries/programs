@@ -486,8 +486,11 @@ their device as marks, never their words, under `reader/<account>/fences-settled
 
 The pages view (`crates/app/pages-view`) reads its side a level at a time, and only while the side
 shows. A place's top is its pages by number and title (`Titles`), the newest first, a hundred at a
-time, less those the `hierarchy` trait's `Located` puts under a page; the level under an unfolded page
-is the trait's `Beneath`, titled by `LinkPreviews`, and `Holds` says which pages unfold. "Show more
+time, less those the `hierarchy` trait's `Located` puts under a page. A place says who may edit, so
+the first list, Workspace, holds the pages of the reader's Personal Workspace among those everybody
+reads; the trait's `Kept` tells them apart, and each has a lock, in a search too. The level under an
+unfolded page is the trait's `Beneath`, titled by `LinkPreviews`, and `Holds` says which pages
+unfold. "Show more
 pages" reads the rest of a level. A page opened by its link is unfolded to by the pages `Located`
 names above it. A page let go elsewhere in the side is filed there, or taken to the top, with the
 trait's `File`, which refuses what would show others something one account keeps, so a drop never shows a page of a Personal Workspace to

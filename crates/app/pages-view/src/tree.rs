@@ -11,7 +11,8 @@ use crate::filed::{address, page_of};
 use crate::places::LevelAt;
 use crate::{Cx, Pages, words};
 
-/// One page down the side: the page it sits under, how deep, its title and whether it unfolds.
+/// One page down the side: the page it sits under, how deep, its title, whether it unfolds, and whether
+/// the reader alone reads it.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub(crate) struct Found {
     pub(crate) page: PageId,
@@ -19,6 +20,7 @@ pub(crate) struct Found {
     pub(crate) depth: usize,
     pub(crate) title: String,
     pub(crate) has_children: bool,
+    pub(crate) is_kept: bool,
 }
 
 /// One line down the side: a page, or the rest of the level above it, with why it was not read.
@@ -269,6 +271,7 @@ impl Pages {
                 depth,
                 title: row.title.clone(),
                 has_children,
+                is_kept: row.is_kept,
             }));
             let unfolds = has_children & self.unfolded.contains(&row.page);
             if unfolds {
@@ -418,6 +421,7 @@ mod tests {
             depth,
             title: format!("page {page}"),
             has_children: false,
+            is_kept: false,
         })
     }
 

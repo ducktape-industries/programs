@@ -151,6 +151,22 @@ fn a_person_writes_a_task_down_for_an_agent_found_by_name_and_it_opens() {
     }
 }
 
+#[test]
+fn the_title_typed_stands_while_the_task_made_is_read() {
+    let mut cx = seated(false);
+    takes_as(&cx, 1111);
+    press(&mut cx, "tasks-new");
+    type_in(&mut cx, "task-new-title", " Book the ferry ");
+    cx.host()
+        .handle_or_hold::<Asked<::task::Task>>(|query| match query {
+            Query::Task { .. } => None,
+            query => Some(answer(query, false)),
+        });
+    press(&mut cx, "task-new-create");
+    assert!(!drafts(&cx) & shows_task(&cx), "{:?}", cx.texts());
+    has(&cx, &["Book the ferry"]);
+}
+
 const OWNER: &str = "task-new-owner";
 const SEARCH: &str = "task-new-owner-search";
 

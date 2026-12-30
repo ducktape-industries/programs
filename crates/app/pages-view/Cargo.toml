@@ -22,6 +22,7 @@ view = { path = "../../sdk/view" }
 serde.workspace = true
 # `rc`: a page's blocks are shared by its copies, and kept as the blocks themselves
 borsh = { workspace = true, features = ["rc"] }
+futures.workspace = true
 pages-contract = { path = "../pages/contract" }
 program = { path = "../../sdk/program" }
 # the question every program answers for its links' titles

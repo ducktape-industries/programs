@@ -150,7 +150,7 @@ fn places(view: &Pages, cx: Cx, k: &Kit) -> AnyElement {
         let list = list.unwrap_or_else(|| super::tree::unlisted(view, id, mine, k));
         list.into_any_element()
     };
-    let shared = place("pages-shared", &words::SHARED, false);
+    let shared = place("pages-shared", &words::WORKSPACE, false);
     let mine = place("pages-mine", &words::MINE, true);
     let new = cx.listener(|view: &mut Pages, _: &ClickEvent, _, cx| {
         view.new_page(pages_contract::Place::Shared, cx)
@@ -187,7 +187,7 @@ fn places(view: &Pages, cx: Cx, k: &Kit) -> AnyElement {
         .child(super::search_field(view, cx, k))
         .child(design::section_head(
             "pages-shared",
-            words::SHARED,
+            words::WORKSPACE,
             &k.ladder,
             &theme,
         ))

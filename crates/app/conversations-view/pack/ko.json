@@ -559,9 +559,9 @@
     "Linked message",
     "연결된 메시지"
   ],
-  "linked_message_is_unavailable": [
-    "The linked message is unavailable.",
-    "연결된 메시지를 볼 수 없습니다."
+  "linked_message_was_deleted_or": [
+    "The linked message was deleted, or its link is wrong.",
+    "연결된 메시지가 삭제됐거나 링크가 잘못됐습니다."
   ],
   "loading_encrypted_message": [
     "Loading encrypted message",

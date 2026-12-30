@@ -15,12 +15,14 @@ use crate::{Cx, Pages};
 
 const ROWS: u64 = 100;
 
-/// One page of a level: its title, and whether the workspace files anything under it.
+/// One page of a level: its title, whether the workspace files anything under it, and whether it keeps
+/// the page for the reader alone.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub(crate) struct Listed {
     pub(crate) page: PageId,
     pub(crate) title: String,
     pub(crate) holds: bool,
+    pub(crate) is_kept: bool,
 }
 
 pub(crate) type Level = Paged<Listed, Pages>;
@@ -118,22 +120,38 @@ fn addressed(pages: impl Iterator<Item = PageId>) -> (Vec<PageId>, Vec<String>) 
         .unzip()
 }
 
+fn those(pages: Vec<PageId>, are: impl IntoIterator<Item = bool>) -> BTreeSet<PageId> {
+    let told = pages.into_iter().zip(are);
+    told.filter_map(|(page, is)| is.then_some(page)).collect()
+}
+
+async fn holding(host: &Host, pages: &[PageId]) -> Result<BTreeSet<PageId>, Error> {
+    let (pages, addresses) = addressed(pages.iter().copied());
+    if addresses.is_empty() {
+        return Ok(BTreeSet::new());
+    }
+    let asked = hierarchy_trait::ask::Holds { addresses };
+    Ok(those(pages, filed(host.query(asked)).await?))
+}
+
+pub(crate) async fn kept(host: &Host, pages: &[PageId]) -> Result<BTreeSet<PageId>, Error> {
+    let (pages, addresses) = addressed(pages.iter().copied());
+    if addresses.is_empty() {
+        return Ok(BTreeSet::new());
+    }
+    let asked = hierarchy_trait::ask::Kept { addresses };
+    let keepers = filed(host.query(asked)).await?;
+    Ok(those(pages, keepers.iter().map(Option::is_some)))
+}
+
 async fn listed(host: &Host, titled: Vec<(PageId, String)>) -> Result<Vec<Listed>, Error> {
-    let (pages, addresses) = addressed(titled.iter().map(|(page, _)| *page));
-    let holding: BTreeSet<PageId> = match addresses.is_empty() {
-        true => BTreeSet::new(),
-        false => {
-            let asked = hierarchy_trait::ask::Holds { addresses };
-            let holds = filed(host.query(asked)).await?;
-            (pages.into_iter().zip(holds))
-                .filter_map(|(page, holds)| holds.then_some(page))
-                .collect()
-        }
-    };
+    let pages: Vec<PageId> = titled.iter().map(|(page, _)| *page).collect();
+    let (holding, kept) = futures::try_join!(holding(host, &pages), kept(host, &pages))?;
     let row = |(page, title)| Listed {
         page,
         title,
         holds: holding.contains(&page),
+        is_kept: kept.contains(&page),
     };
     Ok(titled.into_iter().map(row).collect())
 }

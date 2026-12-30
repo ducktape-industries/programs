@@ -185,6 +185,7 @@ impl Tasks {
         }
         let opens = !making.is_aside();
         let asked = making.asked.take();
+        let title = making.title.text().trim().to_owned();
         self.making = None;
         let Ended::Applied(output) = ended else {
             return;
@@ -196,6 +197,7 @@ impl Tasks {
                 }
                 if opens {
                     self.go(Some(task), None, cx);
+                    self.open.called = Some(title);
                     let made = Made {
                         task,
                         brings_the_keys: self.draws_the_list(cx),

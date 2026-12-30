@@ -217,7 +217,7 @@ fn nav(view: &Pages, cx: Cx, k: &Kit) -> Stateful<Div> {
         .overflow_y_scroll()
         .child(place(
             "pages-shared",
-            &words::SHARED,
+            &words::WORKSPACE,
             Some(pages_contract::Place::Shared),
             false,
             cx,

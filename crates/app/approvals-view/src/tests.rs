@@ -654,6 +654,25 @@ fn a_request_waits_for_whom_it_asks_and_not_for_its_asker() {
 }
 
 #[test]
+fn a_request_waits_for_you_before_what_you_may_answer_is_read() {
+    let book = builds();
+    let mut cx = in_another_view(&book);
+    cx.open::<Requests>();
+    cx.host().stream::<HostRoute>().send("3".to_owned());
+    cx.run_until_parked();
+    cx.host()
+        .handle_or_hold::<Asks<approvals::Approvals>>(move |query| match query {
+            approvals::Query::LinkActions { .. } => None,
+            query => Some(book.answer(query)),
+        });
+    sign_in(&cx, ORTHORY);
+    cx.run_until_parked();
+    let texts = cx.texts();
+    assert!(cx.has_text("Asked by tech · waits for you"), "{texts:?}");
+    assert!(!shows(&cx, "approval-verb-0"), "{texts:?}");
+}
+
+#[test]
 fn a_korean_reader_presses_and_reads_approvals_own_words_in_korean() {
     let mut cx = opened(&builds(), 3);
     cx.simulate_locale(&["ko-KR"]);

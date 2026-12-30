@@ -321,8 +321,9 @@ impl View for Tasks {
         let hands = cx.new(|cx| Hands::of(&at_work, cx));
         let list = self.list.get_or_insert_with(|| cx.new(|_| List::default()));
         list.update(cx, |list, cx| list.start(hands.clone(), cx));
-        cx.subscribe(&*list, |view: &mut Tasks, _, Picked(task): &Picked, cx| {
-            view.go(Some(*task), None, cx)
+        cx.subscribe(&*list, |view: &mut Tasks, _, picked: &Picked, cx| {
+            view.go(Some(picked.task), None, cx);
+            view.open.called = Some(picked.title.clone());
         })
         .detach();
         cx.subscribe(&*list, |view: &mut Tasks, _, _: &Began, cx| {

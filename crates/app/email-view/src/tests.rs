@@ -27,6 +27,7 @@ use view::methods::{
 };
 use view::prelude::Error;
 use view::prelude::Query as Asks;
+use view::testing::laid::laid_within;
 use view::testing::{FakeHost, StreamSender, TestAppContext, TestNotifier, sweep};
 use view::wire::WidgetCommand;
 use view::{Notifier, prelude};
@@ -796,6 +797,31 @@ fn a_new_letter_goes_out_from_another_address_with_the_file_that_was_on_its_way(
     let letter = desk.handed(1);
     assert_eq!(letter.from.address, "billing@example.org");
     assert_eq!(letter.files, [pdf()]);
+}
+
+#[test]
+fn what_sends_a_new_letter_stands_over_a_phones_keyboard() {
+    const OVER_A_KEYBOARD: (f32, f32) = (390., 460.);
+    const WHOLE: (f32, f32) = (390., 760.);
+    let mut desk = Desk::with_an_address();
+    desk.cx.simulate_touch(true);
+    desk.goes("1/new");
+    for (width, height) in [OVER_A_KEYBOARD, WHOLE] {
+        desk.cx.simulate_resize(width, height);
+        desk.cx.run_until_parked();
+        let page = laid_within(desk.cx.node("email"), desk.cx.styles(), (width, height));
+        let of = |key: &str| page.place(key).unwrap_or_else(|| panic!("{key}"));
+        let (letter, words, send) = (of("email-letter"), of("email-says"), of("email-send"));
+        assert!(
+            send.bottom <= height,
+            "{send:?} over the lower edge at {height}"
+        );
+        assert!(words.bottom <= send.top, "{words:?} over {send:?}");
+        assert!(words.height() >= 72., "{words:?}");
+        assert!(height - letter.bottom <= 24., "{letter:?} takes the rest");
+        let writes = words.bottom - of("email-text").bottom;
+        assert!(writes.abs() < 1., "a press anywhere in it writes");
+    }
 }
 
 #[test]

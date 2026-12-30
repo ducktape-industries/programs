@@ -154,7 +154,11 @@ pub(crate) fn hits(view: &Pages, id: String, mine: bool, cx: Cx, k: &Kit) -> Any
 
 fn hit_row(view: &Pages, found: &Marked, cx: Cx, k: &Kit) -> AnyElement {
     let theme = k.theme;
-    let Marked { hit, terms } = found;
+    let Marked {
+        hit,
+        terms,
+        is_kept,
+    } = found;
     let page = hit.page.id;
     let block = hit.block.as_ref().map(|block| block.id);
     let here = view.doc.as_ref().is_some_and(|doc| doc.page.id == page);
@@ -194,12 +198,18 @@ fn hit_row(view: &Pages, found: &Marked, cx: Cx, k: &Kit) -> AnyElement {
                 .child(title)
                 .children(said),
         )
+        .when(*is_kept, |row| kept(row, k))
         .role(Role::Button)
         .focusable()
         .hover(move |style| style.bg(theme.surface))
         .when_some(leads, |row, link| row.resource(link))
         .on_click(opens);
     design::pressed_row(row, &k.ladder).into_any_element()
+}
+
+fn kept(row: Stateful<Div>, k: &Kit) -> Stateful<Div> {
+    let lock = design::icon("lock", k.ladder.icon_row).text_color(k.theme.muted);
+    row.child(lock).aria_description(say!(only_you_can_read_it))
 }
 
 fn indented(depth: usize) -> Rems {
@@ -250,7 +260,7 @@ fn rest_row(
         .aria_label(match (refused.is_some(), mine) {
             (false, _) => words.to_owned(),
             (true, true) => words::again_in(&words::MINE),
-            (true, false) => words::again_in(&words::SHARED),
+            (true, false) => words::again_in(&words::WORKSPACE),
         })
         .aria_level(depth + 1)
         .aria_selected(false)
@@ -329,6 +339,7 @@ fn tree_row(shown: &Shown, cx: Cx, k: &Kit) -> Stateful<Div> {
             )
             .flex_1(),
         )
+        .when(found.is_kept, |row| kept(row, k))
         .aria_label(label)
         .aria_level(found.depth + 1)
         .aria_selected(here)

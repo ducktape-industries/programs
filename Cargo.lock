@@ -9839,6 +9839,7 @@ dependencies = [
  "file-reads",
  "files-sealed",
  "files-trait",
+ "futures",
  "halo-contract",
  "hierarchy-trait",
  "identity",

@@ -88,23 +88,25 @@ pub(super) fn network_finds(host: &FakeHost, held: Held) {
 }
 
 fn answers(host: &FakeHost, held: Held) {
-    host.handle::<NamedQuery>(move |call: Call| {
-        let Ok(Asks::LinksFound(asked)) = abi::decode(&call.body) else {
-            panic!("{} is asked what it finds alone", call.target);
-        };
-        let of = held.iter().find(|(program, _)| *program == call.target);
-        let (_, pages) = of.expect("a program that finds");
-        let at = asked.page.after.map_or(0, |after| usize::from(after[0]));
-        let typed = words::fold(&asked.text);
-        let holds = |link: &&FoundLink| words::fold(&link.name).contains(&typed);
-        let items = pages[at].iter().filter(holds).cloned();
-        let next = (at + 1 < pages.len()).then(|| vec![at as u8 + 1]);
-        Ok(abi::encode(&Answers::LinksFound(PageResponse {
-            height: 1,
-            items: items.map(Open::from).collect(),
-            next,
-        })))
-    });
+    host.handle::<NamedQuery>(move |call: Call| Ok(answer(&held, &call)));
+}
+
+fn answer(held: &Held, call: &Call) -> Vec<u8> {
+    let Ok(Asks::LinksFound(asked)) = abi::decode(&call.body) else {
+        panic!("{} is asked what it finds alone", call.target);
+    };
+    let of = held.iter().find(|(program, _)| *program == call.target);
+    let (_, pages) = of.expect("a program that finds");
+    let at = asked.page.after.map_or(0, |after| usize::from(after[0]));
+    let typed = words::fold(&asked.text);
+    let holds = |link: &&FoundLink| words::fold(&link.name).contains(&typed);
+    let items = pages[at].iter().filter(holds).cloned();
+    let next = (at + 1 < pages.len()).then(|| vec![at as u8 + 1]);
+    abi::encode(&Answers::LinksFound(PageResponse {
+        height: 1,
+        items: items.map(Open::from).collect(),
+        next,
+    }))
 }
 
 fn link(program: &str, item: &str) -> String {
@@ -259,9 +261,9 @@ fn what_is_put_away_stands_with_the_names_where_it_begins_as_typed_and_else_belo
 #[test]
 fn what_was_found_stands_until_something_is_found_for_the_next_letter() {
     let mut cx = looking();
-    types(&mut cx, "harbor");
+    types(&mut cx, "the harbor");
     let called = rows_in(&cx, "found-names");
-    assert_eq!(called.len(), 2);
+    assert_eq!(called, [row("guild/notes", "7")]);
     cx.host().never::<NamedQuery>();
     types(&mut cx, "harbor l");
     assert_eq!(rows_in(&cx, "found-names"), called);
@@ -270,6 +272,27 @@ fn what_was_found_stands_until_something_is_found_for_the_next_letter() {
     cx.run_until_parked();
     assert_eq!(rows_in(&cx, "found-names"), Vec::<String>::new());
     assert_eq!(rows_in(&cx, "found-in-guild/notes").len(), 1);
+}
+
+#[test]
+fn what_fits_the_next_letter_stands_for_it_while_one_program_has_answered_and_another_has_not() {
+    let mut cx = looking();
+    types(&mut cx, "harb");
+    let called = [row("guild/rooms", "h"), row("guild/notes", "7")];
+    let says = [row("guild/notes", "9")];
+    let stands = |cx: &TestAppContext, called: &[String]| {
+        assert_eq!(rows_in(cx, "found-names"), called);
+        assert_eq!(rows_in(cx, "found-in-guild/notes"), says);
+    };
+    stands(&cx, &called);
+    let held = harbors();
+    cx.host().handle_or_hold::<NamedQuery>(move |call: Call| {
+        (call.target == "guild/rooms").then(|| Ok(answer(&held, &call)))
+    });
+    types(&mut cx, "harbor");
+    stands(&cx, &called);
+    types(&mut cx, "harbor l");
+    stands(&cx, &[]);
 }
 
 #[test]

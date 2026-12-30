@@ -421,37 +421,48 @@ impl Bar {
             },
             command: false,
         };
-        let input = design::field_box(
-            Input::new(ElementId::Name(id.clone().into()), &field, label.clone()),
-            ladder,
-            theme,
-        )
-        .placeholder(label.clone())
-        .claims([
-            claim(Named::Enter, false),
-            claim(Named::Enter, true),
-            claim(Named::Escape, false),
-        ])
-        .on_key(keys);
-        let input = design::beside(input);
+        let named = |name: &str| ElementId::Name(format!("{id}-{name}").into());
+        let input = Input::new(ElementId::Name(id.clone().into()), &field, label.clone())
+            .placeholder(label.clone())
+            .caret_only()
+            .claims([
+                claim(Named::Enter, false),
+                claim(Named::Enter, true),
+                claim(Named::Escape, false),
+            ])
+            .on_key(keys)
+            .flex_1()
+            .min_w_0()
+            .px(space::LG)
+            .text_type(ladder.body)
+            .text_color(theme.foreground);
         let input = match changed {
             Some(changed) => input.on_change(changed),
             None => input,
         };
         let said = said.map(|said| {
-            let id = ElementId::Name(format!("{id}-said").into());
-            match searching {
-                true => design::reading(id, said, theme).flex_none(),
+            let said = match searching {
+                true => design::reading(named("said"), said, theme),
                 false => div()
-                    .id(id)
-                    .flex_none()
+                    .id(named("said"))
                     .text_size(design::text::SECONDARY)
                     .text_color(theme.muted)
                     .role(Role::Status)
                     .aria_live(crate::accesskit::Live::Polite)
                     .child(said),
-            }
+            };
+            said.flex_none().pr(space::LG).flex().items_center()
         });
+        let asked = div()
+            .id(named("box"))
+            .min_h(ladder.control)
+            .flex()
+            .border_1()
+            .border_color(theme.faint)
+            .bg(theme.background)
+            .child(input)
+            .children(said);
+        let asked = design::beside(design::field_focus_within(asked, theme, |lit| lit));
         let stepping = |forward: bool| {
             let step = step.clone();
             move |_: &ClickEvent, window: &mut Window, app: &mut App| {
@@ -465,7 +476,6 @@ impl Bar {
                 close(&(), window, app);
             }
         };
-        let named = |name: &str| ElementId::Name(format!("{id}-{name}").into());
         let button = |forward: bool| {
             let (name, label, leads) = match forward {
                 true => ("next", NEXT, leads_on),
@@ -486,7 +496,7 @@ impl Bar {
             .enabled(leads)
         };
         let bar = div()
-            .id(ElementId::Name(format!("{id}-bar").into()))
+            .id(named("bar"))
             .flex()
             .flex_none()
             .items_center()
@@ -498,8 +508,7 @@ impl Bar {
             .role(Role::Group)
             .aria_label(label);
         design::wraps(bar, ladder)
-            .child(input)
-            .children(said)
+            .child(asked)
             .child(button(forward_up))
             .child(button(!forward_up))
             .child(design::icon_button(
@@ -531,6 +540,37 @@ mod tests {
             .map(|(place, text)| (*place, find.spans(text)))
             .collect();
         find.lay(places);
+    }
+
+    #[test]
+    fn the_count_stands_in_the_field_and_moves_nothing_beside_it() {
+        let find = typed("cat");
+        let theme = Theme::light();
+        for (ladder, width) in [(design::POINTER, 900.), (design::TOUCH, 390.)] {
+            let stands = |said: Option<&str>, searching: bool| {
+                let (node, styles, _) = crate::testing::lower(|_: &mut crate::Context<()>| {
+                    let bar = Bar::new("find", &find, "Find")
+                        .said(said.map(str::to_owned))
+                        .searching(searching)
+                        .draw(&ladder, &theme);
+                    div().w_full().child(bar)
+                });
+                let laid = crate::testing::laid::laid(&node, &styles, width);
+                let row = ["find-box", "find-previous", "find-next", "find-close"];
+                let row = row.map(|key| laid.place(key).expect("it is drawn"));
+                (row, laid.place("find-said"))
+            };
+            let (alone, count) = stands(None, false);
+            assert_eq!(count, None);
+            for (said, searching) in [("Searching", true), ("1 of 3", false), ("9 of 1204", false)]
+            {
+                let (row, count) = stands(Some(said), searching);
+                assert_eq!(row, alone, "{said} in {width}");
+                let (field, count) = (row[0], count.expect("it is said"));
+                let is_in = (field.left < count.left) & (count.right <= field.right);
+                assert!(is_in, "{said} at {count:?} in {field:?}");
+            }
+        }
     }
 
     #[test]

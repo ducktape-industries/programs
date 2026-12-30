@@ -192,7 +192,9 @@ The app seats the view of the program in the `sidebar` role in its sidebar slot.
   hierarchy finds the room `all` by its folder, as `engineering / all`, and the row is Chat's. It tells
   what it has as each program answers, whether more may come, and whether one could not be asked, since
   an app says that nothing matches only once all have answered. No more than twenty rows come from one program, and nothing says so: past them a longer text
-  is typed, and what a program calls each thing stands as it answered it, its own words in English. What was found stands until something is found for the next letter. Which programs have the
+  is typed, and what a program calls each thing stands as it answered it, its own words in English. What was found
+  for one letter and fits the next stands for that at once, until the program that found it answers; where
+  nothing of it fits, all of it stands until something is found. Which programs have the
   query is read of each code once and kept (`view::schema::part_in`), at the first text on a network no
   view of which is seated. A host before level 116 refuses both `unknown_request`.
 - `slot.trails` (level 85): the view hands the host, for each item Desk or a pane shows that sits within

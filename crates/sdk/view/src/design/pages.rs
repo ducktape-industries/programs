@@ -300,21 +300,33 @@ fn back_control(
         let mark = match ladder.touch {
             true => div()
                 .w(ladder.hit)
-                .flex_none()
                 .flex()
                 .items_center()
                 .justify_center()
-                .child(super::icon("arrow-left", ladder.icon).text_color(theme.foreground))
-                .into_any_element(),
-            false => super::icon("chevron-left", ladder.icon).into_any_element(),
+                .child(super::icon("arrow-left", ladder.icon).text_color(theme.foreground)),
+            false => div()
+                .pr(super::space::SM)
+                .flex()
+                .items_center()
+                .child(super::icon("chevron-left", ladder.icon)),
         };
+        let word = div()
+            .id(label)
+            .flex_none()
+            .h(ladder.hit)
+            .flex()
+            .items_center()
+            .whitespace_nowrap()
+            .text_type(ladder.body)
+            .child(to.clone());
         return div()
             .id(id)
             .min_w_0()
-            .min_h(ladder.hit)
+            .h(ladder.hit)
             .flex()
-            .items_center()
-            .when(!ladder.touch, |back| back.gap(super::space::SM))
+            .flex_wrap()
+            .content_start()
+            .overflow_hidden()
             .text_color(match ladder.touch {
                 true => theme.foreground,
                 false => theme.muted,
@@ -325,12 +337,8 @@ fn back_control(
             .aria_description(to.clone())
             .focusable()
             .on_click(back)
-            .child(mark)
-            .child(
-                super::one_line(div().id(label).min_w_0(), ladder)
-                    .text_type(ladder.body)
-                    .child(to.clone()),
-            )
+            .child(mark.flex_none().h(ladder.hit))
+            .child(word)
             .into_any_element();
     }
     match ladder.touch {
@@ -1252,6 +1260,35 @@ mod tests {
         let letters = reached(under, beside) + (TITLE_BOX - size) * 0.5;
         let controls = (ladder.header + ladder.avatar.side) * 0.5;
         assert!(letters.0 >= controls.0, "{letters:?} over {controls:?}");
+    }
+
+    #[test]
+    fn the_word_beside_back_stands_whole_or_not_at_all() {
+        let theme = Theme::dark();
+        let ladder = super::super::TOUCH;
+        let mut seen = [false; 2];
+        for letters in 1..=60 {
+            let (node, styles, _) = crate::testing::lower(|_: &mut Context<()>| {
+                page(
+                    "room",
+                    "a".repeat(letters),
+                    Nav::back_to(1, "Channels", |_, _, _| {}),
+                    &ladder,
+                    &theme,
+                )
+                .trailing(div().id("info").child("i"))
+            });
+            let laid = crate::testing::laid::laid(&node, &styles, 390.);
+            let back = laid.place("room-back").expect("Back is drawn");
+            let mut said = laid.said().into_iter();
+            let word = said.find(|said| said.says == "Channels");
+            let word = word.expect("Back has its word").drawn;
+            let is_whole = (word.right <= back.right) & (word.bottom <= back.bottom);
+            let is_out = word.top >= back.bottom;
+            assert!(is_whole ^ is_out, "{letters} letters: {word:?} in {back:?}");
+            seen[usize::from(is_whole)] = true;
+        }
+        assert_eq!(seen, [true; 2], "titles with room for it and without");
     }
 
     #[test]

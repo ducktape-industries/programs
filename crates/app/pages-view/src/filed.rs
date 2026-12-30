@@ -94,6 +94,7 @@ impl Pages {
                 page: row.page,
                 title: row.title.clone(),
                 holds: row.has_children,
+                is_kept: row.is_kept,
             },
             joined,
             beside: to.beside,

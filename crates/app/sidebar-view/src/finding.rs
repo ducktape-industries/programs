@@ -34,15 +34,18 @@ pub(crate) struct Sought {
 }
 
 /// What one program found, short where there may be more that it did not say. It is asked on while its
-/// pages bring too few, since one may bring none and still not be the last.
+/// pages bring too few, since one may bring none and still not be the last. `is_earlier` is what it found
+/// for the text before that fits this one as well: it has yet to answer.
 #[derive(Default)]
 struct Said {
     links: Vec<FoundLink>,
     is_short: bool,
+    is_earlier: bool,
 }
 
-/// Looks for one text at a time: another one lets go of what is out for the last, whose rows stand
-/// until something is found for the new one or all have answered.
+/// Looks for one text at a time: another one lets go of what is out for the last. What each program found
+/// for that and still fits stands for the new one until that program answers; where nothing does, all of it
+/// stands until something is found or all have answered.
 #[derive(Default)]
 pub(crate) struct Finder {
     finders: Stamped<Option<Answering>>,
@@ -97,14 +100,30 @@ impl Finder {
             return SlotFound::default();
         }
         let finders = self.finders.as_ref();
+        let is_out = |program: &String| self.said.get(program).is_none_or(|said| said.is_earlier);
         SlotFound {
             ask: None,
             text: text.clone(),
             rows: rows(chain, text, &self.said),
-            searching: finders.is_none_or(|finders| self.said.len() < finders.programs.len()),
+            searching: finders.is_none_or(|finders| finders.programs.keys().any(is_out)),
             missed: finders.is_some_and(|finders| finders.is_short)
                 | self.said.values().any(|said| said.is_short),
         }
+    }
+
+    fn keep_what_fits(&mut self) {
+        let typed = words::fold(&self.sought.text);
+        let finders = self.finders.as_ref().filter(|_| !typed.is_empty());
+        let is_asked = |program: &String| {
+            finders.is_some_and(|finders| finders.programs.contains_key(program))
+        };
+        let still_fits = |link: &FoundLink| Fit::of(&typed, &link.name, "") >= Some(Fit::Word);
+        self.said.retain(|program, said| {
+            said.links.retain(still_fits);
+            said.is_short = false;
+            said.is_earlier = true;
+            is_asked(program) & !said.links.is_empty()
+        });
     }
 
     pub(crate) fn whole(
@@ -176,15 +195,21 @@ fn rows(chain: &str, text: &str, said: &BTreeMap<String, Said>) -> Vec<SlotFound
 }
 
 pub(crate) fn look_for<V: Finds>(view: &mut V, sought: Sought, cx: &mut Context<V>) {
-    if view.finder().sought != sought {
-        view.finder().sought = sought;
-        ask(view, cx);
+    let finder = view.finder();
+    if finder.sought == sought {
+        return;
     }
+    let was = &finder.sought;
+    if (&was.chain, was.account) != (&sought.chain, sought.account) {
+        finder.said.clear();
+    }
+    finder.sought = sought;
+    ask(view, cx);
 }
 
 fn ask<V: Finds>(view: &mut V, cx: &mut Context<V>) {
     let finder = view.finder();
-    finder.said.clear();
+    finder.keep_what_fits();
     let text = &finder.sought.text;
     let finders = finder.finders.as_ref().filter(|_| !text.is_empty());
     let programs = finders.into_iter().flat_map(|finders| &finders.programs);

@@ -34,7 +34,19 @@ pub(crate) struct Around {
 }
 
 /// The row of this task pressed: it opens beside the list.
-pub(crate) struct Picked(pub(crate) u32);
+pub(crate) struct Picked {
+    pub(crate) task: u32,
+    pub(crate) title: String,
+}
+
+impl Picked {
+    pub(crate) fn of(row: &Row) -> Self {
+        Self {
+            task: row.id,
+            title: row.title.clone(),
+        }
+    }
+}
 
 impl EventEmitter<Picked> for List {}
 
@@ -292,8 +304,8 @@ impl List {
         let is_by_keys = matches!(press.click, ClickEvent::Keyboard(_));
         self.laid.stand_on(press.index, is_by_keys);
         cx.notify();
-        if let Some(task) = self.laid.task(press.index).map(|row| row.id) {
-            cx.emit(Picked(task));
+        if let Some(row) = self.laid.task(press.index) {
+            cx.emit(Picked::of(row));
         }
     }
 }

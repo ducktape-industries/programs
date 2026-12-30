@@ -57,6 +57,7 @@ fn placing(
             let holds = |address: &String| filed.contains_key(&read(address));
             Answers::Holds(addresses.iter().map(holds).collect())
         }
+        Asks::Kept { addresses } => Answers::Kept(vec![None; addresses.len()]),
         Asks::Beneath { address, .. } => {
             let pages = filed.get(&read(&address)).cloned().unwrap_or_default();
             Answers::Beneath(hierarchy_trait::PageRows {
@@ -64,7 +65,6 @@ fn placing(
                 next: None,
             })
         }
-        _ => return Err(view::host::malformed("not asked in this test".to_owned())),
     })
 }
 
@@ -104,6 +104,7 @@ pub(super) fn shared(
                     next: (to < pages.end).then(|| vec![to as u8]),
                 })
             }
+            Query::Titles { .. } => Reply::Titles(answered(Vec::<Titled>::new()).into()),
             Query::LinkPreviews(asked) => {
                 let titled = asked.paths.into_iter().map(|path| {
                     let page = path[0].parse().expect("a page");
@@ -233,6 +234,74 @@ fn a_network_with_no_workspace_lists_every_page_at_the_top() {
         .refuse::<Asked<hierarchy_trait::Asked>>(refused, "no program fills it");
     let (pages, _session) = opened(&mut cx);
     assert_eq!(titles(&pages), ["page 1", "page 2", "page 3"]);
+}
+
+#[test]
+fn a_page_its_reader_alone_reads_has_a_lock_in_the_list_and_in_a_search() {
+    let mut cx = TestAppContext::new();
+    shared(&cx, 1..4, 100, &Filed::default());
+    let host = cx.host();
+    host.handle::<Asked<hierarchy_trait::Asked>>(|query| match query {
+        Asks::Kept { addresses } => {
+            let keeper = |address: &String| (page_of(address) == Some(2)).then_some(15);
+            Ok(Answers::Kept(addresses.iter().map(keeper).collect()))
+        }
+        _ => unfiled(query),
+    });
+    host.handle::<Asked<pages::Pages>>(|query| {
+        let title = |page: PageId| format!("page {page}");
+        let within = |place| match place {
+            Place::Shared => vec![1, 2, 3],
+            Place::Home(_) => vec![9],
+        };
+        let titled = |page| Titled {
+            page,
+            title: title(page),
+        };
+        let hit = |page| pages::Hit {
+            page: made_page(page),
+            title: title(page),
+            in_title: true,
+            block: None,
+        };
+        Ok(match query {
+            Query::Titles { place, .. } => {
+                let rows = within(place).into_iter().map(titled).collect();
+                Reply::Titles(answered(rows).into())
+            }
+            Query::Search { place, .. } => {
+                Reply::Hits(answered(within(place).into_iter().map(hit).collect()))
+            }
+            _ => return Err(view::host::malformed("not asked in this test".to_owned())),
+        })
+    });
+    let session = host.stream::<HostSession>();
+    cx.open::<Pages>();
+    session.send(seated(15));
+    cx.run_until_parked();
+    let drawn = |cx: &TestAppContext| -> Vec<String> {
+        let heads = ["Workspace", "Mine"];
+        let is_listed = |text: &String| heads.contains(&text.as_str()) | text.starts_with("page ");
+        cx.texts().into_iter().filter(is_listed).collect()
+    };
+    let by_place = ["Workspace", "page 1", "page 2", "page 3", "Mine", "page 9"];
+    assert_eq!(drawn(&cx), by_place);
+    let alone = |cx: &TestAppContext, id: &str| {
+        let told = cx.interactivity(id).aria.description.as_deref();
+        told == Some("Only you can read it")
+    };
+    assert_eq!(
+        [1, 2, 9].map(|page| alone(&cx, &format!("pages-tree-{page}"))),
+        [false, true, false]
+    );
+    cx.simulate_input(crate::search::FIELD, "page");
+    cx.run_until_parked();
+    assert!(cx.find("pages-hit-2").is_some(), "{:?}", cx.texts());
+    assert_eq!(drawn(&cx), by_place, "found by a search");
+    assert_eq!(
+        [1, 2, 9].map(|page| alone(&cx, &format!("pages-hit-{page}"))),
+        [false, true, false]
+    );
 }
 
 #[test]

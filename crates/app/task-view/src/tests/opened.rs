@@ -40,6 +40,29 @@ fn an_opened_task_is_one_flow_under_whose_turn_it_is_and_no_number_or_record() {
     }
 }
 
+#[test]
+fn the_title_pressed_in_the_list_stands_while_the_task_is_read() {
+    for (width, height) in [PHONE, WINDOW] {
+        let mut cx = opened_with(false, (width, height) == PHONE);
+        cx.simulate_resize(width, height);
+        cx.run_until_parked();
+        cx.host()
+            .handle_or_hold::<Asked<::task::Task>>(|query| match query {
+                Query::Task { .. } => None,
+                query => Some(answer(query, false)),
+            });
+        press(&mut cx, "task-1111");
+        assert!(shows_task(&cx), "{:?}", cx.texts());
+        has(&cx, &["Op cards"]);
+        assert!(cx.find("task-now").is_none(), "{:?}", cx.texts());
+        cx.host()
+            .handle::<Asked<::task::Task>>(|query| answer(query, false));
+        cx.host().answer_held::<Asked<::task::Task>>();
+        cx.run_until_parked();
+        assert!(cx.find("task-now").is_some(), "{:?}", cx.texts());
+    }
+}
+
 /// A card cuts off what it frames, so what opens over the conversation opens in its own place.
 #[test]
 fn unfolded_in_a_links_card_the_flow_is_told_that_it_stands_in_one() {

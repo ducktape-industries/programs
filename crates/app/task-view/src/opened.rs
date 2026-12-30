@@ -21,6 +21,7 @@ use crate::{Head, PAGE, Said, Tasks};
 
 #[derive(Default)]
 pub(crate) struct OpenTask {
+    pub(crate) called: Option<String>,
     pub(crate) head: Reread<Option<Rc<Head>>>,
     pub(crate) brief: Reread<Option<Said>>,
     pub(crate) links: Option<Paged<(String, Option<String>), Tasks>>,
@@ -82,7 +83,9 @@ impl Tasks {
 
     pub(crate) fn read_anew(&mut self, cx: &mut Context<Self>) {
         let (landing, named) = (self.open.landing.take(), self.open.named);
+        let called = self.open.called.take();
         self.show(cx);
+        self.open.called = called;
         self.open.landing = landing;
         self.open.named = named;
         self.ask_rows_again(cx);

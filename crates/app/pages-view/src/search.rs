@@ -7,15 +7,17 @@ use view::Paged;
 use view::prelude::*;
 
 use crate::edit::Target;
+use crate::places::kept;
 use crate::{Cx, Pages};
 
 pub(crate) const FIELD: &str = "pages-search";
 
-/// A hit and the words that found it, which it marks.
+/// A hit, the words that found it, which it marks, and whether the reader alone reads its page.
 #[derive(Clone, PartialEq)]
 pub(crate) struct Marked {
     pub(crate) hit: Hit,
     pub(crate) terms: Rc<[String]>,
+    pub(crate) is_kept: bool,
 }
 
 /// One place's hits: those of the text before until the text asked is answered.
@@ -101,12 +103,15 @@ impl Pages {
         Paged::new(
             move |reading, after| {
                 let read = found(reading.host(), place.clone(), text.clone(), after);
-                let terms = terms.clone();
+                let (host, terms) = (reading.host(), terms.clone());
                 async move {
                     let page = read.await?;
-                    let marked = |hit| Marked {
-                        hit,
+                    let pages: Vec<PageId> = page.items.iter().map(|hit| hit.page.id).collect();
+                    let kept = kept(&host, &pages).await?;
+                    let marked = |hit: Hit| Marked {
+                        is_kept: kept.contains(&hit.page.id),
                         terms: terms.clone(),
+                        hit,
                     };
                     Ok((page.items.into_iter().map(marked).collect(), page.next))
                 }
@@ -251,6 +256,10 @@ mod tests {
         host.never::<view::methods::Query<chat::Chat>>();
         host.never::<view::methods::Query<messaging_trait::Asked>>();
         host.never::<view::methods::Query<agents_trait::Asked>>();
+        host.refuse::<view::methods::Query<hierarchy_trait::Asked>>(
+            program::code::UNKNOWN_PROGRAM,
+            "no program fills it",
+        );
         host.handle::<view::methods::Query<pages::Pages>>(move |query| match query {
             Query::Search { .. } if down.load(Ordering::SeqCst) => {
                 Err(view::host::malformed("pages is down".to_owned()))

@@ -33,7 +33,7 @@ pub(crate) fn gone(
 
 fn title(
     view: &Tasks,
-    task: &Head,
+    (id, says): (u32, &str),
     is_a_phones: bool,
     look: &OpenedLook,
     cx: &mut Context<Tasks>,
@@ -47,16 +47,14 @@ fn title(
         .text_type(look.sizes.title)
         .font_weight(FontWeight::SEMIBOLD);
     if is_a_phones {
-        return title.child(task.title.clone());
+        return title.child(says.to_owned());
     }
     let apart = cx.listener(|view: &mut Tasks, _: &ClickEvent, _, cx| view.open_apart(cx));
-    let said = div().id("task-page-open").child(task.title.clone());
+    let said = div().id("task-page-open").child(says.to_owned());
     let said = design::pressed_row(said, &look.ladder)
-        .when_some(view.link_of(task.id), |said, address| {
-            said.resource(address)
-        })
+        .when_some(view.link_of(id), |said, address| said.resource(address))
         .role(Role::Button)
-        .aria_label(task.title.clone())
+        .aria_label(says.to_owned())
         .aria_description(say!(opens_task_separately))
         .focusable()
         .on_click(apart);
@@ -107,6 +105,21 @@ fn now(view: &Tasks, task: &Head, look: &OpenedLook, cx: &App) -> Option<Statefu
     )
 }
 
+fn titled(
+    view: &Tasks,
+    named: (u32, &str),
+    is_a_phones: bool,
+    look: &OpenedLook,
+    cx: &mut Context<Tasks>,
+) -> Div {
+    let title = title(view, named, is_a_phones, look, cx);
+    let row = div().flex().items_start().gap(space::MD).child(title);
+    match is_a_phones {
+        true => row,
+        false => row.child(details_word(view, look, cx)),
+    }
+}
+
 fn head(
     view: &Tasks,
     task: &Head,
@@ -114,18 +127,36 @@ fn head(
     look: &OpenedLook,
     cx: &mut Context<Tasks>,
 ) -> Stateful<Div> {
-    let title = title(view, task, is_a_phones, look, cx);
-    let row = div().flex().items_start().gap(space::MD).child(title);
-    let row = match is_a_phones {
-        true => row,
-        false => row.child(details_word(view, look, cx)),
-    };
+    let named = (task.id, task.title.as_str());
     let says = div()
         .flex()
         .flex_col()
         .gap(space::XS)
-        .child(row)
+        .child(titled(view, named, is_a_phones, look, cx))
         .children(now(view, task, look, cx));
+    framed(is_a_phones, look)
+        .child(says)
+        .child(turns::section(look, cx))
+}
+
+fn head_to_come(
+    view: &Tasks,
+    is_a_phones: bool,
+    look: &OpenedLook,
+    cx: &mut Context<Tasks>,
+) -> Stateful<Div> {
+    let task = design::coming("task-reading", READING, &look.ladder, &look.theme);
+    let Some(named) = view.opened.zip(view.open.called.as_deref()) else {
+        let task = task.head(design::Lead::Nothing);
+        let task = task.said(design::placeholder::ROWS);
+        return div().id("task-head").child(task.build());
+    };
+    framed(is_a_phones, look)
+        .child(titled(view, named, is_a_phones, look, cx))
+        .child(task.inset().said(design::placeholder::ROWS).build())
+}
+
+fn framed(is_a_phones: bool, look: &OpenedLook) -> Stateful<Div> {
     div()
         .id("task-head")
         .flex()
@@ -136,8 +167,6 @@ fn head(
         .pb(space::MD)
         .border_b_1()
         .border_color(look.theme.border)
-        .child(says)
-        .child(turns::section(look, cx))
 }
 
 fn column(
@@ -149,12 +178,7 @@ fn column(
 ) -> AnyElement {
     let head = match task {
         Some(task) => head(view, task, is_a_phones, look, cx),
-        None => {
-            let task = design::coming("task-reading", READING, &look.ladder, &look.theme);
-            let task = task.head(design::Lead::Nothing);
-            let task = task.said(design::placeholder::ROWS);
-            div().id("task-head").child(task.build())
-        }
+        None => head_to_come(view, is_a_phones, look, cx),
     };
     let keeps = match look.ladder.narrow {
         true => FLOW_KEEPS_IN_LARGE_LETTERS,

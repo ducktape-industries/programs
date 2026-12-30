@@ -512,7 +512,8 @@ fn standing(names: &Names, shown: &Shown, reader: Option<u64>) -> String {
     let passes = shown.passed_on.iter();
     let passes = passes.map(|by| format!(" · {}", words::passed_on_by(&called(names, *by))));
     let passes: String = passes.collect();
-    let waits = match (shown.waits, shown.waits_on.as_slice()) {
+    let is_asked = reader.is_some_and(|reader| shown.waits_on.contains(&reader));
+    let waits = match (shown.waits | is_asked, shown.waits_on.as_slice()) {
         (true, _) => Some(say!(waits_for_you).to_owned()),
         (false, []) => None,
         (false, on) => {

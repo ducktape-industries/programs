@@ -19,13 +19,23 @@ use crate::{Email, words};
 
 const ANSWER_TALL: Rems = design::rem(72.);
 const LETTER_TALL: Rems = design::rem(240.);
+const LETTER_KEEPS: Rems = design::rem(72.);
 /// How much of the screen the words of an answer take before they scroll: the mail stands over them.
 const ANSWER_MOST: f32 = 0.4;
 
-/// What a letter's words are called, and how tall they stand while they are few.
-type Room = (String, Rems);
+/// What a letter's words are called, how tall they stand while they are few, and whether the letter
+/// takes what is left of its page and scrolls in itself, what sends it always in sight.
+struct Room {
+    hint: String,
+    tall: Rems,
+    fills_the_page: bool,
+}
 
-fn field(draft: &Draft, field: &Field, (hint, tall): &Room, look: &Look, cx: Cx) -> Stateful<Div> {
+fn grows<E: Styled>(held: E) -> E {
+    held.flex_grow_1().flex_shrink_0()
+}
+
+fn field(draft: &Draft, field: &Field, room: &Room, look: &Look, cx: Cx) -> Stateful<Div> {
     let number = field.number();
     let heard = cx.listener(move |view: &mut Email, change: &TextChange, window, cx| {
         view.letter_hears(number, change, window, cx);
@@ -41,21 +51,24 @@ fn field(draft: &Draft, field: &Field, (hint, tall): &Room, look: &Look, cx: Cx)
     let (anywhere, edges) = writing::claims(&draft.text, number, cx);
     let placeholder = match draft.text.has_pictures() {
         true => String::new(),
-        false => hint.clone(),
+        false => room.hint.clone(),
     };
-    let area = writing_view::area(field.id(), &field.words, hint.clone())
+    let area = writing_view::area(field.id(), &field.words, room.hint.clone())
         .placeholder(placeholder)
         .disabled(draft.out.is_some())
         .text_type(look.ladder.body)
-        .min_h(*tall)
+        .min_h(room.tall)
         .claims(anywhere)
         .on_change(heard)
         .on_key(keyed);
     let area = (edges.into_iter()).fold(area, |area, (edge, claim)| area.claim_at(edge, claim));
-    div()
+    let words = div()
         .id(ElementId::Name(format!("email-words-{number}").into()))
-        .on_focus_within(came)
-        .child(area)
+        .on_focus_within(came);
+    match room.fills_the_page {
+        true => grows(words).flex().flex_col().child(grows(area)),
+        false => words.child(area),
+    }
 }
 
 fn picture(at: usize, standing: &Standing, is_out: bool, look: &Look, cx: Cx) -> Div {
@@ -73,7 +86,11 @@ fn picture(at: usize, standing: &Standing, is_out: bool, look: &Look, cx: Cx) ->
 }
 
 fn said(draft: &Draft, room: &Room, look: &Look, cx: Cx) -> Div {
-    let line = (room.0.clone(), look.ladder.control);
+    let line = Room {
+        hint: room.hint.clone(),
+        tall: look.ladder.control,
+        fills_the_page: false,
+    };
     let first = match draft.text.has_pictures() {
         true => &line,
         false => room,
@@ -287,21 +304,25 @@ fn letter(draft: &Draft, answers: Option<(&Whom, &str)>, room: &Room, look: &Loo
             .child(said);
         design::alerted(line)
     });
-    let said = div()
-        .id("email-says")
-        .overflow_y_scroll()
-        .child(said(draft, room, look, cx));
-    let said = match answers.is_some() {
-        true => fitted(said, |screen, style| {
+    let said = div().id("email-says").overflow_y_scroll();
+    let words = self::said(draft, room, look, cx);
+    let said = match (answers.is_some(), room.fills_the_page) {
+        (true, _) => fitted(said.child(words), |screen, style| {
             style.max_h(screen.height * ANSWER_MOST)
         })
         .into_any_element(),
-        false => said.into_any_element(),
+        (false, true) => grows(said)
+            .flex_basis(LETTER_KEEPS)
+            .flex()
+            .flex_col()
+            .child(grows(words))
+            .into_any_element(),
+        (false, false) => said.child(words).into_any_element(),
     };
     let letter = div()
         .id("email-letter")
         .role(Role::Group)
-        .aria_label(room.0.clone())
+        .aria_label(room.hint.clone())
         .flex()
         .flex_col()
         .gap(design::space::XS)
@@ -321,8 +342,11 @@ fn letter(draft: &Draft, answers: Option<(&Whom, &str)>, room: &Room, look: &Loo
     let letter = letter
         .on_file_drop(dropped)
         .file_drag_over(move |style| style.border_color(theme.primary).bg(theme.accent_soft));
-    div()
-        .flex_none()
+    let (whole, letter) = match room.fills_the_page {
+        true => (grows(div()), grows(letter)),
+        false => (div().flex_none(), letter),
+    };
+    whole
         .flex()
         .flex_col()
         .gap(design::space::XS)
@@ -334,7 +358,11 @@ pub(super) fn answer(view: &Email, talk: &Talk, look: &Look, cx: Cx) -> Option<D
     let draft = view.drafts.get(&view.route.letter())?;
     let from = &view.at()?.address;
     let whom = talk.answers_whom(from)?;
-    let room = (words::answer(&whom.called), ANSWER_TALL);
+    let room = Room {
+        hint: words::answer(&whom.called),
+        tall: ANSWER_TALL,
+        fills_the_page: false,
+    };
     let written = letter(draft, Some((&whom, from)), &room, look, cx);
     Some(
         div()
@@ -363,7 +391,14 @@ pub(super) fn pane(view: &Email, look: &Look, cx: Cx) -> AnyElement {
         Route::Write(_, None) if !is_out => super::inboxes::from(view, &at.address, look, cx),
         _ => quiet(words::from_whom(&at.address), look).into_any_element(),
     };
-    let room = (say!(what_to_say).to_owned(), LETTER_TALL);
+    let room = Room {
+        hint: say!(what_to_say).to_owned(),
+        tall: match ladder.touch {
+            true => LETTER_KEEPS,
+            false => LETTER_TALL,
+        },
+        fills_the_page: ladder.touch,
+    };
     div()
         .id("email-write")
         .size_full()

@@ -66,7 +66,8 @@ const LINES: &str = "sidebar-now-lines";
 fn stands_in_now(cx: &TestAppContext) -> Vec<String> {
     let now = cx.find("sidebar-now").expect("Now");
     let head = now.children().first();
-    let lines = (cx.node(LINES).children().iter()).flat_map(|lines| lines.children());
+    let lines = cx.find("now-lines").into_iter();
+    let lines = lines.flat_map(|lines| lines.children());
     let named = head.into_iter().chain(lines).filter_map(|node| node.key());
     named.map(str::to_owned).collect()
 }
@@ -292,6 +293,12 @@ fn a_newer_activity_comes_in_below_the_rest_and_the_dot_beats_once() {
         motion.enter.is_some()
     };
     assert_eq!([1, 3, 6].map(comes), [false, false, true]);
+    let lines = cx.style("now-lines").overflow.y;
+    assert_eq!(
+        lines,
+        Some(view::wire::gpui::Overflow::Hidden),
+        "under the line below"
+    );
     let beat = cx.interactivity("now-beat-6").motion.clone();
     let beat = beat.expect("the dot beats");
     assert!(beat.enter.is_some() & beat.repeat.is_none());

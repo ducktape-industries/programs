@@ -387,7 +387,7 @@ pub(crate) async fn in_timeline(
 pub(crate) const MESSAGE_UNAVAILABLE: &str = "message_unavailable";
 
 pub(crate) fn message_unavailable() -> Error {
-    let why = say!(linked_message_is_unavailable);
+    let why = say!(linked_message_was_deleted_or);
     Error::new(MESSAGE_UNAVAILABLE, why)
 }
 

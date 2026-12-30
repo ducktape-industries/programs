@@ -272,8 +272,8 @@ impl List {
             }
             Pressed::Told => cx.notify(),
             Pressed::Open(at) => {
-                if let Some(task) = row(at).map(|row| row.id) {
-                    cx.emit(Picked(task));
+                if let Some(row) = row(at) {
+                    cx.emit(Picked::of(row));
                 }
             }
             Pressed::Answer(at) if row(at).is_some_and(|row| self.asks_within_itself(row)) => {
