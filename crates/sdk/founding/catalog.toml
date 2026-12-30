@@ -217,11 +217,6 @@ title = "Voice"
 summary = "live voice calls with an AI agent; it takes a paid key of a voice service"
 
 [[programs]]
-id = "ducktape-industries/rank"
-title = "Ranking"
-summary = "picks the few that matter out of a long list, for agents that search; it takes a service that scores"
-
-[[programs]]
 id = "ducktape-industries/transcripts"
 title = "Voice to text"
 summary = "transcription of voice messages and of recordings, such as a meeting or an interview, on your own computers"
@@ -362,3 +357,7 @@ why = "one look of picture, which a network takes up by choice; one that wants i
 [[left_out]]
 id = "ducktape-industries/model-adapter-llamacpp"
 why = "it calls a model that runs on a computer of the network's own; a network that has one adds it like any program"
+
+[[left_out]]
+id = "ducktape-industries/rank"
+why = "it answers nothing until somebody pays the one outside service it asks, Jev, for a key; a network that has one adds it like any program"

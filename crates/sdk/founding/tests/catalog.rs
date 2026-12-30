@@ -148,23 +148,32 @@ fn the_shipped_catalog_offers_a_protocol_role_only_to_a_program_that_implements_
 }
 
 #[test]
-fn the_shipped_catalog_offers_what_an_update_lands_before_a_programs_new_code() {
+fn the_shipped_catalog_offers_what_an_update_lands_before_a_programs_new_code_or_leaves_it_out() {
     let programs = programs();
+    let offered = |id: &str| {
+        programs
+            .iter()
+            .find(|offer| offer["id"].as_str() == Some(id))
+    };
+    let left_out = pack::catalog::left_out(founding::CATALOG).unwrap();
+    let is_left_out = |id: &str| left_out.iter().any(|left| left.id == id);
     let mut split_off = 0;
     for program in every() {
         let stated = founding::requires(program).unwrap();
-        for id in stated.split_off.iter().chain(&stated.lands_after) {
-            let offer = programs
-                .iter()
-                .find(|offer| offer["id"].as_str() == Some(id));
-            let offer = offer.unwrap_or_else(|| panic!("{program} lands after {id}: not offered"));
-            if stated.split_off.contains(id) {
-                split_off += 1;
-                assert!(
-                    offer.get("params").is_none(),
-                    "{id} is added with no params"
-                );
-            }
+        for id in &stated.split_off {
+            let offer = offered(id);
+            let offer = offer.unwrap_or_else(|| panic!("{program} split off {id}: not offered"));
+            split_off += 1;
+            assert!(
+                offer.get("params").is_none(),
+                "{id} is added with no params"
+            );
+        }
+        for id in &stated.lands_after {
+            assert!(
+                offered(id).is_some() || is_left_out(id),
+                "{program} lands after {id}: neither offered nor left out"
+            );
         }
     }
     assert!(split_off > 0);
