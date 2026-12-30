@@ -6,12 +6,16 @@ use std::process::Command;
 use borsh::BorshSchema;
 use pack::together::{Running, Says, Why, unmet, unmet_since};
 use program::asks;
+use program::crosspond::{self, Spoken, Version};
+use program::implements::Asks;
 use program::requires::{self, Stated};
 use program::schema::{CALLS_SECTION, Callee, Calls, SECTION as SCHEMA_SECTION};
 use wasm_encoder::{CustomSection, Module};
 
 const CLOCK: &str = "bells/clock";
 const BELL: &str = "bells/bell";
+const FIRST: Version = [1; 32];
+const SECOND: Version = [2; 32];
 
 #[allow(dead_code)]
 mod was {
@@ -68,6 +72,27 @@ fn calls<Asked: BorshSchema>(callee: Callee, needs: &Stated) -> Vec<u8> {
         (CALLS_SECTION, abi::encode(&calls)),
         (requires::SECTION, requires::write(needs)),
     ])
+}
+
+fn speaks(versions: &[Version]) -> Vec<u8> {
+    let spoken: Spoken = vec![("clocks".to_owned(), versions.to_vec())];
+    code(&[
+        (SCHEMA_SECTION, interface::<was::Asked>()),
+        (CALLS_SECTION, abi::encode(&Calls::new())),
+        (crosspond::SECTION, abi::encode(&spoken)),
+    ])
+}
+
+fn asks_by(versions: &[Version]) -> Vec<u8> {
+    let asks = Asks {
+        of: "clocks".to_owned(),
+        versions: versions.to_vec(),
+    };
+    let needs = Stated {
+        asks: vec![asks],
+        ..Stated::default()
+    };
+    calls::<was::Asked>(at_the_role(), &needs)
 }
 
 fn view_that_asks<Asked: BorshSchema>(callee: Callee) -> Vec<u8> {
@@ -138,6 +163,27 @@ fn a_code_waits_for_the_newer_one_it_was_built_for() {
     };
     let words = "bells/bell asks bells/clock: bells/clock has to be updated first.";
     assert!(found.to_string().starts_with(words), "{found}");
+}
+
+#[test]
+fn a_trait_left_with_no_version_of_its_askers_changes_only_together_with_them() {
+    let both = || vec![clock(&speaks(&[FIRST])), running(BELL, &asks_by(&[FIRST]))];
+    assert_eq!(unmet(&both()), []);
+    for (name, new) in [(CLOCK, speaks(&[SECOND])), (BELL, asks_by(&[SECOND]))] {
+        let found = unmet_since(both(), name, says(&new)).unwrap();
+        let [found] = found.as_slice() else {
+            panic!("{found:#?}");
+        };
+        let words = "bells/bell cannot land beside bells/clock: it asks clocks by a trait";
+        assert!(found.to_string().starts_with(words), "{found}");
+    }
+    let grew = says(&speaks(&[FIRST, SECOND]));
+    assert_eq!(unmet_since(both(), CLOCK, grew).unwrap(), []);
+    let changed = [
+        clock(&speaks(&[SECOND])),
+        running(BELL, &asks_by(&[SECOND])),
+    ];
+    assert_eq!(unmet(&changed), []);
 }
 
 #[test]

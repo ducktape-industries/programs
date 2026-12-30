@@ -2204,7 +2204,10 @@ fills and the names it had. Whom a code calls, whom its view asks and what it an
 themselves, by a role, a trait or a name alike, so nobody lists who reads whom. It names whoever would get no answer it
 can read once NAME runs NEW, and NEW itself where it was built for a newer program than the one that runs; what was so
 before it leaves out. Without NAME and NEW it names all there is of that on the network now. It judges by
-`program::schema::judge`, as release and the Software page do for a network that takes updates.
+`program::schema::judge`, as release and the Software page do for a network that takes updates, and by one rule of
+programs' own landing: a program that asks a role by a trait, and the program that fills it, speak a version in common.
+Where they don't, the line is `<asker> cannot land beside <filler>`, whoever built the asker, and the two land in one
+block or not at all.
 
 A program added to a running network goes through the programs role instead
 (`ducktape blob put --kind program --wait`, then `Schedule` with `blocks`

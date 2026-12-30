@@ -1,10 +1,12 @@
 //! The codes a network runs, and whether each still understands whomever it asks as that one runs there.
 //! Every code says itself whom it calls, whom its view asks and what it answers, and
 //! `program::schema::judge` holds the two against each other, as it does for release and the Software page.
+//! A trait's asker and the program that fills its role speak a version in common too, or programs lands neither.
 use std::fmt;
 use std::fs;
 use std::path::Path;
 
+use program::crosspond::{self, Spoken, versions_in};
 use program::requires::{self, Stated};
 use program::schema::judge::{self, BuiltAgainst, Call, Reason, Runs};
 use program::schema::{CALLS_SECTION, Callee, SECTION as SCHEMA_SECTION};
@@ -28,6 +30,8 @@ pub struct Says {
     answers: Option<Runs>,
     /// Whom it calls and its view asks, or why it can't be told.
     asks: std::result::Result<Vec<Call>, String>,
+    /// Each protocol and trait it answers by, with the versions it speaks.
+    speaks: Spoken,
     needs: Option<Stated>,
 }
 
@@ -46,6 +50,9 @@ pub enum Why {
     Absent(Reason),
     /// `asked` takes it, or answers it, otherwise than it was built for.
     Differs { asked: String, reason: Reason },
+    /// It asks `role` by a trait of whose versions `filler` speaks none it knows. programs lets neither of
+    /// the two land so, whatever the one asks of the other.
+    Unspoken { role: String, filler: String },
 }
 
 impl fmt::Display for Unmet {
@@ -55,6 +62,10 @@ impl fmt::Display for Unmet {
             Why::Unsaid(why) => write!(f, "{asker}: {why}"),
             Why::Absent(reason) => write!(f, "{asker}: {reason}"),
             Why::Differs { asked, reason } => write!(f, "{asker} asks {asked}: {reason}"),
+            Why::Unspoken { role, filler } => write!(
+                f,
+                "{asker} cannot land beside {filler}: it asks {role} by a trait that {filler}, which fills it, speaks no version of. Where both change, they land in one block"
+            ),
         }
     }
 }
@@ -70,9 +81,14 @@ impl Says {
         };
         let asked = judge::asks(Ok(said(asks::SECTION)?), "its code");
         let routes = said(answers::SECTION)?;
+        let speaks = said(crosspond::SECTION)?;
+        let speaks = speaks.map(|spoken| abi::decode(&spoken)).transpose();
+        let speaks = speaks
+            .map_err(|error| format!("{name}: the versions it speaks do not read: {error:?}"))?;
         Ok(Says {
             answers: schema.map(|schema| Runs::of(name, Ok(Some(schema)), Ok(routes))),
             asks: calls.and_then(|calls| Ok([calls, asked?].concat())),
+            speaks: speaks.unwrap_or_default(),
             needs: judge::needs(Ok(said(requires::SECTION)?), name)?,
         })
     }
@@ -127,7 +143,8 @@ pub fn unmet(running: &[Running]) -> Vec<Unmet> {
             Ok(calls) => unanswered(calls, asker.says.needs.as_ref(), running),
             Err(why) => vec![Why::Unsaid(why.clone())],
         };
-        found.into_iter().map(move |why| Unmet {
+        let found = found.into_iter().chain(unspoken(asker, running));
+        found.map(move |why| Unmet {
             asker: asker.name.clone(),
             why,
         })
@@ -161,6 +178,20 @@ fn unanswered(calls: &[Call], needs: Option<&Stated>, running: &[Running]) -> Ve
         })
     });
     why.collect()
+}
+
+fn unspoken(asker: &Running, running: &[Running]) -> Vec<Why> {
+    let asks = asker.says.needs.iter().flat_map(|needs| &needs.asks);
+    let unspoken = asks.filter_map(|asks| {
+        let filler = running.iter().find(|one| one.fills.contains(&asks.of))?;
+        let speaks = versions_in(filler.says.speaks.clone(), &asks.of);
+        let is_answered = asks.versions.iter().any(|version| speaks.contains(version));
+        (!is_answered).then(|| Why::Unspoken {
+            role: asks.of.clone(),
+            filler: filler.name.clone(),
+        })
+    });
+    unspoken.collect()
 }
 
 fn answering<'a>(running: &'a [Running], callee: &Callee) -> Option<(&'a str, &'a Runs)> {
