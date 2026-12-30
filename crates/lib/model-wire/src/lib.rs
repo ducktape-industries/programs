@@ -228,6 +228,30 @@ pub enum Shown {
     },
 }
 
+const SHOWN_OF_A_CALL: usize = 500;
+
+/// As much of what a call asked as tells it from another.
+pub fn on_a_line(asked: &str) -> String {
+    let line = asked.replace('\n', " ");
+    match line.floor_char_boundary(SHOWN_OF_A_CALL) {
+        end if end < line.len() => format!("{}…", &line[..end]),
+        _ => line,
+    }
+}
+
+/// What a result that comes apart from its call begins with, since results come in any order.
+pub fn result_of(call: &str, tool: &str, asked: &str, failed: bool) -> String {
+    let verdict = match failed {
+        true => " (failed)",
+        false => "",
+    };
+    let asked = match asked.is_empty() {
+        true => String::new(),
+        false => format!(", which asked {asked}"),
+    };
+    format!("Result of tool call {call} ({tool}){verdict}{asked}:")
+}
+
 impl From<Shown> for UserBlock {
     fn from(shown: Shown) -> UserBlock {
         match shown {
@@ -371,7 +395,8 @@ pub struct Filled {
 // one server-sent event of a turn: a block opens at its place in the reply, grows by text (its
 // text, its reasoning, or its input's JSON), and ends; the stream ends with a reply, with a failure,
 // or, where who answers does the whole turn itself, with an `Over`. Such a turn also says of each
-// call whose result it was handed while it went on that the agent took it (`Had`)
+// call that its agent was told it goes on (`UnderWay`), and of each whose result it was handed while
+// it went on that the agent took it (`Had`)
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum Event {
@@ -390,6 +415,9 @@ pub enum Event {
     Failed(Failure),
     Over(Over),
     Had {
+        call: String,
+    },
+    UnderWay {
         call: String,
     },
     #[serde(other, deserialize_with = "passed_over")]

@@ -99,23 +99,35 @@ fn a_talk_whose_first_turn_was_taken_back_before_its_agent_spoke_is_not_known() 
 }
 
 #[test]
-fn a_result_reaches_the_turn_unless_it_goes_on_without_it() {
+fn a_result_is_there_for_the_turn_whether_it_waits_for_it_or_goes_on_without_it() {
     let world = world();
     let id = world.begun();
     let under_way = |call: &str| {
         let call = call.to_owned();
         world.says(NODE, &Op::UnderWay { id, call })
     };
+    let result = |call: &str| {
+        let of_the_turn = (id, call.to_owned());
+        RETURNED.get(&world.reads(), &of_the_turn).unwrap()
+    };
     world.returns("a");
-    let result = RETURNED.get(&world.reads(), &(id, "a".into())).unwrap();
-    assert_eq!(result, Some(vec![BlobId::Sha256([2; 32])]));
+    let returned = Some(vec![BlobId::Sha256([2; 32])]);
+    assert_eq!(result("a"), returned);
     assert_eq!(under_way("a").unwrap_err().code, code::WRONG_STATE);
     under_way("b").unwrap();
-    world.returns("b");
-    assert_eq!(world.refused().code, code::WRONG_STATE);
+    world.goes_on_without(&["a", "c"]);
+    let goes_on_without = UNDER_WAY.all(&world.reads()).unwrap();
+    assert_eq!(goes_on_without, [(id, "b".into()), (id, "c".into())]);
+    for call in ["b", "c"] {
+        world.returns(call);
+        assert_eq!(result(call), returned, "{call}");
+    }
     world.ends(id, None).unwrap();
     assert_eq!(RETURNED.all(&world.reads()).unwrap(), []);
-    world.returns("c");
+    assert_eq!(UNDER_WAY.all(&world.reads()).unwrap(), []);
+    world.returns("d");
+    assert_eq!(world.refused().code, code::NOT_FOUND);
+    world.goes_on_without(&["d"]);
     assert_eq!(world.refused().code, code::NOT_FOUND);
 }
 

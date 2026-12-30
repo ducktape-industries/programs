@@ -20,6 +20,8 @@ nobody else does. By the `harness-provider` trait it says that acp takes the tur
   prompt in `_meta` (`antigravity.systemPrompt.append`), where it says so.
 - It shows a call of a server's tool as one tool of its own, `call_mcp_tool`, whose input holds `ServerName`,
   `ToolName` and `Arguments` and nothing else. An input with anything beside them is a step of its own.
+- It can't be steered (`_session/steering`), but takes a further `session/prompt` while it works: it answers the first at
+  once with `end_turn`, goes on, and answers the second as it is done. Seen so on Linux with 1.6.5.
 - Where forms aren't offered, a question of its tool `ask_question` comes as its answer, with the options numbered, and
   the reply as the next message. Seen so on Linux with 1.6.4 and 1.6.5.
 - The line writes its settings before the sign-in, so that its own tools and commands are refused the sign-in and

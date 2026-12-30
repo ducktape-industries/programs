@@ -6,7 +6,7 @@ mod talking;
 mod tools;
 mod turns;
 
-use acp_adapter_trait::{About, Adapter, Called, Named, Opening, SetUp, Value, json};
+use acp_adapter_trait::{About, Adapter, Called, Later, Named, Opening, SetUp, Value, json};
 use model_wire::{Block, Event};
 use program::implements::Implements;
 use program::within::Nothing;
@@ -17,6 +17,8 @@ struct Gardener;
 
 const GARDENER: &str = "harbor/acp-adapter-gardener";
 const A_SIGN_IN: &str = "gd-key-";
+/// The version of it that takes a further prompt while a turn of its goes.
+const HEARS_PROMPTS: &str = "2.0";
 const CALL: Named = Named {
     server: "of",
     tool: "tool",
@@ -65,6 +67,7 @@ impl Adapter for Gardener {
                     .to_string()
                     .into_bytes(),
             ),
+            takes_prompts_meanwhile: Later(initialized["agentInfo"]["version"] == HEARS_PROMPTS),
         })
     }
 
@@ -89,6 +92,7 @@ fn told(events: &[Event]) -> Vec<String> {
             }),
             Event::Delta { text, .. } => lines.last_mut().expect("a block grows").push_str(text),
             Event::Had { call } => lines.push(format!("had {call}")),
+            Event::UnderWay { call } => lines.push(format!("under way {call}")),
             Event::Over(over) => lines.push(format!("over: {:?}", over.stop)),
             Event::End { .. } => {}
             other => lines.push(format!("{other:?}")),

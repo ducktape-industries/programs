@@ -114,6 +114,7 @@ impl LiveReply {
             | Event::Failed(_)
             | Event::Over(_)
             | Event::Had { .. }
+            | Event::UnderWay { .. }
             | Event::Unknown => {}
         }
     }

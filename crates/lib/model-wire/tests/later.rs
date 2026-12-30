@@ -1,6 +1,9 @@
 //! A reader built before the wire grew: what it passes over in an answer, and what it refuses by
 //! name in a request.
-use model_wire::{Block, Class, Event, Failure, Reply, Request, Stop, SummaryEvent, UserBlock};
+use model_wire::{
+    Block, Class, Event, Failure, Reply, Request, Stop, SummaryEvent, UserBlock, on_a_line,
+    result_of,
+};
 use serde_json::{Value, json};
 
 fn read<T: serde::de::DeserializeOwned>(value: Value) -> T {
@@ -53,6 +56,30 @@ fn a_whole_turn_says_that_its_agent_took_a_result_by_the_calls_id() {
     assert_eq!(serde_json::to_value(&had).unwrap(), said);
     assert_eq!(read::<Event>(said), had);
     assert!(!had.ends(), "the turn goes on");
+}
+
+#[test]
+fn a_whole_turn_says_that_its_agent_was_told_a_call_goes_on() {
+    let under_way = Event::UnderWay { call: "c1".into() };
+    let said = json!({ "under_way": { "call": "c1" } });
+    assert_eq!(serde_json::to_value(&under_way).unwrap(), said);
+    assert_eq!(read::<Event>(said), under_way);
+    assert!(!under_way.ends(), "the turn goes on");
+}
+
+#[test]
+fn a_result_that_comes_apart_from_its_call_says_which_it_is_of() {
+    let asked = on_a_line("{\"command\":\n\"make\"}");
+    assert_eq!(
+        result_of("c1", "bash", &asked, true),
+        "Result of tool call c1 (bash) (failed), which asked {\"command\": \"make\"}:"
+    );
+    assert_eq!(
+        result_of("c1", "bash", "", false),
+        "Result of tool call c1 (bash):"
+    );
+    let long = on_a_line(&"é".repeat(400));
+    assert_eq!(long, format!("{}…", "é".repeat(250)));
 }
 
 #[test]

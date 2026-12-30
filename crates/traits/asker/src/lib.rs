@@ -1,6 +1,7 @@
 //! The `asker` trait: what a program that asked for an answer is asked while the answer is still
-//! given. Whoever gives it asks where a whole part of it has landed, by the name the asker gave the
-//! call (`Delivery`, of the `pending` trait), and finishes what it has begun by then.
+//! given. Whoever gives it asks where a whole part of it has landed, or where nothing is left to say
+//! before something comes that it waits for. It names the call as the asker did (`Delivery`, of the
+//! `pending` trait), and finishes what it has begun by then.
 use borsh::{BorshDeserialize, BorshSchema, BorshSerialize};
 use pending_trait::Delivery;
 use program::within::{Nothing, ask_of};

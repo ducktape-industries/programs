@@ -81,5 +81,8 @@ fn a_result_is_told_with_its_pictures_and_whether_it_failed() {
     assert_eq!(told["result"]["content"][1], picture);
     let told = came_back(&json!(3), &result(true));
     assert_eq!(told["result"]["isError"], true);
-    assert_eq!(goes_on_under_way(&json!(3))["result"]["isError"], false);
+    let goes_on = goes_on_under_way(&json!(3), "7-01");
+    assert_eq!(goes_on["result"]["isError"], false);
+    let says = goes_on["result"]["content"][0]["text"].as_str().unwrap();
+    assert!(says.contains("call 7-01"), "its result names it so: {says}");
 }

@@ -5,15 +5,17 @@
 //! as its answer. It has the tools its settings name and no other, and some ops it never sends.
 use ::program::{Ctx, Error, ExecCtx, Principal, QueryCtx, Range};
 use abi::role::halo::Capability;
-use harness_provider_trait::{Returned, Turns};
+use harness_provider_trait::{Op as Tells, Returned, Turns, UnderWay};
 use messaging_trait::{Address, Message, PageRequest, Resource};
 use store::{Map, Set};
 
 use crate::agents::{Agent, name_of, running, thread};
-use crate::config::Pin;
+use crate::config::{Pin, ToolContinuation};
 use crate::model_program;
 use crate::state::{FRAMES, LIVE, MODEL_ASKS, MODEL_KEPT, PASSES, THREADS};
+use crate::tools::Answer;
 use crate::unsettled::Between;
+use crate::wire::harness::{ToACall, to_a_call};
 use crate::{Body, Event, Frame, Op, Place, Said, Stop, ThreadRow, wire};
 
 /// The newest frame a conversation's talk was told, while its agent's turns are whole.
@@ -22,6 +24,10 @@ pub(crate) const TOLD: Map<u64, u64> = Map::new("whole-turns-told/");
 /// The calls of the turn that goes on, by where they stand in it, whose results its agent took. That
 /// one was handed to the turn doesn't say so: only the turn itself does (`model_wire::Event::Had`).
 pub(crate) const HAD: Set<(u64, u64)> = Set::new("whole-turns-had/");
+
+/// The calls of the turn that goes on, by where they stand in it, that its agent goes on without: it was
+/// told that they are under way (`model_wire::Event::UnderWay`).
+pub(crate) const WENT_ON: Set<(u64, u64)> = Set::new("whole-turns-went-on/");
 
 /// The conversations whose last turn broke off and was asked on, and whether that turn had answered by
 /// then: the text the next one ends on is the end of both, and would answer a second time.
@@ -430,6 +436,74 @@ pub(crate) fn apart(
     crate::conversations::given_at(ctx, agent, Place::at(&room, root)?, actor)
 }
 
+/// Has the turn go on without a call that is not back soon: one it asked that of (`detach`), and each
+/// where its agent's settings don't have it wait. One that answers nothing, or only that it started, is
+/// answered soon enough. The turn waits for it where the program that does it can't be told.
+pub(crate) async fn called(
+    ctx: &Ctx,
+    id: u64,
+    call: &str,
+    tool: &str,
+    input: &str,
+) -> Result<(), Error> {
+    if !asks(ctx, id) {
+        return Ok(());
+    }
+    let agent = thread(ctx, id)?.agent;
+    let goes_on = is_detached(input) || goes_on_by_itself(ctx, agent)?;
+    let is_told = goes_on && brings_a_result(ctx, agent, tool);
+    if !is_told {
+        return Ok(());
+    }
+    let under_way = UnderWay {
+        delivery: crate::turns::delivered(id),
+        calls: vec![call.to_owned()],
+    };
+    let _waits_for_it_when_refused =
+        model_program::told(ctx, id, agent, &Tells::UnderWay(under_way)).await;
+    Ok(())
+}
+
+fn is_detached(input: &str) -> bool {
+    let input = serde_json::from_str(input).unwrap_or_default();
+    crate::tools::detached(&input)
+}
+
+fn goes_on_by_itself(ctx: &QueryCtx, agent: u64) -> Result<bool, Error> {
+    let settings = running(ctx, agent)?;
+    let continuation = settings.map(|agent| crate::agents::tool_continuation(ctx, &agent.path));
+    Ok(continuation == Some(ToolContinuation::Async))
+}
+
+fn brings_a_result(ctx: &QueryCtx, agent: u64, tool: &str) -> bool {
+    let answers = crate::tools::answers(ctx, agent, [tool].into_iter());
+    answers.first() == Some(&Answer::Result)
+}
+
+/// Whether a turn whose agent has nothing left to say may end though calls of its still run: something
+/// else waits to be heard, or each of them was asked not to be waited for.
+pub(crate) fn had_enough(ctx: &QueryCtx, id: u64) -> Result<bool, Error> {
+    let something_waits = thread(ctx, id)?.held > 0;
+    if something_waits {
+        return Ok(true);
+    }
+    let Some(partial) = crate::replies::read(ctx, id)? else {
+        return Ok(true);
+    };
+    let is_waited_for = |said: &Said| match said {
+        Said::ToolUse { input, .. } => !is_detached(input),
+        _ => false,
+    };
+    let mut live = LIVE.of(ctx, id)?.into_iter();
+    let waits = live.any(|(index, _)| {
+        let made = usize::try_from(index)
+            .ok()
+            .and_then(|at| partial.said.get(at));
+        !had(ctx, id, index) && made.is_some_and(is_waited_for)
+    });
+    Ok(!waits)
+}
+
 /// Hands what came of a call to the turn that made it, while that goes on. Until the turn says that its
 /// agent took it, it counts as not told, and is told with what comes next.
 pub(crate) async fn returned(
@@ -456,23 +530,27 @@ pub(crate) async fn returned(
         result: parts,
     };
     let _told_with_what_comes_next_when_refused =
-        model_program::returned(ctx, id, agent, returned).await;
+        model_program::told(ctx, id, agent, &Tells::Returned(returned)).await;
     Ok(())
 }
 
-/// Notes each call whose result the turn says its agent took.
-pub(crate) fn has_had(ctx: &ExecCtx, id: u64, said: &[Said], events: &[Event]) {
+/// Notes what the turn says its agent was answered for each call.
+pub(crate) fn answered(ctx: &ExecCtx, id: u64, said: &[Said], events: &[Event]) {
     if !asks(ctx, id) {
         return;
     }
-    let had = events
+    let answered = events
         .iter()
         .filter_map(|event| model_wire::event_data(&event.data))
-        .filter_map(|data| crate::wire::harness::had(&data));
-    for call in had {
+        .filter_map(|data| to_a_call(&data));
+    for answered in answered {
+        let (call, noted) = match answered {
+            ToACall::Had(call) => (call, &HAD),
+            ToACall::UnderWay(call) => (call, &WENT_ON),
+        };
         let is_it = |said: &Said| matches!(said, Said::ToolUse { id, .. } if *id == call);
         if let Some(index) = said.iter().position(is_it) {
-            HAD.insert(ctx, &(id, index as u64));
+            noted.insert(ctx, &(id, index as u64));
         }
     }
 }
@@ -487,6 +565,7 @@ pub(crate) fn over(ctx: &ExecCtx, id: u64, index: u64) -> Result<(), Error> {
         return Ok(());
     }
     HAD.remove(ctx, &(id, index));
+    WENT_ON.remove(ctx, &(id, index));
     crate::turns::let_go_of_result(ctx, id, index);
     crate::pictures::no_longer_of_a_call(ctx, id, index)
 }
@@ -514,8 +593,8 @@ pub(crate) fn between_words(said: &Said) -> Between {
 }
 
 /// Whether the turn that goes on may end for a message that waits: no step of its own runs, nobody
-/// can have read a word of the answer it writes, and it took a step, had the result of a call or
-/// begins an answer that is to answer that message too.
+/// can have read a word of the answer it writes, and it took a step, was answered a call or begins an
+/// answer that is to answer that message too.
 pub(crate) fn may_end(ctx: &QueryCtx, id: u64) -> Result<bool, Error> {
     let Some(partial) = crate::replies::read(ctx, id)? else {
         return Ok(false);
@@ -525,13 +604,18 @@ pub(crate) fn may_end(ctx: &QueryCtx, id: u64) -> Result<bool, Error> {
         return Ok(false);
     }
     let is_done = |said: &Said| matches!(said, Said::ServerToolResult(_));
-    let took_a_step = partial.said.iter().any(is_done) || had_any(ctx, id)?;
+    let took_a_step = partial.said.iter().any(is_done) || was_answered(ctx, id)?;
     Ok(took_a_step || crate::light::begins_behind(ctx, id, &partial.said)?)
 }
 
-fn had_any(ctx: &QueryCtx, id: u64) -> Result<bool, Error> {
-    let first = HAD.prefix_of(&id).limit(1);
-    Ok(!HAD.scan(ctx, first)?.is_empty())
+fn was_answered(ctx: &QueryCtx, id: u64) -> Result<bool, Error> {
+    for answered in [&HAD, &WENT_ON] {
+        let first = answered.prefix_of(&id).limit(1);
+        if !answered.scan(ctx, first)?.is_empty() {
+            return Ok(true);
+        }
+    }
+    Ok(false)
 }
 
 /// Why harness sends no such op for an agent whose turns are whole, whatever its settings name and

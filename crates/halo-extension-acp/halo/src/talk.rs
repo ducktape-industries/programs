@@ -8,7 +8,8 @@ use std::collections::{BTreeMap, BTreeSet, VecDeque};
 use acp::{ITS_OWN_CHOICE, Question, SERVER};
 use acp_adapter_trait::{Called, Hello, Opening, Step as Shown};
 use model_wire::{
-    Class, Failure, Filled, Message, Request, Stop, Thinking, Tool, Usage, UserBlock,
+    Class, Failure, Filled, Message, Request, Stop, Thinking, Tool, Usage, UserBlock, on_a_line,
+    result_of,
 };
 use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value, json};
@@ -68,6 +69,9 @@ struct Agent {
     /// It takes words for its system prompt where the protocol has them.
     #[serde(default)]
     takes_system_words: bool,
+    /// It hears more in the turn that goes on, by `_session/steering`.
+    #[serde(default)]
+    steers: bool,
 }
 
 /// What an adapter is asked before a line is heard.
@@ -98,6 +102,21 @@ struct Waiting {
     no: Option<String>,
     title: String,
     shows: String,
+}
+
+/// A call the agent goes on without, and what tells it from another once its result is there.
+#[derive(Clone, Debug, Serialize, Deserialize)]
+pub(crate) struct UnderWay {
+    pub(crate) call: String,
+    tool: String,
+    asked: String,
+}
+
+/// A result written to the agent, by an ask that has no answer yet.
+#[derive(Clone, Debug, Serialize, Deserialize)]
+struct Written {
+    of: UnderWay,
+    is_steered: bool,
 }
 
 /// What a turn is asked with, whatever the agent.
@@ -143,7 +162,28 @@ pub(crate) struct Talk {
     /// The number of the last ask of ours, and of the one the turn goes on from.
     asked: u64,
     awaited: u64,
+    /// The prompts of this turn before the awaited one that have no answer yet.
+    #[serde(default)]
+    earlier: Vec<u64>,
+    /// What the turn used by the answers to its earlier prompts.
+    #[serde(default)]
+    used: Usage,
     waiting: VecDeque<Waiting>,
+    /// It hears a further prompt in the turn that goes on, by its adapter.
+    #[serde(default)]
+    takes_prompts_meanwhile: bool,
+    /// The calls whose results are to be written to the agent once they are there.
+    #[serde(default)]
+    pub(crate) under_way: Vec<UnderWay>,
+    /// The results written to it, by the ask that told each.
+    #[serde(default)]
+    written: BTreeMap<u64, Written>,
+    /// The calls whose results it took in so. It has read them for sure only once its turn ends by itself.
+    #[serde(default)]
+    took_in: Vec<String>,
+    /// Its prompts are answered, and only what its calls bring keeps the turn open.
+    #[serde(default)]
+    rests: bool,
 }
 
 fn failed(class: Class, why: impl Into<String>) -> Vec<Step> {
@@ -192,6 +232,7 @@ impl Agent {
             sees_pictures: is_true(&can["promptCapabilities"]["image"]),
             reads_files: is_true(&can["promptCapabilities"]["embeddedContext"]),
             takes_system_words: can["sessionCapabilities"]["systemPrompt"].is_object(),
+            steers: is_true(&initialized["_meta"]["steering"]["supported"]),
         }
     }
 
@@ -259,7 +300,14 @@ impl Talk {
             ours: BTreeSet::new(),
             asked: 0,
             awaited: 0,
+            earlier: Vec::new(),
+            used: Usage::default(),
             waiting: VecDeque::new(),
+            takes_prompts_meanwhile: false,
+            under_way: Vec::new(),
+            written: BTreeMap::new(),
+            took_in: Vec::new(),
+            rests: false,
         }
     }
 
@@ -338,10 +386,16 @@ impl Talk {
         let step = params.get("toolCall").unwrap_or(&params["update"]);
         match told {
             Told::Nothing => {}
-            Told::Opens(program, Opening { asks_first, meta }) => {
+            Told::Opens(program, opening) => {
+                let Opening {
+                    asks_first,
+                    meta,
+                    takes_prompts_meanwhile,
+                } = opening;
                 self.adapter = Some(program);
                 self.asking_mode = asks_first;
                 self.begins_with = meta.and_then(|meta| serde_json::from_slice(&meta).ok());
+                self.takes_prompts_meanwhile = takes_prompts_meanwhile.0;
             }
             Told::Calls(called) if self.has(&called) & !id_of(step).is_empty() => {
                 self.ours.insert(id_of(step).to_owned());
@@ -357,19 +411,142 @@ impl Talk {
                 let why = format!("this client offers no {method}");
                 vec![Step::Write(mcp::refused(id, UNKNOWN_METHOD, &why))]
             }
-            (None, Some(id)) if id.as_u64() == Some(self.awaited) => match said.get("error") {
-                Some(error) => self.refused(error),
-                None => self.answered(&said["result"]),
+            (None, Some(id)) => match id.as_u64() {
+                Some(id) => self.came_back(id, said),
+                None => Vec::new(),
             },
-            (Some(_), None) | (None, _) => Vec::new(),
+            (_, None) => Vec::new(),
         }
+    }
+
+    /// The answer to an ask of ours. A turn goes on until each of its prompts has one.
+    fn came_back(&mut self, id: u64, said: &Value) -> Vec<Step> {
+        let error = said.get("error");
+        let result = &said["result"];
+        if let Some(written) = self.written.remove(&id) {
+            self.answered_for(written, result, error.is_none());
+        }
+        if let Some(at) = self.earlier.iter().position(|earlier| *earlier == id) {
+            self.earlier.remove(at);
+            self.uses(result);
+            return Vec::new();
+        }
+        if id != self.awaited {
+            return Vec::new();
+        }
+        if let Some(earlier) = self.earlier.pop() {
+            self.awaited = earlier;
+            self.uses(result);
+            return Vec::new();
+        }
+        match error {
+            Some(error) => self.refused(error),
+            None => self.answered(result),
+        }
+    }
+
+    /// What the agent said to a result written to it. One it did not take is written again once it rests,
+    /// and it is told no other before that.
+    fn answered_for(&mut self, written: Written, result: &Value, is_no_error: bool) {
+        let Written { of, is_steered } = written;
+        let took_it_in = match is_steered {
+            true => result["outcome"] == "injected",
+            false => is_no_error,
+        };
+        if took_it_in {
+            self.took_in.push(of.call);
+            return;
+        }
+        self.under_way.push(of);
+        match is_steered {
+            true => self.agent.steers = false,
+            false => self.takes_prompts_meanwhile = false,
+        }
+    }
+
+    /// The agent was told that a call goes on.
+    pub(crate) fn goes_on_without(&mut self, call: String, tool: String, input: &str) {
+        let asked = on_a_line(&self.answer.sign_ins.masked(input));
+        self.under_way.push(UnderWay {
+            call: call.clone(),
+            tool,
+            asked,
+        });
+        self.answer.goes_on_without(call);
+    }
+
+    /// The calls the agent goes on without and that it has not surely had the result of.
+    pub(crate) fn goes_on_without_these(&self) -> impl Iterator<Item = &String> {
+        let written = self.written.values().map(|written| &written.of);
+        let under_way = self.under_way.iter().chain(written);
+        under_way.map(|under_way| &under_way.call)
+    }
+
+    /// Whether what came of a call may be written to the agent now. One that rests hears it as any message.
+    /// One that works does where it hears more meanwhile, and not while it writes words, which it may break
+    /// off for it, or while a person is asked.
+    pub(crate) fn may_hear(&self, call: &str) -> bool {
+        let is_out = self.under_way.iter().any(|one| one.call == call);
+        let hears_meanwhile = self.agent.steers | self.takes_prompts_meanwhile;
+        let is_free = !self.answer.is_writing() & self.waiting.is_empty();
+        is_out & (self.rests | (hears_meanwhile & is_free))
+    }
+
+    /// Whether the agent has nothing left to say, and only what its calls bring keeps the turn open.
+    pub(crate) fn rests(&self) -> bool {
+        self.rests
+    }
+
+    pub(crate) fn ends(&mut self) -> Vec<Step> {
+        self.is_over(Stop::EndTurn)
+    }
+
+    /// Writes to the agent what came of a call it goes on without. None: that can't be read here, and is
+    /// told with the next message.
+    pub(crate) fn tells(&mut self, call: &str, result: Option<UserBlock>) -> Vec<Step> {
+        let at = self.under_way.iter().position(|one| one.call == call);
+        let under_way = at.map(|at| self.under_way.remove(at));
+        let Some((under_way, result)) = under_way.zip(result) else {
+            return Vec::new();
+        };
+        let UserBlock::Result {
+            failed, content, ..
+        } = result
+        else {
+            return Vec::new();
+        };
+        let UnderWay { call, tool, asked } = &under_way;
+        let text = result_of(call, tool, asked, failed);
+        let content = content.into_iter().map(UserBlock::from);
+        let told = [UserBlock::Text { text }].into_iter().chain(content);
+        let prompt: Vec<Value> = told.flat_map(|block| self.agent.told(block)).collect();
+        let mut params = json!({ "sessionId": self.session, "prompt": kept_apart(prompt) });
+        let is_steered = self.agent.steers & !self.rests;
+        let step = match is_steered {
+            true => {
+                params["_meta"] = json!({ "steering": { "idleBehavior": "promptRequired" } });
+                self.write("_session/steering", params)
+            }
+            false => {
+                if !self.rests {
+                    self.earlier.push(self.awaited);
+                }
+                self.rests = false;
+                self.goes_on(Phase::Prompt, "session/prompt", params)
+            }
+        };
+        let written = Written {
+            of: under_way,
+            is_steered,
+        };
+        self.written.insert(self.asked, written);
+        vec![step]
     }
 
     /// Ends a turn that broke off after it had begun.
     pub(crate) fn breaks_off(&mut self, why: &str) {
         self.answer.breaks_off(why);
-        self.answer
-            .over(&self.model, Stop::EndTurn, Usage::default());
+        self.answer.over(&self.model, Stop::EndTurn, self.used);
     }
 
     fn write(&mut self, method: &str, params: Value) -> Step {
@@ -547,20 +724,45 @@ impl Talk {
         vec![Step::Begins { session }, prompt]
     }
 
-    fn ended(&mut self, result: &Value) -> Vec<Step> {
+    fn uses(&mut self, result: &Value) {
         let count = |name: &str| result["usage"][name].as_u64().unwrap_or_default();
-        let usage = Usage {
-            input: count("inputTokens"),
-            output: count("outputTokens"),
-            cache_read: count("cachedReadTokens"),
-            cache_write: count("cachedWriteTokens"),
-        };
+        self.used.input += count("inputTokens");
+        self.used.output += count("outputTokens");
+        self.used.cache_read += count("cachedReadTokens");
+        self.used.cache_write += count("cachedWriteTokens");
+    }
+
+    /// Its last prompt is answered. An agent that is done and still waits for what a call brings rests.
+    fn ended(&mut self, result: &Value) -> Vec<Step> {
+        self.uses(result);
         let stop = match result["stopReason"].as_str() {
             Some("max_tokens") => Stop::MaxTokens,
             Some("refusal") => Stop::Refusal,
             _ => Stop::EndTurn,
         };
-        self.answer.over(&self.model, stop, usage);
+        let waits = self.goes_on_without_these().next().is_some();
+        self.rests = waits & (stop == Stop::EndTurn);
+        match self.rests {
+            true => {
+                self.has_heard();
+                self.answer.ends_a_message();
+                Vec::new()
+            }
+            false => self.is_over(stop),
+        }
+    }
+
+    /// It ended by itself, so it has read what it took in.
+    fn has_heard(&mut self) {
+        self.answer.close();
+        for call in std::mem::take(&mut self.took_in) {
+            self.answer.had(call);
+        }
+    }
+
+    fn is_over(&mut self, stop: Stop) -> Vec<Step> {
+        self.has_heard();
+        self.answer.over(&self.model, stop, self.used);
         vec![Step::Over(Over::Said)]
     }
 
@@ -571,7 +773,9 @@ impl Talk {
         }
         let words = update["content"]["text"].as_str().unwrap_or_default();
         match update["sessionUpdate"].as_str() {
-            Some("agent_message_chunk") => self.answer.words(words),
+            Some("agent_message_chunk") => {
+                self.answer.words_of(update["messageId"].as_str(), words);
+            }
             Some("agent_thought_chunk") => self.answer.thoughts(words),
             Some("tool_call") => self.begins_a_step(update),
             Some("tool_call_update") => self.goes_on_with_a_step(update),

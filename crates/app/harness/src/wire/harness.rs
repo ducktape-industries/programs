@@ -477,9 +477,16 @@ pub(crate) fn last_pass(data: &str) -> Option<u64> {
     }
 }
 
-pub(crate) fn had(data: &str) -> Option<String> {
+/// What a whole turn says its agent was answered for a call.
+pub(crate) enum ToACall {
+    Had(String),
+    UnderWay(String),
+}
+
+pub(crate) fn to_a_call(data: &str) -> Option<ToACall> {
     match serde_json::from_str::<Event>(data).ok()? {
-        Event::Had { call } => Some(call),
+        Event::Had { call } => Some(ToACall::Had(call)),
+        Event::UnderWay { call } => Some(ToACall::UnderWay(call)),
         _ => None,
     }
 }
@@ -517,6 +524,7 @@ pub(crate) fn whole(response: &Response) -> Result<model_wire::Reply, Failure> {
                 | Event::End { .. }
                 | Event::Over(_)
                 | Event::Had { .. }
+                | Event::UnderWay { .. }
                 | Event::Unknown,
             ) => read += 1,
             Err(error) => {

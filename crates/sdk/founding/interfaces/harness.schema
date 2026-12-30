@@ -20377,6 +20377,10 @@
                 "()"
               ],
               [
+                "whole-turns-went-on/",
+                "()"
+              ],
+              [
                 "whole-turns-asked-on/",
                 "bool"
               ],

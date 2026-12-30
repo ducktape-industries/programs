@@ -12,8 +12,8 @@ An adapter is asked and does nothing else. It keeps nothing, sends nothing and s
   its keys and sign-ins begin.
 - `SetUp`: the one line that installs it on a person's computer, the line that signs them in, and the command they
   approve.
-- `Opens`: whether an agent that answered `initialize` so is this one, in which mode it asks before a step, and where it
-  takes the network's words.
+- `Opens`: whether an agent that answered `initialize` so is this one, in which mode it asks before a step, where it
+  takes the network's words, and whether it takes a further prompt while it works.
 - `Calls`: whether a step is a call of one of the network's tools and nothing beside it.
 
 `About` and `SetUp` are asked on chain. `Opens` and `Calls` hold what an agent said, so acp runs the adapter's code

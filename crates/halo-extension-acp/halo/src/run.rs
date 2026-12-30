@@ -10,7 +10,7 @@ use std::task::{Context, Poll};
 use abi::BlobId;
 use abi::role::halo::http::Response;
 use abi::role::halo::{ApprovedAsk, ApprovedSaid, ApprovedStart, MAX_PAGE};
-use acp::{FIRST_WORDS, Handed, ITS_OWN_CHOICE, Op, PROGRAM, SESSIONS, Stage};
+use acp::{FIRST_WORDS, Handed, ITS_OWN_CHOICE, Op, PROGRAM, SESSIONS, Stage, UNDER_WAY};
 use halo_contract::tables::APPROVED;
 use halo_queue::Call;
 use model_wire::{Class, Failure, Message, Request, Shown, Stop, Tool, Usage, UserBlock};
@@ -26,6 +26,9 @@ use crate::{hosted, mcp};
 /// An MCP client gives a request up after a minute, so a call that takes longer is answered before that
 /// as going on.
 const MILLISECONDS_A_CALL_IS_WAITED_FOR: u64 = 45_000;
+/// Most calls that wait for nothing outside the network are back by then: a block to reach it, and two to
+/// run in.
+const BLOCKS_A_QUICK_CALL_TAKES: u64 = 3;
 const COMMANDS_ALONE: &str =
     "here `ducktape` only relays the lines of an MCP server: `ducktape relay`";
 const RESTARTED: &str = "(This was cut off: the program that runs this agent on its computer started again in the middle. What was done until then stays done, and the next message goes on from there.)";
@@ -65,7 +68,10 @@ struct Waited {
     ask: String,
     id: Value,
     call: String,
+    tool: String,
+    input: String,
     since: u64,
+    at: u64,
 }
 
 struct Turn {
@@ -351,6 +357,7 @@ impl Turn {
         if let Some(left) = left.or_else(|| self.is_asking()) {
             return left;
         }
+        self.waits_for_returns(self.ctx.env().height);
         loop {
             self.lands_what_was_said();
             let heard = poll_fn(|context| self.next(context)).await;
@@ -413,8 +420,9 @@ impl Turn {
 
     fn waits_for_returns(&mut self, height: u64) {
         let (ctx, id) = (self.ctx.clone(), self.id);
-        let calls = self.calls.iter().map(|waited| waited.call.clone());
-        let calls: Vec<String> = calls.collect();
+        let waited = self.calls.iter().map(|waited| &waited.call);
+        let goes_on_without = self.talk.goes_on_without_these();
+        let calls: Vec<String> = waited.chain(goes_on_without).cloned().collect();
         self.is_told_of_returns = !calls.is_empty();
         if calls.is_empty() {
             return;
@@ -562,7 +570,10 @@ impl Turn {
                     ask,
                     id,
                     call: call.clone(),
+                    tool: name.clone(),
+                    input: input.clone(),
                     since: self.ctx.env().time,
+                    at: self.ctx.env().height,
                 });
                 if let Some(left) = self.hears_what_it_said_first().await {
                     return Some(left);
@@ -601,33 +612,92 @@ impl Turn {
         };
         for (call, result) in calls.into_iter().zip(returned) {
             let at = self.calls.iter().position(|waited| waited.call == call);
-            let Some(at) = at else { continue };
-            let (answer, has_the_result) = match result {
-                Some(result) => {
-                    let read = self.read_result(result).await;
-                    let is_read = read.is_ok();
-                    let result = read.unwrap_or_else(|why| unread_result(&why));
-                    (mcp::came_back(&self.calls[at].id, &result), is_read)
+            match (at, result) {
+                (Some(at), Some(result)) => self.hands_over(at, result).await,
+                (Some(at), None) => {
+                    if self.is_let_go(at).await {
+                        self.goes_on_without(at).await;
+                    }
                 }
-                None => match self.is_let_go(at).await {
-                    true => (mcp::goes_on_under_way(&self.calls[at].id), false),
-                    false => continue,
-                },
-            };
-            let waited = self.calls.remove(at);
-            let took_it = self.answers(waited.ask, Ok(answer)).await;
-            if has_the_result & took_it {
-                self.talk.answer.had(waited.call);
+                (None, Some(result)) => {
+                    if let Some(left) = self.tells(&call, result).await {
+                        return Some(left);
+                    }
+                }
+                (None, None) => {}
             }
+        }
+        if let Some(left) = self.ends_its_rest().await {
+            return Some(left);
         }
         self.waits_for_returns(self.ctx.env().height + 1);
         self.is_asking()
     }
 
-    /// Whether the command waits no longer for a call. Refused where its result came meanwhile, which the
-    /// next look finds.
+    /// Ends the turn of an agent that rests once nothing it waits for is still to come here, or whoever
+    /// asked for the turn would rather have it end.
+    async fn ends_its_rest(&mut self) -> Option<Left> {
+        if !self.talk.rests() {
+            return None;
+        }
+        let still_waits = self.talk.goes_on_without_these().next().is_some();
+        let may_end = !still_waits || hosted::is_enough(&self.ctx, self.id).await;
+        let steps = match may_end {
+            true => self.talk.ends(),
+            false => Vec::new(),
+        };
+        self.takes(steps).await
+    }
+
+    /// Answers a call the command waits for with what came of it.
+    async fn hands_over(&mut self, at: usize, result: Vec<BlobId>) {
+        let read = self.read_result(result).await;
+        let is_read = read.is_ok();
+        let result = read.unwrap_or_else(|why| unread_result(&why));
+        let waited = self.calls.remove(at);
+        let answer = mcp::came_back(&waited.id, &result);
+        let took_it = self.answers(waited.ask, Ok(answer)).await;
+        if is_read & took_it {
+            self.talk.answer.had(waited.call);
+        }
+    }
+
+    async fn goes_on_without(&mut self, at: usize) {
+        let waited = self.calls.remove(at);
+        let answer = mcp::goes_on_under_way(&waited.id, &waited.call);
+        self.answers(waited.ask, Ok(answer)).await;
+        self.talk
+            .goes_on_without(waited.call, waited.tool, &waited.input);
+    }
+
+    /// Writes to the agent what came of a call it goes on without. What it said meanwhile is heard first,
+    /// since that says whether it may hear now. Where it may not, the next look finds the result again.
+    async fn tells(&mut self, call: &str, result: Vec<BlobId>) -> Option<Left> {
+        if !self.talk.may_hear(call) {
+            return None;
+        }
+        let result = self.read_result(result).await;
+        if let Some(left) = self.hears_what_it_said_first().await {
+            return Some(left);
+        }
+        if !self.talk.may_hear(call) {
+            return None;
+        }
+        let steps = self.talk.tells(call, result.ok());
+        self.takes(steps).await
+    }
+
+    /// Whether the command waits no longer for a call: it is no quick one, and whoever asked for the turn
+    /// said that it goes on without it, or it waited as long as it can. That is refused where the result
+    /// came meanwhile, which the next look finds.
     async fn is_let_go(&self, at: usize) -> bool {
         let waited = &self.calls[at];
+        let of_the_turn = (self.id, waited.call.clone());
+        let is_said = UNDER_WAY.row_of(&self.ctx, &self.ctx.env().program, &of_the_turn);
+        if is_said.unwrap_or(false) {
+            let blocks = self.ctx.env().height.saturating_sub(waited.at);
+            return blocks >= BLOCKS_A_QUICK_CALL_TAKES;
+        }
         let since = self.ctx.env().time.saturating_sub(waited.since);
         if since < MILLISECONDS_A_CALL_IS_WAITED_FOR {
             return false;

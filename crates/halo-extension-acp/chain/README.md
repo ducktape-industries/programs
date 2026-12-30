@@ -185,7 +185,11 @@ and what it answers to `set_up` people paste into a terminal. So the network's o
    So run nothing a package brings, such as npm's install scripts. An approved command has no variables of its own;
    `Line::starts` writes a file that sets them.
 5. `opens` says whether an agent that answered so is this one and no other, and how its session begins: the mode in
-   which it asks before each step, and the network's words to it, where it takes those in a `_meta` of its own.
+   which it asks before each step, and the network's words to it, where it takes those in a `_meta` of its own. It also
+   says whether the agent takes a further `session/prompt` while it works (`takes_prompts_meanwhile`), which is how it
+   hears what came of a slow call before its turn is over. Try it: send a second prompt while a step runs, and see that
+   the step goes on, that the agent answers both prompts and that it speaks of the second. Say no where the second cancels
+   the first or is refused, and where the agent says of itself that it can be steered, which acp uses unasked.
 6. `calls` reads a step as the call of a tool of the network's server, and answers none wherever the step holds anything
    beside that call. A step answered so is never asked about, and harness decides what the call may do. A title proves
    nothing where the agent's model writes it. Where the step names the tool and shows no input, say so (`arguments`
@@ -310,8 +314,42 @@ doesn't say that the agent has it, which only the computer knows: once the agent
 and harness tells every other result with the next turn. In one place only is a `tool_use` made (`Answer::call`), from a
 call the agent made of this server; whatever it does by itself is a `server_tool_use`, which harness runs never.
 
-A call that isn't answered within 45 seconds is told to the agent as under way (`UnderWay`), because the clients agents
-use give a call up after a minute. Its result then comes with the agent's next turn.
+The agent waits for each call it makes, as its own client has it, until one of three things is there. A result goes
+before the other two:
+
+- the result;
+- three blocks, where whoever asked for the turn said that it goes on without that call (the trait's `UnderWay`), which
+  harness says as the agent's settings have it (harness, "An agent whose turns are whole"). Most calls are back by then,
+  and one that is costs the agent no step in which it only learns that it waits;
+- 45 seconds, because the clients agents use give a call up after a minute. The computer says so itself (the op
+  `UnderWay`).
+
+In the last two cases the agent is answered that the call goes on, by its number, and the answer says so too
+(`under_way`). The call stands in `under-way/`, and the computer looks for its result at every block. Once that is there,
+it is written to the agent in the same turn, under a line with the call's number, its tool and what it asked, since the
+agent may have made others meanwhile. While the agent works, how it is written is the agent's to say, and that is known
+before the turn begins:
+
+| the agent | is told by |
+|---|---|
+| says of itself that it can be steered (`_meta.steering.supported` as it answers `initialize`) | `_session/steering`. After its turn it takes nothing in (`idleBehavior: promptRequired`), so no turn begins that nobody asked for |
+| is one whose adapter says that it takes a further prompt (`takes_prompts_meanwhile`) | a second `session/prompt`. The turn is over once each of its prompts is answered |
+| neither | nothing until it rests |
+
+Nothing is written while the agent writes words, since some break them off for what they hear, nor while a person is
+asked: the result waits for the agent's next step, or for the person.
+
+An agent that has answered its last prompt and still goes on without a call rests, and its turn stays open. Each result
+is then a further `session/prompt`, whatever the agent, and so is one it did not take in while it worked. The turn is
+over once the agent rests and no result is to come any more. It also is where whoever asked for it has had enough
+(`Enough`, asked at each block meanwhile), as where a person wrote something else: the rest comes with the next turn.
+
+The agent says at once that it took such a result in, but never that its model read it. So the answer says `had` only as
+the agent answers its last prompt by itself. After a turn that was cut off or taken back the result is told again, and
+the agent knows it by the call's number.
+
+What an agent writes after a result it was told may be a message of its own, right behind the last. Another message
+begins a new paragraph, and so does what it writes after it rested.
 
 Agents ask permission before a call of a tool too. For one of these tools it is given at once, since harness holds it to
 the agent's settings, and the step shows as the call alone. Which step is such a call its adapter says, and acp counts
@@ -369,8 +407,8 @@ no program that does approvals' work nobody can be asked, so the turn's failure 
 - `sessions/` (agent, talk) → the session, and the computer and the command that keep it.
 - `first-words/` turn → the talk it began, until its agent says something there.
 - `turns/` turn → the agent and the stage.
-- `returned/`, `under-way/` (turn, call): the blobs a call's result is in, and the calls the turn goes on without. A
-  call stands in one of the two at most. Both go with the turn.
+- `returned/`, `under-way/` (turn, call): the blobs a call's result is in, and the calls the turn goes on without. One
+  that was let go stands in both once its result is there. Both go with the turn.
 - `told/`, `stopping/` (computer, turn): what a computer has to look at beside its new turns: an answer that came, and a
   turn to stop.
 - `asked-for/` (computer, command) → the checksum somebody was last asked to approve, and the block of the approval that

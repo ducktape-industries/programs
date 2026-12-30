@@ -12,8 +12,6 @@ const PROTOCOLS: [&str; 4] = ["2025-11-25", "2025-06-18", "2025-03-26", "2024-11
 const UNKNOWN_METHOD: i64 = -32601;
 const NOT_JSON: i64 = -32700;
 
-pub(crate) const UNDER_WAY: &str = "This goes on, and is not done yet. Its result comes to you by itself, at the beginning of the next message you get here, so don't make the call again. Go on without it, or end your answer if nothing is left to do before it.";
-
 #[derive(Debug, PartialEq)]
 pub(crate) enum Heard {
     Nothing,
@@ -118,7 +116,10 @@ pub(crate) fn came_back(id: &Value, result: &UserBlock) -> Value {
     answered(id, json!({ "content": content, "isError": failed }))
 }
 
-pub(crate) fn goes_on_under_way(id: &Value) -> Value {
-    let content = [words(UNDER_WAY)];
+pub(crate) fn goes_on_under_way(id: &Value, call: &str) -> Value {
+    let text = format!(
+        "This goes on as call {call}, and is not done yet. Don't make it again: what comes of it is told to you by itself. Go on with what doesn't need it. Where nothing is left to do before it, end here without a word about waiting, and you are told as soon as it is there."
+    );
+    let content = [words(&text)];
     answered(id, json!({ "content": content, "isError": false }))
 }

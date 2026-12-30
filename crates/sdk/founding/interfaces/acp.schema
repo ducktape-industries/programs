@@ -1181,6 +1181,11 @@
               5,
               "Takes",
               "Query__Takes"
+            ],
+            [
+              6,
+              "Enough",
+              "Query__Enough"
             ]
           ]
         }
@@ -1195,6 +1200,21 @@
               [
                 "page",
                 "PageRequest"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Query__Enough",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "id",
+                "u64"
               ]
             ]
           }
@@ -1352,6 +1372,11 @@
               5,
               "Takes",
               "Reply__Takes"
+            ],
+            [
+              6,
+              "Enough",
+              "Reply__Enough"
             ]
           ]
         }
@@ -1364,6 +1389,18 @@
           "fields": {
             "unnamed_fields": [
               "PageResponse<Open<Adapter>>"
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Reply__Enough",
+      {
+        "struct": {
+          "fields": {
+            "unnamed_fields": [
+              "bool"
             ]
           }
         }
@@ -1875,6 +1912,11 @@
             [
               6837959447464870815,
               "harness-provider/op/Returned",
+              "()"
+            ],
+            [
+              5980650861958169610,
+              "harness-provider/op/UnderWay",
               "()"
             ],
             [

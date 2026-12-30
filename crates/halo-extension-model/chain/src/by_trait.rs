@@ -9,7 +9,7 @@ use ::program::{AccountNumber, Ctx, Error, ProgramId, QueryCtx, invalid, wrong_s
 use halo_queue::Delivery;
 use harness_provider_trait::{
     Account, Answering, BackBy, Capability, Feed, HarnessProvider, OpenRequest, Provider, Request,
-    Returned, Standstill, Turns,
+    Returned, Standstill, Turns, UnderWay,
 };
 use notifier_trait::{Change, Drawn, Notifier, Panel, PanelsFor};
 use pending_trait::Pending;
@@ -21,6 +21,12 @@ use crate::{
     Whose, adapters, destinations, requested, supports, withdrawn,
 };
 
+fn goes_on_with_no_call() -> Error {
+    wrong_state(
+        "model answers with one reply and goes on with none of its calls: ask again with their results",
+    )
+}
+
 /// A provider is named by its word, or by the program that adapts it.
 impl HarnessProvider for Model {
     fn request(ctx: &Ctx, request: Request) -> impl Future<Output = Result<(), Error>> + 'static {
@@ -29,9 +35,11 @@ impl HarnessProvider for Model {
     }
 
     fn returned(_: &Ctx, _: Returned) -> impl Future<Output = Result<(), Error>> + 'static {
-        std::future::ready(Err(wrong_state(
-            "model answers with one reply and goes on with none of its calls: ask again with their results",
-        )))
+        std::future::ready(Err(goes_on_with_no_call()))
+    }
+
+    fn under_way(_: &Ctx, _: UnderWay) -> impl Future<Output = Result<(), Error>> + 'static {
+        std::future::ready(Err(goes_on_with_no_call()))
     }
 
     fn answering(

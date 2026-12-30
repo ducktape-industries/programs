@@ -118,6 +118,12 @@ pub(crate) async fn asked_here(ctx: &Ctx, ask: &QueryHere) -> Result<Vec<u8>, Er
     ctx.call_raw(QUERY_HERE, abi::encode(ask)).await
 }
 
+/// Whether whoever asked for the turn would have it end where it stands. Unread, it goes on.
+pub(crate) async fn is_enough(ctx: &Ctx, id: u64) -> bool {
+    let enough = asked(ctx, &Query::Enough { id }).await;
+    matches!(enough, Ok(Reply::Enough(true)))
+}
+
 /// What came of these calls by the block at that height, answered once the network is there.
 pub(crate) async fn returned(
     ctx: &Ctx,

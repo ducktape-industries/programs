@@ -227,6 +227,10 @@ pub(crate) fn keep_at_work(ctx: &QueryCtx, path: &str) -> Option<u64> {
     prompt(ctx, path)?.keep_at_work
 }
 
+pub(crate) fn tool_continuation(ctx: &QueryCtx, path: &str) -> crate::config::ToolContinuation {
+    prompt(ctx, path).map_or_else(Default::default, |said| said.tool_continuation)
+}
+
 pub(crate) fn light(ctx: &QueryCtx, path: &str) -> Option<crate::config::Light> {
     prompt(ctx, path)?.pin.light
 }
@@ -736,11 +740,17 @@ impl Answers {
             Answers::InWholeTurns => format!(
                 "- Tools: the tools of this network are run as you, account {number}, and act on it \
                  for real; whatever else you have works on the computer you run on alone. You have \
-                 those your settings name. A call that runs for long is answered \"{RECEIPT}\", and \
-                 its result comes to this conversation by itself: end your turn, and never call again \
-                 to fetch it. The same holds for a call that streams (a build, a test) and for an op \
-                 whose answer carries `under_way`. Work someone else started ends for you where your \
-                 task waits on it, not here.",
+                 those your settings name. Under the default tool_continuation = \"async\" a call that \
+                 isn't back within a few seconds is answered that it goes on, and with \"sync\" in your \
+                 settings only one that runs for long. What comes of it is told to you by itself, with \
+                 what the call asked on its first line, so never call again to fetch it. Go on with what \
+                 doesn't need it. Where nothing is left to do before it, end there without a word about \
+                 waiting: your turn stays open, and your answer is what you write once you are told. \
+                 Give detach: true to a call whose result your answer doesn't need: your turn ends \
+                 without it, and it comes as a message of its own. A call that streams (a build, \
+                 a test) answers only that it started, and an op whose answer carries `under_way` goes \
+                 on after it: what comes of either wakes this conversation as a message of its own. \
+                 Work someone else started ends for you where your task waits on it, not here.",
                 number = agent.number,
             ),
         }

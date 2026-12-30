@@ -9,6 +9,8 @@ pub mod node;
 mod set_up;
 mod whole;
 
+/// Written by each adapter, as a field of [`Opening`] that came later.
+pub use abi::open::Later;
 use abi::open::Open;
 pub use about::{About, Tried};
 use borsh::{BorshDeserialize, BorshSchema, BorshSerialize};
@@ -51,6 +53,9 @@ pub struct Opening {
     /// The `_meta` a session is begun with: the system words, where the agent takes them there and has
     /// no `systemPrompt` of the protocol's.
     pub meta: Option<Json>,
+    /// It takes a further `session/prompt` while it works as more to hear in the turn that goes on, and the
+    /// turn ends as the last of them is answered. One that offers `_session/steering` is told by that.
+    pub takes_prompts_meanwhile: Later<bool>,
 }
 
 /// A step an agent tells of, or asks a person about.

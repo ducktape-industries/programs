@@ -1039,15 +1039,8 @@ impl Body {
         "sent and under way: its result arrives by itself, and calling again would do it twice";
 
     pub fn arrived(call: &str, tool: &str, asked: &str, text: &str, failed: bool) -> String {
-        let verdict = match failed {
-            true => " (failed)",
-            false => "",
-        };
-        let asked = match asked.is_empty() {
-            true => String::new(),
-            false => format!(", which asked {asked}"),
-        };
-        format!("Result of tool call {call} ({tool}){verdict}{asked}:\n{text}")
+        let of = model_wire::result_of(call, tool, asked, failed);
+        format!("{of}\n{text}")
     }
 }
 

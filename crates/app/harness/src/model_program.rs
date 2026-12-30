@@ -7,8 +7,7 @@ use ::program::within::{Sealed, ask_of, filled_by, filler};
 use ::program::{AccountNumber, Ctx, Error, ExecCtx, ProgramId, QueryCtx, code, unexpected_reply};
 use abi::open::Open;
 use harness_provider_trait::{
-    Answering, Capability, Feed, Op, Provider, Query, Reply, Request, Returned, Turns, in_the_role,
-    through,
+    Answering, Capability, Feed, Op, Provider, Query, Reply, Request, Turns, in_the_role, through,
 };
 use pending_trait::Delivery;
 use store::Map;
@@ -66,20 +65,13 @@ async fn sent(
     }
 }
 
-/// Refused where the turn that made the call goes on without its result.
-pub(crate) async fn returned(
-    ctx: &Ctx,
-    id: u64,
-    agent: AccountNumber,
-    returned: Returned,
-) -> Result<(), Error> {
+/// Tells of its calls the program that has a conversation's turn. Refused where that turn is over.
+pub(crate) async fn told(ctx: &Ctx, id: u64, agent: AccountNumber, op: &Op) -> Result<(), Error> {
     let program = match of_conversation(ctx, id)? {
         Some(program) => program,
         None => filler::<Op>(ctx)?,
     };
-    sent(ctx, agent, program, &Op::Returned(returned))
-        .await
-        .map(drop)
+    sent(ctx, agent, program, op).await.map(drop)
 }
 
 /// None where the program asked does not speak the trait.

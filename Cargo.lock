@@ -93,6 +93,7 @@ dependencies = [
  "approvals",
  "approvals-contract",
  "approvals-trait",
+ "asker-trait",
  "awaits",
  "blob",
  "borsh",

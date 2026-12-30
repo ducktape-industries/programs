@@ -351,6 +351,9 @@ manager narrows that with identity's `NarrowTo`, one account or program at a tim
   result call's acknowledgement alone never asks the model, nor does the answer that a stream
   opened, a turn made only of nil calls (none
   of them a `post` that ends the turn) is asked again with their fixed answers, and tools still run concurrently.
+  A coding agent somebody runs here, whose program keeps a loop of its own, goes by the setting too: under `async` it
+  goes on without a call that is not back within a few seconds, and is told what comes of it in the same turn; under
+  `sync` it waits for each. One with `detach: true` holds it under neither, and its turn may end before that is back.
 - `opens_with` (a list of files paths; default empty): files whose trimmed text opens each model
   call's system prompt, one block per file in list order, read at the configuration's snapshot.
 - `single_conversation` (true or false; default false): the agent keeps one conversation that
@@ -458,7 +461,8 @@ text = "Merged #$number → $merged.merged.oid"
   as an input. Its fixed answer asks the model again like any result: only a `post` that
   says so (`ends_turn`) ends the turn there. A result tool's input also offers `detach: true`,
   which acknowledges that call at once instead of waiting for its result; on a tool with a step
-  that streams, it asks the model again as soon as the stream has started.
+  that streams, it asks the model again as soon as the stream has started. An agent whose turns are
+  whole is let go on from such a call at once, and hears its result while it works.
 - `kind = "looks"` (top level) says that a tool with an op step only reads: `network_activity`
   sends an op since its answer comes blocks later, and changes nothing. People see an agent at work
   by a tool's kind, which its steps say where this is left out; no other word is taken.
@@ -2135,6 +2139,18 @@ editing a file.
   turn (`Returned`). Once the turn says that its agent took it (the wire's `had`), it is in the transcript and told no
   more (`whole-turns-had/`). Every other one is told with what comes next, a post's too: a turn may end between the
   two, and an agent that never hears that something was done does it again.
+- **It waits for a call as `tool_continuation` says.** Its own loop waits for every call it makes, and many such agents
+  make one after another, so harness says as a call starts that the turn may go on without it (the trait's `UnderWay`):
+  of each under `async`, and under `sync` of one with `detach: true` alone. It says so of no nil tool and of none that
+  only starts something, whose answer is there at once. Whoever does the turn still hands over a result that is there
+  within a few seconds, and lets go of the others. What comes of one it was let go of is told to it in the same turn:
+  while it works, where it can hear then, and otherwise once it has nothing left to say. Which calls it goes on without
+  the turn says (the wire's `under_way`, `whole-turns-went-on/`), since whoever does the turn may let go of one by
+  itself, as acp does after 45 seconds.
+- **It stays open for what its calls bring.** An agent that has nothing left to say while calls of its still run is not
+  done, and what it writes once it is told is part of the same answer. harness is asked whether such a turn may end all
+  the same (the `asker` trait's `Enough`). It may once a message or any other news waits for the agent, which then hears
+  that first, and once the calls that still run all had `detach: true`. The results come with a later turn then.
 - **A turn that has begun is not asked for again.** Its first event says so. Whatever breaks after, what was
   said stands in the transcript, and the message is asked once more only if nothing answered it.
 - **A turn that broke off through nothing its agent did** (the wire's `pause`), as where its computer takes a new
@@ -2143,8 +2159,8 @@ editing a file.
   the first had answered already, the text of the second goes nowhere. Where the agent had not done a thing yet, it
   hears its message again too, which may never have reached it. One that breaks off again is over, and its last words
   say so.
-- **A person's message** ends the turn once no step of its runs and at least one was taken, or a call's result was; the
-  next turn starts with the message, and with word that nothing written in the one before was posted. A step is not cut
+- **A person's message** ends the turn once no step of its runs and at least one was taken, or a call was answered, be it
+  that it goes on; the next turn starts with the message, and with word that nothing written in the one before was posted. A step is not cut
   in two: to stop at once, close the conversation. Nor are words somebody may be reading (`unsettled-words/`): an answer that
   stands in its place as it is written goes on to its end and is posted, and the message is answered after it.
 - **The text its turn ends on is its answer**, posted as a light agent's is ("A light agent's text"). Where a person

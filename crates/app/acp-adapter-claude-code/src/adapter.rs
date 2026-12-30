@@ -1,8 +1,8 @@
 //! Claude Code, which speaks the protocol through a program that the protocol's own project publishes with
 //! it in one archive (`claude-agent-acp`).
 use acp_adapter_trait::{
-    About, Adapter, Called, Fetch, Line, Opening, SetUp, System, Tried, Value, alone, arguments,
-    at_home,
+    About, Adapter, Called, Fetch, Later, Line, Opening, SetUp, System, Tried, Value, alone,
+    arguments, at_home,
 };
 
 const NAME: &str = "@agentclientprotocol/claude-agent-acp";
@@ -81,6 +81,7 @@ impl Adapter for AcpAdapterClaudeCode {
         is_it.then(|| Opening {
             asks_first: Some("default".into()),
             meta: None,
+            takes_prompts_meanwhile: Later(false),
         })
     }
 

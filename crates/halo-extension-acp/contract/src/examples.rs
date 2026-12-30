@@ -130,6 +130,10 @@ pub(crate) fn takes() -> Query {
     }
 }
 
+pub(crate) fn enough() -> Query {
+    Query::Enough { id: 9 }
+}
+
 pub(crate) fn returned() -> Query {
     Query::Returned {
         id: 9,

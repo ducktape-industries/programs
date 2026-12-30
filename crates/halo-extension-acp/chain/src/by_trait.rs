@@ -9,7 +9,7 @@ use abi::role::halo::http::{Method, Response};
 use halo_queue::Delivery;
 use harness_provider_trait::{
     Account, Answering, Capability, Feed, HarnessProvider, OpenRequest, Provider, Request,
-    Returned, Standstill, Turns,
+    Returned, Standstill, Turns, UnderWay,
 };
 use model_wire::{LISTED, MODELS, Offered, TURN};
 use pending_trait::Pending;
@@ -43,6 +43,14 @@ impl HarnessProvider for Acp {
             result,
         } = returned;
         std::future::ready(turns::returned(ctx, &delivery, call, result))
+    }
+
+    fn under_way(
+        ctx: &Ctx,
+        under_way: UnderWay,
+    ) -> impl Future<Output = Result<(), Error>> + 'static {
+        let UnderWay { delivery, calls } = under_way;
+        std::future::ready(turns::goes_on_without(ctx, &delivery, calls))
     }
 
     /// A computer that sleeps is waited for here, so it says no word of that.

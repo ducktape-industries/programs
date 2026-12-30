@@ -1,6 +1,6 @@
 //! Google's Gemini CLI, which speaks the protocol itself (`--acp`). It is one package and runs on Node.
 use acp_adapter_trait::{
-    About, Adapter, Called, Fetch, Line, Opening, SetUp, System, Value, alone, json, node,
+    About, Adapter, Called, Fetch, Later, Line, Opening, SetUp, System, Value, alone, json, node,
 };
 
 const NAME: &str = "gemini-cli";
@@ -76,6 +76,7 @@ impl Adapter for AcpAdapterGeminiCli {
         is_it.then(|| Opening {
             asks_first: Some("default".into()),
             meta: None,
+            takes_prompts_meanwhile: Later(false),
         })
     }
 

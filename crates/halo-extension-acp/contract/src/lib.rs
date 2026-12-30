@@ -57,7 +57,7 @@ pub enum Op {
     } = 5,
     #[tool_op(ends = at_once, description = "From the computer a turn is on, before it tells the command a person's answer.", example = crate::examples::goes_on)]
     GoesOn { id: u64 } = 6,
-    #[tool_op(ends = at_once, description = "From the computer a turn is on: the command waits no longer for a call of a tool. Its result goes to the agent with its next message. Refused where the result is here.", example = crate::examples::under_way)]
+    #[tool_op(ends = at_once, description = "From the computer a turn is on: the command waits no longer for a call of a tool, and the agent goes on. Its result is told to the agent once it is there. Refused where the result is here.", example = crate::examples::under_way)]
     UnderWay { id: u64, call: String } = 7,
     #[tool_op(ends = at_once, description = "From the computer a turn is on: it is over, with the last of its events, how many there were, and the HTTP response it is answered with. forgets names a talk whose session the command no longer has.", example = crate::examples::end)]
     End {
@@ -117,6 +117,9 @@ pub enum Query {
     #[tool_query(description = "For which of these waiting turns a computer is to send Take: those whose agent somebody manages who approved a command there that fits what the agent's settings name, and those that no command is waited for any more, which any computer ends.", example = crate::examples::takes)]
     #[ask(Reply::Takes(Vec<u64>))]
     Takes { node: Vec<u8>, ids: Vec<u64> } = 5,
+    #[tool_query(description = "Whether an open turn is to end though calls of its still run, since whoever asked for it heard something else meanwhile or no longer waits for them. For the computer the turn is on, once the agent has nothing left to say.", example = crate::examples::enough)]
+    #[ask(Reply::Enough(bool))]
+    Enough { id: u64 } = 6,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
@@ -127,6 +130,7 @@ pub enum Reply {
     Adapters(PageResponse<Open<Adapter>>) = 3,
     SetUp(Open<SetUp>) = 4,
     Takes(Vec<u64>) = 5,
+    Enough(bool) = 6,
 }
 
 pub struct Contract;

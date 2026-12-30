@@ -5,7 +5,7 @@
 //! it is whole, so an end of its own would take back words somebody already reads as they are written.
 //! A whole turn (whole_turns.rs) comes in pieces, and harness withdraws it itself between two steps of
 //! its, or as it begins to write its answer: as with any reply, before anybody read a word of what is
-//! let go.
+//! let go. Whoever does one asks here once its agent has nothing left to say and calls of its still run.
 use ::program::{Ctx, Error, QueryCtx};
 use pending_trait::Delivery;
 
@@ -17,6 +17,9 @@ const SAID: &str = "a person's message came while you were still writing, so har
 
 pub(crate) fn had_enough(ctx: &QueryCtx, delivery: &Delivery) -> Result<bool, Error> {
     match crate::delivers_to(delivery) {
+        Some(thread) if crate::whole_turns::asks(ctx, thread) => {
+            crate::whole_turns::had_enough(ctx, thread)
+        }
         Some(thread) => a_person_waits(ctx, thread),
         None => Ok(false),
     }

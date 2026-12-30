@@ -1,6 +1,7 @@
 //! Cursor's command line, which speaks the protocol itself (`acp`).
 use acp_adapter_trait::{
-    About, Adapter, Called, Fetch, Line, Named, Opening, SetUp, System, Value, alone, at_home, json,
+    About, Adapter, Called, Fetch, Later, Line, Named, Opening, SetUp, System, Value, alone,
+    at_home, json,
 };
 
 /// It gives no name. This is how one signs in to it, and to nothing else.
@@ -91,6 +92,7 @@ impl Adapter for AcpAdapterCursor {
         is_it.then(|| Opening {
             asks_first: Some("agent".into()),
             meta: None,
+            takes_prompts_meanwhile: Later(false),
         })
     }
 

@@ -1,7 +1,7 @@
 //! GitHub Copilot's command line, which speaks the protocol itself (`--acp`).
 use acp_adapter_trait::{
-    About, Adapter, Called, Fetch, Line, Opening, SetUp, System, Value, alone, arguments, at_home,
-    json,
+    About, Adapter, Called, Fetch, Later, Line, Opening, SetUp, System, Value, alone, arguments,
+    at_home, json,
 };
 
 const NAME: &str = "Copilot";
@@ -89,6 +89,7 @@ impl Adapter for AcpAdapterCopilot {
         is_it.then(|| Opening {
             asks_first: Some(ASKS_FIRST.into()),
             meta: None,
+            takes_prompts_meanwhile: Later(false),
         })
     }
 

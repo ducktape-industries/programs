@@ -86,8 +86,9 @@ pub enum Turns {
     /// All that is done until the turn is over, by whoever keeps the conversation itself. It is sent
     /// only what is new, and is never sent the same turn twice, since its work may be half done. A
     /// call it makes of the asker's tools stands in the answer while that still forms, and it goes on
-    /// once `Op::Returned` brings the result. `knows_the_talk` is whether it still has what was said
-    /// before in the talk asked of; where it has not, it is told all of it.
+    /// once `Op::Returned` brings the result, or without that where `Op::UnderWay` says so.
+    /// `knows_the_talk` is whether it still has what was said before in the talk asked of; where it has
+    /// not, it is told all of it.
     Whole { knows_the_talk: bool } = 1,
 }
 
@@ -99,6 +100,15 @@ pub struct Returned {
     pub call: String,
     /// The result in the words the request's body is written in, in parts joined in order.
     pub result: Vec<BlobId>,
+}
+
+/// Calls that an answer still forming made of its asker's tools and is to go on without.
+#[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
+pub struct UnderWay {
+    /// The request's own.
+    pub delivery: Delivery,
+    /// One whose result is there already is passed over.
+    pub calls: Vec<String>,
 }
 
 /// What whoever asks a provider has to know of it.
@@ -189,8 +199,12 @@ pub struct OpenRequest {
 #[repr(u8)]
 pub enum Op {
     Request(crate::Request) = 0,
-    /// Refused where the turn goes on without it: its asker brings it with the next request.
+    /// Taken as long as the turn goes on. Its asker brings one that came too late with the next request.
     Returned(crate::Returned) = 1,
+    /// The turn goes on without each of these calls whose result is not there soon. `Returned` still brings
+    /// it. An agent that has nothing left to say before that is not done: its turn stays open until it is
+    /// told every such result, or its asker has had enough (the `asker` trait's `Enough`).
+    UnderWay(crate::UnderWay) = 2,
 }
 
 #[derive(
@@ -311,6 +325,15 @@ pub trait HarnessProvider {
         std::future::ready(Err(takes_no_turns()))
     }
 
+    /// Calls of the open request `under_way.delivery` names that its turn need not wait for, from the
+    /// program that asked it.
+    fn under_way(
+        _ctx: &Ctx,
+        _under_way: UnderWay,
+    ) -> impl Future<Output = Result<(), Error>> + 'static {
+        std::future::ready(Err(takes_no_turns()))
+    }
+
     fn answering(
         _ctx: &QueryCtx,
         _provider: String,
@@ -396,6 +419,7 @@ pub fn take<T: HarnessProvider>(ctx: &Ctx, op: Op) -> Root {
     match op {
         Op::Request(request) => Box::pin(T::request(ctx, request)),
         Op::Returned(returned) => Box::pin(T::returned(ctx, returned)),
+        Op::UnderWay(under_way) => Box::pin(T::under_way(ctx, under_way)),
     }
 }
 

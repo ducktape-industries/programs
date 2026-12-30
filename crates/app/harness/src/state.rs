@@ -502,6 +502,7 @@ pub(crate) const TABLES: &[::program::schema::Table] = &[
     crate::unsettled::UNSETTLED.table(),
     crate::whole_turns::TOLD.table(),
     crate::whole_turns::HAD.table(),
+    crate::whole_turns::WENT_ON.table(),
     crate::whole_turns::ASKED_ON.table(),
     crate::whole_turns::FITS.table(),
     crate::prepared::PREPARED.table(),

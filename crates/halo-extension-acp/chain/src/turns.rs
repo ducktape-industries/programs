@@ -217,15 +217,23 @@ pub(crate) fn returned(
     result: Vec<BlobId>,
 ) -> Result<(), Error> {
     let id = halo_queue::open_call(ctx, delivery)?;
-    let of_the_turn = (id, call);
-    if UNDER_WAY.has(ctx, &of_the_turn) {
-        return Err(wrong_state(format!(
-            "turn {id} goes on without the result of call {}",
-            of_the_turn.1
-        )));
-    }
     halo_queue::hold(ctx, id, &result)?;
-    RETURNED.put(ctx, &of_the_turn, &result);
+    RETURNED.put(ctx, &(id, call), &result);
+    Ok(())
+}
+
+pub(crate) fn goes_on_without(
+    ctx: &ExecCtx,
+    delivery: &Delivery,
+    calls: Vec<String>,
+) -> Result<(), Error> {
+    let id = halo_queue::open_call(ctx, delivery)?;
+    for call in calls {
+        let of_the_turn = (id, call);
+        if !RETURNED.has(ctx, &of_the_turn) {
+            UNDER_WAY.insert(ctx, &of_the_turn);
+        }
+    }
     Ok(())
 }
 
@@ -236,6 +244,11 @@ pub(crate) fn what_returned(
 ) -> Result<Vec<Option<Vec<BlobId>>>, Error> {
     let of_each = calls.into_iter();
     of_each.map(|call| RETURNED.get(ctx, &(id, call))).collect()
+}
+
+pub(crate) fn is_enough(ctx: &QueryCtx, id: u64) -> Result<bool, Error> {
+    let open = halo_queue::call_of(ctx, id)?;
+    Ok(open.is_some_and(|call| asker_trait::enough(ctx, &call.requester, call.delivery)))
 }
 
 pub(crate) fn under_way(ctx: &ExecCtx, id: u64, call: String) -> Result<(), Error> {

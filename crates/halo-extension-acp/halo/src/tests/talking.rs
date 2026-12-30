@@ -1,8 +1,8 @@
 use acp_adapter_trait::Adapter as _;
-use model_wire::{Class, Message, Request, Thinking, Tool, UserBlock};
+use model_wire::{Class, Event, Message, Request, Shown, Thinking, Tool, Usage, UserBlock};
 use serde_json::{Value, json};
 
-use super::{A_SIGN_IN, GARDENER, Gardener, told};
+use super::{A_SIGN_IN, GARDENER, Gardener, HEARS_PROMPTS, told};
 use crate::said::SignIns;
 use crate::talk::{ASKS_IN_WORDS, Asked, Asks, Over, SIDE_BY_SIDE, Step, Talk, Told};
 
@@ -630,6 +630,189 @@ fn what_an_agent_asks_of_its_client_beside_a_question_is_refused() {
     let refused = hears(&mut talk, &reads.to_string());
     assert_eq!(written(&refused)["error"]["code"], -32601);
     assert_eq!(written(&refused)["id"], 9);
+}
+
+/// An agent that is told more in the turn that goes on, and one that takes a further prompt in it.
+fn steered() -> Value {
+    let mut agent = stranger();
+    agent["_meta"] = json!({ "steering": { "supported": true } });
+    agent
+}
+
+fn takes_prompts() -> Value {
+    let mut agent = gardener();
+    agent["agentInfo"]["version"] = json!(HEARS_PROMPTS);
+    agent
+}
+
+fn result() -> UserBlock {
+    UserBlock::Result {
+        call: "9-01".into(),
+        failed: false,
+        content: vec![
+            Shown::Text {
+                text: "two beds".into(),
+            },
+            Shown::Image {
+                media: "image/png".into(),
+                data: "aGk=".into(),
+            },
+        ],
+    }
+}
+
+/// The line that tells an agent what came of a call it was told goes on.
+fn tells(talk: &mut Talk) -> Value {
+    let key = format!("{A_SIGN_IN}1a2b3c4d5e6f7a8b9c0d");
+    let input = json!({ "text": key }).to_string();
+    talk.goes_on_without("9-01".into(), "post".into(), &input);
+    assert_eq!(said(talk), ["under way 9-01"]);
+    is_told(talk)
+}
+
+fn is_told(talk: &mut Talk) -> Value {
+    assert!(talk.may_hear("9-01"));
+    let steps = talk.tells("9-01", Some(result()));
+    assert!(!talk.may_hear("9-01"), "it is told once");
+    written(&steps).clone()
+}
+
+/// The agent ends its last prompt while it still waits for what came of its call, and is told by a prompt.
+fn rests_and_is_told(talk: &mut Talk, prompt: &Value) {
+    let done = || json!({ "stopReason": "end_turn" });
+    assert_eq!(answers(talk, prompt, done()), []);
+    assert!(talk.rests());
+    let told = is_told(talk);
+    assert_eq!(told["method"], "session/prompt");
+    assert_eq!(told["params"]["prompt"], told_of_the_call());
+    assert_eq!(answers(talk, &told, done()), [Step::Over(Over::Said)]);
+    assert_eq!(said(talk), ["had 9-01", "over: EndTurn"]);
+}
+
+fn told_of_the_call() -> Value {
+    let of =
+        "Result of tool call 9-01 (post), which asked {\"text\":\"(a sign-in, taken out)\"}:\n\n";
+    json!([
+        { "type": "text", "text": of },
+        { "type": "text", "text": "two beds\n\n" },
+        { "type": "image", "mimeType": "image/png", "data": "aGk=" },
+    ])
+}
+
+#[test]
+fn an_agent_that_can_be_steered_is_told_a_result_so_and_has_had_it_once_its_turn_ends() {
+    let (mut talk, prompt) = prompted_as(steered(), false);
+    let told = tells(&mut talk);
+    assert_eq!(told["method"], "_session/steering");
+    let starts_no_turn = json!({ "steering": { "idleBehavior": "promptRequired" } });
+    let params =
+        json!({ "sessionId": SESSION, "prompt": told_of_the_call(), "_meta": starts_no_turn });
+    assert_eq!(told["params"], params);
+    let took_it_in = json!({ "outcome": "injected" });
+    assert_eq!(answers(&mut talk, &told, took_it_in), []);
+    assert_eq!(said(&mut talk), Vec::<String>::new());
+    let ended = answers(&mut talk, &prompt, json!({ "stopReason": "end_turn" }));
+    assert_eq!(ended, [Step::Over(Over::Said)]);
+    assert_eq!(said(&mut talk), ["had 9-01", "over: EndTurn"]);
+}
+
+#[test]
+fn a_result_the_agent_did_not_take_in_while_it_worked_is_told_once_it_has_nothing_left_to_say() {
+    let (mut talk, prompt) = prompted_as(steered(), false);
+    let told = tells(&mut talk);
+    let came_too_late = json!({ "outcome": "promptRequired" });
+    assert_eq!(answers(&mut talk, &told, came_too_late), []);
+    assert!(!talk.may_hear("9-01"), "it works still");
+    rests_and_is_told(&mut talk, &prompt);
+
+    let (mut talk, prompt) = prompted_as(steered(), false);
+    let told = tells(&mut talk);
+    assert_eq!(refuses(&mut talk, &told, -32603, "not now"), []);
+    rests_and_is_told(&mut talk, &prompt);
+
+    let (mut talk, prompt) = prompted_as(takes_prompts(), false);
+    let told = tells(&mut talk);
+    assert_eq!(refuses(&mut talk, &told, -32603, "one at a time"), []);
+    rests_and_is_told(&mut talk, &prompt);
+}
+
+#[test]
+fn a_result_an_agent_took_in_before_its_turn_broke_off_is_told_again() {
+    let (mut talk, prompt) = prompted_as(steered(), false);
+    let told = tells(&mut talk);
+    answers(&mut talk, &told, json!({ "outcome": "injected" }));
+    refuses(&mut talk, &prompt, -32603, "quota used up");
+    let said = said(&mut talk);
+    assert!(!said.contains(&"had 9-01".to_owned()), "{said:?}");
+}
+
+#[test]
+fn an_agent_that_takes_prompts_meanwhile_ends_its_turn_with_the_last_of_them() {
+    let (mut talk, prompt) = prompted_as(takes_prompts(), false);
+    let told = tells(&mut talk);
+    assert_eq!(told["method"], "session/prompt");
+    let params = json!({ "sessionId": SESSION, "prompt": told_of_the_call() });
+    assert_eq!(told["params"], params);
+    let ends = |tokens: u64| {
+        let usage = json!({ "inputTokens": tokens, "outputTokens": 1 });
+        json!({ "stopReason": "end_turn", "usage": usage })
+    };
+    assert_eq!(answers(&mut talk, &prompt, ends(300)), []);
+    assert_eq!(
+        answers(&mut talk, &told, ends(20)),
+        [Step::Over(Over::Said)]
+    );
+    let events = talk.answer.unsaid(usize::MAX);
+    let used = Usage {
+        input: 320,
+        output: 2,
+        ..Usage::default()
+    };
+    match events.as_slice() {
+        [Event::Had { call }, Event::Over(over)] => {
+            assert_eq!((call.as_str(), over.usage), ("9-01", used));
+        }
+        other => panic!("it had the result, and is over: {other:?}"),
+    }
+}
+
+#[test]
+fn an_agent_that_hears_nothing_while_it_works_is_told_once_it_has_nothing_left_to_say() {
+    let (mut talk, prompt) = prompted(false);
+    let key = format!("{A_SIGN_IN}1a2b3c4d5e6f7a8b9c0d");
+    let input = json!({ "text": key }).to_string();
+    talk.goes_on_without("9-01".into(), "post".into(), &input);
+    assert_eq!(said(&mut talk), ["under way 9-01"]);
+    assert!(!talk.may_hear("9-01"));
+    rests_and_is_told(&mut talk, &prompt);
+}
+
+#[test]
+fn a_turn_cut_short_waits_for_no_call_and_its_result_is_told_with_the_next_message() {
+    let (mut talk, prompt) = prompted(false);
+    talk.goes_on_without("9-01".into(), "post".into(), "{}");
+    let ended = answers(&mut talk, &prompt, json!({ "stopReason": "max_tokens" }));
+    assert_eq!(ended, [Step::Over(Over::Said)]);
+    assert_eq!(said(&mut talk), ["under way 9-01", "over: MaxTokens"]);
+}
+
+#[test]
+fn an_agent_is_told_nothing_while_it_writes_words_or_waits_for_a_person() {
+    let (mut talk, _) = prompted_as(steered(), false);
+    assert!(!talk.may_hear("9-01"), "it waits for no such call");
+    talk.goes_on_without("9-01".into(), "post".into(), "{}");
+    assert!(talk.may_hear("9-01"));
+    let words = json!({ "type": "text", "text": "I look" });
+    let words = json!({ "sessionUpdate": "agent_message_chunk", "content": words });
+    hears(&mut talk, &update(words));
+    assert!(!talk.may_hear("9-01"));
+    let step = json!({ "sessionUpdate": "tool_call", "toolCallId": "s1", "title": "beds.md" });
+    hears(&mut talk, &update(step));
+    assert!(talk.may_hear("9-01"));
+    hears(&mut talk, &permission("2", command("ls beds")));
+    assert!(!talk.may_hear("9-01"));
+    talk.person_says(true);
+    assert!(talk.may_hear("9-01"));
 }
 
 #[test]

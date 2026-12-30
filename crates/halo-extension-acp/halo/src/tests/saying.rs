@@ -124,6 +124,32 @@ fn words_behind_a_step_are_said_behind_it_though_nobody_said_what_the_step_does(
 }
 
 #[test]
+fn a_message_right_behind_another_is_a_paragraph_of_its_own() {
+    let mut answer = answer();
+    answer.words_of(Some("m1"), "The beds ");
+    answer.words_of(Some("m1"), "are done.");
+    answer.words_of(Some("m2"), "The roses stand.");
+    answer.thoughts("And the shed?");
+    answer.words_of(Some("m3"), "The shed is shut.");
+    answer.step("s1", "read", "beds.md");
+    answer.words_of(Some("m4"), "All is well.");
+    answer.words_of(None, " Good night.");
+    let said = told(&over(&mut answer));
+    let words: Vec<&str> = said
+        .iter()
+        .filter_map(|line| line.strip_prefix("words: "))
+        .collect();
+    assert_eq!(
+        words,
+        [
+            "The beds are done.\n\nThe roses stand.",
+            "\n\nThe shed is shut.",
+            "All is well. Good night.",
+        ]
+    );
+}
+
+#[test]
 fn what_is_cut_short_says_how_much_of_it_is_not_shown() {
     assert_eq!(sign_ins().shown("rm -rf beds", 20), "rm -rf beds");
     let cut = sign_ins().shown("rm -rf beds; rm -rf shed", 11);

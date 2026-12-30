@@ -87,6 +87,7 @@ pub fn spoken(event: &Event) -> Vec<Event> {
         | Event::Failed(_)
         | Event::Over(_)
         | Event::Had { .. }
+        | Event::UnderWay { .. }
         | Event::Unknown => Vec::new(),
     }
 }

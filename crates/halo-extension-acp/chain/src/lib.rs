@@ -96,7 +96,7 @@ pub const TURNS: Map<u64, Turn> = Map::new("turns/");
 pub const FIRST_WORDS: Map<u64, String> = Map::new("first-words/");
 /// What came of a turn's calls, each in parts joined in order, until the turn is over.
 pub const RETURNED: Map<(u64, String), Vec<BlobId>> = Map::new("returned/");
-const UNDER_WAY: Set<(u64, String)> = Set::new("under-way/");
+pub const UNDER_WAY: Set<(u64, String)> = Set::new("under-way/");
 /// The turns whose person answered, by the computer that is to tell their command.
 pub const TOLD: Set<(Vec<u8>, u64)> = Set::new("told/");
 /// The turns taken back, by the computer their command may still run on.
@@ -195,6 +195,7 @@ impl Program for Acp {
                 adapters::set_up(ctx, &adapter, folder).map(Reply::SetUp)
             }
             Query::Takes { node, ids } => turns::takes(ctx, &node, ids).map(Reply::Takes),
+            Query::Enough { id } => turns::is_enough(ctx, id).map(Reply::Enough),
         }
     }
 }

@@ -380,17 +380,6 @@ async fn take_back(ctx: &Ctx, thread: &ThreadRow, row: &CallRow) -> Result<Taken
     )
 }
 
-// as much of what a call was asked as a search shows of one line
-const SHOWN_OF_A_QUESTION: usize = 500;
-
-fn on_a_line(input: &str) -> String {
-    let line = input.replace('\n', " ");
-    match line.floor_char_boundary(SHOWN_OF_A_QUESTION) {
-        end if end < line.len() => format!("{}…", &line[..end]),
-        _ => line,
-    }
-}
-
 pub(crate) fn questions(ctx: &QueryCtx, thread: u64, frames: &[Frame]) -> Result<Questions, Error> {
     let mut found = Questions::new();
     for frame in frames {
@@ -398,7 +387,7 @@ pub(crate) fn questions(ctx: &QueryCtx, thread: u64, frames: &[Frame]) -> Result
             continue;
         };
         if let Some(input) = in_its_turn(ctx, thread, call)? {
-            found.insert(call.clone(), on_a_line(&input));
+            found.insert(call.clone(), model_wire::on_a_line(&input));
         }
     }
     Ok(found)
@@ -666,6 +655,7 @@ pub(crate) async fn dispatch(ctx: &Ctx, id: u64, index: u64) -> Result<Settled, 
                 outcome: None,
             };
             LIVE.put(ctx, &(id, index), &live)?;
+            crate::whole_turns::called(ctx, id, &call, &tool, &input).await?;
             run_call(ctx, id, index, call).await
         }
     }

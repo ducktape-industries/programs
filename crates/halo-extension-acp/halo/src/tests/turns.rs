@@ -12,7 +12,7 @@ use abi::role::halo::{
 use abi::{Blob, BlobId};
 use acp::{
     Adapter, Handed, Op, PROGRAM, PageResponse, Query, Reply, SESSIONS, STOPPING, Session, Stage,
-    TOLD, TURNS, Turn, Wanted,
+    TOLD, TURNS, Turn, UNDER_WAY, Wanted,
 };
 use halo_contract::tables::APPROVED;
 use halo_queue::{Call, Come, Queued};
@@ -26,7 +26,7 @@ use program::{
 use serde_json::{Value, json};
 use store::Map;
 
-use super::{A_SIGN_IN, GARDENER, Gardener, told};
+use super::{A_SIGN_IN, GARDENER, Gardener, HEARS_PROMPTS, told};
 use crate::{APPROVED_HERE, AcpHalo, TOLD_OR_TAKEN_BACK, WAITING, WHO_WAITS, run};
 
 const NODE: [u8; 32] = [7; 32];
@@ -36,6 +36,8 @@ const TALK: &str = "room/garden";
 const REQUEST: BlobId = BlobId::Sha256([1; 32]);
 const RESULT: BlobId = BlobId::Sha256([2; 32]);
 const A_BLOCK: u64 = 1_000;
+/// The block a turn's first call comes at.
+const IT_ASKS_AT: u64 = 1;
 const THEIR_CODE: BlobId = BlobId::Sha256([4; 32]);
 const CODER: &str = "coder";
 /// An adapter that breaks at every question.
@@ -61,6 +63,12 @@ struct Desk {
     landed_before_it_stopped: Option<usize>,
     /// The block a call's result is on the chain from.
     returns_at: Option<u64>,
+    /// Whether the turn was told that it goes on without its call.
+    goes_on_without: bool,
+    /// The block from which whoever asked for the turn would have it end.
+    enough_at: Option<u64>,
+    /// What the command says by itself, each from a block on.
+    later: Vec<(u64, Does)>,
     /// What the agent's settings name as the provider.
     named: &'static str,
     adapters: Vec<Adapter>,
@@ -115,6 +123,9 @@ impl Desk {
             has_started: false,
             landed_before_it_stopped: None,
             returns_at: None,
+            goes_on_without: false,
+            enough_at: None,
+            later: Vec::new(),
             named: PROGRAM,
             adapters: vec![adapter(GARDENER, CODER)],
             takes: Vec::new(),
@@ -129,7 +140,12 @@ impl Desk {
     }
 
     fn hears(&mut self, line: &Value) {
-        for does in (self.script)(line) {
+        let does = (self.script)(line);
+        self.does(does);
+    }
+
+    fn does(&mut self, does: Vec<Does>) {
+        for does in does {
             match does {
                 Does::Says(line) => self.output.extend(format!("{line}\n").bytes()),
                 Does::Logs(line) => self.output.extend(format!("{line}\n").bytes()),
@@ -241,6 +257,10 @@ impl Desk {
                         let takes = ids.into_iter().filter(|id| self.takes.contains(id));
                         Reply::Takes(takes.collect())
                     }
+                    Query::Enough { id } => {
+                        assert_eq!(id, TURN);
+                        Reply::Enough(self.enough_at.is_some_and(|at| at <= env.height))
+                    }
                     other => panic!("a computer asks acp for no {other:?}"),
                 })
             }
@@ -269,6 +289,11 @@ impl Desk {
                 };
                 env.time += height.saturating_sub(env.height) * A_BLOCK;
                 env.height = env.height.max(height);
+                let (now, later): (Vec<_>, Vec<_>) = std::mem::take(&mut self.later)
+                    .into_iter()
+                    .partition(|(at, _)| *at <= height);
+                self.later = later;
+                self.does(now.into_iter().map(|(_, does)| does).collect());
                 let is_here = self.returns_at.is_some_and(|at| at <= height);
                 let returned = is_here.then(|| vec![RESULT]);
                 abi::encode(&Reply::Returned(vec![returned; calls.len()]))
@@ -285,6 +310,7 @@ impl Desk {
             session,
             self.events().len() as u64,
             None,
+            self.goes_on_without,
         );
         let named = self.named.to_owned();
         let (ran, _) =
@@ -301,7 +327,8 @@ impl Desk {
     /// The computer hears of a row of acp's own, with the turn at that stage.
     fn hears_of(&mut self, row: Vec<u8>, stage: Option<Stage>) {
         let host = MockHost::placed();
-        rows(&host, self.call(), None, self.events().len() as u64, stage);
+        let said = self.events().len() as u64;
+        rows(&host, self.call(), None, said, stage, self.goes_on_without);
         self.follows(&host, TOLD_OR_TAKEN_BACK, row);
     }
 
@@ -488,6 +515,7 @@ fn rows(
     session: Option<&str>,
     on_the_chain: u64,
     stage: Option<Stage>,
+    goes_on_without: bool,
 ) {
     let approved = Approved {
         file: "/home/ada/.local/bin/coder".into(),
@@ -514,8 +542,10 @@ fn rows(
         let agent = AGENT;
         (TURNS.key(&TURN), abi::encode(&Turn { agent, stage }))
     });
-    let of_acp = sessions.into_iter().chain(turn).chain([stream, held]);
-    let of_acp = of_acp.collect();
+    let its_call = UNDER_WAY.key(&(TURN, format!("{TURN}-01")));
+    let under_way = goes_on_without.then(|| (its_call, abi::encode(&())));
+    let of_acp = sessions.into_iter().chain(turn).chain(under_way);
+    let of_acp = of_acp.chain([stream, held]).collect();
     for (program, rows) in [("halo", of_halo), (PROGRAM, of_acp)] {
         reads(host, program, rows);
     }
@@ -553,13 +583,18 @@ fn gardener(works: impl FnMut(&Value) -> Vec<Does> + 'static) -> Desk {
     named("Gardener", works)
 }
 
-fn named(name: &'static str, mut works: impl FnMut(&Value) -> Vec<Does> + 'static) -> Desk {
+fn named(name: &'static str, works: impl FnMut(&Value) -> Vec<Does> + 'static) -> Desk {
+    says_of_itself(json!({ "agentInfo": { "name": name } }), works)
+}
+
+/// An agent that says this of itself beside what each does.
+fn says_of_itself(its: Value, mut works: impl FnMut(&Value) -> Vec<Does> + 'static) -> Desk {
     Desk::with(move |line| match line["method"].as_str() {
         Some("initialize") => {
             let can = json!({ "sessionCapabilities": { "resume": {} }, "loadSession": true });
-            let agent = json!({
-                "protocolVersion": 1, "agentCapabilities": can, "agentInfo": { "name": name },
-            });
+            let mut agent = its.clone();
+            agent["protocolVersion"] = json!(1);
+            agent["agentCapabilities"] = can;
             vec![
                 Does::Logs("[log] a line that is no JSON"),
                 answer(line, agent),
@@ -776,6 +811,7 @@ fn a_call_that_takes_longer_than_the_command_waits_is_answered_as_going_on() {
         assert!(came.unwrap().contains("not done yet"));
         vec![words("It goes on."), over(&prompt)]
     });
+    desk.enough_at = Some(60);
     desk.plays(None);
     let call = format!("{TURN}-01");
     let under_way = Op::UnderWay { id: TURN, call };
@@ -783,6 +819,242 @@ fn a_call_that_takes_longer_than_the_command_waits_is_answered_as_going_on() {
     assert_eq!(desk.end().0.status, 200);
     let said = desk.said();
     assert!(!said.contains(&"had 9-01".to_owned()), "{said:?}");
+}
+
+/// An agent that can be steered, which is told that its call goes on, says this then, and ends its turn
+/// once it hears what came of the call.
+fn is_steered(meanwhile: impl Fn() -> Vec<Does> + 'static) -> Desk {
+    let steers = json!({ "steering": { "supported": true } });
+    let its = json!({ "agentInfo": { "name": "Stranger" }, "_meta": steers });
+    let mut prompt = Value::Null;
+    says_of_itself(its, move |line| match line["method"].as_str() {
+        Some("session/prompt") => {
+            prompt = line.clone();
+            vec![asks_for_a_post()]
+        }
+        Some("_session/steering") => {
+            let told = &line["params"]["prompt"];
+            let of = "Result of tool call 9-01 (post), which asked {}:\n\n";
+            assert_eq!(
+                (&told[0]["text"], &told[1]["text"]),
+                (&json!(of), &json!("posted"))
+            );
+            let took_it_in = answer(line, json!({ "outcome": "injected" }));
+            vec![took_it_in, words("Told."), over(&prompt)]
+        }
+        _ if line["answered"].is_object() => {
+            let came = line["answered"]["result"]["content"][0]["text"].as_str();
+            assert!(came.unwrap().contains("not done yet"));
+            meanwhile()
+        }
+        _ => Vec::new(),
+    })
+}
+
+fn looks(id: &str) -> Does {
+    update(json!({ "sessionUpdate": "tool_call", "toolCallId": id, "title": "beds.md" }))
+}
+
+const LOOKS: &str = r#"step other: {"title":"beds.md"}"#;
+const HAS_LOOKED: &str = r#"done: {"status":"failed","tool_use_id":"s1","type":"step_result"}"#;
+
+#[test]
+fn a_slow_call_the_turn_goes_on_without_is_answered_so_soon_and_its_result_told_while_it_works() {
+    let mut desk = is_steered(|| vec![looks("s1")]);
+    desk.goes_on_without = true;
+    desk.returns_at = Some(IT_ASKS_AT + 4);
+    desk.plays(None);
+    assert_eq!(desk.end().0.status, 200);
+    let waited = |op: &Op| matches!(op, Op::UnderWay { .. });
+    assert!(!desk.landed.iter().any(waited), "it waited no 45 seconds");
+    assert_eq!(
+        desk.said(),
+        [
+            "begins",
+            "call post: {}",
+            "under way 9-01",
+            LOOKS,
+            "words: Told.",
+            "had 9-01",
+            HAS_LOOKED,
+            "over: EndTurn",
+        ]
+    );
+}
+
+#[test]
+fn a_quick_call_is_answered_with_its_result_though_the_turn_may_go_on_without_it() {
+    let mut prompt = Value::Null;
+    let mut desk = gardener(move |line| {
+        if line["method"] == "session/prompt" {
+            prompt = line.clone();
+            return vec![asks_for_a_post()];
+        }
+        assert_eq!(line["answered"]["result"]["content"][0]["text"], "posted");
+        vec![over(&prompt)]
+    });
+    desk.goes_on_without = true;
+    desk.returns_at = Some(IT_ASKS_AT + 3);
+    desk.plays(None);
+    assert_eq!(
+        desk.said(),
+        ["begins", "call post: {}", "had 9-01", "over: EndTurn"]
+    );
+}
+
+#[test]
+fn a_result_that_comes_while_the_agent_writes_is_told_once_it_goes_on_to_a_step() {
+    let mut desk = is_steered(|| vec![words("I look on.")]);
+    desk.returns_at = Some(60);
+    desk.later = vec![(70, looks("s1"))];
+    desk.plays(None);
+    assert_eq!(
+        desk.said(),
+        [
+            "begins",
+            "call post: {}",
+            "under way 9-01",
+            "words: I look on.",
+            LOOKS,
+            "words: Told.",
+            "had 9-01",
+            HAS_LOOKED,
+            "over: EndTurn",
+        ]
+    );
+}
+
+#[test]
+fn a_result_is_told_to_an_agent_that_waited_for_a_person_once_they_answered() {
+    let mut desk = is_steered(|| vec![asks("1", "rm beds.md")]);
+    desk.goes_on_without = true;
+    desk.returns_at = Some(14);
+    desk.plays(None);
+    let Some(Op::Asks { kept, .. }) = desk.landed.last().cloned() else {
+        panic!("it asks a person: {:?}", desk.landed);
+    };
+    desk.is_told(true, kept);
+    assert_eq!(desk.end().0.status, 200);
+    let said = desk.said();
+    assert_eq!(said[3..], ["words: Told.", "had 9-01", "over: EndTurn"]);
+}
+
+#[test]
+fn an_agent_that_takes_a_further_prompt_is_told_a_result_by_one_and_its_turn_goes_on() {
+    let its = json!({ "agentInfo": { "name": "Gardener", "version": HEARS_PROMPTS } });
+    let mut prompt = Value::Null;
+    let mut desk = says_of_itself(its, move |line| match line["method"].as_str() {
+        Some("session/prompt") if prompt.is_null() => {
+            prompt = line.clone();
+            vec![asks_for_a_post()]
+        }
+        Some("session/prompt") => {
+            assert_eq!(line["params"]["prompt"][1]["text"], "posted");
+            vec![over(&prompt), words("Told."), over(line)]
+        }
+        _ => vec![looks("s1")],
+    });
+    desk.goes_on_without = true;
+    desk.returns_at = Some(14);
+    desk.plays(None);
+    let said = desk.said();
+    let after = [
+        LOOKS,
+        "words: Told.",
+        "had 9-01",
+        HAS_LOOKED,
+        "over: EndTurn",
+    ];
+    assert_eq!(said[3..], after);
+}
+
+/// An agent that is told that its call goes on, has nothing left to say then, and says this once it is
+/// told more by a prompt of its own.
+fn rests_until_it_is_told(its: Value) -> Desk {
+    let mut prompt = Value::Null;
+    let mut desk = says_of_itself(its, move |line| match line["method"].as_str() {
+        Some("session/prompt") if prompt.is_null() => {
+            prompt = line.clone();
+            vec![asks_for_a_post()]
+        }
+        Some("session/prompt") => {
+            assert_eq!(line["params"]["prompt"][1]["text"], "posted");
+            vec![words("Told."), over(line)]
+        }
+        Some(other) => panic!("one that rests is told by a prompt, not {other}"),
+        None => vec![words("I wait."), over(&prompt)],
+    });
+    desk.goes_on_without = true;
+    desk
+}
+
+#[test]
+fn an_agent_with_nothing_left_to_say_is_told_what_its_call_brings_in_the_turn_that_made_it() {
+    let steers = json!({ "steering": { "supported": true } });
+    for its in [
+        json!({ "agentInfo": { "name": "Gardener" } }),
+        json!({ "agentInfo": { "name": "Stranger" }, "_meta": steers }),
+    ] {
+        let mut desk = rests_until_it_is_told(its);
+        desk.returns_at = Some(30);
+        desk.plays(None);
+        assert_eq!(desk.end().0.status, 200);
+        assert_eq!(
+            desk.said(),
+            [
+                "begins",
+                "call post: {}",
+                "under way 9-01",
+                "words: I wait.",
+                "words: \n\nTold.",
+                "had 9-01",
+                "over: EndTurn",
+            ]
+        );
+    }
+}
+
+#[test]
+fn a_turn_that_only_waits_for_a_call_ends_once_its_asker_has_had_enough() {
+    let mut desk = rests_until_it_is_told(json!({ "agentInfo": { "name": "Gardener" } }));
+    desk.enough_at = Some(20);
+    desk.plays(None);
+    assert_eq!(desk.end().0.status, 200);
+    let said = desk.said();
+    assert_eq!(
+        said[2..],
+        ["under way 9-01", "words: I wait.", "over: EndTurn"]
+    );
+}
+
+#[test]
+fn a_result_an_agent_was_too_late_to_be_steered_by_is_told_once_it_rests() {
+    let steers = json!({ "steering": { "supported": true } });
+    let its = json!({ "agentInfo": { "name": "Stranger" }, "_meta": steers });
+    let mut prompt = Value::Null;
+    let mut desk = says_of_itself(its, move |line| match line["method"].as_str() {
+        Some("session/prompt") if prompt.is_null() => {
+            prompt = line.clone();
+            vec![asks_for_a_post()]
+        }
+        Some("session/prompt") => vec![words("Told."), over(line)],
+        Some("_session/steering") => {
+            let is_over = answer(line, json!({ "outcome": "promptRequired" }));
+            vec![over(&prompt), is_over]
+        }
+        _ => vec![looks("s1")],
+    });
+    desk.goes_on_without = true;
+    desk.returns_at = Some(14);
+    desk.plays(None);
+    let after = [
+        LOOKS,
+        "words: \n\nTold.",
+        "had 9-01",
+        HAS_LOOKED,
+        "over: EndTurn",
+    ];
+    assert_eq!(desk.said()[3..], after);
 }
 
 #[test]
@@ -899,7 +1171,8 @@ fn a_turn_the_program_was_started_again_in_stops_its_command_and_may_be_asked_on
     };
     desk.landed.push(Op::Began { id: TURN, talk });
     let host = MockHost::placed();
-    rows(&host, call(PROGRAM), Some("s-1"), 1, Some(Stage::Begun));
+    let begun = Some(Stage::Begun);
+    rows(&host, call(PROGRAM), Some("s-1"), 1, begun, false);
     let answers = |call: &Called, env: &mut Env| desk.answers(call, env);
     let (ran, _) = host.run_placed_as_answers_come::<Restarts>(&(), answers);
     ran.unwrap();

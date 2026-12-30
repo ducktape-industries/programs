@@ -1,6 +1,6 @@
 //! Google's Antigravity, which speaks the protocol itself (`acp`).
 use acp_adapter_trait::{
-    About, Adapter, Called, Fetch, Line, Named, Opening, SetUp, System, Tried, Value, alone,
+    About, Adapter, Called, Fetch, Later, Line, Named, Opening, SetUp, System, Tried, Value, alone,
     at_home, json,
 };
 
@@ -118,6 +118,7 @@ impl Adapter for AcpAdapterAntigravity {
         Some(Opening {
             asks_first: Some("default".into()),
             meta: takes_the_words.then(|| words.to_string().into_bytes()),
+            takes_prompts_meanwhile: Later(true),
         })
     }
 

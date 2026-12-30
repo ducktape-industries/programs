@@ -434,6 +434,15 @@ impl World {
         self.calls(Some(self.agent), Sealed::of::<provider::Op>(&returned));
     }
 
+    fn goes_on_without(&self, calls: &[&str]) {
+        let under_way = provider::UnderWay {
+            delivery: delivered(),
+            calls: calls.iter().map(|call| (*call).to_owned()).collect(),
+        };
+        let under_way = provider::Op::UnderWay(under_way);
+        self.calls(Some(self.agent), Sealed::of::<provider::Op>(&under_way));
+    }
+
     fn withdraws(&self) {
         let delivery = delivered();
         let withdraw = pending_trait::Op::Withdraw { delivery };

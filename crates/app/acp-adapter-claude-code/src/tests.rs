@@ -13,6 +13,7 @@ fn it_is_known_by_its_name_and_asks_first_in_a_mode_it_does_not_start_in() {
     let opening = It::opens(&says, "You tend the garden.").unwrap();
     assert_eq!(opening.asks_first.as_deref(), Some("default"));
     assert_eq!(opening.meta, None);
+    assert!(!opening.takes_prompts_meanwhile.0, "it is steered");
     let another = json!({ "agentInfo": { "name": "Gardener" } });
     assert_eq!(It::opens(&another, ""), None);
 }

@@ -105,7 +105,7 @@ fn segment(ctx: &Ctx, thread: u64, events: &[Event]) -> Result<Option<Segment>, 
         crate::refusals::stopped(ctx, thread, &event.data);
     }
     crate::replies::keep(ctx, thread, event.seq, &partial, &folded, restarted)?;
-    crate::whole_turns::has_had(ctx, thread, &folded.said, &events[..used]);
+    crate::whole_turns::answered(ctx, thread, &folded.said, &events[..used]);
     crate::whole_turns::fills(ctx, thread, &events[..used]);
     let stepped = step(&partial, &folded, restarted);
     Ok(Some(Segment {

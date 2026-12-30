@@ -1,7 +1,7 @@
 //! OpenCode, which speaks the protocol itself (`acp`).
 use acp_adapter_trait::{
-    About, Adapter, Called, Fetch, Line, Opening, SetUp, System, Tried, Value, alone, arguments,
-    at_home, json,
+    About, Adapter, Called, Fetch, Later, Line, Opening, SetUp, System, Tried, Value, alone,
+    arguments, at_home, json,
 };
 
 const NAME: &str = "OpenCode";
@@ -108,6 +108,7 @@ impl Adapter for AcpAdapterOpencode {
         is_it.then_some(Opening {
             asks_first: None,
             meta: None,
+            takes_prompts_meanwhile: Later(false),
         })
     }
 

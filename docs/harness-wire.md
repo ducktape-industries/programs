@@ -29,7 +29,7 @@ The types are model-wire's (`crates/lib/model-wire/src/lib.rs`), as JSON;
 
 | ask | body | answer |
 |---|---|---|
-| `POST /turn` | a `Request` | server-sent events, each `data:` one `Event` (`block`, `delta`, `end`, and in a whole turn `had`), ending in one `reply`, `failed` or `over`; a line that starts with `:` says nothing and is skipped, and program model sends none, since every line it sends is a write on the chain |
+| `POST /turn` | a `Request` | server-sent events, each `data:` one `Event` (`block`, `delta`, `end`, and in a whole turn `under_way` and `had`), ending in one `reply`, `failed` or `over`; a line that starts with `:` says nothing and is skipped, and program model sends none, since every line it sends is a write on the chain |
 | `POST /summary` | a `Request`, its `compaction_instruction` the words the summary is asked with (none: the provider's own, or the adapter's) | a `Summarized`; asked with `accept: text/event-stream`, a service may answer comment lines then one `SummaryEvent` |
 | `GET /models/{name}` | none | a `Model`: its provider, context window and picture limits |
 | `GET /models` | none | the provider's own list, `[{id, name}]` (`Offered`) |
@@ -56,7 +56,8 @@ an ask without the header has every event land as it comes and lets nobody hear 
 - An asker that heard something meanwhile may have had enough of the answer. It is asked where a call of a tool
   landed (the `asker` trait's `Enough`), and the answer then ends there, withdrawn: the rest is read no more. What
   comes after a whole call is held back until that is settled, a block at most, so no word anybody read as it formed
-  is taken back, and what has begun is always finished.
+  is taken back, and what has begun is always finished. A turn that is done whole (below) is asked about in another
+  place.
 - `hears`: who may hear the words as they form, beside the chain. `everyone`: every account here. `accounts`: those
   it lists. `nobody`, or a word the answerer was not built for: no one.
 
@@ -86,10 +87,17 @@ same, read so:
   by the trait's `Returned`: one `UserBlock` of kind `result`, as JSON, in the blobs named there, joined in order. It
   names the call by its `id`. A step the agent takes by itself is a `server_tool_use`, and what came of it a
   `server_tool_result` whose `sealed` names the step (`tool_use_id`); harness runs neither.
+- **`under_way` says that the agent goes on without a call**: `{"under_way": {"call": "<id>"}}`, once the agent was told
+  that the call is not done yet. harness allows that by the trait's `UnderWay`, as the call starts, and a result that is
+  there soon goes before it. Whoever does the turn may do it unasked where an agent waits no longer. The result is handed
+  over by `Returned` all the same.
+- **A turn stays open for such a result.** An agent that has nothing left to say while calls it goes on without still run
+  is told each result as it comes, and says more then. Before that the turn ends only where its asker has had enough
+  (the `asker` trait's `Enough`), with an `over` as ever: nothing it said is withdrawn.
 - **`had` says that the agent took a result**: `{"had": {"call": "<id>"}}`, once for each call, after the result reached
-  the agent itself. It is never said of a call the agent was told is still under way, nor of a result that couldn't be
-  read. harness tells every result it wasn't said of with the next turn, so one that was handed over as the turn ended is
-  not lost.
+  the agent itself, and never of a result that couldn't be read. Where an agent takes in what it is told while it works
+  without saying when it read it, `had` comes as the turn ends by itself, and not at all where it broke off. harness tells
+  every result it wasn't said of with the next turn, so one that was handed over as the turn ended is not lost.
 - **`over` ends it**: what its events said stands, and the event says none of it again, only the `model`, the `stop`
   and the `usage`. Each block keeps the place it was said at, by which harness knows a call from another, so nothing
   said is ever sent a second time, and a turn whose teller died can be ended by whoever comes after it with one more

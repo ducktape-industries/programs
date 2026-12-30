@@ -32,6 +32,12 @@ pub(crate) struct Answer {
     /// Of the block opened last.
     place: u64,
     grows: Option<Grows>,
+    /// The message the agent wrote words of since its last step or call, by its own name for it.
+    #[serde(default)]
+    message: Option<String>,
+    /// Its next words are another message, whatever it calls that.
+    #[serde(default)]
+    is_another: bool,
     /// The end of what was said, while it may be the beginning of a sign-in: never kept, since what is
     /// kept of an answer stands on the chain. `close` says it, with the sign-in taken out.
     #[serde(skip)]
@@ -69,6 +75,32 @@ impl Answer {
             self.begin_unwritten();
         }
         self.grow(Grows::Words, text);
+    }
+
+    /// Words of one of the agent's messages. Another right behind it is a paragraph of its own.
+    pub(crate) fn words_of(&mut self, message: Option<&str>, text: &str) {
+        if text.is_empty() {
+            return;
+        }
+        let messages = self.message.as_deref().zip(message);
+        let has_another_name = messages.is_some_and(|(before, now)| before != now);
+        if std::mem::take(&mut self.is_another) | has_another_name {
+            self.words("\n\n");
+        }
+        self.words(text);
+        if let Some(message) = message {
+            self.message = Some(message.to_owned());
+        }
+    }
+
+    /// The agent is done with a message, and may hear something before the next.
+    pub(crate) fn ends_a_message(&mut self) {
+        self.close();
+        self.is_another = true;
+    }
+
+    pub(crate) fn is_writing(&self) -> bool {
+        self.grows == Some(Grows::Words)
     }
 
     pub(crate) fn thoughts(&mut self, text: &str) {
@@ -121,6 +153,11 @@ impl Answer {
     /// The agent has what came of a call.
     pub(crate) fn had(&mut self, call: String) {
         self.events.push_back(Event::Had { call });
+    }
+
+    /// The agent was told that a call goes on, and goes on itself.
+    pub(crate) fn goes_on_without(&mut self, call: String) {
+        self.events.push_back(Event::UnderWay { call });
     }
 
     /// The end of a turn that broke off: why, in words its reader sees. They come last, whatever was under
@@ -220,6 +257,8 @@ impl Answer {
     }
 
     fn whole(&mut self, block: Block) {
+        self.message = None;
+        self.is_another = false;
         self.close();
         self.open(block);
         self.events.push_back(Event::End { index: self.place });

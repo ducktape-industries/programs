@@ -1,7 +1,8 @@
 //! Codex, which speaks the protocol through a package that the protocol's own project publishes
 //! (`codex-acp`). It runs on Node and starts Codex's own program beside it.
 use acp_adapter_trait::{
-    About, Adapter, Called, Fetch, Line, Named, Opening, SetUp, System, Value, alone, at_home, node,
+    About, Adapter, Called, Fetch, Later, Line, Named, Opening, SetUp, System, Value, alone,
+    at_home, node,
 };
 
 const NAME: &str = "@agentclientprotocol/codex-acp";
@@ -125,6 +126,7 @@ impl Adapter for AcpAdapterCodex {
         is_it.then(|| Opening {
             asks_first: Some(ASKS_FIRST.into()),
             meta: None,
+            takes_prompts_meanwhile: Later(false),
         })
     }
 

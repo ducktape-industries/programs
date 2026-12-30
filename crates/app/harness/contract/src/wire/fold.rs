@@ -14,7 +14,7 @@ pub fn fold(partial: &mut Partial, event: Event, read: ReadInput) {
         Event::End { index } => ended(partial, index, read),
         Event::Reply(reply) => took(partial, reply, read),
         Event::Over(over) => closed(partial, over.model, over.stop, over.usage),
-        Event::Had { .. } | Event::Unknown => {}
+        Event::Had { .. } | Event::UnderWay { .. } | Event::Unknown => {}
         Event::Failed(failure) => partial.flow = stopped(failure),
     }
 }

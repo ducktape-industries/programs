@@ -633,7 +633,7 @@ fn ends_with_a_call_under_way(world: &World) {
     };
     by_the_computer(chain, under_way);
     runs(chain, "c1");
-    assert_eq!(returned(chain, &first, "c1"), None);
+    assert!(returned(chain, &first, "c1").is_some());
     says(chain, &first, 2, text("I am looking."));
     ends(chain, &first);
     posted(chain, the_thread(world));
@@ -646,6 +646,149 @@ fn a_result_the_turn_waits_no_longer_for_is_told_with_the_next() {
     ends_with_a_call_under_way(&world);
     let second = turn(chain);
     assert!(second.told().contains(LISTED), "{}", second.told());
+}
+
+/// Scout's settings have it wait for every call it made.
+fn waits_for_each_call(world: &World, tools: &[&str]) {
+    let settings = settings(acp::PROGRAM, tools);
+    let waits = "+++\ntool_continuation = \"sync\"\n";
+    commit(
+        &world.chain,
+        ADA,
+        CONFIG,
+        &settings.replacen("+++\n", waits, 1),
+    );
+}
+
+/// The calls the turn is to go on without.
+fn left_under_way(chain: &MockChain, turn: &Turn) -> Vec<String> {
+    let ctx = chain.host(acp::PROGRAM).query(chain.env(acp::PROGRAM));
+    let of_the_turn = acp::UNDER_WAY.prefix_of(&turn.id);
+    let calls = acp::UNDER_WAY.scan(&ctx, of_the_turn).unwrap().into_iter();
+    calls.map(|(_, call)| call).collect()
+}
+
+/// The agent was told that a call goes on.
+fn goes_on_without(chain: &MockChain, turn: &Turn, call: &str) {
+    let under_way = Says::UnderWay { call: call.into() };
+    by_the_computer(chain, acp::Op::Events(vec![event(turn, &under_way)]));
+}
+
+/// A turn that asked who works here by each of these calls, of an agent that waits for each or doesn't.
+fn asks_for_lists(world: &World, waits: bool, calls: &[(&str, Value)]) -> Turn {
+    let chain = &world.chain;
+    if waits {
+        waits_for_each_call(world, &[A_LIST]);
+    }
+    mentions(world, "m1", "who works here?");
+    let first = turn(chain);
+    begins(chain, &first);
+    for (place, (call, input)) in (1..).zip(calls) {
+        says(chain, &first, place, a_call(call, A_LIST, input.clone()));
+    }
+    next_block(chain);
+    first
+}
+
+#[test]
+fn a_turn_goes_on_without_its_calls_unless_the_settings_wait_for_each() {
+    for (waits, goes_on_without) in [(false, vec!["c1", "c2"]), (true, Vec::new())] {
+        let world = brought(&[A_LIST]);
+        let chain = &world.chain;
+        let calls = [("c1", json!({})), ("c2", json!({}))];
+        let first = asks_for_lists(&world, waits, &calls);
+        assert_eq!(left_under_way(chain, &first), goes_on_without);
+        runs(chain, "c1");
+        assert!(returned(chain, &first, "c1").is_some(), "it is handed over");
+    }
+}
+
+#[test]
+fn a_turn_goes_on_without_a_detached_call_and_may_end_before_it_whatever_the_settings_say() {
+    for waits in [false, true] {
+        let world = brought(&[A_LIST]);
+        let chain = &world.chain;
+        let first = asks_for_lists(&world, waits, &[("c1", json!({ "detach": true }))]);
+        assert_eq!(left_under_way(chain, &first), ["c1"]);
+        assert!(may_end(chain, &first));
+    }
+}
+
+#[test]
+fn a_post_is_answered_soon_enough_to_be_waited_for() {
+    let world = brought(&[A_LIST, "post"]);
+    let chain = &world.chain;
+    let first = asks_for_lists(&world, false, &[]);
+    let room = json!({ "program": chat::PROGRAM, "kind": "room", "id": ROOM });
+    let post = json!({ "at": { "resource": room }, "reply_to": 1, "text": "I look." });
+    says(chain, &first, 1, a_call("c1", "post", post));
+    let nothing: [&str; 0] = [];
+    assert_eq!(left_under_way(chain, &first), nothing);
+    runs(chain, "c1");
+    assert!(returned(chain, &first, "c1").is_some());
+}
+
+/// What harness says once the agent has nothing left to say and calls of its still run.
+fn may_end(chain: &MockChain, turn: &Turn) -> bool {
+    let asked = acp::Query::Enough { id: turn.id };
+    let reply: acp::Reply = chain.query(acp::PROGRAM, &asked).unwrap();
+    matches!(reply, acp::Reply::Enough(true))
+}
+
+#[test]
+fn a_turn_stays_open_until_its_agent_has_what_came_of_its_calls() {
+    for waits in [false, true] {
+        let world = brought(&[A_LIST]);
+        let chain = &world.chain;
+        let first = asks_for_lists(&world, waits, &[("c1", json!({}))]);
+        assert!(!may_end(chain, &first), "the call runs");
+        runs(chain, "c1");
+        assert!(!may_end(chain, &first), "its result is told in this turn");
+        has(chain, &first, "c1");
+        assert!(may_end(chain, &first));
+    }
+}
+
+#[test]
+fn a_turn_that_only_waits_for_its_calls_may_end_once_something_else_is_to_be_heard() {
+    let world = brought(&[A_LIST]);
+    let chain = &world.chain;
+    let first = asks_for_lists(&world, false, &[("c1", json!({}))]);
+    assert!(!may_end(chain, &first));
+    in_thread(&world, "m2", 1, "only the gardeners");
+    assert!(may_end(chain, &first));
+}
+
+#[test]
+fn a_persons_message_ends_a_turn_that_goes_on_without_its_call() {
+    let world = brought(&[A_LIST]);
+    let chain = &world.chain;
+    let first = asks_for_lists(&world, false, &[("c1", json!({}))]);
+    in_thread(&world, "m2", 1, "only the gardeners");
+    assert_eq!(
+        turns_open(chain),
+        [first.id],
+        "its agent waits for the call"
+    );
+    goes_on_without(chain, &first, "c1");
+    let second = turn(chain);
+    assert_ne!(second.id, first.id);
+    assert!(second.told().contains("only the gardeners"));
+}
+
+#[test]
+fn a_result_a_turn_broke_off_on_is_told_again_once_it_is_asked_on() {
+    let world = brought(&[A_LIST]);
+    let chain = &world.chain;
+    let first = asks_for_lists(&world, false, &[("c1", json!({ "detach": true }))]);
+    goes_on_without(chain, &first, "c1");
+    runs(chain, "c1");
+    assert!(returned(chain, &first, "c1").is_some());
+    breaks_off(chain, &first, 2);
+    let second = turn(chain);
+    for told in [GOES_ON, "Result of tool call c1", LISTED] {
+        assert!(second.told().contains(told), "{}", second.told());
+    }
 }
 
 #[test]

@@ -16,6 +16,7 @@ fn it_is_known_by_its_name_and_told_its_place_where_it_takes_that() {
     assert_eq!(opening.asks_first.as_deref(), Some("default"));
     let meta = json!({ "antigravity": { "systemPrompt": { "append": "You tend the garden." } } });
     assert_eq!(opening.meta, Some(meta.to_string().into_bytes()));
+    assert!(opening.takes_prompts_meanwhile.0);
     says["agentCapabilities"] = json!({});
     assert_eq!(It::opens(&says, "You tend the garden.").unwrap().meta, None);
     says["agentInfo"]["name"] = json!("Gardener");

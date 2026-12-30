@@ -12,6 +12,7 @@ abi = { workspace = true }
 acp-adapter-trait = { path = "../../traits/acp-adapter" }
 adapter-rule = { path = "../../lib/adapter-rule" }
 approvals-trait = { path = "../../traits/approvals" }
+asker-trait = { path = "../../traits/asker" }
 borsh = { workspace = true }
 contract = { package = "halo-extension-acp-contract", path = "../contract" }
 describe = { path = "../../sdk/describe" }
