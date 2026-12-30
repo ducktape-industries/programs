@@ -66,7 +66,8 @@ abi::words! {
 #[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
 pub struct Now {
     pub conversation: u64,
-    /// None where it rests. Whether it writes a post is `writes_at`'s to say.
+    /// None where it rests with nothing left to do: one that stopped, or has its model asked again
+    /// later, says so. Whether it writes a post is `writes_at`'s to say.
     pub does: Option<ActivityState>,
     /// When it last moved, in ms; none before anything was said in it.
     pub moved: Option<u64>,

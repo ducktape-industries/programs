@@ -1,6 +1,9 @@
 //! A conversation's unanswered asks in a row: each input that ends with no answer counts one, as
 //! does each retry past the allowance or at a time the provider named, kept with its notice's frame
 //! and the block the run began; the next answered turn or a close clears them. `FinalErrors` reads them by agent.
+use agents_trait::Which;
+
+use super::by_trait::{now, the_room, works};
 use super::public_activity::{shown, work_in};
 use super::*;
 
@@ -128,6 +131,14 @@ fn where_it_was_asked_shows_it_stopped_until_it_is_asked_again() {
         panic!("it stands once")
     };
     assert_eq!(stopped.place, asked[0].place, "where it was asked");
+    let there = works(chain, Which::At(the_room()));
+    let [told] = &there[..] else {
+        panic!("its screens are told of it once: {there:?}")
+    };
+    assert_eq!((told.conversation, told.is_at_work), (thread, false));
+    let does = now(chain, thread, None);
+    assert_eq!(does.does, Some(ActivityState::Stopped));
+    assert_eq!(does.moved, told.rests_since);
     let writes = work_in(chain, "general", stopped.place.root());
     assert!(writes.items.is_empty(), "it writes nothing: {writes:?}");
     chain.at(4, 0);
@@ -142,6 +153,8 @@ fn where_it_was_asked_shows_it_stopped_until_it_is_asked_again() {
         "end_turn",
     );
     assert!(stands().is_empty());
+    assert!(works(chain, Which::At(the_room())).is_empty());
+    assert_eq!(now(chain, thread, None).does, None, "it rests");
 }
 
 #[test]
@@ -220,6 +233,8 @@ fn a_model_that_429s_forever_is_listed_and_explicit_retry_preserves_its_context(
     assert!(called(chain).is_empty());
     let stopped = only(&world);
     assert!(stopped.text.contains("3 automatic retries"));
+    let does = now(chain, thread, None).does;
+    assert_eq!(does, Some(ActivityState::Retrying), "asked again later");
     chain
         .submit(signed(ADA), PROGRAM, &Op::Retry { thread })
         .unwrap();

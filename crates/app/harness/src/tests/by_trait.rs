@@ -13,7 +13,7 @@ fn asked(chain: &MockChain, question: &Question) -> Answer {
     chain.query(PROGRAM, &question).unwrap()
 }
 
-fn works(chain: &MockChain, which: Which) -> Vec<Work> {
+pub(super) fn works(chain: &MockChain, which: Which) -> Vec<Work> {
     let page = PageRequest::every();
     let Answer::At(works) = asked(chain, &Question::At { which, page }) else {
         panic!("At answers who works where")
@@ -21,7 +21,7 @@ fn works(chain: &MockChain, which: Which) -> Vec<Work> {
     works.items.iter().filter_map(Open::read).collect()
 }
 
-fn now(chain: &MockChain, conversation: u64, shows: Option<Vec<PostHeld>>) -> Now {
+pub(super) fn now(chain: &MockChain, conversation: u64, shows: Option<Vec<PostHeld>>) -> Now {
     let of = vec![Followed {
         conversation,
         hears: shows.is_some(),
@@ -33,7 +33,7 @@ fn now(chain: &MockChain, conversation: u64, shows: Option<Vec<PostHeld>>) -> No
     now[0].read().unwrap()
 }
 
-fn the_room() -> agents_trait::Address {
+pub(super) fn the_room() -> agents_trait::Address {
     agents_trait::Address::of(chat::room("general"))
 }
 

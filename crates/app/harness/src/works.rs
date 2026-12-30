@@ -105,7 +105,7 @@ impl Works<'_> {
     }
 
     fn marked(&self, mark: Mark) -> Result<Work, Error> {
-        let work = self.at_work(&kept(self.ctx, mark.conversation)?)?;
+        let work = self.of(&kept(self.ctx, mark.conversation)?)?;
         Ok(Work {
             at: Some(place_names::now_at(self.ctx, &mark.place.threaded())?),
             is_held: mark.state == crate::ActivityState::Held,
@@ -257,17 +257,16 @@ pub(crate) fn now(ctx: &QueryCtx, of: Vec<Followed>) -> Result<Vec<Open<Now>>, E
         let Some(row) = THREADS.get(ctx, &conversation)? else {
             continue;
         };
-        let does = match sessions::is_at_work(ctx, &row)? {
-            true => Some(public_activity::activity_state(ctx, &row)?),
-            false => None,
-        };
+        let state = public_activity::activity_state(ctx, &row)?;
+        let is_over = row.closed || state == crate::ActivityState::Waiting;
+        let rests = is_over && !sessions::is_at_work(ctx, &row)?;
         let shown = match shows {
             Some(posts) => Shown::of(ctx, &sight, conversation, posts)?,
             None => Shown::default(),
         };
         told.push(Open::of(&Now {
             conversation,
-            does,
+            does: (!rests).then_some(state),
             moved: moved_at(row.last_time),
             turn: turns.remove(&conversation).map(Turn::from),
             unanswered: waits.remove(&conversation),
