@@ -66,3 +66,33 @@ fn new_code_that_calls_an_app_by_a_name_the_network_does_not_run_it_by_waits() {
         assert!(started(&cx).is_empty());
     }
 }
+
+#[test]
+fn a_running_view_with_a_different_name_than_the_catalog_cannot_borrow_another_apps_row() {
+    let cx = network(Network {
+        ran: vec![("files", WITH_CHARTS, LIVE)],
+        offers: vec![offered("port/charts", "Charts", NEW_OWN)],
+        ..Network::default()
+    });
+    reads(&cx, &["Charts (files)", "Shows the tide.", "Charts"]);
+    assert!(cx.find("app-files").is_some());
+    assert!(cx.find("app-port/charts").is_some());
+}
+
+#[test]
+fn the_sidebar_translation_does_not_make_a_catalog_app_look_like_a_strangers() {
+    let mut cx = TestAppContext::new();
+    cx.simulate_locale(&["ko"]);
+    let listed = Network {
+        runs: vec![("port/charts", 5)],
+        ran: vec![("port/charts", WITH_CHARTS, LIVE)],
+        offers: vec![offered("port/charts", "Charts", NEW_OWN)],
+        ..Network::default()
+    };
+    let (mut cx, _) = open_in(listed, cx);
+    reads(&cx, &["해도"]);
+    assert!(!says(&cx, "해도 (port/charts)"));
+    types(&mut cx, "apps-search", "해도");
+    press(&mut cx, "app-port/charts");
+    reads(&cx, &["해도", "port/charts"]);
+}

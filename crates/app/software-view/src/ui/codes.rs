@@ -120,7 +120,10 @@ fn added(on: On, app: &str, cx: &Context<Software>) -> Vec<Div> {
     let adds = with_needs(&on.shelf.pack, app).into_iter();
     let adds = adds.map(|add| match add.id == app {
         true => code(on, ("new", say!(new_code_title).to_owned()), &add.code, cx),
-        false => code(on, (&add.id, add.title.clone()), &add.code, cx),
+        false => {
+            let title = on.shelf.title(&add.id).to_owned();
+            code(on, (&add.id, title), &add.code, cx)
+        }
     });
     adds.collect()
 }

@@ -87,12 +87,13 @@ fn landing(on: On, app: &Offered, starts: u64, cx: &mut Context<Software>) -> Di
     let is_alone = landing.len() == 1;
     let each = landing.iter().filter(|_| !is_alone);
     let each = each.map(|(each, at)| {
+        let app = pack.words(&each.id);
         let words = match (*at == starts, on.shelf.runs(&each.id)) {
-            (true, _) => each.summary.clone(),
+            (true, _) => app.summary.to_owned(),
             (false, false) => say!(starts_at, at = when(on, *at)),
             (false, true) => say!(updates_at_in_text, at = when(on, *at)),
         };
-        design::fact(each.title.clone(), words, ladder, theme)
+        design::fact(app.title.to_owned(), words, ladder, theme)
     });
     group()
         .child(heading(
@@ -117,8 +118,9 @@ fn stays_with_another(on: On, shown: &Shown) -> Vec<Div> {
     roles.flatten().filter_map(goes_on).collect()
 }
 
-fn waits_for_its_name((need, runs): (&str, &Offered)) -> String {
-    let (title, here) = (&runs.title, &runs.id);
+fn waits_for_its_name(on: On, (need, runs): (&str, &Offered)) -> String {
+    let here = &runs.id;
+    let title = on.shelf.title(here);
     say!(it_needs_title_as_need, title, need, here)
 }
 
@@ -126,7 +128,7 @@ fn act(on: On, app: &Offered, shown: &Shown, cx: &mut Context<Software>) -> Div 
     let theme = on.theme;
     let otherwise = needs_by_another_name(&on.shelf.pack, &app.id);
     if !otherwise.is_empty() {
-        let each = otherwise.into_iter().map(waits_for_its_name);
+        let each = otherwise.into_iter().map(|app| waits_for_its_name(on, app));
         return group().children(each.map(|words| design::quiet(words, theme)));
     }
     if has(&shown.adds, Whose::AtFounding) {

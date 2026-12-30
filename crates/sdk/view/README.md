@@ -849,6 +849,10 @@ names there each screen it has a link for. They are read out of the manifest in 
 the view listed under that name where no program stands behind it, once per code and kept on this device, and said in
 the language the view that draws the link speaks. What a program answers of an empty path, which is the app, is not read as
 a name. An app whose view was not read, as another network's never is, goes by its program's own name.
+A reader that already has the running code id can ask `schema::introduction_in` for the same view name and
+description. The name comes as a pair: the English name to compare with a catalog and the spoken one to
+show. Where there is no view description it reads the program's `about` from its tools section. Neither
+name nor description identifies the program: both come from the code itself.
 `place(link)` is where a link leads as a person reads it: the screen by its name, else the app and the path,
 `Tasks · 1175`, with the network's name before
 it on another and with no part that is only an id something made up (`design::is_made_up`), so a call's

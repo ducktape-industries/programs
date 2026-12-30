@@ -110,8 +110,6 @@ impl Brought {
             let at = at.unwrap_or_else(|| {
                 offered.push(Offered {
                     id: came.id.clone(),
-                    title: came.id.clone(),
-                    summary: came.id.clone(),
                     ..Offered::default()
                 });
                 offered.len() - 1

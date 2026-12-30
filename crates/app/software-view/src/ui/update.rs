@@ -27,11 +27,12 @@ fn together(on: On, checked: &Checked, app: &str) -> Option<Div> {
     let others = checked.apps.iter().filter(|id| *id != app);
     let others = others.filter_map(|id| pack.offer(id));
     let each = others.map(|offer| {
+        let app = pack.words(&offer.id);
         let words = match on.shelf.runs(&offer.id) {
-            true => offer.summary.clone(),
-            false => say!(summary_added_new, summary = offer.summary),
+            true => app.summary.to_owned(),
+            false => say!(summary_added_new, summary = app.summary),
         };
-        design::fact(offer.title.clone(), words, on.ladder, on.theme)
+        design::fact(app.title.to_owned(), words, on.ladder, on.theme)
     });
     let each: Vec<Div> = each.collect();
     (!each.is_empty()).then(|| {
@@ -131,11 +132,12 @@ fn lands(on: On, app: &str, at: u64, cx: &mut Context<Software>) -> Div {
     let says = [says].into_iter().chain(as_one);
     let says = says.chain(waits_words(on, app));
     let rows = listed.iter().filter(|_| !is_alone).map(|offer| {
+        let app = pack.words(&offer.id);
         let words = match pack.stands(&offer.id) {
             Stands::Lands(other) if other != at => say!(updates_other, other = when(on, other)),
-            _ => offer.summary.clone(),
+            _ => app.summary.to_owned(),
         };
-        design::fact(offer.title.clone(), words, on.ladder, on.theme)
+        design::fact(app.title.to_owned(), words, on.ladder, on.theme)
     });
     group()
         .child(heading(

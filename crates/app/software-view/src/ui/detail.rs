@@ -202,7 +202,7 @@ pub fn head(
         return div().flex().children(stands);
     }
     design::status_line(
-        design::row_title(title, ladder, theme)
+        super::full_title(on, title)
             .id("apps-detail-title")
             .role(Role::Heading)
             .aria_level(2)
@@ -241,17 +241,19 @@ pub fn pane(on: On, app: &str, by: Named, cx: &mut Context<Software>) -> Statefu
         ..
     } = on;
     let (state, tone) = state(on, app);
-    let title = shelf.title(app).to_owned();
+    let words = shelf.pack.words(app);
+    let title = words.name.to_owned();
     let caption = Some(app.to_owned()).filter(|app| *app != title);
     let line = head(on, by, title, (state.to_owned(), tone), caption);
     let mut groups = groups(on, app, cx).into_iter();
     let top = design::section(theme).child(line).children(groups.next());
-    let offer = shelf.pack.offer(app).filter(|offer| !old_page::is(offer));
-    let about = offer.map(|offer| {
-        let words = div().text_type(ladder.secondary);
+    let is_old = shelf.pack.offer(app).is_some_and(old_page::is);
+    let says_more = !is_old && !words.summary.is_empty();
+    let about = says_more.then(|| {
+        let text = div().text_type(ladder.secondary);
         design::section(theme)
             .child(heading("apps-head-about", say!(about), on))
-            .child(words.child(offer.summary.clone()))
+            .child(text.child(words.summary.to_owned()))
     });
     scrolls("apps-detail")
         .child(top)

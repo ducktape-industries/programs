@@ -127,7 +127,7 @@ fn row(on: On, item: Item, cx: &mut Context<Software>) -> Stateful<Div> {
         view.tick(place.clone(), cx);
     });
     let (ladder, theme) = (on.ladder, on.theme);
-    let words = design::row_words(design::row_title(title.clone(), ladder, theme));
+    let words = design::row_words(super::full_title(on, title.clone()));
     design::row(row, ladder, theme)
         .min_h(ladder.row_tall)
         .flex_shrink_0()

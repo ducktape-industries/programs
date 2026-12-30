@@ -95,6 +95,8 @@ const SPLITS_CARRIER: u8 = 46;
 const SPLITS_CARRIER_STILL: u8 = 47;
 /// Code for Accounts that lands after crosspond's newer code, and calls nobody.
 const AFTER_CROSSPOND: u8 = 48;
+const WITH_CHARTS: u8 = 49;
+const READS_TIDES: u8 = 50;
 const NEW_ROLE: &str = "notifications";
 const RANK: &str = "ducktape-industries/rank";
 const CHAT: &str = "ducktape-industries/chat";
@@ -242,6 +244,20 @@ fn section(
     does: &[Capability],
     works_without: &[Capability],
 ) -> Option<Vec<u8>> {
+    if name == program::view::MANIFEST_SECTION {
+        return (code_asked == code(WITH_CHARTS)).then(|| {
+            let base = "ducktape.view.manifest\nCharts\nShows the tide.\nclock,store,\n480\n0123abcd\n\n\nnone";
+            let mut lines: Vec<_> = base.split('\n').collect();
+            lines.resize(program::view::SAYS_LINE, "");
+            let says = r#"{"of":"charts/manifest","texts":[{"name":"charts","lines":[["en","Charts"],["ko","해도"]]}]}"#;
+            lines.push(says);
+            lines.join("\n").into_bytes()
+        });
+    }
+    if name == program::tools::SECTION {
+        let tides = br#"{"about":"Reads the harbour gauges. Ask it for a port."}"#;
+        return (code_asked == code(READS_TIDES)).then(|| tides.to_vec());
+    }
     let runs_the_old = code_asked == code(LIVE);
     if name == since::SECTION {
         let since = match code_asked == code(NEEDS_NEWER) {
@@ -1134,7 +1150,10 @@ fn network(network: Network) -> TestAppContext {
 }
 
 fn on_chain(network: Network) -> (TestAppContext, Held) {
-    let mut cx = TestAppContext::new();
+    open_in(network, TestAppContext::new())
+}
+
+fn open_in(network: Network, mut cx: TestAppContext) -> (TestAppContext, Held) {
     let runs = network.runs.iter();
     let old_page = network.lists_the_old_page.then_some(OLD_PAGE);
     let views = old_page.into_iter().chain(network.screens);

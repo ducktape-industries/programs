@@ -235,7 +235,7 @@ fn a_vote_never_brings_an_app_for_a_role_the_network_fills_with_its_own() {
     reads(
         &cx,
         &[
-            "their/rooms goes on filling the sessions role.",
+            "Rooms (their/rooms) goes on filling the sessions role.",
             "Ask to add Rooms",
         ],
     );

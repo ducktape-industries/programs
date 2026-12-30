@@ -154,12 +154,15 @@ pub fn word(on: On, id: impl Into<ElementId>, word: String, tone: Tone) -> State
 }
 
 fn app_caption(on: On, app: &str) -> String {
+    let summary = on.shelf.summary(app);
+    if !summary.is_empty() {
+        return summary;
+    }
     let runs = on.shelf.pack.runs.get(app);
     let before = runs.and_then(|runs| runs.before.as_ref());
-    match before {
-        Some(before) => say!(from_time, time = design::day(before.time)),
-        None => on.shelf.summary(app),
-    }
+    before.map_or(summary, |before| {
+        say!(from_time, time = design::day(before.time))
+    })
 }
 
 fn row(
@@ -193,7 +196,7 @@ fn row(
     };
     let says_more = !caption.is_empty();
     let caption = says_more.then(|| design::row_caption(caption, ladder, theme));
-    let words = design::row_words(design::row_title(name.clone(), ladder, theme));
+    let words = design::row_words(super::full_title(on, name.clone()));
     let words = words.children(caption);
     let row = design::row(ElementId::Name(key.into()), ladder, theme)
         .min_h(ladder.row_tall)

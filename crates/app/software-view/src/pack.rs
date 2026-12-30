@@ -36,6 +36,8 @@ pub struct Runs {
     pub code: String,
     pub params: Vec<u8>,
     pub before: Option<Before>,
+    #[serde(default)]
+    pub introduction: Option<names::Introduction>,
 }
 
 /// The code an app ran before its last change of code, when that change landed, and whether it was
@@ -268,8 +270,18 @@ impl Pack {
         offered.map(named_back).collect()
     }
 
+    pub fn words<'a>(&'a self, id: &'a str) -> names::Words<'a> {
+        let offer = self.offer(id).or_else(|| self.runs_otherwise_named(id));
+        let here = offer.map_or(id, |app| app.id.as_str());
+        let live = self
+            .runs
+            .get(here)
+            .and_then(|runs| runs.introduction.as_ref());
+        names::words(here, live, offer)
+    }
+
     pub fn title<'a>(&'a self, id: &'a str) -> &'a str {
-        self.offer(id).map_or(id, |offer| offer.title.as_str())
+        self.words(id).title
     }
 
     fn offers(&self, app: &str, code: &str) -> bool {

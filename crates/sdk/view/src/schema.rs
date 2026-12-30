@@ -218,6 +218,10 @@ pub(crate) async fn screens(host: &Host, program: &str) -> Result<Option<Screens
     let Some(code) = code else {
         return Ok(None);
     };
+    screens_in(host, program, code).await
+}
+
+async fn screens_in(host: &Host, program: &str, code: BlobId) -> Result<Option<Screens>, Unread> {
     let asked = methods::encode(&(section_ask(code, MANIFEST_SECTION), KEPT_SCREENS.to_owned()));
     let asked = of_the_host(BlobSection::KIND, asked);
     let known = host.known(&asked);
@@ -231,6 +235,42 @@ pub(crate) async fn screens(host: &Host, program: &str) -> Result<Option<Screens
     let screens = screens?;
     host.learns(asked, methods::encode(&screens));
     Ok(screens)
+}
+
+pub async fn introduction_in(
+    host: &Host,
+    program: &str,
+    code: BlobId,
+) -> (Option<(String, String)>, Option<String>) {
+    let screens = screens_in(host, program, code).await.ok().flatten();
+    let name = screens.as_ref().map(|view| {
+        let english = view.name_in_english().to_owned();
+        (english, view.name().to_owned())
+    });
+    let about = match screens.as_ref().and_then(Screens::about) {
+        Some(about) => Some(about.to_owned()),
+        None => program_about(host, code).await,
+    };
+    (name, about)
+}
+
+async fn program_about(host: &Host, code: BlobId) -> Option<String> {
+    #[derive(serde::Deserialize)]
+    struct Description {
+        about: String,
+    }
+
+    let section = ::program::tools::SECTION;
+    let asked = methods::encode(&(section_ask(code, section), "about".to_owned()));
+    let asked = of_the_host(BlobSection::KIND, asked);
+    if let Some(about) = host.known(&asked) {
+        return methods::decode(&about).ok().flatten();
+    }
+    let bytes = packed(host, code, section).await.ok()?;
+    let about = bytes.and_then(|bytes| serde_json::from_slice::<Description>(&bytes).ok());
+    let about = about.map(|description| description.about);
+    host.learns(asked, methods::encode(&about));
+    about
 }
 
 async fn listed_alone(host: &Host, name: &str) -> Result<Option<BlobId>, Unread> {

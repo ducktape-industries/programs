@@ -43,7 +43,7 @@ fn pack() -> Pack {
     let runs = |params: u8| Runs {
         code: code(1),
         params: vec![params],
-        before: None,
+        ..Runs::default()
     };
     Pack {
         clock: BlockClock {

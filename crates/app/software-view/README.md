@@ -126,6 +126,19 @@ fits"), and where something here has to be updated before it, says what and send
 Once it is scheduled its pane says when it starts, with what starts beside it, and offers Take back until
 then. A holder the node refuses to answer for shows in the app's pane, not over the list.
 
+## How to recognise an app
+
+The roster says which code runs. Its view gives the name the sidebar uses, even when this node's catalog
+has no entry for the app or calls it something else. Without a view the name comes from the catalog or,
+for an app outside it, from the words after the owner in its address. The row says what the app does even
+after an update. Where the catalog does not name it, the first sentence comes from the view's description
+or the program's own introduction. A missing description costs no app its row.
+
+Anyone can call a view by another app's name. So `names.rs` keeps the real address with a name the catalog
+does not give that app. It compares the two English names, not the translation the reader sees with the
+English catalog. The list wraps it, search includes it, the pane gives it a line of its own and the
+vote names the same app. These words decide neither where a row stands nor what can be installed.
+
 ## An app the network runs by another name
 
 A name the pack gives an app and the name the network runs it by can differ, and then they are one app

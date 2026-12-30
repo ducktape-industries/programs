@@ -32,6 +32,15 @@ struct On<'a> {
     one_page: bool,
 }
 
+fn full_title(on: On, title: String) -> Div {
+    div()
+        .min_w_0()
+        .whitespace_normal()
+        .text_type(on.ladder.body)
+        .text_color(on.theme.foreground)
+        .child(title)
+}
+
 fn group() -> Div {
     div().flex().flex_col().gap(design::space::SM)
 }
@@ -149,7 +158,10 @@ fn shown(on: On, cx: &mut Context<Software>) -> AnyElement {
     let place = on.view.place();
     let on_its_page = on.one_page && on.view.is_on_its_page();
     if on_its_page {
-        let name = title(Some(on.shelf), &place);
+        let name = match place.app() {
+            Some(app) => on.shelf.pack.words(app).name.to_owned(),
+            None => title(Some(on.shelf), &place),
+        };
         let runs_as = place.app().filter(|app| *app != name).map(str::to_owned);
         let nav = over_the_shelf(on.view, cx);
         let page = design::page("apps-app-page", name, nav, on.ladder, on.theme);

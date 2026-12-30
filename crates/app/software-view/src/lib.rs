@@ -257,7 +257,7 @@ impl Software {
         cx.reread_then(
             self,
             |view| &mut view.roster,
-            |_, reading| shelf::roster(reading.host()),
+            |_, reading| shelf::roster(reading.host(), None),
             Self::reread_roster,
             Self::reread_what_is_made_of_it,
         );

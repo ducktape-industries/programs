@@ -234,6 +234,50 @@ fn what_a_running_app_does_on_a_node_is_said_though_this_node_offers_no_such_app
 }
 
 #[test]
+fn the_sidebar_name_of_an_unlisted_app_goes_with_its_address_from_search_to_the_vote() {
+    let charts = "harbour-authority/heights";
+    let tides = "harbour-authority/tide-watch";
+    for (touch, width) in [(true, 390.), (false, 1440.)] {
+        let mut cx = network(Network {
+            touch,
+            runs: vec![(charts, 5), (tides, 6)],
+            ran: vec![(charts, WITH_CHARTS, LIVE), (tides, READS_TIDES, LIVE)],
+            takes_connections: vec![WITH_CHARTS],
+            rows: vec![(charts, row(BEFORE))],
+            ..Network::default()
+        });
+        cx.simulate_resize(width, 844.);
+        cx.run_until_parked();
+        let title = "Charts (harbour-authority/heights)";
+        reads(
+            &cx,
+            &[
+                title,
+                "Shows the tide.",
+                "Tide watch (harbour-authority/tide-watch)",
+                "Reads the harbour gauges.",
+            ],
+        );
+        let row = cx.node("app-harbour-authority/heights");
+        let cut = view::testing::cut(row, cx.styles());
+        assert!(!cut.iter().any(|text| text == title), "{cut:?}");
+        assert!(!says(&cx, "Ask it for a port"));
+        types(&mut cx, "apps-search", "gauges");
+        has_none(&cx, &["app-harbour-authority/heights"]);
+        assert!(cx.find("app-harbour-authority/tide-watch").is_some());
+        types(&mut cx, "apps-search", "charts");
+        has_none(&cx, &["app-harbour-authority/tide-watch"]);
+        press(&mut cx, "app-harbour-authority/heights");
+        reads(&cx, &["Charts", charts, "Shows the tide."]);
+        press(&mut cx, "apps-allow");
+        let votes = started(&cx);
+        assert_eq!(votes.len(), 1);
+        assert_eq!(votes[0].0, hosting_view::motion(&gains(charts)));
+        assert!(votes[0].1.starts_with(title), "{votes:?}");
+    }
+}
+
+#[test]
 fn a_running_app_that_lacks_something_on_a_node_is_allowed_by_a_vote_one_press_starts() {
     for touch in [false, true] {
         let (mut cx, chain) = on_chain(Network {

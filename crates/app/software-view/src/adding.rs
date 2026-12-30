@@ -76,7 +76,7 @@ pub fn op(change: Change) -> programs_contract::Op {
 }
 
 fn change(pack: &Pack, app: &Offered, whose: Whose) -> Result<Change, String> {
-    let title = &app.title;
+    let title = pack.title(&app.id);
     if whose == Whose::AtFounding {
         return Err(say!(title_is_added_only_when, title));
     }
@@ -150,7 +150,7 @@ pub(crate) async fn add(
         powers,
         ..Update::default()
     };
-    let titles: Vec<&str> = apps.iter().map(|(app, _)| app.title.as_str()).collect();
+    let titles: Vec<&str> = apps.iter().map(|(app, _)| pack.title(&app.id)).collect();
     let says = say!(this_adds_titles_to_network, titles = joined(&titles));
     let reached = apps.iter();
     let reached = reached.filter_map(|(app, _)| every_link_words(&pack, &every_link, &app.id));

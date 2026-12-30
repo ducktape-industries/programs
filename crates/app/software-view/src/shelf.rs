@@ -3,6 +3,7 @@
 //! what runs stands on a node (README).
 use std::collections::{BTreeMap, BTreeSet};
 
+use futures::future::join_all;
 use release_contract::LinkId;
 use releaser::Releaser;
 use schedule_view::{Offered, Reader};
@@ -198,15 +199,11 @@ impl Shelf {
     }
 
     pub fn title<'a>(&'a self, id: &'a str) -> &'a str {
-        let offer = self.pack.offer(id);
-        let offer = offer.or_else(|| self.pack.runs_otherwise_named(id));
-        offer.map_or(id, |offer| offer.title.as_str())
+        self.pack.title(id)
     }
 
-    /// What an app is for: nothing where nobody offers it here, so nobody has said.
     pub fn summary(&self, id: &str) -> String {
-        let offer = self.pack.offer(id);
-        offer.map(|offer| offer.summary.clone()).unwrap_or_default()
+        self.pack.words(id).summary.to_owned()
     }
 
     pub fn released(&self, id: &str) -> Option<&Update> {
@@ -336,24 +333,31 @@ pub async fn catalog(host: Host) -> Result<Catalog, Error> {
     })
 }
 
-pub async fn roster(host: Host) -> Result<Roster, Error> {
+pub async fn roster(host: Host, shown: Option<&Pack>) -> Result<Roster, Error> {
     let (height, programs, views) = host.query(programs_contract::ask::Roster).await?;
-    let programs = programs.into_iter().map(|entry| {
-        let runs = Runs {
-            code: schedule_view::code_id(&entry.code),
-            params: entry.params,
+    let programs = programs.into_iter();
+    let programs = programs.map(|entry| (entry.program, entry.code, entry.params));
+    let views = views.into_iter();
+    let views = views.map(|view| (view.name, view.view, Vec::new()));
+    let reading = &host;
+    let listed = programs.chain(views).map(|(id, code, params)| async move {
+        let runs = schedule_view::code_id(&code);
+        let same = shown.and_then(|pack| pack.runs.get(&id));
+        let same = same.filter(|before| before.code == runs);
+        let introduction = match same.and_then(|before| before.introduction.as_ref()) {
+            Some(known) => known.clone(),
+            None => names::introduction(reading, &id, code).await,
+        };
+        let entry = Runs {
+            code: runs,
+            params,
             before: None,
+            introduction: Some(introduction),
         };
-        (entry.program, runs)
+        (id, entry)
     });
-    let views = views.into_iter().map(|view| {
-        let runs = Runs {
-            code: schedule_view::code_id(&view.view),
-            ..Runs::default()
-        };
-        (view.name, runs)
-    });
-    let mut runs: BTreeMap<String, Runs> = programs.chain(views).collect();
+    let listed = join_all(listed).await;
+    let mut runs: BTreeMap<String, Runs> = listed.into_iter().collect();
     let names = runs.keys().cloned().collect();
     let before = host.query(programs_contract::ask::Before { names }).await;
     for before in before.unwrap_or_default().into_iter().flatten() {
@@ -373,7 +377,7 @@ pub async fn roster(host: Host) -> Result<Roster, Error> {
 }
 
 pub async fn read_again(host: &Host, reader: &Reader, shown: Pack) -> Result<Pack, Error> {
-    let roster = roster(host.clone()).await?;
+    let roster = roster(host.clone(), Some(&shown)).await?;
     let offers = Offers {
         apps: shown.as_the_node_offers(),
         brought: shown.brought,
