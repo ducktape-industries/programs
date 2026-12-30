@@ -727,8 +727,8 @@ impl Conversation {
     fn direct_room_with(&self, author: &Principal) -> Option<String> {
         let mine = self.my_account()?;
         let face = self.names().face(author)?;
-        let is_open_to_them = self.chat.program().is_some() & (face.number != mine) & !face.revoked;
-        is_open_to_them.then(|| rooms_trait::direct::with(mine, face))
+        self.chat.program()?;
+        rooms_trait::direct::offers(mine, face).then(|| rooms_trait::direct::with(mine, face))
     }
 
     pub(crate) fn may_message(&self, author: &Principal) -> bool {

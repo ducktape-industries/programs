@@ -262,6 +262,7 @@
     "leave_channel": "Leave channel",
     "members_only": "Members only",
     "messages_are_sealed_only_members": "🔒 Messages are sealed: only members' devices read them. The channel's name, description and rules stay public.",
+    "not_encrypted": "Not encrypted. Anyone who reads the network can read this conversation.",
     "not_encrypted_agent_runs_on": "Not encrypted. {agent} runs on the network, so anyone who reads the network can read this conversation, and {agent}'s model provider receives what {agent} reads.",
     "not_sealed_link_to_network": "🔓 Not sealed: the link to {network} is closed, so nothing is sent.",
     "not_sealed_yet_network_runs": "🔓 Not sealed yet: {network} runs a version that can't seal messages with other networks. Nothing is sent until it updates.",

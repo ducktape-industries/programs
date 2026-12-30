@@ -479,6 +479,13 @@ impl Found {
         }
     }
 
+    pub fn only_who_answer(&mut self, spoken_to: bool) {
+        if self.spoken_to != spoken_to {
+            self.spoken_to = spoken_to;
+            self.close();
+        }
+    }
+
     pub fn look<V: View>(
         view: &mut V,
         starts: &str,

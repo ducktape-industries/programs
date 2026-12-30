@@ -179,7 +179,7 @@ fn new_message_shows_what_it_last_found_until_the_text_typed_is_answered() {
                     cx.run_until_parked();
                 }
             }
-            for one in ["chat-dm-pick-9", "chat-dm-pick-10", "chat-dm-pick-none"] {
+            for one in ["chat-dm-pick-8", "chat-dm-pick-10", "chat-dm-pick-none"] {
                 assert_eq!(cx.find(one).is_some(), one == shown, "{text}: {one}");
             }
             assert!(cx.find("chat-dm-pick-reading").is_none(), "{text}");
@@ -190,8 +190,8 @@ fn new_message_shows_what_it_last_found_until_the_text_typed_is_answered() {
     let opened_as_tall = height(&cx);
     assert!(view::testing::drawn_px(opened_as_tall).is_some_and(|tall| tall > 0.));
     search(&mut cx, &view, "ad");
-    typed(&mut cx, "forge", ["chat-dm-pick-10", "chat-dm-pick-9"]);
-    typed(&mut cx, "zz", ["chat-dm-pick-9", "chat-dm-pick-none"]);
+    typed(&mut cx, "review", ["chat-dm-pick-10", "chat-dm-pick-8"]);
+    typed(&mut cx, "zz", ["chat-dm-pick-8", "chat-dm-pick-none"]);
     typed(&mut cx, "ada", ["chat-dm-pick-none", "chat-dm-pick-10"]);
     assert_eq!(height(&cx), opened_as_tall, "fewer found move nothing");
 }
@@ -225,28 +225,80 @@ fn new_message_stays_as_tall_once_show_more_is_gone_from_under_its_people() {
 }
 
 #[test]
-fn new_message_lists_every_account_but_the_reader() {
+fn new_message_lists_other_people_and_agents() {
     let (mut cx, view) = opened();
     home(&mut cx, &view);
     cx.simulate_click("chat-sidebar-new-dm");
     assert!(cx.find("chat-dm-pick-card").is_some(), "the picker is open");
+    check_choices(&mut cx);
+    cx.simulate_click("chat-dm-pick-cancel");
+    view.read(|chat| assert!(chat.dm_pick.is_none(), "Cancel closes it"));
+}
+
+fn check_choices(cx: &mut TestAppContext) {
     assert!(cx.find("chat-dm-pick-8").is_some(), "the agent");
     assert!(cx.find("chat-dm-pick-8-agent").is_some(), "wears Agent");
     assert!(cx.find("chat-dm-pick-10").is_some(), "ada");
-    assert!(cx.find("chat-dm-pick-9").is_some(), "forge's own account");
+    assert!(cx.find("chat-dm-pick-9").is_none(), "forge's own account");
     assert!(cx.find("chat-dm-pick-7").is_none(), "the reader");
-    search(&mut cx, &view, "AD");
-    assert!(cx.find("chat-dm-pick-10").is_some(), "by name");
+    let type_in = |cx: &mut TestAppContext, text: &str, found: &str| {
+        cx.simulate_input("chat-dm-pick-search", text);
+        cx.run_until_parked();
+        assert!(cx.find(found).is_some(), "{text}: {:?}", cx.texts());
+    };
+    type_in(cx, "AD", "chat-dm-pick-10");
     assert!(cx.find("chat-dm-pick-8").is_none());
-    search(&mut cx, &view, "8");
-    assert!(cx.find("chat-dm-pick-8").is_some(), "by number");
+    type_in(cx, "8", "chat-dm-pick-8");
     assert!(cx.find("chat-dm-pick-10").is_none());
-    search(&mut cx, &view, "forge");
-    assert!(cx.find("chat-dm-pick-9").is_some(), "by name");
-    search(&mut cx, &view, "zz");
-    assert!(cx.find("chat-dm-pick-none").is_some(), "nobody matches");
-    cx.simulate_click("chat-dm-pick-cancel");
-    view.read(|chat| assert!(chat.dm_pick.is_none(), "Cancel closes it"));
+    for text in ["forge", "9", "zz"] {
+        type_in(cx, text, "chat-dm-pick-none");
+    }
+}
+
+#[test]
+fn a_computer_is_not_a_choice_but_its_room_link_still_explains_who_can_read_it() {
+    let name = "machine-22b30b9c";
+    for touch in [false, true] {
+        let mut cx = TestAppContext::new();
+        configure(&mut cx);
+        let machine = chat::Profile {
+            kind: chat::Kind::Program {
+                script: None,
+                manager: 7,
+                category: chat::Category::Computer,
+                standing: chat::Standing::Active,
+            },
+            ..person(8, name)
+        };
+        knowing(&cx, [person(7, "eddy"), machine].map(account));
+        answer(&cx, held(), Vec::new());
+        let view = cx.open::<Chat>();
+        cx.simulate_touch(touch);
+        if touch {
+            cx.simulate_resize(390., 844.);
+        }
+        seat(&mut cx);
+        let list = if touch { "chat-rooms" } else { "chat-sidebar" };
+        cx.simulate_click(&format!("{list}-new-dm"));
+        for text in [name, "8"] {
+            cx.simulate_input("chat-dm-pick-search", text);
+            cx.simulate_submit("chat-dm-pick-search");
+            cx.run_until_parked();
+            assert!(cx.find("chat-dm-pick-none").is_some(), "{:?}", cx.texts());
+        }
+        if touch {
+            cx.simulate_back();
+        } else {
+            cx.simulate_click("chat-dm-pick-cancel");
+        }
+        cx.host()
+            .stream::<view::methods::HostRoute>()
+            .send(dm_id(8));
+        cx.run_until_parked();
+        view.read(|chat| assert_eq!(chat.room_id(), dm_id(8)));
+        assert!(cx.has_text(&words::NOT_ENCRYPTED), "{:?}", cx.texts());
+        assert!(!cx.has_text(&words::not_sealed(name)));
+    }
 }
 
 #[test]
@@ -395,8 +447,8 @@ fn a_phone_offers_new_message_with_no_direct_room_under_it() {
 }
 
 #[test]
-fn a_phones_new_message_page_lists_every_account_but_the_reader() {
-    let (mut cx, view) = hand(held(), Vec::new());
+fn a_phones_new_message_page_lists_other_people_and_agents() {
+    let (mut cx, _view) = hand(held(), Vec::new());
     cx.simulate_click("chat-rooms-new-dm");
     assert!(cx.find("chat-dm-pick-page").is_some(), "a page of its own");
     assert!(cx.find("chat-dm-pick-card").is_none(), "not the dialog");
@@ -405,18 +457,7 @@ fn a_phones_new_message_page_lists_every_account_but_the_reader() {
         Some("chat-dm-pick-search"),
         "the search takes the keys"
     );
-    assert!(cx.find("chat-dm-pick-8").is_some(), "the agent");
-    assert!(cx.find("chat-dm-pick-8-agent").is_some(), "wears Agent");
-    assert!(cx.find("chat-dm-pick-10").is_some(), "ada");
-    assert!(cx.find("chat-dm-pick-9").is_some(), "forge's own account");
-    assert!(cx.find("chat-dm-pick-7").is_none(), "the reader");
-    search(&mut cx, &view, "AD");
-    assert!(cx.find("chat-dm-pick-10").is_some(), "by name");
-    assert!(cx.find("chat-dm-pick-8").is_none());
-    search(&mut cx, &view, "forge");
-    assert!(cx.find("chat-dm-pick-9").is_some(), "by name");
-    search(&mut cx, &view, "zz");
-    assert!(cx.find("chat-dm-pick-none").is_some(), "nobody matches");
+    check_choices(&mut cx);
 }
 
 #[test]

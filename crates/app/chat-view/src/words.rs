@@ -432,6 +432,7 @@ pub(crate) fn awaits(awaits: &Awaits) -> String {
     }
 }
 
+pub(crate) const NOT_ENCRYPTED: Words = crate::sentences::not_encrypted;
 pub(crate) const SEAL_PENDING: Words = crate::sentences::not_sealed_yet_this_conversation;
 pub(crate) const NO_BLOCK: Words = crate::sentences::network_didnt_take_it_in;
 pub(crate) const SEAL_NOT_LANDED: Words = crate::sentences::no_block_took_this_conversations;

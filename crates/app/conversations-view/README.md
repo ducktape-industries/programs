@@ -1051,6 +1051,10 @@ answer opened midway comes whole at once, and its first pieces may be felt at on
 
 ## What someone is up to
 
+Pressing the author's face opens a card. When a program keeps rooms, the card offers Send message
+for another person or an agent (`rooms_trait::direct::offers`). A computer or program keeps its
+profile link without an invitation to write to it.
+
 The custom status an account sets on its profile (identity's `Status`) stands last in the head of
 its posts, after the name and the time, on every width. One that changes while its post is on screen
 rolls up out of the way of the next (`design::rolls`), and a post that scrolls into view shows what

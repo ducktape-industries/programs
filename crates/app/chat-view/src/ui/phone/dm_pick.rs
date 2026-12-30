@@ -1,5 +1,5 @@
-//! New message, a page of its own: the search, then every account but the reader's, which a
-//! direct message may go to (`Chat::dm_listed`), a page at a time; a row, or the keyboard's
+//! New message, a page of its own: the search, then people and agents the reader can write
+//! to (`Chat::dm_listed`), a page at a time; a row, or the keyboard's
 //! return on the first match, opens their room in this page's place.
 use view::prelude::*;
 

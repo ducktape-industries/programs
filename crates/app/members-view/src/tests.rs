@@ -391,6 +391,7 @@ fn a_computers_account_is_in_no_list_and_its_own_page_calls_it_a_computer() {
         cx.run_until_parked();
         let is_said = |said: &String| said.starts_with("Computer · managed by");
         assert!(cx.texts().iter().any(is_said), "{:?}", cx.texts());
+        assert!(cx.find("members-open-dm").is_none());
     }
 }
 
@@ -570,18 +571,14 @@ fn an_agent_whose_managers_name_could_not_be_read_still_says_the_rest() {
 }
 
 #[test]
-fn a_program_has_no_devices_and_is_dmed_as_any_account() {
+fn a_program_has_no_devices_and_no_open_dm() {
     let (mut cx, _) = ready();
     cx.simulate_click("members-row-8");
     cx.run_until_parked();
     assert!(cx.has_text("Program") && !cx.has_text("Program · chat"));
     assert!(cx.has_text("No devices"));
     assert!(!cx.has_text("Recent activity") && !cx.has_text("1 device"));
-    cx.simulate_click("members-open-dm");
-    assert_eq!(
-        cx.host().visited(view::methods::LinkPlace::Here),
-        vec![ducklink::mint("testnet#0a1b2c3d", ROOMS, &["dm-7-8"]).unwrap()]
-    );
+    assert!(cx.find("members-open-dm").is_none());
     assert!(cx.find("members-explorer").is_some());
     assert!(
         cx.host()

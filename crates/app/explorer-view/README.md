@@ -48,9 +48,10 @@ screen, or for the one account whose page is open, so a block that moves nobody
 shown draws nothing. A device is "not used lately" only once the account's activity is
 read and names it nowhere: before that, and where the read was refused, nothing is said.
 
-The page of an account other than the reader's own has **Open DM**, on a desktop and a phone, while
-Chat runs and the account is neither revoked nor blocked by the reader (`dm_link`). One they block has a
-Blocked badge by its name, as in Members, where the block is made and taken back.
+On a desktop and a phone, **Open DM** appears on another person's or an agent's page while Chat
+runs (`dm_link`, `rooms_trait::direct::offers`). A computer or program has a page but no button.
+Revoked and blocked accounts have no button either. A blocked account has a Blocked badge by its
+name, as in Members, where the reader blocks and unblocks it.
 
 A count in **Programs used** is every op the account ever sent that program, so a press on it opens those
 (`account/<n>/to/<program>`, `sent.rs`), activity's `SentTo`, on a page of its own.

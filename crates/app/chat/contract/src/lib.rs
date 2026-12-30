@@ -22,8 +22,8 @@ pub use identity_contract::{Category, FOREIGN, Face, Kind, Profile, Standing};
 pub use mls_groups::{Group, Leaf, credential};
 pub use rooms_trait::RoomName;
 pub use rooms_trait::direct::{
-    across as foreign_dm_channel_id, between as dm_channel_id, is_direct, peers as dm_peers,
-    peers_across as foreign_dm_peers, with as direct_room,
+    across as foreign_dm_channel_id, between as dm_channel_id, is_direct, offers as offers_dm,
+    peers as dm_peers, peers_across as foreign_dm_peers, with as direct_room,
 };
 pub use rooms_trait::lines::{HEARD, JOINED, heard_from, heard_id, joined_by};
 use serde::{Deserialize, Serialize};

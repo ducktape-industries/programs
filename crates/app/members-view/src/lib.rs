@@ -712,14 +712,12 @@ impl Members {
         ducklink::mint(&self.chain, identity_contract::PROGRAM, &tail)
     }
 
-    /// Open DM's link to `row`: any account but the reader and one they block,
-    /// where a program keeps rooms.
     fn dm_link(&self, row: &Face) -> Option<String> {
         let rooms = self.rooms.program()?;
         if self.blocks(row) {
             return None;
         }
-        let me = self.me.filter(|me| *me != row.number)?;
+        let me = self.me.filter(|me| rooms_trait::direct::offers(*me, row))?;
         let room = rooms_trait::direct::with(me, row);
         ducklink::mint(&self.chain, rooms, &[&room])
     }

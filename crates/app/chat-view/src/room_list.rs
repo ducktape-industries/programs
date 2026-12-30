@@ -213,6 +213,7 @@ impl Chat {
             self.people.close();
             return;
         };
+        self.people.only_who_answer(self.dm_pick.is_some());
         Found::look(
             self,
             &text,
@@ -260,7 +261,9 @@ impl Chat {
             return Vec::new();
         };
         let names = self.names();
-        let others = faces.into_iter().filter(|face| face.number != mine);
+        let others = faces
+            .into_iter()
+            .filter(|face| chat_contract::offers_dm(mine, face));
         let choice = |peer: Principal| DmChoice {
             name: names.spoken(&peer),
             agent: crate::names::agent(names, &peer),
@@ -279,6 +282,9 @@ impl Chat {
         let (Some(mine), Some(face)) = (self.my_account(), self.names().face(&peer)) else {
             return;
         };
+        if !chat_contract::offers_dm(mine, face) {
+            return;
+        }
         let room = chat_contract::direct_room(mine, face);
         self.dm_pick = None;
         self.choose(room, cx);

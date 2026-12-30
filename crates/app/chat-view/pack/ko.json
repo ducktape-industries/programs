@@ -587,6 +587,10 @@
     "Not delivered",
     "전달되지 않음"
   ],
+  "not_encrypted": [
+    "Not encrypted. Anyone who reads the network can read this conversation.",
+    "암호화되지 않습니다. 네트워크를 읽을 수 있는 사람은 누구나 이 대화를 읽을 수 있습니다."
+  ],
   "not_encrypted_agent_runs_on": [
     "Not encrypted. {agent} runs on the network, so anyone who reads the network can read this conversation, and {agent}'s model provider receives what {agent} reads.",
     "암호화되지 않습니다. {agent, particle, 은/는} 네트워크에서 실행되므로 네트워크를 읽을 수 있는 사람은 누구나 이 대화를 읽을 수 있습니다. {agent}의 모델 제공업체도 {agent, particle, 이/가} 읽는 내용을 받습니다."

@@ -38,6 +38,31 @@ fn an_authors_card_offers_send_message_only_while_a_program_keeps_rooms() {
 }
 
 #[test]
+fn a_computers_face_offers_its_profile_but_no_message() {
+    for touch in [false, true] {
+        let talk = Talk::new();
+        *talk.rows.borrow_mut() = vec![row(1, 9, "hello")];
+        let (mut cx, _view, _) = open_on(talk, |cx| {
+            cx.simulate_touch(touch);
+            let machine = identity::Account {
+                control: identity::Control::Program {
+                    script: None,
+                    manager: 7,
+                    category: identity::Category::Computer,
+                    life: identity::Life::Active { keys: Vec::new() },
+                },
+                ..person(9, "machine-22b30b9c")
+            };
+            roster(cx, vec![machine, person(7, "eddy")]);
+        });
+        cx.simulate_click("chat-message-m1-avatar");
+        cx.run_until_parked();
+        assert!(cx.has_text("Open profile"), "{touch}: {:?}", cx.texts());
+        assert!(!cx.has_text("Send message"), "{touch}: {:?}", cx.texts());
+    }
+}
+
+#[test]
 fn send_message_waits_for_who_the_author_is_and_opens_the_room_shared_with_their_network() {
     const AFAR: u64 = identity::FOREIGN | 9;
     for touch in [false, true] {

@@ -41,6 +41,10 @@ pub fn peers_across(room: &str) -> Option<(AccountNumber, LinkId, AccountNumber)
     is_canonical.then_some((account, link, theirs))
 }
 
+pub fn offers(mine: AccountNumber, face: &Face) -> bool {
+    face.number != mine && !face.revoked && face.is_somebody()
+}
+
 /// The room `mine` and whoever `face` shows talk in alone, wherever they are.
 pub fn with(mine: AccountNumber, face: &Face) -> String {
     match face.kind {

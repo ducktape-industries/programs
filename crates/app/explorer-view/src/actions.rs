@@ -1,5 +1,6 @@
 //! Where the reader goes: a tab or a row, a search, a link opened into the
 //! explorer, and a page's link copied out of it. A page left takes with it what was asked for it.
+use view::accounts::Principal;
 use view::design::Pages;
 use view::prelude::*;
 
@@ -260,13 +261,12 @@ impl Explorer {
             return None;
         }
         let me = self.reader.account?;
-        if me == account.number {
+        let principal = Principal::Account(account.number);
+        let face = self.accounts.names().face(&principal)?;
+        if !rooms_trait::direct::offers(me, face) {
             return None;
         }
-        if account.revoked() {
-            return None;
-        }
-        let room = rooms_trait::direct::with(me, &account.face());
+        let room = rooms_trait::direct::with(me, face);
         ducklink::mint(&self.session_chain, keeps_rooms, &[&room])
     }
 

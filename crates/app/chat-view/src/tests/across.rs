@@ -463,8 +463,7 @@ fn a_direct_room_here_goes_by_what_chat_answers_and_not_by_the_other_ones_face()
 
     network.a_person.set(false);
     let (mut cx, _view) = network.opened_at(WITH_A_PERSONS_FACE);
-    let line = words::not_sealed("ada");
-    assert!(cx.has_text(&line), "{:?}", cx.texts());
+    assert!(cx.has_text(&words::NOT_ENCRYPTED), "{:?}", cx.texts());
     let post = talk::encode(&hello_in(WITH_A_PERSONS_FACE));
     let answer = asked(&mut cx, 41, POST, post).expect("answered");
     assert_eq!(talk::decode::<Posted>(&answer), Some(Posted::Taken));

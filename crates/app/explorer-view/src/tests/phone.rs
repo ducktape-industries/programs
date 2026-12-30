@@ -573,8 +573,11 @@ fn an_account_page_says_the_name_and_the_number_once() {
 }
 
 #[test]
-fn open_dm_opens_the_readers_room_with_another_account() {
+fn open_dm_opens_the_readers_room_with_a_person_or_an_agent() {
     let mut cx = reader(Some(3), ADA, false, waiting());
+    let keys = vec![device(STRANGER, "phone")];
+    let person = account(4, "Robin", identity::Control::User { keys });
+    accounts(&cx, vec![ada(), person, scout(), forge()]);
     on_named_chain(&cx, 3, ADA);
     keeps_rooms(&mut cx, Some(chat::PROGRAM));
     click(&mut cx, "explorer-tab-accounts");
@@ -582,7 +585,7 @@ fn open_dm_opens_the_readers_room_with_another_account() {
     click(&mut cx, "explorer-open-dm");
     phone(&mut cx);
     back(&mut cx);
-    for other in [5, 6] {
+    for other in [5, 4] {
         click(&mut cx, &format!("explorer-account-{other}"));
         click(&mut cx, "explorer-open-dm");
         back(&mut cx);
@@ -593,10 +596,34 @@ fn open_dm_opens_the_readers_room_with_another_account() {
     };
     assert_eq!(
         cx.host().visited(view::methods::LinkPlace::Here),
-        [room(5), room(5), room(6)]
+        [room(5), room(5), room(4)]
     );
     click(&mut cx, "explorer-account-3");
     assert!(cx.find("explorer-open-dm").is_none(), "the reader");
+}
+
+#[test]
+fn a_computer_or_program_has_a_page_but_no_open_dm() {
+    for number in [6, 9] {
+        let mut cx = reader(Some(3), ADA, false, waiting());
+        let computer = identity::Control::Program {
+            script: None,
+            manager: 3,
+            category: identity::Category::Computer,
+            life: identity::Life::Active { keys: Vec::new() },
+        };
+        let machine = account(9, "machine-22b30b9c", computer);
+        accounts(&cx, vec![ada(), forge(), machine]);
+        on_named_chain(&cx, 3, ADA);
+        keeps_rooms(&mut cx, Some(chat::PROGRAM));
+        click(&mut cx, "explorer-tab-accounts");
+        click(&mut cx, &format!("explorer-account-{number}"));
+        assert!(cx.find("explorer-copy-link").is_some());
+        assert!(cx.find("explorer-open-dm").is_none());
+        phone(&mut cx);
+        shows(&cx, &format!("account {number}"));
+        assert!(cx.find("explorer-open-dm").is_none());
+    }
 }
 
 #[test]
