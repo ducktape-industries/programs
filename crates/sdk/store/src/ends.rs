@@ -78,10 +78,8 @@ pub fn asked(ctx: &QueryCtx, program: &str, path: Vec<String>) -> Result<Said, E
 
 #[cfg(test)]
 mod tests {
-    use abi::kernel::programs::Entry;
-    use abi::{Blob, HashKind};
     use program::roster::{Read, Reply as Role};
-    use program::{Env, MockHost, Program, blob_id, code, interface_code};
+    use program::{Env, MockHost, Program, carried_in, code, interface_code};
 
     use super::*;
 
@@ -144,21 +142,13 @@ mod tests {
 
     fn running(body: Option<Vec<u8>>) -> MockHost {
         let host = MockHost::default();
-        let runs = body.map(|body| {
-            let code = blob_id(HashKind::Sha256, "program", &body).unwrap();
-            let kind = "program".to_owned();
-            host.borrow_mut().blobs.insert(code, Blob { kind, body });
-            code
-        });
         let role = move |_: Env, asked: &[u8]| {
-            let Read::Program(asked) = abi::decode(asked).unwrap();
-            assert!([NOW, BEFORE].contains(&asked.as_str()));
-            let entry = runs.map(|code| Entry {
-                program: NOW.into(),
-                code,
-                params: Vec::new(),
-            });
-            Ok(abi::encode(&Role::Program { height: 1, entry }))
+            let Read::CarriedBy { program, sections } = abi::decode(asked).unwrap() else {
+                panic!("an asker reads no code, so it has no use for its id")
+            };
+            assert!([NOW, BEFORE].contains(&program.as_str()));
+            let carried = body.as_ref().map(|code| carried_in(code, &sections));
+            Ok(abi::encode(&Role::CarriedBy(carried)))
         };
         host.borrow_mut()
             .siblings

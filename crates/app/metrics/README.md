@@ -325,9 +325,9 @@ A figure is counted where it is known, and metrics only keeps it.
   is told: the queries it answered, its blobs, its open requests, how long it works on a block.
 - **A program's answer** is read by the schema its running code carries (`src/asked.rs`, `src/place.rs`), as
   `network_query` reads it. So metrics names no other program anywhere in its code, and a figure goes on for
-  as long as its place is there, whatever else the program changed. To find that schema a node unpacks the
-  code, megabytes of it, which takes several times as long as asking and keeping the answer. It changes with
-  the code alone, so a figure is settled against it once: `settled/` keeps the question as it is sent and only
+  as long as its place is there, whatever else the program changed. The programs role keeps that schema
+  (`ctx.schema_of`), so no code is read for it, but it is up to a hundred kilobytes to take in, most of it about
+  other questions. It changes with the code alone, so a figure is settled against it once: `settled/` keeps the question as it is sent and only
   what reads the one answer the figure's places are in, beside the code both are true for. A figure read while
   another code runs is settled anew, and one that is told to read something else forgets what it was settled
   as. The whole schema is read again only to say which other answer came instead.

@@ -1,6 +1,6 @@
 // Where the sections of each running program's code lie is kept, so a reader who asks what the
 // programs carry walks no code. What a code says that changes are judged by is kept while it runs or
-// waits to.
+// waits to, and its interface while it runs.
 
 use std::collections::BTreeSet;
 
@@ -11,6 +11,7 @@ use crate::{CodeSection, Section, SectionLayout};
 
 const VIEW: &str = "ducktape.view";
 const TOOLS: &str = "ducktape.tools";
+const INTERFACE: &str = ::program::schema::SECTION;
 
 fn answered(store: &MockHost, height: u64, query: Query) -> (Reply, u64) {
     let read = || store.borrow().work.blob_reads;
@@ -160,7 +161,9 @@ fn what_ran_and_waited_under_a_build_that_kept_nothing_is_kept_by_the_next() {
     schedule(&store, 9, Change::Set(entry("o/new", waits))).unwrap();
     let all = || {
         let ctx = store.query(env(5, Origin::Root));
-        DECLARES.all(&ctx).unwrap()
+        let mut rows = DECLARES.all(&ctx).unwrap();
+        rows.retain(|((_, section), _)| section != INTERFACE);
+        rows
     };
     let kept = all();
     let forget = || {
@@ -179,4 +182,104 @@ fn what_ran_and_waited_under_a_build_that_kept_nothing_is_kept_by_the_next() {
     ALL_DECLARED.remove(&forget());
     fold_to(&store, 6);
     assert_eq!(all(), kept);
+}
+
+fn interface(store: &MockHost, height: u64, program: &str) -> (Section, u64) {
+    carried(store, height, program, INTERFACE)
+}
+
+#[test]
+fn a_programs_interface_is_answered_with_no_read_of_its_code_from_the_block_it_lands_in() {
+    let (store, blobs) = founded_with_blobs();
+    let code = |says: &[u8]| readable(&store, &blobs, &module(INTERFACE, says));
+    let (first, second) = (code(b"first"), code(b"second"));
+    let silent = readable(&store, &blobs, &module(VIEW, b"the view"));
+    let says = |payload: &[u8]| (Section::Read(payload.to_vec()), 0);
+
+    lands(&store, 5, Change::Set(entry("o/new", first)));
+    assert_eq!(interface(&store, 5, "o/new"), says(b"first"));
+    lands(&store, 6, Change::Set(entry("o/new", second)));
+    assert_eq!(interface(&store, 6, "o/new"), says(b"second"));
+    let renamed = Change::Rename {
+        from: "o/new".into(),
+        to: "o/newer".into(),
+    };
+    lands(&store, 7, renamed);
+    assert_eq!(interface(&store, 7, "o/newer"), says(b"second"));
+    lands(&store, 8, Change::Set(entry("o/newer", silent)));
+    assert_eq!(interface(&store, 8, "o/newer"), (Section::Absent, 0));
+}
+
+#[test]
+fn a_network_is_founded_with_what_its_codes_say_kept() {
+    let store = MockHost::default();
+    let code = kept(&store, &module(INTERFACE, b"the first"));
+    let programs = vec![entry("boot", code)];
+    let founding = genesis(programs, Vec::new(), Vec::new());
+    crate::rules::init(&store.exec(env(0, Origin::Root)), founding).unwrap();
+    let says = Section::Read(b"the first".to_vec());
+    assert_eq!(interface(&store, 1, "boot"), (says, 0));
+    assert_eq!(sections(&store, 1), (vec![lies("boot", &[INTERFACE])], 0));
+    assert!(store.take_emissions().is_empty(), "nothing is left to keep");
+}
+
+/// How many runs of `Fold` the scheduler was asked for since this was last asked.
+fn asked_for(store: &MockHost) -> usize {
+    let mut sent = store.take_emissions();
+    sent.retain(|message| message.target == MockHost::role(abi::role::SCHEDULER));
+    let in_turn = scheduler_contract::Op::ScheduleInTurn {
+        payload: abi::encode(&Op::Fold),
+    };
+    for message in &sent {
+        assert!(message.reply, "the scheduler's refusal undoes nothing");
+        assert_eq!(message.payload, abi::encode(&in_turn));
+    }
+    sent.len()
+}
+
+#[test]
+fn an_update_keeps_the_interface_of_one_program_a_run_and_asks_for_each_next_run() {
+    let (store, blobs) = founded_with_blobs();
+    let names = ["o/one", "o/three", "o/two"];
+    for (height, name) in (5..).zip(names) {
+        let code = readable(&store, &blobs, &module(INTERFACE, name.as_bytes()));
+        lands(&store, height, Change::Set(entry(name, code)));
+    }
+    let ctx = store.exec(env(7, Origin::Root));
+    for (row, _) in DECLARES.all(&ctx).unwrap() {
+        DECLARES.remove(&ctx, &row);
+    }
+    store.take_emissions();
+    let from = BlobId::Sha256([1; 32]);
+    Programs::upgraded(::program::Upgrade::new(ctx, from)).unwrap();
+    assert_eq!(asked_for(&store), 1);
+
+    let read_out = |height| {
+        let read_out = names.into_iter().filter(|name| {
+            let (says, read) = interface(&store, height, name);
+            assert_eq!(says, Section::Read(name.as_bytes().to_vec()));
+            read > 0
+        });
+        read_out.collect::<Vec<_>>()
+    };
+    landed::tell(&store, 8, landed::all_landed());
+    assert_eq!(read_out(8), names, "a landing keeps none of theirs");
+    assert_eq!(asked_for(&store), 0);
+
+    let mut left = names.len();
+    for height in 9.. {
+        booked_run(&store, height);
+        let still_read_out = read_out(height).len();
+        assert!(left - still_read_out <= 1, "a run keeps one program's");
+        left = still_read_out;
+        if asked_for(&store) == 0 {
+            break;
+        }
+    }
+    assert_eq!(left, 0, "it asks for the next run until all are kept");
+}
+
+fn booked_run(store: &MockHost, height: u64) {
+    let booked = env(height, Origin::Program(crate::PROGRAM.into()));
+    Programs::execute(&store.exec(booked), Op::Fold).unwrap();
 }

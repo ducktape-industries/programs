@@ -19,6 +19,7 @@ impl Program for ForgeCi {
     const ENDS: &'static str = Op::ENDS;
     const ANSWERS: Option<::program::answers::Answers<Query, Reply>> = Some(Query::ANSWERS);
 
+    const LANDS_AFTER: &'static [&'static str] = &["programs"];
     const TABLES: &'static [::program::schema::Table] = state::TABLES;
 
     const REQUIRES: Requires = Requires {

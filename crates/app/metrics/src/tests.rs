@@ -5,7 +5,7 @@ use std::cell::RefCell;
 
 use ::program::{
     AccountNumber, BlobId, Error, ExecCtx, HashKind, MockChain, MockHost, Origin, Program,
-    QueryCtx, Scheme, blob_id, code, interface_code,
+    QueryCtx, Scheme, blob_id, carried_in, code, interface_code,
 };
 use abi::role::halo::Placement;
 use borsh::{BorshDeserialize, BorshSchema, BorshSerialize};
@@ -38,11 +38,13 @@ const START: u64 = 1_800_000_000_000;
 const CODE_KIND: &str = "program";
 const BLOCKS_A_ROUND: u64 = 12;
 
-/// What runs as the shop's program, and which program's change landed at which height.
+/// What runs as the shop's program, which program's change landed at which height, and how often a
+/// code was asked what it answers.
 #[derive(Default)]
 struct Roster {
     shop: Option<BlobId>,
     landed: Vec<(u64, ProgramId)>,
+    asked: u64,
 }
 
 thread_local! {
@@ -212,21 +214,25 @@ impl Program for Programs {
     fn query(ctx: &QueryCtx, asked: Self::Query) -> Result<Self::Reply, Error> {
         let installed = ROSTER.with_borrow(|roster| roster.shop);
         let own = blob_id(HashKind::Sha256, CODE_KIND, &interface_code::<Metrics>())?;
+        let runs = |program: &str| match program {
+            SHOP => installed,
+            other if other.starts_with("acme/") => None,
+            _ => Some(own),
+        };
         Ok(match asked {
-            programs_contract::Query::Program(program) => {
-                let runs = match program.as_str() {
-                    SHOP => installed,
-                    other if other.starts_with("acme/") => None,
-                    _ => Some(own),
-                };
-                programs_contract::Reply::Program {
-                    height: ctx.env().height,
-                    entry: runs.map(|code| Entry {
-                        program,
-                        code,
-                        params: Vec::new(),
-                    }),
-                }
+            programs_contract::Query::Program(program) => programs_contract::Reply::Program {
+                height: ctx.env().height,
+                entry: runs(&program).map(|code| Entry {
+                    program,
+                    code,
+                    params: Vec::new(),
+                }),
+            },
+            programs_contract::Query::CarriedBy { program, sections } => {
+                ROSTER.with_borrow_mut(|roster| roster.asked += 1);
+                let code = runs(&program).and_then(|code| ctx.blob_get(code));
+                let carried = code.map(|code| carried_in(&code.body, &sections));
+                programs_contract::Reply::CarriedBy(carried)
             }
             programs_contract::Query::Programs { .. } => {
                 let shop = installed.map(|code| (SHOP, code));

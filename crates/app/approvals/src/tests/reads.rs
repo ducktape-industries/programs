@@ -6,7 +6,7 @@ use std::cell::RefCell;
 use ::program::roster::{Read, Reply as Row};
 use ::program::schema::{SECTION, interface};
 use ::program::section::{CUSTOM, MODULE};
-use ::program::{BlobId, Error, MockChain, MockHost, Program, QueryCtx, code};
+use ::program::{BlobId, Error, MockChain, MockHost, Program, QueryCtx, carried_in, code};
 use abi::kernel::programs::Entry;
 use identity_contract::mock::Profiles as _;
 use identity_contract::{Category, Kind, Profile, Standing};
@@ -34,15 +34,23 @@ impl Program for Roster {
     type Query = Read;
     type Reply = Row;
 
-    fn query(ctx: &QueryCtx, Read::Program(asked): Read) -> Result<Row, Error> {
-        let runs = RUNS.with_borrow(|runs| runs.iter().find(|(name, _)| *name == asked).copied());
-        Ok(Row::Program {
-            height: ctx.env().height,
-            entry: runs.map(|(name, code)| Entry {
-                program: name.into(),
-                code,
-                params: Vec::new(),
-            }),
+    fn query(ctx: &QueryCtx, asked: Read) -> Result<Row, Error> {
+        let runs = |asked: &str| {
+            RUNS.with_borrow(|runs| runs.iter().find(|(name, _)| *name == asked).copied())
+        };
+        Ok(match asked {
+            Read::Program(asked) => Row::Program {
+                height: ctx.env().height,
+                entry: runs(&asked).map(|(name, code)| Entry {
+                    program: name.into(),
+                    code,
+                    params: Vec::new(),
+                }),
+            },
+            Read::CarriedBy { program, sections } => {
+                let code = runs(&program).and_then(|(_, code)| ctx.blob_get(code));
+                Row::CarriedBy(code.map(|code| carried_in(&code.body, &sections)))
+            }
         })
     }
 }

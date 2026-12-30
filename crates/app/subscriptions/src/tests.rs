@@ -97,7 +97,11 @@ impl Program for Programs {
         ctx: &QueryCtx,
         query: ::program::roster::Read,
     ) -> Result<::program::roster::Reply, Error> {
-        let ::program::roster::Read::Program(asked) = query;
+        let ::program::roster::Read::Program(asked) = query else {
+            return Err(::program::invalid(
+                "subscriptions asks no code what it says",
+            ));
+        };
         let program = match asked.as_str() {
             GONE => None,
             FORGE_ONCE => Some(FORGE.to_owned()),

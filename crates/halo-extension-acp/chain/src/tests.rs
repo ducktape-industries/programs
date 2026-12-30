@@ -182,8 +182,8 @@ where
         body: interface_code::<P>(),
     };
     let named_code = programs_contract::mock::ROSTERED;
-    let mut identity = chain.host(identity::PROGRAM).borrow_mut();
-    identity.blobs.insert(named_code, code);
+    let mut roster = chain.host("programs").borrow_mut();
+    roster.blobs.insert(named_code, code);
 }
 
 /// What an agent `person` entrusted with `named` ops of this program has sent as them.

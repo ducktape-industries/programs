@@ -2,18 +2,19 @@
 //! run. Code never changes, so nobody who asks what a program carries has its module walked again,
 //! and one run walks code that runs nowhere yet once (`Codes`). What a code says of itself in the
 //! sections that changes are judged by is kept too, while it runs or waits to: a block judges the
-//! changes that are due beside every program that runs, and reads none of their codes for that.
+//! changes that are due beside every program that runs, and reads none of their codes for that. So is
+//! the interface of each code that runs, by which programs ask each other from inside blocks.
 use std::cell::RefCell;
 use std::collections::{BTreeMap, BTreeSet};
 
 use ::program::{
-    BlobId, Error, ExecCtx, ProgramId, QueryCtx, crosspond, not_found, requires, section,
+    BlobId, Error, ExecCtx, ProgramId, QueryCtx, crosspond, not_found, requires, schema, section,
 };
 use programs_contract::tables::PROGRAMS;
 use store::{Item, Map};
 
-use crate::rules::{Roster, SCHEDULE, code_brought, is_brought};
-use crate::{CodeSection, Entry, Section, SectionLayout};
+use crate::rules::{Roster, SCHEDULE, book, code_brought, is_brought};
+use crate::{CodeSection, Entry, Op, Section, SectionLayout};
 
 pub(crate) const LAID: Map<ProgramId, (BlobId, SectionLayout)> = Map::new("laid/");
 // Whether the programs that ran before any was kept are kept too.
@@ -22,27 +23,77 @@ pub(crate) const ALL_LAID: Item<bool> = Item::new("all-laid");
 pub(crate) const DECLARES: Map<(Vec<u8>, String), Option<Vec<u8>>> = Map::new("declares/");
 // Whether what ran or waited before any of it was kept is kept too.
 pub(crate) const ALL_DECLARED: Item<bool> = Item::new("all-declared");
+// How far the interfaces of the programs that ran before any was kept have come: the last program whose
+// own is, by name and empty before the first, and none once they all are.
+pub(crate) const INTERFACES_TO: Item<Option<ProgramId>> = Item::new("interfaces-to");
 // The sections that a block judges changes by: what a program asks for and what it speaks.
 const JUDGED_BY: [&str; 2] = [requires::SECTION, crosspond::SECTION];
+const KEPT: [&str; 3] = [requires::SECTION, crosspond::SECTION, schema::SECTION];
 
 pub(crate) fn what_runs(ctx: &ExecCtx) -> Result<(), Error> {
-    let all_kept = ALL_LAID.get(ctx)?.is_some() && ALL_DECLARED.get(ctx)?.is_some();
+    let all_kept = ALL_LAID.get(ctx)?.is_some()
+        && ALL_DECLARED.get(ctx)?.is_some()
+        && INTERFACES_TO.get(ctx)?.is_some();
     match all_kept {
         true => Ok(()),
         false => anew(ctx),
     }
 }
 
-/// Keeps what is not kept yet of all that runs and waits, as after a build that kept none of it.
-pub(crate) fn anew(ctx: &ExecCtx) -> Result<(), Error> {
+/// Keeps all that the codes a network is founded with say, in the one block nobody waits for.
+pub(crate) fn founded(ctx: &ExecCtx) -> Result<(), Error> {
     let codes = Codes::of(ctx);
+    judged_by(ctx, &codes)?;
+    for (program, entry) in PROGRAMS.all(ctx)? {
+        keeps(ctx, &codes, &program, entry.code, schema::SECTION);
+    }
+    INTERFACES_TO.put(ctx, &None);
+    Ok(())
+}
+
+/// Keeps what is not kept yet of all that runs and waits, as after a build that kept none of it: at once
+/// what a block judges changes by, and the interfaces a program a run from the next block on.
+pub(crate) fn anew(ctx: &ExecCtx) -> Result<(), Error> {
+    judged_by(ctx, &Codes::of(ctx))?;
+    INTERFACES_TO.put(ctx, &Some(ProgramId::new()));
+    asks_for_the_next(ctx);
+    Ok(())
+}
+
+/// Keeps the interface of the next program that ran before any was kept, and asks for the run that keeps
+/// the one after it: a block that read all their codes would hold up everybody. Until its turn a
+/// program's interface is read out of its code by whoever asks.
+pub(crate) fn one_more_interface(ctx: &ExecCtx) -> Result<(), Error> {
+    let Some(Some(kept)) = INTERFACES_TO.get(ctx)? else {
+        return Ok(());
+    };
+    let next = PROGRAMS
+        .batch(ctx, Some(&PROGRAMS.key(&kept)), 1)?
+        .rows
+        .pop();
+    if let Some((program, entry)) = &next {
+        keeps(ctx, &Codes::of(ctx), program, entry.code, schema::SECTION);
+        asks_for_the_next(ctx);
+    }
+    INTERFACES_TO.put(ctx, &next.map(|(program, _)| program));
+    Ok(())
+}
+
+fn asks_for_the_next(ctx: &ExecCtx) {
+    let in_turn = scheduler_contract::Op::ScheduleInTurn {
+        payload: abi::encode(&Op::Fold),
+    };
+    book(ctx, &in_turn);
+}
+
+fn judged_by(ctx: &ExecCtx, codes: &Codes) -> Result<(), Error> {
     for (_, entry) in PROGRAMS.all(ctx)? {
-        keep(ctx, &codes, &entry)?;
-        declares(ctx, &codes, &entry.program, entry.code);
+        keep(ctx, codes, &entry)?;
+        declares(ctx, codes, &entry.program, entry.code);
     }
     for ((_, program), change) in SCHEDULE.all(ctx)? {
         if let Some(code) = code_brought(&change) {
-            declares(ctx, &codes, &program, code);
+            declares(ctx, codes, &program, code);
         }
     }
     ALL_LAID.put(ctx, &true);
@@ -60,6 +111,7 @@ pub(crate) fn landed(
         let ran = before.programs.get(name).map(|ran| ran.code);
         if ran != Some(entry.code) {
             keep(ctx, codes, entry)?;
+            keeps(ctx, codes, name, entry.code, schema::SECTION);
         }
     }
     let gone = (before.programs.keys()).filter(|name| !after.programs.contains_key(*name));
@@ -73,13 +125,18 @@ pub(crate) fn landed(
     forget(ctx, replaced.map(|ran| ran.code).collect())
 }
 
-/// Keeps what the code `code` says, as `program` runs it or a change waits to bring it. Code that
-/// can't be read says nothing for good.
+/// Keeps what changes are judged by of the code `code`, as `program` runs it or a change waits to bring
+/// it.
 pub(crate) fn declares(ctx: &ExecCtx, codes: &Codes, program: &str, code: BlobId) {
     for section in JUDGED_BY {
-        if let Ok(said) = codes.says(program, code, section) {
-            DECLARES.put(ctx, &declared(code, section), &said);
-        }
+        keeps(ctx, codes, program, code, section);
+    }
+}
+
+// Code that can't be read says nothing for good.
+fn keeps(ctx: &ExecCtx, codes: &Codes, program: &str, code: BlobId, section: &'static str) {
+    if let Ok(said) = codes.says(program, code, section) {
+        DECLARES.put(ctx, &declared(code, section), &said);
     }
 }
 
@@ -94,7 +151,7 @@ pub(crate) fn forget(ctx: &ExecCtx, codes: Vec<BlobId>) -> Result<(), Error> {
         if runs.contains(&code) || is_brought(ctx, &code)? {
             continue;
         }
-        for section in JUDGED_BY {
+        for section in KEPT {
             DECLARES.remove(ctx, &declared(code, section));
         }
     }
@@ -168,6 +225,15 @@ impl<'a> Codes<'a> {
         code: BlobId,
         name: &str,
     ) -> Result<Section, Error> {
+        let kept = KEPT.into_iter().find(|kept| *kept == name);
+        let said = kept.map(|kept| self.known(code, kept)).transpose()?;
+        match said.flatten() {
+            Some(said) => Ok(said.map_or(Section::Absent, Section::Read)),
+            None => self.read_out(program, code, name),
+        }
+    }
+
+    fn read_out(&self, program: &str, code: BlobId, name: &str) -> Result<Section, Error> {
         let sections = match self.layout(program, code)? {
             SectionLayout::Module(sections) => sections,
             SectionLayout::NoModule => return Ok(Section::Absent),
@@ -182,8 +248,8 @@ impl<'a> Codes<'a> {
         })
     }
 
-    /// What a code says of itself in a section that changes are judged by, none where it has none. A
-    /// change of code that can't be read is refused.
+    /// What a code says of itself in a section that is kept, none where it has none. A change of code
+    /// that can't be read is refused.
     pub(crate) fn says(
         &self,
         program: &str,
@@ -193,7 +259,7 @@ impl<'a> Codes<'a> {
         if let Some(said) = self.known(code, section)? {
             return Ok(said);
         }
-        let said = match self.section(program, code, section)? {
+        let said = match self.read_out(program, code, section)? {
             Section::Read(payload) => Some(payload),
             Section::Absent => None,
             Section::Unread(why) => return Err(not_found(why)),

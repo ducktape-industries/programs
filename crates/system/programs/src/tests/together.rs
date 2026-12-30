@@ -103,7 +103,8 @@ fn one_op_that_changes_every_program_reads_each_new_code_once_and_a_block_only_t
     let [walk, scheduled, landed] = code_reads(1);
     let what_it_asks_and_what_it_speaks = 2;
     assert_eq!(scheduled, walk + what_it_asks_and_what_it_speaks);
-    assert_eq!(landed, walk);
+    let its_interface = 1;
+    assert_eq!(landed, walk + its_interface);
     let programs = PROGRAMS_OF_A_NETWORK as u64;
     let [_, all_scheduled, all_landed] = code_reads(PROGRAMS_OF_A_NETWORK);
     assert_eq!(all_scheduled, programs * scheduled);

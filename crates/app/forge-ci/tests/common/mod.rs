@@ -17,7 +17,7 @@ use gitcore::{
     Commit, Hash, Kind, MemoryObjects, Mode, Object, Objects, Signature, Tree, TreeEntry,
 };
 use identity_contract::mock::Profiles as _;
-use program::{ExecCtx, MockHost, Program, QueryCtx};
+use program::{ExecCtx, MockHost, Program, QueryCtx, carried_in};
 
 pub use gitcore::Oid;
 
@@ -144,6 +144,11 @@ impl Program for Roster {
                 });
                 Ok(programs_contract::Reply::Program { height: 0, entry })
             }
+            programs_contract::Query::CarriedBy { program, sections } => {
+                let is_the_bakery = program == BAKERY;
+                let carried = is_the_bakery.then(|| carried_in(&bakery::code(), &sections));
+                Ok(programs_contract::Reply::CarriedBy(carried))
+            }
             other => Err(Error::new(
                 code::UNSUPPORTED,
                 format!("the test's roster answers what was renamed, not {other:?}"),
@@ -259,7 +264,6 @@ impl World {
         chain.seat::<other_messaging::Board>(ROOMS);
         chain.seat::<Listener>(listener);
         chain.seat::<Bakery>(BAKERY);
-        chain.put_blob("program", bakery::code()).unwrap();
         chain.seat_awaiting::<machine::Machine>(MACHINE);
         chain.seat_awaiting::<Asker>(ASKER);
         for (key, account) in [OWNER, WRITER, STRANGER, MAC] {

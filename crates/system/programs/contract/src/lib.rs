@@ -15,6 +15,7 @@ use borsh::{BorshDeserialize, BorshSchema, BorshSerialize};
 use core::fmt;
 use identity_contract::AsksAccount as _;
 use program::crosspond::is_protocol_role;
+pub use program::roster::Section;
 pub use program::source::Source;
 use program::{AccountNumber, Error, QueryCtx, invalid, not_found, unexpected_reply};
 pub use store::{PageRequest, PageResponse, PageRows};
@@ -508,7 +509,7 @@ pub mod op {
             change: Change,
             expected: Option<abi::BlobId>,
         },
-        #[tool_op(ends = at_once, description = "Upkeep that programs books for itself with the scheduler: on a network older than the rules that tell it what landed, it records the changes that have. Any account may send it and nobody has to.", example = crate::examples::fold)]
+        #[tool_op(ends = at_once, description = "Upkeep that programs books for itself with the scheduler: after an update of programs, each run keeps what one more program's code says of its interface, until all are kept, and on a network older than the rules that tell it what landed, it records the changes that have. Any account may send it and nobody has to.", example = crate::examples::fold)]
         Fold,
         #[tool_op(ends = at_once, description = "Give an account, several, an ownership group, the account a key acts as or the validators' vote the sole right to make new names under namespace/, each of which is then theirs. namespace is the name your own apps go under, as yourteam in yourteam/tally: while nobody holds it, anybody may put an app up as yours. It is not ducktape-industries, under which come the apps of whoever makes Ducktape. Sent by its holder or the vote; where nobody holds the namespace, by the vote alone. It shuts out whoever made names there and moves no name that exists: own shares or hands on one app.", example = crate::examples::own_namespace)]
         OwnNamespace { namespace: String, holder: Holder },
@@ -820,13 +821,6 @@ pub struct Preparation {
 pub struct Carried {
     pub program: ProgramId,
     pub section: Section,
-}
-
-#[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
-pub enum Section {
-    Read(Vec<u8>),
-    Absent,
-    Unread(String),
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]

@@ -471,7 +471,14 @@ View-only entries remain separate in `Query::Roster`.
 running program's code a page of programs at a time, and `CarriedBy { program, sections }` those
 named out of one program's code. Each is read by its own bytes alone, so a reader that
 wants what a program is for (`ducktape.tools`), its shapes (`ducktape.schema`) or its guide loads
-no code: connect's MCP door answers `network_schema` from them.
+no code: connect's MCP door answers `network_schema` from them. The shapes read no code at all: they
+are kept from the block the code lands in, since programs ask each other by them from inside blocks
+(`ctx.schema_of`), where a read of a code would hold up everybody for as long as the disk takes. A
+network is founded with those of all it runs. After an update of this program they are kept anew, one
+program a run of `Op::Fold`, which asks the scheduler role for the next as its turn comes
+(`ScheduleInTurn`) until all are, so no block reads more than one code for it. Until its turn a program's
+are read out of its code. Where no scheduler takes the run, that goes on until the next `Fold`, which
+anybody may send.
 
 `Query::LinkPreviews { paths, page }` answers the link_previews contract (`store::labels`) for the
 links at `address_of`: `[program, ducktape-industries, rank]` reads as `rank`, the name without its
@@ -607,7 +614,8 @@ of what runs and what waits: all of it together, and each change alone only wher
 so. What it costs grows with how many programs change and not with how often each is judged, since a run
 walks a code once however many ask (`Codes` in `src/laid.rs`): a run pays for the whole piece of a code
 that each read lies in, and that is most of what a change costs. What a code asks for and what it speaks,
-which changes are judged by, is kept in the rows of `declares/` while it runs or waits to. So a block that
+which changes are judged by, is kept in the rows of `declares/` while it runs or waits to, and its shapes,
+which others ask it by, while it runs. So a block that
 picks whose turn it is among many reads none of their codes, nor any of those that run: it walks the one
 that lands, for where its sections lie, and no other.
 

@@ -240,6 +240,21 @@ fn a_line_is_headed_by_what_its_program_calls_the_thing() {
 }
 
 #[test]
+fn a_line_is_headed_with_no_code_read_in_the_block_that_writes_it() {
+    let chain = chain();
+    run(&chain, ADA, &hear("general", FEED, true)).unwrap();
+    let read = || {
+        let work = chain.host(crate::PROGRAM).borrow().work;
+        (work.blob_gets, work.blob_reads)
+    };
+    let before = read();
+    let moved = moved("feeds/3/e/hackland-2", "Moved to 18 January");
+    announce(&chain, Subscriptions::Announce(moved));
+    assert_eq!(subjects(&chain, "general"), ["Makers Night"]);
+    assert_eq!(read(), before);
+}
+
+#[test]
 fn an_activity_a_room_hears_twice_over_is_one_line() {
     let chain = chain();
     run(&chain, ADA, &hear("general", FEED, true)).unwrap();

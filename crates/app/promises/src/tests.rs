@@ -4,7 +4,7 @@
 use ::program::roster::{Read, Reply as Roster};
 use ::program::{
     AccountNumber, BlobId, Error, ExecCtx, HashKind, MockChain, MockHost, Origin, Program,
-    QueryCtx, Roles, Scheme, blob_id, code, interface_code,
+    QueryCtx, Roles, Scheme, blob_id, carried_in, code, interface_code,
 };
 use borsh::{BorshDeserialize, BorshSerialize};
 use ownership_contract::{Op as Owning, Party};
@@ -83,8 +83,15 @@ impl Program for Programs {
     type Reply = Roster;
 
     fn query(ctx: &QueryCtx, asked: Read) -> Result<Roster, Error> {
-        let Read::Program(program) = asked;
         let running = [PROGRAM, SHOP, task_contract::PROGRAM, elsewhere::ERRANDS];
+        let program = match asked {
+            Read::Program(program) => program,
+            Read::CarriedBy { program, sections } => {
+                let runs = running.contains(&program.as_str());
+                let carried = runs.then(|| carried_in(&code_that_runs(), &sections));
+                return Ok(Roster::CarriedBy(carried));
+            }
+        };
         let runs = running.contains(&program.as_str());
         let code: BlobId = blob_id(HashKind::Sha256, CODE_KIND, &code_that_runs())?;
         let entry = abi::kernel::programs::Entry {

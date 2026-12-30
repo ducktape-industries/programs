@@ -112,7 +112,7 @@ pub(crate) fn init(ctx: &ExecCtx, genesis: Genesis) -> Result<(), Error> {
     FOLDED.put(ctx, &0);
     INDEXED.put(ctx, &true);
     WAITING_KEPT.put(ctx, &true);
-    Ok(())
+    laid::founded(ctx)
 }
 
 fn actor(env: &Env, name: &str) -> Result<Option<AccountNumber>, Error> {
@@ -841,16 +841,19 @@ fn book_fold(ctx: &ExecCtx, height: u64) {
     if tells(ctx, height) {
         return;
     }
-    let env = ctx.env();
-    let Ok(scheduler) = env.role(abi::role::SCHEDULER) else {
-        return;
-    };
     let fold = scheduler_contract::Op::Schedule {
         height,
-        target: env.program.clone(),
+        target: ctx.env().program.clone(),
         payload: abi::encode(&Op::Fold),
     };
-    ctx.emit(scheduler.clone(), &fold, Wanted::Wanted);
+    book(ctx, &fold);
+}
+
+// The scheduler's refusal undoes nothing: what is booked is upkeep that no change waits on.
+pub(crate) fn book(ctx: &ExecCtx, booked: &scheduler_contract::Op) {
+    if let Ok(scheduler) = ctx.env().role(abi::role::SCHEDULER) {
+        ctx.emit(scheduler.clone(), booked, Wanted::Wanted);
+    }
 }
 
 pub(crate) fn tells(ctx: &QueryCtx, height: u64) -> bool {

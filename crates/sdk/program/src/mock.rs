@@ -21,13 +21,14 @@ use abi::{
 use sha2::Digest as _;
 
 use crate::awaiting::{Answer, Awaiting, Step, resume, start};
+use crate::roster::Section;
 use crate::{
     AccountNumber, Cause, Env, Error, ExecCtx, FrameId, Order, Origin, Principal, Program,
     ProgramId, QueryCtx, Range, Roles, Ticket, code,
 };
 
 mod coded;
-pub use coded::{code_with, interface_code};
+pub use coded::{carried_in, code_with, interface_code};
 mod kept;
 pub(crate) use kept::Blobs;
 pub use kept::{Kept, Rows};
@@ -322,7 +323,18 @@ impl MockHost {
             return Ok(abi::encode(&crate::closed::Reply::QueryPolicy(policy)));
         }
         let asks_the_programs_role = env.roles.get(role::PROGRAMS) == Some(&program);
+        let everyones = abi::BlobId::Sha256([0; 32]);
         match abi::decode::<crate::roster::Read>(request) {
+            Ok(crate::roster::Read::CarriedBy { sections, .. }) if asks_the_programs_role => {
+                let host = self.borrow();
+                let carried = match host.held(&everyones) {
+                    Some(code) => carried_in(&code.body, &sections),
+                    None => {
+                        vec![Section::Unread("no code is held for it".to_owned()); sections.len()]
+                    }
+                };
+                Ok(abi::encode(&crate::roster::Reply::CarriedBy(Some(carried))))
+            }
             Ok(crate::roster::Read::Program(asked)) if asks_the_programs_role => {
                 let now = |id: ProgramId, (from, to): &(ProgramId, ProgramId)| {
                     let moved = *from == id;
@@ -330,7 +342,7 @@ impl MockHost {
                 };
                 let entry = abi::kernel::programs::Entry {
                     program: self.borrow().renames.iter().fold(asked, now),
-                    code: abi::BlobId::Sha256([0; 32]),
+                    code: everyones,
                     params: Vec::new(),
                 };
                 Ok(abi::encode(&crate::roster::Reply::Program {

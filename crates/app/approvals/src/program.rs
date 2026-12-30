@@ -34,6 +34,7 @@ impl Program for Approvals {
         halo: None,
     };
 
+    const LANDS_AFTER: &'static [&'static str] = &["programs"];
     const TABLES: &'static [::program::schema::Table] = &[
         moves::TABLES[0],
         moves::TABLES[1],

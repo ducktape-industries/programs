@@ -7,8 +7,7 @@
 //! what an account is, its keys and these rights stay the person's.
 use ::program::schema::Types as _;
 use ::program::{
-    Call, Ctx, Error, ExecCtx, QueryCtx, invalid, not_found, schema, section, unauthorized,
-    wrong_state,
+    Call, Ctx, Error, ExecCtx, QueryCtx, invalid, not_found, schema, unauthorized, wrong_state,
 };
 use abi::ProgramId;
 use abi::open::Open;
@@ -179,10 +178,12 @@ fn not_identitys(ctx: &QueryCtx, program: &str) -> Result<(), Error> {
 }
 
 fn interface(ctx: &QueryCtx, program: &str) -> Result<Interface, Error> {
-    let code = ctx
-        .code_of(program)?
-        .ok_or_else(|| not_found(format!("no program named {program} runs on this network")))?;
-    let written = section::read(ctx, code, schema::SECTION)?;
+    if ctx.code_of(program)?.is_none() {
+        return Err(not_found(format!(
+            "no program named {program} runs on this network"
+        )));
+    }
+    let written = ctx.schema_of(program)?;
     written
         .and_then(|written| Interface::read(&written).ok())
         .ok_or_else(|| {

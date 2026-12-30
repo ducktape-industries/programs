@@ -5,8 +5,7 @@ use std::collections::{BTreeMap, BTreeSet};
 
 use ::program::abi::open::{Later, Open};
 use ::program::{
-    Error, ExecCtx, MessageId, Outcome, ProgramId, QueryCtx, Reply as Wanted, invalid, roster,
-    unauthorized,
+    Error, ExecCtx, MessageId, Outcome, ProgramId, QueryCtx, Reply as Wanted, invalid, unauthorized,
 };
 
 use identity_contract::ReadingAccount as _;
@@ -386,10 +385,8 @@ pub(crate) fn replied(ctx: &ExecCtx, id: &MessageId, outcome: &Outcome) -> Resul
 }
 
 fn runs(ctx: &QueryCtx, subscriber: &str) -> Result<bool, Error> {
-    let role = ctx.env().role(abi::role::PROGRAMS)?.clone();
-    let asked = roster::Read::Program(NAMES.now(ctx, subscriber)?);
-    let roster::Reply::Program { entry, .. } = ctx.query(role, &asked)?;
-    Ok(entry.is_some())
+    let code = ctx.code_of(&NAMES.now(ctx, subscriber)?)?;
+    Ok(code.is_some())
 }
 
 pub(crate) fn subscribers(

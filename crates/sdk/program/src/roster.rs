@@ -1,11 +1,15 @@
-//! The id a program runs under now, whichever of its ids it is named by: the programs role answers
-//! one program's own row for it, so no rename but that program's is read.
-use borsh::{BorshDeserialize, BorshSerialize};
+//! The id a program runs under now, whichever of its ids it is named by, and what its code says of its
+//! interface: the programs role answers one program's own row for each, so no rename but that program's
+//! is read, and no code.
+use borsh::{BorshDeserialize, BorshSchema, BorshSerialize};
 
 use abi::BlobId;
 use abi::kernel::programs::Entry;
 
-use crate::{Error, Origin, Ownership, Party, ProgramId, QueryCtx, unauthorized};
+use crate::{
+    Error, Origin, Ownership, Party, ProgramId, QueryCtx, not_found, schema, unauthorized,
+    unexpected_reply,
+};
 
 /// What the SDK asks the programs role, byte for byte that role's own query.
 #[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize)]
@@ -14,6 +18,11 @@ use crate::{Error, Origin, Ownership, Party, ProgramId, QueryCtx, unauthorized};
 pub enum Read {
     /// The program that runs under a name now, or that a rename moved away from it.
     Program(ProgramId) = 2,
+    /// Sections of the code it runs, each by its name.
+    CarriedBy {
+        program: ProgramId,
+        sections: Vec<String>,
+    } = 24,
 }
 
 /// The role's answer, byte for byte its own reply.
@@ -23,14 +32,26 @@ pub enum Read {
 pub enum Reply {
     /// The program's row, or none where nothing runs under the name.
     Program { height: u64, entry: Option<Entry> } = 2,
+    /// The sections in the order asked, or none where nothing runs under the name.
+    CarriedBy(Option<Vec<Section>>) = 21,
+}
+
+/// What one custom section of a code holds.
+#[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
+pub enum Section {
+    Read(Vec<u8>),
+    Absent,
+    Unread(String),
 }
 
 impl QueryCtx {
     fn entry_of(&self, program: &str) -> Result<Option<Entry>, Error> {
         let role = self.env().role(abi::role::PROGRAMS)?.clone();
         let asked = Read::Program(program.to_owned());
-        let Reply::Program { entry, .. } = self.query(role, &asked)?;
-        Ok(entry)
+        match self.query(&role, &asked)? {
+            Reply::Program { entry, .. } => Ok(entry),
+            other => Err(unexpected_reply(&role, "Program", &other)),
+        }
     }
 
     pub fn runs_as(&self, program: &str) -> Result<ProgramId, Error> {
@@ -41,6 +62,28 @@ impl QueryCtx {
     /// The code the program runs now, or none where nothing runs under the name.
     pub fn code_of(&self, program: &str) -> Result<Option<BlobId>, Error> {
         Ok(self.entry_of(program)?.map(|entry| entry.code))
+    }
+
+    /// The interface the program's code carries, or none where nothing runs under the name or its code
+    /// says none. The role keeps it from the block the code lands in, where reading it out of the code
+    /// would hold up a block for as long as the disk takes.
+    /// That the program asks this shows in no interface: one that links no programs contract names
+    /// `programs` in `Program::LANDS_AFTER`.
+    pub fn schema_of(&self, program: &str) -> Result<Option<Vec<u8>>, Error> {
+        let role = self.env().role(abi::role::PROGRAMS)?.clone();
+        let asked = Read::CarriedBy {
+            program: program.to_owned(),
+            sections: vec![schema::SECTION.to_owned()],
+        };
+        let carried = match self.query(&role, &asked)? {
+            Reply::CarriedBy(carried) => carried,
+            other => return Err(unexpected_reply(&role, "CarriedBy", &other)),
+        };
+        match carried.and_then(|sections| sections.into_iter().next()) {
+            Some(Section::Read(schema)) => Ok(Some(schema)),
+            Some(Section::Unread(why)) => Err(not_found(why)),
+            Some(Section::Absent) | None => Ok(None),
+        }
     }
 
     pub fn party_runs_as(&self, party: Party) -> Result<Party, Error> {

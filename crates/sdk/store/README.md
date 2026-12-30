@@ -65,7 +65,8 @@ account's act (`AnAct`), and none where nothing ever does. A thing below the pat
 whoever waits asks again as it settles. It is answered from the rows the program
 announces from, in the change that moves what it announces, since whoever waits is woken by nothing
 else. `asked` asks any program by the query's name, at the tags its live code gives it, so nobody
-registers an answer and a program that says nothing reads as `Said::Unsaid`. `contents` is the
+registers an answer and a program that says nothing reads as `Said::Unsaid`. It learns the tags from the
+programs role (`ctx.schema_of`) and reads no code, so it costs a block no wait for the disk. `contents` is the
 link_contents contract a program whose links name bytes answers, one path and one range of it at a time:
 which blobs hold that range (`Span`), how many bytes there are in all, and the program's own `version` of
 them, which is another once they change, so whoever shows, plays or saves what a link names reads any

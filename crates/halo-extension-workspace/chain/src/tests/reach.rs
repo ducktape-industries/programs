@@ -133,9 +133,9 @@ fn nobody_opens_more_as_the_owner_and_whoever_they_entrusted_closes() {
         body: interface_code::<Workspace>(),
     };
     let named = programs_contract::mock::ROSTERED;
-    let mut identity = chain.host(identity::PROGRAM).borrow_mut();
-    identity.blobs.insert(named, code);
-    drop(identity);
+    let mut roster = chain.host(programs_contract::PROGRAM).borrow_mut();
+    roster.blobs.insert(named, code);
+    drop(roster);
     let owner = account_of(chain, OWNER_KEY);
     let helper = agent_of(chain, OWNER_KEY, "helper");
     let ops = ["reach", "change_reach"].map(|op| identity::NamedOp {

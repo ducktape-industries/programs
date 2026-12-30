@@ -2,7 +2,7 @@
 //! of the program it goes to, by the schema that program's code carries (a code with none has its bytes
 //! kept), a person or an agent signs for each signer, and each signer of a vote has one to cast. A choice
 //! is a program's own, so whom it asks is that program's to say.
-use ::program::{AccountNumber, Error, QueryCtx, invalid, schema, section};
+use ::program::{AccountNumber, Error, QueryCtx, invalid};
 use abi::role;
 use borsh_json::{Fault, Interface};
 use identity_contract::{
@@ -151,12 +151,12 @@ fn their_own(ctx: &QueryCtx) -> Result<String, Error> {
 }
 
 fn reads(ctx: &QueryCtx, program: &str, payload: &[u8], named: &str) -> Result<(), Error> {
-    let Some(code) = ctx.code_of(program)? else {
+    if ctx.code_of(program)?.is_none() {
         return Err(invalid(format!(
             "no program named {program} runs on this network, so nobody can send it an op"
         )));
-    };
-    let written = section::read(ctx, code, schema::SECTION).ok().flatten();
+    }
+    let written = ctx.schema_of(program).ok().flatten();
     let interface = written.and_then(|written| Interface::read(&written).ok());
     if let Some(Err(unread)) = interface.map(|interface| interface.decode_op(payload))
         && !matches!(unread, Fault::Undefined { .. } | Fault::Unsupported { .. })

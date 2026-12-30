@@ -68,6 +68,23 @@ fn every_kernel_ask_is_the_bytes_its_role_interface_carried() {
         abi::encode(&answered),
         abi::encode(&programs_contract::Reply::Program { height: 9, entry })
     );
+    let sections = || vec![program::schema::SECTION.to_owned()];
+    let carried_by = program::roster::Read::CarriedBy {
+        program: "o/p".into(),
+        sections: sections(),
+    };
+    assert_eq!(
+        abi::encode(&carried_by),
+        abi::encode(&programs_contract::Query::CarriedBy {
+            program: "o/p".into(),
+            sections: sections(),
+        })
+    );
+    let carried = || Some(vec![program::roster::Section::Read(vec![7])]);
+    assert_eq!(
+        abi::encode(&program::roster::Reply::CarriedBy(carried())),
+        abi::encode(&programs_contract::Reply::CarriedBy(carried()))
+    );
     use program::closed;
     use valset_contract::{Query, QueryPolicy, Reply};
     assert_eq!(

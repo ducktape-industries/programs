@@ -205,11 +205,7 @@ fn a_program_that_changes_leaves_its_figure_saying_why_and_since_when() {
 fn a_figure_is_settled_by_the_code_that_answers_it_once() {
     let world = world();
     let figure = &world.defines(waiting(true));
-    let read_of_code = || {
-        let chain = world.chain.borrow();
-        let work = chain.host(PROGRAM).borrow().work;
-        (work.blob_gets, work.blob_reads)
-    };
+    let read_of_code = || ROSTER.with_borrow(|roster| roster.asked);
     let goes_on_unread = |waiting: u64| {
         world.shop("Mill", waiting, 100);
         world.rounds(2);

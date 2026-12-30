@@ -108,12 +108,14 @@ fn world() -> World {
     }));
     host.siblings
         .insert(halo.clone(), Box::new(lists_one_computer));
+    drop(host);
     let code = Blob {
         kind: "program".into(),
         body: interface_code::<Mls>(),
     };
-    host.blobs.insert(ROSTERED, code);
-    drop(host);
+    let mut roster = chain.host("programs").borrow_mut();
+    roster.blobs.insert(ROSTERED, code);
+    drop(roster);
     let runs = [
         PROGRAM,
         LISTENER,

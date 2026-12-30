@@ -121,7 +121,9 @@ own with `joined` (halo-queue, mls-groups). A program whose upgrades walk older 
 that keeps no `WALKED` table, where the place each walk reached stands, makes none. Of code that keeps one
 and names no walk, as it was built before walks were named, `walks` answers that it can't say. Neither can
 it of an interface with no tables, unless `reads_for` marks it: every code built with that mark had to say
-its tables, so it keeps none, and an older one may have left out tables it kept.
+its tables, so it keeps none, and an older one may have left out tables it kept. A program that asks another
+by what its code says reads that interface with `ctx.schema_of(program)`, never out of the code: the programs
+role keeps it, and a read of the code holds up its block for as long as the disk takes.
 The ops a program names in `Program::FLUSHES` (`flushes`, the `ducktape.flushes` section) are those whose
 writes a view reads as soon as its node predicts them; the writes of any other op show once a block carried it.
 `Program::calls`, which a program answers with `program::calls!()`, is `Calls`, each program its

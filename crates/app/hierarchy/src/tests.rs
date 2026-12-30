@@ -1,9 +1,9 @@
 //! The workspace over a MockHost: folders and entries in their order, filing and moving, where each
 //! address is filed, what deleting a folder leaves, who may write, a program's rename, and the
 //! order entries arrive in, and an address under its program's former id.
-use ::program::{Blob, Env, Error, MockHost, Program, QueryCtx, Work, interface_code};
+use ::program::{Env, Error, MockHost, Program, QueryCtx, Work, carried_in, interface_code};
 use borsh::BorshSchema;
-use programs_contract::mock::{ROSTERED, Renamer};
+use programs_contract::mock::Renamer;
 
 use crate::*;
 
@@ -44,11 +44,18 @@ where
     P::Query: BorshSchema,
     P::Reply: BorshSchema,
 {
-    let code = Blob {
-        kind: "program".into(),
-        body: interface_code::<P>(),
+    let role = MockHost::role(abi::role::PROGRAMS);
+    let mut held = host.borrow_mut();
+    let roster = held.siblings.remove(&role).unwrap();
+    let code = interface_code::<P>();
+    let answers = move |env: Env, asked: &[u8]| match abi::decode(asked) {
+        Ok(programs_contract::Query::CarriedBy { sections, .. }) => {
+            let carried = Some(carried_in(&code, &sections));
+            Ok(abi::encode(&programs_contract::Reply::CarriedBy(carried)))
+        }
+        _ => roster(env, asked),
     };
-    host.borrow_mut().blobs.insert(ROSTERED, code);
+    held.siblings.insert(role, Box::new(answers));
 }
 
 pub(crate) fn all_are_quiet(host: &MockHost) {

@@ -3,8 +3,8 @@
 //! name them, and a finished task closed to posts.
 use ::program::implements::Called;
 use ::program::{
-    Blob, BlobId, Env, Error, HashKind, MessageId, MockHost, Outcome, Program, ProgramId, blob_id,
-    interface_code,
+    BlobId, Env, Error, HashKind, MessageId, MockHost, Outcome, Program, ProgramId, blob_id,
+    carried_in, interface_code,
 };
 use std::sync::LazyLock;
 use store::ends::{LinkEnds, WaitEnd};
@@ -277,7 +277,7 @@ pub(crate) fn crosspond_answers(_: Env, _: &[u8]) -> Result<Vec<u8>, Error> {
     )))
 }
 
-static CODES: LazyLock<Vec<(&str, BlobId, Blob)>> = LazyLock::new(|| {
+static CODES: LazyLock<Vec<(&str, BlobId, Vec<u8>)>> = LazyLock::new(|| {
     let codes = [
         (forge::PROGRAM, interface_code::<forge::Forge>()),
         (TALKS, interface_code::<conversations::Conversations>()),
@@ -285,51 +285,54 @@ static CODES: LazyLock<Vec<(&str, BlobId, Blob)>> = LazyLock::new(|| {
         (ends::OLDER, interface_code::<ends::Older>()),
     ];
     let coded = codes.map(|(program, body)| {
-        let kind = "program".to_owned();
-        let code = blob_id(HashKind::Sha256, &kind, &body).unwrap();
-        (program, code, Blob { kind, body })
+        let code = blob_id(HashKind::Sha256, "program", &body).unwrap();
+        (program, code, body)
     });
     coded.into()
 });
 
-fn code_of(program: &str) -> BlobId {
+fn code_of(program: &str) -> (BlobId, &'static [u8]) {
     let runs = |name: &str| CODES.iter().find(|(coded, ..)| *coded == name);
-    let (_, code, _) = runs(program).or_else(|| runs(ends::OLDER)).unwrap();
-    *code
+    let (_, code, body) = runs(program).or_else(|| runs(ends::OLDER)).unwrap();
+    (*code, body)
 }
 
 pub(crate) fn runs_programs(host: &MockHost) {
     let mut held = host.borrow_mut();
-    for (_, code, blob) in CODES.iter() {
-        held.blobs.insert(*code, blob.clone());
-    }
     held.siblings
         .insert("programs".into(), Box::new(programs_answers));
 }
 
 fn programs_answers(_: Env, asked: &[u8]) -> Result<Vec<u8>, Error> {
-    if let Ok(programs::Query::Owner(_)) = abi::decode(asked) {
-        let reply = programs::Reply::Owner {
-            height: 77,
-            holder: Some(programs::Holder::Account(TECH)),
-        };
-        return Ok(abi::encode(&reply));
-    }
-    let Ok(programs::Query::Program(asked)) = abi::decode(asked) else {
-        return Err(::program::invalid(
-            "this programs answers Owner and Program alone",
-        ));
-    };
-    let program = match asked == "forge" {
+    let now = |asked: ProgramId| match asked == "forge" {
         true => forge::PROGRAM.to_owned(),
         false => asked,
     };
-    let entry = Some(programs::Entry {
-        code: code_of(&program),
-        program,
-        params: Vec::new(),
-    });
-    Ok(abi::encode(&programs::Reply::Program { height: 77, entry }))
+    let reply = match abi::decode(asked) {
+        Ok(programs::Query::Owner(_)) => programs::Reply::Owner {
+            height: 77,
+            holder: Some(programs::Holder::Account(TECH)),
+        },
+        Ok(programs::Query::Program(asked)) => {
+            let program = now(asked);
+            let entry = Some(programs::Entry {
+                code: code_of(&program).0,
+                program,
+                params: Vec::new(),
+            });
+            programs::Reply::Program { height: 77, entry }
+        }
+        Ok(programs::Query::CarriedBy { program, sections }) => {
+            let (_, code) = code_of(&now(program));
+            programs::Reply::CarriedBy(Some(carried_in(code, &sections)))
+        }
+        _ => {
+            return Err(::program::invalid(
+                "this programs answers Owner, Program and CarriedBy alone",
+            ));
+        }
+    };
+    Ok(abi::encode(&reply))
 }
 
 fn roster() -> identity_contract::mock::Roster {
@@ -3182,11 +3185,21 @@ fn a_rename_of_the_rooms_program_loses_no_task_of_its_messages() {
 fn rename_the_rooms_program(host: &MockHost) {
     let before = general().program;
     let describes = |_: Env, asked: &[u8]| described(CHAT_RENAMED, asked);
-    let which_program = |name: &str| abi::encode(&programs::Query::Program(name.to_owned()));
-    let (asked_before, asked_now) = (which_program(&before), which_program(CHAT_RENAMED));
-    let follows = move |env: Env, asked: &[u8]| match asked == asked_before {
-        true => programs_answers(env, &asked_now),
-        false => programs_answers(env, asked),
+    let named = before.clone();
+    let follows = move |env: Env, asked: &[u8]| {
+        let now = |asked: ProgramId| match asked == named {
+            true => CHAT_RENAMED.to_owned(),
+            false => asked,
+        };
+        let asked = match abi::decode(asked).unwrap() {
+            programs::Query::Program(asked) => programs::Query::Program(now(asked)),
+            programs::Query::CarriedBy { program, sections } => programs::Query::CarriedBy {
+                program: now(program),
+                sections,
+            },
+            other => other,
+        };
+        programs_answers(env, &abi::encode(&asked))
     };
     {
         let mut held = host.borrow_mut();

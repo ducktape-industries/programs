@@ -5,7 +5,7 @@ use ::program::tools::Tools;
 use ::program::{Error, ExecCtx, MessageId, Need, Outcome, Program, QueryCtx, decoded};
 use abi::{carrier, kernel};
 
-use crate::laid::Codes;
+use crate::laid::{Codes, one_more_interface};
 use crate::readers::Shown;
 use crate::rules::{
     Listed, Untold, as_one, at, before, cancel, carried, filled_at, fold, held_namespace,
@@ -63,7 +63,7 @@ impl Program for Programs {
                 change,
                 expected,
             } => schedule_over_in(ctx, blocks, change, expected),
-            Op::Fold => Ok(()),
+            Op::Fold => one_more_interface(ctx),
             Op::OwnNamespace { namespace, holder } => own_namespace(ctx, namespace, holder),
             #[allow(deprecated)]
             Op::ScheduleTold {
@@ -105,8 +105,8 @@ impl Program for Programs {
         }
     }
 
-    // How a change ended stands whoever refuses to hear it, and no change waits on the run a `Fold`
-    // is booked for.
+    // How a change ended stands whoever refuses to hear it, and nothing waits on the run a `Fold` is
+    // booked for.
     fn reply(_: &ExecCtx, _: &MessageId, _: &Outcome) -> Result<(), Error> {
         Ok(())
     }

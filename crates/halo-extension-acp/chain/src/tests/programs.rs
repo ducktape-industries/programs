@@ -55,6 +55,9 @@ impl Program for Listed {
                     params: Vec::new(),
                 }),
             },
+            Asked::CarriedBy { sections, .. } => {
+                programs_contract::mock::carried_by(ctx, &sections)
+            }
             Asked::Owner(name) => Told::Owner {
                 height,
                 holder: named(&name).map(|(_, holder)| Holder::Account(holder)),

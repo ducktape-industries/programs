@@ -2,7 +2,7 @@
 //! query's name alone, at the tags its live code gives it: of one path, or of many at once.
 use borsh::BorshDeserialize;
 use borsh::schema::BorshSchemaContainer;
-use program::{Error, QueryCtx, invalid, schema, section};
+use program::{Error, QueryCtx, invalid, schema};
 
 use crate::page::Page;
 use crate::{PageRequest, PageResponse};
@@ -55,10 +55,7 @@ pub(crate) fn each<P: Page + BorshDeserialize>(
 }
 
 fn tags(ctx: &QueryCtx, program: &str, query: &str) -> Result<Option<(u8, u8)>, Error> {
-    let Some(code) = ctx.code_of(program)? else {
-        return Ok(None);
-    };
-    let Some(interface) = section::read(ctx, code, schema::SECTION)? else {
+    let Some(interface) = ctx.schema_of(program)? else {
         return Ok(None);
     };
     let interface: Option<BorshSchemaContainer> = abi::decode(&interface).ok();

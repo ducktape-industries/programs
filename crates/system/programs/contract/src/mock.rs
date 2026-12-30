@@ -1,9 +1,10 @@
 //! The programs role as native tests read it: `Renamer` answers the renames its op sets and each
 //! program rostered at `ROSTERED` under the id they leave it, and
-//! `Rostered` answers every program rostered at `ROSTERED`, with no renames.
-use program::{Error, ExecCtx, Program, ProgramId, QueryCtx, code};
+//! `Rostered` answers every program rostered at `ROSTERED`, with no renames. Both answer what the code
+//! carries that a test put there on the stand-in's own host.
+use program::{Error, ExecCtx, Program, ProgramId, QueryCtx, carried_in, code};
 
-use crate::{Entry, Query, Reply};
+use crate::{Entry, Query, Reply, Section};
 
 pub struct Renamer;
 
@@ -34,9 +35,12 @@ impl Program for Renamer {
                 });
                 Ok(rostered(ctx, now))
             }
+            Query::CarriedBy { sections, .. } => Ok(carried_by(ctx, &sections)),
             other => Err(Error::new(
                 code::UNSUPPORTED,
-                format!("the test's programs role answers only Program and Renames, not {other:?}"),
+                format!(
+                    "the test's programs role answers only Program, CarriedBy and Renames, not {other:?}"
+                ),
             )),
         }
     }
@@ -53,6 +57,15 @@ fn rostered(ctx: &QueryCtx, program: ProgramId) -> Reply {
     }
 }
 
+/// What the code at `ROSTERED` carries, whichever program it is asked of.
+pub fn carried_by(ctx: &QueryCtx, sections: &[String]) -> Reply {
+    let carried = match ctx.blob_get(ROSTERED) {
+        Some(code) => carried_in(&code.body, sections),
+        None => vec![Section::Unread("the test put no code there".to_owned()); sections.len()],
+    };
+    Reply::CarriedBy(Some(carried))
+}
+
 pub struct Rostered;
 
 pub const ROSTERED: abi::BlobId = abi::BlobId::Sha256([9; 32]);
@@ -67,9 +80,12 @@ impl Program for Rostered {
         match query {
             Query::Program(program) => Ok(rostered(ctx, program)),
             Query::Renames(_) => Ok(Reply::Renames(Vec::new())),
+            Query::CarriedBy { sections, .. } => Ok(carried_by(ctx, &sections)),
             other => Err(Error::new(
                 code::UNSUPPORTED,
-                format!("the test's roster answers only Program and Renames, not {other:?}"),
+                format!(
+                    "the test's roster answers only Program, CarriedBy and Renames, not {other:?}"
+                ),
             )),
         }
     }

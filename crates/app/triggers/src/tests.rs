@@ -5,7 +5,7 @@ use std::cell::Cell;
 
 use ::program::{
     AccountNumber, BlobId, Error, ExecCtx, HashKind, MockChain, MockHost, Origin, Program,
-    QueryCtx, Scheme, blob_id, code, interface_code,
+    QueryCtx, Scheme, blob_id, carried_in, code, interface_code,
 };
 use abi::spread::Spread;
 use borsh::{BorshDeserialize, BorshSchema, BorshSerialize};
@@ -147,17 +147,19 @@ impl Program for Programs {
     fn query(ctx: &QueryCtx, asked: Asked) -> Result<Answered, Error> {
         let own = blob_id(HashKind::Sha256, CODE_KIND, &interface_code::<Triggers>())?;
         let shops = RUNS.get().unwrap_or(own);
+        let runs = |program: &str| match program {
+            SHOP => Some(shops),
+            seated if SEATED.contains(&seated) => Some(own),
+            _ => None,
+        };
         Ok(match asked {
-            Asked::Program(program) => {
-                let code = match program.as_str() {
-                    SHOP => Some(shops),
-                    seated if SEATED.contains(&seated) => Some(own),
-                    _ => None,
-                };
-                Answered::Program {
-                    height: ctx.env().height,
-                    entry: code.map(|code| entry(program, code)),
-                }
+            Asked::Program(program) => Answered::Program {
+                height: ctx.env().height,
+                entry: runs(&program).map(|code| entry(program, code)),
+            },
+            Asked::CarriedBy { program, sections } => {
+                let code = runs(&program).and_then(|code| ctx.blob_get(code));
+                Answered::CarriedBy(code.map(|code| carried_in(&code.body, &sections)))
             }
             Asked::Landed { page } => {
                 let (often, apart) = WENT_LIVE.get();
