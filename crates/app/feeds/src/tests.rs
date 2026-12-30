@@ -20,6 +20,7 @@ use crate::state::MINUTE;
 use crate::*;
 
 mod followed;
+mod handed_in;
 mod looked;
 mod pages;
 mod read_by_description;

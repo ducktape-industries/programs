@@ -7,8 +7,8 @@ use store::ends::WaitEnd;
 
 use crate::following::below;
 use crate::state::{
-    COUNTED, ENTRIES, EntryRow, FEEDS, FOUND, FeedId, FeedRow, LATE, LATEST, MOVES, NAMED, SAMPLES,
-    STANDS, followed, named,
+    COUNTED, ENTRIES, EntryRow, FEEDS, FOUND, FeedId, FeedRow, HANDED_IN, LATE, LATEST, MOVES,
+    NAMED, SAMPLES, STANDS, followed, named, quiet_since,
 };
 use crate::{Entry, Feed, Headline, PageRequest, PageResponse, Query, Reply, Stands, when};
 
@@ -40,11 +40,13 @@ pub(crate) fn query(ctx: &QueryCtx, query: Query) -> Result<Reply, Error> {
 fn shown(ctx: &QueryCtx, row: FeedRow) -> Result<Feed, Error> {
     let counted = COUNTED.get(ctx, &row.name)?.unwrap_or_default();
     let newest = ENTRIES.has(ctx, &(row.id, counted.entries));
+    let quiet = quiet_since(ctx, &row)?.map(|since| ctx.env().time.saturating_sub(since));
     Ok(Feed {
         moved: Later(MOVES.get(ctx, &row.name)?.unwrap_or_default()),
         found: Later(FOUND.get(ctx, &row.id)?),
         sample: Later(SAMPLES.has(ctx, &row.id)),
-        behind: row.behind(ctx.env().time),
+        handed_in: Later(HANDED_IN.get(ctx, &row.id)?),
+        behind: quiet.map_or(0, |quiet| quiet / row.between().max(1)),
         name: row.name,
         url: row.url,
         how: row.how,

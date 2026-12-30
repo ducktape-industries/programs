@@ -119,6 +119,13 @@ impl Awaiting for Feeds {
             } => looking::not_due(&ctx, feed, booked, refused),
             Op::Look { feed, look } => looking::look(&ctx, feed, look).await,
             Op::Confirm { name } => following::confirm(&ctx, &name),
+            Op::Open {
+                name,
+                url,
+                every,
+                how,
+            } => following::open(&ctx, name, url, every, how),
+            Op::HandIn { name, page } => following::hand_in(&ctx, &name, page),
             Op::CarryOn => {
                 moves::carry_on(&ctx, MOVES, &Op::CarryOn)?;
                 upgrade::carry_on(&ctx)
@@ -177,6 +184,24 @@ pub fn describe(op: &Op) -> describe::Description {
         }
         Op::Look { feed, .. } => ("Ask for a feed's page", vec![of(*feed)]),
         Op::Confirm { name } => ("Say that a feed reads right", vec![named(name)]),
+        Op::Open {
+            name,
+            url,
+            every,
+            how,
+        } => {
+            let mut fields = vec![
+                named(name),
+                field("opened at", Value::text(url)),
+                field("handed in every", Value::text(format!("{every} minutes"))),
+            ];
+            fields.extend(how.iter().map(read_as));
+            ("Follow a page to hand it in", fields)
+        }
+        Op::HandIn { name, page } => {
+            let long = field("letters", Value::count(page.chars().count() as u64));
+            ("Hand in a feed's page", vec![named(name), long])
+        }
         Op::CarryOn => ("Take away what ended feeds left behind", Vec::new()),
     };
     describe::Description {

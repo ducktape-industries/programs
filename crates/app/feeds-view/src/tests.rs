@@ -6,8 +6,8 @@ use std::rc::Rc;
 
 use abi::open::Later;
 use feeds_contract::{
-    Contract, Entry, Found, Headline, How, Op, PageResponse, Query as Asks, REMOVED, Reply, Stands,
-    Trouble, When, Why,
+    Contract, Entry, Found, HandedIn, Headline, How, Op, PageResponse, Query as Asks, REMOVED,
+    Reply, Stands, Trouble, When, Why,
 };
 use view::methods::{ChainHeads, Head, HostNavigate, HostRoute, HostSession, LinkVisit};
 use view::methods::{Navigation, Session};
@@ -55,6 +55,7 @@ fn a_feed(name: &str, every: u32, read: Option<u64>) -> Feed {
         moved: Later(0),
         found: Later(None),
         sample: Later(false),
+        handed_in: Later(None),
     }
 }
 
@@ -412,6 +413,42 @@ fn anyone_says_of_a_described_feed_that_it_reads_right() {
     let cx = opened_by(ADA, vec![unread], ORDERS);
     assert!(cx.find("feed-confirm").is_none(), "nothing came to check");
     assert!(cx.find("feed-again").is_some());
+}
+
+#[test]
+fn a_feed_whose_page_is_handed_in_says_who_does_so_and_since_when_nobody_did() {
+    let sample = |since: u64, last: Option<u64>| Feed {
+        handed_in: Later(Some(HandedIn { since, last })),
+        ..described()
+    };
+    let of_an_address_before = sample(NOW, None);
+    let cx = opened_by(CY, vec![of_an_address_before], ORDERS);
+    says(&cx, say!(waits_to_be_handed_in));
+    says(&cx, "Read and handed in by ada, since");
+    assert!(cx.find("feed-confirm").is_none(), "nothing came to check");
+    let cx = opened_by(CY, vec![sample(NOW - 3 * HOUR, None)], ORDERS);
+    says(&cx, "Nothing was handed in since");
+    assert!(cx.find("feed-confirm").is_none(), "nothing came to check");
+
+    let empty = Feed {
+        newest: None,
+        ..sample(NOW - 3 * HOUR, Some(NOW))
+    };
+    let cx = opened_by(CY, vec![empty], ORDERS);
+    says(&cx, say!(waits_to_be_checked));
+    assert!(cx.find("feed-confirm").is_some());
+    let last = Some(NOW - 3 * HOUR);
+    let cx = opened_by(CY, vec![sample(NOW - 3 * HOUR, last)], ORDERS);
+    says(&cx, "Not read since");
+    assert!(cx.find("feed-confirm").is_some());
+
+    let handed_in_no_more = Feed {
+        sample: Later(false),
+        read: last,
+        ..sample(NOW - 3 * HOUR, last)
+    };
+    let cx = opened_by(CY, vec![handed_in_no_more], ORDERS);
+    says(&cx, "Not read since");
 }
 
 /// Its own address opens for whoever tries it, so what does not answer is another.

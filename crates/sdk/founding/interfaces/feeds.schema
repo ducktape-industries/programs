@@ -174,6 +174,10 @@
               [
                 "sample",
                 "Later<bool>"
+              ],
+              [
+                "handed_in",
+                "Later<Option<HandedIn>>"
               ]
             ]
           }
@@ -264,6 +268,25 @@
               [
                 "how",
                 "How"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "HandedIn",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "since",
+                "u64"
+              ],
+              [
+                "last",
+                "Option<u64>"
               ]
             ]
           }
@@ -405,6 +428,16 @@
         "tuple": {
           "elements": [
             "Option<Found>"
+          ]
+        }
+      }
+    ],
+    [
+      "Later<Option<HandedIn>>",
+      {
+        "tuple": {
+          "elements": [
+            "Option<HandedIn>"
           ]
         }
       }
@@ -642,6 +675,16 @@
               "Op__Confirm"
             ],
             [
+              24,
+              "Open",
+              "Op__Open"
+            ],
+            [
+              25,
+              "HandIn",
+              "Op__HandIn"
+            ],
+            [
               255,
               "ByTrait",
               "TraitsByName"
@@ -747,6 +790,25 @@
       }
     ],
     [
+      "Op__HandIn",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "name",
+                "String"
+              ],
+              [
+                "page",
+                "String"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
       "Op__Look",
       {
         "struct": {
@@ -782,6 +844,33 @@
               [
                 "refused",
                 "RunRefused"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Op__Open",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "name",
+                "String"
+              ],
+              [
+                "url",
+                "String"
+              ],
+              [
+                "every",
+                "u32"
+              ],
+              [
+                "how",
+                "Option<How>"
               ]
             ]
           }
@@ -870,6 +959,26 @@
               1,
               "Some",
               "Found"
+            ]
+          ]
+        }
+      }
+    ],
+    [
+      "Option<HandedIn>",
+      {
+        "enum": {
+          "tag_width": 1,
+          "variants": [
+            [
+              0,
+              "None",
+              "()"
+            ],
+            [
+              1,
+              "Some",
+              "HandedIn"
             ]
           ]
         }
@@ -1614,7 +1723,12 @@
       {
         "struct": {
           "fields": {
-            "named_fields": []
+            "named_fields": [
+              [
+                "HandIn",
+                "String"
+              ]
+            ]
           }
         }
       }
@@ -1793,6 +1907,10 @@
               [
                 "sample/",
                 "()"
+              ],
+              [
+                "handed-in/",
+                "HandedIn"
               ],
               [
                 "stands/",

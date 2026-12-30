@@ -35,19 +35,32 @@ pub(crate) fn is_given_up(feed: &Feed) -> bool {
     feed.next.is_none() && feed.trouble.is_some()
 }
 
-fn is_behind(feed: &Feed, now: u64) -> bool {
-    let read = feed.read;
-    read.is_some_and(|read| now >= behind_from(read, feed.every))
+/// Since when whoever follows it is to hand in its first page.
+pub(crate) fn waits_for_its_page(feed: &Feed) -> Option<u64> {
+    let handed_in = feed.handed_in.0?;
+    handed_in.last.is_none().then_some(handed_in.since)
 }
 
 pub(crate) fn stands(feed: &Feed, now: u64) -> Said {
-    let read = feed.read.map(|read| design::moment(read, now));
-    match read {
+    let is_behind = |since: u64| now >= behind_from(since, feed.every);
+    if let Some(since) = waits_for_its_page(feed) {
+        return match is_behind(since) {
+            true => bad(say!(
+                nothing_handed_in_since,
+                when = design::moment(since, now)
+            )),
+            false => quiet(say!(waits_to_be_handed_in).to_owned()),
+        };
+    }
+    let handed_in = feed.handed_in.0.and_then(|handed_in| handed_in.last);
+    let read = feed.read.or(handed_in);
+    let when = read.map(|read| design::moment(read, now));
+    match when {
         Some(when) if is_given_up(feed) => bad(say!(stopped_last_read, when)),
         None if is_given_up(feed) => bad(say!(stopped_never_read).to_owned()),
-        None if feed.sample.0 => quiet(say!(waits_to_be_checked).to_owned()),
+        Some(when) if read.is_some_and(is_behind) => bad(say!(not_read_since, when)),
+        _ if feed.sample.0 => quiet(say!(waits_to_be_checked).to_owned()),
         None => quiet(say!(being_read_first_time).to_owned()),
-        Some(when) if is_behind(feed, now) => bad(say!(not_read_since, when)),
         Some(when) => quiet(say!(every_and_read, every = every(feed.every), when)),
     }
 }
@@ -97,8 +110,13 @@ pub(crate) fn overflowed(feed: &Feed, now: u64) -> Option<String> {
     Some(say!(more_may_have_come, when))
 }
 
-pub(crate) fn followed_by(who: &str, time: u64, now: u64) -> String {
-    say!(followed_by, who, when = design::moment(time, now))
+/// Whom to ask about it: whoever follows it, and in whose word one trusts where they hand its page in.
+pub(crate) fn followed_by(feed: &Feed, who: &str, now: u64) -> String {
+    let when = design::moment(feed.followed, now);
+    match feed.handed_in.0.is_some() {
+        true => say!(handed_in_by, who, when),
+        false => say!(followed_by, who, when),
+    }
 }
 
 /// Who wrote an entry, and when, by its author where the page says so.

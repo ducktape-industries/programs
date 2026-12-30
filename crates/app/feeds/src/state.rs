@@ -6,7 +6,7 @@ use abi::open::Later;
 use borsh::{BorshDeserialize, BorshSchema, BorshSerialize};
 use store::{Item, Map, Set};
 
-use crate::{AccountNumber, Entry, Found, Headline, How, Stands, Trouble, behind_from};
+use crate::{AccountNumber, Entry, Found, HandedIn, Headline, How, Stands, Trouble, behind_from};
 
 /// A feed's rows are under its number and not its name, so what is taken away of one that ended is
 /// never of the next one of that name.
@@ -55,15 +55,6 @@ pub struct FeedRow {
 impl FeedRow {
     pub(crate) fn between(&self) -> u64 {
         u64::from(self.every).saturating_mul(MINUTE)
-    }
-
-    pub(crate) fn behind(&self, now: u64) -> u64 {
-        let since = self.read.map_or(0, |read| now.saturating_sub(read));
-        since / self.between().max(1)
-    }
-
-    fn late(&self) -> Option<u64> {
-        self.read.map(|read| behind_from(read, self.every))
     }
 }
 
@@ -134,7 +125,7 @@ pub struct Stood {
 pub const LAST: Item<FeedId> = Item::new("last-feed");
 pub const FEEDS: Map<FeedId, FeedRow> = Map::new("feed/");
 pub const NAMED: Map<String, FeedId> = Map::new("named/");
-/// The feeds that were read, by when each is two looks behind.
+/// The feeds that were read or whose page is waited for, by when each is two looks behind.
 pub const LATE: Set<(u64, FeedId)> = Set::new("late/");
 /// Which look a message to this program itself is.
 pub const SENT: Map<u64, (FeedId, u64)> = Map::new("sent/");
@@ -152,6 +143,7 @@ pub const CALLED: Map<FeedId, String> = Map::new("called/");
 pub const FOUND: Map<FeedId, Found> = Map::new("found/");
 /// The feeds read by a description nobody has said is right yet.
 pub const SAMPLES: Set<FeedId> = Set::new("sample/");
+pub const HANDED_IN: Map<FeedId, HandedIn> = Map::new("handed-in/");
 /// How each entry stands, of the feeds whose source says so. It outlives the entry's words, so that an
 /// issue that was open for years is told as it closes.
 pub const STANDS: Map<(FeedId, u64), Stood> = Map::new("stands/");
@@ -173,6 +165,7 @@ pub const TABLES: &[Table] = &[
     CALLED.table(),
     FOUND.table(),
     SAMPLES.table(),
+    HANDED_IN.table(),
     STANDS.table(),
     LATEST.table(),
     MOVES.table(),
@@ -203,13 +196,34 @@ pub(crate) fn followed(ctx: &QueryCtx, name: &str) -> Result<FeedRow, Error> {
     })
 }
 
+/// Since when nothing was read of a feed. None for one that is looked at from here and never was read.
+pub(crate) fn quiet_since(ctx: &QueryCtx, row: &FeedRow) -> Result<Option<u64>, Error> {
+    let handed_in = HANDED_IN.get(ctx, &row.id)?;
+    Ok(match handed_in {
+        Some(handed_in) => Some(handed_in.quiet_since()),
+        None => row.read,
+    })
+}
+
+fn late(ctx: &QueryCtx, row: &FeedRow) -> Result<Option<u64>, Error> {
+    let since = quiet_since(ctx, row)?;
+    Ok(since.map(|since| behind_from(since, row.every)))
+}
+
 /// Writes a feed, and beside it when it falls behind.
 pub(crate) fn keep(ctx: &ExecCtx, row: &FeedRow) -> Result<(), Error> {
     late_no_more(ctx, row.id)?;
-    if let Some(late) = row.late() {
+    if let Some(late) = late(ctx, row)? {
         LATE.insert(ctx, &(late, row.id));
     }
     FEEDS.put(ctx, &row.id, row);
+    Ok(())
+}
+
+/// Writes how a feed's page is handed in. That decides when the feed falls behind, so its row is kept after.
+pub(crate) fn keep_handed_in(ctx: &ExecCtx, id: FeedId, handed_in: &HandedIn) -> Result<(), Error> {
+    late_no_more(ctx, id)?;
+    HANDED_IN.put(ctx, &id, handed_in);
     Ok(())
 }
 
@@ -218,6 +232,7 @@ pub(crate) fn forget(ctx: &ExecCtx, row: &FeedRow) -> Result<(), Error> {
     FEEDS.remove(ctx, &row.id);
     FOUND.remove(ctx, &row.id);
     SAMPLES.remove(ctx, &row.id);
+    HANDED_IN.remove(ctx, &row.id);
     NAMED.remove(ctx, &row.name);
     ENDED.insert(ctx, &row.id);
     CALLED.put(ctx, &row.id, &row.name);
@@ -226,7 +241,8 @@ pub(crate) fn forget(ctx: &ExecCtx, row: &FeedRow) -> Result<(), Error> {
 
 fn late_no_more(ctx: &ExecCtx, id: FeedId) -> Result<(), Error> {
     let before = FEEDS.get(ctx, &id)?;
-    if let Some(late) = before.and_then(|before| before.late()) {
+    let late = before.map(|before| late(ctx, &before)).transpose()?;
+    if let Some(late) = late.flatten() {
         LATE.remove(ctx, &(late, id));
     }
     Ok(())

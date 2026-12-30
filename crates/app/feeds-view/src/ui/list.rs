@@ -83,6 +83,7 @@ fn every(view: &Feeds, look: Look, cx: &mut Context<Feeds>) -> AnyElement {
         held: |view| view.feeds.as_mut(),
         stands: |view| &mut view.stand,
         leads,
+        is_on_a_page: false,
     };
     rows(
         view,
@@ -108,6 +109,7 @@ pub(super) fn below(
         held: |view| view.open.feeds.as_mut(),
         stands: |view| &mut view.open.stand,
         leads,
+        is_on_a_page: true,
     };
     rows(
         view,

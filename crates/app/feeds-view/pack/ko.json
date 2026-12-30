@@ -107,6 +107,10 @@
     "4 hours",
     "4시간"
   ],
+  "handed_in_by": [
+    "Read and handed in by {who}, since {when}",
+    "{who, particle, 이/가} {when}부터 직접 읽어서 전함"
+  ],
   "how_often": [
     "How often",
     "얼마나 자주"
@@ -178,6 +182,10 @@
   "nothing_came_yet": [
     "Nothing came yet.",
     "아직 들어온 소식이 없습니다."
+  ],
+  "nothing_handed_in_since": [
+    "Nothing was handed in since {when}",
+    "{when}부터 전해진 것이 없음"
   ],
   "nothing_is_followed_yet": [
     "Nothing is followed yet",
@@ -254,6 +262,10 @@
   "waits_to_be_checked": [
     "Read once, waits to be checked",
     "한 번 읽음, 확인을 기다림"
+  ],
+  "waits_to_be_handed_in": [
+    "Waits for its page to be handed in",
+    "페이지가 전해지기를 기다림"
   ],
   "what_came": [
     "What came",

@@ -125,13 +125,22 @@ pub struct Trouble {
     pub why: Why,
 }
 
+/// That whoever follows a feed reads its page and hands it in, and nobody else looks at it.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
+pub struct HandedIn {
+    /// Since when a page is waited for: when the feed was opened, or changed to be read as it is now.
+    pub since: u64,
+    /// When one was last handed in, a sample too. None until the first is.
+    pub last: Option<u64>,
+}
+
 /// A feed as it stands now. Times are in ms.
 #[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
 pub struct Feed {
     pub name: String,
     pub url: String,
     pub how: How,
-    /// The minutes between two looks.
+    /// The minutes between two looks, or between two pages where its page is handed in.
     pub every: u32,
     pub by: AccountNumber,
     pub followed: u64,
@@ -139,11 +148,12 @@ pub struct Feed {
     pub came: u64,
     /// The number of the newest entry, if there is one.
     pub newest: Option<u64>,
-    /// When the page was last read whole.
+    /// When the page was last read whole. None while it is a sample.
     pub read: Option<u64>,
-    /// When it is looked at next. None where it is not, until somebody changes it.
+    /// When it is looked at next. None where it is not, until somebody changes it, and where its page is
+    /// handed in.
     pub next: Option<u64>,
-    /// How many looks' worth of time went by since `read`.
+    /// How many looks' worth of time went by since it was last read whole, or since its page is waited for.
     pub behind: u64,
     pub trouble: Option<Trouble>,
     /// When a page last held new entries and nothing that stood as before, so that more may have come in
@@ -155,12 +165,21 @@ pub struct Feed {
     pub found: Later<Option<Found>>,
     /// Whether it was read once, by a description nobody has said is right yet, and waits for `confirm`.
     pub sample: Later<bool>,
+    pub handed_in: Later<Option<HandedIn>>,
 }
 
-/// From when on a feed that was last read whole at `read` is behind: two looks' worth of time later (ms).
-pub fn behind_from(read: u64, every: u32) -> u64 {
+impl HandedIn {
+    /// Since when nothing was handed in.
+    pub fn quiet_since(&self) -> u64 {
+        self.last.unwrap_or(self.since)
+    }
+}
+
+/// From when on a feed of which nothing was read since `since` is behind: two looks' worth of time later
+/// (ms).
+pub fn behind_from(since: u64, every: u32) -> u64 {
     let between = u64::from(every).saturating_mul(60_000);
-    read.saturating_add(between.saturating_mul(2))
+    since.saturating_add(between.saturating_mul(2))
 }
 
 /// When something takes place, as its source says it.
@@ -236,7 +255,7 @@ pub struct Entry {
     Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema, ::program::Described,
 )]
 #[tool_about(
-    "What services outside this network say, brought in by itself: release pages, blogs, news sites, lists of security holes, calendars, issues on GitHub, GitLab and Codeberg, status pages, and any page that is a list in JSON or a table, once somebody says where its parts stand. Each is looked at every so many minutes, and what is new there, and what was closed, moved to another day or taken away, is kept and announced. Reach for it when somebody wants to hear of what happens at a service, when an agent should act on something outside the moment it is out, when work waits for an issue or an incident elsewhere to end, and to read what came. follow takes the address people know; what came is announced at the feed's address and a change of an entry at the entry's, so a task awaits either, a room hears it, a repository's checks start on it, and metrics and triggers follow how much came. behind lists what is not read as it should be. It only reads: nothing is written at a service. Everything it fetches is on the chain for all to read, so an address with a key or a password in it is never followed; one page read once is egress's request, and what a linked network does comes over crosspond. Guide: ## Follow something, ## Read a service by a description, ## Have something happen as it comes, ## When a feed is not read."
+    "What services outside this network say, brought in by itself: release pages, blogs, news sites, lists of security holes, calendars, issues on GitHub, GitLab and Codeberg, status pages, and any page that is a list in JSON or a table, once somebody says where its parts stand. Each is looked at every so many minutes, and what is new there, and what was closed, moved to another day or taken away, is kept and announced. Reach for it when somebody wants to hear of what happens at a service, when an agent should act on something outside the moment it is out, when work waits for an issue or an incident elsewhere to end, and to read what came. follow takes the address people know; what came is announced at the feed's address and a change of an entry at the entry's, so a task awaits either, a room hears it, a repository's checks start on it, and metrics and triggers follow how much came. behind lists what is not read as it should be. It only reads: nothing is written at a service. A page that wants a key, or that only somebody's own computer reaches, is read there and handed in: open, then hand_in. Everything that is read is on the chain for all to read, so an address with a key or a password in it is never followed; one page read once is egress's request, and what a linked network does comes over crosspond. Guide: ## Follow something, ## Read a service by a description, ## Hand in a page that only you can read, ## Have something happen as it comes, ## When a feed is not read."
 )]
 #[borsh(use_discriminant = true)]
 #[repr(u8)]
@@ -248,7 +267,7 @@ pub enum Op {
         every: u32,
         how: Option<How>,
     } = 16,
-    #[tool_op(ends = later, description = "Change where a feed is read, how, or how often, each left as it is where null, and look at once: with nothing but its name it is looked at again, also one that was given up. From another url what stands there is kept and told to nobody, as when it was followed. What came before stays, but not where entries stand some way, as issues and events do, nor where it is read another way; by a list it waits for confirm again. Ends as follow does. Whoever followed it, or a member of the network's owners group.", example = crate::examples::change)]
+    #[tool_op(ends = later, description = "Change where a feed is read, how, or how often, each left as it is where null, and look at once: with nothing but its name it is looked at again, also one that was given up. From another url what stands there is kept and told to nobody, as when it was followed. What came before stays, but not where entries stand some way, as issues and events do, nor where it is read another way; by a list it waits for confirm again. Ends as follow does, and at once for a feed of open, which is read as its next page is handed in. Whoever followed it, or a member of the network's owners group.", example = crate::examples::change)]
     Change {
         name: String,
         url: Option<String>,
@@ -269,8 +288,17 @@ pub enum Op {
     Look { feed: u64, look: u64 } = 21,
     #[tool_op(ends = at_once, description = "From the program's own runs: take away the next of what feeds nobody follows any more left behind. Anyone may send it; nobody has to.", example = crate::examples::carry_on)]
     CarryOn = 22,
-    #[tool_op(ends = later, description = "Say that a feed read by a description reads right: what each entry is called, when it is, how it stands and whether it is over. It was read once, as a sample, and is looked at from now on. Before an agent sends this, whoever asked for the feed has seen its entries, since no check notices a word that stands for something else than was thought. Ends once it was read again. Refused for a feed that waits for none, or whose sample did not read. Any account.", example = crate::examples::confirm)]
+    #[tool_op(ends = later, description = "Say that a feed read by a description reads right: what each entry is called, when it is, how it stands and whether it is over. It was read once, as a sample, and is looked at from now on. Before an agent sends this, whoever asked for the feed has seen its entries, since no check notices a word that stands for something else than was thought. Ends once it was read again, and at once for a feed of open. Refused for a feed that waits for none, or whose sample did not read. Any account.", example = crate::examples::confirm)]
     Confirm { name: String } = 23,
+    #[tool_op(ends = at_once, description = "Follow a page that no request of this network can read, since it wants a key or stands where only one computer reaches: you read it there and hand it in with hand_in, and nobody else can. name and how are as in follow, and a list waits for confirm in the same way. url is where people open it, and holds no key. With how null, feed answers under found which address of a known service to ask with your key and which parts of its answer are read. every is how often you mean to hand it in, in minutes, 5 at the least: once two such times went by, behind lists it. Any account.", example = crate::examples::open)]
+    Open {
+        name: String,
+        url: String,
+        every: u32,
+        how: Option<How>,
+    } = 24,
+    #[tool_op(ends = at_once, description = "Hand in the page of a feed you opened with open: what its server answered you, unpacked, 1 MB at the most, and less from a shell: Linux takes 128 KiB in one argument. All of it stands on the chain for everybody here to read, so leave out of it what they may not, and keep the parts the feed is read by. What the first page holds is told to nobody; of a later one is told what came and what stands otherwise than before. Answers in words what came of it. Refused, and nothing kept, where it does not read. Only whoever opened the feed.", returns = String, example = crate::examples::hand_in)]
+    HandIn { name: String, page: String } = 25,
 }
 
 #[derive(
@@ -289,13 +317,13 @@ pub enum Op {
 #[repr(u8)]
 pub enum Query {
     #[ask(Reply::Feeds(PageResponse<Open<Feed>>))]
-    #[tool_query(description = "The feeds this network follows, by name, a page at a time: each with its address, who followed it, how much came (came grows with each new entry), when it was last read whole, when it is looked at next (null where it was given up) and what is in the way. under names a path and answers what is at or below it: library-releases for library-releases/wasmtime and its like. Look here before you follow something.", example = crate::examples::feeds)]
+    #[tool_query(description = "The feeds this network follows, by name, a page at a time: each with its address, who followed it, how much came (came grows with each new entry), when it was last read whole, when it is looked at next (null where it was given up, and where its page is handed in) and what is in the way. under names a path and answers what is at or below it: library-releases for library-releases/wasmtime and its like. Look here before you follow something.", example = crate::examples::feeds)]
     Feeds {
         under: Option<String>,
         page: PageRequest,
     } = 0,
     #[ask(Reply::Feeds(PageResponse<Open<Feed>>))]
-    #[tool_query(description = "The feeds that are not read as often as somebody asked for: two looks' worth of time or more went by since each was last read whole, the longest first. trouble says why; where it is null, no look came to anything at all. A feed that was never read whole is not among them: whoever followed it was told.", example = crate::examples::behind)]
+    #[tool_query(description = "The feeds that are not read as often as somebody asked for: two looks' worth of time or more went by since each was last read whole, the longest first. trouble says why; where it is null, no look came to anything at all. One whose page is handed in is there too once none came for that long, be it the first: whoever stands in by hands nothing in, and handed_in says since when. Left out is one that is looked at from here and was never read whole: whoever followed it was told.", example = crate::examples::behind)]
     Behind { page: PageRequest } = 1,
     #[ask(Reply::Feed(Option<Open<Feed>>))]
     #[tool_query(description = "One feed by its name, as feeds answers it; null where nobody follows one.", example = crate::examples::feed)]
@@ -354,7 +382,8 @@ impl ::program::Interface for Contract {
 fn variants_only_append() {
     let of_the_feeds_before = ["-"; 16];
     let ops = [
-        "Follow", "Change", "Unfollow", "Due", "NotDue", "Look", "CarryOn", "Confirm",
+        "Follow", "Change", "Unfollow", "Due", "NotDue", "Look", "CarryOn", "Confirm", "Open",
+        "HandIn",
     ];
     assert_eq!(
         describe::variants::<Op>(),

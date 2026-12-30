@@ -1,13 +1,18 @@
-//! What people and agents do with a feed: follow one, say that it reads right, change it, look at it again,
-//! and follow it no more.
+//! What people and agents do with a feed: follow one, or open one and hand its page in, say that it reads
+//! right, change it, look at it again, and follow it no more.
 use ::program::{
     AccountNumber, Error, ExecCtx, QueryCtx, Range, invalid, unauthorized, wrong_state,
 };
 use identity_contract::AsksAccount as _;
 use ownership_contract::{Party, acts_for, network_owners};
 
-use crate::state::{FOUND, FeedRow, LATEST, NAMED, SAMPLES, followed, forget, keep, numbered};
-use crate::{How, LEAST_EVERY, NAME_AT_MOST, Why, looking, reading, services, telling, upgrade};
+use crate::state::{
+    FOUND, FeedRow, HANDED_IN, LATEST, NAMED, SAMPLES, followed, forget, keep, keep_handed_in,
+    numbered,
+};
+use crate::{
+    HandedIn, How, LEAST_EVERY, NAME_AT_MOST, Why, looking, reading, services, telling, upgrade,
+};
 
 pub(crate) fn follow(
     ctx: &ExecCtx,
@@ -16,13 +21,67 @@ pub(crate) fn follow(
     every: u32,
     how: Option<How>,
 ) -> Result<(), Error> {
+    let mut row = named_anew(ctx, name, url, every, how)?;
+    looking::asked_for(ctx, &mut row)?;
+    keep(ctx, &row)
+}
+
+pub(crate) fn open(
+    ctx: &ExecCtx,
+    name: String,
+    url: String,
+    every: u32,
+    how: Option<How>,
+) -> Result<(), Error> {
+    let row = named_anew(ctx, name, url, every, how)?;
+    wait_for_its_page(ctx, &row)?;
+    keep(ctx, &row)
+}
+
+/// Has a feed wait for a first page from whoever follows it, who sees from what is known of the service
+/// which page that is.
+fn wait_for_its_page(ctx: &ExecCtx, row: &FeedRow) -> Result<(), Error> {
+    let since = ctx.env().time;
+    keep_handed_in(ctx, row.id, &HandedIn { since, last: None })?;
+    let may_be_known = row.how == How::Standard;
+    let known = may_be_known.then(|| services::known(&row.url));
+    if let Some(found) = known.flatten() {
+        FOUND.put(ctx, &row.id, &found);
+    }
+    Ok(())
+}
+
+pub(crate) fn hand_in(ctx: &ExecCtx, name: &str, page: String) -> Result<(), Error> {
+    let by = ctx.sender_account()?;
+    let row = followed(ctx, name)?;
+    let Some(handed_in) = HANDED_IN.get(ctx, &row.id)? else {
+        return Err(wrong_state(format!(
+            "`{name}` is looked at from here, so nobody hands its page in: open is how you follow one of your own to do that"
+        )));
+    };
+    if row.by != by {
+        return Err(unauthorized(format!(
+            "the page of `{name}` is handed in by whoever opened it alone, since what it says rests on their word. {}",
+            ctx.ask_account_to_sign(row.by, "this op")?
+        )));
+    }
+    looking::handed_in(ctx, row, handed_in, page)
+}
+
+fn named_anew(
+    ctx: &ExecCtx,
+    name: String,
+    url: String,
+    every: u32,
+    how: Option<How>,
+) -> Result<FeedRow, Error> {
     let by = ctx.sender_account()?;
     may_be_named(ctx, &name)?;
     let url = opened(url)?;
     may_be_looked_at(every)?;
     let how = how.unwrap_or(How::Standard);
     may_be_read(&how)?;
-    let mut row = FeedRow {
+    let row = FeedRow {
         id: numbered(ctx)?,
         name,
         url,
@@ -40,8 +99,7 @@ pub(crate) fn follow(
         overflowed: None,
     };
     begins(ctx, &row);
-    looking::asked_for(ctx, &mut row)?;
-    keep(ctx, &row)
+    Ok(row)
 }
 
 /// Gives a name to the feed that has a number now. What is read by a description is a sample at first.
@@ -52,6 +110,7 @@ fn begins(ctx: &ExecCtx, row: &FeedRow) {
     }
 }
 
+/// From then on it is looked at. Where its page is handed in, what comes after the sample is news at once.
 pub(crate) fn confirm(ctx: &ExecCtx, name: &str) -> Result<(), Error> {
     ctx.sender_account()?;
     let mut row = followed(ctx, name)?;
@@ -60,12 +119,18 @@ pub(crate) fn confirm(ctx: &ExecCtx, name: &str) -> Result<(), Error> {
             "`{name}` waits for nobody to say that it reads right"
         )));
     }
-    if row.look.is_some() || row.trouble.is_some() {
+    let handed_in = HANDED_IN.get(ctx, &row.id)?;
+    let was_read = match &handed_in {
+        Some(handed_in) => handed_in.last.is_some(),
+        None => row.look.is_none() && row.trouble.is_none(),
+    };
+    if !was_read {
         return Err(wrong_state(format!(
             "`{name}` was not read yet, so nobody can have seen whether it reads right: feed says how it stands"
         )));
     }
     SAMPLES.remove(ctx, &row.id);
+    row.read = handed_in.and_then(|handed_in| handed_in.last);
     looking::asked_for(ctx, &mut row)?;
     keep(ctx, &row)
 }
@@ -79,6 +144,7 @@ pub(crate) fn change(
 ) -> Result<(), Error> {
     let mut row = followed(ctx, name)?;
     may_change(ctx, &row)?;
+    let is_handed_in = HANDED_IN.has(ctx, &row.id);
     if let Some(every) = every {
         may_be_looked_at(every)?;
         row.every = every;
@@ -99,6 +165,9 @@ pub(crate) fn change(
     }
     if is_read_anew {
         from_elsewhere(ctx, &mut row, url);
+        if is_handed_in {
+            wait_for_its_page(ctx, &row)?;
+        }
     }
     looking::asked_for(ctx, &mut row)?;
     keep(ctx, &row)

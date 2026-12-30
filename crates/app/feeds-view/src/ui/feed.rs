@@ -25,8 +25,8 @@ pub(super) fn page(view: &Feeds, feed: &Feed, look: Look, cx: &mut Context<Feeds
     let is_new = feed.read.is_none() && is_untroubled && !feed.sample.0;
     let found = feed.found.0.as_ref().filter(|_| !is_untroubled);
     let found = found.map(|found| design::quiet(say!(read_at, address = &found.at), theme));
-    let (who, since) = (view.named(feed.by), feed.followed);
-    let followed = cx.timed(move |now| words::followed_by(&who, since, now));
+    let (who, of) = (view.named(feed.by), feed.clone());
+    let followed = cx.timed(move |now| words::followed_by(&of, &who, now));
     column(look)
         .child(design::heading("feed-title", feed.name.clone(), 1, theme))
         .child(stood)
@@ -51,7 +51,7 @@ pub(super) fn page(view: &Feeds, feed: &Feed, look: Look, cx: &mut Context<Feeds
 
 /// Whether it was read by a description that nobody has said is right yet.
 fn waits_to_be_checked(feed: &Feed) -> bool {
-    feed.sample.0 && feed.trouble.is_none()
+    feed.sample.0 && feed.trouble.is_none() && words::waits_for_its_page(feed).is_none()
 }
 
 /// What may be done about it: anyone may say that it reads right, and the rest is for whoever followed it.
@@ -146,6 +146,7 @@ fn coming_up(
         held: |view| view.open.ahead.as_mut(),
         stands: |view| &mut view.open.stand_ahead,
         leads: |_| false,
+        is_on_a_page: true,
     };
     let row = |head: &Headline, cx: &mut Context<Feeds>| entry("ahead", view, feed, head, cx);
     let rows = list.drawn(Some(ahead), &view.open.stand_ahead, row, look, cx);
@@ -170,6 +171,7 @@ fn came(view: &Feeds, feed: &Feed, look: Look, cx: &mut Context<Feeds>) -> AnyEl
         held: |view| view.open.came.as_mut(),
         stands: |view| &mut view.open.stand,
         leads: |_| false,
+        is_on_a_page: true,
     };
     let row = |head: &Headline, cx: &mut Context<Feeds>| entry("entry", view, feed, head, cx);
     let ahead = view.open.ahead.as_ref();

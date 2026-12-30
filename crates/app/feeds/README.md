@@ -9,7 +9,8 @@ through a trigger, a task, a repository's checks.
 It has no code on any computer. The scheduler books each look, egress fetches the page, and reading it is
 part of a block: which address was asked, everything it answered and what was made of that stand on the
 chain, and every validator reads the page itself. What nobody here can check is the page as the computer
-that fetched it says it was; that computer signed for it.
+that fetched it says it was; that computer signed for it. Where a page wants a key, whoever has one reads it
+and hands it in, and signs for it in the same way.
 
 ## Follow something
 
@@ -54,8 +55,8 @@ Mina says: "tell me when the library our shop is built on has a new version."
 It ends once the page was read, or says why it can't be: an address that is wrong shows at once. What stands
 there on that day is kept and told to nobody.
 
-An address with a key or a password in it is never followed: everybody on the network reads it. What needs one
-is asked by a command on somebody's computer.
+An address with a key or a password in it is never followed: everybody on the network reads it. A page that wants
+one is read by whoever has it: `## Hand in a page that only you can read`.
 
 `change` moves a feed to another address or another rhythm, and `unfollow` ends it, by whoever followed it
 or an owner of the network.
@@ -102,6 +103,53 @@ is late." No format says what that list means, so somebody has to, once.
 
 A description stands with its feed, so whoever wants to follow a second list of the same service copies `how`
 from what `feeds` answers.
+
+## Hand in a page that only you can read
+
+Noor says: "when the issue about the till is closed in our private repository, go on with the task that waits for
+it." No request of this network can carry the key that opens that page, since everybody here reads each request.
+So whoever has the key reads the page, mostly an agent by a command on the computer the key is on, and hands it in.
+What comes of it is kept, told and waited for as if it had been looked at from here.
+
+1. **`open` it** in place of `follow`, with the address people know:
+
+   ```json
+   {"open": {"name": "shop/issues", "url": "https://github.com/acme/shop/issues", "every": 60, "how": null}}
+   ```
+
+   `every` is how often you mean to hand it in.
+2. **Read the page with your key.** Where the service is known here, `feed` answers under `found` the address to ask
+   and which parts of the answer are read. Any other list needs a `how`, as in `## Read a service by a description`.
+3. **Hand in what everybody here may read.** Every word of the page stands on the chain, whether it is read or not, so
+   leave the rest out of it:
+
+   ```sh
+   keep='"number", "title", "state", "html_url", "created_at", "pull_request"'
+   parts="map(with_entries(select(.key | IN($keep))) + {user: {login: .user.login}, body: .body[:1000]})"
+   gh api 'repos/acme/shop/issues?state=all&sort=updated&per_page=20' --jq "$parts" > issues.json
+   op=$(jq --raw-input --slurp '{hand_in: {name: "shop/issues", page: .}}' issues.json)
+   ducktape call ducktape-industries/feeds "$op"
+   ```
+
+   The answer says what came of it. What the first page holds is told to nobody. A page has at most 1 MB, but Linux
+   takes no more than 128 KiB in one argument of a command. That is why each text is cut here: 20 of them fit in any
+   language.
+
+   Keep every place that `found` or `how` names. Where no item has the one of `id`, `title`, `written`, `at` or `state`,
+   the page is refused, which is how you learn that the service calls it something else now. `{number, state}` in jq
+   would write a null there instead and hide that, so the command above picks out what is there. The other places are
+   missed by nobody: an entry then has no `link`, `author` or `text`, and what `leave_out` names keeps nothing out any
+   more. Without `pull_request` above, each pull request would come as an issue.
+4. **Do so again as often as you said.** harness's guide has how an agent books its next command, `## Later, and when
+   something happens`. Once two such times went by with no page, be it the first, `behind` lists the feed, so that a
+   computer that was switched off doesn't pass for a repository in which nothing happens.
+
+What such a page says rests on the word of whoever opened the feed. So they alone hand it in, and `feed` says who that
+is, in `by`. With a page that egress fetched, the whole answer of the server stands on the chain.
+
+A list is a sample here too, and waits for `confirm` after its first page. The same way brings in what no request
+reaches for another reason: a machine in the workshop, a file somebody's program writes, a calendar whose address is
+its key.
 
 ## Have something happen as it comes
 
@@ -151,6 +199,10 @@ says why, in `trouble`:
 
 A feed that was never read whole is looked at once and then no more, until `change`: with nothing but its
 name, `change` looks again.
+
+One whose page is handed in has no `trouble`, since a page that does not read is refused as it is handed in. Where
+`behind` lists it, whoever stands in `by` hands nothing in: their command has stopped, or their computer, or the
+command never ran. `handed_in` says when the `last` page came, and `since` when one is waited for where none did.
 
 A feed whose `sample` is true is in no trouble: it waits for `confirm`.
 
@@ -222,6 +274,7 @@ cleared like that of a feed nobody follows. As that is done, whoever waits at an
 | `known/` | Every id a feed ever had |
 | `found/` | What is read in place of a feed's address, and how |
 | `sample/` | The feeds read by a description that wait for `confirm` |
+| `handed-in/` | Since when a feed whose page is handed in waits for one, and when the last came |
 | `stands/` | How each entry stands, for feeds whose source says so |
 | `latest/` | Those of them that are kept whole, in the order in which each last came or moved |
 | `times-moved/` | How often an entry of a name moved. It stays when the feed ends |

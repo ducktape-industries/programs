@@ -33,6 +33,23 @@ pub(crate) fn follow() -> Op {
     }
 }
 
+pub(crate) fn open() -> Op {
+    Op::Open {
+        name: "shop/issues".into(),
+        url: "https://github.com/acme/shop/issues".into(),
+        every: 60,
+        how: None,
+    }
+}
+
+pub(crate) fn hand_in() -> Op {
+    let issue = r#"{"number": 7, "title": "The till prints twice", "state": "open", "user": {"login": "mina"}, "body": "", "html_url": "https://github.com/acme/shop/issues/7", "created_at": "2027-01-05T09:00:00Z"}"#;
+    Op::HandIn {
+        name: "shop/issues".into(),
+        page: format!("[{issue}]"),
+    }
+}
+
 pub(crate) fn change() -> Op {
     Op::Change {
         name: name(),

@@ -95,6 +95,8 @@ pub(super) struct Listed<T: 'static> {
     pub(super) held: fn(&mut Feeds) -> Option<&mut Paged<T, Feeds>>,
     pub(super) stands: fn(&mut Feeds) -> &mut Stand,
     pub(super) leads: fn(&T) -> bool,
+    /// Whether it stands on an open page, whose words those of its rows are then in line with.
+    pub(super) is_on_a_page: bool,
 }
 
 impl<T: PartialEq + Clone + 'static> Listed<T> {
@@ -107,9 +109,14 @@ impl<T: PartialEq + Clone + 'static> Listed<T> {
         cx: &mut Context<Feeds>,
     ) -> AnyElement {
         let list_held = self.held;
+        let is_on_a_page = self.is_on_a_page;
+        let in_line = |rows: Div| match is_on_a_page {
+            true => rows.mx(-design::space::BLOCK),
+            false => rows,
+        };
         let coming = || {
             let rows = to_come(look).rows(design::Lead::Nothing, design::placeholder::ROWS);
-            rows.build().into_any_element()
+            in_line(div()).child(rows.build()).into_any_element()
         };
         let Some(held) = held else {
             return coming();
@@ -143,7 +150,7 @@ impl<T: PartialEq + Clone + 'static> Listed<T> {
         });
         let names = (self.more, self.named);
         let more = design::show_more(held.further(), names, look.ladder, look.theme, more);
-        div()
+        in_line(div())
             .flex()
             .flex_col()
             .child(self.walked(stand, rows, held.goes_on(), look, cx))

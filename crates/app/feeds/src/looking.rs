@@ -1,16 +1,22 @@
 //! A look at a feed, from its booking to its end. `Due` books the one after it and begins it, `Look`
 //! asks egress for the page and waits as long as that takes, and whatever has come of the feed in the
 //! meantime (another look, another address, nobody who follows it) leaves an answer that comes late with
-//! nothing to do.
+//! nothing to do. A page that is handed in is read the same way, with nothing booked and nothing asked.
 use ::program::within::filled_by;
-use ::program::{Ctx, Error, ExecCtx, MessageId, Outcome, QueryCtx, Reply as Wanted, unauthorized};
+use ::program::{
+    Ctx, Error, ExecCtx, MessageId, Outcome, QueryCtx, Reply as Wanted, invalid, unauthorized,
+};
 use awaits_contract::{Ending, Ends as _, WorkEnd, cancelled};
 use pending_trait::Delivery;
 use scheduler_contract::{Op as Scheduler, RunRefused, When};
 
 use crate::fetching::{self, Came, Page};
-use crate::state::{FEEDS, FOUND, FeedId, FeedRow, Look, SAMPLES, SENT, keep};
-use crate::{Found, How, Op, Trouble, Why, landing, reading, services, telling};
+use crate::state::{
+    FEEDS, FOUND, FeedId, FeedRow, HANDED_IN, Look, SAMPLES, SENT, keep, keep_handed_in,
+};
+use crate::{
+    Found, HandedIn, How, Op, PAGE_AT_MOST, Trouble, Why, landing, reading, services, telling,
+};
 
 /// The name egress keeps a look's request under, so that it can be taken back.
 fn delivery(feed: FeedId, look: u64) -> Delivery {
@@ -56,8 +62,11 @@ fn begin(ctx: &ExecCtx, row: &mut FeedRow, asked: Option<u64>) {
     SENT.put(ctx, &sent.seq, &(feed, look));
 }
 
-/// Begins a look whose end whoever sent this op hears.
+/// Begins a look whose end whoever sent this op hears. Where the page is handed in there is none to begin.
 pub(crate) fn asked_for(ctx: &ExecCtx, row: &mut FeedRow) -> Result<(), Error> {
+    if HANDED_IN.has(ctx, &row.id) {
+        return ctx.ending(Ending::Now);
+    }
     given_up(ctx, row, "it was changed again before it was read")?;
     let asked = row.looks + 1;
     ctx.ending(Ending::later(&(row.id, asked), telling::address(ctx, row)))?;
@@ -264,12 +273,7 @@ fn over(
     };
     match landed {
         Ok(said) => {
-            row.look = None;
-            row.trouble = None;
-            match SAMPLES.has(ctx, &row.id) {
-                true => (row.next, row.tag) = (None, None),
-                false => row.read = Some(ctx.env().time),
-            }
+            was_read(ctx, &mut row);
             if let Some(found) = found {
                 FOUND.put(ctx, &row.id, &found);
             }
@@ -277,6 +281,43 @@ fn over(
         }
         Err(why) => failed(ctx, &mut row, look, why)?,
     }
+    keep(ctx, &row)
+}
+
+fn was_read(ctx: &ExecCtx, row: &mut FeedRow) {
+    row.look = None;
+    row.trouble = None;
+    match SAMPLES.has(ctx, &row.id) {
+        true => (row.next, row.tag) = (None, None),
+        false => row.read = Some(ctx.env().time),
+    }
+}
+
+/// Reads a page that whoever follows the feed asked its server for. One that does not read is refused, so
+/// they hear of it at once and nothing is in the way of the next.
+pub(crate) fn handed_in(
+    ctx: &ExecCtx,
+    mut row: FeedRow,
+    handed_in: HandedIn,
+    text: String,
+) -> Result<(), Error> {
+    let found = FOUND.get(ctx, &row.id)?;
+    let how = found.map_or_else(|| row.how.clone(), |found| found.how);
+    let page = Page {
+        is_cut: text.len() > PAGE_AT_MOST,
+        text,
+        tag: None,
+    };
+    let landed = match page.is_cut {
+        true => Err(Why::TooLong),
+        false => landing::landed(ctx, &mut row, &how, Some(page))?,
+    };
+    let said = landed
+        .map_err(|why| invalid(format!("the page of `{}` can't be read: {why}", row.name)))?;
+    was_read(ctx, &mut row);
+    let last = Some(ctx.env().time);
+    keep_handed_in(ctx, row.id, &HandedIn { last, ..handed_in })?;
+    ctx.set_return_data(abi::encode(&said));
     keep(ctx, &row)
 }
 
