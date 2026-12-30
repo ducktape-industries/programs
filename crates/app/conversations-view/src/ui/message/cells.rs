@@ -56,8 +56,6 @@ pub(crate) fn controls(chat: &Conversation, message: &ChatMessage, pane: Pane) -
             controls.extend(name.map(Control::Profile));
             controls.extend(crate::origins::control(message));
             controls.extend((lock.filter(|lock| lock.opens)).map(|_| Control::Proof));
-            let block = chat.post_debug.block(message.height);
-            controls.extend(block.map(view::explorer::block).map(Control::Height));
             controls.extend(accessory(Slot::Byline));
         }
         false => match lock {

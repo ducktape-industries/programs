@@ -109,18 +109,17 @@ pub(crate) fn busy(
     cx: &mut Context<Conversation>,
 ) -> AnyElement {
     let who = name(chat, &holder.principal);
-    frame(hold(chat, pane, holder, Some(&who), (theme, ladder), cx)).into_any_element()
+    frame(hold(chat, pane, Some(&who), (theme, ladder), cx)).into_any_element()
 }
 
 pub(crate) fn hold(
     chat: &Conversation,
     pane: Pane,
-    holder: &Holder,
     who: Option<&str>,
     (theme, ladder): (&Theme, &Ladder),
     cx: &mut Context<Conversation>,
 ) -> Stateful<Div> {
-    let said = words::busy(who, chat.post_debug.block(holder.height));
+    let said = words::busy(who);
     let (id, thread) = match pane {
         Pane::Timeline => ("chat-busy-timeline", None),
         Pane::Thread(root) => ("chat-busy-thread", Some(root)),

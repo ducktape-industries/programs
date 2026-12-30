@@ -1,5 +1,5 @@
 //! The lock by a sealed message, open while it is on its way and closed once the network holds it,
-//! and the card it opens: the message's words over the bytes, hash, block and keys the network has.
+//! and the card it opens: the message's words over the bytes, hash and keys the network has.
 use proof_view::{Card, ENCRYPTED};
 use view::design::Ladder;
 use view::prelude::*;
@@ -131,7 +131,6 @@ fn facts(
         theme,
         given: &chat.answers,
         answers: |chat: &mut Conversation| &mut chat.answers,
-        leaves: |chat, _| chat.close_menu(),
     };
     let wrote = chat.holds_words(message.seq).then(|| {
         let whose = match chat.wrote(menu.pane, message.seq) {
@@ -143,7 +142,7 @@ fn facts(
     let held: Vec<AnyElement> = match &chat.proof.held {
         Loadable::Ready(held) | Loadable::Reloading(held, _) => {
             let bytes = match &held.bytes {
-                Some(bytes) => card.sealed(words::ENCRYPTED_MESSAGE, bytes, message.height, cx),
+                Some(bytes) => card.sealed(words::ENCRYPTED_MESSAGE, bytes, cx),
                 None => proof_view::section().child(card.remark(words::ENCRYPTED_NOT_FOUND)),
             };
             let names = chat.names();

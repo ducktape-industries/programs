@@ -280,9 +280,8 @@ fn rows(
                     Some(draft) => {
                         let seen: &Conversation = chat;
                         let held = held_draft.as_ref().filter(|h| h.principal == draft.author);
-                        let held = held.map(|holder| {
-                            crate::ui::answering::hold(seen, pane, holder, None, look, cx)
-                        });
+                        let held =
+                            held.map(|_| crate::ui::answering::hold(seen, pane, None, look, cx));
                         if seen.full_width {
                             return super::full::typing(seen, draft, pane, held, look);
                         }

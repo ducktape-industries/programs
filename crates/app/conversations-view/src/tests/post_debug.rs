@@ -2,6 +2,7 @@
 use super::*;
 use agents_trait::{Made, Which, Work, Wrote};
 use conversations::{Block, PROGRAM, namespace};
+use view::methods::HostDebug;
 
 fn made(effort: Option<&str>) -> Made {
     Made {
@@ -102,6 +103,11 @@ fn discussion_uses_the_answer_once_and_takes_it_up_as_the_turn_records() {
         debug::debug(&mut cx, false);
         assert!(cx.find(&id).is_none());
         assert!(cx.find("chat-message-comment-debug").is_none());
+        debug::debug(&mut cx, true);
+        assert!(cx.find(&id).is_some());
+        cx.host().stream::<HostDebug>().refuse("unsupported", "off");
+        cx.run_until_parked();
+        assert!(cx.find(&id).is_none(), "a host that tells of no debug mode");
     }
 }
 

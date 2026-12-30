@@ -242,7 +242,6 @@ impl Conversation {
     ) {
         match control {
             Control::Profile(_) => self.open_menu(pane, seq, Mode::Profile, from, window, cx),
-            Control::Height(link) => cx.host().open_link(&link),
             Control::Proof => self.open_menu(pane, seq, Mode::Proof, from, window, cx),
             Control::ProgramOpen(link) => self.open_link(link, cx),
             Control::Reaction { emoji, add } => self.react(seq, emoji, add, cx),

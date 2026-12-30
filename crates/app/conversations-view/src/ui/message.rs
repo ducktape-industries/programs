@@ -235,7 +235,6 @@ pub(crate) struct Shared {
     said_alone: bool,
     narrow: bool,
     me: Option<Principal>,
-    debug: crate::post_debug::PostDebug,
     names: Names,
     names_are_refused: bool,
     writable: bool,
@@ -256,7 +255,6 @@ impl Shared {
             said_alone: chat.said_alone,
             narrow: chat.layout.narrow(),
             me: chat.me(),
-            debug: chat.post_debug,
             names: chat.names().clone(),
             names_are_refused: chat.accounts.refused().is_some(),
             writable: chat.may_write(),
@@ -414,10 +412,7 @@ pub fn card(
             let aside = message.show_author.then(|| {
                 let held = full::room_for_the_time_it_lands_with(chat, &message, pane);
                 let beside = after_the_name(chat, &message, pane, &cells, cx, theme, ladder);
-                let aside = full::aside(theme, ladder).children(held).children(beside);
-                aside.when(chat.post_debug.says_blocks(), |aside| {
-                    aside.min_h(Rems(ladder.hit.0 + full::UNDER_ASIDE.0))
-                })
+                full::aside(theme, ladder).children(held).children(beside)
             });
             let line = full::own(chat, &message, said, aside, (theme, ladder));
             let opens = took.then(|| taken(took, head, (FULL_OWN_TAKES, UNDER_HEAD), div()));
@@ -1468,9 +1463,6 @@ fn header(
         .flex()
         .items_center()
         .gap(design::space::XXS)
-        .when(chat.post_debug.says_blocks(), |header| {
-            header.min_h(ladder.hit)
-        })
         .children(face.map(|face| div().mr(design::space::XXS).child(face)))
         .child(author)
         .children(stands);
@@ -1519,9 +1511,7 @@ fn after_the_name(
 ) -> Vec<AnyElement> {
     let mut after = Vec::new();
     let name = Head::of(chat, pane, ladder).name;
-    let block = chat.post_debug.block(message.height);
     if let Some(time) = message.time {
-        let clock = design::clock(time);
         after.push(
             div()
                 .id(format!("chat-message-{}-time", message.id))
@@ -1529,7 +1519,7 @@ fn after_the_name(
                 .map(|said| design::on_baseline(said, design::text::CAPTION, name.size))
                 .text_color(theme.muted)
                 .whitespace_nowrap()
-                .child(full::time_before(clock, block.is_some()))
+                .child(design::clock(time))
                 .into_any_element(),
         );
     }
@@ -1537,19 +1527,6 @@ fn after_the_name(
         after.extend(delivery(chat, message, cx, theme, ladder));
     }
     after.extend(lock(chat, message, pane, cells, cx, theme, ladder));
-    if let Some(height) = block {
-        let href = view::explorer::block(height);
-        let active = cells.on(&Control::Height(href.clone()));
-        let id = format!("chat-message-{}-height", message.id);
-        let label = full::block_said(height);
-        let link = design::link(id.clone(), label.clone(), href, ladder, theme)
-            .aria_label(say!(open_label_in_explorer, label));
-        after.push(cell(
-            &id,
-            true,
-            design::item(link, view::Role::Link, active),
-        ));
-    }
     let look = (theme, ladder);
     after.extend(accessory(
         chat,

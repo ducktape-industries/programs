@@ -1,6 +1,6 @@
 //! What the network holds of one mail and of the key that opens it, read while its card is open, and the
 //! public keys of who reads its address now.
-use conversations_contract::{Address, ask};
+use conversations_contract::ask;
 use email_contract::{Mail, MailId, Mailbox};
 use view::prelude::*;
 
@@ -12,7 +12,7 @@ pub(crate) struct Proof {
 }
 
 pub(crate) struct Key {
-    pub(crate) sealed: Option<(Vec<u8>, u64)>,
+    pub(crate) sealed: Option<Vec<u8>>,
     pub(crate) readers: Vec<(u64, Vec<u8>)>,
 }
 
@@ -59,7 +59,7 @@ async fn key_of(host: Host, mailbox: Mailbox, mail: Mail) -> Result<Key, Error> 
     });
     let sealed = async {
         match (mail.sealed.under_a_key(), &mailbox.key) {
-            (Some(key), _) => Ok(Some((key.bytes, mail.kept.height))),
+            (Some(key), _) => Ok(Some(key.bytes)),
             (_, Some(own)) => key_message(&host, &mailbox, own.post).await,
             (_, None) => Ok(None),
         }
@@ -73,27 +73,13 @@ async fn key_of(host: Host, mailbox: Mailbox, mail: Mail) -> Result<Key, Error> 
     })
 }
 
-async fn key_message(
-    host: &Host,
-    mailbox: &Mailbox,
-    post: u64,
-) -> Result<Option<(Vec<u8>, u64)>, Error> {
-    let resource = email_sealed::thing(mailbox.home());
+async fn key_message(host: &Host, mailbox: &Mailbox, post: u64) -> Result<Option<Vec<u8>>, Error> {
     let message = ask::MlsSealed {
-        resource: resource.clone(),
+        resource: email_sealed::thing(mailbox.home()),
         after: post.saturating_sub(1),
         limit: 1,
     };
-    let row = ask::RootsBetween {
-        at: Address::of(resource),
-        viewer: Vec::new(),
-        from: post,
-        before: Some(post + 1),
-        limit: 1,
-    };
-    let (message, row) = futures::future::try_join(host.query(message), host.query(row)).await?;
-    let message = message.into_iter().find(|message| message.seq == post);
-    Ok(message
-        .zip(row.items.first())
-        .map(|(message, row)| (message.message, row.height)))
+    let mut held = host.query(message).await?.into_iter();
+    let message = held.find(|message| message.seq == post);
+    Ok(message.map(|message| message.message))
 }

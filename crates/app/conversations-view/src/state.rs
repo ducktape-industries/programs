@@ -19,7 +19,7 @@ pub struct Conversation {
     #[serde(skip)]
     pub(crate) shared: files_sealed::settings::Shared,
     #[serde(skip)]
-    pub(crate) post_debug: crate::post_debug::PostDebug,
+    pub(crate) in_debug: bool,
     #[serde(skip)]
     pub(crate) origins: crate::origins::Origins,
     #[serde(skip)]
@@ -1038,8 +1038,6 @@ impl InThread {
 pub enum Control {
     /// a run's face or name: its author's card
     Profile(u64),
-    /// the block link in the header: `link`
-    Height(String),
     /// a program post's "Open in …": `link`
     ProgramOpen(String),
     Reaction {

@@ -481,7 +481,7 @@ What the two say to each other is `conversation::frame` (`crates/lib/conversatio
   `seal` moves. The answers are kept for each place while the reader stays the same. The
   view holds no key of the conversation, only each opened message's files' own. "Encryption details" in a sealed message's menu, and the lock by a post just
   sent, open a card of what the network holds of it, read as the card opens (`proof.rs`, by conversations-sealed's
-  `held`, drawn by proof-view): the first bytes and length of what was posted, their SHA-256, its block,
+  `held`, drawn by proof-view): the first bytes and length of what was posted, their SHA-256,
   and by account the public keys of who is in the conversation. With the seal it reads conversations' `Restarts`, and draws "Started again" above the
   first message past each place the conversation started again, so a reader sees why the older ones
   above it do not open.
@@ -909,10 +909,10 @@ as they were:
 - A ground means one thing: the reader's own, their words and the field they write in. Their words stand
   in a soft box at the right, on a phone and on a desktop, under no face and no name: the side they stand at
   says whose they are before a word is read. They take the width there is, so a line of
-  theirs wraps only where the pane ends: their time, and in debug mode their block, stand at the left of the
+  theirs wraps only where the pane ends: their time stands at the left of the
   box where the line has room left for both, and on the next one, at the box's edge, where it
   has none. The layout says which (`full::beside_or_else_under`: a row that wraps, the words first).
-  A post on its way has that room already, as wide as the newest time and block that landed
+  A post on its way has that room already, as wide as the newest time that landed
   (`full::room_for_the_time_it_lands_with`), so it stands still as it lands. What they hand
   over stands outside it, so no box holds another: a table and code as wide as the pane, a link's
   card, a quote, a picture and a file at the box's edge, as wide as they are (`full::own`,
@@ -1005,13 +1005,11 @@ wrap, and scroll to what is left.
 
 ## Debug mode
 
-The view follows the host’s debug setting (`HostDebug`). Only in debug mode does it show a
-recorded block number: beside the time as an Explorer link on desktop, after a held message's
-author and time under its More on a phone, and on the line that says who is answering. Switching modes updates the open
-conversation, including posts by people. The time, answering status and Break action do not
-depend on debug mode.
+The view follows the host’s debug setting (`HostDebug`), and a switch of it changes the open conversation.
+No mode shows the block a message was written in: whoever saw the number asked what it was, and it says
+nothing about the message.
 
-On both desktop and phone, debug mode also shows each agent post’s conversation and,
+On both desktop and phone, debug mode shows each agent post’s conversation and,
 when the answer has recorded, its model, requested effort (when known), input and output
 tokens, cached input and available context percentage. The `agents` trait's `At`, asked which
 conversations wrote them, tells the visible agent posts, and a post it accounted for is not asked about again. Parent activity notices such as those in Pages Discussion

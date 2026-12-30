@@ -3,7 +3,7 @@
 use super::seals::left_and_reopened;
 use super::*;
 use conversations::frame::{Given, POST, Posted, SEALED_OPEN, SealedOpen, SealedOpened};
-use view::methods::{ClipboardWrite, FrameAsk, Framing, FramingGiven, LinkPlace};
+use view::methods::{ClipboardWrite, FrameAsk, Framing, FramingGiven};
 
 const SAID: &str = "the offer is 40";
 const HASH_OF_THE_BYTES: &str =
@@ -398,13 +398,7 @@ fn shows_the_encrypted_message(cx: &mut TestAppContext, whose: &str, said: &str)
     let copied = [HASH_OF_THE_BYTES.replace(' ', ""), "08".repeat(32)];
     assert_eq!(cx.host().requests::<ClipboardWrite>(), copied);
     assert_eq!(cx.answers(), [(1, "Copied"), (2, "Copied")]);
-    cx.simulate_click("chat-proof-block");
-    cx.run_until_parked();
-    assert_eq!(
-        cx.host().visited(LinkPlace::Here),
-        [view::explorer::block(1)]
-    );
-    assert!(!cx.has_text(&words::ENCRYPTED_MESSAGE));
+    assert!(!cx.has_text("Explorer"), "it names no block: {texts:?}");
 }
 
 #[test]

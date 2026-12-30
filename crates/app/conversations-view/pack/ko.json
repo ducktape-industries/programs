@@ -143,10 +143,6 @@
     "{author} wrote",
     "{author, particle, 이/가} 씀"
   ],
-  "block_height": [
-    "block {height}",
-    "블록 {height}"
-  ],
   "break_": [
     "Break",
     "‘답하는 중’ 해제"
@@ -727,10 +723,6 @@
     "{name} didn’t upload: {why}",
     "{name} 업로드 실패: {why}"
   ],
-  "name_is_answering_here_since": [
-    "{name} is answering here since block {height}",
-    "{name, particle, 이/가} 블록 {height}부터 여기서 답하는 중"
-  ],
   "name_is_typing": [
     "{name} is typing",
     "{name} 입력 중"
@@ -910,10 +902,6 @@
   "open_in_program": [
     "Open in {program}",
     "{program}에서 열기"
-  ],
-  "open_label_in_explorer": [
-    "Open {label} in Explorer",
-    "‘탐색기’에서 {label} 열기"
   ],
   "open_message": [
     "Open message",
@@ -1378,10 +1366,6 @@
   "signed_as_you_name_account": [
     "Signed as you ({name}, #{account})",
     "내 계정으로 서명 ({name}, #{account})"
-  ],
-  "since_block_height": [
-    "since block {height}",
-    "블록 {height}부터"
   ],
   "skin_tone": [
     "Skin tone",

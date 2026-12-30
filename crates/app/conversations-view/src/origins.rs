@@ -129,8 +129,7 @@ impl Conversation {
 
     pub(crate) fn follow_post_facts(&mut self, cx: &mut Context<Self>) {
         let shown = self.posts_by_agents();
-        let shows_answers = self.post_debug.says_blocks();
-        let unsaid = self.origins.unsaid(shown, shows_answers);
+        let unsaid = self.origins.unsaid(shown, self.in_debug);
         match unsaid.is_empty() {
             true => self.origins.told.rest(),
             false => {

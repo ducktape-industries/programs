@@ -1,43 +1,21 @@
-//! The conversation's debug setting controls block metadata and recorded agent diagnostics: a line
-//! over a post's words, or where words take the whole width, with the post's origin in a sheet. Words that
-//! float over another's screen have no such line.
+//! What debug mode adds: how an agent wrote each of its posts, in a line over the post's words, or where
+//! words take the whole width, with the post's origin in a sheet. Words that float over another's screen
+//! have no such line.
 use crate::message::ChatMessage;
 use crate::{Conversation, words};
 use view::design::Ladder;
 use view::prelude::*;
 
-#[derive(Clone, Copy, Default, PartialEq)]
-pub(crate) struct PostDebug {
-    enabled: bool,
-}
-
-impl PostDebug {
-    /// Whether a delivered post says its block beside its time, on a line as tall as that link is.
-    pub(crate) fn says_blocks(self) -> bool {
-        self.enabled
-    }
-
-    pub(crate) fn block(self, height: u64) -> Option<u64> {
-        (self.enabled && height > 0).then_some(height)
-    }
-}
-
 impl Conversation {
-    pub(crate) fn set_debug(&mut self, enabled: bool, cx: &mut Context<Self>) {
-        if self.post_debug.enabled == enabled {
-            return;
+    pub(crate) fn set_debug(&mut self, in_debug: bool, cx: &mut Context<Self>) {
+        if self.in_debug != in_debug {
+            self.in_debug = in_debug;
+            cx.notify();
         }
-        self.post_debug.enabled = enabled;
-        for pane in self.panes() {
-            let cursor = self.cursor(pane);
-            self.set_cursor(pane, crate::state::Cursor { cell: 0, ..cursor });
-        }
-        cx.notify();
     }
 
     pub(crate) fn post_debug_line(&self, message: &ChatMessage) -> Option<String> {
-        let visible =
-            self.post_debug.enabled && message.agent && !message.pending && !message.deleted;
+        let visible = self.in_debug && message.agent && !message.pending && !message.deleted;
         if !visible {
             return None;
         }

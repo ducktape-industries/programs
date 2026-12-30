@@ -39,7 +39,6 @@ fn facts(
         theme: &look.theme,
         given: &view.copied,
         answers: |view: &mut Email| &mut view.copied,
-        leaves: |view, cx| view.close_proof(cx),
     };
     let (of_mail, of_key) = (card("email-proof"), card("email-proof-key"));
     let whose = match mail.way {
@@ -53,19 +52,12 @@ fn facts(
     let size = design::byte_size(mail.sealed.size);
     let sealed = &mail.sealed.envelope;
     let sealed = of_mail
-        .sealed(
-            say!(encrypted_subject_and_first),
-            sealed,
-            mail.kept.height,
-            cx,
-        )
+        .sealed(say!(encrypted_subject_and_first), sealed, cx)
         .child(of_mail.about(words::the_rest_is_sealed(&size)));
     let key = match &proof.key {
         Loadable::Ready(key) | Loadable::Reloading(key, _) => {
             let bytes = match &key.sealed {
-                Some((bytes, height)) => {
-                    of_key.sealed(say!(key_that_opens_it_sealed), bytes, *height, cx)
-                }
+                Some(bytes) => of_key.sealed(say!(key_that_opens_it_sealed), bytes, cx),
                 None => proof_view::section().child(of_key.remark(say!(key_message_isnt_there))),
             };
             let whose = |account| view.named(account);

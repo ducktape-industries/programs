@@ -1763,14 +1763,10 @@ fn a_mails_encryption_details_show_what_the_network_holds_and_the_keys_its_reade
         desk.sees(&sha256(&mail.sealed.content));
         desk.sees(say!(key_that_opens_it_sealed));
         assert!(desk.cx.find("email-proof-key-key-0").is_some(), "my key");
+        assert!(!desk.cx.has_text("Explorer"), "it names no block");
         desk.goes_back();
         assert!(!desk.cx.has_text("Mina Park wrote"));
         desk.sees("Invoice for December");
-        desk.clicks("proof-1");
-        desk.clicks("email-proof-block");
-        let block = view::explorer::block(mail.kept.height);
-        assert_eq!(desk.cx.host().requests::<LinkVisit>()[0].link, block);
-        assert!(!desk.cx.has_text("Mina Park wrote"), "it left the card");
     }
 }
 

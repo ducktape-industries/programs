@@ -228,12 +228,10 @@ pub(crate) fn answering_under(names: &[String]) -> Option<(String, &'static str)
     }
 }
 
-pub(crate) fn busy(name: Option<&str>, height: Option<u64>) -> String {
-    match (name, height) {
-        (Some(name), Some(height)) => say!(name_is_answering_here_since, name, height),
-        (Some(name), None) => answering(name),
-        (None, Some(height)) => say!(since_block_height, height),
-        (None, None) => say!(answering_here).to_owned(),
+pub(crate) fn busy(name: Option<&str>) -> String {
+    match name {
+        Some(name) => answering(name),
+        None => say!(answering_here).to_owned(),
     }
 }
 

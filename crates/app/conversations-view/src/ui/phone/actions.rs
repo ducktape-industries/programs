@@ -349,19 +349,9 @@ pub(super) fn cells(
     Rows { drawn, count }
 }
 
-pub(super) fn about(
-    chat: &Conversation,
-    message: &ChatMessage,
-    theme: &Theme,
-    ladder: &Ladder,
-) -> Stateful<Div> {
+pub(super) fn about(message: &ChatMessage, theme: &Theme, ladder: &Ladder) -> Stateful<Div> {
     let when = message.time.map(design::clock);
-    let block = chat.post_debug.block(message.height);
-    let about = [
-        Some(message.author.clone()),
-        when,
-        block.map(|height| say!(block_height, height)),
-    ];
+    let about = [Some(message.author.clone()), when];
     let about = about.into_iter().flatten().collect::<Vec<_>>().join(" · ");
     let line = div()
         .truncate()

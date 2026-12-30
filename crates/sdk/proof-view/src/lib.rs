@@ -7,7 +7,7 @@ extern crate view as _;
 use sha2::{Digest, Sha256};
 use view::design::{self, Answers, Ladder, ValueToCopy};
 use view::prelude::*;
-use view::{Div, Stateful, explorer};
+use view::{Div, Stateful};
 
 const BYTES_SHOWN: usize = 64;
 const WORDS_SHOWN: usize = 3;
@@ -16,15 +16,14 @@ const HEARD: usize = 32;
 pub const ENCRYPTED: Words = crate::sentences::encrypted;
 pub const ENCRYPTION_DETAILS: Words = crate::sentences::encryption_details;
 
-/// The sections of a card in the view `V`, each `id` its own on the page. A press on a block leaves the
-/// card by `leaves`, and a press on a hash or a key is answered in `answers`.
+/// The sections of a card in the view `V`, each `id` its own on the page. A press on a hash or a key is
+/// answered in `answers`.
 pub struct Card<'a, V> {
     pub id: &'static str,
     pub ladder: &'a Ladder,
     pub theme: &'a Theme,
     pub given: &'a Answers,
     pub answers: fn(&mut V) -> &mut Answers,
-    pub leaves: fn(&mut V, &mut Context<V>),
 }
 
 pub fn column(theme: &Theme) -> Div {
@@ -90,15 +89,8 @@ impl<V: 'static> Card<'_, V> {
             .aria_value(said)
     }
 
-    /// What the network holds since the block at `height`: its first bytes and length, what it hashes to
-    /// and that block.
-    pub fn sealed(
-        &self,
-        what: impl Into<SharedString>,
-        bytes: &[u8],
-        height: u64,
-        cx: &mut Context<V>,
-    ) -> Div {
+    /// What the network holds: its first bytes and length, and what it hashes to.
+    pub fn sealed(&self, what: impl Into<SharedString>, bytes: &[u8], cx: &mut Context<V>) -> Div {
         let head = div()
             .flex()
             .justify_between()
@@ -119,34 +111,10 @@ impl<V: 'static> Card<'_, V> {
             .shown(grouped(&hash, 4))
             .copies(self.given, self.answers, cx)
             .text_type(self.ladder.caption);
-        let block = self.block(height, cx);
         section()
             .child(head)
             .child(plate)
             .child(self.fact("SHA-256", hash))
-            .child(self.fact(say!(block), block))
-    }
-
-    fn block(&self, height: u64, cx: &mut Context<V>) -> Stateful<Div> {
-        let leaves = self.leaves;
-        let open = cx.listener(move |view, _: &ClickEvent, _, cx| {
-            leaves(view, cx);
-            cx.host().open_link(&explorer::block(height));
-            cx.notify();
-        });
-        div()
-            .id(self.named("block"))
-            .resource(explorer::block(height))
-            .role(Role::Link)
-            .aria_label(say!(open_block_height_in_explorer, height))
-            .focusable()
-            .flex()
-            .items_center()
-            .min_h(self.ladder.hit)
-            .text_type(self.ladder.caption)
-            .text_decoration_1()
-            .on_click(open)
-            .child(design::grouped(height))
     }
 
     /// Whose keys `what` they are, each account's name once over its own.

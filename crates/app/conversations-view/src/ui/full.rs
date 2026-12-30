@@ -15,7 +15,7 @@ use crate::quoting::QUOTED_SOURCE;
 use crate::{Conversation, Pane};
 
 /// Under what stands beside a box, so it ends where the last line in the box does.
-pub(crate) const UNDER_ASIDE: Rems = space::XXS;
+const UNDER_ASIDE: Rems = space::XXS;
 pub(super) const FACE: Face = Face::of(32.);
 pub(super) const NAME: Rems = design::text::SECTION;
 pub(crate) const COLUMN: Rems = design::rem(768.);
@@ -167,33 +167,14 @@ pub(super) fn room_for_the_time_it_lands_with(
     chat: &Conversation,
     message: &ChatMessage,
     pane: Pane,
-) -> Vec<Div> {
-    let will_land = message.time.is_none() && !message.failed;
-    let messages = chat.messages(pane);
-    let landed = messages.iter().rfind(|landed| landed.time.is_some());
-    let Some(landed) = landed.filter(|_| will_land) else {
-        return Vec::new();
-    };
-    let block = chat.post_debug.block(landed.height);
-    let block = block.filter(|_| !chat.layout.ladder.touch);
-    let time = landed.time.map(design::clock);
-    let time = time.map(|time| time_before(time, block.is_some()));
-    let time = time.map(|time| div().whitespace_nowrap().child(time));
-    let block = block.map(|height| design::link_box(block_said(height), &chat.layout.ladder));
-    let held = time.into_iter().chain(block);
-    held.map(|held| held.invisible()).collect()
-}
-
-pub(super) fn time_before(time: String, a_block: bool) -> String {
-    match a_block {
-        true => format!("{time} ·"),
-        false => time,
+) -> Option<Div> {
+    if message.time.is_some() || message.failed {
+        return None;
     }
-}
-
-pub(super) fn block_said(height: u64) -> String {
-    let height = design::grouped(height);
-    say!(block_height, height)
+    let messages = chat.messages(pane);
+    let time = messages.iter().rev().find_map(|landed| landed.time)?;
+    let time = div().whitespace_nowrap().child(design::clock(time));
+    Some(time.invisible())
 }
 
 pub(super) fn unsent(

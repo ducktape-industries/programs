@@ -6,9 +6,9 @@ and email-view on a mail. It links no program: the view reads what stands on the
 conversation by conversations-sealed's `held`.
 
 - `Card` draws the pieces of a card, each a section, so a view puts its own in the order it needs: `title`,
-  `words` over what it opens to, `sealed` for bytes with their length, SHA-256 and block, `keys`, and, where
+  `words` over what it opens to, `sealed` for bytes with their length and SHA-256, `keys`, and, where
   there are no bytes to show, `reading` while they are read and `remark` for why there are none. The whole of a hash and of a key is a press
-  that copies it, and a block opens in Explorer.
+  that copies it. It names no block: the number says nothing to whoever reads the card (orthory, task 3205).
 - `section` and `about` are the parts a view adds a line of its own with.
 
 A view says what its bytes are and who the keys belong to in its own words. What the card says is a fact read

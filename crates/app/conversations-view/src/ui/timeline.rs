@@ -491,8 +491,7 @@ fn rows(
                 Some(draft) => {
                     let seen: &Conversation = chat;
                     let held = held_draft.as_ref().filter(|h| h.principal == draft.author);
-                    let held = held
-                        .map(|holder| super::answering::hold(seen, pane, holder, None, look, cx));
+                    let held = held.map(|_| super::answering::hold(seen, pane, None, look, cx));
                     let worn = Head::of(seen, pane, &ladder);
                     let face = message::still_face(seen, &draft.author, worn.face, &theme);
                     let (head, gap) = match seen.full_width {

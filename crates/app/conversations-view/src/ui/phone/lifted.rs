@@ -497,7 +497,7 @@ fn opened(
         .relative()
         .motion(design::folds())
         .when(is_unfolded, |list| {
-            let about = actions::about(chat, message, theme, ladder).h(ABOUT);
+            let about = actions::about(message, theme, ladder).h(ABOUT);
             let rest = div()
                 .id("chat-lifted-rest")
                 .when(!stands.is_one_scroller, |rest| {
