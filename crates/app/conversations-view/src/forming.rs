@@ -2,7 +2,8 @@
 //! are heard as they are written (`working_view::Heard`), or told by harness's Drafts where nothing is
 //! heard. What becomes of it harness alone tells (`PostFates`): its row stands until its message takes
 //! it, however late that is read, and leaves only once harness says that it becomes none. Words their
-//! agent may yet replace (`Draft::may_give_way`) are grey, and what it says next takes their row.
+//! agent may yet replace (`Draft::may_give_way`) are grey, and what it says next takes their row once
+//! it has a word to show, so that the row is never empty between the two.
 use std::collections::{BTreeMap, BTreeSet};
 
 use abi::open::Open;
@@ -22,7 +23,8 @@ use crate::{Conversation, Pane, Room};
 const MARKS: [(&str, &str); 3] = [("`", "`"), ("**", "**"), ("<@", ">")];
 
 /// The answers of one room, who the chain says is writing one, and what it told of them last. What
-/// became no message is kept while it may still be heard, so that it isn't taken up again.
+/// became no message is kept while it may still be heard, or told by a chain that is behind what is
+/// heard, so that it isn't taken up again.
 #[derive(Default)]
 pub(crate) struct Answers {
     pub(crate) forming: Stamped<Vec<Forming>>,
@@ -129,19 +131,24 @@ impl Forming {
     }
 }
 
-/// Adds an answer that is begun, in the row of words that give way to it, and says where it stands.
-fn begin(forming: &mut Vec<Forming>, one: Forming) -> usize {
-    let taken = forming.iter().position(|held| held.gives_way_to(&one));
-    match taken {
-        Some(at) => {
-            forming[at] = one;
-            at
-        }
-        None => {
-            forming.push(one);
-            forming.len() - 1
-        }
+/// Puts each answer in the row of the words that give way to it, and says which words those were. One
+/// with nothing to show yet takes no row, so the words before it stand until it has.
+fn take_rows(forming: &mut Vec<Forming>) -> Vec<Forming> {
+    let mut given = Vec::new();
+    while let Some((row, at)) = next_to_take_a_row(forming) {
+        let one = forming.remove(at);
+        given.push(std::mem::replace(&mut forming[row], one));
     }
+    given
+}
+
+fn next_to_take_a_row(forming: &[Forming]) -> Option<(usize, usize)> {
+    let speaks = forming.iter().enumerate().rev();
+    let mut speaks = speaks.filter(|(_, one)| one.says_something());
+    speaks.find_map(|(at, one)| {
+        let row = forming[..at].iter().position(|held| held.gives_way_to(one));
+        row.map(|row| (row, at))
+    })
 }
 
 impl Answers {
@@ -179,7 +186,8 @@ impl Answers {
             let author = Principal::Account(agent);
             let root = post.place.root();
             let one = Forming::begun(feed.conversation, post.message, root, author);
-            begin(&mut self.forming, one)
+            self.forming.push(one);
+            self.forming.len() - 1
         });
         let one = &self.forming[at];
         let more = post.text.get(one.row.text.len()..).unwrap_or_default();
@@ -200,6 +208,11 @@ impl Answers {
         if !more.is_empty() {
             one.says(one.row.text.len(), more);
         }
+        let given = take_rows(&mut self.forming);
+        self.gone.extend(given.into_iter().map(|given| PostHeard {
+            message: given.row.message_id,
+            feed: Some(feed.clone()),
+        }));
         took
     }
 }
@@ -286,16 +299,21 @@ impl Room {
             let at = match at {
                 Some(at) => at,
                 None => {
-                    let agent = writers.get(&draft.conversation);
+                    let mut held = forming.iter();
+                    let held = held.find(|one| one.is_by(draft.conversation));
+                    let writer = writers.get(&draft.conversation).copied();
+                    let author = (writer.map(Principal::Account))
+                        .or_else(|| held.map(|one| one.row.author.clone()));
                     let stands_here = draft.place == Place::of(here.clone(), draft.place.root());
-                    let Some(agent) = agent.filter(|_| stands_here) else {
+                    let gave_way = draft.may_give_way.0
+                        && gone.iter().any(|gone| gone.message == draft.message);
+                    let Some(author) = author.filter(|_| stands_here && !gave_way) else {
                         continue;
                     };
-                    let author = Principal::Account(*agent);
                     let message = draft.message.clone();
                     let root = draft.place.root();
-                    let one = Forming::begun(draft.conversation, message, root, author);
-                    begin(forming, one)
+                    forming.push(Forming::begun(draft.conversation, message, root, author));
+                    forming.len() - 1
                 }
             };
             if forming[at].may_give_way != draft.may_give_way.0 {
@@ -319,9 +337,21 @@ impl Room {
                 took.drew = true;
             }
         }
-        let leaves = |one: &Forming| one.is_written() && told.left.contains(&one.as_heard());
-        if forming.iter().any(leaves) {
-            forming.retain(|one| !leaves(one));
+        if took.drew {
+            take_rows(forming);
+        }
+        let is_left = |one: &Forming| one.is_written() && told.left.contains(&one.as_heard());
+        let is_awaited = |one: &Forming| !one.says_something() && !is_left(one);
+        let gives_way_later = |one: &Forming| {
+            let mut awaited = forming.iter().filter(|next| is_awaited(next));
+            awaited.any(|next| one.gives_way_to(next))
+        };
+        let leaves: Vec<String> = (forming.iter())
+            .filter(|one| is_left(one) && !gives_way_later(one))
+            .map(|one| one.row.message_id.clone())
+            .collect();
+        if !leaves.is_empty() {
+            forming.retain(|one| !leaves.contains(&one.row.message_id));
             took.drew = true;
         }
         let new = told.left.iter().filter(|left| !gone.contains(left));

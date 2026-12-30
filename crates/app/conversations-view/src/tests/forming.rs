@@ -315,10 +315,19 @@ fn is_grey(view: &Entity<Conversation>, pane: Pane, id: &str) -> bool {
     })
 }
 
+const NOTE: &str = "harness-41-answer-5-9";
+const NEXT: &str = "harness-41-answer-5-12";
+
+/// One whose words so far are said on its way to an answer in the room.
+fn on_its_way(text: &str) -> Writer {
+    let writer = Writer::at(None, text);
+    writer.message.replace(NOTE.into());
+    writer.may_give_way.set(true);
+    writer
+}
+
 #[test]
 fn words_that_may_give_way_are_grey_and_stand_until_what_comes_next_takes_their_row() {
-    const NOTE: &str = "harness-41-answer-5-9";
-    const NEXT: &str = "harness-41-answer-5-12";
     for (root, touch) in [
         (None, false),
         (None, true),
@@ -341,19 +350,65 @@ fn words_that_may_give_way_are_grey_and_stand_until_what_comes_next_takes_their_
         assert!(says(&cx, "I look there"), "{:?}", cx.texts());
         assert!(is_grey(&view, pane, NOTE), "a step is no message either");
 
-        writer.state.replace(ActivityState::Answering);
         writer.message.replace(NEXT.into());
+        (writer.fates.borrow_mut()).insert(NOTE.into(), PostFate::BrokeOff);
         writer.writes(&mut cx, "It is done");
-        assert!(says(&cx, "It is done"), "{:?}", cx.texts());
+        assert!(
+            says(&cx, "It is done"),
+            "told before its agent is said to write again: {:?}",
+            cx.texts()
+        );
         assert!(!says(&cx, "I look there"), "{:?}", cx.texts());
         assert_eq!(times_listed(&view, pane, NOTE), 0);
         assert!(is_grey(&view, pane, NEXT));
+        let comes_in = view.read(|chat| chat.arrives(pane, NEXT));
+        assert!(!comes_in, "it stands in a row that was there");
 
+        writer.state.replace(ActivityState::Answering);
         writer.may_give_way.set(false);
         block_of_harness(&mut cx);
         assert!(!is_grey(&view, pane, NEXT), "its turn ended on it");
         assert_eq!(times_listed(&view, pane, NEXT), 1);
     }
+}
+
+#[test]
+fn words_that_may_give_way_stand_until_what_comes_next_has_a_word_to_show() {
+    for unsaid in ["", "**It is"] {
+        for comes_to_words in [true, false] {
+            let writer = on_its_way("I look there");
+            let (mut cx, view, _) = opened_with(writer.answers());
+            let listed = |id: &str| times_listed(&view, Pane::Timeline, id);
+            writer.message.replace(NEXT.into());
+            (writer.fates.borrow_mut()).insert(NOTE.into(), PostFate::BrokeOff);
+            writer.writes(&mut cx, unsaid);
+            assert!(says(&cx, "I look there"), "{unsaid:?}: {:?}", cx.texts());
+            assert_eq!([listed(NOTE), listed(NEXT)], [1, 0]);
+            if comes_to_words {
+                writer.writes(&mut cx, "**It is** done");
+                assert!(says(&cx, "done"), "{:?}", cx.texts());
+                assert_eq!([listed(NOTE), listed(NEXT)], [0, 1]);
+            } else {
+                writer.text.replace(None);
+                writer.becomes(&mut cx, NEXT, PostFate::Failed);
+                assert_eq!([listed(NOTE), listed(NEXT)], [0, 0]);
+            }
+        }
+    }
+}
+
+#[test]
+fn words_that_gave_way_to_a_post_heard_stay_gone_though_the_chain_tells_them_still() {
+    let writer = on_its_way("I look there");
+    writer.reply.set(Some(REPLY));
+    let (mut cx, view, _) = opened_with(writer.answers());
+    let listed = |id: &str| times_listed(&view, Pane::Timeline, id);
+    hears(&mut cx, writer.begins(""));
+    assert_eq!([listed(NOTE), listed(ANSWER)], [1, 0]);
+    hears(&mut cx, vec![grows("It is done")]);
+    assert_eq!([listed(NOTE), listed(ANSWER)], [0, 1]);
+    block_of_harness(&mut cx);
+    assert_eq!([listed(NOTE), listed(ANSWER)], [0, 1]);
 }
 
 #[test]

@@ -1041,11 +1041,14 @@ harness's alone to say (`PostFates`, asked by `forming::tell`), in a question th
 row stands until the room lists its message, and leaves only once harness says that it becomes none. That
 conversations has no such message says neither, since a node answers each program's questions apart, so one
 harness calls posted keeps its words until its message is read. Where the host follows no lane, or the chain has more than was heard, harness's `Drafts` tells the text after what is held, for the conversations whose mark says
-they write and for no other, so a mark's own question stays free of text.
+they write or whose words stand here, and for no other, so a mark's own question stays free of text. The two are read
+apart, so words may be told before the mark says that their agent writes: they are then by whoever said the words held.
 
 Words that their agent may yet replace, since its turn goes on (`Draft::may_give_way`), are grey, as every post is
 that is no message yet (`design::unconfirmed`). They stay through whatever the agent does next, and what it says next
-takes their row, so nothing that looked like its message is taken back. They are ink once the turn has ended on them.
+takes their row as soon as it has a word to show, so the row is never empty between the two and nothing that looked
+like its message is taken back. What is heard may be ahead of the chain, so words that gave way to a post heard are not
+taken up again while the chain tells them still. They are ink once the turn has ended on them.
 In a frame given `story` the line over them says what the agent does meanwhile.
 
 The newest face of an agent in a list says whether the agent is at work there (`worn.rs`,
