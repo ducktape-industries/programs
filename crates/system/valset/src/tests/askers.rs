@@ -62,6 +62,7 @@ fn whoever_asked_hears_who_approved_and_goes_back_to_where_they_asked() {
     assert_eq!(words.body, NOTE);
     let page = "@ducktape-industries/pages/7/public-link";
     assert_eq!(words.link.as_deref(), Some(page));
+    assert_eq!(words.filed, None, "a list would open the vote");
     passes(&chain, EPOCHS);
     sends(&chain, ADAS, &Op::Vote(Motion::Door { open: false })).unwrap();
     assert_eq!(told(&chain).len(), 1, "it is said once");
@@ -80,11 +81,10 @@ fn a_decline_it_cannot_pass_without_is_told_once_and_the_approval_after_it_too()
     assert_eq!(words.title, "account 14 declined what you asked for");
     let nothing_came = format!("Nothing changed. You asked: {NOTE}");
     assert_eq!(words.body, nothing_came);
+    let vote = format!("vote/{}", abi::hex(&id(&chain, &opens())));
     let opened = words.link.expect("the vote's own page");
-    assert!(
-        opened.ends_with(&abi::hex(&id(&chain, &opens()))),
-        "{opened}"
-    );
+    assert!(opened.ends_with(&vote), "{opened}");
+    assert_eq!(words.filed.expect("under the vote").item, vote);
     sends(&chain, ADAS, &Op::Vote(opens())).unwrap();
     assert_eq!(told(&chain), std::slice::from_ref(&declined));
     sends(&chain, BOBS, &Op::Vote(opens())).unwrap();

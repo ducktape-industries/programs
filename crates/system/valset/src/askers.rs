@@ -248,6 +248,8 @@ pub(crate) fn tell(ctx: &ExecCtx, id: &Vec<u8>) -> Result<(), Error> {
     Ok(())
 }
 
+/// Where they said what they asked from, the notice is under nothing: a list opens the item it keeps a
+/// notice under and not the notice's link, so under the vote it would lead away from there.
 pub(crate) fn words(
     ctx: &QueryCtx,
     id: &[u8],
@@ -292,8 +294,12 @@ pub(crate) fn words(
     };
     let item = [OBJECT.to_owned(), abi::hex(id)];
     let words = Words::of(&ctx.env().program, &item, what, title, body);
-    Ok(Some(Words {
-        link: from.or(words.link),
-        ..words
+    Ok(Some(match from {
+        None => words,
+        Some(from) => Words {
+            link: Some(from),
+            filed: None,
+            ..words
+        },
     }))
 }

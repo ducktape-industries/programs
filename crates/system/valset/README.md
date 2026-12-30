@@ -514,7 +514,8 @@ told them.
 - Everyone else gets a notice, `ask/<the hex of the motion's sha256>`: who approved it, once the op it sent has
   run; who declined it, where it can't pass without them; that it is done already, by another vote or because
   what it changes is gone; that something newer took its place; or why nobody can approve it any more. It opens
-  the place they asked from, else the vote.
+  the place they asked from, and then stands under nothing (`filed`), since a list that keeps a notice under an
+  item opens that item. Without such a place it opens the vote and stands under it.
 - Its actor is whose act ended it, and the notifications role tells nobody of their own act. So whoever asked
   and then gave the last vote themselves hears nothing of it. Who approved is kept with the vote (`passed/`),
   since the op it sent may be answered blocks later. Nobody did where an epoch or a seat that went passed it.
