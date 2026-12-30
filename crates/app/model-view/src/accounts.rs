@@ -62,6 +62,7 @@ pub(crate) struct Held {
 
 #[derive(Clone, Debug, Default, PartialEq)]
 pub(crate) struct ModelNodes {
+    /// Those that let model do what an account added here needs.
     pub nodes: Vec<Vec<u8>>,
     pub owners: BTreeMap<Vec<u8>, u64>,
     pub runs_as: Option<String>,
@@ -488,7 +489,12 @@ pub(crate) async fn model_nodes(host: Host) -> Result<ModelNodes, Error> {
         async move { reply.await.map(|(_, placements, next)| (placements, next)) }
     })
     .await?;
-    let nodes: Vec<Vec<u8>> = slots.into_iter().map(|slot| slot.node).collect();
+    let holds = |slot: &halo::Placement| {
+        let mut needs = model_contract::HOLDS_A_KEY.iter();
+        needs.all(|need| slot.grants.contains(need))
+    };
+    let slots = slots.into_iter().filter(holds);
+    let nodes: Vec<Vec<u8>> = slots.map(|slot| slot.node).collect();
     let mut owners = BTreeMap::new();
     for node in &nodes {
         let listed = host.query(halo::ask::Node { key: node.clone() }).await?;

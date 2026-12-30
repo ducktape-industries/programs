@@ -193,11 +193,15 @@ pub(crate) async fn answer(
     };
     let id = &replying.attempt.account;
     let Some(account) = accounts::named(ctx, id).await? else {
-        let why = format!(
-            "this node holds no {} account {} in its accounts secret",
-            ask.provider, ask.account
-        );
-        return unsent(ctx, replying, why, true).await;
+        let (provider, name) = (&ask.provider, &ask.account);
+        let readable = hosted::keeps_secrets(&hosted::placement(ctx).await?);
+        let why = match readable {
+            true => format!("this node holds no {provider} account {name} in its accounts secret"),
+            false => format!(
+                "this node lets model keep no secrets, so {provider} account {name} can't be read"
+            ),
+        };
+        return unsent(ctx, replying, why, readable).await;
     };
     let adapter = match adapting::of(ctx, &ask.provider).await? {
         Ok(adapter) => adapter,

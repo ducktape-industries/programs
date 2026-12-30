@@ -1,6 +1,6 @@
 //! The opener key's secret, held only as the key model names now: drawn while no node model runs on
-//! holds it, kept once model's row for this node holds it sealed here, sealed on to each other model
-//! node with accounts that lacks it, and the screenshots sealed to that key opened with it.
+//! holds it, kept once model's row for this node holds it sealed here, sealed on to each other node that
+//! lets model keep secrets, has accounts and lacks it, and the screenshots sealed to that key opened with it.
 use abi::role::halo::{FollowAsk, Placement, QUERY, QueryAsk};
 use contract::Op;
 use ed25519_dalek::SigningKey;
@@ -163,7 +163,7 @@ pub(crate) async fn given(ctx: &Ctx, placement: &Placement) -> Result<(), Error>
     let halo = halo_program(ctx).await?;
     let plain = abi::encode(&(ctx.env().program.clone(), seed.to_vec()));
     for node in lacking {
-        match placed(ctx, &halo, &node).await {
+        match keeps_secrets(ctx, &halo, &node).await {
             Ok(true) => ran.push(passed(ctx, node, key, &plain).await),
             Ok(false) => {}
             Err(error) => ran.push(Err(error)),
@@ -189,7 +189,7 @@ async fn undrawn(
     }
     let halo = halo_program(ctx).await?;
     for node in holders {
-        if placed(ctx, &halo, node).await? {
+        if keeps_secrets(ctx, &halo, node).await? {
             return Ok(false);
         }
     }
@@ -221,7 +221,7 @@ async fn halo_program(ctx: &Ctx) -> Result<String, Error> {
     Ok(halo.to_owned())
 }
 
-async fn placed(ctx: &Ctx, halo: &str, node: &[u8]) -> Result<bool, Error> {
+async fn keeps_secrets(ctx: &Ctx, halo: &str, node: &[u8]) -> Result<bool, Error> {
     let asked = halo_contract::Query::SlotOf {
         program: ctx.env().program.clone(),
         node: node.to_vec(),
@@ -232,7 +232,7 @@ async fn placed(ctx: &Ctx, halo: &str, node: &[u8]) -> Result<bool, Error> {
     };
     let answer = ctx.call_raw(QUERY, abi::encode(&asked)).await?;
     match abi::decode(&answer).map_err(program::kernel::error_from)? {
-        halo_contract::Reply::SlotOf(slot) => Ok(slot.is_some()),
+        halo_contract::Reply::SlotOf(slot) => Ok(slot.as_ref().is_some_and(hosted::keeps_secrets)),
         _ => Err(wrong_state("halo answered SlotOf with another reply")),
     }
 }

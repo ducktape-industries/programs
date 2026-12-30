@@ -60,7 +60,7 @@ impl Listened {
             };
             let [asked] = host.take_calls().try_into().unwrap();
             let answer = match asked.target.as_str() {
-                halo::PLACEMENT => placement(),
+                halo::PLACEMENT => placement(vec![halo::Capability::Secrets]),
                 halo::QUERY_AT => self.ruled(&asked.payload),
                 halo::LANE => match abi::decode(&asked.payload).unwrap() {
                     LaneAsk::Read { stream: STREAM } => body.next().unwrap(),

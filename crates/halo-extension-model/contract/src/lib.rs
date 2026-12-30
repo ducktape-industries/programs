@@ -21,6 +21,7 @@ pub mod usage;
 use ::program::ProgramId;
 use abi::BlobId;
 use abi::open::Open;
+use abi::role::halo::Capability as Grant;
 pub use abi::role::halo::http::{Head, Response};
 pub use adapters::{Adapter, AdapterOf, Chosen, Needs, WayIn};
 use borsh::{BorshDeserialize, BorshSchema, BorshSerialize};
@@ -53,6 +54,20 @@ pub enum Kind {
     None,
     Key,
     Grant,
+}
+
+/// What a computer lets model do there to hold a key or a login of a provider, whose server is outside it.
+pub const HOLDS_A_KEY: &[Grant] = &[Grant::Http, Grant::Secrets];
+
+/// What a computer has to let model do there to hold an account: reach its server, which `base` says is
+/// outside that computer or inside it, and keep what the account was sealed with, where it holds anything.
+pub fn needs(base: &str, kind: Kind) -> Vec<Grant> {
+    let reaches = match address::is_outside(base) {
+        true => Grant::Http,
+        false => Grant::Loopback,
+    };
+    let keeps = (kind != Kind::None).then_some(Grant::Secrets);
+    std::iter::once(reaches).chain(keeps).collect()
 }
 
 pub use model_trait::Capability;

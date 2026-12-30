@@ -8,8 +8,8 @@
     "계정 추가됨"
   ],
   "account_is_held_by_node": [
-    "An account is held by a node that runs Model, and none does yet. A node's owner turns it on in Nodes.",
-    "계정은 Model을 돌리는 노드가 맡는데, 아직 그런 노드가 없습니다. 노드의 소유자가 ‘노드’에서 켭니다."
+    "An account is held by a node that lets Model call out to the web and keep keys, and none does yet. A node's owner allows that in Nodes.",
+    "계정은 Model이 인터넷을 쓰고 키를 보관하도록 허용한 노드가 맡는데, 아직 그런 노드가 없습니다. 노드의 소유자가 ‘노드’에서 허용합니다."
   ],
   "account_removed": [
     "Account removed",

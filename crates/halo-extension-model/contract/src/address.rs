@@ -116,6 +116,7 @@ fn joined(base: &str, start: &str, path: &str) -> Result<String, String> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::{Grant, HOLDS_A_KEY, Kind, needs};
 
     #[test]
     fn a_server_is_told_whatever_stands_after_it() {
@@ -153,6 +154,17 @@ mod tests {
         ] {
             assert_eq!(origin(none), None, "{none}");
         }
+    }
+
+    #[test]
+    fn an_account_needs_the_way_to_its_server_and_a_place_for_what_it_holds() {
+        let (outside, inside) = ("https://api.example.com", "http://127.0.0.1:9009");
+        for kind in [Kind::Key, Kind::Grant] {
+            assert_eq!(needs(outside, kind), HOLDS_A_KEY);
+            assert_eq!(needs(inside, kind), [Grant::Loopback, Grant::Secrets]);
+        }
+        assert_eq!(needs(outside, Kind::None), [Grant::Http]);
+        assert_eq!(needs(inside, Kind::None), [Grant::Loopback]);
     }
 
     #[test]

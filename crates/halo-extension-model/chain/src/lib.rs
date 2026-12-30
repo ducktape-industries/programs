@@ -32,7 +32,7 @@ use ::program::{
 };
 use abi::AccountNumber;
 use abi::open::Open;
-use abi::role::halo::{Capability as Grant, MAX_PAGE, PlacementId};
+use abi::role::halo::{Capability as Grant, MAX_PAGE, Placement, PlacementId};
 use adapters::Off;
 pub use attempts::{ASSIGNMENTS, Assignment, AttemptState};
 use attempts::{UNREACHED, UNSENT};
@@ -247,9 +247,9 @@ impl Program for Model {
             ::program::abi::role::SCHEDULER,
         ],
         halo: Some(Halo {
-            grants: &[Grant::Http, Grant::Lane, Grant::Secrets, Grant::Submit],
+            grants: &[Grant::Lane, Grant::Submit],
             targets: &[],
-            optional: &[],
+            optional: contract::HOLDS_A_KEY,
         }),
     };
 
@@ -551,6 +551,11 @@ pub fn opener_key(ctx: &QueryCtx) -> Result<Option<[u8; 32]>, Error> {
     }
 }
 
+fn keeps_secrets(ctx: &QueryCtx, node: &[u8]) -> Result<bool, Error> {
+    let slot = halo_queue::placed_on(ctx, node)?;
+    Ok(slot.is_some_and(|slot| slot.grants.contains(&Grant::Secrets)))
+}
+
 fn undrawn(ctx: &QueryCtx) -> Result<bool, Error> {
     if config(ctx)?.opener.is_some() {
         return Ok(false);
@@ -559,7 +564,7 @@ fn undrawn(ctx: &QueryCtx) -> Result<bool, Error> {
         return Ok(true);
     };
     for (node, row) in OPENERS.all(ctx)? {
-        let held = row.key == drawn && halo_queue::placed_on(ctx, &node)?.is_some();
+        let held = row.key == drawn && keeps_secrets(ctx, &node)?;
         if held {
             return Ok(false);
         }
@@ -586,9 +591,9 @@ fn opener(ctx: &ExecCtx, node: Vec<u8>, key: [u8; 32], sealed: Vec<u8>) -> Resul
     if sealed.is_empty() {
         return Err(invalid("the opener's secret comes sealed to the node"));
     }
-    if halo_queue::placed_on(ctx, &node)?.is_none() {
+    if !keeps_secrets(ctx, &node)? {
         return Err(wrong_state(format!(
-            "model is not placed on node {}: only a node it runs on holds the opener",
+            "node {} does not run model, or does not let it keep secrets: only one that does holds the opener",
             abi::hex(&node)
         )));
     }
@@ -624,13 +629,46 @@ enum Existing<'a> {
     Reject(&'a str),
 }
 
-fn starting(ctx: &QueryCtx, node: &[u8]) -> String {
+/// What the computer of `slot` does not let model do there of all that an account needs. What a slot was
+/// given is halo's to say, and a slot alone says nothing of it.
+fn unlet(slot: &Placement, base: &str, kind: Kind) -> Vec<Grant> {
+    let mut unlet = contract::needs(base, kind);
+    unlet.retain(|need| !slot.grants.contains(need));
+    unlet
+}
+
+fn does(powers: &[Grant]) -> String {
+    let does = powers.iter().map(|power| halo_contract::asks_to(*power));
+    does.collect::<Vec<_>>().join(" and ").to_lowercase()
+}
+
+/// How `node`'s owner has model do `needs` there. A server inside that computer is theirs alone to let it
+/// reach, in a slot they place for the accounts they name. A slot that may have the rest takes it as it
+/// stands.
+fn starting(
+    ctx: &ExecCtx,
+    node: &[u8],
+    slot: Option<&Placement>,
+    needs: &[Grant],
+) -> Result<String, Error> {
+    let sender = ctx.sender_account()?;
+    let inside = needs.contains(&Grant::Loopback);
     let (node, program) = (abi::hex(node), &ctx.env().program);
-    let needs = Model::REQUIRES.halo.map_or(&[][..], |halo| halo.grants);
     let lets = halo_contract::letting(&node, program, needs);
-    format!(
-        r#"its owner lets model work there with halo's AllowProgram, {lets}, and places it, in one request, with halo's PlaceOn, {{"place_on":{{"node":"{node}","program":"{program}"}}}}"#
-    )
+    let lets = format!("its owner lets model work there with halo's AllowProgram, {lets}");
+    if slot.is_some_and(|slot| !inside || slot.by == sender) {
+        return Ok(lets);
+    }
+    let there = format!(r#""node":"{node}","program":"{program}""#);
+    let places = match inside {
+        true => format!(
+            r#"PlaceFor, {{"place_for":{{{there},"callers":[{sender}]}}}}, naming in callers each agent the account is for as well, since the slot answers nobody else"#
+        ),
+        false => format!(r#"PlaceOn, {{"place_on":{{{there}}}}}"#),
+    };
+    Ok(format!(
+        "{lets}, and places it, in one request, with halo's {places}"
+    ))
 }
 
 fn register(
@@ -640,13 +678,16 @@ fn register(
     provider: Option<&str>,
     existing: Existing<'_>,
 ) -> Result<Vec<Registration>, Error> {
-    if halo_queue::placed_on(ctx, &node)?.is_none() {
+    let mut accounts = accounts.into_iter().peekable();
+    let Some(slot) = halo_queue::placed_on(ctx, &node)? else {
+        let first = accounts.peek();
+        let needs = first.map_or_else(Vec::new, |one| contract::needs(&one.base, one.kind));
         return Err(wrong_state(format!(
             "model is not placed on node {}, and an account is added to a node that runs it: {}",
             abi::hex(&node),
-            starting(ctx, &node)
+            starting(ctx, &node, None, &needs)?
         )));
-    }
+    };
     let sender = ctx.sender_account()?;
     notifications_trait::introduce(ctx);
     let mut orders = BTreeMap::new();
@@ -660,6 +701,18 @@ fn register(
                 continue;
             }
         };
+        let unlet = unlet(&slot, &account.base, account.kind);
+        if !unlet.is_empty() {
+            let error = wrong_state(format!(
+                "node {} does not let model {}, which account {} needs: {}",
+                abi::hex(&node),
+                does(&unlet),
+                account.name,
+                starting(ctx, &node, Some(&slot), &unlet)?
+            ));
+            results.push(rejection(account.allow_failure, error)?);
+            continue;
+        }
         let key = (provider.clone(), account.name);
         match ACCOUNTS.get(ctx, &key)? {
             Some(kept) if kept.owner != sender => {
@@ -1050,13 +1103,25 @@ impl Destination {
         asker: Option<AccountNumber>,
     ) -> Result<Option<Self>, Error> {
         among
-            .find_map(|to| match halo_queue::takes(ctx, to.slot, &[], asker) {
+            .find_map(|to| match takes_there(ctx, to.slot, &to.node, asker) {
                 Ok(false) => None,
                 Ok(true) => Some(Ok(to.clone())),
                 Err(broken) => Some(Err(broken)),
             })
             .transpose()
     }
+}
+
+/// Whether the slot model has on `node` takes a call of `asker`. model picks the computer itself, by the
+/// account it holds, so each call names that computer where its slot asks for it.
+fn takes_there(
+    ctx: &QueryCtx,
+    slot: PlacementId,
+    node: &[u8],
+    asker: Option<AccountNumber>,
+) -> Result<bool, Error> {
+    let named = halo_queue::terms_of(ctx, slot)?.naming(node);
+    halo_queue::takes(ctx, slot, named.as_slice(), asker)
 }
 
 enum Purpose<'a> {
@@ -1085,7 +1150,7 @@ struct Destinations {
     needs_usage: bool,
     unavailable: Option<String>,
     out: Vec<(Key, Kept)>,
-    slots: BTreeSet<PlacementId>,
+    slots: BTreeMap<PlacementId, Vec<u8>>,
     without_a_slot: bool,
 }
 
@@ -1112,8 +1177,8 @@ impl Destinations {
         if self.slots.is_empty() {
             return Ok(Some(not_found(none_ready_for(provider, need))));
         }
-        for slot in &self.slots {
-            if halo_queue::takes(ctx, *slot, &[], asker)? {
+        for (slot, node) in &self.slots {
+            if takes_there(ctx, *slot, node, asker)? {
                 return Ok(None);
             }
         }
@@ -1248,7 +1313,7 @@ fn destinations(
     need: Option<Capability>,
 ) -> Result<Destinations, Error> {
     let mut pool = Destinations::default();
-    let mut slots: BTreeMap<Vec<u8>, Option<PlacementId>> = BTreeMap::new();
+    let mut slots: BTreeMap<Vec<u8>, Option<Placement>> = BTreeMap::new();
     let off = adapters::of(ctx, provider)?.err();
     let supports = supports(ctx, provider, need)?;
     for (key, kept) in ordered(ctx, provider)? {
@@ -1261,16 +1326,17 @@ fn destinations(
             continue;
         }
         let slot = match slots.get(&kept.node) {
-            Some(slot) => *slot,
+            Some(slot) => slot.clone(),
             None => {
-                let slot = halo_queue::placed_on(ctx, &kept.node)?.map(|placed| placed.id);
-                slots.insert(kept.node.clone(), slot);
+                let slot = halo_queue::placed_on(ctx, &kept.node)?;
+                slots.insert(kept.node.clone(), slot.clone());
                 slot
             }
         };
-        pool.slots.extend(slot);
+        let state = stands(ctx, &key, &kept, slot.as_ref(), off.clone())?;
+        let slot = slot.map(|slot| slot.id);
+        pool.slots.extend(slot.map(|id| (id, kept.node.clone())));
         pool.without_a_slot |= slot.is_none();
-        let state = stands(ctx, &key, &kept, slot.is_some(), off.clone())?;
         match (state, slot) {
             (state @ (State::Failed(_) | State::Lapsed(_)), _) => {
                 pool.leave_out(key, Kept { state, ..kept });
@@ -1830,18 +1896,24 @@ async fn unsent(ctx: &Ctx, id: u64, ask: Ask, why: String) -> Result<(), Error> 
 }
 
 /// How an account stands now, for whoever routes a call by it and whoever reads it: as its row says, unless
-/// its node runs model no more, or no program here calls its provider (`off`), or its node is still to
-/// check it, or its login is being renewed.
+/// its node runs model no more or does not let it do what the account needs, or no program here calls its
+/// provider (`off`), or its node is still to check it, or its login is being renewed.
 fn stands(
     ctx: &QueryCtx,
     key: &Key,
     kept: &Kept,
-    runs_model: bool,
+    slot: Option<&Placement>,
     off: Option<String>,
 ) -> Result<State, Error> {
-    if !runs_model {
-        let name = &key.1;
+    let name = &key.1;
+    let Some(slot) = slot else {
         let why = format!("The node holding {name} no longer runs model");
+        return Ok(State::Failed(why));
+    };
+    let unlet = unlet(slot, &kept.base, kept.kind);
+    if !unlet.is_empty() {
+        let does = does(&unlet);
+        let why = format!("The node holding {name} does not let model {does}");
         return Ok(State::Failed(why));
     }
     if let Some(why) = off {
@@ -1859,8 +1931,8 @@ fn stands(
 }
 
 fn held(ctx: &QueryCtx, off: &mut Off, key: Key, mut kept: Kept) -> Result<Held, Error> {
-    let runs_model = halo_queue::placed_on(ctx, &kept.node)?.is_some();
-    kept.state = stands(ctx, &key, &kept, runs_model, off.why(ctx, &key.0)?)?;
+    let slot = halo_queue::placed_on(ctx, &kept.node)?;
+    kept.state = stands(ctx, &key, &kept, slot.as_ref(), off.why(ctx, &key.0)?)?;
     let limited = Window::of(ctx, &key)?.limit(ctx, &key)?;
     Ok(Held {
         account: account_of(key, kept),

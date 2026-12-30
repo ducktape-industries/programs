@@ -2,7 +2,7 @@
   "a_network_may_word": {
     "account_actions": "Account actions",
     "account_added": "Account added",
-    "account_is_held_by_node": "An account is held by a node that runs Model, and none does yet. A node's owner turns it on in Nodes.",
+    "account_is_held_by_node": "An account is held by a node that lets Model call out to the web and keep keys, and none does yet. A node's owner allows that in Nodes.",
     "account_removed": "Account removed",
     "account_renamed": "Account renamed",
     "account_that_added_it": "The account that added it",

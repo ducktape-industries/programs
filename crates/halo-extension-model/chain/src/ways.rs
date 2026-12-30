@@ -3,6 +3,7 @@
 //! sign-in opens for what its signer drew, with the loopback address it returns to.
 use ::program::{Error, QueryCtx, invalid};
 use abi::role::halo::MAX_PAGE;
+use contract::address::is_outside;
 use contract::sign_in::{Offered, Opening};
 use model_adapter_trait::{Entry, Plan, Way};
 use store::{PageRequest, PageResponse};
@@ -10,8 +11,8 @@ use store::{PageRequest, PageResponse};
 use crate::adapters;
 use crate::sentences::PACK;
 
-/// A way a person takes on their own screen. One whose account holds nothing, or whose address is the
-/// adder's to say, is added by Join.
+/// A way a person takes on their own screen. One whose account holds nothing, or whose server is the
+/// adder's to say or inside the computer that calls it, is added by Join.
 fn offered_way(provider: &str, provider_name: &str, way: &Way) -> Option<Offered> {
     let brand = way.brand.as_str();
     let (name, plan) = match &way.entry {
@@ -19,7 +20,7 @@ fn offered_way(provider: &str, provider_name: &str, way: &Way) -> Option<Offered
         Entry::Key(_) => (say!(api_key, brand), false),
         Entry::Nothing => return None,
     };
-    way.base.as_ref()?;
+    way.base.as_deref().filter(|base| is_outside(base))?;
     Some(Offered {
         provider: provider.to_owned(),
         provider_name: provider_name.to_owned(),

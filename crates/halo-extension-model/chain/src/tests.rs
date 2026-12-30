@@ -151,7 +151,48 @@ fn founded_with(chain: &MockChain, params: Vec<u8>, others: &[&str]) {
 }
 
 fn placed_by_the_vote(chain: &MockChain, node: &[u8]) {
+    let key = match node == RIVAL {
+        true => OTHER_KEY,
+        false => OWNER_KEY,
+    };
+    offered(chain, &[Grant::Http, Grant::Secrets, Grant::Loopback]);
+    lets(chain, key, node, &[Grant::Http, Grant::Secrets], &[]);
     program_placed_by_the_vote(chain, PROGRAM, node);
+}
+
+/// What the vote says a computer's owner may let model do there beyond what it needs everywhere.
+fn offered(chain: &MockChain, powers: &[Grant]) {
+    let by_the_vote = Origin::Program("valset".into());
+    let ops = [
+        halo::Op::Grants {
+            program: PROGRAM.into(),
+            grants: Some(halo::Grants {
+                grants: Vec::new(),
+                targets: Vec::new(),
+            }),
+        },
+        halo::Op::Optional {
+            program: PROGRAM.into(),
+            grants: powers.to_vec(),
+        },
+    ];
+    for op in ops {
+        chain
+            .submit(by_the_vote.clone(), halo::PROGRAM, &op)
+            .unwrap();
+    }
+}
+
+fn lets(chain: &MockChain, key: &[u8], node: &[u8], add: &[Grant], remove: &[Grant]) {
+    let op = halo::Op::AllowProgram {
+        node: node.to_vec(),
+        program: PROGRAM.into(),
+        add: add.to_vec(),
+        remove: remove.to_vec(),
+    };
+    chain
+        .submit(Origin::Signed(key.to_vec()), halo::PROGRAM, &op)
+        .unwrap();
 }
 
 fn program_placed_by_the_vote(chain: &MockChain, program: &str, node: &[u8]) {
@@ -592,6 +633,27 @@ fn any_account_adds_under_its_bases_provider_and_moves_or_removes_only_its_own()
         "halo's AllowProgram, {lets}, and places it, in one request, with halo's PlaceOn, {places}"
     );
     assert!(idle.message.ends_with(&starts), "{idle}");
+    let inside = Op::Join {
+        provider: "llamacpp".into(),
+        node: unplaced.to_vec(),
+        name: "y".into(),
+        base: "http://127.0.0.1:9009".into(),
+        kind: Kind::None,
+        sealed: Vec::new(),
+        label: None,
+    };
+    let by_its_owner = Origin::Signed(OTHER_KEY.to_vec());
+    let idle = chain.submit(by_its_owner, PROGRAM, &inside).unwrap_err();
+    assert_eq!(idle.code, code::WRONG_STATE);
+    let lets = format!(
+        r#"{{"allow_program":{{"node":"{node}","program":"{PROGRAM}","add":["loopback"],"remove":[]}}}}"#
+    );
+    let places =
+        format!(r#"{{"place_for":{{"node":"{node}","program":"{PROGRAM}","callers":[{other}]}}}}"#);
+    let starts = format!(
+        "halo's AllowProgram, {lets}, and places it, in one request, with halo's PlaceFor, {places}, naming in callers each agent"
+    );
+    assert!(idle.message.contains(&starts), "{idle}");
     remove_as(&chain, OTHER_KEY, "openai", "far").unwrap();
     remove_as(&chain, OTHER_KEY, "anthropic", "mine").unwrap();
     let names: Vec<String> = held(&chain)
@@ -599,6 +661,49 @@ fn any_account_adds_under_its_bases_provider_and_moves_or_removes_only_its_own()
         .map(|account| account.name)
         .collect();
     assert_eq!(names, ["team"]);
+}
+
+#[test]
+fn an_account_is_held_and_called_only_where_its_computer_lets_model_do_what_it_needs() {
+    let chain = chain();
+    say(&chain, OWNER_KEY, NODE, "a");
+    say(&chain, OWNER_KEY, OTHER, "b");
+    let ready = || -> Vec<bool> {
+        let states = held(&chain).into_iter().map(|account| account.state);
+        states.map(|state| state == State::Ready).collect()
+    };
+    for (power, says, held_at, node, next) in [
+        (Grant::Http, "call out to the web", 0, NODE, OTHER),
+        (
+            Grant::Secrets,
+            "keep its keys sealed on that node",
+            1,
+            OTHER,
+            NODE,
+        ),
+    ] {
+        lets(&chain, OWNER_KEY, &node, &[], &[power]);
+        assert_eq!(ready(), [0, 1].map(|at| at != held_at));
+        let State::Failed(why) = held(&chain).remove(held_at).state else {
+            panic!("its computer cannot call it");
+        };
+        assert!(why.contains(says), "{why}");
+        ask(&chain, HARNESS, None);
+        let taken = pending(&chain, next).len();
+        assert_eq!(taken, 1, "the first account is passed over");
+
+        let refused = add_as(&chain, OWNER_KEY, node, "c", BASE).unwrap_err();
+        assert_eq!(refused.code, code::WRONG_STATE);
+        let (hex, power) = (abi::hex(&node), power.as_str());
+        let mends = format!(
+            r#"{{"allow_program":{{"node":"{hex}","program":"{PROGRAM}","add":["{power}"],"remove":[]}}}}"#
+        );
+        assert!(refused.message.contains(says), "{refused}");
+        assert!(refused.message.ends_with(&mends), "{refused}");
+        let both = [Grant::Http, Grant::Secrets];
+        lets(&chain, OWNER_KEY, &node, &both, &[]);
+        assert_eq!(ready(), [true, true], "it is back with the power");
+    }
 }
 
 #[test]

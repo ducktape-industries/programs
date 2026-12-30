@@ -8,7 +8,7 @@ use ::program::{
     not_found, unauthorized, wrong_state,
 };
 use abi::role::halo::{Capability, MAX_PAGE, Placement};
-use halo_queue::{Terms, node_label};
+use halo_queue::Terms;
 use store::{PageRequest, PageResponse};
 
 use crate::state::{Asked, ELECTED, ENDPOINTS, RESERVED_NODES, RETIRED, SERVERS, SERVICES};
@@ -434,9 +434,8 @@ impl Eligible {
     }
 
     fn wanted(&self, terms: &Terms, node: &[u8]) -> Vec<String> {
-        let label = node_label(node);
-        let named_by_key = self.listed.is_some() & terms.labels.contains(&label);
-        named_by_key.then_some(label).into_iter().collect()
+        let named_by_key = self.listed.is_some().then(|| terms.naming(node));
+        named_by_key.flatten().into_iter().collect()
     }
 
     fn takes(&self, terms: &Terms, node: &[u8], caller: Option<AccountNumber>) -> bool {

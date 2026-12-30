@@ -1,5 +1,6 @@
 //! Whose calls an account takes: those its computer's slot takes, as halo's terms say, whether the
-//! call comes now, waits for an account or is handed on by another.
+//! call comes now, waits for an account or is handed on by another. One computer here was placed by its
+//! owner, whose slot takes only a call that names it, and the other by the vote, whose slot has no label.
 use super::*;
 
 struct World {
@@ -34,6 +35,7 @@ fn one_computer_answers_one_agent() -> World {
         .unwrap();
     let named = agent(&chain, "named");
     let other = agent(&chain, "other");
+    unplaced(&chain, NODE);
     let place = halo::Op::PlaceFor {
         node: NODE.to_vec(),
         program: PROGRAM.into(),

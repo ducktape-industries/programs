@@ -5,7 +5,8 @@ use abi::BlobId;
 use model_adapter_llamacpp::{ModelAdapterLlamacpp as LlamaCpp, PROGRAM as LLAMACPP};
 
 const PROVIDER: &str = "llamacpp";
-const SERVER: &str = "http://127.0.0.1:9009";
+const SERVER: &str = "http://gpu.example:9009";
+const INSIDE: &str = "http://127.0.0.1:9009";
 
 /// llama.cpp's adapter as it would be if it named the address its server usually answers at.
 mod nearby {
@@ -24,7 +25,7 @@ mod nearby {
             let about = LlamaCpp::about();
             let way = about.ways[0].read().expect("this build reads it");
             let named = Way {
-                base: Some(super::SERVER.to_owned()),
+                base: Some(super::INSIDE.to_owned()),
                 ..way
             };
             About {
@@ -250,9 +251,27 @@ fn a_server_inside_a_computer_is_its_owners_to_say_though_an_adapter_names_its_a
     let mut chain = with_a_strangers_adapter();
     chain.seat::<nearby::AtItsUsualAddress>(LLAMACPP);
     turn_on(&chain, OWNER_KEY, running_code(&chain)).unwrap();
-    let theirs = join(&chain, OTHER_KEY, PROVIDER, SERVER, &[]).unwrap_err();
+    let theirs = join(&chain, OTHER_KEY, PROVIDER, INSIDE, &[]).unwrap_err();
     assert_eq!(theirs.code, code::UNAUTHORIZED, "{}", theirs.message);
-    join(&chain, OWNER_KEY, PROVIDER, SERVER, &[]).unwrap();
+
+    let unlet = join(&chain, OWNER_KEY, PROVIDER, INSIDE, &[]).unwrap_err();
+    assert_eq!(unlet.code, code::WRONG_STATE, "{}", unlet.message);
+    for part in [r#""add":["loopback"]"#, "place_for"] {
+        assert!(unlet.message.contains(part), "{}", unlet.message);
+    }
+    let powers = [Grant::Http, Grant::Secrets];
+    lets(&chain, OWNER_KEY, &NODE, &[Grant::Loopback], &powers);
+    let place = halo::Op::PlaceFor {
+        node: NODE.to_vec(),
+        program: PROGRAM.into(),
+        callers: Some(vec![account_of(&chain, OWNER_KEY)]),
+    };
+    let owner = Origin::Signed(OWNER_KEY.to_vec());
+    chain.submit(owner, halo::PROGRAM, &place).unwrap();
+    join(&chain, OWNER_KEY, PROVIDER, INSIDE, &[]).unwrap();
+    let keyed = add_as(&chain, OWNER_KEY, NODE, "keyed", BASE).unwrap_err();
+    let mends = r#""add":["http", "secrets"]"#;
+    assert!(keyed.message.contains(mends), "{}", keyed.message);
 }
 
 #[test]

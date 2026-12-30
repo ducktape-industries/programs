@@ -9,7 +9,9 @@ use program::{Ctx, Error, code, invalid};
 use crate::accounts::{self, Account, Reached};
 use crate::adapting;
 
-const NEVER_OPENED: [&str; 2] = [code::NOT_FOUND, code::INVALID_INPUT];
+/// How a call is refused before a byte of it left: by its address, or as this computer does not let model
+/// reach that server.
+const NEVER_OPENED: [&str; 3] = [code::NOT_FOUND, code::INVALID_INPUT, code::UNAUTHORIZED];
 /// The server a call reaches is the account's to say, by its address and by this header alike.
 const HOST: &str = "host";
 const ENCODING: &str = "accept-encoding";

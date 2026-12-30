@@ -365,6 +365,13 @@ impl Terms {
         };
         carried & named_when_reserved & called
     }
+
+    /// The label that names `node` itself, where the slot there carries it: a call that names the
+    /// computer wants it, since the slot its owner placed asks for it and an older one has none.
+    pub fn naming(&self, node: &[u8]) -> Option<String> {
+        let label = node_label(node);
+        self.labels.contains(&label).then_some(label)
+    }
 }
 
 pub fn node_label(node: &[u8]) -> String {

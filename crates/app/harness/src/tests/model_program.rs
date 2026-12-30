@@ -25,7 +25,7 @@ fn a_probe_that_answers_scout_alone() -> World {
     };
     let register = abi::kernel::Ask::Identity(register);
     world.chain.kernel(identity::PROGRAM, register).unwrap();
-    placed_by_the_vote(&world.chain, &NODE, MODEL_PROBE);
+    model_placed_by_the_vote(&world.chain, MODEL_PROBE);
     let for_scout = halo::Op::PlaceFor {
         node: NODE.to_vec(),
         program: MODEL_PROBE.into(),

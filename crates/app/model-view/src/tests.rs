@@ -137,7 +137,7 @@ fn placed(program: String) -> halo_contract::Placement {
         node: node(),
         program,
         code: abi::BlobId::Sha256([9; 32]),
-        grants: Vec::new(),
+        grants: model::HOLDS_A_KEY.to_vec(),
         folder: None,
         by: EDDY,
         since: 1,
@@ -790,12 +790,21 @@ fn the_accounts_that_could_not_be_read_are_read_again_by_a_press() {
 }
 
 fn with_model_on(cx: &TestAppContext, nodes: &'static [u8]) {
+    with_model_let(cx, nodes, model::HOLDS_A_KEY.to_vec());
+}
+
+fn with_model_let(
+    cx: &TestAppContext,
+    nodes: &'static [u8],
+    grants: Vec<halo_contract::Capability>,
+) {
     cx.host()
         .handle::<Query<halo_contract::Contract>>(move |query| {
             Ok(match query {
                 halo_contract::Query::SlotsOf { program, .. } => {
                     let placements = nodes.iter().map(|at| halo_contract::Placement {
                         node: vec![*at; 32],
+                        grants: grants.clone(),
                         ..placed(program.clone())
                     });
                     halo_contract::Reply::SlotsOf {
@@ -830,8 +839,12 @@ fn an_account_is_added_only_where_a_node_can_hold_it_and_the_form_says_what_to_d
     let asks = |cx: &TestAppContext| fields.map(|field| cx.find(field).is_some());
     assert_eq!(asks(&cx), [false; 3]);
 
-    with_model_on(&cx, &[]);
+    let of_a_server_inside_it = vec![halo_contract::Capability::Loopback];
+    with_model_let(&cx, &[1], of_a_server_inside_it);
     tap(&mut cx, "account-node-retry");
+    assert_eq!(asks(&cx), [false; 3], "it can hold no key");
+    with_model_on(&cx, &[]);
+    cx.run_until_parked();
     assert_eq!(asks(&cx), [false; 3]);
     tap(&mut cx, "account-open-nodes");
     assert_eq!(

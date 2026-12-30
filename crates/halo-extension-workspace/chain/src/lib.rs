@@ -264,9 +264,8 @@ fn named_too(ctx: &QueryCtx, node: &[u8], mut want: Want) -> Result<Want, Error>
     let Some(slot) = halo_queue::placed_on(ctx, node)? else {
         return Ok(want);
     };
-    let label = halo_queue::node_label(node);
-    let its_own = halo_queue::terms_of(ctx, slot.id)?.labels.contains(&label);
-    if its_own && !want.labels.contains(&label) {
+    let its_own = halo_queue::terms_of(ctx, slot.id)?.naming(node);
+    if let Some(label) = its_own.filter(|label| !want.labels.contains(label)) {
         want.labels.push(label);
     }
     Ok(want)

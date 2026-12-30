@@ -21,7 +21,7 @@ The form needs a computer that runs model. A new network's first one does. Where
 
 A server that answers on a computer of the network, such as llama.cpp's on somebody's graphics card, asks for no key, so nobody signs in and one op is the whole account. Where the network runs no adapter for it yet, add that program first, as any app.
 
-1. The computer's owner lets model run there and reach the servers inside it, as halo's guide says of a server that listens only inside a computer (`loopback`). A computer that holds no other account need not let model use the internet or keep secrets.
+1. The computer's owner lets model run there and reach the servers inside it, as halo's guide says of a server that listens only inside a computer (`loopback`). A computer that holds no other account need not let model use the internet or keep secrets. Where `place_for` asks for one of the two all the same, another program there has it already, and a computer hands that on to each program that may have it: the owner says yes to it for model too, or keeps that other program elsewhere.
 2. The same owner sends `join` with the provider (`llamacpp`), that computer's key, a name, the address as the computer itself calls it (`http://127.0.0.1:8080`), `kind` `none` and `sealed` empty.
 
 Such a computer often belongs to one person who means it for one agent. They say so once at halo, with `callers` in `place_for`: an account takes the calls its computer takes, and the other agents go on by the other accounts.
@@ -95,7 +95,7 @@ No query answers a credential: `Sealed` answers an account as it was sealed.
 
 The Models screen does this, and any other client does it by the same steps, for a person who has the key or the login at hand:
 
-1. Choose a way, a node and a name. `WaysIn` lists what each provider whose adapter is on offers, with `plan` telling a login from a key. The node is one model is placed on, and the name one no account of that provider has, such as `claude-15-1`. An account that is signed in again keeps its name.
+1. Choose a way, a node and a name. `WaysIn` lists what each provider whose adapter is on offers, with `plan` telling a login from a key. The node is one whose slot of model has `http` and `secrets` among its `grants` (halo's `SlotsOf`), since the account's server is outside it and its key is kept there, and the name one no account of that provider has, such as `claude-15-1`. An account that is signed in again keeps its name.
 2. For a key, have its holder type it. For a plan, draw 32 random bytes three times and write each in base64url without padding: the verifier, the state and the nonce. Ask `SignIn` with them, `challenge` being the SHA-256 of the verifier's text in the same base64url, and have the holder sign in on the page it answers. Where `back` is empty, that page shows a code to paste. Else it sends the browser to `back` on this computer, and the whole address it arrives at is what came back.
 3. Hand the key, or what came back, to the node (below). It answers the account, sealed to itself.
 4. Send `Register` with the `base`, `kind` and `sealed` it answered and a label everyone reads, or `Add` where an account is signed in again. Its end says whether the account is ready.
@@ -131,7 +131,9 @@ The account that added one asks its node which login it is, over the halo lane `
 
 `left` (`in_short.rs`) decides how much of an account is left, for `InShort` and for the drawing a phone's home screen shows: by the window it runs out of first, nothing while its provider refuses it, and unknown where the account is not ready or states no window that holds for all its calls.
 
-`Standstill` reads the pool a call is routed by (`destinations`), so what a person is told and where a call goes never differ. How one account stands is decided in one place (`stands`) for the pool, `Accounts` and `Status`: one whose node runs model no more has failed, whatever its row says, and so has one whose provider has no adapter on. The program that asked learns by the `model` trait's `Waits` whether its request is still at no account, and harness's `WaitsOnProvider` says which conversations wait for one.
+`Standstill` reads the pool a call is routed by (`destinations`), so what a person is told and where a call goes never differ. How one account stands is decided in one place (`stands`) for the pool, `Accounts` and `Status`: one whose node runs model no more, or does not let it do what the account needs, has failed, whatever its row says, and so has one whose provider has no adapter on. The program that asked learns by the `model` trait's `Waits` whether its request is still at no account, and harness's `WaitsOnProvider` says which conversations wait for one.
+
+What an account needs follows from its address and its kind (`needs`): `http` for a server outside its computer or `loopback` for one inside it, and `secrets` for a key or a login. halo says what a slot was given, so an owner who takes a power back stops the accounts there that need it at once, their calls go on to other accounts, and they answer again as soon as it is given back.
 
 Whoever added an account is told as it goes out of use after it worked (`told.rs`, at the network's notifications role): once, until it works again, is added again or is removed, which takes the notice back. One whose access is being renewed is told of only if the renewal brings none. One that fails as it is added is not told, since its adder is there. The notice opens Models at that account. The report goes in a run of its own, so a network that runs no such role, or a report it refuses, changes nothing of the account.
 

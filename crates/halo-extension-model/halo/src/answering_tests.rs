@@ -76,13 +76,13 @@ fn keyed() -> Account {
     })
 }
 
-fn placement() -> Vec<u8> {
+fn placement(grants: Vec<halo::Capability>) -> Vec<u8> {
     abi::encode(&halo::Placement {
         id: 1,
         node: NODE.to_vec(),
         program: contract::PROGRAM.into(),
         code: BlobId::Sha256([0; 32]),
-        grants: vec![halo::Capability::Secrets],
+        grants,
         folder: None,
         by: 0,
         since: 0,
@@ -97,6 +97,7 @@ struct Node {
     sent: Vec<u8>,
     says: Option<VecDeque<Vec<u8>>>,
     accounts: Vec<Account>,
+    grants: Vec<halo::Capability>,
     opens: Error,
     asked: Vec<String>,
     landed: Vec<Op>,
@@ -118,6 +119,7 @@ impl Node {
             sent: Vec::new(),
             says: None,
             accounts,
+            grants: vec![halo::Capability::Secrets],
             opens: Error::new(code::WRONG_STATE, "the connection closed"),
             asked: Vec::new(),
             landed: Vec::new(),
@@ -194,7 +196,7 @@ impl Node {
             return answer;
         }
         match asked.target.as_str() {
-            halo::PLACEMENT => Ok(placement()),
+            halo::PLACEMENT => Ok(placement(self.grants.clone())),
             halo::BLOBS_READ => {
                 let ask: BlobsRead = abi::decode(&asked.payload).unwrap();
                 let out_of_reach = self.unreadable.is_some_and(|id| ask.ids.contains(&id));
@@ -329,6 +331,17 @@ fn a_call_whose_account_this_node_holds_no_more_is_given_back_unsent_and_its_acc
 }
 
 #[test]
+fn a_call_whose_account_this_node_may_not_read_is_given_back_unsent_and_its_account_stays() {
+    let mut node = Node::holding(vec![keyed()]);
+    node.grants = Vec::new();
+    let Report::Unsent { why, gone: false } = node.reported(&assigned()) else {
+        panic!("an account is held still where the owner took secrets back");
+    };
+    assert!(why.contains("keep no secrets"), "{why}");
+    assert!(!node.asked.iter().any(|asked| asked == halo::SECRETS));
+}
+
+#[test]
 fn a_call_whose_access_expired_is_given_back_unsent_and_its_account_stays() {
     let expired = Grant {
         header: "authorization".into(),
@@ -357,6 +370,9 @@ fn a_call_no_connection_opened_for_is_given_back_and_one_cut_after_it_was_sent_f
         gone: false,
     };
     assert_eq!(node.reported(&assigned()), unsent);
+    node.opens = Error::new(code::UNAUTHORIZED, "the placement grants no http");
+    let barred = node.reported(&assigned());
+    assert!(matches!(barred, Report::Unsent { gone: false, .. }));
     node.opens = Error::new(code::WRONG_STATE, "the connection closed");
     let cut = Answer::Failed("the connection closed".into());
     let report = node.reported(&assigned());
