@@ -42,8 +42,8 @@ follows. Its words stay grey
 carries it, so the view asks for one an embedder is posting by its id (`settle_deliveries`): while
 the network answers it, the post counts as sent (`Waiting::counts_as_sent`), and its row takes the
 pending one's place as it lands. A picture stands in the composer as itself from
-the moment it is picked, read from the device (`attach.rs`), under a cover whose ring fills as it goes
-up, goes round while files has yet to keep it and closes into a check once it does, and a press on it
+the moment it is picked, read from the device (`attach.rs`), under a cover whose ring fills to nine
+tenths as it goes up, stands there and pulses while files has yet to keep it and closes into a check once it does, and a press on it
 opens it whole (Viewing attached pictures and videos); any other file is a chip whose bar fills, never wider than the box it waits in,
 so the × that takes it out is in sight in a thread's narrow one too. One that
 failed shows its edge or its bar in red with the reason beside it. A failed post stays
@@ -211,9 +211,11 @@ The post under the place keeps the head it had, and what it takes over from the 
 head or a line over it, opens as the place closes (`ChatMessage::took`), so no row moves while the
 dust lies there.
 
-A post has one name for as long as it is drawn. Send asks the host for its id before its files or
-its place's seal are waited on (`delivery.rs`, `name_posts`), and nothing of it is drawn until the
-answer, so it is drawn under that id from the start. One the host refused an id, or that was cut off
+A post has one name for as long as it is drawn, so nothing of it is drawn until the host has given it
+its id. The next post's is asked for while the reader writes (`delivery.rs`, `NextName`), so the post
+stands in the same frame its words leave the field, and nothing over the field moves down and up again.
+A post with files goes by the id they were put up under, and one sent before its id came asks for it at
+Send, before its files or its place's seal are waited on (`name_posts`). One the host refused an id, or that was cut off
 before it came, stands as not sent under a name of the view's own (`Waiting::row`); sent again, it
 takes its id where it stands, without rising.
 

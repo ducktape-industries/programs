@@ -49,7 +49,7 @@ impl Town {
         let work = cx.land(work, |town, held, cx| {
             town.runtime.stay.page = match held {
                 Ok(()) => Page::Held,
-                Err(error) => Page::Refused(error.message),
+                Err(error) => Page::Refused(design::sentence(&error)),
             };
             cx.notify();
         });

@@ -154,10 +154,10 @@ impl Sketches {
         if e.head.is_none() & e.board.is_missing() {
             return Some(Said::alert(say!(board_not_found)));
         }
-        let refused = self.elsewhere.as_ref().map(|(_, text)| text.as_str());
+        let refused = self.elsewhere.as_ref().map(|(_, text)| text.clone());
         let refused = refused.or(self.unread().map(|(_, why)| why));
         if let Some(refused) = refused {
-            return Some(Said::alert(refused.to_owned()));
+            return Some(Said::alert(refused));
         }
         if let Some((_, why)) = e.rejected.last() {
             let words = self.conflict().map(|(_, words)| words);
@@ -180,9 +180,9 @@ impl Sketches {
             Creating::No | Creating::Sent(_) => None,
         };
         let seed = self.session.seed.failed();
-        let refused = refused.or(seed.map(|refusal| refusal.message.clone()));
+        let refused = refused.or(seed.map(design::sentence));
         let list = mine.and_then(|mine| mine.failed().or(mine.refused()));
-        let refused = refused.or(list.map(|refusal| refusal.message.clone()));
+        let refused = refused.or(list.map(design::sentence));
         let refused = refused.or(self.elsewhere.as_ref().map(|(_, text)| text.clone()));
         refused.map(Said::alert)
     }

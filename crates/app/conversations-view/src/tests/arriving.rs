@@ -83,23 +83,33 @@ fn a_post_that_left_the_screen_and_one_that_came_out_of_sight_stand() {
     assert_eq!(rises(&cx, "m5"), None, "the reader was above it");
 }
 
+fn filling_its_screen(touch: bool) -> (TestAppContext, Entity<Conversation>, Talk) {
+    let (mut cx, view, talk) = opened_at(&general());
+    cx.simulate_touch(touch);
+    cx.host().stream::<FramingGiven>().send(Framing {
+        layout: FrameLayout::Fill,
+        given: borsh::to_vec(&Given::default()).unwrap(),
+        hears: false,
+    });
+    cx.run_until_parked();
+    (cx, view, talk)
+}
+
+fn field_and_send(touch: bool) -> (String, String) {
+    let draft = format!("draft-{}", general().place_key());
+    let send = match touch {
+        true => "send".to_owned(),
+        false => format!("{draft}/send"),
+    };
+    (format!("{draft}/editor"), send)
+}
+
 #[test]
 fn the_readers_own_post_rises_from_the_composer_and_keeps_its_row_once_delivered() {
     for touch in [false, true] {
-        let (mut cx, _view, talk) = opened_at(&general());
-        cx.simulate_touch(touch);
-        cx.host().stream::<FramingGiven>().send(Framing {
-            layout: FrameLayout::Fill,
-            given: borsh::to_vec(&Given::default()).unwrap(),
-            hears: false,
-        });
-        cx.run_until_parked();
-        let draft = format!("draft-{}", general().place_key());
-        let send = match touch {
-            true => "send".to_owned(),
-            false => format!("{draft}/send"),
-        };
-        cx.simulate_input(&format!("{draft}/editor"), "on its way");
+        let (mut cx, _view, talk) = filling_its_screen(touch);
+        let (field, send) = field_and_send(touch);
+        cx.simulate_input(&field, "on its way");
         cx.simulate_click(&send);
         cx.run_until_parked();
         let posted = talk.posted.borrow().iter().find_map(|op| match op {
@@ -119,6 +129,30 @@ fn the_readers_own_post_rises_from_the_composer_and_keeps_its_row_once_delivered
         comes(&mut cx, &talk, row(5, 8, "an answer"));
         assert_eq!(rises(&cx, &post), None);
         assert_eq!(rises(&cx, "m5"), Some(8.));
+    }
+}
+
+#[test]
+fn the_readers_own_post_stands_in_the_frame_its_words_leave_the_field() {
+    for touch in [false, true] {
+        let (mut cx, view, _talk) = filling_its_screen(touch);
+        let (field, send) = field_and_send(touch);
+        for words in ["two lines\nof it", "and one more"] {
+            cx.simulate_input(&field, words);
+            cx.run_until_parked();
+            cx.host().never::<view::methods::HostRandom>();
+            cx.simulate_click(&send);
+            let left_in_the_field = view.read(|chat| {
+                let draft = chat.drafts.get(&draft_key(&general())).unwrap();
+                draft.field.text().to_owned()
+            });
+            assert_eq!(left_in_the_field, "", "touch {touch}");
+            let sent = waiting_names(&view, &general());
+            let sent = sent.last().expect("it waits to land");
+            assert_eq!(rises(&cx, sent), Some(22.), "touch {touch}, {words}");
+            cx.host().mints(words.len() as u64);
+            cx.run_until_parked();
+        }
     }
 }
 

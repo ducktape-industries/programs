@@ -200,7 +200,7 @@ use slides::strip_of;
 pub use spread::{Spread, Whole};
 pub use stars::star;
 pub use steps::{Step, step};
-pub use stirring::{Stirs, nods_off_in_turn, snores, stirring};
+pub use stirring::{Stirs, nods_off_in_turn, snores, still, stirring};
 pub use swaps::{closing_lock, radio, struck_icon, swapped_icon, tick};
 pub use timeline::{UNDER_NAME, reply_box, timeline_body, timeline_event, timeline_head};
 pub use tip::tip;

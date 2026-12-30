@@ -70,7 +70,7 @@ fn unreached(why: Error) -> Error {
     refused(format!(
         "{}: {}",
         say!(your_companys_node_could_not),
-        why.message
+        design::sentence(&why)
     ))
 }
 

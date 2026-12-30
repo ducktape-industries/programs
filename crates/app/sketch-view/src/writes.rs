@@ -171,7 +171,7 @@ impl Sketches {
                     draft.status = Status::Waiting;
                 }
                 Ok(None) => v.reject(place, &key, say!(there_is_nothing_earlier_of)),
-                Err(refused) => v.reject(place, &key, &refused.message),
+                Err(refused) => v.reject(place, &key, &design::sentence(&refused)),
             }
             v.flush(place, cx);
             cx.notify();
@@ -267,7 +267,7 @@ impl Sketches {
                     e.install(e.number(), packets);
                 }
                 Err(refused) => {
-                    let failed = Settling::Failed(refused.message);
+                    let failed = Settling::Failed(design::sentence(&refused));
                     e.settling.insert(change, failed);
                 }
             }
@@ -302,7 +302,7 @@ impl Sketches {
     ) {
         cx.notify();
         let Some(place) = place else {
-            return self.not_created(key, refusal.message);
+            return self.not_created(key, design::sentence(&refusal));
         };
         let Some(e) = self.at(place) else {
             return;
@@ -310,7 +310,7 @@ impl Sketches {
         let reverses = e.paper.draft(key).is_some_and(|d| d.reverse.is_some());
         let stale = reverses && refusal.code == "stale";
         if !stale {
-            self.reject(place, key, &refusal.message);
+            self.reject(place, key, &design::sentence(&refusal));
         } else if !e.paper.stale(key) {
             self.reject(place, key, say!(this_change_cant_be_undone));
         }

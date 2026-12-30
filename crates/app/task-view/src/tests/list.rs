@@ -240,6 +240,51 @@ fn a_row_wears_the_picture_of_who_does_it_and_it_is_read_once() {
 }
 
 #[test]
+fn a_row_keeps_its_owners_face_while_the_picture_of_what_they_are_at_is_decoded() {
+    fn stands(node: &Node) -> Vec<(u64, Option<u64>)> {
+        match node {
+            Node::Image {
+                hash,
+                loading,
+                state_children,
+                ..
+            } => {
+                let first = |node: &Node| stands(node)[0].0;
+                vec![(*hash, loading.then(|| first(&state_children[0])))]
+            }
+            _ => node.children().iter().flat_map(stands).collect(),
+        }
+    }
+    let shown_at = |touch, looks: &[identity::Look]| {
+        let mut cx = hosted(false);
+        let picture = |byte| harness::BlobId::Sha256([byte; 32]);
+        let looks = (2..).zip(looks).map(|(byte, look)| identity::Shown {
+            look: *look,
+            picture: picture(byte),
+        });
+        wearing(&cx, Some(picture(1)), &looks.collect::<Vec<_>>());
+        cx.host().handle::<BlobGet>(|id| {
+            let named = [b"\x89PNG\r\n\x1a\n".as_slice(), id.as_bytes()];
+            Ok(Some(named.concat()))
+        });
+        cx.open::<Tasks>();
+        in_session(&mut cx, touch);
+        stands(cx.node("task-1111"))
+    };
+    for touch in [false, true] {
+        let [(avatar, None)] = shown_at(touch, &[])[..] else {
+            panic!("the owner's picture, touch {touch}");
+        };
+        let at_work = shown_at(touch, &[identity::Look::Working]);
+        let [(working, stands)] = at_work[..] else {
+            panic!("one picture, touch {touch}: {at_work:?}");
+        };
+        assert_ne!(working, avatar, "touch {touch}");
+        assert_eq!(stands, Some(avatar), "touch {touch}");
+    }
+}
+
+#[test]
 fn a_task_created_while_the_list_is_open_is_listed_once() {
     use std::sync::Arc;
     use std::sync::atomic::{AtomicBool, Ordering};

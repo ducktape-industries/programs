@@ -101,6 +101,8 @@ pub struct Conversation {
     #[serde(default)]
     pub(crate) delivery_number: u64,
     #[serde(skip)]
+    pub(crate) next_name: crate::delivery::NextName,
+    #[serde(skip)]
     pub(crate) outbox: crate::delivery::Outbox,
     #[serde(skip)]
     pub(crate) due: Option<u64>,

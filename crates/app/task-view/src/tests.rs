@@ -349,9 +349,15 @@ fn named(cx: &TestAppContext) {
 }
 
 fn pictured(cx: &TestAppContext, avatar: Option<harness::BlobId>) {
+    wearing(cx, avatar, &[]);
+}
+
+fn wearing(cx: &TestAppContext, avatar: Option<harness::BlobId>, looks: &[identity::Shown]) {
+    let looks: Vec<_> = looks.iter().map(abi::open::Open::of).collect();
     cx.host().handle::<Asked<identity::Identity>>(move |query| {
         let faces = PEOPLE.map(|(number, name)| identity::Face {
             avatar,
+            looks: abi::open::Later(looks.clone()),
             ..identity::Face::from(identity::Profile {
                 number,
                 name: name.into(),

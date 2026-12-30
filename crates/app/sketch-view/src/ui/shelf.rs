@@ -2,13 +2,13 @@
 use super::*;
 
 impl Kit {
-    fn refused(&self, why: &str, again: AnyElement) -> Div {
+    fn refused(&self, why: String, again: AnyElement) -> Div {
         row()
             .flex_wrap()
             .gap(space::SM)
             .px(space::BLOCK)
             .py(space::SM)
-            .child(div().text_color(self.t.danger).child(why.to_owned()))
+            .child(div().text_color(self.t.danger).child(why))
             .child(again)
     }
 }
@@ -49,12 +49,12 @@ impl Sketches {
         }
         if let Some(refused) = self.session.seed.failed() {
             let again = k.button("retry-seed", say!(retry), true, cx, |v, cx| v.seed(cx));
-            pane = pane.child(k.refused(&refused.message, again));
+            pane = pane.child(k.refused(design::sentence(refused), again));
         }
         let mine = self.mine.as_ref();
         if let Some(refused) = mine.and_then(|mine| mine.failed().or(mine.stale())) {
             let again = k.button("retry", say!(retry), true, cx, |v, cx| v.list(cx));
-            pane = pane.child(k.refused(&refused.message, again));
+            pane = pane.child(k.refused(design::sentence(refused), again));
         }
         if let Some(elsewhere) = &self.elsewhere {
             pane = pane.child(around().child(self.elsewhere_line(elsewhere, k, cx)));

@@ -446,7 +446,7 @@ impl Huddle {
             view.comes_to_rest(cx);
             let call = match call {
                 Ok(call) => call,
-                Err(refusal) => return view.call_failed(&refusal.message, cx),
+                Err(refusal) => return view.call_failed(&design::sentence(&refusal), cx),
             };
             match call {
                 None => view.no_call_behind(say!(there_is_no_such_call), cx),
@@ -506,7 +506,7 @@ impl Huddle {
                     });
                     cx.notify();
                 }
-                Err(error) => view.call_failed(&error.message, cx),
+                Err(error) => view.call_failed(&design::sentence(&error), cx),
             }
         });
         self.sets_out(arriving, reading, cx);
@@ -527,7 +527,7 @@ impl Huddle {
             match placed {
                 Ok(Some(placed)) => view.arrive(placed.call, cx),
                 Ok(None) => view.prepare_entry(Intent::Place(place), cx),
-                Err(refusal) => view.call_failed(&refusal.message, cx),
+                Err(refusal) => view.call_failed(&design::sentence(&refusal), cx),
             }
         });
         self.sets_out(None, reading, cx);
@@ -568,7 +568,7 @@ impl Huddle {
                 match placed {
                     Ok(Some(placed)) => view.arrive(placed.call, cx),
                     Ok(None) => view.start_at(place, vec![account], cx),
-                    Err(refusal) => view.call_failed(&refusal.message, cx),
+                    Err(refusal) => view.call_failed(&design::sentence(&refusal), cx),
                 }
             });
         });
@@ -804,7 +804,7 @@ impl Huddle {
         }
         let (call, standing) = match answered {
             Ok(answered) => answered,
-            Err(refusal) => return self.call_failed(&refusal.message, cx),
+            Err(refusal) => return self.call_failed(&design::sentence(&refusal), cx),
         };
         match call {
             None | Some(huddle_contract::Call { ended: Some(_), .. }) => {
@@ -1192,7 +1192,7 @@ impl Huddle {
             Ok(named) => named,
             Err(refusal) => {
                 self.starting = None;
-                return self.call_failed(&refusal.message, cx);
+                return self.call_failed(&design::sentence(&refusal), cx);
             }
         };
         self.leaves_as_the_view_goes(&id, window, cx);
@@ -1470,7 +1470,7 @@ impl Huddle {
         from: Result<(NodeStatus, String), Error>,
         cx: &mut Context<Self>,
     ) {
-        let named = (from.map_err(|refusal| refusal.message))
+        let named = (from.map_err(|refusal| design::sentence(&refusal)))
             .and_then(|(status, window)| Ok((node_key(status)?, window)));
         let (node, window) = match named {
             Ok(named) => named,
@@ -1919,7 +1919,7 @@ fn submit_on<P: Interface>(
 fn refused(ended: &Ended) -> Option<String> {
     match ended {
         Ended::Applied(_) => None,
-        Ended::Refused(refusal) | Ended::Unsent(refusal) => Some(refusal.message.clone()),
+        Ended::Refused(refusal) | Ended::Unsent(refusal) => Some(design::sentence(refusal)),
         Ended::Lost => Some(say!(network_didnt_take_it_in).into()),
         Ended::Unknown => Some(say!(no_answer_came_back).into()),
     }

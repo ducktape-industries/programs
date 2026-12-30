@@ -115,7 +115,7 @@ fn lead(shown: &Shown, hands: &[AtIt], look: &Look) -> Div {
         (Says::Now(_), Some(worn)) => div()
             .relative()
             .flex_none()
-            .child(design::face(
+            .child(design::still(
                 hands::wears(worn, shown.row.status, hands),
                 size,
                 theme,

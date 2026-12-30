@@ -1820,6 +1820,21 @@ fn a_note_on_your_join_is_said_until_you_are_in() {
     assert!(line.cx.find("huddle-leave").is_some(), "still in the room");
 }
 
+#[test]
+fn a_call_that_met_a_connection_that_gave_way_says_so_in_a_persons_words() {
+    let mut line = line(false);
+    line.cx.simulate_click("huddle-join");
+    line.cx.run_until_parked();
+    line.cx.host().refuse::<Submit<Calls>>(
+        view::methods::refusal::STALE_CONNECTION,
+        "view belongs to a previous network connection",
+    );
+    line.cx.simulate_click("huddle-start");
+    line.cx.run_until_parked();
+    let note = "The call did not go through: The app had just reconnected. Try again.";
+    assert!(line.cx.has_text(note), "{:?}", line.cx.texts());
+}
+
 fn refused_in_your_call(line: &mut Line) -> &'static str {
     line.cx.simulate_click("huddle-join");
     line.cx.run_until_parked();

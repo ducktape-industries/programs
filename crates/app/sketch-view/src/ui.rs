@@ -743,7 +743,7 @@ impl Sketches {
         strip = if let Some(elsewhere) = &self.elsewhere {
             strip.child(self.elsewhere_line(elsewhere, k, cx))
         } else if let Some((what, why)) = self.unread() {
-            strip.child(why.to_owned()).child(k.retry(what, cx))
+            strip.child(why).child(k.retry(what, cx))
         } else if let Some((_, err)) = e.rejected.last() {
             strip = strip.child(div().text_color(k.t.danger).child(err.clone()));
             if let Some((_, text)) = self.conflict() {

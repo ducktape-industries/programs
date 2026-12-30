@@ -584,14 +584,15 @@ fn stirs(cx: &TestAppContext, agent: u64) -> (usize, bool) {
 /// How many pictures the face `key` wears by turns, and whether they go on turning.
 pub(super) fn wears(cx: &TestAppContext, key: &str) -> (usize, bool) {
     fn walk(node: &view::wire::Node, found: &mut (usize, bool)) {
-        let pictures = node.children().iter();
-        let pictures = pictures.filter(|child| matches!(child, view::wire::Node::Image { .. }));
-        let pictures = pictures.count();
+        let is_picture =
+            |child: &&view::wire::Node| matches!(child, view::wire::Node::Image { .. });
+        let pictures = node.children().iter().filter(is_picture).count();
         let motion = node.interactivity().and_then(|own| own.motion.as_ref());
         let repeats = motion.is_some_and(|motion| motion.repeat.is_some());
         found.0 += pictures;
         found.1 |= repeats && pictures > 0;
-        node.children().iter().for_each(|child| walk(child, found));
+        let boxes = node.children().iter().filter(|child| !is_picture(child));
+        boxes.for_each(|child| walk(child, found));
     }
     let mut found = (0, false);
     walk(cx.node(key), &mut found);

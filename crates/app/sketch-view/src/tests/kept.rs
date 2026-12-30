@@ -223,6 +223,17 @@ fn a_shape_refused_after_its_board_was_left_says_so_there_and_waits_on_its_board
 }
 
 #[test]
+fn a_shape_that_met_a_connection_that_gave_way_says_so_in_a_persons_words() {
+    let held = Held::default();
+    let mut cx = on_board(&held);
+    draw(&mut cx);
+    let gave_way = "view belongs to a previous network connection";
+    refuse(&mut cx, view::methods::refusal::STALE_CONNECTION, gave_way);
+    assert!(!says(&cx, gave_way), "{:?}", cx.texts());
+    assert!(says(&cx, "The app had just reconnected. Try again."));
+}
+
+#[test]
 fn what_waits_on_a_shape_still_being_saved_goes_out_after_the_board_was_left() {
     let held = Held::default();
     let mut cx = on_board(&held);

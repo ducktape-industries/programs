@@ -514,7 +514,7 @@ impl Pulse {
                 Err(e) => {
                     play.controls.remove(&token);
                     play.correct();
-                    v.ui.warning = Some(e.message);
+                    v.ui.warning = Some(design::sentence(&e));
                     cx.notify();
                 }
             }

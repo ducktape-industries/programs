@@ -580,7 +580,7 @@ impl Sketches {
                     history.changes.reread(cx);
                 }
             });
-            return pane.child(refused.message.clone()).child(again);
+            return pane.child(design::sentence(refused)).child(again);
         }
         let more = k.more(
             changes.further(),

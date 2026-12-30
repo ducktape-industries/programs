@@ -1,13 +1,13 @@
-//! What an agent's face shows of its work: asleep while it has none, awake and swelling once when it is
-//! called, at work, asking, glad as it finishes, stuck. It is told by the pictures an agent wears for
-//! that (`Looks`), its own or those lent with its face. Only a face at work repeats anything.
+//! What an agent's face shows of its work: asleep, called to it, at work, asking, glad, stuck. It is told
+//! by the pictures an agent wears for that (`Looks`), its own or those lent with its face, and by the face
+//! without one until the app has decoded it. Only a face at work repeats anything.
 use std::sync::Arc;
 
 use super::bump::along;
 use super::faces::{acts, ground, portrait};
 use super::motion::{LAST_TO_WAIT, comes_from};
 use super::{Face, ROOT, bumps, clears_from, face, of_px};
-use crate::faces::{Looks, Wearer, Worn};
+use crate::faces::{Wearer, Worn};
 use crate::motion::{Motion, Pose, Repeat};
 use crate::prelude::*;
 use crate::wire::{Curve, Timing};
@@ -27,6 +27,8 @@ pub enum Stirs {
     Asking,
     /// Its work ended before the reader's eyes: it is glad for a moment and falls asleep.
     Finished,
+    /// Its work is done, and its face stays glad of it.
+    Glad,
     /// Its work failed and does not go on.
     Stuck,
 }
@@ -36,7 +38,17 @@ impl Stirs {
         match self {
             Self::Asleep { nods_off } => nods_off,
             Self::Finished => Some(GLAD_MS),
-            Self::AtWork { .. } | Self::Asking | Self::Stuck => None,
+            Self::AtWork { .. } | Self::Asking | Self::Glad | Self::Stuck => None,
+        }
+    }
+
+    fn look(self) -> Look {
+        match self {
+            Self::Asleep { .. } | Self::Finished => Look::Asleep,
+            Self::AtWork { .. } => Look::Working,
+            Self::Asking => Look::Asking,
+            Self::Glad => Look::Glad,
+            Self::Stuck => Look::Stuck,
         }
     }
 }
@@ -124,63 +136,74 @@ fn in_turn(layer: Div, name: &'static str, turn: Turn) -> Stateful<Div> {
 
 pub fn stirring(worn: Worn, size: impl Into<Face>, theme: &Theme) -> Div {
     let size = size.into();
+    let is_called = worn.stirs == Some(Stirs::AtWork { called: true });
+    let drawn = match in_its_look(&worn, size, theme) {
+        Some(shown) => shown.children(moves_over_it(&worn, size, theme)),
+        None => face(worn.wearer, size, theme),
+    };
+    match is_called {
+        true => div().flex_none().child(bumps(0, drawn)),
+        false => drawn,
+    }
+}
+
+pub fn still(worn: Worn, size: impl Into<Face>, theme: &Theme) -> Div {
+    let size = size.into();
+    match in_its_look(&worn, size, theme) {
+        Some(shown) => shown,
+        None => face(worn.wearer, size, theme),
+    }
+}
+
+fn in_its_look(worn: &Worn, size: Face, theme: &Theme) -> Option<Div> {
     let Worn {
         wearer,
         stirs,
         looks,
     } = worn;
-    let at_it = stirs.filter(|_| acts(wearer.being));
-    let at_work = at_it.and_then(|stirs| in_its_looks(stirs, &looks, &wearer, size, theme));
-    let drawn = match at_work {
-        Some(drawn) => drawn,
-        None => face(wearer, size, theme),
-    };
-    match stirs {
-        Some(Stirs::AtWork { called: true }) => div().flex_none().child(bumps(0, drawn)),
-        _ => drawn,
-    }
-}
-
-fn in_its_looks(
-    stirs: Stirs,
-    looks: &Looks,
-    wearer: &Wearer,
-    size: Face,
-    theme: &Theme,
-) -> Option<Div> {
+    let at_it = stirs.filter(|_| acts(wearer.being))?;
     if looks.is_empty() {
         return None;
     }
-    let avatar = wearer.picture.clone().drawn();
-    let own = |picture: &Arc<Image>| portrait(picture, wearer, size, theme);
-    let layer = |picture: &Arc<Image>| laid_over(own(picture));
-    let shown = |look| {
-        let picture = looks.of(look).or_else(|| avatar.clone())?;
-        let ground = ground(size, theme.surface_raised);
-        Some(ground.relative().overflow_hidden().child(own(&picture)))
+    let shown = match looks.of(at_it.look()) {
+        Some(look) => wearing(&look, wearer, size, theme),
+        None => portrait(&wearer.picture.clone().drawn()?, wearer, size, theme),
     };
-    let face = match stirs {
+    let ground = ground(size, theme.surface_raised);
+    Some(ground.relative().overflow_hidden().child(shown))
+}
+
+fn wearing(look: &Arc<Image>, wearer: &Wearer, size: Face, theme: &Theme) -> Img {
+    let (without_it, its_theme) = (wearer.clone(), *theme);
+    let stands = move || face(without_it.clone(), size, &its_theme).into_any_element();
+    portrait(look, wearer, size, theme).with_loading(stands)
+}
+
+fn moves_over_it(worn: &Worn, size: Face, theme: &Theme) -> Option<Stateful<Div>> {
+    let Worn {
+        wearer,
+        stirs,
+        looks,
+    } = worn;
+    let own = |picture: &Arc<Image>| portrait(picture, wearer, size, theme);
+    let avatar = wearer.picture.clone().drawn();
+    let avatar = avatar.as_ref().map(own);
+    match (*stirs)? {
         Stirs::Asleep { nods_off } => {
-            let awake = nods_off.zip(avatar.as_ref());
-            let dozes = awake.map(|(after_ms, avatar)| {
-                gives_way(layer(avatar), "dozes", after_ms + EYES_SHUT_MS)
-            });
-            shown(Look::Asleep)?.children(dozes)
+            let shuts_ms = nods_off? + EYES_SHUT_MS;
+            Some(gives_way(laid_over(avatar?), "dozes", shuts_ms))
         }
         Stirs::AtWork { .. } => {
-            let works_on = looks.of(Look::WorkingOn);
-            let works_on = works_on.map(|look| in_turn(layer(&look), "works-on", WORKS_ON));
-            shown(Look::Working)?.children(works_on)
+            let works_on = laid_over(own(&looks.of(Look::WorkingOn)?));
+            Some(in_turn(works_on, "works-on", WORKS_ON))
         }
-        Stirs::Asking => shown(Look::Asking)?,
         Stirs::Finished => {
-            let glad = looks.of(Look::Glad).or(avatar.clone());
-            let glad = glad.map(|glad| gives_way(layer(&glad), "glad", GLAD_MS));
-            shown(Look::Asleep)?.children(glad)
+            let glad = looks.of(Look::Glad);
+            let glad = glad.map(|glad| wearing(&glad, wearer, size, theme));
+            Some(gives_way(laid_over(glad.or(avatar)?), "glad", GLAD_MS))
         }
-        Stirs::Stuck => shown(Look::Stuck)?,
-    };
-    Some(face)
+        Stirs::Asking | Stirs::Glad | Stirs::Stuck => None,
+    }
 }
 
 pub fn snores(after_ms: u32, size: impl Into<Face>, theme: &Theme) -> Div {

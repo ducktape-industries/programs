@@ -47,6 +47,7 @@ impl Stands {
             Stands::AtWork => Stirs::AtWork { called: false },
             Stands::Yours => Stirs::Asking,
             Stands::Stopped => Stirs::Stuck,
+            Stands::Done => Stirs::Glad,
             _ => Stirs::Asleep { nods_off: None },
         }
     }
@@ -264,17 +265,10 @@ fn face(view: &Tasks, turn: &Turn, look: &OpenedLook) -> Stateful<Div> {
             .justify_center()
             .child(mark);
     };
-    let worn = match turn.stands {
-        Stands::Done => {
-            let glad = hands::wears(&hands::worn(view.faces(), account), Word::Done, &[]);
-            div().child(design::face(glad, sizes.face, theme))
-        }
-        stands => {
-            let worn = view.faces().stirring(account, Some(stands.stirs()));
-            design::stirring(worn, sizes.face, theme)
-        }
-    };
-    design::rimmed("turn-face", worn, sizes.face, turn.stands.rim(), theme).flex_none()
+    let stands = turn.stands;
+    let worn = view.faces().stirring(account, Some(stands.stirs()));
+    let worn = design::stirring(worn, sizes.face, theme);
+    design::rimmed("turn-face", worn, sizes.face, stands.rim(), theme).flex_none()
 }
 
 fn cell(view: &Tasks, turn: &Turn, look: &OpenedLook, cx: &mut Context<Tasks>) -> Stateful<Div> {

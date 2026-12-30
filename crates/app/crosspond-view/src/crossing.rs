@@ -57,7 +57,11 @@ fn holder_words(holder: &Reread<Holder>, names: &Names) -> Option<String> {
 }
 
 fn unread(what: &str, refusal: &Error) -> String {
-    say!(what_did_not_read_message, what, message = refusal.message)
+    say!(
+        what_did_not_read_message,
+        what,
+        message = design::sentence(refusal)
+    )
 }
 
 fn reads(what: &str) -> String {
@@ -179,7 +183,10 @@ pub(crate) fn page(
         .overflow_y_scroll();
     let refusal = view.links.as_ref().and_then(|links| links.failed());
     if let Some(refusal) = refusal {
-        let words = say!(crosspond_did_not_read_message, message = refusal.message);
+        let words = say!(
+            crosspond_did_not_read_message,
+            message = design::sentence(refusal)
+        );
         return root.child(refused("crosspond", words, ladder, theme, cx));
     }
     let read = view.links.as_ref().filter(|links| !links.is_loading());
@@ -276,7 +283,7 @@ fn links_listed(
         return listed;
     }
     let words = match links.refused() {
-        Some(refusal) => say!(more_links_did_not_read, message = refusal.message),
+        Some(refusal) => say!(more_links_did_not_read, message = design::sentence(refusal)),
         None => say!(more_links).into(),
     };
     let reads = links.is_reading_more();
@@ -630,7 +637,7 @@ pub(crate) fn packet(
     let status = match (open.status.ready(), open.status.failed()) {
         (Some(status), _) => stands(status_words(status)),
         (None, Some(refusal)) => stands((
-            say!(did_not_read_message, message = refusal.message),
+            say!(did_not_read_message, message = design::sentence(refusal)),
             Tone::Danger,
         )),
         (None, None) => design::reading(word, say!(reading_its_status), theme).into_any_element(),

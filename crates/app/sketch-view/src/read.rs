@@ -33,7 +33,7 @@ impl BoardRead {
     pub fn refused(&mut self, refusal: Error) {
         let is_reading = matches!(self, BoardRead::Reading { .. });
         if !is_reading {
-            *self = BoardRead::Failed(refusal.message);
+            *self = BoardRead::Failed(design::sentence(&refusal));
         }
     }
 }
@@ -255,7 +255,7 @@ impl Sketches {
                     }
                     e.fit_to(areas.into_iter().reduce(enclose));
                 }
-                Err(err) => e.notice = Some(Notice::Said(err.message)),
+                Err(err) => e.notice = Some(Notice::Said(design::sentence(&err))),
             }
             cx.notify();
         }));

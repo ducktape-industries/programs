@@ -382,7 +382,8 @@ pub(crate) fn readers(
         }
         (None, Some(refusal)) => {
             let retry = crate::ui::asks(secret, OpenSecret::read_stands);
-            let why = words::unread(say!(could_not_load_who_has_access), &refusal.message);
+            let why = design::sentence(refusal);
+            let why = words::unread(say!(could_not_load_who_has_access), &why);
             let refused = design::refused("readers", why, ladder, theme, retry);
             column = column.child(in_line(refused, ladder));
         }

@@ -147,7 +147,7 @@ pub(crate) fn refused(
     ladder: &Ladder,
     theme: &Theme,
 ) -> Stateful<Div> {
-    let why = words::unread(what, &refusal.message);
+    let why = words::unread(what, &design::sentence(refusal));
     design::refused(id, why, ladder, theme, retry)
 }
 
@@ -475,7 +475,7 @@ impl Listing<'_> {
         cx: &mut Context<Secrets>,
     ) -> impl Iterator<Item = Stateful<Div>> + use<> {
         let refused = self.rows.refused().map(|refusal| {
-            let said = words::unread(say!(could_not_load_more), &refusal.message);
+            let said = words::unread(say!(could_not_load_more), &design::sentence(refusal));
             div()
                 .id(SharedString::from(format!("{}-refused", self.more)))
                 .text_color(theme.danger)

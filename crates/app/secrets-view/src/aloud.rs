@@ -17,8 +17,8 @@ pub(crate) struct Aloud {
 
 fn opened_said(open: &OpenSecret, owner: Option<&str>) -> Option<String> {
     if let Some(refusal) = open.row.failed() {
-        let why = &refusal.message;
-        return Some(words::unread(say!(could_not_load_this_secret), why));
+        let why = design::sentence(refusal);
+        return Some(words::unread(say!(could_not_load_this_secret), &why));
     }
     let row = open.row.ready()?;
     let Some(owner) = owner else {

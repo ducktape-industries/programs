@@ -164,12 +164,10 @@ fn worn(cx: &TestAppContext, message: &str) -> Vec<u64> {
 
 fn pictured(cx: &TestAppContext, face: &str) -> Vec<u64> {
     fn pictures(node: &view::wire::Node) -> Vec<u64> {
-        let own = match node {
-            view::wire::Node::Image { hash, .. } => Some(*hash),
-            _ => None,
-        };
-        let below = node.children().iter().flat_map(pictures);
-        own.into_iter().chain(below).collect()
+        match node {
+            view::wire::Node::Image { hash, .. } => vec![*hash],
+            _ => node.children().iter().flat_map(pictures).collect(),
+        }
     }
     pictures(cx.node(face))
 }

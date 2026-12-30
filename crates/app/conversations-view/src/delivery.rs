@@ -443,7 +443,44 @@ impl Draft {
     }
 }
 
+/// The id the reader's next post takes, asked for while they write, since a post is drawn once it has one.
+#[derive(Default)]
+pub(crate) enum NextName {
+    #[default]
+    Unasked,
+    Asked {
+        _id: Task<()>,
+    },
+    Ready(String),
+}
+
+impl NextName {
+    fn take(&mut self) -> Option<String> {
+        match std::mem::take(self) {
+            Self::Ready(id) => Some(id),
+            stands => {
+                *self = stands;
+                None
+            }
+        }
+    }
+}
+
 impl Conversation {
+    pub(crate) fn settle_next_name(&mut self, cx: &mut Context<Self>) {
+        let is_writing = |draft: &Draft| !draft.field.text().is_empty();
+        let is_written = self.drafts.values().any(|draft| is_writing(&draft));
+        let is_due = is_written && matches!(self.next_name, NextName::Unasked);
+        if !is_due {
+            return;
+        }
+        let id = cx.host().fresh_id("message");
+        let asked = cx.land(id, |chat, id, _| {
+            chat.next_name = id.map_or(NextName::Unasked, NextName::Ready);
+        });
+        self.next_name = NextName::Asked { _id: asked };
+    }
+
     pub(crate) fn capture(&mut self, target: Target, send: Send, cx: &mut Context<Self>) -> bool {
         let key = target.key();
         let Some(mut draft) = self.drafts.get_mut(&key) else {
@@ -451,10 +488,9 @@ impl Conversation {
         };
         self.delivery_number += 1;
         let files = std::mem::take(&mut draft.attachments);
-        let message_id = if files.is_empty() {
-            None
-        } else {
-            draft.message_id.take()
+        let message_id = match files.is_empty() {
+            true => self.next_name.take(),
+            false => draft.message_id.take(),
         };
         let delivery = Waiting {
             row: row_of(&key, self.delivery_number),

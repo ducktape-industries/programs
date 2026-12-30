@@ -3,9 +3,9 @@
 //! the hands at its own task and is drawn again alone.
 use std::collections::BTreeMap;
 
-use identity_contract::Look;
 use view::Div;
-use view::faces::{Faces, Picture, Wearer, Worn};
+use view::design::Stirs;
+use view::faces::{Faces, Worn};
 use view::prelude::*;
 use working_view::{AtWork, lists};
 
@@ -113,23 +113,19 @@ pub(crate) fn at_the_face(hands: &[AtIt], theme: &Theme) -> Div {
     lists::at_the_face(&icons, theme)
 }
 
-/// An account's face with the pictures of it at work and glad, of which `wears` takes one.
+/// An account's face with every picture it has, of which [`wears`] says the one.
 pub(crate) fn worn(faces: &Faces, account: u64) -> Worn {
-    faces.stirring(account, Some(design::Stirs::AtWork { called: false }))
+    faces.stirring(account, Some(Stirs::Glad))
 }
 
-pub(crate) fn wears(worn: &Worn, status: Word, hands: &[AtIt]) -> Wearer {
-    let look = match (status, hands.is_empty()) {
-        (Word::Done, _) => Some(Look::Glad),
-        (_, false) => Some(Look::Working),
+pub(crate) fn wears(worn: &Worn, status: Word, hands: &[AtIt]) -> Worn {
+    let stirs = match (status, hands.is_empty()) {
+        (Word::Done, _) => Some(Stirs::Glad),
+        (_, false) => Some(Stirs::AtWork { called: false }),
         (_, true) => None,
     };
-    let wearer = worn.wearer.clone();
-    match look.and_then(|look| worn.looks.of(look)) {
-        Some(kept) => Wearer {
-            picture: Picture::Drawn(kept),
-            ..wearer
-        },
-        None => wearer,
+    Worn {
+        stirs,
+        ..worn.clone()
     }
 }

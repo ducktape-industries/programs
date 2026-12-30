@@ -1105,7 +1105,7 @@ fn a_picked_picture_shows_itself_while_it_goes_up_and_its_cover_leaves_once_it_i
             cx.notify();
         });
         cx.run_until_parked();
-        ["cover", "goes-round", "popped"].map(|part| cx.find(part).is_some())
+        ["cover", "goes-up", "popped"].map(|part| cx.find(part).is_some())
     };
     assert_eq!(turns(Upload::Committing), [true, true, false]);
     assert_eq!(turns(Upload::Landed(tape())), [false, false, true]);

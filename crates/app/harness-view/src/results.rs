@@ -72,7 +72,10 @@ impl Results {
                 self.held.insert(blob, kept(body));
             }
             Err(error) => {
-                let why = say!(could_not_read_this_result, message = error.message);
+                let why = say!(
+                    could_not_read_this_result,
+                    message = design::sentence(&error)
+                );
                 self.unread.insert(blob, why.into());
             }
         }

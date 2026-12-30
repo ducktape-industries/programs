@@ -262,6 +262,7 @@ impl Conversation {
         self.settle_quote_previews();
         self.settle_files(cx);
         self.settle_deliveries(cx);
+        self.settle_next_name(cx);
         self.settle_typing(cx);
     }
 

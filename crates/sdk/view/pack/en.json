@@ -4,6 +4,7 @@
     "account": "Account",
     "account_number": "account {number}",
     "am": "AM",
+    "app_had_just_reconnected_try": "The app had just reconnected. Try again.",
     "april_day": "{day} Apr",
     "at_of_total_more": "{at} of {total}{more}",
     "august_day": "{day} Aug",

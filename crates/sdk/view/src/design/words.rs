@@ -83,6 +83,7 @@ pub fn sentence(error: &Error) -> String {
             let began = bulk::BEGAN_AT_PROTOCOL;
             say!(this_network_cant_take_these, began)
         }
+        refusal::STALE_CONNECTION => say!(app_had_just_reconnected_try).to_owned(),
         _ if error.message == OF_NO_ACCOUNT => Nobody::NoAccount.before(say!(do_this)),
         _ => for_a_person(&error.message),
     }
@@ -413,6 +414,16 @@ mod tests {
         assert_eq!(
             said(Err(error(refusal::SESSION_LOCKED, "Unlock a key first."))),
             "Not sent: Unlock a key first."
+        );
+        let gave_way = "view belongs to a previous network connection";
+        let gave_way = error(refusal::STALE_CONNECTION, gave_way);
+        assert_eq!(
+            sentence(&gave_way),
+            "The app had just reconnected. Try again."
+        );
+        assert_eq!(
+            said(Err(gave_way)),
+            "Not sent: The app had just reconnected. Try again."
         );
         assert_eq!(
             said(Err(error(

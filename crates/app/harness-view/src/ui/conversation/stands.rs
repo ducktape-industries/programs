@@ -2,9 +2,8 @@
 //! the hours shows the hour it is over instead. Other agents at the same work stand in a line under
 //! it.
 use harness_contract::moved_at;
-use identity_contract::Look as Wears;
 use view::design::{Face, Rim, Stirs, rem, space};
-use view::faces::{Picture, Wearer, Worn};
+use view::faces::{Wearer, Worn};
 use view::prelude::*;
 use view::{Div, FontWeight, Memo, Stateful};
 use working_view::Hold;
@@ -34,23 +33,6 @@ struct Stood {
     others: Vec<(Wearer, String)>,
     write: Option<(String, String)>,
     is_rewound: bool,
-}
-
-fn glad(view: &Agents, agent: u64) -> Worn {
-    let faces = view.faces();
-    let wearer = faces.of(agent);
-    let looks = faces
-        .stirring(agent, Some(Stirs::AtWork { called: false }))
-        .looks;
-    let glad = looks.of(Wears::Glad);
-    match glad {
-        Some(glad) => Wearer {
-            picture: Picture::Drawn(glad),
-            ..wearer
-        },
-        None => wearer,
-    }
-    .into()
 }
 
 fn beside(record: &State, how: &How) -> String {
@@ -163,7 +145,7 @@ impl Stood {
             ),
             How::Waits(hold, since) => waits(view, &record, agent, (hold, at(*since)), plain),
             How::Answered(answered) => Stood {
-                worn: glad(view, agent),
+                worn: stirring(Stirs::Glad),
                 ..plain(
                     say!(answered_at, at = at(answered.at)),
                     Ink::Plain,

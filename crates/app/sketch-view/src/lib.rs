@@ -322,15 +322,15 @@ impl Sketches {
         let seed = async move { random.await.map(|bytes| abi::hex(&bytes)) };
         cx.load(self, seed, |v| &mut v.session.seed);
     }
-    fn unread(&self) -> Option<(Unread, &str)> {
+    fn unread(&self) -> Option<(Unread, String)> {
         let e = &self.editor;
-        let board = e.board.failed().map(|why| (Unread::Board, why));
+        let board = e.board.failed().map(|why| (Unread::Board, why.to_owned()));
         let draws = self.session.account.is_some() && !self.session.still;
         let seed = self.session.seed.failed().filter(|_| draws);
-        let seed = seed.map(|refusal| (Unread::Seed, refusal.message.as_str()));
+        let seed = seed.map(|refusal| (Unread::Seed, design::sentence(refusal)));
         let change = e.settling.iter().find_map(|(change, settling)| {
             let why = settling.failed()?;
-            Some((Unread::Change(*change), why))
+            Some((Unread::Change(*change), why.to_owned()))
         });
         board.or(seed).or(change)
     }
@@ -526,7 +526,7 @@ impl Sketches {
             }
             Ok(None) => e.board = BoardRead::Missing,
             Err(err) => {
-                e.board = BoardRead::Failed(err.message);
+                e.board = BoardRead::Failed(design::sentence(&err));
                 if e.head.is_none() {
                     e.paper.undrawn();
                 }
