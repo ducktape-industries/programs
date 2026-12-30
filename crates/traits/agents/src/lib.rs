@@ -104,6 +104,8 @@ pub enum Query {
         of: Whom,
         page: PageRequest,
     } = 0,
+    /// Who is at work there, who stopped there with what it was asked unanswered, and who holds what
+    /// was said there.
     #[ask(Reply::Marks(PageRows<Open<Mark>>))]
     Marks { of: Where, page: PageRequest } = 1,
     /// What open conversations are on.

@@ -1883,13 +1883,13 @@ pub enum Query {
         page: PageRequest,
     } = 83,
     #[ask(Reply::Marks(PageResponse<Mark>))]
-    #[tool_query(description = "Working's rows without the post's text: who is in the middle of a turn at one conversation, in it or in any thread under it, each such conversation's agent, the place it answers and whether it is preparing, asking its model again after an ask that failed, running a tool or writing a post. A block that only grows a post's text moves none of them.", example = examples::marks)]
+    #[tool_query(description = "Who is in the middle of a turn at one conversation, or stopped there with what it was asked unanswered, in it or in any thread under it, each such conversation's agent, the place it answers and whether it is preparing, asking its model again after an ask that failed, running a tool, writing a post or stopped, which Retry asks again. A block that only grows a post's text moves none of them.", example = examples::marks)]
     Marks {
         at: ::resource_trait::Address,
         page: PageRequest,
     } = 85,
     #[ask(Reply::Marks(PageResponse<Mark>))]
-    #[tool_query(description = "Marks's rows for the parts of one resource: who is in the middle of a turn at each part, every part at once, in part order.", example = examples::marks_in_parts)]
+    #[tool_query(description = "Marks's rows for the parts of one resource: who is in the middle of a turn or stopped at each part, every part at once, in part order.", example = examples::marks_in_parts)]
     MarksInParts {
         resource: ::resource_trait::Resource,
         page: PageRequest,

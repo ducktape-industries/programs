@@ -392,7 +392,19 @@ fn a_turn_another_programs_object_woke_works_where_that_program_places_the_objec
         panic!()
     };
     assert!(none.items.is_empty());
-    world.chain.at(3, 0);
+    chain.at(3, 0);
+    super::final_errors::fails(chain);
+    let Reply::Marks(stopped) = chain.query(PROGRAM, &in_board).unwrap() else {
+        panic!()
+    };
+    let states: Vec<_> = stopped.items.iter().map(|mark| &mark.state).collect();
+    assert_eq!(states, [&ActivityState::Stopped], "its card says so");
+    chain.at(4, 0);
+    let thread = work.conversation;
+    chain
+        .submit(signed(ADA), PROGRAM, &Op::Retry { thread })
+        .unwrap();
+    chain.at(5, 0);
     model_says(
         chain,
         json!([{ "type": "text", "text": "done" }]),
@@ -669,7 +681,11 @@ fn posted_work(chain: &MockChain) -> PageResponse<PostedWork> {
     work_in(chain, "general", None)
 }
 
-fn work_in(chain: &MockChain, channel: &str, thread: Option<u64>) -> PageResponse<PostedWork> {
+pub(super) fn work_in(
+    chain: &MockChain,
+    channel: &str,
+    thread: Option<u64>,
+) -> PageResponse<PostedWork> {
     let Reply::PostedWork(page) = chain
         .query(
             PROGRAM,

@@ -1,5 +1,6 @@
 use super::final_errors::final_errors;
 use super::schedule::schemed;
+use super::service_tools::local;
 use super::*;
 
 const BLOCK_MS: u64 = 30_000;
@@ -213,6 +214,28 @@ fn fails_then_compacts_by_retry(world: &World, thread: u64) {
         final_errors(world).is_empty(),
         "the summary that lands resolves the compaction that gave up"
     );
+}
+
+#[test]
+fn a_failed_idle_compaction_shows_no_agent_stopped_where_nothing_it_was_asked_waits() {
+    let world = local(world());
+    let chain = &world.chain;
+    let thread = world.opened("m1", "build it", Some(WINDOW));
+    chain.at(3, 3 * BLOCK_MS);
+    let build = tool_use("b1", "bash", json!({ "command": "cargo test" }));
+    model_says_after(chain, json!([build]), "tool_use", 150_000);
+    chain.at(4, 4 * BLOCK_MS);
+    let_call_run(chain, "b1");
+    super::started::assert_rests(chain, thread);
+    let asked = first_ask(chain, 5, 200).expect("it compacts while the build runs");
+    let (request, head) = open_request(chain);
+    assert_eq!(path(&head), model_wire::SUMMARY);
+    chain.at(asked + 1, (asked + 1) * BLOCK_MS);
+    let refused = json!({ "type": "error", "error": { "type": "invalid_request_error", "message": "bad summary" } });
+    answer(chain, &request, Answer::Output(response(400, refused)));
+    assert_eq!(final_errors(&world).len(), 1);
+    let marks = super::public_activity::shown(chain);
+    assert!(marks.is_empty(), "{marks:?}");
 }
 
 fn manages_itself(world: &World) {

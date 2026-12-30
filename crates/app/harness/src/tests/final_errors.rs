@@ -1,6 +1,7 @@
 //! A conversation's unanswered asks in a row: each input that ends with no answer counts one, as
 //! does each retry past the allowance or at a time the provider named, kept with its notice's frame
 //! and the block the run began; the next answered turn or a close clears them. `FinalErrors` reads them by agent.
+use super::public_activity::{shown, work_in};
 use super::*;
 
 fn refused_for_good() -> Vec<u8> {
@@ -66,7 +67,7 @@ fn notice_at(chain: &MockChain, thread: u64, seq: u64) -> String {
     }
 }
 
-fn fails(chain: &MockChain) {
+pub(super) fn fails(chain: &MockChain) {
     let (request, _) = open_request(chain);
     answer(chain, &request, Answer::Output(refused_for_good()));
 }
@@ -108,6 +109,39 @@ fn a_final_error_is_kept_with_its_notice_and_a_second_in_a_row_counts_two() {
         [second],
         "every agent's read holds the same row"
     );
+}
+
+#[test]
+fn where_it_was_asked_shows_it_stopped_until_it_is_asked_again() {
+    let world = world();
+    let chain = &world.chain;
+    let thread = world.opened("m1", "hello", Some(WINDOW));
+    let asked = shown(chain);
+    let stands = || -> Vec<(u64, ActivityState)> {
+        let marks = shown(chain).into_iter();
+        marks.map(|mark| (mark.conversation, mark.state)).collect()
+    };
+    chain.at(3, 0);
+    fails(chain);
+    assert_eq!(stands(), [(thread, ActivityState::Stopped)]);
+    let [stopped] = &shown(chain)[..] else {
+        panic!("it stands once")
+    };
+    assert_eq!(stopped.place, asked[0].place, "where it was asked");
+    let writes = work_in(chain, "general", stopped.place.root());
+    assert!(writes.items.is_empty(), "it writes nothing: {writes:?}");
+    chain.at(4, 0);
+    chain
+        .submit(signed(ADA), PROGRAM, &Op::Retry { thread })
+        .unwrap();
+    assert_eq!(stands(), [(thread, ActivityState::Preparing)]);
+    chain.at(5, 0);
+    model_says(
+        chain,
+        json!([{ "type": "text", "text": "Back." }]),
+        "end_turn",
+    );
+    assert!(stands().is_empty());
 }
 
 #[test]

@@ -371,12 +371,12 @@ fn held_shown(
     let Some(row) = row.filter(|row| !row.closed) else {
         return Ok(None);
     };
-    let works_there = match ACTIVITY_PLACES.get(ctx, &(room.to_owned(), conversation))? {
-        Some(at) => working_now(ctx, conversation, at, Text::Left)?
-            .is_some_and(|(work, _)| work.place == place),
+    let is_marked_there = match ACTIVITY_PLACES.get(ctx, &(room.to_owned(), conversation))? {
+        Some(at) => projected(ctx, conversation, at, Text::Left)?
+            .is_some_and(|(work, _)| is_marked(&work) && work.place == place),
         None => false,
     };
-    Ok((!works_there).then_some(Mark {
+    Ok((!is_marked_there).then_some(Mark {
         conversation,
         agent: row.agent,
         place,
@@ -523,7 +523,8 @@ fn activity_state(ctx: &QueryCtx, row: &ThreadRow) -> Result<ActivityState, Erro
     if row.open_calls > 0 {
         return Ok(ActivityState::Tools);
     }
-    if FINAL_ERRORS.has(ctx, &(row.agent, row.id)) {
+    let left_unanswered = row.last_stop.is_none();
+    if left_unanswered && FINAL_ERRORS.has(ctx, &(row.agent, row.id)) {
         return Ok(ActivityState::Stopped);
     }
     Ok(ActivityState::Waiting)
@@ -537,14 +538,15 @@ fn in_place(
 ) -> Result<PageResponse<(Activity, Option<String>)>, Error> {
     let scope = PageRequest::scope_of(&("current-work", channel, thread));
     let place = Place::at(channel, thread)?;
-    current(ctx, channel, scope, |at| *at == place, asked, Text::Read)
+    let works_there = |work: &Activity| mid_turn(work) && work.place == place;
+    current(ctx, channel, scope, works_there, asked, Text::Read)
 }
 
 fn current(
     ctx: &QueryCtx,
     room: &str,
     scope: Vec<u8>,
-    within: impl Fn(&Place) -> bool,
+    shows: impl Fn(&Activity) -> bool,
     asked: &PageRequest,
     read: Text,
 ) -> Result<PageResponse<(Activity, Option<String>)>, Error> {
@@ -566,10 +568,10 @@ fn current(
             &PageRequest::resume(after, listing.limit().saturating_add(1)),
         )?;
         for ((_, conversation), at) in slice.items {
-            let Some((activity, posting)) = working_now(ctx, conversation, at, read)? else {
+            let Some((activity, posting)) = projected(ctx, conversation, at, read)? else {
                 continue;
             };
-            if within(&activity.place) {
+            if shows(&activity) {
                 rows.push((
                     ACTIVITY_PLACES.key(&(channel.clone(), conversation)),
                     (activity, posting),
@@ -598,6 +600,12 @@ fn mid_turn(activity: &Activity) -> bool {
     }
 }
 
+/// Whether the place it answers says how it stands: in the middle of a turn, or stopped with what it
+/// was asked unanswered, which whoever asked would not know otherwise.
+fn is_marked(activity: &Activity) -> bool {
+    mid_turn(activity) || activity.state == ActivityState::Stopped
+}
+
 pub(crate) fn posted_work(
     ctx: &QueryCtx,
     sight: &Sight,
@@ -618,18 +626,6 @@ pub(crate) fn posted_work(
             posting,
         })
     })
-}
-
-fn working_now(
-    ctx: &QueryCtx,
-    conversation: u64,
-    at: Place,
-    read: Text,
-) -> Result<Option<(Activity, Option<String>)>, Error> {
-    let Some((activity, posting)) = projected(ctx, conversation, at, read)? else {
-        return Ok(None);
-    };
-    Ok(mid_turn(&activity).then_some((activity, posting)))
 }
 
 fn mark(activity: Activity) -> Mark {
@@ -667,7 +663,7 @@ pub(crate) fn marks(
     let listing = page(asked).listing(ctx, scope.clone())?;
     let mut rows = Vec::new();
     if !resumes_held {
-        let working = current(ctx, &room, scope, |_| true, asked, Text::Left)?;
+        let working = current(ctx, &room, scope, is_marked, asked, Text::Left)?;
         if working.next.is_some() {
             return working.try_map(|(activity, _)| Ok(mark(activity)));
         }
@@ -717,7 +713,7 @@ pub(crate) fn marks_in_parts(
             let Some((activity, _)) = projected(ctx, conversation, at, Text::Left)? else {
                 continue;
             };
-            if !mid_turn(&activity) {
+            if !is_marked(&activity) {
                 continue;
             }
             let key = parts.key(&(whole.clone(), part, conversation));
@@ -909,6 +905,6 @@ fn forming(ctx: &QueryCtx, conversation: u64) -> Result<Option<(Place, String, S
     let Some(at) = ACTIVITY_PLACES.get(ctx, &(place.room(), conversation))? else {
         return Ok(None);
     };
-    let now = working_now(ctx, conversation, at, Text::Read)?;
+    let now = projected(ctx, conversation, at, Text::Read)?;
     Ok(now.and_then(|(activity, call)| Some((activity.place, call?, activity.text))))
 }

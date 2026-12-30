@@ -2004,7 +2004,7 @@ rather than rerunning child tools or silently discarding successful siblings.
 
 Chat reads harness's sanitized projection (`Marks`) for the chat input's place and
 any forming public `post` destination. Rows are identified by conversation, not
-agent, and report preparing, retrying, answering or tools from the existing loop and call state. Only a public
+agent, and report preparing, retrying, answering, tools or stopped from the existing loop and call state. Only a public
 `post` contributes answer text; model text, thinking, tool arguments and results are not included.
 Within a permanent binding, a heard notice supplies its display destination;
 held inputs change that destination only when consumed. The queries accept page limits and cursors.
@@ -2697,15 +2697,19 @@ not inferred from the author or message text. It clears with that turn's activit
 including a terminal wait, close and new-turn boundary. No tool input or result is
 published.
 
-`Marks { at, page }` is available to anyone and answers who works now at one conversation,
+`Marks { at, page }` is available to anyone and answers how agents stand at one conversation,
 named by its conversations address (a message anchor in it is dropped), in it or in any thread
-under it: the same selection as `PostedWork`, over every place in that conversation
-rather than one. Each item is the conversation, its agent, the place it answers (a thread's
+under it, over every place in that conversation rather than one (`public_activity::is_marked`): who is
+in the middle of a turn, as `PostedWork` has it, and who stopped with what it was asked there unanswered,
+since whoever asked learns only there that no answer comes, and asks again there (`Retry`). That one
+stands until its model is asked again or it closes. A compaction that failed after the answer leaves
+nothing unanswered, so it shows nowhere, and neither does a conversation that only waits for work it
+started. Each item is the conversation, its agent, the place it answers (a thread's
 root is the message answered; none answers the conversation itself), its state (Answering while
-a post is being written, else Preparing, Retrying or Tools; Held where a conversation busy elsewhere
+a post is being written, else Preparing, Retrying, Tools or Stopped; Held where a conversation busy elsewhere
 holds input said there, which it reads once its turn settles: one item for each place it holds
 input from, kept apart from where it works (`HELD_MARKS`, and `HELD_PARTS` for a part's
-resource), and left out only at the place its turn works; they follow the working items in the
+resource), and left out only at a place it is marked at already; they follow the working items in the
 same page), and never the post's text: a draft growing (partial, piece and frame keys) moves no mark,
 so a block that only grows an agent's post asks its readers nothing. chat-view, conversations-view and
 pages-view read only these. A conversation
