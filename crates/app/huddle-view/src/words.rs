@@ -14,10 +14,11 @@ pub(crate) enum Device {
     Microphone,
 }
 
-pub(crate) fn public_rooms(count: usize) -> String {
-    match count {
-        0 => say!(no_public_huddles_right_now).to_owned(),
-        count => say!(count_of_public_huddles, count),
+pub(crate) fn public_rooms(to_join: usize, is_in_one: bool) -> String {
+    match (to_join, is_in_one) {
+        (0, false) => say!(no_public_huddles_right_now).to_owned(),
+        (0, true) => say!(no_other_public_huddles_right).to_owned(),
+        (count, _) => say!(count_of_public_huddles, count),
     }
 }
 
@@ -31,10 +32,14 @@ pub(crate) fn room_title(title: Option<&str>, creator: &str) -> String {
     }
 }
 
-pub(crate) fn in_the_room(called: &str, people: usize) -> String {
-    match people {
-        0 | 1 => say!(called_just_you, called),
-        people => format!("{called} \u{b7} {people}"),
+/// The title of the room's window. The app says the program's name before it, so a huddle with no name
+/// of its own (`called`) says who is in it alone.
+pub(crate) fn in_the_room(called: Option<&str>, people: usize) -> String {
+    match (called, people) {
+        (Some(called), 0 | 1) => say!(called_just_you, called),
+        (Some(called), people) => format!("{called} \u{b7} {people}"),
+        (None, 0 | 1) => say!(just_you).to_owned(),
+        (None, people) => say!(people_here, people),
     }
 }
 
@@ -140,8 +145,8 @@ pub(crate) fn decline(caller: &str) -> String {
     say!(decline_caller, caller)
 }
 
-pub(crate) fn rung(name: &str) -> String {
-    say!(calling_name, name)
+pub(crate) fn rung(names: &[String]) -> Option<String> {
+    listed(names).map(|names| say!(calling_name, name = names))
 }
 
 pub(crate) fn came(name: &str, people: usize) -> String {
@@ -366,9 +371,12 @@ pub(crate) fn join_without(device: Device) -> &'static str {
 /// The check's sections.
 pub(crate) const SOUND: Words = crate::sentences::sound;
 
-/// The room's sound control, named with the route.
-pub(crate) fn sound(route: &str) -> String {
-    format!("{SOUND}: {route}")
+/// The sound control, named with the route once it is read.
+pub(crate) fn sound(route: Option<&str>) -> String {
+    match route {
+        Some(route) => format!("{SOUND}: {route}"),
+        None => SOUND.to_string(),
+    }
 }
 
 pub(crate) fn hear_myself_line(route: Option<AudioKind>) -> &'static str {

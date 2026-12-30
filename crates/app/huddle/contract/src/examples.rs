@@ -138,6 +138,10 @@ pub(crate) fn knock_of() -> Query {
     }
 }
 
+pub(crate) fn still_rung() -> Query {
+    Query::StillRung { call: call() }
+}
+
 pub(crate) fn let_in() -> Query {
     Query::LetIn { account: 18 }
 }

@@ -410,10 +410,31 @@ fn try_again_does_not_ask_again_for_a_camera_that_went_away() {
     assert!(!cx.has_text("The camera went away"));
 }
 
+/// The words of `key` a person sees: what waits for a name, or keeps room for what stands over it,
+/// is in the tree unseen.
+fn seen_in(cx: &TestAppContext, key: &str) -> Vec<String> {
+    seen(cx, cx.node(key))
+}
+
+fn seen(cx: &TestAppContext, node: &Node) -> Vec<String> {
+    let style = node.style().map(|style| &cx.styles()[style]);
+    let is_unseen = style.is_some_and(|style| {
+        (style.opacity == Some(0.))
+            | (style.visibility == Some(view::wire::gpui::Visibility::Hidden))
+    });
+    match node {
+        _ if is_unseen => Vec::new(),
+        Node::Text(text) => vec![text.content.clone()],
+        _ => (node.children().iter())
+            .flat_map(|child| seen(cx, child))
+            .collect(),
+    }
+}
+
 type Tried = (fn(&TestAppContext) -> String, [&'static str; 3]);
 
-/// A device tried again has told nothing yet: what the one before told stays said until it answers,
-/// so one that fails again at once moves nothing.
+/// A device tried again has told nothing yet: what the one before told keeps its room until it
+/// answers, so one that fails again at once moves nothing.
 fn stays_said_until_it_answers(cx: &mut TestAppContext) {
     let is_said = |cx: &TestAppContext, trouble: &str| {
         let texts = cx.texts();
@@ -1208,10 +1229,56 @@ fn a_list_not_answered_yet_says_so() {
         view.prepare_entry(crate::entry::Intent::Private, cx)
     });
     cx.run_until_parked();
+    let picker = cx.interactivity("huddle-pick-camera");
+    assert_eq!(picker.aria.label.as_deref(), Some("Camera"));
+    assert!(!cx.has_text("System default"), "it names none yet");
     cx.simulate_click("huddle-pick-camera");
     assert!(cx.is_reading("Looking for devices"));
     assert!(!cx.has_text("None found"));
     assert!(disabled(&cx, "huddle-menu-0"));
+}
+
+/// An empty list is no word that there is none: a browser names no device before it may use one.
+/// Every place that speaks of the microphone goes by what the device told.
+#[test]
+fn that_there_is_no_microphone_is_the_microphones_to_tell() {
+    let (mut cx, _) = hosted();
+    cx.host()
+        .handle::<MicrophoneDevices>(|()| Ok(AudioDevices::default()));
+    let view = open(&mut cx);
+    cx.update(&view, |view, _, cx| {
+        view.prepare_entry(crate::entry::Intent::Private, cx)
+    });
+    cx.run_until_parked();
+    let picked = |cx: &mut TestAppContext| {
+        cx.simulate_click("huddle-pick-microphone");
+        cx.run_until_parked();
+        let picker = cx
+            .interactivity("huddle-pick-microphone")
+            .aria
+            .label
+            .clone();
+        let row = seen_in(cx, "huddle-menu-0");
+        let is_checked = toggled(cx, "huddle-menu-0") == Some(true);
+        cx.simulate_key_down("huddle-menu", "escape");
+        cx.run_until_parked();
+        (picker.expect("the picker's name"), row, is_checked)
+    };
+    cx.simulate_click("huddle-mic");
+    cx.run_until_parked();
+    let (picker, row, is_checked) = picked(&mut cx);
+    assert_eq!(picker, "Microphone: System default");
+    assert_eq!(row, ["System default"]);
+    assert!(is_checked);
+    assert!(cx.has_text("Unmute to test your microphone."));
+    cx.simulate_click("huddle-mic");
+    cx.run_until_parked();
+    let key = mic_key(&cx);
+    cx.simulate_media_state(key, status(MediaStatus::NoDevice));
+    let (picker, row, is_checked) = picked(&mut cx);
+    assert_eq!(picker, "Microphone: None found");
+    assert_eq!(row, ["None found"]);
+    assert!(!is_checked);
 }
 
 /// Two devices of one name are told apart by their ids' ends.
@@ -1331,7 +1398,7 @@ fn join_floats_and_leave_puts_it_back() {
     );
     assert_eq!(
         cx.host().requests::<HostTitle>().last().map(String::as_str),
-        Some("Huddle · just you")
+        Some("Just you")
     );
     assert!(cx.host().requests::<HostUnfloat>().is_empty());
     cx.simulate_click("huddle-leave");
@@ -1682,6 +1749,20 @@ fn in_a_small_window() -> TestAppContext {
     cx.simulate_resize(320., 200.);
     cx.run_until_parked();
     cx
+}
+
+/// The marks beside your name come and go, and the controls between the two sides stay where they are.
+#[test]
+fn the_small_windows_controls_have_an_equal_side_each() {
+    let cx = in_a_small_window();
+    let strip = cx.node("huddle-float-strip").children();
+    let grows = |node: Option<&Node>| {
+        let style = node.and_then(Node::style).map(|style| &cx.styles()[style]);
+        style.map(|style| (style.flex_grow, style.flex_basis))
+    };
+    let side = grows(strip.first());
+    assert!(side.is_some_and(|(grow, _)| grow == Some(1.)), "{side:?}");
+    assert_eq!(grows(strip.last()), side);
 }
 
 #[test]

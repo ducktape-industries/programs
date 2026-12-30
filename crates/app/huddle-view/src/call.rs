@@ -131,7 +131,10 @@ pub(crate) struct Call {
     pub(crate) key_held_to_talk: Option<Keystroke>,
     waiting: Vec<u64>,
     answering: BTreeSet<u64>,
+    /// Whom the call rings now, as the program says it: until they join, decline or their ring runs out.
+    rung: Vec<u64>,
     _door: view::Standing,
+    _rung: view::Standing,
     tracks: Option<Task<()>>,
     through: bool,
     /// A Join went out for the `Waiting` heard; cleared when a track is up
@@ -284,7 +287,7 @@ impl Call {
             .find(|who| self.people.contains_key(who))
     }
 
-    fn new(id: String, tracks: Task<()>, door: view::Standing, roster: view::Standing) -> Self {
+    fn new(id: String, tracks: Task<()>, [door, roster, rung]: [view::Standing; 3]) -> Self {
         Self {
             id,
             people: BTreeMap::new(),
@@ -294,7 +297,9 @@ impl Call {
             key_held_to_talk: None,
             waiting: Vec::new(),
             answering: BTreeSet::new(),
+            rung: Vec::new(),
             _door: door,
+            _rung: rung,
             tracks: Some(tracks),
             through: false,
             row_asked: false,
@@ -947,13 +952,37 @@ impl Huddle {
         }
     }
 
+    fn who_is_rung(&mut self, read: Result<Vec<u64>, Error>, cx: &mut Context<Self>) {
+        let rung = match read {
+            Ok(rung) => rung,
+            Err(refusal) => return cx.log_refused("whom the call rings", &refusal),
+        };
+        if let Some(call) = &mut self.call {
+            call.rung = rung;
+            cx.notify();
+        }
+    }
+
+    /// Whom the call rings, once every name of theirs is read.
+    fn rings_said(&self) -> Option<String> {
+        let rung = self.call.as_ref()?.rung.iter();
+        let names: Option<Vec<String>> = rung.map(|who| self.name_read(*who)).collect();
+        words::rung(&names?)
+    }
+
+    /// Whom the call rings, while someone else is in it; with no one there it is said in place of how
+    /// others get here ([`said_alone`](Self::said_alone)).
+    pub(crate) fn rings_said_beside_others(&self) -> Option<String> {
+        self.rings_said().filter(|_| self.people_here() > 1)
+    }
+
     pub(crate) fn others_of(&self, mut joined: Vec<u64>) -> Vec<u64> {
         joined.retain(|who| Some(*who) != self.session.account);
         joined
     }
 
     pub(crate) fn titles_the_room(&self, cx: &mut Context<Self>) {
-        let title = words::in_the_room(&self.room_called(), self.people_here());
+        let title = words::in_the_room(self.goes_by().as_deref(), self.people_here());
         cx.host().notify::<HostTitle>(title);
     }
 
@@ -1091,7 +1120,9 @@ impl Huddle {
     pub(crate) fn invite(&mut self, account: u64, cx: &mut Context<Self>) {
         self.acted();
         self.call_note = None;
-        self.telling.results.say(words::rung(&self.name(account)));
+        if let Some(said) = words::rung(&[self.name(account)]) {
+            self.telling.results.say(said);
+        }
         if let Some(call) = &self.call {
             let id = call.id.clone();
             let op = Op::Invite {
@@ -1374,7 +1405,11 @@ impl Huddle {
             huddle_contract::ask::Call { id: id.clone() },
             Self::who_joined,
         );
-        let mut call = Call::new(id, tracks, door, roster);
+        let rung = cx.watch(
+            huddle_contract::ask::StillRung { call: id.clone() },
+            Self::who_is_rung,
+        );
+        let mut call = Call::new(id, tracks, [door, roster, rung]);
         call.place = known.place;
         call.held = known.held;
         call.others_joined = known.joined.map(|joined| self.others_of(joined));
@@ -1733,12 +1768,13 @@ impl Huddle {
         self.hears_the_call() & !self.call.as_ref().is_some_and(is_heard)
     }
 
-    pub(crate) fn said_alone(&self) -> Option<&'static str> {
+    pub(crate) fn said_alone(&self) -> Option<String> {
         let is_known = match &self.call {
             Some(call) => call.others_joined.is_some(),
             None => !self.is_starting_a_call(),
         };
-        is_known.then(|| words::solo(self.call.is_some()))
+        let how_others_get_here = || words::solo(self.call.is_some()).to_owned();
+        is_known.then(|| self.rings_said().unwrap_or_else(how_others_get_here))
     }
 
     fn list_ended(&mut self, refusal: &Error, cx: &mut Context<Self>) {

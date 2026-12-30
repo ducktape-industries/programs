@@ -128,6 +128,22 @@ pub(crate) struct Menu {
     pub(crate) opener: &'static str,
 }
 
+/// The pane on its way into its own window (`floats`) or back out of it, since a press asked for it. The
+/// size changes before the host says where the pane is, and what stands then is drawn in it: while the
+/// size is still the one it left `from`, the room is laid out for where it goes.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub(crate) struct OnItsWay {
+    pub(crate) floats: bool,
+    pub(crate) from: Size<Pixels>,
+}
+
+impl OnItsWay {
+    fn to_a_float(floats: bool, cx: &App) -> Self {
+        let from = cx.measure(|size| size);
+        Self { floats, from }
+    }
+}
+
 #[derive(Default, Serialize, Deserialize)]
 pub struct Huddle {
     #[serde(skip)]
@@ -248,10 +264,8 @@ pub struct Huddle {
     pub(crate) placement: Placement,
     #[serde(skip)]
     pub(crate) placement_heard: bool,
-    /// The size the pane had as its float was asked for. The window shrinks before it says so, and
-    /// what stands then is drawn in it: until another size is told the room is laid out small.
     #[serde(skip)]
-    pub(crate) floats_from: Option<Size<Pixels>>,
+    pub(crate) on_its_way: Option<OnItsWay>,
     /// The host answered a float kept on top with none: this platform
     /// keeps no window on top (Wayland), so there is no pin.
     #[serde(skip)]
@@ -339,7 +353,7 @@ impl View for Huddle {
             Ok(placement) => {
                 view.placement_heard = true;
                 if view.placement != placement {
-                    view.floats_from = view.floats_from.filter(|_| placement.floating);
+                    view.drops_a_way_not_taken(placement);
                     view.placement = placement;
                     cx.notify();
                 }
@@ -464,9 +478,9 @@ impl Huddle {
         (*state, *tried) = (MediaState::default(), None);
     }
 
-    /// The trouble the screen says of `device`: what its piece told, and while it is tried again
+    /// The trouble the screen has room for: what `device`'s piece told, and while it is tried again
     /// what the piece before told, until the new one answers. A device that fails again at once
-    /// then moves nothing.
+    /// then moves nothing. What stands in that room meanwhile is `look::why`'s.
     pub(crate) fn trouble_said(&self, device: Device) -> Option<&MediaState> {
         let (is_off, tried) = match device {
             Device::Camera => (self.camera_off, &self.camera_tried),
@@ -477,6 +491,19 @@ impl Huddle {
         let tried = tried.filter(|_| state.status == MediaStatus::Starting);
         let said = tried.or(Some(state).filter(|state| trouble(state)));
         said.filter(|_| !is_off)
+    }
+
+    /// `device` answered. One tried again that is in trouble still says so on the control it was
+    /// tried by, since the words beside that control may read as they did.
+    fn answers_the_try(&mut self, device: Device, cx: &App) {
+        let tried = match device {
+            Device::Camera => self.camera_tried.take(),
+            Device::Microphone => self.mic_tried.take(),
+        };
+        let failed_again = tried.is_some() && trouble(self.state(device));
+        if failed_again {
+            self.answers.refuse(look::retry_id(device), cx);
+        }
     }
 
     pub(crate) fn is_tried_again(&self, device: Device) -> bool {
@@ -744,7 +771,7 @@ impl Huddle {
     /// A press in the room: what it said of the one before goes.
     pub(crate) fn acted(&mut self) {
         self.no_keep_on_top_line = false;
-        self.floats_from = None;
+        self.on_its_way = None;
         if self.screen == Screen::Room {
             self.call_note = None;
         }
@@ -933,12 +960,12 @@ impl Huddle {
     pub(crate) fn float(&mut self, on_top: bool, cx: &mut Context<Self>) {
         let fresh = !self.placement.floating;
         let will_be_told = fresh & self.placement_heard;
-        self.floats_from = will_be_told.then(|| cx.measure(|size| size));
+        self.on_its_way = will_be_told.then(|| OnItsWay::to_a_float(true, cx));
         cx.notify();
         let floated = cx.host().ask::<HostFloat>(Float { on_top, ..FLOAT });
         cx.land(floated, move |view, floated, cx| match floated {
             Ok(placement) => {
-                view.floats_from = view.floats_from.filter(|_| placement.floating);
+                view.drops_a_way_not_taken(placement);
                 if on_top && !placement.on_top {
                     view.no_keep_on_top = true;
                     view.no_keep_on_top_line = fresh;
@@ -946,7 +973,7 @@ impl Huddle {
                 cx.notify();
             }
             Err(refusal) => {
-                view.floats_from = None;
+                view.on_its_way = None;
                 cx.notify();
                 cx.log_refused("the float", &refusal)
             }
@@ -954,21 +981,28 @@ impl Huddle {
         .detach();
     }
 
-    /// Where the pane is, or where the float on its way puts it.
+    /// Where the pane is, or where it is on its way to.
     pub(crate) fn stands(&self) -> Placement {
-        let is_on_its_way = self.floats_from.is_some() && !self.placement.floating;
-        match is_on_its_way {
-            true => Placement {
-                floating: true,
-                on_top: true,
+        let is_elsewhere = |way: &OnItsWay| way.floats != self.placement.floating;
+        match self.on_its_way.filter(is_elsewhere) {
+            Some(OnItsWay { floats, .. }) => Placement {
+                floating: floats,
+                on_top: floats,
             },
-            false => self.placement,
+            None => self.placement,
         }
+    }
+
+    fn drops_a_way_not_taken(&mut self, placement: Placement) {
+        self.on_its_way
+            .take_if(|way| way.floats != placement.floating);
     }
 
     /// Back to the full window: the call goes on, on the desk.
     pub(crate) fn back(&mut self, cx: &mut Context<Self>) {
         self.acted();
+        let will_be_told = self.placement.floating;
+        self.on_its_way = will_be_told.then(|| OnItsWay::to_a_float(false, cx));
         cx.host().notify::<HostUnfloat>(());
         cx.notify();
     }
@@ -1071,32 +1105,62 @@ impl Huddle {
                 (kind, order),
                 self.cameras.ready().map_or(&[][..], Vec::as_slice),
                 self.camera.as_deref(),
-                nothing(&self.cameras),
+                self.unlisted(kind, &self.cameras),
             ),
             Kind::Microphone => rows(
                 (kind, order),
                 audio.map_or(&[][..], |audio| &audio.inputs),
                 self.microphone.as_deref(),
-                nothing(&self.audio),
+                self.unlisted(kind, &self.audio),
             ),
             Kind::Speaker => rows(
                 (kind, order),
                 audio.map_or(&[][..], |audio| &audio.outputs),
                 self.speaker.as_deref(),
-                nothing(&self.audio),
+                self.unlisted(kind, &self.audio),
             ),
             Kind::Person => self.people(),
         }
     }
 
+    /// The row where `list` holds no device: that it is still being asked (and so moves), the host's
+    /// refusal, or what the system uses by itself. An empty list is no word that there is none (a
+    /// browser names no device before it may use one): that is the device's own to tell.
+    fn unlisted<T>(&self, kind: Kind, list: &Loadable<T>) -> Row {
+        match list {
+            Loadable::Idle | Loadable::Loading(_) => Row {
+                listing: true,
+                ..Row::said(kind, say!(looking_for_devices))
+            },
+            Loadable::Failed(error) => Row::said(kind, &error.message),
+            Loadable::Ready(_) | Loadable::Reloading(..) => Row {
+                picked: !self.has_none(kind),
+                ..Row::said(kind, self.by_itself(kind))
+            },
+        }
+    }
+
+    fn has_none(&self, kind: Kind) -> bool {
+        let state = match kind {
+            Kind::Camera => &self.camera_state,
+            Kind::Microphone => &self.mic_state,
+            Kind::Speaker | Kind::Person => return false,
+        };
+        state.status == MediaStatus::NoDevice
+    }
+
+    /// What the one in use is called where no list names it.
+    fn by_itself(&self, kind: Kind) -> &'static str {
+        match self.has_none(kind) {
+            true => say!(none_found),
+            false => say!(system_default),
+        }
+    }
+
     fn people(&self) -> Vec<Row> {
         let row = |id: Option<String>, name: String| Row {
-            kind: Kind::Person,
             id,
-            name,
-            twin: None,
-            picked: false,
-            listing: false,
+            ..Row::said(Kind::Person, &name)
         };
         let still_listing = || Row {
             listing: true,
@@ -1134,12 +1198,14 @@ impl Huddle {
         rows
     }
 
-    /// The name a picker shows: the picked device's, else the default's.
-    pub(crate) fn shown_device(&self, kind: Kind) -> String {
-        self.rows_of(kind, Order::DefaultFirst)
-            .into_iter()
-            .find(|row| row.picked && row.id.is_some())
-            .map_or(say!(system_default).into(), |row| row.name)
+    /// The name a picker shows: the picked device's, else the default's; none until the list is read.
+    pub(crate) fn shown_device(&self, kind: Kind) -> Option<String> {
+        let rows = self.rows_of(kind, Order::DefaultFirst);
+        if rows.iter().any(|row| row.listing) {
+            return None;
+        }
+        let picked = rows.into_iter().find(|row| row.picked).map(|row| row.name);
+        Some(picked.unwrap_or_else(|| self.by_itself(kind).to_owned()))
     }
 
     /// The speaker test: the host's chime on the picked speaker, apart
@@ -1170,7 +1236,7 @@ impl Huddle {
     pub(crate) fn heard_camera(&mut self, state: &MediaState, cx: &mut Context<Self>) {
         self.camera_state = state.clone();
         if state.status != MediaStatus::Starting {
-            self.camera_tried = None;
+            self.answers_the_try(Device::Camera, cx);
         }
         self.heard_own_track(&state.track, cx);
     }
@@ -1188,7 +1254,7 @@ impl Huddle {
         }
         self.mic_state = state.clone();
         if state.status != MediaStatus::Starting {
-            self.mic_tried = None;
+            self.answers_the_try(Device::Microphone, cx);
         }
         self.heard_own_voice(&state.track, cx);
         self.count_seconds(cx);
@@ -1208,6 +1274,24 @@ pub(crate) struct Row {
     pub(crate) picked: bool,
     /// The row that says the list is still being asked for.
     pub(crate) listing: bool,
+}
+
+impl Row {
+    fn said(kind: Kind, name: &str) -> Self {
+        Self {
+            kind,
+            id: None,
+            name: name.to_owned(),
+            twin: None,
+            picked: false,
+            listing: false,
+        }
+    }
+
+    /// It names nothing to choose: why there is none, or that it is still asked for.
+    pub(crate) fn is_no_choice(&self) -> bool {
+        self.id.is_none() & !self.picked
+    }
 }
 
 /// What a menu reads of a device: a camera and a microphone or speaker
@@ -1243,22 +1327,15 @@ impl Listed for AudioDevice {
 }
 
 /// The rows of `kind`'s `devices` in `order`, the one in use (`picked`,
-/// else the default) checked; `nothing` alone where there are none.
+/// else the default) checked; `unlisted` alone where there are none.
 fn rows<D: Listed>(
     (kind, order): (Kind, Order),
     devices: &[D],
     picked: Option<&str>,
-    (nothing, listing): (&str, bool),
+    unlisted: Row,
 ) -> Vec<Row> {
     if devices.is_empty() {
-        return vec![Row {
-            kind,
-            id: None,
-            name: nothing.to_owned(),
-            twin: None,
-            picked: false,
-            listing,
-        }];
+        return vec![unlisted];
     }
     let in_use = in_use(devices, picked).map(Listed::id);
     let mut ordered: Vec<&D> = devices.iter().collect();
@@ -1291,16 +1368,6 @@ fn in_use<'a, D: Listed>(devices: &'a [D], pick: Option<&str>) -> Option<&'a D> 
 fn holds<D: Listed>(devices: &[D], pick: &Option<String>) -> bool {
     pick.as_deref()
         .is_none_or(|id| devices.iter().any(|device| device.id() == id))
-}
-
-/// What a menu says where `list` holds no device: that it is still being
-/// asked (and so moves), the host's refusal, or that there is none.
-fn nothing<T>(list: &Loadable<T>) -> (&str, bool) {
-    match list {
-        Loadable::Idle | Loadable::Loading(_) => (say!(looking_for_devices), true),
-        Loadable::Failed(error) => (&error.message, false),
-        Loadable::Ready(_) | Loadable::Reloading(..) => (say!(none_found), false),
-    }
 }
 
 /// Where another device shares its name (a sound card's devices often

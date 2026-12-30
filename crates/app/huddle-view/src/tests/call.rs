@@ -19,7 +19,7 @@ use view::methods::{
 use view::testing::{Relay, Standings, StreamSender, TestAppContext};
 use view::wire::{MediaState, MediaStatus, Node, RemoteMedia, TrackState};
 
-use super::{hosted, is_camera, is_microphone, on_node, path_to, walk};
+use super::{hosted, is_camera, is_microphone, on_node, path_to, seen_in, walk};
 use crate::Huddle;
 
 mod closer;
@@ -530,25 +530,6 @@ fn a_ring_answered_turns_on_a_microphone_that_did_not_start_before_the_last_hudd
     );
 }
 
-/// The words of `key` a person sees: what waits for a name is in the tree at no opacity.
-fn seen_in(cx: &TestAppContext, key: &str) -> Vec<String> {
-    fn walk(cx: &TestAppContext, node: &Node, seen: &mut Vec<String>) {
-        let style = node.style().map(|style| &cx.styles()[style]);
-        if style.is_some_and(|style| style.opacity == Some(0.)) {
-            return;
-        }
-        if let Node::Text(text) = node {
-            seen.push(text.content.clone());
-        }
-        for child in node.children() {
-            walk(cx, child, seen);
-        }
-    }
-    let mut seen = Vec::new();
-    walk(cx, cx.node(key), &mut seen);
-    seen
-}
-
 #[test]
 fn nobody_can_answer_before_the_name_of_who_calls_is_read_or_cannot_be() {
     let ring = format!("huddle-ring-{ADAS}");
@@ -896,7 +877,13 @@ fn your_shared_screen_fills_the_stage_while_you_share() {
     line.cx.run_until_parked();
     assert!(line.pieces().screen.is_some());
     assert!(line.cx.find("huddle-sharing-yours").is_none());
+    let is_struck = |line: &Line| super::struck(&line.cx, "huddle-share");
+    let is_said = |line: &Line| super::toggled(&line.cx, "huddle-share");
+    assert_eq!(is_struck(&line), [false], "there is nothing to stop yet");
+    assert_eq!(is_said(&line), Some(false), "nor is it said to be on");
     line.tell("huddle-own-screen", up());
+    assert_eq!(is_struck(&line), [true]);
+    assert_eq!(is_said(&line), Some(true));
     assert!(line.cx.find("huddle-sharing-yours").is_some());
     assert!(line.cx.find("huddle-tile-you").is_some());
     line.cx.simulate_click("huddle-share");

@@ -127,6 +127,23 @@ fn the_room_is_small_from_the_press_that_floats_it() {
     assert!(line.cx.find("huddle-bar").is_some());
 }
 
+/// The pane is large before the view hears so, and what it drew at the press is what stands there.
+#[test]
+fn the_room_is_whole_from_the_press_that_takes_it_back() {
+    let (mut line, ..) = in_adas_call(false);
+    let placement = floats(&mut line);
+    sized(&mut line, (320., 200.));
+    assert!(line.cx.find("huddle-bar").is_none());
+    line.cx.simulate_click("huddle-back");
+    line.cx.run_until_parked();
+    assert!(line.cx.find("huddle-bar").is_some());
+    placement.send(Placement::default());
+    line.cx.run_until_parked();
+    assert!(line.cx.find("huddle-bar").is_some());
+    sized(&mut line, (768., 500.));
+    assert!(line.cx.find("huddle-bar").is_some());
+}
+
 #[test]
 fn a_room_whose_float_is_refused_is_laid_out_where_it_is() {
     let mut line = line(false);
@@ -374,6 +391,121 @@ fn the_public_huddles_follow_what_starts_and_ends() {
     assert!(line.cx.find(&row).is_some(), "{:?}", line.cx.texts());
     line.block(ADA, Op::End { call: ADAS.into() });
     assert!(line.cx.find(&row).is_none(), "{:?}", line.cx.texts());
+}
+
+#[test]
+fn a_public_huddle_you_are_in_is_listed_once_among_your_own() {
+    for touch in [false, true] {
+        let mut line = line(touch);
+        let mine = "call-me";
+        for (who, call) in [(ME, mine), (ADA, ADAS)] {
+            let start = Op::StartPublic {
+                call: call.into(),
+                title: None,
+            };
+            line.block(who, start);
+        }
+        browsing(&mut line);
+        let is_drawn = |line: &Line, key: String| line.cx.find(&key).is_some();
+        assert!(is_drawn(&line, format!("huddle-return-{mine}")));
+        assert!(line.cx.has_text("Return to your huddle"));
+        assert!(!is_drawn(&line, format!("huddle-public-join-{mine}")));
+        assert!(is_drawn(&line, format!("huddle-public-join-{ADAS}")));
+        line.block(ADA, Op::End { call: ADAS.into() });
+        assert!(!is_drawn(&line, format!("huddle-public-join-{ADAS}")));
+        let none = "No other public huddles right now.";
+        assert!(line.cx.has_text(none), "{:?}", line.cx.texts());
+    }
+}
+
+/// The person at `row` of those to invite: Ada is the first, Bo the second.
+fn invites(line: &mut Line, touch: bool, row: usize) {
+    line.cx.simulate_click("huddle-invite");
+    line.cx.run_until_parked();
+    line.cx.simulate_click(&match touch {
+        true => format!("huddle-invite-{row}"),
+        false => format!("huddle-menu-{row}"),
+    });
+    line.cx.run_until_parked();
+    line.wrote();
+}
+
+/// The program says when a ring ends, so what stands never outlasts it.
+#[test]
+fn whom_you_invite_is_said_for_as_long_as_the_call_rings_them() {
+    for touch in [false, true] {
+        let mut line = line(touch);
+        line.cx.simulate_click("huddle-join");
+        line.cx.run_until_parked();
+        line.cx.simulate_click("huddle-start");
+        line.cx.run_until_parked();
+        line.wrote();
+        let said = |line: &Line| seen_in(&line.cx, "huddle-solo");
+        let alone = "Only you are here. Invite someone, or copy the link.";
+        assert_eq!(said(&line), [alone]);
+        invites(&mut line, touch, 1);
+        assert_eq!(said(&line), ["Calling bo"]);
+        line.block(
+            BO,
+            Op::Decline {
+                call: MINTED.into(),
+            },
+        );
+        assert_eq!(said(&line), [alone], "bo said no");
+        invites(&mut line, touch, 0);
+        assert_eq!(said(&line), ["Calling ada"]);
+        let rung_out = line.now.get() + huddle::RING_MS / 1000;
+        line.pass(rung_out);
+        assert_eq!(said(&line), [alone], "ada did not answer");
+        assert_eq!(last_title(&line).as_deref(), Some("Just you"));
+        line.block(
+            ADA,
+            Op::Join {
+                call: MINTED.into(),
+            },
+        );
+        assert_eq!(last_title(&line).as_deref(), Some("2 people"));
+    }
+}
+
+#[test]
+fn whom_a_call_still_rings_is_said_beside_who_is_in_it() {
+    for touch in [false, true] {
+        let mut line = line(touch);
+        let start = Op::Start {
+            call: ADAS.into(),
+            invited: vec![ME, BO],
+        };
+        line.block(ADA, start);
+        line.cx.simulate_click(&match touch {
+            true => "huddle-answer".to_owned(),
+            false => format!("huddle-answer-{ADAS}"),
+        });
+        line.cx.run_until_parked();
+        line.wrote();
+        assert_eq!(seen_in(&line.cx, "huddle-ringing"), ["Calling bo"]);
+        assert!(line.cx.find("huddle-solo").is_none());
+        line.block(BO, Op::Join { call: ADAS.into() });
+        assert!(line.cx.find("huddle-ringing").is_none());
+    }
+}
+
+/// One under the other, so a note covers nothing however many lines it takes.
+#[test]
+fn on_a_phone_what_the_room_says_stands_line_under_line() {
+    let mut line = line(true);
+    let note = refused_in_your_call(&mut line);
+    invites(&mut line, true, 1);
+    assert_eq!(seen_in(&line.cx, "huddle-network"), [note]);
+    let mut beside = Vec::new();
+    walk(line.cx.root(), &mut |node| {
+        let named = |child: &Node| child.identity().and_then(|id| id.name().map(str::to_owned));
+        let names: Vec<String> = node.children().iter().filter_map(named).collect();
+        if names.iter().any(|name| name == "huddle-network") {
+            beside = names;
+        }
+    });
+    assert_eq!(beside, ["huddle-network", "huddle-solo"]);
 }
 
 /// Others count who is in the room by their microphones' tracks, so one

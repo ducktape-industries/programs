@@ -107,6 +107,29 @@ pub(crate) fn fixes_id(device: Device) -> &'static str {
     }
 }
 
+/// The control that tries `device` again, in both designs.
+pub(crate) fn retry_id(device: Device) -> &'static str {
+    match device {
+        Device::Camera => "huddle-camera-retry",
+        Device::Microphone => "huddle-microphone-retry",
+    }
+}
+
+/// `words` of why `device` is in trouble. While it is tried again that may be over, so they only keep
+/// their room, and that it is tried stands in it.
+pub(crate) fn why(view: &Huddle, device: Device, words: impl Into<SharedString>) -> Div {
+    let words = div().child(words.into());
+    if !view.is_tried_again(device) {
+        return words;
+    }
+    let tried = div()
+        .absolute()
+        .inset_0()
+        .whitespace_nowrap()
+        .child(say!(trying_again));
+    div().relative().child(words.invisible()).child(tried)
+}
+
 /// The glyph `device`'s trouble shows.
 pub(crate) fn trouble_glyph(device: Device, status: &MediaStatus) -> &'static str {
     match (status, device) {

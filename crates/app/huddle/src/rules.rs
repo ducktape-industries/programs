@@ -899,10 +899,19 @@ pub(crate) fn standing(ctx: &QueryCtx, id: &str, knocker: &Knocker) -> Result<St
     })
 }
 
-pub(crate) fn waiting(ctx: &QueryCtx, id: &str) -> Result<Vec<Knocker>, Error> {
+fn asked_at(ctx: &QueryCtx, id: &str, asking: Asking) -> Result<Vec<u64>, Error> {
     let asks = ASKS.scan(ctx, ASKS.prefix_of(&id.to_owned()))?;
+    let asked = asks.into_iter().filter(|(_, ask)| ask.asking == asking);
+    Ok(asked.map(|((_, account), _)| account).collect())
+}
+
+pub(crate) fn still_rung(ctx: &QueryCtx, id: &str) -> Result<Vec<u64>, Error> {
+    asked_at(ctx, id, Asking::Ring)
+}
+
+pub(crate) fn waiting(ctx: &QueryCtx, id: &str) -> Result<Vec<Knocker>, Error> {
     let mut waiting = Vec::new();
-    for ((_, account), _) in (asks.into_iter()).filter(|(_, ask)| ask.asking == Asking::Knock) {
+    for account in asked_at(ctx, id, Asking::Knock)? {
         let Some(knock) = KNOCKS.get(ctx, &(id.to_owned(), account))? else {
             continue;
         };

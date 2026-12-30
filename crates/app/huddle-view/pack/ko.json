@@ -335,6 +335,10 @@
     "Join without a microphone",
     "마이크 없이 참여"
   ],
+  "just_you": [
+    "Just you",
+    "나만 있음"
+  ],
   "keep_camera_off": [
     "Keep the camera off",
     "카메라 꺼 두기"
@@ -535,6 +539,10 @@
     "No one else on this network yet",
     "아직 이 네트워크에 다른 사람이 없습니다"
   ],
+  "no_other_public_huddles_right": [
+    "No other public huddles right now.",
+    "지금은 다른 공개 허들이 없습니다."
+  ],
   "no_picture_yet": [
     "· no picture yet",
     "· 아직 화면 없음"
@@ -586,6 +594,10 @@
   "people": [
     "People",
     "사람"
+  ],
+  "people_here": [
+    "{people} people",
+    "{people}명"
   ],
   "people_in_call_see_you": [
     "The people in the call see you asking.",
@@ -674,6 +686,10 @@
   "return_to_caller_s_huddle": [
     "Return to {caller}'s huddle",
     "{caller}의 허들로 돌아가기"
+  ],
+  "return_to_your_huddle": [
+    "Return to your huddle",
+    "내 허들로 돌아가기"
   ],
   "share_screen": [
     "Share screen",
@@ -798,6 +814,10 @@
   "try_again_with_microphone": [
     "Try again with the microphone",
     "마이크 다시 시도"
+  ],
+  "trying_again": [
+    "Trying again.",
+    "다시 시도하는 중입니다."
   ],
   "turn_away": [
     "Turn away",

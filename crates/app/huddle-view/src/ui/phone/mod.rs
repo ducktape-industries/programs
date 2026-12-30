@@ -194,10 +194,11 @@ fn route(
     ladder: &Ladder,
     theme: &Theme,
 ) -> AnyElement {
-    let Some(id) = row.id.clone() else {
+    if row.is_no_choice() {
         return nothing(index, row, ladder, theme).into_any_element();
-    };
-    let glyph = match view.speaker(&id).map(|speaker| speaker.kind) {
+    }
+    let speaker = row.id.as_deref().and_then(|id| view.speaker(id));
+    let glyph = match speaker.map(|speaker| speaker.kind) {
         Some(AudioKind::Headphones) => HEADPHONES,
         Some(AudioKind::Earpiece) => parts::SMARTPHONE,
         _ => SPEAKER,

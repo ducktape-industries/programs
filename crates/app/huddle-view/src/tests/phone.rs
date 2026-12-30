@@ -2,7 +2,7 @@
 //! state of the check and of the room, and each action, under a finger at
 //! 390 wide. The sweep holds them all at 360, 390 and 430.
 use super::*;
-use crate::words;
+use crate::words::{self, Device};
 
 /// A phone's host: a front and a back camera, its microphone, and three
 /// routes (the loudspeaker, a huddle's default; AirPods; the earpiece).
@@ -600,7 +600,7 @@ fn join_and_leave_keep_the_view_where_it_is() {
     assert!(cx.host().requests::<HostFloat>().is_empty(), "no float");
     assert_eq!(
         cx.host().requests::<HostTitle>().last().map(String::as_str),
-        Some("Huddle \u{b7} just you")
+        Some("Just you")
     );
     has_all(
         &cx,
@@ -807,20 +807,18 @@ fn a_missing_camera_in_the_room_offers_no_join() {
     assert_eq!(toggled(&cx, "huddle-camera"), Some(false));
 }
 
-/// A microphone in trouble on the check is the Sound row's one line, told
-/// to assistive technology on the route too, with Try again under it
-/// opening a new piece; the speaker test still sounds, Record and the
-/// live loop wait.
+/// A microphone in trouble on the check is one line on a row of its own,
+/// with Try again under it opening a new piece; the Sound row says nothing
+/// of it and the speaker test still sounds, Record and the live loop wait.
 #[test]
 fn a_microphone_in_trouble_is_one_line_with_try_again() {
     let (mut cx, _ticks) = phone();
     let key = mic_key(&cx);
     cx.simulate_media_state(key.clone(), status(MediaStatus::Denied));
     assert!(cx.has_text("Microphone access is off. Allow it in Settings, then try again."));
-    assert_eq!(
-        cx.interactivity("huddle-sound").aria.description.as_deref(),
-        Some("Microphone access is off")
-    );
+    let said = comes_at(&cx, "huddle-mic-trouble");
+    assert!(said > comes_at(&cx, "huddle-microphone-row"));
+    assert_eq!(cx.interactivity("huddle-sound").aria.description, None);
     assert!(cx.find("huddle-meter").is_none());
     assert!(!disabled(&cx, "huddle-sound-test"), "the speaker sounds");
     for control in ["huddle-record", "huddle-monitor"] {
@@ -841,6 +839,141 @@ fn a_microphone_in_trouble_is_one_line_with_try_again() {
     assert!(cx.has_text("The microphone stopped. A phone call took the microphone."));
 }
 
+/// Where `key` comes in all that is drawn, from the top.
+fn comes_at(cx: &TestAppContext, key: &str) -> usize {
+    let mut names = Vec::new();
+    walk(cx.root(), &mut |node| {
+        names.extend(node.identity().and_then(|id| id.name().map(str::to_owned)));
+    });
+    let at = names.iter().position(|name| name == key);
+    at.unwrap_or_else(|| panic!("{key} is not drawn: {names:?}"))
+}
+
+/// Its trouble takes lines the level did not, so what works without a microphone stands over it.
+#[test]
+fn a_microphone_in_trouble_moves_nothing_that_works_without_it() {
+    for (mut cx, test) in [
+        (opened().0, "huddle-speaker-test"),
+        (phone().0, "huddle-sound-test"),
+    ] {
+        let microphone = mic_key(&cx);
+        cx.simulate_media_state(microphone, status(MediaStatus::Denied));
+        let said = comes_at(&cx, "huddle-mic-trouble");
+        assert!(comes_at(&cx, test) < said, "{test}");
+        assert!(said < comes_at(&cx, "huddle-record"));
+    }
+}
+
+/// Whether others hear you reads the same on your picture as on the microphone's control, whatever
+/// became of the microphone and whether or not what is said of it was let be.
+#[test]
+fn your_picture_and_the_control_agree_on_whether_you_are_heard() {
+    let joined = |mut cx: TestAppContext| {
+        cx.simulate_click("huddle-join");
+        cx.run_until_parked();
+        cx
+    };
+    for mut cx in [joined(opened().0), in_a_small_window(), joined(phone().0)] {
+        let shown = |cx: &TestAppContext| {
+            let is_marked_muted = cx.find("huddle-mark-muted").is_some();
+            (toggled(cx, "huddle-mic"), is_marked_muted)
+        };
+        let microphone = mic_key(&cx);
+        cx.simulate_media_state(microphone.clone(), live("Built-in"));
+        assert_eq!(shown(&cx), (Some(true), false));
+        cx.simulate_media_state(microphone, status(MediaStatus::Failed));
+        assert_eq!(shown(&cx), (Some(false), true), "in trouble");
+        cx.simulate_click("huddle-microphone-off");
+        cx.run_until_parked();
+        assert_eq!(shown(&cx), (Some(false), true), "let be");
+    }
+}
+
+/// The view does not hear that the system's question was answered, so it stops saying the no it
+/// heard before, in every place that said it.
+#[test]
+fn a_try_claims_nothing_of_the_last_one_wherever_trouble_is_said() {
+    fn joined(mut cx: TestAppContext) -> TestAppContext {
+        cx.simulate_click("huddle-join");
+        cx.run_until_parked();
+        cx
+    }
+    let screens: [fn() -> TestAppContext; 5] = [
+        || opened().0,
+        || phone().0,
+        || joined(opened().0),
+        || joined(phone().0),
+        in_a_small_window,
+    ];
+    let camera: fn(&TestAppContext) -> String = |cx| camera_piece(cx).expect("a camera piece").0;
+    let devices = [
+        (camera, Device::Camera, "huddle-camera-retry"),
+        (mic_key, Device::Microphone, "huddle-microphone-retry"),
+    ];
+    let troubles = [
+        MediaStatus::Denied,
+        MediaStatus::Busy,
+        MediaStatus::Gone,
+        MediaStatus::NoDevice,
+        MediaStatus::Failed,
+    ];
+    for (at, screen) in screens.into_iter().enumerate() {
+        for (piece, device, retry) in devices {
+            for trouble in &troubles {
+                let mut cx = screen();
+                let told = MediaState {
+                    detail: "Why it was.".into(),
+                    ..status(trouble.clone())
+                };
+                let titles = [
+                    words::trouble(device, &told).0,
+                    words::phone_trouble(device, &told).0,
+                ];
+                let says_why = |cx: &TestAppContext| {
+                    let seen = seen(cx, cx.root());
+                    let is_why = |said: &String| {
+                        titles.iter().any(|title| said.starts_with(title))
+                            | said.contains("Why it was.")
+                    };
+                    seen.iter().any(is_why)
+                };
+                let is_tried = |cx: &TestAppContext| {
+                    let seen = seen(cx, cx.root());
+                    seen.iter().filter(|said| *said == "Trying again.").count()
+                };
+                let which = format!("screen {at}, {device:?} {trouble:?}");
+                let first = piece(&cx);
+                cx.simulate_media_state(first, told.clone());
+                assert!(says_why(&cx), "{which}: {:?}", cx.texts());
+                assert_eq!(is_tried(&cx), 0, "{which}");
+                cx.simulate_click(retry);
+                cx.run_until_parked();
+                assert!(!says_why(&cx), "{which}: {:?}", cx.texts());
+                assert_eq!(is_tried(&cx), 1, "{which}: {:?}", cx.texts());
+                assert!(cx.answers().is_empty(), "{which}: it has not answered yet");
+                let second = piece(&cx);
+                cx.simulate_media_state(second, told.clone());
+                assert!(says_why(&cx), "{which}: {:?}", cx.texts());
+                assert_eq!(is_tried(&cx), 0, "{which}");
+            }
+        }
+    }
+}
+
+/// The words beside the button may read as they did, so the button says that the try came to nothing.
+#[test]
+fn a_try_that_fails_again_is_answered_on_the_button_that_was_pressed() {
+    for mut cx in [opened().0, phone().0] {
+        let (camera, ..) = camera_piece(&cx).expect("a camera piece");
+        cx.simulate_media_state(camera, status(MediaStatus::Failed));
+        cx.simulate_click("huddle-camera-retry");
+        cx.run_until_parked();
+        let (camera, ..) = camera_piece(&cx).expect("a camera piece");
+        cx.simulate_media_state(camera, status(MediaStatus::Failed));
+        assert_eq!(cx.answers(), [(1, "Failed")]);
+    }
+}
+
 #[test]
 fn trouble_stays_said_until_a_device_tried_again_answers() {
     let (mut cx, _ticks) = phone();
@@ -853,7 +986,7 @@ fn trouble_stays_said_until_a_device_tried_again_answers() {
 /// A refused microphone offers Open Settings where the host says its
 /// settings can help, and opens exactly the microphone's page; Try again
 /// stays beside it (a grant there does not reopen the piece). On the
-/// check under the Sound row; in the room, where it is off, over the stage
+/// check on the microphone's row; in the room, where it is off, over the stage
 /// once a press of its control is refused too.
 #[test]
 fn a_refused_microphone_offers_settings_where_the_host_can() {

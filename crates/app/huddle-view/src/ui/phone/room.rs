@@ -12,7 +12,8 @@
 //! one, and before it, where the device keeps cards on its lock screen,
 //! the call's card, pressed while it is up. The knocks at the door are a strip over the stage, each with Let in
 //! and Turn away. So is what is said of a microphone in trouble: your thumbnail lies over the top
-//! of the stage and covers what stands there.
+//! of the stage and covers what stands there. Whatever else the room says stands over the stage's
+//! foot, one line under the other, so none covers another however long it is.
 //!
 //! Reads the picks and switches, what the pieces told, the call's people,
 //! its door and the room's clock. Writes the toggles, the flip, a retry or
@@ -46,7 +47,7 @@ const THUMBNAIL_FACE: Pixels = px(24.);
 const BAR_BUTTON: Pixels = px(56.);
 const BAR_MOST: f32 = 0.4;
 
-const SOLO_ABOVE: Pixels = px(68.);
+const SAID_ABOVE: Pixels = px(68.);
 const LINE_WIDTH: Pixels = px(320.);
 const LINE_GLYPH: view::Rems = design::rem(14.);
 
@@ -85,11 +86,16 @@ fn over_the_bar(
     let knocks = knocks(view, cx, ladder, theme);
     let mic_trouble = view.trouble_said(Device::Microphone);
     let mic_trouble = mic_trouble.map(|state| mic_trouble_card(view, state, cx, ladder, theme));
-    let line = view.network().map(|line| network(view, line, cx, ladder));
+    let network = view.network().map(|line| network(view, line, cx, ladder));
+    let lines: Vec<Stateful<Div>> = network.into_iter().chain(ringing(view, ladder)).collect();
     let (above, over) = match ladder.narrow {
-        true => (line, None),
-        false => (None, line),
+        true => (lines, Vec::new()),
+        false => (Vec::new(), lines),
     };
+    let above = above.into_iter().map(|line| {
+        let row = div().flex_none().p(design::space::SM);
+        row.flex().justify_center().child(line)
+    });
     let held = (agents.into_iter())
         .chain(knocks)
         .chain(mic_trouble)
@@ -251,9 +257,23 @@ fn knocks(
     )
 }
 
+/// `lines` over the stage's foot, the last at the bottom, clear of what lies in the foot's corners.
+fn over_the_foot(lines: impl IntoIterator<Item = Stateful<Div>>) -> Div {
+    div()
+        .absolute()
+        .left(design::space::LG)
+        .right(design::space::LG)
+        .bottom(SAID_ABOVE)
+        .flex()
+        .flex_col()
+        .items_center()
+        .gap(design::space::XS)
+        .children(lines)
+}
+
 fn stage(
     view: &Huddle,
-    line: Option<Div>,
+    lines: Vec<Stateful<Div>>,
     cx: &mut Context<Huddle>,
     ladder: &Ladder,
     theme: &Theme,
@@ -274,23 +294,23 @@ fn stage(
         .flex()
         .flex_col()
         .children(sharing::own_screen(view, cx));
-    let on_the_foot = |line: Div| line.bottom(design::space::LG);
     if let Some(shared) = sharing::shown(view, true, cx) {
         return stage
             .child(shared.flex_1().min_h(least.unwrap_or_default()))
             .child(thumbnail(view, tile(view, false, cx, ladder, theme)))
-            .children(line.map(on_the_foot));
+            .child(over_the_foot(lines));
     }
     if sharing::yours_shown(view) {
         return stage
             .child(sharing::yours(view, true, cx))
             .child(thumbnail(view, tile(view, false, cx, ladder, theme)))
-            .children(line.map(on_the_foot));
+            .child(over_the_foot(lines));
     }
     let Some(main) = others.first().copied() else {
+        let solo = solo(view, ladder).filter(|_| !ladder.narrow);
         return stage
             .child(tile(view, true, cx, ladder, theme))
-            .children(line.map(on_the_foot));
+            .child(over_the_foot(lines.into_iter().chain(solo)));
     };
     let face = cx.measure(|size| people::face_in(size.width.into()));
     stage
@@ -310,7 +330,7 @@ fn stage(
                 .left(design::space::LG)
                 .top(design::space::LG)
         }))
-        .children(line.map(|line| line.bottom(SOLO_ABOVE)))
+        .child(over_the_foot(lines))
 }
 
 /// Your tile over whoever fills the stage: a third of the window wide.
@@ -326,20 +346,41 @@ fn thumbnail(view: &Huddle, you: Stateful<Div>) -> Stateful<Div> {
         })
 }
 
-fn network(view: &Huddle, line: String, cx: &mut Context<Huddle>, ladder: &Ladder) -> Div {
-    let said = div()
-        .id("huddle-network")
+fn glass_line(id: &'static str, ladder: &Ladder) -> Stateful<Div> {
+    div()
+        .id(id)
         .max_w(LINE_WIDTH)
-        .flex()
-        .items_center()
-        .gap(design::space::XS)
-        .map(|line| design::wraps(line, ladder))
         .px(design::space::SM)
         .py(design::space::XXS)
         .bg(glass())
         .text_color(white())
         .text_type(ladder.caption)
-        .child(design::icon(look::line_glyph(view), LINE_GLYPH))
+}
+
+/// `glass_line` whose words stand after a glyph.
+fn marked_line(id: &'static str, glyph: &'static str, ladder: &Ladder) -> Stateful<Div> {
+    glass_line(id, ladder)
+        .flex()
+        .items_center()
+        .gap(design::space::XS)
+        .map(|line| design::wraps(line, ladder))
+        .child(design::icon(glyph, LINE_GLYPH))
+}
+
+/// Whom the call rings, while someone else is in it too.
+fn ringing(view: &Huddle, ladder: &Ladder) -> Option<Stateful<Div>> {
+    let said = view.rings_said_beside_others()?;
+    let line = marked_line("huddle-ringing", START, ladder);
+    Some(line.child(div().min_w_0().child(said)))
+}
+
+fn network(
+    view: &Huddle,
+    line: String,
+    cx: &mut Context<Huddle>,
+    ladder: &Ladder,
+) -> Stateful<Div> {
+    marked_line("huddle-network", look::line_glyph(view), ladder)
         .child(div().min_w_0().child(line.clone()))
         .when(view.waits(), |row| {
             row.child(design::spinner_toned("waiting", line, white()))
@@ -347,18 +388,7 @@ fn network(view: &Huddle, line: String, cx: &mut Context<Huddle>, ladder: &Ladde
         .when(view.noting(), |row| {
             let close = look::close_note(LINE_GLYPH, cx).size(ladder.hit);
             row.child(look::once_read(view, close, cx))
-        });
-    div()
-        .map(|line| match ladder.narrow {
-            true => line.flex_none().p(design::space::SM),
-            false => line
-                .absolute()
-                .left(design::space::LG)
-                .right(design::space::LG),
         })
-        .flex()
-        .justify_center()
-        .child(said)
 }
 
 fn mic_trouble_card(
@@ -368,6 +398,7 @@ fn mic_trouble_card(
     ladder: &Ladder,
     theme: &Theme,
 ) -> Stateful<Div> {
+    let line = words::phone_line(Device::Microphone, state);
     div()
         .id("huddle-mic-trouble")
         .flex_none()
@@ -380,18 +411,16 @@ fn mic_trouble_card(
         .border_b_1()
         .border_color(theme.danger)
         .child(
-            div()
+            look::why(view, Device::Microphone, line)
                 .text_type(ladder.secondary)
-                .text_color(theme.danger)
-                .child(words::phone_line(Device::Microphone, state)),
+                .text_color(theme.danger),
         )
         .child(parts::fixes(view, Device::Microphone, cx, ladder, theme))
 }
 
 /// Your tile: the picture covering it, mirrored as the model says (or
 /// your face, the camera off), the camera's card, a ring while you speak,
-/// the chip; `alone`, filling the stage with the solo line, else a
-/// thumbnail the caller sizes.
+/// the chip; `alone`, filling the stage, else a thumbnail the caller sizes.
 fn tile(
     view: &Huddle,
     alone: bool,
@@ -442,38 +471,21 @@ fn tile(
         })
         .children((view.speaks().filter(|_| !off)).map(|speaks| people::ring(speaks, theme)))
         .when(alone, |tile| {
+            let solo = solo(view, ladder).filter(|_| ladder.narrow);
             tile.child(parts::chip(view, speaking, ladder, theme))
-                .children(
-                    (view.said_alone().filter(|_| !view.away())).map(|alone| solo(alone, ladder)),
-                )
+                .children(solo.map(|solo| {
+                    let foot = div().relative().mt_auto().p(design::space::SM);
+                    foot.flex().justify_center().child(solo)
+                }))
         })
 }
 
-/// The room says when no one else is in it.
-fn solo(alone: &'static str, ladder: &Ladder) -> Div {
-    div()
-        .map(|line| match ladder.narrow {
-            true => line.relative().mt_auto().p(design::space::SM),
-            false => line
-                .absolute()
-                .left(design::space::LG)
-                .right(design::space::LG)
-                .bottom(SOLO_ABOVE),
-        })
-        .flex()
-        .justify_center()
-        .child(
-            div()
-                .id("huddle-solo")
-                .max_w(LINE_WIDTH)
-                .px(design::space::SM)
-                .py(design::space::XXS)
-                .bg(glass())
-                .text_color(white())
-                .text_type(ladder.caption)
-                .text_center()
-                .child(alone),
-        )
+/// The room says when no one else is in it: over the stage's foot, or in a narrow room at the foot of
+/// your tile, which scrolls.
+fn solo(view: &Huddle, ladder: &Ladder) -> Option<Stateful<Div>> {
+    let alone = view.said_alone().filter(|_| !view.away())?;
+    let line = glass_line("huddle-solo", ladder);
+    Some(line.text_center().child(alone))
 }
 
 fn bar(view: &Huddle, cx: &mut Context<Huddle>, ladder: &Ladder, theme: &Theme) -> AnyElement {
@@ -523,7 +535,7 @@ fn share_toggle(
     let toggle = cx.listener(|view: &mut Huddle, _: &ClickEvent, _, cx| view.toggle_sharing(cx));
     let name = say!(share_screen);
     let button = design::icon_button("huddle-share", glyph, name, ladder, theme, toggle);
-    square(button.toggled(view.sharing), false, ladder, theme)
+    square(button.toggled(sharing::is_on(view)), false, ladder, theme)
 }
 
 /// A square of the bar (SPEC §2), the kit's glyph button grown to the
@@ -604,7 +616,7 @@ fn sound(
     let open = cx.listener(|view: &mut Huddle, _: &ClickEvent, _, cx| {
         view.open_menu(SOUND, "huddle-sound", cx)
     });
-    let name = words::sound(&view.shown_device(Kind::Speaker));
+    let name = words::sound(view.shown_device(Kind::Speaker).as_deref());
     let button = design::icon_button("huddle-sound", glyph, name, ladder, theme, open);
     square(button, false, ladder, theme)
 }

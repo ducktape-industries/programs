@@ -26,6 +26,9 @@ const MARK: view::Rems = design::rem(12.);
 const CARD_GLYPH: view::Rems = design::rem(28.);
 const CARD_TEXT: Pixels = px(280.);
 
+/// What the kit's empty state leaves over and under, and beside, what it says.
+const CARD_ROOM: [view::Rems; 2] = [design::rem(40.), design::rem(32.)];
+
 pub(super) fn least_picture(ladder: &Ladder, cx: &mut Context<Huddle>) -> Option<Pixels> {
     let narrow = ladder.narrow;
     narrow.then(|| cx.measure(|size| size.width))
@@ -78,8 +81,8 @@ pub(super) fn mic_piece(view: &Huddle, cx: &mut Context<Huddle>) -> view::Microp
 // SDK gap: #417's badge holds a label alone, and the chip leads with a
 // mark and trails the mirror's tag; swap when the kit has a chip over a
 // picture
-/// "You" at the picture's top left: the muted mark before it (or, while
-/// `speaking`, the speaking one), "· mirrored" after it while the picture
+/// "You" at the picture's top left: the muted mark before it whenever the
+/// microphone's control is drawn off (or, while `speaking`, the speaking one), "· mirrored" after it while the picture
 /// is (not while the camera is still opening: there is no picture yet).
 /// On the glass over the picture; with the camera off, on the window's
 /// ground in a hairline.
@@ -89,7 +92,7 @@ pub(super) fn chip(view: &Huddle, speaking: bool, ladder: &Ladder, theme: &Theme
         true => (muted_mark(), white()),
         false => (theme.danger, theme.foreground),
     };
-    let mark = match (view.is_drawn_muted(), speaking) {
+    let mark = match (view.is_off(Device::Microphone), speaking) {
         (true, _) => Some(("huddle-mark-muted", MIC_OFF, say!(muted), danger)),
         (false, true) => Some(("huddle-mark-speaking", SPEAKING, say!(speaking), tone)),
         (false, false) => None,
@@ -204,7 +207,8 @@ fn opening(ladder: &Ladder) -> Stateful<Div> {
 }
 
 /// A camera in trouble: the kit's empty state on the raised ground behind
-/// it (its glyph, title and line), and what fixes it under them.
+/// it (its glyph, title and line), and what fixes it under them. While the camera is tried again its
+/// words only keep their room, as [`look::why`] has it, and what fixes it stays where it is.
 fn trouble(
     view: &Huddle,
     state: &MediaState,
@@ -214,11 +218,30 @@ fn trouble(
 ) -> Stateful<Div> {
     let (title, text) = words::phone_trouble(Device::Camera, state);
     let glyph = look::trouble_glyph(Device::Camera, &state.status);
-    design::empty_state("huddle-camera-trouble", glyph, title, text, ladder, theme).child(
-        fixes(view, Device::Camera, cx, ladder, theme)
-            .mt(design::space::SM)
-            .justify_center(),
-    )
+    let card = |id: &'static str, title: &'static str, text: String| {
+        design::empty_state(id, glyph, title, text, ladder, theme).p_0()
+    };
+    let why = card("huddle-camera-why", title, text);
+    let why = match view.is_tried_again(Device::Camera) {
+        false => div().child(why),
+        true => {
+            let tried = card("huddle-camera-tried", say!(trying_again), String::new());
+            let tried = tried.absolute().inset_0().justify_start();
+            let tried = tried.whitespace_nowrap();
+            div().relative().child(why.invisible()).child(tried)
+        }
+    };
+    let fixes = fixes(view, Device::Camera, cx, ladder, theme);
+    div()
+        .id("huddle-camera-trouble")
+        .flex()
+        .flex_col()
+        .items_center()
+        .gap(design::space::SM)
+        .py(CARD_ROOM[0])
+        .px(CARD_ROOM[1])
+        .child(why)
+        .child(fixes.mt(design::space::SM).justify_center())
 }
 
 /// What fixes `device`'s trouble, in a row that wraps: Open Settings where
@@ -235,6 +258,7 @@ pub(super) fn fixes(
 ) -> Div {
     let prefix = look::fixes_id(device);
     let id = |what: &str| format!("{prefix}-{what}");
+    let retry = look::retry_id(device);
     let open_settings =
         cx.listener(move |view: &mut Huddle, _: &ClickEvent, _, cx| view.open_settings(device, cx));
     let try_again =
@@ -260,9 +284,10 @@ pub(super) fn fixes(
             row.child(open.named(words::open_settings(device)).small())
         })
         .child(
-            design::button(id("retry"), say!(try_again), ladder, theme, try_again)
+            design::button(retry, say!(try_again), ladder, theme, try_again)
                 .named(words::try_again(device))
                 .busy(view.is_tried_again(device))
+                .result(say!(try_again), view.answers.of(retry, cx))
                 .small(),
         )
         .when(view.can_do_without(device), |row| {

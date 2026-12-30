@@ -65,7 +65,7 @@ A public call has `public/<id>` beside its row and is a call like any other: a J
 camera, microphone, screen and pointer, never a seat for everyone, and the last Leave or End removes the row. PublicRooms
 goes over those rows a page at a time and leaves out what nobody is in, 20 looked at where the caller names no limit.
 huddle-view reads neither public list while a Leave of its own is on its way: read before it lands, each still counts the
-person in the call they left.
+person in the call they left. A public huddle they are in stands among their own there, and not among those to join.
 
 ## Calls held at a place
 
@@ -134,8 +134,9 @@ call's end, or its run-out. The op that asks books a RunOut with the
 scheduler for the moment 45, 60 or 600 seconds on (`RING_MS`, `KNOCK_MS`,
 `LET_IN_MS`; the same on a network of any block speed), and that run takes the row away if it is still the same ask, so every end of a
 ring, a knock or a let in is a write its readers hear; none of them reads
-the clock. CallsOf, DoorsOf, AtDoor and KnockOf read these rows, and so do Ringing, Knocks, Doors and LetIn, which came
-before them.
+the clock. CallsOf, DoorsOf, AtDoor, KnockOf and StillRung read these rows, and so do Ringing, Knocks, Doors and LetIn,
+which came before them. StillRung answers whom one call rings, and huddle-view says their names in the room for as long
+as it does.
 
 When the op that asks ends, it says of one who joined that the call goes on until everyone in it sends Leave: an agent
 told only that both had joined took its call for over, and stayed in it.
@@ -180,9 +181,10 @@ huddle-view counts and names everyone in `joined`, in the room as in the lists t
 each from the moment you are in: whoever called you is there before a sound of theirs is. They stand in the
 order they joined, heard or not, with whoever speaks before the rest, so nobody's place moves as the network
 comes and goes. Whom it has no track of has their face there, and under it that they are not connected once
-your own way to the node is up: their app is on its way in, or went without a word. The room and its window go
-by the huddle's title, or by whose it is; one you started goes by Huddle. A ring is drawn once its caller's
-name is read, so nobody answers without knowing whom.
+your own way to the node is up: their app is on its way in, or went without a word. The room goes
+by the huddle's title, or by whose it is; one you started goes by Huddle. Its window says that and how many are
+in it, but of one you started only how many: the app says the program's name before a window's title. A ring is
+drawn once its caller's name is read, so nobody answers without knowing whom.
 
 ## Through which node
 
@@ -267,6 +269,15 @@ off as you join, so what a person said no to is not asked again by itself; in
 the room its trouble can be let be, the device kept off. Answering a ring turns
 on a microphone an earlier call left off, and asks for it again. In a call your
 microphone's track is up all the same, muted: others know by it that you hear them.
+Your picture is marked muted for as long as the microphone's control is drawn off, whichever it is off by.
+
+The view does not hear when the system's question is answered, only what the device tells after it. So a device
+tried again says that it is, and not why it failed before, which may be over by then. What fails again puts the
+same words back where they stood, and the button that was pressed says so.
+
+A list that names no device is no word that there is none: a browser names none before it may use one, and what it
+then opens is the system default, so that is what the pickers say. Only a device that was opened and told there is
+none is said to be missing.
 
 A pick opens a device anew only where it is another camera or microphone than the one in use, and only
 then is it heard of from the start. A speaker is no device a piece captures from: picking one ends the

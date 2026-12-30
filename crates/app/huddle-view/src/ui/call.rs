@@ -48,6 +48,14 @@ pub(super) fn network(view: &Huddle, line: String, cx: &mut Context<Huddle>) -> 
     keys_stay_in_room(drawn, cx)
 }
 
+/// Whom the call rings, while someone else is in it too.
+pub(super) fn ringing(view: &Huddle) -> Option<Stateful<Div>> {
+    let said = view.rings_said_beside_others()?;
+    let glyph = design::icon(START, design::rem(12.));
+    let line = glass_line("huddle-ringing").child(glyph);
+    Some(line.child(div().min_w(px(0.)).child(said)))
+}
+
 /// Your thumbnail over what fills the stage: your tile a `share` of the
 /// window wide, top right.
 pub(super) fn thumbnail(view: &Huddle, you: Stateful<Div>, share: f32) -> Stateful<Div> {
@@ -156,12 +164,9 @@ pub(super) fn link_or_start(
         .when(!worded, |button| button.aria_label(label))
 }
 
-pub(super) fn over_the_top(
-    knocks: Option<Stateful<Div>>,
-    network: Option<Stateful<Div>>,
-) -> Option<Div> {
-    let is_silent = knocks.is_none() & network.is_none();
-    (!is_silent).then(|| {
+pub(super) fn over_the_top<const N: usize>(said: [Option<Stateful<Div>>; N]) -> Option<Div> {
+    let said: Vec<Stateful<Div>> = said.into_iter().flatten().collect();
+    (!said.is_empty()).then(|| {
         div()
             .absolute()
             .top(design::space::SM)
@@ -171,8 +176,7 @@ pub(super) fn over_the_top(
             .flex_col()
             .items_center()
             .gap(design::space::XS)
-            .children(knocks)
-            .children(network)
+            .children(said)
     })
 }
 

@@ -376,6 +376,9 @@ pub enum Query {
     #[ask(Reply::KnockOf(Option<Standing>))]
     #[tool_query(description = "How one account's knock at a call stands: waiting, let in, turned away or run out. Null for one who has not knocked, took it back, or came in since.", example = examples::knock_of)]
     KnockOf { call: String, account: u64 },
+    #[ask(Reply::StillRung(Vec<u64>))]
+    #[tool_query(description = "Whom one call rings now: asked in, and neither in it, declined nor rung out yet.", example = examples::still_rung)]
+    StillRung { call: String },
 }
 
 /// Which of an account's calls a list holds.
@@ -406,6 +409,7 @@ pub enum Reply {
     DoorsOf(PageRows<Door>),
     AtDoor(Vec<Knocker>),
     KnockOf(Option<Standing>),
+    StillRung(Vec<u64>),
 }
 
 /// A call's door as someone in it reads it: the call, and the knocks waiting at it.

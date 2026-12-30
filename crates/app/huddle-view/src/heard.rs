@@ -5,7 +5,7 @@ use view::prelude::*;
 use view::{Div, Stateful};
 
 use crate::words::{self, Device};
-use crate::{Huddle, Screen, call, people};
+use crate::{Huddle, Screen, call, people, sharing};
 
 /// What the huddle has told so far, and the result of the reader's last act.
 #[derive(Default)]
@@ -28,7 +28,6 @@ pub(crate) fn told(view: &Huddle, touch: bool, cx: &App) -> [Stateful<Div>; 11] 
     let polite = |said: Option<String>| said.map(Said::polite);
     let alert = |said: Option<String>| said.map(Said::alert);
     let here = view.call.as_ref().map_or("", |call| call.id.as_str());
-    let is_shared = view.sharing && view.shared;
     let is_recording = view.mic_state.playback == Playback::Recording;
     [
         telling.results.told_in("huddle-told-results", cx),
@@ -41,7 +40,7 @@ pub(crate) fn told(view: &Huddle, touch: bool, cx: &App) -> [Stateful<Div>; 11] 
         (telling.door).tells("huddle-told-door", polite(at_the_door(view)), cx),
         (telling.sharing).tells(
             "huddle-told-sharing",
-            is_shared.then(|| Said::polite(say!(youre_sharing_your_screen))),
+            sharing::is_on(view).then(|| Said::polite(say!(youre_sharing_your_screen))),
             cx,
         ),
         (telling.recording).tells(
@@ -141,11 +140,12 @@ fn at_the_door(view: &Huddle) -> Option<String> {
 
 fn rooms(view: &Huddle) -> Option<String> {
     let rooms = view.entry.rooms.as_ref().filter(|_| view.browses())?;
-    let is_reading = rooms.is_loading() || rooms.is_reading_more();
+    let is_reading =
+        rooms.is_loading() || rooms.is_reading_more() || view.entry.still_reads_yours();
     let is_refused = rooms.failed().or(rooms.refused()).is_some();
     match (is_reading, is_refused) {
         (true, _) => Some(say!(reading_public_huddles).to_owned()),
         (false, true) => None,
-        (false, false) => Some(words::public_rooms(rooms.count())),
+        (false, false) => Some(view.entry.public_said()),
     }
 }

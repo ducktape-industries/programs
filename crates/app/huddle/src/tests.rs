@@ -246,6 +246,14 @@ impl Line {
         self.calls(Query::Ringing { account })
     }
 
+    fn still_rung(&self) -> Vec<u64> {
+        let asked = Query::StillRung { call: CALL.into() };
+        match Huddle::query(&self.reads(), asked) {
+            Ok(Reply::StillRung(rung)) => rung,
+            other => panic!("not whom a call rings: {other:?}"),
+        }
+    }
+
     fn mine(&self, account: u64) -> Vec<String> {
         self.calls(Query::Mine { account })
     }
@@ -618,17 +626,20 @@ fn ringing_is_the_invited_not_in_not_declined_inside_their_ring_by_the_chains_cl
         ..Line::default()
     };
     line.start(ADA, &[BO, CY, DEE]);
+    assert_eq!(line.still_rung(), [BO, CY, DEE]);
     line.ok(BO, Op::Join { call: CALL.into() });
     line.ok(CY, Op::Decline { call: CALL.into() });
     assert_eq!(line.ringing(BO), Vec::<String>::new(), "joined");
     assert_eq!(line.ringing(CY), Vec::<String>::new(), "declined");
     assert_eq!(line.ringing(DEE), [CALL]);
+    assert_eq!(line.still_rung(), [DEE]);
     // the last second of the ring, then past it: the env's time is
     // milliseconds, the ring's seconds
     line.now = 1_000 + RING_SECS - 1;
     assert_eq!(line.ringing(DEE), [CALL]);
     line.now = 1_000 + RING_SECS;
     assert_eq!(line.ringing(DEE), Vec::<String>::new(), "rung out");
+    assert_eq!(line.still_rung(), Vec::<u64>::new(), "rung out");
     // the call goes on: Ada and Bo are in it, so it is no one's to ring
     // but still Dee's to join
     assert_eq!(line.mine(DEE), [CALL]);

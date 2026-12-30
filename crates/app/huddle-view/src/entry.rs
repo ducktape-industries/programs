@@ -30,6 +30,31 @@ impl Entry {
             .collect()
     }
 
+    /// Which public huddles you are in is not read yet.
+    pub(crate) fn still_reads_yours(&self) -> bool {
+        self.active.is_loading()
+    }
+
+    /// The public huddles to join. One you are in stands among your active ones and nowhere else.
+    pub(crate) fn to_join(&self) -> Vec<&PublicRoom> {
+        if self.still_reads_yours() {
+            return Vec::new();
+        }
+        let yours: BTreeSet<&String> = (self.active().into_iter())
+            .map(|listed| &listed.id)
+            .chain(&self.leaving)
+            .collect();
+        let rooms = self.rooms.iter().flat_map(Paged::rows);
+        rooms.filter(|room| !yours.contains(&room.id)).collect()
+    }
+
+    pub(crate) fn public_said(&self) -> String {
+        let rooms = self.rooms.iter().flat_map(Paged::rows);
+        let public: BTreeSet<&String> = rooms.map(|room| &room.id).collect();
+        let is_in_one = (self.active().iter()).any(|listed| public.contains(&listed.id));
+        words::public_rooms(self.to_join().len(), is_in_one)
+    }
+
     pub(crate) fn turns_back(&mut self) {
         self.intent = None;
         self.inside = None;
@@ -148,8 +173,15 @@ impl Huddle {
                 Held::Public(room) => words::join_room(&self.room_title(room)),
                 Held::Room => say!(join_huddle_in_room).to_owned(),
                 Held::Thread => say!(join_huddle_in_thread).to_owned(),
-                Held::By(caller) => words::return_to(&self.name(*caller)),
+                Held::By(caller) => self.return_to(*caller),
             },
+        }
+    }
+
+    pub(crate) fn return_to(&self, caller: u64) -> String {
+        match Some(caller) == self.session.account {
+            true => say!(return_to_your_huddle).to_owned(),
+            false => words::return_to(&self.name(caller)),
         }
     }
 
@@ -169,19 +201,21 @@ impl Huddle {
         }
     }
 
+    /// The huddle's title, or whose it is; none for one you started.
+    pub(crate) fn goes_by(&self) -> Option<String> {
+        let held = self.call.as_ref()?.held.as_ref()?;
+        let someone = held
+            .named()
+            .filter(|who| Some(*who) != self.session.account)?;
+        let name = self.name_read(someone)?;
+        Some(match held {
+            Held::Public(room) => words::room_title(room.title.as_deref(), &name),
+            Held::By(_) | Held::Room | Held::Thread => words::room_title(None, &name),
+        })
+    }
+
     pub(crate) fn room_called(&self) -> String {
-        let held = self.call.as_ref().and_then(|call| call.held.as_ref());
-        let title = held.and_then(|held| {
-            let someone = held
-                .named()
-                .filter(|who| Some(*who) != self.session.account)?;
-            let name = self.name_read(someone)?;
-            Some(match held {
-                Held::Public(room) => words::room_title(room.title.as_deref(), &name),
-                Held::By(_) | Held::Room | Held::Thread => words::room_title(None, &name),
-            })
-        });
-        title.unwrap_or_else(|| say!(huddle).to_owned())
+        self.goes_by().unwrap_or_else(|| say!(huddle).to_owned())
     }
 
     pub(crate) fn way_in_on_the_button(&self) -> String {

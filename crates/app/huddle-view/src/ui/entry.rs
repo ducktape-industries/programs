@@ -155,7 +155,7 @@ fn active(view: &Huddle, cx: &mut Context<Huddle>, ladder: &Ladder, theme: &Them
     let rows = calls.into_iter().map(|listed| {
         let id = listed.id.clone();
         let caller = listed.call.caller;
-        let words = words::return_to(&view.name(caller));
+        let words = view.return_to(caller);
         let touch = ladder.touch;
         let back = cx.listener(move |view: &mut Huddle, _: &ClickEvent, window, cx| {
             let (id, held) = (id.clone(), Held::By(caller));
@@ -177,8 +177,8 @@ fn active(view: &Huddle, cx: &mut Context<Huddle>, ladder: &Ladder, theme: &Them
 
 fn public(view: &Huddle, cx: &mut Context<Huddle>, ladder: &Ladder, theme: &Theme) -> Div {
     let head = design::section_head("huddle-public-head", say!(public_huddles), ladder, theme);
-    let rows: Vec<_> = (view.entry.rooms.iter().flat_map(Paged::rows))
-        .filter(|room| !view.entry.leaving.contains(&room.id))
+    let to_join = view.entry.to_join().into_iter();
+    let rows: Vec<_> = to_join
         .map(|room| room_row(view, room, cx, ladder, theme))
         .collect();
     div()
@@ -236,14 +236,16 @@ fn standing(
     let rooms = view.entry.rooms.as_ref();
     let id = "huddle-public-status";
     let comes_after_a_leave = view.session.connected & rooms.is_none();
-    let is_on_its_way = comes_after_a_leave | reading(rooms);
+    let is_on_its_way = comes_after_a_leave | reading(rooms) | view.entry.still_reads_yours();
     if is_on_its_way {
         let rooms = design::coming(id, say!(reading_public_huddles), ladder, theme);
         let rooms = rooms.rows(design::Lead::Nothing, design::placeholder::PAGE);
         return Some(rooms.build());
     }
+    let is_whole = |rooms: &Paged<PublicRoom, Huddle>| matches!(rooms.further(), Further::Ended);
+    let none_to_join = rooms.is_some_and(is_whole) & view.entry.to_join().is_empty();
     let line = match rooms {
-        None => say!(connect_to_browse_public_huddles),
+        None => say!(connect_to_browse_public_huddles).to_owned(),
         Some(rooms) if matches!(rooms.further(), Further::Refused(_)) => return None,
         Some(rooms) => match rooms.failed().or(rooms.refused()) {
             Some(refusal) => {
@@ -252,7 +254,7 @@ fn standing(
                 let why = design::sentence(refusal);
                 return Some(design::refused("huddle-public", why, ladder, theme, again));
             }
-            None if rooms.count() == 0 => say!(no_public_huddles_right_now),
+            None if none_to_join => view.entry.public_said(),
             None => return None,
         },
     };

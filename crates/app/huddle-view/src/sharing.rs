@@ -12,12 +12,18 @@ use crate::{Huddle, closer, people, pointing, words};
 const SHARE: &str = "screen-share";
 
 pub(crate) fn mark(view: &Huddle, side: Rems) -> Stateful<Div> {
-    design::struck_icon(SHARE, view.sharing, side)
+    design::struck_icon(SHARE, is_on(view), side)
+}
+
+/// Your screen is on its way to the others. One only asked for is not: the system may still be asking
+/// which to share, and there is nothing to stop yet.
+pub(crate) fn is_on(view: &Huddle) -> bool {
+    view.sharing && view.shared
 }
 
 pub(crate) fn yours_shown(view: &Huddle) -> bool {
     let someones = view.call.as_ref().and_then(Call::shown_screen);
-    view.sharing && view.shared && view.screen_track().is_some() && someones.is_none()
+    is_on(view) && view.screen_track().is_some() && someones.is_none()
 }
 
 pub(crate) fn own_screen(view: &Huddle, cx: &mut Context<Huddle>) -> Option<view::Screen> {

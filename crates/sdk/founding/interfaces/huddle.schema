@@ -3384,6 +3384,11 @@
               19,
               "KnockOf",
               "Query__KnockOf"
+            ],
+            [
+              20,
+              "StillRung",
+              "Query__StillRung"
             ]
           ]
         }
@@ -3693,6 +3698,21 @@
       }
     ],
     [
+      "Query__StillRung",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "call",
+                "String"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
       "Query__Words",
       {
         "struct": {
@@ -3842,6 +3862,11 @@
               17,
               "KnockOf",
               "Reply__KnockOf"
+            ],
+            [
+              18,
+              "StillRung",
+              "Reply__StillRung"
             ]
           ]
         }
@@ -4046,6 +4071,18 @@
           "fields": {
             "unnamed_fields": [
               "PageResponse<PublicRoom>"
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Reply__StillRung",
+      {
+        "struct": {
+          "fields": {
+            "unnamed_fields": [
+              "Vec<u64>"
             ]
           }
         }

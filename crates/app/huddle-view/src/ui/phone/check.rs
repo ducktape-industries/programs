@@ -1,11 +1,13 @@
 //! The device check (phone boards 10, 11, 12, 20 and 21, `design-phone/
 //! SPEC.md` §1; no Expo source: a new screen in the Expo kit's look). Your
 //! picture, square, with the microphone, the camera and the flip over it;
-//! then the Sound route over the microphone's level with the speaker test,
-//! Record and play back, Hear myself live, Mirror my picture; and Join at
-//! the foot, never scrolled away. A phone's route sets the microphone and
-//! the speaker together, so one Sound row stands for both, and its press
-//! opens the sound sheet; the flip stands for a camera menu.
+//! then the Sound route with the speaker test, the microphone with its
+//! level, Record and play back, Hear myself live, Mirror my picture; and
+//! Join at the foot, never scrolled away. A phone's route sets the
+//! microphone and the speaker together, so the Sound row's press, which
+//! opens the sound sheet, picks both, and the Microphone row has none; what
+//! is wrong with the microphone is said there, never under the speaker's
+//! name. The flip stands for a camera menu.
 //!
 //! Reads the picks and switches, the device lists and what the pieces
 //! told. Writes the toggles, the flip, the mirror, the live loop, a
@@ -14,7 +16,7 @@
 //! (`enter_room`: a phone keeps one window, so Join floats nothing).
 use view::design::{IconButton, Kind as ButtonKind, Ladder};
 use view::prelude::*;
-use view::{AnyElement, Div, Stateful};
+use view::{Div, Stateful};
 
 use super::SOUND;
 use super::parts::{self, CHIP, FLIP};
@@ -63,6 +65,7 @@ pub(super) fn screen(
                     theme,
                 ))
                 .child(sound(view, cx, ladder, theme))
+                .child(microphone(view, cx, ladder, theme))
                 .child(record(view, cx, ladder, theme))
                 .child(monitor(view, cx, ladder, theme))
                 .child(design::section_head(
@@ -210,33 +213,16 @@ fn flip(
     ))
 }
 
-/// The Sound route (SPEC §1.2): its name over the microphone's level, or
-/// over the microphone's trouble; a press opens the sound sheet. Then the
-/// speaker test, which sounds with the microphone in trouble too (an
-/// output, apart from it). A microphone in trouble has what fixes it on a
-/// line of its own under its words: two buttons do not fit beside the
-/// test at 360.
+/// The Sound route (SPEC §1.2), its name the press that opens the sound
+/// sheet; then the speaker test, which sounds with the microphone in
+/// trouble too (an output, apart from it).
 fn sound(view: &Huddle, cx: &mut Context<Huddle>, ladder: &Ladder, theme: &Theme) -> Stateful<Div> {
     let route = view.shown_device(Kind::Speaker);
-    let state = view.trouble_said(Device::Microphone);
-    let trouble = state.map(|state| words::phone_trouble(Device::Microphone, state).0);
-    let is_tried = view.is_tried_again(Device::Microphone);
-    let piece = is_tried.then(|| parts::mic_piece(view, cx).absolute().size(px(0.)));
-    let under: AnyElement = match state {
-        Some(state) => div()
-            .id("huddle-mic-trouble")
-            .text_type(ladder.caption)
-            .text_color(theme.danger)
-            .child(words::phone_line(Device::Microphone, state))
-            .children(piece)
-            .into_any_element(),
-        None => meter(view, cx, theme).into_any_element(),
-    };
     let open = cx.listener(|view: &mut Huddle, _: &ClickEvent, _, cx| {
         view.open_menu(SOUND, "huddle-sound", cx)
     });
     // the route's words and the chevron are the press; the test beside them
-    // and the fixes under them are presses of their own, never inside it
+    // is one of its own, never inside it
     let press = div()
         .id("huddle-sound")
         .map(design::beside)
@@ -244,16 +230,14 @@ fn sound(view: &Huddle, cx: &mut Context<Huddle>, ladder: &Ladder, theme: &Theme
         .items_center()
         .gap(design::space::LG)
         .role(Role::Button)
-        .aria_label(words::sound(&route))
-        .when_some(trouble, |press, trouble| press.aria_description(trouble))
+        .aria_label(words::sound(route.as_deref()))
         .focusable()
         .on_click(open)
         .child(design::lead(
             design::icon(SPEAKER, ladder.icon_row).text_color(theme.muted),
         ))
         .child(
-            design::row_words(design::row_title(route, ladder, theme))
-                .child(under)
+            design::row_words(design::row_title(route.unwrap_or_default(), ladder, theme))
                 .children(
                     view.speaker_line()
                         .map(|why| design::row_caption(why, ladder, theme)),
@@ -281,21 +265,43 @@ fn sound(view: &Huddle, cx: &mut Context<Huddle>, ladder: &Ladder, theme: &Theme
         .flex_none()
         .min_w(crate::ui::TEST_ROOM)
         .child(test);
-    // the fixes' line, under the words: an empty lead keeps them in line
-    let fixes = trouble.is_some().then(|| {
-        div()
-            .w_full()
-            .flex()
-            .gap(design::space::LG)
-            .child(design::lead(div()))
-            .child(parts::fixes(view, Device::Microphone, cx, ladder, theme))
-    });
     design::row("huddle-sound-row", ladder, theme)
         .min_h(ladder.row_tall)
         .flex_wrap()
         .child(design::pressed(press, ladder))
         .child(test)
-        .children(fixes)
+}
+
+/// The microphone (SPEC §1.2): its level, or what is wrong with it over
+/// what fixes that.
+fn microphone(
+    view: &Huddle,
+    cx: &mut Context<Huddle>,
+    ladder: &Ladder,
+    theme: &Theme,
+) -> Stateful<Div> {
+    let name = design::row_words(design::row_title(say!(microphone), ladder, theme));
+    let said = match view.trouble_said(Device::Microphone) {
+        Some(state) => {
+            let is_tried = view.is_tried_again(Device::Microphone);
+            let piece = is_tried.then(|| parts::mic_piece(view, cx).absolute().size(px(0.)));
+            let line = words::phone_line(Device::Microphone, state);
+            let trouble = look::why(view, Device::Microphone, line)
+                .id("huddle-mic-trouble")
+                .text_type(ladder.caption)
+                .text_color(theme.danger)
+                .children(piece);
+            let fixes = parts::fixes(view, Device::Microphone, cx, ladder, theme);
+            name.child(trouble).child(fixes.mt(design::space::SM))
+        }
+        None => name.child(meter(view, cx, theme)),
+    };
+    design::row("huddle-microphone-row", ladder, theme)
+        .min_h(ladder.row_tall)
+        .child(design::lead(
+            design::icon(MIC, ladder.icon_row).text_color(theme.muted),
+        ))
+        .child(said)
 }
 
 // SDK gap: #417 has no level meter for a microphone piece; swap when the
