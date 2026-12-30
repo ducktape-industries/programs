@@ -5,12 +5,11 @@ use std::collections::BTreeSet;
 use std::ops::Range;
 
 use email_contract::{Envelope, FIRST_WORDS, File, Person, Sender};
-use mail_parser::decoders::html::html_to_text;
 use mail_parser::{
     Address, HeaderValue, Message, MessageParser, MessagePart, MimeHeaders, PartType,
 };
 
-use crate::page::{self, Page, begins};
+use crate::page::{self, Page, begins, signs};
 
 pub const HTTPS: &str = "https://";
 /// The marks that may end a web address in a sentence; a run of more is no address.
@@ -277,7 +276,7 @@ fn named_pictures(message: &Message) -> BTreeSet<String> {
     let after_each = pages(message).flat_map(|html| after(html, page::CID));
     let ends = |c: char| c.is_whitespace() | matches!(c, '"' | '\'' | '>' | ')');
     let written = after_each.filter_map(|rest| rest.split(ends).next());
-    written.map(|id| page::named(&html_to_text(id))).collect()
+    written.map(|id| page::named(&signs::read(id))).collect()
 }
 
 /// What follows each place where `with` stands in `text`, in capitals or not, up to the next one.

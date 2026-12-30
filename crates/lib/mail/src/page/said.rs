@@ -1,11 +1,10 @@
 //! A page read as a document: its blocks, its marked words and the pictures it carries, each where it
 //! stands. Its looks are its writer's and are left out, and nothing it names is fetched.
-use mail_parser::decoders::html::html_to_text;
 use prose::{Block, Marker, Marks, Text};
 
 use super::places::host;
 use super::{
-    BLOCKS, BOXES, BULLET, CID, Reads, address, attribute, begins, goes_through, is_one_of,
+    BLOCKS, BOXES, BULLET, CID, Reads, address, attribute, begins, goes_through, is_one_of, signs,
 };
 use crate::reading::drawn_as_read;
 
@@ -79,10 +78,7 @@ struct Reader {
 }
 
 fn word(written: &str) -> String {
-    match written.contains('&') {
-        true => drawn_as_read(html_to_text(written)),
-        false => drawn_as_read(written.to_owned()),
-    }
+    drawn_as_read(signs::read(written).into_owned())
 }
 
 /// Words with the spaces and the lines they are written in.
@@ -180,7 +176,15 @@ impl Reader {
         }
     }
 
+    fn drops_the_last_line_if_blank(&mut self) {
+        let at = self.words.text.rfind('\n').map_or(0, |at| at + 1);
+        if signs::is_blank(&self.words.text[at..]) {
+            self.words.truncate(at);
+        }
+    }
+
     fn flush(&mut self) {
+        self.drops_the_last_line_if_blank();
         let words = std::mem::take(&mut self.words).trimmed();
         if words.text.is_empty() {
             return;
@@ -201,7 +205,19 @@ impl Reader {
     fn line(&mut self) {
         let goes_on = !self.words.text.is_empty() & !self.words.text.ends_with('\n');
         if goes_on {
+            self.line_ends();
+        }
+    }
+
+    fn line_ends(&mut self) {
+        self.drops_the_last_line_if_blank();
+        let is_said = !self.words.text.is_empty() & !self.words.text.ends_with("\n\n");
+        if is_said {
             self.words.push("\n", Marks::default());
+        }
+        let ends = self.words.text.ends_with("\n\n") & !self.collects();
+        if ends {
+            self.flush();
         }
     }
 
@@ -210,17 +226,21 @@ impl Reader {
     }
 
     fn cell_ends(&mut self) {
+        let grid = self.grids.last_mut();
+        let is_open = grid.is_some_and(|grid| std::mem::take(&mut grid.in_cell));
+        let holds_words = is_open & self.collects();
+        if !holds_words {
+            return;
+        }
+        self.drops_the_last_line_if_blank();
+        let cell = std::mem::take(&mut self.words).trimmed();
+        self.told_apart += 1;
         let Some(grid) = self.grids.last_mut() else {
             return;
         };
-        let is_open = std::mem::take(&mut grid.in_cell);
-        if is_open & !grid.lays_out {
-            let cell = std::mem::take(&mut self.words).trimmed();
-            self.told_apart += 1;
-            match grid.rows.last_mut() {
-                Some(row) => row.push(cell),
-                None => grid.rows.push(vec![cell]),
-            }
+        match grid.rows.last_mut() {
+            Some(row) => row.push(cell),
+            None => grid.rows.push(vec![cell]),
         }
     }
 
@@ -527,16 +547,7 @@ impl Reads for Reader {
                 self.open.link = address(tag);
             }
             "img" => self.picture(tag),
-            "br" => {
-                let is_said = !self.words.text.is_empty();
-                if is_said {
-                    self.words.push("\n", Marks::default());
-                }
-                let ends = self.words.text.ends_with("\n\n") & !self.collects();
-                if ends {
-                    self.flush();
-                }
-            }
+            "br" => self.line_ends(),
             "hr" => {
                 self.stands_apart();
                 self.put(Block::Rule);

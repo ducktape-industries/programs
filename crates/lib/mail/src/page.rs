@@ -1,8 +1,10 @@
 //! A mail written as a web page, gone through once from its first tag to its last: read as text alone
 //! (`text`) or as a document with the pictures it carries (`said`), drawn so that every link says where
 //! it leads (`places`), and written from a document (`written`).
+mod names;
 mod places;
 mod said;
+pub(crate) mod signs;
 mod text;
 mod written;
 
@@ -11,8 +13,6 @@ pub use said::{Page, Piece, read};
 pub(crate) use text::text;
 pub(crate) use written::lines;
 pub use written::{plain, written};
-
-use mail_parser::decoders::html::html_to_text;
 
 /// What a page never shows, up to the tag that ends it.
 const UNSHOWN: &str = "title style script template";
@@ -103,7 +103,8 @@ fn attribute(tag: &str, name: &str) -> Option<String> {
         quote @ ('"' | '\'') => value[1..].split(quote).next()?,
         _ => value.split(char::is_whitespace).next()?,
     };
-    Some(html_to_text(written.trim()))
+    let words: Vec<_> = written.split_whitespace().map(signs::read).collect();
+    Some(words.join(" "))
 }
 
 /// The web address a link's tag leads to, where it leads to one.

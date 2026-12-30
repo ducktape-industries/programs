@@ -12,6 +12,16 @@ fn a_page_reads_line_by_line() {
 }
 
 #[test]
+fn a_blank_line_reads_as_one_gap() {
+    for blank in ["&nbsp;", "&nbsp;&zwnj;"] {
+        let page = format!(
+            "<div>One</div><div>{blank}</div><div>{blank}<br>{blank}</div><div>Two</div>{blank}"
+        );
+        assert_eq!(text(&page).trim(), "One\n\nTwo", "{blank}");
+    }
+}
+
+#[test]
 fn a_link_says_where_it_leads() {
     let reads = |page: &str, said: &str| assert_eq!(text(page), said, "{page}");
     reads(
@@ -25,6 +35,10 @@ fn a_link_says_where_it_leads() {
     reads(
         "<a href=\"https://example.com/x\"><img src=x></a>",
         "<https://example.com/x>",
+    );
+    reads(
+        "&nbsp;<a href=\"https://example.com/x\"><div>https://example.com/x</div></a>",
+        "https://example.com/x\n",
     );
     reads(
         "<a href=\"javascript:x()\">a</a><a name=b>b</a><a>c</a>",

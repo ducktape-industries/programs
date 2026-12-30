@@ -79,6 +79,14 @@ impl Text {
         }
     }
 
+    pub fn truncate(&mut self, at: usize) {
+        self.text.truncate(at);
+        while self.runs.pop_if(|(range, _)| range.start >= at).is_some() {}
+        if let Some((range, _)) = self.runs.last_mut() {
+            range.end = range.end.min(at);
+        }
+    }
+
     pub fn after(&self, at: usize) -> Text {
         let runs = self.runs.iter().filter(|(range, _)| range.end > at);
         let runs =
@@ -138,5 +146,12 @@ mod tests {
         let plain = Marks::default();
         assert_eq!(text.pieces(), [("See the ", plain), ("log", bold())]);
         assert_eq!(text.after(9).pieces(), [("og", bold())]);
+        text.truncate(9);
+        assert_eq!(
+            text.pieces(),
+            [("See the ", Marks::default()), ("l", bold())]
+        );
+        text.truncate(8);
+        assert!(text.runs.is_empty());
     }
 }

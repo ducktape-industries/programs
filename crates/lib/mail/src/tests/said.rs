@@ -61,6 +61,47 @@ fn a_page_reads_block_by_block() {
 }
 
 #[test]
+fn a_blank_line_ends_a_paragraph_and_shows_nothing_of_itself() {
+    let row = |cell: &str| format!("<tr><td>{cell}</td></tr>");
+    let page = |blank: &str| {
+        let rows = [
+            "<img src=https://example.com/logo.png><h1>Your code</h1>",
+            "Please use this code.",
+            blank,
+            "403083",
+            blank,
+            blank,
+            "If you did not sign up, ignore this.",
+            "<a href=https://example.com/>example.com</a>",
+            blank,
+        ];
+        format!("<table>{}</table>", rows.map(row).concat())
+    };
+    let link = Marks {
+        link: Some("https://example.com/".into()),
+        ..Marks::default()
+    };
+    let mut last = plain("If you did not sign up, ignore this. \n");
+    last.push("example.com", link);
+    let read = [
+        Block::Heading(1, plain("Your code")),
+        paragraph("Please use this code."),
+        paragraph("403083"),
+        Block::Paragraph(last),
+    ];
+    for blank in ["&nbsp;", "&nbsp", "&#160;&zwnj;", "<b>&nbsp;</b>", "<br>"] {
+        assert_eq!(own(&page(blank)), read, "{blank}");
+    }
+}
+
+#[test]
+fn a_cell_that_holds_a_blank_is_empty() {
+    let page = "<table><tr><td>&nbsp;</td><td>Build</td><td>&nbsp;</td></tr>\
+        <tr><td>&nbsp;</td><td>Size</td><td>&nbsp;</td></tr></table>";
+    assert_eq!(own(page), [paragraph("Build"), paragraph("Size")]);
+}
+
+#[test]
 fn a_list_reads_with_the_lists_under_it() {
     let page = "<ol start=3><li>three<ul><li>a<li>b</ul><li><p>four</p><p>more</p></ol>\
         <ul><li>one</li><ul><li>under</li></ul></ul><ul><li>\u{2611} sent</li></ul>";
@@ -177,6 +218,9 @@ fn a_page_of_any_size_is_read_once_through_or_as_text_alone() {
         "<blockquote>a<img src=cid:a>",
         "<br>",
         "a<br>",
+        "<div>&nbsp;</div>",
+        "<td>a<div>&nbsp;</div>",
+        "&nbsp",
         "<div style=display:none>",
     ] {
         let page = piece.repeat((1 << 20) / piece.len());
