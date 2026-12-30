@@ -859,7 +859,7 @@ fn an_account_is_added_only_where_a_node_can_hold_it_and_the_form_says_what_to_d
         cx.find("account-node").is_none(),
         "nothing to choose between"
     );
-    assert!(shows(&cx, "0101"), "{:?}", cx.texts());
+    assert!(shows(&cx, "01010101…0101"), "{:?}", cx.texts());
 
     with_model_on(&cx, &[1, 2]);
     cx.run_until_parked();
@@ -1023,14 +1023,30 @@ fn the_node_is_named_by_whom_it_belongs_to_and_picked_from_its_picker_where_ther
     let (mut cx, _) = seated(Vec::new());
     tap(&mut cx, "accounts-add");
     assert!(shows(&cx, "Mina's node"), "{:?}", cx.texts());
-    assert!(shows(&cx, &words::short(&node())), "{:?}", cx.texts());
+    let called = design::short_hex(&abi::hex(&node()));
+    assert!(shows(&cx, &called), "{:?}", cx.texts());
     with_model_on(&cx, &[1, 2]);
     cx.run_until_parked();
-    assert!(shows(&cx, "0101"), "{:?}", cx.texts());
+    assert!(shows(&cx, "01010101…0101"), "{:?}", cx.texts());
     open_picker(&mut cx, "account-node");
     tap(&mut cx, "account-node-1");
     assert!(cx.find("account-node-search").is_none());
-    assert!(shows(&cx, "0202"), "{:?}", cx.texts());
+    assert!(shows(&cx, "02020202…0202"), "{:?}", cx.texts());
+}
+
+#[test]
+fn a_node_of_the_readers_is_called_as_the_apps_card_calls_it() {
+    let (mut cx, _) = opened(Vec::new());
+    cx.host().stream::<HostSession>().send(Session {
+        account: Some(NODE_OWNER),
+        signer: "ab".repeat(32),
+        ..Session::default()
+    });
+    cx.run_until_parked();
+    tap(&mut cx, "accounts-add");
+    assert!(shows(&cx, "Your node"), "{:?}", cx.texts());
+    let called = design::fingerprint(&node());
+    assert!(shows(&cx, &called), "{:?}", cx.texts());
 }
 
 #[test]

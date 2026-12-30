@@ -188,18 +188,19 @@ fn a_standing_is_one_short_word_and_a_limits_end_is_said_once() {
 }
 
 #[test]
-fn a_node_is_called_by_whom_it_belongs_to_with_its_key_beside() {
-    let key = [0x0c, 0x6f, 1, 2];
+fn a_node_is_called_by_whom_it_belongs_to_with_its_name_beside() {
+    let key = [0x0c, 0x6f].repeat(16);
+    let theirs = "0c6f0c6f…0c6f".to_owned();
     assert_eq!(
         node(&key, Some("orthory"), false, true),
         (
             "orthory's node".to_owned(),
-            Some("0c6f · this app's node".to_owned())
+            Some(format!("{theirs} · this app's node"))
         )
     );
     assert_eq!(
         node(&key, Some("orthory"), true, false),
-        ("Your node".to_owned(), Some("0c6f".to_owned()))
+        ("Your node".to_owned(), Some("4188 29D3".to_owned()))
     );
-    assert_eq!(node(&key, None, false, false), ("0c6f".to_owned(), None));
+    assert_eq!(node(&key, None, false, false), (theirs, None));
 }

@@ -33,7 +33,7 @@ pub use computer::{
 pub use door::{Door, door};
 pub use seen::{Runs, Seen, listed, listed_beside, seen};
 pub use standing::Standing;
-pub use ui::{Shown, asked, asks_first, barred, section, short};
+pub use ui::{Shown, asked, asks_first, barred, called, section};
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Hosted {

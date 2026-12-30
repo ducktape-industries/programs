@@ -74,24 +74,19 @@ pub(crate) fn key_name(told: &Told) -> Option<&str> {
     (title(told) != name).then_some(name)
 }
 
-pub(crate) fn short(node: &[u8]) -> String {
-    let bytes = node.iter().take(2);
-    bytes.map(|byte| format!("{byte:02x}")).collect()
-}
-
 pub(crate) fn node(
     node: &[u8],
     owner: Option<&str>,
     mine: bool,
     here: bool,
 ) -> (String, Option<String>) {
-    let short = short(node);
+    let called = hosting_view::called(node, mine);
     let (title, keyed) = match (mine, owner) {
         (true, _) => (say!(your_node).to_owned(), true),
         (false, Some(owner)) => (say!(owner_s_node, owner), true),
-        (false, None) => (short.clone(), false),
+        (false, None) => (called.clone(), false),
     };
-    let key = keyed.then_some(short);
+    let key = keyed.then_some(called);
     let this = here.then(|| say!(this_apps_node).to_owned());
     let note: Vec<String> = key.into_iter().chain(this).collect();
     (title, (!note.is_empty()).then(|| note.join(" · ")))

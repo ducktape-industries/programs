@@ -75,7 +75,10 @@ the computer to everyone. The section says so in place of the button; stopping i
 An app that asks for a grant halo learned after this page was built is listed with the grants the page
 can name, and is neither allowed nor run from here: nobody can agree to what is not said to them.
 
-Each node's button names its node by ear, since a reader with two hears the same verb twice.
+A node of the reader's is called by the fingerprint of its key (`called`), the name the app's own card asks about
+it by and Nodes shows on its page, so whoever is asked can tell which computer it is. Anybody else's, which no card
+asks about, is called by its key as Nodes shortens it. Each node's button names its node by ear, since a reader with
+two hears the same verb twice.
 
 On a node whose owner has not said yes to all the app asks for there, `Press::Run` sends that yes and the place
 as one act (`with_yes`): `AllowProgram` names this app and those powers, and the app shows the owner one card for

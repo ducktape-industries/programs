@@ -62,24 +62,30 @@ fn writes_to(target: &str) -> String {
     say!(write_to_target_signed_as, target)
 }
 
-pub fn short(node: &[u8]) -> String {
-    abi::hex(node.get(..2).unwrap_or(node))
-}
-
-fn named(node: &Mine, here: Option<&[u8]>) -> String {
-    match here == Some(node.key.as_slice()) {
-        true => say!(key_this_apps_node, key = short(&node.key)),
-        false => short(&node.key),
+/// The reader's own computer by the fingerprint the app's card asks about it by, and anybody else's by its key, as
+/// Nodes shows it.
+pub fn called(node: &[u8], is_the_readers: bool) -> String {
+    match is_the_readers {
+        true => design::fingerprint(node),
+        false => design::short_hex(&abi::hex(node)),
     }
 }
 
-fn runs_on(hosted: &Hosted, here: Option<&[u8]>) -> String {
+fn named(node: &Mine, here: Option<&[u8]>, read: fn(&str) -> String) -> String {
+    let key = read(&called(&node.key, true));
+    match here == Some(node.key.as_slice()) {
+        true => say!(key_this_apps_node, key),
+        false => key,
+    }
+}
+
+fn runs_on(hosted: &Hosted, here: Option<&[u8]>, read: fn(&str) -> String) -> String {
     if hosted.runs_on.is_empty() {
         return say!(no_node_yet_so_this).to_owned();
     }
     let name = |key: &Vec<u8>| match hosted.mine.iter().find(|node| node.key == *key) {
-        Some(node) => say!(your_node_here, here = named(node, here)),
-        None => short(key),
+        Some(node) => say!(your_node_here, here = named(node, here, read)),
+        None => read(&called(key, false)),
     };
     let shown: Vec<String> = hosted.runs_on.iter().take(SHOWN).map(name).collect();
     let rest = hosted.runs_on.len().saturating_sub(SHOWN);
@@ -176,12 +182,10 @@ pub fn section<V: 'static>(
     if !hosted.allowed {
         return section.children(problem);
     }
-    let section = section.child(design::fact(
-        say!(runs_on),
-        runs_on(hosted, shown.here),
-        ladder,
-        theme,
-    ));
+    let which = |read: fn(&str) -> String| runs_on(hosted, shown.here, read);
+    let runs = div().id("on-node-runs-on").child(which(str::to_owned));
+    let runs = design::read_as(runs, which(design::spelled));
+    let section = section.child(design::fact(say!(runs_on), runs, ladder, theme));
     let offered = |node: &&Mine| node.slot.is_some() || never_run(hosted).is_none();
     let nodes: Vec<Div> = (hosted.mine.iter())
         .filter(offered)
@@ -223,7 +227,12 @@ fn node_row<V: 'static>(
     cx: &mut Context<V>,
     press: fn(&mut V, Press, &mut Context<V>),
 ) -> Div {
-    let which = named(node, shown.here);
+    let hex = abi::hex(&node.key);
+    let heard = named(node, shown.here, design::spelled);
+    let which = div()
+        .id(ElementId::Name(format!("on-node-named-{hex}").into()))
+        .child(named(node, shown.here, str::to_owned));
+    let which = design::read_as(which, heard.clone());
     let row = div().flex().flex_col().gap(design::space::SM);
     let (row, label, kind, does) = match (node.slot, barred(node)) {
         (Some(id), _) => {
@@ -244,7 +253,7 @@ fn node_row<V: 'static>(
         }
         (None, None) => {
             let asks = asks_first(node).map(|asks| design::quiet(asks, theme));
-            let name = design::fact(say!(your_node), which.clone(), ladder, theme);
+            let name = design::fact(say!(your_node), which, ladder, theme);
             let row = row.child(name).children(asks);
             (
                 row,
@@ -262,9 +271,9 @@ fn node_row<V: 'static>(
     let is_pressed = shown.pressed.is_some_and(|pressed| pressed.is_on(node));
     let pressed =
         cx.listener(move |view: &mut V, _: &ClickEvent, _, cx| press(view, does.clone(), cx));
-    let id = format!("on-node-{}", abi::hex(&node.key));
+    let id = format!("on-node-{hex}");
     let button = design::button(ElementId::Name(id.into()), label, ladder, theme, pressed)
-        .named(format!("{label}: {which}"))
+        .named(format!("{label}: {heard}"))
         .kind(kind)
         .enabled(!shown.busy)
         .busy(is_pressed);

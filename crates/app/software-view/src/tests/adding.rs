@@ -589,14 +589,15 @@ fn an_app_on_no_node_says_what_it_asks_there_and_its_reader_runs_it_on_theirs() 
             "On a node",
             "Call out to the web",
             "Write to the network, signed as that node",
-            "a1a1 · this app's node",
+            &format!("{} · this app's node", design::fingerprint(&HERE)),
             "Run it on your node",
         ] {
             assert!(cx.has_text(line), "{line}: {:?}", cx.texts());
         }
         let named = cx.interactivity(&press_id()).aria.label.clone();
-        let spoken = "Run it on your node: a1a1 · this app's node";
-        assert_eq!(named.as_deref(), Some(spoken));
+        let letters = design::spelled(&design::fingerprint(&HERE));
+        let spoken = format!("Run it on your node: {letters} · this app's node");
+        assert_eq!(named.as_deref(), Some(spoken.as_str()));
         cx.simulate_focus(&press_id());
         cx.simulate_click(&press_id());
         cx.run_until_parked();
@@ -762,7 +763,8 @@ fn an_app_on_the_readers_node_is_stopped_there() {
         ..Hosting::default()
     };
     let mut cx = chat_on_a_node(false, on, false);
-    assert!(cx.has_text("Your node · a1a1 · this app's node"));
+    let called = design::fingerprint(&HERE);
+    assert!(cx.has_text(&format!("Your node · {called} · this app's node")));
     assert!(
         (cx.texts().iter()).any(|text| text.starts_with("Only you may use it there")),
         "{:?}",
