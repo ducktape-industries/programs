@@ -3,7 +3,9 @@
 //! image-drawing provider in the model pool for its models and has it draw one image, as harness, from
 //! references named by the blobs that hold them, committing those it kept the picture in.
 use ::program::within::{Sealed, filler};
-use ::program::{BlobId, Error, ExecCtx, HashKind, ProgramId, invalid, not_found, wrong_state};
+use ::program::{
+    BlobId, Error, ExecCtx, HashKind, ProgramId, QueryCtx, invalid, not_found, wrong_state,
+};
 use abi::role::halo::http::{self, Response};
 use files_trait::{EntryInfo, Node, Op as Files, Query, Reply, Snapshot};
 use identity_contract::AccountNumber;
@@ -532,7 +534,7 @@ fn committed(
         "provider": provider,
         "model": model,
     });
-    let read = move |output: &[u8]| {
+    let read = move |_: &QueryCtx, output: &[u8]| {
         let mut answer = answer;
         answer["snapshot"] = blob(&files_trait::committed(output)?.id());
         Ok(answer)

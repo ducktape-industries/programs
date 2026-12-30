@@ -527,7 +527,7 @@ pub(crate) fn gists() -> Query {
 }
 
 pub(crate) fn command_reads() -> Query {
-    let read = workspace::CarriedQuery {
+    let read = workspace_trait::CarriedQuery {
         call: 9,
         program: "ducktape-industries/files".into(),
         query: r#""head""#.into(),

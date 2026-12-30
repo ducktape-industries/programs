@@ -8,6 +8,7 @@ use abi::role::halo::{
 use borsh::{BorshDeserialize, BorshSerialize};
 use identity_contract::PageRequest;
 use program::kernel::error_from;
+use program::within::Sealed;
 use program::{Ctx, Error, unexpected_reply};
 
 pub(crate) fn decoded<T: BorshDeserialize>(bytes: &[u8]) -> Result<T, Error> {
@@ -115,6 +116,30 @@ pub(crate) async fn reads_as(ctx: &Ctx, key: Vec<u8>) -> Result<Option<u64>, Err
         identity_contract::Reply::Number(number) => Ok(number),
         other => Err(unexpected_reply(&identity, "ReadsAs", &other)),
     }
+}
+
+/// What `output`, the answer to `op`, says in the words of the program whose tools work on a computer;
+/// none where `program` is another one.
+pub(crate) async fn said_by_a_computer(
+    ctx: &Ctx,
+    program: &str,
+    op: &[u8],
+    output: &[u8],
+) -> Option<serde_json::Value> {
+    let workspace = ctx.env().role(workspace_trait::NAME).ok()?.clone();
+    if workspace != program {
+        return None;
+    }
+    let query = workspace_trait::Query::Said {
+        op: op.to_vec(),
+        output: output.to_vec(),
+    };
+    let query = Sealed::of::<workspace_trait::Op>(&query).bytes();
+    let answer = asked(ctx, &workspace, query).await.ok()?;
+    let workspace_trait::Reply::Said(said) = decoded(&answer).ok()? else {
+        return None;
+    };
+    serde_json::from_str(&said?).ok()
 }
 
 pub(crate) async fn owner(ctx: &Ctx) -> Result<Option<u64>, Error> {

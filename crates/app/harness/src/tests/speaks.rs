@@ -72,23 +72,17 @@ fn to_conversations(op: Value) -> Value {
 type Sends<'a> = &'a dyn Fn(&World, u64, &str);
 
 /// What a command on a computer is answered for an op it sends in a conversation.
-fn by_a_command(world: &World, thread: u64, op: Value) -> ::workspace::CarriedAnswer {
+fn by_a_command(world: &World, thread: u64, op: Value) -> workspace_trait::CarriedAnswer {
     let chain = &world.chain;
     let sent_before = carried(chain, thread).len();
-    let carried_op = ::workspace::Carried {
+    let carried_op = workspace_trait::Carried {
         call: 1,
         agent: world.agent,
         program: ::conversations::PROGRAM.into(),
-        request: ::workspace::CarriedRequest::Op(op.to_string()),
+        request: workspace_trait::CarriedRequest::Op(op.to_string()),
         ask: format!("ask-{sent_before}"),
     };
-    let op = Op::Carried {
-        thread,
-        call: "s1".into(),
-        carried: carried_op,
-    };
-    let from = Origin::Program(::workspace::PROGRAM.into());
-    chain.submit(from, PROGRAM, &op).unwrap();
+    sent_by_a_command(chain, thread, "s1", carried_op);
     let last = carried(chain, thread).pop().expect("it is kept");
     last.answer.expect("it is answered")
 }
@@ -278,7 +272,7 @@ fn a_post_that_is_refused_is_kept_as_nobodys_and_leaves_the_one_that_has_its_id_
     refused(chain, first, "f3");
     let again = by_a_command(&world, task, said_by(above_it(), "mine", "it is red"));
     assert!(
-        matches!(&again, ::workspace::CarriedAnswer::Refused(_)),
+        matches!(&again, workspace_trait::CarriedAnswer::Refused(_)),
         "{again:?}"
     );
     let messages = vec!["mine".to_owned(), "m1".to_owned()];
@@ -381,14 +375,14 @@ fn what_a_command_on_a_computer_sends_goes_by_whose_the_thread_is_too() {
     let sends = |id: &str, at: Value, text: &str| by_a_command(&world, task, said_by(at, id, text));
     let in_it = sends("s1", into_it(), "it builds");
     assert!(
-        matches!(&in_it, ::workspace::CarriedAnswer::Refused(why) if why.contains("belongs to your")),
+        matches!(&in_it, workspace_trait::CarriedAnswer::Refused(why) if why.contains("belongs to your")),
         "{in_it:?}"
     );
     let words = "it builds again ".repeat(12);
     let text = format!("{words} {}", link_to_thread(chain, 1));
     let above = sends("s2", above_it(), &text);
     assert!(
-        matches!(&above, ::workspace::CarriedAnswer::Answered(_)),
+        matches!(&above, workspace_trait::CarriedAnswer::Answered(_)),
         "{above:?}"
     );
     let [line] = lines(chain).try_into().expect("one line opens it");

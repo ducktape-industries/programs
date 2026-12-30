@@ -414,7 +414,7 @@ async fn send(ctx: &Ctx, session: &Session, arguments: Value) -> Result<Told, St
     match calls::kept(ctx, session, call, landed_at).await? {
         Some(_) => calls::first_answer(ctx, session, call).await,
         None => {
-            let answer = calls::returned(&interface, &asked.program, &payload, &output);
+            let answer = calls::returned(ctx, &interface, &asked.program, &payload, &output).await;
             Ok(Told::now(Ok(answer)))
         }
     }

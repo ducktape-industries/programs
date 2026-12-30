@@ -1325,7 +1325,7 @@ async fn performed(
         SHOWN.put(ctx, &(id, call.to_owned()), &row.input);
         let read = match after {
             After::Render(render) => render(ctx, &output),
-            After::Read(read) => read(&output),
+            After::Read(read) => read(ctx, &output),
             After::Then(then) => {
                 next = then(ctx, &output);
                 continue;

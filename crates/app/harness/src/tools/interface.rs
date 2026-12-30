@@ -454,8 +454,8 @@ impl Tool for Call {
     fn run(ctx: &ExecCtx, _: &Seat, args: CallArgs) -> Result<Run, Error> {
         let Written { bytes, inner } = written(ctx, &args.program, &args.op)?;
         let answered = reading(ctx, &args.program, &bytes)?;
-        let read: Reading = Box::new(move |output| {
-            let mut answer = answered(output)?;
+        let read: Reading = Box::new(move |ctx, output| {
+            let mut answer = answered(ctx, output)?;
             if let (false, Some(answer)) = (inner.is_empty(), answer.as_object_mut()) {
                 answer.insert("holds".to_owned(), json!(inner));
             }
@@ -553,25 +553,18 @@ fn asks_nobody(ctx: &QueryCtx) -> String {
 pub(crate) fn reading(ctx: &dyn Keeps, program: &str, payload: &[u8]) -> Result<Reading, Error> {
     if let Some((program, op)) = super::entrusted::sends(ctx.query_ctx(), program, payload) {
         let answered = reading(ctx, &program, &op)?;
-        return Ok(Box::new(move |output| {
+        return Ok(Box::new(move |ctx, output| {
             let answer: Vec<u8> = abi::decode(output)
                 .map_err(|_| invalid("ActFor answers what the op it sent answered, as bytes"))?;
-            answered(&answer)
+            answered(ctx, &answer)
         }));
     }
     let interface = schema_of(ctx, program)?;
     let (program, payload) = (program.to_owned(), payload.to_vec());
-    Ok(Box::new(move |output| {
-        let said = machine_said(&program, &payload, output);
+    Ok(Box::new(move |ctx, output| {
+        let said = workspace_trait::said(ctx, &program, &payload, output);
         Ok(said.unwrap_or_else(|| interface.returned(&program, &payload, output)))
     }))
-}
-
-pub(crate) fn machine_said(program: &str, payload: &[u8], output: &[u8]) -> Option<Value> {
-    match program {
-        ::workspace::PROGRAM => ::workspace::said(payload, output),
-        _ => None,
-    }
 }
 
 // What a request harness made by the `egress` trait came back with, whichever program answers it.
@@ -588,7 +581,7 @@ pub(crate) fn answered(ctx: &QueryCtx, program: &str, payload: &[u8], output: &[
     if let Some(said) = web_said(payload, output) {
         return said;
     }
-    let read = reading(ctx, program, payload).and_then(|read| read(output));
+    let read = reading(ctx, program, payload).and_then(|read| read(ctx, output));
     match read {
         Ok(value) => value,
         Err(_) if output.is_empty() => json!({ "ok": true }),

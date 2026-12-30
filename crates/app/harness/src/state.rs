@@ -226,8 +226,32 @@ impl Requested {
     }
 }
 
-// what a watched call streams from: an HTTP request, a workspace tool call routed by the labels
-// it wants of a machine or to the node it names, or a run of the network's runner
+/// A tool used on a computer: its name and its arguments, as JSON, are the words of whichever program
+/// fills the role `workspace`, and the computer is the one named or any that carries the labels.
+#[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
+pub struct ToolAsked {
+    pub tool: String,
+    pub input: Vec<u8>,
+    pub labels: Vec<String>,
+    pub node: Option<Vec<u8>>,
+}
+
+impl ToolAsked {
+    pub fn delivered(self, delivery: Delivery) -> workspace_trait::Call {
+        workspace_trait::Call {
+            tool: self.tool,
+            input: self.input,
+            labels: self.labels,
+            node: self.node,
+            delivery,
+            as_agent: None,
+            longest: Some(crate::pictures::LONGEST_SIDE_LOOKED_AT),
+        }
+    }
+}
+
+// what a watched call streams from: an HTTP request, a tool used on a computer, or a run of the
+// network's runner
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Streamed {
     Egress(Requested),
@@ -236,26 +260,18 @@ pub enum Streamed {
         labels: Vec<String>,
         keep: String,
     },
-    Routed {
-        want: workspace::Want,
-        call: workspace::ToolCall,
-    },
-    RoutedTo {
-        node: Option<Vec<u8>>,
-        want: workspace::Want,
-        call: workspace::ToolCall,
-    },
+    Tool(ToolAsked),
 }
 
 impl Streamed {
     pub fn place(&self, program: &str) -> String {
         match self {
             Streamed::Egress(request) => request.service.clone(),
-            Streamed::RoutedTo {
+            Streamed::Tool(ToolAsked {
                 node: Some(node), ..
-            } => format!("workspace on node {}", abi::hex(node)),
-            Streamed::Routed { want, .. } | Streamed::RoutedTo { want, .. } => {
-                format!("workspace wanting [{}]", want.labels.join(", "))
+            }) => format!("workspace on node {}", abi::hex(node)),
+            Streamed::Tool(ToolAsked { labels, .. }) => {
+                format!("workspace wanting [{}]", labels.join(", "))
             }
             Streamed::Run { .. } => program.to_owned(),
         }

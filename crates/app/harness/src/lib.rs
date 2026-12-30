@@ -146,12 +146,20 @@ pub struct Sealed {
     pub part: BlobId,
 }
 
+/// How what a tool starts on a computer sends and reads as its agent while `call` is open.
+pub fn as_agent(thread: u64, call: &str) -> workspace_trait::AsAgent {
+    workspace_trait::AsAgent {
+        sends: carried_as(thread, call),
+        reads: reads_as(),
+    }
+}
+
 pub fn carried_as(thread: u64, call: &str) -> Vec<u8> {
-    let carried = workspace::Carried {
+    let carried = workspace_trait::Carried {
         call: 0,
         agent: 0,
         program: String::new(),
-        request: workspace::CarriedRequest::Op(String::new()),
+        request: workspace_trait::CarriedRequest::Op(String::new()),
         ask: String::new(),
     };
     let tail = abi::encode(&carried).len();
@@ -165,7 +173,7 @@ pub fn carried_as(thread: u64, call: &str) -> Vec<u8> {
 }
 
 pub fn reads_as() -> Vec<u8> {
-    let read = workspace::CarriedQuery {
+    let read = workspace_trait::CarriedQuery {
         call: 0,
         program: String::new(),
         query: String::new(),

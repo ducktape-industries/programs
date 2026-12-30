@@ -1,10 +1,12 @@
-//! The workspace extension's chain side: harness's tool call for an agent goes to the node it names or the
-//! one whose halo terms take it, or waits for the first of several to claim it, and is answered with its
-//! node's name; it ends as the node, harness, the node's leaving or its owner says.
+//! The workspace extension's chain side: a tool call made for an agent by the program that runs it goes to
+//! the node it names or the one whose halo terms take it, or waits for the first of several to claim it, and
+//! is answered with its node's name; it ends as the node, that program, the node's leaving or its owner says.
 mod by_trait;
 mod reach;
+mod said;
 #[cfg(test)]
 mod tests;
+mod tools;
 mod upgrade;
 
 use ::program::kernel::error_from;
@@ -21,6 +23,7 @@ use identity_contract::{AccountNumber, AsksAccount as _};
 pub use reach::{REACHES, RUNS_AS, placed_reach, reach_of};
 use std::collections::BTreeMap;
 use store::Map;
+use workspace_trait::AsAgent;
 
 pub const ROUTED: Map<u64, Want> = Map::new("routed/");
 pub const CARRIES: Map<u64, Vec<u8>> = Map::new("carries/");
@@ -49,7 +52,7 @@ impl Program for Workspace {
     const ANSWERS: Option<::program::answers::Answers<Query, Reply>> = Some(Query::ANSWERS);
 
     const REQUIRES: Requires = Requires {
-        programs: &["ducktape-industries/harness"],
+        programs: &[],
         roles: &[::program::abi::role::SCHEDULER],
         halo: Some(Halo {
             grants: &[Capability::Workdir, Capability::Submit, Capability::Shell],
@@ -59,7 +62,7 @@ impl Program for Workspace {
     };
 
     const IMPLEMENTS: Option<::program::implements::Implements> =
-        Some(::program::implements!(Workspace: pending_trait));
+        Some(::program::implements!(Workspace: pending_trait, workspace_trait));
     const ASKS: ::program::implements::Traits = ::program::asks!();
 
     const ON_A_COMPUTER: Option<OnAComputer> = Some(OnAComputer {
@@ -256,6 +259,38 @@ impl Routing {
             carry,
             reads,
         })
+    }
+
+    /// Only a command acts as its agent, so no other tool is handed a way to.
+    fn acting(self, as_agent: Option<AsAgent>) -> Routing {
+        let as_agent = as_agent.filter(|_| runs_a_command(&self.call.tool));
+        let (carry, reads) = as_agent.map(|by| (by.sends, by.reads)).unzip();
+        Routing {
+            carry,
+            reads,
+            ..self
+        }
+    }
+
+    fn op(self) -> Op {
+        let Routing {
+            node,
+            want,
+            call,
+            delivery,
+            wait,
+            carry,
+            reads,
+        } = self;
+        Op::RouteAsking {
+            node,
+            want,
+            call,
+            delivery,
+            wait,
+            carry,
+            reads,
+        }
     }
 }
 

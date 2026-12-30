@@ -1,0 +1,19 @@
+[package]
+name = "workspace-trait"
+edition.workspace = true
+version.workspace = true
+license.workspace = true
+
+[dependencies]
+abi = { workspace = true }
+borsh = { workspace = true }
+pending-trait = { path = "../pending" }
+program = { path = "../../sdk/program" }
+serde = { workspace = true }
+serde_json = { workspace = true }
+
+[build-dependencies]
+records = { path = "../../sdk/records" }
+
+[dev-dependencies]
+pack = { path = "../../sdk/pack" }

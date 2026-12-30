@@ -3,11 +3,12 @@
 //! results; checked as it or what runs changes (`folder`, `brought`) and as a call runs it.
 use std::collections::{BTreeMap, BTreeSet};
 
+use ::program::within::{Sealed, filler};
 use ::program::{BlobId, Error, ExecCtx, HashKind, QueryCtx, code, invalid, not_found};
 use abi::role::halo::http;
 use files_trait::{Node, Snapshot, Which, home};
 use identity_contract::AccountNumber;
-use pending_trait::stream;
+use pending_trait::{Delivery, stream};
 use serde::Deserialize;
 use serde_json::{Map, Value, json};
 
@@ -17,7 +18,7 @@ use crate::calls::refusal;
 use crate::copies::read;
 use crate::pictures::{self, Format, Picture};
 use crate::schema::{self, Interface, Keeps, schema_of};
-use crate::state::{Requested, Streamed};
+use crate::state::{Requested, Streamed, ToolAsked};
 use crate::{PART, ToolKind, ToolSource};
 
 mod brought;
@@ -528,16 +529,29 @@ fn filled(
     }
 }
 
-// each program's interface read once for one load
+// what one load asks once: each program's interface, and what an agent is doing with each tool of a
+// computer, which nobody says where no program has any
 #[derive(Default)]
-struct Schemas(BTreeMap<String, Result<Interface, String>>);
+struct Schemas {
+    interfaces: BTreeMap<String, Result<Interface, String>>,
+    doing: Option<BTreeMap<String, String>>,
+}
 
 impl Schemas {
     fn of(&mut self, ctx: &dyn Keeps, program: &str) -> Result<Interface, String> {
-        self.0
+        self.interfaces
             .entry(program.to_owned())
             .or_insert_with(|| schema_of(ctx, program).map_err(|error| refusal(&error)))
             .clone()
+    }
+
+    fn doing(&mut self, ctx: &QueryCtx, tool: &str) -> String {
+        let doing = self.doing.get_or_insert_with(|| {
+            let tools = workspace_trait::tools(ctx).unwrap_or_default().into_iter();
+            tools.map(|tool| (tool.name, tool.doing)).collect()
+        });
+        let words = doing.get(tool).cloned();
+        words.unwrap_or_else(|| "using the computer".to_owned())
     }
 }
 
@@ -640,7 +654,8 @@ fn made(
     let only_says_it_started =
         written.answer == super::Answer::Result && steps.iter().any(Checked::streams);
     let shown = Shown {
-        doing: (written.doing).unwrap_or_else(|| undescribed(&written.name, &steps)),
+        doing: (written.doing)
+            .unwrap_or_else(|| undescribed(ctx.query_ctx(), &written.name, &steps, schemas)),
         icon: written.icon,
         kind: match written.kind {
             Some(Said::Looks) => Some(ToolKind::Looks),
@@ -662,48 +677,14 @@ fn made(
     })
 }
 
-fn undescribed(name: &str, steps: &[Checked]) -> String {
-    let on_the_computer = |step: &Checked| match step.sends {
-        Sends::Workspace { .. } => match step.program.as_str() {
-            "bash" => Some("running a command"),
-            "stop" => Some("stopping a command"),
-            "read" => Some("reading a file"),
-            "write" => Some("writing a file"),
-            "edit" => Some("editing a file"),
-            "grep" | "glob" => Some("searching files"),
-            "screenshot" => Some("looking at the screen"),
-            _ => Some("using the computer"),
-        },
-        Sends::Compute { .. } => Some("running a build"),
+fn undescribed(ctx: &QueryCtx, name: &str, steps: &[Checked], schemas: &mut Schemas) -> String {
+    let on_a_computer = |step: &Checked| match step.sends {
+        Sends::Workspace { .. } => Some(schemas.doing(ctx, &step.program)),
+        Sends::Compute { .. } => Some("running a build".to_owned()),
         Sends::Query(_) | Sends::Op(_) | Sends::Service { .. } => None,
     };
-    match steps.iter().find_map(on_the_computer) {
-        Some(words) => words.to_owned(),
-        None => format!("using {}", super::spelled(name)),
-    }
-}
-
-const ABOUT_SHOWN: usize = 80;
-
-fn about(name: &str, asked: &workspace::Tool) -> String {
-    let of = match asked {
-        workspace::Tool::Bash { command, .. } => command.clone(),
-        workspace::Tool::Stop { id } => format!("command {id}"),
-        workspace::Tool::Read { path, .. }
-        | workspace::Tool::Write { path, .. }
-        | workspace::Tool::Edit { path, .. } => path.clone(),
-        workspace::Tool::Grep { pattern, .. } | workspace::Tool::Glob { pattern, .. } => {
-            pattern.clone()
-        }
-        _ => return format!("workspace {name}"),
-    };
-    let on_one_line = of.split_whitespace().collect::<Vec<_>>().join(" ");
-    let shown: String = on_one_line.chars().take(ABOUT_SHOWN).collect();
-    let cut = match shown.len() < on_one_line.len() {
-        true => "…",
-        false => "",
-    };
-    format!("workspace {name}: {shown}{cut}")
+    let words = steps.iter().find_map(on_a_computer);
+    words.unwrap_or_else(|| format!("using {}", super::spelled(name)))
 }
 
 fn service_sends(
@@ -1450,58 +1431,42 @@ fn walk(ctx: &ExecCtx, mut walk: Walk) -> Result<Run, Error> {
                 node,
                 stream,
             } => {
-                let want = workspace::Want {
-                    labels: wanted(labels, &walk.bound)
-                        .map_err(|why| invalid(format!("{label}: {why}")))?,
-                };
+                let labels = wanted(labels, &walk.bound)
+                    .map_err(|why| invalid(format!("{label}: {why}")))?;
                 let node = (node.as_ref())
                     .filter(|node| !dropped(&json!(node), &walk.absent))
                     .map(|node| named_node(node, &walk.bound))
                     .transpose()
                     .map_err(|why| invalid(format!("{label}: {why}")))?;
                 let tool = step.program.clone();
-                if tool == "screenshot" && (keep.is_some() || *stream) {
+                let input = body.unwrap_or_else(|| json!({})).to_string().into_bytes();
+                let does = workspace_trait::does(ctx, tool.clone(), input.clone())
+                    .map_err(|error| labelled(&label, error))?;
+                let workspace_trait::Does {
+                    about,
+                    goes_on,
+                    sealed,
+                } = does;
+                if sealed & (keep.is_some() | *stream) {
                     return Err(invalid(format!(
-                        "{label}: a screenshot is sealed to the model nodes and shown to the model alone, so a step that takes one neither keeps nor streams it"
+                        "{label}: what {tool} answers is sealed to the model nodes and shown to the model alone, so a step that takes it neither keeps nor streams it"
                     )));
                 }
-                let mut named = Map::new();
-                let mut body = body.unwrap_or_else(|| json!({}));
-                if let ("screenshot", Some(fields)) = (tool.as_str(), body.as_object_mut()) {
-                    let looked_at = crate::pictures::LONGEST_SIDE_LOOKED_AT;
-                    fields.entry("longest").or_insert(json!(looked_at));
-                }
-                named.insert(tool.clone(), body);
-                let asked: workspace::Tool = serde_json::from_value(Value::Object(named))
-                    .map_err(|fault| invalid(format!("{label}: {fault}")))?;
-                let call = workspace::ToolCall {
-                    tool: asked,
-                    every: None,
+                let asked = ToolAsked {
+                    tool,
+                    input,
+                    labels,
+                    node,
                 };
-                let about = about(&tool, &call.tool);
-                let in_background = matches!(
-                    call.tool,
-                    workspace::Tool::Bash {
-                        background: true,
-                        ..
-                    }
-                );
                 let last = index + 1 == walk.tool.steps.len();
-                if *stream || (in_background && last) {
-                    let request = Streamed::RoutedTo { node, want, call };
+                if *stream | (goes_on & last) {
+                    let request = Streamed::Tool(asked);
                     return Ok(Run::Streamed { request, about });
                 }
-                let op = workspace::Op::RouteTo {
-                    node,
-                    want,
-                    call,
-                    delivery: workspace::Delivery::Whole,
-                    wait: None,
-                    carry: None,
-                };
+                let call = workspace_trait::Op::Call(asked.delivered(Delivery::Whole));
                 let writes = vec![Write {
-                    target: workspace::PROGRAM.into(),
-                    payload: abi::encode(&op),
+                    target: filler::<workspace_trait::Op>(ctx)?,
+                    payload: Sealed::of::<workspace_trait::Op>(&call).bytes(),
                     rollback: false,
                 }];
                 let step = Some(label.clone());
@@ -1509,7 +1474,7 @@ fn walk(ctx: &ExecCtx, mut walk: Walk) -> Result<Run, Error> {
                     let (node, response) =
                         workspace_answered(output).map_err(|error| labelled(&label, error))?;
                     if let Some(path) = keep {
-                        let body = match workspace::is_picture(&response) {
+                        let body = match workspace_trait::is_picture(&response) {
                             true => Body::named(ctx, &walk, response),
                             false => Body::whole(ctx, &walk, response),
                         };
@@ -1554,8 +1519,8 @@ fn walk(ctx: &ExecCtx, mut walk: Walk) -> Result<Run, Error> {
 enum Served {
     Said(Value),
     Image(Vec<u8>, Format),
-    Picture(workspace::Picture),
-    Blob(workspace::Screenshot, Vec<u8>),
+    Picture(workspace_trait::Picture),
+    Blob(workspace_trait::Screenshot, Vec<u8>),
 }
 
 fn answered(output: &[u8]) -> Result<http::Response, Error> {
@@ -1566,7 +1531,7 @@ fn answered(output: &[u8]) -> Result<http::Response, Error> {
 }
 
 fn workspace_answered(output: &[u8]) -> Result<(Vec<u8>, http::Response), Error> {
-    let workspace::Answered { node, output } = abi::decode(output).map_err(|fault| {
+    let workspace_trait::Answered { node, output } = abi::decode(output).map_err(|fault| {
         let why = format!(
             "the answer is no node and its HTTP response: {}",
             fault.sentence
@@ -1583,7 +1548,7 @@ fn media(response: &http::Response) -> String {
         .to_ascii_lowercase()
 }
 
-fn picture(response: &http::Response) -> Result<workspace::Picture, Error> {
+fn picture(response: &http::Response) -> Result<workspace_trait::Picture, Error> {
     serde_json::from_slice(&response.body).map_err(|fault| {
         let why = format!("the answer names no picture: {fault}");
         Error::new(code::UNEXPECTED_REPLY, why)
@@ -1597,17 +1562,17 @@ fn answered_by_a_machine(
     node: Vec<u8>,
     response: http::Response,
 ) -> Result<Served, Error> {
-    if workspace::is_screenshot(&response) {
+    if workspace_trait::is_screenshot(&response) {
         return screenshot(&response, node);
     }
-    if workspace::is_picture(&response) {
+    if workspace_trait::is_picture(&response) {
         return picture(&response).map(Served::Picture);
     }
     served(about, response)
 }
 
 fn screenshot(response: &http::Response, node: Vec<u8>) -> Result<Served, Error> {
-    abi::decode::<workspace::Screenshot>(&response.body)
+    abi::decode::<workspace_trait::Screenshot>(&response.body)
         .map(|shot| Served::Blob(shot, node))
         .map_err(|fault| {
             let why = format!("the answer is no screenshot: {}", fault.sentence);
@@ -1718,7 +1683,7 @@ fn format_of(media: &str) -> Result<Format, Error> {
 fn chunks_of(
     ctx: &ExecCtx,
     held_for_the_call: &[u8],
-    picture: &workspace::Picture,
+    picture: &workspace_trait::Picture,
 ) -> Result<Content, Error> {
     let blobs: Option<Vec<BlobId>> = (picture.chunks.iter())
         .map(|chunk| super::image::chunk_id(chunk))
@@ -1877,7 +1842,7 @@ fn screenshot_shown(
     mut walk: Walk,
     index: usize,
     name: Option<String>,
-    shot: workspace::Screenshot,
+    shot: workspace_trait::Screenshot,
     node: Vec<u8>,
 ) -> Result<Run, Error> {
     let said = json!({

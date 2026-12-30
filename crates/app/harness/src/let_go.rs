@@ -10,6 +10,7 @@ use ::program::{Ctx, Error, ExecCtx, ProgramId, QueryCtx, code, corrupt, not_fou
 use identity_contract::AccountNumber;
 use pending_trait::Delivery;
 use store::Map;
+use workspace_trait::AsAgent;
 
 use crate::agents::{sender_words, thread};
 
@@ -51,6 +52,17 @@ pub(crate) fn drawing(thread: u64, call: &str) -> Delivery {
     Delivery::Named { name }
 }
 
+/// What a command `program` runs is given to act as its agent by: a command acts so only where the
+/// program in the role runs it, the one harness hears one from, and only under a tool call, so one of
+/// a booked run acts as nobody.
+fn acts_as(ctx: &QueryCtx, program: &str, waiter: &Waiter) -> Result<Option<AsAgent>, Error> {
+    let Waiter::Call { thread, call, .. } = waiter else {
+        return Ok(None);
+    };
+    let runs_commands = workspace_trait::is_seated(ctx, program)?;
+    Ok(runs_commands.then(|| crate::as_agent(*thread, call)))
+}
+
 pub(crate) fn named(
     ctx: &QueryCtx,
     target: &str,
@@ -65,10 +77,34 @@ pub(crate) fn named(
             &egress_trait::Op::Request(asked),
         )));
     }
-    let Some(op) = crate::carried::as_harness_sends(ctx, target, payload, waiter)? else {
-        return Ok(None);
+    if let Some(workspace_trait::Op::Call(asked)) =
+        Called::opened::<workspace_trait::Op, _>(payload)
+    {
+        let asked = workspace_trait::Call {
+            delivery: Delivery::Named { name },
+            as_agent: acts_as(ctx, target, waiter)?,
+            ..asked
+        };
+        return Ok(Some(Sealed::of::<workspace_trait::Op>(
+            &workspace_trait::Op::Call(asked),
+        )));
+    }
+    let program = ctx.runs_as(target)?;
+    let acting = match acts_as(ctx, &program, waiter)? {
+        Some(as_agent) => workspace_trait::acting(ctx, payload, as_agent)?,
+        None => None,
     };
-    Ok(pending_trait::named(ctx, &ctx.runs_as(target)?, name, &op))
+    Ok(match acting {
+        Some(op) => pending_trait::named(ctx, &program, name, &op),
+        None => pending_trait::sent_on(ctx, &program, name, payload),
+    })
+}
+
+/// The programs that hold an ask of the call, or of a command under it.
+pub(crate) fn asked_of(ctx: &QueryCtx, thread: u64, call: &str) -> Result<Vec<ProgramId>, Error> {
+    let of_call = CALL_ASKS.prefix_of(&(thread, call.to_owned()));
+    let asked = CALL_ASKS.scan(ctx, of_call)?.into_iter();
+    Ok(asked.map(|(_, program)| program).collect())
 }
 
 async fn withdraw(ctx: &Ctx, program: ProgramId, name: Vec<u8>) -> Result<(), Error> {
@@ -199,7 +235,7 @@ impl Holder {
             Holder::Egress => ctx.env().role(abi::role::EGRESS)?.clone(),
             Holder::Model => "ducktape-industries/model".to_owned(),
             Holder::Rank => "ducktape-industries/rank".to_owned(),
-            Holder::Workspace => workspace::PROGRAM.to_owned(),
+            Holder::Workspace => "ducktape-industries/workspace".to_owned(),
         })
     }
 }

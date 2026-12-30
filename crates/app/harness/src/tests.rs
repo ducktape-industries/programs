@@ -59,6 +59,7 @@ mod network_context;
 mod notices;
 mod opens_with;
 mod other_messaging;
+mod other_workspace;
 mod outside;
 mod oversize;
 mod owed;
@@ -537,6 +538,29 @@ fn world() -> World {
     world_as(PROGRAM)
 }
 
+/// What a command on a computer is answered for an op it sends while its tool call runs it.
+fn sent_by_a_command(
+    chain: &MockChain,
+    thread: u64,
+    call: &str,
+    carried: workspace_trait::Carried,
+) -> workspace_trait::CarriedAnswer {
+    use crate::let_go::{CALL_ASKS, OWN};
+    let runs_commands = ::workspace::PROGRAM.to_owned();
+    let its_call = (thread, call.to_owned(), OWN);
+    let ctx = chain.host(PROGRAM).exec(chain.env(PROGRAM));
+    CALL_ASKS.put(&ctx, &its_call, &runs_commands);
+    let sent = Op::Carried {
+        thread,
+        call: call.to_owned(),
+        carried,
+    };
+    let from = Origin::Program(runs_commands);
+    let said = chain.submit(from, PROGRAM, &sent).unwrap();
+    CALL_ASKS.remove(&ctx, &its_call);
+    abi::decode(&said).unwrap()
+}
+
 fn world_as(id: &str) -> World {
     world_founded(id, ::program::MockHost::roles())
 }
@@ -561,6 +585,9 @@ fn world_seating(id: &str, roles: ::program::Roles) -> World {
     let roles = ::program::MockHost::roles_and(roles, subscriptions_trait::NAME, seats);
     let roles = ::program::MockHost::roles_and(roles, model_trait::NAME, model::PROGRAM);
     let roles = ::program::MockHost::roles_and(roles, runner_trait::NAME, compute::PROGRAM);
+    let runs_commands = roles.get(workspace_trait::NAME).cloned();
+    let runs_commands = runs_commands.unwrap_or_else(|| ::workspace::PROGRAM.to_owned());
+    let roles = ::program::MockHost::roles_and(roles, workspace_trait::NAME, runs_commands);
     SEATED.with(|seated| *seated.borrow_mut() = id.to_owned());
     PROMPTS.with(|prompts| prompts.set(false));
     MODELS.set(model::PROGRAM);

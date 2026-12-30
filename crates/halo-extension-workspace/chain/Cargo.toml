@@ -20,7 +20,9 @@ pending-trait = { path = "../../traits/pending" }
 program = { path = "../../sdk/program" }
 # moves asks it for each page of an upgrade's walk
 scheduler-contract = { path = "../../system/scheduler/contract" }
+serde_json = { workspace = true }
 store = { path = "../../sdk/store" }
+workspace-trait = { path = "../../traits/workspace" }
 
 [dev-dependencies]
 access = { path = "../../system/access" }

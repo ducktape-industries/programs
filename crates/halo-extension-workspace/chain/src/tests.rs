@@ -1,5 +1,6 @@
 //! The workspace extension's MockChain parts: a harness that makes an agent's call and keeps what
 //! it answered, and a blobs holding every code; `route` holds the tests.
+use ::program::within::Sealed;
 use ::program::{Awaiting, Ctx, Error, ExecCtx, MockChain, Origin, Program, QueryCtx, Scheme};
 use borsh::{BorshDeserialize, BorshSerialize};
 use identity_contract::AccountNumber;
@@ -9,6 +10,7 @@ use ::identity;
 
 use crate::*;
 
+mod by_trait;
 mod owners;
 mod reach;
 mod route;
@@ -23,6 +25,7 @@ enum Fake {
     CallAs(AccountNumber, Box<Op>),
     Carried(Carried),
     CallAsItself(Box<Op>),
+    Asks(AccountNumber, Box<workspace_trait::Op>),
     SendOnAs(AccountNumber, Box<Op>),
 }
 
@@ -49,6 +52,10 @@ impl Awaiting for Harness {
     async fn execute(ctx: Ctx, fake: Fake) -> Result<(), Error> {
         match fake {
             Fake::CallAs(agent, op) => called_as(ctx, agent, abi::encode(&*op)).await,
+            Fake::Asks(agent, op) => {
+                let asked = Sealed::of::<workspace_trait::Op>(&op).bytes();
+                called_as(ctx, agent, asked).await
+            }
             Fake::SendOnAs(agent, op) => {
                 let name = b"sent on".to_vec();
                 let op = abi::encode(&*op);

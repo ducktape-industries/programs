@@ -14,6 +14,8 @@ describe = { path = "../../sdk/describe" }
 program = { path = "../../sdk/program" }
 store = { path = "../../sdk/store" }
 approvals-trait = { path = "../../traits/approvals" }
+# what a tool used on a computer answered, which its door asks for
+workspace-trait = { path = "../../traits/workspace" }
 # whether an op a product wrote is answered whole in a later run, and how it is sent on then
 pending-trait = { path = "../../traits/pending" }
 # the answer, and the end, of a call that outlasts the run that sent it

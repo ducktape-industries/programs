@@ -79,24 +79,6 @@ pub struct Stopped {
     pub signal: Option<i32>,
 }
 
-/// An image a `read` found or a PDF's page it drew, of type `media`: `size` bytes, in the `chunk`
-/// blobs named here in hex, each files' chunk size but the last. The node put them and lets them go
-/// once this answer has landed, so whoever wants the picture holds them in the call it hears it in. Where
-/// `plain` is true it is a JPEG any reader takes, whole and of a common coding, so whoever shows it by its
-/// sides and size need not read it first.
-#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
-pub struct Picture {
-    pub media: String,
-    pub size: u64,
-    pub chunks: Vec<String>,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub width: Option<u32>,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub height: Option<u32>,
-    #[serde(default)]
-    pub plain: bool,
-}
-
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Written {
     pub path: String,

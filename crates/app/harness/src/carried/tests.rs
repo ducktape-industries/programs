@@ -1,71 +1,100 @@
-use ::program::{Env, Error, ExecCtx, MockHost, Origin, Program, QueryCtx, code};
-use workspace::{
-    Calling, Carried, CarriedAnswer, CarriedQuery, CarriedRequest, Delivery, Op as Routed, Row,
-    Tool, ToolCall, Want,
+use std::future::{Future, ready};
+
+use ::program::implements::Called;
+use ::program::{Ctx, Env, Error, ExecCtx, MockHost, Origin, Program, QueryCtx, code, invalid};
+use pending_trait::{Delivery, Pending};
+use workspace_trait::{
+    AsAgent, Call, Carried, CarriedAnswer, CarriedQuery, CarriedRequest, Command, Does, Tool,
+    Workspace,
 };
 
-use crate::let_go::{OWN, Waiter};
-use crate::state::{CALLS, CARRIED, THREADS};
+use crate::let_go::{CALL_ASKS, OWN, Waiter, named};
+use crate::state::{CALLS, CARRIED, STREAMS_FROM, Streamed, THREADS, ToolAsked, WATCHES, Watching};
 use crate::{Asking, CallRow, CallState, Context, Op, ThreadRow};
 
 const AGENT: u64 = 21;
 const THREAD: u64 = 4;
 const CALL: &str = "toolu_1";
 const NODE: [u8; 32] = [7; 32];
+const SHED: &str = "acme/shed";
 
-struct Open;
+/// The program that runs commands here: call 1 is a command of harness's, 2 one of another program's.
+struct Shed;
 
-impl Program for Open {
-    const NAME: &'static str = "workspace";
+impl Program for Shed {
+    const NAME: &'static str = SHED;
     type Op = ();
-    type Query = workspace::Query;
-    type Reply = workspace::Reply;
+    type Query = ();
+    type Reply = ();
+    const IMPLEMENTS: Option<::program::implements::Implements> =
+        Some(::program::implements!(Shed: workspace_trait, pending_trait));
 
     fn execute(_: &ExecCtx, (): ()) -> Result<(), Error> {
         Ok(())
     }
 
-    fn query(_: &QueryCtx, query: workspace::Query) -> Result<workspace::Reply, Error> {
-        let workspace::Query::Request { id } = query else {
-            panic!("harness asks workspace only Request, not {query:?}");
-        };
-        let bash = Tool::Bash {
-            command: "ducktape query files '\"head\"'".into(),
-            background: false,
-        };
-        let row = match id {
-            1 => Some(open("harness", bash)),
-            2 => Some(open("harness", Tool::Stop { id: 1 })),
-            3 => Some(open("another", bash)),
-            _ => None,
-        };
-        Ok(workspace::Reply::Request(row))
+    fn query(_: &QueryCtx, (): ()) -> Result<(), Error> {
+        Ok(())
     }
 }
 
-fn open(requester: &str, tool: Tool) -> Row {
-    let calling = Calling {
-        agent: AGENT,
-        call: ToolCall { tool, every: None },
-    };
-    Row {
-        id: 1,
-        requester: requester.into(),
-        ask: abi::encode(&calling),
-        node: NODE.to_vec(),
-        delivery: Delivery::Whole,
-        assigned: 1,
-        expiry: u64::MAX,
+impl Workspace for Shed {
+    fn call(_: &Ctx, _: Call) -> impl Future<Output = Result<(), Error>> + 'static {
+        ready(Err(invalid("nothing is dug here")))
+    }
+
+    fn tools(_: &QueryCtx) -> Result<Vec<Tool>, Error> {
+        Ok(Vec::new())
+    }
+
+    fn does(_: &QueryCtx, tool: String, _: Vec<u8>) -> Result<Does, Error> {
+        Err(invalid(format!("the shed has no {tool}")))
+    }
+
+    fn command(_: &QueryCtx, call: u64) -> Result<Option<Command>, Error> {
+        let asked_by = match call {
+            1 => "harness",
+            2 => "another",
+            _ => return Ok(None),
+        };
+        Ok(Some(Command {
+            agent: AGENT,
+            node: NODE.to_vec(),
+            asked_by: asked_by.into(),
+        }))
+    }
+
+    fn acting(_: &QueryCtx, op: Vec<u8>, by: AsAgent) -> Result<Option<Vec<u8>>, Error> {
+        let digs = op.starts_with(b"dig");
+        Ok(digs.then(|| [b"dig".to_vec(), by.sends, by.reads].concat()))
+    }
+
+    fn said(_: &QueryCtx, _: Vec<u8>, _: Vec<u8>) -> Result<Option<String>, Error> {
+        Ok(None)
     }
 }
 
-fn routed(tool: Tool) -> Routed {
-    let call = ToolCall { tool, every: None };
-    let machine = super::Machine {
-        node: None,
-        want: Want::default(),
-    };
-    super::routed(machine, call, Delivery::Whole, None, Some((THREAD, CALL)))
+impl Pending for Shed {
+    fn names(_: &QueryCtx, op: &[u8]) -> Result<bool, Error> {
+        Ok(op != b"at once")
+    }
+
+    fn rejoin(_: &Ctx, _: Delivery) -> Result<(), Error> {
+        Err(invalid("nothing is dug here"))
+    }
+
+    fn withdraw(_: &Ctx, _: Delivery) -> impl Future<Output = Result<(), Error>> + 'static {
+        ready(Err(invalid("nothing is dug here")))
+    }
+}
+
+fn beside_the_shed(origin: Origin) -> Env {
+    Env {
+        origin,
+        sender: None,
+        roles: MockHost::roles_with(workspace_trait::NAME, SHED),
+        ..MockHost::env("harness")
+    }
 }
 
 fn carried(request: CarriedRequest, ask: &str) -> Carried {
@@ -127,133 +156,123 @@ fn tool_call(ctx: &ExecCtx, state: CallState) {
 }
 
 #[test]
-fn a_bash_call_is_routed_with_the_prefixes_its_ops_and_queries_read_back_under() {
-    let bash = Tool::Bash {
-        command: "ducktape query files '\"head\"'".into(),
-        background: false,
-    };
-    let Routed::RouteAsking {
-        carry: Some(carry),
-        reads: Some(reads),
-        ..
-    } = routed(bash)
-    else {
-        panic!("a bash call is routed with a carry and reads");
-    };
+fn what_a_command_sends_and_asks_reads_back_under_the_prefixes_its_call_went_with() {
+    let AsAgent { sends, reads } = crate::as_agent(THREAD, CALL);
     let asked = [reads, abi::encode(&query_of(1))].concat();
     let crate::Query::CommandReads { read } = abi::decode(&asked).unwrap() else {
         panic!("reads read back as CommandReads");
     };
     assert_eq!(read, query_of(1));
     let carried = carried(CarriedRequest::Query("\"head\"".into()), "00");
-    let mut sent = carry;
-    sent.extend(abi::encode(&carried));
+    let sent = [sends, abi::encode(&carried)].concat();
     let Op::Carried {
         thread,
         call,
         carried: heard,
     } = abi::decode(&sent).unwrap()
     else {
-        panic!("a carry reads back as Carried");
+        panic!("what a command sends reads back as Carried");
     };
     assert_eq!((thread, call.as_str(), heard), (THREAD, CALL, carried));
 }
 
 #[test]
-fn any_other_tool_is_routed_with_neither_prefix() {
-    let read = Tool::Read {
-        path: "notes.md".into(),
-        offset: None,
-        limit: None,
-        pages: None,
+fn an_op_an_agent_writes_is_only_sent_on_but_for_a_tool_call_to_the_program_that_runs_commands() {
+    let host = MockHost::default();
+    host.sibling::<Shed>(SHED, &MockHost::default());
+    let beside = beside_the_shed(Origin::Program("harness".into()));
+    let out_of_the_role = Env {
+        roles: MockHost::roles_with(workspace_trait::NAME, "another"),
+        ..beside.clone()
     };
-    let Routed::RouteAsking { carry, reads, .. } = routed(read) else {
-        panic!("harness routes every tool with RouteAsking");
+    let sent = |env: &Env, op: &[u8], waiter: &Waiter| {
+        let sent = named(&host.query(env.clone()), SHED, op, waiter).unwrap();
+        sent.map(|sent| Called::opened::<pending_trait::Op, _>(&sent.bytes()).unwrap())
     };
-    assert_eq!((carry, reads), (None, None));
-}
-
-fn sent_for(waiter: &Waiter, op: &Routed) -> Option<Routed> {
-    let sent = super::with_prefixes(&abi::encode(op), waiter)?;
-    Some(abi::decode(&sent).unwrap())
-}
-
-#[test]
-fn a_call_an_agent_sends_itself_goes_with_harnesss_prefixes_whatever_it_named() {
-    let bash = Tool::Bash {
-        command: "ducktape query files '\"head\"'".into(),
-        background: false,
-    };
-    let list = Tool::Glob {
-        pattern: "*.csv".into(),
-        path: None,
+    let sent_on = |op: &[u8], waiter: &Waiter| {
+        let (name, op) = (waiter.name(), op.to_vec());
+        Some(pending_trait::Op::SentOn { name, op })
     };
     let called = Waiter::call(THREAD, CALL, OWN);
     let booked = Waiter::Run { entry: 5 };
-    let roads = [
-        (bash.clone(), &called, true),
-        (list.clone(), &called, false),
-        (bash, &booked, false),
-        (list, &booked, false),
-    ];
-    for (tool, waiter, prefixed) in roads {
-        let node = Some(NODE.to_vec());
-        let want = Want {
-            labels: vec!["host=yard".into()],
-        };
-        let call = ToolCall { tool, every: None };
-        let its_own = b"another's".to_vec();
-        let by_hand = Routed::RouteTo {
-            node: node.clone(),
-            want: want.clone(),
-            call: call.clone(),
-            delivery: Delivery::Whole,
-            wait: Some(90),
-            carry: Some(its_own.clone()),
-        };
-        let naming_both = Routed::RouteAsking {
-            node: node.clone(),
-            want: want.clone(),
-            call: call.clone(),
-            delivery: Delivery::Whole,
-            wait: Some(90),
-            carry: Some(its_own.clone()),
-            reads: Some(its_own),
-        };
-        let sent = Routed::RouteAsking {
-            node,
-            want,
-            call,
-            delivery: Delivery::Whole,
-            wait: Some(90),
-            carry: prefixed.then(|| crate::carried_as(THREAD, CALL)),
-            reads: prefixed.then(crate::reads_as),
-        };
-        assert_eq!(sent_for(waiter, &by_hand).as_ref(), Some(&sent));
-        assert_eq!(sent_for(waiter, &naming_both).as_ref(), Some(&sent));
-    }
+    let digs = b"dig as another";
+    let AsAgent { sends, reads } = crate::as_agent(THREAD, CALL);
+    let as_the_agent = pending_trait::Op::Named {
+        name: called.name(),
+        op: [b"dig".to_vec(), sends, reads].concat(),
+    };
+    assert_eq!(sent(&beside, digs, &called), Some(as_the_agent));
+    assert_eq!(sent(&beside, digs, &booked), sent_on(digs, &booked));
+    let elsewhere = sent(&out_of_the_role, digs, &called);
+    assert_eq!(elsewhere, sent_on(digs, &called));
+    assert_eq!(sent(&beside, b"rest", &called), sent_on(b"rest", &called));
+    assert_eq!(sent(&beside, b"at once", &called), None);
 }
 
 #[test]
-fn an_op_to_workspace_harness_reads_as_no_tool_call_never_goes_under_its_name() {
-    let called = Waiter::call(THREAD, CALL, OWN);
-    assert_eq!(sent_for(&called, &Routed::Claim { id: 3 }), None);
-    let call = ToolCall {
-        tool: Tool::Stop { id: 1 },
-        every: None,
+fn an_op_of_a_command_comes_from_the_program_in_the_role_that_its_call_was_asked_of() {
+    let host = MockHost::default();
+    let from = |program: &str| {
+        let env = beside_the_shed(Origin::Program(program.into()));
+        super::from_its_call(&host.query(env), THREAD, CALL)
     };
-    let known = Routed::RouteTo {
+    let refused = |program: &str| from(program).unwrap_err().code;
+    assert_eq!(refused(SHED), code::UNAUTHORIZED, "it was asked nothing");
+    let ctx = host.exec(MockHost::env("harness"));
+    let asked_of = |at: u64, program: &str| {
+        CALL_ASKS.put(&ctx, &(THREAD, CALL.to_owned(), at), &program.to_owned());
+    };
+    asked_of(0, "another");
+    assert_eq!(
+        refused("another"),
+        code::UNAUTHORIZED,
+        "it runs no commands"
+    );
+    assert_eq!(refused(SHED), code::UNAUTHORIZED, "another was asked");
+    asked_of(1, SHED);
+    from(SHED).unwrap();
+    assert_eq!(refused("another"), code::UNAUTHORIZED);
+    let nobody = Env {
+        origin: Origin::Program(SHED.into()),
+        sender: None,
+        ..MockHost::env("harness")
+    };
+    super::from_its_call(&host.query(nobody), THREAD, CALL).unwrap_err();
+}
+
+#[test]
+fn an_op_of_a_command_whose_call_streams_comes_from_the_program_it_streams_from() {
+    let host = MockHost::default();
+    let ctx = host.exec(MockHost::env("harness"));
+    conversation(&ctx, AGENT);
+    let dig = ToolAsked {
+        tool: "dig".into(),
+        input: b"{}".to_vec(),
+        labels: Vec::new(),
         node: None,
-        want: Want::default(),
-        call,
-        delivery: Delivery::Whole,
-        wait: None,
-        carry: Some(b"another's".to_vec()),
     };
-    let with_a_field_of_a_later_build = [abi::encode(&known), vec![1]].concat();
-    assert!(sent_for(&called, &known).is_some());
-    let unread = super::with_prefixes(&with_a_field_of_a_later_build, &called);
-    assert_eq!(unread, None);
+    let row = Watching {
+        thread: THREAD,
+        agent: AGENT,
+        call: CALL.into(),
+        tool: "dig".into(),
+        about: "a bed dug over".into(),
+        request: Streamed::Tool(dig),
+    };
+    WATCHES.put(&ctx, &4, &row);
+    let stream = crate::threads::Streaming {
+        watch: 4,
+        call: CALL.into(),
+        does: None,
+        made: 1,
+    };
+    crate::threads::listen(&ctx, THREAD, stream);
+    let from_the_shed = host.query(beside_the_shed(Origin::Program(SHED.into())));
+    super::from_its_call(&from_the_shed, THREAD, CALL).unwrap();
+    super::from_its_call(&from_the_shed, THREAD, "toolu_2").unwrap_err();
+    STREAMS_FROM.put(&ctx, &4, &"another".to_owned());
+    let refused = super::from_its_call(&from_the_shed, THREAD, CALL).unwrap_err();
+    assert_eq!(refused.code, code::UNAUTHORIZED, "the role moved since");
 }
 
 #[test]
@@ -316,28 +335,17 @@ fn an_ask_heard_again_is_answered_what_it_answered_and_never_sent_twice() {
 #[test]
 fn a_commands_query_is_read_as_its_agent_only_for_the_node_its_open_call_is_on() {
     let host = MockHost::default();
-    host.sibling::<Open>(workspace::PROGRAM, &MockHost::default());
-    let from = |origin| {
-        host.query(Env {
-            origin,
-            sender: None,
-            ..MockHost::env("harness")
-        })
-    };
+    host.sibling::<Shed>(SHED, &MockHost::default());
+    let from = |origin| host.query(beside_the_shed(origin));
     let node = from(Origin::Signed(NODE.to_vec()));
     assert_eq!(super::commanding(&node, 1).unwrap(), AGENT);
     let refused = |ctx: &QueryCtx, call| super::commanding(ctx, call).unwrap_err().code;
     assert_eq!(
         refused(&node, 2),
         code::UNAUTHORIZED,
-        "a call that runs no command"
-    );
-    assert_eq!(
-        refused(&node, 3),
-        code::UNAUTHORIZED,
         "another program's call"
     );
-    assert_eq!(refused(&node, 4), code::NOT_FOUND, "a call that ended");
+    assert_eq!(refused(&node, 3), code::NOT_FOUND, "a call that ended");
     let others = [
         Origin::Signed(vec![8; 32]),
         Origin::Signed(Vec::new()),
@@ -352,11 +360,7 @@ fn a_commands_query_is_read_as_its_agent_only_for_the_node_its_open_call_is_on()
 #[test]
 fn a_commands_query_is_never_read_from_inside_another_read() {
     let host = MockHost::default();
-    let ctx = host.query(Env {
-        origin: Origin::Signed(NODE.to_vec()),
-        sender: None,
-        ..MockHost::env("harness")
-    });
+    let ctx = host.query(beside_the_shed(Origin::Signed(NODE.to_vec())));
     let asked = abi::encode(&crate::Query::CommandReads { read: query_of(1) });
     let inside = crate::reading::raw_for(&ctx, AGENT, "harness".into(), asked).unwrap_err();
     assert_eq!(inside.code, code::INVALID_INPUT);

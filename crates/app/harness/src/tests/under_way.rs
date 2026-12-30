@@ -323,20 +323,15 @@ fn a_refused_op_starts_nothing_and_a_failed_end_says_why() {
 }
 
 fn commanded(world: &World, thread: u64, ship: &str) -> String {
-    let op = Op::Carried {
-        thread,
-        call: "b1".into(),
-        carried: ::workspace::Carried {
-            call: 9,
-            agent: world.agent,
-            program: YARD.into(),
-            request: ::workspace::CarriedRequest::Op(lay(ship)["op"].to_string()),
-            ask: ship.into(),
-        },
+    let carried = workspace_trait::Carried {
+        call: 9,
+        agent: world.agent,
+        program: YARD.into(),
+        request: workspace_trait::CarriedRequest::Op(lay(ship)["op"].to_string()),
+        ask: ship.into(),
     };
-    let from = Origin::Program(::workspace::PROGRAM.into());
-    let said = world.chain.submit(from, PROGRAM, &op).unwrap();
-    let ::workspace::CarriedAnswer::Answered(said) = abi::decode(&said).unwrap() else {
+    let said = sent_by_a_command(&world.chain, thread, "b1", carried);
+    let workspace_trait::CarriedAnswer::Answered(said) = said else {
         panic!("the op of the command is refused")
     };
     said
@@ -356,16 +351,12 @@ fn an_end_that_comes_while_its_command_runs_asks_the_model_nothing_until_the_com
         call: "b1".into(),
         tool: "bash".into(),
         about: "a command".into(),
-        request: crate::state::Streamed::Routed {
-            want: ::workspace::Want::default(),
-            call: ::workspace::ToolCall {
-                tool: ::workspace::Tool::Bash {
-                    command: "ducktape call".into(),
-                    background: false,
-                },
-                every: None,
-            },
-        },
+        request: crate::state::Streamed::Tool(crate::state::ToolAsked {
+            tool: "bash".into(),
+            input: br#"{"command": "ducktape call"}"#.to_vec(),
+            labels: Vec::new(),
+            node: None,
+        }),
     };
     crate::state::WATCHES.put(&ctx, &4, &command);
     let stream = crate::threads::Streaming {

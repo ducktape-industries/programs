@@ -5,6 +5,7 @@ use abi::open::Open;
 use abi::role::halo::{QUERY_AT, QueryAt};
 use awaits_contract::WorkEnd;
 use connect::{CallGlance, CallRow, PageRows, Query, Reply, Stands, TokenView};
+use program::implements::Called;
 use program::kernel::refusal_from;
 use program::{Error, Program, QueryCtx, code, invalid, schema};
 use programs_contract::Section;
@@ -13,6 +14,8 @@ use workspace::{Answered, Response};
 use super::*;
 use crate::oauth::hashed;
 
+// A program the door never met, whose tools work on computers.
+const COMPUTERS: &str = "acme/shed";
 const CALL: u64 = 81;
 const BLOCK: u64 = 1_000;
 const TOKEN: &str = "secret";
@@ -21,7 +24,7 @@ const GIVEN_UP: u64 = 60_000;
 struct Machines;
 
 impl Program for Machines {
-    const NAME: &'static str = workspace::PROGRAM;
+    const NAME: &'static str = COMPUTERS;
     const TABLES: &'static [schema::Table] = &[];
     type Op = workspace::Op;
     type Query = workspace::Query;
@@ -47,14 +50,27 @@ struct Heard {
 
 fn row(stands: Stands) -> CallRow {
     CallRow {
-        program: workspace::PROGRAM.into(),
+        program: COMPUTERS.into(),
         op: vec![19],
         since: 1,
         stands,
     }
 }
 
+fn told_by_the_computers(query: workspace_trait::Query) -> Vec<u8> {
+    let workspace_trait::Query::Said { op, output } = query else {
+        panic!("the door asks the computers nothing else");
+    };
+    assert_eq!(op.first(), Some(&19));
+    let said = (output == ran()).then(|| what_it_printed().to_string());
+    abi::encode(&workspace_trait::Reply::Said(said))
+}
+
 fn answered_by(ask: &QueryAsk, resource: &str) -> Vec<u8> {
+    if let Some(query) = Called::opened::<workspace_trait::Op, _>(&ask.query) {
+        assert_eq!(ask.program, COMPUTERS);
+        return told_by_the_computers(query);
+    }
     if ask.program != connect::PROGRAM {
         let shapes = abi::encode(&schema::interface::<Machines>());
         let sections = vec![Section::Read(shapes), Section::Absent, Section::Absent];
@@ -69,7 +85,7 @@ fn answered_by(ask: &QueryAsk, resource: &str) -> Vec<u8> {
         Query::Calls { .. } => {
             let glance = CallGlance {
                 call: CALL,
-                program: workspace::PROGRAM.into(),
+                program: COMPUTERS.into(),
                 since: 7,
                 about: None,
                 over: true,
@@ -126,6 +142,7 @@ impl Chain<'_> {
         let mut finished = false;
         let run = |call: &program::Called, env: &mut program::Env| {
             assert!(!finished, "halo dropped the run before {}", call.target);
+            env.roles = MockHost::roles_with(workspace_trait::NAME, COMPUTERS);
             Ok(match call.target.as_str() {
                 STREAM => match abi::decode(&call.payload).unwrap() {
                     LaneAsk::Read { .. } => body.pop().unwrap(),
@@ -195,10 +212,7 @@ impl Chain<'_> {
             "carry": null,
         });
         let op = json!({ "route_to": route });
-        self.asked(
-            "network_call",
-            json!({ "program": workspace::PROGRAM, "op": op }),
-        )
+        self.asked("network_call", json!({ "program": COMPUTERS, "op": op }))
     }
 
     fn asks_for_the_answer(&self) -> Heard {
@@ -358,7 +372,7 @@ fn an_answer_whose_client_hung_up_is_kept_to_be_asked_for() {
     let heard = answering(&|_| None).asked("network_answer", json!({}));
     let glance = json!({
         "call": CALL,
-        "program": workspace::PROGRAM,
+        "program": COMPUTERS,
         "sent_at_height": 7,
         "about": null,
         "answered_in_full": true,

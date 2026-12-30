@@ -164,7 +164,7 @@ A reach counts while the account that set it owns the node, so a node's next own
 
 ## What a command asks
 
-A command run for a call with a `carry`, as harness gives each `bash` call of an agent's turn, finds a `ducktape` first on its `PATH`. `logs`, `left` and `end` the computer's halo answers itself, `/v1/logs` at `DUCKTAPE_NODE` being the log of the node it goes through, often another computer.
+A command run for a call with a `carry`, as harness gives each `bash` of an agent's turn, finds a `ducktape` first on its `PATH`. `logs`, `left` and `end` the computer's halo answers itself, `/v1/logs` at `DUCKTAPE_NODE` being the log of the node it goes through, often another computer.
 
 A call has neither `carry` nor `reads` where its caller only sends it on for whoever wrote it (the `pending` trait's `SentOn`), as connect does for a product outside, whatever that one named.
 
@@ -173,6 +173,10 @@ An op goes by `Act`, in a block: workspace appends its `Carried` to the caller's
 A file a command uploads goes in two bundles of blobs. The node puts its bytes in one of its own; once the validators hold that, the agent puts the same blob by `Act`, which is held as it lands. The command is answered then, and its node lets its own bundle go beside whatever the command does next. A bundle that is not let go is said by the halo's log. A halo that stops between the agent's put and that leaves the one bundle held.
 
 The caller of a query learns which node asks, never which placement of it: a node's key signs for every program placed there. So a caller that answers a node lets everything placed on it read as the agent while the call is open.
+
+## How a program asks for a tool
+
+harness, or whichever program runs the agents, asks the role `workspace` by its trait (`crates/traits/workspace`), never this program by its name. `Tools` lists the tools (`src/tools.rs`), `Does` says what one call does, or refuses it as the call would be, and a `Call` hands on the tool's name and its arguments as the agent wrote them, answered as `RouteTo` is. Where a call comes with a way to act as its agent (`as_agent`), `bash` alone is given it, as its `carry` and `reads`. `RouteTo` and `RouteAsking` are what an agent writes itself: the trait's `Acting` answers one as it is to be sent, with the asker's own way in place of any it named, and `Said` reads the answer to any of them. So a new tool, or a new field of one, is a variant or a field of `Tool`, with a tool's words in `TOOLS`, and no program that asks changes with it.
 
 ## When a call ends
 

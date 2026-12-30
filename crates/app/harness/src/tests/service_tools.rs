@@ -963,7 +963,10 @@ fn a_workspace_step_asks_the_nodes_placement_as_the_agent_and_binds_its_answer()
 const HEAD: &str = "\"head\"";
 
 fn workspaced_with_its_interface() -> World {
-    let mut world = world();
+    with_workspaces_interface(world())
+}
+
+fn with_workspaces_interface(mut world: World) -> World {
     world.chain.seat::<programs::Programs>(programs::PROGRAM);
     let codes = [
         (egress::PROGRAM, packed::<Egress>()),
@@ -1005,7 +1008,7 @@ fn asked_by_its_command(chain: &MockChain, row: &workspace::Row) -> Result<Vec<u
 fn a_command_an_agent_sends_by_hand_asks_the_network_as_the_agent() {
     let world = workspaced_with_its_interface();
     let chain = &world.chain;
-    world.opened("m1", "tidy the reports", Some(WINDOW));
+    let thread = world.opened("m1", "tidy the reports", Some(WINDOW));
     let sent = by_hand(&json!("whole"), None);
     turn(chain, 3, &[("c1", "network_call", sent)]);
     chain.at(5, 0);
@@ -1017,6 +1020,21 @@ fn a_command_an_agent_sends_by_hand_asks_the_network_as_the_agent() {
         matches!(said, workspace::CarriedAnswer::Answered(_)),
         "{said:?}"
     );
+    let Answer::Output(output) = raw(200, "application/json", br#"{"exit_code":0}"#) else {
+        unreachable!()
+    };
+    let answer = workspace::Op::Answer {
+        id: row.id,
+        answer: workspace::Answer::Output(output),
+    };
+    as_workspace(chain, &answer);
+    let read = json!({
+        "ok": true,
+        "node": abi::hex(&WORKSPACE_NODE),
+        "status": 200,
+        "body": { "exit_code": 0 },
+    });
+    assert_eq!(json_result(chain, thread, "c1"), read);
 }
 
 #[test]
@@ -1032,6 +1050,22 @@ fn a_command_an_agent_books_asks_nothing_as_the_agent_whatever_the_agent_wrote()
     let row = handed_row(chain);
     assert_eq!(row.requester, harness());
     chain.at(12, 0);
+    let refused = asked_by_its_command(chain, &row).unwrap_err().message;
+    assert!(refused.contains("routed without a carry"), "{refused}");
+}
+
+#[test]
+fn a_command_of_a_workspace_out_of_the_role_asks_nothing_whatever_the_agent_wrote() {
+    let roles = ::program::MockHost::roles_with(workspace_trait::NAME, "acme/shed");
+    let world = with_workspaces_interface(world_founded(PROGRAM, roles));
+    let chain = &world.chain;
+    world.opened("m1", "tidy the reports", Some(WINDOW));
+    let sent = by_hand(&json!("whole"), Some(heard_as(1)));
+    turn(chain, 3, &[("c1", "network_call", sent)]);
+    chain.at(5, 0);
+    let row = handed_row(chain);
+    assert_eq!(row.requester, harness());
+    chain.at(6, 0);
     let refused = asked_by_its_command(chain, &row).unwrap_err().message;
     assert!(refused.contains("routed without a carry"), "{refused}");
 }
@@ -1055,6 +1089,7 @@ fn an_op_an_agent_writes_itself_streams_nothing_back_by_whichever_road_it_goes()
         let mut requested = super::network::pods_get("/v1/pods/p");
         requested["op"]["request"]["delivery"] = delivery;
         let calls = [
+            ("c1", "network_call", by_hand(&json!("whole"), None)),
             ("n1", "network_call", sent.clone()),
             ("f1", "follow", json!({})),
             ("b1", "schedule_run", booked),
@@ -1063,7 +1098,7 @@ fn an_op_an_agent_writes_itself_streams_nothing_back_by_whichever_road_it_goes()
         turn(chain, 3, &calls);
         let carried = Op::Carried {
             thread,
-            call: "n1".into(),
+            call: "c1".into(),
             carried: workspace::Carried {
                 call: 9,
                 agent: world.agent,
@@ -1096,7 +1131,7 @@ fn an_op_an_agent_writes_itself_streams_nothing_back_by_whichever_road_it_goes()
             requested.contains("answered to the program that asks for it"),
             "{streams}: {requested}"
         );
-        assert!(workspace_rows(chain).is_empty(), "{streams}");
+        assert_eq!(workspace_rows(chain).len(), 1, "{streams}: c1's alone");
     }
 }
 

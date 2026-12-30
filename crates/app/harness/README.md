@@ -610,8 +610,13 @@ step's does: `node`, `status` and `body`. A command sent so reaches the network 
 does ("Ops sent from a shell"), unless you book the op for later. Write a file for what you do again
 and for a command whose output you follow as it runs.
 
-A step may name the labels it wants of a machine instead: harness sends program `ducktape-industries/workspace` a tool
-call as the agent, and workspace hands it to the only placed node whose workspace
+Which tools there are, what each takes and what it answers is said by the program that fills the role
+`workspace`, `ducktape-industries/workspace` on most networks: harness hands it the step's tool and body
+as they stand (the `workspace` trait), so a tool that program gains, or another program in its place,
+needs nothing here.
+
+A step may name the labels it wants of a machine instead: harness calls the tool as the agent, and
+workspace hands it to the only placed node whose workspace
 placement's terms take it (the terms the node's owner, or on an attached node the program's placers or the vote, rule on the placement carry
 every label it wants, a `reserved` placement takes only calls that want some, and terms that name
 callers only theirs; one that works for its owner, as on a computer a person added, takes the calls of
@@ -646,7 +651,7 @@ its output goes to, and then its end. Such a command sends no op as its agent.
 
 It answers as a service step does: whole (an HTTP response read the same way, images and `keep`
 included), or with `stream = true` on the last step as a service stream, its events taken from
-`ducktape-industries/workspace` alone. A picture answered whole comes named, never carried: its node
+the program that was asked alone. A picture answered whole comes named, never carried: its node
 puts it as files chunk blobs and answers their ids (`Picture`), and harness holds them for the call and
 commits the file from them, so no block carries the picture.
 A screenshot answers a blob the node put, sealed to model's opener key and bound to
@@ -710,9 +715,9 @@ The programs expected-code check still owns scheduling races; this guard changes
 
 Three views ride harness, and it ships the one its `Cargo.toml` names (`[package.metadata.ducktape] view`); how another is packed from the same commit is in `crates/app/harness-view/README.md`.
 
-An agent's op reaches its target carried (`carry_raw_as`): the target sees the agent as its sender and no program as its origin, so it judges the op as the agent's own and lends it none of harness's program identity (watchers, scheduled entries, tickets, registrations, namespaces). An egress request, a workspace call or a rank ask for a whole answer goes as harness's own call for the agent, since harness hands the answer back as the call's result. `let_go::named` alone decides which, for a tool call, a tool file's step, a command's op and a booked run alike. So no op an agent writes streams back to harness: one that asks for events is refused by the program it goes to, which sees no program to hand them to. An op to workspace that this build reads as no tool call goes as the agent's own too.
+An agent's op reaches its target carried (`carry_raw_as`): the target sees the agent as its sender and no program as its origin, so it judges the op as the agent's own and lends it none of harness's program identity (watchers, scheduled entries, tickets, registrations, namespaces). An egress request, a workspace call or a rank ask for a whole answer goes as harness's own call for the agent, since harness hands the answer back as the call's result. `let_go::named` alone decides which, for a tool call, a tool file's step, a command's op and a booked run alike. So no op an agent writes streams back to harness: one that asks for events is refused by the program it goes to, which sees no program to hand them to. What goes in that name harness only sends on (the `pending` trait's `SentOn`), so the program it goes to leaves out whatever else the op would have it send or ask of harness beside the answer. One op alone says something of harness's: a tool call to the program in the role `workspace`, which puts harness's way to act as the agent in place of any the op names (the `workspace` trait's `Acting`) and takes it as harness's own words (`Named`). A program built before `SentOn` refuses such an op, so an update of harness goes in after the newer code of those that answer one so (`Program::LANDS_AFTER`).
 
-No call has a deadline: its machine may be slow or asleep, and only the one who asked knows whether it still matters. So harness asks each under a name of its own, made from the tool call, the command under it or the booked run that sent it, and keeps who holds it (`call-asks/`, `run-asks/`). `LetGo { of }` (whoever may close the conversation: the agent, its manager, the owners group or whom the policy it was claimed under admits) ends the wait: the program that holds the ask withdraws it by that name, which refuses the waiting call, and workspace's machine stops the command it still runs. A stream is let go by its watch, with what its command sent, and a compute run with it. Each is asked of the program it went to by the `pending` trait, so harness knows none of their ops. A call that waits for anything else, such as `Revise`, is failed at once with a note that what it sent may still run, and a later step of it is not sent.
+No call has a deadline: its machine may be slow or asleep, and only the one who asked knows whether it still matters. So harness asks each under a name of its own, made from the tool call, the command under it or the booked run that sent it, and keeps who holds it (`call-asked-of/`, `run-asked-of/`). `LetGo { of }` (whoever may close the conversation: the agent, its manager, the owners group or whom the policy it was claimed under admits) ends the wait: the program that holds the ask withdraws it by that name, which refuses the waiting call, and workspace's machine stops the command it still runs. A stream is let go by its watch, with what its command sent, and a compute run with it. Each is asked of the program it went to by the `pending` trait, so harness knows none of their ops. A call that waits for anything else, such as `Revise`, is failed at once with a note that what it sent may still run, and a later step of it is not sent.
 
 `network_account` and `network_accounts` say `you` where the account is the agent's own: one asked what Bo
 did had looked up itself, and told of itself as of him.
@@ -1522,27 +1527,31 @@ conversation by its number, not through a place.
 
 ## Ops sent from a shell
 
-A workspace `bash` call is routed (`RouteAsking`) with two prefixes of harness's own, a carry,
-`carried_as(thread, call)`, for its ops and reads, `reads_as()`, for its queries. They go on the call a
-tool file's step makes and on the `RouteTo` an agent sends itself with `network_call`
-(`carried::as_harness_sends`), in place of any it names; one it books runs under no tool call and goes
-with neither, whatever it names.
-While workspace holds the call open (its command still running on the node it went to, whole
-or streamed), an op its command sends (`ducktape call`, `ducktape blob put` on the node)
-reaches harness from workspace as `Carried { thread, call, carried }`, never from anyone else,
-and only into a conversation that is the call's agent's.
-Whether the command still runs is workspace's fact alone: a streamed call answers its turn at once
+A tool used on a computer is called with two prefixes of harness's own (`AsAgent`): `sends`,
+`carried_as(thread, call)`, for the ops of a command it runs, and `reads`, `reads_as()`, for its
+queries. They go on the call a tool file's step makes and, in place of any it names, on the one an
+agent writes itself with `network_call` to the program in the role `workspace` (`let_go::named`, by that
+trait's `Acting`). One it books runs under no tool call, and from any other program harness hears no
+command, so an op written for either is only sent on and goes with neither prefix, whatever it names. Which tools run a command, and so use
+them, the program that has the tools knows: workspace's `bash` does.
+While that program holds the call open (its command still running on the node it went to, whole
+or streamed), an op the command sends (`ducktape call`, `ducktape blob put` on the node)
+reaches harness from it as `Carried { thread, call, carried }`: only from the program in the role
+`workspace`, only under a tool call that program itself was asked for (`call-asked-of/`, `streams-from/`), and
+only into a conversation that is the call's agent's. Any program may fill the role, so the role alone lets
+none act for an agent, and a command still running as the role goes to another program sends nothing more.
+Whether the command still runs is that program's fact alone: a streamed call answers its turn at once
 while its command runs on, so harness never reads it from the tool call's state. A query the
-command asks (`ducktape query`) takes no block: workspace's placement on the node it
-runs on appends the query to reads, which reads as `CommandReads { read }`, and asks harness that
-through the node's query door, signed by the node's key, so workspace names no query of harness's.
+command asks (`ducktape query`) takes no block: the node it
+runs on appends the query to `reads`, which reads as `CommandReads { read }`, and asks harness that
+through its query door, signed by the node's key, so workspace names no query of harness's.
 harness reads it as the call's agent the way `network_query` does, with the same readers check.
-harness answers only the node that workspace's open `Request` row of that call names, and only for
-a `bash` call harness itself routed, so the right to read ends with the call and no computer
+harness answers only the node that program says the command of that open call runs on (the trait's
+`Command`), and only for a call harness itself asked for, so the right to read ends with the call and no computer
 holds an agent's key. The key says which node asks, not which program placed there, so the node is
 trusted whole: any program placed on it may read as the agent while the command runs. The node reads at its newest head, so a query sees every op the command was
 answered for before it. Nothing keeps such a query: it is in no block. `Carried` with a query is
-still read, for a call routed with no reads. An op to harness or identity, which keep who an agent is, is refused;
+still read, for a call that went with no `reads`. An op to harness or identity, which keep who an agent is, is refused;
 any other is sent as the call's agent the way `network_call` sends one, once per ask: the command's
 ask heard again is answered what it answered the first time (or refused while that is still
 coming), never sent twice. Asks a command makes side by side are answered side by side, so an op that

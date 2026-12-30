@@ -56,7 +56,7 @@ pub(crate) struct Write {
     pub rollback: bool,
 }
 
-pub(crate) type Reading = Box<dyn FnOnce(&[u8]) -> Result<Value, Error>>;
+pub(crate) type Reading = Box<dyn FnOnce(&QueryCtx, &[u8]) -> Result<Value, Error>>;
 
 pub(crate) type Following = Box<dyn FnOnce(&ExecCtx, &[u8]) -> Result<Run, Error>>;
 

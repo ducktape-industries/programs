@@ -69,7 +69,7 @@ fn booked(ctx: &ExecCtx, seat: &Seat, args: BookArgs) -> Result<Run, Error> {
             let (time, zone) = crate::clock::ahead(ctx, &named)?;
             let now = ctx.env().time;
             // in the zone it was named in, where a date taken from another one shows
-            let read: Reading = Box::new(move |output: &[u8]| {
+            let read: Reading = Box::new(move |_, output: &[u8]| {
                 Ok(json!({
                     "entry": entry_in(output)?,
                     "time": crate::clock::there(time, zone),
@@ -94,7 +94,7 @@ fn booked(ctx: &ExecCtx, seat: &Seat, args: BookArgs) -> Result<Run, Error> {
             let height = ahead(ctx, blocks)?;
             let now = ctx.env().time;
             let span = about(ctx, blocks);
-            let read: Reading = Box::new(move |output: &[u8]| {
+            let read: Reading = Box::new(move |_, output: &[u8]| {
                 Ok(json!({
                     "entry": entry_in(output)?,
                     "height": height,

@@ -273,12 +273,12 @@ pub mod op {
         Hand { from: u64, to: u64, text: String } = 81,
         #[tool_op(
             ends = at_once,
-            description = "From workspace only: an op the command of a workspace call harness routed sends as the call's agent, under the carry harness gave the call. Sent as network_call sends one, it is refused for harness and identity, which keep who an agent is, and kept under the conversation's tool call that routed the call (Carried). Answers what it answered, or why it was refused."
+            description = "From the program in the role workspace only, and only for a tool call this conversation asked it for: an op the command it runs for that call sends as the call's agent, by the prefix harness gave with it. Sent as network_call sends one, it is refused for harness and identity, which keep who an agent is, and kept under that tool call (Carried). Answers what it answered, or why it was refused."
         )]
         Carried {
             thread: u64,
             call: String,
-            carried: workspace::Carried,
+            carried: workspace_trait::Carried,
         } = 84,
         #[tool_op(ends = at_once, description = "As an agent, run by harness or not: mark the messages you owe an answer at a place answered without posting there: each one said at at (a resource's conversation, or a thread in it) whose seq is at most seq, as a post there would, and pass the turn to no one. Nobody hears anything of it, so it is for a message that asks nothing of you: whoever asked you for something is told with a post what came of it. An agent whose tag handed you one of them no longer counts on your answer there, so what it still owes itself is asked of it again. Refused where it would close nothing, naming what you do owe in that conversation: a message said in a thread is owed in that thread, at the address Owed gives it.", example = examples::answered)]
         Answered {
@@ -1856,7 +1856,7 @@ pub enum Query {
     },
     #[ask(Reply::Carried(PageResponse<CarriedOp>))]
     #[tool_query(
-        description = "The ops the command of a workspace call sent as its agent, under the conversation's tool call that routed the call (thread and call), oldest first, a page at a time: each one's block, the workspace call, its program and op, and what it answered or why it was refused. Anyone may. Of work asked in a private conversation, anyone but its people and the agent is told as Frames says.", example = examples::carried
+        description = "The ops the command of a tool call (thread and call) sent as its agent from the computer it ran on, oldest first, a page at a time: each one's block, the call as the program in the role workspace numbers it, its program and op, and what it answered or why it was refused. Anyone may. Of work asked in a private conversation, anyone but its people and the agent is told as Frames says.", example = examples::carried
     )]
     Carried {
         thread: u64,
@@ -1964,8 +1964,8 @@ pub enum Query {
         page: PageRequest,
     },
     #[ask(bytes)]
-    #[tool_query(description = "What a program answers a query the command of a bash call asks while it runs, read as the agent whose call it is: call is workspace's open call, and query is written as network_query writes one. harness gives workspace the prefix of this query as the call's reads, and answers it with the bytes of workspace's CarriedAnswer, not with a Reply. Only the node that call runs on may ask, by its own key, and only until the call ends; that key signs for every program placed on the node, so each of them may.", example = examples::command_reads)]
-    CommandReads { read: workspace::CarriedQuery },
+    #[tool_query(description = "What a program answers a query the command of a bash call asks while it runs, read as the agent whose call it is: call is the open call of the program in the role workspace, and query is written as network_query writes one. harness gives that program the prefix of this query with the call, and answers it with the bytes of the workspace trait's CarriedAnswer, not with a Reply. Only the node that call runs on may ask, by its own key, and only until the call ends; that key signs for every program placed on the node, so each of them may.", example = examples::command_reads)]
+    CommandReads { read: workspace_trait::CarriedQuery },
     #[ask(Reply::GistsBetween(PageRows<(u32, Open<Gist>)>))]
     #[tool_query(description = "What led to each post named, as Gists tells a frame: for each stretch in the order asked, its number from 0 with the gists of its conversation's frames, newest first, from the frame that made the post to (or from where the conversation stands now, when to is null) back to where since begins it: the frame of the earlier post it names (the time that post was made, where another conversation made it), or the first frame at or after a time in ms, a page at a time. A frame that makes calls also tells how each ended, as far as that is known now, where the frame that says so came after the stretch. A stretch whose post is not one of that conversation's answers nothing. Anyone may. Of work asked in a private conversation, anyone but its people and the agent is told as Frames says.", example = examples::gists_between)]
     GistsBetween {
@@ -2207,7 +2207,7 @@ pub struct CarriedOp {
     pub call: u64,
     pub program: String,
     pub op: String,
-    pub answer: Option<workspace::CarriedAnswer>,
+    pub answer: Option<workspace_trait::CarriedAnswer>,
 }
 
 pub fn moved_at(last_time: u64) -> Option<u64> {

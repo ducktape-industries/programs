@@ -5306,6 +5306,11 @@
               5,
               "RoutedTo",
               "KeptStreamed__RoutedTo"
+            ],
+            [
+              6,
+              "Tool",
+              "KeptStreamed__Tool"
             ]
           ]
         }
@@ -5414,6 +5419,18 @@
                 "call",
                 "ToolCall"
               ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "KeptStreamed__Tool",
+      {
+        "struct": {
+          "fields": {
+            "unnamed_fields": [
+              "ToolAsked"
             ]
           }
         }
@@ -20974,6 +20991,33 @@
               "Tool__Key"
             ]
           ]
+        }
+      }
+    ],
+    [
+      "ToolAsked",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "tool",
+                "String"
+              ],
+              [
+                "input",
+                "Vec<u8>"
+              ],
+              [
+                "labels",
+                "Vec<String>"
+              ],
+              [
+                "node",
+                "Option<Vec<u8>>"
+              ]
+            ]
+          }
         }
       }
     ],

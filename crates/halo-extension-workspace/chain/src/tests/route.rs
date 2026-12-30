@@ -11,7 +11,7 @@ use super::{AccountNumber, Answers, Blobs, Fake, HARNESS, Harness, OTHER_KEY, OW
 use crate::*;
 
 pub(super) const NODE_A: [u8; 32] = [7; 32];
-const NODE_B: [u8; 32] = [8; 32];
+pub(super) const NODE_B: [u8; 32] = [8; 32];
 pub(super) struct World {
     pub(super) chain: MockChain,
     pub(super) placed: [halo::PlacementId; 2],

@@ -1,17 +1,20 @@
-//! What the command of a bash call harness routed sends and reads as the call's agent while it runs:
-//! an op, handed on by workspace and sent once per ask as network_call sends one, never to harness
-//! or identity; and a query, asked by the node the command is on, off the block path.
+//! What a command harness had run on a computer sends and reads as its call's agent while it runs: an
+//! op, handed on by the program that runs it and sent once per ask as network_call sends one, never to
+//! harness or identity; and a query, asked by the node the command is on, off the block path.
 #[cfg(test)]
 mod tests;
 
-use ::program::{AccountNumber, Ctx, Error, ExecCtx, QueryCtx, invalid, not_found, unauthorized};
+use ::program::within::filler;
+use ::program::{
+    AccountNumber, Ctx, Error, ExecCtx, ProgramId, QueryCtx, invalid, not_found, unauthorized,
+};
 use serde_json::Value;
 use store::{PageRequest, PageResponse};
-use workspace::{Carried, CarriedAnswer, CarriedQuery, CarriedRequest};
+use workspace_trait::{Carried, CarriedAnswer, CarriedQuery, CarriedRequest};
 
 use crate::CarriedOp;
 use crate::calls::{refusal, written};
-use crate::let_go::{OWN, Waiter};
+use crate::let_go::OWN;
 use crate::speaks::Sending;
 use crate::state::{CARRIED, CARRIED_ASKS, CARRIED_COUNT};
 use crate::threads::lasting;
@@ -19,78 +22,6 @@ use crate::tools::Write;
 use crate::tools::interface::{answered, encoded, read_as};
 use crate::tools::left::Leaves;
 use crate::tools::saying::posts_in;
-
-pub(crate) struct Machine {
-    pub(crate) node: Option<Vec<u8>>,
-    pub(crate) want: workspace::Want,
-}
-
-pub(crate) fn routed(
-    Machine { node, want }: Machine,
-    call: workspace::ToolCall,
-    delivery: workspace::Delivery,
-    wait: Option<u64>,
-    under: Option<(u64, &str)>,
-) -> workspace::Op {
-    let under = under.filter(|_| runs_a_command(&call.tool));
-    workspace::Op::RouteAsking {
-        node,
-        want,
-        call,
-        delivery,
-        wait,
-        carry: under.map(|(thread, at)| crate::carried_as(thread, at)),
-        reads: under.map(|_| crate::reads_as()),
-    }
-}
-
-pub(crate) fn as_harness_sends(
-    ctx: &QueryCtx,
-    target: &str,
-    payload: &[u8],
-    waiter: &Waiter,
-) -> Result<Option<Vec<u8>>, Error> {
-    Ok(match ctx.same_program(target, workspace::PROGRAM)? {
-        true => with_prefixes(payload, waiter),
-        false => Some(payload.to_vec()),
-    })
-}
-
-fn with_prefixes(payload: &[u8], waiter: &Waiter) -> Option<Vec<u8>> {
-    use workspace::Op;
-    let Ok(
-        Op::RouteTo {
-            node,
-            want,
-            call,
-            delivery,
-            wait,
-            ..
-        }
-        | Op::RouteAsking {
-            node,
-            want,
-            call,
-            delivery,
-            wait,
-            ..
-        },
-    ) = abi::decode(payload)
-    else {
-        return None;
-    };
-    let machine = Machine { node, want };
-    let under = match waiter {
-        Waiter::Call { thread, call, .. } => Some((*thread, call.as_str())),
-        Waiter::Run { .. } => None,
-    };
-    let routed = routed(machine, call, delivery, wait, under);
-    Some(abi::encode(&routed))
-}
-
-fn runs_a_command(tool: &workspace::Tool) -> bool {
-    matches!(tool, workspace::Tool::Bash { .. })
-}
 
 pub(crate) fn command_reads(ctx: &QueryCtx, read: CarriedQuery) -> Result<CarriedAnswer, Error> {
     let agent = commanding(ctx, read.call)?;
@@ -101,24 +32,36 @@ pub(crate) fn command_reads(ctx: &QueryCtx, read: CarriedQuery) -> Result<Carrie
 
 fn commanding(ctx: &QueryCtx, call: u64) -> Result<AccountNumber, Error> {
     let node = ctx.env().signer()?;
-    let asked = workspace::Query::Request { id: call };
-    let workspace::Reply::Request(row) = ctx.query(workspace::PROGRAM, &asked)? else {
-        return Err(invalid("workspace answered Request with another reply"));
-    };
-    let Some(row) = row else {
-        return Err(not_found(format!(
-            "workspace call {call} is not open, so nothing is read for its command"
-        )));
-    };
-    let calling: workspace::Calling =
-        abi::decode(&row.ask).map_err(::program::kernel::error_from)?;
-    let ours = ctx.same_program(&row.requester, &ctx.env().program)?;
-    if row.node != node || !ours || !runs_a_command(&calling.call.tool) {
+    let command = workspace_trait::command(ctx, call)?.ok_or_else(|| {
+        not_found(format!(
+            "no command runs as call {call}, so nothing is read for it"
+        ))
+    })?;
+    let ours = ctx.same_program(&command.asked_by, &ctx.env().program)?;
+    if command.node != node || !ours {
         return Err(unauthorized(format!(
-            "workspace call {call} is not a command harness routed to the node that asks"
+            "call {call} is not a command harness asked for on the node that asks"
         )));
     }
-    Ok(calling.agent)
+    Ok(command.agent)
+}
+
+/// An op a command sends comes from the program that runs commands here, and only while the call it is
+/// sent under is with that one: any program may fill the role, and none acts for an agent that asked
+/// nothing of it.
+fn from_its_call(ctx: &QueryCtx, thread: u64, call: &str) -> Result<(), Error> {
+    let sender = ctx.env().sending_program()?;
+    let runs_commands = filler::<workspace_trait::Op>(ctx)?;
+    let is_it = |program: &ProgramId| ctx.same_program(program, &runs_commands);
+    let mut asked = crate::let_go::asked_of(ctx, thread, call)?;
+    asked.extend(crate::watches::streams_from(ctx, thread, call)?);
+    let was_asked: Vec<bool> = asked.iter().map(is_it).collect::<Result<_, _>>()?;
+    match is_it(&sender)? & was_asked.contains(&true) {
+        true => Ok(()),
+        false => Err(unauthorized(format!(
+            "call {call} of conversation {thread} runs no command of {sender}'s, so nothing it sends is carried under it"
+        ))),
+    }
 }
 
 pub(crate) async fn carried(
@@ -127,14 +70,7 @@ pub(crate) async fn carried(
     call: String,
     carried: Carried,
 ) -> Result<(), Error> {
-    let sender = ctx.env().sending_program()?;
-    let from_workspace = ctx.same_program(&sender, workspace::PROGRAM)?;
-    if !from_workspace {
-        return Err(unauthorized(format!(
-            "an op a workspace call carries comes from {}, not {sender}",
-            workspace::PROGRAM
-        )));
-    }
+    from_its_call(ctx, thread, &call)?;
     agents_conversation(ctx, thread, carried.agent)?;
     let answer = match &carried.request {
         CarriedRequest::Query(query) => {

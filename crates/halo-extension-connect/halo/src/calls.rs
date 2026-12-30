@@ -150,17 +150,20 @@ async fn told(ctx: &Ctx, call: u64, row: CallRow) -> Result<Told, String> {
 
 async fn read(ctx: &Ctx, program: &str, op: &[u8], output: &[u8]) -> Value {
     match interface(ctx, program).await {
-        Ok(interface) => returned(&interface, program, op, output),
+        Ok(interface) => returned(ctx, &interface, program, op, output).await,
         Err(why) => borsh_json::unread(output, &why),
     }
 }
 
-pub(crate) fn returned(interface: &Interface, program: &str, op: &[u8], output: &[u8]) -> Value {
-    let by_a_machine = match program {
-        workspace::PROGRAM => workspace::said(op, output),
-        _ => None,
-    };
-    by_a_machine.unwrap_or_else(|| interface.returned(program, op, output))
+pub(crate) async fn returned(
+    ctx: &Ctx,
+    interface: &Interface,
+    program: &str,
+    op: &[u8],
+    output: &[u8],
+) -> Value {
+    (hosted::said_by_a_computer(ctx, program, op, output).await)
+        .unwrap_or_else(|| interface.returned(program, op, output))
 }
 
 fn ended(end: WorkEnd) -> Value {

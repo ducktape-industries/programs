@@ -1,4 +1,4 @@
-//! The workspace extension's words: a tool call harness makes for an agent, routed by the labels it
+//! The workspace extension's words: a tool call a program makes for an agent, routed by the labels it
 //! wants of a machine, or to the node it names, and how far each agent's shell reaches on a node. A call
 //! answers its node and an http `Response` whole, or streams what `told` names.
 use abi::role::halo::Capability;
@@ -11,16 +11,15 @@ pub use halo_queue::{Answer, Delivery, End, Event, Row, stream};
 pub use store::{PageRequest, PageResponse};
 
 mod examples;
-mod said;
 mod told;
 
-pub use said::{is_picture, is_screenshot, said};
-pub use told::{Begun, Edited, Fault, Long, Note, Picture, Ran, Refused, Stopped, Told, Written};
+pub use told::{Begun, Edited, Fault, Long, Note, Ran, Refused, Stopped, Told, Written};
+pub use workspace_trait::{
+    Answered, Carried, CarriedAnswer, CarriedQuery, CarriedRequest, PICTURE, Picture, SCREENSHOT,
+    Screenshot, is_picture, is_screenshot,
+};
 
 pub const PROGRAM: &str = "ducktape-industries/workspace";
-pub const SCREENSHOT: &str = "application/x-ducktape-screenshot";
-/// The type of an answer whose body is a [`Picture`].
-pub const PICTURE: &str = "application/x-ducktape-picture";
 
 #[derive(
     Clone, Copy, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema, Deserialize,
@@ -35,21 +34,6 @@ pub enum Button {
 #[derive(Clone, Debug, Default, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
 pub struct Want {
     pub labels: Vec<String>,
-}
-
-#[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
-pub struct Answered {
-    pub node: Vec<u8>,
-    pub output: Vec<u8>,
-}
-
-#[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
-pub struct Screenshot {
-    pub blob: abi::BlobId,
-    pub len: u64,
-    pub width: u32,
-    pub height: u32,
-    pub display: String,
 }
 
 #[derive(
@@ -167,34 +151,6 @@ pub struct ToolCall {
 pub struct Calling {
     pub agent: AccountNumber,
     pub call: ToolCall,
-}
-
-#[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
-pub struct Carried {
-    pub call: u64,
-    pub agent: AccountNumber,
-    pub program: String,
-    pub request: CarriedRequest,
-    pub ask: String,
-}
-
-#[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
-pub enum CarriedRequest {
-    Op(String),
-    Query(String),
-}
-
-#[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
-pub enum CarriedAnswer {
-    Answered(String),
-    Refused(String),
-}
-
-#[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
-pub struct CarriedQuery {
-    pub call: u64,
-    pub program: String,
-    pub query: String,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]

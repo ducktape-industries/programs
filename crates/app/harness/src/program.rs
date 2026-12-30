@@ -48,6 +48,15 @@ impl Program for Harness {
         ],
         halo: None,
     };
+    // The newer code of each takes an op an agent wrote by `SentOn`, and workspace's fills the role
+    // that harness asks for a tool on a computer.
+    const LANDS_AFTER: &'static [&'static str] = &[
+        "ducktape-industries/compute",
+        "ducktape-industries/egress",
+        "ducktape-industries/model",
+        "ducktape-industries/rank",
+        "ducktape-industries/workspace",
+    ];
     const TABLES: &'static [::program::schema::Table] = crate::state::TABLES;
     const WALKS: &'static [&'static str] =
         &moves::names::<{ crate::upgrade::MOVES.len() }>(crate::upgrade::MOVES);

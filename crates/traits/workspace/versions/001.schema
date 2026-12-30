@@ -1,0 +1,642 @@
+{
+  "declaration": "(Op, Query, Reply)",
+  "definitions": [
+    [
+      "()",
+      {
+        "primitive": 0
+      }
+    ],
+    [
+      "(Op, Query, Reply)",
+      {
+        "tuple": {
+          "elements": [
+            "Op",
+            "Query",
+            "Reply"
+          ]
+        }
+      }
+    ],
+    [
+      "AsAgent",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "sends",
+                "Vec<u8>"
+              ],
+              [
+                "reads",
+                "Vec<u8>"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Call",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "tool",
+                "String"
+              ],
+              [
+                "input",
+                "Vec<u8>"
+              ],
+              [
+                "labels",
+                "Vec<String>"
+              ],
+              [
+                "node",
+                "Option<Vec<u8>>"
+              ],
+              [
+                "delivery",
+                "Delivery"
+              ],
+              [
+                "as_agent",
+                "Option<AsAgent>"
+              ],
+              [
+                "longest",
+                "Option<u32>"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Command",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "agent",
+                "u64"
+              ],
+              [
+                "node",
+                "Vec<u8>"
+              ],
+              [
+                "asked_by",
+                "String"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Delivery",
+      {
+        "enum": {
+          "tag_width": 1,
+          "variants": [
+            [
+              0,
+              "Whole",
+              "Delivery__Whole"
+            ],
+            [
+              1,
+              "Events",
+              "Delivery__Events"
+            ],
+            [
+              2,
+              "Batches",
+              "Delivery__Batches"
+            ],
+            [
+              3,
+              "Named",
+              "Delivery__Named"
+            ]
+          ]
+        }
+      }
+    ],
+    [
+      "Delivery__Batches",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "deliver",
+                "Vec<u8>"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Delivery__Events",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "deliver",
+                "Vec<u8>"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Delivery__Named",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "name",
+                "Vec<u8>"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Delivery__Whole",
+      {
+        "struct": {
+          "fields": "empty"
+        }
+      }
+    ],
+    [
+      "Does",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "about",
+                "String"
+              ],
+              [
+                "goes_on",
+                "bool"
+              ],
+              [
+                "sealed",
+                "bool"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Op",
+      {
+        "enum": {
+          "tag_width": 1,
+          "variants": [
+            [
+              0,
+              "Call",
+              "Op__Call"
+            ]
+          ]
+        }
+      }
+    ],
+    [
+      "Op__Call",
+      {
+        "struct": {
+          "fields": {
+            "unnamed_fields": [
+              "Call"
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Option<AsAgent>",
+      {
+        "enum": {
+          "tag_width": 1,
+          "variants": [
+            [
+              0,
+              "None",
+              "()"
+            ],
+            [
+              1,
+              "Some",
+              "AsAgent"
+            ]
+          ]
+        }
+      }
+    ],
+    [
+      "Option<Command>",
+      {
+        "enum": {
+          "tag_width": 1,
+          "variants": [
+            [
+              0,
+              "None",
+              "()"
+            ],
+            [
+              1,
+              "Some",
+              "Command"
+            ]
+          ]
+        }
+      }
+    ],
+    [
+      "Option<String>",
+      {
+        "enum": {
+          "tag_width": 1,
+          "variants": [
+            [
+              0,
+              "None",
+              "()"
+            ],
+            [
+              1,
+              "Some",
+              "String"
+            ]
+          ]
+        }
+      }
+    ],
+    [
+      "Option<Vec<u8>>",
+      {
+        "enum": {
+          "tag_width": 1,
+          "variants": [
+            [
+              0,
+              "None",
+              "()"
+            ],
+            [
+              1,
+              "Some",
+              "Vec<u8>"
+            ]
+          ]
+        }
+      }
+    ],
+    [
+      "Option<u32>",
+      {
+        "enum": {
+          "tag_width": 1,
+          "variants": [
+            [
+              0,
+              "None",
+              "()"
+            ],
+            [
+              1,
+              "Some",
+              "u32"
+            ]
+          ]
+        }
+      }
+    ],
+    [
+      "Query",
+      {
+        "enum": {
+          "tag_width": 1,
+          "variants": [
+            [
+              0,
+              "Tools",
+              "Query__Tools"
+            ],
+            [
+              1,
+              "Does",
+              "Query__Does"
+            ],
+            [
+              2,
+              "Command",
+              "Query__Command"
+            ],
+            [
+              3,
+              "Acting",
+              "Query__Acting"
+            ],
+            [
+              4,
+              "Said",
+              "Query__Said"
+            ]
+          ]
+        }
+      }
+    ],
+    [
+      "Query__Acting",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "op",
+                "Vec<u8>"
+              ],
+              [
+                "as_agent",
+                "AsAgent"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Query__Command",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "call",
+                "u64"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Query__Does",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "tool",
+                "String"
+              ],
+              [
+                "input",
+                "Vec<u8>"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Query__Said",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "op",
+                "Vec<u8>"
+              ],
+              [
+                "output",
+                "Vec<u8>"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Query__Tools",
+      {
+        "struct": {
+          "fields": "empty"
+        }
+      }
+    ],
+    [
+      "Reply",
+      {
+        "enum": {
+          "tag_width": 1,
+          "variants": [
+            [
+              0,
+              "Tools",
+              "Reply__Tools"
+            ],
+            [
+              1,
+              "Does",
+              "Reply__Does"
+            ],
+            [
+              2,
+              "Command",
+              "Reply__Command"
+            ],
+            [
+              3,
+              "Acting",
+              "Reply__Acting"
+            ],
+            [
+              4,
+              "Said",
+              "Reply__Said"
+            ]
+          ]
+        }
+      }
+    ],
+    [
+      "Reply__Acting",
+      {
+        "struct": {
+          "fields": {
+            "unnamed_fields": [
+              "Option<Vec<u8>>"
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Reply__Command",
+      {
+        "struct": {
+          "fields": {
+            "unnamed_fields": [
+              "Option<Command>"
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Reply__Does",
+      {
+        "struct": {
+          "fields": {
+            "unnamed_fields": [
+              "Does"
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Reply__Said",
+      {
+        "struct": {
+          "fields": {
+            "unnamed_fields": [
+              "Option<String>"
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Reply__Tools",
+      {
+        "struct": {
+          "fields": {
+            "unnamed_fields": [
+              "Vec<Tool>"
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "String",
+      {
+        "sequence": {
+          "elements": "u8",
+          "length_range": {
+            "end": 4294967295,
+            "start": 0
+          },
+          "length_width": 4
+        }
+      }
+    ],
+    [
+      "Tool",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "name",
+                "String"
+              ],
+              [
+                "doing",
+                "String"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Vec<String>",
+      {
+        "sequence": {
+          "elements": "String",
+          "length_range": {
+            "end": 4294967295,
+            "start": 0
+          },
+          "length_width": 4
+        }
+      }
+    ],
+    [
+      "Vec<Tool>",
+      {
+        "sequence": {
+          "elements": "Tool",
+          "length_range": {
+            "end": 4294967295,
+            "start": 0
+          },
+          "length_width": 4
+        }
+      }
+    ],
+    [
+      "Vec<u8>",
+      {
+        "sequence": {
+          "elements": "u8",
+          "length_range": {
+            "end": 4294967295,
+            "start": 0
+          },
+          "length_width": 4
+        }
+      }
+    ],
+    [
+      "bool",
+      {
+        "primitive": 1
+      }
+    ],
+    [
+      "u32",
+      {
+        "primitive": 4
+      }
+    ],
+    [
+      "u64",
+      {
+        "primitive": 8
+      }
+    ],
+    [
+      "u8",
+      {
+        "primitive": 1
+      }
+    ]
+  ]
+}

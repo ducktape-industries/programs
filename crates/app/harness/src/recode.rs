@@ -7,7 +7,9 @@ use borsh::{BorshDeserialize, BorshSchema, BorshSerialize};
 use identity_contract::AccountNumber;
 use store::Map;
 
-use crate::state::{Requested, Streamed, Watching};
+use crate::state::{Requested, Streamed, ToolAsked, Watching};
+
+pub(crate) mod tool;
 
 /// What a run wanted of a machine, as its row says it.
 #[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
@@ -55,14 +57,15 @@ pub(crate) enum KeptStreamed {
         every: Option<u64>,
     },
     Routed {
-        want: workspace::Want,
-        call: workspace::ToolCall,
+        want: Want,
+        call: tool::ToolCall,
     },
     RoutedTo {
         node: Option<Vec<u8>>,
-        want: workspace::Want,
-        call: workspace::ToolCall,
+        want: Want,
+        call: tool::ToolCall,
     },
+    Tool(ToolAsked),
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
@@ -149,8 +152,11 @@ fn watching(row: KeptWatching) -> Option<Watching> {
             body,
         }),
         KeptStreamed::Egress(Request::Relay { .. } | Request::Crosspond { .. }) => return None,
-        KeptStreamed::Routed { want, call } => Streamed::Routed { want, call },
-        KeptStreamed::RoutedTo { node, want, call } => Streamed::RoutedTo { node, want, call },
+        KeptStreamed::Routed { want, call } => Streamed::Tool(tool::asked(None, want, call)?),
+        KeptStreamed::RoutedTo { node, want, call } => {
+            Streamed::Tool(tool::asked(node, want, call)?)
+        }
+        KeptStreamed::Tool(asked) => Streamed::Tool(asked),
         KeptStreamed::Compute {
             body,
             want: OwnersWant { labels, .. },
@@ -189,8 +195,7 @@ fn kept(row: Watching) -> KeptWatching {
             head,
             body,
         }),
-        Streamed::Routed { want, call } => KeptStreamed::Routed { want, call },
-        Streamed::RoutedTo { node, want, call } => KeptStreamed::RoutedTo { node, want, call },
+        Streamed::Tool(asked) => KeptStreamed::Tool(asked),
         Streamed::Run { job, labels, keep } => KeptStreamed::Labelled {
             body: job,
             want: Want { labels },

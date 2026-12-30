@@ -2341,6 +2341,7 @@ dependencies = [
  "programs-contract",
  "scheduler",
  "store",
+ "workspace-trait",
 ]
 
 [[package]]
@@ -5357,6 +5358,7 @@ dependencies = [
  "serde",
  "serde_json",
  "sha2 0.10.9",
+ "workspace-trait",
 ]
 
 [[package]]
@@ -5632,6 +5634,7 @@ dependencies = [
  "serde",
  "serde_json",
  "store",
+ "workspace-trait",
 ]
 
 [[package]]
@@ -5797,6 +5800,7 @@ dependencies = [
  "valset",
  "valset-contract",
  "workspace",
+ "workspace-trait",
 ]
 
 [[package]]
@@ -5811,7 +5815,6 @@ dependencies = [
  "chat-contract",
  "describe",
  "ducklink",
- "halo-extension-workspace-contract",
  "identity-contract",
  "model-wire",
  "notifier-trait",
@@ -5825,6 +5828,7 @@ dependencies = [
  "store",
  "subscriber-trait",
  "toml 1.1.6+spec-1.1.0",
+ "workspace-trait",
 ]
 
 [[package]]
@@ -15231,7 +15235,9 @@ dependencies = [
  "programs-contract",
  "scheduler",
  "scheduler-contract",
+ "serde_json",
  "store",
+ "workspace-trait",
 ]
 
 [[package]]
@@ -15249,6 +15255,20 @@ dependencies = [
  "halo-extension-workspace-halo",
  "program",
  "workspace",
+]
+
+[[package]]
+name = "workspace-trait"
+version = "0.1.0"
+dependencies = [
+ "abi",
+ "borsh",
+ "pack",
+ "pending-trait",
+ "program",
+ "records",
+ "serde",
+ "serde_json",
 ]
 
 [[package]]

@@ -55,6 +55,22 @@ pub(crate) fn streams(ctx: &QueryCtx, thread: u64, call: &str) -> Result<bool, E
     Ok(streams.any(|stream| stream.call == call))
 }
 
+/// The programs a call of the conversation streams from.
+pub(crate) fn streams_from(
+    ctx: &QueryCtx,
+    thread: u64,
+    call: &str,
+) -> Result<Vec<ProgramId>, Error> {
+    let mut from = Vec::new();
+    for stream in crate::threads::streams(ctx, thread)? {
+        let of_call = WATCHES.get(ctx, &stream.watch)?;
+        if let Some(row) = of_call.filter(|row| row.call == call) {
+            from.push(source(ctx, stream.watch, &row)?);
+        }
+    }
+    Ok(from)
+}
+
 /// The program a watch streams from: the one it was asked of, or the one it is about to be.
 fn source(ctx: &QueryCtx, watch: u64, row: &Watching) -> Result<ProgramId, Error> {
     if let Some(program) = STREAMS_FROM.get(ctx, &watch)? {
@@ -63,7 +79,7 @@ fn source(ctx: &QueryCtx, watch: u64, row: &Watching) -> Result<ProgramId, Error
     match &row.request {
         Streamed::Egress(_) => filler::<egress_trait::Op>(ctx),
         Streamed::Run { .. } => filler::<runner_trait::Op>(ctx),
-        Streamed::Routed { .. } | Streamed::RoutedTo { .. } => Ok(workspace::PROGRAM.to_owned()),
+        Streamed::Tool(_) => filler::<workspace_trait::Op>(ctx),
     }
 }
 
@@ -83,33 +99,14 @@ fn streamed_op(row: &Watching, watch: u64) -> Vec<u8> {
             };
             Sealed::of::<runner_trait::Op>(&runner_trait::Op::Run(run)).bytes()
         }
-        Streamed::Routed { want, call } => {
-            let machine = crate::carried::Machine {
-                node: None,
-                want: want.clone(),
+        Streamed::Tool(asked) => {
+            let call = workspace_trait::Call {
+                as_agent: Some(crate::as_agent(row.thread, &row.call)),
+                ..asked.clone().delivered(Delivery::Events { deliver })
             };
-            routed_op(row, machine, call, deliver)
-        }
-        Streamed::RoutedTo { node, want, call } => {
-            let machine = crate::carried::Machine {
-                node: node.clone(),
-                want: want.clone(),
-            };
-            routed_op(row, machine, call, deliver)
+            Sealed::of::<workspace_trait::Op>(&workspace_trait::Op::Call(call)).bytes()
         }
     }
-}
-
-fn routed_op(
-    row: &Watching,
-    machine: crate::carried::Machine,
-    call: &workspace::ToolCall,
-    deliver: Vec<u8>,
-) -> Vec<u8> {
-    let delivery = Delivery::Events { deliver };
-    let under = Some((row.thread, row.call.as_str()));
-    let op = crate::carried::routed(machine, call.clone(), delivery, None, under);
-    abi::encode(&op)
 }
 
 pub(crate) async fn watch(ctx: Ctx, watch: u64) -> Result<(), Error> {
