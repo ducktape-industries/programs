@@ -320,6 +320,23 @@ fn a_number_rolls_from_the_digit_that_stood_the_last_place_first() {
 }
 
 #[test]
+fn the_first_digit_of_a_number_stands_against_the_next_one() {
+    let sides = |value: &'static str| {
+        let (number, styles) = drawn(|| rolling("answers", value, POINTER.caption));
+        let side = |wheel: &wire::Node| look(wheel.children().first()?, &styles).text.text_align;
+        number
+            .children()
+            .iter()
+            .filter_map(side)
+            .collect::<Vec<_>>()
+    };
+    let (against, amid) = (gpui::TextAlign::Right, gpui::TextAlign::Center);
+    assert_eq!(sides("14"), [against, amid]);
+    assert_eq!(sides("111"), [against, amid, amid]);
+    assert_eq!(sides("7"), [amid]);
+}
+
+#[test]
 fn a_line_that_takes_anothers_place_stands_as_tall_as_its_words() {
     let said = || {
         div()
