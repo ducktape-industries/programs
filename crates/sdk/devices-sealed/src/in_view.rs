@@ -60,7 +60,8 @@ impl Press {
 }
 
 /// The part of a program's notifier that keeps this device among its account's others: an older one
-/// lets a new one in and hands it the keys while the program is closed on both. It asks for
+/// lets a new one in and hands it the keys while the program is closed on both, and the last one left
+/// puts out those that were removed. It asks for
 /// [`Devices::CAPABILITIES`] alone, and only of an app that signs this with nobody looking
 /// (`Hosted::keeps_devices`). An account whose devices share no key for the program yet gets no group
 /// by it: the first of them that opens the program founds that.

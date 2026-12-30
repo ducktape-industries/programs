@@ -204,9 +204,10 @@ Two clients are here, and neither needs the other: `crates/app/secrets-view` and
    open it (The bytes, A copy).
 
 **As it runs**, whenever it opens, so that a person has nothing to do for it. The app does 1 and 2 with Secrets closed too,
-where another device of the account is in Secrets already, and shares the keys it holds with that one:
+where another device of the account is in Secrets already, and shares the keys it holds with that one, or where one taken
+off the account is in the group still:
 
-1. Enter the device group, and commit in the account's devices that wait there.
+1. Enter the device group, commit in the account's devices that wait there, and commit out those that left the account.
 2. Hold the account's live MLS key: open the one identity's `DeviceGroup` answers, or set one where there is none that
    stands. Before a key is set, share its private half with the account's devices: identity's `ShareSecret`, under the
    SHA-256 of the key. `DeviceGroup` answers the newest key's alone, so without this every copy under a key is lost once a new

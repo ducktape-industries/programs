@@ -82,10 +82,16 @@ pub struct KeptBy {
 
 impl KeptBy {
     /// Whether the account's devices share keys for the program already, and there is another of them
-    /// than this one.
+    /// than this one, or one that left the account and is in their group still.
     pub fn is_shared(&self) -> bool {
-        let mut devices = self.targets.values().flatten();
-        self.group.is_some() && devices.any(|device| device.mls_signature_key != self.key)
+        let Some(group) = &self.group else {
+            return false;
+        };
+        let devices = self.targets.values().flatten();
+        let seated = group.leaves.iter().flatten();
+        (devices.map(|device| device.mls_signature_key))
+            .chain(seated.map(|leaf| leaf.mls_signature_key))
+            .any(|key| key != self.key)
     }
 }
 

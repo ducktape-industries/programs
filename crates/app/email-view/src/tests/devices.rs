@@ -54,15 +54,24 @@ fn read_on_another_device() -> (Network, Unopened, Vec<u8>) {
     (net, older, new)
 }
 
-fn starts_of(net: &Network) -> Option<u64> {
+fn group_of(net: &Network) -> Option<identity_contract::DeviceGroup> {
     let asked = identity_contract::Query::DeviceGroup {
         program: PROGRAM.into(),
         account: net.me(),
     };
     match net.query(identity_contract::PROGRAM, &asked).unwrap() {
-        identity_contract::Reply::DeviceGroup(group) => group.map(|group| group.generation),
+        identity_contract::Reply::DeviceGroup(group) => group,
         other => panic!("{other:?}"),
     }
+}
+
+fn starts_of(net: &Network) -> Option<u64> {
+    group_of(net).map(|group| group.generation)
+}
+
+fn devices_in(net: &Network) -> Vec<Vec<u8>> {
+    let leaves = group_of(net).unwrap().leaves.into_iter().flatten();
+    leaves.map(|leaf| leaf.key).collect()
 }
 
 #[test]
@@ -173,6 +182,27 @@ fn an_app_with_email_closed_sends_nothing_where_no_other_device_waits() {
     let (_net, mut alone, _new) = read_on_another_device();
     alone.starts();
     assert_eq!(alone.sent(), 0, "the new key has no device in Email yet");
+}
+
+#[test]
+fn the_one_device_left_puts_a_removed_one_out_with_email_closed() {
+    let (net, mut older, new) = read_on_another_device();
+    let mut newer = Unopened::on(&net, &new, &net.a_member());
+    newer.starts();
+    older.starts();
+    newer.runs();
+    assert_eq!(devices_in(&net).len(), 2);
+
+    net.sign_with(&older.key);
+    let remove = identity_contract::Op::RemoveKey {
+        account: net.me(),
+        key: new,
+    };
+    net.submit(net.me(), identity_contract::PROGRAM, &remove)
+        .unwrap();
+    older.runs();
+    assert_eq!(devices_in(&net), [older.key.clone()]);
+    assert_eq!(starts_of(&net), Some(0), "the group goes on");
 }
 
 #[test]

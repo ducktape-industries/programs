@@ -573,8 +573,9 @@ that is ops of identity's (the entry, KeyPackages, the group, the account's key,
 recovery keys), each naming the program it is for and changing nothing but which of the account's own devices open what
 is theirs. So a client runs this part for every program its device keeps keys for, whether or not anybody has the
 program open, and an app may sign it with nobody looking (`key.keep`, view-wire's README): a person who adds a phone has
-nothing to open on their computer. It starts no group over one a device of the account still stands in, and where the
-account's devices have none for a program, the first of them that opens the program founds it.
+nothing to open on their computer, nor has one who takes a lost phone off, whose computer puts it out of each group as
+the only device left too. It starts no group over one a device of the account still stands in, and where the account's
+devices have none for a program, the first of them that opens the program founds it.
 
 files keeps a program's settings folder key by grants of its own, sealed with ML-KEM-768, beside these groups, whose
 cipher suite is not post-quantum. Both name the same devices, and are one once a device group's suite is post-quantum:

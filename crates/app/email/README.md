@@ -273,8 +273,9 @@ What such a device looks for is under `### What a mailbox is owed`.
 A reader's new device is let in by another device of theirs, whose app does it while it runs, with Email open or closed
 (identity's guide, Device groups). Until then the new one waits and says so, and opening Email on it starts no group of
 the account's devices anew: that would open no mail that came before, and would put the older device out until it is let
-in again. Where the older device is gone for good, its person takes it off their account. The next opening of Email then
-makes a new key, and mail that comes from then on opens.
+in again. Where the older device is gone for good, its person takes it off their account, and the app of a device that is
+left puts it out of the group, with Email open or closed too. The next opening of Email then makes a new key, and mail
+that comes from then on opens.
 
 ## A mail that comes
 
