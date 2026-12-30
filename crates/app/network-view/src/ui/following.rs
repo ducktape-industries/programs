@@ -4,7 +4,7 @@ use schedule_view::Way;
 use valset_contract::Motion;
 use view::Div;
 use view::prelude::*;
-use vote_view::ui::{NEEDS_AN_ACCOUNT, STARTING};
+use vote_view::ui::{NEEDS_AN_ACCOUNT, comes_of_it};
 
 use super::{Elsewhere, On, group, opens, quiet, vote, waits_for};
 use crate::following::{Act, Followed, Following, Network, Press, Stands, is_the_same};
@@ -218,9 +218,12 @@ pub fn sections(on: On, cx: &mut Context<Operations>) -> Vec<Div> {
     let to_egress = needs_egress.then(|| opens(on, Elsewhere::Egress)).flatten();
     let about = group().child(quiet(say!(new_versions_of_this_networks), on));
     let starts = match following.way {
-        Some(Way::Held) => say!(turning_automatic_on_starts_vote),
-        Some(Way::Vote) => STARTING.said(),
-        None => NEEDS_AN_ACCOUNT.said(),
+        Some(Way::Held) => say!(turning_automatic_on_starts_vote).to_owned(),
+        Some(Way::Vote) => {
+            let (voters, needed) = (&on.network.voters, on.network.needed);
+            comes_of_it(voters, needed, on.view.reader.account)
+        }
+        None => NEEDS_AN_ACCOUNT.said().to_owned(),
     };
     let body = about.children(head).children(rows).children(to_egress);
     let body = body.child(quiet(starts, on));

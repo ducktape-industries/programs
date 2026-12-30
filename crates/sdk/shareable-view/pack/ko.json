@@ -3,10 +3,6 @@
     "Anyone with the link sees this, with no account.",
     "링크가 있으면 계정 없이도 누구나 볼 수 있습니다."
   ],
-  "ask_validators": [
-    "Ask the validators",
-    "검증인에게 요청"
-  ],
   "asking": [
     "Asking",
     "요청하는 중"
@@ -51,9 +47,37 @@
     "{days, plural, one {# day} other {# days}}",
     "{days}일"
   ],
+  "it_opens_at_once": [
+    "It opens at once, and you copy the link here.",
+    "바로 열리고, 여기서 링크를 복사할 수 있습니다."
+  ],
+  "link_stays_open_ask_again": [
+    "The link stays open. You can ask again.",
+    "링크는 그대로 열려 있습니다. 다시 요청할 수 있습니다."
+  ],
+  "link_stays_open_until_then": [
+    "The link stays open until it is approved.",
+    "승인될 때까지 링크는 열려 있습니다."
+  ],
+  "make_another_link": [
+    "Make another link",
+    "링크 하나 더 만들기"
+  ],
   "make_link": [
     "Make a link",
     "링크 만들기"
+  ],
+  "name_asked_for_link_until": [
+    "{name} asked for a link until {day}.",
+    "{name, particle, 이/가} {day}까지 여는 링크를 요청했습니다."
+  ],
+  "name_asked_to_end_link": [
+    "{name} asked to end a link.",
+    "{name, particle, 이/가} 링크를 끝내 달라고 요청했습니다."
+  ],
+  "names_declined_it": [
+    "{names} declined it",
+    "{names, particle, 이/가} 거절함"
   ],
   "needs_account": [
     "Only an account of {network} makes a link.",
@@ -83,6 +107,18 @@
     "They see it as it stands then, with what is changed later, and nothing else here.",
     "그 뒤에 고친 내용까지 그대로 보이고, 이 네트워크의 다른 것은 보이지 않습니다."
   ],
+  "nothing_opened_ask_again": [
+    "Nothing was opened. You can ask again.",
+    "아무것도 열리지 않았습니다. 다시 요청할 수 있습니다."
+  ],
+  "nothing_opens_without_approval": [
+    "On {network} nothing opens to people outside without approval.",
+    "{network}에서는 승인 없이 외부에 열리는 것이 없습니다."
+  ],
+  "once_approved_copy_it_here": [
+    "Once it is approved, open this window again and copy the link here. Nothing opens before that.",
+    "승인되면 이 창을 다시 열어 여기서 링크를 복사하세요. 그 전에는 아무것도 열리지 않습니다."
+  ],
   "only_its_maker_copies_it": [
     "Only whoever made a link can copy it again.",
     "링크는 만든 사람만 다시 복사할 수 있습니다."
@@ -103,13 +139,9 @@
     "Opened by account {account}",
     "연 사람: 계정 {account}"
   ],
-  "opened_by_validators": [
-    "Opened by the validators",
-    "검증인이 투표로 연 링크"
-  ],
-  "opened_by_you": [
-    "Opened by you",
-    "내가 연 링크"
+  "opened_with_approval": [
+    "Opened with approval",
+    "승인을 받아 열린 링크"
   ],
   "opens_link_until": [
     "Open a link until {day}",
@@ -118,6 +150,10 @@
   "opens_nothing_now": [
     "Opens nothing now",
     "지금은 열리지 않음"
+  ],
+  "public_link": [
+    "Public link",
+    "공개 링크"
   ],
   "reading_what_link_takes": [
     "Reading what a link takes here",
@@ -131,28 +167,52 @@
     "Show more",
     "더 보기"
   ],
-  "show_outside": [
-    "Show outside",
-    "외부에 공개"
-  ],
-  "slide_to_ask_validators": [
-    "Slide to ask the validators",
-    "밀어서 검증인에게 요청"
+  "slide_to_ask_for_approval": [
+    "Slide to ask for approval",
+    "밀어서 승인 요청"
   ],
   "slide_to_end": [
     "Slide to end",
     "밀어서 끝내기"
   ],
-  "validators_decide": [
-    "On {network} the validators decide what people outside see. Nothing opens until they agree.",
-    "{network}에서는 외부에 무엇을 보일지 검증인이 정합니다. 검증인이 동의하기 전에는 열리지 않습니다."
+  "until_day_counted_from_now": [
+    "Until {day}, counted from now.",
+    "지금부터 세어 {day}까지 엽니다."
+  ],
+  "waiting_for_approval": [
+    "Waiting for approval",
+    "승인을 기다리는 중"
+  ],
+  "waiting_for_names_to_approve": [
+    "Waiting for {names} to approve it",
+    "{names}의 승인을 기다리는 중"
+  ],
+  "waiting_for_you_to_approve": [
+    "Waiting for you to approve it",
+    "내 승인을 기다리는 중"
   ],
   "what_was_read_stays": [
     "What somebody read or copied stays with them.",
     "이미 읽거나 복사한 내용은 그 사람에게 남습니다."
   ],
-  "who_has_link_sees": [
-    "Anyone with a link sees this as it stands, with no app and no account. They see nothing else on {network}.",
-    "링크가 있으면 앱과 계정 없이도 누구나 지금 모습 그대로 봅니다. {network}의 다른 것은 보이지 않습니다."
+  "who_has_link_opens_it": [
+    "Anyone with the link can open it in a web browser, with no app and no account. They also see what is changed in it later, and nothing else on {network}.",
+    "링크를 받은 사람은 누구나 앱이나 계정 없이 웹 브라우저에서 볼 수 있습니다. 나중에 고친 내용도 보이고, {network}의 다른 것은 보이지 않습니다."
+  ],
+  "you_asked_for_link_until": [
+    "You asked for a link until {day}.",
+    "{day}까지 여는 링크를 내가 요청했습니다."
+  ],
+  "you_asked_to_end_link": [
+    "You asked to end a link.",
+    "링크를 끝내 달라고 내가 요청했습니다."
+  ],
+  "you_declined_it": [
+    "You declined it",
+    "내가 거절함"
+  ],
+  "your_link": [
+    "Your link",
+    "내 링크"
   ]
 }

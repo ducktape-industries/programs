@@ -1,5 +1,6 @@
 {
   "a_network_may_word": {
+    "asked_for_approval_of_server": "Asked for approval of the server",
     "earlier_invites_stay_nearby": "Invites made before this keep working only on the same Wi-Fi or private network: make new ones after it.",
     "from_anywhere_else": "From anywhere else",
     "invite_doesnt_say_where": "The invite doesn't say where {network}'s computer is. Update Ducktape here and on that computer, then make another one.",
@@ -11,11 +12,9 @@
     "it_has_to_be_nearby_here": "It has to be on the same Wi-Fi as this network's computer, or on a private network with it, such as Tailscale.",
     "no_network_linked_to_this": "No network linked to this one is known to use one. Ask an agent here to put one to the validators, by its address and its key. Anyone can run one on a computer that others can reach from outside.",
     "reading_which_server_this_network": "Reading which server this network could name",
-    "validators_are_asked_for_server": "The validators are asked for the server",
     "validators_cant_be_asked_for": "The validators can't be asked for it from here yet. Update this network in Software first."
   },
   "no_network_may_word": {
-    "ask_validators": "Ask the validators",
     "invite_then_leads_through": "An invite then leads them through {at}.",
     "invite_then_leads_through_shared": "{count, plural, one {An invite then leads them through {at}, which {networks} uses too.} other {An invite then leads them through {at}, which {networks} use too.}}",
     "name_server": "Name a server",

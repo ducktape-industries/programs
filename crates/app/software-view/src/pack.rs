@@ -18,6 +18,7 @@ use view::block_clock::BlockClock;
 use view::methods::{BlobBody, BlobSection, NewBlob, PutBlobs, SectionAsk};
 use view::prelude::*;
 use vote_view::open::{self, Vote};
+use vote_view::voters::Voters;
 use vote_view::who;
 
 use crate::linked::EveryLink;
@@ -105,6 +106,9 @@ pub struct Pack {
     /// The open votes, but for those that wait for the reader's own press here.
     pub votes: Vec<Voted>,
     pub voting: Voting,
+    /// Whom a vote started here asks.
+    #[serde(default)]
+    pub voters: Voters,
     pub needed: u64,
     pub rules: Option<InForce>,
     pub next_rules_begin: Option<u64>,
@@ -1684,7 +1688,8 @@ pub async fn read(
             })
         })
         .collect();
-    let open = open::read(host, reader.account).await?;
+    let open = open::read(host, reader.account);
+    let (open, voters) = futures::try_join!(open, Voters::read(host, reader.account))?;
     let voting = voting::read(host, reader, open.asks, takes_sets).await?;
     let votes = open.votes.into_iter();
     let votes = votes.filter(|vote| !voting.waits_for_the_reader(vote));
@@ -1700,6 +1705,7 @@ pub async fn read(
         makers,
         votes: votes.map(Voted::of).collect(),
         voting,
+        voters,
         needed: open.needed,
         rules: Some(rules.in_force()),
         next_rules_begin: rules.next_begin(),

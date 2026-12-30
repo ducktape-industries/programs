@@ -64,7 +64,7 @@ fn a_vote_others_opened_to_take_it_back_shows_how_far_it_is_and_asks_for_no_othe
             "Updates around 3:41 PM",
             say!(in_vote_to_take_it),
             "1 of 3 agreed",
-            "It happens by itself once enough validators agree.",
+            "It happens by itself once enough votes are in.",
         ],
     );
     has_none(&cx, &["apps-take-back"]);

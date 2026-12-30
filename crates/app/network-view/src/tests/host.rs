@@ -74,6 +74,8 @@ pub struct Net {
     pub touch: bool,
     /// identity tells the reader whose each key is.
     pub tells_whose: bool,
+    /// Who agreed ahead to whatever the reader asks of them.
+    pub agreed: Vec<u64>,
     pub account: Option<u64>,
     pub route: Option<String>,
 }
@@ -210,6 +212,7 @@ impl Default for Net {
             has_a_logo: false,
             touch: false,
             tells_whose: true,
+            agreed: Vec::new(),
             account: Some(READER),
             route: None,
         }
@@ -691,6 +694,12 @@ fn identity_answers(cx: &TestAppContext, held: Held) {
                 Reply::Resolved(references.iter().map(of).collect())
             }
             Ask::OfProgram { program } => Reply::Number((program == RELEASER).then_some(RELEASE)),
+            Ask::MayActFor { .. } => Reply::MayActFor(Vec::new()),
+            Ask::AgreedTo { accounts, .. } => {
+                let net = held.borrow();
+                let agreed = accounts.into_iter();
+                Reply::MayActFor(agreed.filter(|who| net.agreed.contains(who)).collect())
+            }
             Ask::Faces { accounts } => {
                 let net = held.borrow();
                 let faces = accounts.into_iter().map(|number| face(&net, number));

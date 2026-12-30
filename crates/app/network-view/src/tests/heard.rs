@@ -94,7 +94,7 @@ fn what_a_press_sent_is_told_as_it_lands() {
     press(&mut cx, "block-time");
     enter(&mut cx, "network-seconds", "2");
     press(&mut cx, "network-start");
-    let told = "The validators are asked: Block time";
+    let told = "Asked for approval: Block time";
     assert!(hears(&cx, told), "{:?}", cx.heard());
     let mut cx = open(Net {
         waiting: vec![waits(&motion, vec![node_key(0)])],

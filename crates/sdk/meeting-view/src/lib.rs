@@ -11,6 +11,7 @@ use valset_contract::{Contract as Valset, Motion, Op};
 use view::methods::Submit;
 use view::prelude::*;
 use view::{Reread, Task};
+use vote_view::voters::Voters;
 use vote_view::{open, reads};
 
 #[cfg(test)]
@@ -27,11 +28,12 @@ enum Way {
 }
 
 /// What a network that names no server could name, as its links and its votes say, how many votes that
-/// takes, and whether its valset asks the validators' people for one.
+/// takes and whose, and whether its valset asks them for one.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Choices {
     pub each: Vec<Choice>,
     pub needed: u64,
+    pub voters: Voters,
     pub asks: bool,
 }
 
@@ -131,7 +133,7 @@ fn shows_what_came<V: Meets>(view: &mut V, cx: &mut Context<V>) {
     let meeting = view.meeting();
     meeting.asking = None;
     if meeting.names_no_server() {
-        view.results().say(say!(validators_are_asked_for_server));
+        view.results().say(say!(asked_for_approval_of_server));
     }
     cx.notify();
 }
@@ -182,7 +184,11 @@ async fn way(host: Host) -> Result<Way, Error> {
 
 async fn choices(host: Host, reader: Option<u64>) -> Result<Choices, Error> {
     let host = &host;
-    let (offers, open) = futures::try_join!(offers(host), open::read(host, reader))?;
+    let (offers, open, voters) = futures::try_join!(
+        offers(host),
+        open::read(host, reader),
+        Voters::read(host, reader)
+    )?;
     let voted = open.votes.into_iter().filter_map(|vote| {
         let servers = named_by(&vote)?;
         let offered = offers.iter().find(|offer| offer.servers == servers);
@@ -201,6 +207,7 @@ async fn choices(host: Host, reader: Option<u64>) -> Result<Choices, Error> {
     Ok(Choices {
         each,
         needed: open.needed,
+        voters,
         asks: open.asks,
     })
 }

@@ -134,7 +134,8 @@ fn people(asked: identity::Query) -> identity::Reply {
             next: None,
         }),
         Ask::Resolve { references } => Reply::Resolved(vec![Some(ADA); references.len()]),
-        asked => knows(&[person(MAYA, "Maya")], &[], asked),
+        Ask::OfKey { .. } => Reply::Number(Some(ADA)),
+        asked => knows(&[person(MAYA, "Maya"), person(ADA, "Ada")], &[], asked),
     }
 }
 
@@ -292,7 +293,8 @@ fn whom_an_invite_brings_in_and_what_brings_in_the_others_is_said_before_it_is_m
                 "A small server has to introduce a new device to one of garage's computers. garage names no such server yet.",
                 "Use the server workshop uses",
                 RELAY,
-                &vote_view::ui::STARTING,
+                "Ask for approval",
+                "Nothing changes yet. Ada gets a request in Approvals. Once it is approved, it happens by itself.",
             ],
         );
     };
@@ -322,10 +324,10 @@ fn a_press_has_the_validators_asked_and_the_page_turns_once_the_vote_passed() {
             "Use the server workshop uses",
             RELAY,
             "0 of 1 agreed",
-            "It happens by itself once enough validators agree.",
+            "Waiting for Ada to approve. It happens by itself once enough votes are in.",
         ],
     );
-    assert_eq!(cx.heard(), ["The validators are asked for the server"]);
+    assert_eq!(cx.heard(), ["Asked for approval of the server"]);
     assert!(cx.find(ASK).is_none(), "{:?}", cx.texts());
     a_server_is_named(&mut cx, &held);
     is_the_usual_page(&cx);

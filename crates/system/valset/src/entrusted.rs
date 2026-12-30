@@ -15,7 +15,7 @@ use crate::asked::is_asked;
 use crate::rules::{self, VOTES, named, validators};
 use crate::stands::admissible;
 use crate::together::takes_the_place_of;
-use crate::voters::voter_for;
+use crate::voters::{VOTE, voter_for};
 use crate::{Motion, Op, Voted, seating};
 
 /// Where a validator stands on a motion, when that isn't a vote its person cast themselves.
@@ -31,9 +31,6 @@ pub(crate) enum Stand {
 type Place = (Vec<u8>, Vec<u8>);
 
 pub(crate) const STAND: Map<Place, Stand> = Map::new("stand/");
-
-/// The op a person entrusts for their votes to be cast.
-const VOTE: &str = "vote";
 
 /// The validators nobody has spoken for on this motion, each with the person who votes for it.
 fn silent(ctx: &QueryCtx, motion: &Motion) -> Result<Vec<(AccountNumber, Vec<u8>)>, Error> {

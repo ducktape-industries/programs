@@ -1,7 +1,7 @@
 {
-  "ask_validators": [
-    "Ask the validators",
-    "검증인에게 요청"
+  "asked_for_approval_of_server": [
+    "Asked for approval of the server",
+    "서버 승인을 요청했습니다"
   ],
   "earlier_invites_stay_nearby": [
     "Invites made before this keep working only on the same Wi-Fi or private network: make new ones after it.",
@@ -82,10 +82,6 @@
   "use_this_server": [
     "Use this server",
     "이 서버 쓰기"
-  ],
-  "validators_are_asked_for_server": [
-    "The validators are asked for the server",
-    "검증인에게 서버를 요청했습니다"
   ],
   "validators_cant_be_asked_for": [
     "The validators can't be asked for it from here yet. Update this network in Software first.",

@@ -233,6 +233,7 @@ pub fn found(accounts: &[Face], query: &Query) -> Option<Reply> {
         Query::Among { sort, .. } => Some(in_one_page(sorted(accounts, *sort).cloned())),
         Query::Count { sort } => Some(Reply::Count(sorted(accounts, *sort).count() as u64)),
         Query::HadSent { .. } => Some(Reply::Sent(Vec::new())),
+        Query::MayActFor { .. } | Query::AgreedTo { .. } => Some(Reply::MayActFor(Vec::new())),
         _ => None,
     }
 }
@@ -255,8 +256,14 @@ pub fn held(accounts: &[Account], query: &Query) -> Option<Reply> {
         let mut held = accounts.iter();
         held.find(|account| account.number == number)
     };
+    let of_key = |key: &[u8]| {
+        let mut held = accounts.iter();
+        let held = held.find(|account| account.holds(key));
+        held.map(|account| account.number)
+    };
     match query {
         Query::Get { number } => Some(Reply::Account(one(*number).cloned())),
+        Query::OfKey { key } => Some(Reply::Number(of_key(key))),
         Query::Profile { number } => Some(Reply::Profile(one(*number).map(Account::profile))),
         Query::Status { .. } => Some(Reply::Status(None)),
         Query::Managed { by, .. } => {
@@ -275,11 +282,7 @@ pub fn held(accounts: &[Account], query: &Query) -> Option<Reply> {
         Query::Resolve { references } => {
             let of = |reference: &Reference| match reference {
                 Reference::Account(number) => one(*number).map(|account| account.number),
-                Reference::Key(key) => {
-                    let mut held = accounts.iter();
-                    let held = held.find(|account| account.holds(key));
-                    held.map(|account| account.number)
-                }
+                Reference::Key(key) => of_key(key),
                 Reference::Name(name) => {
                     holder(accounts.iter().map(Account::profile).collect(), name)
                 }

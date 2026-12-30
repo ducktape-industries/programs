@@ -18,8 +18,10 @@ use view::block_clock::BlockClock;
 use view::prelude::*;
 use view::{Reread, Task};
 use vote_view::open as votes;
+use vote_view::voters::Voters;
 
 mod acts;
+mod approval;
 #[cfg(test)]
 mod tests;
 pub mod ui;
@@ -46,6 +48,7 @@ pub struct OpenLinks {
     listed: Reread<Listed>,
     ways: Reread<Ways>,
     is_shown: bool,
+    makes_another: bool,
     more: u64,
     days: Option<usize>,
     acting: Option<Acting>,
@@ -69,6 +72,7 @@ struct Ways {
     page: Option<String>,
     operates: bool,
     votes: votes::Open,
+    voters: Voters,
     names: BTreeMap<u64, String>,
     now: u64,
 }
@@ -81,6 +85,7 @@ enum Act {
 
 struct Acting {
     act: Act,
+    has_landed: bool,
     _sending: Task<()>,
 }
 
@@ -129,8 +134,17 @@ impl OpenLinks {
         self.listed.ready().map_or(&[], |listed| &listed.links)
     }
 
+    fn has_an_open_one(&self) -> bool {
+        self.links().iter().any(|link| link.opens)
+    }
+
     fn days(&self) -> usize {
         self.days.unwrap_or(A_WEEK)
+    }
+
+    /// The day a link asked for now opens until, which counts from the ask and not from its approval.
+    fn until(&self, now: u64) -> u64 {
+        now + DAYS[self.days()] * DAY_MS
     }
 
     fn does(&self, act: &Act) -> bool {
@@ -164,7 +178,8 @@ impl OpenLinks {
                 place: at, until, ..
             } => (at == *place).then_some(Asks::Opens { until }),
             Identity::RemoveEphemeralKey { key } => {
-                let link = self.links().iter().find(|link| link.key.key == key)?;
+                let mut open = self.links().iter().filter(|link| link.opens);
+                let link = open.find(|link| link.key.key == key)?;
                 Some(Asks::Ends(&link.key.key))
             }
             _ => None,
@@ -184,6 +199,11 @@ impl Ways {
     fn gets_ended(&self, link: &EphemeralKey, reader: Option<u64>) -> bool {
         let by_the_vote = link.by.is_none();
         reader.is_some() & (by_the_vote | self.ends(link, reader))
+    }
+
+    /// Whether what the reader asks the vote for passes with the press, so that nobody is asked.
+    fn pass_at_once(&self) -> bool {
+        self.voters.pass_at_once(self.votes.needed)
     }
 }
 
@@ -248,6 +268,7 @@ pub fn open<V: Shares>(view: &mut V, cx: &mut Context<V>) {
 pub fn close<V: Shares>(view: &mut V, cx: &mut Context<V>) {
     let links = view.links();
     links.is_shown = false;
+    links.makes_another = false;
     links.listed = Reread::default();
     links.ways = Reread::default();
     links.more = 0;
@@ -270,7 +291,7 @@ fn reads_ways_anew<V: Shares>(view: &mut V, cx: &mut Context<V>) {
 }
 
 fn read_ways<V: Shares>(view: &mut V, cx: &mut Context<V>) {
-    cx.reread(
+    cx.reread_then(
         view,
         |view| &mut view.links().ways,
         |view, reading| {
@@ -279,6 +300,7 @@ fn read_ways<V: Shares>(view: &mut V, cx: &mut Context<V>) {
             ways(reading.host(), view.reader(), openers)
         },
         read_ways,
+        acts::shows_what_came,
     );
 }
 
@@ -290,10 +312,11 @@ async fn ways(host: Host, reader: Option<u64>, openers: Vec<u64>) -> Result<Ways
             None => Ok(false),
         }
     };
-    let (policy, page, votes, clock, faces, operates) = futures::try_join!(
+    let (policy, page, votes, voters, clock, faces, operates) = futures::try_join!(
         host.query(valset_contract::ask::QueryPolicy),
         page(host),
         votes::read(host, reader),
+        Voters::read(host, reader),
         BlockClock::read(host),
         view::accounts::named(host, openers.iter().copied()),
         operates,
@@ -307,6 +330,7 @@ async fn ways(host: Host, reader: Option<u64>, openers: Vec<u64>) -> Result<Ways
         page,
         operates,
         votes,
+        voters,
         names: named.collect(),
         now: clock.time,
     })

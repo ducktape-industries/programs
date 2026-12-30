@@ -55,5 +55,7 @@ pub fn press(
 }
 
 pub fn starts(on: On, presses: Vec<AnyElement>) -> Div {
-    vote_view::ui::starts(verbs().children(presses), shown(on))
+    let On { network, .. } = on;
+    let presses = verbs().children(presses);
+    vote_view::ui::starts(presses, &network.voters, network.needed, shown(on))
 }

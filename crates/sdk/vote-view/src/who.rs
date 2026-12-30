@@ -2,6 +2,7 @@
 //! vote for it waits on (README).
 use identity_contract::{Face, Kind};
 use serde::{Deserialize, Serialize};
+use valset_contract::voters::votes_as;
 use view::accounts::{Principal, named};
 use view::prelude::*;
 
@@ -9,7 +10,8 @@ use view::prelude::*;
 pub struct Who {
     pub name: String,
     pub manager: Option<String>,
-    /// The account asked to vote for it: its manager's, or its own where nobody manages it.
+    /// The account that votes for it: its manager's, or its own where nobody manages it. None where it is on
+    /// no account, or on one that is stopped.
     pub votes_by: Option<u64>,
 }
 
@@ -59,6 +61,6 @@ pub async fn read(host: &Host, key: &[u8]) -> Result<Who, Error> {
     Ok(Who {
         name: face.called(),
         manager: managed_by.faces().next().map(Face::called),
-        votes_by: manager.or(number),
+        votes_by: votes_as(face.number, &face.kind),
     })
 }

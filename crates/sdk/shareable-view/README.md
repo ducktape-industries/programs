@@ -8,12 +8,21 @@ where a person makes such a link, copies it and ends it, the same over every pro
 
 Four facts stand here, each on who says it. Whether a link opens the thing now (`ShownOutside`), and which
 links it has (`EphemeralKeys`), is identity's, so a stopped opener and a closed network are judged there
-and nowhere again. Whether this reader opens one herself or asks the validators for it is valset's
-(`QueryPolicy`). Which web page opens this network's links is the network's own word, in its profile
+and nowhere again. Whether this reader opens one herself or asks for it is valset's (`QueryPolicy`), and so
+is whose approval it then takes (vote-view's `Voters`). Which web page opens this network's links is the network's own word, in its profile
 (`links`): that page has to know how to reach it, so until the network names one, no link is offered. The
 password is nobody's but its maker's: it is kept among the view's shared
 settings (files-sealed), which only her own devices open, before the op leaves, so that a link that
 opens is never one nobody can give. What is left where a vote was declined opens nothing.
+
+Whoever asks for a link has to come back for it: the password is on her devices alone, and nobody tells her
+that the vote passed. So the sheet says, before the press and while she waits, who has to approve it and that
+the link is copied in this same place then, and offers no link to copy before one opens. Where the votes that
+pass it come with her press, it says that the link opens at once. `approval.rs` has how
+each that was asked for stands. One that was declined says so until another is asked for or opened, and none
+is shown whose day went by, since approving it would open nothing: the day counts from the ask. A link the
+vote opened has nobody's name at identity, and is hers where her devices keep its password. Once one is open
+or asked for, what makes another waits behind a press.
 
 The secret signs what it is added for, so nobody adds a key that is somebody else's
 (`identity_contract::EphemeralUse`). An op the vote sends is signed with no sender, an account's with
@@ -24,7 +33,7 @@ it closed.
 A view keeps one `OpenLinks` and says through `Shares` where, who reads and on which network. It calls
 `settle` with the `Thing` it shows as it settles, or with none where what it shows is not for everyone
 here, puts `kept` among the fields of its shared settings, and draws `ui::line` over the thing and
-`ui::sheet` at its root; `open` opens the sheet. `ui::line` stands for everyone here while a link is
+`ui::sheet`, with the faces it holds, at its root; `open` opens the sheet. `ui::line` stands for everyone here while a link is
 open: nobody's work is read outside without its people knowing. No clock runs, so the line may
 stand a little after the last link ended.
 

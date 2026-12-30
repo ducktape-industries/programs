@@ -1,5 +1,5 @@
-//! What a page says of voting where it offers something to vote on: that starting a vote changes
-//! nothing yet, and how the open vote for what it shows stands (README).
+//! What a page says of voting where it offers something to vote on: whom a press asks and that it
+//! changes nothing yet, and how the open vote for what it shows stands (README).
 use valset_contract::Few;
 use valset_contract::candidates::LOSES_TWO_AND_SPARES_ONE;
 use view::design::{Kind, Ladder};
@@ -7,12 +7,14 @@ use view::prelude::*;
 use view::{Div, FontWeight, Stateful};
 
 use crate::open::Vote;
+use crate::voters::{Voters, named};
 
 /// Before a computer's key in hex, the path of its own page in Nodes, which rides the halo program.
 pub const COMPUTER: &str = "node";
 
 pub const YOURS: Words = crate::sentences::this_waits_for_your_approval;
-pub const STARTING: Words = crate::sentences::starting_vote_changes_nothing_yet;
+/// A press that starts a vote, where what it is for stands beside it.
+pub const ASK: Words = crate::sentences::ask_for_approval;
 pub const NEEDS_AN_ACCOUNT: Words = crate::sentences::only_someone_with_account_here;
 /// Where a computer has the votes for a validator's seat and its own word is waited for.
 pub const WAITS_FOR_ITS_COMPUTER: Words = crate::sentences::vote_passed_this_computer_becomes;
@@ -67,12 +69,26 @@ fn heading(words: SharedString, vote: &Vote, ladder: &Ladder) -> Stateful<Div> {
         .child(words)
 }
 
+/// What comes of a press that starts a vote `needed` votes pass, with whom it asks.
+pub fn comes_of_it(voters: &Voters, needed: u64, reader: Option<u64>) -> String {
+    if voters.pass_at_once(needed) {
+        let names = named(&voters.cast.people, reader);
+        return say!(it_happens_at_once_since, names);
+    }
+    let asked = voters.are_asked(reader);
+    let (nothing, then) = (say!(nothing_changes_yet), say!(once_approved_it_happens_by));
+    format!("{nothing} {asked} {then}")
+}
+
 /// What starts a vote, with what comes of it under it, or why this reader starts none.
-pub fn starts(press: impl IntoElement, shown: Shown) -> Div {
+pub fn starts(press: impl IntoElement, voters: &Voters, needed: u64, shown: Shown) -> Div {
     match shown.reader {
-        Some(_) => group()
-            .child(press)
-            .child(design::quiet(STARTING, shown.theme)),
+        Some(_) => {
+            let comes = comes_of_it(voters, needed, shown.reader);
+            group()
+                .child(press)
+                .child(design::quiet(comes, shown.theme))
+        }
         None => div().child(design::quiet(NEEDS_AN_ACCOUNT, shown.theme)),
     }
 }
@@ -151,13 +167,28 @@ pub fn open(
         .child(stands(vote, needed, page, shown))
 }
 
+/// Whose answer an open vote waits on, where that is not the reader's.
+fn waits_for_others(vote: &Vote, reader: Option<u64>) -> String {
+    let then = say!(it_happens_by_itself_once);
+    let request = vote.request.as_ref();
+    let people = request.map(|request| request.waits_on.as_slice());
+    match people.filter(|people| !people.is_empty()) {
+        Some(people) => {
+            let names = named(people, reader);
+            let waits = say!(waiting_for_names_to_approve, names);
+            format!("{waits} {then}")
+        }
+        None => then.to_owned(),
+    }
+}
+
 pub fn stands(vote: &Vote, needed: u64, page: Option<String>, shown: Shown) -> Div {
     let Shown { ladder, theme, .. } = shown;
     let waits_for_votes = match vote.waits_on(shown.reader) {
-        true => YOURS,
-        false => crate::sentences::it_happens_by_itself_once,
+        true => YOURS.said().to_owned(),
+        false => waits_for_others(vote, shown.reader),
     };
-    let words = waits(vote, needed).unwrap_or(waits_for_votes);
+    let words = waits(vote, needed).map_or(waits_for_votes, |waits| waits.said().to_owned());
     let sees = page.map(|page| sees(vote, page, shown));
     let verbs = div()
         .flex()

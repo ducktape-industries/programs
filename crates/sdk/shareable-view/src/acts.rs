@@ -10,7 +10,7 @@ use view::host::Ended;
 use view::methods::{HostRandom, Submit};
 use view::prelude::*;
 
-use crate::{Act, Acting, DAY_MS, DAYS, Shares, Thing, password_at};
+use crate::{Act, Acting, Shares, Thing, password_at};
 
 const DUCK: &str = "duck://";
 const SECRET_BYTES: u32 = 32;
@@ -37,6 +37,7 @@ fn begins<V: Shares>(view: &mut V, act: Act, sending: Task<()>, cx: &mut Context
     links.refused = None;
     links.acting = Some(Acting {
         act,
+        has_landed: false,
         _sending: sending,
     });
     cx.notify();
@@ -48,6 +49,36 @@ fn comes_to<V: Shares>(view: &mut V, refused: Option<String>, cx: &mut Context<V
     links.ends = None;
     links.refused = refused;
     cx.notify();
+}
+
+/// Holds the press until the sheet has read what it did, so that nobody sends the same twice; one that did
+/// nothing is let go of at once, with why. Only the sheet reads again, never the page or file it stands over.
+fn lands<V: Shares>(view: &mut V, ended: &Ended, cx: &mut Context<V>) {
+    let why = design::ended(ended);
+    if why.is_some() {
+        return comes_to(view, why.filter(|_| !ended.is_declined()), cx);
+    }
+    let links = view.links();
+    if let Some(acting) = &mut links.acting {
+        acting.has_landed = true;
+    }
+    links.listed.ask_anew();
+    let thing = links.thing.as_ref().filter(|_| links.is_shown);
+    if let Some(place) = thing.map(|thing| thing.place.clone()) {
+        crate::list(view, place, cx);
+    }
+}
+
+/// Lets go of a press that landed, once nothing the sheet shows was read before it did.
+pub(crate) fn shows_what_came<V: Shares>(view: &mut V, cx: &mut Context<V>) {
+    let links = view.links();
+    let acting = links.acting.as_ref();
+    let has_landed = acting.is_some_and(|acting| acting.has_landed);
+    let is_behind = links.listed.is_behind() | links.ways.is_behind();
+    if has_landed & !is_behind {
+        links.makes_another = false;
+        comes_to(view, None, cx);
+    }
 }
 
 pub(crate) fn make<V: Shares>(view: &mut V, cx: &mut Context<V>) {
@@ -73,7 +104,7 @@ fn sends<V: Shares>(view: &mut V, secret: [u8; SECRET_BYTES as usize], cx: &mut 
     let Some((thing, ways)) = links.thing.clone().zip(links.ways.ready()) else {
         return comes_to(view, None, cx);
     };
-    let until = ways.now + DAYS[links.days()] * DAY_MS;
+    let until = links.until(ways.now);
     let by_the_vote = ways.is_closed;
     let secret = SigningKey::from_bytes(&secret);
     let key = secret.verifying_key().to_bytes().to_vec();
@@ -102,8 +133,7 @@ fn sends<V: Shares>(view: &mut V, secret: [u8; SECRET_BYTES as usize], cx: &mut 
         if has_no_link {
             forgets(view, &key, cx);
         }
-        let refused = design::ended(&ended).filter(|_| !ended.is_declined());
-        comes_to(view, refused, cx);
+        lands(view, &ended, cx);
     });
     begins(view, Act::Makes, sending, cx);
 }
@@ -124,8 +154,7 @@ pub(crate) fn end<V: Shares>(view: &mut V, key: Vec<u8>, cx: &mut Context<V>) {
         if ends_it_herself & matches!(answer, Ended::Applied(_)) {
             forgets(view, &ended, cx);
         }
-        let refused = design::ended(&answer).filter(|_| !answer.is_declined());
-        comes_to(view, refused, cx);
+        lands(view, &answer, cx);
     });
     begins(view, Act::Ends(key), sending, cx);
 }

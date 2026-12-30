@@ -119,7 +119,12 @@ impl Pages {
     }
 
     pub(crate) fn outside_sheet(&self, cx: Cx, k: &Kit) -> Option<AnyElement> {
-        let outside = &self.outside;
-        ui::sheet(&outside.links, &outside.shared, self.shown(k), cx)
+        let drawn = ui::Drawn {
+            links: &self.outside.links,
+            shared: &self.outside.shared,
+            faces: self.faces(),
+            shown: self.shown(k),
+        };
+        ui::sheet(drawn, cx)
     }
 }

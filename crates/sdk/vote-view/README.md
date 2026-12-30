@@ -40,7 +40,8 @@ word such a vote (`program.describe`); where it cannot, every vote goes without 
 (crates/app/network-view, crates/app/software-view): what valset counts votes for (`Waiting`) and what it
 asked people to approve (`Asked`), each once, by its motion's bytes. A `Vote` says who cast one, and its
 `Request` who asked, what they said it brings, whom it still waits on and who declined. One nobody voted
-for and everybody declined is left out: valset keeps it only so that it can be asked again. A motion of a
+for and everybody declined is none of the `votes`: valset keeps it only so that it can be asked again. It
+stands apart, in `declined`, for a page that tells whoever asked what became of it. A motion of a
 kind the view was built before stands in the list all the same, and reads as none (`Vote::read`). Its
 `unasked` are the validators still to vote whose key is on no account: valset asks the person who manages
 the account a validator's key is on, so for these nobody hears of the vote, and it can stand still with no
@@ -62,14 +63,23 @@ a vote that would unseat the last validator.
 op at all.
 
 `ui` is what a page says of them where it offers something to vote on, so that a vote reads the same
-wherever a person meets it: under a press that starts one, that it changes nothing yet and who is asked
-(`starts`), and for the open one how many agreed, whether it waits for the reader, and the ways to
-their request in Approvals and to the page that shows it whole (`open`, or `stands` under a heading of
+wherever a person meets it: under a press that starts one (`ASK` names it), that it changes nothing yet and
+who gets a request, or that it happens at once (`starts`), and for the open one how many agreed, whom it waits for, and the ways to the
+reader's own request in Approvals and to the page that shows it whole (`open`, or `stands` under a heading of
 the page's own). Where a vote has `unasked`, it names them and leads
 to that computer's page in Nodes (`unasked`, its link `node/<the key in hex>`). Nobody votes on a page: a validator's person
 answers a request in Approvals. Only where valset cannot ask them does Software cast their votes
 (crates/app/software-view, `voting.rs`).
 
-`who::read` is a validator as a person knows it: its account's name, its manager's, and the account a
-request to vote for it goes to. `command` is what a validator's owner runs where a vote speaks for their own
-computer, which nobody can answer from a request.
+Most readers know no validators, only the people here. So whom a press asks is said by name: `Voters::asked`,
+the people who vote for the network's validators as valset has it (its contract's `votes_as`), each once. Whom
+it asks depends on who presses. Where somebody entrusted the reader with their vote, or agreed ahead to what the
+reader asks, valset casts that vote with the press and sends them no request; identity says who they are
+(`MayActFor`, `AgreedTo`), and they stand apart, in `Voters::cast`. Where their votes are enough nobody is asked,
+and the page says that it happens at once (`pass_at_once`). `named` writes people as the reader knows them, the
+reader as "You". A page that has more to say than `starts` does words it from `have_to_approve`, `are_asked` and
+`whose` (crates/sdk/shareable-view).
+
+`who::read` is a validator as a person knows it: its account's name, its manager's, and the account that
+votes for it, none where that computer's account is stopped. `command` is what a validator's owner runs where
+a vote speaks for their own computer, which nobody can answer from a request.

@@ -79,7 +79,7 @@ pane says so in a line of its own and leads to that computer's page in Nodes, wh
 its votes on (vote-view `ui::unasked`). It offers:
 
 - *Open Approvals*, which opens the request that waits for the reader.
-- *Ask the validators*, for a vote cast before anyone was asked, and *Ask them again*, once somebody
+- *Ask for approval*, for a vote cast before anyone was asked, and *Ask them again*, once somebody
   declined and nobody is left to answer.
 - *Take back my vote* (`Unvote`), for the reader's own.
 - a command to run on each validator's own computer, for a vote that speaks for what that computer runs

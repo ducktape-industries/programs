@@ -97,10 +97,9 @@ fn until(on: On, vote: &Vote) -> String {
 fn asks(on: On, vote: &Vote, motion: &Motion, cx: &mut Context<Operations>) -> Option<AnyElement> {
     on.view.reader.account?;
     let (label, note) = match &vote.open.request {
-        None => (say!(ask_validators), String::new()),
+        None => (vote_view::ui::ASK.said(), String::new()),
         Some(request) => {
-            let was_declined = !request.declined.is_empty();
-            let is_over = was_declined & request.waits_on.is_empty();
+            let is_over = vote.open.was_declined();
             is_over.then(|| (say!(ask_them_again), request.note.clone()))?
         }
     };

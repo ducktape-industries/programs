@@ -145,9 +145,10 @@ The baker reads it in a browser, on the web page this network names for its link
 `## Say which web page opens this network's links`). That page asks this network at its web address, so it takes one of
 those too (valset's guide, `### Give it a web address`).
 
-1. A person makes the link on the page or the file itself, in the app: their device makes the secret, keeps it for them
-   and hands them the link to copy. Send them there with a link to the page. Nobody else needs to see the secret, and
-   you never ask for it.
+1. A person makes the link on the page or the file itself, in the app, under *Public link*: their device makes the
+   secret, keeps it for them and hands them the link to copy. Send them there with a link to the page. Where a link
+   takes approval, the window says whose, and they copy the link in that same window once it is given: nothing tells
+   them that it was, so tell them to look again. Nobody else needs to see the secret, and you never ask for it.
 2. Without the app, make the secret on the computer of whoever hands the link out, never in a message or an op here,
    which everybody reads:
 

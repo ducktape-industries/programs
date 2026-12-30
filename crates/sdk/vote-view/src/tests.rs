@@ -205,3 +205,112 @@ fn a_vote_that_is_counted_with_enough_votes_has_passed() {
     assert_eq!(counted(1), "Vote counted, 1 of 2");
     assert_eq!(counted(2), "Vote passed, the change follows by itself");
 }
+
+mod asked {
+    use crate::open::{Person, Request, Vote};
+    use crate::ui::comes_of_it;
+    use crate::voters::Voters;
+    use crate::who::Who;
+
+    fn votes_for(manager: Option<&str>, account: Option<u64>) -> Who {
+        Who {
+            name: "garage".to_owned(),
+            manager: manager.map(str::to_owned),
+            votes_by: account,
+        }
+    }
+
+    fn ada() -> Who {
+        votes_for(Some("Ada"), Some(9))
+    }
+
+    fn ben() -> Who {
+        votes_for(Some("Ben"), Some(12))
+    }
+
+    /// Whom a press of account 7's asks, where those in `cast` let it have their votes.
+    fn of(validators: &[Who], cast: &[u64]) -> Voters {
+        Voters::of(&validators.iter().collect::<Vec<_>>(), cast)
+    }
+
+    #[test]
+    fn whoever_votes_for_a_validator_is_asked_by_name_and_once() {
+        let stopped = votes_for(Some("Cleo"), None);
+        let voters = of(&[ben(), ada(), ada(), stopped], &[]);
+        let asked = &voters.asked;
+        let names: Vec<&str> = asked.people.iter().map(|one| one.name.as_str()).collect();
+        assert_eq!((names, asked.votes), (vec!["Ada", "Ben"], 3));
+        let herself = of(&[votes_for(None, Some(9))], &[]);
+        assert_eq!(herself.asked.people[0].name, "garage", "nobody manages it");
+    }
+
+    #[test]
+    fn who_has_to_approve_is_said_as_the_reader_knows_them() {
+        let says =
+            |voters: &[Who], needed, reader| of(voters, &[]).have_to_approve(needed, Some(reader));
+        assert_eq!(says(&[ada()], 1, 7), "Ada has to approve it");
+        assert_eq!(says(&[ada()], 1, 9), "You approve it yourself");
+        let cleo = votes_for(Some("Cleo"), Some(15));
+        let three = [ada(), ben(), cleo];
+        assert_eq!(says(&three, 2, 7), "2 of these 3 have to approve it");
+        assert_eq!(says(&three, 3, 7), "All of these people have to approve it");
+        let twice = [ada(), ada(), ben()];
+        let enough = "Enough of these people have to approve it";
+        assert_eq!(says(&twice, 2, 7), enough);
+        assert_eq!(says(&[], 1, 7), "It needs approval");
+    }
+
+    #[test]
+    fn a_press_says_whom_it_asks_and_that_nothing_changes_before() {
+        let says = |voters: &[Who], reader| comes_of_it(&of(voters, &[]), 1, Some(reader));
+        let then = "Once it is approved, it happens by itself.";
+        let asked = |asked: &str| format!("Nothing changes yet. {asked} {then}");
+        let ada_is = "Ada gets a request in Approvals.";
+        assert_eq!(says(&[ada()], 7), asked(ada_is));
+        assert_eq!(says(&[ada()], 9), asked("You get a request in Approvals."));
+        let each = "You and Ada each get a request in Approvals.";
+        assert_eq!(says(&[ada(), ben()], 12), asked(each));
+    }
+
+    #[test]
+    fn whose_votes_come_with_the_press_is_asked_for_nothing_and_enough_of_them_pass_it_at_once() {
+        let cleo = votes_for(Some("Cleo"), Some(15));
+        let three = [ada(), ben(), cleo];
+        let one_agreed = of(&three, &[9]);
+        let approve = |needed| one_agreed.have_to_approve(needed, Some(7));
+        assert_eq!(approve(2), "1 of these 2 has to approve it");
+        assert_eq!(approve(3), "All of these people have to approve it");
+        let asked = "Nothing changes yet. Ben and Cleo each get a request in Approvals. Once it is approved, it happens by itself.";
+        assert_eq!(comes_of_it(&one_agreed, 2, Some(7)), asked);
+        assert_eq!(approve(1), "Ada already agreed to what you ask");
+        let at_once = "It happens at once, since Ada already agreed to what you ask.";
+        assert_eq!(comes_of_it(&one_agreed, 1, Some(7)), at_once);
+        let whose = |needed| one_agreed.whose(needed).len();
+        assert_eq!((whose(1), whose(2)), (1, 2), "her face, then theirs");
+    }
+
+    #[test]
+    fn a_vote_was_declined_once_nobody_is_left_to_answer() {
+        let person = |account| Person {
+            account,
+            name: "Ada".to_owned(),
+        };
+        let vote = |waits_on: &[u64], declined: &[u64]| Vote {
+            id: String::new(),
+            motion: Vec::new(),
+            voters: Vec::new(),
+            from: None,
+            request: Some(Request {
+                by: person(7),
+                note: String::new(),
+                waits_on: waits_on.iter().copied().map(person).collect(),
+                declined: declined.iter().copied().map(person).collect(),
+            }),
+            unasked: Vec::new(),
+            answered_at: None,
+        };
+        assert!(vote(&[], &[9]).was_declined());
+        assert!(!vote(&[12], &[9]).was_declined());
+        assert!(!vote(&[9], &[]).was_declined());
+    }
+}

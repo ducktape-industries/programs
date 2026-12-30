@@ -69,7 +69,13 @@ pub(crate) fn line(view: &Files, cx: Cx, k: &Kit) -> Option<AnyElement> {
 }
 
 pub(crate) fn sheet(view: &Files, cx: Cx, k: &Kit) -> Option<AnyElement> {
-    ui::sheet(&view.links, &view.shared, view.shown(k), cx)
+    let drawn = ui::Drawn {
+        links: &view.links,
+        shared: &view.shared,
+        faces: view.accounts.faces(),
+        shown: view.shown(k),
+    };
+    ui::sheet(drawn, cx)
 }
 
 pub(crate) fn button(view: &Files, path: &str, cx: Cx, k: &Kit) -> Option<AnyElement> {

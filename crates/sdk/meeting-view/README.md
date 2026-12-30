@@ -26,8 +26,8 @@ invite it was given (`says_where`), shows none that says nowhere, and says what 
 The vote is `ChangeCoordinators`, which adds and replaces nothing, or `Coordinators` for a halo from
 before it. A press has valset ask the validators' people (`Ask`) with a note that says what such a
 server does and sees, and that invites made before it still work only nearby. The page says the same of the
-server while the vote is offered and while it is open, since whoever approves may not be who asked.
-How a vote reads is vote-view's.
+server while the vote is offered and while it is open, since whoever approves may not be who asked. Who they
+are, and how a vote reads, is vote-view's.
 
 A view keeps one `Meeting`, says where it is and who reads through `Meets`, calls `read` when its
 reader or network changes, says beside what makes an invite where a device has to be (`ui::nearby`) while

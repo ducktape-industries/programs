@@ -2314,7 +2314,8 @@ still decide. A view that says so in words ("Suspending Scout") asks the op on t
 was pressed, and stands from the press until what it did shows (`cx.once_read_anew`), or until it is known
 that nothing came of it: a button that stands again before that asks to be pressed twice. A view that keeps
 a change's whole diff or a room's messages lets go as the op lands, since to read all that again costs more
-than the moment it would save. And what a person declined on the app's card is no news to
+than the moment it would save, and a sheet that may stand over such a view reads its own slots again and lets
+go in the `then` of the last (shareable-view's `lands`). And what a person declined on the app's card is no news to
 them: `Ended::is_declined` tells it apart, and a view that says how an op ended in a notice of its own
 says nothing then and leaves what they were doing as it stood. `design::ended` and `design::failure`
 have words for it, for a line that stands by the button and has to say why nothing came

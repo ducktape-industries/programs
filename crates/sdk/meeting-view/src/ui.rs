@@ -101,7 +101,8 @@ fn press<V: Meets>(
     });
     let asking = meeting.asking.as_ref();
     let id = format!("meeting/ask/{at}");
-    let press = design::button(id, say!(ask_validators), shown.ladder, shown.theme, pressed)
+    let label = vote_view::ui::ASK;
+    let press = design::button(id, label, shown.ladder, shown.theme, pressed)
         .kind(Kind::Primary)
         .enabled(asking.is_none())
         .busy(asking.is_some_and(|asking| asking.motion == choice.motion));
@@ -144,7 +145,12 @@ fn choices<V: Meets>(
             }
             None if choices.asks => {
                 let press = press(meeting, (at, choice), network, shown, cx);
-                headed.child(vote_view::ui::starts(press, shown))
+                headed.child(vote_view::ui::starts(
+                    press,
+                    &choices.voters,
+                    choices.needed,
+                    shown,
+                ))
             }
             None => headed.child(design::quiet(say!(validators_cant_be_asked_for), theme)),
         }

@@ -517,7 +517,7 @@ fn an_open_vote_shows_how_far_it_is_and_leads_whoever_it_waits_for_to_their_requ
         &cx,
         &[
             "1 of 3 agreed",
-            "It happens by itself once enough validators agree.",
+            "Waiting for tech to approve. It happens by itself once enough votes are in.",
         ],
     );
     has_none(&cx, &[&approve]);

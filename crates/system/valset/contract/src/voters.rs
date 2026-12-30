@@ -32,9 +32,13 @@ fn profile_of(ctx: &QueryCtx, number: AccountNumber) -> Result<Option<Profile>, 
     }
 }
 
-fn votes_as(holder: &Profile) -> Option<AccountNumber> {
-    match &holder.kind {
-        Kind::User => Some(holder.number),
+/// The op a person entrusts for their votes to be cast.
+pub const VOTE: &str = "vote";
+
+/// Who votes for a validator whose key is on the account `holder`.
+pub fn votes_as(holder: AccountNumber, kind: &Kind) -> Option<AccountNumber> {
+    match kind {
+        Kind::User => Some(holder),
         Kind::Program {
             manager,
             standing: Standing::Active,
@@ -45,7 +49,7 @@ fn votes_as(holder: &Profile) -> Option<AccountNumber> {
 }
 
 pub fn voter_for(ctx: &QueryCtx, key: &[u8]) -> Result<Option<AccountNumber>, Error> {
-    Ok(holder_of(ctx, key)?.as_ref().and_then(votes_as))
+    Ok(holder_of(ctx, key)?.and_then(|holder| votes_as(holder.number, &holder.kind)))
 }
 
 pub struct Seat {
@@ -66,7 +70,7 @@ fn seats_among(ctx: &QueryCtx, validators: &[Vec<u8>]) -> Result<Vec<Seat>, Erro
     for key in validators {
         seats.extend(holder_of(ctx, key)?.map(|holder| Seat {
             holder: holder.number,
-            voter: votes_as(&holder),
+            voter: votes_as(holder.number, &holder.kind),
         }));
     }
     Ok(seats)

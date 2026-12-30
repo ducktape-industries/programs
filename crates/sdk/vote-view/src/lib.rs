@@ -15,6 +15,7 @@ use view::prelude::{Error, Host, design};
 
 pub mod open;
 pub mod ui;
+pub mod voters;
 pub mod who;
 
 #[cfg(test)]

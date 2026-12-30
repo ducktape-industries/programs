@@ -590,8 +590,11 @@ impl Operations {
     fn done(&self, act: &Busy) -> String {
         let about = self.place().map(|place| self.title(&place));
         let about = about.unwrap_or_default();
+        let network = self.network.ready();
+        let passes_at_once = network.is_some_and(Network::passes_at_once);
         match act {
-            Busy::Asking(_) => say!(validators_are_asked_about, about),
+            Busy::Asking(_) if passes_at_once => say!(sent_does, does = about),
+            Busy::Asking(_) => say!(asked_for_approval_about, about),
             Busy::TakingBack => say!(your_vote_is_taken_back, about),
             Busy::Following { whom, act } => {
                 let following = self.following.ready().and_then(Option::as_ref);
@@ -605,8 +608,8 @@ impl Operations {
                     let press = network.map(|network| following.press(network, *act));
                     matches!(press, Some(Press::Asks(_)))
                 });
-                match is_asked {
-                    true => say!(validators_are_asked_does, does),
+                match is_asked & !passes_at_once {
+                    true => say!(asked_for_approval_does, does),
                     false => say!(sent_does, does),
                 }
             }

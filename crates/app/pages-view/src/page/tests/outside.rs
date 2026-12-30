@@ -28,6 +28,7 @@ const SECRET: u8 = 7;
 const LINE: &str = "Anyone with the link sees this, with no account.";
 const OPENS: &str = "pages-outside";
 const MAKES: &str = "outside-make";
+const COMES: &str = "eddy gets a request in Approvals. Once it is approved, open this window again and copy the link here. Nothing opens before that.";
 
 /// What the network holds: the links of the page, the votes about them, and the web page it names to open
 /// them.
@@ -36,6 +37,8 @@ struct Net {
     links: Vec<ListedKey>,
     asked: Vec<Asked>,
     is_closed: bool,
+    /// eddy, who alone votes, agreed ahead to whatever is asked of him.
+    agreed_ahead: bool,
     operates: bool,
     is_kept_from_others: bool,
 }
@@ -47,6 +50,7 @@ impl Default for Net {
             links: Vec::new(),
             asked: Vec::new(),
             is_closed: false,
+            agreed_ahead: false,
             operates: false,
             is_kept_from_others: false,
         }
@@ -114,6 +118,12 @@ fn holds(cx: &TestAppContext, held: &Held, chain: Chain) {
         }
         identity::Query::Operates { account: ME } => {
             Ok(identity::Reply::Operates(net.borrow().operates))
+        }
+        identity::Query::OfKey { .. } => Ok(identity::Reply::Number(Some(EDDY))),
+        identity::Query::AgreedTo { by, accounts } => {
+            assert_eq!((by, accounts.as_slice()), (ME, [EDDY].as_slice()));
+            let agreed = accounts.into_iter().filter(|_| net.borrow().agreed_ahead);
+            Ok(identity::Reply::MayActFor(agreed.collect()))
         }
         identity::Query::Resolve { references } => Ok(identity::Reply::Resolved(vec![
             Some(EDDY);
@@ -339,7 +349,7 @@ fn a_link_made_on_an_open_network_opens_the_page_at_once_and_its_maker_copies_it
     assert_eq!(proof, &signed.to_bytes().to_vec());
     moved(&mut cx);
     assert_eq!(held.borrow().links.len(), 1);
-    assert!(is_said_open(&cx) & cx.has_text("Opened by you"));
+    assert!(is_said_open(&cx) & cx.has_text("Your link"));
     click(&mut cx, &copy_id(&key));
     let copied = cx.host().requests::<ClipboardWrite>();
     let at = format!("dognet-b5b6ea90/pages/{PLANS}?access={password}");
@@ -364,13 +374,16 @@ fn a_password_is_kept_before_its_link_is_sent_and_let_go_where_none_was_made() {
 }
 
 #[test]
-fn a_closed_network_asks_its_validators_and_opens_nothing_meanwhile() {
+fn a_closed_network_says_who_approves_a_link_and_where_it_is_once_they_have() {
     let net = Net {
         is_closed: true,
         ..Net::default()
     };
-    let (mut cx, _) = plans_on(net);
+    let (mut cx, held) = plans_on(net);
     click(&mut cx, OPENS);
+    for said in ["eddy has to approve it", COMES] {
+        assert!(cx.has_text(said), "{said}: {:?}", cx.texts());
+    }
     click(&mut cx, MAKES);
     let asked = cx.host().requests::<Votes>();
     let [valset_contract::Op::Ask { motion, note }] = asked.as_slice() else {
@@ -391,8 +404,114 @@ fn a_closed_network_asks_its_validators_and_opens_nothing_meanwhile() {
     );
     assert!(cx.host().requests::<Sends>().is_empty());
     moved(&mut cx);
-    assert!(says(&cx, "Open a link until"), "{:?}", cx.texts());
+    for said in [
+        "Waiting for eddy to approve it",
+        "You asked for a link until",
+    ] {
+        assert!(says(&cx, said), "{said}: {:?}", cx.texts());
+    }
+    assert!(cx.find(MAKES).is_none(), "it was asked for");
     assert!(!is_said_open(&cx));
+    approved(&held, until);
+    moved(&mut cx);
+    assert!(is_said_open(&cx) & cx.has_text("Your link"));
+    assert!(!says(&cx, "Waiting for"), "{:?}", cx.texts());
+    assert!(cx.find(&copy_id(&drawn().0)).is_some());
+}
+
+/// The vote passes: identity opens the key the sheet drew, by nobody's account.
+fn approved(held: &Held, until: u64) {
+    let mut net = held.borrow_mut();
+    net.asked.clear();
+    net.links.push(link(drawn().0, until, None));
+}
+
+#[test]
+fn whoever_a_validator_agreed_with_ahead_is_told_that_the_page_opens_at_once() {
+    let net = Net {
+        is_closed: true,
+        agreed_ahead: true,
+        links: vec![of(1, None)],
+        ..Net::default()
+    };
+    let (mut cx, _) = plans_on(net);
+    click(&mut cx, OPENS);
+    click(&mut cx, "outside-another");
+    let agreed = "eddy already agreed to what you ask";
+    let at_once = "It opens at once, and you copy the link here.";
+    for said in [agreed, at_once, "Make a link"] {
+        assert!(cx.has_text(said), "{said}: {:?}", cx.texts());
+    }
+    assert!(!says(&cx, "gets a request"), "{:?}", cx.texts());
+    click(&mut cx, &end_id(&[1; 32]));
+    assert!(says(&cx, "Slide to end"), "{:?}", cx.texts());
+    assert!(!says(&cx, "stays open"), "{:?}", cx.texts());
+    click(&mut cx, "outside-end-cancel");
+    click(&mut cx, MAKES);
+    assert_eq!(cx.host().requests::<Votes>().len(), 1);
+}
+
+#[test]
+fn a_declined_link_says_by_whom_and_is_asked_for_again() {
+    let net = Net {
+        is_closed: true,
+        ..Net::default()
+    };
+    let (mut cx, held) = plans_on(net);
+    click(&mut cx, OPENS);
+    click(&mut cx, MAKES);
+    let mut net = held.borrow_mut();
+    let asked = net.asked.first_mut().expect("a link was asked for");
+    asked.declined = std::mem::take(&mut asked.waits_on);
+    drop(net);
+    moved(&mut cx);
+    let again = "Nothing was opened. You can ask again.";
+    for said in ["eddy declined it", again, COMES] {
+        assert!(cx.has_text(said), "{said}: {:?}", cx.texts());
+    }
+    click(&mut cx, MAKES);
+    assert_eq!(cx.host().requests::<Votes>().len(), 2);
+}
+
+/// The page itself still waits for answers here, which hold no press.
+#[test]
+fn a_link_is_asked_for_once_until_the_sheet_has_read_that_it_was() {
+    let net = Net {
+        is_closed: true,
+        ..Net::default()
+    };
+    let (mut cx, held) = plans_on(net);
+    click(&mut cx, OPENS);
+    cx.host().never::<OfValset>();
+    click(&mut cx, MAKES);
+    assert_eq!(cx.host().requests::<Votes>().len(), 1);
+    assert_eq!(cx.interactivity(MAKES).aria.disabled, Some(true));
+    cx.host()
+        .handle::<OfValset>(move |query| Ok(votes(&held.borrow(), query)));
+    cx.host().answer_held::<OfValset>();
+    cx.run_until_parked();
+    assert!(cx.find(MAKES).is_none(), "{:?}", cx.texts());
+    assert!(
+        says(&cx, "Waiting for eddy to approve it"),
+        "{:?}",
+        cx.texts()
+    );
+}
+
+#[test]
+fn whoever_has_a_link_makes_another_behind_a_press() {
+    let net = Net {
+        links: vec![of(1, Some(ME))],
+        ..Net::default()
+    };
+    let (mut cx, held) = plans_on(net);
+    click(&mut cx, OPENS);
+    assert!(cx.find(MAKES).is_none(), "{:?}", cx.texts());
+    click(&mut cx, "outside-another");
+    click(&mut cx, MAKES);
+    moved(&mut cx);
+    assert_eq!(held.borrow().links.len(), 2);
+    assert!(cx.find(MAKES).is_none(), "{:?}", cx.texts());
 }
 
 #[test]
@@ -429,12 +548,14 @@ fn anothers_link_is_seen_with_who_opened_it_and_only_the_votes_can_be_asked_to_e
     };
     let (mut cx, _) = plans_on(net);
     click(&mut cx, "outside-see");
-    for said in ["Opened by eddy", "Opened by the validators"] {
+    for said in ["Opened by eddy", "Opened with approval"] {
         assert!(cx.has_text(said), "{said}: {:?}", cx.texts());
     }
     assert!(cx.find(&end_id(&[1; 32])).is_none());
     assert!(cx.find(&copy_id(&[2; 32])).is_none(), "its maker copies it");
     click(&mut cx, &end_id(&[2; 32]));
+    let stays = "eddy gets a request in Approvals. The link stays open until it is approved.";
+    assert!(says(&cx, stays), "{:?}", cx.texts());
     cx.simulate_slide_to("outside-end-confirm");
     cx.run_until_parked();
     let asked = cx.host().requests::<Votes>();

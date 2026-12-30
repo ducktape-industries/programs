@@ -11,13 +11,16 @@ use view::prelude::*;
 
 use crate::who;
 
-/// How many votes pass one, whether valset asks the validators' people to approve one (`Ask`), and
-/// every vote that is open.
+/// How many votes pass one, whether valset asks the validators' people to approve one (`Ask`), every
+/// vote that is open, and those nobody voted for and everybody asked declined, which valset keeps to be
+/// asked for again.
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Open {
     pub needed: u64,
     pub asks: bool,
     pub votes: Vec<Vote>,
+    #[serde(default)]
+    pub declined: Vec<Vote>,
 }
 
 /// The motions valset counts votes for, how many pass one, and the last block they were read at: none
@@ -112,11 +115,16 @@ impl Vote {
         request.is_some_and(|request| !request.waits_on.is_empty())
     }
 
-    /// A vote nobody cast and everybody turned down is over in all but name.
-    fn is_open(&self) -> bool {
+    /// Whether somebody declined it and nobody's answer is waited on any more.
+    pub fn was_declined(&self) -> bool {
         let request = self.request.as_ref();
         let was_declined = request.is_some_and(|request| !request.declined.is_empty());
-        !self.voters.is_empty() || self.is_asked() || !was_declined
+        was_declined && !self.is_asked()
+    }
+
+    /// A vote nobody cast and everybody turned down is over in all but name.
+    fn is_open(&self) -> bool {
+        !self.voters.is_empty() || !self.was_declined()
     }
 }
 
@@ -270,7 +278,8 @@ pub async fn read(host: &Host, reader: Option<u64>) -> Result<Open, Error> {
         let voted = votes.entry(motion.to_vec()).or_insert_with(|| vote(motion));
         voted.request = Some(request);
     }
-    let mut votes: Vec<Vote> = votes.into_values().filter(Vote::is_open).collect();
+    let (mut votes, declined): (Vec<Vote>, Vec<Vote>) =
+        votes.into_values().partition(Vote::is_open);
     votes.sort_by_key(|vote| (std::cmp::Reverse(vote.voters.len()), vote.id.clone()));
     if !votes.is_empty() {
         let unasked = on_no_account(host).await?;
@@ -287,5 +296,6 @@ pub async fn read(host: &Host, reader: Option<u64>) -> Result<Open, Error> {
         needed: counted.needed,
         asks,
         votes,
+        declined,
     })
 }

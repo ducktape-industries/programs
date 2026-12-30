@@ -8,6 +8,7 @@ use valset_contract::{
 use view::block_clock::BlockClock;
 use view::methods::ChainStatus;
 use view::prelude::*;
+use vote_view::voters::Voters;
 use vote_view::who::{self, Who};
 
 use crate::passed::{self, Passed};
@@ -20,6 +21,8 @@ pub struct Network {
     pub rules: Rules,
     pub voices: Vec<Vec<u8>>,
     pub validators: Vec<Validator>,
+    /// Whom a vote started here asks.
+    pub voters: Voters,
     pub computers: u64,
     pub needed: u64,
     pub votes: Vec<Vote>,
@@ -59,6 +62,11 @@ impl Network {
     pub fn is_the_readers(&self) -> bool {
         let is_theirs = |validator: &Validator| self.voices.contains(&validator.key);
         self.votes_here() && self.validators.iter().all(is_theirs)
+    }
+
+    /// Whether a vote the reader starts passes as it is asked for.
+    pub fn passes_at_once(&self) -> bool {
+        self.voters.pass_at_once(self.needed)
     }
 
     pub fn answers_its_own_alone(&self) -> bool {
@@ -117,7 +125,7 @@ async fn validator(host: &Host, key: Vec<u8>) -> Result<Validator, Error> {
     })
 }
 
-async fn validators(host: &Host) -> Result<Vec<Validator>, Error> {
+async fn validators(host: &Host, reader: Option<u64>) -> Result<(Vec<Validator>, Voters), Error> {
     let keys = host.query(ask::Validators).await?;
     let read = keys.into_iter().map(|key| validator(host, key));
     let mut validators = try_join_all(read).await?;
@@ -129,7 +137,9 @@ async fn validators(host: &Host) -> Result<Vec<Validator>, Error> {
             validator.key.clone(),
         )
     });
-    Ok(validators)
+    let each: Vec<&Who> = validators.iter().map(|validator| &validator.who).collect();
+    let voters = Voters::among(host, &each, reader).await?;
+    Ok((validators, voters))
 }
 
 async fn values(host: &Host) -> Result<Values, Error> {
@@ -156,12 +166,13 @@ pub async fn read(host: Host, reader: Reader, picked: Option<String>) -> Result<
     let (network, rules, validators, members, open, voices, values) = futures::try_join!(
         host.ask::<ChainStatus>(()),
         schedule_view::rules(&host),
-        validators(&host),
+        validators(&host, reader.account),
         host.query(ask::Members),
         votes::read(&host, reader.account),
         schedule_view::voices(&host, &reader),
         values(&host),
     )?;
+    let (validators, voters) = validators;
     let (needed, mut votes) = open;
     votes.sort_by_key(|vote| !vote.open.waits_on(reader.account));
     let is_open = |id: &String| votes.iter().any(|vote| vote.open.id == *id);
@@ -175,6 +186,7 @@ pub async fn read(host: Host, reader: Reader, picked: Option<String>) -> Result<
         rules,
         voices,
         validators,
+        voters,
         computers: members.len() as u64,
         needed,
         votes,

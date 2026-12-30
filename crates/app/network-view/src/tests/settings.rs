@@ -110,6 +110,28 @@ fn the_press_that_asks_turns_alone_and_until_its_vote_stands_there() {
 }
 
 #[test]
+fn a_press_says_whom_it_asks_and_that_it_changes_at_once_where_enough_agreed_ahead() {
+    let says = |agreed: &[u64]| {
+        let mut cx = settings(Net {
+            agreed: agreed.to_vec(),
+            ..Net::default()
+        });
+        press(&mut cx, "block-time");
+        cx
+    };
+    let some = "Nothing changes yet. You, Orthory and Sam each get a request in Approvals. Once it is approved, it happens by itself.";
+    reads(&says(&[2, 3]), &[some]);
+    let mut cx = says(&[2, 3, 4, 5]);
+    let enough =
+        "It happens at once, since Kevin, Mina, Orthory and Sam already agreed to what you ask.";
+    reads(&cx, &[enough]);
+    enter(&mut cx, "network-seconds", "2");
+    press(&mut cx, START);
+    assert_eq!(sent(&cx), [ask(seconds(2000))]);
+    assert_eq!(cx.heard(), ["Sent: Block time"]);
+}
+
+#[test]
 fn a_press_starts_a_vote_and_the_setting_changes_once_enough_validators_agree() {
     let motion = seconds(500);
     let (mut cx, held) = settings_on_chain(Net::default());
@@ -137,7 +159,7 @@ fn a_press_starts_a_vote_and_the_setting_changes_once_enough_validators_agree() 
         &cx,
         &[
             "1 of 4 agreed",
-            "It happens by itself once enough validators agree.",
+            "Waiting for Kevin, Mina, Orthory and Sam to approve. It happens by itself once enough votes are in.",
         ],
     );
     assert!(!cx.has_text(YOURS), "{:?}", cx.texts());

@@ -34,7 +34,8 @@ pub fn start(
     let waits = under_way(on, busy);
     let here = on.shelf.pack.voting.casts(busy);
     let Some(here) = here.filter(|_| on.view.reader.account.is_some()) else {
-        return vote_view::ui::starts(verb, shown(on)).children(waits);
+        let pack = &on.shelf.pack;
+        return vote_view::ui::starts(verb, &pack.voters, pack.needed, shown(on)).children(waits);
     };
     match here.voices.is_empty() {
         true => div().child(design::quiet(say!(this_network_cannot_send_its), on.theme)),
