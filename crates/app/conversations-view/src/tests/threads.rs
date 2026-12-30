@@ -220,6 +220,25 @@ fn retained_and_redrawn_originals_offer_the_same_first_reply() {
 }
 
 #[test]
+fn a_first_reply_comes_with_the_line_that_counts_it() {
+    let (mut cx, _, _) = opened();
+    super::below::framed(&mut cx, false);
+    let route = a_whole_page_thread(2);
+    cx.host().stream::<HostRoute>().send(route);
+    cx.run_until_parked();
+    let line = "chat-message-m2-reply-separator";
+    assert!(cx.has_text("hi there"), "{:?}", cx.texts());
+    assert!(cx.find(line).is_none());
+    cx.host().never::<Submit<::conversations::Conversations>>();
+    let draft = format!("draft-{}/2", Address::of(a_page()).place_key());
+    cx.simulate_input(&format!("{draft}/editor"), "first reply");
+    cx.simulate_click(&format!("{draft}/send"));
+    cx.run_until_parked();
+    assert!(cx.has_text("first reply"), "{:?}", cx.texts());
+    assert!(cx.find(line).is_some(), "{:?}", cx.texts());
+}
+
+#[test]
 fn restored_originals_read_the_current_switch_without_a_new_route() {
     let (mut cx, _, talk, _) = room_with_two_originals();
     let snapshot = cx.snapshot().unwrap();

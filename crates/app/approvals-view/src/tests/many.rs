@@ -7,6 +7,7 @@ use view::methods::{
     NamedChanges, NamedSubmit, OpBulk, Outcome, Receipt, Submitted, Tx, refusal,
 };
 use view::testing::TestAppContext;
+use view::testing::laid::{Place, laid};
 use view::wire::Node;
 
 use super::{
@@ -151,6 +152,27 @@ fn unlike_requests_are_written_out_first_and_an_unticked_one_is_not_sent() {
     ];
     assert_eq!(cx.host().requests::<OpBulk>(), expected);
     assert!(shows(&cx, "approval-waiting-4"), "{:?}", cx.texts());
+}
+
+fn stands(cx: &TestAppContext, says: &str) -> Place {
+    let laid = laid(cx.node("approval-gathered"), cx.styles(), 390.);
+    let said = laid.said();
+    let said = said.iter().find(|said| said.says == says);
+    said.unwrap_or_else(|| panic!("{says}: {:?}", cx.texts()))
+        .drawn
+}
+
+#[test]
+fn an_answer_leaves_what_is_read_where_it_stood() {
+    for verb in ["approval-approve-all", "approval-decline-all"] {
+        let mut cx = wide(&three());
+        press(&mut cx, "approval-tick-3");
+        press(&mut cx, "approval-tick-5");
+        let read = ["Rename the release room", "alpha", "beta", "gamma"];
+        let stood = read.map(|says| stands(&cx, says));
+        press(&mut cx, verb);
+        assert_eq!(read.map(|says| stands(&cx, says)), stood, "{verb}");
+    }
 }
 
 #[test]

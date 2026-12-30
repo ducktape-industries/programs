@@ -237,7 +237,11 @@ fn who_tidies_is_one_question_however_many_agents_answer_and_a_typed_name_finds_
         assert_eq!(agents_asked(&cx), (1, 1), "{count} agents");
         assert!(cx.find("desk-tidier-1002").is_some(), "{:?}", cx.texts());
         assert_eq!(cx.find(NAMED).is_some(), is_found_by_name, "{count} agents");
-        assert_eq!(focused(&cx), Some("desk-tidiers"));
+        let first = match is_found_by_name {
+            true => NAMED,
+            false => "desk-tidiers",
+        };
+        assert_eq!(focused(&cx), Some(first), "{count} agents");
     }
 
     let mut cx = desk_of_two(&Quickchat::default());
@@ -265,6 +269,19 @@ fn who_tidies_is_one_question_however_many_agents_answer_and_a_typed_name_finds_
         (3, 0),
         "nothing of who may tidy stands once one is picked"
     );
+}
+
+#[test]
+fn who_may_tidy_is_listed_in_the_picture_that_asks_it() {
+    let mut cx = desk_of_two(&Quickchat::default());
+    answered_by(&cx, 3);
+    press(&mut cx, "desk-tidy");
+    cx.host().never::<Asked<agents_trait::Asked>>();
+    cx.simulate_input(LINE, WORDS);
+    cx.simulate_submit(LINE);
+    cx.run_until_parked();
+    assert!(!cx.is_reading("Reading"), "{:?}", cx.texts());
+    assert!(cx.find("desk-tidier-1002").is_some(), "{:?}", cx.texts());
 }
 
 #[test]

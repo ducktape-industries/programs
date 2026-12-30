@@ -233,6 +233,7 @@ impl Sketches {
                     cx.notify();
                 }
             }))
+            .min_h_0()
             .max_h_full()
             .flex()
             .flex_col()

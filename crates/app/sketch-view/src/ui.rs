@@ -375,12 +375,22 @@ impl Sketches {
         let stands = Some(design::Said::polite(self.editor.stands_said()));
         let fault = self.editor.question.fault.clone().map(design::Said::alert);
         let hides_the_corner = compact & self.editor.panel.name().is_some();
+        let shows_a_panel = match self.editor.panel {
+            Panel::None | Panel::Text(_) => false,
+            Panel::Style => compact,
+            _ => true,
+        };
+        let panel = shows_a_panel.then(|| self.panel(&k, cx));
+        let (over_the_tools, at_the_side) = match compact {
+            true => (panel, None),
+            false => (None, panel),
+        };
         let mut root = root
             .child(self.told.stands.tells("sketch-stands-told", stands, cx))
             .child(self.told.question.tells("sketch-question-told", fault, cx))
             .child(self.menu(&k, cx))
             .children((!hides_the_corner).then(|| self.corner(&k, cx)))
-            .child(self.bottom(&k, cx))
+            .child(self.bottom(over_the_tools, &k, cx))
             .children(self.text_editor(&k, cx));
         if !compact {
             root = root.children(self.notice(&k, cx).map(|strip| {
@@ -394,29 +404,18 @@ impl Sketches {
                     .child(strip)
             }));
         }
-        let side_panel = match self.editor.panel {
-            Panel::None | Panel::Text(_) => false,
-            Panel::Style => compact,
-            _ => true,
-        };
-        if side_panel {
-            let panel = self.panel(&k, cx);
-            let side = div()
+        root.children(at_the_side.map(|panel| {
+            div()
                 .absolute()
                 .top(space::SM)
                 .bottom(space::SM)
                 .right(space::SM)
+                .w(widths::SIDE)
                 .flex()
                 .flex_col()
-                .justify_center();
-            let side = if compact {
-                side.left(space::SM)
-            } else {
-                side.w(widths::SIDE)
-            };
-            root = root.child(side.child(panel));
-        }
-        root
+                .justify_center()
+                .child(panel)
+        }))
     }
 }
 impl Sketches {
@@ -551,7 +550,7 @@ impl Sketches {
             design::copies(link, COPY_LINK, |view| &mut view.answers, cx);
         }
     }
-    fn bottom(&self, k: &Kit, cx: Cx) -> Div {
+    fn bottom(&self, panel: Option<AnyElement>, k: &Kit, cx: Cx) -> Div {
         let e = &self.editor;
         let mut tools = k.tools(e, false, cx);
         if k.compact {
@@ -563,8 +562,8 @@ impl Sketches {
             }));
         }
         let toolbar = slides("sketch-tools", tools, k);
-        let toolbar = row().justify_center().child(toolbar);
-        let mut dock = div()
+        let toolbar = row().flex_none().justify_center().child(toolbar);
+        let dock = div()
             .absolute()
             .bottom(space::SM)
             .left(space::SM)
@@ -573,12 +572,14 @@ impl Sketches {
             .flex_col()
             .gap(space::XXS);
         if k.compact {
-            dock = dock.children(self.notice(k, cx)).child(row().child(slides(
-                "sketch-actions",
-                self.actions(k, cx),
-                k,
-            )));
-            return dock.child(toolbar);
+            let actions = slides("sketch-actions", self.actions(k, cx), k);
+            return dock
+                .top(space::SM)
+                .justify_end()
+                .children(panel)
+                .children(self.notice(k, cx).map(|notice| notice.flex_none()))
+                .child(row().flex_none().child(actions))
+                .child(toolbar);
         }
         let zoom = k
             .island()

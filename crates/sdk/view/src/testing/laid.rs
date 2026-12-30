@@ -1,6 +1,6 @@
 //! A drawn tree laid out by the engine gpui lays views out with, so a test asks where a box stands
-//! in a pane of some width. Every letter is as wide as the next, a Korean syllable as two, and a line
-//! is as tall as a letter is wide.
+//! in a pane of some width, or of some width and height. Every letter is as wide as the next, a
+//! Korean syllable as two, and a line is as tall as a letter is wide.
 use std::collections::HashMap;
 
 use gpui::{AbsoluteLength, DefiniteLength, EdgesRefinement, Length, StyleRefinement};
@@ -55,6 +55,15 @@ pub struct Laid {
 }
 
 pub fn laid(node: &Node, styles: &Styles, width: f32) -> Laid {
+    laid_out(node, styles, Dimension::length(width), Dimension::auto())
+}
+
+pub fn laid_within(node: &Node, styles: &Styles, (width, height): (f32, f32)) -> Laid {
+    let (width, height) = (Dimension::length(width), Dimension::length(height));
+    laid_out(node, styles, width, height)
+}
+
+fn laid_out(node: &Node, styles: &Styles, width: Dimension, height: Dimension) -> Laid {
     let mut laid = Laid {
         boxes: TaffyTree::new(),
         named: HashMap::new(),
@@ -63,10 +72,7 @@ pub fn laid(node: &Node, styles: &Styles, width: f32) -> Laid {
     };
     let drawn = laid.put(node, styles, true);
     let pane = Style {
-        size: Size {
-            width: Dimension::length(width),
-            height: Dimension::auto(),
-        },
+        size: Size { width, height },
         ..Default::default()
     };
     let pane = laid.boxes.new_with_children(pane, &[drawn]).unwrap();

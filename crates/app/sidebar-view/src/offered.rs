@@ -1,5 +1,6 @@
 //! Who may tidy Desk: the first page of the agents that answer the reader and, where more do, those
-//! a typed name finds. Both stand only while who tidies is asked.
+//! a typed name finds. They are read as soon as a tidy is asked for, so who tidies is listed in the
+//! picture that asks it and the list is as tall at once as it stays.
 use agents_trait::{AskableAgent, PageRequest, Whom, ask};
 use view::prelude::*;
 
@@ -72,8 +73,10 @@ impl Sidebar {
     }
 
     pub(crate) fn follow_tidiers(&mut self, cx: &mut Context<Self>) {
-        let picks_who = self.over.asking().is_some_and(Ask::picks_who);
-        let Some(account) = self.reader.account.filter(|_| picks_who) else {
+        let tidies = self.asks_for_a_tidy();
+        let asks_who = |ask: &Ask| ask.picks_who() | tidies;
+        let is_asked = self.over.asking().is_some_and(asks_who);
+        let Some(account) = self.reader.account.filter(|_| is_asked) else {
             self.tidy.offered.first.rest();
             self.tidy.offered.found = Reread::default();
             return;

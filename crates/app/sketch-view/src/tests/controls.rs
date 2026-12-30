@@ -5,6 +5,7 @@ use super::kept::{Held, go, on_board};
 use super::large::{at_the_start_of, beside, boxes, moves_to, presses_at};
 use super::two_writers::{actions, drawn, key, opened, press_the_paper, words};
 use super::*;
+use view::testing::laid::laid_within;
 
 fn press(cx: &mut TestAppContext, name: &str) {
     cx.simulate_press_over("paper", name);
@@ -31,6 +32,26 @@ fn the_name_typed_on_a_phone_has_the_top_of_the_paper_to_itself() {
     cx.simulate_submit("label");
     cx.run_until_parked();
     assert!(cx.find("control-link").is_some());
+}
+
+#[test]
+fn a_panel_on_a_phone_stands_on_the_tools_and_never_over_them() {
+    let (mut cx, _) = open(false, true);
+    cx.simulate_touch(true);
+    cx.simulate_resize(390., 844.);
+    cx.run_until_parked();
+    cx.simulate_click("ask");
+    cx.run_until_parked();
+    let (whole, over_a_keyboard) = (730., 360.);
+    for height in [whole, over_a_keyboard] {
+        let laid = laid_within(cx.node("sketch"), cx.styles(), (390., height));
+        let place = |key: &str| laid.place(key).unwrap_or_else(|| panic!("{key} stands"));
+        let (panel, actions) = (place("properties"), place("sketch-actions"));
+        let between = actions.top - panel.bottom;
+        assert!((0. ..16.).contains(&between), "{panel:?} over {actions:?}");
+        assert!(panel.top >= 0., "{panel:?}");
+        assert!(place("sketch-tools").bottom <= height);
+    }
 }
 
 #[test]

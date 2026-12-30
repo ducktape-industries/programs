@@ -123,7 +123,10 @@ pub(crate) fn batch(
             let asked: Vec<Asked> = batch.each.iter().map(|each| each.asked.clone()).collect();
             let askers = |asked: &Asked| ui::by_with_its_origin(view, asked, ladder, theme, cx);
             let groups: Vec<&Group> = batch.groups.iter().collect();
-            let marked = |at: usize, _: &Asked| mark(&batch.each[at], steps, ladder, theme);
+            let marked = |at: usize, _: &Asked| {
+                let mark = mark(&batch.each[at], steps, ladder, theme);
+                where_its_tick_stood(mark, ladder)
+            };
             let waits = |asked: &Asked| {
                 let each = batch.each.iter().find(|each| each.asked.n == asked.n)?;
                 let waits = design::capital(&each.waits_for(view.names())?);
@@ -429,6 +432,18 @@ fn value_of(names: &Names, asks: &Asks, varies: usize) -> String {
         Asks::One(said) => ui::varying_words(names, said, varies),
         Asks::Several { .. } => String::new(),
     }
+}
+
+fn where_its_tick_stood(mark: AnyElement, ladder: &Ladder) -> AnyElement {
+    div()
+        .flex_none()
+        .min_w(ladder.hit)
+        .min_h(ladder.hit)
+        .flex()
+        .items_center()
+        .justify_center()
+        .child(mark)
+        .into_any_element()
 }
 
 fn step_of(each: &Each) -> Option<Step> {
