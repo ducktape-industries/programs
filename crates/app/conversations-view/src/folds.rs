@@ -1,7 +1,7 @@
 //! A long message shut to its first lines until Show more: ten where its embedder folds long ones (`Given::fold`), whose
 //! cards, pictures, files, quotes and Details draw whole and count no line, a run of text left with none measured under the
-//! one over it; two in an unfolded run of agents' talk (`bursts`). The run the lines run out in ends under the last line that
-//! stands whole, so its pieces are measured one by one. And all a reader opened in place, which new code takes over.
+//! one over it. The run the lines run out in ends under the last line that stands whole, so its pieces are measured one by
+//! one. And all a reader opened in place, which new code takes over.
 use std::collections::{BTreeMap, BTreeSet};
 use std::ops::RangeInclusive;
 
@@ -9,12 +9,11 @@ use serde::{Deserialize, Serialize};
 use view::prelude::*;
 use view::{Div, Rems};
 
-use crate::markup::{self, Drawn, Part};
+use crate::markup::{Drawn, Part};
 use crate::message::ChatMessage;
 use crate::{Conversation, Pane};
 
 const SHUT_TO_TEN_LINES: Rems = design::rem(64. / 3. * 10.);
-const SHUT_TO_TWO_LINES: Rems = design::rem(64. / 3. * 2.);
 
 /// How many of a run's pieces are measured: a shut message ends in one of them, as each has a line.
 const PIECES_MEASURED: usize = 10;
@@ -70,7 +69,6 @@ pub(crate) struct Fold {
     ends: Option<(usize, u32)>,
     open: bool,
     found: bool,
-    holds_more: bool,
 }
 
 impl Folds {
@@ -168,13 +166,8 @@ impl Fold {
         self.ends.is_some_and(|(ends_in, _)| ends_in == run)
     }
 
-    fn shows_words_alone(&self) -> bool {
-        self.shut() && self.holds_more
-    }
-
     fn said(&self) -> Option<&'static str> {
-        let is_cut = self.taller() || self.holds_more;
-        let toggles = self.on && is_cut && !self.found;
+        let toggles = self.on && self.taller() && !self.found;
         toggles.then_some(match self.open {
             true => say!(show_less),
             false => say!(show_more),
@@ -224,13 +217,8 @@ fn key(pane: Pane, id: &str) -> String {
 impl Conversation {
     pub(crate) fn fold_of(&self, pane: Pane, message: &ChatMessage) -> Fold {
         let key = key(pane, &message.id);
-        let is_among_agents = self.is_among_agents(pane, &message.id);
-        let shut_to = match is_among_agents {
-            true => SHUT_TO_TWO_LINES,
-            false => SHUT_TO_TEN_LINES,
-        };
         let heights = self.folds.heights.get(&key).cloned().unwrap_or_default();
-        let budget = self.layout.pixels(shut_to).round() as u32;
+        let budget = self.layout.pixels(SHUT_TO_TEN_LINES).round() as u32;
         let mut runs = heights.iter().enumerate();
         let ends_in = runs.position(|(run, height)| *height > left_for(run, &heights, budget));
         let ends = ends_in.map(|run| {
@@ -242,14 +230,12 @@ impl Conversation {
             (run, stands.map_or(left, |stands| stands.round() as u32))
         });
         Fold {
-            on: self.folds.on || is_among_agents,
+            on: self.folds.on,
             heights,
             budget,
             ends,
             open: self.folds.open.contains(&key),
             found: self.find_current() == Some(message.seq),
-            holds_more: is_among_agents
-                && markup::holds_more_than_words(self, &message.blocks, &message.from),
         }
     }
 
@@ -329,9 +315,8 @@ pub(crate) fn body(
     cx: &mut Context<Conversation>,
 ) -> Vec<(Part, AnyElement)> {
     let fold = chat.fold_of(pane, message);
-    let shown = (pieces.into_iter()).filter(|drawn| drawn.folds || !fold.shows_words_alone());
     let mut parts: Vec<((bool, Part), Vec<AnyElement>)> = Vec::new();
-    for Drawn { folds, part, piece } in shown {
+    for Drawn { folds, part, piece } in pieces {
         let part = match chat.full_width {
             true => part,
             false => Part::Words,

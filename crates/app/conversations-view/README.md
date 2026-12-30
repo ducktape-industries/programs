@@ -334,10 +334,8 @@ What the two say to each other is `conversation::frame` (`crates/lib/conversatio
   room, since words do not go from under the eyes that read them. A run ends at it, at a row the embedder
   supplies and at the unread mark, and goes on over a new day, so between the words of two people there is one line
   however long the agents talked (a program's own run ends at a new day). Unfolded in
-  place, its messages stand beside a line, each shut to two lines of its words; the rest of them and its cards,
-  files, quotes and Details stand behind its Show more (`folds.rs`). A shut message ends under a line of
-  its words, never through one: between its paragraphs there is a way that is no line, so the first pieces of
-  the run its lines run out in are measured one by one (`folds::whole_lines`).
+  place, its messages stand beside a line, each as whole as any other of the conversation: who pressed to read
+  them is asked for no second press.
 - What a reader opened or folded in place, a run, a long message, a link's card, Details, a story's steps, an
   embedder's row or the rest of a thread's foot, stands so until they press it again: over a room left and
   entered, and as new code takes the view's state over (`Folds`, and `Offers::chosen` for a card that asks the
@@ -413,7 +411,8 @@ What the two say to each other is `conversation::frame` (`crates/lib/conversatio
   older than the oldest one read is listed or asked for, whether that message is drawn or left out; while a window around a landing may have
   newer messages below it, no row newer than its last one is listed.
 - `Given { fold, tag, inline, intro, posts, whole, rooms, seal, accessories, files }`: the embedder's settings and the
-  place's facts it owns: fold long messages; the tag whose posts alone are listed; only the linked post (`inline`); the intro over
+  place's facts it owns: fold long messages, each ending under a whole line of its words (`folds::whole_lines`);
+  the tag whose posts alone are listed; only the linked post (`inline`); the intro over
   the first message; `posts` when the embedder sends the place's posts; `whole` when, on showing the last
   main row at the foot, the loaded roots' replies are read with it; the revision of the rooms it names (0 names none);
   the revision of what its seal opens; the revision of the accessories it draws beside messages

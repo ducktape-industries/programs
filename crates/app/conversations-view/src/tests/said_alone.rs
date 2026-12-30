@@ -224,9 +224,6 @@ fn what_agents_say_to_one_another_is_one_line_and_what_is_said_to_a_person_stand
         assert_eq!(stands(&view), [1, 2, 3, 4, 5, 6]);
         assert!(cx.has_text("approved"), "{:?}", cx.texts());
         assert!(!cx.has_text(how_it_came_out), "it stands whole under it");
-        let is_talk = |id: &str| view.read(|chat| chat.is_among_agents(Pane::Timeline, id));
-        assert!(is_talk("m3") && is_talk("m4"));
-        assert!(!is_talk("m5"));
         cx.simulate_click("chat-burst-m3-toggle");
         cx.run_until_parked();
         assert!(!cx.has_text("approved"));
@@ -339,7 +336,7 @@ fn a_run_a_link_opened_stands_so_until_its_reader_leaves_the_room() {
 }
 
 #[test]
-fn an_unfolded_message_of_agents_shows_two_lines_of_its_words_and_the_rest_when_asked() {
+fn an_unfolded_run_of_agents_stands_whole_with_nothing_more_to_press() {
     let log = Block::Details {
         summary: vec![Span::plain("The whole log")],
         blocks: vec![Block::paragraph("line one")],
@@ -357,22 +354,11 @@ fn an_unfolded_message_of_agents_shows_two_lines_of_its_words_and_the_rest_when_
             let texts = cx.texts().into_iter();
             texts.filter(|text| text == "The whole log").count()
         };
-        assert_eq!(logs(&cx), 1, "a message with no words stands whole");
-        assert!(cx.find("chat-message-m4-fold-toggle").is_none());
-        let is_open = |cx: &TestAppContext| cx.has_text("Show less");
-        assert!(!is_open(&cx));
-        cx.simulate_click("chat-message-m3-fold-toggle");
-        cx.run_until_parked();
-        assert!(is_open(&cx));
         assert_eq!(logs(&cx), 2, "{:?}", cx.texts());
-        let state = cx.snapshot().expect("the view hands its state over");
-        (cx.restore::<Conversation>(&state)).expect("new code takes the state");
-        work_of(&mut cx, TECH);
-        assert_eq!(logs(&cx), 2, "as new code takes over: {:?}", cx.texts());
-        assert!(is_open(&cx), "{:?}", cx.texts());
-        cx.simulate_click("chat-message-m3-fold-toggle");
-        cx.run_until_parked();
-        assert_eq!(logs(&cx), 1);
+        for id in ["m3", "m4"] {
+            let more = format!("chat-message-{id}-fold-toggle");
+            assert!(cx.find(&more).is_none(), "{id}: {:?}", cx.texts());
+        }
     }
 }
 

@@ -278,13 +278,6 @@ impl Conversation {
         messages
     }
 
-    pub(crate) fn is_among_agents(&self, pane: Pane, id: &str) -> bool {
-        let drawn = self.drawn(pane);
-        let drawn = drawn.borrow();
-        let listing = drawn.listing.as_ref();
-        listing.is_some_and(|listing| listing.among_agents.contains(id))
-    }
-
     pub(crate) fn toggle_burst(&mut self, pane: Pane, id: &str, cx: &mut Context<Self>) -> bool {
         self.let_go();
         self.set_cursor(pane, crate::state::Cursor::on(id.to_owned()));

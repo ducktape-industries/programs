@@ -180,16 +180,6 @@ pub(crate) fn shows_a_figure(
     })
 }
 
-pub(crate) fn holds_more_than_words(
-    chat: &Conversation,
-    blocks: &[Block],
-    author: &Principal,
-) -> bool {
-    let pieces = pieces_of(chat, blocks, Some(author));
-    let has_words = pieces.iter().any(|(_, piece)| piece.folds(chat));
-    has_words && pieces.iter().any(|(_, piece)| !piece.folds(chat))
-}
-
 #[allow(clippy::too_many_arguments)]
 pub(crate) fn pieces<'a>(
     blocks: &'a [Block],
