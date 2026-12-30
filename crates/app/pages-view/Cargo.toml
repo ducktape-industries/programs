@@ -61,6 +61,8 @@ identity = { path = "../../system/identity" }
 # network
 base64.workspace = true
 ed25519-dalek.workspace = true
+# whether the network chose to be found by its link
+halo-contract = { path = "../../system/halo/contract" }
 profile-trait = { path = "../../traits/profile" }
 valset-contract = { path = "../../system/valset/contract" }
 programs-contract = { path = "../../system/programs/contract" }

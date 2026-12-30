@@ -16,6 +16,7 @@ use super::*;
 type OfIdentity = view::methods::Query<identity::Identity>;
 type OfValset = view::methods::Query<valset_contract::Contract>;
 type OfProfile = view::methods::Query<profile_trait::Asked>;
+type OfHalo = view::methods::Query<halo_contract::Contract>;
 type OfPages = view::methods::Query<pages::Pages>;
 type Sends = Submit<identity::Identity>;
 type Votes = Submit<valset_contract::Contract>;
@@ -26,6 +27,8 @@ const NOW: u64 = 1_800_000_000_000;
 const A_DAY: u64 = 24 * 60 * 60 * 1000;
 const SECRET: u8 = 7;
 const LINE: &str = "Anyone with the link sees this, with no account.";
+const ADDRESS: &str =
+    "Their browser connects to the computer dognet runs on, so they can see its internet address.";
 const OPENS: &str = "pages-outside";
 const MAKES: &str = "outside-make";
 const SHEET: &str = "outside-sheet";
@@ -42,6 +45,7 @@ struct Net {
     agreed_ahead: bool,
     operates: bool,
     is_kept_from_others: bool,
+    is_found_by_its_link: bool,
 }
 
 impl Default for Net {
@@ -54,6 +58,7 @@ impl Default for Net {
             agreed_ahead: false,
             operates: false,
             is_kept_from_others: false,
+            is_found_by_its_link: false,
         }
     }
 }
@@ -146,6 +151,16 @@ fn holds(cx: &TestAppContext, held: &Held, chain: Chain) {
     host.handle::<OfValset>(move |query| Ok(votes(&net.borrow(), query)));
     let net = held.clone();
     host.handle::<OfProfile>(move |query| Ok(profile(&net.borrow(), query)));
+    let net = held.clone();
+    host.handle::<OfHalo>(move |query| match query {
+        halo_contract::Query::OpensByLink => {
+            let through = net.borrow().is_found_by_its_link.then(|| vec![3; 32]);
+            Ok(halo_contract::Reply::OpensByLink(
+                through.into_iter().collect(),
+            ))
+        }
+        query => panic!("unexpected halo query: {query:?}"),
+    });
     let net = held.clone();
     host.handle::<Sends>(move |op| {
         let mut net = net.borrow_mut();
@@ -427,6 +442,27 @@ fn a_closed_network_says_who_approves_a_link_and_where_it_is_once_they_have() {
     assert!(is_said_open(&cx) & cx.has_text("Your link"));
     assert!(!says(&cx, "Waiting for"), "{:?}", cx.texts());
     assert!(cx.find(&copy_id(&drawn().0)).is_some());
+}
+
+#[test]
+fn whoever_makes_or_approves_a_link_reads_that_it_shows_the_computers_address() {
+    for is_found_by_its_link in [false, true] {
+        let net = Net {
+            is_closed: true,
+            is_found_by_its_link,
+            ..Net::default()
+        };
+        let (mut cx, _) = plans_on(net);
+        click(&mut cx, OPENS);
+        assert_eq!(cx.has_text(ADDRESS), is_found_by_its_link);
+        click(&mut cx, MAKES);
+        let asked = cx.host().requests::<Votes>();
+        let [valset_contract::Op::AskFrom { note, .. }] = asked.as_slice() else {
+            panic!("one vote is asked for: {asked:?}");
+        };
+        let is_told = note.lines().any(|line| line == ADDRESS);
+        assert_eq!(is_told, is_found_by_its_link, "{note}");
+    }
 }
 
 #[test]

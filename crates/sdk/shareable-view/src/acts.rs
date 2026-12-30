@@ -145,7 +145,8 @@ fn sends<V: Shares>(view: &mut V, secret: [u8; SECRET_BYTES as usize], cx: &mut 
     };
     let until = links.until(ways.now);
     let by_the_vote = ways.is_closed;
-    let note = opening_note(&thing, until);
+    let network = design::network_called(&chain);
+    let note = opening_note(&thing, until, ways.leads_home.then_some(network));
     let asked = by_the_vote.then(|| Asked::about(&thing, &chain, ways, note));
     let secret = SigningKey::from_bytes(&secret);
     let key = secret.verifying_key().to_bytes().to_vec();
@@ -218,15 +219,19 @@ async fn send(host: Host, op: Op, asked: Option<Asked>) -> Ended {
     host.ended(valset_contract::PROGRAM, sent).await
 }
 
-pub(crate) fn opening_note(thing: &Thing, until: u64) -> String {
+/// `leads_to` is the network whose computer a link leads to, where one does.
+pub(crate) fn opening_note(thing: &Thing, until: u64, leads_to: Option<&str>) -> String {
     let name = thing.name.as_str();
     let day = design::day(until);
+    let address = leads_to.map(|network| say!(they_see_its_address, network));
     let lines = [
-        say!(note_opens, name),
-        say!(open_until, day),
-        say!(note_shows).to_owned(),
-        say!(note_declined).to_owned(),
+        Some(say!(note_opens, name)),
+        Some(say!(open_until, day)),
+        Some(say!(note_shows).to_owned()),
+        address,
+        Some(say!(note_declined).to_owned()),
     ];
+    let lines: Vec<String> = lines.into_iter().flatten().collect();
     lines.join("\n")
 }
 

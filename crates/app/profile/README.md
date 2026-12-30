@@ -45,9 +45,12 @@ opens:
 {"set": {"name": "links", "value": {"text": "https://link.ducktape.industries"}}}
 ```
 
-That page opens the links of the networks it lists, so have whoever keeps it list this one first, or run a page of your
-own: anybody may, and it begins with identity's query `Opens`. Until this stands nobody here is offered a link in the
-app. Changing it changes the links copied from then on, and those already sent go on leading where they did.
+That page opens the links of every network that its short link finds at the coordinator new networks start with (valset's
+guide, `### Reach it from outside`, step 2), with nothing to ask of anybody: the browser connects to the computer the
+network runs on, and so whoever opens a link can see its internet address. Where the network has a web address, whoever
+keeps the page can list it, and its links are asked for there instead. Or run a page of your own: anybody may, and it
+begins with identity's query `Opens`. Until this stands nobody here is offered a link in the app. Changing it changes
+the links copied from then on, and those already sent go on leading where they did.
 
 ## Word a screen another way
 

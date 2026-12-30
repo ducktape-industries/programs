@@ -22,6 +22,7 @@
     "kept_until_voted_off_or_unseen": "It is deleted when the validators vote it off, or once none of those computers has been connected there for {days} days.",
     "move_the_mouse_and_type": "move the mouse and type",
     "powers_and_last": "{powers} and {last}",
+    "public_links_show_the_address": "While it is on, whoever opens a public link to a page or a file here can see the internet address of the computer this network runs on. That includes links made before.",
     "revoked": "revoked",
     "run_any_command_as_you": "run any command as you",
     "run_commands_in_a_sandbox": "run commands in a sandbox",

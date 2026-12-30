@@ -799,10 +799,6 @@
     "the web app",
     "웹 앱"
   ],
-  "what_is_kept": [
-    "What is kept",
-    "보관되는 것"
-  ],
   "what_it_changes": [
     "What it changes",
     "바뀌는 것"
@@ -814,6 +810,10 @@
   "what_it_was_for": [
     "What it was for",
     "무엇을 위한 투표였는지"
+  ],
+  "what_others_can_learn": [
+    "What others can learn",
+    "다른 사람이 알 수 있는 것"
   ],
   "what_this_does_not_reach": [
     "What this does not reach",

@@ -38,6 +38,9 @@ fn does(grants: &[Capability]) -> describe::Value {
 
 const KEPT_FOR_ITS_LINK: &str = "this network's name, a fingerprint of its first block, and the public keys of the computers that run it with each change of them. None of their addresses";
 
+const WHO_SEES_ITS_ADDRESS: &str =
+    "whoever opens a public link to a page or a file here, also one made before";
+
 const FORGOTTEN: &str = "forgets this network once one of its computers is connected to it again";
 
 fn named(label: &'static str, items: Vec<String>) -> Option<describe::Field> {
@@ -477,6 +480,10 @@ pub fn describe(op: &Op) -> describe::Description {
                     field(
                         "who can look it up",
                         Value::text("anyone who has this network's link"),
+                    ),
+                    field(
+                        "who can see the internet address of its computer",
+                        Value::text(WHO_SEES_ITS_ADDRESS),
                     ),
                     field(
                         "until",

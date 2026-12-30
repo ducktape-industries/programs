@@ -134,16 +134,20 @@ ephemeral key: it is on no account and becomes nobody's. Any program may let its
 own guide which and what of them is seen: pages and files do (`## Show a page to somebody with no account`,
 `## Show a file to somebody with no account`).
 
-Tell Dana these three before you open anything:
+Tell Dana these before you open anything:
 
 - The baker can pass the link on, and nobody here sees who read the page.
 - Its last day or an earlier end stops the reading. What was read or copied stays with whoever did.
 - Where anyone may join (valset's `QueryPolicy` says `signed` or `open`), whoever has the link can make an account too and read the rest. Should the network close later, the link opens nothing from then on, until the network opens again: on a closed one, only what the vote opened is shown.
+- Where the network's short link finds it (halo's `OpensByLink` is not empty), the baker's browser may connect to the very computer the network runs on. So whoever has the link can see that computer's internet address, which says roughly where it is, and the one it has on its own network.
 
 The baker reads it in a browser, on the web page this network names for its links: profile's
 `{"entries": {"names": ["links"]}}` answers its address, and null where there is none yet (profile's guide,
-`## Say which web page opens this network's links`). That page asks this network at its web address, so it takes one of
-those too (valset's guide, `### Give it a web address`).
+`## Say which web page opens this network's links`). That page has to find this network. It asks one it lists
+at a web address (valset's guide, `### Give it a web address`), and every other at the computer it runs on, which it
+finds once the validators chose that the short link does (`### Reach it from outside`, step 2). Where that computer's
+ducktape is too old to answer a browser the page says so, and an update ends it (valset's guide,
+`## Change what the network runs on`).
 
 1. A person makes the link on the page or the file itself, in the app, under *Public link*: their device makes the
    secret, keeps it for them and hands them the link to copy. Send them there with a link to the page. Where a link

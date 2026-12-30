@@ -18,6 +18,8 @@ ducklink.workspace = true
 ed25519-dalek.workspace = true
 error = { path = "../error" }
 futures.workspace = true
+# whether strangers are led to the computer the network runs on
+halo-contract = { path = "../../system/halo/contract" }
 # keeps each link's password for the reader's own devices
 files-sealed = { path = "../files-sealed", features = ["view", "personal"] }
 # the keys that open a thing to somebody with no account

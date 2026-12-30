@@ -9,6 +9,7 @@ const TURN: &str = "network-link-turn";
 const KEPT: &str = "While it is on, relay.example:9100 keeps this network’s name, a fingerprint of its first block, and the public keys of the computers that run it, with each change of them. It keeps none of their addresses.";
 const LOOKED_UP: &str = "Anyone who has the link can look this up there.";
 const UNTIL: &str = "It is deleted when the validators vote it off, or once none of those computers has been connected there for 90 days.";
+const ADDRESS: &str = "While it is on, whoever opens a public link to a page or a file here can see the internet address of the computer this network runs on. That includes links made before.";
 
 fn turned(through: Vec<Vec<u8>>) -> Motion {
     let op = halo::Op::OpenByLink { through };
@@ -37,7 +38,7 @@ fn the_short_link_is_turned_on_and_off_again_by_a_vote_each() {
     let (mut cx, held) = shows_on(closed, Link::off());
     let only_here =
         "duck://wasabi-725bcad1 opens this network only on a device that has been here before.";
-    let told = [KEPT, LOOKED_UP, UNTIL];
+    let told = [KEPT, LOOKED_UP, UNTIL, ADDRESS];
     reads(&cx, &[only_here, "Start a vote to turn it on"]);
     reads(&cx, &told);
     press(&mut cx, TURN);
@@ -64,7 +65,7 @@ fn where_anyone_may_make_an_account_the_link_asks_newcomers_for_no_invite() {
 }
 
 #[test]
-fn whoever_is_asked_to_agree_reads_what_is_kept_for_whom_and_until_when() {
+fn whoever_is_asked_to_agree_reads_what_is_kept_until_when_and_who_sees_the_address() {
     let on = turned(vec![server_key(0)]);
     let (cx, _) = on_chain(Net {
         link: Some(Link::off()),
@@ -72,7 +73,7 @@ fn whoever_is_asked_to_agree_reads_what_is_kept_for_whom_and_until_when() {
         asked: vec![request(&on, 2, &[READER, 3, 4, 5])],
         ..Net::default()
     });
-    let told = [KEPT, LOOKED_UP, UNTIL].join(" ");
+    let told = [KEPT, LOOKED_UP, UNTIL, ADDRESS].join(" ");
     reads(&cx, &["Short link: On", &told]);
 }
 
@@ -99,5 +100,5 @@ fn a_network_that_names_no_server_is_led_to_where_one_is_named() {
         ..Link::off()
     });
     reads(&cx, &["Needs a server", "Open Invites"]);
-    has_none(&cx, &[TURN, "network-head-kept"]);
+    has_none(&cx, &[TURN, "network-head-told"]);
 }

@@ -43,9 +43,9 @@ fn means(on: On, state: State) -> String {
     }
 }
 
-fn kept(on: On, servers: &[String]) -> Div {
-    let lines = design::kept_for_a_link(servers);
-    let head = heading("network-head-kept", say!(what_is_kept), on);
+fn told(on: On, servers: &[String]) -> Div {
+    let lines = design::agreed_to_with_a_short_link(servers);
+    let head = heading("network-head-told", say!(what_others_can_learn), on);
     let lines = lines.into_iter().map(|line| quiet(line, on));
     group().child(head).children(lines)
 }
@@ -78,10 +78,10 @@ pub fn sections(on: On, cx: &mut Context<Operations>) -> Vec<Div> {
     let means = quiet(means(on, link.state), on);
     let top = group().child(means).children(elsewhere);
     let is_kept_somewhere = !link.servers.is_empty();
-    let kept = is_kept_somewhere.then(|| kept(on, &link.servers));
+    let told = is_kept_somewhere.then(|| told(on, &link.servers));
     let votes = vote::open_for(on, Setting::Link);
     let votes: Vec<Div> = votes.map(|open| vote::open(on, open)).collect();
     let turns = turns(on, link, cx);
-    let first = std::iter::once(top).chain(kept);
+    let first = std::iter::once(top).chain(told);
     first.chain(votes).chain(turns).collect()
 }

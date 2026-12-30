@@ -8,6 +8,7 @@ use view::methods::{Description, HostRoute, ProgramDescribe, Query as Ask};
 use super::*;
 
 type OfProfile = Ask<profile_trait::Asked>;
+type OfHalo = Ask<halo_contract::Contract>;
 
 const README: &str = "/shared/readme.txt";
 const OPENS: &str = "files/outside";
@@ -33,6 +34,8 @@ fn at_shared(net: &Network, touch: bool) -> TestAppContext {
         let page = profile_trait::Value::Text("https://link.example.org".to_owned());
         Ok(profile_trait::Reply::Entries(vec![Some(page); names.len()]))
     });
+    cx.host()
+        .handle::<OfHalo>(|_| Ok(halo_contract::Reply::OpensByLink(Vec::new())));
     cx.host()
         .handle::<ProgramDescribe>(|_| Ok(Some(Description::default())));
     cx.host()

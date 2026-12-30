@@ -49,6 +49,7 @@
     "public_link": "Public link",
     "slide_to_ask_for_approval": "Slide to ask for approval",
     "slide_to_end": "Slide to end",
+    "they_see_its_address": "Their browser connects to the computer {network} runs on, so they can see its internet address.",
     "waiting_for_approval": "Waiting for approval",
     "waiting_for_names_to_approve": "Waiting for {names} to approve it",
     "waiting_for_you_to_approve": "Waiting for you to approve it",

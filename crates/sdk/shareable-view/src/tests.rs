@@ -54,6 +54,7 @@ fn ways() -> Ways {
         names: BTreeMap::from([(9, "Ada".to_owned())]),
         now: NOW,
         tells: true,
+        leads_home: false,
     }
 }
 
@@ -171,11 +172,17 @@ fn a_link_says_until_when_it_opens_and_who_opened_it() {
 fn a_validator_reads_what_opens_to_whom_and_until_when() {
     let thing = holding(Vec::new()).thing.unwrap();
     let day = design::day(NOW);
-    let note = opening_note(&thing, NOW);
+    let note = opening_note(&thing, NOW, None);
     let opens = "Anyone who has the link can read Picnic, with no account.";
     let begins = format!("{opens}\nOpen until {day}\n");
     assert!(note.starts_with(&begins), "{note}");
     assert_eq!(note.lines().count(), 4);
+    let leads_home = opening_note(&thing, NOW, Some("harbor"));
+    let address = "Their browser connects to the computer harbor runs on, so they can see its internet address.";
+    assert!(
+        leads_home.lines().any(|line| line == address),
+        "{leads_home}"
+    );
     assert!(ending_note(&thing).starts_with("The link that shows Picnic to people outside"));
 }
 

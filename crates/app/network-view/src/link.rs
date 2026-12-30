@@ -98,6 +98,6 @@ pub async fn said(host: &Host, through: &[Vec<u8>]) -> Line {
         )
     });
     let servers: Vec<String> = named.collect();
-    let kept = design::kept_for_a_link(&servers).join(" ");
-    Line::of(What::Setting, say!(short_link_on), kept)
+    let agreed_to = design::agreed_to_with_a_short_link(&servers).join(" ");
+    Line::of(What::Setting, say!(short_link_on), agreed_to)
 }

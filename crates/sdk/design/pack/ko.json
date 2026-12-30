@@ -63,6 +63,10 @@
     "Program · {program}",
     "프로그램 · {program}"
   ],
+  "public_links_show_the_address": [
+    "While it is on, whoever opens a public link to a page or a file here can see the internet address of the computer this network runs on. That includes links made before.",
+    "켜져 있는 동안 이곳의 페이지나 파일을 공개 링크로 여는 사람은 이 네트워크가 돌아가는 컴퓨터의 인터넷 주소를 볼 수 있습니다. 전에 만든 링크도 마찬가지입니다."
+  ],
   "resource": [
     "Resource",
     "리소스"

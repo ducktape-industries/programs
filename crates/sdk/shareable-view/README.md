@@ -6,12 +6,14 @@ somebody with no account. Whether it does is identity's to say: an ephemeral key
 carries the secret, which people here call the password in the link. This crate is the part of a view
 where a person makes such a link, copies it and ends it, the same over every program's things.
 
-Four facts stand here, each on who says it. Whether a link opens the thing now (`ShownOutside`), and which
+Five facts stand here, each on who says it. Whether a link opens the thing now (`ShownOutside`), and which
 links it has (`EphemeralKeys`), is identity's, so a stopped opener and a closed network are judged there
 and nowhere again. Whether this reader opens one herself or asks for it is valset's (`QueryPolicy`), and so
 is whose approval it then takes (vote-view's `Voters`). Which web page opens this network's links is the network's own word, in its profile
-(`links`): that page has to know how to reach it, so until the network names one, no link is offered. The
-password is nobody's but its maker's: it is kept among the view's shared
+(`links`): that page has to know how to reach it, so until the network names one, no link is offered. Whether whoever
+opens a link may see the internet address of the computer the network runs on is halo's: a network that chose to
+be found by its link (`OpensByLink`) is one whose computer answers a browser directly, and the sheet and the note
+to its validators say so. The password is nobody's but its maker's: it is kept among the view's shared
 settings (files-sealed), which only her own devices open, before the op leaves, so that a link that
 opens is never one nobody can give. What is left where a vote was declined opens nothing.
 

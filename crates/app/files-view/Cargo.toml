@@ -65,6 +65,8 @@ files = { path = "../files" }
 ownership = { path = "../../system/ownership" }
 identity = { path = "../../system/identity" }
 scheduler = { path = "../../system/scheduler" }
+# whether the network chose to be found by its link
+halo-contract = { path = "../../system/halo/contract" }
 # the web page the network names to open its links
 profile-trait = { path = "../../traits/profile" }
 # `examples/files-live.rs` and the tests: the real `files` program on the fake node

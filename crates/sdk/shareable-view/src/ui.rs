@@ -75,6 +75,8 @@ pub fn sheet<V: Shares>(on: Drawn, cx: &mut Context<V>) -> Option<AnyElement> {
     let name = links.thing.as_ref().map(|thing| thing.name.clone());
     let name = name.map(|name| design::row_caption(name, ladder, theme));
     let network = design::network_called(shown.chain);
+    let leads_home = links.ways.ready().is_some_and(|ways| ways.leads_home);
+    let address = leads_home.then(|| say!(they_see_its_address, network));
     let refused = links.refused.clone().map(|why| {
         design::alerted(div().id("outside-refused"))
             .text_type(ladder.secondary)
@@ -87,6 +89,7 @@ pub fn sheet<V: Shares>(on: Drawn, cx: &mut Context<V>) -> Option<AnyElement> {
         .gap(space::LG)
         .p(space::BLOCK)
         .child(design::quiet(say!(who_has_link_opens_it, network), theme))
+        .children(address.map(|says| design::quiet(says, theme)))
         .children(standing(on, cx))
         .children(asked(on))
         .children(refused)

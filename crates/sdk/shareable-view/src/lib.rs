@@ -82,6 +82,8 @@ struct Ways {
     now: u64,
     /// Whether whoever asks for a vote is told how it ended. An older valset tells nobody.
     tells: bool,
+    /// Whether whoever opens a link may be led to the computer the network runs on, which shows its address.
+    leads_home: bool,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -336,7 +338,11 @@ async fn ways(host: Host, reader: Option<u64>, openers: Vec<u64>) -> Result<Ways
         }
     };
     let tells = async { Ok(acts::tells(host).await) };
-    let (policy, page, votes, voters, clock, faces, operates, tells) = futures::try_join!(
+    let leads_home = async {
+        let through = host.query_where_known(halo_contract::ask::OpensByLink);
+        Ok::<bool, Error>(through.await?.is_some_and(|through| !through.is_empty()))
+    };
+    let (policy, page, votes, voters, clock, faces, operates, tells, leads_home) = futures::try_join!(
         host.query(valset_contract::ask::QueryPolicy),
         page(host),
         votes::read(host, reader),
@@ -345,6 +351,7 @@ async fn ways(host: Host, reader: Option<u64>, openers: Vec<u64>) -> Result<Ways
         view::accounts::named(host, openers.iter().copied()),
         operates,
         tells,
+        leads_home,
     )?;
     let named = openers.into_iter().filter_map(|account| {
         let name = faces.name(&Principal::Account(account))?;
@@ -359,6 +366,7 @@ async fn ways(host: Host, reader: Option<u64>, openers: Vec<u64>) -> Result<Ways
         names: named.collect(),
         now: clock.time,
         tells,
+        leads_home,
     })
 }
 
