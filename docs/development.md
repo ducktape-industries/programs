@@ -279,6 +279,7 @@ rots unrun:
 | `vendored` | a push to main, one run at a time, then the newest that waited | the fuzz corpora (`tools/fuzz-corpus.sh`); the vendored openmls against the published crate (`tools/vendor-openmls.sh check`) |
 | `reproducible` | a push to main, one run at a time, then the newest that waited | every program and view built, gated and packed as a founding (`make wasm-founding`, `make view-wasm-check`), then every artifact built a second time to the same bytes (`make wasm-reproducible`) |
 | `guide` | a push to main, one run at a time, then the newest that waited | the commands of programs' guide, "Build an app of your own", in an empty folder (`make guide-check`) |
+| `known-holes` | a new entry in the list of holes in Rust's libraries that Feeds follows (`announced`), and a push to main, one run at a time, then the newest that waited | whether a library locked here has a known hole or was withdrawn, but for what `deny.toml` carries with its reason (tools `known-holes.py`) |
 
 A new check goes in one of them. One that takes seconds is a script `tools/check-<what>.py`, or `tools/<what>-test.py`
 for a tool's own test: `lint` runs each the tree holds beside clippy, and names none, since forge reads the workflow as the
@@ -289,7 +290,8 @@ and `guide`, asks for `["after-landing"]` in its place: no merge waits for it, w
 waits for the `merge` machines below, so it goes to the others. `reproducible` alone asks for `["whole-build"]`: it builds
 everything twice, over four hours of processor time, which not every one of those machines ends within the hour beside other
 builds. Its file says `awaited` only where somebody waits on what
-it makes, as a release: without that it takes a place no such run wants, by night on a full day. `lint` keeps `["check"]` on a push too: it is
+it makes, as a release: without that it takes a place no such run wants, by night on a full day. `known-holes` keeps
+`["check"]`: it takes a minute or two, and a hole that is new waits behind no build. `lint` keeps `["check"]` on a push too: it is
 the job a change's heads run, and the build that run keeps is the one the next heads start from. A job whose output ships or is committed asks for
 `["pods"]` instead, and that computer never takes it. A job the merge line runs for minutes asks for
 `["merge"]` in place of `check`, as those of `gates` do: every change behind a landing waits for its

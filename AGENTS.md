@@ -96,7 +96,8 @@ know of it decides the road it takes.
   the head is approved. Both are required statuses. That squash is the commit `main` then holds, so a commit of
   `main` has passed the tests. What it has not passed yet is a lint that only the merge breaks and the wasm
   build: a push to `main` runs `lint.toml`, `reproducible.toml` (every program and view built and packed as
-  the founding does, with the fast profile), `guide.toml` and `vendored.toml`, one run of each at a time, which
+  the founding does, with the fast profile), `guide.toml`, `vendored.toml` and `known-holes.toml` (the libraries
+  we lock, which a new entry in the advisory list starts too), one run of each at a time, which
   goes on to its end even when a newer push lands. Release bytes are built once where they ship, by a deploy's
   `make wasm-program`, which builds the programs it names and no other, and by each release's pack.
   Every job that builds runs cargo as `target-used cargo` and ends with `target-used sweep`, so its cache
