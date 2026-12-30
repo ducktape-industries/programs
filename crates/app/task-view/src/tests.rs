@@ -648,6 +648,35 @@ fn embeds_the_talk(cx: &TestAppContext) -> bool {
     cx.find("task-talk-frame").is_some()
 }
 
+fn path_to(cx: &TestAppContext, key: &str, covered: bool) -> Vec<view::wire::ElementIdWire> {
+    let mut path = Vec::new();
+    let mut hidden = false;
+    let mut node = cx.root();
+    loop {
+        path.extend(node.identity().cloned());
+        if let Some(style) = node.style() {
+            hidden |= cx.styles()[style].display == Some(view::wire::gpui::Display::None);
+        }
+        if node.key() == Some(key) {
+            break;
+        }
+        node = node
+            .children()
+            .iter()
+            .find(|child| holds(child, key))
+            .unwrap_or_else(|| panic!("the opened task keeps {key}"));
+    }
+    assert_eq!(hidden, covered, "{key}");
+    path
+}
+
+fn talk_seat(cx: &TestAppContext, covered: bool) -> (Vec<view::wire::ElementIdWire>, String, u64) {
+    let path = path_to(cx, "task-talk-frame", covered);
+    let given = talk_given(cx);
+    assert!(!given.hidden, "the conversation stays open");
+    (path, talk_link(cx), given.visit)
+}
+
 fn last_step(cx: &TestAppContext) -> Option<view::methods::Navigation> {
     cx.host().requests::<view::methods::HostNavigate>().pop()
 }

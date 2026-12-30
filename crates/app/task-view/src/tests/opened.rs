@@ -168,8 +168,7 @@ fn what_the_task_said_before_is_read_in_its_details_the_newest_first_and_never_i
         route(&mut cx, "1111");
         lacks(&cx, &WENT[1..]);
         details(&mut cx);
-        let beside = size == WINDOW;
-        assert_eq!(cx.find("task-now").is_some(), beside);
+        path_to(&cx, "task-now", size == PHONE);
         reads_in_order(&cx, &["How it went", WENT[1], WENT[3], WENT[4]]);
         assert!(cx.find("task-went-8-0").is_some());
         assert!(cx.find("task-went-9-0").is_none(), "it says that now");
@@ -285,12 +284,13 @@ fn rows_a_node_could_not_read_are_answered_as_unread_and_asked_again_once_it_can
 #[test]
 fn the_details_stand_beside_the_flow_where_there_is_room_and_else_in_its_place() {
     let mut cx = in_a_window("1111");
+    let seat = talk_seat(&cx, false);
     details(&mut cx);
     has(&cx, &["Agent record"]);
-    assert!(embeds_the_talk(&cx));
+    assert_eq!(talk_seat(&cx, false), seat);
     press(&mut cx, "task-details-shut");
     lacks(&cx, &["Agent record"]);
-    let mut cx = on_a_phone("1111");
+    assert_eq!(talk_seat(&cx, false), seat);
     let leaves: [fn(&mut TestAppContext); 2] = [
         |cx| press(cx, "task-details-back"),
         |cx| {
@@ -298,13 +298,17 @@ fn the_details_stand_beside_the_flow_where_there_is_room_and_else_in_its_place()
             cx.run_until_parked();
         },
     ];
-    for leave in leaves {
-        details(&mut cx);
-        has(&cx, &["Agent record"]);
-        assert!(!embeds_the_talk(&cx));
-        leave(&mut cx);
-        lacks(&cx, &["Agent record"]);
-        assert!(embeds_the_talk(&cx) && shows_task(&cx));
+    for size in [PHONE, (500., 844.)] {
+        let mut cx = shown("1111", size);
+        let seat = talk_seat(&cx, false);
+        for leave in leaves {
+            details(&mut cx);
+            has(&cx, &["Agent record"]);
+            assert_eq!(talk_seat(&cx, true), seat);
+            leave(&mut cx);
+            lacks(&cx, &["Agent record"]);
+            assert_eq!(talk_seat(&cx, false), seat);
+        }
     }
 }
 
@@ -599,6 +603,7 @@ fn the_panes_keep_their_places_over_a_run_of_widths_with_nothing_drawn_again() {
     let detail = view::design::width::DETAIL as f32;
     let mut cx = in_a_window("1111");
     details(&mut cx);
+    let seat = talk_seat(&cx, false);
     let renders = cx.renders();
     for width in 1400..1600 {
         cx.simulate_resize(width as f32, 900.);
@@ -609,7 +614,10 @@ fn the_panes_keep_their_places_over_a_run_of_widths_with_nothing_drawn_again() {
     assert!(embeds_the_talk(&cx) && cx.find("task-details-resize").is_some());
     cx.simulate_resize(1000., 900.);
     assert!(cx.renders() > renders, "both no longer fit beside the list");
-    assert!(!embeds_the_talk(&cx) && cx.has_text("Agent record"));
+    has(&cx, &["Agent record"]);
+    assert_eq!(talk_seat(&cx, true), seat);
+    cx.simulate_resize(1600., 900.);
+    assert_eq!(talk_seat(&cx, false), seat);
 }
 
 #[test]
@@ -834,8 +842,9 @@ fn a_route_to_a_message_lands_the_flow_on_it_and_one_to_a_notice_opens_it_at_its
     route(&mut cx, "task:1111/622");
     assert!(talk_link(&cx).ends_with("/622"), "one with words under it");
     details(&mut cx);
-    assert!(!embeds_the_talk(&cx));
+    assert!(talk_seat(&cx, true).1.ends_with("/622"));
     route(&mut cx, "task:1111/620");
+    lacks(&cx, &["Agent record"]);
     assert!(
         talk_link(&cx).ends_with("/620"),
         "the details leave the flow its place"

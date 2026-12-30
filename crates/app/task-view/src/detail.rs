@@ -1,11 +1,11 @@
 //! The opened task: under its title what it says of itself now and whose turn it is, then the flow of what
 //! people and agents wrote there with the field to answer in. Its details stand beside the flow where there
 //! is room, and else in its place.
-use view::design::{Ladder, Nav, TitleRow, space};
+use view::design::{Nav, TitleRow, space};
 use view::prelude::*;
 use view::{Div, FontWeight, Stateful};
 
-use crate::measures::{Opened, OpenedLook};
+use crate::measures::OpenedLook;
 use crate::panes::{Details, Panes};
 use crate::ui::READING;
 use crate::{Head, Tasks, facts, flow, turns, went};
@@ -222,7 +222,11 @@ fn details_beside(view: &Tasks, look: &OpenedLook, cx: &mut Context<Tasks>) -> D
         .child(facts::section(view, look, cx))
 }
 
-fn details_in_place(view: &Tasks, look: &OpenedLook, cx: &mut Context<Tasks>) -> AnyElement {
+pub(crate) fn details_in_place(
+    view: &Tasks,
+    look: &OpenedLook,
+    cx: &mut Context<Tasks>,
+) -> AnyElement {
     let OpenedLook { ladder, theme, .. } = look;
     let back = cx.listener(|view: &mut Tasks, _: &ClickEvent, _, cx| view.toggle_details(cx));
     design::page(
@@ -277,6 +281,7 @@ fn in_a_window(
     view: &Tasks,
     task: Option<&Head>,
     beside: bool,
+    details: Details,
     look: &OpenedLook,
     cx: &mut Context<Tasks>,
 ) -> AnyElement {
@@ -298,10 +303,9 @@ fn in_a_window(
         .flex()
         .flex_col()
         .child(column(view, task, false, look, cx));
-    let is_docked = task.is_some() && view.details_stand(cx) == Details::Docked;
-    let shown = match is_docked {
-        false => div().flex().child(column.flex_1().min_w_0()),
-        true => {
+    let shown = match details {
+        Details::Folded | Details::InPlace => div().flex().child(column.flex_1().min_w_0()),
+        Details::Docked => {
             let panes = Panes::of(view);
             let edge = design::divider(
                 "task-details-resize",
@@ -333,15 +337,11 @@ pub(crate) fn task_page(
     view: &Tasks,
     id: u32,
     beside: bool,
-    ladder: &Ladder,
-    theme: &Theme,
+    details: Details,
+    look: &OpenedLook,
     cx: &mut Context<Tasks>,
 ) -> AnyElement {
-    let look = OpenedLook {
-        sizes: Opened::of(ladder),
-        ladder: *ladder,
-        theme: *theme,
-    };
+    let OpenedLook { ladder, theme, .. } = look;
     let task = view.open.head().cloned();
     let is_here = task.is_some() || view.open.is_being_read();
     if !is_here {
@@ -357,15 +357,11 @@ pub(crate) fn task_page(
             false => Nav::back(1, back),
         };
         let page = design::page("task-page", say!(task), nav, ladder, theme);
-        return page.child(gone(view, id, &look, cx)).into_any_element();
-    }
-    let is_in_place = task.is_some() && view.details_stand(cx) == Details::InPlace;
-    if is_in_place {
-        return details_in_place(view, &look, cx);
+        return page.child(gone(view, id, look, cx)).into_any_element();
     }
     let is_a_phones = ladder.touch && !beside;
     match is_a_phones {
-        true => on_a_phone(view, task.as_deref(), &look, cx),
-        false => in_a_window(view, task.as_deref(), beside, &look, cx),
+        true => on_a_phone(view, task.as_deref(), look, cx),
+        false => in_a_window(view, task.as_deref(), beside, details, look, cx),
     }
 }

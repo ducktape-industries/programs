@@ -13,6 +13,7 @@ use working_view::lists::{Look, Sizes, is_wide, section_head};
 
 use crate::laid::{Key, Line};
 use crate::list::{Began, List, PutAway};
+use crate::measures::{Opened, OpenedLook};
 use crate::panes::{Details, Panes};
 use crate::sections::{Beside, CLOSED, Section};
 use crate::task_row::{self, Drawn};
@@ -454,23 +455,44 @@ impl Render for Tasks {
                 |view: &mut Tasks, width| view.list_w = width,
             )
         });
-        let page = match (self.drafted(), self.opened) {
-            (Some(making), _) => {
-                Some(making::page(self, making, beside, ladder, &theme, cx).into_any_element())
-            }
-            (None, Some(id)) => Some(detail::task_page(self, id, beside, ladder, &theme, cx)),
-            (None, None) => None,
+        let draft = self.drafted();
+        let details = match (draft, self.open.head()) {
+            (None, Some(_)) => self.details_stand(cx),
+            _ => Details::Folded,
         };
-        let task_pane = page.map(|page| {
-            let pane = div().h_full().flex().flex_col().child(page);
+        let shows_details = details == Details::InPlace;
+        let task_pane = panes.has_a_task().then(|| {
+            let look = OpenedLook {
+                sizes: Opened::of(ladder),
+                ladder: *ladder,
+                theme,
+            };
+            let cover = match draft {
+                Some(making) => {
+                    Some(making::page(self, making, beside, ladder, &theme, cx).into_any_element())
+                }
+                None if shows_details => Some(detail::details_in_place(self, &look, cx)),
+                None => None,
+            };
+            let opened = self.opened.map(|id| {
+                let page = detail::task_page(self, id, beside, details, &look, cx);
+                match cover.is_some() {
+                    true => div().hidden().child(page).into_any_element(),
+                    false => page,
+                }
+            });
+            let pane = div()
+                .h_full()
+                .flex()
+                .flex_col()
+                .children(cover)
+                .children(opened);
             match list_beside {
                 true => panes.list.rest(pane),
                 false => pane.flex_1().min_w(px(0.)),
             }
         });
-        let drafting = self.drafted().is_some();
-        let has_details_over = !drafting && self.details_stand(cx) == Details::InPlace;
-        let shows_details = has_details_over && self.open.head().is_some();
+        let drafting = draft.is_some();
         let is_pushed = drafting || (self.opened.is_some() && self.visits.pops(1));
         let pushed = shows_details || (!beside && is_pushed);
         let (told_at, told) = self.tells();

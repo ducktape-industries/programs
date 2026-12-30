@@ -27,7 +27,8 @@ fn an_opened_task_says_its_title_once_whatever_stands_beside_it() {
         let mut cx = alone(size, touch);
         assert_eq!(times_said(&cx, TITLE), 1, "{:?}", cx.texts());
         details(&mut cx);
-        assert_eq!(times_said(&cx, TITLE), 0, "in its place: {:?}", cx.texts());
+        path_to(&cx, "task-head", true);
+        assert_eq!(times_said(&cx, TITLE), 1, "{:?}", cx.texts());
     }
     let mut cx = routed(false, "1111");
     cx.simulate_resize(1600., 900.);

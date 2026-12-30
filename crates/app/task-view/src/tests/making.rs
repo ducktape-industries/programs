@@ -302,6 +302,24 @@ fn a_task_with_no_title_is_not_sent() {
 }
 
 #[test]
+fn cancelling_a_new_task_uncovers_the_same_conversation() {
+    let mut cx = seated(false);
+    route(&mut cx, "1111");
+    let seat = talk_seat(&cx, false);
+    press(&mut cx, "tasks-new");
+    assert!(drafts(&cx));
+    assert_eq!(talk_seat(&cx, true), seat);
+    press(&mut cx, "task-new-cancel");
+    assert_eq!(talk_seat(&cx, false), seat);
+    cx.simulate_resize(390., 844.);
+    asked_to_make(&mut cx, 7, "Task");
+    assert_eq!(talk_seat(&cx, true), seat);
+    cx.simulate_back();
+    cx.run_until_parked();
+    assert_eq!(talk_seat(&cx, false), seat);
+}
+
+#[test]
 fn the_apps_new_menu_is_answered_with_the_task_made_or_as_let_go() {
     let mut cx = seated(false);
     takes_as(&cx, 1111);
