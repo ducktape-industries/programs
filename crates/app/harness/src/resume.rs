@@ -797,6 +797,9 @@ pub(crate) async fn resume(ctx: Ctx, id: u64) -> Result<(), Error> {
     match own_runs::this(&ctx)? {
         Some((_, begun)) => woken(&ctx, id, begun.entry).await,
         None => {
+            if crate::whole_turns::lost_its_talk(&ctx, id)? {
+                withdraw(&ctx, id).await?;
+            }
             let_go(&ctx, id);
             picked_up(&ctx, id)?;
             own_runs::go_on(&ctx, id).await;

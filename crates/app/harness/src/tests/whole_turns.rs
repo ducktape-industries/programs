@@ -12,9 +12,12 @@ use harness_provider_trait::Answering;
 use model_wire::{Block, Class, Event as Says, Failure, Filled, Over, Stop as Stops, Usage};
 
 use super::buried::{link_to_the_thread, linked, starts};
+use super::conversations::bind;
 use super::pictures::{attached, put, put_with};
+use super::under_way::{YARD, discussed_yard_on, finish, shut};
 use super::*;
 use crate::buried::NEWER_POSTS;
+use crate::schema::tests::packed;
 use crate::{Draft, DraftHeld, PostFate, PostHeard};
 
 const COMMAND: &str = "coder";
@@ -1843,4 +1846,112 @@ fn closing_a_conversation_withdraws_its_turn_where_it_was_asked() {
     chain.submit(signed(ADA), PROGRAM, &close).unwrap();
     let ctx = chain.host(acp::PROGRAM).query(chain.env(acp::PROGRAM));
     assert!(halo_queue::call_of(&ctx, turn.id).unwrap().is_none());
+}
+
+fn at_the_ark() -> Place {
+    Place::Resource {
+        resource: ::conversations::Resource::new(YARD, "ship", "ark"),
+        root: None,
+    }
+}
+
+/// Scout is at a turn in the conversation bound to a ship of the yard, the ark.
+fn builds_the_ark() -> (World, u64, Turn) {
+    let its_code = vec![(acp::PROGRAM, packed::<acp::Acp>())];
+    let world = discussed_yard_on(brought(&["network_call", GATHER]), its_code);
+    let thread = bind(&world, ADA, at_the_ark()).unwrap();
+    let ask = ::conversations::Op::Post {
+        at: at_the_ark().address(),
+        message_id: "m1".into(),
+        blocks: ::conversations::parse_message(&world.asks("build it")),
+        in_timeline: false,
+    };
+    let chain = &world.chain;
+    chain
+        .submit(signed(ADA), ::conversations::PROGRAM, &ask)
+        .unwrap();
+    let turn = turn(chain);
+    begins(chain, &turn);
+    (world, thread, turn)
+}
+
+/// A call of that turn ends the work on the ark, which closes the conversation.
+fn finishes_the_ark(world: &World, thread: u64, turn: &Turn) {
+    let chain = &world.chain;
+    says(chain, turn, 1, a_call("c1", "network_call", finish("ark")));
+    runs(chain, "c1");
+    assert!(thread_row(chain, thread).closed);
+    assert!(goes_on(chain, turn));
+}
+
+fn goes_on(chain: &MockChain, turn: &Turn) -> bool {
+    turns_open(chain).contains(&turn.id)
+}
+
+#[test]
+fn a_turn_that_ends_its_own_work_goes_on_to_its_end_and_what_it_used_is_kept() {
+    let of_a_gather = json!({ "calls": [{ "tool": "network_call", "input": finish("ark") }] });
+    for (tool, input) in [("network_call", finish("ark")), (GATHER, of_a_gather)] {
+        let (world, thread, turn) = builds_the_ark();
+        let chain = &world.chain;
+        says(chain, &turn, 1, a_call("c1", tool, input));
+        assert!(!may_end(chain, &turn), "{tool}: its call runs");
+        runs(chain, "c1");
+        assert!(thread_row(chain, thread).closed, "{tool}");
+        let came = returned(chain, &turn, "c1").expect("its agent hears what came of the call");
+        assert_eq!(came["failed"], false, "{tool}: {came}");
+        assert!(may_end(chain, &turn), "{tool}: nothing it brings is heard");
+        says(chain, &turn, 2, text("The ark is built."));
+        let used = Usage {
+            input: 248_000,
+            output: 1_566,
+            ..Usage::default()
+        };
+        ends_with(chain, &turn, used, None);
+        let mut newest_first = frames(chain, thread).into_iter().rev();
+        let kept = newest_first.find_map(|body| match body {
+            Body::Turn { usage, .. } => Some((usage.input, usage.output)),
+            _ => None,
+        });
+        assert_eq!(kept, Some((used.input, used.output)), "{tool}");
+        assert_eq!(thread_row(chain, thread).asking, Asking::Idle);
+    }
+}
+
+#[test]
+fn work_somebody_else_ends_stops_a_turn_whatever_call_of_it_is_still_out() {
+    let (world, thread, turn) = builds_the_ark();
+    let chain = &world.chain;
+    let long = json!({ "program": YARD, "op": { "lay_owed": { "ship": "dove" } } });
+    says(chain, &turn, 1, a_call("c1", "network_call", long));
+    runs(chain, "c1");
+    assert!(returned(chain, &turn, "c1").is_none(), "its answer is out");
+    shut(&world, "ark");
+    assert!(thread_row(chain, thread).closed);
+    assert!(!goes_on(chain, &turn));
+}
+
+#[test]
+fn closing_a_closed_conversation_stops_the_turn_that_goes_on_in_it() {
+    let (world, thread, turn) = builds_the_ark();
+    let chain = &world.chain;
+    finishes_the_ark(&world, thread, &turn);
+    let close = Op::Close { thread };
+    let strangers = chain.submit(signed(BO), PROGRAM, &close).unwrap_err();
+    assert_eq!(strangers.code, ::program::code::UNAUTHORIZED);
+    assert!(goes_on(chain, &turn));
+    chain.submit(signed(ADA), PROGRAM, &close).unwrap();
+    assert!(!goes_on(chain, &turn));
+    let changes_nothing = chain.submit(signed(BO), PROGRAM, &close);
+    assert!(changes_nothing.is_ok(), "{changes_nothing:?}");
+}
+
+#[test]
+fn a_talk_that_goes_on_in_another_conversation_ends_the_turn_the_closed_one_is_at() {
+    let (world, thread, turn) = builds_the_ark();
+    let chain = &world.chain;
+    finishes_the_ark(&world, thread, &turn);
+    let heir = bind(&world, ADA, at_the_ark()).unwrap();
+    assert_ne!(heir, thread);
+    assert!(!goes_on(chain, &turn), "one session is never open twice");
 }

@@ -148,6 +148,18 @@ pub(crate) fn told_afresh(ctx: &ExecCtx, thread: &ThreadRow, agent: &Agent) -> R
     Ok(())
 }
 
+/// Whether a closed conversation is at a turn of a talk that another has by now. The agent keeps one
+/// session of a talk, and two turns at once would write in it, so the older ends as it is resumed.
+pub(crate) fn lost_its_talk(ctx: &QueryCtx, id: u64) -> Result<bool, Error> {
+    let row = thread(ctx, id)?;
+    let is_at_its_last_turn = row.closed && row.asking != crate::Asking::Idle && asks(ctx, id);
+    if !is_at_its_last_turn {
+        return Ok(false);
+    }
+    let heir = crate::conversations::heir(ctx, id)?;
+    Ok(heir.is_some_and(|heir| heir.place == row.place))
+}
+
 pub(crate) fn let_go(ctx: &ExecCtx, thread: u64) {
     TOLD.remove(ctx, &thread);
     FITS.remove(ctx, &thread);
@@ -500,11 +512,13 @@ fn brings_a_result(ctx: &QueryCtx, agent: u64, tool: &str) -> bool {
     ByTool::of(ctx, agent).answer(tool) == Answer::Result
 }
 
-/// Whether a turn whose agent has nothing left to say may end though calls of its still run: something
-/// else waits to be heard, or each of them was asked not to be waited for.
+/// Whether a turn whose agent has nothing left to say may end though calls of its still run: its
+/// conversation is closed, something else waits to be heard, or each of them was asked not to be waited
+/// for.
 pub(crate) fn had_enough(ctx: &QueryCtx, id: u64) -> Result<bool, Error> {
-    let something_waits = thread(ctx, id)?.held > 0;
-    if something_waits {
+    let row = thread(ctx, id)?;
+    let waits_for_no_call = row.closed || row.held > 0;
+    if waits_for_no_call {
         return Ok(true);
     }
     let Some(partial) = crate::replies::read(ctx, id)? else {

@@ -442,13 +442,21 @@ pub(crate) async fn over(ctx: &Ctx, resource: Resource) -> Result<(), Error> {
     shut_each(ctx, ending).await
 }
 
+/// One that is closed already may still be given the reply that closed it: that reply stops then.
 pub(crate) async fn close(ctx: &Ctx, id: u64) -> Result<(), Error> {
     let row = thread(ctx, id)?;
-    if row.closed {
+    if is_over(&row) {
         return Ok(());
     }
     closes(ctx, &row)?;
-    shut(ctx, id).await
+    match row.closed {
+        true => resume::withdraw(ctx, id).await.map(drop),
+        false => shut(ctx, id).await,
+    }
+}
+
+pub(crate) fn is_over(row: &ThreadRow) -> bool {
+    row.closed && row.asking == crate::Asking::Idle
 }
 
 fn closes(ctx: &ExecCtx, row: &ThreadRow) -> Result<(), Error> {
@@ -471,17 +479,18 @@ async fn shut_each(ctx: &Ctx, ids: Vec<u64>) -> Result<(), Error> {
     ended.into_iter().collect()
 }
 
-/// A conversation closed already, whose turn has yet to end.
+/// A conversation closed already. A reply it is being given stops there, unless a call of that very reply
+/// closed it: whoever writes it is about to end it, and says only then what it used.
 struct Shut {
     id: u64,
-    was_asking: bool,
+    stops_its_reply: bool,
     told: Option<u64>,
 }
 
 impl Shut {
     async fn wound_down(self, ctx: &Ctx) -> Result<(), Error> {
-        if self.was_asking {
-            crate::resume::withdraw(ctx, self.id).await?;
+        if self.stops_its_reply {
+            resume::withdraw(ctx, self.id).await?;
         }
         own_runs::go_on(ctx, self.id).await;
         if let Some(told) = self.told {
@@ -506,14 +515,15 @@ fn shut_down(ctx: &ExecCtx, id: u64) -> Result<Option<Shut>, Error> {
     crate::given::shut(ctx, thread.id)?;
     crate::owed::closing(ctx, id)?;
     crate::external::closing(ctx, &mut thread)?;
-    let was_asking = thread.asking != crate::Asking::Idle;
-    if !was_asking {
+    let is_asking = thread.asking != crate::Asking::Idle;
+    if !is_asking {
         crate::turns::let_go(ctx, &mut thread)?;
     }
     THREADS.put(ctx, &id, &thread);
+    let stops_its_reply = is_asking && !crate::under_way::is_its_own_doing(ctx, id)?;
     Ok(Some(Shut {
         id,
-        was_asking,
+        stops_its_reply,
         told,
     }))
 }

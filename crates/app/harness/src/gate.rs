@@ -213,7 +213,7 @@ fn judged(ctx: &QueryCtx, account: AccountNumber, key: String) -> Result<(), Err
 pub(crate) fn needs(ctx: &QueryCtx, op: &Op) -> Result<Vec<Need>, Error> {
     Ok(match op {
         Op::Close { thread } => match THREADS.get(ctx, thread)? {
-            Some(row) if row.closed => Vec::new(),
+            Some(row) if crate::agents::is_over(&row) => Vec::new(),
             _ => thread_needs(ctx, *thread, false)?,
         },
         Op::CloseBound { resource } if from_its_program(ctx, resource)? => Vec::new(),

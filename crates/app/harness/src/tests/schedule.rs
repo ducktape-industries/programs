@@ -36,7 +36,7 @@ fn seated_with(id: &str, files_code: Vec<u8>, others: Vec<(&'static str, Vec<u8>
     world
 }
 
-fn codes_listed(
+pub(super) fn codes_listed(
     world: &mut World,
     id: &str,
     files_code: Vec<u8>,

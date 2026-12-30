@@ -1423,7 +1423,10 @@ model there, each told to the conversation as it ended. A harness update cuts th
 the call; the update's first run for that conversation waits on the same call again with model's
 `Rejoin`, so its end, however it comes, still reaches the conversation. A turn whose reply streamed
 whole is recorded as it is, and a turn or a summary whose call model no longer holds ends with the
-cut, asked again. `Close` withdraws the call a conversation waits on. A retry whose
+cut, asked again. Closing a conversation withdraws the call it waits on, unless a call of that very
+reply closed it as it ran, as one that sets its task done does: the reply goes on to its end then, for
+only there does its provider say what it used (`under_way::is_its_own_doing`). `Close` of the
+conversation, closed as it is, withdraws the call then. A retry whose
 booking the scheduler refused (a frame at the kernel's nesting cap) keeps its row, and
 the next op harness runs books it. The conversation keeps its model
 and provider. `Query::Route { thread }` and `Query::Routes` record the last answerer, not
@@ -1674,8 +1677,9 @@ place's: any of its conversations submits it, whichever is bound to the change's
 `Renew { thread }` closes a bound conversation, or the current conversation of an agent
 that keeps a single conversation (below), and opens its heir at the same place in one op (a current conversation's heir becomes current) (the agent, its manager, or whom its claimed conversations row's policy lists, as
 for `Close`, since the heir starts a model turn): the heir takes over its work under way and
-unanswered messages and starts its turn with a post naming the one it renews. A
-conversation that is neither is refused and stays as it is, so a renew never leaves its
+unanswered messages and starts its turn with a post naming the one it renews. A whole turn the old one
+is at ("An agent whose turns are whole") is withdrawn, since the heir goes on with the same talk, and the heir
+answers what it had not. A conversation that is neither is refused and stays as it is, so a renew never leaves its
 place without a conversation. One closed already answers the heir that took its place, so two who
 renew one conversation are answered the same heir; with no heir it is refused.
 An agent whose front matter says `single_conversation = true` (default false) keeps one
@@ -2180,6 +2184,12 @@ editing a file.
   done, and what it writes once it is told is part of the same answer. harness is asked whether such a turn may end all
   the same (the `asker` trait's `Enough`). It may once a message or any other news waits for the agent, which then hears
   that first, and once the calls that still run all had `detach: true`. The results come with a later turn then.
+- **A turn that ends its own work goes on to its end.** An agent that sets its task done closes the conversation it is
+  at from within the turn. What the turn used is said as it ends and nowhere before, so it is not withdrawn
+  (`under_way::is_its_own_doing`): the calls it makes from there on are refused, it may end with calls still out, since
+  the closed conversation hears nothing they bring, and what it used counts as any turn's. Closed by anyone else, it is
+  withdrawn. An agent has one session of a talk, so where another conversation goes on with the talk meanwhile, the turn
+  is withdrawn then (`whole_turns::lost_its_talk`).
 - **A turn that has begun is not asked for again.** Its first event says so. Whatever breaks after, what was
   said stands in the transcript, and the message is asked once more only if nothing answered it.
 - **A turn that broke off through nothing its agent did** (the wire's `pause`), as where its computer takes a new

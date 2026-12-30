@@ -10,7 +10,7 @@ use super::places::{channel, opened_at, renewed};
 use super::schedule::{answered, turn};
 use super::*;
 use crate::UnderWay;
-use crate::schema::tests::module;
+use crate::schema::tests::{module, tooled};
 
 pub(super) const YARD: &str = "acme/yard";
 const OWED: store::Map<String, Ticket> = store::Map::new("owed/");
@@ -30,6 +30,7 @@ pub(super) enum YardOp {
     Bring { ship: String, answer: Vec<u8> },
     SendOwed { port: String, op: Vec<u8> },
     TurnDown { ship: String },
+    Finish { ship: String },
 }
 
 #[derive(Debug, BorshSerialize, BorshDeserialize, BorshSchema)]
@@ -105,6 +106,12 @@ impl Program for Yard {
                 SHUT.insert(ctx, &ship);
                 Ok(())
             }
+            YardOp::Finish { ship } => {
+                SHUT.insert(ctx, &ship);
+                let seat = ::conversations::PROGRAM;
+                ctx.emit(seat, &access_changed(&ship), ::program::Reply::None);
+                Ok(())
+            }
         }
     }
 
@@ -158,19 +165,27 @@ impl resource_trait::Resources for Yard {
     }
 }
 
+fn access_changed(ship: &str) -> ::program::within::Sealed {
+    let changed = messaging_trait::Op::Changed {
+        resource: messaging_trait::Resource::new(YARD, "ship", ship),
+        news: messaging_trait::News::Access,
+    };
+    ::program::within::Sealed::of::<messaging_trait::Op>(&changed)
+}
+
 /// A ship is over, as its yard says and as whoever keeps the conversations hears of its place.
 pub(super) fn shut(world: &World, ship: &str) {
     let chain = &world.chain;
     let op = YardOp::Shut { ship: ship.into() };
     chain.submit(signed(ADA), YARD, &op).unwrap();
-    let changed = messaging_trait::Op::Changed {
-        resource: messaging_trait::Resource::new(YARD, "ship", ship),
-        news: messaging_trait::News::Access,
-    };
-    let changed = ::program::within::Sealed::of::<messaging_trait::Op>(&changed);
     let its_own = ::program::Origin::Program(YARD.into());
     let seat = ::conversations::PROGRAM;
-    chain.submit(its_own, seat, &changed).unwrap();
+    chain.submit(its_own, seat, &access_changed(ship)).unwrap();
+}
+
+/// What an agent sends to end the work on a ship itself: all `shut` does, within that one op.
+pub(super) fn finish(ship: &str) -> Value {
+    json!({ "program": YARD, "op": { "finish": { "ship": ship } } })
 }
 
 pub(super) fn yard_code() -> Vec<u8> {
@@ -186,7 +201,21 @@ pub(super) fn yard() -> World {
 }
 
 pub(super) fn discussed_yard() -> World {
-    let world = yard();
+    discussed(yard())
+}
+
+/// A yard on a network that runs already, with the code of what else its test asks there.
+pub(super) fn discussed_yard_on(
+    mut world: World,
+    mut others: Vec<(&'static str, Vec<u8>)>,
+) -> World {
+    others.push((YARD, yard_code()));
+    super::schedule::codes_listed(&mut world, PROGRAM, tooled::<files::Files>(), others);
+    world.chain.seat::<Yard>(YARD);
+    discussed(world)
+}
+
+fn discussed(world: World) -> World {
     let register = abi::kernel::identity::Ask::RegisterProgram {
         program: YARD.into(),
     };

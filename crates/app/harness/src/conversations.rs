@@ -332,6 +332,12 @@ pub(crate) fn open(
     };
     if let Some(from) = predecessor {
         took_over(ctx, from, id)?;
+        let left = thread(ctx, from)?;
+        let is_given_a_reply_still = left.closed && !crate::agents::is_over(&left);
+        if is_given_a_reply_still {
+            let next = crate::Op::Resume { thread: from };
+            ctx.emit(&ctx.env().program, &next, ::program::Reply::None);
+        }
     }
     Ok(row)
 }

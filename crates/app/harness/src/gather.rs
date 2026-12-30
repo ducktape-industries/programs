@@ -41,7 +41,7 @@ struct GroupHead {
     index: u64,
 }
 
-pub(crate) fn origin(ctx: &ExecCtx, id: u64, call: &str) -> Result<String, Error> {
+pub(crate) fn origin(ctx: &QueryCtx, id: u64, call: &str) -> Result<String, Error> {
     let mut origin = call.to_owned();
     while let Some((parent, _)) = PARENTS.get(ctx, &(id, origin.clone()))? {
         origin = parent;
