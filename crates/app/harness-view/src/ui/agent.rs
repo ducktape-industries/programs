@@ -13,8 +13,8 @@ use super::setup::editor;
 use super::ways::{self, Way};
 use super::{
     agent_gone, agent_to_come, asks, back, caption, docked, face_by_now, fact, fold, folded_head,
-    holds_nothing, is_said_by_its_day, no_node, opened, opens_the_file, panel, sessions_more,
-    sessions_toggle, state_badge, takes_an_act, unnamed,
+    holds_nothing, is_said_by_its_day, nobody_answers, opened, opens_the_file, panel,
+    sessions_more, sessions_toggle, state_badge, takes_an_act, unnamed,
 };
 use crate::detail::Session;
 use crate::read::{Card, Detail};
@@ -27,7 +27,7 @@ use crate::words::{
     tool_does, tools_words, window_words,
 };
 use crate::words::{
-    asks_a_model, configured_words, listen_words, problem_of, runs_here, served, server_tools_words,
+    configured_words, listen_words, problem_of, runs_here, server_tools_words, serving_of, unserved,
 };
 use crate::{AGENT_MENU, AgentMenu, Agents, Arm, State, agent_state, standing_toggle};
 
@@ -98,9 +98,8 @@ fn detail(
         return under_back(view, agent_gone(agent, theme, ladder), cx, theme, ladder);
     };
     let name = view.agent_name(agent);
-    let reached = setup.configured.reached().filter(|_| asks_a_model(setup));
-    let served = reached.and_then(|_| served(view, agent));
-    let stopped = served.and_then(|served| no_node("agent-no-node", view, &served, theme, ladder));
+    let stopped = unserved(view, agent);
+    let stopped = stopped.map(|why| nobody_answers("agent-unserved", view, &why, theme, ladder));
     div()
         .flex()
         .flex_col()
@@ -358,13 +357,13 @@ fn setup_fold(
     let muted = |words: String| div().text_color(theme.muted).child(words);
     let mut facts = div().flex().flex_wrap().gap_x(space::XL).gap_y(space::MD);
     if let Some((_, config)) = setup.configured.config() {
-        let served = served(view, setup.agent);
+        let serving = serving_of(view, setup.agent);
         facts = facts.child(
             fact_of(
                 say!(model),
                 div()
                     .child(config.model.clone())
-                    .children(model_served(setup, served).map(muted)),
+                    .children(model_served(setup, serving).map(muted)),
                 &theme,
             )
             .w(px(240.)),

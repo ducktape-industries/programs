@@ -11,13 +11,13 @@ use super::{Look, payload_beside};
 use crate::entries::{Heard, heard};
 use crate::read::Transcript;
 use crate::ui::{
-    back, closed_badge, current_badge, failing_badge, meter, no_node, opens_the_file, panel,
+    back, closed_badge, current_badge, failing_badge, meter, nobody_answers, opens_the_file, panel,
     state_badge, thread_to_come,
 };
 use crate::waits::under_way_words;
 use crate::words::{
-    asks_a_model, closes, context_words, conversation_label, first_line, held_rest, mentions,
-    opened_words, problem_of, quoted, served, serving_of, status, usage_words, waiting_words,
+    closes, context_words, conversation_label, first_line, held_rest, mentions, opened_words,
+    problem_of, quoted, status, usage_words, waiting_words,
 };
 use crate::{Agents, Arm, links};
 
@@ -273,10 +273,9 @@ fn closing(
 fn warnings(view: &Agents, shown: &Transcript, look: &Look) -> Option<Div> {
     let theme = &look.theme;
     let setup = shown.setup.as_ref();
-    let reached = shown.reach().filter(|_| setup.is_none_or(asks_a_model));
-    let served = reached.and_then(|_| served(view, shown.thread.agent));
-    let no_node =
-        served.and_then(|served| no_node("thread-no-node", view, &served, theme, &look.ladder));
+    let unserved = view.talk().and_then(|talk| talk.unserved());
+    let unserved =
+        unserved.map(|why| nobody_answers("thread-unserved", view, &why, theme, &look.ladder));
     let problem = setup.and_then(problem_of);
     let file = setup.and_then(|setup| opens_the_file(view, setup, theme, &look.ladder));
     let problem = problem.map(|problem| {
@@ -284,14 +283,14 @@ fn warnings(view: &Agents, shown: &Transcript, look: &Look) -> Option<Div> {
             .child(div().font_weight(FontWeight::MEDIUM).child(problem))
             .children(file.map(|file| div().flex().pt(space::XS).child(file)))
     });
-    let is_warned = no_node.is_some() || problem.is_some();
+    let is_warned = unserved.is_some() || problem.is_some();
     is_warned.then(|| {
         look.inset(div())
             .py(space::LG)
             .flex()
             .flex_col()
             .gap(space::MD)
-            .children(no_node)
+            .children(unserved)
             .children(problem)
     })
 }
@@ -301,7 +300,8 @@ fn stands(view: &Agents, shown: &Transcript, look: &Look) -> Stateful<Div> {
     let row = &shown.thread;
     let record = view.record();
     let does = record.is_at_work(row.id).then(|| record.doing(row.id));
-    let status = status(shown, serving_of(view, row.agent), does.as_ref());
+    let is_unserved = view.talk().is_some_and(|talk| talk.unserved().is_some());
+    let status = status(shown, is_unserved, does.as_ref());
     let badge = match status.state {
         Some(state) => state_badge("thread-state", state, theme, ladder),
         None => closed_badge("thread-state", theme, ladder),

@@ -11,6 +11,7 @@ use super::{pick, refusal};
 use crate::Agents;
 use crate::problem::{At, Problem};
 use crate::setup::Press;
+use crate::words::serving_of;
 
 fn pressing(
     press: Press,
@@ -98,6 +99,8 @@ pub(crate) fn editor(
     let set = |view: &mut Agents, picked: Picked, cx: &mut Context<Agents>| {
         view.press_setup(Press::Pick(picked), cx)
     };
+    let serving = draft.agent.and_then(|agent| serving_of(view, agent));
+    let by_no_account = serving.is_some_and(|serving| serving.accounts_of.is_none());
     let asked = Asked {
         ids: Ids {
             provider: "setup-provider",
@@ -107,6 +110,7 @@ pub(crate) fn editor(
         provider: draft.provider.as_deref(),
         model: Named::Typed(&draft.vendor),
         thinking: draft.thinking,
+        needs_no_account: by_no_account && draft.keeps_its_provider(),
     };
     let answers = parts(view, &asked, set, cx, theme, ladder);
     let rooms = rooms(view, cx, theme, ladder);

@@ -329,30 +329,32 @@ fn transcript_queries_do_not_wait_for_service_metadata() {
 }
 
 #[test]
-fn the_list_asks_model_once_for_each_provider_and_a_conversation_asks_it_nothing_of_serving() {
+fn the_list_asks_once_whether_each_agent_would_be_answered_and_a_conversation_asks_no_more() {
     let net = Net {
         serving: Vec::new(),
         ..Net::default()
     };
     let (mut cx, _) = seated(net, EDDY);
-    let ready = |cx: &TestAppContext| -> Vec<String> {
-        let asked = cx
-            .host()
-            .requests::<Query<harness_provider_trait::Asked>>()
-            .into_iter();
-        let providers = asked.filter_map(|query| match query {
-            harness_provider_trait::Query::Ready { provider } => Some(provider),
+    let whose = |cx: &TestAppContext| -> Vec<harness::ServingOf> {
+        let asked = cx.host().requests::<Query<harness::Harness>>().into_iter();
+        let turns = asked.filter_map(|query| match query {
+            harness::Query::Serving { of } => Some(of),
             _ => None,
         });
-        providers.collect()
+        turns.collect()
     };
-    let asked = ready(&cx);
-    let named: std::collections::BTreeSet<&String> = asked.iter().collect();
-    assert!(!named.is_empty());
-    assert_eq!(named.len(), asked.len(), "{asked:?}");
+    let new_ones = [SCOUT, ATLAS].map(harness::ServingOf::Agent);
+    let at_work = [harness::ServingOf::Conversation(7)];
+    let each = [new_ones.as_slice(), &at_work].concat();
+    assert_eq!(whose(&cx), each);
+    let of_model = cx.host().requests::<Query<harness_provider_trait::Asked>>();
+    let counts = |one: &harness_provider_trait::Query| {
+        matches!(one, harness_provider_trait::Query::Ready { .. })
+    };
+    assert!(!of_model.iter().any(counts), "{of_model:?}");
     opens_the_conversation(&mut cx);
-    assert_eq!(ready(&cx), asked);
-    assert!(cx.has_text("No node"), "{:?}", cx.texts());
+    assert_eq!(whose(&cx), each);
+    assert!(cx.has_text("Can't answer"), "{:?}", cx.texts());
 }
 
 fn cards_read(cx: &TestAppContext) -> Vec<u64> {

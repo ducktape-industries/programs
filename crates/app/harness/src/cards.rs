@@ -1,6 +1,8 @@
 //! Every agent harness runs or keeps conversations for, as a list of agents draws it: `Cards` answers
 //! all of it in one read. For a reader that keeps the list current, `Setups` answers how they are set
-//! up, which seldom moves, and `AgentNow` what one of them does now, which moves as it works.
+//! up, which seldom moves, `AgentNow` what one of them does now, which moves as it works, and `Serving`
+//! whether anyone would take a new turn of it, or the next of one conversation, which moves with what
+//! answers agents.
 use ::program::{Error, QueryCtx, invalid, not_found};
 use abi::open::Open;
 use borsh::{BorshDeserialize, BorshSerialize};
@@ -10,11 +12,12 @@ use store::{PageRequest, PageResponse, PageRows};
 
 use crate::agents::{card, every_harnessed, harnessed_agent, unprompted};
 use crate::external::EXTERNAL_AGENTS;
-use crate::model_program::answering;
+use crate::model_program::{accounts_of, answering, called, lacks_an_account, unknown};
 use crate::sight::Sight;
+use crate::threads::lasting;
 use crate::{
-    AgentCard, AgentNow, AgentSetup, Configured, ListedSetup, Spoken, ThreadRow, sessions,
-    under_way,
+    AgentCard, AgentNow, AgentSetup, Configured, ListedSetup, Serving, ServingOf, Spoken,
+    ThreadRow, model_change, sessions, under_way, whole_turns,
 };
 
 /// Where a page of the agents resumes: among those harness runs, by identity's cursor, and then
@@ -63,6 +66,83 @@ pub(crate) fn now(
         asking: asking(ctx, sight, agent)?,
         under_way: under_way::under_way_of(ctx, agent)?,
     }))
+}
+
+pub(crate) fn serving(ctx: &QueryCtx, of: ServingOf) -> Result<Option<Serving>, Error> {
+    let next = match of {
+        ServingOf::Agent(agent) => a_new_turn(ctx, agent)?,
+        ServingOf::Conversation(id) => the_next_turn(ctx, id)?,
+    };
+    let Some(NextTurn {
+        agent,
+        provider,
+        talk,
+    }) = next
+    else {
+        return Ok(None);
+    };
+    let accounts_of = accounts_of(ctx, &provider)?.map(|_| called(ctx, &provider));
+    let answering = answering(ctx, &provider, None, Some(agent), talk)?;
+    let may_lack_one = matches!(answering, Answering::Held(_) | Answering::Never);
+    let lacks_an_account =
+        may_lack_one && accounts_of.is_some() && lacks_an_account(ctx, &provider)?;
+    let (ready, held) = match answering {
+        Answering::Now(ready) => (ready, None),
+        Answering::Later => (0, None),
+        Answering::Held(why) | Answering::Refused(why) => (0, Some(why)),
+        Answering::Never => (0, Some(unknown(&provider))),
+    };
+    Ok(Some(Serving {
+        ready,
+        held,
+        accounts_of,
+        lacks_an_account,
+    }))
+}
+
+/// A turn nobody asked for yet: whose it would be, the provider it would go to, and the talk it would go
+/// on. None: it would begin one.
+struct NextTurn {
+    agent: AccountNumber,
+    provider: String,
+    talk: Option<String>,
+}
+
+fn a_new_turn(ctx: &QueryCtx, agent: AccountNumber) -> Result<Option<NextTurn>, Error> {
+    let setup = unprompted(ctx, agent)?;
+    let provider = setup.and_then(|setup| named_by(setup.configured));
+    Ok(provider.map(|provider| NextTurn {
+        agent,
+        provider,
+        talk: None,
+    }))
+}
+
+/// None too while its model is being changed: which of the two its next turn goes to is decided as that is
+/// asked.
+fn the_next_turn(ctx: &QueryCtx, id: u64) -> Result<Option<NextTurn>, Error> {
+    let Some(one) = lasting(ctx, id)?.filter(|one| !one.closed) else {
+        return Ok(None);
+    };
+    if model_change::active(ctx, id)? {
+        return Ok(None);
+    }
+    let setup = crate::kept::thread_card(ctx, id)?;
+    let Some(provider) = setup.and_then(|setup| named_by(setup.configured)) else {
+        return Ok(None);
+    };
+    Ok(Some(NextTurn {
+        agent: one.agent,
+        provider,
+        talk: Some(whole_turns::talk_of(ctx, &one)?),
+    }))
+}
+
+fn named_by(configured: Configured) -> Option<String> {
+    match configured {
+        Configured::Provided { provider, .. } => Some(provider),
+        _ => None,
+    }
 }
 
 fn newest(ctx: &QueryCtx, sight: &Sight, agent: AccountNumber) -> Result<Option<Spoken>, Error> {

@@ -862,6 +862,15 @@ fn now(chain: &MockChain, thread: u64) -> Option<crate::TurnNow> {
     Some(turns.first()?.read().expect("a turn reads"))
 }
 
+fn waits_for_an_account(chain: &MockChain, thread: u64) -> bool {
+    let conversations = vec![thread];
+    let asked = Query::WaitsOnProvider { conversations };
+    let Reply::WaitsOnProvider(waits) = chain.query(PROGRAM, &asked).unwrap() else {
+        panic!("WaitsOnProvider answers WaitsOnProvider")
+    };
+    !waits.is_empty()
+}
+
 #[test]
 fn a_turn_its_computer_has_not_taken_is_on_its_way_and_waits_for_no_account() {
     let world = brought(&[]);
@@ -872,11 +881,7 @@ fn a_turn_its_computer_has_not_taken_is_on_its_way_and_waits_for_no_account() {
     let before = now(chain, thread).expect("it is told that it is on its way");
     assert!(before.is_on_its_way.0);
     assert_eq!(before.latest, "reaching its computer");
-    let asked = Query::WaitsOnProvider {
-        conversations: vec![thread],
-    };
-    let waits: Reply = chain.query(PROGRAM, &asked).unwrap();
-    assert_eq!(waits, Reply::WaitsOnProvider(Vec::new()));
+    assert!(!waits_for_an_account(chain, thread));
     begins(chain, &first);
     let begun = now(chain, thread);
     assert!(begun.is_none_or(|turn| !turn.is_on_its_way.0));
@@ -1519,14 +1524,29 @@ fn an_agent_whose_settings_name_an_adapter_is_run_by_acp() {
     ALSO_RUNS.set(&[CLAUDE_CODE]);
     let world = named(world, CLAUDE_CODE, &[]);
     let chain = &world.chain;
+    let serving = || super::routes::serving(chain, world.agent).expect("harness runs it");
+    let nobodys = serving();
+    let why = nobodys.held.expect("no command is approved");
+    assert!(why.contains("Ada has approved no command yet"), "{why}");
+    assert_eq!((nobodys.ready, nobodys.accounts_of), (0, None));
+    assert!(!nobodys.lacks_an_account);
     mentions(&world, "m1", "when is lunch?");
     next_block(chain);
     let thread = the_thread(&world);
     let [why]: [String; 1] = notices(chain, thread).try_into().unwrap();
     assert!(why.contains("so the message waits there"), "{why}");
     assert!(why.contains("Ada has approved no command yet"), "{why}");
+    assert!(!waits_for_an_account(chain, thread));
     approves(chain, "/home/ada/bin/claude-agent-acp");
+    let its_programs = crate::Serving {
+        ready: 1,
+        held: None,
+        accounts_of: None,
+        lacks_an_account: false,
+    };
+    assert_eq!(serving(), its_programs);
     let turn = turn(chain);
+    assert!(!waits_for_an_account(chain, thread));
     assert_eq!(turn.handed_to, CLAUDE_CODE);
     begins(chain, &turn);
     says(chain, &turn, 1, text("at noon"));
@@ -1611,6 +1631,11 @@ fn a_thread_goes_on_where_a_second_coding_agent_keeps_new_ones_from_beginning() 
     let first = the_thread(&world);
     posted(chain, first);
     approves_as(chain, "digger", "/home/ada/.local/bin/digger");
+    let held = |of: ServingOf| super::routes::served(chain, of).map(|serving| serving.held);
+    assert_eq!(held(ServingOf::Conversation(first)), Some(None));
+    let anew = held(ServingOf::Agent(world.agent)).flatten();
+    let anew = anew.expect("nobody takes a new one");
+    assert!(anew.contains("more than one coding agent"), "{anew}");
     in_thread(&world, "m2", 1, "and dinner?");
     answers(chain, "At six.");
     assert!(notices(chain, first).is_empty());
@@ -1624,6 +1649,10 @@ fn a_thread_goes_on_where_a_second_coding_agent_keeps_new_ones_from_beginning() 
         .unwrap();
     let [why]: [String; 1] = notices(chain, new).try_into().unwrap();
     assert!(why.contains("more than one coding agent"), "{why}");
+    assert_eq!(held(ServingOf::Conversation(new)), Some(Some(anew)));
+    let close = Op::Close { thread: first };
+    chain.submit(signed(ADA), PROGRAM, &close).unwrap();
+    assert_eq!(held(ServingOf::Conversation(first)), None, "it is over");
 }
 
 #[test]

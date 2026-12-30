@@ -7,9 +7,9 @@ use std::rc::Rc;
 
 use abi::open::Open;
 use harness_contract::{
-    AgentNow, AgentSetup, Asking, Body, Configured, FinalError, Frame, ListedSetup, Partial, Place,
-    ProviderModel, SessionRow, SessionStatus, SessionsOf, Spoken, Tally, ThreadRow, ToolOf,
-    TurnNow, UnderWay, UnderWayOf, WithheldFrame, WorkNow,
+    AgentNow, AgentSetup, Asking, Body, FinalError, Frame, ListedSetup, Partial, Place,
+    ProviderModel, Serving, ServingOf, SessionRow, SessionStatus, SessionsOf, Spoken, Tally,
+    ThreadRow, ToolOf, TurnNow, UnderWay, UnderWayOf, WithheldFrame, WorkNow,
 };
 use identity_contract::{Ownership, PageRequest};
 use model_wire::naming::Naming;
@@ -51,11 +51,8 @@ pub(crate) struct Seated {
 }
 
 impl Seated {
-    pub fn asks(&self) -> Option<&str> {
-        match &self.setup.configured {
-            Configured::Provided { provider, .. } => Some(provider),
-            _ => None,
-        }
+    pub fn names_a_provider(&self) -> bool {
+        self.setup.configured.reached().is_some()
     }
 }
 
@@ -104,7 +101,11 @@ pub(crate) struct Card {
     pub asking: Vec<Spoken>,
     pub at_work: Vec<Working>,
     pub failing: Vec<Failing>,
-    pub served: Option<Served>,
+    /// Whether it would be answered if it were asked something new.
+    pub serving: Option<Serving>,
+    /// The same of its conversations asked on: of each that stopped, and, where nobody takes a new one, of
+    /// those at work.
+    pub serving_in: BTreeMap<u64, Serving>,
     pub under_way: UnderWayOf,
 }
 
@@ -335,25 +336,52 @@ pub(crate) async fn accounts_of(host: &Host, provider: String) -> Result<Option<
         .await
 }
 
-/// Whose accounts answer an agent, by the name people call the provider, and how many of them may be given
-/// a request now.
-#[derive(Clone, Debug, PartialEq)]
-pub(crate) struct Served {
-    pub name: String,
-    pub ready: usize,
+/// Whether a turn would be answered now, as harness says it.
+pub(crate) async fn serving(host: Host, of: ServingOf) -> Result<Option<Serving>, Error> {
+    let asked = harness_contract::ask::Serving { of };
+    let said = host.query(asked).await?;
+    Ok(said.and_then(|said| said.read()))
 }
 
-/// What serves agents whose settings name `provider`. None where no account answers them.
-pub(crate) async fn served(host: Host, provider: String) -> Result<Option<Served>, Error> {
-    let Some(word) = accounts_of(&host, provider).await? else {
-        return Ok(None);
-    };
-    let called = known(&host, word.clone()).await?;
-    let called = called.and_then(|known| known.name.0);
-    Ok(Some(Served {
-        name: called.unwrap_or_else(|| word.clone()),
-        ready: ready(&host, word).await?,
-    }))
+/// Why nobody would answer a turn now.
+#[derive(Clone, Debug, PartialEq)]
+pub(crate) enum Unserved {
+    /// An account of the provider people call so is missing.
+    NoAccount(String),
+    /// In the words of whoever would take the turn.
+    Held(String),
+}
+
+impl Unserved {
+    /// None too of a turn that somebody will take by itself, and of an agent nobody asks, paused or gone.
+    pub(crate) fn by(serving: &Serving, standing: identity_contract::Standing) -> Option<Unserved> {
+        let is_asked = standing == identity_contract::Standing::Active;
+        let why = serving.held.clone().filter(|_| is_asked)?;
+        let provider = serving.accounts_of.clone();
+        let provider = provider.filter(|_| serving.lacks_an_account);
+        Some(provider.map_or(Unserved::Held(why), Unserved::NoAccount))
+    }
+}
+
+impl Card {
+    /// Why nobody would answer it if it were asked something new.
+    pub(crate) fn unserved(&self) -> Option<Unserved> {
+        Unserved::by(self.serving.as_ref()?, self.setup.standing)
+    }
+
+    /// Why nobody would answer one of its conversations of `serving_in` if it were asked on.
+    pub(crate) fn unserved_in(&self, conversation: u64) -> Option<Unserved> {
+        Unserved::by(self.serving_in.get(&conversation)?, self.setup.standing)
+    }
+
+    /// Whether somebody takes the turns of a conversation it is at work in, though nobody a new one's.
+    pub(crate) fn goes_on(&self) -> bool {
+        let mut at_work = self.at_work.iter().map(|one| one.now.conversation);
+        at_work.any(|one| {
+            let serving = self.serving_in.get(&one);
+            serving.is_some_and(|serving| serving.held.is_none())
+        })
+    }
 }
 
 async fn known(

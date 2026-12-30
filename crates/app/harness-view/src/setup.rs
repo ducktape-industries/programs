@@ -137,6 +137,10 @@ pub(crate) enum Then {
 }
 
 impl SetupDraft {
+    pub fn keeps_its_provider(&self) -> bool {
+        self.provider == self.opened.provider
+    }
+
     pub fn press(&mut self, press: Press) -> Then {
         if self.sending.is_some() {
             return Then::Stay;

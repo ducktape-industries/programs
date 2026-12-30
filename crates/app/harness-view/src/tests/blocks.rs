@@ -175,19 +175,22 @@ fn an_agent_whose_file_is_refused_holds_back_no_other_card() {
 }
 
 #[test]
-fn an_account_model_lost_moves_the_agents_state_and_asks_harness_nothing() {
+fn an_account_model_lost_moves_the_agents_state_and_nothing_else() {
     let (mut cx, shared) = seated(Net::default(), EDDY);
-    assert!(!cx.has_text("No node"), "{:?}", cx.texts());
+    assert!(!cx.has_text("Can't answer"), "{:?}", cx.texts());
     let before = harness_asked(&cx).len();
     shared.borrow_mut().serving.clear();
-    let sent = cx.host().stand::<harness_provider_trait::Asked>().moved();
+    let sent = cx.host().stand::<harness::Harness>().moved();
     cx.run_until_parked();
-    let ready = |one: &harness_provider_trait::Query| {
-        matches!(one, harness_provider_trait::Query::Ready { .. })
+    let of_serving = |one: &harness::Query| matches!(one, harness::Query::Serving { .. });
+    assert!(!sent.is_empty() && sent.iter().all(of_serving), "{sent:?}");
+    assert!(cx.has_text("Can't answer"), "{:?}", cx.texts());
+    let asked = harness_asked(&cx).split_off(before);
+    let of_what_is_at_work = harness::ServingOf::Conversation(7);
+    let whether_it_goes_on = harness::Query::Serving {
+        of: of_what_is_at_work,
     };
-    assert!(!sent.is_empty() && sent.iter().all(ready), "{sent:?}");
-    assert!(cx.has_text("No node"), "{:?}", cx.texts());
-    assert_eq!(harness_asked(&cx).len(), before);
+    assert_eq!(asked, [whether_it_goes_on]);
 }
 
 #[test]

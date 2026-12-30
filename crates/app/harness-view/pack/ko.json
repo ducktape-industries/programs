@@ -63,6 +63,10 @@
     "{agent} · {frames, plural, one {# frame} other {# frames}} · opened at block {opened, number}",
     "{agent} · 프레임 {frames}개 · 블록 {opened, number}에서 열림"
   ],
+  "agent_is_answered_by_provider": [
+    "The agent is answered by {provider}, which needs no account here. Pick one above to change that.",
+    "지금은 {provider}에서 답하며, 여기 계정은 필요 없습니다. 바꾸려면 위에서 하나를 고르세요."
+  ],
   "agent_opened_at_block": [
     "{agent} · opened at block {opened, number} · {asks}",
     "{agent} · 블록 {opened, number}에서 열림 · {asks}"
@@ -350,6 +354,10 @@
   "cancel": [
     "Cancel",
     "취소"
+  ],
+  "cant_answer": [
+    "Can't answer",
+    "답할 수 없음"
   ],
   "chat_room": [
     "a chat room",
@@ -1527,17 +1535,9 @@
     "No model was asked anything {over}.",
     "{over} 모델에 물은 것이 없습니다."
   ],
-  "no_node": [
-    "No node",
-    "노드 없음"
-  ],
   "no_node_holds_model_account": [
     "No node holds a model account yet: add one in Models.",
     "모델 계정을 가진 노드가 아직 없습니다. ‘모델’에서 하나를 추가하세요."
-  ],
-  "no_node_holds_ready_account": [
-    "No node holds a ready account of its model",
-    "이 모델의 준비된 계정을 가진 노드가 없습니다"
   ],
   "no_node_holds_ready_provider": [
     "No node holds a ready {provider} account",

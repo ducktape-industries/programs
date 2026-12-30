@@ -60,7 +60,7 @@ fn a_revoked_agents_pages_ask_nobody_for_a_model() {
     let (mut cx, shared) = seated(net, EDDY);
     let served = "Anthropic · 0 accounts ready";
     presses(&mut cx, &["agent-12", "agent-tab-conversations"]);
-    for stands in ["agent-no-node", "agent-edit"] {
+    for stands in ["agent-unserved", "agent-edit"] {
         assert!(cx.find(stands).is_some(), "{stands}: {:?}", cx.texts());
     }
     presses(&mut cx, &["agent-tab-setup"]);
@@ -74,10 +74,10 @@ fn a_revoked_agents_pages_ask_nobody_for_a_model() {
     assert!(!cx.has_text(served), "{:?}", cx.texts());
     assert!(cx.has_text("Anthropic"), "{:?}", cx.texts());
     presses(&mut cx, &["agent-tab-conversations"]);
-    for gone in ["agent-no-node", "agent-edit"] {
+    for gone in ["agent-unserved", "agent-edit"] {
         assert!(cx.find(gone).is_none(), "{gone}: {:?}", cx.texts());
     }
     presses(&mut cx, &["thread-7"]);
     opens_its_usage(&mut cx);
-    assert!(cx.find("thread-no-node").is_none(), "{:?}", cx.texts());
+    assert!(cx.find("thread-unserved").is_none(), "{:?}", cx.texts());
 }

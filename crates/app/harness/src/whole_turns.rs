@@ -13,6 +13,7 @@ use crate::agents::{Agent, name_of, running, thread};
 use crate::config::{Pin, ToolContinuation};
 use crate::model_program;
 use crate::state::{FRAMES, LIVE, MODEL_ASKS, MODEL_KEPT, PASSES, THREADS};
+use crate::threads::Lasting;
 use crate::tools::Answer;
 use crate::unsettled::Between;
 use crate::wire::harness::{ToACall, to_a_call};
@@ -63,8 +64,16 @@ pub(crate) fn name(
 /// A talk is named by its place, since another conversation takes the place when this one closes, and
 /// the talk goes on.
 pub(crate) fn talk(ctx: &QueryCtx, thread: &ThreadRow) -> Result<String, Error> {
-    let bound = crate::conversations::binding(ctx, thread)?;
-    Ok(bound.map_or_else(|| EVERYWHERE.to_owned(), |place| place.key()))
+    Ok(talk_at(crate::conversations::binding(ctx, thread)?))
+}
+
+/// `talk`, of what no step of the conversation moves.
+pub(crate) fn talk_of(ctx: &QueryCtx, one: &Lasting) -> Result<String, Error> {
+    Ok(talk_at(crate::conversations::binding_of(ctx, one)?))
+}
+
+fn talk_at(bound: Option<Place>) -> String {
+    bound.map_or_else(|| EVERYWHERE.to_owned(), |place| place.key())
 }
 
 pub(crate) fn of_provider(ctx: &QueryCtx, provider: &str, agent: u64) -> Result<bool, Error> {

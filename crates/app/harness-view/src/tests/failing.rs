@@ -15,7 +15,7 @@ pub(super) fn failing(thread: u64, count: u64) -> harness::FinalError {
     }
 }
 
-fn at_rest(failing: Vec<harness::FinalError>) -> Net {
+pub(super) fn at_rest(failing: Vec<harness::FinalError>) -> Net {
     let mut net = Net {
         failing,
         ..Net::default()

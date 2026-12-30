@@ -14,11 +14,12 @@ use working_view::{AtWork, Busy, Hold, On};
 
 use crate::Agents;
 use crate::links;
+use crate::read::Unserved;
 use crate::told::tell;
 use crate::ui::work::{called, says};
 use crate::waits::held_by;
 use crate::walked::List;
-use crate::words::{models_link, place_label, serving_of};
+use crate::words::{models_link, place_label, unserved_in};
 use crate::work::{Page, Row, Shelf, Shelved, Stands};
 
 const FIRST: usize = 5;
@@ -64,8 +65,8 @@ pub(crate) struct Stop {
     pub line: Line,
     pub why: String,
     pub whole: Option<String>,
-    /// No account of its agent's provider is ready, so asking again would stop it the same way.
-    pub is_unserved: bool,
+    /// Why nobody would answer it, so that asking again would stop it the same way.
+    pub unserved: Option<Unserved>,
 }
 
 impl Stop {
@@ -527,7 +528,7 @@ impl Agents {
             line,
             why,
             whole,
-            is_unserved: serving_of(self, row.lead.agent) == Some(0),
+            unserved: unserved_in(self, row.lead.agent, row.lead.conversation),
         })
     }
 

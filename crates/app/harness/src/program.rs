@@ -457,6 +457,10 @@ impl Harness {
             Query::AccountsOf { provider } => Ok(Reply::AccountsOf(
                 crate::model_program::accounts_of(ctx, &provider)?,
             )),
+            Query::Serving { of } => {
+                let serving = crate::cards::serving(ctx, of)?;
+                Ok(Reply::Serving(serving.as_ref().map(abi::open::Open::of)))
+            }
             Query::Prices { page } => Ok(Reply::Prices(crate::prices::prices(ctx, &page)?)),
             Query::FinalErrors { agent, page } => Ok(Reply::FinalErrors(
                 crate::failures::of_agent(ctx, agent, &page)?,

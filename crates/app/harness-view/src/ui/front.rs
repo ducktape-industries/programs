@@ -12,6 +12,7 @@ use working_view::lists::{Look, Sizes, is_wide, section_head, tool_card};
 use crate::front::{
     ASKED, Front, Group, LISTED, Line, Listed, OPENS, Person, Piece, Stop, WAITING, Wants, Way,
 };
+use crate::read::Unserved;
 use crate::ui::opens;
 use crate::ui::tokens::clock_of;
 use crate::words::age;
@@ -181,7 +182,7 @@ impl Front {
         let id = stop.line.id(LISTED);
         let copy = format!("{id}-error");
         let copied = self.answers.of(&copy, cx);
-        let models = self.read.models.clone().filter(|_| stop.is_unserved);
+        let models = self.read.models.clone();
         let (stop, look) = (stop.clone(), *look);
         let state = (is_whole, is_asked, is_open, copied);
         let deps = (stop.clone(), state, models.clone(), look.sizes);
@@ -192,24 +193,28 @@ impl Front {
                 theme,
             } = &look;
             let Stop {
-                line, why, whole, ..
+                line,
+                why,
+                whole,
+                unserved,
             } = &stop;
             let called = aloud(&line.title);
             let face = design::face(line.wearer.clone(), sizes.face, theme);
             let face = design::rimmed("face", face, sizes.face, Some(Rim::Stopped), theme);
-            let on = match models.clone() {
-                Some(link) => opens("models".to_owned(), say!(open_models), link, theme, ladder)
-                    .named(say!(open_models_called, called))
-                    .small()
-                    .into_any_element(),
-                None => {
+            let on = match (unserved, models.clone()) {
+                (Some(Unserved::Held(_)), _) => None,
+                (Some(Unserved::NoAccount(_)), Some(link)) => {
+                    let models = opens("models".to_owned(), say!(open_models), link, theme, ladder);
+                    let models = models.named(say!(open_models_called, called));
+                    Some(models.small().into_any_element())
+                }
+                _ => {
                     let again = wants(Wants::Retry(conversation), cx);
-                    design::button("again", say!(try_again), ladder, theme, again)
+                    let again = design::button("again", say!(try_again), ladder, theme, again)
                         .named(say!(try_again_called, called))
                         .busy(is_asked)
-                        .enabled(is_open)
-                        .small()
-                        .into_any_element()
+                        .enabled(is_open);
+                    Some(again.small().into_any_element())
                 }
             };
             let error = whole.is_some().then(|| {
@@ -249,7 +254,7 @@ impl Front {
                 .items_center()
                 .gap(rem(16.))
                 .pt(space::XS)
-                .child(on)
+                .children(on)
                 .children(error);
             let row = div()
                 .id(OPENS)

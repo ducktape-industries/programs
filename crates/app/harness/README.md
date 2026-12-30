@@ -226,7 +226,9 @@ and the members of the network's owners group; anyone else asks one of them, thr
 
 ## An agent that does not answer
 
-1. `Agent { agent }`: its standing, and what is wrong with its settings file, if anything.
+1. `Agent { agent }`: its standing, and what is wrong with its settings file, if anything. `Serving { of }`:
+   why nobody would take a new turn of it now, or the next of the one conversation you name, whether accounts answer
+   it or its person's own computer does, and whether an account is what is missing.
 2. `FinalErrors { agent }`: what the model's provider said to each conversation it left unanswered.
    A model the provider does not know is changed in the settings file and, for a conversation
    already open, with `ChangeModel`. No ready account is a person's to add, in the app.
@@ -1153,7 +1155,8 @@ and nothing begins anew where an agent's settings change from one to the other. 
 agent names the adapter: `Provider` says which it is (`adapter`), and Agents and the founding write that, or the word
 where nobody says one. `Query::AccountsOf { provider }` answers
 the word where accounts of model answer such an agent, and nothing where a program does its turns itself, so no reader
-guesses it from the name.
+guesses it from the name. It says nothing of whether anybody answers: that is `Serving` ("An agent's card, and who may
+ask it").
 
 harness keeps the context window it learned from the vendor for each model a provider
 serves. `ListModels { provider }` asks the provider for its own list of models as the harness
@@ -1265,7 +1268,15 @@ for an account that is no agent harness runs) and `Agents { page }` which accoun
 number alone. A reader that keeps a list of agents current stands `Setups { page }`, how every agent is set
 up (`Card` without its current conversation, which is what the agent does), and for each agent `AgentNow`: a
 setup reads and answers nothing that a turn writes, so one question holds them all, and a turn moves one small
-answer, where a whole card would be sent at every turn.
+answer, where a whole card would be sent at every turn. `Serving { of }` answers whether anyone would take a new turn
+of an agent, or the next one of a conversation, by the answer harness goes by itself (`Answering`): why nobody does, in
+the words of the program that would, how many may at once, and what people call the provider whose accounts answer it,
+if accounts do. A program that does its agents' turns itself has none, so a screen that counts accounts says of such an
+agent what is false: it goes by `held`, whatever takes the turns, and speaks of a missing account only where
+`lacks_an_account` says so, by the program that keeps the accounts (`Standstill`). An agent and its conversations are
+asked about apart, since they may differ either way: a coding agent goes on in a talk that it began before its person
+approved a second one, and a conversation keeps the provider it began with where the agent's settings name another by
+now. It moves as accounts and approvals do and never with a turn, so it is no part of `AgentNow`.
 The setup `Agent`, `Card`, `Setups`, `AgentCard` and `ThreadCard` answer names the snapshot its
 configuration file has stood unchanged since (the files trait's `Stands`), the base a save of
 it names, so a commit elsewhere in files moves none of them. Why a call found none it may use is model's `Standstill`,

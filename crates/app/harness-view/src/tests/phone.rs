@@ -390,20 +390,22 @@ fn a_busy_conversation_on_a_phone_is_working_and_shows_what_waits() {
 }
 
 #[test]
-fn no_node_and_a_refused_read_say_so_on_a_phone() {
+fn a_missing_account_and_a_refused_read_say_so_on_a_phone() {
     let net = Net {
         serving: Vec::new(),
         ..Net::default()
     };
     let (mut cx, _) = phone(net, EDDY);
     tap(&mut cx, &["agent-12"]);
-    assert!(cx.has_text("No node"), "{:?}", cx.texts());
+    assert!(cx.has_text("Can't answer"), "{:?}", cx.texts());
     assert!(
-        cx.has_text(&words::no_node_words("Anthropic")),
+        cx.has_text(&words::unserved_words(&read::Unserved::NoAccount(
+            "Anthropic".into()
+        ))),
         "{:?}",
         cx.texts()
     );
-    tap(&mut cx, &["agent-no-node-models"]);
+    tap(&mut cx, &["agent-unserved-models"]);
     assert_eq!(cx.host().visited(LinkPlace::Here), [MODELS]);
 
     let (mut cx, _) = phone(Net::default(), EDDY);
@@ -500,7 +502,7 @@ fn a_revoked_agents_pages_ask_nobody_for_a_model_on_a_phone() {
     };
     let (mut cx, _) = phone(super::revoked::revoke_in(net, SCOUT), EDDY);
     tap(&mut cx, &["agents-revoked", "agent-12"]);
-    assert!(cx.find("agent-no-node").is_none(), "{:?}", cx.texts());
+    assert!(cx.find("agent-unserved").is_none(), "{:?}", cx.texts());
     tap(&mut cx, &["agent-tab-setup", "agent-part-model"]);
     assert!(cx.find("setup-edit").is_none(), "{:?}", cx.texts());
     assert!(!cx.has_text("Anthropic · 0 accounts ready"));

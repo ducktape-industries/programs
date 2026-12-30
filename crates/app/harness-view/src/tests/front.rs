@@ -1,5 +1,6 @@
 //! Everyone's work under a hand: what stopped and what goes on by itself, what waits on whom, who is
 //! at what, and the day by the hour.
+use super::coding_agent::{UNTAKEN, run_by_a_program};
 use super::work::{
     INVOICES, LEDGER, RECEIPTS, REMINDERS, at_a_task, by_work, goes_on, in_order, spent_in, working,
 };
@@ -93,6 +94,28 @@ fn what_stopped_with_no_account_ready_leads_to_models() {
     assert!(again(&cx, RECEIPTS).is_none(), "it would stop the same way");
     cx.simulate_click("Open Models: Keep receipts for seven years");
     assert_eq!(cx.host().visited(LinkPlace::Here), [MODELS]);
+}
+
+#[test]
+fn what_stopped_for_want_of_who_runs_its_agent_is_asked_again_only_once_somebody_does() {
+    let mut net = run_by_a_program(receipts_failed(REFUSED));
+    net.untaken = Some(UNTAKEN);
+    let (mut cx, shared) = seated_wearing(net, EDDY, by_work);
+    assert!(again(&cx, RECEIPTS).is_none(), "it would stop the same way");
+    assert!(!cx.has_text("Open Models"), "no account mends it");
+    shared.borrow_mut().untaken = None;
+    cx.host().stand::<harness::Harness>().moved();
+    cx.run_until_parked();
+    assert!(again(&cx, RECEIPTS).is_some(), "{:?}", cx.texts());
+}
+
+#[test]
+fn what_stopped_is_asked_again_where_it_would_go_on_though_no_new_one_begins() {
+    let mut net = run_by_a_program(receipts_failed(REFUSED));
+    net.untaken = Some(UNTAKEN);
+    net.begun = vec![RECEIPTS];
+    let (cx, _) = seated_wearing(net, EDDY, by_work);
+    assert!(again(&cx, RECEIPTS).is_some(), "{:?}", cx.texts());
 }
 
 fn again(cx: &TestAppContext, conversation: u64) -> Option<&view::wire::Interactivity> {

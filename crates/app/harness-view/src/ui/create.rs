@@ -254,6 +254,7 @@ pub(crate) fn answers_with(
         provider: draft.provider.as_deref(),
         model: Named::Typed(&draft.vendor),
         thinking: draft.thinking,
+        needs_no_account: false,
     };
     let set = |view: &mut Agents, picked: Picked, cx: &mut Context<Agents>| {
         view.pick_for_draft(picked, cx);

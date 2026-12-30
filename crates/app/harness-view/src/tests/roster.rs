@@ -20,7 +20,7 @@ fn helped_by(more: u64) -> Net {
     net
 }
 
-fn on_a_phone(net: Net) -> (TestAppContext, Shared) {
+pub(super) fn on_a_phone(net: Net) -> (TestAppContext, Shared) {
     let (mut cx, shared) = seated(net, EDDY);
     cx.simulate_touch(true);
     cx.simulate_resize(390., 844.);
@@ -167,19 +167,4 @@ fn in_a_window_a_conversation_opened_from_its_agent_asks_no_agent_again() {
     let setups = |one: &&harness::Query| matches!(one, harness::Query::Setups { .. });
     assert_eq!(asked.iter().filter(setups).count(), 0, "{asked:?}");
     assert!(whose_doing(&asked).is_empty(), "{asked:?}");
-}
-
-#[test]
-fn an_agent_whose_turns_a_program_takes_itself_waits_on_no_account() {
-    let mut net = Net {
-        serving: Vec::new(),
-        ..Net::default()
-    };
-    for setup in &mut net.setups {
-        if let Configured::Provided { provider, .. } = &mut setup.configured {
-            *provider = TAKES_TURNS.into();
-        }
-    }
-    let (cx, _) = seated(net, EDDY);
-    assert!(!cx.has_text("No node"), "{:?}", cx.texts());
 }

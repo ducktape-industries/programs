@@ -5,6 +5,7 @@ mod busy;
 mod by_trait;
 mod calls;
 mod card;
+mod coding_agent;
 mod compact_at;
 mod context;
 mod conversation;
@@ -155,6 +156,49 @@ fn word_of(provider: String) -> String {
         Some(word) => word.to_owned(),
         None => provider,
     }
+}
+
+/// As harness answers it: by the ready accounts of the provider an agent's settings name, or by the
+/// program that takes its turns itself.
+fn serving(net: &Net, of: harness::ServingOf) -> Option<harness::Serving> {
+    let (agent, has_begun) = match of {
+        harness::ServingOf::Agent(agent) => (agent, false),
+        harness::ServingOf::Conversation(id) => {
+            let mut open = net.threads.iter().filter(|row| !row.closed);
+            (
+                open.find(|row| row.id == id)?.agent,
+                net.begun.contains(&id),
+            )
+        }
+    };
+    let setup = net.setups.iter().find(|setup| setup.agent == agent)?;
+    let provider = setup.configured.reached()?.provider;
+    let word = word_of(provider.to_owned());
+    let (ready, accounts_of) = match provider == TAKES_TURNS {
+        true => (1, None),
+        false => {
+            let ready = net.serving.iter().find(|(name, _)| *name == word);
+            let known = known_of(&word).and_then(|known| known.read());
+            let name = known.and_then(|known| known.name.0);
+            let ready = ready.map_or(0, |(_, count)| *count as u64);
+            (ready, Some(name.unwrap_or_else(|| word.clone())))
+        }
+    };
+    if let Some(why) = net.untaken.filter(|_| !has_begun) {
+        return Some(harness::Serving {
+            ready: 0,
+            held: Some(why.to_owned()),
+            accounts_of,
+            lacks_an_account: false,
+        });
+    }
+    let lacks_an_account = ready == 0;
+    Some(harness::Serving {
+        ready,
+        held: lacks_an_account.then(|| format!("no node holds a ready {word} account")),
+        accounts_of,
+        lacks_an_account,
+    })
 }
 
 fn page<T>(items: Vec<T>) -> harness::PageResponse<T> {
@@ -339,7 +383,6 @@ fn cards_of(net: &Net) -> Vec<harness::AgentCard> {
                 .map(|(_, topic)| topic.clone()),
         };
         let open = rows.iter().filter(|thread| !thread.closed).count() as u64;
-        let provider = setup.configured.reached().map(|reached| reached.provider);
         Some(harness::AgentCard {
             setup: card(setup.clone()),
             open,
@@ -355,10 +398,8 @@ fn cards_of(net: &Net) -> Vec<harness::AgentCard> {
                 .filter(|thread| !thread.closed && thread.asking != Asking::Idle)
                 .map(spoken)
                 .collect(),
-            serving: provider.map(|provider| {
-                let served = net.serving.iter().find(|(name, _)| name == provider);
-                served.map_or(0, |(_, count)| *count as u64)
-            }),
+            serving: serving(net, harness::ServingOf::Agent(setup.agent))
+                .map(|serving| serving.ready),
         })
     });
     cards.collect()
@@ -557,6 +598,10 @@ struct Net {
     /// Where the replies being written are heard.
     heard: Vec<harness::LiveFeed>,
     serving: Vec<(String, usize)>,
+    /// Why whoever takes the turns takes none that begins a conversation, whatever accounts are ready.
+    untaken: Option<&'static str>,
+    /// The conversations whose turns are taken all the same, since they began before.
+    begun: Vec<u64>,
     // the accounts the network holds, each added by Ada
     models: Vec<harness_provider_trait::Account>,
     listed: Vec<Listed>,
@@ -749,6 +794,8 @@ impl Default for Net {
             pieces: Vec::new(),
             heard: Vec::new(),
             serving: vec![("anthropic".into(), 1)],
+            untaken: None,
+            begun: Vec::new(),
             models: vec![model_account(ANTHROPIC)],
             listed: vec![(ANTHROPIC, "claude-listed", "Claude Listed")],
             answers: vec![(SCOUT, identity::Ownership::Owner)],
@@ -1434,6 +1481,9 @@ fn seated_in(
                 harness::Reply::CallEnd(kept::when_noted(&net, thread, end))
             }
             harness::Query::WaitsOnProvider { .. } => harness::Reply::WaitsOnProvider(Vec::new()),
+            harness::Query::Serving { of } => {
+                harness::Reply::Serving(serving(&net, of).as_ref().map(Open::of))
+            }
             harness::Query::AccountsOf { provider } => {
                 let is_answered = provider != TAKES_TURNS;
                 harness::Reply::AccountsOf(is_answered.then(|| word_of(provider)))
@@ -3759,16 +3809,16 @@ fn a_head_redraws_the_usage_screen_when_a_last_use_reads_otherwise() {
 
 const MODELS: &str = "duck://garage-0a1b2c3d/@acme/models";
 /// A program that takes turns itself.
-const TAKES_TURNS: &str = "ducktape-industries/acp";
+const TAKES_TURNS: &str = "ducktape-industries/acp-adapter-antigravity";
 
 #[test]
-fn no_node_shows_on_the_agent_and_over_the_conversation() {
+fn a_provider_with_no_account_shows_on_the_agent_and_over_the_conversation() {
     let net = Net {
         serving: Vec::new(),
         ..Net::default()
     };
     let (mut cx, _) = seated(net, EDDY);
-    assert!(cx.has_text("No node"), "{:?}", cx.texts());
+    assert!(cx.has_text("Can't answer"), "{:?}", cx.texts());
     assert!(
         cx.has_text("No node holds a ready Anthropic account"),
         "{:?}",
@@ -3777,12 +3827,12 @@ fn no_node_shows_on_the_agent_and_over_the_conversation() {
     presses(&mut cx, &["agent-12", "agent-tab-conversations"]);
     let missing = "No node holds a ready Anthropic account. The model is not asked, and the agent stays silent in chat.";
     assert!(cx.has_text(missing), "{:?}", cx.texts());
-    cx.simulate_click("agent-no-node-models");
+    cx.simulate_click("agent-unserved-models");
     presses(&mut cx, &["agent-tab-conversations", "thread-7"]);
     opens_its_usage(&mut cx);
     assert!(cx.has_text(missing), "{:?}", cx.texts());
-    assert!(cx.has_text("No node"), "{:?}", cx.texts());
-    cx.simulate_click("thread-no-node-models");
+    assert!(cx.has_text("Can't answer"), "{:?}", cx.texts());
+    cx.simulate_click("thread-unserved-models");
     assert_eq!(cx.host().visited(LinkPlace::Here), [MODELS, MODELS]);
 }
 

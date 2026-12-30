@@ -117,6 +117,19 @@ pub(crate) fn answering(
     Ok(spoken(answering)?.unwrap_or(Answering::Never))
 }
 
+/// Whether an account of the provider is what it lacks to answer anybody, by whoever keeps its accounts.
+pub(crate) fn lacks_an_account(ctx: &QueryCtx, provider: &str) -> Result<bool, Error> {
+    let asked = Query::Standstill {
+        provider: provider.to_owned(),
+    };
+    let stands_still = |program: ProgramId| match ask_of::<Op>(ctx, program.clone(), &asked)? {
+        Reply::Standstill(why) => Ok(why.is_some()),
+        other => Err(unexpected_reply(&program, "Standstill", &other)),
+    };
+    let stands_still = of(ctx, provider).and_then(stands_still);
+    Ok(spoken(stands_still)?.unwrap_or(false))
+}
+
 /// Whether the program that a conversation's latest call went to answers now, by the provider's word.
 pub(crate) fn still_answering(
     ctx: &QueryCtx,

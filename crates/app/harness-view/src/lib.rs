@@ -346,7 +346,7 @@ pub(crate) enum State {
     Idle,
     Working,
     Stuck,
-    NoNode,
+    Unserved,
     Unconfigured,
     Suspended,
     Revoked,
@@ -362,14 +362,11 @@ pub(crate) fn agent_state(card: &read::Card) -> State {
         identity_contract::Standing::Revoked => return State::Revoked,
         identity_contract::Standing::Active => {}
     }
-    let asks_a_model = crate::words::runs_here(&card.setup.configured);
-    match (
-        asks_a_model,
-        card.served.as_ref().map(|served| served.ready),
-    ) {
-        (true, None) => return State::Unconfigured,
-        (true, Some(0)) => return State::NoNode,
-        _ => {}
+    if crate::words::names_no_provider(&card.setup.configured) {
+        return State::Unconfigured;
+    }
+    if card.unserved().is_some() && !card.goes_on() {
+        return State::Unserved;
     }
     let working = !card.at_work.is_empty();
     let (goes_on, stopped): (Vec<_>, Vec<_>) =
@@ -419,7 +416,7 @@ impl Agents {
                     (None, Some(design::Stirs::Asleep { nods_off }))
                 }
             },
-            State::Stuck | State::NoNode => (None, Some(design::Stirs::Stuck)),
+            State::Stuck | State::Unserved => (None, Some(design::Stirs::Stuck)),
             State::Suspended => (None, Some(design::Stirs::Asleep { nods_off: None })),
             State::Unconfigured | State::Revoked => (None, None),
         }

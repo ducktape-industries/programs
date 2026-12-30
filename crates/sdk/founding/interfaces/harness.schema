@@ -8442,6 +8442,19 @@
       }
     ],
     [
+      "Open<Serving>",
+      {
+        "sequence": {
+          "elements": "u8",
+          "length_range": {
+            "end": 4294967295,
+            "start": 0
+          },
+          "length_width": 4
+        }
+      }
+    ],
+    [
       "Open<StepsBy>",
       {
         "sequence": {
@@ -9257,6 +9270,26 @@
               1,
               "Some",
               "Open<KeptAtWork>"
+            ]
+          ]
+        }
+      }
+    ],
+    [
+      "Option<Open<Serving>>",
+      {
+        "enum": {
+          "tag_width": 1,
+          "variants": [
+            [
+              0,
+              "None",
+              "()"
+            ],
+            [
+              1,
+              "Some",
+              "Open<Serving>"
             ]
           ]
         }
@@ -13650,6 +13683,11 @@
               142,
               "AccountsOf",
               "Query__AccountsOf"
+            ],
+            [
+              143,
+              "Serving",
+              "Query__Serving"
             ]
           ]
         }
@@ -14943,6 +14981,21 @@
               [
                 "part",
                 "SearchPart"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Query__Serving",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "of",
+                "ServingOf"
               ]
             ]
           }
@@ -16581,6 +16634,11 @@
               122,
               "AccountsOf",
               "Reply__AccountsOf"
+            ],
+            [
+              123,
+              "Serving",
+              "Reply__Serving"
             ]
           ]
         }
@@ -17337,6 +17395,18 @@
           "fields": {
             "unnamed_fields": [
               "Option<SealedAnswer>"
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Reply__Serving",
+      {
+        "struct": {
+          "fields": {
+            "unnamed_fields": [
+              "Option<Open<Serving>>"
             ]
           }
         }
@@ -18675,6 +18745,77 @@
       {
         "struct": {
           "fields": "empty"
+        }
+      }
+    ],
+    [
+      "Serving",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "ready",
+                "u64"
+              ],
+              [
+                "held",
+                "Option<String>"
+              ],
+              [
+                "accounts_of",
+                "Option<String>"
+              ],
+              [
+                "lacks_an_account",
+                "bool"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "ServingOf",
+      {
+        "enum": {
+          "tag_width": 1,
+          "variants": [
+            [
+              0,
+              "Agent",
+              "ServingOf__Agent"
+            ],
+            [
+              1,
+              "Conversation",
+              "ServingOf__Conversation"
+            ]
+          ]
+        }
+      }
+    ],
+    [
+      "ServingOf__Agent",
+      {
+        "struct": {
+          "fields": {
+            "unnamed_fields": [
+              "u64"
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "ServingOf__Conversation",
+      {
+        "struct": {
+          "fields": {
+            "unnamed_fields": [
+              "u64"
+            ]
+          }
         }
       }
     ],

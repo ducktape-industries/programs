@@ -39,6 +39,8 @@ pub(crate) struct Asked<'a> {
     pub provider: Option<&'a str>,
     pub model: Named<'a>,
     pub thinking: Option<Thinking>,
+    /// The provider named answers without an account, so none of its is missed.
+    pub needs_no_account: bool,
 }
 
 pub(crate) struct Part {
@@ -172,11 +174,23 @@ fn providers(
         .filter(|_| !providers.is_empty())
         .filter(|provider| !providers.iter().any(|held| held.is_named_by(provider)))
         .map(|provider| {
+            let (id, tone, words) = match asked.needs_no_account {
+                true => (
+                    format!("{id}-no-account"),
+                    theme.muted,
+                    say!(agent_is_answered_by_provider, provider),
+                ),
+                false => (
+                    format!("{id}-unheld"),
+                    theme.danger,
+                    say!(file_names_provider_provider_which, provider),
+                ),
+            };
             div()
-                .id(SharedString::from(format!("{id}-unheld")))
+                .id(SharedString::from(id))
                 .text_type(ladder.caption)
-                .text_color(theme.danger)
-                .child(say!(file_names_provider_provider_which, provider))
+                .text_color(tone)
+                .child(words)
         });
     div()
         .flex()

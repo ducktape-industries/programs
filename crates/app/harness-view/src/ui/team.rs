@@ -140,6 +140,7 @@ pub(super) fn body(view: &Agents, cx: &mut Context<Agents>, theme: &Theme, ladde
         provider: provider.as_deref(),
         model: Named::Chosen(model.as_deref()),
         thinking: view.team.thinking,
+        needs_no_account: false,
     };
     let set = |view: &mut Agents, picked: Picked, cx: &mut Context<Agents>| {
         view.pick_for_team(picked, cx);

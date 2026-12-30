@@ -364,8 +364,9 @@ the numbers in it and one question for each row drawn:
 - The list asks `Setups`, one question for how every agent is set up, since no work moves that, then
   each agent's `AgentNow`, all that moves as it works in one small answer, and one `UsageSums` for the
   lines of every row. Each agent is a read of its own (`src/roll.rs`), so the one that moved is the one
-  read again. Whether a node serves it is model's to say (`Ready` of its provider), asked once a
-  provider. The agents' names are read with the list, which is grouped and noted by them.
+  read again. Whether an agent would be answered is harness's to say (`Serving`), asked once an agent, and
+  nothing here works it out from accounts: a program that runs on its person's computer answers without
+  one. The agents' names are read with the list, which is grouped and noted by them.
 - A screen rests on the agents it draws (`Agents::rests_on`). In a window the list stands beside an
   agent's page, an open conversation and what it uses (`Screen::is_beside_the_agents`, which lays the
   panes too), so those rest on every agent. On a phone they rest on their one agent, as a page of an
@@ -568,9 +569,19 @@ on one and at every pick of one, so the provider is asked as someone chooses; it
 the kept list stands, so the models that changed redraw it. In the create form the list only fills
 the Model field, which takes any name.
 
-Wherever an agent has no account that is ready to answer it, the way to Models stands beside those words
-(`ui::opens_models`): on the agent's page and what its conversation uses, in the picker, and on a line of
-everyone's page that stopped, in place of "Try again", which would stop the same way.
+An agent reads "Not configured" where its settings do not read or name no provider, and "Can't answer" where harness
+says why nobody takes its turns (`Unserved`, by `Serving`), which every state, notice and press goes by. Where harness
+says that an account is what it lacks, the way to Models stands beside those words (`ui::mends`): on the agent's page and
+what its conversation uses, and on a line of everyone's page that stopped, in place of "Try again", which would stop the
+same way. For any other reason the words are those of whoever would take the turn, with no way to Models, which would
+mend nothing, and a line that stopped offers no press until somebody takes its turns again. So it is with a coding agent
+on its person's computer that nobody may start. The picker says of the provider its file names that it needs no account,
+where it says of any other that none is held.
+
+What is said of a conversation goes by that conversation, since one that began may go on where no new one does: its own
+page and a line that stopped each ask about theirs (`Talk::unserved`, `Card::unserved_in`). An agent that takes nothing
+new reads "Working" all the same while one of its conversations at work goes on (`Card::goes_on`), and only of such an
+agent are those asked about one by one (`Roll::asks_about`). Its own page says meanwhile why nobody takes a new one.
 
 A revoked agent asks no model again (`words::asks_a_model`), so its pages ask nobody for one: no way to
 Models, no count of ready accounts, nothing about a file that does not read, no Edit and no Edit front

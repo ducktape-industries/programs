@@ -111,6 +111,9 @@ fn a_question_whose_provider_is_at_its_limit_waits_until_its_reply_begins() {
     assert_eq!(waits_on(chain, thread).as_deref(), Some(SERVICE));
     let limit = stands_still(chain).limited.expect("it says until when");
     assert_eq!(limit.until, Some(60_000));
+    let serving = super::routes::serving(chain, world.agent).expect("harness runs it");
+    let stands = (serving.ready, serving.held);
+    assert_eq!(stands, (0, None), "it is answered once the limit is over");
     chain.at(5, 0);
     let (again, _) = open_request(chain);
     let waits = waits_on(chain, thread);

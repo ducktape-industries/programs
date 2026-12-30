@@ -13,17 +13,20 @@ use crate::setup::Press;
 use crate::ui::setup::editor;
 use crate::ui::ways::{self, Way};
 use crate::ui::{
-    agent_gone, agent_to_come, face_by_now, is_said_by_its_day, opens_models, opens_the_file,
+    agent_gone, agent_to_come, face_by_now, is_said_by_its_day, mends, opens_the_file,
     sessions_more, sessions_toggle, state_badge, takes_an_act, unnamed,
 };
 use crate::usage::Tab;
 use crate::walked::List;
 use crate::words::{
-    Called, agent_sentence, answers, asks_a_model, compacts_line, file_link, may_change,
-    model_served, no_node_words, no_sessions, problem_of, prompt, prompt_words, reach, read_at,
-    renames, thinking_words, tool_does, tools_words, window_words,
+    Called, agent_sentence, answers, compacts_line, file_link, may_change, model_served,
+    no_sessions, problem_of, prompt, prompt_words, reach, read_at, renames, thinking_words,
+    tool_does, tools_words, window_words,
 };
-use crate::words::{configured_words, listen_words, runs_here, served, server_tools_words};
+use crate::words::{
+    configured_words, listen_words, runs_here, server_tools_words, serving_of, unserved,
+    unserved_words,
+};
 use crate::{Agents, Arm, Part, Screen, Sheet, State, agent_state, standing_toggle};
 
 const PAGE: &str = "agent-page";
@@ -113,9 +116,6 @@ fn read_through(
     let Some(setup) = detail.setup.as_ref() else {
         return agent_gone(agent, theme, ladder).into_any_element();
     };
-    let reached = setup.configured.reached().filter(|_| asks_a_model(setup));
-    let served_by = reached.and_then(|_| served(view, agent));
-    let stopped = served_by.filter(|served| served.ready == 0);
     div()
         .flex()
         .flex_col()
@@ -129,10 +129,11 @@ fn read_through(
                 ladder,
             )
         }))
-        .children(stopped.map(|served| {
-            let words = no_node_words(&served.name);
-            let models = opens_models("agent-no-node-models".to_owned(), view, theme, ladder);
-            notice("agent-no-node", words, models, true, theme, ladder)
+        .children(unserved(view, agent).map(|why| {
+            let words = unserved_words(&why);
+            let id = "agent-unserved-models".to_owned();
+            let models = mends(&why, id, view, theme, ladder);
+            notice("agent-unserved", words, models, true, theme, ladder)
         }))
         .child(crate::usage::tabs(
             view,
@@ -491,14 +492,14 @@ fn model_part(
         ladder,
     ));
     if let Some((_, config)) = setup.configured.config() {
-        let served = served(view, setup.agent);
+        let serving = serving_of(view, setup.agent);
         facts = facts
             .child(fact(
                 "part-model",
                 say!(model),
                 div()
                     .child(config.model.clone())
-                    .children(model_served(setup, served).map(muted)),
+                    .children(model_served(setup, serving).map(muted)),
                 theme,
                 ladder,
             ))

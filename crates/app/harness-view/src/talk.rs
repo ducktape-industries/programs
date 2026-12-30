@@ -7,7 +7,9 @@ use std::collections::{BTreeMap, BTreeSet};
 use std::rc::Rc;
 
 use abi::open::Open;
-use harness_contract::{BlobId, Body, Frame, Gist, GistPart, GistTold, MomentKind};
+use harness_contract::{
+    BlobId, Body, Frame, Gist, GistPart, GistTold, MomentKind, Serving, ServingOf,
+};
 use view::Paged;
 use view::design::wanted::Wanted;
 use view::prelude::*;
@@ -17,7 +19,7 @@ use crate::entries::{Call, Entry, of_a_frame, of_a_moment};
 use crate::forming::{Forming, Silent};
 use crate::moments::{self, REFUSED, SAID, noted, paged};
 use crate::page::Pick;
-use crate::read::{self, Parts, Rooms, Transcript};
+use crate::read::{self, Parts, Rooms, Transcript, Unserved};
 use crate::results::Results;
 use crate::slot::Slot;
 use crate::steps::gists;
@@ -117,6 +119,8 @@ pub(crate) struct Talk {
     pub(crate) results: Results,
     pub(crate) context: context::State,
     pub(crate) turns: turns::State,
+    /// Whether it would be answered if it were asked on, read while what it uses is shown.
+    serving: Slot<Option<Serving>>,
     pub(crate) beside: Beside,
     rooms: Rooms,
     noted: Wanted<Option<Span>>,
@@ -186,6 +190,7 @@ impl Talk {
             results: Results::default(),
             context: context::State::default(),
             turns: turns::State::default(),
+            serving: Slot::default(),
             beside: Beside::default(),
             rooms,
             noted,
@@ -434,7 +439,32 @@ impl Talk {
     fn read_beside(&mut self, cx: &mut Context<Self>) {
         self.follow_context(cx);
         self.follow_turns(cx);
+        self.follow_serving(cx);
         self.read_results(cx);
+    }
+
+    fn follow_serving(&mut self, cx: &mut Context<Self>) {
+        if !self.beside.turns {
+            return self.serving.rest();
+        }
+        if self.serving.stands() {
+            return;
+        }
+        let of = ServingOf::Conversation(self.id);
+        self.serving.follows = Some(cx.keep(
+            move |_: &mut Self, reading| read::serving(reading.host(), of),
+            |talk, read, cx| {
+                if talk.serving.land(read) {
+                    cx.notify();
+                }
+            },
+        ));
+    }
+
+    /// Why nobody would answer it if it were asked on.
+    pub(crate) fn unserved(&self) -> Option<Unserved> {
+        let setup = self.shown()?.setup.as_ref()?;
+        Unserved::by(self.serving.read.as_ref()?.as_ref()?, setup.standing)
     }
 
     fn read_unread(&mut self, cx: &mut Context<Self>) {

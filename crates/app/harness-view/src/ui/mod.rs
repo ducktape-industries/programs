@@ -29,10 +29,10 @@ use view::prelude::*;
 use view::{Div, FontWeight, Stateful, UntilRead};
 
 use crate::lately::Listed;
-use crate::read::Served;
+use crate::read::Unserved;
 use crate::usage::Tab;
 use crate::words::{
-    file_link, models_link, no_node_words, runs_here, thinking_short, thinking_words,
+    file_link, models_link, runs_here, thinking_short, thinking_words, unserved_words,
 };
 use crate::{Agents, Look, Screen, State};
 
@@ -412,7 +412,7 @@ pub(crate) fn state_words(state: State) -> &'static str {
         State::Idle => say!(idle),
         State::Working => say!(working),
         State::Stuck => say!(stuck),
-        State::NoNode => say!(no_node),
+        State::Unserved => say!(cant_answer),
         State::Unconfigured => say!(not_configured),
         State::Suspended => say!(suspended),
         State::Revoked => say!(revoked),
@@ -424,7 +424,7 @@ fn state_ink(state: State, theme: &Theme) -> (Hsla, Hsla) {
         State::Idle | State::Suspended | State::Revoked => (theme.muted, theme.surface_raised),
         State::Working => (theme.highlight, theme.highlight_soft),
         State::Stuck => (theme.warning, theme.warning_soft),
-        State::NoNode | State::Unconfigured => (theme.danger, theme.danger_soft),
+        State::Unserved | State::Unconfigured => (theme.danger, theme.danger_soft),
     }
 }
 
@@ -655,20 +655,30 @@ pub(crate) fn thinking_picker(
     )
 }
 
-pub(crate) fn no_node(
+pub(crate) fn nobody_answers(
     id: &'static str,
     view: &Agents,
-    served: &Served,
+    unserved: &Unserved,
     theme: &Theme,
     ladder: &Ladder,
-) -> Option<Stateful<Div>> {
-    (served.ready == 0).then(|| {
-        let words = no_node_words(&served.name);
-        let models = opens_models(format!("{id}-models"), view, theme, ladder);
-        panel(id, theme.danger_soft, theme)
-            .child(div().font_weight(FontWeight::MEDIUM).child(words))
-            .children(models.map(|models| div().flex().pt(space::XS).child(models)))
-    })
+) -> Stateful<Div> {
+    let words = unserved_words(unserved);
+    let models = mends(unserved, format!("{id}-models"), view, theme, ladder);
+    panel(id, theme.danger_soft, theme)
+        .child(div().font_weight(FontWeight::MEDIUM).child(words))
+        .children(models.map(|models| div().flex().pt(space::XS).child(models)))
+}
+
+/// The way to Models where an agent goes unanswered for want of an account, which nothing else mends.
+pub(crate) fn mends(
+    unserved: &Unserved,
+    id: String,
+    view: &Agents,
+    theme: &Theme,
+    ladder: &Ladder,
+) -> Option<design::Button<impl Fn(&ClickEvent, &mut view::Window, &mut App) + 'static + use<>>> {
+    let wants_an_account = matches!(unserved, Unserved::NoAccount(_));
+    opens_models(id, view, theme, ladder).filter(|_| wants_an_account)
 }
 
 /// A press that goes to what mends what is said beside it.

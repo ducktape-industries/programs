@@ -2,8 +2,8 @@
 //! a context and its usage. Each takes what the reads hold and gives a sentence or a few words;
 //! the screens decide where they go.
 use harness_contract::{
-    AgentSetup, Asking, Body, Configured, Flow, Frame, Partial, Place, ServerTool, Spoken, Stop,
-    Thinking, ThreadRow, ToolKind, ToolOf, Usage, Window, moved_at,
+    AgentSetup, Asking, Body, Configured, Flow, Frame, Partial, Place, ServerTool, Serving, Spoken,
+    Stop, Thinking, ThreadRow, ToolKind, ToolOf, Usage, Window, moved_at,
 };
 use identity_contract::Ownership;
 use ownership_contract::{Party, Writers};
@@ -14,7 +14,7 @@ use view::prelude::*;
 use working_view::{Doing, Waits};
 
 use crate::places::Opening;
-use crate::read::{Card, Changing, Detail, RoomNames, Served, Transcript, Wait, Working};
+use crate::read::{Card, Changing, Detail, RoomNames, Transcript, Unserved, Wait, Working};
 use crate::waits::newest_words;
 use crate::{Agents, State, agent_state};
 
@@ -113,22 +113,22 @@ pub(crate) fn agent_sentence_topic(card: &Card, called: Called, waits: &Waits) -
 
 fn sentence(card: &Card, called: Called, waits: &Waits, with_topic: bool) -> String {
     let configured = &card.setup.configured;
-    let (doing, reason) = match (agent_state(card), &card.served) {
-        (State::Unconfigured, _) => {
+    let (doing, reason) = match agent_state(card) {
+        State::Unconfigured => {
             return configured.problem(&card.setup.path).unwrap_or_default();
         }
-        (State::NoNode, Some(served)) => {
-            return say!(no_node_holds_ready_provider, provider = served.name);
+        State::Unserved => {
+            let unserved = card.unserved();
+            return unserved.map(unserved_in_short).unwrap_or_default();
         }
-        (State::NoNode, None) => return say!(no_node_holds_ready_account).to_owned(),
-        (State::Stuck, _) => match card.failing.iter().find(|failing| !failing.goes_on) {
+        State::Stuck => match card.failing.iter().find(|failing| !failing.goes_on) {
             Some(failing) => (
                 stuck_words(failing, called),
                 Some(failing.error.text.clone()),
             ),
             None => (doing_words(card, called), None),
         },
-        (State::Working, _) => {
+        State::Working => {
             let asks_again = card.failing.first();
             let doing = match (card.at_work.first(), asks_again) {
                 (None, Some(_)) => say!(asking_its_model_again_in_text).to_owned(),
@@ -136,7 +136,7 @@ fn sentence(card: &Card, called: Called, waits: &Waits, with_topic: bool) -> Str
             };
             (doing, asks_again.map(|failing| failing.error.text.clone()))
         }
-        (State::Idle | State::Suspended | State::Revoked, _) => (doing_words(card, called), None),
+        State::Idle | State::Suspended | State::Revoked => (doing_words(card, called), None),
     };
     let topic = topic_of(card).filter(|_| with_topic).map(quoted);
     let waiting = newest_words(card, called, waits);
@@ -220,7 +220,8 @@ fn drawn(card: &Card) -> impl PartialEq + '_ {
         asking,
         at_work,
         failing,
-        served,
+        serving,
+        serving_in,
         under_way,
     } = card;
     let spoken = (
@@ -228,6 +229,7 @@ fn drawn(card: &Card) -> impl PartialEq + '_ {
         asking.iter().map(drawn_of).collect::<Vec<_>>(),
         at_work.iter().map(drawn_at_work).collect::<Vec<_>>(),
     );
+    let served = (serving, serving_in);
     (name, setup, served, last_time, spoken, failing, under_way)
 }
 
@@ -402,6 +404,10 @@ pub(crate) fn runs_here(configured: &Configured) -> bool {
     !matches!(configured, Configured::External)
 }
 
+pub(crate) fn names_no_provider(configured: &Configured) -> bool {
+    runs_here(configured) && configured.reached().is_none()
+}
+
 pub(crate) fn asks_a_model(setup: &AgentSetup) -> bool {
     setup.standing != identity_contract::Standing::Revoked && runs_here(&setup.configured)
 }
@@ -426,14 +432,15 @@ pub(crate) fn read_at(configured: &Configured) -> String {
     }
 }
 
-pub(crate) fn model_served(setup: &AgentSetup, served: Option<Served>) -> Option<String> {
-    let provider = setup.configured.reached()?.provider;
-    Some(match (served, asks_a_model(setup)) {
-        (None, _) => provider.to_owned(),
-        (Some(served), false) => served.name,
-        (Some(Served { name, ready }), true) => {
+pub(crate) fn model_served(setup: &AgentSetup, serving: Option<Serving>) -> Option<String> {
+    let named = setup.configured.reached()?.provider;
+    let by_accounts = serving.and_then(|serving| Some((serving.accounts_of?, serving.ready)));
+    Some(match by_accounts {
+        None => named.to_owned(),
+        Some((provider, _)) if !asks_a_model(setup) => provider,
+        Some((provider, ready)) => {
             let ready = say!(count_of_accounts, count = ready);
-            say!(provider_ready_ready, provider = name, ready)
+            say!(provider_ready_ready, provider, ready)
         }
     })
 }
@@ -607,25 +614,32 @@ pub(crate) struct Status {
     pub caption: String,
 }
 
-fn conversation_state(shown: &Transcript, serving: Option<usize>, works: bool) -> State {
+fn conversation_state(shown: &Transcript, is_unserved: bool, works: bool) -> State {
     let asks_a_model = shown.setup.as_ref().is_none_or(asks_a_model);
     let routed = shown.reach().is_some();
-    match (asks_a_model, routed, serving) {
+    match (asks_a_model, routed, is_unserved) {
         (true, false, _) => State::Unconfigured,
-        (true, true, Some(0)) => State::NoNode,
+        (true, true, true) => State::Unserved,
         _ if works => State::Working,
         _ => State::Idle,
     }
 }
 
-pub(crate) fn served(view: &Agents, agent: u64) -> Option<Served> {
+pub(crate) fn serving_of(view: &Agents, agent: u64) -> Option<Serving> {
     let roll = view.roll();
     let card = roll.roster.ready()?.card(agent)?;
-    card.served.clone()
+    card.serving.clone()
 }
 
-pub(crate) fn serving_of(view: &Agents, agent: u64) -> Option<usize> {
-    served(view, agent).map(|served| served.ready)
+pub(crate) fn unserved(view: &Agents, agent: u64) -> Option<Unserved> {
+    let roll = view.roll();
+    roll.roster.ready()?.card(agent)?.unserved()
+}
+
+pub(crate) fn unserved_in(view: &Agents, agent: u64, conversation: u64) -> Option<Unserved> {
+    let roll = view.roll();
+    let card = roll.roster.ready()?.card(agent)?;
+    card.unserved_in(conversation)
 }
 
 fn at_work_words(row: &ThreadRow, does: &Doing) -> String {
@@ -635,7 +649,7 @@ fn at_work_words(row: &ThreadRow, does: &Doing) -> String {
     }
 }
 
-pub(crate) fn status(shown: &Transcript, serving: Option<usize>, does: Option<&Doing>) -> Status {
+pub(crate) fn status(shown: &Transcript, is_unserved: bool, does: Option<&Doing>) -> Status {
     let row = &shown.thread;
     let frames = say!(frames, frames = row.frames);
     let turns_since_a_post = shown
@@ -665,7 +679,7 @@ pub(crate) fn status(shown: &Transcript, serving: Option<usize>, does: Option<&D
             ),
         };
     }
-    let state = conversation_state(shown, serving, does.is_some());
+    let state = conversation_state(shown, is_unserved, does.is_some());
     let (words, caption) = match does {
         Some(does) => (
             match row.held {
@@ -799,8 +813,18 @@ pub(crate) fn closes(shown: &Transcript) -> String {
     cost
 }
 
-pub(crate) fn no_node_words(provider: &str) -> String {
-    say!(no_node_holds_ready_provider_account, provider)
+fn unserved_in_short(unserved: Unserved) -> String {
+    match unserved {
+        Unserved::NoAccount(provider) => say!(no_node_holds_ready_provider, provider),
+        Unserved::Held(why) => why,
+    }
+}
+
+pub(crate) fn unserved_words(unserved: &Unserved) -> String {
+    match unserved {
+        Unserved::NoAccount(provider) => say!(no_node_holds_ready_provider_account, provider),
+        Unserved::Held(why) => why.clone(),
+    }
 }
 
 fn request_words(wait: &Wait) -> String {

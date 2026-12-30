@@ -1,6 +1,8 @@
 //! A working value of each harness op and query an agent or a person sends, as `#[tool_op]` and
 //! `#[tool_query]` name them; the ops other programs deliver take the example the schema makes.
-use crate::{BlobId, Body, Op, PageRequest, Partial, Place, Principal, Query, Said, Wire};
+use crate::{
+    BlobId, Body, Op, PageRequest, Partial, Place, Principal, Query, Said, ServingOf, Wire,
+};
 
 fn page() -> PageRequest {
     PageRequest {
@@ -897,6 +899,12 @@ pub(crate) fn usage_paces() -> Query {
 pub(crate) fn accounts_of() -> Query {
     Query::AccountsOf {
         provider: "ducktape-industries/model-adapter-anthropic".into(),
+    }
+}
+
+pub(crate) fn serving() -> Query {
+    Query::Serving {
+        of: ServingOf::Agent(21),
     }
 }
 
