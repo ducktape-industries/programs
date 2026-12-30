@@ -49,6 +49,13 @@ impl Program for Connect {
         has_switch: false,
     });
     const TABLES: &'static [::program::schema::Table] = TABLES;
+    const LANDS_AFTER: &'static [&'static str] = &[
+        "ducktape-industries/compute",
+        "ducktape-industries/egress",
+        "ducktape-industries/model",
+        "ducktape-industries/rank",
+        "ducktape-industries/workspace",
+    ];
 
     const ASKS: ::program::implements::Traits = ::program::asks!();
 

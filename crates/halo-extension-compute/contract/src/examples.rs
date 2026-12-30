@@ -27,7 +27,7 @@ pub(crate) fn run() -> Op {
         want: Want::default(),
         every: 32_000,
         keep: "/shared/shop/tests".into(),
-        deliver: vec![2],
+        deliver: Vec::new(),
         wait: None,
         unclaimed: None,
     }

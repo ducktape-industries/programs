@@ -1,4 +1,6 @@
-//! An op a connection sends on, and what comes of it. `Beside`, sent right behind it, is heard first
+//! An op a connection sends on, and what comes of it. Its target sees the account alone, since the
+//! product wrote it; one answered whole in a later run is sent on by connect, which gets the answer,
+//! under a name connect gives it. `Beside`, sent right behind it, is heard first
 //! only where the op has no answer yet: such an op, and one whose work goes on past its answer, is
 //! kept under its access token and number until the product has read it or the connection ends.
 use std::future::{Future, poll_fn};
@@ -17,6 +19,20 @@ use crate::rules::{of_this_node, own};
 use crate::state::{CALLS, CALLS_OF};
 use crate::{CallGlance, CallRow, Op, PageRequest, PageRows, Stands};
 
+pub(crate) fn sent_on(
+    ctx: &Ctx,
+    name: Vec<u8>,
+    account: AccountNumber,
+    target: &str,
+    payload: Vec<u8>,
+) -> Result<Call, Error> {
+    let asked_by_connect = pending_trait::sent_on(ctx, &ctx.runs_as(target)?, name, &payload);
+    Ok(match asked_by_connect {
+        Some(sent_on) => ctx.call_raw_as(account, target, sent_on.bytes()),
+        None => ctx.carry_raw_as(account, target, payload),
+    })
+}
+
 pub(crate) async fn send(
     ctx: Ctx,
     named: (Vec<u8>, u64),
@@ -31,7 +47,7 @@ pub(crate) async fn send(
         )));
     }
     let op = payload.first().copied().into_iter().collect();
-    let mut sent = ctx.call_raw_as(account, target.clone(), payload);
+    let mut sent = sent_on(&ctx, abi::encode(&named), account, &target, payload)?;
     let ticket = sent.ticket()?;
     let held = AwaitedCall {
         program: target.clone(),

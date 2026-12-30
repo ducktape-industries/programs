@@ -1,13 +1,14 @@
 //! What compute does for the other programs of its network: the `runner` trait, by which they have a
-//! command run, and the `pending` trait, by which they wait for a run again or stop it.
+//! command run, and the `pending` trait, by which one asks a run for whoever wrote its op and is
+//! answered how it ended, waits for a run again or stops it.
 use std::future::Future;
 
-use ::program::{Ctx, Error};
+use ::program::{Ctx, Error, QueryCtx, invalid};
 use halo_queue::Delivery;
 use pending_trait::Pending;
 use runner_trait::Runner;
 
-use crate::{Compute, Run, Want, acting, asked, asker, cancel};
+use crate::{Compute, Op, Run, Want, acting, asked, asker, cancel};
 
 impl Runner for Compute {
     fn run(ctx: &Ctx, run: runner_trait::Run) -> impl Future<Output = Result<(), Error>> + 'static {
@@ -29,6 +30,40 @@ impl Runner for Compute {
 }
 
 impl Pending for Compute {
+    fn named(
+        ctx: &Ctx,
+        name: Vec<u8>,
+        op: Vec<u8>,
+    ) -> impl Future<Output = Result<(), Error>> + 'static {
+        let ctx = ctx.clone();
+        async move {
+            let Some(Op::Run {
+                body,
+                want,
+                every,
+                keep,
+                wait,
+                unclaimed,
+                ..
+            }) = answered_by_its_end(&op)
+            else {
+                return Err(invalid("a name is given to a run whose deliver is empty"));
+            };
+            let run = Run {
+                account: asker(&ctx)?,
+                body,
+                want,
+                every,
+                keep,
+            };
+            asked(&ctx, run, Delivery::Named { name }, wait, unclaimed).await
+        }
+    }
+
+    fn names(_: &QueryCtx, op: &[u8]) -> Result<bool, Error> {
+        Ok(answered_by_its_end(op).is_some())
+    }
+
     fn rejoin(ctx: &Ctx, delivery: Delivery) -> Result<(), Error> {
         halo_queue::rejoin(ctx, &delivery).map(drop)
     }
@@ -43,4 +78,9 @@ impl Pending for Compute {
             acting(&ctx, vec![run], cancel(&ctx, run)).await
         }
     }
+}
+
+fn answered_by_its_end(op: &[u8]) -> Option<Op> {
+    let op = abi::decode(op).ok()?;
+    matches!(&op, Op::Run { deliver, .. } if deliver.is_empty()).then_some(op)
 }

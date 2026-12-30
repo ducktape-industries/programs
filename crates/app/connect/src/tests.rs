@@ -9,12 +9,14 @@ use approvals_trait::{Choice, Settled, ToSign};
 use borsh::BorshDeserialize;
 use halo_contract::Placement;
 use identity_contract::Control;
+use programs_contract::mock::Rostered;
 use store::Item;
 
 use crate::*;
 
 mod calls;
 mod two_writers;
+mod whose;
 
 const NODE: [u8; 32] = [7; 32];
 const STRANGER: [u8; 32] = [8; 32];
@@ -173,6 +175,7 @@ fn chain() -> MockChain {
     chain.seat::<FakeHalo>(halo_contract::PROGRAM);
     chain.seat::<FakeApprovals>(approvals::PROGRAM);
     chain.seat::<Probe>(PROBE);
+    chain.seat::<Rostered>(programs_contract::PROGRAM);
     calls::desk(&mut chain);
     chain.seat_awaiting::<Connect>(PROGRAM);
     let register = abi::kernel::identity::Ask::RegisterProgram {

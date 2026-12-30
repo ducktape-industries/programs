@@ -216,7 +216,7 @@ pub enum Op {
     )]
     #[tool_op(
         ends = at_once,
-        description = "From the node that took the connection's request only: send payload to target as the account a live access token (by its hash, live while that node's owner manages the account) connects, for the resource it was issued to. Its output is the target's own, and nothing where the target answers in a later run."
+        description = "From the node that took the connection's request only: send payload to target as the account a live access token (by its hash, live while that node's owner manages the account) connects, for the resource it was issued to. The target sees who sent it as it does in Send. Its output is the target's own, and nothing where the target answers in a later run."
     )]
     Act {
         token: Vec<u8>,
@@ -238,7 +238,7 @@ pub enum Op {
     OpenLanes = 9,
     #[tool_op(ends = at_once, description = "The person a connection request names, from their card in approvals, which sends this: drop the request. The product is told access was denied once they come back to the page. Refused once it was approved, naming the account it connects: Disconnect ends that.", example = crate::examples::decline)]
     Decline { id: u64 } = 10,
-    #[tool_op(ends = at_once, description = "From the node that took the connection's request only: send payload to target as the account a live access token (by its hash, live while that node's owner manages the account) connects, for the resource it was issued to. Its output is the target's own, and it is refused where the target refuses at once. Where that is not all that comes of it, since the target answers in a later run or says that the work goes on past its answer, the query Called answers what came by call, a number the node draws that names none of the connection's kept calls yet.", example = crate::examples::send)]
+    #[tool_op(ends = at_once, description = "From the node that took the connection's request only: send payload to target as the account a live access token (by its hash, live while that node's owner manages the account) connects, for the resource it was issued to. The target sees the account and no program behind it, so it takes only what the account may send itself; an op it answers whole in a later run, such as a command on a computer, connect sends on for the account under a name of its own, and the target sends connect nothing but the answer. Its output is the target's own, and it is refused where the target refuses at once. Where that is not all that comes of it, since the target answers in a later run or says that the work goes on past its answer, the query Called answers what came by call, a number the node draws that names none of the connection's kept calls yet.", example = crate::examples::send)]
     Send {
         token: Vec<u8>,
         resource: String,

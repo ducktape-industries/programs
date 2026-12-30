@@ -29,6 +29,8 @@ keep = { to = "/home/ada-helper/runs/shop" }
 
 Name a folder in `keep.to` that nobody guards, your home's for one, or one whose write list lets compute in: compute writes there itself, whoever asked, so where a list leaves it out the command runs and nothing is kept. The end says `passed` or `failed` with the command's exit code, `errored` where the run itself could not be done and so says nothing of the code, or `cancelled`. The log is then at `<keep.to>/log`, and each file the command wrote to `$OUT` is under `<keep.to>/out`.
 
+Where a file isn't worth it, or you keep none, as a product that works here from outside, `network_call` asks for one run: compute's op `run`, with the same words as its `body` and an empty `deliver`. The answer comes once the run is over, and is how it ended.
+
 What makes runs worth asking for:
 
 - **Join steps with `&&`, and leave pipes out.** A shell answers with its last command's exit alone, so `make test | tail -40` passes on a red test. The end carries the log's last lines anyway.
@@ -181,6 +183,6 @@ A run asked with a low turn may wait for hours for a place by its asker's own wi
 
 ## A run another program asks for
 
-A program asks for a run by the `runner` trait's `run` (`crates/traits/runner`), which any program at the network's `runner` role answers; forge-ci asks a check's run so. The first note says the run's own `duck://` address and, where no computer of the network offers or none of those that do takes the run, what it waits for, so whoever asked is not left to wait for an end that may never come. The `pending` trait's `withdraw` and `rejoin` are for the program that asked the run, which names it by the delivery it asked for.
+A program asks for a run by the `runner` trait's `run` (`crates/traits/runner`), which any program at the network's `runner` role answers; forge-ci asks a check's run so. The first note says the run's own `duck://` address and, where no computer of the network offers or none of those that do takes the run, what it waits for, so whoever asked is not left to wait for an end that may never come. The `pending` trait's `withdraw` and `rejoin` are for the program that asked the run, which names it by the delivery it asked for. That trait's `named` and `sent_on` ask for a run in the words of `Run` itself, for a program that sends an op on and gets its answer for whoever wrote it, as harness and connect do: it takes a `Run` whose `deliver` is empty, and is answered how the run ended. Any other `Run` such a program sends as its writer's own, and it is refused, since there is no program to tell.
 
 A CI program from before that trait sent `Check`, which is refused now with those words. The runs such a one had asked for go on over the update: `CarryOn` has what they say go to forge-ci as `Told`. So compute's code names forge-ci's op, and a network takes the two updates together.

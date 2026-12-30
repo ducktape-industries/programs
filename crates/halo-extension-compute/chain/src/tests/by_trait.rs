@@ -16,6 +16,8 @@ enum Does {
     Stop { n: u64 },
     Hear { n: u64, event: Event },
     StopUnawaited { n: u64 },
+    SendOn { n: u64, op: Vec<u8> },
+    StopSentOn { n: u64 },
 }
 
 struct Asker;
@@ -59,6 +61,17 @@ impl Awaiting for Asker {
             Does::Stop { n } => {
                 let deliver = told_as(n);
                 let stop = withdrawal(Delivery::Events { deliver });
+                ctx.call_raw(PROGRAM, stop.bytes()).await
+            }
+            Does::SendOn { n, op } => {
+                match pending_trait::named(&ctx, &PROGRAM.to_owned(), told_as(n), &op) {
+                    Some(named) => ctx.call_raw(PROGRAM, named.bytes()).await,
+                    None => Err(invalid("it is no op a name is given to")),
+                }
+            }
+            Does::StopSentOn { n } => {
+                let name = told_as(n);
+                let stop = withdrawal(Delivery::Named { name });
                 ctx.call_raw(PROGRAM, stop.bytes()).await
             }
         };
@@ -176,6 +189,79 @@ fn an_asker_that_waits_for_no_answer_stops_its_run_whether_a_node_has_it_or_not(
     assert_eq!(state(&chain, 2), None, "it waited for a place");
     does(&chain, &Does::StopUnawaited { n: 7 });
     assert_eq!(state(&chain, 1), None, "a node had it");
+}
+
+fn sends_on(chain: &MockChain, n: u64, deliver: Vec<u8>) {
+    let run = Op::Run {
+        body: br#"{"command":["make"]}"#.to_vec(),
+        want: Want { labels: Vec::new() },
+        every: 0,
+        keep: "/home/asker/runs/1".into(),
+        deliver,
+        wait: None,
+        unclaimed: None,
+    };
+    let op = abi::encode(&run);
+    does(chain, &Does::SendOn { n, op });
+}
+
+#[test]
+fn a_run_sent_on_for_whoever_wrote_it_answers_how_it_ended_though_its_computer_gave_it_back() {
+    let chain = with_asker();
+    sends_on(&chain, 7, Vec::new());
+    assert_eq!(handed(&chain, 1), Some(NODE));
+    chain.at(2, 0);
+    let requeue = Op::Requeue {
+        id: 1,
+        why: "the halo restarted while this run ran".into(),
+    };
+    from_the_node(&chain, &requeue).unwrap();
+    assert_eq!(handed(&chain, 1), Some(NODE), "it is handed again");
+
+    chain.at(3, 0);
+    from_the_node(&chain, &Op::Events(vec![beat(1, 0)])).unwrap();
+    let kept = KeptFiles {
+        outcome: Outcome::Failed,
+        exit_code: Some(101),
+        line: "exit code 101".into(),
+        tail: String::new(),
+        files: Vec::new(),
+        outputs: Vec::new(),
+    };
+    let ended = Op::KeptFiles {
+        id: 1,
+        events: 1,
+        kept,
+    };
+    from_the_node(&chain, &ended).unwrap();
+
+    let (words, answers) = said(&chain);
+    assert!(words.is_empty(), "it is told nothing on the way: {words:?}");
+    let [answered] = answers.try_into().unwrap();
+    let response: Response = abi::decode(&answered.unwrap()).unwrap();
+    let ended: Value = serde_json::from_slice(&response.body).unwrap();
+    assert_eq!(
+        (&ended["run"], &ended["outcome"], &ended["exit_code"]),
+        (&json!(1), &json!("failed"), &json!(101))
+    );
+}
+
+#[test]
+fn a_run_sent_on_is_stopped_by_its_name_and_one_that_hands_events_takes_no_name() {
+    let chain = with_asker();
+    sends_on(&chain, 7, Vec::new());
+    sends_on(&chain, 8, Vec::new());
+    assert_eq!(handed(&chain, 1), Some(NODE));
+    does(&chain, &Does::StopSentOn { n: 7 });
+    assert_eq!(state(&chain, 1), None);
+    assert_eq!(handed(&chain, 2), Some(NODE), "the place it left is taken");
+    does(&chain, &Does::StopSentOn { n: 8 });
+    assert_eq!(state(&chain, 2), None);
+
+    sends_on(&chain, 9, told_as(9));
+    let (_, answers) = said(&chain);
+    let unnamed = answers.last().unwrap().as_ref().unwrap_err();
+    assert_eq!(unnamed.code, code::INVALID_INPUT);
 }
 
 #[test]

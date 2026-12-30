@@ -694,6 +694,9 @@ Its labels are filled in as a workspace step's are, so a tool can take the label
 It always streams, told to its
 conversation as each `note` and answered by its `ended` or `refused` event, from `ducktape-industries/compute` alone.
 
+A run whose end alone matters needs no file: `network_call` sends compute its op `Run` with an empty `deliver`. That goes as
+harness's own call for the agent, as a workspace call answered whole does, and its answer is how the run ended.
+
 # Inside harness
 
 ## What an agent's call reaches

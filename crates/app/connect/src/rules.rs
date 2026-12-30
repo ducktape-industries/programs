@@ -674,7 +674,8 @@ pub(crate) async fn act(
     payload: Vec<u8>,
 ) -> Result<(), Error> {
     let row = used(&ctx, &token, &resource)?;
-    let output = ctx.call_raw_as(row.account, target, payload).await?;
+    let sent = calls::sent_on(&ctx, abi::encode(&token), row.account, &target, payload)?;
+    let output = sent.await?;
     ctx.set_return_data(output);
     Ok(())
 }

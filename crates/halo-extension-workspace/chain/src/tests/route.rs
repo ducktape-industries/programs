@@ -542,11 +542,8 @@ fn a_call_routed_without_a_carry_takes_no_act() {
     );
 }
 
-#[test]
-fn the_reads_a_call_is_routed_with_are_kept_for_its_node_until_the_call_ends() {
-    let World { chain, .. } = world();
-    let scout = agent(&chain, "scout");
-    let asking = Op::RouteAsking {
+fn asking() -> Op {
+    Op::RouteAsking {
         node: Some(NODE_B.to_vec()),
         want: Want::default(),
         call: ToolCall {
@@ -557,13 +554,44 @@ fn the_reads_a_call_is_routed_with_are_kept_for_its_node_until_the_call_ends() {
         wait: None,
         carry: Some(vec![super::CARRIED]),
         reads: Some(vec![7]),
+    }
+}
+
+fn reads_kept(chain: &MockChain) -> Option<Vec<u8>> {
+    let ctx = chain.host(PROGRAM).query(chain.env(PROGRAM));
+    READS.get(&ctx, &1).unwrap()
+}
+
+#[test]
+fn a_call_sent_on_for_whoever_wrote_it_asks_its_caller_nothing_and_answers_it() {
+    let World { chain, .. } = world();
+    let scout = agent(&chain, "scout");
+    let sent_on = Fake::SendOnAs(scout, Box::new(asking()));
+    chain
+        .submit(Origin::Signed(OTHER_KEY.to_vec()), HARNESS, &sent_on)
+        .unwrap();
+    assert_eq!(reads_kept(&chain), None);
+    chain.at(2, 0);
+    let refused = acted(&chain, &NODE_B, 1).unwrap_err();
+    assert_eq!(refused.code, code::WRONG_STATE, "{}", refused.message);
+    let done = Op::Answer {
+        id: 1,
+        answer: Answer::Output(b"done".to_vec()),
     };
-    through_harness(&chain, scout, asking);
-    let kept = || {
-        let ctx = chain.host(PROGRAM).query(chain.env(PROGRAM));
-        READS.get(&ctx, &1).unwrap()
-    };
-    assert_eq!(kept(), Some(vec![7]));
+    chain
+        .submit(Origin::Signed(NODE_B.to_vec()), PROGRAM, &done)
+        .unwrap();
+    let answers: Answers = chain.query(HARNESS, &()).unwrap();
+    let [answered] = answers.try_into().unwrap();
+    assert!(answered.is_ok(), "{answered:?}");
+}
+
+#[test]
+fn the_reads_a_call_is_routed_with_are_kept_for_its_node_until_the_call_ends() {
+    let World { chain, .. } = world();
+    let scout = agent(&chain, "scout");
+    through_harness(&chain, scout, asking());
+    assert_eq!(reads_kept(&chain), Some(vec![7]));
     chain.at(2, 0);
     let answer: CarriedAnswer = abi::decode(&acted(&chain, &NODE_B, 1).unwrap()).unwrap();
     let said = format!("1 {scout} files {:?}", head());
@@ -575,7 +603,7 @@ fn the_reads_a_call_is_routed_with_are_kept_for_its_node_until_the_call_ends() {
     chain
         .submit(Origin::Signed(NODE_B.to_vec()), PROGRAM, &done)
         .unwrap();
-    assert_eq!(kept(), None);
+    assert_eq!(reads_kept(&chain), None);
 }
 
 pub(super) fn streamed(tool: Tool, seq: u8) -> Op {

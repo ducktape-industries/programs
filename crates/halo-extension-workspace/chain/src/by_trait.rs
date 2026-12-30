@@ -13,16 +13,20 @@ impl Pending for Workspace {
         name: Vec<u8>,
         op: Vec<u8>,
     ) -> impl Future<Output = Result<(), Error>> + 'static {
-        let ctx = ctx.clone();
-        async move {
-            let Some(whole) = answered_whole(&op) else {
-                return Err(invalid(
-                    "a name is given to a tool call that is answered whole",
-                ));
-            };
-            let delivery = Delivery::Named { name };
-            routed(&ctx, Routing { delivery, ..whole }, expiring).await
-        }
+        under(ctx.clone(), name, answered_whole(&op))
+    }
+
+    fn sent_on(
+        ctx: &Ctx,
+        name: Vec<u8>,
+        op: Vec<u8>,
+    ) -> impl Future<Output = Result<(), Error>> + 'static {
+        let alone = answered_whole(&op).map(|whole| Routing {
+            carry: None,
+            reads: None,
+            ..whole
+        });
+        under(ctx.clone(), name, alone)
     }
 
     fn names(_: &QueryCtx, op: &[u8]) -> Result<bool, Error> {
@@ -40,6 +44,16 @@ impl Pending for Workspace {
         let ctx = ctx.clone();
         async move { withdrawn(&ctx, delivery).await }
     }
+}
+
+async fn under(ctx: Ctx, name: Vec<u8>, whole: Option<Routing>) -> Result<(), Error> {
+    let Some(whole) = whole else {
+        return Err(invalid(
+            "a name is given to a tool call that is answered whole",
+        ));
+    };
+    let delivery = Delivery::Named { name };
+    routed(&ctx, Routing { delivery, ..whole }, expiring).await
 }
 
 fn answered_whole(op: &[u8]) -> Option<Routing> {

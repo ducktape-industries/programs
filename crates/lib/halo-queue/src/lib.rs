@@ -1702,7 +1702,8 @@ fn from_its_node(ctx: &QueryCtx, id: u64) -> Result<Open, Error> {
 fn deliver_of(id: u64, delivery: &Delivery) -> Result<&[u8], Error> {
     match delivery {
         Delivery::Events { deliver } | Delivery::Batches { deliver } => Ok(deliver),
-        Delivery::Whole | Delivery::Named { .. } => Err(wrong_state(format!(
+        Delivery::Named { .. } => Ok(&[]),
+        Delivery::Whole => Err(wrong_state(format!(
             "request {id} asked for its answer whole: send a whole answer instead of events"
         ))),
     }

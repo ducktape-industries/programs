@@ -23,6 +23,7 @@ enum Fake {
     CallAs(AccountNumber, Box<Op>),
     Carried(Carried),
     CallAsItself(Box<Op>),
+    SendOnAs(AccountNumber, Box<Op>),
 }
 
 const CARRIED: u8 = 1;
@@ -47,7 +48,14 @@ impl Program for Harness {
 impl Awaiting for Harness {
     async fn execute(ctx: Ctx, fake: Fake) -> Result<(), Error> {
         match fake {
-            Fake::CallAs(agent, op) => called_as(ctx, agent, *op).await,
+            Fake::CallAs(agent, op) => called_as(ctx, agent, abi::encode(&*op)).await,
+            Fake::SendOnAs(agent, op) => {
+                let name = b"sent on".to_vec();
+                let op = abi::encode(&*op);
+                let sent = pending_trait::sent_on(&ctx, &PROGRAM.to_owned(), name, &op);
+                let sent = sent.expect("it is answered whole").bytes();
+                called_as(ctx, agent, sent).await
+            }
             Fake::CallAsItself(op) => {
                 let answer = ctx.call_raw(PROGRAM, abi::encode(&*op)).await;
                 let mut answers = ANSWERS.get(&ctx)?.unwrap_or_default();
@@ -71,8 +79,8 @@ impl Awaiting for Harness {
     }
 }
 
-async fn called_as(ctx: Ctx, agent: AccountNumber, op: Op) -> Result<(), Error> {
-    let answer = ctx.call_raw_as(agent, PROGRAM, abi::encode(&op)).await;
+async fn called_as(ctx: Ctx, agent: AccountNumber, op: Vec<u8>) -> Result<(), Error> {
+    let answer = ctx.call_raw_as(agent, PROGRAM, op).await;
     let mut answers = ANSWERS.get(&ctx)?.unwrap_or_default();
     answers.push(answer);
     ANSWERS.put(&ctx, &answers);

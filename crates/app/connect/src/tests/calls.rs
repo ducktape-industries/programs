@@ -75,11 +75,30 @@ pub(super) fn desk(chain: &mut MockChain) {
 }
 
 fn sends(chain: &MockChain, token: u8, call: u64, order: &Order) -> Result<Vec<u8>, Error> {
+    sent_by(chain, token, DESK, call, abi::encode(order))
+}
+
+pub(super) fn sent_to(
+    chain: &MockChain,
+    target: &str,
+    call: u64,
+    payload: Vec<u8>,
+) -> Result<Vec<u8>, Error> {
+    sent_by(chain, 2, target, call, payload)
+}
+
+fn sent_by(
+    chain: &MockChain,
+    token: u8,
+    target: &str,
+    call: u64,
+    payload: Vec<u8>,
+) -> Result<Vec<u8>, Error> {
     let op = Op::Send {
         token: hash(token),
         resource: RESOURCE.into(),
-        target: DESK.into(),
-        payload: abi::encode(order),
+        target: target.into(),
+        payload,
         call,
     };
     done(chain, &NODE, &op)
@@ -110,7 +129,7 @@ fn asked(chain: &MockChain, by: &[u8], token: u8, call: u64) -> Result<Option<Ca
     }
 }
 
-fn stands(chain: &MockChain, token: u8, call: u64) -> Option<Stands> {
+pub(super) fn stands(chain: &MockChain, token: u8, call: u64) -> Option<Stands> {
     let row = asked(chain, &NODE, token, call).unwrap();
     row.map(|row| row.stands)
 }
@@ -134,7 +153,7 @@ fn hands(chain: &MockChain, by: &[u8], token: u8, call: u64) -> Result<Vec<u8>, 
     done(chain, by, &op)
 }
 
-fn over(answer: &[u8]) -> Option<Stands> {
+pub(super) fn over(answer: &[u8]) -> Option<Stands> {
     Some(Stands::Over {
         answer: Ok(answer.to_vec()),
         end: None,

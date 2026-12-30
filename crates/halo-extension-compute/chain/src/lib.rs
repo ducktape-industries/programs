@@ -390,7 +390,7 @@ fn expired(ctx: &ExecCtx, id: u64) -> Result<(), Error> {
     halo_queue::expire_saying(ctx, id, last_word)
 }
 
-const ASKED_BY_TOOL: &str = r#"a run answers the program that asks for it, so an agent asks through a tool of its own. It needs nobody for that: it writes one file with files_write, and its next call can use the tool. This is a whole one, /home/<its name>/tools/shop-tests.toml, whose one step says `compute`, never `op`, with the run as its body:
+const ASKED_BY_TOOL: &str = r#"a run answers the program that asks for it. network_call asks for one with an empty deliver, and its answer is how the run ended. To hear of a run on the way, an agent asks through a tool of its own. It needs nobody for that: it writes one file with files_write, and its next call can use the tool. This is a whole one, /home/<its name>/tools/shop-tests.toml, whose one step says `compute`, never `op`, with the run as its body:
 name = "shop-tests"
 description = "Runs the tests of shop"
 
@@ -1263,7 +1263,10 @@ struct Asking {
 }
 
 fn told_nothing(delivery: &Delivery) -> bool {
-    matches!(delivery, Delivery::Events { deliver } if deliver.is_empty())
+    match delivery {
+        Delivery::Events { deliver } => deliver.is_empty(),
+        delivery => delivery.whole(),
+    }
 }
 
 fn told_whole(ended: &Ended) -> Vec<u8> {

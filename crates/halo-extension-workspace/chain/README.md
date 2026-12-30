@@ -166,6 +166,8 @@ A reach counts while the account that set it owns the node, so a node's next own
 
 A command run for a call with a `carry`, as harness gives each `bash` call of an agent's turn, finds a `ducktape` first on its `PATH`. `logs`, `left` and `end` the computer's halo answers itself, `/v1/logs` at `DUCKTAPE_NODE` being the log of the node it goes through, often another computer.
 
+A call has neither `carry` nor `reads` where its caller only sends it on for whoever wrote it (the `pending` trait's `SentOn`), as connect does for a product outside, whatever that one named.
+
 An op goes by `Act`, in a block: workspace appends its `Carried` to the caller's `carry` and calls the caller. An op whose program answers it in a later block leaves that `Act` unanswered as it lands, and the command is told `under_way` in place of the answer, which only the caller then hears. A query of a call with `reads` takes no block: the placement appends a `CarriedQuery` to the caller's `reads`, asks the caller that through its node's query door, signed by the node's key, and reads the answer as a `CarriedAnswer`. Both prefixes are the caller's own bytes, so workspace knows nothing of what they mean, and both go as the call ends. With no `reads`, a query goes by `Act` as an op does.
 
 A file a command uploads goes in two bundles of blobs. The node puts its bytes in one of its own; once the validators hold that, the agent puts the same blob by `Act`, which is held as it lands. The command is answered then, and its node lets its own bundle go beside whatever the command does next. A bundle that is not let go is said by the halo's log. A halo that stops between the agent's put and that leaves the one bundle held.

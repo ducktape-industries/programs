@@ -453,6 +453,29 @@ fn events_reach_the_asker_in_order_and_their_end_answers_the_call() {
 }
 
 #[test]
+fn a_named_call_its_node_streams_tells_its_asker_nothing_and_is_answered_by_its_end() {
+    let chain = chain();
+    let name = b"tests".to_vec();
+    ask(&chain, asked(NODE, Delivery::Named { name }, None));
+    ask(&chain, asked(NODE, Delivery::Whole, None));
+    chain.at(2, 0);
+    let on_the_way = Work::Events(vec![event(0, b"a")]);
+    work(&chain, NODE, &on_the_way).unwrap();
+    let ended = |id| Work::End {
+        id,
+        events: 1,
+        end: End::Complete(b"ok".to_vec()),
+    };
+    work(&chain, NODE, &ended(1)).unwrap();
+    let (answers, heard) = asker(&chain);
+    assert!(heard.is_empty(), "{heard:?}");
+    let [answered] = answers.try_into().unwrap();
+    assert_eq!(answered.unwrap(), b"ok");
+    let unnamed = work(&chain, NODE, &ended(2)).unwrap_err();
+    assert_eq!(unnamed.code, code::WRONG_STATE);
+}
+
+#[test]
 fn a_batch_delivery_hands_the_asker_each_ready_run_at_once() {
     let chain = chain();
     let deliver = tag(&Ask::Batch(Vec::new()));

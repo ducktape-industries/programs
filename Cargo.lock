@@ -2331,7 +2331,9 @@ dependencies = [
  "halo-contract",
  "identity",
  "identity-contract",
+ "pending-trait",
  "program",
+ "programs-contract",
  "scheduler",
  "store",
 ]

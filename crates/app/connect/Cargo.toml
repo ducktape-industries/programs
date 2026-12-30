@@ -14,6 +14,8 @@ describe = { path = "../../sdk/describe" }
 program = { path = "../../sdk/program" }
 store = { path = "../../sdk/store" }
 approvals-trait = { path = "../../traits/approvals" }
+# whether an op a product wrote is answered whole in a later run, and how it is sent on then
+pending-trait = { path = "../../traits/pending" }
 # the answer, and the end, of a call that outlasts the run that sent it
 awaits-contract = { path = "../../system/awaits/contract" }
 # the agent account a connection acts as, and who manages it
@@ -26,4 +28,6 @@ approvals = { path = "../approvals" }
 access = { path = "../../system/access" }
 awaits = { path = "../../system/awaits" }
 identity = { path = "../../system/identity" }
+# the roster the code asks which program an address runs as
+programs-contract = { path = "../../system/programs/contract" }
 scheduler = { path = "../../system/scheduler" }
