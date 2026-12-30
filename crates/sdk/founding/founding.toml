@@ -146,6 +146,10 @@ id = "ducktape-industries/triggers"
 code = "triggers.wasm"
 
 [[programs]]
+id = "ducktape-industries/feeds"
+code = "feeds.wasm"
+
+[[programs]]
 id = "ducktape-industries/harness"
 code = "harness.wasm"
 
@@ -156,6 +160,10 @@ code = "secrets.wasm"
 [[programs]]
 id = "ducktape-industries/task"
 code = "task.wasm"
+
+[[programs]]
+id = "ducktape-industries/promises"
+code = "promises.wasm"
 
 [[programs]]
 id = "ducktape-industries/quickchat"

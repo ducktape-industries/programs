@@ -333,6 +333,7 @@ fn misnamed(
     field: &str,
     own: &str,
     run: &BTreeSet<String>,
+    left_out: &BTreeSet<String>,
     found: &mut Vec<String>,
 ) {
     match example {
@@ -347,8 +348,9 @@ fn misnamed(
                     .iter()
                     .any(|id| id.contains('/') && pack::catalog::crate_of(id) == first);
             let names_a_program = !text.is_empty() && !NAMES_ANOTHER_THING.contains(&field);
-            let unrun = field == "program" && text != own && !run.contains(text);
-            if names_a_program && (short || unrun) {
+            let known = text == own || run.contains(text) || left_out.contains(text);
+            let unknown = field == "program" && !known;
+            if names_a_program && (short || unknown) {
                 found.push(format!("{field}: {text}"));
             }
         }
@@ -356,14 +358,14 @@ fn misnamed(
             let mut owner = false;
             for item in items {
                 if !owner {
-                    misnamed(item, field, own, run, found);
+                    misnamed(item, field, own, run, left_out, found);
                 }
                 owner = item.as_str().is_some_and(|text| is_an_owner(text, run));
             }
         }
         Value::Object(fields) => fields
             .iter()
-            .for_each(|(field, value)| misnamed(value, field, own, run, found)),
+            .for_each(|(field, value)| misnamed(value, field, own, run, left_out, found)),
         _ => {}
     }
 }
@@ -375,6 +377,11 @@ fn every_example_names_another_program_as_a_founding_runs_it() {
         .into_iter()
         .map(|offer| offer.id)
         .collect();
+    let left_out: BTreeSet<String> = pack::catalog::left_out(founding::CATALOG)
+        .unwrap()
+        .into_iter()
+        .map(|entry| entry.id)
+        .collect();
     let mut wrong = Vec::new();
     for program in every() {
         let schema = borsh::to_vec(&founding::schema(program).unwrap()).unwrap();
@@ -385,7 +392,7 @@ fn every_example_names_another_program_as_a_founding_runs_it() {
         for side in ["ops", "queries"] {
             for (name, variant) in told[side].as_object().into_iter().flatten() {
                 let mut found = Vec::new();
-                misnamed(&variant["example"], "", &own, &run, &mut found);
+                misnamed(&variant["example"], "", &own, &run, &left_out, &mut found);
                 if !found.is_empty() {
                     wrong.push(format!("{program} {side} {name}: {found:?}"));
                 }

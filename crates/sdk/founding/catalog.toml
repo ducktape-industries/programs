@@ -167,46 +167,6 @@ title = "Outside agents"
 summary = "Claude, ChatGPT and other products read and write here as agents you approve; cloud ones need an https address"
 
 [[programs]]
-id = "ducktape-industries/acp"
-title = "Local agents"
-summary = "a coding agent on your computer, within the plan you have with its maker, answers here like the network's own"
-
-[[programs]]
-id = "ducktape-industries/acp-adapter-antigravity"
-title = "Antigravity"
-summary = "Google's coding agent, on your computer and within your Google plan, answers here"
-
-[[programs]]
-id = "ducktape-industries/acp-adapter-claude-code"
-title = "Claude Code"
-summary = "Anthropic's coding agent, on your computer and within your Claude plan, answers here"
-
-[[programs]]
-id = "ducktape-industries/acp-adapter-codex"
-title = "Codex"
-summary = "OpenAI's coding agent, on your computer and within your ChatGPT plan, answers here"
-
-[[programs]]
-id = "ducktape-industries/acp-adapter-copilot"
-title = "GitHub Copilot"
-summary = "GitHub's coding agent, on your computer and within your Copilot plan, answers here"
-
-[[programs]]
-id = "ducktape-industries/acp-adapter-cursor"
-title = "Cursor"
-summary = "Cursor's coding agent, on your computer and within your Cursor plan, answers here"
-
-[[programs]]
-id = "ducktape-industries/acp-adapter-gemini-cli"
-title = "Gemini CLI"
-summary = "Google's older coding agent, on your computer and by your own Gemini key, answers here"
-
-[[programs]]
-id = "ducktape-industries/acp-adapter-opencode"
-title = "OpenCode"
-summary = "an open source coding agent on your computer, with free models of its own, answers here"
-
-[[programs]]
 id = "ducktape-industries/email"
 title = "Email"
 summary = "an inbox at your own domain that several people read and answer mail in together, sealed to them alone"
@@ -235,6 +195,11 @@ summary = "how every program and computer is doing, read every five minutes and 
 id = "ducktape-industries/triggers"
 title = "Triggers"
 summary = "wakes an agent the moment a figure crosses a limit somebody set"
+
+[[programs]]
+id = "ducktape-industries/feeds"
+title = "Feeds"
+summary = "news from outside by itself: releases and issues, blogs (RSS), calendars, status pages, security holes"
 
 [[programs]]
 id = "ducktape-industries/harness"
@@ -280,6 +245,11 @@ summary = "a hangout, like a lounge: people walk about a field together, meet th
 id = "ducktape-industries/task"
 title = "Tasks"
 summary = "who does what, how far along it is and what it waits for"
+
+[[programs]]
+id = "ducktape-industries/promises"
+title = "Promises"
+summary = "what should always hold, such as a nightly backup: counted by itself, and a task opens when it breaks"
 
 [[programs]]
 id = "ducktape-industries/quickchat"
@@ -341,8 +311,36 @@ summary = "a whiteboard for people and agents together: boxes, notes, pen stroke
 # and scheduled through the programs role (its guide, "Build an app of your own").
 
 [[left_out]]
-id = "ducktape-industries/feeds"
-why = "it reads services outside the network and its code is not released yet; once it is, it is an entry above, and founding.toml founds it"
+id = "ducktape-industries/acp"
+why = "it runs a coding agent on a person's computer, the power `command`, and nobody has said yes to that power for other networks yet; once somebody has and its code is released, it is an entry above"
+
+[[left_out]]
+id = "ducktape-industries/acp-adapter-antigravity"
+why = "acp alone asks it, and acp is left out; it is an entry above once acp is"
+
+[[left_out]]
+id = "ducktape-industries/acp-adapter-claude-code"
+why = "acp alone asks it, and acp is left out; it is an entry above once acp is"
+
+[[left_out]]
+id = "ducktape-industries/acp-adapter-codex"
+why = "acp alone asks it, and acp is left out; it is an entry above once acp is"
+
+[[left_out]]
+id = "ducktape-industries/acp-adapter-copilot"
+why = "acp alone asks it, and acp is left out; it is an entry above once acp is"
+
+[[left_out]]
+id = "ducktape-industries/acp-adapter-cursor"
+why = "acp alone asks it, and acp is left out; it is an entry above once acp is"
+
+[[left_out]]
+id = "ducktape-industries/acp-adapter-gemini-cli"
+why = "acp alone asks it, and acp is left out; it is an entry above once acp is"
+
+[[left_out]]
+id = "ducktape-industries/acp-adapter-opencode"
+why = "acp alone asks it, and acp is left out; it is an entry above once acp is"
 
 [[left_out]]
 id = "ducktape-industries/huddle"
@@ -359,7 +357,3 @@ why = "one look of picture, which a network takes up by choice; one that wants i
 [[left_out]]
 id = "ducktape-industries/model-adapter-llamacpp"
 why = "it calls a model that runs on a computer of the network's own; a network that has one adds it like any program"
-
-[[left_out]]
-id = "ducktape-industries/promises"
-why = "it opens its tasks through ops of task that the released task lacks, and its code is not released yet; once it is, it is an entry above, and founding.toml founds it after task"
