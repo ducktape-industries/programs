@@ -201,6 +201,7 @@ impl NeedsOf {
                 why: wrong_state(format!(
                     "it needs the change of {program}, which did not land"
                 )),
+                beside_all: true,
             })
         });
         fallen.collect()

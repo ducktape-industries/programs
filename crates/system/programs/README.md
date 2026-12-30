@@ -755,7 +755,9 @@ in `after` goes. Any other whose program no longer runs `expected` is left out, 
 neither alone nor beside the others, and with it each that names a change left out in `after`; the others are
 scheduled. One that asks a role by a trait which another of them brings, or that takes off what another
 replaces, stands beside that one alone: it goes with it, and is left out with it. `Unlanded` lists one left
-out in the block that carries the op, with its reason. No end is announced for it, since it was never
+out in the block that carries the op, with its reason: what stands in its way with all the others beside it,
+such as a program outside the op that still asks by the older trait, or, where nothing does, the change left
+out that would have brought what it needs. No end is announced for it, since it was never
 scheduled: a change of the same program that waits for the same block still comes. The op returns the names of
 all of them, for whoever sends something more that only the new code needs. Where every one is left out the op
 is refused as the first of them is. An op that changes one name twice is refused whole, and so is one whose

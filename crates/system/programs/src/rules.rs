@@ -519,6 +519,15 @@ struct Admitted {
     takes_nothing_out: bool,
 }
 
+impl Admitted {
+    /// Of a change that is refused, to judge what the others would do beside it.
+    const AS_IF: Admitted = Admitted {
+        by: None,
+        overrules: Vec::new(),
+        takes_nothing_out: false,
+    };
+}
+
 /// What runs and what waits, as an op finds both before it changes either.
 #[derive(Clone)]
 pub(crate) struct Found {
@@ -1303,6 +1312,9 @@ fn each_is_the_senders_to_make(ctx: &ExecCtx, height: u64, changes: &[Step]) -> 
 
 /// The changes of one op that it leaves out, each with why: one that cannot be made now, one that names a
 /// change left out as what it needs, and one that could land neither alone nor beside the others.
+///
+/// They go one at a time, and the rest is judged again without it. So why is what stood in a change's way
+/// with all the others beside it, or, where nothing did, the change whose going took what it needs.
 fn left_out_of(
     ctx: &ExecCtx,
     codes: &Codes,
@@ -1311,6 +1323,7 @@ fn left_out_of(
     changes: &[Step],
 ) -> Result<BTreeMap<ProgramId, Error>, Error> {
     let mut left_out = BTreeMap::new();
+    let mut refused = Vec::new();
     let mut made = Vec::new();
     for step in changes {
         let change = step.change.clone();
@@ -1323,34 +1336,63 @@ fn left_out_of(
         match admitted {
             Ok(admitted) => made.push((scheduled, admitted)),
             Err(why) => {
-                left_out.insert(step.change.program().to_owned(), why);
+                refused.push((step.change.program().to_owned(), why));
+                let code = step.change.code();
+                if code.is_none_or(|code| held_code(ctx, code).is_ok()) {
+                    made.push((scheduled, Admitted::AS_IF));
+                }
             }
         }
     }
+    let mut refused = refused.into_iter();
+    let mut whys: BTreeMap<At, Error> = BTreeMap::new();
+    let mut last_out: Option<ProgramId> = None;
     loop {
         leave_out_what_needs_one(changes, &mut left_out);
         made.retain(|(scheduled, _)| !left_out.contains_key(scheduled.change.program()));
         let beside = found.with_each(&made);
         let made_at: Vec<At> = made.iter().map(|(made, _)| at_of(made)).collect();
-        let fail = brought(codes, found, &beside.waiting, &made_at)?;
-        if fail.is_empty() {
-            return Ok(left_out);
+        let faults = brought(codes, found, &beside.waiting, &made_at)?.into_iter();
+        let faults: Vec<Fault> = faults.filter(|fault| fault.beside_all).collect();
+        for Fault { at, why, .. } in &faults {
+            let went = last_out.as_deref().map(needs_one_left_out);
+            whys.entry(at.clone())
+                .or_insert_with(|| went.unwrap_or_else(|| why.clone()));
         }
-        let mut fails_alone = BTreeMap::new();
-        for one in &made {
-            let alone = found.with_each(std::slice::from_ref(one));
+        let next = match refused.next() {
+            Some(next) => next,
+            None => match brought_alone(codes, found, &made, &faults)? {
+                Some((name, fault)) => (name, whys[fault].clone()),
+                None => return Ok(left_out),
+            },
+        };
+        last_out = Some(next.0.clone());
+        left_out.extend([next]);
+    }
+}
+
+/// The first of these faults that a change brings with none of the others beside it, and that change.
+fn brought_alone<'f>(
+    codes: &Codes,
+    found: &Found,
+    made: &[(Scheduled, Admitted)],
+    faults: &'f [Fault],
+) -> Result<Option<(ProgramId, &'f At)>, Error> {
+    for Fault { at: fault, .. } in faults {
+        let is_of_one = made.iter().any(|(one, _)| at_of(one) == *fault);
+        for one in made {
             let at = at_of(&one.0);
-            let fails = brought(codes, found, &alone.waiting, std::slice::from_ref(&at))?;
-            let same = (fails.into_iter()).find(|alone| fail.iter().any(|all| all.at == alone.at));
-            if let Some(Fault { why, .. }) = same {
-                fails_alone.insert(at.1, why);
+            if is_of_one && at != *fault {
+                continue;
+            }
+            let alone = found.with_each(std::slice::from_ref(one));
+            let alone = brought(codes, found, &alone.waiting, std::slice::from_ref(&at))?;
+            if alone.iter().any(|alone| alone.at == *fault) {
+                return Ok(Some((at.1, fault)));
             }
         }
-        if fails_alone.is_empty() {
-            return Ok(left_out);
-        }
-        left_out.extend(fails_alone);
     }
+    Ok(None)
 }
 
 fn leave_out_what_needs_one(changes: &[Step], left_out: &mut BTreeMap<ProgramId, Error>) {
@@ -1365,9 +1407,14 @@ fn leave_out_what_needs_one(changes: &[Step], left_out: &mut BTreeMap<ProgramId,
         let Some((name, needed)) = of_one_left_out else {
             return;
         };
-        let why = format!("it needs the change of {needed}, which was left out");
-        left_out.insert(name, wrong_state(why));
+        left_out.insert(name, needs_one_left_out(&needed));
     }
+}
+
+fn needs_one_left_out(needed: &str) -> Error {
+    wrong_state(format!(
+        "it needs the change of {needed}, which was left out"
+    ))
 }
 
 /// Lists a change that was never scheduled with why. Nothing is announced: a change of the same program
@@ -1802,7 +1849,7 @@ fn judged_anew(ctx: &ExecCtx) -> Result<(), Error> {
     let refused = faults(&codes, live, &scheduled, &over)?;
     let still_to_come = |fault: &Fault| fault.at.0 > ctx.env().height;
     let mut gone = Vec::new();
-    for Fault { at, why } in refused.into_iter().filter(still_to_come) {
+    for Fault { at, why, .. } in refused.into_iter().filter(still_to_come) {
         let why = Why::Refused(::program::kernel::refusal_from(why));
         let change = unland(ctx, &codes, &at, why)?;
         gone.push((at, change));
@@ -1937,7 +1984,7 @@ fn take_in(ctx: &ExecCtx, height: u64, told: Option<&Ask>) -> Result<(), Error> 
         if more_may_fall {
             fallen = faults(&codes, before.clone(), &left, &over)?;
         }
-        for Fault { at, why } in &fallen {
+        for Fault { at, why, .. } in &fallen {
             for changes in [&mut lands, &mut waits, &mut to_come] {
                 changes.remove(at);
             }
@@ -2142,6 +2189,8 @@ type MadeOver = BTreeMap<At, Option<BlobId>>;
 pub(crate) struct Fault {
     pub(crate) at: At,
     pub(crate) why: Error,
+    /// Whether it was there with every other change of its block in, or came once one of them was out.
+    pub(crate) beside_all: bool,
 }
 
 // What a height's changes together leave that no roster may hold, and how to tell the changes that
@@ -2163,8 +2212,8 @@ fn holds_together(
     first.map_or(Ok(()), |fault| Err(fault.why))
 }
 
-// What keeps the schedule `wanted` from holding together: the changes of `made` that could not land
-// or, where each could, those that waited already and would have landed without them.
+// What keeps the schedule `wanted` from holding together: the changes of `made` that could not land,
+// then those that waited already and would have landed without them.
 fn brought(
     codes: &Codes,
     found: &Found,
@@ -2177,20 +2226,21 @@ fn brought(
         over.remove(made);
     }
     let faulty = faults(codes, live.clone(), wanted, &over)?;
-    let (own, mut others): (Vec<Fault>, Vec<Fault>) =
+    let (mut own, mut others): (Vec<Fault>, Vec<Fault>) =
         (faulty.into_iter()).partition(|fault| made.contains(&fault.at));
-    if !own.is_empty() || others.is_empty() {
+    if others.is_empty() {
         return Ok(own);
     }
     let already = faults(codes, live.clone(), waiting, &over)?;
     others.retain(|fault| !already.iter().any(|known| known.at == fault.at));
-    for Fault { at, why } in &mut others {
+    for Fault { at, why, .. } in &mut others {
         why.message = format!(
             "the change of {} waiting at {} could then not land: {}. Cancel that one first",
             at.1, at.0, why.message
         );
     }
-    Ok(others)
+    own.extend(others);
+    Ok(own)
 }
 
 // Every change of `schedule` that could not land over `roster`, each left out of what the ones
@@ -2206,21 +2256,32 @@ fn faults(
     let order = in_order(schedule);
     for due in order.chunk_by(|(one, _), (next, _)| one.0 == next.0) {
         let mut standing = due.to_vec();
+        let mut beside_all: Option<BTreeMap<At, Error>> = None;
         let after = loop {
             let mut after = roster.clone();
             let mut stands = Vec::new();
             for (at, change) in standing {
                 let why = nothing_to_act_on(&roster, &after, &gone, over, at, change);
                 if let Some(why) = why {
-                    let at = at.clone();
-                    found.push(Fault { at, why });
+                    found.push(Fault {
+                        at: at.clone(),
+                        why,
+                        beside_all: beside_all.is_none(),
+                    });
                     continue;
                 }
                 apply(&mut after, change.clone());
                 stands.push((at, change));
             }
-            let cause = broken(codes, &roster, &after)?
-                .into_iter()
+            let causes = broken(codes, &roster, &after)?;
+            let beside_all = beside_all.get_or_insert_with(|| {
+                let whys = stands.iter().filter_map(|(at, change)| {
+                    let cause = causes.iter().find(|cause| (cause.by)(change))?;
+                    Some(((*at).clone(), cause.why.clone()))
+                });
+                whys.collect()
+            });
+            let cause = (causes.into_iter())
                 .find(|cause| stands.iter().any(|(_, change)| (cause.by)(change)));
             let Some(Broken { why, by }) = cause else {
                 standing = stands;
@@ -2230,7 +2291,8 @@ fn faults(
                 stands.into_iter().partition(|(_, change)| by(change));
             found.extend(brought.into_iter().map(|(at, _)| Fault {
                 at: at.clone(),
-                why: why.clone(),
+                why: beside_all.get(at).unwrap_or(&why).clone(),
+                beside_all: beside_all.contains_key(at),
             }));
             standing = rest;
         };
@@ -2405,9 +2467,14 @@ fn unanswered(codes: &Codes, before: &Roster, after: &Roster) -> Result<Vec<Brok
             if asks.versions.iter().any(|version| speaks.contains(version)) {
                 continue;
             }
-            let why = invalid(format!(
-                "{asker} asks {role} by a trait that {filler}, which fills it, speaks no version of: {filler} implements it first"
-            ));
+            let why = invalid(match is_new {
+                true => format!(
+                    "{asker} asks {role} by a trait that {filler}, which fills it, speaks no version of: {filler} implements it first"
+                ),
+                false => format!(
+                    "{asker} asks {role} by a trait that {filler} would then speak no version of: either {filler} implements it, or {asker} is changed with it or taken off first"
+                ),
+            });
             let asker = asker.clone();
             let by: Box<dyn Fn(&Change) -> bool> = match is_new {
                 true => Box::new(move |change| {

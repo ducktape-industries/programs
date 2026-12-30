@@ -147,6 +147,7 @@ fn changes_that_cannot_stand_beside_each_other_are_refused_whole_before_any_is_m
 const ASKER: &str = "acme/asker";
 const FILLER: &str = "acme/filler";
 const OTHER: &str = "acme/other";
+const NEEDS_THE_FILLER: &str = "it needs the change of acme/filler, which was left out";
 
 /// Codes that ask the bells role by a trait, speak it, or neither.
 struct Bells {
@@ -216,25 +217,29 @@ fn one_op_brings_a_trait_and_the_programs_that_ask_by_it() {
 
 #[test]
 fn who_asks_a_program_whose_change_is_left_out_is_left_out_with_it_and_the_rest_goes() {
-    let (store, _, bells) = bells(filled_by_the_silent);
+    let (store, blobs, bells) = bells(filled_by_the_silent);
     let moved = Step {
         expected: Some(bells.asks),
         ..becomes(&store, FILLER, bells.speaks)
     };
+    let unlike = "acme/unlike";
+    let asks_unlike = asking(&store, &blobs, BELLS, &[[2; 32]]);
     let changes = vec![
         becomes(&store, ASKER, bells.asks),
         moved,
         becomes(&store, OTHER, bells.silent),
+        becomes(&store, unlike, asks_unlike),
     ];
     let left_out = set_together(&store, NOW, changes).unwrap();
-    assert_eq!(left_out, [ASKER, FILLER]);
+    assert_eq!(left_out, [ASKER, FILLER, unlike]);
     assert_eq!(names_waiting(&store), [OTHER]);
-    let why = [ASKER, FILLER].map(|name| why_left_out(&store, name));
-    assert!(
-        why[0].contains("acme/filler implements it first"),
-        "{why:?}"
-    );
+    let why = [ASKER, FILLER, unlike].map(|name| why_left_out(&store, name));
+    assert!(why[0].contains(NEEDS_THE_FILLER), "{why:?}");
     assert!(why[1].contains("not the expected"), "{why:?}");
+    assert!(
+        why[2].contains("acme/filler implements it first"),
+        "the filler's change would not have brought it: {why:?}"
+    );
 }
 
 #[test]
@@ -249,6 +254,35 @@ fn one_that_asks_by_a_trait_nobody_brings_leaves_out_none_of_the_others() {
     let left_out = set_together(&store, NOW, changes).unwrap();
     assert_eq!(left_out, [OTHER]);
     assert_eq!(names_waiting(&store), [ASKER, FILLER]);
+}
+
+#[test]
+fn what_is_left_out_for_a_program_outside_the_op_names_that_one_and_none_of_the_op() {
+    let (store, blobs, bells) = bells(|bells| {
+        vec![
+            publish(FILLER, bells.speaks, &[BELLS]),
+            Change::Set(entry(ASKER, bells.asks)),
+            Change::Set(entry(OTHER, bells.asks)),
+        ]
+    });
+    let asks_newer = asking(&store, &blobs, BELLS, &[[2; 32]]);
+    let speaks_newer = speaking_in(&store, &blobs, BELLS, &[[2; 32]]);
+    let mut changes = vec![
+        becomes(&store, ASKER, asks_newer),
+        becomes(&store, FILLER, speaks_newer),
+    ];
+    let left_out = set_together(&store, NOW, changes.clone()).unwrap();
+    assert_eq!(left_out, [ASKER, FILLER]);
+    let why = [ASKER, FILLER].map(|name| why_left_out(&store, name));
+    assert!(why[0].contains(NEEDS_THE_FILLER), "{why:?}");
+    assert!(
+        why[1].contains("acme/other asks bells by a trait"),
+        "{why:?}"
+    );
+    assert!(why[1].contains("acme/other is changed with it"), "{why:?}");
+    changes.push(becomes(&store, OTHER, bells.silent));
+    let left_out = set_together(&store, NOW, changes).unwrap();
+    assert_eq!(left_out, Vec::<String>::new());
 }
 
 #[test]
