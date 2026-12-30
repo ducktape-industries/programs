@@ -129,8 +129,11 @@ and its program names the message. No level lists a message, so the workspace ta
 that is registered or filed: the room, the task or the page it was said on. Whoever files by hand and names a
 message or a block is read the same way. A parent it knows nothing of stands as it is named, since its program
 may register it later, as pages does in its walk, and since files registers nothing while people do put a page
-under a file. Only `register` leaves a resource Ungrouped there, where the parent's program registers nothing at
-all, as quickchat doesn't: it would be met nowhere.
+under a file. Only `register` files a resource last at the top level there, where the parent's program registers
+nothing at all, as quickchat doesn't: under such a parent it would be met nowhere, and what is new and made in no
+folder and no room stands at the top, whoever made it. A program that has no nearer address for the parent names the
+parent's program alone (`@ducktape-industries/quickchat`), as task does for a quickchat, which tells nobody else its
+own; one that says it registers all it has is refused there, so what was made in a private page stays Ungrouped.
 
 A person who moves a private page under another means it to stay private, and another device of theirs may have
 taken that other page out a moment before. `file` can't tell that from showing it to everyone on purpose, so

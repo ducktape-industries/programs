@@ -83,12 +83,14 @@ pub(crate) fn register(ctx: &ExecCtx, resources: &[Registration]) -> Result<(), 
         let is_everyones = registration.members.is_empty();
         let may_be_filed = is_everyones && filed_under(ctx, address)?.is_none();
         let under = (registration.under.as_ref()).filter(|_| may_be_filed);
-        if let Some(parent) = under
-            && !is_never_listed(ctx, parent)?
-        {
+        if let Some(under) = under {
+            let parent = match is_never_listed(ctx, under)? {
+                true => Parent::Top,
+                false => under.clone(),
+            };
             let filing = Filing {
                 address: address.clone(),
-                parent: parent.clone(),
+                parent,
                 spot: Spot::Last,
             };
             file_where_it_may(ctx, &filing)?;

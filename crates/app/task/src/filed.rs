@@ -49,10 +49,12 @@ fn filed_as(ctx: &QueryCtx, resource: &Resource) -> Result<Option<String>, Error
     let program = resource.program.as_str().into();
     let described = resource_trait::describe(ctx, &program, what)?.flatten();
     let label = described.and_then(|described| described.label);
-    Ok(label.and_then(|label| {
-        let tail: Vec<&str> = label.path.iter().map(String::as_str).collect();
-        ducklink::path(&resource.program, &tail)
-    }))
+    let path_told = label.map(|label| label.path);
+    let its_path_or_its_program_alone = path_told.unwrap_or_default();
+    let tail: Vec<&str> = (its_path_or_its_program_alone.iter())
+        .map(String::as_str)
+        .collect();
+    Ok(ducklink::path(&resource.program, &tail))
 }
 
 fn address_of(ctx: &ExecCtx, task: TaskId) -> Result<String, Error> {

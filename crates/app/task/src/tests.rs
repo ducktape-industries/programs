@@ -163,14 +163,13 @@ pub(crate) fn described(program: &str, asked: &[u8]) -> Result<Vec<u8>, Error> {
             })
         }
         What::Object { kind, id, .. } => {
-            let at = Resource::new(program, &kind, &id);
-            let is_a_room_of_the_workspace = at == general();
-            is_a_room_of_the_workspace.then(|| Described {
-                at: Address::of(at),
+            let is_a_room = kind == general().kind;
+            is_a_room.then(|| Described {
+                at: Address::of(Resource::new(program, &kind, &id)),
                 seq: None,
                 label: Some(messaging_trait::Label {
-                    title: "General".into(),
-                    path: vec!["general".into()],
+                    title: id.clone(),
+                    path: vec![id],
                 }),
             })
         }
@@ -377,6 +376,7 @@ fn hosted() -> MockHost {
             "ducktape-industries/chat",
             CHAT_RENAMED,
             "ducktape-industries/pages",
+            "ducktape-industries/quickchat",
         ] {
             let answers = move |_: Env, asked: &[u8]| described(described_by_itself, asked);
             siblings.insert(described_by_itself.into(), Box::new(answers));
@@ -3076,12 +3076,31 @@ fn a_message_its_opener_links_too_is_linked_once() {
 }
 
 #[test]
-fn a_task_asked_for_in_a_direct_room_links_the_message_and_is_filed_nowhere() {
+fn a_task_asked_for_in_a_direct_room_links_the_message_and_names_the_room() {
     let host = host_numbered_from(1590);
     let asked_by = "@ducktape-industries/chat/dm-15-21/4";
     send(&host, ORTHORY, open_under(asked_by)).unwrap();
-    assert_eq!(told_the_workspace(&host), [registered(&[1590])]);
+    let the_room = "@ducktape-industries/chat/dm-15-21";
+    assert_eq!(
+        told_the_workspace(&host),
+        [registered_under(1590, the_room)]
+    );
     assert_eq!(linked(&host, 1590), [DIRECT_MESSAGE]);
+}
+
+#[test]
+fn a_task_asked_for_in_a_quickchat_links_the_message_and_names_whose_place_it_is() {
+    let host = host_numbered_from(1590);
+    let asked_by =
+        "@ducktape-industries/conversations/%40ducktape-industries/quickchat/quickchat/12/3";
+    send(&host, ORTHORY, open_under(asked_by)).unwrap();
+    let its_program = "@ducktape-industries/quickchat";
+    assert_eq!(
+        told_the_workspace(&host),
+        [registered_under(1590, its_program)]
+    );
+    let the_message = format!("duck://net-725bcad1/{asked_by}");
+    assert_eq!(linked(&host, 1590), [the_message]);
 }
 
 #[test]

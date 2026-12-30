@@ -427,12 +427,16 @@ fn what_is_made_or_filed_under_a_message_goes_under_what_the_message_was_said_in
 }
 
 #[test]
-fn what_is_made_under_what_nothing_lists_is_ungrouped_and_waits_for_a_page_told_later() {
+fn what_is_made_under_what_nothing_lists_goes_to_the_top_and_waits_for_a_page_told_later() {
     let host = host();
     let in_a_quickchat = Parent::Entry(IN_A_QUICKCHAT.into());
+    file(&host, ROOM, Parent::Top).unwrap();
     register_under(&host, TASK, ROOM_TASK, in_a_quickchat).unwrap();
-    assert_eq!(filed(&host, ROOM_TASK), None);
-    assert_eq!(ungrouped(&host, TASK), [ROOM_TASK]);
+    assert_eq!(filed(&host, ROOM_TASK), Some(Parent::Top));
+    let where_no_path_is_told = Parent::Entry("@ducktape-industries/quickchat".into());
+    register_under(&host, TASK, ASKED_THERE, where_no_path_is_told).unwrap();
+    assert_eq!(level(&host, Parent::Top), [ROOM, ROOM_TASK, ASKED_THERE]);
+    assert!(ungrouped(&host, TASK).is_empty());
 
     register_under(&host, PAGES, OTHER_PAGE, Parent::Top).unwrap();
     let told_later = Parent::Entry(PAGE.into());
