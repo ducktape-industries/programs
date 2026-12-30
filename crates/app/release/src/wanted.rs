@@ -2,7 +2,7 @@
 //! carries packets, else kept as a wish, carried out as such a link is announced. Dropped, it is
 //! followed over none of that network's links any more.
 use ::program::{Error, ExecCtx, QueryCtx};
-use awaits_contract::{Ending, Ends as _, Unhindered};
+use awaits_role::{Ending, Ends as _, Unhindered};
 use crosspond_trait::Known;
 
 use crate::rules::{self, Subscribing};

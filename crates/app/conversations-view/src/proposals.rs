@@ -38,13 +38,14 @@ struct Proposed {
 pub(crate) enum Read {
     /// the file, its program's schema or its words are being read
     Reading,
-    /// the op's program, the role whose vote carries it, what Approve sends to which target, its
-    /// program's words and the proposer's reason
+    /// the op's program, the role whose vote carries it, what Approve sends to which target and
+    /// whether that is a vote for a role's op, its program's words and the proposer's reason
     Op {
         program: String,
         role: Option<String>,
         target: String,
         bytes: Vec<u8>,
+        votes: bool,
         said: Description,
         why: String,
     },
@@ -386,7 +387,7 @@ impl Conversation {
         let Read::Op {
             target,
             bytes,
-            role,
+            votes,
             ..
         } = card.read
         else {
@@ -397,8 +398,7 @@ impl Conversation {
         }
         let place = (self.room_id(), seq);
         self.set_mine(&place, Mine::Sending);
-        let is_vote = role.is_some() || vote_view::is_role_vote(&target, &bytes);
-        let vote = is_vote.then(|| bytes.clone());
+        let vote = votes.then(|| bytes.clone());
         let host = cx.host();
         let ask = host.ask::<NamedSubmit>(Call {
             target: target.clone(),
@@ -560,8 +560,12 @@ async fn proposal(host: &Host, proposed: Proposed) -> Result<Read, String> {
         .encode_op(&op)
         .map_err(|fault| fault.to_string())?;
     let said = described(host, &program, &interface, &bytes).await?;
+    let mut votes = true;
     let (role, target, bytes) = match vote {
-        None => (None, program.clone(), bytes),
+        None => {
+            votes = is_a_vote(host, &program, &bytes).await;
+            (None, program.clone(), bytes)
+        }
         Some((role, voter)) => {
             let interface = crate::program_schema::read(host, &voter).await?;
             let vote = role_vote(&interface, &role, &bytes)?;
@@ -573,9 +577,20 @@ async fn proposal(host: &Host, proposed: Proposed) -> Result<Read, String> {
         role,
         target,
         bytes,
+        votes,
         said,
         why,
     })
+}
+
+/// Whether an op of `program` is itself a vote for a role's op, which only whoever counts votes takes.
+async fn is_a_vote(host: &Host, program: &str, bytes: &[u8]) -> bool {
+    let voter = host.seated(abi::role::VALIDATORS).await;
+    let counts_votes = matches!(voter, Ok(Some(voter)) if voter == program);
+    match abi::decode(bytes) {
+        Ok(vote) if counts_votes => vote_view::is_for_a_role(vote),
+        _ => false,
+    }
 }
 
 pub(crate) fn role_vote(
@@ -591,9 +606,9 @@ pub(crate) fn role_vote(
 }
 
 async fn voters(host: &Host, role: &str) -> Result<(String, String), String> {
-    let filled = host.query(programs_contract::ask::Filled).await;
+    let filled = host.query(programs_role::ask::Filled).await;
     let filled = filled.map_err(|refusal| design::sentence(&refusal))?;
-    let roles = programs_contract::every_role(filled);
+    let roles = programs_role::every_role(filled);
     let bound = |role: &str| (roles.get(role).cloned()).ok_or_else(|| words::role_unbound(role));
     Ok((bound(role)?, bound(abi::role::VALIDATORS)?))
 }

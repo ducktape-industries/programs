@@ -3,7 +3,7 @@
 //! holds them, any other kind only where a program does.
 use ::program::schema::{Table, interface, table_at};
 use ::program::{ExecCtx, MockHost, Program, QueryCtx, Range, Ticket, invalid};
-use awaits_contract::Resolve as _;
+use awaits_role::Resolve as _;
 use blob::contract::{Bundle, Custody, Entry, Op as Blobs, Query as Asked, Reply as Told};
 
 use super::schedule::{book, refused, schemed_beside, succeeded, turn};

@@ -15,7 +15,7 @@ use crate::{AskedOfAModel, CallsOfATool, Paced, ToolTotal, Usage, UsagePace, Usa
 const MICROSECONDS: u64 = 1_000;
 
 pub(crate) const TOTALS: Map<String, AskedOfAModel> = Map::new("usage-total/");
-/// By the model and the computer that received its answers, by the key [`halo_contract::computer`] names it
+/// By the model and the computer that received its answers, by the key [`halo_role::computer`] names it
 /// by, in hex.
 pub(crate) const PACED: Map<(String, String), Paced> = Map::new("usage-pace/");
 pub(crate) const TOOLS: Map<String, CallsOfATool> = Map::new("tool-total/");
@@ -94,7 +94,9 @@ fn paced(
     let Some(halo) = abi::unhex(&pace.on) else {
         return Ok(());
     };
-    let computer = halo_contract::computer(&halo, halo_contract::beside(ctx, &halo)?);
+    let listed = halo_role::listed(ctx, &halo)?;
+    let beside = listed.and_then(|computer| computer.beside);
+    let computer = halo_role::computer(&halo, beside);
     let of = (model.to_owned(), abi::hex(&computer));
     let written_us = pace.whole_us.saturating_sub(pace.first_us);
     let ours_us = took_us.saturating_sub(pace.whole_us);

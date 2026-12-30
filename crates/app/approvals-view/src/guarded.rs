@@ -1,6 +1,6 @@
 //! Whether an approval asks for the reader first, and whether this device can: the keys of their account that sign
 //! only then, as identity says them (`Guards`), beside how the app checks who is there.
-use identity_contract::{Key, PageRequest, RECOVERY_KEY_LABEL, ask};
+use identity_role::{Key, PageRequest, RECOVERY_KEY_LABEL, ask, is_a_passkey};
 use view::prelude::*;
 
 use crate::Requests;
@@ -29,8 +29,7 @@ impl Guarded {
             return Approves::WithAnyKey;
         }
         let is_here = |guard: &Key| {
-            let label = guard.label.as_deref();
-            let is_a_passkey = identity_contract::is_a_passkey(guard.scheme, label);
+            let is_a_passkey = is_a_passkey(guard.scheme, guard.label.as_deref());
             self.here.signs_with(&guard.key, is_a_passkey)
         };
         if guards.iter().any(is_here) {

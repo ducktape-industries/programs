@@ -2,7 +2,7 @@
 
 The forge program's view: repositories, their code, commits and refs, and the
 changes a reviewer lives in. It links the contract crates of `forge` and `chat`,
-and `ownership`'s with `policy-view` for who can edit.
+and asks who can edit of whatever program fills the `ownership` role (`policy-view`).
 
 ## Panes
 - Desktop (`ui/`): the repositories rail, one content column (the list, a
@@ -25,7 +25,7 @@ and `ownership`'s with `policy-view` for who can edit.
 - Who can edit (`policies.rs`): a repository's Settings tab (both designs) and a
   change's details (the desktop sidebar, the phone's Details tab) carry
   policy-view's "Who can edit" row for its `CUSTODY` and `AUTHORSHIP` keys, and
-  the row's sheet shows its policy's page to anyone, and its owner relinks or
+  the row's sheet leads anyone to its policy's page, and its owner picks another or
   transfers it there. A repository whose
   settings have a record of their own (`SETTINGS_CUSTODY`, kind `forge.settings`)
   also carries a "Who can change settings" row for it on the Settings tab.
@@ -177,9 +177,9 @@ names (`ChangeEvent::Told`).
 
 A change opened, reviewed, merged or closed by an agent as the person who entrusted it with that op
 (identity's `Entrust`) names both, as in "orthory via tech", wherever the person is named for the act
-(`via.rs`). forge keeps the person alone; identity's `HadSent` says who had the op sent, by the block it
+(`via.rs`). forge keeps the person alone; identity's `DoneBy` says who had the op sent, by the block it
 ran in and its name. A merge that waited in its line is asked about by the block it was asked for in
-(forge's `MergeAskedAt`).
+(forge's `MergeAskedAt`), and a close by the block forge keeps for it (`ClosedAt`).
 
 ## State
 - `state.rs`: `Forge`, what the screen shows and what the reader typed; a
@@ -264,7 +264,7 @@ ran in and its name. A merge that waited in its line is asked about by the block
   for one with none, the rule from before policies (the owner and access's
   writers, the owner, the author). An author closes their own change, as forge
   lets them. The access list itself (Grant, Revoke) stays its owner's to set, and each press sends
-  who comes or who goes (policy-view `link::Act`), so two devices that change it at once both
+  who comes or who goes (policy-view `link::between`), so two devices that change it at once both
   stand. A number typed to grant stays in its field until its account writes.
 
 ## Follows

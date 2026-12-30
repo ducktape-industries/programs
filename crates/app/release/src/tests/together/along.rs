@@ -206,16 +206,9 @@ fn an_update_that_installs_by_itself_goes_in_after_the_vote_that_adds_what_it_sp
     let search_alone = (vec![adds_search(CALLS_NOBODY)], as_chat_is_held());
     assert_eq!(put_in_and_handed_on(&motion), search_alone);
 
-    let height = search_is_scheduled(&host, CALLS_NOBODY);
-    let set = programs::Op::ScheduleAfter {
-        scheduled: programs::Scheduled {
-            height,
-            change: sets(CHAT, SPLITS),
-        },
-        expected: Some(LIVE_OLDER),
-        after: vec![SEARCH.to_owned()],
-    };
-    assert_eq!(set_sent(&host), Some(set));
+    search_is_scheduled(&host, CALLS_NOBODY);
+    let set = step(CHAT, SPLITS, LIVE_OLDER, &[SEARCH]);
+    assert_eq!(set_sent(&host), Some(schedules(set)));
 }
 
 #[test]
@@ -288,15 +281,15 @@ fn newer_code_that_an_update_lands_after_goes_first_in_the_same_vote() {
     }
 }
 
-fn board_after_chat(height: u64) -> programs::Op {
-    programs::Op::ScheduleAfter {
-        scheduled: programs::Scheduled {
-            height,
-            change: sets(BOARD, AFTER_CHAT),
-        },
-        expected: Some(LIVE_OLDER),
-        after: vec![CHAT.to_owned()],
+fn schedules(step: programs::Step) -> programs::Op {
+    programs::Op::Schedule {
+        blocks: programs::NOTICE,
+        changes: vec![step],
     }
+}
+
+fn board_after_chat() -> programs::Op {
+    schedules(step(BOARD, AFTER_CHAT, LIVE_OLDER, &[CHAT]))
 }
 
 /// board's release came to an automatic channel after chat's, which has not gone in.
@@ -314,9 +307,9 @@ fn an_update_that_installs_by_itself_waits_for_the_newer_code_it_lands_after() {
     let host = holds_the_codes(automatic());
     let chats = chat(CALLS_NOBODY, Params::Kept);
     arrives(&host, 1, chats, CALLS_NOBODY);
-    let at = takes_the_set(&host);
+    takes_the_set(&host);
     arrives(&host, 2, board(AFTER_CHAT), AFTER_CHAT);
-    assert_eq!(set_sent(&host), Some(board_after_chat(at)));
+    assert_eq!(set_sent(&host), Some(board_after_chat()));
 
     let host = holds_the_codes(automatic());
     WAITING.set(None);
@@ -324,8 +317,8 @@ fn an_update_that_installs_by_itself_waits_for_the_newer_code_it_lands_after() {
     waits_for_chats(&host);
     run(&host, signed(RING), Op::Go { arrival: 1 }).unwrap();
     host.take_emitted();
-    let at = chat_is_scheduled(&host, BREAKS, OWN);
-    assert_eq!(set_sent(&host), Some(board_after_chat(at)));
+    chat_is_scheduled(&host, BREAKS, OWN);
+    assert_eq!(set_sent(&host), Some(board_after_chat()));
 }
 
 #[test]
@@ -344,10 +337,8 @@ fn nothing_waits_any_longer_for_newer_code_whose_fetch_was_taken_back() {
         waits_for_chats(&host);
         run(&host, signed(RING), Op::Withdraw { arrival: 1 }).unwrap();
         let set = set_sent(&host).expect("board's release goes in");
-        let programs::Op::ScheduleAfter { after, .. } = set else {
-            panic!("{set:?}");
-        };
-        assert!(after.is_empty(), "{called_there}: {after:?}");
+        let alone = schedules(step(BOARD, AFTER_CHAT, LIVE_OLDER, &[]));
+        assert_eq!(set, alone, "{called_there}");
     }
 }
 

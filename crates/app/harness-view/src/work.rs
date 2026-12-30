@@ -4,7 +4,7 @@
 use std::collections::{BTreeMap, BTreeSet};
 
 use harness_contract::{BoundConversation, PageRequest, Place};
-use notifier_trait::{PanelMark, PanelsFor};
+use notifier_trait::PanelsFor;
 use store::standings::{On, Stage, Standing, Tone};
 use view::accounts::{Names, Principal};
 use view::labels::Standings;
@@ -544,12 +544,9 @@ async fn due(
         account,
         rows: u8::MAX,
     };
-    let panels = notifications_trait::ask::Panels { of };
-    let panels = host.query(panels).await?.into_iter();
-    let panels = panels.filter_map(|(_, panel)| panel.read());
-    let rows = panels.flat_map(|panel| panel.rows);
-    let due = rows.filter_map(|row| row.read().filter(|row| row.mark == PanelMark::Due));
-    let links: Vec<String> = due
+    let waiting = host.query(notifications_trait::ask::Asks { of }).await?;
+    let waiting = waiting.into_iter().filter_map(|(_, row)| row.read());
+    let links: Vec<String> = waiting
         .filter_map(|row| ducklink::on_chain(&chain, &row.link?))
         .collect();
     let there = working_view::there(host, links).await?;
@@ -660,7 +657,7 @@ async fn names(
 
 pub(crate) fn is_a_person(account: u64, names: &Names) -> bool {
     let kind = names.kind(&Principal::Account(account));
-    matches!(kind, Some(identity_contract::Kind::User))
+    matches!(kind, Some(identity_role::Kind::User))
 }
 
 fn holds_a_person(hold: &Hold, names: &Names) -> bool {
@@ -981,7 +978,7 @@ impl State {
     }
 
     fn basis(&self, page: Page, around: &Around<'_>) -> Basis {
-        let listed = |card: &&Card| card.setup.standing != identity_contract::Standing::Revoked;
+        let listed = |card: &&Card| card.setup.standing != identity_role::Standing::Revoked;
         let failing = around.cards(self.whose).filter(listed);
         let failing: Vec<&Failing> = failing.flat_map(|card| &card.failing).collect();
         let named = self.names.ready().into_iter().flatten();

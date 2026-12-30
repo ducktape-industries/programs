@@ -4,30 +4,13 @@ use std::collections::BTreeSet;
 
 use ::program::{BlobId, Error, QueryCtx};
 use release_protocol::Released;
-use store::PageRequest;
-use valset_contract::{Runs, ask};
-
-use crate::rules::of_valset;
+use validators_role::{Computer, Runs, WhichComputers};
 
 /// What each validator's computer says it runs, none for one that has said nothing.
 fn validators_run(ctx: &QueryCtx) -> Result<Vec<Option<Runs>>, Error> {
-    let validators = of_valset(ctx, ask::Validators)?;
-    let mut run = vec![None; validators.len()];
-    let mut after = None;
-    loop {
-        let page = PageRequest { after, limit: None };
-        let running = of_valset(ctx, ask::Running { page })?;
-        for told in running.items {
-            let seat = validators.iter().position(|key| *key == told.key);
-            if let Some(seat) = seat {
-                run[seat] = told.runs.read();
-            }
-        }
-        let Some(next) = running.next else {
-            return Ok(run);
-        };
-        after = Some(next);
-    }
+    let validators = validators_role::computers(ctx, WhichComputers::Validators)?;
+    let runs = |computer: Computer| computer.runs.and_then(|runs| runs.read());
+    Ok(validators.into_iter().map(runs).collect())
 }
 
 /// Whether every validator's computer runs this very build. A network founded with it does from its first

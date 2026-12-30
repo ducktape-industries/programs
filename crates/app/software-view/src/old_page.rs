@@ -3,7 +3,7 @@
 use schedule_view::Offered;
 use std::collections::BTreeMap;
 
-use programs_contract::Change;
+use programs_role::Change;
 
 use crate::pack::Runs;
 

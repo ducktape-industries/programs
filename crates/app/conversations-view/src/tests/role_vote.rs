@@ -1,9 +1,10 @@
 use super::*;
 use crate::proposals::Mine;
+use sha2::{Digest, Sha256};
 use std::cell::Cell;
+use validators_role::{Contract as Validators, WhichVotes};
 use view::methods::{
-    Call, ChainHeads, ChainTx, Change, Located, NamedChanges, NamedQuery, Outcome, Receipt, Tx,
-    TxRef,
+    ChainHeads, ChainTx, Change, Located, NamedChanges, Outcome, Receipt, Tx, TxRef,
 };
 
 #[test]
@@ -22,7 +23,7 @@ fn an_approved_vote_is_told_at_the_change_that_carries_it_and_no_block_before_it
         let vote = Receipt {
             program: "voter".into(),
             outcome: Outcome::Applied {
-                output: abi::encode(&valset::Voted::Enacted),
+                output: abi::encode(&validators_role::Voted::Enacted),
             },
             nested: vec![],
             events: vec![],
@@ -37,28 +38,50 @@ fn an_approved_vote_is_told_at_the_change_that_carries_it_and_no_block_before_it
             ..Located::default()
         }))
     });
-    let motion = valset::Motion::Role {
+    let motion = validators_role::Motion::Role {
         role: "chat".into(),
         op: vec![7],
     };
-    let cast = abi::encode(&valset::Op::Vote(motion.clone()));
-    cx.host().handle::<NamedQuery>(move |call: Call| {
-        if call.target != "voter" {
-            return Err(Error::new("unsupported", "only the vote is asked about"));
-        }
-        let motion = motion.clone();
-        assert_eq!(call.body, abi::encode(&valset::Query::Decision { motion }));
-        let outcome = valset::Outcome::Refused {
+    let cast = abi::encode(&validators_role::Op::Vote(motion.clone()));
+    let vote = Sha256::digest(abi::encode(&motion)).to_vec();
+    cx.host().fills(abi::role::VALIDATORS, Some("voter"));
+    cx.host().handle::<Ask<Validators>>(move |query| {
+        let validators_role::Query::Votes { of, .. } = query else {
+            panic!("only the vote is asked about: {query:?}");
+        };
+        assert_eq!(of, WhichVotes::These(vec![vote.clone()]));
+        let outcome = validators_role::Outcome::Refused {
             code: "denied".into(),
             why: "cannot change the room rules".into(),
         };
-        let decision = valset::Decision { height: 5, outcome };
-        Ok(abi::encode(&valset::Reply::Decision(Some(decision))))
+        let decision = validators_role::Decision { height: 5, outcome };
+        let stands = validators_role::VoteStands {
+            id: vote.clone(),
+            motion: None,
+            voters: Vec::new(),
+            from: None,
+            asked: None,
+            passed: Some(validators_role::PassedVote {
+                asked_by: None,
+                at: None,
+                decision,
+                answered: 5,
+                left_out: Vec::new(),
+            }),
+        };
+        Ok(validators_role::Reply::Votes {
+            needed: 1,
+            page: validators_role::PageResponse {
+                height: 5,
+                items: vec![Open::of(&stands)],
+                next: None,
+            },
+        })
     });
     let sent = Submitted::Applied {
         frame,
         until: 5,
-        output: abi::encode(&valset::Voted::Enacted),
+        output: abi::encode(&validators_role::Voted::Enacted),
     };
     let answer = approved(&mut cx, &chat, "voter", Some(cast), Ok(sent));
     cx.run_until_parked();
@@ -221,11 +244,10 @@ fn the_vote_carries_the_exact_room_rules_operation() {
         key: "rules".into(),
         value,
     };
-    let motion = valset::Motion::Role {
+    let motion = validators_role::Motion::Role {
         role: "chat".into(),
         op: abi::encode(&expected),
     };
-    assert_eq!(bytes, abi::encode(&valset::Op::Vote(motion)));
-    assert!(vote_view::is_role_vote(valset::PROGRAM, &bytes));
-    assert!(!vote_view::is_role_vote("chat", &bytes));
+    assert_eq!(bytes, abi::encode(&validators_role::Op::Vote(motion)));
+    assert!(vote_view::is_for_a_role(abi::decode(&bytes).unwrap()));
 }

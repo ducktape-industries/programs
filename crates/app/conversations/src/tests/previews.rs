@@ -4,7 +4,7 @@ use super::*;
 
 fn private_and_public() -> Talk {
     let mut talk = Talk::with_room(Posting::Anyone);
-    talk.store.identity(identity_contract::mock::Roster {
+    talk.store.identity(identity_role::mock::Roster {
         keys: (1u64..=7).map(|n| (n.to_be_bytes().to_vec(), n)).collect(),
         profiles: roster().into_iter().map(|p| (p.number, p)).collect(),
     });

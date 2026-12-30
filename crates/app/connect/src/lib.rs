@@ -8,21 +8,23 @@ mod rules;
 mod state;
 #[cfg(test)]
 mod tests;
+mod upgrade;
 
 pub use connect_contract::*;
-use identity_contract::{Account, Control, Life};
+use identity_role::{Kind, Known, Standing};
 pub use program::Connect;
 
-pub fn runs_named(account: &Account, program: &str, name: &str) -> bool {
+/// Whether `account` is one that acts, goes by `name` and is run by `program`.
+pub fn runs_named(account: &Known, program: &str, name: &str) -> bool {
     let runs = matches!(
-        &account.control,
-        Control::Program {
-            life: Life::Active { .. },
+        account.kind(),
+        Some(Kind::Program {
+            standing: Standing::Active,
             script: Some(script),
             ..
-        } if script.calls == program
+        }) if script.calls == program
     );
-    runs && account.card.name == name
+    runs & (account.name == name)
 }
 
 pub fn host_of(url: &str) -> Option<&str> {
@@ -114,6 +116,10 @@ pub fn describe(op: &Op) -> describe::Description {
         ),
         Op::Beside => (
             "Tell connect whether its call was answered".to_owned(),
+            Vec::new(),
+        ),
+        Op::CarryOn => (
+            "Take connect's older rows over by a page".to_owned(),
             Vec::new(),
         ),
     };

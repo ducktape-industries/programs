@@ -1,10 +1,9 @@
 //! What "Encryption details" shows, for every view that offers it: the bytes the network holds of
-//! something sealed, and the public keys of who is in its conversation now.
+//! something sealed, and the public keys of who is in its conversation now. The view reads them.
 
 #[macro_use(say)]
 extern crate view as _;
 
-use messaging_trait::{Resource, ask};
 use sha2::{Digest, Sha256};
 use view::design::{self, Answers, Ladder, ValueToCopy};
 use view::prelude::*;
@@ -16,25 +15,6 @@ const HEARD: usize = 32;
 
 pub const ENCRYPTED: Words = crate::sentences::encrypted;
 pub const ENCRYPTION_DETAILS: Words = crate::sentences::encryption_details;
-
-/// A sealed conversation's message as the network holds it, none where it holds none, and the public
-/// keys of who is in the conversation now, by account: one who joined since could not open that message,
-/// and one who left could.
-#[derive(Clone, Debug, Default, PartialEq)]
-pub struct Held {
-    pub bytes: Option<Vec<u8>>,
-    pub keys: Vec<(u64, Vec<u8>)>,
-}
-
-pub async fn held(host: Host, resource: Resource, seq: u64) -> Result<Held, Error> {
-    let seq = Some(seq);
-    let sealed = host.query(ask::Sealed { resource, seq }).await?;
-    let held = sealed.map(|sealed| Held {
-        bytes: sealed.message,
-        keys: sealed.keys,
-    });
-    Ok(held.unwrap_or_default())
-}
 
 /// The sections of a card in the view `V`, each `id` its own on the page. A press on a block leaves the
 /// card by `leaves`, and a press on a hash or a key is answered in `answers`.

@@ -8,15 +8,13 @@ license.workspace = true
 notifier-trait = { path = "../../traits/notifier" }
 notifications-trait = { path = "../../traits/notifications" }
 pages-contract = { path = "contract" }
+pages-trait = { path = "../../traits/pages" }
 # `shareable` asks it whether a read list keeps strangers from pages
-access-contract = { path = "../../system/access/contract" }
+access-role = { path = "../../roles/access" }
 abi = { workspace = true }
 borsh = { workspace = true }
-# each account a note or a version mentions is told through the notifications role
-conversations-contract = { path = "../conversations/contract" }
 messaging-trait = { path = "../../traits/messaging" }
 resource-trait = { path = "../../traits/resource" }
-ownership-contract = { path = "../../system/ownership/contract" }
 describe = { path = "../../sdk/describe" }
 # whether a picture's link is of this network
 crosspond-trait = { path = "../../traits/crosspond" }
@@ -28,14 +26,14 @@ personal-trait = { path = "../../traits/personal" }
 # the link an edit entry gives the run it opens (`pages/<page>/run/<n>`)
 ducklink = { workspace = true }
 # the name a markdown mention shows: the mentioned account's card
-identity-contract = { path = "../../system/identity/contract" }
+identity-role = { path = "../../roles/identity" }
 # which fence is a screen, whose source no search shows
 json-render-spec = { path = "../../sdk/json-render-spec" }
 # an upgrade brings the rows earlier builds kept to what this one reads
 moves = { path = "../../sdk/moves" }
 program = { path = "../../sdk/program" }
 # moves asks it for each page of an upgrade's walk
-scheduler-contract = { path = "../../system/scheduler/contract" }
+scheduler-role = { path = "../../roles/scheduler" }
 # a page shown by a link to somebody with no account
 shareable-trait = { path = "../../traits/shareable" }
 store = { path = "../../sdk/store" }
@@ -45,6 +43,8 @@ words = { path = "../../lib/words" }
 [dev-dependencies]
 conversations = { path = "../conversations" }
 hierarchy = { path = "../hierarchy" }
+# another program in the hierarchy role, which shares nothing with it
+other-hierarchy = { path = "../../lib/other-hierarchy" }
 # books the next page of an upgrade's walk
 scheduler = { path = "../../system/scheduler" }
 # the program the tests seat at the notifications role

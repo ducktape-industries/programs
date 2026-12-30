@@ -3,9 +3,9 @@
 //! how much of the answer the voice has spoken, and the audio the service bills.
 use std::collections::BTreeSet;
 
-use huddle_contract::words::{self, Fragment, Line};
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
+use voice_agents_trait::words::{self, Fragment, Line};
 
 /// Which side of the session a transcript delta came from.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]

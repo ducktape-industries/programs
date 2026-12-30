@@ -7,8 +7,8 @@ use super::standstill::{LINE, still};
 use super::working::at_end;
 use super::*;
 use crate::Pane;
-use abi::open::Open;
-use agents_trait::{ActivityState, Draft, DraftHeld, LiveFeed, PostFate, PostHeard};
+use agents_trait::mock::Mark;
+use agents_trait::{ActivityState, Draft, LiveFeed, Now, PostFate, PostHeld};
 use conversations::frame::ThreadOpened;
 use harness_provider_trait::{LimitReached, Standstill};
 use model_wire::forming::line;
@@ -30,14 +30,13 @@ pub(super) struct Writer {
     /// The message its words become, and whether others may yet take their place.
     message: Rc<RefCell<String>>,
     may_give_way: Rc<Cell<bool>>,
-    held: Rc<RefCell<Vec<DraftHeld>>>,
     /// The reply the chain forms, and which attempt at it is heard.
     reply: Rc<Cell<Option<u64>>>,
     attempt: Rc<Cell<u8>>,
     /// What is said to have become of its posts, by their messages: one not named here forms still.
     fates: Rc<RefCell<BTreeMap<String, PostFate>>>,
-    /// The posts asked of last.
-    asked: Rc<RefCell<Vec<PostHeard>>>,
+    /// The posts asked of, last those of the last question.
+    asked: Rc<RefCell<Vec<Vec<PostHeld>>>>,
     /// Why no AI account answers it, by what the chain knows.
     still: Rc<RefCell<Option<Standstill>>>,
 }
@@ -50,7 +49,6 @@ impl Writer {
             text: Rc::new(RefCell::new(Some(text.to_owned()))),
             message: Rc::new(RefCell::new(ANSWER.to_owned())),
             may_give_way: Rc::default(),
-            held: Rc::default(),
             reply: Rc::default(),
             attempt: Rc::default(),
             fates: Rc::default(),
@@ -91,8 +89,8 @@ impl Writer {
         at().threaded(self.root)
     }
 
-    fn mark(&self) -> agents_trait::Mark {
-        agents_trait::Mark {
+    fn mark(&self) -> Mark {
+        Mark {
             conversation: 41,
             agent: 8,
             at: self.place(),
@@ -113,16 +111,12 @@ impl Writer {
         })
     }
 
-    fn draft(&self, held: &[DraftHeld]) -> Option<Draft> {
+    fn draft(&self, held: &[PostHeld]) -> Option<Draft> {
         let text = self.text.borrow().clone()?;
-        let asked = held.iter().find(|held| held.conversation == 41)?;
         let message = self.message.borrow().clone();
-        let from = match asked.message.as_ref() == Some(&message) {
-            true => asked.bytes as usize,
-            false => 0,
-        };
+        let held = held.iter().find(|held| held.message == message);
+        let from = held.map_or(0, |held| held.bytes as usize);
         Some(Draft {
-            conversation: 41,
             at: self.place(),
             message,
             from: from as u64,
@@ -131,57 +125,51 @@ impl Writer {
         })
     }
 
+    /// What it does now, to somebody who holds `held` of its posts.
+    fn now(&self, held: &[PostHeld]) -> Now {
+        let fates = self.fates.borrow();
+        let fate = |post: &PostHeld| fates.get(&post.message).copied();
+        let fates = held
+            .iter()
+            .map(|post| fate(post).unwrap_or(PostFate::Forms));
+        let is_answered = self.still.borrow().is_none();
+        Now {
+            unanswered: (!is_answered).then(|| PROVIDER.into()),
+            feed: self.feed(),
+            draft: self.draft(held),
+            fates: fates.collect(),
+            ..Now::of(41, *self.state.borrow())
+        }
+    }
+
+    fn held_by(&self, asked: &agents_trait::Query) -> Vec<PostHeld> {
+        let agents_trait::Query::Now { of } = asked else {
+            return Vec::new();
+        };
+        let mut shown = of.iter().filter(|one| one.conversation == 41);
+        let Some(held) = shown.find_map(|one| one.shows.clone()) else {
+            return Vec::new();
+        };
+        self.asked.borrow_mut().push(held.clone());
+        held
+    }
+
     pub(super) fn answers(&self) -> impl FnOnce(&mut TestAppContext) + use<> {
         let writer = self.clone();
         let still = self.still.clone();
         move |cx| {
             let model = cx.host();
-            model.handle::<Ask<harness_provider_trait::Asked>>(move |asked| match asked {
-                harness_provider_trait::Query::Standstill { .. } => {
-                    let still = still.borrow().as_ref().map(Open::of);
-                    Ok(harness_provider_trait::Reply::Standstill(still))
-                }
-                asked => panic!("unexpected model question: {asked:?}"),
+            model.handle::<Ask<harness_provider_trait::Asked>>(move |asked| {
+                Ok(provider_said(asked, still.borrow().clone()))
             });
             cx.host().handle::<Ask<agents_trait::Asked>>(move |asked| {
-                Ok(match asked {
-                    agents_trait::Query::Marks { .. } => {
-                        agents_trait::Reply::Marks(agents_trait::PageRows {
-                            items: vec![Open::of(&writer.mark())],
-                            ..empty()
-                        })
-                    }
-                    agents_trait::Query::Drafts { held } => {
-                        let drafts = writer.draft(&held).iter().map(Open::of).collect();
-                        writer.held.borrow_mut().extend(held);
-                        agents_trait::Reply::Drafts(drafts)
-                    }
-                    agents_trait::Query::Fates { posts } => {
-                        let fates = writer.fates.borrow();
-                        let fate = |post: &PostHeard| fates.get(&post.message).copied();
-                        let told = posts
-                            .iter()
-                            .map(|post| fate(post).unwrap_or(PostFate::Forms));
-                        let told = told.collect();
-                        writer.asked.replace(posts);
-                        agents_trait::Reply::Fates(told)
-                    }
-                    agents_trait::Query::Feeds { .. } => {
-                        agents_trait::Reply::Feeds(writer.feed().iter().map(Open::of).collect())
-                    }
-                    agents_trait::Query::Turns { .. } => agents_trait::Reply::Turns(Vec::new()),
-                    agents_trait::Query::Unanswered { .. } => {
-                        let still = writer.still.borrow();
-                        let wait = still.as_ref().map(|still| agents_trait::ProviderWait {
-                            conversation: 41,
-                            provider: still.provider.clone(),
-                        });
-                        agents_trait::Reply::Unanswered(wait.iter().map(Open::of).collect())
-                    }
-                    agents_trait::Query::Origins { .. } => agents_trait::Reply::Origins(empty()),
-                    agents_trait::Query::Standing { .. } => agents_trait::Reply::Standing(empty()),
-                    asked => panic!("unexpected question of agents: {asked:?}"),
-                })
+                let agents = Agents {
+                    marks: vec![writer.mark()],
+                    now: vec![writer.now(&writer.held_by(&asked))],
+                    ..Agents::default()
+                };
+                let answer = agents.answer(&asked);
+                Ok(answer.unwrap_or_else(|| panic!("unexpected question of agents: {asked:?}")))
             });
         }
     }
@@ -310,13 +298,13 @@ fn an_answer_stands_as_its_message_while_it_is_written() {
         assert!(cx.find(&answer_row()).is_some());
         assert!(says(&cx, "Two words"), "{:?}", cx.texts());
         writer.writes(&mut cx, "Two words then more");
-        let asked = DraftHeld {
-            conversation: 41,
-            message: Some(ANSWER.into()),
+        let held = PostHeld {
+            message: ANSWER.into(),
             bytes: "Two words ".len() as u64,
+            heard: None,
         };
         assert!(
-            writer.held.borrow().contains(&asked),
+            writer.asked.borrow().contains(&vec![held]),
             "it asks on from the text held"
         );
         assert!(says(&cx, "Two words then more"), "{:?}", cx.texts());
@@ -686,12 +674,12 @@ fn an_answer_whose_feed_is_lost_halfway_stands_until_it_is_said_what_became_of_i
     writer.reply.set(None);
     block_of_the_agents(&mut cx);
     assert!(says(&cx, "Two words"), "{:?}", cx.texts());
-    let asked = writer.asked.borrow().clone();
+    let asked = writer.asked.borrow().last().cloned().unwrap_or_default();
     let [post] = &asked[..] else {
         panic!("one answer is asked of: {asked:?}");
     };
     assert_eq!(post.message, ANSWER);
-    let heard = post.feed.as_ref().map(|feed| feed.reply);
+    let heard = post.heard.as_ref().map(|feed| feed.reply);
     assert_eq!(heard, Some(REPLY), "it says where it was heard");
     writer.ends(&mut cx, PostFate::BrokeOff);
     assert!(cx.find(&answer_row()).is_none(), "{:?}", cx.texts());

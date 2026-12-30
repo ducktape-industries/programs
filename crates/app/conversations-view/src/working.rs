@@ -1,17 +1,16 @@
-//! Where agents are working in the open conversation: the `agents` trait's marks, one standing question
-//! for the whole conversation, each mark beside the message it answers or at the end of its pane,
+//! Where agents are working in the open conversation: who the `agents` trait says is at work there, one
+//! standing question for the whole conversation, each mark beside the message it answers or at the end of its pane,
 //! saying what its turn is doing. A step an agent takes draws the marks that say it, and nothing
 //! around them.
 use crate::message::ChatMessage;
 use crate::{Control, Conversation, Pane};
 use abi::open::Open;
-use agents_trait::{Mark, PageRequest, PageRows, Where};
-use harness_provider_trait::Standstill;
+use agents_trait::{PageRequest, PageRows, Which, Work as Mark};
 use std::collections::BTreeMap;
 use view::design::Ladder;
 use view::prelude::*;
 use view::{Div, Rems, Stateful};
-use working_view::{Doing, Given, GivenHere, Shown, Spot, Turns};
+use working_view::{Doing, Given, GivenHere, Shown, Spot, Turns, Unanswered};
 
 /// The first marks of the conversation, and whether more follow them.
 #[derive(Clone, Debug, PartialEq)]
@@ -70,8 +69,8 @@ impl Working {
     }
 
     fn ask(&mut self, cx: &mut Context<Self>) {
-        let asked = agents_trait::ask::Marks {
-            of: Where::At(crate::place::address(&self.room)),
+        let asked = agents_trait::ask::At {
+            which: Which::At(crate::place::address(&self.room)),
             page: PageRequest::first(self.limit),
         };
         cx.stand(
@@ -126,28 +125,36 @@ impl Working {
     }
 
     fn doing(&self, mark: &Mark) -> Doing {
-        self.turns.doing(mark.conversation, &mark.state)
+        self.turns.doing(mark)
     }
 
-    fn shows(&self) -> Vec<(Doing, Option<Standstill>)> {
+    /// Each conversation writing a post here, and its agent.
+    pub(crate) fn writers(&self) -> BTreeMap<u64, u64> {
+        let writing = self.marks().iter().filter(|mark| self.turns.writes(mark));
+        writing
+            .map(|mark| (mark.conversation, mark.agent))
+            .collect()
+    }
+
+    fn shows(&self) -> Vec<(Doing, bool, Option<Unanswered>)> {
         let shown = self.marks().iter().map(|mark| {
-            let still = self.turns.standstill(mark.conversation);
-            (self.doing(mark), still.cloned())
+            let still = self.turns.unanswered(mark.conversation);
+            (self.doing(mark), self.turns.writes(mark), still.cloned())
         });
         shown.collect()
     }
 
     /// Why no AI account answers what is asked in one pane, each provider told once: in the first of the
     /// `open` threads that waits for it, else in the room.
-    fn standstills(&self, pane: Option<u64>, open: &[u64]) -> Vec<Standstill> {
-        let mut told: BTreeMap<&str, (Option<u64>, &Standstill)> = BTreeMap::new();
+    fn standstills(&self, pane: Option<u64>, open: &[u64]) -> Vec<Unanswered> {
+        let mut told: BTreeMap<&str, (Option<u64>, &Unanswered)> = BTreeMap::new();
         for mark in self.marks() {
-            let still = self.turns.standstill(mark.conversation);
+            let still = self.turns.unanswered(mark.conversation);
             let still = still.filter(|_| self.doing(mark) == Doing::Unanswered);
             let Some(still) = still else {
                 continue;
             };
-            let thread = mark.at.thread().filter(|root| open.contains(root));
+            let thread = mark.thread().filter(|root| open.contains(root));
             let (within, _) = told.entry(&still.provider).or_insert((thread, still));
             *within = within.or(thread);
         }
@@ -362,7 +369,7 @@ pub(crate) fn marks(
 
 /// Why no AI account answers what is asked in the pane. A thread that stands in a pane of its own says it
 /// of its own work; one folded open under its message has the room's line in sight.
-pub(crate) fn standstills(chat: &Conversation, pane: Pane) -> Vec<Standstill> {
+pub(crate) fn standstills(chat: &Conversation, pane: Pane) -> Vec<Unanswered> {
     if chat.inline_post().is_some() {
         return Vec::new();
     }

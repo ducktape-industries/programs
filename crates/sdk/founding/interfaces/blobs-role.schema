@@ -1,0 +1,1275 @@
+{
+  "declaration": "Interface<Op, Query, Reply, Returns<Op>>",
+  "definitions": [
+    [
+      "()",
+      {
+        "primitive": 0
+      }
+    ],
+    [
+      "(Open<Storage>, Option<Open<Standing>>)",
+      {
+        "tuple": {
+          "elements": [
+            "Open<Storage>",
+            "Option<Open<Standing>>"
+          ]
+        }
+      }
+    ],
+    [
+      "BlobId",
+      {
+        "enum": {
+          "tag_width": 1,
+          "variants": [
+            [
+              0,
+              "Sha256",
+              "BlobId__Sha256"
+            ],
+            [
+              1,
+              "Sha1",
+              "BlobId__Sha1"
+            ]
+          ]
+        }
+      }
+    ],
+    [
+      "BlobId__Sha1",
+      {
+        "struct": {
+          "fields": {
+            "unnamed_fields": [
+              "[u8; 20]"
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "BlobId__Sha256",
+      {
+        "struct": {
+          "fields": {
+            "unnamed_fields": [
+              "[u8; 32]"
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Bundle",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "putter",
+                "u64"
+              ],
+              [
+                "height",
+                "u64"
+              ],
+              [
+                "blobs",
+                "Vec<Entry>"
+              ],
+              [
+                "custody",
+                "Custody"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Custody",
+      {
+        "enum": {
+          "tag_width": 1,
+          "variants": [
+            [
+              0,
+              "Receipted",
+              "Custody__Receipted"
+            ],
+            [
+              1,
+              "Held",
+              "Custody__Held"
+            ]
+          ]
+        }
+      }
+    ],
+    [
+      "Custody__Held",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "since",
+                "u64"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Custody__Receipted",
+      {
+        "struct": {
+          "fields": {
+            "unnamed_fields": [
+              "Vec<Vec<u8>>"
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Entry",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "id",
+                "BlobId"
+              ],
+              [
+                "len",
+                "u64"
+              ],
+              [
+                "kind",
+                "String"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Feature<blobs/storages>",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "op Offer",
+                "()"
+              ],
+              [
+                "op Stand",
+                "()"
+              ],
+              [
+                "op Stow",
+                "()"
+              ],
+              [
+                "query Storages",
+                "()"
+              ],
+              [
+                "query Stowed",
+                "()"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Features<blobs>",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "blobs/storages",
+                "Feature<blobs/storages>"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "HeldAs",
+      {
+        "enum": {
+          "tag_width": 1,
+          "variants": [
+            [
+              0,
+              "Unread",
+              "HeldAs__Unread"
+            ],
+            [
+              1,
+              "Read",
+              "HeldAs__Read"
+            ],
+            [
+              2,
+              "Uploaded",
+              "HeldAs__Uploaded"
+            ],
+            [
+              255,
+              "Other",
+              "HeldAs__Other"
+            ]
+          ]
+        }
+      }
+    ],
+    [
+      "HeldAs__Other",
+      {
+        "struct": {
+          "fields": "empty"
+        }
+      }
+    ],
+    [
+      "HeldAs__Read",
+      {
+        "struct": {
+          "fields": "empty"
+        }
+      }
+    ],
+    [
+      "HeldAs__Unread",
+      {
+        "struct": {
+          "fields": "empty"
+        }
+      }
+    ],
+    [
+      "HeldAs__Uploaded",
+      {
+        "struct": {
+          "fields": "empty"
+        }
+      }
+    ],
+    [
+      "Holding",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "bundle",
+                "u64"
+              ],
+              [
+                "len",
+                "u64"
+              ],
+              [
+                "kind",
+                "String"
+              ],
+              [
+                "since",
+                "u64"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Interface<Op, Query, Reply, Returns<Op>>",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "op",
+                "Op"
+              ],
+              [
+                "query",
+                "Query"
+              ],
+              [
+                "reply",
+                "Reply"
+              ],
+              [
+                "returns",
+                "Returns<Op>"
+              ],
+              [
+                "reads_for",
+                "u64"
+              ],
+              [
+                "features",
+                "Features<blobs>"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Op",
+      {
+        "enum": {
+          "tag_width": 1,
+          "variants": [
+            [
+              0,
+              "Put",
+              "Op__Put"
+            ],
+            [
+              1,
+              "Receipt",
+              "Op__Receipt"
+            ],
+            [
+              2,
+              "Taken",
+              "Op__Taken"
+            ],
+            [
+              3,
+              "Release",
+              "Op__Release"
+            ],
+            [
+              8,
+              "Stow",
+              "Op__Stow"
+            ],
+            [
+              9,
+              "Stand",
+              "Op__Stand"
+            ],
+            [
+              10,
+              "Offer",
+              "Op__Offer"
+            ]
+          ]
+        }
+      }
+    ],
+    [
+      "Op__Offer",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "title",
+                "Option<String>"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Op__Put",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "blobs",
+                "Vec<Entry>"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Op__Receipt",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "bundle",
+                "u64"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Op__Release",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "from",
+                "u64"
+              ],
+              [
+                "to",
+                "u64"
+              ],
+              [
+                "kind",
+                "String"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Op__Stand",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "label",
+                "[u8; 32]"
+              ],
+              [
+                "stopped",
+                "Option<String>"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Op__Stow",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "page",
+                "Page"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Op__Taken",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "blobs",
+                "Vec<BlobId>"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Open<Standing>",
+      {
+        "sequence": {
+          "elements": "u8",
+          "length_range": {
+            "end": 4294967295,
+            "start": 0
+          },
+          "length_width": 4
+        }
+      }
+    ],
+    [
+      "Open<Storage>",
+      {
+        "sequence": {
+          "elements": "u8",
+          "length_range": {
+            "end": 4294967295,
+            "start": 0
+          },
+          "length_width": 4
+        }
+      }
+    ],
+    [
+      "Open<Storages>",
+      {
+        "sequence": {
+          "elements": "u8",
+          "length_range": {
+            "end": 4294967295,
+            "start": 0
+          },
+          "length_width": 4
+        }
+      }
+    ],
+    [
+      "Open<Stowed>",
+      {
+        "sequence": {
+          "elements": "u8",
+          "length_range": {
+            "end": 4294967295,
+            "start": 0
+          },
+          "length_width": 4
+        }
+      }
+    ],
+    [
+      "Open<Stowing>",
+      {
+        "sequence": {
+          "elements": "u8",
+          "length_range": {
+            "end": 4294967295,
+            "start": 0
+          },
+          "length_width": 4
+        }
+      }
+    ],
+    [
+      "Option<BlobId>",
+      {
+        "enum": {
+          "tag_width": 1,
+          "variants": [
+            [
+              0,
+              "None",
+              "()"
+            ],
+            [
+              1,
+              "Some",
+              "BlobId"
+            ]
+          ]
+        }
+      }
+    ],
+    [
+      "Option<Bundle>",
+      {
+        "enum": {
+          "tag_width": 1,
+          "variants": [
+            [
+              0,
+              "None",
+              "()"
+            ],
+            [
+              1,
+              "Some",
+              "Bundle"
+            ]
+          ]
+        }
+      }
+    ],
+    [
+      "Option<Holding>",
+      {
+        "enum": {
+          "tag_width": 1,
+          "variants": [
+            [
+              0,
+              "None",
+              "()"
+            ],
+            [
+              1,
+              "Some",
+              "Holding"
+            ]
+          ]
+        }
+      }
+    ],
+    [
+      "Option<Open<Standing>>",
+      {
+        "enum": {
+          "tag_width": 1,
+          "variants": [
+            [
+              0,
+              "None",
+              "()"
+            ],
+            [
+              1,
+              "Some",
+              "Open<Standing>"
+            ]
+          ]
+        }
+      }
+    ],
+    [
+      "Option<Open<Stowed>>",
+      {
+        "enum": {
+          "tag_width": 1,
+          "variants": [
+            [
+              0,
+              "None",
+              "()"
+            ],
+            [
+              1,
+              "Some",
+              "Open<Stowed>"
+            ]
+          ]
+        }
+      }
+    ],
+    [
+      "Option<Open<Stowing>>",
+      {
+        "enum": {
+          "tag_width": 1,
+          "variants": [
+            [
+              0,
+              "None",
+              "()"
+            ],
+            [
+              1,
+              "Some",
+              "Open<Stowing>"
+            ]
+          ]
+        }
+      }
+    ],
+    [
+      "Option<String>",
+      {
+        "enum": {
+          "tag_width": 1,
+          "variants": [
+            [
+              0,
+              "None",
+              "()"
+            ],
+            [
+              1,
+              "Some",
+              "String"
+            ]
+          ]
+        }
+      }
+    ],
+    [
+      "Option<u64>",
+      {
+        "enum": {
+          "tag_width": 1,
+          "variants": [
+            [
+              0,
+              "None",
+              "()"
+            ],
+            [
+              1,
+              "Some",
+              "u64"
+            ]
+          ]
+        }
+      }
+    ],
+    [
+      "Page",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "after",
+                "Option<BlobId>"
+              ],
+              [
+                "last",
+                "Option<BlobId>"
+              ],
+              [
+                "kinds",
+                "u64"
+              ],
+              [
+                "blobs",
+                "Vec<Unstowed>"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Query",
+      {
+        "enum": {
+          "tag_width": 1,
+          "variants": [
+            [
+              0,
+              "Held",
+              "Query__Held"
+            ],
+            [
+              1,
+              "Bundle",
+              "Query__Bundle"
+            ],
+            [
+              2,
+              "Storages",
+              "Query__Storages"
+            ],
+            [
+              3,
+              "Stowed",
+              "Query__Stowed"
+            ]
+          ]
+        }
+      }
+    ],
+    [
+      "Query__Bundle",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "n",
+                "u64"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Query__Held",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "blob",
+                "BlobId"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Query__Storages",
+      {
+        "struct": {
+          "fields": "empty"
+        }
+      }
+    ],
+    [
+      "Query__Stowed",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "blobs",
+                "Vec<BlobId>"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Released",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "released",
+                "u64"
+              ],
+              [
+                "next",
+                "Option<u64>"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Reply",
+      {
+        "enum": {
+          "tag_width": 1,
+          "variants": [
+            [
+              0,
+              "Held",
+              "Reply__Held"
+            ],
+            [
+              1,
+              "Bundle",
+              "Reply__Bundle"
+            ],
+            [
+              2,
+              "Storages",
+              "Reply__Storages"
+            ],
+            [
+              3,
+              "Stowed",
+              "Reply__Stowed"
+            ]
+          ]
+        }
+      }
+    ],
+    [
+      "Reply__Bundle",
+      {
+        "struct": {
+          "fields": {
+            "unnamed_fields": [
+              "Option<Bundle>"
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Reply__Held",
+      {
+        "struct": {
+          "fields": {
+            "unnamed_fields": [
+              "Option<Holding>"
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Reply__Storages",
+      {
+        "struct": {
+          "fields": {
+            "unnamed_fields": [
+              "Open<Storages>"
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Reply__Stowed",
+      {
+        "struct": {
+          "fields": {
+            "unnamed_fields": [
+              "Vec<Option<Open<Stowed>>>"
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Returns<Op>",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "Put",
+                "u64"
+              ],
+              [
+                "Taken",
+                "u64"
+              ],
+              [
+                "Release",
+                "Released"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Standing",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "said",
+                "u64"
+              ],
+              [
+                "stopped",
+                "Option<String>"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Storage",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "name",
+                "String"
+              ],
+              [
+                "label",
+                "[u8; 32]"
+              ],
+              [
+                "program",
+                "String"
+              ],
+              [
+                "node",
+                "Vec<u8>"
+              ],
+              [
+                "lane",
+                "String"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Storages",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "copies",
+                "u32"
+              ],
+              [
+                "stowing",
+                "Option<Open<Stowing>>"
+              ],
+              [
+                "storages",
+                "Vec<(Open<Storage>, Option<Open<Standing>>)>"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Stowed",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "kind",
+                "String"
+              ],
+              [
+                "len",
+                "u64"
+              ],
+              [
+                "since",
+                "u64"
+              ],
+              [
+                "holding",
+                "HeldAs"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Stowing",
+      {
+        "enum": {
+          "tag_width": 1,
+          "variants": [
+            [
+              0,
+              "Past",
+              "Stowing__Past"
+            ],
+            [
+              1,
+              "Done",
+              "Stowing__Done"
+            ]
+          ]
+        }
+      }
+    ],
+    [
+      "Stowing__Done",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "kinds",
+                "u64"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Stowing__Past",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "after",
+                "Option<BlobId>"
+              ],
+              [
+                "kinds",
+                "u64"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "String",
+      {
+        "sequence": {
+          "elements": "u8",
+          "length_range": {
+            "end": 4294967295,
+            "start": 0
+          },
+          "length_width": 4
+        }
+      }
+    ],
+    [
+      "Unstowed",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "id",
+                "BlobId"
+              ],
+              [
+                "kind",
+                "String"
+              ],
+              [
+                "len",
+                "u64"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Vec<(Open<Storage>, Option<Open<Standing>>)>",
+      {
+        "sequence": {
+          "elements": "(Open<Storage>, Option<Open<Standing>>)",
+          "length_range": {
+            "end": 4294967295,
+            "start": 0
+          },
+          "length_width": 4
+        }
+      }
+    ],
+    [
+      "Vec<BlobId>",
+      {
+        "sequence": {
+          "elements": "BlobId",
+          "length_range": {
+            "end": 4294967295,
+            "start": 0
+          },
+          "length_width": 4
+        }
+      }
+    ],
+    [
+      "Vec<Entry>",
+      {
+        "sequence": {
+          "elements": "Entry",
+          "length_range": {
+            "end": 4294967295,
+            "start": 0
+          },
+          "length_width": 4
+        }
+      }
+    ],
+    [
+      "Vec<Option<Open<Stowed>>>",
+      {
+        "sequence": {
+          "elements": "Option<Open<Stowed>>",
+          "length_range": {
+            "end": 4294967295,
+            "start": 0
+          },
+          "length_width": 4
+        }
+      }
+    ],
+    [
+      "Vec<Unstowed>",
+      {
+        "sequence": {
+          "elements": "Unstowed",
+          "length_range": {
+            "end": 4294967295,
+            "start": 0
+          },
+          "length_width": 4
+        }
+      }
+    ],
+    [
+      "Vec<Vec<u8>>",
+      {
+        "sequence": {
+          "elements": "Vec<u8>",
+          "length_range": {
+            "end": 4294967295,
+            "start": 0
+          },
+          "length_width": 4
+        }
+      }
+    ],
+    [
+      "Vec<u8>",
+      {
+        "sequence": {
+          "elements": "u8",
+          "length_range": {
+            "end": 4294967295,
+            "start": 0
+          },
+          "length_width": 4
+        }
+      }
+    ],
+    [
+      "[u8; 20]",
+      {
+        "sequence": {
+          "elements": "u8",
+          "length_range": {
+            "end": 20,
+            "start": 20
+          },
+          "length_width": 0
+        }
+      }
+    ],
+    [
+      "[u8; 32]",
+      {
+        "sequence": {
+          "elements": "u8",
+          "length_range": {
+            "end": 32,
+            "start": 32
+          },
+          "length_width": 0
+        }
+      }
+    ],
+    [
+      "u32",
+      {
+        "primitive": 4
+      }
+    ],
+    [
+      "u64",
+      {
+        "primitive": 8
+      }
+    ],
+    [
+      "u8",
+      {
+        "primitive": 1
+      }
+    ]
+  ]
+}

@@ -68,18 +68,18 @@ fn beside_the_board() -> World {
     let roles = ::program::MockHost::roles_and(roles, messaging_trait::NAME, BOARD);
     let roles =
         ::program::MockHost::roles_and(roles, notifications_trait::NAME, attribution::PROGRAM);
-    let mut world = world_seating(PROGRAM, roles);
-    world.chain.seat::<Board>(BOARD);
-    world.chain.seat::<Garden>(GARDEN);
-    world.chain.seat::<Board>(LATER);
-    for program in [BOARD, LATER, GARDEN] {
-        let register = abi::kernel::identity::Ask::RegisterProgram {
-            program: program.into(),
-        };
-        let register = abi::kernel::Ask::Identity(register);
-        world.chain.kernel(identity::PROGRAM, register).unwrap();
-    }
-    world
+    world_seating_beside(PROGRAM, roles, |chain| {
+        chain.seat::<Board>(BOARD);
+        chain.seat::<Garden>(GARDEN);
+        chain.seat::<Board>(LATER);
+        for program in [BOARD, LATER, GARDEN] {
+            let register = abi::kernel::identity::Ask::RegisterProgram {
+                program: program.into(),
+            };
+            let register = abi::kernel::Ask::Identity(register);
+            chain.kernel(identity::PROGRAM, register).unwrap();
+        }
+    })
 }
 
 fn says(world: &World, who: &[u8], id: &str, text: &str) {

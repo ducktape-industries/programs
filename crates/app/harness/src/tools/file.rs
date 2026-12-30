@@ -7,7 +7,7 @@ use ::program::within::{Sealed, filler};
 use ::program::{BlobId, Error, ExecCtx, HashKind, QueryCtx, code, invalid, not_found};
 use abi::role::halo::http;
 use files_trait::{Node, Snapshot, Which, home};
-use identity_contract::AccountNumber;
+use identity_role::AccountNumber;
 use pending_trait::{Delivery, stream};
 use serde::Deserialize;
 use serde_json::{Map, Value, json};

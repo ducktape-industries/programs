@@ -4,9 +4,9 @@
 use std::collections::BTreeMap;
 
 use ::program::{Error, MockHost, Program, ProgramId, Sibling};
-use identity_contract::mock::{HostIdentity as _, Roster};
-use identity_contract::{Category, Kind, Profile, Standing};
-use programs_contract::mock::Renamer;
+use identity_role::mock::{HostIdentity as _, Roster};
+use identity_role::{Category, Kind, Profile, Standing};
+use programs_role::mock::Renamer;
 
 use crate::*;
 

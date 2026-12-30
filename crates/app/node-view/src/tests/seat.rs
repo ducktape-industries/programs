@@ -1,10 +1,10 @@
 //! A resident before a vote seats it: that it needs none while fewer computers than are enough could
 //! validate, what its own node said, why a vote for it is refused, that the
 //! network then stops as computers go away, and the wait for its word once the votes are in.
-use super::voting::{Network, joined, promotes, sheet_of, submitted, voted};
+use super::voting::{Network, joined, promotes, sheet_of, submitted, vote_for_the_resident, voted};
 use super::*;
-use abi::open::Open;
-use valset::{Candidates, Few, Later, Motion, Op, Seating, Waiting};
+use crate::candidates::Candidates;
+use validators_role::{Few, Motion, Op, Seating};
 use view::testing;
 use vote_view::ui::{WAITS_FOR_ITS_COMPUTER, stops_with};
 
@@ -19,7 +19,7 @@ fn page_of_the_resident(network: Network) -> TestAppContext {
 
 fn network_row(cx: &TestAppContext) -> String {
     let named = design::short_hex(&abi::hex(&RESIDENT));
-    let mut rows = (0..7).map(|row| format!("nodes-row-{row}"));
+    let mut rows = (0..9).map(|row| format!("nodes-row-{row}"));
     let its = rows.find(|row| cx.find(row).is_some() && texts_of(cx, row).contains(&named));
     its.expect("the resident's row")
 }
@@ -37,9 +37,9 @@ fn two() -> Few {
     Few::of(2).unwrap()
 }
 
+/// One computer validates, and the resident and one more could.
 fn few() -> Candidates {
     Candidates {
-        enough: 6,
         validators: 1,
         caught_up: 2,
         refused: None,
@@ -48,17 +48,13 @@ fn few() -> Candidates {
 
 fn where_few_could(seating: Seating) -> Network {
     Network {
-        candidates: Some(few()),
+        others: caught_up(1),
         ..alone(seating)
     }
 }
 
-fn votes_of(voters: &[[u8; 2]]) -> Vec<Open<Waiting>> {
-    vec![Open::of(&Waiting {
-        motion: Open::of(&promotes()),
-        voters: voters.iter().map(|voter| voter.to_vec()).collect(),
-        from: Later(None),
-    })]
+fn caught_up(computers: usize) -> Vec<Seating> {
+    vec![follows(4100, None); computers]
 }
 
 fn follows(caught_up: u64, awaited: Option<u64>) -> Seating {
@@ -91,7 +87,7 @@ fn a_vote_that_leaves_two_validators_says_so_first_though_others_have_still_to_v
     let out = halo_contract::Op::TakeOut { node: key.clone() };
     for (press, motion) in [
         ("nodes-demote", Motion::Demote { key }),
-        ("nodes-remove", hosting_view::motion(&out)),
+        ("nodes-remove", crate::hosting::motion(&out)),
     ] {
         let mut cx = TestAppContext::new();
         node(&mut cx);
@@ -126,6 +122,7 @@ fn what_its_node_said_stands_beside_the_press() {
     ] {
         let cx = page_of_the_resident(Network {
             seating: Some(seating),
+            others: caught_up(2),
             ..Network::default()
         });
         assert_eq!(texts_of(&cx, "nodes-seat"), [says]);
@@ -134,7 +131,7 @@ fn what_its_node_said_stands_beside_the_press() {
 }
 
 #[test]
-fn a_computer_valset_refuses_is_offered_no_vote_and_says_why() {
+fn a_computer_the_network_refuses_is_offered_no_vote_and_says_why() {
     let cx = page_of_the_resident(alone(Seating {
         refused: Some("this computer hasn't said yet that it follows this network".into()),
         caught_up: None,
@@ -146,11 +143,8 @@ fn a_computer_valset_refuses_is_offered_no_vote_and_says_why() {
 }
 
 #[test]
-fn a_valset_from_before_it_told_takes_the_vote_as_ever() {
-    let cx = page_of_the_resident(Network {
-        seating: None,
-        ..Network::default()
-    });
+fn a_network_that_tells_nothing_of_how_it_stands_takes_the_vote_as_ever() {
+    let cx = page_of_the_resident(Network::default());
     assert!(cx.find("nodes-seat").is_none());
     assert!(is_offered(&cx));
 }
@@ -158,7 +152,7 @@ fn a_valset_from_before_it_told_takes_the_vote_as_ever() {
 #[test]
 fn a_computer_with_its_votes_is_waited_for_and_whoever_voted_takes_it_back() {
     let waits = |voters: &[[u8; 2]]| Network {
-        waiting: votes_of(voters),
+        open: vote_for_the_resident(voters),
         ..alone(follows(4100, Some(4150)))
     };
     let mut cx = page_of_the_resident(waits(&[THIS]));
@@ -179,7 +173,7 @@ fn a_computer_with_its_votes_is_waited_for_and_whoever_voted_takes_it_back() {
 #[test]
 fn a_vote_others_still_have_to_join_is_offered_and_joined() {
     let mut cx = page_of_the_resident(Network {
-        waiting: votes_of(&[OTHER]),
+        open: vote_for_the_resident(&[OTHER]),
         validators: vec![THIS, OTHER, UNLISTED, [41, 1], [42, 1]],
         needed: 4,
         ..Network::default()
@@ -198,7 +192,7 @@ fn the_wait_and_the_question_fit_a_phone_360_390_and_430_wide() {
         cx
     };
     let mut cx = phone(Network {
-        waiting: votes_of(&[THIS]),
+        open: vote_for_the_resident(&[THIS]),
         ..alone(follows(4100, Some(4150)))
     });
     testing::sweep(&mut cx, |cx| {
@@ -250,12 +244,8 @@ fn a_computer_that_needs_no_vote_and_could_have_none_says_why_and_offers_no_pres
 #[test]
 fn a_computer_somebody_voted_for_is_offered_as_any_other_though_few_could_validate() {
     let mut cx = page_of_the_resident(Network {
-        waiting: votes_of(&[OTHER]),
-        candidates: Some(Candidates {
-            validators: 3,
-            caught_up: 1,
-            ..few()
-        }),
+        open: vote_for_the_resident(&[OTHER]),
+        seating: Some(follows(4100, None)),
         ..Network::default()
     });
     assert!(cx.find("nodes-needs-no-vote").is_none());
@@ -268,10 +258,7 @@ fn a_computer_somebody_voted_for_is_offered_as_any_other_though_few_could_valida
 #[test]
 fn a_computer_is_offered_a_vote_once_enough_could_validate() {
     let cx = page_of_the_resident(Network {
-        candidates: Some(Candidates {
-            caught_up: 5,
-            ..few()
-        }),
+        others: caught_up(4),
         ..alone(follows(4100, None))
     });
     assert!(cx.find("nodes-needs-no-vote").is_none());

@@ -4,13 +4,20 @@
 use std::collections::BTreeMap;
 
 use ::program::{Error, ExecCtx, ProgramId, QueryCtx};
-use abi::open::{Later, Open};
-use identity_contract::{first_two, name, told_apart};
+use abi::open::Open;
+use identity_contract::{KnownPage, name};
+use identity_role::{first_two, told_apart};
 use store::found::{FoundBy, FoundLink};
 use store::{Counted, Indexed, Set};
 
-use crate::rules::{self, ACCOUNTS, NAMES, being, narrowed_to};
-use crate::{Account, AccountNumber, Control, Face, Kind, PageRequest, PageResponse, Sort};
+use crate::devices::KEYS_GONE;
+use crate::rules::{
+    self, ACCOUNTS, CROSSINGS, FOREIGN_NAMED, MANAGED, NAMES, STATUSES, narrowed_to,
+};
+use crate::{
+    Account, AccountNumber, Control, Face, Kind, Known, LinkId, Ownership, PageRequest,
+    PageResponse, Reference, Sort, Which,
+};
 
 const WHOLE: u8 = 0;
 const FROM_A_LATER_WORD: u8 = 1;
@@ -29,16 +36,16 @@ pub(crate) const NAMED: Indexed = Indexed::new("accounts-called");
 struct Homes(BTreeMap<u64, Option<String>>);
 
 impl Homes {
-    fn of(&mut self, ctx: &QueryCtx, kind: &Kind) -> Result<Later<Option<String>>, Error> {
+    fn of(&mut self, ctx: &QueryCtx, kind: &Kind) -> Result<Option<String>, Error> {
         let Kind::Foreign { link, .. } = kind else {
-            return Ok(Later(None));
+            return Ok(None);
         };
         if let Some(home) = self.0.get(link) {
-            return Ok(Later(home.clone()));
+            return Ok(home.clone());
         }
         let home = crosspond_trait::called(ctx, *link)?;
         self.0.insert(*link, home.clone());
-        Ok(Later(home))
+        Ok(home)
     }
 }
 
@@ -54,11 +61,11 @@ pub(crate) fn called_apart(ctx: &QueryCtx, account: &Account) -> Result<String, 
 }
 
 fn called_from(ctx: &QueryCtx, homes: &mut Homes, account: &Account) -> Result<String, Error> {
-    let face = Face {
+    let known = Known {
         home: homes.of(ctx, &account.kind())?,
-        ..account.face()
+        ..Known::of(account)
     };
-    Ok(face.called())
+    Ok(known.called())
 }
 
 fn words(ctx: &QueryCtx, homes: &mut Homes, account: &Account) -> Result<Vec<Word>, Error> {
@@ -166,22 +173,37 @@ pub(crate) fn holder(ctx: &QueryCtx, whole: &str) -> Result<Option<AccountNumber
     }
 }
 
-pub(crate) fn named(
-    ctx: &QueryCtx,
-    starts: &str,
-    programs: bool,
-    page: PageRequest,
-) -> Result<PageResponse<Open<Face>>, Error> {
-    let found = found(ctx, starts, programs, page)?;
-    Ok(found.map(Open::from))
+/// The accounts a list is of, each as `Who` tells it, and how many there are where that is counted.
+pub(crate) fn find(ctx: &QueryCtx, which: Which, page: PageRequest) -> Result<KnownPage, Error> {
+    let all = match which {
+        Which::Of(sort) => Some(count(ctx, sort)?),
+        _ => None,
+    };
+    let accounts = match which {
+        Which::Every => {
+            let every = ACCOUNTS.range(ctx, &page)?;
+            told(ctx, every.map(|(number, _)| number))?
+        }
+        Which::Of(sort) => told(ctx, among(ctx, sort, &page)?)?,
+        Which::Named { starts, programs } => found(ctx, &starts, programs, page)?,
+        Which::ManagedBy(by) => {
+            let managed = MANAGED.range_of(ctx, &by, &page)?;
+            told(ctx, managed.map(|(_, number)| number))?
+        }
+        Which::RunBy(program) => told(ctx, run_by(ctx, &program, &page)?)?,
+        Which::Linked { link, name } => told(ctx, linked(ctx, link, name, &page)?)?,
+        Which::BlockedBy(by) => told(ctx, crate::blocks::blocked_by(ctx, by, &page)?)?,
+    };
+    let accounts = accounts.map(|known| Open::of(&known)).into();
+    Ok(KnownPage { accounts, all })
 }
 
-fn found(
+pub(crate) fn found(
     ctx: &QueryCtx,
     starts: &str,
     programs: bool,
     mut page: PageRequest,
-) -> Result<PageResponse<Face>, Error> {
+) -> Result<PageResponse<Known>, Error> {
     let starts = name::key(starts);
     let prefix = BY_NAME.starting(&starts);
     let unlisted = match NAMED.whole(ctx)? {
@@ -204,14 +226,13 @@ fn found(
         let found = listing.reply(words.into_iter().map(|word| (BY_NAME.key(&word), word)));
         let before = shown.len();
         for (rest, _, number) in found.items {
-            let Some(face) = face(ctx, &mut homes, number)? else {
+            let Some(known) = known(ctx, &mut homes, number)? else {
                 continue;
             };
-            let name = name::key(&face.called());
+            let name = name::key(&known.called());
             let first = name::words(&name).find(|rest| rest.starts_with(&starts));
-            let chosen = programs | face.is_somebody();
-            if chosen & (first == Some(rest.as_str())) {
-                shown.push(face);
+            if (programs | known.is_somebody()) & (first == Some(rest.as_str())) {
+                shown.push(known);
             }
         }
         let left = listing.limit() - (shown.len() - before) as u64;
@@ -226,14 +247,18 @@ fn found(
     }
 }
 
+fn sort_of(known: &Known) -> Option<Sort> {
+    known.kind().as_ref().map(Sort::of)
+}
+
 pub(crate) fn links(
     ctx: &QueryCtx,
     typed: &str,
     page: PageRequest,
 ) -> Result<PageResponse<FoundLink>, Error> {
     let program = &ctx.env().program;
-    Ok(found(ctx, typed, false, page)?.filter_map(|face| {
-        let beside = match Sort::of(&face.kind) {
+    Ok(found(ctx, typed, false, page)?.filter_map(|known| {
+        let beside = match sort_of(&known)? {
             Sort::Agent => "Agent",
             Sort::Person => "Person",
             Sort::Linked => "On a linked network",
@@ -241,8 +266,8 @@ pub(crate) fn links(
             Sort::Computer => "Computer",
         };
         Some(FoundLink {
-            address: ducklink::path(program, &[&face.number.to_string()])?,
-            name: face.called(),
+            address: ducklink::path(program, &[&known.number.to_string()])?,
+            name: known.called(),
             beside: beside.to_owned(),
             by: FoundBy::Name,
         })
@@ -253,7 +278,7 @@ pub(crate) fn run_by(
     ctx: &QueryCtx,
     program: &str,
     page: &PageRequest,
-) -> Result<PageResponse<Open<Face>>, Error> {
+) -> Result<PageResponse<AccountNumber>, Error> {
     let program = NAMES.stored(ctx, program)?;
     let run = match LISTED.whole(ctx)? {
         true => RUN_BY.range_of(ctx, &program, page)?,
@@ -270,14 +295,27 @@ pub(crate) fn run_by(
             listing.reply(run)
         }
     };
-    shown(ctx, run)
+    Ok(run.map(|(_, number)| number))
+}
+
+fn linked(
+    ctx: &QueryCtx,
+    link: LinkId,
+    name: Option<String>,
+    page: &PageRequest,
+) -> Result<PageResponse<AccountNumber>, Error> {
+    let users = match name {
+        Some(name) => FOREIGN_NAMED.range_of(ctx, &(link, name), page)?,
+        None => FOREIGN_NAMED.range_of(ctx, &link, page)?,
+    };
+    Ok(users.map(|(_, _, number)| number))
 }
 
 pub(crate) fn among(
     ctx: &QueryCtx,
     of: Sort,
     page: &PageRequest,
-) -> Result<PageResponse<Open<Face>>, Error> {
+) -> Result<PageResponse<AccountNumber>, Error> {
     let pairs = AMONG.pairs();
     let found = match LISTED.whole(ctx)? {
         true => pairs.range_of(ctx, &(of as u8), page)?,
@@ -289,7 +327,7 @@ pub(crate) fn among(
             listing.reply(rows.map(|row| (pairs.key(&row), row)))
         }
     };
-    shown(ctx, found)
+    Ok(found.map(|(_, number)| number))
 }
 
 pub(crate) fn count(ctx: &QueryCtx, of: Sort) -> Result<u64, Error> {
@@ -303,20 +341,32 @@ pub(crate) fn count(ctx: &QueryCtx, of: Sort) -> Result<u64, Error> {
     Ok(sorted.count() as u64)
 }
 
-fn shown<O>(
+pub(crate) fn told(
     ctx: &QueryCtx,
-    found: PageResponse<(O, AccountNumber)>,
-) -> Result<PageResponse<Open<Face>>, Error> {
+    numbers: PageResponse<AccountNumber>,
+) -> Result<PageResponse<Known>, Error> {
     let mut homes = Homes::default();
-    let mut shown = Vec::new();
-    for (_, number) in found.items {
-        shown.extend(face(ctx, &mut homes, number)?.map(Open::from));
+    let mut told = Vec::new();
+    for number in numbers.items {
+        told.extend(known(ctx, &mut homes, number)?);
     }
     Ok(PageResponse {
-        height: found.height,
-        items: shown,
-        next: found.next,
+        height: numbers.height,
+        items: told,
+        next: numbers.next,
     })
+}
+
+pub(crate) fn who(ctx: &QueryCtx, are: &[Reference]) -> Result<Vec<Option<Open<Known>>>, Error> {
+    let mut homes = Homes::default();
+    let who = are.iter().map(|named| {
+        let known = match rules::resolve(ctx, named)? {
+            Some(number) => known(ctx, &mut homes, number)?,
+            None => None,
+        };
+        Ok(known.as_ref().map(Open::of))
+    });
+    who.collect()
 }
 
 pub(crate) fn faces(
@@ -324,31 +374,42 @@ pub(crate) fn faces(
     accounts: &[AccountNumber],
 ) -> Result<Vec<Option<Open<Face>>>, Error> {
     let mut homes = Homes::default();
-    let faces = (accounts.iter()).map(|number| face(ctx, &mut homes, *number));
-    faces.map(|face| Ok(face?.map(Open::from))).collect()
+    let known = (accounts.iter()).map(|number| known(ctx, &mut homes, *number));
+    known.map(|known| Ok(known?.and_then(face))).collect()
 }
 
-fn face(ctx: &QueryCtx, homes: &mut Homes, number: AccountNumber) -> Result<Option<Face>, Error> {
+pub(crate) fn face(known: Known) -> Option<Open<Face>> {
+    Face::of(known).map(Open::from)
+}
+
+fn known(ctx: &QueryCtx, homes: &mut Homes, number: AccountNumber) -> Result<Option<Known>, Error> {
     let Some(account) = rules::shown(ctx, number)? else {
         return Ok(None);
     };
-    let being = match account.control {
-        Control::Foreign { .. } => being(ctx, number)?,
-        _ => account.being(),
+    let itself = Known::of(&account);
+    let nature = match account.control {
+        Control::Foreign { .. } => {
+            let card = CROSSINGS.get(ctx, &number)?.and_then(|card| card.read());
+            card.map(|card| card.nature)
+        }
+        _ => itself.nature,
     };
     let answers = match account.control {
-        Control::Program { .. } => narrowed_to(ctx, number)?,
+        Control::Program { .. } => Some(narrowed_to(ctx, number)?.unwrap_or(Ownership::Anyone)),
         _ => None,
     };
-    let face = Face {
-        being,
+    let known = Known {
+        looks: rules::looks(ctx, number)?,
+        status: STATUSES.get(ctx, &number)?,
+        nature,
+        standing: rules::standing_of(ctx, &account),
         answers,
-        looks: Later(rules::looks(ctx, number)?),
         home: homes.of(ctx, &account.kind())?,
-        ..account.face()
+        departures: KEYS_GONE.get(ctx, &number)?.unwrap_or_default(),
+        ..itself
     };
     match rules::awaits_its_picture(ctx, &account)? {
-        true => Ok(Some(face)),
-        false => crate::stand_ins::worn(ctx, face).map(Some),
+        true => Ok(Some(known)),
+        false => crate::stand_ins::worn(ctx, known).map(Some),
     }
 }

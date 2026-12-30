@@ -4,20 +4,20 @@
 use std::collections::{BTreeMap, BTreeSet};
 
 use ::program::schema::judge;
-use ::program::{BlobId, Error, ProgramId, QueryCtx, Roles, unexpected_reply};
-use halo_contract::{Capability, Grants};
-use programs_contract::{Change, Standing, Step, the_votes_alone};
+use ::program::{BlobId, Error, ProgramId, QueryCtx, Roles};
+use halo_role::Permitted;
+use programs_role::{Change, Step, UnderName, named_under, the_votes_alone};
 use release_protocol::{Code, Platform as Released, What};
 use updating::Update;
-use valset_contract::protocol::{Binary, Platform};
-use valset_contract::{CoreUpdate, Later, WebUpdate};
+use validators_role::protocol::{Binary, Platform};
+use validators_role::{CoreUpdate, Later, WebUpdate};
 
 use crate::codes::Codes;
 use crate::newer_rules::{Needed, newest_needed, waits_for_rules};
 use crate::rules::{
-    arrival, change_by_vote, code_under, comes_after, has_yet_to_go_in, held_under, in_force,
-    is_releases_to_set, may_be_older, met, new_here, newest_under, of_valset, origin_of,
-    served_web, standing_of, takes_on, takes_seats_alone, was_undone, where_a_set_lands,
+    arrival, change_by_vote, code_under, comes_after, has_yet_to_go_in, held_under,
+    is_releases_to_set, may_be_older, met, new_here, newest_under, origin_of, served_web,
+    standing_of, takes_on, takes_seats_alone, was_undone, where_a_set_lands,
 };
 use crate::state::{COMES_WITH, LATEST};
 use crate::{Arrival, State, along, coming, core_here};
@@ -173,25 +173,18 @@ pub(crate) fn composed(codes: &Codes<'_>, waiting: &[Arrival]) -> Result<Compose
                     archive: code.blob,
                 });
             }
-            what @ (What::Program { .. } | What::View { .. }) => {
-                if waits_for_newer_programs(codes, what)? {
-                    let programs = ctx.env().role(abi::role::PROGRAMS)?.clone();
-                    held_for.insert((programs, arrived.n));
-                    continue;
+            What::Program { .. } | What::View { .. } => match proposes(codes, arrived)? {
+                Alone::Fits(one) => {
+                    proposed.insert(one.change.program().to_owned(), one);
                 }
-                match proposes(codes, arrived)? {
-                    Alone::Fits(one) => {
-                        proposed.insert(one.change.program().to_owned(), one);
-                    }
-                    Alone::NeedsNewerRules => need_newer_rules.push(arrived),
-                    Alone::IsAPersons(review) => {
-                        held_back.insert(arrived.n, review);
-                        let end_it = brings(codes, arrived)?.into_iter();
-                        held_for.extend(end_it.map(|ends_it| (ends_it, arrived.n)));
-                    }
-                    Alone::StaysOut => {}
+                Alone::NeedsNewerRules => need_newer_rules.push(arrived),
+                Alone::IsAPersons(review) => {
+                    held_back.insert(arrived.n, review);
+                    let end_it = brings(codes, arrived)?.into_iter();
+                    held_for.extend(end_it.map(|ends_it| (ends_it, arrived.n)));
                 }
-            }
+                Alone::StaysOut => {}
+            },
         }
     }
     let needs_rules = newest_needed(codes, &need_newer_rules);
@@ -215,17 +208,17 @@ pub(crate) fn composed(codes: &Codes<'_>, waiting: &[Arrival]) -> Result<Compose
             }
         };
         if let Some(code) = brought.codes.get(&name) {
-            let powers = powers(codes, &name, *code)?;
-            if !powers.is_empty() {
-                asks.update.powers.insert(name.clone(), powers);
-            }
+            let power = power(codes, &name, *code)?;
+            asks.update
+                .powers
+                .extend(power.map(|power| (name.clone(), power)));
         }
         if let Some(why) = &proposed.may_be_older {
             let same = asks.may_be_older.entry(why.to_string()).or_default();
             same.push(name.clone());
         }
         if let Some(ComesWith { program: with, .. }) = &proposed.comes_with {
-            let split_off = along::held_as(ctx, &name, with.clone())?;
+            let split_off = along::held_as(codes, &name, with.clone())?;
             asks.update.split_off.insert(name.clone(), split_off);
         }
         let arrival = proposed.arrival;
@@ -304,12 +297,6 @@ fn review(why: impl Iterator<Item = judge::Reason>, over: BlobId) -> State {
         why: why.join(" "),
         over,
     }
-}
-
-/// Each role this release takes on is only a seat, and the programs program that runs here would have
-/// people trust it as an office: the vote gives it once a newer one runs.
-fn waits_for_newer_programs(codes: &Codes<'_>, what: &What) -> Result<bool, Error> {
-    Ok(takes_seats_alone(codes, what) && !codes.programs_tells_seats()?)
 }
 
 /// Reads how each of `proposed` meets what it calls beside what the others bring, and answers that.
@@ -393,7 +380,7 @@ pub(crate) fn fit_only_together(codes: &Codes<'_>, arrived: &Arrival) -> Result<
         let needs = step.after.iter().cloned().collect();
         (step.change.program().to_owned(), needs)
     });
-    let mut sets = programs_contract::needing_each_other(&needs.collect()).into_iter();
+    let mut sets = programs_role::needing_each_other(&needs.collect()).into_iter();
     let its_set = sets.find(|set| set.contains(&name));
     Ok(Together {
         steps,
@@ -466,10 +453,11 @@ fn core(
     protocol: u64,
     platforms: &[Released],
 ) -> Result<Option<CoreUpdate>, Error> {
-    let goes_back = in_force(ctx)?.is_some_and(|now| protocol < now.version);
-    if goes_back {
+    let runs = validators_role::settings(ctx, None)?;
+    let goes_back = runs.protocol.is_some_and(|now| protocol < now.version);
+    let Some(previous) = runs.decisions.filter(|_| !goes_back) else {
         return Ok(None);
-    }
+    };
     let binary = |code: &Code| Binary {
         blob: code.blob,
         len: code.len,
@@ -480,7 +468,7 @@ fn core(
         halo: binary(&platform.halo),
     });
     Ok(Some(CoreUpdate {
-        previous: of_valset(ctx, valset_contract::ask::Decisions)?,
+        previous,
         platforms: platforms.collect(),
         source: Later(None),
     }))
@@ -525,7 +513,7 @@ fn proposes(codes: &Codes<'_>, arrived: &Arrival) -> Result<Alone, Error> {
 fn comes_along(
     codes: &Codes<'_>,
     arrived: &Arrival,
-    standing: Option<&Standing>,
+    standing: Option<&UnderName>,
 ) -> Result<Alone, Error> {
     let ctx = codes.ctx;
     let what = &arrived.released.what;
@@ -552,7 +540,7 @@ fn comes_along(
 
 fn who_brings_it(codes: &Codes<'_>, with: &str) -> Result<ComesWith, Error> {
     let ctx = codes.ctx;
-    let standing = programs_contract::standing_under(ctx, with, where_a_set_lands(ctx))?;
+    let standing = named_under(ctx, with, Some(where_a_set_lands(ctx)))?;
     let runs_as = standing.program.map(|runs| runs.program);
     let mut goes_in_itself = false;
     for arrived in newest_under(ctx, with)? {
@@ -572,10 +560,9 @@ fn who_brings_it(codes: &Codes<'_>, with: &str) -> Result<ComesWith, Error> {
 fn why_a_person_chooses(
     codes: &Codes<'_>,
     what: &What,
-    standing: Option<&Standing>,
+    standing: Option<&UnderName>,
     over: BlobId,
 ) -> Result<Vec<judge::Reason>, Error> {
-    let was_undone = was_undone(codes.ctx, what, standing)?;
     let breaks = match what {
         What::Program { code, .. } => codes.breaks(over, code.blob),
         _ => None,
@@ -590,7 +577,7 @@ fn why_a_person_chooses(
             offices.join(" and ")
         ))
     });
-    let why = was_undone.into_iter().chain(breaks);
+    let why = was_undone(what, standing).into_iter().chain(breaks);
     Ok(why.chain(takes_an_office).collect())
 }
 
@@ -647,44 +634,32 @@ fn step(codes: &Codes<'_>, proposed: Proposed) -> Result<Step, Error> {
     })
 }
 
-/// The ops that let new code do on nodes what it states and its program may not do there yet. None
-/// where one of them says something nobody here can put in words, nor where they wait for the owners of
-/// the computers that may run the program already: theirs is a yes apart from any update.
-fn powers(codes: &Codes<'_>, name: &str, code: BlobId) -> Result<Vec<halo_contract::Op>, Error> {
+/// The op that lets new code do on computers what it states and its program may not do there yet. None
+/// where it says something nobody here can put in words, where it waits for the owners of the computers
+/// that may run the program already, whose yes is apart from any update, nor where whoever keeps the
+/// computers takes no such op, since the vote would then be refused whole.
+fn power(codes: &Codes<'_>, name: &str, code: BlobId) -> Result<Option<halo_role::Op>, Error> {
     let ctx = codes.ctx;
     let stated = codes.needs(code).ok().flatten().unwrap_or_default();
-    let env = ctx.env();
-    let (Some(needs), Ok(halo)) = (stated.halo, env.role(abi::role::HALO)) else {
-        return Ok(Vec::new());
+    let (Some(needs), Ok(_)) = (stated.halo, ctx.env().role(abi::role::HALO)) else {
+        return Ok(None);
     };
-    let (row, optional) = kept(ctx, halo, name)?;
-    let lacking = halo_contract::lacking(name, needs, row.clone(), Some(optional));
-    if halo_contract::waits_for_owners(row.as_ref(), &lacking) {
-        return Ok(Vec::new());
-    }
-    let all_said = lacking.iter().all(|op| halo_contract::allows(op).is_some());
-    Ok(match all_said {
-        true => lacking,
-        false => Vec::new(),
-    })
+    let stands = permitted(ctx, name)?;
+    let Some(lacks) = halo_role::lacking(name, needs, stands.clone()) else {
+        return Ok(None);
+    };
+    let is_a_persons = halo_role::waits_for_owners(stands.as_ref(), Some(&lacks));
+    let has_words = halo_role::allows(&lacks).is_some();
+    let nobody_votes_on_it = codes.leaves_out(abi::role::HALO, "permitting")?;
+    Ok(Some(lacks).filter(|_| has_words & !is_a_persons & !nobody_votes_on_it))
 }
 
-/// The program's row and what it may have besides, as halo keeps them.
-fn kept(
-    ctx: &QueryCtx,
-    halo: &ProgramId,
-    name: &str,
-) -> Result<(Option<Grants>, Vec<Capability>), Error> {
-    use halo_contract::{Query, Reply};
-    let program = name.to_owned();
-    let row = match ctx.query(halo.clone(), &Query::Grants { program })? {
-        Reply::Grants(row) => row,
-        other => return Err(unexpected_reply(halo, "Grants", &other)),
-    };
-    let program = name.to_owned();
-    let optional = match ctx.query(halo.clone(), &Query::Optional { program })? {
-        Reply::Optional(optional) => optional,
-        other => return Err(unexpected_reply(halo, "Optional", &other)),
-    };
-    Ok((row, optional))
+/// What the network lets `name` do on computers, none where it may run on none.
+fn permitted(ctx: &QueryCtx, name: &str) -> Result<Option<Permitted>, Error> {
+    let permits = ctx.ask_role(halo_role::ask::Permits {
+        programs: vec![name.to_owned()],
+        node: None,
+    })?;
+    let mut permits = permits.into_iter().flatten();
+    Ok(permits.find_map(|permitted| permitted.read()))
 }

@@ -5,7 +5,8 @@ edition.workspace = true
 license.workspace = true
 
 [dependencies]
-identity-contract = { path = "../../system/identity/contract" }
+identity-role = { path = "../../roles/identity" }
+notifications-role = { path = "../../roles/notifications" }
 notifications-contract = { path = "contract" }
 notifications-trait = { path = "../../traits/notifications" }
 notifier-trait = { path = "../../traits/notifier" }
@@ -16,8 +17,14 @@ borsh = { workspace = true }
 describe = { path = "../../sdk/describe" }
 # an upgrade brings the rows earlier builds kept to what this one reads
 moves = { path = "../../sdk/moves" }
+# what an answer is read from, for code on a computer that follows it
+followed-trait = { path = "../../traits/followed" }
 program = { path = "../../sdk/program" }
 # moves asks it for each page of an upgrade's walk
-scheduler-contract = { path = "../../system/scheduler/contract" }
+scheduler-role = { path = "../../roles/scheduler" }
 # `#[derive(program::Ask)]`: each query asked alone, typed by its reply
 store = { path = "../../sdk/store" }
+
+[dev-dependencies]
+# `conformance::answers` and `conformance::heard_to_change`: what an app asks of the role, and what code on a computer follows
+conformance = { path = "../../sdk/conformance" }

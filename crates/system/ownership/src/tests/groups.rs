@@ -30,6 +30,14 @@ fn listed(chain: &MockChain, group: GroupId) -> Vec<AccountNumber> {
     page.items
 }
 
+fn grouped(chain: &MockChain, of: WhichGroup, accounts: &[AccountNumber]) -> Option<Grouped> {
+    let members = WhichMembers::These(accounts.to_vec());
+    let Reply::GroupWith(grouped) = ask(chain, Query::GroupWith { of, members }) else {
+        panic!("GroupWith answers the group it names")
+    };
+    grouped.map(|grouped| grouped.read().unwrap())
+}
+
 fn members(group: GroupId, add: Vec<AccountNumber>, remove: Vec<AccountNumber>) -> Op {
     Op::SetMembers { group, add, remove }
 }
@@ -85,10 +93,25 @@ fn the_vote_alone_names_the_group_that_owns_the_network_and_may_name_another() {
     let missing = vote(&chain, &named(second + 1)).unwrap_err();
     assert_eq!(missing.code, code::NOT_FOUND);
     assert_eq!(ask(&chain, Query::Owners), Reply::Owners(None));
-    for group in [first, second] {
+    assert_eq!(grouped(&chain, WhichGroup::Owners, &[1, 2]), None);
+    for (group, member) in [(first, 1), (second, 2)] {
         vote(&chain, &named(group)).unwrap();
         assert_eq!(ask(&chain, Query::Owners), Reply::Owners(Some(group)));
+        let owners = grouped(&chain, WhichGroup::Owners, &[1, 2, 3]).unwrap();
+        assert_eq!((owners.id, owners.manager), (group, Party::Vote));
+        assert_eq!(owners.members.items, [member]);
+        let by_number = grouped(&chain, WhichGroup::Number(group), &[]).unwrap();
+        assert_eq!(
+            (by_number.name, by_number.members.items),
+            (owners.name, vec![])
+        );
     }
+    let of = WhichGroup::Owners;
+    let members = WhichMembers::All(PageRequest::first(10));
+    let Reply::GroupWith(Some(all)) = ask(&chain, Query::GroupWith { of, members }) else {
+        panic!("GroupWith answers the group it names")
+    };
+    assert_eq!(all.read().unwrap().members.items, listed(&chain, second));
 }
 
 #[test]

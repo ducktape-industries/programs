@@ -9,7 +9,7 @@ use files_contract::{BlobId, Change, EntryRow, Layout, NodeRow};
 pub use files_sealed::Stands;
 use files_sealed::settings::{Abreast, Shared, Start};
 use files_sealed::{Below, Unwritten, below, split, up_to_date};
-use ownership_contract::{Party, PolicyId};
+use ownership_role::{Party, PolicyId};
 use policy_view::Holdings;
 use view::design::{Ladder, space};
 use view::file_preview::Shows;

@@ -6,7 +6,7 @@ use abi::role::halo::{
     SUBMIT, SecretAsk,
 };
 use borsh::{BorshDeserialize, BorshSerialize};
-use identity_contract::PageRequest;
+use identity_role::{PageRequest, Which};
 use program::kernel::error_from;
 use program::within::Sealed;
 use program::{Ctx, Error, unexpected_reply};
@@ -111,9 +111,9 @@ pub(crate) async fn key(ctx: &Ctx, name: &str) -> Result<Vec<u8>, Error> {
 
 pub(crate) async fn reads_as(ctx: &Ctx, key: Vec<u8>) -> Result<Option<u64>, Error> {
     let identity = ctx.env().role(abi::role::IDENTITY)?.clone();
-    let asked = identity_contract::Query::ReadsAs { key };
+    let asked = identity_role::Query::ReadsAs { key };
     match read(ctx, &identity, &asked).await? {
-        identity_contract::Reply::Number(number) => Ok(number),
+        identity_role::Reply::Number(number) => Ok(number),
         other => Err(unexpected_reply(&identity, "ReadsAs", &other)),
     }
 }
@@ -144,12 +144,8 @@ pub(crate) async fn said_by_a_computer(
 
 pub(crate) async fn owner(ctx: &Ctx) -> Result<Option<u64>, Error> {
     let placed: Placement = decoded(&ctx.call_raw(PLACEMENT, Vec::new()).await?)?;
-    let halo = ctx.env().role(abi::role::HALO)?.clone();
-    let asked = halo_contract::Query::Node { key: placed.node };
-    match read(ctx, &halo, &asked).await? {
-        halo_contract::Reply::Node(node) => Ok(node.and_then(|node| node.owner)),
-        other => Err(unexpected_reply(&halo, "Node", &other)),
-    }
+    let listed = halo_role::placed_listed(ctx, &placed.node).await?;
+    Ok(listed.and_then(|computer| computer.owner))
 }
 
 pub(crate) async fn named(ctx: &Ctx, user: u64, name: &str) -> Result<Vec<u64>, Error> {
@@ -157,16 +153,16 @@ pub(crate) async fn named(ctx: &Ctx, user: u64, name: &str) -> Result<Vec<u64>, 
     let mut page = PageRequest::default();
     let mut named = Vec::new();
     loop {
-        let asked = identity_contract::Query::Managed {
-            by: user,
+        let asked = identity_role::Query::Find {
+            which: Which::ManagedBy(user),
             page: page.clone(),
         };
         let accounts = match read(ctx, &identity, &asked).await? {
-            identity_contract::Reply::Accounts(accounts) => accounts,
-            other => return Err(unexpected_reply(&identity, "Managed", &other)),
+            identity_role::Reply::Listed(listed) => listed.accounts,
+            other => return Err(unexpected_reply(&identity, "Find", &other)),
         };
-        let ours =
-            (accounts.items.iter()).filter(|account| connect::runs_named(account, &own(ctx), name));
+        let read = accounts.items.iter().filter_map(|account| account.read());
+        let ours = read.filter(|account| connect::runs_named(account, &own(ctx), name));
         named.extend(ours.map(|account| account.number));
         if accounts.next.is_none() {
             return Ok(named);

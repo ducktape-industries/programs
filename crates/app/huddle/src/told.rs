@@ -6,7 +6,7 @@ pub use huddle_contract::told::*;
 
 use resource_trait::Label;
 
-use identity_contract::CallsAccount as _;
+use identity_role::CallsAccount as _;
 use notifications_trait::{Noted, Report, Strength};
 use notifier_trait::{Actor, Change, Object, Reason, Words};
 

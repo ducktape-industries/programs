@@ -1,13 +1,13 @@
 //! promises on a MockChain, beside the real task, identity, ownership, scheduler and subscriptions: a
 //! shop announces its orders, and what was agreed about them is counted, breaks, opens work that
 //! stays until it holds again, and goes to the next who acts where its holder acts no more.
-use ::program::roster::{Read, Reply as Roster};
+use ::program::roster::{Carried, Read, Reply as Roster};
 use ::program::{
     AccountNumber, BlobId, Error, ExecCtx, HashKind, MockChain, MockHost, Origin, Program,
     QueryCtx, Roles, Scheme, blob_id, carried_in, code, interface_code,
 };
 use borsh::{BorshDeserialize, BorshSerialize};
-use ownership_contract::{Op as Owning, Party};
+use ownership::{Op as Owning, Party};
 use store::ends::{LinkEnds, WaitEnd};
 use store::standings::{LinkStandings, Stage};
 use subscriptions_trait::Announced;
@@ -86,11 +86,23 @@ impl Program for Programs {
         let running = [PROGRAM, SHOP, task_contract::PROGRAM, elsewhere::ERRANDS];
         let program = match asked {
             Read::Program(program) => program,
-            Read::CarriedBy { program, sections } => {
-                let runs = running.contains(&program.as_str());
-                let carried = runs.then(|| carried_in(&code_that_runs(), &sections));
-                return Ok(Roster::CarriedBy(carried));
+            Read::Carries {
+                programs, sections, ..
+            } => {
+                let held = carried_in(&code_that_runs(), &sections);
+                let running = programs
+                    .into_iter()
+                    .filter(|name| running.contains(&name.as_str()));
+                let carried = running.map(|program| Carried {
+                    program,
+                    sections: held.clone(),
+                });
+                return Ok(Roster::Carries {
+                    items: carried.collect(),
+                    next: None,
+                });
             }
+            Read::Renames(_) => return Ok(Roster::Renames(Vec::new())),
         };
         let runs = running.contains(&program.as_str());
         let code: BlobId = blob_id(HashKind::Sha256, CODE_KIND, &code_that_runs())?;

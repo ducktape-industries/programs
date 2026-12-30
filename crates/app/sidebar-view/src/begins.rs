@@ -3,7 +3,7 @@
 //! as the window shows, in one write, each a row like any other from then on. A Desk its person
 //! emptied held rows before, so it stays as they left it.
 use futures::future::try_join_all;
-use messaging_trait::{Address, PageRequest};
+use messaging_trait::{Address, PageRequest, Places};
 use notifier_trait::Filed;
 use view::prelude::*;
 
@@ -63,12 +63,12 @@ impl Sidebar {
 }
 
 async fn followed_by(host: Host, account: u64, shows: u32) -> Result<Vec<Filed>, Error> {
-    let asked = messaging_trait::ask::Heard {
-        account,
+    let asked = messaging_trait::ask::Heads {
+        of: Places::HeardBy(account),
         page: PageRequest::first(shows.into()),
     };
     let followed = host.query(asked).await?.items;
-    let places = followed.into_iter().map(Address::of);
+    let places = followed.iter().filter_map(|head| Some(head.read()?.at));
     let filed = try_join_all(places.map(|at| filed(&host, at))).await?;
     Ok(filed.into_iter().flatten().collect())
 }

@@ -1,7 +1,7 @@
 //! The settings that hold a value: how each reads, what a vote would make of it, and the vote a
 //! person's own entry proposes (README).
 use abi::version::Version;
-use valset_contract::{Limits, Motion, QueryPolicy, Setting as Voted};
+use validators_role::{Limits, Motion, QueryPolicy, Setting as Voted};
 use view::prelude::*;
 
 use crate::network::Network;

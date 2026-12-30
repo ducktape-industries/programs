@@ -17,7 +17,7 @@ pub struct Attribution;
 impl Program for Attribution {
     const NAME: &'static str = PROGRAM;
     const IMPLEMENTS: Option<::program::implements::Implements> =
-        Some(::program::implements!(Attribution: notifications_trait));
+        Some(::program::implements!(Attribution: notifications_trait, followed_trait));
     const ASKS: ::program::implements::Traits = ::program::asks!();
     type Op = Op;
     type Query = Query;

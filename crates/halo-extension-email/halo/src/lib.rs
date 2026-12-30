@@ -14,7 +14,7 @@ use email::{
     SEALED_PART, SEALING_PATH, Said, Sealed, Sealing, Signed, Statement, Taking, To, Way, framed,
     unframed,
 };
-use encryption_contract::{KEY_BEHIND, NO_KEY};
+use encryption_role::{KEY_BEHIND, NO_KEY};
 use halo_http::{Answer, percent_decoded};
 use program::{
     Awaiting, Ctx, Error, Placed, Program, QueryCtx, code, unexpected_reply, wrong_state,
@@ -45,7 +45,7 @@ impl Awaiting for Door {
     async fn execute(ctx: Ctx, event: Event) -> Result<(), Error> {
         match event {
             Event::Placed { .. } => {
-                halo_contract::placed_opens(&ctx, &[LANE], &email::Op::OpenLanes).await?;
+                halo_role::placed_opens(&ctx, &[LANE], &email::Op::OpenLanes).await?;
                 hosted::release(&ctx, LEFT_BEHIND).await
             }
             Event::Lane {

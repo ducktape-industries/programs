@@ -8,7 +8,7 @@ use std::process::Command;
 use serde_json::{Value, json};
 use tempfile::TempDir;
 
-use super::{offer, read};
+use super::{FORGE, offer, read};
 use crate::steps;
 
 pub(super) const BUILD: &str =
@@ -96,7 +96,8 @@ impl Machine {
             ("CARGO_NET_GIT_FETCH_WITH_CLI", "true".into()),
             ("CARGO_TARGET_DIR", tree.join("cache/target")),
         ];
-        let run = steps::steps("1-1".into(), &read(body).unwrap(), 7, &offer()).unwrap();
+        let read = read(body).unwrap();
+        let run = steps::steps("1-1".into(), &read, 7, &offer(), Some(FORGE)).unwrap();
         for step in &run.steps {
             let env = step.env.iter().map(|(name, value)| {
                 let value = match value.starts_with("duck://") {

@@ -266,7 +266,7 @@ the room, and its settings name such rooms, which has it hear from that turn on 
 
 1. **Open the door with a greeting that tags the agent**, by its account number. Say what it answers, since a
    stranger knows nothing of you. crosspond takes the op from whoever decides about links, or from the
-   validators' vote (valset's `Ask`). `link` stays 0, where each newcomer's own number is put:
+   validators' vote (valset's `Propose`). `link` stays 0, where each newcomer's own number is put:
 
    ```json
    {"open_door": {
@@ -303,54 +303,65 @@ A view of any other program asks chat for rooms by the `rooms` trait (`crates/tr
 the direct rooms of an account (`Directs`), rooms by a word of their names (`Named`), what a room hears of other
 programs (`HeardIn`) and the op that changes it (`Hear`). The trait's module `direct` says which room two people's is.
 
-## With conversations
+## With whoever keeps the conversations
 
-Chat registers its hooks with conversations as it is founded (its init, so a founding founds
-conversations before chat), and again as its code is upgraded (`src/upgrade.rs`): `Discussable`
-answers a room's access (an open room's readers are everyone, a direct room's its two peers;
-a members-only room asks `MayPost` of each sender, and a direct room's answers no for one its peer
-blocks with identity's `Block`, who opens no direct room with them either), `Written` seats a post's author and whom it
-mentions and sends the write over the room's link (a write whose blocks chat cannot read lands here and is refused only
-in its `Deliveries`; `Told` is the same from a conversations that has no `RegisterWritten`), `Link` reads a `chat/<room>` tail as the room and a `chat/<room>/<seq>` tail as its message,
-`Label` answers what a room is called and its path `[room]` (a direct room is called by the two in it as they
-are named now, or by the name its opener's app wrote where the one in another network has no account here yet), `Hearing` (registered with
-`RegisterHearing`) states that a direct room's one agent peer on this network hears it whole (a room linked to another network has one peer here, the account its id names first), `InRoom` (registered
-with `RegisterMembers`) answers which of the accounts asked hold a seat in a room, so a person's
-`@agents` or `@here` there calls only seated agents, `Nameable` (registered with `RegisterNaming`) answers
-which of the accounts asked a message in a room may mention, and `Held` and `Handed` hand the
-messages chat kept before conversations over to it (`Move`). While chat still holds a room's
-own old rows it answers that room as moving; the room opens as soon as they move, and the search
-index and derived rows chat kept are let go after every room is open, at the stream's end. And `Holds` tells conversations which message ids
-it still holds, so no new post takes one before it moves. While chat holds older history,
-an upgrade also offers conversations the ownership records of its keys, and conversations takes
-each message id's and custom emoji's record as it takes the row, so its owner and policy go
-with it (the emoji in the first pages, since conversations adds none until the stream ends); `Handed` with an empty `through` withdraws the offer.
+What is said in a room is kept by the program at the `messaging` role. It asks chat about its rooms by the trait
+`resource`, as it asks any program (`src/by_trait.rs`): who reads a room and posts in it (a members-only room is asked
+about each sender, and a direct room answers no for one its peer blocks with identity's `Block`, who opens no direct room
+with them either), that a direct room's one agent peer on this network hears it whole (a room linked to another network has
+one peer here, the account its id names first), which accounts hold a seat, so a person's `@agents` or `@here` calls only
+seated agents, whom a message there may mention, and what a room is called (a direct room by the two in it as they are
+named now, or by the name its opener's app wrote where the one in another network has no account here yet).
+`Discussable`, `MayPost`, `Hearing`, `InRoom`, `Nameable`, `Label` and `Link` answer the same to a program from before that
+trait.
+
+As somebody posts, edits, deletes or reacts in a room, that program tells chat by the trait `written`, in the act that
+writes it (`discussed::written`), so what chat refuses is not written: a post whose id names a copy of another network's
+message. Chat seats a post's author and whom it mentions, and sends the write over the room's link. A write whose blocks
+chat cannot read lands here, and is refused only in its `Deliveries`.
+
+Chat asks that program by the trait `messaging`: how rooms stand, a message a link names, the file a message attaches. It
+sends it a joined line and a linked network's welcome as posts of the account each is about, what came over a link
+(`Bring`, which names messages by their ids, since the other network knows no number of theirs here), a message the room's
+owner deletes, and that who reads or sits in a room changed (`Changed`).
+
+Sealed rooms alone are kept by name with `ducktape-industries/conversations`, for their groups are kept there
+(`src/sealing.rs`). Where that program fills `messaging`, chat registers with it as chat is founded (its init, so a
+founding founds conversations before chat) and each time its code is upgraded (`src/upgrade.rs`): `Discussable` answers it
+a room's access with its group, `SealedOnly` which rooms take nothing in the clear, and `News` hears what became of a
+group. Where another program fills the role, none of this is said and no room is sealed.
+
+An early build kept the messages itself, under `head/` and the prefixes beside it. The builds up to the one before this
+handed them over, and `upgraded` refuses this code while a row to hand over stands (`holds_no_messages`), so a network
+that passed over those builds goes on with the one it runs and loses no message. `Told` and `Written`, by which
+conversations told chat of a write before the trait, are refused, and `Held`, `Handed` and `Holds`, which that hand-over
+spoke, answer that nothing is left.
 
 The program filling the hierarchy role is told of chat's rooms as chat is founded and as its code is
 upgraded, or once that program has landed where both come together.
 
 `LinkPreviews` and `LinkPreview` answer chat's own links for the reader: `[room]` as the room's
 `#name`, or a direct room as the name of the other one in it, and `[room, seq]` as a message of the room, at the top level or in a thread, worded as
-conversations words any message (`message_label`, `message_preview`: room, author, first line,
+any message is (`messaging_trait::message_label` and `message_preview`: room, author, first line,
 whom it mentions by name; a program's own notice names no author).
-Chat answers the room itself and reads the message with conversations' `Quotes` through its `As` (`message_at`),
-naming the reader, so a direct room's message answers its peers where conversations' params list
-chat as a proxy, and reads as chat's own account (null) where they do not. A missing, deleted or
+Chat answers the room itself and reads the message by the trait `messaging`, naming whom it reads for
+(`previews::message`), so a direct room's message answers its peers alone. A missing, deleted or
 unreadable room or message answers null.
 
 ## Whose a room is
 
 A room is its opener's until ownership's `Transfer` hands its record to another account, a group or the
-validators' vote. The room's own row takes its owner's writes alone, so chat cannot put the new owner in it: chat
-watches ownership (`ownership_contract::watch`), each hand-over arrives as `Transferred { event }`, and
-chat reads the record and keeps whose the room is now in `handed-to/<room>` (`src/whose.rs`). Every read
+validators' vote. The room's own row takes its owner's writes alone, so chat cannot put the new owner in it: the
+ownership program tells chat of each hand-over (`changed_hands` of the trait `resource`; one built before that
+sends `Transferred { event }`), and chat reads the record and keeps whose the room is now in
+`handed-to/<room>` (`src/whose.rs`). Every read
 of a room's row goes through it (`state::room`), so `Channel`, `Channels`, `Rooms` and who may post in a members-only
 room name the owner the record names. A group or the vote reads as `Root`: no one account posts there as its
 owner. The next write of the row, which only the new owner's side can make, puts that owner in the row and
-drops the note. Anyone may send `Transferred`, since only the record decides. A direct room stays its two
+drops the note. Anyone may tell it so, since only the record decides. A direct room stays its two
 people's whatever its record says, since its owner is one of the two who read it. A room handed over before chat
-watched is found by the walk of the upgrade that starts the watch, so a hand-over made while it walks is
-heard on either side of it.
+was told of it is found by the walk of an upgrade ("rooms handed to another owner"), and chat is told from the
+block it lands in, so a hand-over made while it walks is heard too.
 
 ## Seats
 
@@ -431,8 +442,8 @@ in `note`. `chat_members` answers a room's owner and a page of its seated member
 
 A sidebar keeps lines of rooms and asks chat of them (the contract `store::things`, `things.rs`). Of a
 room that isn't there `LinkThings` says nothing, and not that it left, so a line made a moment before its
-room lands stands. When a room was last spoken in is conversations' fact, so chat keeps no copy of it and
-`LinksListed` asks `SpokenAt` in every answer.
+room lands stands. When a room was last spoken in is known to whoever keeps the conversations, so chat keeps no copy of it and
+`LinksListed` asks how the rooms stand (`messaging_trait::heads`) in every answer.
 
 ## A room's texts
 
@@ -467,7 +478,7 @@ reaches the end, says it told all (`told_all`). On a network filling no hierarch
 ## Users of other networks
 
 A user of a linked network is an account of this network's identity: identity issues it for the
-link and their account there (`identity_contract::Op::Foreign`, a number at or above `identity_contract::FOREIGN`,
+link and their account there (`identity_role::Op::Crossed`, a number at or above `identity_role::FOREIGN`,
 `Kind::Foreign { link, account }`, named as they are named there), and crosspond runs each packet
 of theirs as it. chat takes from such an account only the messages of the protocol
 `crosspond/messaging`, sent by crosspond and only into a channel linked over the link the account
@@ -572,7 +583,7 @@ there sees it.
 A direct room of two people takes nothing in the clear, so chat answers `SealedOnly { kind, id }` yes for
 one, whichever networks the two are of, and conversations refuses a plain write there from either
 side. A room with an agent stays plain. An account of another network counts as a person unless its card
-says otherwise (`conversations_contract::foreign::is_a_person`).
+says otherwise (`messaging_trait::foreign::is_a_person`).
 
 Such a room's posts are MLS messages, and conversations' guide, "A person of another network", says how
 its two groups work. chat's part (`src/sealing.rs`) is to carry them: `Op::News`,
@@ -624,8 +635,8 @@ closes.
 Each message has copies of its own, also of a file another message here attaches: the network keeps
 the bytes once, so nothing is fetched or kept twice, and no message's file goes with another's. chat
 put these files, so chat takes them out. It keeps for each message which file there is which file
-here, and whether the message named it when it was last written, as conversations told it
-(`Op::Written`); a write chat cannot read, from a conversations newer than it, counts as naming them
+here, and whether the message named it when it was last written, as it was told by the trait
+`written`; a write chat cannot read, from a program newer than it, counts as naming them
 all. A file goes once the message names it no more, since it was deleted or edited here
 or there or its write was refused in the end, and no write still waiting about that message attaches
 it. It goes in a commit of its own over the snapshot chat put it at, so files refuses to remove one

@@ -49,12 +49,16 @@ fn place(at: &Address) -> Result<(String, Option<u64>), Error> {
 impl Program for Conversations {
     const NAME: &'static str = crate::PROGRAM;
     const IMPLEMENTS: Option<::program::implements::Implements> = Some(::program::implements!(
-        Conversations: ahead_trait, messaging_trait, notifier_trait, resource_trait
+        Conversations: ahead_trait, messaging_trait, deeds_trait, notifier_trait, resource_trait
     ));
     type Op = Op;
     type Query = Query;
     type Reply = Reply;
     const ENDS: &'static str = Op::ENDS;
+    const OWNS: &'static [::program::owns::Owns] = &[
+        crate::state::MESSAGE_IDS.owned(&[("en", "Chat messages"), ("ko", "채팅 메시지")]),
+        crate::state::EMOJIS.owned(&[("en", "Emoji"), ("ko", "이모지")]),
+    ];
     const ANSWERS: Option<::program::answers::Answers<Query, Reply>> = Some(Query::ANSWERS);
 
     const REQUIRES: Requires = Requires {
@@ -95,6 +99,7 @@ impl Program for Conversations {
 
     fn upgraded(upgrade: ::program::Upgrade) -> Result<(), Error> {
         let ctx = upgrade.ctx();
+        crate::upgrade::holds_whole_histories(ctx)?;
         moves::upgraded(ctx, crate::upgrade::MOVES, upgrade.from)?;
         moves::land(ctx, &[], &Op::CarryOn, crate::upgrade::carry_on)
     }
@@ -405,7 +410,7 @@ impl Program for Conversations {
             | Op::RegisterSealing { .. }
             | Op::Switch { .. } => crate::asked::register(ctx, op),
             Op::Retell { kind, id } => crate::opened::retell(ctx, kind, id),
-            Op::Move { program, limit } => crate::moved::run(ctx, &program, limit),
+            Op::Move { program, .. } => Err(crate::asked::hands_none_over(&program)),
             Op::Relay {
                 resource,
                 author,

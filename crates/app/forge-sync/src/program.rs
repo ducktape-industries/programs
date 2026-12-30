@@ -115,7 +115,7 @@ impl Program for ForgeSync {
     }
 
     fn execute(ctx: &ExecCtx, op: Op) -> Result<(), Error> {
-        halo_contract::signed_by_an_account_or_node(ctx)?;
+        halo_role::signed_by_an_account_or_node(ctx)?;
         match op {
             Op::Mirror { local, link, repo } => rules::mirror(ctx, local, link, repo),
             Op::Repoint { local, link, repo } => rules::repoint(ctx, local, link, repo),

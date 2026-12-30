@@ -4,7 +4,7 @@
 use std::collections::BTreeMap;
 
 use ::program::{Error, ExecCtx, QueryCtx, Range, wrong_state};
-use identity_contract::name;
+use identity_role::name;
 use store::found::{FoundBy, FoundLink};
 use store::{Indexed, PageRows, labels};
 

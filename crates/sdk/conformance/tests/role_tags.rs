@@ -1,9 +1,5 @@
 use abi::Origin;
-use access_contract as access;
 use egress_contract as egress;
-use identity_contract as identity;
-use ownership_contract as ownership;
-use programs_contract as programs;
 
 fn tag(value: &impl borsh::BorshSerialize) -> u8 {
     abi::encode(value)[0]

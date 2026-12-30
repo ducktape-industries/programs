@@ -6,23 +6,27 @@ extern crate view as _;
 
 use std::cell::Ref;
 
-use identity_contract::{Kind, Standing};
+use identity_role::{Kind, Standing};
+use schedule_view::Reader;
 use serde::{Deserialize, Serialize};
+use setting_view::Setting;
 use view::accounts::{Accounts, Holder, Principal};
 use view::prelude::*;
 use vote_view::ui::COMPUTER;
 
+mod candidates;
 mod computers;
 mod health;
+mod hosting;
 mod limits;
+mod meet;
 mod motions;
 mod others;
 mod peers;
 mod queries;
 mod row;
+mod running;
 mod storage;
-mod storages;
-mod stowed;
 mod taking;
 mod tip;
 mod traffic;
@@ -33,11 +37,12 @@ mod whom;
 mod words;
 
 use health::{Blocks, History};
+use meet::Meet;
 use others::Others;
 use peers::Peers;
 use queries::Node;
+use running::Running;
 use storage::{Shown, Storage};
-use stowed::Stowed;
 use taking::Taking;
 use tip::Tip;
 use traffic::Traffic;
@@ -68,6 +73,8 @@ pub struct Nodes {
     #[serde(skip)]
     pub(crate) chain: Option<String>,
     #[serde(skip)]
+    pub(crate) reader: Reader,
+    #[serde(skip)]
     heads: Option<Task<()>>,
     #[serde(skip)]
     is_hidden: bool,
@@ -86,19 +93,33 @@ pub struct Nodes {
     #[serde(skip)]
     pub(crate) storage: Told<Storage>,
     #[serde(skip)]
-    pub(crate) storages: storages::Storages,
-    #[serde(skip)]
     pub(crate) owned: computers::Owned,
     #[serde(skip)]
     pub(crate) others: Others,
     #[serde(skip)]
-    pub(crate) stowed: Told<Stowed>,
+    pub(crate) setting: Setting,
     #[serde(skip)]
-    pub(crate) runner: view::Seat,
+    pub(crate) met: Reread<Meet>,
+    #[serde(skip)]
+    pub(crate) running: Running,
+    #[serde(skip)]
+    pub(crate) seats: Seats,
     #[serde(skip)]
     pub(crate) led: Option<Led>,
     #[serde(skip)]
     pub(crate) answers: design::Answers,
+}
+
+/// The programs whose screens the pages lead to, by the roles they fill.
+#[derive(Default)]
+pub(crate) struct Seats {
+    /// What runs builds on a computer, where the use of one shows.
+    pub(crate) runner: view::Seat,
+    pub(crate) software: view::Seat,
+    /// What counts the validators' votes, where what the whole network agrees on is set.
+    pub(crate) votes: view::Seat,
+    /// What keeps the contents of files, where it is set which storages have them.
+    pub(crate) blobs: view::Seat,
 }
 
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
@@ -112,6 +133,10 @@ pub(crate) enum Pick {
     Adding,
     /// The computer a key is of, its node's or its halo's, whoever it belongs to.
     Computer(Vec<u8>),
+    /// The servers the network's computers meet at, and its short link.
+    Meet,
+    /// The computers a program runs on, and running it on one of the reader's.
+    Running(String),
 }
 
 /// Where a route leads, kept until what it opens is read or something else is opened.
@@ -133,15 +158,23 @@ impl Pick {
             Self::Member(key) => format!("{MEMBER}/{}", abi::hex(key)),
             Self::Adding => ADD.to_owned(),
             Self::Computer(key) => format!("{COMPUTER}/{}", abi::hex(key)),
+            Self::Meet => meeting_view::MEET.to_owned(),
+            Self::Running(program) => computers_view::runs_at(program).join("/"),
         }
     }
 
     /// The page an address names outright: every other waits for what it opens (`Led`).
     fn at(address: &str) -> Option<Self> {
-        if address == NETWORK {
-            return Some(Self::Network);
+        match address {
+            NETWORK => return Some(Self::Network),
+            meeting_view::MEET => return Some(Self::Meet),
+            _ => {}
         }
         let (whose, key) = address.split_once('/')?;
+        let runs = Self::Running(key.to_owned());
+        if runs.address() == address {
+            return Some(runs);
+        }
         let key = design::unhex(key)?;
         match whose {
             COMPUTER => Some(Self::Computer(key)),
@@ -182,7 +215,6 @@ pub(crate) enum Screen {
     Picked(Pick),
     /// What a computer's page asks in its place.
     Asked(Pick),
-    Storage(storages::Page),
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -336,10 +368,6 @@ impl Nodes {
         read_of(&self.storage)
     }
 
-    pub(crate) fn stowed(&self) -> Ref<'_, Stowed> {
-        read_of(&self.stowed)
-    }
-
     pub(crate) fn read(&mut self, cx: &mut Context<Self>) {
         cx.reread_then(
             self,
@@ -359,16 +387,12 @@ impl Nodes {
     pub(crate) fn reads_the_readers(&self) -> bool {
         let read = &self.owned.read;
         let is_told = read.ready().is_some() | read.unread().is_some();
-        self.storages.reader.is_some() & !is_told
+        self.reader.account.is_some() & !is_told
     }
 
-    /// Whether where files are kept is still being read. The row of a storage names the computer it
-    /// runs on, one of the reader's as their list does, and only who owns one or has a vote adds another,
-    /// so storages wait for both.
-    pub(crate) fn reads_the_storages(&self) -> bool {
-        let reads_the_votes = self.kept().is_some() & !is_answered(&self.storages.asking);
-        let reads_the_reader = self.reads_the_readers() | self.voting.is_unheard();
-        !is_answered(&self.storages.kept) | reads_the_votes | reads_the_reader
+    /// Whether it is known who reads, so that a page for them can be read.
+    pub(crate) fn is_told_who_reads(&self) -> bool {
+        !self.setting.chain.is_empty()
     }
 
     pub(crate) fn member(&self, key: &[u8]) -> Option<&Node> {
@@ -391,15 +415,17 @@ impl Nodes {
     pub(crate) fn picks(&self, is_its: impl Fn(&[u8]) -> bool) -> bool {
         match &self.pick {
             Pick::Member(key) | Pick::Computer(key) => is_its(key),
-            Pick::Network | Pick::Adding => false,
+            Pick::Network | Pick::Adding | Pick::Meet | Pick::Running(_) => false,
         }
     }
 
     /// The page the one picked is reached from: what the reader's own computer may do stands over what
-    /// its node keeps.
+    /// its node keeps, and what the whole network has over where its computers meet.
     fn above(&self) -> Option<Pick> {
-        let Pick::Member(key) = &self.pick else {
-            return None;
+        let key = match &self.pick {
+            Pick::Member(key) => key,
+            Pick::Meet => return Some(Pick::Network),
+            Pick::Network | Pick::Adding | Pick::Computer(_) | Pick::Running(_) => return None,
         };
         let own = self.owned()?.own(key)?;
         Some(Pick::Computer(own))
@@ -423,10 +449,6 @@ impl Nodes {
         }
         if self.opened & self.owned.asked.is_some() {
             pages.push(Screen::Asked(self.pick.clone()));
-        }
-        let page = &self.storages.page;
-        if self.opened && self.pick == Pick::Network && *page != storages::Page::List {
-            pages.push(Screen::Storage(page.clone()));
         }
         pages
     }
@@ -470,8 +492,8 @@ impl Nodes {
         cx.notify();
     }
 
-    /// Names the picked page to the window's history, or the route that waits for one: a question or a
-    /// page of the storages over it is the view's own to leave.
+    /// Names the picked page to the window's history, or the route that waits for one: a question over it is
+    /// the view's own to leave.
     pub(crate) fn name_the_page(&mut self, cx: &mut Context<Self>) {
         self.visits.settle(self.where_it_stands(), cx);
     }
@@ -485,7 +507,7 @@ impl Nodes {
     }
 
     pub(crate) fn opens_as_led(&mut self, cx: &mut Context<Self>) {
-        let reads = self.storages.reader.is_some();
+        let reads = self.reader.account.is_some();
         let pick = match self.led {
             Some(Led::Adding) if reads => {
                 self.visits.replaces();
@@ -508,8 +530,7 @@ impl Nodes {
     /// Whether Back closes something of the page or the page itself, rather than leave the window's visit.
     pub(crate) fn pops(&self) -> bool {
         let asks = !self.voting.confirming.is_empty();
-        let picks = self.pick == Pick::Network && self.storages.picking.is_some();
-        asks || picks || self.visits.pops(self.pages().depth())
+        asks || self.visits.pops(self.pages().depth())
     }
 
     pub(crate) fn step_back(&mut self, cx: &mut Context<Self>) {
@@ -541,11 +562,9 @@ impl Nodes {
     }
 
     pub(crate) fn back(&mut self, cx: &mut Context<Self>) {
-        let on_the_network = self.pick == Pick::Network;
         match self.voting.confirming.is_empty() {
             false => self.voting.confirming.clear(),
             true if self.owned.asked.is_some() => self.owned.leaves_the_question(),
-            true if on_the_network && self.storages_back(cx) => return,
             true => {
                 self.visits.replaces();
                 return match self.above() {
@@ -572,10 +591,14 @@ impl Nodes {
         }
     }
 
+    /// Whether the page picked is on screen: opened over the list, or beside it.
+    pub(crate) fn stands_open(&self, cx: &App) -> bool {
+        self.opened || !cx.touch()
+    }
+
     pub(crate) fn computer_shown(&self, cx: &App) -> Option<&[u8]> {
-        let stands = self.opened || !cx.touch();
         match &self.pick {
-            Pick::Member(key) | Pick::Computer(key) if stands => Some(key),
+            Pick::Member(key) | Pick::Computer(key) if self.stands_open(cx) => Some(key),
             _ => None,
         }
     }
@@ -591,21 +614,18 @@ impl Nodes {
 
     pub(crate) fn pane_moved(&mut self, cx: &mut Context<Self>) {
         self.look_at_the_one_shown(cx);
+        self.look_at_what_runs(cx);
+        self.look_at_how_it_is_met(cx);
         let member = self.member_shown(cx);
         let is_this = member.is_some() && member.as_deref() == self.tip().this();
         let is_member = member.is_some();
-        let lists_storages = self.storages.page == storages::Page::List;
-        let shown = match (is_member, is_this, lists_storages) {
-            (true, true, _) => Shown::Pane,
-            (false, _, false) => Shown::Room,
-            _ => Shown::Meter,
+        let shown = match is_this {
+            true => Shown::Pane,
+            false => Shown::Meter,
         };
-        let this = self.tip().this().map(<[u8]>::to_vec);
         tell(&self.peers, cx, |peers, cx| peers.stand(is_member, cx));
         tell(&self.traffic, cx, |traffic, cx| traffic.stand(is_this, cx));
         tell(&self.storage, cx, |storage, cx| storage.stand(shown, cx));
-        tell(&self.stowed, cx, |stowed, cx| stowed.told_by(this, cx));
-        self.show_seat(cx);
     }
 
     pub(crate) fn validators(&self) -> Option<usize> {
@@ -632,7 +652,7 @@ impl Nodes {
             return None;
         };
         let face = names.face(&Principal::Account(holder))?;
-        match face.kind {
+        match face.kind()? {
             Kind::Program {
                 standing: Standing::Active,
                 ..

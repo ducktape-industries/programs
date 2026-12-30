@@ -1,8 +1,8 @@
 //! The programs of a test's network: what the programs role says runs, and adapters of coding agents
 //! nobody makes.
 use acp_adapter_trait::{Adapter as Knows, Called, Later, Open, Opening, Reads, Value};
-use programs_contract::{Entry, Holder, Query as Asked, Reply as Told, Running};
-use store::PageRows;
+use program::carried_in;
+use programs_role::{Entry, Holder, Query as Asked, Reply as Told, UnderName};
 
 use super::*;
 
@@ -44,33 +44,52 @@ impl Program for Listed {
             let adapter = runs.iter().find(|(program, ..)| program == name);
             let runs = adapter.map(|(_, code, holder)| (code_of(*code), *holder));
             let is_none = !name.contains(FAMILY) && name != THEIRS;
-            runs.or_else(|| is_none.then_some((programs_contract::mock::ROSTERED, HOLDER)))
+            runs.or_else(|| is_none.then_some((programs_role::mock::ROSTERED, HOLDER)))
+        };
+        let entry = |program: String, code| Entry {
+            program,
+            code,
+            params: Vec::new(),
         };
         Ok(match asked {
             Asked::Program(program) => Told::Program {
                 height,
-                entry: named(&program).map(|(code, _)| Entry {
-                    program,
-                    code,
-                    params: Vec::new(),
-                }),
+                entry: named(&program).map(|(code, _)| entry(program, code)),
             },
-            Asked::CarriedBy { sections, .. } => {
-                programs_contract::mock::carried_by(ctx, &sections)
-            }
-            Asked::Owner(name) => Told::Owner {
-                height,
-                holder: named(&name).map(|(_, holder)| Holder::Account(holder)),
-            },
-            Asked::Programs { .. } => {
-                let running = runs.iter().map(|(program, code, _)| Running {
-                    program: program.clone(),
-                    code: code_of(*code),
-                });
-                Told::Running(PageRows {
-                    items: running.collect(),
-                    next: None,
+            Asked::Carries {
+                programs, sections, ..
+            } => {
+                let code = ctx.blob_get(programs_role::mock::ROSTERED);
+                programs_role::mock::carries(programs, |_| {
+                    let code = code.as_ref()?;
+                    Some(carried_in(&code.body, &sections))
                 })
+            }
+            Asked::Names { names, .. } => {
+                let all = names.into_iter().map(|name| {
+                    let runs = named(&name);
+                    Open::of(&UnderName {
+                        names: vec![name.clone()],
+                        program: runs.map(|(code, _)| entry(name, code)),
+                        view: None,
+                        waits: Vec::new(),
+                        holder: runs.map(|(_, holder)| Holder::Account(holder)),
+                        makes_names: None,
+                        before: None,
+                        hears_all: false,
+                    })
+                });
+                Told::Names(all.collect())
+            }
+            Asked::Roster => {
+                let running = runs
+                    .iter()
+                    .map(|(program, code, _)| entry(program.clone(), code_of(*code)));
+                Told::Roster {
+                    height,
+                    programs: running.collect(),
+                    views: Vec::new(),
+                }
             }
             Asked::Renames(_) => Told::Renames(Vec::new()),
             other => {

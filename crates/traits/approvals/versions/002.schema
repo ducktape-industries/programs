@@ -1,5 +1,5 @@
 {
-  "declaration": "(Op, Nothing, Nothing)",
+  "declaration": "(Op, Query, Reply)",
   "definitions": [
     [
       "()",
@@ -8,13 +8,24 @@
       }
     ],
     [
-      "(Op, Nothing, Nothing)",
+      "(Op, Query, Reply)",
       {
         "tuple": {
           "elements": [
             "Op",
-            "Nothing",
-            "Nothing"
+            "Query",
+            "Reply"
+          ]
+        }
+      }
+    ],
+    [
+      "(String, Vec<u8>)",
+      {
+        "tuple": {
+          "elements": [
+            "String",
+            "Vec<u8>"
           ]
         }
       }
@@ -55,11 +66,14 @@
       }
     ],
     [
-      "Nothing",
+      "Number",
       {
-        "enum": {
-          "tag_width": 1,
-          "variants": []
+        "struct": {
+          "fields": {
+            "unnamed_fields": [
+              "u64"
+            ]
+          }
         }
       }
     ],
@@ -132,6 +146,26 @@
       }
     ],
     [
+      "Option<Number>",
+      {
+        "enum": {
+          "tag_width": 1,
+          "variants": [
+            [
+              0,
+              "None",
+              "()"
+            ],
+            [
+              1,
+              "Some",
+              "Number"
+            ]
+          ]
+        }
+      }
+    ],
+    [
       "Option<String>",
       {
         "enum": {
@@ -148,6 +182,67 @@
               "String"
             ]
           ]
+        }
+      }
+    ],
+    [
+      "Query",
+      {
+        "enum": {
+          "tag_width": 1,
+          "variants": [
+            [
+              0,
+              "Open",
+              "Query__Open"
+            ]
+          ]
+        }
+      }
+    ],
+    [
+      "Query__Open",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "program",
+                "String"
+              ],
+              [
+                "key",
+                "String"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Reply",
+      {
+        "enum": {
+          "tag_width": 1,
+          "variants": [
+            [
+              0,
+              "Open",
+              "Reply__Open"
+            ]
+          ]
+        }
+      }
+    ],
+    [
+      "Reply__Open",
+      {
+        "struct": {
+          "fields": {
+            "unnamed_fields": [
+              "Option<Number>"
+            ]
+          }
         }
       }
     ],
@@ -228,7 +323,32 @@
       }
     ],
     [
-      "ToSign",
+      "Target",
+      {
+        "enum": {
+          "tag_width": 1,
+          "variants": [
+            [
+              0,
+              "Op",
+              "Target__Op"
+            ],
+            [
+              1,
+              "Ops",
+              "Target__Ops"
+            ],
+            [
+              2,
+              "Vote",
+              "Target__Vote"
+            ]
+          ]
+        }
+      }
+    ],
+    [
+      "Target__Op",
       {
         "struct": {
           "fields": {
@@ -240,6 +360,52 @@
               [
                 "op",
                 "Vec<u8>"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Target__Ops",
+      {
+        "struct": {
+          "fields": {
+            "unnamed_fields": [
+              "Vec<(String, Vec<u8>)>"
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Target__Vote",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "role",
+                "String"
+              ],
+              [
+                "op",
+                "Vec<u8>"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "ToSign",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "target",
+                "Target"
               ],
               [
                 "why",
@@ -255,6 +421,19 @@
               ]
             ]
           }
+        }
+      }
+    ],
+    [
+      "Vec<(String, Vec<u8>)>",
+      {
+        "sequence": {
+          "elements": "(String, Vec<u8>)",
+          "length_range": {
+            "end": 4294967295,
+            "start": 0
+          },
+          "length_width": 4
         }
       }
     ],

@@ -3,8 +3,8 @@
 //! `rooms.rs` as the resource program it asks.
 use ::program::implements::Called;
 use ::program::{Env, Origin, code};
-use ::program::{ExecCtx, MockHost, Program, QueryCtx};
-use identity_contract::mock::HostIdentity as _;
+use ::program::{ExecCtx, MockChain, MockHost, Program, QueryCtx};
+use identity_role::mock::HostIdentity as _;
 
 use crate::address::MESSAGE;
 use crate::{
@@ -20,6 +20,7 @@ mod attributed;
 mod blocked;
 mod by_trait;
 mod confined;
+mod deeds;
 mod details;
 mod drafts;
 mod emoji_pictures;
@@ -38,7 +39,6 @@ mod links;
 mod live;
 mod mentions;
 mod messages;
-mod moved;
 mod order;
 mod origin;
 mod parts;
@@ -439,4 +439,21 @@ fn delete(seq: u64) -> Op {
         resource: room(GENERAL),
         seq,
     }
+}
+
+/// Seats ownership and has the group of one who signs with `key` own the network.
+fn owned_by(chain: &mut MockChain, key: &[u8]) {
+    chain.seat::<ownership::Ownership>(ownership::PROGRAM);
+    let number = chain.book().keys[key];
+    let owners = ownership::Op::CreateGroup {
+        name: "owners".into(),
+        manager: ownership::Party::Account(number),
+        members: vec![number],
+    };
+    let signed = Origin::Signed(key.to_vec());
+    let made = chain.submit(signed, ownership::PROGRAM, &owners).unwrap();
+    let group = abi::decode(&made).unwrap();
+    let vote = Origin::Program(MockHost::role(abi::role::VALIDATORS));
+    let named = ownership::Op::NameOwners { group };
+    chain.submit(vote, ownership::PROGRAM, &named).unwrap();
 }

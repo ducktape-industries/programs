@@ -2,7 +2,7 @@
 //! is asked, from the openers, the copies and what is said of the accounts' own keys, so that nothing
 //! kept here can fall behind them.
 use ::program::{AccountNumber, Error, QueryCtx};
-use mls_contract::{MOST_ASKED, Stand};
+use mls_role::{MOST_ASKED, Stand};
 
 use crate::state::{At, COPIES, CopyRow, OPENERS, THINGS, Thing, ThingRow, VERSIONS, VersionRow};
 use crate::{CopyState, accounts};

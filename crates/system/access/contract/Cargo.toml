@@ -9,6 +9,7 @@ store = { path = "../../../sdk/store" }
 program = { path = "../../../sdk/program" }
 abi = { workspace = true }
 borsh = { workspace = true }
+access-role = { path = "../../../roles/access" }
 
 [dev-dependencies]
 describe = { path = "../../../sdk/describe" }

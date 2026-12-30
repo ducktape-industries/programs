@@ -1,5 +1,5 @@
-//! Who is writing or thinking in a conversation and beside which message: where each agent's
-//! mark from `agents`' Marks stands in a pane, what its turn is doing, and its face.
+//! Who is writing or thinking in a conversation and beside which message: where the mark of each agent
+//! at work there, as `agents` says it, stands in a pane, what its turn is doing, and its face.
 
 #[macro_use(say)]
 extern crate view as _;
@@ -14,7 +14,9 @@ pub mod day;
 mod given;
 pub use given::{Given, GivenHere, follow_given};
 mod heard;
-pub use heard::{Heard, Hears, hear, reply_forming};
+pub use heard::{Heard, Hears, hear};
+mod kinds;
+pub use kinds::{Kind, Kinds};
 pub mod lists;
 mod picture;
 mod stands;
@@ -23,8 +25,9 @@ pub mod story;
 pub use stands::{Hold, Line, Names, Stands, Stood, doing, line, line_at_rest};
 mod there;
 pub use there::{There, there};
-mod unanswered;
-pub use unanswered::Unanswered;
+mod does;
+use does::Does;
+pub use does::Unanswered;
 mod waits;
 pub use waits::{SaysWaits, Waits, follow_waits};
 
@@ -39,9 +42,7 @@ pub fn aloud(title: &str) -> String {
 
 use std::collections::{BTreeMap, BTreeSet};
 
-use abi::open::Open;
-use agents_trait::{ActivityState, Mark, ToolKind, TurnNow};
-use harness_provider_trait::Standstill;
+use agents_trait::{ActivityState, Now, ToolKind, Turn, Work as Mark};
 use view::design::{Ladder, Moved, Moves};
 use view::prelude::*;
 use view::{Div, ElementId, Rems, Stateful};
@@ -76,11 +77,11 @@ pub enum Doing {
 }
 
 impl Doing {
-    pub fn of(state: &ActivityState, turn: Option<&TurnNow>) -> Doing {
+    pub fn of(state: &ActivityState, turn: Option<&Turn>) -> Doing {
         match state {
-            ActivityState::Preparing => match turn.filter(|turn| turn.is_on_its_way.0) {
+            ActivityState::Preparing => match turn.filter(|turn| turn.is_on_its_way) {
                 Some(turn) => Doing::Reaching {
-                    computer: turn.computer.0.clone(),
+                    computer: turn.computer.clone(),
                 },
                 None => Doing::Thinking,
             },
@@ -89,7 +90,7 @@ impl Doing {
                 words: turn.map_or_else(String::new, |turn| turn.latest.clone()),
                 nth: turn.map_or(0, |turn| turn.tools),
                 kind: turn.and_then(|turn| turn.kind),
-                icon: turn.and_then(|turn| turn.icon.0.clone()),
+                icon: turn.and_then(|turn| turn.icon.clone()),
             },
             ActivityState::Answering => Doing::Writing,
             ActivityState::Waiting => Doing::Waiting,
@@ -100,9 +101,9 @@ impl Doing {
     }
 
     /// What a turn at work does where no mark says its state.
-    pub fn at_work(turn: Option<&TurnNow>) -> Doing {
+    pub fn at_work(turn: Option<&Turn>) -> Doing {
         let state = match turn {
-            Some(turn) if !turn.is_on_its_way.0 => ActivityState::Tools,
+            Some(turn) if !turn.is_on_its_way => ActivityState::Tools,
             Some(_) | None => ActivityState::Preparing,
         };
         Doing::of(&state, turn)
@@ -172,23 +173,24 @@ pub fn kind_drawn_as(kind: Option<ToolKind>) -> &'static str {
     }
 }
 
-/// How far the turn of each conversation a pane's Marks hold has got, and which of them no AI
-/// account answers: each one question for them all, kept current.
+/// What each conversation a pane has a mark of does now, and why no AI account answers it where none
+/// does: one question for them all, kept current.
 #[derive(Default)]
 pub struct Turns {
     asked: Vec<u64>,
-    answered: Reread<Vec<TurnNow>>,
-    unanswered: Reread<Vec<Unanswered>>,
+    does: Reread<Vec<Does>>,
     heard: BTreeMap<u64, Doing>,
     said: Moves<String, String>,
 }
 
 impl Turns {
-    pub fn of(&self, conversation: u64) -> Option<&TurnNow> {
-        let answered = self.answered.ready()?;
-        answered
-            .iter()
-            .find(|turn| turn.conversation == conversation)
+    fn does(&self, conversation: u64) -> Option<&Does> {
+        let mut does = self.does.ready()?.iter();
+        does.find(|one| one.now.conversation == conversation)
+    }
+
+    pub fn of(&self, conversation: u64) -> Option<&Now> {
+        Some(&self.does(conversation)?.now)
     }
 
     /// The conversations whose reply is being said (`Heard::being_said`), or was and stands as words that
@@ -199,37 +201,61 @@ impl Turns {
     }
 
     /// Why no AI account answers what this conversation asks, where none does.
-    pub fn standstill(&self, conversation: u64) -> Option<&Standstill> {
+    pub fn unanswered(&self, conversation: u64) -> Option<&Unanswered> {
         if self.heard.contains_key(&conversation) {
             return None;
         }
-        let mut unanswered = self.unanswered.ready()?.iter();
-        let one = unanswered.find(|one| one.conversation == conversation)?;
-        Some(&one.standstill)
+        self.does(conversation)?.unanswered.as_ref()
     }
 
-    /// What the agent whose mark says this state is doing.
-    pub fn doing(&self, conversation: u64, state: &ActivityState) -> Doing {
-        let asks_its_model = matches!(state, ActivityState::Preparing | ActivityState::Retrying);
-        if !asks_its_model {
-            return Doing::of(state, self.of(conversation));
+    /// When this conversation last moved, in ms: at work by its turn, else as it came to rest.
+    pub fn moved(&self, work: &Mark) -> Option<u64> {
+        match work.is_at_work {
+            true => self.of(work.conversation)?.moved,
+            false => work.rests_since,
         }
-        if let Some(heard) = self.heard.get(&conversation) {
+    }
+
+    /// Whether the post its agent writes goes where this mark stands.
+    pub fn writes(&self, mark: &Mark) -> bool {
+        let now = self.of(mark.conversation);
+        let writes_at = now.and_then(|now| now.writes_at.as_ref());
+        writes_at.is_some() && writes_at == mark.at.as_ref()
+    }
+
+    /// What the agent of this mark is doing where the mark stands.
+    pub fn doing(&self, mark: &Mark) -> Doing {
+        if mark.is_held {
+            return Doing::Held;
+        }
+        if self.writes(mark) {
+            return Doing::Writing;
+        }
+        let now = self.of(mark.conversation);
+        let does = now.and_then(|now| now.does);
+        let does = does.unwrap_or(ActivityState::Preparing);
+        let turn = now.and_then(|now| now.turn.as_ref());
+        let asks_its_model = matches!(does, ActivityState::Preparing | ActivityState::Retrying);
+        if !asks_its_model {
+            return Doing::of(&does, turn);
+        }
+        if let Some(heard) = self.heard.get(&mark.conversation) {
             return heard.clone();
         }
-        match self.standstill(conversation) {
+        match self.unanswered(mark.conversation) {
             Some(_) => Doing::Unanswered,
-            None => Doing::of(state, self.of(conversation)),
+            None => Doing::of(&does, turn),
         }
     }
 
     /// What an agent known only to be at work is doing: the tool its turn called last, else asking
     /// its model.
     pub fn doing_at_work(&self, conversation: u64) -> Doing {
-        if self.standstill(conversation).is_some() {
+        if self.unanswered(conversation).is_some() {
             return Doing::Unanswered;
         }
-        Doing::at_work(self.of(conversation))
+        let now = self.of(conversation);
+        Doing::at_work(now.and_then(|now| now.turn.as_ref()))
     }
 }
 
@@ -237,14 +263,12 @@ impl std::fmt::Debug for Turns {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         f.debug_struct("Turns")
             .field("asked", &self.asked)
-            .field("answered", &self.answered)
-            .field("unanswered", &self.unanswered)
+            .field("does", &self.does)
             .finish()
     }
 }
 
-/// Ask for the turns of exactly `working`, the conversations the view's Marks page holds. `shows`
-/// is what the view draws from them: a turn that moves it notifies, any other is only kept.
+/// Ask for the turns of exactly `working`, the conversations the view has marks of. `shows` is what the view draws from them: a turn that moves it notifies, any other is only kept.
 pub fn follow<V: 'static, S: PartialEq + 'static>(
     view: &mut V,
     at: fn(&mut V) -> &mut Turns,
@@ -265,7 +289,6 @@ pub fn follow<V: 'static, S: PartialEq + 'static>(
     }
     turns.asked = asked;
     read(view, at, shows, cx);
-    read_unanswered(view, at, shows, cx);
 }
 
 fn read<V: 'static, S: PartialEq + 'static>(
@@ -276,30 +299,10 @@ fn read<V: 'static, S: PartialEq + 'static>(
 ) {
     cx.reread_showing(
         view,
-        move |view| &mut at(view).answered,
+        move |view| &mut at(view).does,
         shows,
-        move |view, reading| {
-            let turns = reading.host().query(agents_trait::ask::Turns {
-                conversations: at(view).asked.clone(),
-            });
-            async move { Ok(turns.await?.iter().filter_map(Open::read).collect()) }
-        },
+        move |view, reading| does::does(reading.host(), at(view).asked.clone()),
         move |view, cx| read(view, at, shows, cx),
-    );
-}
-
-fn read_unanswered<V: 'static, S: PartialEq + 'static>(
-    view: &mut V,
-    at: fn(&mut V) -> &mut Turns,
-    shows: fn(&V) -> S,
-    cx: &mut Context<V>,
-) {
-    cx.reread_showing(
-        view,
-        move |view| &mut at(view).unanswered,
-        shows,
-        move |view, reading| unanswered::unanswered(reading.host(), at(view).asked.clone()),
-        move |view, cx| read_unanswered(view, at, shows, cx),
     );
 }
 
@@ -323,7 +326,7 @@ pub enum Spot {
 /// stands beside the message it answers when `drawn` holds it and at the end otherwise, or one
 /// thread open in a pane of its own, which shows only the marks answering that thread, at its end.
 pub fn spot(work: &Mark, thread_pane: Option<u64>, drawn: impl Fn(u64) -> bool) -> Option<Spot> {
-    match (thread_pane, work.at.thread()) {
+    match (thread_pane, work.thread()) {
         (Some(open), Some(root)) if open == root => Some(Spot::End),
         (Some(_), _) => None,
         (None, Some(root)) if drawn(root) => Some(Spot::Beside(root)),
@@ -332,11 +335,12 @@ pub fn spot(work: &Mark, thread_pane: Option<u64>, drawn: impl Fn(u64) -> bool) 
 }
 
 pub fn mark_key(work: &Mark) -> String {
-    let (resource, anchor) = (work.at.resource.key(), work.at.anchor_key());
-    format!("{}-{resource} {anchor}", work.conversation)
+    let at = work.at.as_ref();
+    let at = at.map(|at| format!("{} {}", at.resource.key(), at.anchor_key()));
+    format!("{}-{}", work.conversation, at.unwrap_or_default())
 }
 
-/// One mark as a pane draws it: which row of Marks, whose, what it is doing and the
+/// One mark as a pane draws it: which it is, whose, what it is doing and the
 /// words that stood there before, with how often they have changed.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Shown {
@@ -350,7 +354,7 @@ pub struct Shown {
 
 impl Shown {
     pub fn of(work: &Mark, turns: &Turns, name: String, cx: &App) -> Shown {
-        let doing = turns.doing(work.conversation, &work.state);
+        let doing = turns.doing(work);
         Self::saying(work, doing, name, &turns.said, cx)
     }
 

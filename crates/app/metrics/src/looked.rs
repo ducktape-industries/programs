@@ -1,7 +1,8 @@
 //! Which figures a program says of its own answers: asked of each program once, and again whenever its code
 //! changed, or that of metrics, which may read what an earlier one passed over. One program in each run.
-use ::program::{Error, ExecCtx, ProgramId, QueryCtx, wrong_state};
-use programs_contract::{Query as Programs, Reply as FromPrograms};
+use ::program::{Error, ExecCtx, ProgramId, QueryCtx, code};
+use abi::open::Open;
+use programs_role::{Course, Which, ask};
 use store::PageRequest;
 
 use crate::state::{LOOKED, TO_LOOK_AT};
@@ -9,35 +10,32 @@ use crate::{Work, figures, work};
 
 const CHANGES_AT_ONCE: u64 = 50;
 
-fn programs(ctx: &QueryCtx, asked: &Programs) -> Result<FromPrograms, Error> {
-    let programs = ctx.env().role(abi::role::PROGRAMS)?.clone();
-    ctx.query(programs, asked)
-}
-
 fn every_program(ctx: &QueryCtx) -> Result<Vec<ProgramId>, Error> {
-    let page = PageRequest::every();
-    let FromPrograms::Running(running) = programs(ctx, &Programs::Programs { page })? else {
-        return Err(wrong_state(
-            "the programs role answered Programs with another reply",
-        ));
-    };
-    let running = running.items.into_iter();
-    Ok(running.map(|running| running.program).collect())
+    let (_, running, _) = ctx.ask_role(ask::Roster)?;
+    Ok(running.into_iter().map(|entry| entry.program).collect())
 }
 
+/// Where a change led: the program that runs by it, or the one it took off.
+fn changed(Course { change, .. }: Course) -> ProgramId {
+    change.lands().unwrap_or(change.program()).to_owned()
+}
+
+/// None where more changed than one page tells, or where the role tells of no change it made.
 fn changed_since(ctx: &QueryCtx, height: u64) -> Result<Option<Vec<ProgramId>>, Error> {
     let page = PageRequest::first(CHANGES_AT_ONCE);
-    let FromPrograms::Landed(landed) = programs(ctx, &Programs::Landed { page })? else {
-        return Err(wrong_state(
-            "the programs role answered Landed with another reply",
-        ));
+    let of = Which::Landed;
+    let (_, landed) = match ctx.ask_role(ask::Changes { of, page }) {
+        Err(refused) if refused.code == code::UNSUPPORTED => return Ok(None),
+        answer => answer?,
     };
-    let newer: Vec<ProgramId> = landed
-        .items
+    let told = landed.items.iter().map(Open::read);
+    let Some(landed) = told.collect::<Option<Vec<Course>>>() else {
+        return Ok(None);
+    };
+    let newer = landed
         .into_iter()
-        .take_while(|landed| landed.height >= height)
-        .map(|landed| landed.program)
-        .collect();
+        .take_while(|course| course.height >= height);
+    let newer: Vec<ProgramId> = newer.map(changed).collect();
     let is_all = (newer.len() as u64) < CHANGES_AT_ONCE;
     Ok(is_all.then_some(newer))
 }

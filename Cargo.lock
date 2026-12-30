@@ -21,7 +21,7 @@ checksum = "366ffbaa4442f4684d91e2cd7c5ea7c4ed8add41959a31447066e279e432b618"
 [[package]]
 name = "abi"
 version = "0.1.0"
-source = "git+duck://duckpond-725bcad1/forge/core?rev=0a4fb67b55798723eecad35f5426a0784a422f4f#0a4fb67b55798723eecad35f5426a0784a422f4f"
+source = "git+duck://duckpond-725bcad1/forge/core?rev=52c4a47cc1c4610340d149fffcce8cd2773b02c9#52c4a47cc1c4610340d149fffcce8cd2773b02c9"
 dependencies = [
  "borsh",
  "sha2 0.10.9",
@@ -33,14 +33,16 @@ version = "0.1.0"
 dependencies = [
  "abi",
  "access-contract",
+ "access-role",
  "borsh",
+ "conformance",
  "describe",
- "identity-contract",
+ "identity-role",
  "moves",
- "ownership-contract",
+ "ownership-role",
  "program",
- "programs-contract",
- "scheduler-contract",
+ "programs-role",
+ "scheduler-role",
  "store",
 ]
 
@@ -49,6 +51,7 @@ name = "access-contract"
 version = "0.1.0"
 dependencies = [
  "abi",
+ "access-role",
  "borsh",
  "describe",
  "program",
@@ -72,6 +75,15 @@ dependencies = [
 ]
 
 [[package]]
+name = "access-role"
+version = "0.1.0"
+dependencies = [
+ "abi",
+ "borsh",
+ "program",
+]
+
+[[package]]
 name = "accesskit"
 version = "0.24.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -89,6 +101,7 @@ dependencies = [
  "abi",
  "access",
  "acp-adapter-trait",
+ "acp-trait",
  "adapter-rule",
  "ahead-trait",
  "approvals",
@@ -102,22 +115,23 @@ dependencies = [
  "describe",
  "ducklink",
  "halo",
- "halo-contract",
  "halo-extension-acp-contract",
  "halo-queue",
+ "halo-role",
  "harness-provider-trait",
  "identity",
- "identity-contract",
+ "identity-role",
  "messaging-trait",
  "model-wire",
  "moves",
  "ownership",
- "ownership-contract",
+ "ownership-role",
  "pending-trait",
+ "placed-trait",
  "program",
- "programs-contract",
+ "programs-role",
  "scheduler",
- "scheduler-contract",
+ "scheduler-role",
  "serde",
  "serde_json",
  "store",
@@ -359,6 +373,7 @@ name = "acp-adapter-trait"
 version = "0.1.0"
 dependencies = [
  "abi",
+ "acp-trait",
  "borsh",
  "harness-provider-trait",
  "model-wire",
@@ -387,6 +402,16 @@ dependencies = [
 ]
 
 [[package]]
+name = "acp-trait"
+version = "0.1.0"
+dependencies = [
+ "borsh",
+ "pack",
+ "program",
+ "records",
+]
+
+[[package]]
 name = "activity"
 version = "0.1.0"
 dependencies = [
@@ -395,12 +420,11 @@ dependencies = [
  "borsh",
  "describe",
  "egress-trait",
- "identity-contract",
  "moves",
  "pending-trait",
  "program",
- "programs-contract",
- "scheduler-contract",
+ "programs-role",
+ "scheduler-role",
  "serde_json",
  "store",
  "tool-answers",
@@ -451,8 +475,7 @@ version = "0.1.0"
 dependencies = [
  "abi",
  "program",
- "programs-contract",
- "store",
+ "programs-role",
 ]
 
 [[package]]
@@ -537,7 +560,6 @@ version = "0.1.0"
 dependencies = [
  "abi",
  "borsh",
- "identity-contract",
  "model-wire",
  "pack",
  "program",
@@ -710,28 +732,29 @@ dependencies = [
  "approvals-trait",
  "attribution",
  "awaits",
- "awaits-contract",
+ "awaits-role",
  "borsh",
  "borsh-json",
+ "deeds-trait",
  "describe",
  "ducklink",
- "halo-contract",
+ "halo-role",
  "identity",
- "identity-contract",
+ "identity-role",
  "moves",
  "notifications-trait",
  "notifier-trait",
- "ownership-contract",
+ "ownership-role",
  "program",
  "scheduler",
- "scheduler-contract",
+ "scheduler-role",
  "sentence",
  "sentences",
  "store",
  "subscriber-trait",
  "subscriptions",
  "subscriptions-trait",
- "valset-contract",
+ "validators-role",
 ]
 
 [[package]]
@@ -739,12 +762,13 @@ name = "approvals-contract"
 version = "0.1.0"
 dependencies = [
  "abi",
- "awaits-contract",
+ "awaits-role",
  "borsh",
+ "identity-role",
  "notifier-trait",
  "program",
  "store",
- "valset-contract",
+ "validators-role",
 ]
 
 [[package]]
@@ -769,7 +793,6 @@ version = "0.1.0"
 dependencies = [
  "abi",
  "borsh",
- "identity-contract",
  "pack",
  "program",
  "records",
@@ -786,11 +809,9 @@ dependencies = [
  "ducklink",
  "error",
  "futures",
- "identity",
- "identity-contract",
+ "identity-role",
  "program",
- "programs",
- "programs-contract",
+ "programs-role",
  "sentences",
  "serde",
  "serde_json",
@@ -880,7 +901,7 @@ dependencies = [
  "abi",
  "arena",
  "arena-contract",
- "identity",
+ "identity-role",
  "sentences",
  "serde",
  "view",
@@ -1216,14 +1237,17 @@ version = "0.1.0"
 dependencies = [
  "abi",
  "borsh",
+ "conformance",
  "describe",
- "identity-contract",
+ "followed-trait",
+ "identity-role",
  "moves",
  "notifications-contract",
+ "notifications-role",
  "notifications-trait",
  "notifier-trait",
  "program",
- "scheduler-contract",
+ "scheduler-role",
  "store",
  "subscriptions-trait",
 ]
@@ -1242,6 +1266,20 @@ version = "0.1.0"
 dependencies = [
  "attribution",
  "program",
+]
+
+[[package]]
+name = "attribution-view"
+version = "0.1.0"
+dependencies = [
+ "futures",
+ "messaging-trait",
+ "notifications-contract",
+ "notifier-trait",
+ "sentences",
+ "serde",
+ "store",
+ "view",
 ]
 
 [[package]]
@@ -1267,12 +1305,14 @@ version = "0.1.0"
 dependencies = [
  "abi",
  "awaits-contract",
+ "awaits-role",
  "borsh",
+ "conformance",
  "describe",
  "program",
- "programs-contract",
+ "programs-role",
  "scheduler",
- "scheduler-contract",
+ "scheduler-role",
  "store",
 ]
 
@@ -1281,10 +1321,10 @@ name = "awaits-contract"
 version = "0.1.0"
 dependencies = [
  "abi",
+ "awaits-role",
  "borsh",
  "describe",
  "program",
- "store",
 ]
 
 [[package]]
@@ -1301,6 +1341,16 @@ version = "0.1.0"
 dependencies = [
  "awaits",
  "program",
+]
+
+[[package]]
+name = "awaits-role"
+version = "0.1.0"
+dependencies = [
+ "abi",
+ "borsh",
+ "program",
+ "store",
 ]
 
 [[package]]
@@ -1492,7 +1542,7 @@ dependencies = [
 [[package]]
 name = "blob"
 version = "0.1.0"
-source = "git+duck://duckpond-725bcad1/forge/core?rev=0a4fb67b55798723eecad35f5426a0784a422f4f#0a4fb67b55798723eecad35f5426a0784a422f4f"
+source = "git+duck://duckpond-725bcad1/forge/core?rev=52c4a47cc1c4610340d149fffcce8cd2773b02c9#52c4a47cc1c4610340d149fffcce8cd2773b02c9"
 dependencies = [
  "abi",
  "borsh",
@@ -1514,16 +1564,18 @@ name = "blobs"
 version = "0.1.0"
 dependencies = [
  "abi",
- "awaits-contract",
+ "awaits-role",
  "blob",
  "blobs-contract",
+ "blobs-role",
+ "conformance",
  "describe",
  "moves",
  "program",
- "scheduler-contract",
+ "scheduler-role",
  "store",
+ "validators-role",
  "valset",
- "valset-contract",
 ]
 
 [[package]]
@@ -1548,6 +1600,16 @@ name = "blobs-program"
 version = "0.1.0"
 dependencies = [
  "blobs",
+ "program",
+]
+
+[[package]]
+name = "blobs-role"
+version = "0.1.0"
+dependencies = [
+ "abi",
+ "blob",
+ "borsh",
  "program",
 ]
 
@@ -1608,7 +1670,7 @@ dependencies = [
 [[package]]
 name = "borsh-json"
 version = "0.1.0"
-source = "git+duck://duckpond-725bcad1/forge/core?rev=0a4fb67b55798723eecad35f5426a0784a422f4f#0a4fb67b55798723eecad35f5426a0784a422f4f"
+source = "git+duck://duckpond-725bcad1/forge/core?rev=52c4a47cc1c4610340d149fffcce8cd2773b02c9#52c4a47cc1c4610340d149fffcce8cd2773b02c9"
 dependencies = [
  "abi",
  "borsh",
@@ -1822,7 +1884,7 @@ dependencies = [
 [[package]]
 name = "chain-frame"
 version = "0.1.0"
-source = "git+duck://duckpond-725bcad1/forge/core?rev=0a4fb67b55798723eecad35f5426a0784a422f4f#0a4fb67b55798723eecad35f5426a0784a422f4f"
+source = "git+duck://duckpond-725bcad1/forge/core?rev=52c4a47cc1c4610340d149fffcce8cd2773b02c9#52c4a47cc1c4610340d149fffcce8cd2773b02c9"
 dependencies = [
  "abi",
  "borsh",
@@ -1853,6 +1915,7 @@ dependencies = [
  "crosspond",
  "crosspond-rig",
  "crosspond-trait",
+ "deeds-trait",
  "describe",
  "design",
  "ducklink",
@@ -1860,29 +1923,31 @@ dependencies = [
  "files-trait",
  "hierarchy-trait",
  "identity",
- "identity-contract",
+ "identity-role",
  "keyscheme",
  "messaging-protocol",
  "messaging-trait",
  "mls-groups",
  "moves",
  "notifications-trait",
+ "other-messaging",
  "ownership",
- "ownership-contract",
+ "ownership-role",
  "program",
  "programs",
- "programs-contract",
+ "programs-role",
  "protocol",
  "resource-trait",
  "rooms-trait",
  "scheduler",
- "scheduler-contract",
+ "scheduler-role",
  "serde_json",
  "store",
  "subscriber-trait",
  "subscriptions",
  "subscriptions-trait",
  "tool-answers",
+ "written-trait",
 ]
 
 [[package]]
@@ -1905,9 +1970,8 @@ dependencies = [
  "conversations-contract",
  "crosspond-trait",
  "describe",
- "identity-contract",
+ "identity-role",
  "mls-groups",
- "ownership-contract",
  "program",
  "rooms-trait",
  "serde",
@@ -1942,6 +2006,7 @@ dependencies = [
  "error",
  "futures",
  "identity-contract",
+ "identity-role",
  "mls-keys",
  "mls-view",
  "seal",
@@ -1952,18 +2017,17 @@ name = "chat-view"
 version = "0.1.0"
 dependencies = [
  "abi",
- "access",
  "borsh",
  "borsh-json",
  "calls-trait",
  "chat",
  "chat-contract",
  "chat-sealed",
+ "conversation",
  "conversations",
- "conversations-contract",
  "conversations-sealed",
  "crosspond",
- "crosspond-contract",
+ "crosspond-trait",
  "ducklink",
  "fence-view",
  "file-reads",
@@ -1971,19 +2035,19 @@ dependencies = [
  "files-sealed",
  "files-trait",
  "forge",
- "harness",
  "hierarchy-trait",
  "huddle",
  "identity",
- "identity-contract",
+ "identity-role",
  "markdown",
  "mention-view",
+ "messaging-trait",
  "mls-view",
- "ownership",
- "ownership-contract",
+ "ownership-role",
  "policy-view",
  "program",
- "programs",
+ "programs-role",
+ "resource-trait",
  "rig",
  "scheduler",
  "sentences",
@@ -2110,7 +2174,7 @@ checksum = "1c133bc6a41be0d194c306b5506d15e6feeea7b1d6604bd3f8310dfb2ca96486"
 [[package]]
 name = "clock"
 version = "0.1.0"
-source = "git+duck://duckpond-725bcad1/forge/core?rev=0a4fb67b55798723eecad35f5426a0784a422f4f#0a4fb67b55798723eecad35f5426a0784a422f4f"
+source = "git+duck://duckpond-725bcad1/forge/core?rev=52c4a47cc1c4610340d149fffcce8cd2773b02c9#52c4a47cc1c4610340d149fffcce8cd2773b02c9"
 dependencies = [
  "commonware-runtime",
  "governor",
@@ -2231,7 +2295,7 @@ dependencies = [
 [[package]]
 name = "commonware-consensus"
 version = "2026.11.0"
-source = "git+duck://duckpond-725bcad1/forge/core?rev=0a4fb67b55798723eecad35f5426a0784a422f4f#0a4fb67b55798723eecad35f5426a0784a422f4f"
+source = "git+duck://duckpond-725bcad1/forge/core?rev=52c4a47cc1c4610340d149fffcce8cd2773b02c9#52c4a47cc1c4610340d149fffcce8cd2773b02c9"
 dependencies = [
  "bytes",
  "cfg-if",
@@ -2350,7 +2414,7 @@ dependencies = [
 [[package]]
 name = "commonware-p2p"
 version = "2026.11.0"
-source = "git+duck://duckpond-725bcad1/forge/core?rev=0a4fb67b55798723eecad35f5426a0784a422f4f#0a4fb67b55798723eecad35f5426a0784a422f4f"
+source = "git+duck://duckpond-725bcad1/forge/core?rev=52c4a47cc1c4610340d149fffcce8cd2773b02c9#52c4a47cc1c4610340d149fffcce8cd2773b02c9"
 dependencies = [
  "commonware-actor",
  "commonware-codec",
@@ -2391,7 +2455,7 @@ dependencies = [
 [[package]]
 name = "commonware-resolver"
 version = "2026.11.0"
-source = "git+duck://duckpond-725bcad1/forge/core?rev=0a4fb67b55798723eecad35f5426a0784a422f4f#0a4fb67b55798723eecad35f5426a0784a422f4f"
+source = "git+duck://duckpond-725bcad1/forge/core?rev=52c4a47cc1c4610340d149fffcce8cd2773b02c9#52c4a47cc1c4610340d149fffcce8cd2773b02c9"
 dependencies = [
  "ahash",
  "bytes",
@@ -2412,7 +2476,7 @@ dependencies = [
 [[package]]
 name = "commonware-runtime"
 version = "2026.11.0"
-source = "git+duck://duckpond-725bcad1/forge/core?rev=0a4fb67b55798723eecad35f5426a0784a422f4f#0a4fb67b55798723eecad35f5426a0784a422f4f"
+source = "git+duck://duckpond-725bcad1/forge/core?rev=52c4a47cc1c4610340d149fffcce8cd2773b02c9#52c4a47cc1c4610340d149fffcce8cd2773b02c9"
 dependencies = [
  "ahash",
  "axum",
@@ -2463,7 +2527,7 @@ dependencies = [
 [[package]]
 name = "commonware-storage"
 version = "2026.11.0"
-source = "git+duck://duckpond-725bcad1/forge/core?rev=0a4fb67b55798723eecad35f5426a0784a422f4f#0a4fb67b55798723eecad35f5426a0784a422f4f"
+source = "git+duck://duckpond-725bcad1/forge/core?rev=52c4a47cc1c4610340d149fffcce8cd2773b02c9#52c4a47cc1c4610340d149fffcce8cd2773b02c9"
 dependencies = [
  "ahash",
  "bytes",
@@ -2562,22 +2626,22 @@ dependencies = [
  "figures-trait",
  "files",
  "files-trait",
- "forge-ci-contract",
  "halo",
- "halo-contract",
  "halo-extension-compute-contract",
  "halo-queue",
+ "halo-role",
  "identity",
- "identity-contract",
+ "identity-role",
  "moves",
  "ownership",
- "ownership-contract",
+ "ownership-role",
  "pending-trait",
+ "placed-trait",
  "program",
  "programs",
  "runner-trait",
  "scheduler",
- "scheduler-contract",
+ "scheduler-role",
  "sentence",
  "sentences",
  "serde_json",
@@ -2612,15 +2676,29 @@ dependencies = [
  "error",
  "files-trait",
  "futures",
- "halo-contract",
  "halo-extension-compute-contract",
- "identity",
+ "halo-role",
+ "identity-role",
  "metrics-trait",
  "profile-trait",
  "sentences",
  "serde",
  "serde_json",
  "view",
+]
+
+[[package]]
+name = "computers-view"
+version = "0.1.0"
+dependencies = [
+ "abi",
+ "futures",
+ "halo-role",
+ "program",
+ "sentences",
+ "validators-role",
+ "view",
+ "vote-view",
 ]
 
 [[package]]
@@ -2642,34 +2720,45 @@ version = "0.1.0"
 dependencies = [
  "abi",
  "access",
- "access-contract",
+ "access-role",
  "awaits",
- "awaits-contract",
+ "awaits-role",
  "blob",
  "blobs",
+ "blobs-role",
  "borsh",
  "borsh-json",
  "crosspond",
- "crosspond-contract",
  "crosspond-rig",
+ "crosspond-role",
+ "crosspond-trait",
  "egress-contract",
+ "encryption",
+ "encryption-role",
+ "followed-trait",
  "halo",
- "halo-contract",
+ "halo-role",
  "identity",
- "identity-contract",
+ "identity-role",
+ "light",
+ "mls",
+ "mls-role",
  "ownership",
- "ownership-contract",
+ "ownership-role",
+ "placed-trait",
  "program",
  "programs",
- "programs-contract",
+ "programs-role",
+ "resource-trait",
  "scheduler",
- "scheduler-contract",
+ "scheduler-role",
  "serde_json",
  "sessions",
  "sessions-trait",
  "store",
+ "subscriptions-trait",
+ "validators-role",
  "valset",
- "valset-contract",
 ]
 
 [[package]]
@@ -2681,18 +2770,21 @@ dependencies = [
  "approvals",
  "approvals-trait",
  "awaits",
- "awaits-contract",
+ "awaits-role",
  "base64 0.22.1",
  "borsh",
  "connect-contract",
  "describe",
- "halo-contract",
+ "halo-role",
  "identity",
  "identity-contract",
+ "identity-role",
+ "moves",
  "pending-trait",
  "program",
- "programs-contract",
+ "programs-role",
  "scheduler",
+ "scheduler-role",
  "store",
  "workspace-trait",
 ]
@@ -2702,7 +2794,7 @@ name = "connect-contract"
 version = "0.1.0"
 dependencies = [
  "abi",
- "awaits-contract",
+ "awaits-role",
  "base64 0.22.1",
  "borsh",
  "program",
@@ -2731,16 +2823,17 @@ name = "connect-view"
 version = "0.1.0"
 dependencies = [
  "abi",
+ "computers-view",
  "connect-contract",
  "ducklink",
- "halo-contract",
- "hosting-view",
+ "futures",
+ "halo-role",
  "program",
- "programs-contract",
+ "programs-role",
  "schedule-view",
  "sentences",
  "serde",
- "valset-contract",
+ "validators-role",
  "view",
  "vote-view",
 ]
@@ -2756,7 +2849,7 @@ dependencies = [
 [[package]]
 name = "consensus"
 version = "0.1.0"
-source = "git+duck://duckpond-725bcad1/forge/core?rev=0a4fb67b55798723eecad35f5426a0784a422f4f#0a4fb67b55798723eecad35f5426a0784a422f4f"
+source = "git+duck://duckpond-725bcad1/forge/core?rev=52c4a47cc1c4610340d149fffcce8cd2773b02c9#52c4a47cc1c4610340d149fffcce8cd2773b02c9"
 dependencies = [
  "abi",
  "arc-swap",
@@ -2853,7 +2946,7 @@ dependencies = [
  "abi",
  "borsh",
  "design",
- "identity-contract",
+ "identity-role",
  "messaging-trait",
  "prose",
  "serde",
@@ -2875,6 +2968,7 @@ dependencies = [
  "conversations-contract",
  "crosspond",
  "crosspond-trait",
+ "deeds-trait",
  "describe",
  "design",
  "ducklink",
@@ -2882,7 +2976,7 @@ dependencies = [
  "files-trait",
  "heard-text",
  "identity",
- "identity-contract",
+ "identity-role",
  "messaging-trait",
  "mls-check",
  "mls-groups",
@@ -2890,20 +2984,21 @@ dependencies = [
  "notifications-trait",
  "notifier-trait",
  "ownership",
- "ownership-contract",
+ "ownership-role",
  "program",
  "programs",
- "programs-contract",
+ "programs-role",
  "proptest",
  "resource-trait",
  "scheduler",
- "scheduler-contract",
+ "scheduler-role",
  "serde_json",
  "store",
  "subscriptions-trait",
  "tool-answers",
  "transcripts-trait",
  "words",
+ "written-trait",
 ]
 
 [[package]]
@@ -2917,7 +3012,7 @@ dependencies = [
  "describe",
  "design",
  "ducklink",
- "identity-contract",
+ "identity-role",
  "messaging-trait",
  "mls-groups",
  "notifier-trait",
@@ -2976,7 +3071,6 @@ dependencies = [
  "scheduler",
  "store",
  "valset",
- "valset-contract",
  "view",
 ]
 
@@ -2996,6 +3090,7 @@ dependencies = [
  "chat",
  "conversations",
  "conversations-contract",
+ "conversations-sealed",
  "ducklink",
  "emojis",
  "fence-view",
@@ -3010,7 +3105,7 @@ dependencies = [
  "harness-provider-trait",
  "hurdle-view",
  "identity",
- "identity-contract",
+ "identity-role",
  "image",
  "markdown",
  "mention-view",
@@ -3018,11 +3113,11 @@ dependencies = [
  "model-wire",
  "notifications-trait",
  "ownership",
- "ownership-contract",
+ "ownership-role",
  "policy-view",
  "program",
  "programs",
- "programs-contract",
+ "programs-role",
  "proof-view",
  "resource-trait",
  "rig",
@@ -3036,6 +3131,7 @@ dependencies = [
  "sha2 0.10.9",
  "store",
  "trust-view",
+ "validators-role",
  "valset",
  "view",
  "vote-view",
@@ -3380,35 +3476,37 @@ version = "0.1.0"
 dependencies = [
  "abi",
  "awaits",
- "awaits-contract",
+ "awaits-role",
  "borsh",
  "commonware-codec",
  "commonware-cryptography",
  "commonware-runtime",
+ "conformance",
  "crosspond-contract",
  "crosspond-rig",
+ "crosspond-role",
  "crosspond-trait",
  "describe",
  "ducklink",
  "egress-trait",
- "halo-contract",
+ "halo-role",
  "identity",
- "identity-contract",
+ "identity-role",
  "keyscheme",
  "light",
  "moves",
  "node",
  "pending-trait",
  "program",
- "programs-contract",
+ "programs-role",
  "scheduler",
- "scheduler-contract",
+ "scheduler-role",
  "state",
  "state-proof",
  "store",
  "subscriptions-trait",
+ "validators-role",
  "valset",
- "valset-contract",
 ]
 
 [[package]]
@@ -3416,10 +3514,11 @@ name = "crosspond-contract"
 version = "0.1.0"
 dependencies = [
  "abi",
- "awaits-contract",
+ "awaits-role",
  "borsh",
+ "crosspond-role",
  "crosspond-trait",
- "identity-contract",
+ "identity-role",
  "program",
 ]
 
@@ -3451,13 +3550,23 @@ dependencies = [
  "commonware-runtime",
  "commonware-utils",
  "consensus",
- "halo-contract",
+ "halo-role",
  "light",
  "node",
  "program",
  "state",
  "store",
  "tempfile",
+]
+
+[[package]]
+name = "crosspond-role"
+version = "0.1.0"
+dependencies = [
+ "abi",
+ "borsh",
+ "crosspond-trait",
+ "program",
 ]
 
 [[package]]
@@ -3632,9 +3741,20 @@ dependencies = [
 ]
 
 [[package]]
+name = "deeds-trait"
+version = "0.1.0"
+dependencies = [
+ "borsh",
+ "pack",
+ "program",
+ "records",
+ "resource-trait",
+]
+
+[[package]]
 name = "delivery"
 version = "0.1.0"
-source = "git+duck://duckpond-725bcad1/forge/core?rev=0a4fb67b55798723eecad35f5426a0784a422f4f#0a4fb67b55798723eecad35f5426a0784a422f4f"
+source = "git+duck://duckpond-725bcad1/forge/core?rev=52c4a47cc1c4610340d149fffcce8cd2773b02c9#52c4a47cc1c4610340d149fffcce8cd2773b02c9"
 dependencies = [
  "base64 0.22.1",
  "chacha20poly1305 0.11.0",
@@ -3723,7 +3843,7 @@ name = "design"
 version = "0.1.0"
 dependencies = [
  "abi",
- "identity-contract",
+ "identity-role",
  "program",
  "sentence",
  "sentences",
@@ -3733,7 +3853,7 @@ dependencies = [
 [[package]]
 name = "device-code"
 version = "0.1.0"
-source = "git+duck://duckpond-725bcad1/forge/core?rev=0a4fb67b55798723eecad35f5426a0784a422f4f#0a4fb67b55798723eecad35f5426a0784a422f4f"
+source = "git+duck://duckpond-725bcad1/forge/core?rev=52c4a47cc1c4610340d149fffcce8cd2773b02c9#52c4a47cc1c4610340d149fffcce8cd2773b02c9"
 dependencies = [
  "abi",
  "chacha20poly1305 0.10.1",
@@ -3755,7 +3875,6 @@ dependencies = [
  "mls-keys",
  "mls-member",
  "mls-view",
- "valset-contract",
  "view",
 ]
 
@@ -3827,7 +3946,7 @@ dependencies = [
 [[package]]
 name = "disk"
 version = "0.1.0"
-source = "git+duck://duckpond-725bcad1/forge/core?rev=0a4fb67b55798723eecad35f5426a0784a422f4f#0a4fb67b55798723eecad35f5426a0784a422f4f"
+source = "git+duck://duckpond-725bcad1/forge/core?rev=52c4a47cc1c4610340d149fffcce8cd2773b02c9#52c4a47cc1c4610340d149fffcce8cd2773b02c9"
 dependencies = [
  "commonware-runtime",
  "commonware-storage",
@@ -3866,7 +3985,7 @@ checksum = "4c3cf4824e2d5f025c7b531afcb2325364084a16806f6d47fbc1f5fbd9960590"
 [[package]]
 name = "ducklink"
 version = "0.1.0"
-source = "git+duck://duckpond-725bcad1/forge/core?rev=0a4fb67b55798723eecad35f5426a0784a422f4f#0a4fb67b55798723eecad35f5426a0784a422f4f"
+source = "git+duck://duckpond-725bcad1/forge/core?rev=52c4a47cc1c4610340d149fffcce8cd2773b02c9#52c4a47cc1c4610340d149fffcce8cd2773b02c9"
 dependencies = [
  "abi",
  "borsh",
@@ -3875,7 +3994,7 @@ dependencies = [
 [[package]]
 name = "ducktape-home"
 version = "0.1.0"
-source = "git+duck://duckpond-725bcad1/forge/core?rev=0a4fb67b55798723eecad35f5426a0784a422f4f#0a4fb67b55798723eecad35f5426a0784a422f4f"
+source = "git+duck://duckpond-725bcad1/forge/core?rev=52c4a47cc1c4610340d149fffcce8cd2773b02c9#52c4a47cc1c4610340d149fffcce8cd2773b02c9"
 
 [[package]]
 name = "ducktape-sealed"
@@ -3906,6 +4025,7 @@ dependencies = [
  "encryption",
  "encryption-client",
  "encryption-contract",
+ "encryption-role",
  "error",
  "file-type",
  "files",
@@ -3918,6 +4038,7 @@ dependencies = [
  "identity",
  "identity-client",
  "identity-contract",
+ "identity-role",
  "keyscheme",
  "keystore",
  "mail",
@@ -3932,7 +4053,7 @@ dependencies = [
  "node-wire",
  "ownership",
  "program",
- "programs-contract",
+ "programs-role",
  "scheduler",
  "secrets",
  "secrets-contract",
@@ -3945,6 +4066,7 @@ dependencies = [
  "tempfile",
  "tokio",
  "valset",
+ "valset-contract",
  "zeroize",
 ]
 
@@ -4047,19 +4169,20 @@ dependencies = [
  "halo",
  "halo-queue",
  "identity",
- "identity-contract",
+ "identity-role",
  "moves",
  "ownership",
- "ownership-contract",
+ "ownership-role",
  "pending-trait",
+ "placed-trait",
  "program",
  "programs",
- "programs-contract",
+ "programs-role",
  "scheduler",
- "scheduler-contract",
+ "scheduler-role",
  "store",
+ "validators-role",
  "valset",
- "valset-contract",
 ]
 
 [[package]]
@@ -4069,8 +4192,8 @@ dependencies = [
  "abi",
  "borsh",
  "describe",
- "identity-contract",
- "ownership-contract",
+ "identity-role",
+ "ownership-role",
  "pending-trait",
  "program",
  "store",
@@ -4103,6 +4226,28 @@ dependencies = [
  "pending-trait",
  "program",
  "records",
+]
+
+[[package]]
+name = "egress-view"
+version = "0.1.0"
+dependencies = [
+ "abi",
+ "computers-view",
+ "egress-contract",
+ "futures",
+ "halo-role",
+ "program",
+ "programs-role",
+ "schedule-view",
+ "sentences",
+ "serde",
+ "setting-view",
+ "software-trait",
+ "updating",
+ "validators-role",
+ "view",
+ "vote-view",
 ]
 
 [[package]]
@@ -4159,25 +4304,28 @@ dependencies = [
  "abi",
  "attribution",
  "awaits",
- "awaits-contract",
+ "awaits-role",
  "borsh",
- "conversations-contract",
  "describe",
  "ducklink",
  "egress-trait",
  "email-contract",
- "encryption-contract",
- "halo-contract",
- "identity-contract",
+ "encryption-role",
+ "halo-role",
+ "identity-role",
+ "messaging-trait",
  "moves",
  "notifications-trait",
  "notifier-trait",
+ "other-encryption",
+ "other-messaging",
  "ownership",
- "ownership-contract",
+ "ownership-role",
  "pending-trait",
  "program",
+ "resource-trait",
  "scheduler",
- "scheduler-contract",
+ "scheduler-role",
  "store",
 ]
 
@@ -4204,11 +4352,12 @@ version = "0.1.0"
 dependencies = [
  "abi",
  "borsh",
- "conversations-contract",
  "describe",
- "encryption-contract",
+ "encryption-role",
+ "messaging-trait",
  "notifier-trait",
  "program",
+ "resource-trait",
  "store",
 ]
 
@@ -4238,7 +4387,7 @@ dependencies = [
  "conversations-sealed",
  "devices-sealed",
  "email-contract",
- "encryption-contract",
+ "encryption-role",
  "error",
  "futures",
  "mail",
@@ -4265,18 +4414,18 @@ dependencies = [
  "email-sealed",
  "encryption",
  "encryption-client",
- "encryption-contract",
+ "encryption-role",
  "file-reads",
  "files-sealed",
  "futures",
  "halo",
- "identity-contract",
+ "identity-role",
  "mail",
  "markdown",
- "mls-contract",
+ "mls-role",
  "mls-view",
  "ownership",
- "ownership-contract",
+ "ownership-role",
  "policy-view",
  "program",
  "proof-view",
@@ -4343,17 +4492,18 @@ dependencies = [
  "abi",
  "ahead-trait",
  "borsh",
+ "conformance",
  "describe",
  "ducklink",
  "encryption-contract",
- "identity-contract",
- "mls-contract",
+ "encryption-role",
+ "identity-role",
+ "mls-role",
  "moves",
- "notifier-trait",
+ "other-mls",
  "program",
- "resource-trait",
  "scheduler",
- "scheduler-contract",
+ "scheduler-role",
  "store",
  "subscriber-trait",
  "subscriptions-trait",
@@ -4364,14 +4514,15 @@ name = "encryption-client"
 version = "0.1.0"
 dependencies = [
  "borsh",
- "ducklink",
  "encryption",
  "encryption-client",
  "encryption-contract",
+ "encryption-role",
  "error",
  "futures",
- "mls-contract",
  "mls-keys",
+ "mls-role",
+ "other-mls",
  "program",
  "rig",
  "scheduler",
@@ -4387,18 +4538,10 @@ dependencies = [
 name = "encryption-contract"
 version = "0.1.0"
 dependencies = [
- "abi",
  "borsh",
  "describe",
- "encryption-contract",
- "error",
- "futures",
- "notifier-trait",
+ "encryption-role",
  "program",
- "resource-trait",
- "serde",
- "store",
- "view",
 ]
 
 [[package]]
@@ -4418,16 +4561,35 @@ dependencies = [
 ]
 
 [[package]]
+name = "encryption-role"
+version = "0.1.0"
+dependencies = [
+ "abi",
+ "borsh",
+ "describe",
+ "encryption-role",
+ "error",
+ "futures",
+ "notifier-trait",
+ "program",
+ "resource-trait",
+ "serde",
+ "store",
+ "view",
+]
+
+[[package]]
 name = "encryption-view"
 version = "0.1.0"
 dependencies = [
- "conversations-contract",
  "encryption",
  "encryption-client",
  "encryption-contract",
+ "encryption-role",
  "futures",
- "mls-contract",
+ "mls-role",
  "program",
+ "resource-trait",
  "rig",
  "scheduler",
  "sentences",
@@ -4505,8 +4667,7 @@ dependencies = [
 name = "example-view"
 version = "0.1.0"
 dependencies = [
- "identity",
- "identity-contract",
+ "identity-role",
  "sentences",
  "serde",
  "view",
@@ -4529,11 +4690,11 @@ dependencies = [
  "forge",
  "futures",
  "identity",
- "identity-contract",
- "ownership-contract",
+ "identity-role",
+ "ownership-role",
  "program",
  "programs",
- "programs-contract",
+ "programs-role",
  "rig",
  "rooms-trait",
  "schedule-view",
@@ -4541,10 +4702,9 @@ dependencies = [
  "sentences",
  "serde",
  "serde_json",
+ "validators-role",
  "valset",
- "valset-contract",
  "view",
- "vote-view",
 ]
 
 [[package]]
@@ -4590,7 +4750,7 @@ version = "0.1.0"
 dependencies = [
  "abi",
  "awaits",
- "awaits-contract",
+ "awaits-role",
  "borsh",
  "describe",
  "ducklink",
@@ -4599,16 +4759,16 @@ dependencies = [
  "figures-trait",
  "flate2",
  "identity",
- "identity-contract",
+ "identity-role",
  "jiff 1.1.1",
  "moves",
  "ownership",
- "ownership-contract",
+ "ownership-role",
  "pending-trait",
  "program",
  "quick-xml",
  "scheduler",
- "scheduler-contract",
+ "scheduler-role",
  "sentence",
  "sentences",
  "serde_json",
@@ -4626,7 +4786,7 @@ dependencies = [
  "borsh",
  "describe",
  "program",
- "scheduler-contract",
+ "scheduler-role",
  "store",
 ]
 
@@ -4653,8 +4813,8 @@ dependencies = [
  "abi",
  "ducklink",
  "feeds-contract",
- "identity-contract",
- "ownership-contract",
+ "identity-role",
+ "ownership-role",
  "sentences",
  "serde",
  "view",
@@ -4723,6 +4883,8 @@ name = "file-reads"
 version = "0.1.0"
 dependencies = [
  "files-trait",
+ "futures",
+ "ownership-role",
  "unicode-normalization",
  "view",
 ]
@@ -4737,8 +4899,8 @@ version = "0.1.0"
 dependencies = [
  "abi",
  "access",
- "access-contract",
- "awaits-contract",
+ "access-role",
+ "awaits-role",
  "borsh",
  "confirming-trait",
  "conformance",
@@ -4748,18 +4910,19 @@ dependencies = [
  "files-contract",
  "files-trait",
  "gitcore",
- "halo-contract",
+ "halo-role",
  "hierarchy-trait",
- "identity-contract",
+ "identity-role",
  "mls-groups",
  "model-wire",
  "moves",
  "ownership",
- "ownership-contract",
+ "ownership-role",
  "program",
  "programs",
- "programs-contract",
- "scheduler-contract",
+ "programs-role",
+ "resource-trait",
+ "scheduler-role",
  "sentence",
  "sentences",
  "serde_json",
@@ -4783,7 +4946,7 @@ dependencies = [
  "files-trait",
  "mls-groups",
  "program",
- "programs-contract",
+ "programs-role",
  "store",
  "text-reads",
  "unicode-normalization",
@@ -4828,7 +4991,7 @@ dependencies = [
  "mls-view",
  "ownership",
  "program",
- "programs-contract",
+ "programs-role",
  "rand_chacha 0.10.0",
  "rand_core 0.10.1",
  "rig",
@@ -4868,17 +5031,16 @@ dependencies = [
  "files-sealed",
  "files-trait",
  "futures",
- "halo-contract",
  "identity",
- "identity-contract",
+ "identity-role",
  "markdown",
  "mls-member",
  "mls-view",
  "ownership",
- "ownership-contract",
+ "ownership-role",
  "policy-view",
  "profile-trait",
- "programs-contract",
+ "programs-role",
  "rig",
  "scene-view",
  "scheduler",
@@ -4911,7 +5073,7 @@ checksum = "ef25905e51abafe4dcea6c15fec58c57b601cdbd0ee53d22ea1d3016c587d39b"
 [[package]]
 name = "finding"
 version = "0.1.0"
-source = "git+duck://duckpond-725bcad1/forge/core?rev=0a4fb67b55798723eecad35f5426a0784a422f4f#0a4fb67b55798723eecad35f5426a0784a422f4f"
+source = "git+duck://duckpond-725bcad1/forge/core?rev=52c4a47cc1c4610340d149fffcce8cd2773b02c9#52c4a47cc1c4610340d149fffcce8cd2773b02c9"
 dependencies = [
  "abi",
  "borsh",
@@ -4961,7 +5123,7 @@ dependencies = [
 [[package]]
 name = "fluent31"
 version = "0.1.0"
-source = "git+duck://duckpond-725bcad1/forge/core?rev=0a4fb67b55798723eecad35f5426a0784a422f4f#0a4fb67b55798723eecad35f5426a0784a422f4f"
+source = "git+duck://duckpond-725bcad1/forge/core?rev=52c4a47cc1c4610340d149fffcce8cd2773b02c9#52c4a47cc1c4610340d149fffcce8cd2773b02c9"
 dependencies = [
  "crc32fast",
  "crossbeam-skiplist",
@@ -4986,15 +5148,27 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "77ce24cb58228fbb8aa041425bb1050850ac19177686ea6e0f41a70416f56fdb"
 
 [[package]]
+name = "followed-trait"
+version = "0.1.0"
+dependencies = [
+ "abi",
+ "borsh",
+ "pack",
+ "program",
+ "programs-role",
+ "records",
+]
+
+[[package]]
 name = "forge"
 version = "0.1.0"
 dependencies = [
  "abi",
  "access",
- "access-contract",
+ "access-role",
  "attribution",
  "awaits",
- "awaits-contract",
+ "awaits-role",
  "borsh",
  "both-edits",
  "conformance",
@@ -5007,22 +5181,22 @@ dependencies = [
  "forge-contract",
  "forge-trait",
  "gitcore",
- "identity-contract",
+ "identity-role",
  "messaging-trait",
  "moves",
  "notifications-trait",
  "notifier-trait",
  "other-messaging",
  "ownership",
- "ownership-contract",
+ "ownership-role",
  "profile-trait",
  "program",
  "programs",
- "programs-contract",
+ "programs-role",
  "resource-trait",
  "runtime",
  "scheduler",
- "scheduler-contract",
+ "scheduler-role",
  "serde",
  "serde_json",
  "sha2 0.10.9",
@@ -5030,7 +5204,7 @@ dependencies = [
  "subscriptions-trait",
  "text-reads",
  "tool-answers",
- "valset-contract",
+ "validators-role",
  "words",
 ]
 
@@ -5041,7 +5215,7 @@ dependencies = [
  "abi",
  "access",
  "awaits",
- "awaits-contract",
+ "awaits-role",
  "borsh",
  "describe",
  "ducklink",
@@ -5051,16 +5225,16 @@ dependencies = [
  "forge-ci-contract",
  "forge-contract",
  "gitcore",
- "identity-contract",
+ "identity-role",
  "messaging-trait",
  "other-messaging",
  "ownership",
  "pending-trait",
  "program",
- "programs-contract",
+ "programs-role",
  "runner-trait",
  "scheduler",
- "scheduler-contract",
+ "scheduler-role",
  "sentence",
  "sentences",
  "serde",
@@ -5080,7 +5254,7 @@ dependencies = [
  "forge-contract",
  "pending-trait",
  "program",
- "scheduler-contract",
+ "scheduler-role",
  "store",
 ]
 
@@ -5111,10 +5285,10 @@ dependencies = [
  "forge-trait",
  "gitcore",
  "notifier-trait",
- "ownership-contract",
+ "ownership-role",
  "program",
  "resource-trait",
- "scheduler-contract",
+ "scheduler-role",
  "store",
  "text-reads",
 ]
@@ -5140,7 +5314,7 @@ name = "forge-sync"
 version = "0.1.0"
 dependencies = [
  "abi",
- "awaits-contract",
+ "awaits-role",
  "borsh",
  "crosspond-trait",
  "describe",
@@ -5149,14 +5323,13 @@ dependencies = [
  "forge-sync-contract",
  "forge-sync-protocol",
  "gitcore",
- "halo-contract",
  "halo-queue",
- "identity-contract",
+ "halo-role",
+ "identity-role",
  "program",
- "programs",
- "programs-contract",
+ "programs-role",
  "protocol",
- "scheduler-contract",
+ "scheduler-role",
  "store",
  "subscriber-trait",
  "subscriptions-trait",
@@ -5208,6 +5381,7 @@ version = "0.1.0"
 dependencies = [
  "abi",
  "borsh",
+ "describe",
  "pack",
  "program",
  "records",
@@ -5219,7 +5393,7 @@ version = "0.1.0"
 dependencies = [
  "abi",
  "access",
- "access-contract",
+ "access-role",
  "borsh",
  "both-edits",
  "chat",
@@ -5233,17 +5407,14 @@ dependencies = [
  "forge-contract",
  "founding",
  "gitcore",
- "identity",
- "identity-contract",
+ "identity-role",
  "markdown",
  "messaging-trait",
- "ownership",
- "ownership-contract",
+ "ownership-role",
  "policy-view",
  "profile-trait",
  "program",
- "programs",
- "programs-contract",
+ "programs-role",
  "rig",
  "schema-view",
  "sentences",
@@ -5268,6 +5439,7 @@ version = "0.1.0"
 dependencies = [
  "abi",
  "access",
+ "access-role",
  "acp",
  "acp-adapter-antigravity",
  "acp-adapter-claude-code",
@@ -5281,8 +5453,10 @@ dependencies = [
  "arena",
  "attribution",
  "awaits",
+ "awaits-role",
  "blob",
  "blobs",
+ "blobs-role",
  "borsh",
  "borsh-json",
  "chat",
@@ -5290,10 +5464,12 @@ dependencies = [
  "connect",
  "conversations",
  "crosspond",
+ "crosspond-role",
  "describe",
  "egress",
  "email",
  "encryption",
+ "encryption-role",
  "feeds",
  "files",
  "forge",
@@ -5302,17 +5478,18 @@ dependencies = [
  "futures",
  "gitcore",
  "halo",
- "halo-contract",
+ "halo-role",
  "harness",
  "hierarchy",
  "huddle",
  "identity",
- "identity-contract",
+ "identity-role",
  "languages",
  "light",
  "mash",
  "metrics",
  "mls",
+ "mls-role",
  "model",
  "model-adapter-anthropic",
  "model-adapter-google",
@@ -5320,23 +5497,35 @@ dependencies = [
  "model-adapter-openai",
  "model-adapter-trait",
  "model-adapter-vllm",
+ "notifications-role",
+ "other-blobs",
+ "other-halo",
+ "other-identity",
+ "other-programs",
+ "other-validators",
  "ownership",
+ "ownership-role",
  "pack",
  "pages",
  "parts",
  "profile",
  "program",
+ "program-client",
  "programs",
+ "programs-role",
  "promises",
  "protocol",
  "push",
+ "push-role",
  "quickchat",
  "rank",
  "release",
  "scheduler",
+ "scheduler-role",
  "secrets",
  "serde_json",
  "sessions",
+ "sessions-role",
  "sidebar",
  "sketch",
  "speech",
@@ -5351,6 +5540,7 @@ dependencies = [
  "transcripts",
  "triggers",
  "updates",
+ "validators-role",
  "valset",
  "wasm-encoder 0.251.0",
  "wasmparser 0.251.0",
@@ -5632,7 +5822,7 @@ dependencies = [
 [[package]]
 name = "gitcore"
 version = "0.1.0"
-source = "git+duck://duckpond-725bcad1/forge/core?rev=0a4fb67b55798723eecad35f5426a0784a422f4f#0a4fb67b55798723eecad35f5426a0784a422f4f"
+source = "git+duck://duckpond-725bcad1/forge/core?rev=52c4a47cc1c4610340d149fffcce8cd2773b02c9#52c4a47cc1c4610340d149fffcce8cd2773b02c9"
 dependencies = [
  "miniz_oxide 0.8.9",
  "sha1-checked",
@@ -5761,19 +5951,23 @@ dependencies = [
  "abi",
  "awaits",
  "borsh",
+ "conformance",
  "describe",
+ "followed-trait",
  "halo-contract",
+ "halo-role",
  "identity",
- "identity-contract",
+ "identity-role",
  "moves",
  "ownership",
- "ownership-contract",
+ "ownership-role",
+ "placed-trait",
  "program",
- "programs-contract",
- "scheduler-contract",
+ "programs-role",
+ "scheduler-role",
  "store",
+ "validators-role",
  "valset",
- "valset-contract",
 ]
 
 [[package]]
@@ -5783,8 +5977,8 @@ dependencies = [
  "abi",
  "borsh",
  "describe",
+ "halo-role",
  "program",
- "store",
 ]
 
 [[package]]
@@ -5801,7 +5995,7 @@ version = "0.1.0"
 dependencies = [
  "abi",
  "borsh",
- "halo-contract",
+ "halo-role",
  "harness-provider-trait",
  "pending-trait",
  "program",
@@ -5816,12 +6010,14 @@ dependencies = [
  "acp",
  "acp-adapter-trait",
  "borsh",
- "halo-contract",
+ "followed-trait",
  "halo-queue",
- "identity-contract",
+ "halo-role",
+ "identity-role",
  "model-wire",
  "pending-trait",
  "program",
+ "programs-role",
  "serde",
  "serde_json",
  "store",
@@ -5833,9 +6029,8 @@ version = "0.1.0"
 dependencies = [
  "abi",
  "borsh",
- "forge-ci-contract",
  "halo-queue",
- "identity-contract",
+ "identity-role",
  "program",
  "runner-trait",
  "store",
@@ -5849,9 +6044,11 @@ dependencies = [
  "blob",
  "borsh",
  "compute",
+ "ducklink",
  "files",
- "forge-contract",
+ "forge-trait",
  "halo-queue",
+ "halo-role",
  "program",
  "serde_json",
  "store",
@@ -5863,17 +6060,17 @@ name = "halo-extension-connect-halo"
 version = "0.1.0"
 dependencies = [
  "abi",
- "awaits-contract",
+ "awaits-role",
  "borsh",
  "borsh-json",
  "connect",
  "design",
- "halo-contract",
  "halo-extension-workspace-contract",
  "halo-http",
- "identity-contract",
+ "halo-role",
+ "identity-role",
  "program",
- "programs-contract",
+ "programs-role",
  "sentences",
  "serde",
  "serde_json",
@@ -5892,18 +6089,19 @@ dependencies = [
  "crosspond",
  "crosspond-contract",
  "crosspond-rig",
- "halo-contract",
+ "followed-trait",
+ "halo-role",
  "identity",
- "identity-contract",
+ "identity-role",
  "keyscheme",
  "pack",
  "program",
- "programs-contract",
+ "programs-role",
  "protocol",
  "scheduler",
  "store",
+ "validators-role",
  "valset",
- "valset-contract",
 ]
 
 [[package]]
@@ -5927,9 +6125,9 @@ dependencies = [
  "blob",
  "borsh",
  "email",
- "encryption-contract",
- "halo-contract",
+ "encryption-role",
  "halo-http",
+ "halo-role",
  "program",
 ]
 
@@ -5943,8 +6141,8 @@ dependencies = [
  "files",
  "files-contract",
  "files-sealed",
- "halo-contract",
  "halo-queue",
+ "halo-role",
  "identity",
  "identity-contract",
  "mls-groups",
@@ -5960,11 +6158,12 @@ dependencies = [
  "abi",
  "blob",
  "borsh",
+ "followed-trait",
  "forge-contract",
  "forge-sync",
  "gitcore",
- "halo-contract",
  "halo-queue",
+ "halo-role",
  "program",
 ]
 
@@ -5992,15 +6191,15 @@ version = "0.1.0"
 dependencies = [
  "abi",
  "base64 0.22.1",
+ "blob",
  "borsh",
  "delivery",
- "files",
- "files-contract",
+ "followed-trait",
  "halo",
- "halo-contract",
  "halo-extension-model-contract",
  "halo-queue",
- "identity-contract",
+ "halo-role",
+ "identity-role",
  "model",
  "model-adapter-anthropic",
  "model-adapter-google",
@@ -6148,7 +6347,7 @@ dependencies = [
  "abi",
  "borsh",
  "halo-queue",
- "identity-contract",
+ "identity-role",
  "program",
  "serde",
  "serde_json",
@@ -6163,13 +6362,12 @@ dependencies = [
  "abi",
  "blob",
  "borsh",
- "files-contract",
- "halo-contract",
+ "followed-trait",
  "halo-extension-workspace-contract",
  "halo-queue",
+ "halo-role",
  "model-wire",
  "program",
- "programs-contract",
  "regex",
  "serde",
  "serde_json",
@@ -6201,18 +6399,27 @@ version = "0.1.0"
 dependencies = [
  "abi",
  "awaits",
- "awaits-contract",
+ "awaits-role",
  "blob",
  "borsh",
+ "followed-trait",
  "halo",
- "halo-contract",
- "ownership-contract",
+ "halo-role",
  "pending-trait",
  "program",
- "programs-contract",
+ "programs-role",
  "scheduler",
- "scheduler-contract",
+ "scheduler-role",
  "store",
+]
+
+[[package]]
+name = "halo-role"
+version = "0.1.0"
+dependencies = [
+ "abi",
+ "borsh",
+ "program",
 ]
 
 [[package]]
@@ -6231,31 +6438,30 @@ version = "0.1.0"
 dependencies = [
  "abi",
  "access",
- "access-contract",
+ "access-role",
  "acp",
  "acp-adapter-antigravity",
  "acp-adapter-claude-code",
  "activity",
  "agents-trait",
  "approvals",
- "approvals-contract",
+ "approvals-trait",
  "asker-trait",
  "attribution",
  "awaits",
- "awaits-contract",
+ "awaits-role",
  "base64 0.22.1",
  "blob",
  "blobs",
  "borsh",
  "borsh-json",
  "chat",
- "chat-contract",
  "chrono",
  "compute",
  "conformance",
  "conversations",
- "conversations-contract",
  "crosspond-trait",
+ "deeds-trait",
  "describe",
  "design",
  "ducklink",
@@ -6268,16 +6474,16 @@ dependencies = [
  "forge-trait",
  "gitcore",
  "halo",
- "halo-contract",
  "halo-extension-compute-contract",
  "halo-extension-rank-contract",
  "halo-extension-workspace-contract",
  "halo-queue",
+ "halo-role",
  "harness-contract",
  "harness-provider-trait",
  "heard-text",
  "identity",
- "identity-contract",
+ "identity-role",
  "image",
  "json-render-spec",
  "messaging-protocol",
@@ -6292,18 +6498,20 @@ dependencies = [
  "notifications-trait",
  "notifier-trait",
  "other-messaging",
+ "other-rooms",
  "ownership",
- "ownership-contract",
+ "ownership-role",
  "pending-trait",
  "program",
  "programs",
- "programs-contract",
+ "programs-role",
  "protocol",
  "quickchat",
  "resource-trait",
+ "rooms-trait",
  "runner-trait",
  "scheduler",
- "scheduler-contract",
+ "scheduler-role",
  "sentence",
  "sentences",
  "serde",
@@ -6318,8 +6526,8 @@ dependencies = [
  "tool-answers",
  "transcripts",
  "transcripts-trait",
+ "validators-role",
  "valset",
- "valset-contract",
  "workspace",
  "workspace-trait",
 ]
@@ -6330,21 +6538,21 @@ version = "0.1.0"
 dependencies = [
  "abi",
  "agents-trait",
- "awaits-contract",
+ "awaits-role",
  "blob",
  "borsh",
  "chat",
- "chat-contract",
  "describe",
  "ducklink",
- "identity-contract",
+ "identity-role",
  "model-wire",
  "notifier-trait",
- "ownership-contract",
+ "ownership-role",
  "pending-trait",
  "program",
  "resource-trait",
- "scheduler-contract",
+ "rooms-trait",
+ "scheduler-role",
  "serde",
  "serde_json",
  "store",
@@ -6380,7 +6588,6 @@ dependencies = [
  "pending-trait",
  "program",
  "records",
- "store",
 ]
 
 [[package]]
@@ -6388,7 +6595,7 @@ name = "harness-view"
 version = "0.1.0"
 dependencies = [
  "abi",
- "access",
+ "access-role",
  "agents-trait",
  "borsh",
  "both-edits",
@@ -6406,19 +6613,19 @@ dependencies = [
  "harness",
  "harness-contract",
  "harness-provider-trait",
- "identity",
  "identity-contract",
+ "identity-role",
  "limits-view",
  "markdown",
  "messaging-trait",
  "model-wire",
  "notifications-trait",
  "notifier-trait",
- "ownership",
  "ownership-contract",
+ "ownership-role",
  "policy-view",
  "program",
- "programs",
+ "programs-role",
  "resource-trait",
  "rooms-trait",
  "sentences",
@@ -6563,13 +6770,13 @@ dependencies = [
  "ducklink",
  "hierarchy-contract",
  "hierarchy-trait",
- "identity-contract",
+ "identity-role",
  "moves",
  "personal-trait",
  "program",
- "programs-contract",
+ "programs-role",
  "resource-trait",
- "scheduler-contract",
+ "scheduler-role",
  "store",
 ]
 
@@ -6580,6 +6787,7 @@ dependencies = [
  "abi",
  "borsh",
  "describe",
+ "hierarchy-trait",
  "program",
  "store",
 ]
@@ -6651,7 +6859,7 @@ dependencies = [
 [[package]]
 name = "host"
 version = "0.1.0"
-source = "git+duck://duckpond-725bcad1/forge/core?rev=0a4fb67b55798723eecad35f5426a0784a422f4f#0a4fb67b55798723eecad35f5426a0784a422f4f"
+source = "git+duck://duckpond-725bcad1/forge/core?rev=52c4a47cc1c4610340d149fffcce8cd2773b02c9#52c4a47cc1c4610340d149fffcce8cd2773b02c9"
 dependencies = [
  "abi",
  "async-trait",
@@ -6672,24 +6880,6 @@ dependencies = [
  "stored",
  "thiserror 2.0.20",
  "tracing",
-]
-
-[[package]]
-name = "hosting-view"
-version = "0.1.0"
-dependencies = [
- "abi",
- "futures",
- "halo",
- "halo-contract",
- "program",
- "programs-contract",
- "schedule-view",
- "sentences",
- "updating",
- "valset-contract",
- "view",
- "vote-view",
 ]
 
 [[package]]
@@ -6818,23 +7008,23 @@ version = "0.1.0"
 dependencies = [
  "abi",
  "attribution",
- "awaits-contract",
+ "awaits-role",
  "borsh",
  "calls-trait",
- "chat-contract",
  "conformance",
  "describe",
  "ducklink",
  "huddle-contract",
- "identity-contract",
+ "identity-role",
  "messaging-trait",
  "notifications-trait",
  "notifier-trait",
  "program",
- "programs-contract",
+ "programs-role",
  "resource-trait",
+ "rooms-trait",
  "scheduler",
- "scheduler-contract",
+ "scheduler-role",
  "store",
  "subscriber-trait",
  "subscriptions",
@@ -6851,7 +7041,6 @@ dependencies = [
  "notifier-trait",
  "program",
  "resource-trait",
- "serde",
  "store",
  "subscriber-trait",
 ]
@@ -6878,25 +7067,23 @@ version = "0.1.0"
 dependencies = [
  "abi",
  "borsh",
- "chat",
- "chat-contract",
  "ducklink",
  "huddle",
  "huddle-contract",
- "identity",
- "identity-contract",
+ "identity-role",
  "messaging-trait",
  "program",
- "programs",
  "resource-trait",
  "rig",
- "scheduler-contract",
+ "rooms-trait",
+ "scheduler-role",
  "sentences",
  "serde",
  "serde_json",
  "store",
  "view",
  "view-gpui",
+ "voice-agents-trait",
 ]
 
 [[package]]
@@ -7100,45 +7287,48 @@ version = "0.1.0"
 dependencies = [
  "abi",
  "access",
- "access-contract",
+ "access-role",
  "ahead-trait",
  "awaits",
- "awaits-contract",
+ "awaits-role",
  "borsh",
  "borsh-json",
  "confirming-trait",
  "conformance",
- "crosspond-contract",
+ "crosspond-role",
  "crosspond-trait",
+ "deeds-trait",
  "describe",
  "design",
  "ducklink",
  "ed25519-dalek",
- "halo-contract",
+ "followed-trait",
+ "halo-role",
  "identity-contract",
+ "identity-role",
  "light",
  "mls-groups",
  "moves",
  "notifier-trait",
- "ownership-contract",
+ "ownership-role",
  "profile-trait",
  "program",
- "programs-contract",
+ "programs-role",
  "resource-trait",
- "scheduler-contract",
+ "scheduler-role",
  "sentence",
  "sentences",
  "shareable-trait",
  "store",
  "subscriptions-trait",
- "valset-contract",
+ "validators-role",
  "wasm-encoder 0.251.0",
 ]
 
 [[package]]
 name = "identity-client"
 version = "0.1.0"
-source = "git+duck://duckpond-725bcad1/forge/core?rev=0a4fb67b55798723eecad35f5426a0784a422f4f#0a4fb67b55798723eecad35f5426a0784a422f4f"
+source = "git+duck://duckpond-725bcad1/forge/core?rev=52c4a47cc1c4610340d149fffcce8cd2773b02c9#52c4a47cc1c4610340d149fffcce8cd2773b02c9"
 dependencies = [
  "abi",
  "borsh-json",
@@ -7149,6 +7339,7 @@ dependencies = [
  "keyscheme",
  "node-client",
  "node-home",
+ "program-client",
  "rand 0.8.8",
  "serde",
  "serde_json",
@@ -7162,9 +7353,9 @@ dependencies = [
  "abi",
  "borsh",
  "describe",
+ "identity-role",
  "program",
  "store",
- "words",
 ]
 
 [[package]]
@@ -7185,6 +7376,17 @@ dependencies = [
 ]
 
 [[package]]
+name = "identity-role"
+version = "0.1.0"
+dependencies = [
+ "abi",
+ "borsh",
+ "program",
+ "store",
+ "words",
+]
+
+[[package]]
 name = "identity-warning"
 version = "0.1.0"
 dependencies = [
@@ -7192,7 +7394,7 @@ dependencies = [
  "identity-contract",
  "sentence",
  "sentences",
- "valset-contract",
+ "validators-role",
 ]
 
 [[package]]
@@ -7534,9 +7736,9 @@ dependencies = [
  "abi",
  "borsh",
  "error",
- "identity-contract",
+ "identity-role",
  "json-render-spec",
- "programs-contract",
+ "programs-role",
  "regex",
  "sentences",
  "serde",
@@ -7603,7 +7805,7 @@ dependencies = [
 [[package]]
 name = "keyscheme"
 version = "0.1.0"
-source = "git+duck://duckpond-725bcad1/forge/core?rev=0a4fb67b55798723eecad35f5426a0784a422f4f#0a4fb67b55798723eecad35f5426a0784a422f4f"
+source = "git+duck://duckpond-725bcad1/forge/core?rev=52c4a47cc1c4610340d149fffcce8cd2773b02c9#52c4a47cc1c4610340d149fffcce8cd2773b02c9"
 dependencies = [
  "abi",
  "base64 0.22.1",
@@ -7625,7 +7827,7 @@ dependencies = [
 [[package]]
 name = "keystore"
 version = "0.1.0"
-source = "git+duck://duckpond-725bcad1/forge/core?rev=0a4fb67b55798723eecad35f5426a0784a422f4f#0a4fb67b55798723eecad35f5426a0784a422f4f"
+source = "git+duck://duckpond-725bcad1/forge/core?rev=52c4a47cc1c4610340d149fffcce8cd2773b02c9#52c4a47cc1c4610340d149fffcce8cd2773b02c9"
 dependencies = [
  "argon2",
  "base64 0.22.1",
@@ -7983,7 +8185,7 @@ dependencies = [
 [[package]]
 name = "light"
 version = "0.1.0"
-source = "git+duck://duckpond-725bcad1/forge/core?rev=0a4fb67b55798723eecad35f5426a0784a422f4f#0a4fb67b55798723eecad35f5426a0784a422f4f"
+source = "git+duck://duckpond-725bcad1/forge/core?rev=52c4a47cc1c4610340d149fffcce8cd2773b02c9#52c4a47cc1c4610340d149fffcce8cd2773b02c9"
 dependencies = [
  "abi",
  "borsh",
@@ -8017,7 +8219,7 @@ checksum = "47d9d19d1d6efa0109d2f65ff4c85cddd50bd572e5a00127ab10987290bcefae"
 [[package]]
 name = "live-wire"
 version = "0.1.0"
-source = "git+duck://duckpond-725bcad1/forge/core?rev=0a4fb67b55798723eecad35f5426a0784a422f4f#0a4fb67b55798723eecad35f5426a0784a422f4f"
+source = "git+duck://duckpond-725bcad1/forge/core?rev=52c4a47cc1c4610340d149fffcce8cd2773b02c9#52c4a47cc1c4610340d149fffcce8cd2773b02c9"
 dependencies = [
  "abi",
  "borsh",
@@ -8048,17 +8250,6 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "f9f8bd3e56ce4dfc153cf470fffbfa98c7620958b312ca5c3a4b8d5181fd13c6"
 dependencies = [
  "serde_core",
-]
-
-[[package]]
-name = "logo-view"
-version = "0.1.0"
-dependencies = [
- "abi",
- "ownership-contract",
- "profile-trait",
- "sentences",
- "view",
 ]
 
 [[package]]
@@ -8181,15 +8372,10 @@ checksum = "47e1ffaa40ddd1f3ed91f717a33c8c0ee23fff369e3aa8772b9605cc1d22f4c3"
 name = "meeting-view"
 version = "0.1.0"
 dependencies = [
- "abi",
- "crosspond-contract",
  "ducklink",
- "futures",
- "halo-contract",
+ "halo-role",
  "sentences",
- "valset-contract",
  "view",
- "vote-view",
 ]
 
 [[package]]
@@ -8199,19 +8385,20 @@ dependencies = [
  "abi",
  "activity-trait",
  "agents-trait",
+ "approvals-trait",
  "ducklink",
  "futures",
+ "halo-role",
  "identity",
  "identity-contract",
+ "identity-role",
+ "meeting-view",
  "messaging-trait",
- "ownership",
- "ownership-contract",
+ "ownership-role",
  "policy-view",
  "profile-trait",
  "program",
  "programs",
- "programs-contract",
- "resource-trait",
  "rig",
  "rooms-trait",
  "sentences",
@@ -8219,8 +8406,8 @@ dependencies = [
  "serde_json",
  "store",
  "trust-view",
+ "validators-role",
  "valset",
- "valset-contract",
  "view",
 ]
 
@@ -8244,7 +8431,7 @@ name = "mention-view"
 version = "0.1.0"
 dependencies = [
  "futures",
- "identity-contract",
+ "identity-role",
  "rig",
  "sentences",
  "serde",
@@ -8272,7 +8459,7 @@ dependencies = [
  "crosspond-trait",
  "design",
  "ducklink",
- "identity-contract",
+ "identity-role",
  "pack",
  "program",
  "records",
@@ -8296,17 +8483,17 @@ dependencies = [
  "describe",
  "ducklink",
  "figures-trait",
- "halo-contract",
  "halo-queue",
+ "halo-role",
  "identity",
  "metrics-contract",
  "metrics-trait",
  "ownership",
- "ownership-contract",
+ "ownership-role",
  "program",
- "programs-contract",
+ "programs-role",
  "scheduler",
- "scheduler-contract",
+ "scheduler-role",
  "sentence",
  "sentences",
  "serde",
@@ -8314,7 +8501,7 @@ dependencies = [
  "store",
  "subscriptions",
  "subscriptions-trait",
- "valset-contract",
+ "validators-role",
 ]
 
 [[package]]
@@ -8326,7 +8513,7 @@ dependencies = [
  "describe",
  "figures-trait",
  "program",
- "scheduler-contract",
+ "scheduler-role",
  "store",
 ]
 
@@ -8362,9 +8549,9 @@ version = "0.1.0"
 dependencies = [
  "abi",
  "ducklink",
- "identity-contract",
+ "identity-role",
  "metrics-contract",
- "ownership-contract",
+ "ownership-role",
  "sentences",
  "serde",
  "view",
@@ -8457,7 +8644,7 @@ dependencies = [
 [[package]]
 name = "mldsa"
 version = "0.1.0"
-source = "git+duck://duckpond-725bcad1/forge/core?rev=0a4fb67b55798723eecad35f5426a0784a422f4f#0a4fb67b55798723eecad35f5426a0784a422f4f"
+source = "git+duck://duckpond-725bcad1/forge/core?rev=52c4a47cc1c4610340d149fffcce8cd2773b02c9#52c4a47cc1c4610340d149fffcce8cd2773b02c9"
 dependencies = [
  "ml-dsa",
 ]
@@ -8470,29 +8657,31 @@ dependencies = [
  "ahead-trait",
  "awaits",
  "borsh",
+ "conformance",
  "describe",
  "ducklink",
  "futures",
  "halo-contract",
  "identity",
- "identity-contract",
+ "identity-role",
  "mls-client",
  "mls-contract",
  "mls-groups",
  "mls-keys",
+ "mls-role",
  "mls-view",
  "moves",
  "program",
- "programs-contract",
+ "programs-role",
  "scheduler",
- "scheduler-contract",
+ "scheduler-role",
  "seal",
  "sha2 0.10.9",
  "store",
  "subscriber-trait",
  "subscriptions",
  "subscriptions-trait",
- "valset-contract",
+ "validators-role",
 ]
 
 [[package]]
@@ -8512,17 +8701,16 @@ dependencies = [
  "borsh",
  "error",
  "futures",
- "identity-contract",
+ "identity-role",
  "mls-contract",
  "mls-groups",
  "mls-keys",
  "mls-member",
  "mls-view",
  "program",
- "programs-contract",
+ "programs-role",
  "seal",
  "store",
- "valset-contract",
  "view",
 ]
 
@@ -8530,11 +8718,10 @@ dependencies = [
 name = "mls-contract"
 version = "0.1.0"
 dependencies = [
- "abi",
  "borsh",
  "describe",
+ "mls-role",
  "program",
- "store",
 ]
 
 [[package]]
@@ -8550,7 +8737,7 @@ name = "mls-devices-view"
 version = "0.1.0"
 dependencies = [
  "futures",
- "identity-contract",
+ "identity",
  "mls",
  "mls-client",
  "mls-contract",
@@ -8625,6 +8812,17 @@ dependencies = [
 ]
 
 [[package]]
+name = "mls-role"
+version = "0.1.0"
+dependencies = [
+ "abi",
+ "borsh",
+ "describe",
+ "program",
+ "store",
+]
+
+[[package]]
 name = "mls-view"
 version = "0.1.0"
 dependencies = [
@@ -8636,6 +8834,7 @@ dependencies = [
  "mls-keys",
  "mls-member",
  "program",
+ "validators-role",
  "view",
 ]
 
@@ -8652,7 +8851,7 @@ dependencies = [
  "asker-trait",
  "attribution",
  "awaits",
- "awaits-contract",
+ "awaits-role",
  "blob",
  "borsh",
  "crosspond-trait",
@@ -8661,12 +8860,12 @@ dependencies = [
  "ducklink",
  "figures-trait",
  "halo",
- "halo-contract",
  "halo-extension-model-contract",
  "halo-queue",
+ "halo-role",
  "harness-provider-trait",
  "identity",
- "identity-contract",
+ "identity-role",
  "model-adapter-anthropic",
  "model-adapter-google",
  "model-adapter-llamacpp",
@@ -8679,12 +8878,13 @@ dependencies = [
  "notifications-trait",
  "notifier-trait",
  "ownership",
- "ownership-contract",
+ "ownership-role",
  "pending-trait",
+ "placed-trait",
  "program",
  "programs",
  "scheduler",
- "scheduler-contract",
+ "scheduler-role",
  "sentences",
  "store",
 ]
@@ -8928,18 +9128,17 @@ version = "0.1.0"
 dependencies = [
  "abi",
  "borsh",
+ "computers-view",
  "ducklink",
  "ed25519-dalek",
- "halo-contract",
  "halo-extension-model-contract",
- "hosting-view",
- "identity",
+ "halo-role",
+ "identity-role",
  "limits-view",
  "model",
- "ownership-contract",
+ "ownership-role",
  "program",
- "programs",
- "programs-contract",
+ "programs-role",
  "seal",
  "sentences",
  "serde",
@@ -8976,8 +9175,8 @@ dependencies = [
  "abi",
  "borsh",
  "program",
- "programs-contract",
- "scheduler-contract",
+ "programs-role",
+ "scheduler-role",
  "store",
 ]
 
@@ -9024,31 +9223,23 @@ version = "0.1.0"
 dependencies = [
  "abi",
  "approvals-trait",
- "crosspond",
- "crosspond-contract",
  "ducklink",
- "egress-contract",
  "futures",
  "halo",
- "halo-contract",
- "hosting-view",
- "identity",
- "identity-contract",
- "logo-view",
- "ownership",
+ "halo-role",
+ "identity-role",
  "profile-trait",
- "program",
  "programs",
- "programs-contract",
- "release",
- "release-contract",
- "releaser",
+ "programs-role",
+ "protocol",
+ "release-protocol",
  "schedule-view",
  "sentences",
  "serde",
  "serde_json",
- "updates-contract",
- "updating",
+ "setting-view",
+ "software-trait",
+ "validators-role",
  "valset",
  "valset-contract",
  "view",
@@ -9063,10 +9254,10 @@ dependencies = [
  "borsh",
  "ducklink",
  "futures",
- "identity-contract",
+ "identity-role",
  "messaging-trait",
  "program",
- "programs-contract",
+ "programs-role",
  "resource-trait",
  "sentences",
  "store",
@@ -9077,7 +9268,7 @@ dependencies = [
 [[package]]
 name = "node"
 version = "0.1.0"
-source = "git+duck://duckpond-725bcad1/forge/core?rev=0a4fb67b55798723eecad35f5426a0784a422f4f#0a4fb67b55798723eecad35f5426a0784a422f4f"
+source = "git+duck://duckpond-725bcad1/forge/core?rev=52c4a47cc1c4610340d149fffcce8cd2773b02c9#52c4a47cc1c4610340d149fffcce8cd2773b02c9"
 dependencies = [
  "abi",
  "bytes",
@@ -9100,7 +9291,7 @@ dependencies = [
 [[package]]
 name = "node-client"
 version = "0.1.0"
-source = "git+duck://duckpond-725bcad1/forge/core?rev=0a4fb67b55798723eecad35f5426a0784a422f4f#0a4fb67b55798723eecad35f5426a0784a422f4f"
+source = "git+duck://duckpond-725bcad1/forge/core?rev=52c4a47cc1c4610340d149fffcce8cd2773b02c9#52c4a47cc1c4610340d149fffcce8cd2773b02c9"
 dependencies = [
  "abi",
  "blob",
@@ -9132,7 +9323,7 @@ dependencies = [
 [[package]]
 name = "node-home"
 version = "0.1.0"
-source = "git+duck://duckpond-725bcad1/forge/core?rev=0a4fb67b55798723eecad35f5426a0784a422f4f#0a4fb67b55798723eecad35f5426a0784a422f4f"
+source = "git+duck://duckpond-725bcad1/forge/core?rev=52c4a47cc1c4610340d149fffcce8cd2773b02c9#52c4a47cc1c4610340d149fffcce8cd2773b02c9"
 dependencies = [
  "abi",
  "arc-swap",
@@ -9178,7 +9369,7 @@ dependencies = [
 [[package]]
 name = "node-seal"
 version = "0.1.0"
-source = "git+duck://duckpond-725bcad1/forge/core?rev=0a4fb67b55798723eecad35f5426a0784a422f4f#0a4fb67b55798723eecad35f5426a0784a422f4f"
+source = "git+duck://duckpond-725bcad1/forge/core?rev=52c4a47cc1c4610340d149fffcce8cd2773b02c9#52c4a47cc1c4610340d149fffcce8cd2773b02c9"
 dependencies = [
  "chacha20poly1305 0.10.1",
  "ducklink",
@@ -9192,32 +9383,28 @@ name = "node-view"
 version = "0.1.0"
 dependencies = [
  "abi",
- "blobs-contract",
- "crosspond-contract",
- "delivery",
+ "computers-view",
+ "crosspond-role",
  "ducklink",
- "ed25519-dalek",
  "futures",
  "halo",
  "halo-contract",
- "hosting-view",
- "identity",
- "identity-contract",
+ "identity-role",
  "meeting-view",
  "node-wire",
  "program",
- "programs",
- "programs-contract",
+ "programs-role",
  "rig",
  "runner-trait",
  "schedule-view",
  "sentences",
  "serde",
  "serde_json",
- "storage-words",
- "updates-contract",
+ "setting-view",
+ "software-trait",
+ "updating",
+ "validators-role",
  "valset",
- "valset-contract",
  "view",
  "vote-view",
 ]
@@ -9225,7 +9412,7 @@ dependencies = [
 [[package]]
 name = "node-wire"
 version = "0.1.0"
-source = "git+duck://duckpond-725bcad1/forge/core?rev=0a4fb67b55798723eecad35f5426a0784a422f4f#0a4fb67b55798723eecad35f5426a0784a422f4f"
+source = "git+duck://duckpond-725bcad1/forge/core?rev=52c4a47cc1c4610340d149fffcce8cd2773b02c9#52c4a47cc1c4610340d149fffcce8cd2773b02c9"
 dependencies = [
  "abi",
  "borsh",
@@ -9265,6 +9452,19 @@ dependencies = [
  "abi",
  "borsh",
  "describe",
+ "notifications-role",
+ "notifications-trait",
+ "notifier-trait",
+ "program",
+ "store",
+]
+
+[[package]]
+name = "notifications-role"
+version = "0.1.0"
+dependencies = [
+ "abi",
+ "borsh",
  "notifications-trait",
  "notifier-trait",
  "program",
@@ -9675,17 +9875,230 @@ dependencies = [
 ]
 
 [[package]]
+name = "other-access"
+version = "0.1.0"
+dependencies = [
+ "abi",
+ "access-role",
+ "borsh",
+ "conformance",
+ "identity-role",
+ "other-identity",
+ "other-ownership",
+ "ownership-role",
+ "program",
+ "store",
+]
+
+[[package]]
+name = "other-awaits"
+version = "0.1.0"
+dependencies = [
+ "abi",
+ "awaits-role",
+ "borsh",
+ "conformance",
+ "other-scheduler",
+ "program",
+ "programs-role",
+ "scheduler-role",
+ "store",
+]
+
+[[package]]
+name = "other-blobs"
+version = "0.1.0"
+dependencies = [
+ "abi",
+ "awaits-role",
+ "blob",
+ "blobs-role",
+ "borsh",
+ "conformance",
+ "program",
+ "validators-role",
+]
+
+[[package]]
+name = "other-crosspond"
+version = "0.1.0"
+dependencies = [
+ "abi",
+ "awaits",
+ "awaits-role",
+ "borsh",
+ "conformance",
+ "crosspond-role",
+ "crosspond-trait",
+ "program",
+ "scheduler",
+ "store",
+]
+
+[[package]]
+name = "other-encryption"
+version = "0.1.0"
+dependencies = [
+ "borsh",
+ "conformance",
+ "encryption-role",
+ "identity-role",
+ "program",
+ "store",
+]
+
+[[package]]
+name = "other-halo"
+version = "0.1.0"
+dependencies = [
+ "abi",
+ "borsh",
+ "conformance",
+ "followed-trait",
+ "halo-role",
+ "identity-role",
+ "placed-trait",
+ "program",
+ "programs-role",
+ "scheduler",
+ "scheduler-role",
+ "store",
+ "validators-role",
+]
+
+[[package]]
+name = "other-hierarchy"
+version = "0.1.0"
+dependencies = [
+ "abi",
+ "borsh",
+ "ducklink",
+ "hierarchy-trait",
+ "identity-role",
+ "personal-trait",
+ "program",
+ "store",
+]
+
+[[package]]
+name = "other-identity"
+version = "0.1.0"
+dependencies = [
+ "abi",
+ "borsh",
+ "conformance",
+ "crosspond-trait",
+ "ducklink",
+ "identity-role",
+ "ownership-role",
+ "program",
+ "store",
+ "subscriptions-trait",
+]
+
+[[package]]
 name = "other-messaging"
 version = "0.1.0"
 dependencies = [
  "abi",
  "borsh",
  "ducklink",
+ "files-trait",
  "messaging-trait",
  "program",
  "resource-trait",
  "store",
  "subscriptions-trait",
+ "written-trait",
+]
+
+[[package]]
+name = "other-mls"
+version = "0.1.0"
+dependencies = [
+ "abi",
+ "borsh",
+ "conformance",
+ "ducklink",
+ "mls-role",
+ "program",
+ "seal",
+ "store",
+ "subscriptions-trait",
+]
+
+[[package]]
+name = "other-ownership"
+version = "0.1.0"
+dependencies = [
+ "abi",
+ "borsh",
+ "conformance",
+ "identity-role",
+ "ownership-role",
+ "program",
+ "programs-contract",
+ "resource-trait",
+ "store",
+]
+
+[[package]]
+name = "other-programs"
+version = "0.1.0"
+dependencies = [
+ "abi",
+ "awaits-role",
+ "borsh",
+ "conformance",
+ "identity-role",
+ "program",
+ "programs-role",
+ "scheduler-role",
+ "store",
+ "subscriptions-trait",
+ "validators-role",
+]
+
+[[package]]
+name = "other-rooms"
+version = "0.1.0"
+dependencies = [
+ "borsh",
+ "program",
+ "resource-trait",
+ "rooms-trait",
+ "store",
+]
+
+[[package]]
+name = "other-scheduler"
+version = "0.1.0"
+dependencies = [
+ "abi",
+ "awaits-role",
+ "borsh",
+ "conformance",
+ "program",
+ "scheduler-role",
+ "store",
+]
+
+[[package]]
+name = "other-validators"
+version = "0.1.0"
+dependencies = [
+ "abi",
+ "approvals-trait",
+ "awaits",
+ "awaits-role",
+ "borsh",
+ "conformance",
+ "ducklink",
+ "identity-role",
+ "program",
+ "store",
+ "subscriptions-trait",
+ "validators-role",
 ]
 
 [[package]]
@@ -9704,14 +10117,18 @@ dependencies = [
  "abi",
  "borsh",
  "confirming-trait",
+ "conformance",
+ "deeds-trait",
  "describe",
  "design",
- "identity-contract",
+ "identity-role",
  "moves",
  "ownership-contract",
+ "ownership-role",
  "program",
- "programs-contract",
- "scheduler-contract",
+ "programs-role",
+ "resource-trait",
+ "scheduler-role",
  "sentence",
  "sentences",
  "store",
@@ -9724,7 +10141,7 @@ dependencies = [
  "abi",
  "borsh",
  "describe",
- "identity-contract",
+ "ownership-role",
  "program",
  "store",
 ]
@@ -9743,6 +10160,17 @@ version = "0.1.0"
 dependencies = [
  "ownership",
  "program",
+]
+
+[[package]]
+name = "ownership-role"
+version = "0.1.0"
+dependencies = [
+ "abi",
+ "borsh",
+ "identity-role",
+ "program",
+ "store",
 ]
 
 [[package]]
@@ -9790,7 +10218,7 @@ dependencies = [
  "blob",
  "borsh",
  "describe",
- "halo-contract",
+ "halo-role",
  "parts",
  "program",
  "protocol",
@@ -9815,12 +10243,11 @@ name = "pages"
 version = "0.1.0"
 dependencies = [
  "abi",
- "access-contract",
+ "access-role",
  "attribution",
  "borsh",
  "conformance",
  "conversations",
- "conversations-contract",
  "crosspond-trait",
  "describe",
  "ducklink",
@@ -9828,19 +10255,20 @@ dependencies = [
  "files-trait",
  "hierarchy",
  "hierarchy-trait",
- "identity-contract",
+ "identity-role",
  "json-render-spec",
  "messaging-trait",
  "moves",
  "notifications-trait",
  "notifier-trait",
- "ownership-contract",
+ "other-hierarchy",
  "pages-contract",
+ "pages-trait",
  "personal-trait",
  "program",
  "resource-trait",
  "scheduler",
- "scheduler-contract",
+ "scheduler-role",
  "shareable-trait",
  "store",
  "words",
@@ -9852,11 +10280,12 @@ version = "0.1.0"
 dependencies = [
  "abi",
  "borsh",
- "conversations-contract",
  "describe",
  "ducklink",
+ "messaging-trait",
  "notifier-trait",
  "program",
+ "resource-trait",
  "sha2 0.10.9",
  "store",
  "typed-link",
@@ -9880,6 +10309,16 @@ dependencies = [
 ]
 
 [[package]]
+name = "pages-trait"
+version = "0.1.0"
+dependencies = [
+ "borsh",
+ "pack",
+ "program",
+ "records",
+]
+
+[[package]]
 name = "pages-view"
 version = "0.1.0"
 dependencies = [
@@ -9897,25 +10336,24 @@ dependencies = [
  "files-sealed",
  "files-trait",
  "futures",
- "halo-contract",
  "hierarchy-trait",
- "identity",
- "identity-contract",
+ "identity-role",
  "json-render-spec",
  "markdown",
  "mention-view",
  "messaging-trait",
+ "ownership-role",
  "pages",
  "pages-contract",
  "profile-trait",
  "program",
- "programs-contract",
+ "programs-role",
  "resource-trait",
  "sentences",
  "serde",
  "shareable-view",
  "store",
- "valset-contract",
+ "validators-role",
  "view",
  "words",
  "working-view",
@@ -10062,7 +10500,7 @@ dependencies = [
  "borsh",
  "ducklink",
  "hierarchy-trait",
- "identity-contract",
+ "identity-role",
  "pack",
  "program",
  "records",
@@ -10171,6 +10609,17 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "f6b464fbc74e149a392436b17d523f769e057cb6877f6a5c4618bc6f11800548"
 
 [[package]]
+name = "placed-trait"
+version = "0.1.0"
+dependencies = [
+ "abi",
+ "borsh",
+ "pack",
+ "program",
+ "records",
+]
+
+[[package]]
 name = "plotters"
 version = "0.3.7"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -10212,29 +10661,37 @@ dependencies = [
 ]
 
 [[package]]
+name = "policies-view"
+version = "0.1.0"
+dependencies = [
+ "abi",
+ "ducklink",
+ "futures",
+ "identity-role",
+ "messaging-trait",
+ "ownership-contract",
+ "ownership-role",
+ "policy-view",
+ "program",
+ "programs-role",
+ "resource-trait",
+ "sentences",
+ "serde",
+ "store",
+ "view",
+]
+
+[[package]]
 name = "policy-view"
 version = "0.1.0"
 dependencies = [
- "access-contract",
- "chat",
- "conversations",
+ "abi",
+ "access-role",
  "ducklink",
- "egress",
- "email",
- "files",
- "forge",
- "forge-contract",
  "futures",
- "harness",
- "identity-contract",
- "messaging-trait",
- "ownership",
- "ownership-contract",
- "profile",
+ "identity-role",
+ "ownership-role",
  "program",
- "programs",
- "programs-contract",
- "resource-trait",
  "sentences",
  "serde",
  "store",
@@ -10434,18 +10891,18 @@ dependencies = [
  "crosspond-rig",
  "crosspond-trait",
  "describe",
- "identity-contract",
+ "identity-role",
  "language",
  "ownership",
- "ownership-contract",
+ "ownership-role",
  "profile-contract",
  "profile-protocol",
  "profile-trait",
  "program",
- "programs-contract",
+ "programs-role",
  "protocol",
  "scheduler",
- "scheduler-contract",
+ "scheduler-role",
  "serde",
  "serde_json",
  "store",
@@ -10458,7 +10915,7 @@ dependencies = [
  "borsh",
  "crosspond-trait",
  "describe",
- "ownership-contract",
+ "ownership-role",
  "profile-protocol",
  "profile-trait",
  "program",
@@ -10498,7 +10955,6 @@ version = "0.1.0"
 dependencies = [
  "borsh",
  "crosspond-trait",
- "ownership-contract",
  "pack",
  "profile-protocol",
  "program",
@@ -10511,8 +10967,8 @@ dependencies = [
 name = "profile-view"
 version = "0.1.0"
 dependencies = [
- "logo-view",
- "ownership",
+ "abi",
+ "ownership-role",
  "profile-contract",
  "profile-trait",
  "sentences",
@@ -10535,6 +10991,26 @@ dependencies = [
  "serde",
  "serde_json",
  "sha2 0.10.9",
+]
+
+[[package]]
+name = "program-client"
+version = "0.1.0"
+source = "git+duck://duckpond-725bcad1/forge/core?rev=52c4a47cc1c4610340d149fffcce8cd2773b02c9#52c4a47cc1c4610340d149fffcce8cd2773b02c9"
+dependencies = [
+ "abi",
+ "blob",
+ "borsh",
+ "borsh-json",
+ "chain-frame",
+ "commonware-cryptography",
+ "gitcore",
+ "keyscheme",
+ "node-client",
+ "serde",
+ "serde_json",
+ "thiserror 2.0.20",
+ "wasmparser 0.251.0",
 ]
 
 [[package]]
@@ -10629,10 +11105,9 @@ name = "programs"
 version = "0.1.0"
 dependencies = [
  "abi",
- "access",
- "access-contract",
+ "access-role",
  "activity",
- "awaits-contract",
+ "awaits-role",
  "blob",
  "blobs",
  "borsh",
@@ -10642,23 +11117,25 @@ dependencies = [
  "ducklink",
  "egress",
  "files",
+ "followed-trait",
  "forge",
  "halo",
  "harness",
  "identity",
  "identity-contract",
- "ownership",
- "ownership-contract",
+ "identity-role",
+ "ownership-role",
  "program",
  "programs-contract",
+ "programs-role",
  "scheduler",
- "scheduler-contract",
+ "scheduler-role",
  "sentence",
  "sentences",
  "store",
  "subscriptions-trait",
+ "validators-role",
  "valset",
- "valset-contract",
 ]
 
 [[package]]
@@ -10668,10 +11145,8 @@ dependencies = [
  "abi",
  "borsh",
  "describe",
- "ducklink",
- "identity-contract",
- "ownership-contract",
  "program",
+ "programs-role",
  "store",
 ]
 
@@ -10689,6 +11164,21 @@ version = "0.1.0"
 dependencies = [
  "program",
  "programs",
+]
+
+[[package]]
+name = "programs-role"
+version = "0.1.0"
+dependencies = [
+ "abi",
+ "access-role",
+ "borsh",
+ "describe",
+ "ducklink",
+ "identity-role",
+ "ownership-role",
+ "program",
+ "store",
 ]
 
 [[package]]
@@ -10725,14 +11215,14 @@ dependencies = [
  "describe",
  "ducklink",
  "identity",
- "identity-contract",
+ "identity-role",
  "ownership",
- "ownership-contract",
+ "ownership-role",
  "program",
  "promises-contract",
  "resource-trait",
  "scheduler",
- "scheduler-contract",
+ "scheduler-role",
  "store",
  "subscriber-trait",
  "subscriptions",
@@ -10753,7 +11243,7 @@ dependencies = [
  "ducklink",
  "program",
  "resource-trait",
- "scheduler-contract",
+ "scheduler-role",
  "store",
  "subscriber-trait",
 ]
@@ -10784,9 +11274,9 @@ dependencies = [
  "ducklink",
  "error",
  "futures",
- "identity-contract",
+ "identity-role",
  "messaging-trait",
- "ownership-contract",
+ "ownership-role",
  "promises-contract",
  "question-view",
  "questions-trait",
@@ -10800,7 +11290,6 @@ dependencies = [
 name = "proof-view"
 version = "0.1.0"
 dependencies = [
- "messaging-trait",
  "sentences",
  "sha2 0.10.9",
  "view",
@@ -10856,7 +11345,7 @@ dependencies = [
  "borsh",
  "borsh-json",
  "crosspond-trait",
- "identity-contract",
+ "identity-role",
  "program",
  "records",
 ]
@@ -10911,23 +11400,26 @@ version = "0.1.0"
 dependencies = [
  "abi",
  "awaits",
- "awaits-contract",
+ "awaits-role",
  "blob",
  "borsh",
+ "conformance",
  "crosspond-trait",
  "delivery",
  "describe",
  "ducklink",
  "egress-trait",
- "halo-contract",
- "identity-contract",
- "notifications-contract",
+ "followed-trait",
+ "halo-role",
+ "identity-role",
+ "notifications-trait",
+ "notifier-trait",
  "pending-trait",
  "program",
- "programs",
- "programs-contract",
+ "programs-role",
  "push-contract",
- "scheduler-contract",
+ "push-role",
+ "scheduler-role",
  "store",
  "subscriber-trait",
  "subscriptions-trait",
@@ -10941,12 +11433,9 @@ dependencies = [
  "base64 0.22.1",
  "borsh",
  "crosspond-trait",
- "delivery",
- "ed25519-dalek",
- "mldsa",
- "notifications-contract",
+ "notifications-trait",
  "program",
- "sha2 0.10.9",
+ "push-role",
  "store",
  "subscriber-trait",
 ]
@@ -10965,6 +11454,22 @@ version = "0.1.0"
 dependencies = [
  "program",
  "push",
+]
+
+[[package]]
+name = "push-role"
+version = "0.1.0"
+dependencies = [
+ "abi",
+ "base64 0.22.1",
+ "borsh",
+ "delivery",
+ "ed25519-dalek",
+ "mldsa",
+ "notifications-role",
+ "program",
+ "sha2 0.10.9",
+ "store",
 ]
 
 [[package]]
@@ -11044,14 +11549,14 @@ dependencies = [
  "conformance",
  "conversations",
  "describe",
- "identity-contract",
+ "identity-role",
  "messaging-trait",
  "moves",
  "program",
  "questions-trait",
  "quickchat-contract",
  "resource-trait",
- "scheduler-contract",
+ "scheduler-role",
  "store",
 ]
 
@@ -11094,7 +11599,7 @@ dependencies = [
  "conversation",
  "ducklink",
  "files-sealed",
- "identity",
+ "identity-role",
  "messaging-trait",
  "question-view",
  "questions-trait",
@@ -11321,7 +11826,7 @@ dependencies = [
  "abi",
  "access",
  "awaits",
- "awaits-contract",
+ "awaits-role",
  "blob",
  "borsh",
  "describe",
@@ -11329,15 +11834,16 @@ dependencies = [
  "halo-extension-rank-contract",
  "halo-queue",
  "identity",
- "identity-contract",
+ "identity-role",
  "moves",
  "ownership",
  "pending-trait",
+ "placed-trait",
  "program",
  "programs",
- "programs-contract",
+ "programs-role",
  "scheduler",
- "scheduler-contract",
+ "scheduler-role",
  "store",
 ]
 
@@ -11502,32 +12008,32 @@ version = "0.1.0"
 dependencies = [
  "abi",
  "awaits",
- "awaits-contract",
+ "awaits-role",
  "borsh",
  "crosspond",
  "crosspond-rig",
  "crosspond-trait",
  "describe",
  "ducklink",
- "halo-contract",
- "identity-contract",
+ "halo-role",
+ "identity-role",
  "moves",
  "notifications-trait",
  "notifier-trait",
  "program",
  "programs",
- "programs-contract",
+ "programs-role",
  "protocol",
  "release-contract",
  "release-protocol",
  "scheduler",
- "scheduler-contract",
+ "scheduler-role",
  "store",
  "subscriber-trait",
  "subscriptions",
  "subscriptions-trait",
  "updating",
- "valset-contract",
+ "validators-role",
 ]
 
 [[package]]
@@ -11539,10 +12045,10 @@ dependencies = [
  "crosspond-trait",
  "notifier-trait",
  "program",
- "programs-contract",
+ "programs-role",
  "protocol",
  "release-protocol",
- "scheduler-contract",
+ "scheduler-role",
  "store",
  "subscriber-trait",
 ]
@@ -11573,6 +12079,29 @@ dependencies = [
  "program",
  "protocol",
  "sha2 0.10.9",
+]
+
+[[package]]
+name = "release-view"
+version = "0.1.0"
+dependencies = [
+ "abi",
+ "crosspond-role",
+ "crosspond-trait",
+ "futures",
+ "halo-role",
+ "programs-role",
+ "release-contract",
+ "releaser",
+ "schedule-view",
+ "sentences",
+ "serde",
+ "setting-view",
+ "software-trait",
+ "updating",
+ "validators-role",
+ "view",
+ "vote-view",
 ]
 
 [[package]]
@@ -11710,7 +12239,7 @@ dependencies = [
  "futures",
  "halo",
  "identity",
- "identity-contract",
+ "identity-role",
  "keyscheme",
  "mls-keys",
  "node-wire",
@@ -11720,8 +12249,8 @@ dependencies = [
  "serde_json",
  "sha1",
  "sha2 0.10.9",
+ "validators-role",
  "valset",
- "valset-contract",
  "view",
  "view-wire",
 ]
@@ -11774,7 +12303,7 @@ dependencies = [
  "abi",
  "borsh",
  "crosspond-trait",
- "identity-contract",
+ "identity-role",
  "messaging-trait",
  "pack",
  "program",
@@ -11837,7 +12366,7 @@ dependencies = [
 [[package]]
 name = "runtime"
 version = "0.1.0"
-source = "git+duck://duckpond-725bcad1/forge/core?rev=0a4fb67b55798723eecad35f5426a0784a422f4f#0a4fb67b55798723eecad35f5426a0784a422f4f"
+source = "git+duck://duckpond-725bcad1/forge/core?rev=52c4a47cc1c4610340d149fffcce8cd2773b02c9#52c4a47cc1c4610340d149fffcce8cd2773b02c9"
 dependencies = [
  "abi",
  "async-trait",
@@ -12031,16 +12560,13 @@ name = "schedule-view"
 version = "0.1.0"
 dependencies = [
  "abi",
- "futures",
- "identity-contract",
+ "identity-role",
  "node-wire",
- "ownership-contract",
- "programs",
- "programs-contract",
+ "ownership-role",
+ "programs-role",
  "sentences",
  "serde",
- "valset",
- "valset-contract",
+ "validators-role",
  "view",
  "vote-view",
 ]
@@ -12050,12 +12576,14 @@ name = "scheduler"
 version = "0.1.0"
 dependencies = [
  "abi",
- "awaits-contract",
+ "awaits-role",
  "borsh",
+ "conformance",
  "describe",
  "moves",
  "program",
  "scheduler-contract",
+ "scheduler-role",
  "store",
 ]
 
@@ -12067,6 +12595,7 @@ dependencies = [
  "borsh",
  "describe",
  "program",
+ "scheduler-role",
 ]
 
 [[package]]
@@ -12083,6 +12612,15 @@ version = "0.1.0"
 dependencies = [
  "program",
  "scheduler",
+]
+
+[[package]]
+name = "scheduler-role"
+version = "0.1.0"
+dependencies = [
+ "abi",
+ "borsh",
+ "program",
 ]
 
 [[package]]
@@ -12162,7 +12700,7 @@ dependencies = [
  "borsh",
  "conversations-contract",
  "email-contract",
- "encryption-contract",
+ "encryption-role",
  "mail",
  "mls-check",
  "mls-keys",
@@ -12216,19 +12754,21 @@ dependencies = [
  "abi",
  "approvals-trait",
  "attribution",
- "awaits-contract",
+ "awaits-role",
  "borsh",
  "describe",
  "ducklink",
  "halo-contract",
- "halo-queue",
+ "halo-role",
  "identity-contract",
+ "identity-role",
  "moves",
  "notifications-trait",
  "notifier-trait",
+ "placed-trait",
  "program",
  "scheduler",
- "scheduler-contract",
+ "scheduler-role",
  "secrets-contract",
  "store",
  "subscriber-trait",
@@ -12269,7 +12809,7 @@ dependencies = [
 name = "secrets-sealed"
 version = "0.1.0"
 dependencies = [
- "blobs-contract",
+ "blobs-role",
  "devices-sealed",
  "error",
  "futures",
@@ -12292,7 +12832,7 @@ dependencies = [
  "ducklink",
  "halo",
  "identity",
- "identity-contract",
+ "identity-role",
  "keyscheme",
  "ownership",
  "rig",
@@ -12536,7 +13076,7 @@ dependencies = [
 [[package]]
 name = "session"
 version = "0.1.0"
-source = "git+duck://duckpond-725bcad1/forge/core?rev=0a4fb67b55798723eecad35f5426a0784a422f4f#0a4fb67b55798723eecad35f5426a0784a422f4f"
+source = "git+duck://duckpond-725bcad1/forge/core?rev=52c4a47cc1c4610340d149fffcce8cd2773b02c9#52c4a47cc1c4610340d149fffcce8cd2773b02c9"
 dependencies = [
  "abi",
  "async-trait",
@@ -12552,17 +13092,19 @@ version = "0.1.0"
 dependencies = [
  "abi",
  "borsh",
+ "conformance",
  "describe",
- "identity-contract",
+ "identity-role",
  "moves",
  "program",
  "programs",
- "programs-contract",
- "scheduler-contract",
+ "programs-role",
+ "scheduler-role",
  "sessions-contract",
+ "sessions-role",
  "sessions-trait",
  "store",
- "valset-contract",
+ "validators-role",
 ]
 
 [[package]]
@@ -12593,15 +13135,42 @@ dependencies = [
 ]
 
 [[package]]
+name = "sessions-role"
+version = "0.1.0"
+dependencies = [
+ "abi",
+ "borsh",
+ "program",
+]
+
+[[package]]
 name = "sessions-trait"
 version = "0.1.0"
 dependencies = [
  "abi",
  "borsh",
- "identity-contract",
+ "identity-role",
  "pack",
  "program",
  "records",
+]
+
+[[package]]
+name = "setting-view"
+version = "0.1.0"
+dependencies = [
+ "abi",
+ "approvals-trait",
+ "ducklink",
+ "futures",
+ "identity-role",
+ "program",
+ "schedule-view",
+ "sentences",
+ "software-trait",
+ "validators-role",
+ "view",
+ "vote-view",
 ]
 
 [[package]]
@@ -12610,31 +13179,25 @@ version = "0.1.0"
 dependencies = [
  "abi",
  "agents-trait",
- "approvals-trait",
- "crosspond-contract",
  "ducklink",
  "futures",
- "halo-contract",
  "identity",
- "identity-contract",
+ "identity-role",
  "image",
- "meeting-view",
  "messaging-trait",
  "notifications-trait",
- "notifier-trait",
- "ownership",
- "ownership-contract",
+ "ownership-role",
  "policy-view",
- "programs",
+ "program",
+ "programs-role",
  "rig",
  "sentences",
  "serde",
  "serde_json",
+ "store",
  "trust-view",
- "valset",
- "valset-contract",
+ "validators-role",
  "view",
- "vote-view",
 ]
 
 [[package]]
@@ -12736,9 +13299,9 @@ name = "shareable-trait"
 version = "0.1.0"
 dependencies = [
  "abi",
- "access-contract",
+ "access-role",
  "borsh",
- "identity-contract",
+ "identity-role",
  "pack",
  "program",
  "records",
@@ -12755,12 +13318,12 @@ dependencies = [
  "error",
  "files-sealed",
  "futures",
- "halo-contract",
- "identity-contract",
+ "identity-role",
  "mls-view",
+ "ownership-role",
  "profile-trait",
  "sentences",
- "valset-contract",
+ "validators-role",
  "view",
  "vote-view",
 ]
@@ -12829,19 +13392,17 @@ dependencies = [
  "files-sealed",
  "futures",
  "harness-provider-trait",
- "hierarchy",
- "hierarchy-contract",
+ "hierarchy-trait",
  "identity",
+ "identity-role",
  "messaging-trait",
  "newest-view",
  "notifications-trait",
  "notifier-trait",
  "ownership",
- "pages-contract",
  "profile-trait",
  "program",
- "programs",
- "programs-contract",
+ "programs-role",
  "question-view",
  "questions-trait",
  "resource-trait",
@@ -12919,7 +13480,7 @@ dependencies = [
  "describe",
  "ducklink",
  "hierarchy-trait",
- "identity-contract",
+ "identity-role",
  "program",
  "sketch-contract",
  "store",
@@ -12959,7 +13520,7 @@ dependencies = [
  "agents-trait",
  "borsh",
  "ducklink",
- "identity",
+ "identity-role",
  "question-view",
  "questions-trait",
  "sentences",
@@ -12998,7 +13559,7 @@ dependencies = [
 [[package]]
 name = "slhdsa"
 version = "0.1.0"
-source = "git+duck://duckpond-725bcad1/forge/core?rev=0a4fb67b55798723eecad35f5426a0784a422f4f#0a4fb67b55798723eecad35f5426a0784a422f4f"
+source = "git+duck://duckpond-725bcad1/forge/core?rev=52c4a47cc1c4610340d149fffcce8cd2773b02c9#52c4a47cc1c4610340d149fffcce8cd2773b02c9"
 dependencies = [
  "slh-dsa",
 ]
@@ -13041,24 +13602,32 @@ dependencies = [
 ]
 
 [[package]]
+name = "software-trait"
+version = "0.1.0"
+dependencies = [
+ "borsh",
+ "pack",
+ "program",
+ "records",
+]
+
+[[package]]
 name = "software-view"
 version = "0.1.0"
 dependencies = [
  "abi",
  "approvals-trait",
  "borsh",
- "crosspond",
- "crosspond-contract",
+ "computers-view",
+ "crosspond-role",
+ "crosspond-trait",
  "ducklink",
  "futures",
- "halo",
- "halo-contract",
- "hosting-view",
- "identity",
+ "halo-role",
+ "identity-role",
  "node-wire",
  "program",
- "programs",
- "programs-contract",
+ "programs-role",
  "release",
  "release-contract",
  "releaser",
@@ -13066,10 +13635,8 @@ dependencies = [
  "sentences",
  "serde",
  "serde_json",
- "updates-contract",
  "updating",
- "valset",
- "valset-contract",
+ "validators-role",
  "view",
  "vote-view",
 ]
@@ -13094,7 +13661,7 @@ dependencies = [
  "access",
  "attribution",
  "awaits",
- "awaits-contract",
+ "awaits-role",
  "borsh",
  "conformance",
  "conversations",
@@ -13104,19 +13671,21 @@ dependencies = [
  "halo-extension-speech-contract",
  "halo-queue",
  "identity",
- "identity-contract",
+ "identity-role",
  "notifications-trait",
  "notifier-trait",
  "ownership",
- "ownership-contract",
+ "ownership-role",
+ "placed-trait",
  "program",
  "resource-trait",
  "scheduler",
- "scheduler-contract",
+ "scheduler-role",
  "serde_json",
  "store",
+ "validators-role",
  "valset",
- "valset-contract",
+ "voice-agents-trait",
 ]
 
 [[package]]
@@ -13143,15 +13712,13 @@ dependencies = [
  "abi",
  "agents-trait",
  "borsh",
+ "calls-trait",
  "ducklink",
  "halo-extension-speech-contract",
- "huddle-contract",
- "identity",
- "identity-contract",
+ "identity-role",
  "messaging-trait",
  "model-wire",
- "programs",
- "programs-contract",
+ "programs-role",
  "resource-trait",
  "rig",
  "rooms-trait",
@@ -13160,6 +13727,7 @@ dependencies = [
  "serde_json",
  "speech",
  "view",
+ "voice-agents-trait",
  "working-view",
 ]
 
@@ -13262,7 +13830,7 @@ dependencies = [
 [[package]]
 name = "state"
 version = "0.1.0"
-source = "git+duck://duckpond-725bcad1/forge/core?rev=0a4fb67b55798723eecad35f5426a0784a422f4f#0a4fb67b55798723eecad35f5426a0784a422f4f"
+source = "git+duck://duckpond-725bcad1/forge/core?rev=52c4a47cc1c4610340d149fffcce8cd2773b02c9#52c4a47cc1c4610340d149fffcce8cd2773b02c9"
 dependencies = [
  "abi",
  "borsh",
@@ -13290,7 +13858,7 @@ dependencies = [
 [[package]]
 name = "state-proof"
 version = "0.1.0"
-source = "git+duck://duckpond-725bcad1/forge/core?rev=0a4fb67b55798723eecad35f5426a0784a422f4f#0a4fb67b55798723eecad35f5426a0784a422f4f"
+source = "git+duck://duckpond-725bcad1/forge/core?rev=52c4a47cc1c4610340d149fffcce8cd2773b02c9#52c4a47cc1c4610340d149fffcce8cd2773b02c9"
 dependencies = [
  "abi",
  "bytes",
@@ -13302,7 +13870,7 @@ dependencies = [
 [[package]]
 name = "stated-delivery"
 version = "0.1.0"
-source = "git+duck://duckpond-725bcad1/forge/core?rev=0a4fb67b55798723eecad35f5426a0784a422f4f#0a4fb67b55798723eecad35f5426a0784a422f4f"
+source = "git+duck://duckpond-725bcad1/forge/core?rev=52c4a47cc1c4610340d149fffcce8cd2773b02c9#52c4a47cc1c4610340d149fffcce8cd2773b02c9"
 dependencies = [
  "commonware-codec",
  "commonware-cryptography",
@@ -13355,12 +13923,12 @@ dependencies = [
  "access",
  "awaits",
  "blobs",
- "blobs-contract",
  "describe",
  "halo",
  "halo-extension-storage-folder-contract",
  "identity",
  "ownership",
+ "placed-trait",
  "program",
  "programs",
  "scheduler",
@@ -13390,16 +13958,45 @@ name = "storage-kind"
 version = "0.1.0"
 dependencies = [
  "abi",
- "awaits-contract",
+ "awaits-role",
  "blob",
  "borsh",
  "describe",
- "halo-contract",
  "halo-queue",
- "identity-contract",
+ "halo-role",
+ "identity-role",
+ "placed-trait",
  "program",
  "storage-words",
  "store",
+ "validators-role",
+]
+
+[[package]]
+name = "storage-view"
+version = "0.1.0"
+dependencies = [
+ "abi",
+ "blobs-contract",
+ "computers-view",
+ "delivery",
+ "ed25519-dalek",
+ "futures",
+ "halo-role",
+ "identity-role",
+ "node-wire",
+ "program",
+ "programs-role",
+ "schedule-view",
+ "sentences",
+ "serde",
+ "setting-view",
+ "software-trait",
+ "storage-words",
+ "updating",
+ "validators-role",
+ "view",
+ "vote-view",
 ]
 
 [[package]]
@@ -13429,7 +14026,7 @@ dependencies = [
 [[package]]
 name = "stored"
 version = "0.1.0"
-source = "git+duck://duckpond-725bcad1/forge/core?rev=0a4fb67b55798723eecad35f5426a0784a422f4f#0a4fb67b55798723eecad35f5426a0784a422f4f"
+source = "git+duck://duckpond-725bcad1/forge/core?rev=52c4a47cc1c4610340d149fffcce8cd2773b02c9#52c4a47cc1c4610340d149fffcce8cd2773b02c9"
 dependencies = [
  "abi",
  "borsh",
@@ -13505,7 +14102,7 @@ dependencies = [
  "describe",
  "ducklink",
  "figures-trait",
- "identity-contract",
+ "identity-role",
  "program",
  "sentence",
  "sentences",
@@ -13563,12 +14160,11 @@ version = "0.1.0"
 dependencies = [
  "abi",
  "agents-trait",
- "ducklink",
  "futures",
- "identity-contract",
+ "identity-role",
  "messaging-trait",
  "newest-view",
- "programs-contract",
+ "programs-role",
  "scene-view",
  "sentences",
  "serde",
@@ -13781,7 +14377,7 @@ dependencies = [
  "figures-trait",
  "forge",
  "hierarchy-trait",
- "identity-contract",
+ "identity-role",
  "messaging-trait",
  "moves",
  "notifications-trait",
@@ -13790,10 +14386,10 @@ dependencies = [
  "personal-trait",
  "program",
  "programs",
- "programs-contract",
+ "programs-role",
  "resource-trait",
  "scheduler",
- "scheduler-contract",
+ "scheduler-role",
  "sentence",
  "sentences",
  "store",
@@ -13847,15 +14443,14 @@ dependencies = [
  "file-reads",
  "files-trait",
  "forge",
- "forge-contract",
+ "forge-trait",
  "futures",
  "gallery-view",
- "identity",
- "identity-contract",
+ "identity-role",
  "markdown",
  "messaging-trait",
  "program",
- "programs-contract",
+ "programs-role",
  "resource-trait",
  "scene-view",
  "sentences",
@@ -14261,7 +14856,7 @@ version = "0.1.0"
 dependencies = [
  "abi",
  "chrono",
- "identity-contract",
+ "identity-role",
  "program",
  "serde_json",
  "store",
@@ -14328,9 +14923,9 @@ version = "0.1.0"
 dependencies = [
  "abi",
  "describe",
- "identity-contract",
+ "identity-role",
  "program",
- "programs-contract",
+ "programs-role",
  "sessions",
  "sessions-trait",
  "town-contract",
@@ -14342,7 +14937,7 @@ version = "0.1.0"
 dependencies = [
  "abi",
  "borsh",
- "identity-contract",
+ "identity-role",
  "program",
 ]
 
@@ -14378,17 +14973,14 @@ version = "0.1.0"
 dependencies = [
  "abi",
  "agents-trait",
- "blobs",
- "blobs-contract",
+ "blobs-role",
  "ducklink",
  "file-reads",
  "files-trait",
  "futures",
- "identity",
- "identity-contract",
+ "identity-role",
  "messaging-trait",
- "ownership",
- "ownership-contract",
+ "ownership-role",
  "rooms-trait",
  "sentences",
  "serde",
@@ -14499,7 +15091,7 @@ dependencies = [
  "abi",
  "access",
  "awaits",
- "awaits-contract",
+ "awaits-role",
  "blob",
  "borsh",
  "describe",
@@ -14508,9 +15100,10 @@ dependencies = [
  "halo-queue",
  "identity",
  "ownership",
+ "placed-trait",
  "program",
  "programs",
- "programs-contract",
+ "programs-role",
  "scheduler",
  "store",
  "transcripts-trait",
@@ -14556,7 +15149,7 @@ dependencies = [
  "ducklink",
  "figures-trait",
  "identity",
- "identity-contract",
+ "identity-role",
  "messaging-trait",
  "metrics",
  "metrics-contract",
@@ -14564,12 +15157,12 @@ dependencies = [
  "notifier-trait",
  "other-messaging",
  "ownership",
- "ownership-contract",
+ "ownership-role",
  "program",
- "programs-contract",
+ "programs-role",
  "resource-trait",
  "scheduler",
- "scheduler-contract",
+ "scheduler-role",
  "sentence",
  "sentences",
  "store",
@@ -14589,7 +15182,7 @@ dependencies = [
  "ducklink",
  "program",
  "resource-trait",
- "scheduler-contract",
+ "scheduler-role",
  "store",
 ]
 
@@ -14616,10 +15209,10 @@ dependencies = [
  "abi",
  "conversation",
  "ducklink",
- "identity-contract",
+ "identity-role",
  "messaging-trait",
  "metrics-contract",
- "ownership-contract",
+ "ownership-role",
  "sentences",
  "serde",
  "triggers-contract",
@@ -14630,8 +15223,10 @@ dependencies = [
 name = "trust-view"
 version = "0.1.0"
 dependencies = [
- "identity-contract",
- "messaging-trait",
+ "abi",
+ "conversations-contract",
+ "identity-role",
+ "resource-trait",
  "sentences",
  "serde",
  "view",
@@ -14791,11 +15386,12 @@ dependencies = [
  "describe",
  "ducklink",
  "program",
- "programs-contract",
+ "programs-role",
+ "software-trait",
  "store",
  "toml 1.1.6+spec-1.1.0",
  "updates-contract",
- "valset-contract",
+ "validators-role",
  "words",
 ]
 
@@ -14831,10 +15427,10 @@ version = "0.1.0"
 dependencies = [
  "abi",
  "borsh",
- "crosspond-contract",
- "halo-contract",
- "programs-contract",
- "valset-contract",
+ "crosspond-role",
+ "halo-role",
+ "programs-role",
+ "validators-role",
 ]
 
 [[package]]
@@ -14880,6 +15476,19 @@ dependencies = [
 ]
 
 [[package]]
+name = "validators-role"
+version = "0.1.0"
+dependencies = [
+ "abi",
+ "awaits-role",
+ "borsh",
+ "halo-role",
+ "program",
+ "programs-role",
+ "store",
+]
+
+[[package]]
 name = "valset"
 version = "0.1.0"
 dependencies = [
@@ -14889,29 +15498,33 @@ dependencies = [
  "approvals",
  "approvals-trait",
  "awaits",
- "awaits-contract",
+ "awaits-role",
  "borsh",
  "confirming-trait",
+ "conformance",
  "describe",
  "ducklink",
+ "followed-trait",
  "halo",
- "halo-contract",
+ "halo-role",
  "identity",
- "identity-contract",
+ "identity-role",
  "light",
  "moves",
  "notifications-trait",
  "notifier-trait",
  "program",
  "programs",
- "programs-contract",
+ "programs-role",
  "scheduler",
- "scheduler-contract",
+ "scheduler-role",
  "sentence",
  "sentences",
  "store",
+ "subscriber-trait",
  "subscriptions",
  "subscriptions-trait",
+ "validators-role",
  "valset-contract",
 ]
 
@@ -14920,16 +15533,13 @@ name = "valset-contract"
 version = "0.1.0"
 dependencies = [
  "abi",
- "awaits-contract",
  "borsh",
  "describe",
- "halo-contract",
- "identity-contract",
  "notifier-trait",
  "program",
- "programs-contract",
- "scheduler-contract",
+ "scheduler-role",
  "store",
+ "validators-role",
 ]
 
 [[package]]
@@ -14980,12 +15590,12 @@ dependencies = [
  "error",
  "file-type",
  "futures",
- "identity-contract",
+ "identity-role",
  "messaging-trait",
- "ownership-contract",
+ "ownership-role",
  "profile-trait",
  "program",
- "programs-contract",
+ "programs-role",
  "qrcodegen",
  "resource-trait",
  "sentences",
@@ -15059,13 +15669,13 @@ dependencies = [
  "error",
  "file-type",
  "futures",
- "identity-contract",
+ "identity-role",
  "messaging-trait",
  "node-wire",
- "ownership-contract",
+ "ownership-role",
  "profile-trait",
  "program",
- "programs-contract",
+ "programs-role",
  "qrcodegen",
  "resource-trait",
  "sentences",
@@ -15109,6 +15719,17 @@ dependencies = [
 ]
 
 [[package]]
+name = "voice-agents-trait"
+version = "0.1.0"
+dependencies = [
+ "borsh",
+ "pack",
+ "program",
+ "records",
+ "serde",
+]
+
+[[package]]
 name = "vote-view"
 version = "0.1.0"
 dependencies = [
@@ -15116,12 +15737,11 @@ dependencies = [
  "approvals-trait",
  "ducklink",
  "futures",
- "halo-contract",
- "identity-contract",
+ "identity-role",
  "sentences",
  "serde",
  "sha2 0.10.9",
- "valset-contract",
+ "validators-role",
  "view",
 ]
 
@@ -15998,18 +16618,23 @@ dependencies = [
  "abi",
  "agents-trait",
  "ducklink",
+ "files-trait",
  "forge",
+ "forge-trait",
  "futures",
  "harness-provider-trait",
  "messaging-trait",
  "model-wire",
  "newest-view",
+ "pages-trait",
  "program",
- "programs-contract",
+ "programs-role",
  "resource-trait",
+ "rooms-trait",
  "sentences",
  "serde",
  "store",
+ "tasks-trait",
  "view",
 ]
 
@@ -16027,13 +16652,14 @@ dependencies = [
  "halo-extension-workspace-contract",
  "halo-queue",
  "identity",
- "identity-contract",
+ "identity-role",
  "moves",
  "pending-trait",
+ "placed-trait",
  "program",
- "programs-contract",
+ "programs-role",
  "scheduler",
- "scheduler-contract",
+ "scheduler-role",
  "serde_json",
  "store",
  "workspace-trait",
@@ -16076,7 +16702,7 @@ version = "0.1.0"
 dependencies = [
  "describe",
  "halo-extension-workspace-contract",
- "identity-contract",
+ "identity-role",
  "sentence",
  "sentences",
 ]
@@ -16098,6 +16724,18 @@ dependencies = [
  "serde",
  "serde_json",
  "view",
+]
+
+[[package]]
+name = "written-trait"
+version = "0.1.0"
+dependencies = [
+ "abi",
+ "borsh",
+ "messaging-trait",
+ "pack",
+ "program",
+ "records",
 ]
 
 [[package]]

@@ -21,7 +21,7 @@ conversation = { path = "../../lib/conversation" }
 # what the figures a trigger is set on are called, and what they count in
 metrics-contract = { path = "../metrics/contract" }
 # who owns this network, and so may end any trigger
-ownership-contract = { path = "../../system/ownership/contract" }
+ownership-role = { path = "../../roles/ownership" }
 ducklink = { workspace = true }
 serde.workspace = true
 
@@ -30,7 +30,7 @@ sentences = { path = "../../sdk/sentences" }
 
 [dev-dependencies]
 abi = { workspace = true }
-identity-contract = { path = "../../system/identity/contract" }
+identity-role = { path = "../../roles/identity" }
 
 [package.metadata.ducktape]
 ships = true

@@ -32,7 +32,7 @@ fn the_accounts_are_read_a_page_at_a_time_and_counted_where_they_show() {
     node(&mut cx, Rc::new(RefCell::new(12)));
     let member = |number: u64| {
         let name = format!("Member {number}");
-        account(number, &name, identity_contract::mock::user(number))
+        account(number, &name, identity_role::mock::user(number))
     };
     accounts(&cx, (1..=130).map(member).collect());
     cx.open::<Explorer>();
@@ -40,7 +40,15 @@ fn the_accounts_are_read_a_page_at_a_time_and_counted_where_they_show() {
     let pages = |cx: &TestAppContext| {
         let asked = cx.host().requests::<Query<Identity>>().into_iter();
         asked
-            .filter(|asked| matches!(asked, identity::Query::List { .. }))
+            .filter(|asked| {
+                matches!(
+                    asked,
+                    identity_role::Query::Find {
+                        which: Which::Every,
+                        ..
+                    }
+                )
+            })
             .count()
     };
     assert_eq!(pages(&cx), 0, "no page but the list's reads them");
@@ -75,10 +83,9 @@ fn the_accounts_are_read_a_page_at_a_time_and_counted_where_they_show() {
 }
 
 #[test]
-fn a_programs_head_re_reads_the_programs() {
+fn the_programs_are_read_again_as_they_move() {
     let mut cx = TestAppContext::new();
     node(&mut cx, Rc::new(RefCell::new(12)));
-    let heads = cx.host().stream::<Changes<Programs>>();
     cx.open::<Explorer>();
     cx.run_until_parked();
     cx.simulate_click("explorer-tab-programs");
@@ -90,10 +97,7 @@ fn a_programs_head_re_reads_the_programs() {
         entry("chess", 0x11),
     ];
     programs_with(&cx, programs, Vec::new(), Vec::new());
-    heads.send(Some(view::methods::Change {
-        height: 13,
-        keys: Vec::new(),
-    }));
+    cx.host().stand::<Programs>().moved();
     cx.run_until_parked();
     assert!(
         cx.has_text("3 programs") && cx.has_text("chess"),
@@ -103,25 +107,18 @@ fn a_programs_head_re_reads_the_programs() {
     assert!(cx.has_text("Nothing is scheduled against the programs role."));
 }
 
-// A busy network writes the programs role's neighbours nearly every block: a programs head heard
-// while the roster is read lets that read land and reads once more after it. A read replaced for
-// each head never landed, the roster being reads in a row.
+// A busy network moves what the programs role answers nearly every block: a move heard while the
+// roster is read lets that read land and reads once more after it. A read replaced for each move
+// never landed, the roster being reads in a row.
 #[test]
-fn the_programs_land_though_a_head_comes_in_every_block() {
+fn the_programs_land_though_they_move_in_every_block() {
     let mut cx = TestAppContext::new();
     node(&mut cx, Rc::new(RefCell::new(12)));
-    let heads = cx.host().stream::<Changes<Programs>>();
     cx.open::<Explorer>();
     cx.run_until_parked();
     cx.simulate_click("explorer-tab-programs");
     cx.run_until_parked();
-    let head = |height| {
-        Some(view::methods::Change {
-            height,
-            keys: Vec::new(),
-        })
-    };
-    heads.send(head(13));
+    cx.host().stand::<Programs>().moved();
     cx.run_until_parked();
     let one_read = cx.reports().len() as u64;
     let programs = vec![
@@ -130,8 +127,8 @@ fn the_programs_land_though_a_head_comes_in_every_block() {
         entry("chess", 0x11),
     ];
     programs_with(&cx, programs, Vec::new(), Vec::new());
-    for height in 14..14 + 2 * one_read {
-        heads.send(head(height));
+    for _ in 0..2 * one_read {
+        cx.host().stand::<Programs>().moved();
         cx.tick(Vec::new());
     }
     assert!(cx.has_text("3 programs"), "{:?}", cx.texts());
@@ -166,7 +163,7 @@ fn programs_swapping(program: &str, at: u64) -> (::program::MockHost, BlobId, Bl
         founder: None,
         params: Vec::new(),
     };
-    Programs::init(
+    programs::Programs::init(
         &store.exec(programs_env(0, Origin::Root)),
         &abi::encode(&genesis),
     )
@@ -199,7 +196,8 @@ fn programs_swapping(program: &str, at: u64) -> (::program::MockHost, BlobId, Bl
         expected: Some(running),
     };
     let validators = Origin::Program(MockHost::role(abi::role::VALIDATORS));
-    Programs::execute(&store.exec(programs_env(1, validators)), swap).unwrap();
+    programs::Programs::execute(&store.exec(programs_env(1, validators)), swap).unwrap();
+    Validators::of([VALIDATOR.to_vec()]).sits_in(&store);
     (store, running, scheduled)
 }
 
@@ -214,7 +212,9 @@ fn a_scheduled_swap_shows_once_a_head_reaches_its_height() {
     let asked_at = tip.clone();
     cx.host().handle::<Query<Programs>>(move |query| {
         let env = programs_env(*asked_at.borrow() + 1, ::program::Origin::Root);
-        Ok(Programs::query(&store.query(env), query).unwrap())
+        let query = abi::decode(&abi::encode(&query)).unwrap();
+        let reply = programs::Programs::query(&store.query(env), query).unwrap();
+        Ok(abi::decode(&abi::encode(&reply)).unwrap())
     });
     cx.open::<Explorer>();
     cx.run_until_parked();
@@ -253,65 +253,36 @@ fn a_change_the_head_reached_is_read_again_and_runs_once_programs_lists_it_no_mo
     let heads = cx.host().stream::<ChainHeads>();
     let tip = Rc::new(RefCell::new(12u64));
     node(&mut cx, tip.clone());
-    let chess = programs::Pending {
+    let chess = Pending {
         height: 13,
         change: programs::Change::Set(entry("chess", 0x11)),
         by: None,
     };
     let at = tip.clone();
-    cx.host().answers_who_fills();
     cx.host().handle::<Query<Programs>>(move |query| {
+        use programs_role::{Query, Reply};
         let height = *at.borrow();
         Ok(match query {
-            programs::Query::Roster => {
+            Query::Roster => {
                 let mut programs = vec![entry("chat", 0xab), entry("identity", 0xcd)];
                 if height >= chess.height {
                     programs.push(entry("chess", 0x11));
                 }
-                programs::Reply::Roster {
+                Reply::Roster {
                     height,
                     programs,
                     views: Vec::new(),
                 }
             }
-            programs::Query::Scheduled { .. } => {
+            Query::Changes { .. } => {
                 let waits = (height < chess.height).then(|| chess.clone());
-                programs::Reply::Scheduled(programs::PageResponse {
-                    height,
-                    items: waits.into_iter().collect(),
-                    next: None,
-                })
+                changing(waits.as_slice())
             }
-            programs::Query::Hooks(_) => programs::Reply::Hooks(Vec::new()),
-            programs::Query::Program(_) => programs::Reply::Program {
+            Query::Program(_) => Reply::Program {
                 height,
                 entry: None,
             },
-            programs::Query::Owner(_) => programs::Reply::Owner {
-                height,
-                holder: Some(programs::Holder::Vote),
-            },
-            programs::Query::Sources => programs::Reply::Sources {
-                height: 1,
-                programs: Vec::new(),
-            },
-            programs::Query::Filled => {
-                let filled = [
-                    (abi::role::PROGRAMS, programs::PROGRAM),
-                    (abi::role::VALIDATORS, valset::PROGRAM),
-                    (abi::role::IDENTITY, identity::PROGRAM),
-                    (abi::role::BLOBS, "blobs"),
-                    (abi::role::AWAITS, "awaits"),
-                    (abi::role::EGRESS, "egress"),
-                    (abi::role::HALO, "halo"),
-                ];
-                let filled = filled.map(|(role, program)| programs::Filled {
-                    role: role.to_owned(),
-                    program: program.to_owned(),
-                    office: true,
-                });
-                programs::Reply::Filled(filled.into())
-            }
+            Query::Names { names, .. } => named(names, |_| Holder::Vote, &[]),
             other => panic!("unexpected query: {other:?}"),
         })
     });
@@ -368,7 +339,7 @@ fn refused_accounts_say_why_and_retry_reads_again() {
 fn a_page_of_accounts_that_was_refused_says_why_and_is_read_again_by_a_press() {
     let member = |number: u64| {
         let name = format!("Member {number}");
-        account(number, &name, identity_contract::mock::user(number))
+        account(number, &name, identity_role::mock::user(number))
     };
     let members = || (1..=130).map(member).collect::<Vec<_>>();
     for is_phone in [false, true] {

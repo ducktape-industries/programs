@@ -125,14 +125,12 @@ pub(crate) struct Storage {
 pub(crate) enum Shown {
     #[default]
     Meter,
-    Room,
     Pane,
 }
 
 #[derive(PartialEq)]
 enum Drawn {
     Pane(Option<Box<Observed>>, Option<Error>),
-    Room(Option<u64>, Option<Disk>),
     Meter(Option<Disk>),
 }
 
@@ -164,11 +162,6 @@ impl Storage {
         if opens && was_asked && !self.is_counted() {
             self.read(cx);
         }
-    }
-
-    pub(crate) fn room(&self) -> Option<u64> {
-        let disk = self.observed.ready()?.page.disk.as_ref()?;
-        Some(disk.available_bytes)
     }
 
     pub(crate) fn disk(&self) -> Option<Disk> {
@@ -230,7 +223,6 @@ impl Storage {
                 observed.cloned().map(Box::new),
                 self.observed.failed().or(self.uncounted()).cloned(),
             ),
-            Shown::Room => Drawn::Room(self.room(), self.disk()),
             Shown::Meter => Drawn::Meter(self.disk()),
         }
     }

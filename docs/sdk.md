@@ -35,14 +35,13 @@ than writing it twice.
   methods, and where a list stood kept on the device: `view::scroll`), and `view::design`: the palette, the type ladders (`POINTER`, `TOUCH`), spacing,
   `divider`, `eyebrow`, `segmented`, and how keys, bytes, times and accounts read to a person
   (`short_hex`, `fingerprint`, `day`, `plural`, `initial`).
-- `view::Running` (`Context::follow_running`): whether a program runs on this network, as the
-  programs role answers and on each of its changes. A network picks its own programs, so a view
-  offers what another program does (a button, a link into it) only while that program runs,
-  unless its entry in [catalog.toml](../crates/sdk/founding/catalog.toml) `needs` it. A test
-  names what runs with `cx.host().runs(&[…])`.
+- `view::Seat` (`Context::follow_seat`): which program fills a role here, as the programs role answers and on each of
+  its changes. A network picks its own programs, so a view offers what another program does (a button, a link into it)
+  only while one fills the role, unless its entry in [catalog.toml](../crates/sdk/founding/catalog.toml) `needs` it. A
+  test says who does with `cx.host().fills(role, Some(program))`.
 - `view-wire`: every method a view may ask of the host (`view_wire::methods`). Its
   [README](../crates/sdk/view-wire/README.md) says what each does and what may be added.
-- `policy-view`: "Who can edit" on an item, one policy's page, and a policy, a party and a scope in words.
+- `policy-view`: "Who can edit" on an item, one policy's facts, and a policy and a party in words, by the ownership role.
 - `shareable-view`: "Public link" on a thing its program shows to somebody with no account (the trait `shareable`): the
   line that says a link opens it, and the sheet where one is made or asked for, copied and ended. Its
   [README](../crates/sdk/shareable-view/README.md) says what the view around it gives.

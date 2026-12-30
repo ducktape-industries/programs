@@ -2,8 +2,8 @@
 //! there, the gate deciding each commit by the nearest list, and a list moving and going with
 //! its path.
 use ::program::{MockChain, Origin, Ownership, Party};
-use access_contract::Writers;
-use identity_contract::mock::Profiles as _;
+use access_role::Writers;
+use identity_role::mock::Profiles as _;
 
 use super::*;
 
@@ -162,6 +162,21 @@ fn a_commit_by_the_files_trait_reads_as_files_own_does() {
     assert_eq!(
         crate::describe_by_trait(&sent.bytes()),
         Some(crate::describe(&own))
+    );
+    let keep = files_trait::Op::Commit(files_trait::Commit {
+        base: None,
+        message: "mine".into(),
+        changes: vec![files_trait::Change::Keep {
+            path: "/docs/a".into(),
+        }],
+    });
+    let guard = Op::Guard {
+        path: "/docs/a".into(),
+    };
+    let sent = ::program::within::Sealed::of::<files_trait::Op>(&keep);
+    assert_eq!(
+        crate::describe_by_trait(&sent.bytes()),
+        Some(crate::describe(&guard))
     );
 }
 
@@ -343,11 +358,11 @@ fn homes_made_before_they_were_recorded_go_to_the_account_that_guards_them() {
         .retain(|key, _| !recorded.iter().any(|prefix| key.starts_with(prefix)));
     chain.hold(DEE, 4);
     chain.profile(profile(4, "ada"));
-    let replaced = identity_contract::Kind::Program {
-        category: identity_contract::Category::Agent,
+    let replaced = identity_role::Kind::Program {
+        category: identity_role::Category::Agent,
         manager: 1,
         script: None,
-        standing: identity_contract::Standing::Revoked,
+        standing: identity_role::Standing::Revoked,
     };
     chain.profile(Profile {
         kind: replaced,

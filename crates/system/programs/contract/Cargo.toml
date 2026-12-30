@@ -5,9 +5,7 @@ edition.workspace = true
 license.workspace = true
 
 [dependencies]
-identity-contract = { path = "../../identity/contract" }
-ownership-contract = { path = "../../ownership/contract" }
-ducklink = { workspace = true }
+programs-role = { path = "../../../roles/programs" }
 store = { path = "../../../sdk/store" }
 program = { path = "../../../sdk/program" }
 abi = { workspace = true }

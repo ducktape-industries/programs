@@ -227,8 +227,11 @@ fn a_network_is_founded_with_what_its_codes_say_kept() {
 fn asked_for(store: &MockHost) -> usize {
     let mut sent = store.take_emissions();
     sent.retain(|message| message.target == MockHost::role(abi::role::SCHEDULER));
-    let in_turn = scheduler_contract::Op::ScheduleInTurn {
+    let in_turn = scheduler_role::Op::Book {
+        when: scheduler_role::When::InTurn,
+        target: crate::PROGRAM.into(),
         payload: abi::encode(&Op::Fold),
+        told: None,
     };
     for message in &sent {
         assert!(message.reply, "the scheduler's refusal undoes nothing");

@@ -5,10 +5,10 @@ use ::program::{
     stale, unauthorized, unexpected_reply, wrong_state,
 };
 use abi::role::halo::MAX_PAGE;
-use awaits_contract::{Ending, Ends as _, WorkEnd};
+use awaits_role::{Ending, Ends as _, WorkEnd};
 use halo_queue::Delivery;
-use identity_contract::AsksAccount as _;
-use scheduler_contract::Schedule as _;
+use identity_role::AsksAccount as _;
+use scheduler_role::Schedule as _;
 use serde_json::{Map as Object, Value, json};
 use store::{Item, Map, Set};
 
@@ -17,7 +17,7 @@ use crate::{
     PageRequest, PageResponse, RECIPIENT, RESPONSE_EVENTS, RING_MS, Ring, RingAnswer, SEALED,
     SERVER_EVENTS, Served, Session, Spending, Spent, Standing, seconds,
 };
-use ownership_contract::GroupId;
+use ownership_role::GroupId;
 
 pub(crate) const CONFIG: Item<Config> = Item::new("config");
 pub(crate) const SETUP: Item<String> = Item::new("setup");
@@ -99,7 +99,7 @@ fn now(ctx: &QueryCtx) -> u64 {
 }
 
 fn agent(ctx: &QueryCtx, with: AccountNumber) -> Result<String, Error> {
-    use identity_contract::{Category, Kind, Profile, Query, Reply};
+    use identity_role::{Category, Kind, Profile, Query, Reply};
     let identity = ctx.env().role(abi::role::IDENTITY)?.clone();
     let profile = match ctx.query::<Query, Reply>(&identity, &Query::Profile { number: with })? {
         Reply::Profile(profile) => profile,
@@ -301,14 +301,6 @@ pub(crate) async fn lost(ctx: &Ctx, node: Vec<u8>, limit: u64) -> Result<(), Err
     Ok(())
 }
 
-pub(crate) fn hear(ctx: &ExecCtx) -> Result<(), Error> {
-    let lost = Op::Lost {
-        node: Vec::new(),
-        limit: 0,
-    };
-    halo_queue::hear_lost(ctx, &lost)
-}
-
 pub(crate) async fn answered(ctx: &Ctx, id: u64, answer: halo_queue::Answer) -> Result<(), Error> {
     if let halo_queue::Answer::Output(output) = &answer {
         decoded::<Created>(PROGRAM, "Created", output)?;
@@ -494,19 +486,14 @@ fn managers(ctx: &QueryCtx) -> Result<Option<Managers>, Error> {
     if let Some(config) = CONFIG.get(ctx)? {
         return Ok(Some(Managers::Account(config.owner)));
     }
-    let group = ownership_contract::network_owners(ctx)?;
+    let group = ownership_role::network_owners(ctx)?;
     Ok(group.map(Managers::Group))
 }
 
 pub(crate) fn manages(ctx: &QueryCtx, account: AccountNumber) -> Result<bool, Error> {
     match managers(ctx)? {
         Some(Managers::Group(group)) => {
-            let ownership = ctx.env().role(abi::role::OWNERSHIP)?.clone();
-            let asked = ownership_contract::Query::InGroup { group, account };
-            match ctx.query::<_, ownership_contract::Reply>(&ownership, &asked)? {
-                ownership_contract::Reply::InGroup(member) => Ok(member),
-                other => Err(unexpected_reply(&ownership, "InGroup", &other)),
-            }
+            ownership_role::acts_for(ctx, &ownership_role::Party::Group(group), account)
         }
         Some(Managers::Account(owner)) => Ok(account == owner),
         None => Ok(false),
@@ -520,7 +507,7 @@ fn owners_own(ctx: &Ctx, what: &str) -> Result<(), Error> {
     Err(match managers(ctx)? {
         Some(Managers::Group(group)) => unauthorized(format!(
             "speech's {what} is set by a member of the network's owners, group {group}. {}",
-            ownership_contract::signer::asked_of_a_member(ctx, group, "this op")?
+            ownership_role::asked_of_a_member(ctx, group, "this op")?
         )),
         Some(Managers::Account(owner)) => unauthorized(format!(
             "speech's {what} is its owner's, account {owner}, to set. {}",

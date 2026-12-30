@@ -4,16 +4,14 @@
 //! only what anyone may read, since everyone reads a room.
 use std::collections::BTreeSet;
 
-use ::program::{
-    Error, ExecCtx, ProgramId, QueryCtx, Reply as Wanted, invalid, not_found, wrong_state,
-};
-use conversations_contract::message::Status;
-use conversations_contract::{Address, Notice, Query as Conversations, Reply as Said};
+use ::program::{Error, ExecCtx, ProgramId, QueryCtx, invalid, not_found, wrong_state};
+use messaging_trait::message::Status;
+use messaging_trait::{Address, Notice, Post, Said};
 use store::{Renamed, Set};
 use subscriber_trait::{Announcement, under};
 use subscriptions_trait::{Hears, seated};
 
-use crate::discussed::{CONVERSATIONS, resource};
+use crate::discussed::resource;
 use crate::state::channel;
 use crate::{ChannelId, ChannelRow, HEARD, PageRequest, PageResponse, heard_id, rules};
 
@@ -84,8 +82,11 @@ fn may_hear(ctx: &QueryCtx, room: &ChannelRow, address: &str) -> Result<(), Erro
             "no program runs here as `{program}`, so nothing is announced at `{address}`: one in a namespace is written with its @, like @ducktape-industries/forge"
         )));
     }
-    let of_conversations = ctx.same_program(&program, CONVERSATIONS)?;
-    if of_conversations {
+    let keeps_the_conversations = match messaging_trait::seated(ctx) {
+        Some(keeper) => ctx.same_program(&program, &keeper)?,
+        None => false,
+    };
+    if keeps_the_conversations {
         return Err(invalid(
             "a line in a room is itself said in a conversation, so a room that heard conversations would hear itself: conversations' Listen is how someone hears one",
         ));
@@ -94,13 +95,8 @@ fn may_hear(ctx: &QueryCtx, room: &ChannelRow, address: &str) -> Result<(), Erro
 }
 
 fn is_sealed(ctx: &QueryCtx, room: &ChannelRow) -> Result<bool, Error> {
-    let asked = Conversations::Group {
-        resource: resource(&room.id),
-    };
-    match ctx.query(CONVERSATIONS, &asked)? {
-        Said::Group(group) => Ok(group.is_some()),
-        other => Err(::program::unexpected_reply(CONVERSATIONS, "Group", &other)),
-    }
+    let stands = messaging_trait::heads(ctx, vec![resource(&room.id)])?;
+    Ok(stands.iter().any(|head| head.sealed == Some(true)))
 }
 
 /// Has the subscriptions role hand chat what is announced at an address.
@@ -144,7 +140,7 @@ pub(crate) fn announced(ctx: &ExecCtx, activity: &Announcement) -> Result<(), Er
     if rooms.is_empty() {
         return Ok(());
     }
-    let from = identity_contract::account_of(ctx, &program)?;
+    let from = identity_role::account_of(ctx, &program)?;
     let tail = ducklink::parts(address).map(|(_, tail)| tail);
     let called = store::labels::asked(ctx, &program, tail.unwrap_or_default())?;
     let (subject, detail) = match called {
@@ -165,14 +161,17 @@ pub(crate) fn announced(ctx: &ExecCtx, activity: &Announcement) -> Result<(), Er
         if channel(ctx, &room)?.archived {
             continue;
         }
-        let line = conversations_contract::Op::Notify {
+        let line = Post {
             at: Address::of(resource(&room)),
             message_id: heard_id(&chat, from.unwrap_or_default(), activity.n, &room),
-            notice: notice.clone(),
-            by: None,
-            text: None,
+            said: Said::Notice {
+                notice: notice.clone(),
+                text: None,
+                by: None,
+            },
+            author: None,
         };
-        crate::discussed::send_answered(ctx, &line, Wanted::Wanted);
+        messaging_trait::try_post(ctx, line);
     }
     Ok(())
 }

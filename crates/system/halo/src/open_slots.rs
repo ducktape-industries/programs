@@ -1,8 +1,8 @@
 //! The slots open to everyone: each program's whose terms take a call from anyone that names no
 //! label, noted as the terms are written, so the newest of them is one read. The slots an earlier
 //! build kept are noted by an upgrade, a page a run, and until its last page no answer is given.
+use crate::tables::OPEN_SLOTS;
 use ::program::{Error, ExecCtx, QueryCtx, wrong_state};
-use halo_contract::tables::OPEN_SLOTS;
 use store::Item;
 
 use crate::place::answers;

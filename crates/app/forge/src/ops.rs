@@ -8,7 +8,7 @@ use ::program::{
     ExecCtx, QueryCtx, already_exists, capacity, decoded, invalid, not_found, stale, unauthorized,
     wrong_state,
 };
-use identity_contract::RequireAccount as _;
+use identity_role::RequireAccount as _;
 use std::collections::{BTreeMap, BTreeSet};
 
 use gitcore::server::{Policy, RefUpdate, Taken};
@@ -206,7 +206,7 @@ pub(crate) fn governed<'o>(ctx: &QueryCtx, op: &'o Op) -> Option<&'o str> {
         | Op::Dispatch { repo, .. }
         | Op::LivesAt { repo, .. } => Some(repo),
         Op::Retarget { repo, .. } | Op::Prune { repo, .. } => {
-            let continuing = identity_contract::by_itself(ctx).is_ok_and(|itself| itself);
+            let continuing = identity_role::by_itself(ctx).is_ok_and(|itself| itself);
             (!continuing).then_some(repo.as_str())
         }
         Op::ChangeClose { repo, n } | Op::MergeLeave { repo, n } => {
@@ -262,7 +262,7 @@ pub(crate) fn needs(ctx: &QueryCtx, op: &Op) -> Result<Vec<Need>, Error> {
             vec![Need::write(repo_key(repo))]
         }
         Op::Retarget { repo, .. } | Op::Prune { repo, .. } => {
-            match identity_contract::by_itself(ctx)? {
+            match identity_role::by_itself(ctx)? {
                 true => Vec::new(),
                 false => vec![Need::write(repo_key(repo))],
             }
@@ -679,7 +679,7 @@ pub(crate) fn prune(
             after: Some(after.clone()),
             limit,
         };
-        scheduler_contract::again_next_block(ctx, &again)?;
+        scheduler_role::again_next_block(ctx, &again)?;
     }
     Ok(next)
 }

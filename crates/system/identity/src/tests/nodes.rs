@@ -6,6 +6,8 @@ use abi::carrier::valset::FOUND_BY_LINK;
 use abi::protocol::Founding;
 use abi::role::halo::Coordinator;
 use ducklink::{ChainId, Lets, NetworkLink};
+use validators_role::mock::Network;
+use validators_role::protocol::Start;
 
 use super::invites::{INVITE, used_by};
 use super::*;
@@ -419,37 +421,16 @@ fn founding() -> Founding {
 
 /// A network whose one validator is at the web and declares `speaks`, and which names `coordinators`.
 fn leads_by(store: &MockHost, coordinators: Vec<Coordinator>, speaks: &'static [&'static str]) {
-    use halo_contract as halo;
-    use valset_contract as validators;
-    let seated = move |_: Env, asked: &[u8]| match abi::decode(asked).unwrap() {
-        validators::Query::Validators => {
-            let seated = vec![OTHER_NODE.to_vec(), SEATED_THIS_EPOCH.to_vec()];
-            Ok(abi::encode(&validators::Reply::Validators(seated)))
-        }
-        validators::Query::EpochValidators => {
-            let signing = vec![OTHER_NODE.to_vec()];
-            Ok(abi::encode(&validators::Reply::EpochValidators(signing)))
-        }
-        validators::Query::Membership { key } => {
-            let address = (key == OTHER_NODE).then(|| AT_THE_WEB.to_owned());
-            let seated = validators::Membership {
-                key,
-                address,
-                halo: String::new(),
-                role: validators::Role::Validator,
-            };
-            Ok(abi::encode(&validators::Reply::Membership(Some(seated))))
-        }
-        validators::Query::Speaks { .. } => {
-            let speaks = speaks.iter().map(|&name| name.to_owned()).collect();
-            Ok(abi::encode(&validators::Reply::Speaks(speaks)))
-        }
-        validators::Query::ProtocolStart => {
-            let start = validators::protocol::Start::Created(founding());
-            Ok(abi::encode(&validators::Reply::ProtocolStart(Some(start))))
-        }
-        other => panic!("a line names the validators, and asks no {other:?}"),
+    use halo_role as halo;
+    let mut network = Network::of([OTHER_NODE, SEATED_THIS_EPOCH].map(Vec::from));
+    let [at_the_web, seated_since] = network.computers.as_mut_slice() else {
+        panic!("two were seated");
     };
+    at_the_web.address = Some(AT_THE_WEB.to_owned());
+    at_the_web.speaks = speaks.iter().map(|&name| name.to_owned()).collect();
+    seated_since.signs = false;
+    network.settings.start = Some(Start::Created(founding()));
+    network.sits_in(store);
     let listed = move |_: Env, asked: &[u8]| match abi::decode(asked).unwrap() {
         halo::Query::Coordinators => {
             let listed = halo::Coordinators {
@@ -461,13 +442,8 @@ fn leads_by(store: &MockHost, coordinators: Vec<Coordinator>, speaks: &'static [
         other => panic!("a line names the coordinators, and asks no {other:?}"),
     };
     let mut state = store.borrow_mut();
-    let role = MockHost::role;
-    state
-        .siblings
-        .insert(role(abi::role::VALIDATORS), Box::new(seated));
-    state
-        .siblings
-        .insert(role(abi::role::HALO), Box::new(listed));
+    let halo = MockHost::role(abi::role::HALO);
+    state.siblings.insert(halo, Box::new(listed));
 }
 
 fn runs(script: &str) -> String {

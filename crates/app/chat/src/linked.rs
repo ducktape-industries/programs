@@ -5,18 +5,20 @@ use std::collections::BTreeMap;
 
 use ::program::{
     Error, ExecCtx, ProgramId, QueryCtx, Reply as Answer, code, invalid, not_found, unauthorized,
-    unexpected_reply, wrong_state,
+    wrong_state,
 };
 use abi::Refusal;
 use crosspond_trait::{Holder, Link, MAX_PAGE, OpenedBy};
-use identity_contract::{CallsAccount as _, FOREIGN};
+use identity_role::{CallsAccount as _, FOREIGN};
 use messaging_protocol::{Chunk, Edit, File, Named, Notified, Op as Wire, Post, Sealed, Seats};
+use messaging_trait::foreign::issued;
+use messaging_trait::message::{Attachment, every_block};
+use messaging_trait::{Address, Block, Mark, Notice, Said, Span};
 use protocol::Protocol as _;
+use written_trait::{Did, Written};
 
-use conversations_contract::foreign::issued;
-use conversations_contract::message::{Attachment, every_block};
-use conversations_contract::{Block, Carried, Mark, News, Notice, Span, Writing, Written};
-pub use conversations_contract::{foreign_of, is_foreign};
+use conversations_contract::{Carried, News};
+pub use messaging_trait::foreign::{foreign_of, is_foreign};
 
 use crate::delivery::{self, Sent};
 use crate::state::{CHANNELS, MEMBERS, OFFERED, OFFERING, PEERS, channel};
@@ -34,7 +36,7 @@ fn foreign_principal(principal: &Principal) -> bool {
 }
 
 fn mentions(blocks: &[Block]) -> impl Iterator<Item = &Principal> {
-    let spans = conversations_contract::every_block(blocks).flat_map(Block::spans);
+    let spans = every_block(blocks).flat_map(Block::spans);
     (spans.flat_map(|span| &span.marks)).filter_map(|mark| match mark {
         Mark::Mention(principal) => Some(principal),
         _ => None,
@@ -225,7 +227,7 @@ pub(crate) fn withdraw_offers(
             channel_id: room,
             after: last,
         };
-        scheduler_contract::again_next_block(ctx, &next)?;
+        scheduler_role::again_next_block(ctx, &next)?;
     }
     Ok(())
 }
@@ -697,8 +699,7 @@ impl messaging_protocol::Messaging for crate::Chat {
             message_id: from.copy_of(&sealed.message_id),
             message: sealed.message,
         };
-        crate::arriving::relay(ctx, &from.room, &from.author, write, Answer::None);
-        Ok(())
+        crate::sealing::relay(ctx, &from.room, &from.author, write, Answer::None).map(drop)
     }
 }
 
@@ -716,16 +717,8 @@ fn files_of(ctx: &QueryCtx, blocks: &[Block]) -> Result<Vec<File>, Error> {
 }
 
 fn file_of(ctx: &QueryCtx, attached: &Attachment) -> Result<Option<File>, Error> {
-    let asked = conversations_contract::Query::Attached {
-        path: attached.path.clone(),
-        snapshot: attached.snapshot,
-    };
-    let conversations = conversations_contract::PROGRAM;
-    let object = match ctx.query(conversations, &asked)? {
-        conversations_contract::Reply::Attached(object) => object,
-        other => return Err(unexpected_reply(conversations, "Attached", &other)),
-    };
-    let Some(file) = object else {
+    let path = attached.path.clone();
+    let Some(file) = messaging_trait::attached(ctx, path, attached.snapshot)? else {
         return Ok(None);
     };
     let Some(held) = files_trait::held(ctx, file)? else {
@@ -792,23 +785,18 @@ pub(crate) fn pond(
         open_pond(ctx, link)?;
     }
     let message_id = crate::namespace::id(&crosspond, &format!("welcome-{link}"));
-    crate::discussed::send(
-        ctx,
-        &conversations_contract::Op::Relay {
-            resource: crate::discussed::resource(&id),
-            author: sender.clone(),
-            write: Carried::Post {
-                thread: None,
-                message_id,
-                blocks: greeting,
-            },
-        },
-    );
+    let welcome = messaging_trait::Post {
+        at: Address::of(crate::discussed::resource(&id)),
+        message_id,
+        said: Said::Blocks(greeting),
+        author: Some(sender.clone()),
+    };
+    messaging_trait::post(ctx, welcome);
     Ok(())
 }
 
 pub(crate) fn open_pond(ctx: &ExecCtx, link: LinkId) -> Result<(), Error> {
-    if !identity_contract::by_itself(ctx)? {
+    if !identity_role::by_itself(ctx)? {
         let chat = ctx.env().program.clone();
         ctx.emit(chat, &Op::OpenPond { link }, Answer::None);
         return Ok(());
@@ -835,9 +823,9 @@ pub(crate) fn open_pond(ctx: &ExecCtx, link: LinkId) -> Result<(), Error> {
     record_handed_to(ctx, &id, &owner)
 }
 
-fn held_by_another(ctx: &ExecCtx, id: &str) -> Result<Option<ownership_contract::Party>, Error> {
-    let chat = ownership_contract::Party::Account(ctx.sender_account()?);
-    let owner = ownership_contract::recorded_owner(ctx, crate::owned_key(id))?;
+fn held_by_another(ctx: &ExecCtx, id: &str) -> Result<Option<ownership_role::Party>, Error> {
+    let chat = ownership_role::Party::Account(ctx.sender_account()?);
+    let owner = ownership_role::recorded_owner(ctx, crate::owned_key(id))?;
     Ok(owner.filter(|owner| *owner != chat))
 }
 
@@ -845,7 +833,7 @@ fn kept_as_its_holder_has_it(
     ctx: &ExecCtx,
     id: &String,
     peer: &Peer,
-    holder: &ownership_contract::Party,
+    holder: &ownership_role::Party,
 ) -> Result<(), Error> {
     if PEERS.get(ctx, id)?.as_ref() == Some(peer) {
         return Ok(());
@@ -854,7 +842,7 @@ fn kept_as_its_holder_has_it(
         "a Link of {id} to {} over link {}",
         peer.channel_id, peer.link
     );
-    let next = ownership_contract::signer::asked_to_sign(ctx, holder, &link)?;
+    let next = ownership_role::asked_to_sign(ctx, holder, &link)?;
     Err(unauthorized(format!(
         "{id} is open already, not linked to its peer, and {holder} holds it: whoever may rename a room links it. {next}"
     )))
@@ -881,10 +869,10 @@ fn first_eight_hex_digits(network: &[u8]) -> String {
 fn record_handed_to(ctx: &ExecCtx, id: &str, owner: &Principal) -> Result<(), Error> {
     let ownership_role = ctx.env().role(abi::role::OWNERSHIP)?.clone();
     let to = match owner {
-        Principal::Account(account) => ownership_contract::Party::Account(*account),
-        Principal::Root => ownership_contract::Party::Vote,
+        Principal::Account(account) => ownership_role::Party::Account(*account),
+        Principal::Root => ownership_role::Party::Vote,
     };
-    let transfer = ownership_contract::Op::Transfer {
+    let transfer = ownership_role::Op::Transfer {
         program: ctx.env().program.clone(),
         key: crate::owned_key(id),
         to,
@@ -897,13 +885,13 @@ pub(crate) fn send_on(
     ctx: &ExecCtx,
     room: &ChannelRow,
     written: &Written,
-    writing: &Writing,
+    did: &Did,
 ) -> Result<(), Error> {
-    let posted = matches!(writing, Writing::Posted { .. });
+    let posted = matches!(did, Did::Posted { .. });
     if posted && !foreign_principal(&written.author) {
         fenced(ctx, written)?;
     }
-    if matches!(writing, Writing::Deleted) {
+    if matches!(did, Did::Deleted) {
         attach(ctx, &room.id, &written.message_id, None)?;
     }
     let Some(sending) = sending(ctx, &written.author, &room.id)? else {
@@ -912,8 +900,8 @@ pub(crate) fn send_on(
     let message_id = written.message_id.clone();
     let link = sending.peer.link;
     let there = sending.peer.channel_id.clone();
-    let (op, sent) = match writing {
-        Writing::Posted {
+    let (op, sent) = match did {
+        Did::Posted {
             thread,
             blocks,
             notice,
@@ -958,7 +946,7 @@ pub(crate) fn send_on(
             let post = Sent::Post(message_id);
             return sending.send(ctx, op, post, local_mentions(blocks));
         }
-        Writing::Edited { blocks, base_rev } => {
+        Did::Edited { blocks } => {
             let Some(message) = sending.named(&written.message_id) else {
                 return Ok(());
             };
@@ -971,12 +959,12 @@ pub(crate) fn send_on(
                 room: there,
                 message,
                 blocks: sending.blocks(ctx, blocks)?,
-                base_rev: *base_rev,
+                base_rev: None,
                 files: files_of(ctx, blocks)?,
             };
             return sending.send(ctx, edit, sent, about);
         }
-        Writing::Deleted => {
+        Did::Deleted => {
             let Some(message) = sending.named(&written.message_id) else {
                 return Ok(());
             };
@@ -987,7 +975,7 @@ pub(crate) fn send_on(
             };
             (delete, deleted)
         }
-        Writing::Reacted { emoji, on } => {
+        Did::Reacted { emoji, on } => {
             let Some(message) = sending.named(&written.message_id) else {
                 return Ok(());
             };
@@ -1030,7 +1018,7 @@ fn unsendable(ctx: &ExecCtx, room: &ChannelRow, link: LinkId, sent: Sent) -> Res
     delivery::became(ctx, &room.id, sent, link, Err(refusal))
 }
 
-fn fenced(ctx: &QueryCtx, written: &Written) -> Result<(), Error> {
+fn fenced(ctx: &ExecCtx, written: &Written) -> Result<(), Error> {
     let kept = crate::discussed::kept(ctx)?;
     match copied(&kept, &written.message_id) {
         Some(_) => Err(unauthorized(format!(

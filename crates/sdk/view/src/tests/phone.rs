@@ -26,7 +26,7 @@ impl Default for Phone {
 impl Phone {
     fn reader(&self) -> Wearer {
         Wearer::new(
-            identity_contract::Being::Person,
+            identity_role::Nature::Person,
             self.reader.clone(),
             Picture::Unset,
         )

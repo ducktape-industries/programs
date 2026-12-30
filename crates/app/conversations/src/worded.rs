@@ -4,13 +4,13 @@
 //! A report's notice is in words alone: its number and who made it.
 use ::program::{Error, QueryCtx};
 use abi::open::{Later, Open};
-use identity_contract as role;
+use identity_role as role;
 use notifier_trait::{Change, Drawn, Filed, Picture, Reason, Said, Sealed, Words};
 
 use crate::address::{MESSAGE as MESSAGE_PART, Part};
 use crate::attributed::{CHANNEL, DIRECT, HERE, LISTEN, MESSAGE, REPORT, THREAD, WATCH};
 use crate::state::{MESSAGE_IDS, MLS_BODIES};
-use crate::{Address, Block, MsgRow, Op, Principal, SealedPost};
+use crate::{Address, Block, MsgRow, Op, Principal, Resource, SealedPost};
 
 pub(crate) struct Told {
     pub(crate) by: Option<String>,
@@ -158,17 +158,13 @@ fn reported(ctx: &QueryCtx, id: &str) -> Result<Option<Words>, Error> {
     let Some(label) = crate::reports::label(ctx, id)? else {
         return Ok(None);
     };
-    let by = role::face_of(ctx, report.by)?
+    let by = role::known(ctx, report.by)?
         .map_or_else(|| format!("account {}", report.by), |by| by.called());
     let resource = &report.resource;
-    let what = match (
-        report.seq,
-        resource.program == role::PROGRAM,
-        resource.kind.as_str(),
-    ) {
-        (Some(_), _, _) => "a message",
-        (None, true, "account") => "an account",
-        (None, _, _) => "something",
+    let what = match report.seq {
+        Some(_) => "a message",
+        None if is_an_account(ctx, resource)? => "an account",
+        None => "something",
     };
     let link: Vec<&str> = label.path.iter().map(String::as_str).collect();
     Ok(Some(Words {
@@ -186,16 +182,24 @@ fn reported(ctx: &QueryCtx, id: &str) -> Result<Option<Words>, Error> {
     }))
 }
 
+fn is_an_account(ctx: &QueryCtx, resource: &Resource) -> Result<bool, Error> {
+    let identity = ctx.env().role(abi::role::IDENTITY)?.clone();
+    match resource.kind.as_str() {
+        "account" => ctx.same_program(&resource.program, &identity),
+        _ => Ok(false),
+    }
+}
+
 fn told(ctx: &QueryCtx, row: &MsgRow) -> Result<Option<Told>, Error> {
     let Some(number) = row.author.account() else {
         return Ok(None);
     };
-    let Some(face) = role::face_of(ctx, number)? else {
+    let Some(author) = role::known(ctx, number)? else {
         return Ok(None);
     };
-    let by = match face.kind {
-        role::Kind::System(_) => None,
-        _ => Some(face.called()),
+    let by = match author.kind() {
+        Some(role::Kind::System(_)) => None,
+        _ => Some(author.called()),
     };
     let text = text(ctx, row)?;
     Ok(Some(Told { by, text }))

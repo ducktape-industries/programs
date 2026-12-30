@@ -190,11 +190,10 @@ impl Now {
         cx: &mut Context<Self>,
     ) -> Stateful<Div> {
         let part = div().id(id).child(part);
-        let number = agent.to_string();
-        let link = self
-            .reader
-            .as_ref()
-            .and_then(|(chain, _)| ducklink::mint(chain, identity_contract::PROGRAM, &[&number]));
+        let way = identity_role::link::account(agent);
+        let way: Vec<&str> = way.iter().map(String::as_str).collect();
+        let chain = self.reader.as_ref().map(|(chain, _)| chain);
+        let link = chain.and_then(|chain| self.people.mint(chain, &way));
         let Some(link) = link else {
             return part;
         };

@@ -76,7 +76,7 @@ impl Program for Mls {
     fn execute(ctx: &ExecCtx, op: Op) -> Result<(), Error> {
         ctx.signed_by_an_account()?;
         if is_a_devices(&op) {
-            identity_contract::in_person(ctx)?;
+            identity_role::in_person(ctx)?;
         }
         match op {
             Op::Offer {

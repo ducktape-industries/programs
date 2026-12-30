@@ -16,17 +16,18 @@ use borsh::BorshSchema;
 use borsh::schema::{BorshSchemaContainer, Definition};
 use crosspond_trait::mock;
 use crosspond_trait::{Carried, Carrying, Delivery, Here, Op as Crosses, Packet, Which, Withdrawn};
-use identity_contract::mock::{HostIdentity, Roster};
-use identity_contract::{Kind, Profile};
+use identity_role::mock::{HostIdentity, Roster};
+use identity_role::{Kind, Profile};
 use notifications_trait::Strength;
 use notifier_trait::{Object, Words};
-use programs::{Change, ENDED_KIND, Entry, LET_UPDATE_KIND, SCHEDULED_KIND, Why};
+use programs::{Change, ENDED_KIND, Entry, Holder, LET_UPDATE_KIND, SCHEDULED_KIND, Why};
 use protocol::{Peer, Protocol};
 use release_protocol::{Answer, Arrival as Taken, Issued};
 use subscriber_trait::Announcement;
-use valset_contract::protocol::{Activation, Binary, Core, Platform};
-use valset_contract::{
-    ADOPTED_KIND, Adopted, CoreUpdate, Later, Motion, Running, Runs, VoteCame, VoteEnd, web::Web,
+use validators_role::mock::Network;
+use validators_role::protocol::{Activation, Binary, Core, Platform};
+use validators_role::{
+    ADOPTED_KIND, Adopted, CoreUpdate, Later, Motion, Runs, VoteCame, VoteEnd, VoteStands, web::Web,
 };
 
 use ::program::asks::Asked;
@@ -101,13 +102,13 @@ thread_local! {
     static CLOSED_LINKS: RefCell<Vec<u64>> = const { RefCell::new(Vec::new()) };
     static VOTED_CORE: RefCell<Option<Core>> = const { RefCell::new(None) };
     /// What each validator's computer said it runs.
-    static RUNNING: RefCell<Vec<Running>> = const { RefCell::new(Vec::new()) };
+    static RUNNING: RefCell<Vec<Option<Open<Runs>>>> = const { RefCell::new(Vec::new()) };
     static RULES: Cell<u64> = const { Cell::new(IN_FORCE) };
     /// Rules the validators decided on that begin later.
     static RULES_DECIDED: Cell<Option<u64>> = const { Cell::new(None) };
-    static RULES_ASKED: RefCell<Option<valset_contract::Asked>> = const { RefCell::new(None) };
+    static RULES_ASKED: RefCell<Option<VoteStands>> = const { RefCell::new(None) };
     static SERVES: Cell<BlobId> = const { Cell::new(SERVED) };
-    static PROGRAMS_IS_OLDER: Cell<bool> = const { Cell::new(false) };
+    static HALO_CODE: Cell<Option<BlobId>> = const { Cell::new(None) };
     static DECIDED: Cell<u64> = const { Cell::new(DECISIONS) };
     static IS_NAMED: Cell<bool> = const { Cell::new(true) };
     /// The code search runs, and from which block on.
@@ -123,6 +124,7 @@ const IN_FORCE: u64 = 4;
 const DECISIONS: u64 = 3;
 const VALIDATORS: [[u8; 32]; 2] = [[0xbb; 32], [0xaa; 32]];
 const CROSSPOND: &str = "crosspond";
+const HALO: &str = "halo";
 const APPROVALS: &str = "ducktape-industries/approvals";
 const ATTRIBUTION: &str = "ducktape-industries/attribution";
 const SUBSCRIPTIONS: &str = "ducktape-industries/subscriptions";
@@ -180,7 +182,7 @@ fn sets(program: &str, code: BlobId) -> Change {
     })
 }
 
-fn standing_under(asked: &str, at_height: u64) -> programs::Standing {
+fn named(asked: &str, at_height: u64) -> programs_role::UnderName {
     let (name, before) = match asked {
         CHAT_BEFORE | CHAT => (CHAT, Some(CHAT_BEFORE)),
         NOTES_BEFORE | NOTES => (NOTES, Some(NOTES_BEFORE)),
@@ -193,6 +195,7 @@ fn standing_under(asked: &str, at_height: u64) -> programs::Standing {
             .get()
             .filter(|(from, _)| *from <= at_height)
             .map(|(_, code)| code),
+        HALO => HALO_CODE.get(),
         _ => None,
     };
     let view = (name == NOTES).then(|| programs::View {
@@ -210,7 +213,14 @@ fn standing_under(asked: &str, at_height: u64) -> programs::Standing {
         _ => None,
     };
     let names = [name].into_iter().chain(before);
-    programs::Standing {
+    let holder = match name {
+        _ if HELD_BY_THE_VOTE.get() => Holder::Vote,
+        CHAT => Holder::Accounts(vec![HOLDER, OWN]),
+        _ => Holder::Account(HOLDER),
+    };
+    let is_new_here = name == SEARCH && SEARCH_CODE.get().is_none();
+    let undone = UNDONE.get().filter(|_| name == CHAT);
+    programs_role::UnderName {
         names: names.map(str::to_owned).collect(),
         program: runs.map(|code| Entry {
             program: name.into(),
@@ -226,27 +236,24 @@ fn standing_under(asked: &str, at_height: u64) -> programs::Standing {
                 by,
             })
             .collect(),
+        holder: Some(holder).filter(|_| !is_new_here),
+        before: undone.map(|code| programs_role::Before {
+            program: name.to_owned(),
+            code,
+            height: at_height,
+            time: 0,
+            undone: true,
+        }),
+        ..programs_role::UnderName::unheld(name.to_owned())
     }
 }
 
-fn programs_role(env: Env, request: &[u8]) -> Result<Vec<u8>, Error> {
-    use programs::{Holder, Query, Reply};
+fn asks_programs(env: Env, request: &[u8]) -> Result<Vec<u8>, Error> {
+    use programs_role::{Came, Course, PageRows, Query, Reply, Which};
     if !PROGRAMS_ANSWERS.get() {
         return Err(Error::new(code::WRONG_STATE, "programs answers nothing"));
     }
     let reply = match decoded::<Query>(request)? {
-        Query::Owner(name) => {
-            let holder = match name.as_str() {
-                _ if HELD_BY_THE_VOTE.get() => Holder::Vote,
-                CHAT => Holder::Accounts(vec![HOLDER, OWN]),
-                _ => Holder::Account(HOLDER),
-            };
-            let is_new_here = name == SEARCH && SEARCH_CODE.get().is_none();
-            Reply::Owner {
-                height: env.height,
-                holder: Some(holder).filter(|_| !is_new_here),
-            }
-        }
         Query::MayUpdate { account } => {
             Reply::MayUpdate((account == OWN).then(|| MAY_UPDATE.get()))
         }
@@ -254,50 +261,38 @@ fn programs_role(env: Env, request: &[u8]) -> Result<Vec<u8>, Error> {
             height: env.height,
             entry: None,
         },
-        Query::Standing { names, at_height } => {
-            let names = names.iter();
-            Reply::Standing(names.map(|name| standing_under(name, at_height)).collect())
+        Query::Names { names, at_height } => {
+            let at_height = at_height.unwrap_or(env.height);
+            let names = names.iter().map(|name| named(name, at_height));
+            Reply::Names(names.map(|name| Open::of(&name)).collect())
         }
-        Query::Before { names } => {
-            let undone = |name: String| {
-                let code = UNDONE.get().filter(|_| name == CHAT)?;
-                Some(programs::Before {
-                    program: name,
-                    code,
-                    height: env.height,
-                    time: 0,
-                    undone: true,
-                })
-            };
-            Reply::Before(names.into_iter().map(undone).collect())
-        }
-        Query::Landed { .. } => {
-            let landed = REPLACED.get().map(|before| programs::Landed {
+        Query::Changes { of, .. } => {
+            let landed = REPLACED.get().filter(|_| matches!(of, Which::Landed));
+            let landed = landed.map(|before| Course {
                 height: 1,
-                time: 0,
-                program: CHAT.to_owned(),
                 change: sets(CHAT, LIVE_CODE.get()),
-                before: Some(before),
                 by: None,
                 asked: None,
                 source: None,
+                came: Came::Landed {
+                    time: 0,
+                    before: Some(before),
+                },
             });
-            Reply::Landed(store::PageResponse {
-                height: env.height,
-                items: landed.into_iter().collect(),
-                next: None,
-            })
+            Reply::Changes {
+                as_one: RULES.get() >= abi::version::Version::AsOne as u64,
+                page: PageRows {
+                    items: landed.iter().map(Open::of).collect(),
+                    next: None,
+                },
+            }
         }
-        Query::LandAsOne if !PROGRAMS_IS_OLDER.get() => {
-            Reply::LandAsOne(RULES.get() >= abi::version::Version::AsOne as u64)
-        }
-        Query::Filled if !PROGRAMS_IS_OLDER.get() => Reply::Filled(Vec::new()),
         other => return Err(Error::new(code::UNSUPPORTED, format!("{other:?}"))),
     };
     Ok(abi::encode(&reply))
 }
 
-fn crosspond_role(_: Env, request: &[u8]) -> Result<Vec<u8>, Error> {
+fn asks_crosspond(_: Env, request: &[u8]) -> Result<Vec<u8>, Error> {
     use crosspond_trait::{Links, Query, Reply};
     let asked = mock::asked(request).expect("the crosspond trait's question");
     let reply = match asked {
@@ -338,45 +333,52 @@ fn crosspond_role(_: Env, request: &[u8]) -> Result<Vec<u8>, Error> {
     Ok(abi::encode(&reply))
 }
 
-fn validators_role(_: Env, request: &[u8]) -> Result<Vec<u8>, Error> {
-    validators_answer(&decoded(request)?).map(|reply| abi::encode(&reply))
+fn asks_validators(_: Env, request: &[u8]) -> Result<Vec<u8>, Error> {
+    validators_answer(decoded(request)?).map(|reply| abi::encode(&reply))
 }
 
-fn validators_answer(query: &valset_contract::Query) -> Result<valset_contract::Reply, Error> {
-    use valset_contract::{Query, Reply};
-    Ok(match query {
-        Query::Web => Reply::Web(Some(Web {
-            archive: SERVES.get(),
-            before: None,
-        })),
-        Query::ProtocolAt { height: u64::MAX } => Reply::ProtocolAt(Some(Activation {
-            version: RULES_DECIDED.get().unwrap_or(RULES.get()),
-            from: 1,
-        })),
-        Query::ProtocolAt { .. } => Reply::ProtocolAt(Some(Activation {
-            version: RULES.get(),
-            from: 1,
-        })),
-        Query::Core { version: IN_FORCE } => Reply::Core(VOTED_CORE.with_borrow(Clone::clone)),
-        Query::RulesAsked => {
-            Reply::RulesAsked(RULES_ASKED.with_borrow(|asked| asked.as_ref().map(Open::of)))
+fn validators_answer(query: validators_role::Query) -> Result<validators_role::Reply, Error> {
+    use validators_role::{PageResponse, Query, Reply, WhichVotes};
+    let mut network = Network::of(VALIDATORS.map(Vec::from));
+    let runs = RUNNING.with_borrow(Clone::clone);
+    for (computer, runs) in network.computers.iter_mut().zip(runs) {
+        computer.runs = runs;
+    }
+    match query {
+        Query::Votes {
+            of: WhichVotes::Open,
+            ..
+        } => {
+            return Ok(Reply::Votes {
+                needed: 2,
+                page: PageResponse {
+                    height: base().height,
+                    items: RULES_ASKED.with_borrow(|asked| asked.iter().map(Open::of).collect()),
+                    next: None,
+                },
+            });
         }
-        Query::Decisions => Reply::Decisions(DECIDED.get()),
-        Query::Limits => Reply::Limits {
-            now: FUEL.get().map(|fuel| valset_contract::Limits {
+        Query::Settings { at_height } => {
+            let decided = RULES_DECIDED.get().filter(|_| at_height == Some(u64::MAX));
+            let settings = &mut network.settings;
+            settings.web = Some(Web {
+                archive: SERVES.get(),
+                before: None,
+            });
+            settings.protocol = Some(Activation {
+                version: decided.unwrap_or(RULES.get()),
+                from: 1,
+            });
+            settings.core = VOTED_CORE.with_borrow(Clone::clone);
+            settings.decisions = Some(DECIDED.get());
+            settings.limits = FUEL.get().map(|fuel| validators_role::Limits {
                 fuel,
                 ..Default::default()
-            }),
-            next: None,
-        },
-        Query::Validators => Reply::Validators(VALIDATORS.map(Vec::from).into()),
-        Query::Running { .. } => Reply::Running(store::PageResponse {
-            height: base().height,
-            items: RUNNING.with_borrow(Clone::clone),
-            next: None,
-        }),
-        other => return Err(Error::new(code::UNSUPPORTED, format!("{other:?}"))),
-    })
+            });
+        }
+        _ => {}
+    }
+    network.answer(query)
 }
 
 fn leb(mut n: usize) -> Vec<u8> {
@@ -461,7 +463,7 @@ fn asked_of_chat(
     let asked = Asked {
         program: CHAT.into(),
         callee: Callee::Program(CHAT.into()),
-        ops,
+        ops: ops.then(Default::default),
         queries,
     };
     part::asked(whole, &asked).unwrap()
@@ -520,11 +522,11 @@ fn scripted(host: &MockHost) {
     {
         let mut mock = host.borrow_mut();
         mock.siblings
-            .insert("programs".into(), Box::new(programs_role));
+            .insert("programs".into(), Box::new(asks_programs));
         mock.siblings
-            .insert(CROSSPOND.into(), Box::new(crosspond_role));
+            .insert(CROSSPOND.into(), Box::new(asks_crosspond));
         mock.siblings
-            .insert("valset".into(), Box::new(validators_role));
+            .insert("valset".into(), Box::new(asks_validators));
         let ours = ::program::schema::interface::<Release>();
         let theirs = ::program::schema::interface::<programs::Programs>();
         let program = |name: &str| Callee::Program(name.into());
@@ -534,7 +536,7 @@ fn scripted(host: &MockHost) {
         let mut other = module_declaring(&theirs, Some(Vec::new()), None);
         let their_answers = answers::routes::<programs::Programs>();
         custom(&mut other, answers::SECTION, their_answers);
-        let asks_newer = asking_chat(&theirs, their_answers, "LandAsOne");
+        let asks_newer = asking_chat(&theirs, their_answers, "Carries");
         let asks_known = asking_chat(&ours, answers::routes::<Release>(), "Follows");
         let a_view = || MODULE.to_vec();
         let view_from_before = a_view();
@@ -589,7 +591,7 @@ fn scripted(host: &MockHost) {
             mock.blobs.insert(blob, abi::Blob { kind, body });
         }
         let archive = abi::Blob {
-            kind: valset_contract::web::KIND.to_owned(),
+            kind: validators_role::web::KIND.to_owned(),
             body: published,
         };
         mock.blobs.insert(WEB_APP, archive);
@@ -652,18 +654,16 @@ fn booking(message: &::program::Message) -> Option<Booking> {
         return None;
     }
     let (height, target, payload, told) = match decoded(&message.payload).unwrap() {
-        scheduler::Op::Schedule {
-            height,
-            target,
-            payload,
-        } => (height, target, payload, None),
-        scheduler::Op::ScheduleTold {
+        scheduler::Op::Book {
             when: scheduler::When::Height(height),
             target,
             payload,
             told,
-        } => (height, target, payload, Some(told)),
-        scheduler::Op::ScheduleInTurn { .. } => return None,
+        } => (height, target, payload, told),
+        scheduler::Op::Book {
+            when: scheduler::When::InTurn,
+            ..
+        } => return None,
         other => panic!("{other:?}"),
     };
     Some(Booking {
@@ -683,11 +683,11 @@ fn replied(host: &MockHost, seq: u64, outcome: Outcome) {
 }
 
 fn took(host: &MockHost, seq: u64, payload: &[u8]) -> u64 {
-    let programs::Op::ScheduleAfter { scheduled, .. } = decoded(payload).unwrap() else {
+    let programs::Op::Schedule { blocks, changes } = decoded(payload).unwrap() else {
         panic!("release schedules each Set");
     };
-    let programs::Scheduled { height: at, change } = scheduled;
-    WAITING.set(change.code().map(|code| (at, code, OWN)));
+    let at = base().height + blocks;
+    WAITING.set(changes[0].change.code().map(|code| (at, code, OWN)));
     replied(host, seq, Outcome::Applied { output: Vec::new() });
     at
 }
@@ -1357,13 +1357,14 @@ fn new_code(program: &str, code: BlobId) -> programs::Op {
 }
 
 fn set_after(change: Change, after: &[&str]) -> programs::Op {
-    programs::Op::ScheduleAfter {
-        scheduled: programs::Scheduled {
-            height: base().height + programs::NOTICE,
-            change,
-        },
+    let step = programs::Step {
+        change,
         expected: Some(LIVE),
         after: after.iter().map(|name| (*name).to_owned()).collect(),
+    };
+    programs::Op::Schedule {
+        blocks: programs::NOTICE,
+        changes: vec![step],
     }
 }
 
@@ -1947,7 +1948,7 @@ fn its_files_come(host: &MockHost) {
     }
 }
 
-fn asked_for_after_its_files_came(protocol: u64) -> Vec<valset_contract::Op> {
+fn asked_for_after_its_files_came(protocol: u64) -> Vec<validators_role::Op> {
     let host = host();
     follow(&host, STABLE, true);
     a_core_comes(&host, protocol);
@@ -1958,13 +1959,14 @@ fn asked_for_after_its_files_came(protocol: u64) -> Vec<valset_contract::Op> {
 
 #[test]
 fn a_core_whose_files_are_here_has_the_validators_asked_for_their_votes() {
-    let motion = Motion::CoreUpdate(valset_contract::Open::of(&CoreUpdate {
+    let motion = Motion::CoreUpdate(Open::of(&CoreUpdate {
         previous: DECISIONS,
         platforms: voted(NEW, LIVE).platforms,
         source: Later(None),
     }));
     let note = released(STABLE, core(IN_FORCE, NEW, LIVE)).note;
-    let ask = valset_contract::Op::Ask { motion, note };
+    let from = None;
+    let ask = validators_role::Op::Propose { motion, note, from };
     assert_eq!(asked_for_after_its_files_came(IN_FORCE), [ask]);
 }
 
@@ -1990,9 +1992,8 @@ fn built_from(byte: u8, release: Released) -> Released {
 /// The validators' computers say in turn which commit their core was built from, or that it names none, and
 /// that it executes up to `protocol`. One past `commits` says nothing.
 fn validators_run(commits: &[Option<u8>], protocol: u64) {
-    let told = VALIDATORS.iter().zip(commits).map(|(key, byte)| Running {
-        key: key.to_vec(),
-        runs: Open::of(&Runs {
+    let told = commits.iter().map(|byte| {
+        Some(Open::of(&Runs {
             commit: byte.map(commit),
             core: None,
             protocol,
@@ -2000,7 +2001,7 @@ fn validators_run(commits: &[Option<u8>], protocol: u64) {
             went_back: Later(None),
             starts_again: Later(false),
             caught_up: Later(None),
-        }),
+        }))
     });
     RUNNING.set(told.collect());
 }
@@ -2055,8 +2056,8 @@ fn a_core_is_asked_for_over_one_that_is_known_to_be_older() {
         a_core_comes_beside(&host, runs);
         its_files_and_the_answer_come(&host, was);
         let asked = together::asked_of_the_validators(&host);
-        let asks_for_a_core = |op: &valset_contract::Op| {
-            let valset_contract::Op::Ask { motion, .. } = op else {
+        let asks_for_a_core = |op: &validators_role::Op| {
+            let validators_role::Op::Propose { motion, .. } = op else {
                 return false;
             };
             matches!(motion, Motion::CoreUpdate(_))
@@ -2128,11 +2129,11 @@ fn a_go_said_before_a_core_was_here_ends_as_it_turns_out_that_it_may_be_older() 
     };
     let ends = sent_to(&host.take_emitted(), "awaits").into_iter();
     let ends = ends.filter_map(|(_, op)| match decoded(&op).unwrap() {
-        awaits_contract::Op::End { outcome, .. } => Some(outcome),
+        awaits_role::Op::End { outcome, .. } => Some(outcome),
         _ => None,
     });
     let [ended] = ends.collect::<Vec<_>>().try_into().unwrap();
-    assert_eq!(ended.went, awaits_contract::WorkWent::Failed);
+    assert_eq!(ended.went, awaits_role::WorkWent::Failed);
     assert!(ended.said.contains(&why), "{}", ended.said);
 }
 
@@ -2750,9 +2751,9 @@ fn hands_over(refused: &Error) -> (Vec<AccountNumber>, Unsigned) {
 fn whoever_votes_is_asked_to_let_release_install_as_a_channel_turns_automatic() {
     let asked_of_the_voters = |host: &MockHost| -> Vec<Motion> {
         let sent = sent_to(&host.take_emitted(), "valset").into_iter();
-        let ops = sent.map(|(_, op)| decoded::<valset_contract::Op>(&op).unwrap());
+        let ops = sent.map(|(_, op)| decoded::<validators_role::Op>(&op).unwrap());
         ops.map(|op| match op {
-            valset_contract::Op::Ask { motion, .. } => motion,
+            validators_role::Op::Propose { motion, .. } => motion,
             other => panic!("{other:?}"),
         })
         .collect()
@@ -2800,14 +2801,9 @@ fn a_go_for_what_the_vote_holds_hands_over_its_set_as_a_vote_of_each_voter() {
     fetched(&host);
     assert_eq!(stands(&host, 1), State::ReadyToSet);
     let refused = run(&host, signed(RING), Op::Go { arrival: 1 }).unwrap_err();
-    let set = programs::Op::ScheduleOverIn {
-        blocks: programs::NOTICE,
-        change: sets(BOARD, NEW),
-        expected: Some(LIVE),
-    };
     let voted = Unsigned::VoteInstead {
         role: abi::role::PROGRAMS.to_owned(),
-        op: abi::encode(&set),
+        op: abi::encode(&new_code(BOARD, NEW)),
     };
     assert_eq!(hands_over(&refused), (Vec::new(), voted));
 }
@@ -2928,14 +2924,9 @@ fn a_go_on_a_channel_by_hand_sets_nothing_by_the_right_given_for_another() {
         assert_eq!(refused.code, code::WRONG_STATE);
         let whose = format!("{BOARD} is for account {HOLDER} to change");
         assert!(refused.message.contains(&whose), "{}", refused.message);
-        let set = programs::Op::ScheduleOverIn {
-            blocks: programs::NOTICE,
-            change: sets(BOARD, NEW),
-            expected: Some(LIVE),
-        };
         let set = Unsigned::Instead {
             program: "programs".to_owned(),
-            ops: vec![abi::encode(&set)],
+            ops: vec![abi::encode(&new_code(BOARD, NEW))],
         };
         assert_eq!(hands_over(&refused), (vec![HOLDER], set));
     }

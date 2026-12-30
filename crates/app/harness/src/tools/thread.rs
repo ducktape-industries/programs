@@ -3,6 +3,7 @@
 //! and the thread's topic, the one line the agent says it is about, which people read beside it;
 //! and a work conversation the agent opens from this one, bound to a place.
 use ::program::{Error, ExecCtx, QueryCtx, invalid, not_found, unexpected_reply};
+use messaging_trait::Resource;
 use serde::Deserialize;
 use serde_json::{Value, json};
 
@@ -338,11 +339,12 @@ impl Tool for Work {
     }
 
     fn run(ctx: &ExecCtx, seat: &Seat, args: WorkArgs) -> Result<Run, Error> {
-        let resource = match (args.channel, args.resource) {
-            (Some(channel), None) => chat_contract::room(&channel),
-            (None, Some(named)) => {
-                ::conversations_contract::Resource::new(&named.program, &named.kind, &named.id)
-            }
+        let place = match (args.channel, args.resource) {
+            (Some(channel), None) => Place::at(&channel, args.root)?,
+            (None, Some(named)) => Place::Resource {
+                resource: Resource::new(&named.program, &named.kind, &named.id),
+                root: args.root,
+            },
             _ => {
                 return Err(invalid(
                     "name its place as a channel or a resource, one of them",
@@ -351,7 +353,7 @@ impl Tool for Work {
         };
         let work = Op::OpenWork {
             thread: seat.thread,
-            place: Place::of(::conversations_contract::Address::of(resource), args.root),
+            place,
             handoff: args.handoff,
         };
         Ok(write(ctx.env().program.clone(), abi::encode(&work)))

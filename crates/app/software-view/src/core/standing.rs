@@ -2,12 +2,11 @@
 //! followed network offers, what the validators voted, and what each computer says it runs (README).
 use std::collections::BTreeSet;
 
-use abi::carrier::Runs;
 use abi::version::Version;
-use futures::future::try_join_all;
 use node_wire::tells;
 use schedule_view::{Rules, code_id};
-use valset_contract::protocol::{Activation, Binary, Platform, Turns};
+use validators_role::protocol::{Activation, Binary, Platform, Turns};
+use validators_role::{Open, Runs, WhichComputers};
 use view::host;
 use view::methods::refusal;
 use view::prelude::*;
@@ -91,14 +90,24 @@ pub struct Standing {
 }
 
 impl Standing {
-    /// Where the computers stand, with no vote that the valset that runs could not take.
-    pub fn after_the_validators(self) -> Self {
+    fn bare(stands: Stands) -> Self {
         Self {
-            stands: Stands::AfterTheValidators,
+            stands,
+            nodes: Vec::new(),
+            halos: Vec::new(),
+            begins: None,
             turning: None,
             by_each: None,
             update: None,
-            ..self
+        }
+    }
+
+    /// Where the computers stand on a network that votes on none of it.
+    pub fn by_each_owner(self) -> Self {
+        Self {
+            nodes: self.nodes,
+            halos: self.halos,
+            ..Self::bare(Stands::ByEachOwner)
         }
     }
 
@@ -119,8 +128,8 @@ pub enum Stands {
     Moving,
     /// The network is older than its nodes can say, and no press on this page can take it further.
     Elsewhere,
-    /// The valset that runs is from before it could ask for a core, so it is updated first.
-    AfterTheValidators,
+    /// The validators here vote on no core: whoever runs a computer updates it themselves.
+    ByEachOwner,
     /// The network recorded no protocol, so there is nothing to vote beside.
     Unrecorded,
     Unread(Unread),
@@ -163,33 +172,29 @@ fn as_a_vote_names_them(offered: Vec<node_wire::CorePlatform>) -> Vec<Platform> 
     offered.into_iter().map(platform).collect()
 }
 
-fn unrecorded() -> Standing {
-    Standing {
-        stands: Stands::Unrecorded,
-        nodes: Vec::new(),
-        halos: Vec::new(),
-        begins: None,
-        turning: None,
-        by_each: None,
-        update: None,
-    }
-}
-
-/// What each computer's halo says it runs, none on a network whose halo program is from before it was
-/// told.
-async fn halos(host: &Host) -> Result<Vec<halo_contract::Running>, Error> {
+async fn halos(host: &Host) -> Result<Vec<halo_role::Computer>, Error> {
     let (mut halos, mut after) = (Vec::new(), None);
     loop {
-        let asked = halo_contract::ask::Running { after, limit: None };
-        let Some((_, page, next)) = host.query_where_known(asked).await? else {
-            return Ok(Vec::new());
+        let asked = halo_role::ask::Computers {
+            which: halo_role::Which::All,
+            after,
+            limit: None,
         };
-        halos.extend(page);
+        let (page, next) = host.query(asked).await?;
+        halos.extend(page.iter().filter_map(Open::read));
         match next {
             Some(next) => after = Some(next),
             None => return Ok(halos),
         }
     }
+}
+
+/// A computer by its key, beside the newest version.
+struct Beside {
+    key: Vec<u8>,
+    validates: bool,
+    runs: Option<Runs>,
+    turn: Turn,
 }
 
 pub async fn read(
@@ -199,98 +204,93 @@ pub async fn read(
     newest: &Newest,
 ) -> Result<Standing, Error> {
     let Some((founding, decided)) = rules.founding().zip(rules.decided()) else {
-        return Ok(unrecorded());
+        return Ok(Standing::bare(Stands::Unrecorded));
     };
-    let version = decided.version;
-    let voted = host.query_where_known(valset_contract::ask::Core { version });
-    let turns = host.query_where_known(valset_contract::ask::Turns);
-    let decisions = host.query_where_known(valset_contract::ask::Decisions);
-    let running = host.query_all_where_known(|page| valset_contract::ask::Running { page });
-    let (voted, validators, members, turns, decisions, running, halos) = futures::try_join!(
-        voted,
-        host.query(valset_contract::ask::Validators),
-        host.query(valset_contract::ask::Members),
-        turns,
-        decisions,
-        running,
-        halos(host),
-    )?;
-    let running = running.unwrap_or_default();
-    let turns = turns.flatten().and_then(|turns| turns.read());
-    let told = |key: &Vec<u8>| {
-        let told = running.iter().find(|told| told.key == *key)?;
-        told.runs.read()
+    let settings = rules.settings();
+    let members = host.query_all(|page| validators_role::ask::Computers {
+        of: WhichComputers::All,
+        page,
+    });
+    let (members, halos) = futures::try_join!(members, halos(host))?;
+    let members = members.iter().filter_map(Open::read);
+    let members: Vec<_> = members.filter(|member| member.is_a_member()).collect();
+    let says = |runs: &Option<Open<Runs>>| runs.as_ref().and_then(Open::read);
+    let turns = settings.turns.as_ref().and_then(Open::read);
+    let away = turns.iter().flat_map(|turns| &turns.away);
+    let away: BTreeSet<Vec<u8>> = away.map(|away| away.key.clone()).collect();
+    let voted = settings.core.as_ref();
+    let due = Due {
+        newest,
+        voted: voted.map(|core| core.platforms.as_slice()),
     };
-    let network = Network {
+    let validators = members.iter().filter(|member| member.validates());
+    let network = settings.decisions.map(|decisions| Network {
+        due,
         decided,
         next_begin: rules.next_begin(),
         nodes_tell: rules.in_force().reaches(Version::Running as u64),
-        decisions: decisions.unwrap_or_default(),
+        decisions,
         epoch_length: founding.epoch_length,
-        voted: voted.flatten().map(|core| core.platforms),
-        validators: validators.iter().map(told).collect(),
+        validators: validators.map(|member| says(&member.runs)).collect(),
+    });
+    let standing = match network {
+        Some(network) => network.standing(host, voices, turns).await?,
+        None => Standing::bare(Stands::ByEachOwner),
     };
-    let (stands, goes) = network.stands(voices, newest);
-    let is_the_first_jump = matches!(goes, Some(Goes::Version { .. }));
-    let (stands, goes, by_each) = match is_the_first_jump {
-        true => (Stands::Unbegun, None, goes.map(ByVote::new)),
-        false => (stands, goes, None),
-    };
-    let away = turns.iter().flat_map(|turns| &turns.away);
-    let away: BTreeSet<Vec<u8>> = away.map(|away| away.key.clone()).collect();
-    let turning = match by_each {
-        Some(_) => None,
-        None => network.turning(host, &stands, turns).await?,
-    };
-    let is_on_its_way = stands == Stands::Moving;
+    let is_on_its_way = standing.stands == Stands::Moving;
     let nodes = members.iter().map(|member| {
-        let runs = told(&member.key);
+        let runs = says(&member.runs);
         let is_away = is_on_its_way && away.contains(&member.key);
         let turn = match (is_away, &runs) {
             (true, _) => Turn::Restarting,
-            (false, Some(runs)) => network.turn(newest, runs, Part::Node),
+            (false, Some(runs)) => due.turn(runs, Part::Node),
             (false, None) => Turn::Untold,
         };
-        let validates = validators.contains(&member.key);
-        computer(host, &member.key, validates, runs, turn)
+        Beside {
+            key: member.key.clone(),
+            validates: member.validates(),
+            runs,
+            turn,
+        }
     });
-    let is_no_member = |told: &&halo_contract::Running| {
+    let is_no_member = |halo: &&halo_role::Computer| {
         let mut members = members.iter();
-        !members.any(|member| member.key == told.node)
+        !members.any(|member| member.key == halo.key)
     };
-    let apart = halos.iter().filter(is_no_member).map(|told| {
-        let runs = told.runs.read();
+    let apart = halos.iter().filter(is_no_member);
+    let apart = apart.filter_map(|halo| {
+        halo.runs.as_ref()?;
+        let runs = says(&halo.runs);
         let turn = runs.as_ref();
-        let turn = turn.map_or(Turn::Untold, |runs| network.turn(newest, runs, Part::Halo));
-        computer(host, &told.node, false, runs, turn)
+        Some(Beside {
+            key: halo.key.clone(),
+            validates: false,
+            turn: turn.map_or(Turn::Untold, |runs| due.turn(runs, Part::Halo)),
+            runs,
+        })
     });
-    let (mut nodes, halos) = futures::try_join!(try_join_all(nodes), try_join_all(apart))?;
+    let mut nodes = named(host, nodes.collect()).await?;
     nodes.sort_by_key(|computer| !computer.validates);
     Ok(Standing {
-        stands,
         nodes,
-        halos,
-        begins: network.next_begin,
-        turning,
-        by_each,
-        update: goes.map(ByVote::new),
+        halos: named(host, apart.collect()).await?,
+        ..standing
     })
 }
 
-async fn computer(
-    host: &Host,
-    key: &[u8],
-    validates: bool,
-    runs: Option<Runs>,
-    turn: Turn,
-) -> Result<Computer, Error> {
-    let commit = runs.and_then(|runs| runs.commit);
-    Ok(Computer {
-        who: who::read(host, key).await?,
-        validates,
-        runs: commit.as_ref().map(short),
-        turn,
-    })
+async fn named(host: &Host, computers: Vec<Beside>) -> Result<Vec<Computer>, Error> {
+    let keys = computers.iter().map(|computer| computer.key.clone());
+    let who = who::read_all(host, &Vec::from_iter(keys)).await?;
+    let named = computers.into_iter().zip(who).map(|(computer, who)| {
+        let commit = computer.runs.and_then(|runs| runs.commit);
+        Computer {
+            who,
+            validates: computer.validates,
+            runs: commit.as_ref().map(short),
+            turn: computer.turn,
+        }
+    });
+    Ok(named.collect())
 }
 
 /// Which binary of a platform a computer runs: a node holds the halo's code in its own process.
@@ -300,28 +300,24 @@ enum Part {
     Halo,
 }
 
-struct Network {
-    decided: Activation,
-    next_begin: Option<u64>,
-    /// Whether each node says on chain what it runs, so the network itself judges a new version.
-    nodes_tell: bool,
-    decisions: u64,
-    epoch_length: u64,
-    voted: Option<Vec<Platform>>,
-    validators: Vec<Option<Runs>>,
+/// What a computer is held beside: the newest core known here, else the one voted for.
+#[derive(Clone, Copy)]
+struct Due<'a> {
+    newest: &'a Newest,
+    voted: Option<&'a [Platform]>,
 }
 
-impl Network {
-    fn offered<'a>(&self, newest: &'a Newest) -> Option<&'a [Platform]> {
-        Some(newest.platforms.as_slice()).filter(|platforms| !platforms.is_empty())
+impl<'a> Due<'a> {
+    fn offered(self) -> Option<&'a [Platform]> {
+        Some(self.newest.platforms.as_slice()).filter(|platforms| !platforms.is_empty())
     }
 
-    fn known<'a>(&'a self, newest: &'a Newest) -> Option<&'a [Platform]> {
-        self.offered(newest).or(self.voted.as_deref())
+    fn known(self) -> Option<&'a [Platform]> {
+        self.offered().or(self.voted)
     }
 
-    fn is_on_it(&self, newest: &Newest, runs: &Runs, part: Part) -> bool {
-        let platforms = self.known(newest).unwrap_or_default();
+    fn is_on_it(self, runs: &Runs, part: Part) -> bool {
+        let platforms = self.known().unwrap_or_default();
         let is_the_voted_one = platforms.iter().any(|platform| {
             let binary = match part {
                 Part::Node => &platform.node,
@@ -329,19 +325,58 @@ impl Network {
             };
             runs.core == Some(binary.blob)
         });
-        let is_the_same_build = runs.commit.is_some() && runs.commit == newest.commit;
+        let is_the_same_build = runs.commit.is_some() && runs.commit == self.newest.commit;
         is_the_voted_one || is_the_same_build
     }
 
-    fn turn(&self, newest: &Newest, runs: &Runs, part: Part) -> Turn {
+    fn turn(self, runs: &Runs, part: Part) -> Turn {
         let says_nothing_of_it =
             runs.commit.is_none() & runs.core.is_none() & runs.went_back.0.is_none();
-        match (part, self.known(newest), self.is_on_it(newest, runs, part)) {
+        match (part, self.known(), self.is_on_it(runs, part)) {
             (_, None, _) => Turn::Untold,
             (_, Some(_), true) => Turn::Updated,
             (Part::Halo, Some(_), false) if says_nothing_of_it => Turn::Untold,
             (_, Some(_), false) => Turn::Behind,
         }
+    }
+}
+
+struct Network<'a> {
+    due: Due<'a>,
+    decided: Activation,
+    next_begin: Option<u64>,
+    /// Whether each node says on chain what it runs, so the network itself judges a new version.
+    nodes_tell: bool,
+    decisions: u64,
+    epoch_length: u64,
+    validators: Vec<Option<Runs>>,
+}
+
+impl Network<'_> {
+    /// How the network stands, with none of its computers named.
+    async fn standing(
+        &self,
+        host: &Host,
+        voices: &[Vec<u8>],
+        turns: Option<Turns>,
+    ) -> Result<Standing, Error> {
+        let (stands, goes) = self.stands(voices);
+        let is_the_first_jump = matches!(goes, Some(Goes::Version { .. }));
+        let (stands, goes, by_each) = match is_the_first_jump {
+            true => (Stands::Unbegun, None, goes.map(ByVote::new)),
+            false => (stands, goes, None),
+        };
+        let turning = match by_each {
+            Some(_) => None,
+            None => self.turning(host, &stands, turns).await?,
+        };
+        Ok(Standing {
+            begins: self.next_begin,
+            turning,
+            by_each,
+            update: goes.map(ByVote::new),
+            ..Standing::bare(stands)
+        })
     }
 
     fn all(&self, is: impl Fn(&Runs) -> bool) -> bool {
@@ -350,19 +385,18 @@ impl Network {
             .all(|told| told.as_ref().is_some_and(&is))
     }
 
-    fn stands(&self, voices: &[Vec<u8>], newest: &Newest) -> (Stands, Option<Goes>) {
+    fn stands(&self, voices: &[Vec<u8>]) -> (Stands, Option<Goes>) {
         if self.next_begin.is_some() {
             return (Stands::Moving, None);
         }
-        if let Some(why) = &newest.unread {
+        if let Some(why) = &self.due.newest.unread {
             return (Stands::Unread(why.clone()), None);
         }
         if !self.nodes_tell {
-            return self.first_jump(voices, newest);
+            return self.first_jump(voices);
         }
-        let offered = self.offered(newest);
-        let all_on_it = self.all(|runs| self.is_on_it(newest, runs, Part::Node));
-        match (offered, self.voted.as_deref()) {
+        let all_on_it = self.all(|runs| self.due.is_on_it(runs, Part::Node));
+        match (self.due.offered(), self.due.voted) {
             (None, None) => (self.on_the_newest(), None),
             (None, Some(_)) if all_on_it => (self.on_the_newest(), None),
             (None, Some(_)) => (Stands::Moving, None),
@@ -371,7 +405,7 @@ impl Network {
                 false => (Stands::Moving, None),
             },
             (Some(_), None) if all_on_it => (self.on_the_newest(), None),
-            (Some(offered), _) => self.takes(offered, newest),
+            (Some(offered), _) => self.takes(offered),
         }
     }
 
@@ -400,7 +434,7 @@ impl Network {
         let mut turning = Turning::default();
         if let (Stands::Moving, Some(turns)) = (stands, turns) {
             turning = turning::read(host, &turns, self.validators.len() as u64).await?;
-            let voted = self.voted.as_deref().unwrap_or_default();
+            let voted = self.due.voted.unwrap_or_default();
             turning.press = turning::again(&turning, &turns, self.decisions, voted);
         }
         if let Some(next) = self.next().filter(|_| turning.first.is_none()) {
@@ -426,16 +460,17 @@ impl Network {
         }
     }
 
-    fn takes(&self, offered: &[Platform], newest: &Newest) -> (Stands, Option<Goes>) {
+    fn takes(&self, offered: &[Platform]) -> (Stands, Option<Goes>) {
         let goes = Goes::Core {
             previous: self.decisions,
             platforms: offered.to_vec(),
-            source: newest.source.clone(),
+            source: self.due.newest.source.clone(),
         };
         (Stands::Waits, Some(goes))
     }
 
-    fn first_jump(&self, voices: &[Vec<u8>], newest: &Newest) -> (Stands, Option<Goes>) {
+    fn first_jump(&self, voices: &[Vec<u8>]) -> (Stands, Option<Goes>) {
+        let newest = self.due.newest;
         let is_the_readers = voices.contains(&newest.node);
         let runs_newer = newest.executes > self.decided.version;
         match is_the_readers && runs_newer {

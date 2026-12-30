@@ -3,13 +3,14 @@
 //! SDK once.
 //!
 //! Words: the host is the app that runs the view. A program is the code on
-//! the node the view talks to, here identity. The reader is whoever looks
-//! at the view. A refusal is an `Error` in place of an answer.
+//! the node the view talks to, here whichever one keeps the accounts. The
+//! reader is whoever looks at the view. A refusal is an `Error` in place of
+//! an answer.
 
 #[macro_use(say)]
 extern crate view as _;
 
-use identity_contract::{Contract as Identity, Kind, Sort};
+use identity_role::{Kind, Sort, Which, act, ask};
 use serde::{Deserialize, Serialize};
 use view::prelude::*;
 
@@ -76,9 +77,11 @@ impl Agents {
             return;
         }
         self.failed = None;
-        let submit = cx
-            .host()
-            .ask::<Submit<Identity>>(identity_contract::Op::CreateAgent { name });
+        let submit = cx.host().send(act::MakeAgent {
+            name,
+            manager: None,
+            changes: Vec::new(),
+        });
         self.creating = Some(cx.land(submit, |view, answer, cx| {
             view.creating = None;
             match design::failure(&answer) {
@@ -98,20 +101,20 @@ async fn managed_accounts_all_pages(host: Host, by: Option<u64>) -> Result<Vec<A
     let Some(by) = by else {
         return Ok(Vec::new());
     };
-    let accounts = host
-        .query_all(|page| identity_contract::ask::Managed { by, page })
-        .await?;
-    let agent = |account: identity_contract::Account| Agent {
-        number: account.number,
-        kind: account.kind(),
-        name: account.card.name,
-    };
-    Ok(accounts
-        .into_iter()
-        .filter(|account| !account.revoked())
-        .map(agent)
-        .filter(|agent| Sort::of(&agent.kind) == Sort::Agent)
-        .collect())
+    let managed = host.query_all(|page| ask::Find {
+        which: Which::ManagedBy(by),
+        page,
+    });
+    let known = managed.await?.into_iter().filter_map(|known| known.read());
+    let agents = known.filter(|known| !known.revoked()).filter_map(|known| {
+        let kind = known.kind()?;
+        (Sort::of(&kind) == Sort::Agent).then_some(Agent {
+            number: known.number,
+            kind,
+            name: known.name,
+        })
+    });
+    Ok(agents.collect())
 }
 
 impl Render for Agents {
@@ -219,43 +222,35 @@ export_view!(Agents);
 #[cfg(test)]
 mod tests {
     use super::*;
+    use identity_role::mock::found;
+    use identity_role::{Category, Contract as Identity, Known, Op, Profile, Reply, Standing};
     use view::testing::TestAppContext;
 
-    fn named(number: u64, name: &str) -> identity::Account {
-        identity::Account {
+    fn named(number: u64, name: &str) -> Known {
+        Known::from(Profile {
             number,
-            card: identity::Card {
-                name: name.into(),
-                avatar: None,
-                bio: None,
-                updated_at: 1,
-            },
-            control: identity::Control::Program {
-                script: None,
+            name: name.into(),
+            kind: Kind::Program {
                 manager: 7,
-                category: identity::Category::Agent,
-                life: identity::Life::Active { keys: Vec::new() },
+                category: Category::Agent,
+                standing: Standing::Active,
+                script: None,
             },
-        }
+        })
     }
 
-    fn managed_by_7(names: &[&str]) -> identity::Reply {
-        identity::Reply::Accounts(identity::PageResponse {
-            height: 1,
-            items: (12..)
-                .zip(names)
-                .map(|(number, name)| named(number, name))
-                .collect(),
-            next: None,
-        })
+    fn agents_of_7(cx: &TestAppContext, names: &'static [&'static str]) {
+        let agents = (12..).zip(names).map(|(number, name)| named(number, name));
+        let agents: Vec<Known> = agents.collect();
+        cx.host().handle::<Query<Identity>>(move |query| {
+            let answer: Option<Reply> = found(&agents, &query);
+            Ok(answer.unwrap_or_else(|| panic!("unexpected query: {query:?}")))
+        });
     }
 
     fn seated() -> TestAppContext {
         let mut cx = TestAppContext::new();
-        cx.host().handle::<Query<Identity>>(|query| match query {
-            identity::Query::Managed { by: 7, .. } => Ok(managed_by_7(&["Scout"])),
-            other => panic!("unexpected query: {other:?}"),
-        });
+        agents_of_7(&cx, &["Scout"]);
         cx.open::<Agents>();
         signed_in(&cx);
         cx.run_until_parked();
@@ -275,13 +270,14 @@ mod tests {
         assert!(cx.has_text("Scout"), "{:?}", cx.texts());
         cx.host()
             .handle::<Submit<Identity>>(|_| Ok(view::testing::applied(Vec::new())));
-        cx.host()
-            .handle::<Query<Identity>>(|_| Ok(managed_by_7(&["Scout", "Rover"])));
+        agents_of_7(&cx, &["Scout", "Rover"]);
         cx.simulate_input("name", "Rover");
         cx.simulate_click("create");
         cx.run_until_parked();
-        let rover = identity::Op::CreateAgent {
+        let rover = Op::MakeAgent {
             name: "Rover".into(),
+            manager: None,
+            changes: Vec::new(),
         };
         assert_eq!(cx.host().requests::<Submit<Identity>>(), [rover]);
         assert!(
@@ -289,8 +285,7 @@ mod tests {
             "the answer the op moved: {:?}",
             cx.texts()
         );
-        cx.host()
-            .handle::<Query<Identity>>(|_| Ok(managed_by_7(&["Rover"])));
+        agents_of_7(&cx, &["Rover"]);
         cx.host().stand::<Identity>().moved();
         cx.run_until_parked();
         assert!(!cx.has_text("Scout"), "{:?}", cx.texts());
@@ -315,8 +310,7 @@ mod tests {
         cx.run_until_parked();
         assert!(cx.has_text("The node is away."), "{:?}", cx.texts());
         assert!(cx.has_text("Scout"), "{:?}", cx.texts());
-        cx.host()
-            .handle::<Query<Identity>>(|_| Ok(managed_by_7(&["Scout"])));
+        agents_of_7(&cx, &["Scout"]);
         cx.simulate_click("agents-retry");
         cx.run_until_parked();
         assert!(cx.has_text("Scout"), "{:?}", cx.texts());
@@ -351,8 +345,7 @@ mod tests {
         view.read(|view| assert_eq!(view.name.text(), "Rover"));
         signed_in(&cx);
         cx.run_until_parked();
-        cx.host()
-            .handle::<Query<Identity>>(|_| Ok(managed_by_7(&["Rover"])));
+        agents_of_7(&cx, &["Rover"]);
         cx.host().stand::<Identity>().moved();
         cx.run_until_parked();
         assert!(!cx.has_text("Scout"), "{:?}", cx.texts());

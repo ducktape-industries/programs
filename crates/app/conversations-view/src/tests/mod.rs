@@ -1,7 +1,8 @@
 //! The view against a fake host: every method it asks is answered here, and each test opens one
 //! conversation by its link and drives the frame the way a person or an embedding view would.
 use super::*;
-use abi::open::Open;
+use abi::open::{Later, Open};
+use agents_trait::mock::Agents;
 use chat::Principal;
 use conversations::{Access, Address, MsgRow};
 use std::cell::RefCell;
@@ -69,6 +70,7 @@ mod quotes;
 mod reports;
 mod role_vote;
 mod said_alone;
+mod saved_page;
 mod sealed;
 mod sealed_files;
 mod seals;
@@ -154,9 +156,14 @@ struct Talk {
     refused: Rc<RefCell<Vec<conversations::Refused>>>,
     // the seq of the newest message before each start of its sealed group anew
     restarts: Rc<RefCell<Vec<u64>>>,
+    // whose devices its sealed group seats, and its messages as the network holds them
+    leaves: Rc<RefCell<Vec<conversations::Leaf>>>,
+    held_sealed: Rc<RefCell<Vec<conversations::MlsRow>>>,
     crossed: Rc<RefCell<Vec<u64>>>,
     reacted: Rc<RefCell<Vec<conversations::SomeReactors>>>,
     saved: Rc<RefCell<Vec<u64>>>,
+    // what the reader, account 7, saved anywhere
+    every_saved: Rc<RefCell<Vec<conversations::SavedMessage>>>,
     linking: Rc<RefCell<Vec<conversations::Linking>>>,
     asked_linking: Rc<RefCell<Vec<Vec<conversations::Between>>>>,
     attached: Rc<RefCell<Vec<conversations::AttachedIn>>>,
@@ -195,9 +202,12 @@ impl Talk {
             switches: Rc::default(),
             refused: Rc::default(),
             restarts: Rc::default(),
+            leaves: Rc::default(),
+            held_sealed: Rc::default(),
             crossed: Rc::default(),
             reacted: Rc::default(),
             saved: Rc::default(),
+            every_saved: Rc::default(),
             linking: Rc::default(),
             asked_linking: Rc::default(),
             attached: Rc::default(),
@@ -417,14 +427,20 @@ impl Talk {
             }
             Query::Access { .. } => Reply::Access(self.access.borrow().clone()),
             Query::Group { .. } => {
-                let restarts = self.restarts.borrow();
-                Reply::Group(restarts.last().map(|_| conversations::Group {
+                let leaves = self.leaves.borrow();
+                let has_a_group = !(self.restarts.borrow().is_empty() & leaves.is_empty());
+                Reply::Group(has_a_group.then(|| conversations::Group {
                     group_id: Vec::new(),
                     epoch: 1,
-                    leaves: Vec::new(),
+                    leaves: leaves.iter().cloned().map(Some).collect(),
                     behind: false,
                     seated: Vec::new(),
                 }))
+            }
+            Query::MlsSealed { after, limit, .. } => {
+                let held = self.held_sealed.borrow();
+                let held = held.iter().filter(|row| row.seq > after).cloned();
+                Reply::MlsSealed(held.take(limit as usize).collect())
             }
             Query::Restarts { from, .. } => {
                 let restarts = self.restarts.borrow();
@@ -508,7 +524,10 @@ impl Talk {
                     next: (rest.len() > most).then(|| vec![(from + most) as u8]),
                 })
             }
-            Query::Saved { .. } => Reply::Saved(page(Vec::new())),
+            Query::Saved { account, .. } => Reply::Saved(page(match account {
+                7 => self.every_saved.borrow().clone(),
+                _ => Vec::new(),
+            })),
             Query::SavedIn { .. } => Reply::SavedIn(page(self.saved.borrow().clone())),
             Query::Busy { .. } => Reply::Busy(self.busy.clone()),
             Query::ThreadLinks { at, .. } => Reply::ThreadLinks(page(self.thread_links(&at))),
@@ -607,29 +626,47 @@ fn quiet_methods(cx: &mut TestAppContext) {
     let _ = cx.host().stream::<view::methods::WatchReadParts>();
     cx.host().handle::<view::methods::TellShown>(|_| Ok(()));
     let _ = cx.host().stand::<agents_trait::Asked>();
-    cx.host()
-        .handle::<Ask<agents_trait::Asked>>(|asked| match asked {
-            agents_trait::Query::Origins { .. } => Ok(agents_trait::Reply::Origins(empty())),
-            agents_trait::Query::Marks { .. } => Ok(agents_trait::Reply::Marks(empty())),
-            agents_trait::Query::Standing { .. } => Ok(agents_trait::Reply::Standing(empty())),
-            _ => panic!("unexpected question of agents"),
-        });
+    agents_are_at(cx, Agents::default);
     roster(cx, vec![person(7, "eddy"), person(8, "ada")]);
-    cx.host().handle::<Ask<ownership::Ownership>>(|query| {
-        Ok(match query {
-            ownership::Query::Record { .. } => ownership::Reply::Record(None),
-            ownership::Query::Effective { .. } => ownership::Reply::Policy(None),
+    cx.host()
+        .handle::<Ask<ownership_role::Contract>>(|query| match query {
+            ownership_role::Query::Rule { .. } => Ok(ownership_role::Reply::Rule(None)),
             query => panic!("unexpected ownership query: {query:?}"),
-        })
+        });
+}
+
+/// Whoever runs the agents answers what they are at as it is asked.
+fn agents_are_at(cx: &TestAppContext, at: impl Fn() -> Agents + 'static) {
+    cx.host().handle::<Ask<agents_trait::Asked>>(move |asked| {
+        let answer = at().answer(&asked);
+        Ok(answer.unwrap_or_else(|| panic!("unexpected question of agents: {asked:?}")))
     });
 }
 
-fn empty<T>() -> agents_trait::PageRows<T> {
-    listed(Vec::new())
-}
+/// The provider whose accounts answer the agents here.
+const PROVIDER: &str = "anthropic";
 
-fn listed<T>(items: Vec<T>) -> agents_trait::PageRows<T> {
-    agents_trait::PageRows { items, next: None }
+/// What is said of that provider: why it answers nobody, while it does not.
+fn provider_said(
+    asked: harness_provider_trait::Query,
+    standstill: Option<harness_provider_trait::Standstill>,
+) -> harness_provider_trait::Reply {
+    let harness_provider_trait::Query::Of { provider, .. } = asked else {
+        panic!("unexpected model question: {asked:?}");
+    };
+    assert_eq!(provider, PROVIDER);
+    let said = harness_provider_trait::Provider {
+        word: provider,
+        remembers: None,
+        name: Later(Some("Anthropic".into())),
+        naming: Later(None),
+        adapter: Later(None),
+        plans: Later(Vec::new()),
+        reads: Later(None),
+        accounts: Later(None),
+        standstill: Later(standstill),
+    };
+    harness_provider_trait::Reply::Provider(Some(Open::of(&said)))
 }
 
 fn roster(cx: &mut TestAppContext, accounts: Vec<identity::Account>) {
@@ -641,8 +678,17 @@ fn in_the_roster(
     accounts: &[identity::Account],
     query: identity::Query,
 ) -> Result<identity::Reply, view::host::Error> {
-    if let Some(reply) = identity::mock::held(accounts, &query) {
-        return Ok(reply);
+    identity_saying(query, |asked| identity_role::mock::held(accounts, asked))
+}
+
+/// Identity as whoever fills its role answers, and to the crates that seal, who ask identity itself,
+/// that this network keeps no devices.
+fn identity_saying(
+    query: identity::Query,
+    says: impl Fn(&identity_role::Query) -> Option<identity_role::Reply>,
+) -> Result<identity::Reply, view::host::Error> {
+    if let Some(reply) = reread(&query).and_then(|asked| says(&asked)) {
+        return Ok(reread(&reply).expect("identity answers as its role does"));
     }
     match query {
         identity::Query::Generation { .. } => Err(view::host::Error::new(
@@ -651,6 +697,10 @@ fn in_the_roster(
         )),
         query => panic!("unexpected identity query: {query:?}"),
     }
+}
+
+fn reread<T: borsh::BorshDeserialize>(said: &impl borsh::BorshSerialize) -> Option<T> {
+    borsh::from_slice(&borsh::to_vec(said).unwrap()).ok()
 }
 
 fn person(number: u64, name: &str) -> identity::Account {

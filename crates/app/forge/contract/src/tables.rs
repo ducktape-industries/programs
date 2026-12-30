@@ -5,7 +5,7 @@ use crate::{
 };
 use ::program::{BlobId, ProgramId};
 use borsh::{BorshDeserialize, BorshSchema, BorshSerialize};
-use ownership_contract::Party;
+use ownership_role::Party;
 use store::{Indexed, Item, Kind, Map, Owned, Set, Shrunk};
 
 /// The bounds forge was founded with.
@@ -134,6 +134,8 @@ pub const MERGE_TURN: Map<(String, u64), (Vec<u8>, u64)> = Map::new("merge-turn/
 pub const MERGE_MOVED: Set<(String, Vec<u8>, u64)> = Set::new("merge-moved/");
 // The height the merge of a change was asked at, by the ask that landed it or waits in its line.
 pub const MERGE_ASKED_AT: Map<(String, u64), u64> = Map::new("merge-asked-at/");
+// The height a change was closed at.
+pub const CLOSED_AT: Map<(String, u64), u64> = Map::new("closed-at/");
 pub const MERGE_DEPTH: Map<String, u64> = Map::new("merge-depth/");
 pub const MERGE_TESTED: Map<(String, Vec<u8>, u64), MergeTested> = Map::new("merge-tested/");
 pub const MERGE_STAGED: Map<(String, Vec<u8>), StagedMerge> = Map::new("merge-staged/");

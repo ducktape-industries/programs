@@ -1,4 +1,4 @@
-//! Which of valset's ops count, so that an account with a guard (`identity_contract::by_guard`) does them
+//! Which of valset's ops count, so that an account with a guard (`identity_role::by_guard`) does them
 //! only signed by one: its votes, and an ask, which casts what others entrusted to whoever asks.
 use crate::{Motion, Op};
 
@@ -8,7 +8,7 @@ pub fn counts(op: &Op) -> bool {
         Op::Vote(motion) | Op::VoteSince { motion, .. } => {
             !matches!(motion, Motion::UpgradeVouched(_))
         }
-        Op::Ask { .. } | Op::AskFrom { .. } => true,
+        Op::Propose { .. } | Op::Ask { .. } | Op::AskFrom { .. } => true,
         Op::Enroll { .. }
         | Op::Leave
         | Op::SetHalo { .. }

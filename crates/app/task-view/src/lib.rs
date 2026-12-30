@@ -63,7 +63,7 @@ use view::methods::{
 };
 use view::prelude::*;
 use view::{Cards, VisitNumber, Visits, Whose};
-use working_view::AtWork;
+use working_view::{AtWork, Kinds};
 
 use crate::hands::Hands;
 use crate::list::{Around, Began, List, Picked, PutAway};
@@ -131,6 +131,8 @@ pub struct Tasks {
     pub(crate) chain: Option<String>,
     pub(crate) talks: view::Seat,
     pub(crate) agents: view::Seat,
+    #[serde(skip)]
+    kinds: Reread<Kinds>,
     #[serde(skip)]
     accounts: Accounts,
     #[serde(skip)]
@@ -262,6 +264,7 @@ impl View for Tasks {
             |_, _| {},
         );
         cx.follow_seat(self, agents_trait::NAME, |view| &mut view.agents, |_, _| {});
+        Kinds::follow(self, |view| &mut view.kinds, cx, |_, _| {});
         Visits::follow_links(
             cx,
             |view| &mut view.visits,
@@ -355,6 +358,11 @@ impl Tasks {
 
     pub(crate) fn list(&self) -> &Entity<List> {
         self.list.as_ref().expect(&ATTACHED)
+    }
+
+    /// What each program keeps, by the roles filled here.
+    pub(crate) fn kinds(&self) -> &Kinds {
+        Kinds::now(&self.kinds)
     }
 
     pub(crate) fn at_work(&self) -> &Entity<AtWork> {
@@ -534,6 +542,7 @@ impl Tasks {
             panes: Panes::of(self),
             opened: self.shown(),
             nowhere: self.visits.nowhere().map(str::to_owned),
+            kinds: self.kinds().clone(),
         };
         let faces = self.accounts.faces();
         self.list()

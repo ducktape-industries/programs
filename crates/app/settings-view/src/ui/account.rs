@@ -2,10 +2,10 @@
 //! form that gives a bare key an account, and a person's agents with what
 //! their manager does to them.
 use super::*;
-use crate::queries::{Account, Agent};
+use crate::queries::{Account, Agent, Deed};
 use crate::state::{AgentPick, Answering, Choice};
 use crate::ui::photo::Presses;
-use identity_contract::{Ownership, Standing};
+use identity_role::{Ownership, Standing};
 use view::design::Ladder;
 use view::faces::Wearer;
 
@@ -978,14 +978,14 @@ fn standing_section(
     ladder: &Ladder,
 ) -> Div {
     let number = agent.number;
-    let (toggle, toggle_label, toggle_op) = agent.standing_toggle();
-    let revoke_op = identity_contract::Op::Revoke { account: number };
-    let (toggling, revoking) = (view.is_setting(&toggle_op), view.is_setting(&revoke_op));
+    let toggle = agent.toggle();
+    let toggling = view.is_setting(number, toggle);
+    let revoking = view.is_setting(number, Deed::Revoke);
     let toggled = cx.listener(move |v: &mut Settings, _: &ClickEvent, _, cx| {
-        v.set_standing(toggle_op.clone(), cx)
+        v.set_standing(number, toggle, cx)
     });
     let revoke = cx.listener(move |v: &mut Settings, _: &ClickEvent, _, cx| {
-        v.set_standing(revoke_op.clone(), cx)
+        v.set_standing(number, Deed::Revoke, cx)
     });
     let rests = !view.agent_standing.busy();
     let buttons = div()
@@ -994,8 +994,8 @@ fn standing_section(
         .gap(design::space::SM)
         .child(
             submits(
-                &format!("settings/agents/{number}/{toggle}"),
-                [toggle_label, say!(working)],
+                &format!("settings/agents/{number}/{}", toggle.slug()),
+                [words::deed(toggle), say!(working)],
                 toggling,
                 design::Kind::Outline,
                 theme,

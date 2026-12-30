@@ -33,7 +33,7 @@ pub fn render(chat: &Chat, ladder: &Ladder, cx: &mut Context<Chat>) -> AnyElemen
         .or_else(|| crate::settings::sheet(chat, cx, &theme, ladder))
         .or_else(|| crate::policies::sheet(chat, ladder, &theme));
     let pops = chat.visits.pops(chat.pages(cx).depth());
-    let own_back = pops && !matches!(page, Page::Rooms | Page::Inbox);
+    let own_back = pops && page != Page::Rooms;
     let back = (own_back || sheet.is_some()).then(|| {
         cx.listener(|chat, _: &BackEvent, _window, cx| {
             chat.back(cx);
@@ -122,10 +122,7 @@ fn screen(
         (Page::Browse, _) => browse::screen(chat, back, cx, theme, ladder),
         (Page::NewMessage, _) => dm_pick::screen(chat, back, cx, theme, ladder),
         (Page::Search, _) => search::screen(chat, back, cx, theme, ladder),
-        (Page::Inbox, _) => match &chat.inbox {
-            Some(inbox) => inbox.clone().into_any_element(),
-            None => rooms::screen(chat, cx, theme, ladder),
-        },
+        (Page::Inbox, _) => crate::inbox::screen(chat, nav(chat, back, cx), theme, ladder),
         _ => rooms::screen(chat, cx, theme, ladder),
     }
 }

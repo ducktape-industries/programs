@@ -132,7 +132,7 @@ fn a_plan_is_its_persons_and_counts_by_the_command_as_they_approved_it() {
     assert_eq!(world.plans(Some(second)), world.plans(Some(world.agent)));
     let of_another = agent_of(&world.chain, OTHER_KEY, "Moss");
     assert_eq!(world.plans(Some(of_another)), []);
-    let elsewhere = halo_contract::Command {
+    let elsewhere = halo::Command {
         folder: "/home/ada/shed".into(),
         ..command(CODER, Some([9; 32]))
     };

@@ -1,10 +1,11 @@
-//! The scheduler role: a program schedules a run for a later height as itself, only it cancels
-//! the entry and only before the run, only the kernel says it ran, and the kernel's `Due` pages every
-//! entry due by a height that has not run, oldest first. [`run`] checks every rule below.
+//! The scheduler role: a program books a run of an op for a later height, a time or this block's end, or
+//! one of its own in turn, only it cancels the entry and only before the run, only the kernel says it
+//! ran, whoever asked to hear of a refusal is told, and the kernel's `Due` pages every entry due by a
+//! height that has not run, oldest first. [`run`] checks every rule below.
 
 use abi::Receipt;
 use program::{Env, Error, MockHost, Origin, Principal, Program, code};
-use scheduler_contract::{Entry, EntryId, Op, Query, Reply};
+use scheduler_role::{Entry, EntryId, Op, Query, Reply, RunRefused, When};
 
 use crate::{ask, env, execute, kernel, same_bytes};
 
@@ -20,7 +21,8 @@ pub fn run(fixture: &impl Fixture) {
     a_schedule_answers_its_entry_id_and_keeps_the_entry(fixture);
     only_its_scheduler_cancels_an_entry_and_only_before_it_runs(fixture);
     only_the_kernel_says_an_entry_ran_and_a_refused_one_keeps_the_receipt(fixture);
-    due_pages_a_heights_entries_in_the_order_they_were_made(fixture);
+    a_run_in_turn_is_the_askers_own_and_answers_no_entry(fixture);
+    a_refusal_is_told_to_whoever_asked_to_hear_and_to_nobody_else(fixture);
     the_kernel_is_owed_every_entry_due_by_a_height_oldest_first(fixture);
     the_kernels_page_is_cut_and_goes_on_after_what_ran(fixture);
 }
@@ -51,12 +53,17 @@ fn signed() -> Origin {
     Origin::Signed(b"anyone".to_vec())
 }
 
-fn schedule_op(height: u64) -> Op {
-    Op::Schedule {
-        height,
+fn book(when: When, told: Option<Vec<u8>>) -> Op {
+    Op::Book {
+        when,
         target: TARGET.into(),
-        payload: vec![height as u8],
+        payload: vec![HEIGHT as u8],
+        told,
     }
+}
+
+fn schedule_op(height: u64) -> Op {
+    book(When::Height(height), None)
 }
 
 fn receipt() -> Receipt {
@@ -73,35 +80,23 @@ fn send<F: Fixture>(host: &MockHost, origin: Origin, op: &Op) -> Result<(), Erro
     host.attempt(|| execute::<F::Program>(host, from(origin), op))
 }
 
-fn schedule<F: Fixture>(host: &MockHost, scheduler: &str, height: u64) -> EntryId {
+fn booked<F: Fixture>(host: &MockHost, scheduler: &str, op: &Op) -> Option<EntryId> {
     host.take_output();
-    send::<F>(host, by(scheduler), &schedule_op(height))
-        .unwrap_or_else(|e| panic!("scheduler: {scheduler} schedules at {height}: {e:?}"));
+    send::<F>(host, by(scheduler), op)
+        .unwrap_or_else(|e| panic!("scheduler: {scheduler} sends {op:?}: {e:?}"));
     abi::decode(&host.take_output())
-        .unwrap_or_else(|e| panic!("scheduler: Schedule answers its entry id: {e}"))
+        .unwrap_or_else(|e| panic!("scheduler: Book answers its entry id, or none: {e}"))
+}
+
+fn schedule<F: Fixture>(host: &MockHost, scheduler: &str, height: u64) -> EntryId {
+    booked::<F>(host, scheduler, &schedule_op(height))
+        .unwrap_or_else(|| panic!("scheduler: Book for a height answers its entry id"))
 }
 
 fn entry<F: Fixture>(host: &MockHost, id: EntryId) -> Option<Entry> {
     match ask::<F::Program, Reply>(host, &program(), HEIGHT, &Query::Entry { id }) {
         Ok(Reply::Entry(entry)) => entry,
         other => panic!("scheduler: Entry({id}) answers Entry, not {other:?}"),
-    }
-}
-
-fn due<F: Fixture>(
-    host: &MockHost,
-    height: u64,
-    after: Option<EntryId>,
-    limit: Option<u32>,
-) -> (Vec<EntryId>, Option<EntryId>) {
-    let query = Query::Due {
-        height,
-        after,
-        limit,
-    };
-    match ask::<F::Program, Reply>(host, &program(), HEIGHT, &query) {
-        Ok(Reply::Due { entries, next }) => (entries.iter().map(|entry| entry.id).collect(), next),
-        other => panic!("scheduler: {query:?} answers Due, not {other:?}"),
     }
 }
 
@@ -148,19 +143,16 @@ fn kernel_ran<F: Fixture>(host: &MockHost, entry: EntryId) -> Result<(), Error> 
 pub fn the_role_is_the_first_variants<F: Fixture>(_: &F) {
     type M<F> = <F as Fixture>::Program;
     let m = program();
-    for op in [schedule_op(HEIGHT + 1), Op::Cancel { entry: 3 }] {
+    for op in [
+        schedule_op(HEIGHT + 1),
+        book(When::Time(5), Some(vec![4])),
+        book(When::ThisBlock, None),
+        book(When::InTurn, None),
+        Op::Cancel { entry: 3 },
+    ] {
         same_bytes::<<M<F> as Program>::Op>(&m, "Op", &op);
     }
-    for query in [
-        Query::Due {
-            height: HEIGHT,
-            after: Some(2),
-            limit: Some(5),
-        },
-        Query::Entry { id: 3 },
-    ] {
-        same_bytes::<<M<F> as Program>::Query>(&m, "Query", &query);
-    }
+    same_bytes::<<M<F> as Program>::Query>(&m, "Query", &Query::Entry { id: 3 });
     let kept = Entry {
         id: 3,
         scheduler: SCHEDULER.into(),
@@ -169,14 +161,7 @@ pub fn the_role_is_the_first_variants<F: Fixture>(_: &F) {
         payload: vec![1],
         receipt: Some(receipt()),
     };
-    for reply in [
-        Reply::Due {
-            entries: vec![kept.clone()],
-            next: Some(3),
-        },
-        Reply::Entry(Some(kept)),
-        Reply::Entry(None),
-    ] {
+    for reply in [Reply::Entry(Some(kept)), Reply::Entry(None)] {
         same_bytes::<<M<F> as Program>::Reply>(&m, "Reply", &reply);
     }
 }
@@ -188,7 +173,7 @@ pub fn only_a_program_schedules_and_only_for_a_later_height<F: Fixture>(fixture:
         refused_as(
             scheduled,
             code::UNAUTHORIZED,
-            &format!("Schedule from {origin:?}"),
+            &format!("Book from {origin:?}"),
         );
     }
     for height in [HEIGHT - 1, HEIGHT] {
@@ -196,16 +181,14 @@ pub fn only_a_program_schedules_and_only_for_a_later_height<F: Fixture>(fixture:
         refused_as(
             scheduled,
             code::INVALID_INPUT,
-            &format!("Schedule at height {height} from height {HEIGHT}"),
+            &format!("Book for height {height} from height {HEIGHT}"),
         );
     }
-    for height in [HEIGHT - 1, HEIGHT, HEIGHT + 1] {
-        assert_eq!(
-            due::<F>(&host, height, None, None),
-            (Vec::new(), None),
-            "scheduler: a refused Schedule keeps nothing"
-        );
-    }
+    assert_eq!(
+        owed::<F>(&host, HEIGHT + 1, None, None),
+        (Vec::new(), None),
+        "scheduler: a refused Book keeps nothing"
+    );
 }
 
 pub fn a_schedule_answers_its_entry_id_and_keeps_the_entry<F: Fixture>(fixture: &F) {
@@ -218,7 +201,7 @@ pub fn a_schedule_answers_its_entry_id_and_keeps_the_entry<F: Fixture>(fixture: 
         scheduler: SCHEDULER.into(),
         height: HEIGHT + 2,
         target: TARGET.into(),
-        payload: vec![(HEIGHT + 2) as u8],
+        payload: vec![HEIGHT as u8],
         receipt: None,
     };
     assert_eq!(
@@ -249,7 +232,7 @@ pub fn only_its_scheduler_cancels_an_entry_and_only_before_it_runs<F: Fixture>(f
         "scheduler: a cancelled entry is gone"
     );
     assert_eq!(
-        due::<F>(&host, HEIGHT + 1, None, None),
+        owed::<F>(&host, HEIGHT + 1, None, None),
         (vec![ran], None),
         "scheduler: a cancelled entry is due no longer"
     );
@@ -275,7 +258,7 @@ pub fn only_the_kernel_says_an_entry_ran_and_a_refused_one_keeps_the_receipt<F: 
         "scheduler: the entry keeps a refused run's receipt"
     );
     assert_eq!(
-        due::<F>(&host, HEIGHT + 1, None, None),
+        owed::<F>(&host, HEIGHT + 1, None, None),
         (Vec::new(), None),
         "scheduler: an entry that ran is due no longer"
     );
@@ -285,29 +268,59 @@ pub fn only_the_kernel_says_an_entry_ran_and_a_refused_one_keeps_the_receipt<F: 
     );
 }
 
-pub fn due_pages_a_heights_entries_in_the_order_they_were_made<F: Fixture>(fixture: &F) {
+pub fn a_run_in_turn_is_the_askers_own_and_answers_no_entry<F: Fixture>(fixture: &F) {
     let host = fixture.host();
-    let first = schedule::<F>(&host, SCHEDULER, HEIGHT + 2);
-    let elsewhere = schedule::<F>(&host, SCHEDULER, HEIGHT + 1);
-    let second = schedule::<F>(&host, OTHER, HEIGHT + 2);
-    let third = schedule::<F>(&host, SCHEDULER, HEIGHT + 2);
-    assert_eq!(
-        due::<F>(&host, HEIGHT + 2, None, None),
-        (vec![first, second, third], None),
-        "scheduler: Due with no limit is every entry due at the height, in the order made"
-    );
-    assert_eq!(
-        due::<F>(&host, HEIGHT + 1, None, None),
-        (vec![elsewhere], None),
-        "scheduler: Due is the height's alone"
-    );
-    let (page, next) = due::<F>(&host, HEIGHT + 2, None, Some(2));
-    assert_eq!(page, [first, second], "scheduler: Due pages by limit");
-    let Some(next) = next else {
-        panic!("scheduler: a full page names where the next starts");
+    let in_turn = |target: &str, told| Op::Book {
+        when: When::InTurn,
+        target: target.into(),
+        payload: vec![1],
+        told,
     };
-    let (rest, _) = due::<F>(&host, HEIGHT + 2, Some(next), Some(2));
-    assert_eq!(rest, [third], "scheduler: Due resumes after an entry");
+    for op in [in_turn(OTHER, None), in_turn(SCHEDULER, Some(vec![4]))] {
+        let refused = send::<F>(&host, by(SCHEDULER), &op);
+        refused_as(refused, code::INVALID_INPUT, &format!("{op:?}"));
+    }
+    assert_eq!(
+        booked::<F>(&host, SCHEDULER, &in_turn(SCHEDULER, None)),
+        None,
+        "scheduler: a run in turn has no entry to answer"
+    );
+    let (due, _) = owed::<F>(&host, HEIGHT + 1, None, None);
+    let [run] = due[..] else {
+        panic!("scheduler: with nobody before it, its turn is the next block, not {due:?}");
+    };
+    let entry = entry::<F>(&host, run).map(|entry| (entry.scheduler, entry.target, entry.payload));
+    assert_eq!(
+        entry,
+        Some((SCHEDULER.into(), SCHEDULER.into(), vec![1])),
+        "scheduler: a run in turn is an op of the asker's own"
+    );
+}
+
+pub fn a_refusal_is_told_to_whoever_asked_to_hear_and_to_nobody_else<F: Fixture>(fixture: &F) {
+    let host = fixture.host();
+    let start = vec![4, 5];
+    let hears = book(When::Height(HEIGHT + 1), Some(start.clone()));
+    let asked = booked::<F>(&host, SCHEDULER, &hears).expect("a run at a height has an entry");
+    let unasked = schedule::<F>(&host, SCHEDULER, HEIGHT + 1);
+    for entry in [asked, unasked] {
+        kernel_ran::<F>(&host, entry).unwrap();
+    }
+    let (due, _) = owed::<F>(&host, HEIGHT + 1, None, None);
+    let told = due.iter().filter_map(|id| entry::<F>(&host, *id));
+    let told: Vec<(String, Vec<u8>)> = told.map(|entry| (entry.target, entry.payload)).collect();
+    let abi::Outcome::Rejected(refusal) = receipt().outcome else {
+        unreachable!("the run was refused");
+    };
+    let why = RunRefused {
+        entry: asked,
+        refusal,
+    };
+    assert_eq!(
+        told,
+        [(SCHEDULER.to_owned(), [start, abi::encode(&why)].concat())],
+        "scheduler: the start of the op that `told` is, followed by why, in a run of its own"
+    );
 }
 
 pub fn the_kernel_is_owed_every_entry_due_by_a_height_oldest_first<F: Fixture>(fixture: &F) {

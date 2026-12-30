@@ -2,7 +2,7 @@
 //! cache expires, so the input that wakes it caches a summary instead of the whole context.
 use ::program::{Ctx, EntryId, Error, ExecCtx, QueryCtx};
 use borsh::{BorshDeserialize, BorshSchema, BorshSerialize};
-use scheduler_contract::When;
+use scheduler_role::When;
 use store::{Map, Set};
 
 use crate::agents::thread;

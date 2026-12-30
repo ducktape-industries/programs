@@ -1,13 +1,12 @@
 //! What a press on the page does: starts a vote, or sends what the reader may do by themselves, and
 //! how that went (README).
-use hosting_view::Press;
+use futures::future::try_join_all;
 use node_wire::CORE_KIND;
-use programs_contract::PROGRAM as PROGRAMS;
 use updating::{Update, motion_of};
-use valset_contract::Part;
+use validators_role::{Part, act};
 use view::bulk;
 use view::host::{is_declined, needs_press};
-use view::methods::{BlobBody, Bulked, Call, NamedSubmit, NewBlob, PutBlobs, Submitted};
+use view::methods::{BlobBody, Bulked, NamedSubmit, NewBlob, PutBlobs, Submitted};
 use view::prelude::*;
 use vote_view::Undone;
 
@@ -17,7 +16,7 @@ use crate::pack::{self, Asked, Checked, Pack, TakeBack};
 use crate::place::Place;
 use crate::puts::{self, Puts};
 use crate::shelf::{Roster, Shelf, read_again};
-use crate::{CHANGED, Software, adding, linked, ui, undo, voting};
+use crate::{CHANGED, Software, adding, linked, ui, undo};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Busy {
@@ -30,7 +29,6 @@ pub enum Busy {
     Undoing,
     Allowing,
     Adding,
-    Hosting,
 }
 
 /// How many of the files a vote needs are on the network.
@@ -287,7 +285,7 @@ impl Software {
             let cancels = match pack.take_back(&reader, &app) {
                 None => return Ok(Prepared::Ends(Went::Through)),
                 Some(TakeBack::Own(cancels)) => {
-                    let ends = cancel(&host, &pack, cancels).await;
+                    let ends = cancel(&host, &pack, cancels).await?;
                     return Ok(Prepared::Ends(ends));
                 }
                 Some(TakeBack::Asks(cancels)) => cancels,
@@ -335,13 +333,16 @@ impl Software {
             true => say!(title_runs_already_and_needs, title),
             false => say!(title_runs_already_and_works, title),
         };
-        let update = Update {
-            powers: [(app.clone(), row.votes())].into(),
-            ..Update::default()
+        let Some(permit) = row.vote().cloned() else {
+            return;
         };
-        let mine = self.hosted(&app).map(|hosted| hosted.mine.clone());
-        let yes = hosting_view::yes_where_it_runs(&app, &mine.unwrap_or_default());
+        let (host, reader) = (cx.host(), self.reader.account);
         let prepares = async move {
+            let yes = computers_view::yes_where_it_runs(&host, reader, &permit).await?;
+            let update = Update {
+                powers: [(app, permit)].into(),
+                ..Update::default()
+            };
             Ok(match Prepared::of(&update, &says) {
                 Prepared::Asks(ask) => Prepared::Asks(Ask { yes, ..ask }),
                 ends => ends,
@@ -362,24 +363,6 @@ impl Software {
         self.ask_with_puts(act, prepares, cx);
     }
 
-    pub(crate) fn press(&mut self, press: Press, cx: &mut Context<Self>) {
-        let Some(app) = self.app() else {
-            return;
-        };
-        if self.busy.is_none() {
-            self.pressed = Some((app.clone(), press.clone()));
-        }
-        let sent = hosting_view::send(cx.host(), app, press);
-        let work = async move { Ok(sent.await.err().into_iter().collect::<Vec<Undone>>()) };
-        self.act(Busy::Hosting, work, cx);
-    }
-
-    pub(crate) fn hosting(&self, app: &str) -> Option<&Press> {
-        let is_hosting = self.busy == Some(Busy::Hosting);
-        let (pressed, press) = self.pressed.as_ref().filter(|_| is_hosting)?;
-        (pressed == app).then_some(press)
-    }
-
     fn sent(&self, act: Busy, place: &Place, is_a_vote: bool) -> String {
         let title = ui::title(self.shelf.as_ref(), place);
         let does = match act {
@@ -391,7 +374,6 @@ impl Software {
             Busy::Undoing => say!(undo_last_update_of_title, title),
             Busy::Allowing => say!(allow_title_on_node, title),
             Busy::Adding => say!(add_title, title),
-            Busy::Hosting => say!(where_title_runs, title),
         };
         match is_a_vote {
             true => say!(vote_started_does, does),
@@ -498,15 +480,7 @@ impl Software {
         });
         cx.notify();
         let Some(blob) = ask.brings.pop() else {
-            let pack = self.pack();
-            let here =
-                pack.and_then(|pack| Some((pack.voting.casts(act.0)?.clone(), pack.bulks())));
-            let asks = async move {
-                match here {
-                    Some((here, bulks)) => voting::cast(&host, &here, bulks, ask).await,
-                    None => Ok(asks(&host, ask).await),
-                }
-            };
+            let asks = async move { asks(&host, ask).await };
             let asking = cx.land(asks, move |view, answer: Result<Went, Error>, cx| {
                 view.ends(act, went(answer), true, cx);
             });
@@ -543,33 +517,31 @@ fn went<W: Into<Went>>(answer: Result<W, Error>) -> Went {
     }
 }
 
-async fn asks(host: &Host, ask: Ask) -> Went {
-    let op = valset_contract::Op::Ask {
+async fn asks(host: &Host, ask: Ask) -> Result<Went, Error> {
+    let asks = host.step(act::Propose {
         motion: ask.motion,
         note: ask.note,
-    };
-    let asks = Call::op::<valset_contract::Contract>(valset_contract::PROGRAM, &op);
-    let steps = ask.yes.into_iter().chain([asks.into()]).collect();
+        from: None,
+    });
+    let steps = ask.yes.into_iter().chain([asks.await?]).collect();
     let sent = bulk::send(host, steps).await.map(Bulked::submitted);
-    match Undone::of(&sent) {
+    Ok(match Undone::of(&sent) {
         None => Went::Through,
         Some(undone) if undone.needs_press => Went::NeedsPress(ask.judged),
         Some(undone) => vec![undone].into(),
-    }
+    })
 }
 
 /// The reader's own changes to come, taken back by them: all in one go where the network can.
-async fn cancel(host: &Host, pack: &Pack, cancels: Vec<programs_contract::Op>) -> Went {
+async fn cancel(host: &Host, pack: &Pack, cancels: Vec<programs_role::Op>) -> Result<Went, Error> {
     let at_once = match pack.bulks() {
         true => cancels.len(),
         false => 1,
     };
-    let steps = cancels
-        .iter()
-        .take(at_once)
-        .map(|op| Call::op::<programs_contract::Contract>(PROGRAMS, op).into());
-    let sent = bulk::send(&host.past(needs_press), steps.collect()).await;
-    undone(&sent.map(Bulked::submitted)).into()
+    let steps = cancels.into_iter().take(at_once);
+    let steps = try_join_all(steps.map(|op| host.step(op))).await?;
+    let sent = bulk::send(&host.past(needs_press), steps).await;
+    Ok(undone(&sent.map(Bulked::submitted)).into())
 }
 
 fn undone(sent: &Result<Submitted, Error>) -> Vec<Undone> {

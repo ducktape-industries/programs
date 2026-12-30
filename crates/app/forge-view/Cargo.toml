@@ -36,10 +36,9 @@ error = { path = "../../sdk/error" }
 # where a check's log is kept
 files-trait = { path = "../../traits/files" }
 forge-contract = { path = "../forge/contract" }
-identity-contract = { path = "../../system/identity/contract" }
-ownership-contract = { path = "../../system/ownership/contract" }
+identity-role = { path = "../../roles/identity" }
+ownership-role = { path = "../../roles/ownership" }
 policy-view = { path = "../../sdk/policy-view" }
-programs-contract = { path = "../../system/programs/contract" }
 # documents read, highlighted and drawn: the SDK's, with its parser
 markdown = { path = "../../sdk/markdown", features = ["parse"] }
 # a document's fenced blocks drawn as the pictures they write
@@ -60,20 +59,17 @@ serde_json.workspace = true
 sentences = { path = "../../sdk/sentences" }
 
 [dev-dependencies]
+profile-trait = { path = "../../traits/profile" }
 # a fake forge puts two edits of a body into one as forge does
 both-edits = { path = "../../lib/both-edits" }
 access = { path = "../../system/access" }
+access-role = { path = "../../roles/access" }
 chat = { path = "../chat" }
 forge = { path = "../forge" }
-identity = { path = "../../system/identity" }
-ownership = { path = "../../system/ownership" }
-profile-trait = { path = "../../traits/profile" }
-access-contract = { path = "../../system/access/contract" }
 # `examples/forge-live.rs`: the view in the real app over the fake node
 rig = { path = "../../sdk/rig" }
 program = { path = "../../sdk/program" }
-# the roster's roles a test answers: whether access still gates
-programs = { path = "../../system/programs" }
+programs-role = { path = "../../roles/programs" }
 
 [package.metadata.ducktape]
 ships = true

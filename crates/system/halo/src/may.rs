@@ -8,8 +8,8 @@
 //! add to either ends at `said_yes`, which refuses it where a slot would then be handed what its
 //! computer's owner never said yes to. That list is every yes said there taken together, and `keep` writes
 //! both.
+use crate::tables::{GRANTS, MAY, OWNER_GRANTS};
 use ::program::{Error, ExecCtx, QueryCtx, wrong_state};
-use halo_contract::tables::{GRANTS, MAY, OWNER_GRANTS};
 use store::Item;
 
 use crate::commands;
@@ -126,6 +126,19 @@ pub(crate) fn placing(
     let mut takes = crate::placed_with(&needs, &beside, &owner_grants(ctx, node)?);
     takes.extend(may(ctx, node, program)?);
     Ok(powers(takes))
+}
+
+/// What a placement of `program` there names (`Permitted::does`): what it may do where it stands, and what
+/// putting it there takes where it does not.
+pub(crate) fn named_by_a_place(
+    ctx: &QueryCtx,
+    node: &[u8],
+    program: &str,
+) -> Result<Vec<Capability>, Error> {
+    match placed_at(ctx, program.to_owned(), node.to_vec())? {
+        Some(_) => may(ctx, node, program),
+        None => placing(ctx, node, program),
+    }
 }
 
 fn nobody_said(node: &[u8], program: &str, unsaid: &[Capability]) -> String {

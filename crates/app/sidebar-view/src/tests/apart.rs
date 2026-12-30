@@ -36,7 +36,6 @@ fn one_notice(asked: notifications_trait::Query) -> Result<notifications_trait::
             let waits = (account == READER).then(|| notice(4, Strength::Alert, Kind::Added));
             told_since(waits.as_slice(), after, |notice| in_words(notice, true))
         }
-        notifications_trait::Query::Received { .. } => notifications_trait::Reply::Received(None),
         notifications_trait::Query::Asks { .. } => notifications_trait::Reply::Asks(Vec::new()),
         other => panic!("Desk asked of the notices {other:?}"),
     })
@@ -213,8 +212,8 @@ fn two_filings_out() -> TestAppContext {
     let mut cx = TestAppContext::new();
     let tree = Rc::new(Tree::default());
     tree.put(Parent::Top, folder(1, "tf"));
-    tree.put(Parent::Top, filed("chat/notes", Parent::Top));
-    tree.put(Parent::Top, filed("chat/plans", Parent::Top));
+    tree.put(Parent::Top, filed("chat/notes"));
+    tree.put(Parent::Top, filed("chat/plans"));
     shared(&cx, &tree);
     cx.host().never::<Submit<Hierarchy>>();
     cx.open::<Sidebar>();
@@ -299,7 +298,7 @@ fn a_refusal_waits_for_its_account_and_is_never_told_to_another() {
 
 #[test]
 fn a_place_whose_label_is_refused_leaves_the_others_lit() {
-    use messaging_trait::{Address, Query, Reply};
+    use messaging_trait::{Address, Places, Query};
     use resource_trait::{Described, Label, Resource, What};
     use view::methods::{ReadPlace, ReadPlaces, WatchReadPlaces};
     let mut cx = TestAppContext::new();
@@ -307,7 +306,10 @@ fn a_place_whose_label_is_refused_leaves_the_others_lit() {
     shared(&cx, &Rc::new(Tree::default()));
     cx.host()
         .handle::<Asked<messaging_trait::Asked>>(|query| match query {
-            Query::Unread { read } => Ok(Reply::Unread(vec![true; read.len()])),
+            Query::Heads {
+                of: Places::Unread(read),
+                ..
+            } => Ok(are_at(read.into_iter().map(|(at, _)| at))),
             other => panic!("the sidebar asked of what is said {other:?}"),
         });
     cx.host()
@@ -367,21 +369,21 @@ fn an_upgraded_program_shows_the_icon_its_new_view_names() {
     let running = built.clone();
     cx.host().handle::<Asked<Programs>>(move |query| {
         Ok(match query {
-            programs::Query::Roster => programs::Reply::Roster {
+            programs_role::Query::Roster => programs_role::Reply::Roster {
                 height: 10,
-                programs: vec![programs::Entry {
+                programs: vec![programs_role::Entry {
                     program: "chat".into(),
                     code: BlobId::Sha256([running.get(); 32]),
                     params: Vec::new(),
                 }],
                 views: Vec::new(),
             },
-            programs::Query::Program(_) => programs::Reply::Program {
+            programs_role::Query::Program(_) => programs_role::Reply::Program {
                 height: 10,
                 entry: None,
             },
-            programs::Query::Renames(10) => programs::Reply::Renames(Vec::new()),
-            programs::Query::Views { .. } => view::testing::no_view_alone(),
+            programs_role::Query::Renames(10) => programs_role::Reply::Renames(Vec::new()),
+            programs_role::Query::Names { names, .. } => programs_role::mock::held(names, None),
             other => panic!("unexpected query: {other:?}"),
         })
     });

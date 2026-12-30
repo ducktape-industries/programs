@@ -3,7 +3,7 @@
 use std::ops::Range;
 
 use activity_contract::Used;
-use identity_contract::Account;
+use identity_role::Known;
 use view::Paged;
 use view::design::wanted::Wanted;
 use view::prelude::*;
@@ -19,7 +19,7 @@ struct Counted {
 }
 
 pub(crate) struct AccountList {
-    pub(crate) accounts: Paged<Account, AccountList>,
+    pub(crate) accounts: Paged<Known, AccountList>,
     counted: Reread<Counted>,
     in_sight: Range<usize>,
     sight: Wanted<Range<usize>>,

@@ -2,7 +2,7 @@
 //! is held, the chip or the filter moves, so a draw builds the lines on screen and no others.
 use std::rc::Rc;
 
-use identity_contract::{Face, Sort};
+use identity_role::Known;
 use view::prelude::*;
 
 use crate::{Group, Members, Told, known, words};
@@ -10,7 +10,7 @@ use crate::{Group, Members, Told, known, words};
 /// One line of the list. A member's is its place among the accounts listed.
 pub(crate) enum Line {
     Head { group: Group, count: String },
-    Member(usize, Rc<Face>),
+    Member(usize, Rc<Known>),
     More(Group),
     FoundMore,
     Foot,
@@ -66,7 +66,7 @@ impl Laid {
         self.lines.get(at)
     }
 
-    pub(crate) fn members(&self) -> impl Iterator<Item = &Face> {
+    pub(crate) fn members(&self) -> impl Iterator<Item = &Known> {
         self.lines.iter().filter_map(|line| match line {
             Line::Member(_, face) => Some(face.as_ref()),
             _ => None,
@@ -145,7 +145,7 @@ fn waits_for(refused: Option<&Error>, is_loading: bool) -> Option<Instead<'_>> {
 /// One group's accounts, as far as they are read.
 struct Listed {
     group: Group,
-    faces: Vec<Rc<Face>>,
+    faces: Vec<Rc<Known>>,
     count: String,
     goes_on: bool,
 }
@@ -292,14 +292,14 @@ impl Members {
         let text = typed.trim();
         let is_out = self.found.is_out(text);
         let every = self.found.finds(text, self.names());
-        let every: Vec<Rc<Face>> = every
+        let every: Vec<Rc<Known>> = every
             .into_iter()
-            .filter(|face| Sort::of(&face.kind) != Sort::Linked)
+            .filter(|face| !face.is_linked())
             .map(|face| Rc::new(face.clone()))
             .collect();
         let of = |group: Group| {
             let faces = every.iter().filter(|face| face.group() == group);
-            let faces: Vec<Rc<Face>> = faces.cloned().collect();
+            let faces: Vec<Rc<Known>> = faces.cloned().collect();
             let count = match is_out {
                 true => String::new(),
                 false => known(&faces, self.found.goes_on()),

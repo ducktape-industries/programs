@@ -7,11 +7,11 @@ use ::program::within::{Sealed, ask_of, filled_by, filler};
 use ::program::{AccountNumber, Ctx, Error, ExecCtx, ProgramId, QueryCtx, code, unexpected_reply};
 use abi::open::Open;
 use harness_provider_trait::{
-    Answering, Capability, Feed, Op, Provider, Query, Reads, Reply, Request, Turns, in_the_role,
-    through,
+    Answering, Capability, Feed, Op, Provider, Query, Reads, Reply, Request, Returned, Turns,
+    Waits, in_the_role, through,
 };
 use pending_trait::Delivery;
-use store::{Map, PageRequest};
+use store::Map;
 
 use crate::state::MODEL_KEPT;
 
@@ -68,13 +68,19 @@ async fn sent(
     }
 }
 
-/// Tells of its calls the program that has a conversation's turn. Refused where that turn is over.
-pub(crate) async fn told(ctx: &Ctx, id: u64, agent: AccountNumber, op: &Op) -> Result<(), Error> {
+/// Tells of a call of its the program that has a conversation's turn. Refused where that turn is over.
+pub(crate) async fn told(
+    ctx: &Ctx,
+    id: u64,
+    agent: AccountNumber,
+    returned: Returned,
+) -> Result<(), Error> {
     let program = match of_conversation(ctx, id)? {
         Some(program) => program,
         None => filler::<Op>(ctx)?,
     };
-    sent(ctx, agent, program, op).await.map(drop)
+    let told = Op::Returned(returned);
+    sent(ctx, agent, program, &told).await.map(drop)
 }
 
 /// None where the program asked does not speak the trait.
@@ -122,15 +128,9 @@ pub(crate) fn answering(
 
 /// Whether an account of the provider is what it lacks to answer anybody, by whoever keeps its accounts.
 pub(crate) fn lacks_an_account(ctx: &QueryCtx, provider: &str) -> Result<bool, Error> {
-    let asked = Query::Standstill {
-        provider: provider.to_owned(),
-    };
-    let stands_still = |program: ProgramId| match ask_of::<Op>(ctx, program.clone(), &asked)? {
-        Reply::Standstill(why) => Ok(why.is_some()),
-        other => Err(unexpected_reply(&program, "Standstill", &other)),
-    };
-    let stands_still = of(ctx, provider).and_then(stands_still);
-    Ok(spoken(stands_still)?.unwrap_or(false))
+    let known = of(ctx, provider).and_then(|program| known(ctx, program, provider.to_owned()));
+    let known = spoken(known)?.flatten();
+    Ok(known.is_some_and(|known| known.standstill.0.is_some()))
 }
 
 /// Whether the program that a conversation's latest call went to answers now, by the provider's word.
@@ -260,9 +260,12 @@ pub(crate) fn choice(
 ) -> Result<Option<String>, Error> {
     let program = filler::<Op>(ctx)?;
     let (needs, asker) = (Some(needs), Some(asker));
-    match ask_of::<Op>(ctx, program.clone(), &Query::Choice { needs, asker })? {
-        Reply::Choice(provider) => Ok(provider),
-        other => Err(unexpected_reply(&program, "Choice", &other)),
+    match ask_of::<Op>(ctx, program.clone(), &Query::Providers { needs, asker })? {
+        Reply::Providers(providers) => {
+            let first = providers.iter().find_map(Open::read);
+            Ok(first.map(|first| first.word))
+        }
+        other => Err(unexpected_reply(&program, "Providers", &other)),
     }
 }
 
@@ -291,33 +294,11 @@ pub(crate) fn waiting(
     ctx: &QueryCtx,
     program: &ProgramId,
     deliveries: Vec<Delivery>,
-) -> Result<Vec<Delivery>, Error> {
+) -> Result<Vec<Waits>, Error> {
     match ask_of::<Op>(ctx, program.clone(), &Query::Waiting { deliveries })? {
-        Reply::Waiting(waiting) => Ok(waiting),
+        Reply::Waiting(waiting) => Ok(waiting.iter().filter_map(Open::read).collect()),
         other => Err(unexpected_reply(program, "Waiting", &other)),
     }
-}
-
-/// The computer a conversation's open request is on, or the one it waits for where no other may take it.
-pub(crate) fn open_on(
-    ctx: &QueryCtx,
-    id: u64,
-    delivery: Delivery,
-) -> Result<Option<Vec<u8>>, Error> {
-    let Some(program) = of_conversation(ctx, id)? else {
-        return Ok(None);
-    };
-    let asked = Query::OpenRequests {
-        asker: ctx.env().program.clone(),
-        delivery,
-        page: PageRequest::first(1),
-    };
-    let open = match ask_of::<Op>(ctx, program.clone(), &asked)? {
-        Reply::OpenRequests(open) => open.items.into_iter().next(),
-        other => return Err(unexpected_reply(&program, "OpenRequests", &other)),
-    };
-    let open = open.and_then(|open| open.read());
-    Ok(open.and_then(|open| open.node.or(open.waits_for.0)))
 }
 
 pub(crate) fn feed(ctx: &QueryCtx, id: u64, delivery: Delivery) -> Result<Option<Feed>, Error> {

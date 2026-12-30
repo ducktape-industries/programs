@@ -26,9 +26,9 @@ const WITHHELD: bool = true;
 
 /// Whose ops no card can put into words.
 fn a_network_of_no_programs(cx: &TestAppContext) {
-    (cx.host()).handle::<Ask<programs_contract::Contract>>(|_| {
+    (cx.host()).handle::<Ask<programs_role::Contract>>(|_| {
         let entry = None;
-        Ok(programs_contract::Reply::Program { height: 1, entry })
+        Ok(programs_role::Reply::Program { height: 1, entry })
     });
 }
 

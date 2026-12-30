@@ -7,21 +7,24 @@
 //!
 //! Reads the model (`Members`) and `words`; writes the choice, the filter,
 //! the chip and the list's dragged width.
-use identity_contract::Face;
+use identity_role::{Known, Nature};
 use view::design::{Column, Lead, placeholder, size, space, text, widths};
 use view::prelude::*;
 use view::{Div, FontWeight, Rems, Stateful, UntilRead, explorer};
 
 use crate::activity::Recent;
 use crate::member::{Member, Row, Stand};
-use crate::owned::Owned;
 use crate::roster::{Instead, Line};
 use crate::{
-    Device, Group, Members, Page, Told, name_or_number, no_account, place_of, refused, spoken,
-    standing_badge, valset_badge, words,
+    Device, Group, Members, Page, Told, name_or_number, no_account, place_of, refused, seat_badge,
+    spoken, standing_badge, words,
 };
 use view::design::Ladder;
 
+mod approvals;
+mod guarding;
+mod invites;
+mod lines;
 pub(crate) mod phone;
 
 /// The list pane's width until it is dragged.
@@ -60,6 +63,7 @@ pub(crate) fn render(
         .text_size(text::BODY)
         .child(list_pane(view, docked.then_some(list), cx, &theme, ladder))
         .child(view.told.tells("members-told", view.filtered(), cx))
+        .child(view.results.told(cx))
         .children(under);
     let screen = match docked {
         true => screen
@@ -398,7 +402,7 @@ pub(crate) fn found_more(
 
 fn member_row(
     view: &Members,
-    row: &Face,
+    row: &Known,
     selected: bool,
     (items, index): (&design::Items, usize),
     ladder: &Ladder,
@@ -406,13 +410,15 @@ fn member_row(
 ) -> impl IntoElement {
     let theme = *theme;
     let number = row.number;
-    let dim = design::note(&row.kind).is_some();
+    let dim = row.note().is_some();
     let names = view.names();
-    let kind = match row.manager() {
+    let kind = match row.kind() {
         // an agent: identity's words name its manager and why it no longer
         // acts
-        Some(_) => view::design::kind(&row.kind, |manager| names.called_or_number(manager)),
-        None => row.kind_word(),
+        Some(kind @ identity_role::Kind::Program { .. }) => {
+            view::design::kind(&kind, |manager| names.called_or_number(manager))
+        }
+        _ => row.kind_word(),
     };
     let me = view.me == Some(number);
     let row = design::wraps(div(), ladder)
@@ -484,7 +490,7 @@ pub(crate) fn roster_to_come(ladder: &Ladder, theme: &Theme) -> AnyElement {
 
 pub(crate) fn account_to_come(
     id: &'static str,
-    face: Option<&Face>,
+    face: Option<&Known>,
     ladder: &Ladder,
     theme: &Theme,
 ) -> Stateful<Div> {
@@ -508,13 +514,61 @@ fn detail(
     theme: &Theme,
     ladder: &Ladder,
 ) -> Option<AnyElement> {
-    Some(match &view.owned {
-        Owned::Group(group) => crate::owned::group_page(view, group, cx, ladder, theme),
-        Owned::Policy(id, policy) => {
-            crate::owned::policy_page_of(view, *id, policy, cx, ladder, theme)
-        }
-        Owned::Nothing => account(view, view.member()?, is_over, cx, theme, ladder),
+    match crate::Own::of(*view.pages.top()) {
+        Some(own) => Some(own_page(view, own, is_over, cx, theme, ladder)),
+        None => Some(account(view, view.member()?, is_over, cx, theme, ladder)),
+    }
+}
+
+fn own_page(
+    view: &Members,
+    own: &crate::Own,
+    is_over: bool,
+    cx: &mut Context<Members>,
+    theme: &Theme,
+    ladder: &Ladder,
+) -> AnyElement {
+    let title = design::heading("members-own-title", own.title.said(), 1, theme);
+    let close = div().children(is_over.then(|| close(cx, ladder, theme)));
+    let pane = own_pane(view, own.page, cx, ladder, theme);
+    div()
+        .flex()
+        .flex_col()
+        .p(space::BLOCK)
+        .child(design::section_bar(title, close).pb(space::LG))
+        .children(pane)
+        .into_any_element()
+}
+
+/// What a page of the reader's own holds, none for any other page.
+pub(crate) fn own_pane(
+    view: &Members,
+    page: Page,
+    cx: &mut Context<Members>,
+    ladder: &Ladder,
+    theme: &Theme,
+) -> Option<AnyElement> {
+    match page {
+        Page::Approvals => Some(approvals::pane(view, cx, ladder, theme)),
+        Page::Invites => Some(invites::pane(view, cx, ladder, theme)),
+        Page::Roster | Page::Member(_) => None,
+    }
+}
+
+/// The ways from the reader's own page to the pages only they have, each by its button's id.
+pub(crate) fn own_ways(view: &Members, face: &Known) -> Vec<(&'static str, &'static str, String)> {
+    let is_the_reader = view.me == Some(face.number);
+    let is_asked = matches!(face.nature(), Some(Nature::Person));
+    let ways = [
+        (Page::Approvals, "members-approvals", is_asked),
+        (Page::Invites, "members-invites", true),
+    ];
+    let open = ways.into_iter().filter(|(.., has)| is_the_reader & has);
+    open.filter_map(|(page, id, _)| {
+        let own = crate::Own::of(page)?;
+        Some((id, own.title.said(), view.link_to(page)?))
     })
+    .collect()
 }
 
 fn account(
@@ -590,10 +644,16 @@ fn whole(
         .flex()
         .flex_col()
         .child(head)
-        .child(crate::status::section(view, member, cx, ladder, theme))
+        .child(crate::status::section(
+            view,
+            (member, row),
+            cx,
+            ladder,
+            theme,
+        ))
         .child(devices(view, row, cx, ladder, theme));
     detail = detail.children(manages(view, member, cx, theme, ladder));
-    let (count, policies) = crate::owned::policy_rows(view, &read.policies, cx, ladder, theme);
+    let (count, policies) = crate::owned::policy_rows(view, &read.policies, ladder, theme);
     let policies = div().flex().flex_col().mx(-space::BLOCK).children(policies);
     detail = detail.child(section(
         "members-policies",
@@ -627,7 +687,7 @@ fn whole(
 /// what the reader may do about it, and the two ways out of this screen.
 fn head(
     view: &Members,
-    (face, whole): (&Face, Option<&Row>),
+    (face, whole): (&Known, Option<&Row>),
     is_over: bool,
     cx: &mut Context<Members>,
     theme: &Theme,
@@ -673,7 +733,7 @@ fn head(
         caption.push(vec![text(devices)]);
     }
     if let Some(seat) = whole.and_then(|row| row.seat) {
-        caption.push(vec![valset_badge(seat, ladder, theme).into_any_element()]);
+        caption.push(vec![seat_badge(seat, ladder, theme).into_any_element()]);
     }
     let last = caption.len() - 1;
     let line = caption.into_iter().enumerate().map(|(index, part)| {
@@ -758,6 +818,11 @@ fn head(
                 theme,
             ))
         })
+        .children(
+            own_ways(view, face)
+                .into_iter()
+                .map(|(id, label, link)| outline_button(id, label, link, ladder, theme)),
+        )
         .child(outline_button(
             "members-explorer",
             say!(explorer),
@@ -833,6 +898,7 @@ fn devices(
                 );
                 row.flex_wrap()
                     .child(design::cell(Column::Fixed(widths::COLUMN), label))
+                    .children(leaving(index, device, ladder, theme))
                     .child(
                         div()
                             .text_size(text::CAPTION)
@@ -858,6 +924,23 @@ fn devices(
         ladder,
         theme,
     )
+}
+
+/// How far a device is from being taken off, once one of the account's keys has asked for it.
+pub(crate) fn leaving(
+    index: usize,
+    device: &Device,
+    ladder: &Ladder,
+    theme: &Theme,
+) -> Option<Stateful<Div>> {
+    let leaving = device.leaving?;
+    Some(design::badge(
+        format!("members-device-{index}-leaving"),
+        words::leaving(leaving),
+        ladder,
+        theme.danger,
+        theme.danger_soft,
+    ))
 }
 
 pub(crate) fn key_to_copy(
@@ -892,7 +975,7 @@ fn manages(
     if managed.rows().is_empty() {
         return None;
     }
-    let agents: Vec<&Face> = managed.rows().iter().collect();
+    let agents: Vec<&Known> = managed.rows().iter().collect();
     let mut body: Vec<AnyElement> = view::keyed(managed.rows(), |agent| {
         format!("members-manages-{}", agent.number)
     })

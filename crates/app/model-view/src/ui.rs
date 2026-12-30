@@ -237,7 +237,7 @@ fn no_node_yet(
 }
 
 fn open_nodes(view: &Models, theme: &Theme, ladder: &Ladder) -> Option<AnyElement> {
-    let link = ducklink::mint(&view.chain, halo_contract::PROGRAM, &[])?;
+    let link = view.computers.mint(&view.chain, &[])?;
     let open = design::open_button("account-open-nodes", say!(open_nodes), link, ladder, theme);
     Some(open.kind(design::Kind::Primary).into_any_element())
 }

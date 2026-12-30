@@ -115,11 +115,6 @@
               "()"
             ],
             [
-              5980650861958169610,
-              "harness-provider/op/UnderWay",
-              "()"
-            ],
-            [
               3061867874078730847,
               "harness-provider/query/Through",
               "()"
@@ -145,13 +140,8 @@
               "()"
             ],
             [
-              7774264002286236428,
-              "harness-provider/query/Provider",
-              "()"
-            ],
-            [
-              2000747416176150617,
-              "harness-provider/query/Choice",
+              6251213978343454842,
+              "harness-provider/query/Of",
               "()"
             ],
             [
@@ -160,28 +150,8 @@
               "()"
             ],
             [
-              5988374711265919101,
-              "harness-provider/query/Standstill",
-              "()"
-            ],
-            [
-              4564519070015292892,
-              "harness-provider/query/Ready",
-              "()"
-            ],
-            [
-              7153133780881654700,
-              "harness-provider/query/Accounts",
-              "()"
-            ],
-            [
-              2978348164303897013,
-              "harness-provider/query/OpenRequests",
-              "()"
-            ],
-            [
-              6251213978343454842,
-              "harness-provider/query/Of",
+              3795275341154517992,
+              "harness-provider/query/Providers",
               "()"
             ]
           ]

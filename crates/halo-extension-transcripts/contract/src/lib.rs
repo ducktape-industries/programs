@@ -1,6 +1,8 @@
 //! The transcripts role's interface: what a sound says, written down on the network's own computers
 //! and kept once for everyone. A sound is its file's bytes, named by the blobs that hold them in
 //! order. The params, where a network states any, are the Config.
+#![allow(deprecated)]
+
 mod examples;
 
 use abi::open::Open;
@@ -117,9 +119,12 @@ pub enum Op {
     } = 0,
     #[tool_op(ends = at_once, description = "From the computer a sound is on, with its own key: what became of it.", example = crate::examples::written)]
     Written { key: [u8; 32], said: Open<Said> } = 1,
-    #[tool_op(ends = at_once, description = "From halo, as a computer stops running this program: the sounds it had go to another, or end saying why none takes them. Anyone may send it once that computer is gone.", returns = bool, example = crate::examples::lost)]
+    #[tool_op(ends = at_once, description = "Sent by itself, once a computer stopped running this program: the sounds it had go to another, or end saying why none takes them. Anyone may send it once that computer is gone.", returns = bool, example = crate::examples::lost)]
     Lost { node: Vec<u8>, limit: u64 } = 2,
-    #[tool_op(ends = at_once, description = "From this program's own part on a computer, as it loads: be told when a computer stops running it.", example = crate::examples::hear)]
+    #[deprecated(
+        note = "send nothing: halo tells transcripts by itself of a computer that runs it no more or takes less of its work"
+    )]
+    #[tool_op(ends = at_once, description = "Does nothing. Code of transcripts on a computer from before halo told it of its computers sent this as it loaded.")]
     Hear = 3,
     #[tool_op(ends = at_once, description = "From a computer this runs on, with its own key: what kind of computer it is, so that it fetches the engine built for it.", example = crate::examples::computer)]
     Computer { system: String } = 4,

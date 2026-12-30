@@ -81,7 +81,6 @@ fn said_by(agent: u64, text: &str, blocks: Vec<Block>) -> Message {
 fn ninth() -> Opened {
     Opened {
         at: Resource::new("acme/talks", "talk", "9"),
-        path: vec!["9".into()],
     }
 }
 

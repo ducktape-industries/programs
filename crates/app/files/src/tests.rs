@@ -1,11 +1,11 @@
 //! The program natively over `MockHost`: commits, reads at the head and pruned answers at
 //! older snapshots, chunked files, paging and diffs.
-use identity_contract::mock::HostIdentity as _;
+use identity_role::mock::HostIdentity as _;
 use std::cell::{Cell, RefCell};
 use std::collections::BTreeMap;
 
 use ::program::{BlobId, Env, Error, ExecCtx, HashKind, MockHost, Program, QueryCtx, code};
-use identity_contract::{Kind, Profile};
+use identity_role::{Kind, Profile};
 
 use crate::*;
 
@@ -79,42 +79,40 @@ pub(crate) struct Roster;
 
 impl Program for Roster {
     const NAME: &'static str = programs::PROGRAM;
-    type Op = programs::Op;
-    type Query = programs::Query;
-    type Reply = programs::Reply;
+    type Op = programs_role::Op;
+    type Query = programs_role::Query;
+    type Reply = programs_role::Reply;
 
-    fn execute(_: &ExecCtx, _: programs::Op) -> Result<(), Error> {
+    fn execute(_: &ExecCtx, _: programs_role::Op) -> Result<(), Error> {
         Err(::program::invalid("the roster stand-in takes no op"))
     }
 
-    fn query(ctx: &QueryCtx, query: programs::Query) -> Result<programs::Reply, Error> {
+    fn query(ctx: &QueryCtx, query: programs_role::Query) -> Result<programs_role::Reply, Error> {
         let program = match query {
-            programs::Query::Program(asked) => {
+            programs_role::Query::Program(asked) => {
                 let renames = RENAMED.with(|renamed| renamed.borrow().clone());
                 let renamed = renames.into_iter().find(|(from, _)| *from == asked);
                 renamed.map_or(asked, |(_, to)| to)
             }
-            programs::Query::Owner(_) => {
-                return Ok(programs::Reply::Owner {
-                    height: ctx.env().height,
-                    holder: Some(programs::Holder::Account(1)),
-                });
+            programs_role::Query::Names { names, .. } => {
+                let holder = programs_role::Holder::Account(1);
+                return Ok(programs_role::mock::held(names, Some(holder)));
             }
             _ => {
                 return Err(::program::invalid(
-                    "the roster stand-in answers Program and Owner",
+                    "the roster stand-in answers Program and Names",
                 ));
             }
         };
         let for_its_own_params = u64::from(program == PROGRAM);
         ASKED.with(|asked| asked.set(asked.get() + for_its_own_params));
         let params = ROOTS.with(|roots| abi::encode(&*roots.borrow()));
-        let entry = programs::Entry {
+        let entry = programs_role::Entry {
             program,
             code: BlobId::Sha256([0; 32]),
             params,
         };
-        Ok(programs::Reply::Program {
+        Ok(programs_role::Reply::Program {
             height: ctx.env().height,
             entry: Some(entry),
         })

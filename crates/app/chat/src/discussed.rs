@@ -1,217 +1,44 @@
-//! What chat answers conversations about its rooms (who reads and posts in each, the room and seq
-//! a chat link names) and what it does as a write lands in one: seat its author and whom it
-//! mentions, and send the write over the room's link.
-use ::program::{Error, ExecCtx, Origin, Principal, QueryCtx, unauthorized, unexpected_reply};
+//! What a room's conversation asks of chat, by the trait `resource`: who reads and posts in the room,
+//! whom it seats, names and hears, what a chat link names. And what chat does as a write lands in one
+//! (`written`): seat its author and whom it mentions, and send the write over the room's link.
+use ::program::{Error, ExecCtx, Principal, ProgramId, QueryCtx};
 pub(crate) use chat_contract::{ROOM, resource};
 
-use borsh::BorshSerialize;
-use conversations_contract::{
-    Access, Event, Hand, Held, Hooks, News, NewsTold, Posting, Readers, Tags, Told, Writing,
-    Written,
+use identity_role::{AsksAccount as _, CallsAccount as _, Moderation as _, ReadingAccount as _};
+use messaging_trait::News;
+use resource_trait::{
+    Access, Address, Described, Hearing, Label, Level, Posting, Readers, To, What,
 };
-use identity_contract::{
-    AsksAccount as _, CallsAccount as _, Moderation as _, ReadingAccount as _,
-};
-use resource_trait::{Address, Described, To, What};
+use written_trait::{Did, Written};
 
-use crate::state::{CHANNELS, MEMBERS};
-use identity_contract as role;
+use crate::state::{CHANNELS, FIRST_ID, MEMBERS};
+use identity_role as role;
 
-use crate::{ChannelRow, Op, Query, Reply, dm_peers, is_direct, rules};
+use crate::{ChannelRow, dm_peers, is_direct, rules};
 
-pub(crate) const CONVERSATIONS: &str = conversations_contract::PROGRAM;
-
-fn tag(value: &impl BorshSerialize) -> u8 {
-    abi::encode(value)[0]
-}
-
-fn tags(query: &Query, reply: &Reply) -> Tags {
-    Tags {
-        query: tag(query),
-        reply: tag(reply),
+/// The id chat came under first, which stays in the ids of the messages it names. No rename changes
+/// it, so the programs role is asked once.
+pub(crate) fn kept(ctx: &ExecCtx) -> Result<ProgramId, Error> {
+    if let Some(first) = FIRST_ID.get(ctx)? {
+        return Ok(first);
     }
-}
-
-pub(crate) fn hooks(handing: bool) -> Hooks {
-    let (kind, id) = (String::new(), String::new());
-    Hooks {
-        discussable: tags(
-            &Query::Discussable {
-                kind: kind.clone(),
-                id: id.clone(),
-            },
-            &Reply::Discussable(None),
-        ),
-        may_post: Some(tags(
-            &Query::MayPost {
-                kind,
-                id,
-                sender: Principal::Account(0),
-            },
-            &Reply::MayPost(false),
-        )),
-        told: Some(told_tag()),
-        link: Some(tags(&Query::Link { tail: vec![] }, &Reply::Link(None))),
-        hand: handing.then(|| Hand {
-            held: tags(
-                &Query::Held { limit: 0 },
-                &Reply::Held(Held {
-                    rows: vec![],
-                    through: vec![],
-                }),
-            ),
-            handed: tag(&Op::Handed { through: vec![] }),
-            holds: tags(
-                &Query::Holds {
-                    message_id: String::new(),
-                },
-                &Reply::Holds(false),
-            ),
-        }),
-        label: Some(tags(
-            &Query::Label {
-                kind: String::new(),
-                id: String::new(),
-            },
-            &Reply::Label(None),
-        )),
-    }
-}
-
-fn deleted() -> Told {
-    Told {
-        kind: String::new(),
-        id: String::new(),
-        seq: 0,
-        message_id: String::new(),
-        author: Principal::Account(0),
-        event: Event::Deleted,
-    }
-}
-
-fn told_tag() -> u8 {
-    tag(&Op::Told(deleted()))
-}
-
-pub(crate) fn written_tag() -> u8 {
-    tag(&Op::Written(deleted().into()))
-}
-
-pub(crate) fn send(ctx: &ExecCtx, op: &conversations_contract::Op) {
-    send_answered(ctx, op, ::program::Reply::None);
-}
-
-pub(crate) fn send_answered(
-    ctx: &ExecCtx,
-    op: &conversations_contract::Op,
-    reply: ::program::Reply,
-) -> ::program::MessageId {
-    ctx.emit(CONVERSATIONS, op, reply)
-}
-
-pub(crate) fn kept(ctx: &QueryCtx) -> Result<String, Error> {
-    kept_as(ctx, &ctx.env().program)
-}
-
-pub(crate) fn kept_as(ctx: &QueryCtx, program: &str) -> Result<String, Error> {
-    let asked = conversations_contract::Query::KeptAs {
-        program: program.to_owned(),
-    };
-    match ctx.query(CONVERSATIONS, &asked)? {
-        conversations_contract::Reply::KeptAs(kept) => Ok(kept),
-        other => Err(unexpected_reply(CONVERSATIONS, "KeptAs", &other)),
-    }
-}
-
-pub(crate) fn hearing_tags() -> Tags {
-    tags(
-        &Query::Hearing {
-            kind: String::new(),
-            id: String::new(),
-        },
-        &Reply::Hearing(None),
-    )
-}
-
-pub(crate) fn members_tags() -> Tags {
-    tags(
-        &Query::InRoom {
-            kind: String::new(),
-            id: String::new(),
-            accounts: vec![],
-        },
-        &Reply::InRoom(vec![]),
-    )
-}
-
-pub(crate) fn naming_tags() -> Tags {
-    tags(
-        &Query::Nameable {
-            kind: String::new(),
-            id: String::new(),
-            accounts: vec![],
-        },
-        &Reply::Nameable(vec![]),
-    )
-}
-
-pub(crate) fn sealing_tags() -> (Tags, u8) {
-    let sealed_only = tags(
-        &Query::SealedOnly {
-            kind: String::new(),
-            id: String::new(),
-        },
-        &Reply::SealedOnly(false),
-    );
-    let news = NewsTold {
-        kind: String::new(),
-        id: String::new(),
-        ours: 0,
-        theirs: 0,
-        news: News::Asked { package: None },
-        undone: None,
-    };
-    (sealed_only, tag(&Op::News(news)))
-}
-
-pub(crate) fn register(ctx: &ExecCtx) -> Result<(), Error> {
-    let hooks = hooks(crate::held::holds_history(ctx)?);
-    send(ctx, &conversations_contract::Op::Register { hooks });
-    let hearing = hearing_tags();
-    send(
-        ctx,
-        &conversations_contract::Op::RegisterHearing { hearing },
-    );
-    let members = members_tags();
-    send(
-        ctx,
-        &conversations_contract::Op::RegisterMembers { members },
-    );
-    let naming = naming_tags();
-    send(ctx, &conversations_contract::Op::RegisterNaming { naming });
-    let written = written_tag();
-    send(
-        ctx,
-        &conversations_contract::Op::RegisterWritten { written },
-    );
-    let (sealed_only, news) = sealing_tags();
-    send(
-        ctx,
-        &conversations_contract::Op::RegisterSealing { sealed_only, news },
-    );
-    Ok(())
+    let now = &ctx.env().program;
+    let first = ctx.ids_of(now)?.into_iter().next();
+    let first = first.unwrap_or_else(|| now.clone());
+    FIRST_ID.put(ctx, &first);
+    Ok(first)
 }
 
 pub(crate) fn in_room(
     ctx: &QueryCtx,
     kind: &str,
     id: &str,
-    accounts: Vec<::program::AccountNumber>,
-) -> Vec<::program::AccountNumber> {
+    accounts: Vec<role::AccountNumber>,
+) -> Vec<role::AccountNumber> {
     if kind != ROOM {
         return Vec::new();
     }
-    let seated = |account: &::program::AccountNumber| {
+    let seated = |account: &role::AccountNumber| {
         MEMBERS.has(ctx, &(id.to_owned(), Principal::Account(*account)))
     };
     accounts.into_iter().filter(seated).collect()
@@ -221,8 +48,8 @@ pub(crate) fn nameable(
     ctx: &QueryCtx,
     kind: &str,
     id: &str,
-    accounts: Vec<::program::AccountNumber>,
-) -> Result<Vec<::program::AccountNumber>, Error> {
+    accounts: Vec<role::AccountNumber>,
+) -> Result<Vec<role::AccountNumber>, Error> {
     if kind != ROOM {
         return Ok(Vec::new());
     }
@@ -235,61 +62,22 @@ pub(crate) fn nameable(
     Ok(named)
 }
 
-pub(crate) fn discuss(ctx: &ExecCtx) -> Result<(), Error> {
-    register(ctx)?;
-    if crate::held::holds_history(ctx)? {
-        let offer = ownership_contract::Op::Offer {
-            to: CONVERSATIONS.into(),
-        };
-        crate::held::tell_ownership(ctx, &offer)?;
-    }
-    Ok(())
-}
-
-pub(crate) fn hand_over(ctx: &ExecCtx, after: Option<Vec<u8>>) -> Result<bool, Error> {
-    let left = crate::held::holds_history(ctx)?;
-    match (left, after) {
-        (true, _) => {
-            let take = conversations_contract::Op::Move {
-                program: ctx.env().program.to_string(),
-                limit: 50,
-            };
-            send(ctx, &take);
-        }
-        (false, Some(_)) => {
-            crate::held::all_handed(ctx)?;
-            register(ctx)?;
-        }
-        (false, None) => {}
-    }
-    Ok(left)
-}
-
 pub(crate) fn retell(ctx: &ExecCtx, room: &str) {
-    send(
-        ctx,
-        &conversations_contract::Op::Retell {
-            kind: ROOM.to_owned(),
-            id: room.to_owned(),
-        },
-    );
+    messaging_trait::changed(ctx, resource(room), News::Access);
 }
 
 pub(crate) fn follow(ctx: &ExecCtx, room: &str, principal: &Principal, following: bool) {
     let Principal::Account(account) = principal else {
         return;
     };
-    send(
-        ctx,
-        &conversations_contract::Op::Follow {
-            resource: resource(room),
-            account: *account,
-            following,
-        },
-    );
+    let news = match following {
+        true => News::Joined(*account),
+        false => News::Left(*account),
+    };
+    messaging_trait::changed(ctx, resource(room), news);
 }
 
-fn seated(ctx: &QueryCtx, room: &ChannelRow) -> Result<Vec<::program::AccountNumber>, Error> {
+fn seated(ctx: &QueryCtx, room: &ChannelRow) -> Result<Vec<role::AccountNumber>, Error> {
     let seats = MEMBERS.scan(ctx, MEMBERS.prefix_of(&room.id))?;
     let mut peers: Vec<_> = std::iter::once(&room.owner)
         .chain(seats.iter().map(|((_, principal), _)| principal))
@@ -303,32 +91,23 @@ fn seated(ctx: &QueryCtx, room: &ChannelRow) -> Result<Vec<::program::AccountNum
     Ok(peers)
 }
 
-pub(crate) fn discussable(ctx: &QueryCtx, kind: &str, id: &str) -> Result<Option<Access>, Error> {
-    if kind != ROOM || !CHANNELS.has(ctx, &id.to_owned()) {
-        return Ok(None);
-    }
-    let room = crate::state::channel(ctx, id)?;
-    let direct = is_direct(&room.id);
-    let readers = match direct {
-        true => Readers::Peers(seated(ctx, &room)?),
+pub(crate) fn is_a_room(ctx: &QueryCtx, kind: &str, id: &str) -> bool {
+    kind == ROOM && CHANNELS.has(ctx, &id.to_owned())
+}
+
+fn readers(ctx: &QueryCtx, room: &ChannelRow) -> Result<Readers, Error> {
+    Ok(match is_direct(&room.id) {
+        true => Readers::Peers(seated(ctx, room)?),
         false => Readers::Anyone,
-    };
-    let sealable = direct || room.members_only();
-    let posting = match (room.archived, room.members_only()) {
+    })
+}
+
+fn posting(room: &ChannelRow) -> Posting {
+    match (room.archived, room.members_only()) {
         (true, _) => Posting::Closed,
         (false, true) => Posting::Asked,
         (false, false) => Posting::Anyone,
-    };
-    Ok(Some(Access {
-        readers,
-        group: match sealable {
-            true => Some(crate::sealing::group_id(ctx, &room.id)?),
-            false => None,
-        },
-        posting,
-        hears_posts: true,
-        moving: crate::held::moving(ctx, &room.id),
-    }))
+    }
 }
 
 pub(crate) fn may_post(
@@ -337,7 +116,7 @@ pub(crate) fn may_post(
     id: &str,
     sender: &Principal,
 ) -> Result<bool, Error> {
-    if kind != ROOM || !CHANNELS.has(ctx, &id.to_owned()) {
+    if !is_a_room(ctx, kind, id) {
         return Ok(false);
     }
     let room = crate::state::channel(ctx, id)?;
@@ -353,24 +132,19 @@ pub(crate) fn may_post(
     Ok(ctx.those_who_block(author, peers)?.is_empty())
 }
 
-/// As `resource` asks of a room; conversations, which chat shares the keeping of a room with, asks
-/// `discussable` instead, for the room's group and whether it is still moving over.
-pub(crate) fn access(
-    ctx: &QueryCtx,
-    kind: &str,
-    id: &str,
-) -> Result<Option<resource_trait::Access>, Error> {
-    let Some(shared) = discussable(ctx, kind, id)? else {
+pub(crate) fn access(ctx: &QueryCtx, kind: &str, id: &str) -> Result<Option<Access>, Error> {
+    if !is_a_room(ctx, kind, id) {
         return Ok(None);
-    };
-    let meta = crate::queries::channel(ctx, &id.to_owned())?.map(|room| room.meta);
+    }
+    let room = crate::state::channel(ctx, id)?;
+    let meta = crate::queries::channel(ctx, &room.id)?.map(|room| room.meta);
     let rules = meta.and_then(|meta| meta.get(chat_contract::RULES).cloned());
-    Ok(Some(resource_trait::Access {
-        readers: shared.readers,
-        posting: shared.posting,
+    Ok(Some(Access {
+        readers: readers(ctx, &room)?,
+        posting: posting(&room),
         hearing: hearing(ctx, kind, id)?,
         rules,
-        ..resource_trait::Access::OPEN
+        ..Access::OPEN
     }))
 }
 
@@ -381,9 +155,10 @@ pub(crate) fn admits(
     to: To,
     who: Vec<Principal>,
 ) -> Result<Vec<Principal>, Error> {
-    let shared = discussable(ctx, kind, id)?;
-    let is_closed = shared.is_none_or(|room| room.posting == Posting::Closed);
-    if to == To::Post && is_closed {
+    let room = crate::state::room(ctx, &id.to_owned())?.filter(|_| kind == ROOM);
+    let is_closed = room.is_none_or(|room| posting(&room) == Posting::Closed);
+    let nobody_posts = to == To::Post && is_closed;
+    if nobody_posts {
         return Ok(Vec::new());
     }
     let mut admitted = Vec::new();
@@ -407,8 +182,12 @@ pub(crate) fn describe(ctx: &QueryCtx, what: What) -> Result<Option<Described>, 
         What::Object { kind, id, part } if part.is_empty() => (kind, id, None),
         What::Object { .. } => return Ok(None),
         What::Link { tail } => match link(&tail) {
-            Some(linked) => (linked.kind, linked.id, linked.seq),
+            Some(linked) => (ROOM.to_owned(), linked.id, linked.seq),
             None => return Ok(None),
+        },
+        What::Item { key } => match CHANNELS.key_of(&key) {
+            Ok(room) => (ROOM.to_owned(), room, None),
+            Err(_) => return Ok(None),
         },
     };
     let Some(label) = label(ctx, &kind, &id)? else {
@@ -427,75 +206,71 @@ fn is_told_what_it_is_called(ctx: &QueryCtx, kind: &str, id: &str) -> Result<boo
     if resource_trait::asked_by_a_program(ctx) {
         return Ok(true);
     }
-    match discussable(ctx, kind, id)?.map(|room| room.readers) {
-        None | Some(Readers::Anyone) => Ok(true),
-        Some(Readers::Peers(peers)) => {
+    if !is_a_room(ctx, kind, id) {
+        return Ok(true);
+    }
+    match readers(ctx, &crate::state::channel(ctx, id)?)? {
+        Readers::Anyone => Ok(true),
+        Readers::Peers(peers) => {
             let reading = ctx.reading()?;
             Ok(peers.into_iter().any(|peer| reading.sees(Some(peer))))
         }
     }
 }
 
-pub(crate) fn link(tail: &[String]) -> Option<conversations_contract::Linked> {
+pub(crate) struct Linked {
+    pub(crate) id: String,
+    pub(crate) seq: Option<u64>,
+}
+
+pub(crate) fn link(tail: &[String]) -> Option<Linked> {
     let (room, seq) = match tail {
         [room] => (room, None),
         [room, seq] => (room, Some(seq.parse().ok()?)),
         _ => return None,
     };
-    Some(conversations_contract::Linked {
-        kind: ROOM.to_owned(),
+    Some(Linked {
         id: room.clone(),
         seq,
     })
 }
 
-pub(crate) fn by_conversations(ctx: &ExecCtx) -> Result<(), Error> {
-    match &ctx.env().origin {
-        Origin::Program(program) if program.as_str() == CONVERSATIONS => Ok(()),
-        _ => Err(unauthorized(
-            "only conversations tells chat what a room's conversation became",
-        )),
-    }
-}
-
 pub(crate) fn written(ctx: &ExecCtx, written: Written) -> Result<(), Error> {
-    by_conversations(ctx)?;
-    if written.kind != ROOM || !CHANNELS.has(ctx, &written.id) {
+    let at = &written.resource;
+    if !is_a_room(ctx, &at.kind, &at.id) {
         return Ok(());
     }
-    let writing = written.writing.read();
-    crate::arriving::written(ctx, &written.id, &written.message_id, writing.as_ref())?;
-    let Some(writing) = writing else {
+    let did = written.did.read();
+    crate::arriving::written(ctx, &at.id, &written.message_id, did.as_ref())?;
+    let Some(did) = did else {
         return Ok(());
     };
-    let room = crate::state::channel(ctx, &written.id)?;
-    if let Writing::Posted {
+    let room = crate::state::channel(ctx, &at.id)?;
+    if let Did::Posted {
         notice, mentions, ..
-    } = &writing
+    } = &did
     {
-        if rules::seats_by_anyone(&room, true) && !notice {
+        let seats_its_author = rules::seats_by_anyone(&room, true) && !notice;
+        if seats_its_author {
             crate::ops::seat(ctx, &room.id, written.author.clone())?;
         }
-        if crate::ops::lists_for_involved(ctx, &room.id)? && !room.members_only() {
+        let seats_the_involved = crate::ops::lists_for_involved(ctx, &room.id)?;
+        if seats_the_involved && !room.members_only() {
             for account in mentions {
                 crate::ops::seat(ctx, &room.id, Principal::Account(*account))?;
             }
             crate::ops::seat(ctx, &room.id, written.author.clone())?;
         }
     }
-    crate::linked::send_on(ctx, &room, &written, &writing)
+    crate::linked::send_on(ctx, &room, &written, &did)
 }
 
-pub(crate) fn label(
-    ctx: &QueryCtx,
-    kind: &str,
-    id: &str,
-) -> Result<Option<conversations_contract::Label>, Error> {
-    if kind != ROOM || !CHANNELS.has(ctx, &id.to_owned()) {
+pub(crate) fn label(ctx: &QueryCtx, kind: &str, id: &str) -> Result<Option<Label>, Error> {
+    if !is_a_room(ctx, kind, id) {
         return Ok(None);
     }
     let room = crate::state::channel(ctx, id)?;
-    Ok(Some(conversations_contract::Label {
+    Ok(Some(Label {
         title: called(ctx, &room, None)?,
         path: vec![room.id],
     }))
@@ -525,15 +300,11 @@ fn both_peers(ctx: &QueryCtx, id: &str) -> Result<Vec<role::AccountNumber>, Erro
     let Some((account, link, theirs)) = crate::foreign_dm_peers(id) else {
         return Ok(Vec::new());
     };
-    let known_here = conversations_contract::foreign::issued(ctx, link, theirs)?;
+    let known_here = messaging_trait::foreign::issued(ctx, link, theirs)?;
     Ok(known_here.map_or_else(Vec::new, |theirs| vec![account, theirs]))
 }
 
-pub(crate) fn hearing(
-    ctx: &QueryCtx,
-    kind: &str,
-    id: &str,
-) -> Result<Option<conversations_contract::Hearing>, Error> {
+pub(crate) fn hearing(ctx: &QueryCtx, kind: &str, id: &str) -> Result<Option<Hearing>, Error> {
     let is_a_room = kind == ROOM;
     let Some(peers_here) = peers_here(id).filter(|_| is_a_room) else {
         return Ok(None);
@@ -547,9 +318,9 @@ pub(crate) fn hearing(
     let [agent] = agents[..] else {
         return Ok(None);
     };
-    Ok(Some(conversations_contract::Hearing {
+    Ok(Some(Hearing {
         owner: Some(agent),
-        level: conversations_contract::Level::All,
+        level: Level::All,
     }))
 }
 

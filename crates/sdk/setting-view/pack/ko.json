@@ -1,0 +1,18 @@
+{
+  "asked_for_approval_does": [
+    "Asked for approval: {does}",
+    "승인을 요청했습니다: {does}"
+  ],
+  "reading_setting": [
+    "Reading this setting",
+    "설정을 불러오는 중"
+  ],
+  "sent_does": [
+    "Sent: {does}",
+    "보냄: {does}"
+  ],
+  "this_could_not_be_read": [
+    "This could not be read: {refusal}",
+    "읽을 수 없습니다: {refusal}"
+  ]
+}

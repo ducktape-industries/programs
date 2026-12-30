@@ -460,6 +460,22 @@ fn a_picture_is_read_and_scaled_off_the_block_path_before_the_request_that_first
     assert_eq!(image["source"]["media_type"], "image/jpeg");
 }
 
+/// A network whose programs a prompt lists already, so that a question waits on its pictures alone: reading
+/// the list goes on in another run, which has each picture still unread looked at again.
+fn world_listed() -> World {
+    let world = world();
+    {
+        let chain = &world.chain;
+        let ctx = chain.host(&harness()).exec(chain.env(harness()));
+        let listed = crate::network_list::Listed {
+            roster: crate::schema::roster(&ctx).unwrap(),
+            text: "What runs here.".to_owned(),
+        };
+        crate::network_list::LIST.put(&ctx, &listed);
+    }
+    world
+}
+
 fn look_out(chain: &MockChain) -> ::program::Ticket {
     let reads = chain.reads().into_iter();
     let looks: Vec<::program::Ticket> = reads
@@ -538,7 +554,7 @@ fn a_jpeg_the_model_looks_at_whole_is_shown_as_it_is_however_much_smaller_anothe
 fn a_plain_jpeg_whose_chunk_files_let_go_is_read_as_any_picture_is() {
     use crate::pictures::{Picture, PictureSource};
     use crate::state::PICTURES;
-    let world = world();
+    let world = world_listed();
     let chain = &world.chain;
     let bytes = grained_jpeg(640, 480, 80);
     let snapshot = put(chain, SHOT, &bytes);
@@ -592,7 +608,7 @@ fn a_pdf_of_several_chunks_is_named_by_each_in_turn() {
 
 #[test]
 fn a_picture_whose_chunk_files_let_go_since_it_was_read_is_read_again_for_the_next_request() {
-    let world = world();
+    let world = world_listed();
     let chain = &world.chain;
     let bytes = png(640, 480);
     let shot = put(chain, SHOT, &bytes);
@@ -657,7 +673,7 @@ fn a_picture_no_member_read_is_words_saying_so_and_the_next_request_has_it_read_
     let failed = |code: &str| ::program::Error::new(code, "the validator that ran it failed");
     let unserved = ::program::kernel::error_from(abi::role::reads::unserved());
     for refusal in [unserved, failed(code::CORRUPT), failed(code::EXHAUSTED)] {
-        let world = world();
+        let world = world_listed();
         let chain = &world.chain;
         look_refused(&world, refusal);
         let sent = json!(sent_messages(chain)).to_string();

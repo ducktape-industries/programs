@@ -1,7 +1,7 @@
 //! What each op checks, then writes: the members of the group that owns the network set and clear
 //! entries of the names and kinds the profile takes, and each blob entry holds its blob on its line.
-use ::program::{Error, ExecCtx, QueryCtx, invalid, unauthorized, unexpected_reply};
-use ownership_contract::{Query as OwnershipQuery, Reply as OwnershipReply, network_owners_or};
+use ::program::{Error, ExecCtx, QueryCtx, invalid, unauthorized};
+use ownership_role::{Party, acts_for, network_owners_or};
 use profile_trait::is_a_publishers_site;
 
 use crate::state::{ENTRIES, OWNERS};
@@ -136,14 +136,11 @@ pub(crate) fn owners_of(ctx: &ExecCtx) -> Result<GroupId, Error> {
             "this network has no owners group yet: the validators' vote names it with ownership's NameOwners",
         ));
     };
-    let ownership = ctx.env().role(abi::role::OWNERSHIP)?.clone();
-    let asked = OwnershipQuery::InGroup { group, account };
-    match ctx.query::<OwnershipQuery, OwnershipReply>(&ownership, &asked)? {
-        OwnershipReply::InGroup(true) => Ok(group),
-        OwnershipReply::InGroup(false) => Err(unauthorized(format!(
-            "account {account} is no member of group {group}, the network's owners, who write the profile: ownership's Members lists them. {}",
+    match acts_for(ctx, &Party::Group(group), account)? {
+        true => Ok(group),
+        false => Err(unauthorized(format!(
+            "account {account} is no member of group {group}, the network's owners, who write the profile: GroupWith of whoever fills the ownership role lists them. {}",
             ctx.env().ask_to_sign("one of them", "this op")
         ))),
-        other => Err(unexpected_reply(&ownership, "InGroup", &other)),
     }
 }

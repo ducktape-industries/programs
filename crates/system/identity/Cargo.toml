@@ -7,17 +7,18 @@ license.workspace = true
 [dependencies]
 # which of its ops are done in person, for whoever offers to agree ahead
 ahead-trait = { path = "../../traits/ahead" }
-access-contract = { path = "../access/contract" }
-# the end of an op sent as a person reaches whoever had it sent (`src/entrusted.rs`)
-awaits-contract = { path = "../awaits/contract" }
+identity-role = { path = "../../roles/identity" }
+access-role = { path = "../../roles/access" }
+# the end of an op sent as a person reaches whoever had it sent (`src/acting.rs`)
+awaits-role = { path = "../../roles/awaits" }
 # which of its ops the bytes for a program are, by the schema its code carries
 borsh-json = { workspace = true }
 identity-contract = { path = "contract" }
-crosspond-contract = { path = "../crosspond/contract" }
+crosspond-role = { path = "../../roles/crosspond" }
 # `finding.rs`: what an account of a linked network is called here
 crosspond-trait = { path = "../../traits/crosspond" }
 # an account a person made is announced (`src/announced.rs`), in a run of its own
-scheduler-contract = { path = "../scheduler/contract" }
+scheduler-role = { path = "../../roles/scheduler" }
 # the program that keeps a thing says whether an ephemeral key may open it (`src/ephemeral.rs`)
 shareable-trait = { path = "../../traits/shareable" }
 # what the card says of an op of this program before somebody sends it, and what the thing a link opens is called
@@ -27,21 +28,25 @@ sentence = { path = "../../sdk/sentence" }
 # whose script a line that adds a computer runs (`src/line.rs`)
 profile-trait = { path = "../../traits/profile" }
 subscriptions-trait = { path = "../../traits/subscriptions" }
+# an op that sets something of its sender alone says so (`src/deeds.rs`)
+deeds-trait = { path = "../../traits/deeds" }
 ducklink = { workspace = true }
 # the public key of the secret in a line the network makes (`src/line.rs`)
 ed25519-dalek = { workspace = true }
 borsh = { workspace = true }
-halo-contract = { path = "../halo/contract" }
+halo-role = { path = "../../roles/halo" }
 # what the network's own link says of its validators (`src/line.rs`)
 light = { workspace = true }
-valset-contract = { path = "../valset/contract" }
+validators-role = { path = "../../roles/validators" }
 mls-groups = { path = "../../lib/mls-groups" }
-# `Group`, `InGroup` and `Members`: who the network's operators are
-ownership-contract = { path = "../ownership/contract" }
+# who the network's operators are
+ownership-role = { path = "../../roles/ownership" }
 abi = { workspace = true }
 describe = { path = "../../sdk/describe" }
 # an upgrade brings the rows earlier builds kept to what this one reads
 moves = { path = "../../sdk/moves" }
+# what an answer is read from, for code on a computer that follows it
+followed-trait = { path = "../../traits/followed" }
 program = { path = "../../sdk/program", features = ["light"] }
 store = { path = "../../sdk/store" }
 
@@ -49,12 +54,13 @@ store = { path = "../../sdk/store" }
 sentences = { path = "../../sdk/sentences" }
 
 [dev-dependencies]
+# what the role is asked, which the program is held to
 access = { path = "../access" }
 awaits = { path = "../awaits" }
 # `mock::Renamer`: the programs role a founded store asks
-programs-contract = { path = "../programs/contract" }
+programs-role = { path = "../../roles/programs" }
 design = { path = "../../sdk/design" }
-# `conformance::labels`: link_previews read as a view reads it
+# `answers`: every question of the role is answered; `labels`: link_previews read as a view reads it
 conformance = { path = "../../sdk/conformance" }
 # the digest of a set of validators, as the computer that signs it takes it
 light = { workspace = true, features = ["local"] }

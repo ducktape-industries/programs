@@ -1,10 +1,10 @@
 //! One function per room [`Op`](crate::Op), each named by [`Chat::execute`](crate::Chat)'s match.
 //! Each checks first (`rules`), then writes, so a refused op leaves the store as it found it; a
 //! change to who reads or posts in a room is told to conversations.
-use identity_contract::{CallsAccount as _, Moderation as _, RequireAccount as _, name_and_number};
+use identity_role::{CallsAccount as _, Moderation as _, RequireAccount as _, name_and_number};
 use std::collections::BTreeMap;
 
-use ::program::{Error, ExecCtx, QueryCtx, abi, already_exists, invalid, unauthorized};
+use ::program::{Error, ExecCtx, QueryCtx, abi, already_exists, invalid, not_found, unauthorized};
 
 use crate::opened::keep;
 use crate::rules;
@@ -370,8 +370,8 @@ pub(crate) fn join(ctx: &ExecCtx, sender: Principal, id: &str, joined: bool) -> 
 }
 
 fn ask_its_owner(ctx: &ExecCtx, id: &str, what: &str) -> Result<String, Error> {
-    match ownership_contract::recorded_owner(ctx, crate::owned_key(id))? {
-        Some(owner) => ownership_contract::signer::asked_to_sign(ctx, &owner, what),
+    match ownership_role::recorded_owner(ctx, crate::owned_key(id))? {
+        Some(owner) => ownership_role::asked_to_sign(ctx, &owner, what),
         None => Ok(ctx.env().ask_to_sign("its owner", what)),
     }
 }
@@ -455,10 +455,12 @@ pub(crate) fn lists_for_involved(ctx: &ExecCtx, id: &str) -> Result<bool, Error>
 pub(crate) fn moderate(ctx: &ExecCtx, channel_id: &str, seq: u64) -> Result<(), Error> {
     let room = channel(ctx, channel_id)?;
     touch_channel_for_policy(ctx, &room);
-    let delete = conversations_contract::Op::Delete {
-        resource: crate::discussed::resource(&room.id),
-        seq,
+    let peers_alone_read_it = crate::is_direct(&room.id);
+    let reader = (room.owner.account()).filter(|_| peers_alone_read_it);
+    let at = crate::discussed::resource(&room.id);
+    let Some(message) = messaging_trait::at(ctx, at, seq, reader)? else {
+        return Err(not_found(format!("#{} has no message {seq}", room.id)));
     };
-    crate::discussed::send(ctx, &delete);
+    messaging_trait::delete(ctx, message.message_id);
     Ok(())
 }

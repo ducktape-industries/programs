@@ -8,6 +8,9 @@ pub(super) const TEAM: &str = "team";
 pub(super) const LOBBY: &str = "lobby";
 const SHUT: &str = "shut";
 
+/// Whoever keeps the rooms: a program of its own, which shares nothing with chat but the traits.
+pub(super) const KEEPER: &str = "hall";
+
 thread_local! {
     pub(super) static SEATED: RefCell<Vec<u64>> = const { RefCell::new(Vec::new()) };
 }
@@ -15,7 +18,7 @@ thread_local! {
 pub(super) struct Rooms;
 
 impl Program for Rooms {
-    const NAME: &'static str = "rooms";
+    const NAME: &'static str = KEEPER;
     const IMPLEMENTS: Option<::program::implements::Implements> =
         Some(::program::implements!(Rooms: resource_trait));
     type Op = ();
@@ -69,8 +72,7 @@ impl Resources for Rooms {
 fn line() -> Line {
     SEATED.set(vec![BO]);
     let line = Line::default();
-    line.store
-        .sibling::<Rooms>(chat_contract::PROGRAM, &MockHost::default());
+    line.store.sibling::<Rooms>(KEEPER, &MockHost::default());
     line
 }
 
@@ -238,7 +240,7 @@ fn threads_are_places_of_their_own_and_open_rooms_take_anyone() {
         panic!("live channels reply");
     };
     assert_eq!(live, vec![LOBBY.to_owned()]);
-    let room = |id: &str| Resource::new(chat_contract::PROGRAM, chat_contract::ROOM, id);
+    let room = |id: &str| rooms_trait::room(KEEPER, id);
     let of_a_page = Resource::new("ducktape-industries/pages", "page", LOBBY);
     let places = vec![
         Address::of(room(TEAM)),
@@ -274,6 +276,23 @@ fn threads_are_places_of_their_own_and_open_rooms_take_anyone() {
         line.refused(CY, start_in("c3", &at("nowhere", None))),
         code::UNAUTHORIZED
     );
+}
+
+#[test]
+fn where_no_program_keeps_rooms_any_more_no_call_begins_in_one_and_the_one_on_there_still_ends() {
+    let mut line = line();
+    let lobby = at(LOBBY, None);
+    line.ok(ADA, start_in("c1", &lobby));
+    line.rooms = None;
+    let places = vec![Address::of(rooms_trait::room(KEEPER, LOBBY))];
+    let held = <Huddle as calls_trait::Calls>::at(&line.reads(), places).unwrap();
+    assert!(held[0].is_none());
+    assert_eq!(
+        line.refused(BO, start_in("c2", &at(TEAM, None))),
+        code::UNAUTHORIZED
+    );
+    line.ok(ADA, leave("c1"));
+    assert_eq!(in_place(&line, &lobby), None);
 }
 
 #[test]

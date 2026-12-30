@@ -211,10 +211,6 @@
     "at {from}",
     "{from}"
   ],
-  "at_node_node": [
-    "at node {node}",
-    "노드 {node}"
-  ],
   "at_rest": [
     "At rest",
     "쉬는 중"
@@ -955,10 +951,6 @@
     "in {program}",
     "{program}에서"
   ],
-  "in_queue_taken_by_no": [
-    "in the queue, taken by no node yet",
-    "대기 중이며 아직 맡은 노드가 없음"
-  ],
   "in_range": [
     "in the range",
     "이 기간에"
@@ -1054,6 +1046,10 @@
   "its_prompt_file_and_lists": [
     "its prompt, file and lists; the setup edits its front matter",
     "프롬프트와 파일, 목록입니다. 머리말은 ‘설정’에서 바꿉니다"
+  ],
+  "keep_path": [
+    "Keep {path} to its owner",
+    "{path} 파일을 고칠 사람은 소유자가 정하기"
   ],
   "keeps_current_context": [
     "keeps the current context",
@@ -1250,10 +1246,6 @@
   "model_call_failed": [
     "model call failed",
     "모델 호출 실패"
-  ],
-  "model_call_id_since_block": [
-    "model call {id} (Explorer {made, number}) {place}",
-    "모델 호출 {id} (탐색기 {made, number}) {place}"
   ],
   "model_call_retried": [
     "model call retried",
@@ -1510,10 +1502,6 @@
   "no_file_is_at_path": [
     "No file is at {path}.",
     "{path}에 파일이 없습니다."
-  ],
-  "no_model_call_is_open": [
-    "No model call is open for it · its last move: Explorer {last_height, number}",
-    "열린 모델 호출이 없습니다 · 마지막 움직임: 탐색기 {last_height, number}"
   ],
   "no_model_was_asked_anything": [
     "No model was asked anything {over}.",
@@ -2635,6 +2623,10 @@
     "Waiting {names}",
     "기다리는 중: {names}"
   ],
+  "waiting_on_model_last_moved": [
+    "Waiting on {model} · its last move: Explorer {last_height, number}",
+    "{model}의 답을 기다리는 중 · 마지막 움직임: 탐색기 {last_height, number}"
+  ],
   "waiting_on_others": [
     "Waiting on others",
     "상대를 기다리는 중"
@@ -2642,10 +2634,6 @@
   "waiting_on_something_else": [
     "Waiting on something else",
     "다른 것을 기다리는 중"
-  ],
-  "waiting_on_wait": [
-    "Waiting on {wait}",
-    "기다리는 중: {wait}"
   ],
   "waiting_on_you": [
     "Waiting on you",

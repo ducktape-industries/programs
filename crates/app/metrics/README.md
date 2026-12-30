@@ -266,8 +266,8 @@ asked of it goes: how many things were asked of it, done, could not be done and 
 
 A new network has all of these from its first five minutes. What the computers count comes from each computer
 that metrics is placed on and that is a member of the network, which every node of a new network is. On a
-network that added metrics later, the Software page offers to run it on your node, and so does a computer's own
-page. A computer that is no member, such as somebody's laptop, tells nothing: its silence would tell everybody
+network that added metrics later, Nodes runs it on a computer of yours: Software leads there, and so does the
+computer's own page. A computer that is no member, such as somebody's laptop, tells nothing: its silence would tell everybody
 when it is off. A member that runs only a halo tells what that did, and what every node counts alike where no
 other computer tells it. So what a program does on a computer that is no member is in that program's own
 figures alone, where it says them of each thing it finished there, as `harness` does of each model's answer.

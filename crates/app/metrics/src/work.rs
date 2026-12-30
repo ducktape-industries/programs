@@ -2,7 +2,7 @@
 //! each booking the next, so that metrics holds up no block however many figures there are. The scheduler
 //! tells of a piece that was refused, and the work goes on past it.
 use ::program::{Error, ExecCtx, Reply};
-use scheduler_contract::{Op as Scheduler, RunRefused, When};
+use scheduler_role::{Op as Scheduler, RunRefused, When};
 
 use crate::shelf::{self, Shelf, slot_at, time_of};
 use crate::state::ROUND;
@@ -13,11 +13,15 @@ fn book(ctx: &ExecCtx, when: When, work: Work) {
     let Ok(scheduler) = env.role(abi::role::SCHEDULER) else {
         return;
     };
-    let booked = Scheduler::ScheduleTold {
+    let told = RunRefused::told_as(|refused| Op::WorkRefused {
+        work: work.clone(),
+        refused,
+    });
+    let booked = Scheduler::Book {
         when,
         target: env.program.clone(),
-        payload: abi::encode(&Op::Work { work: work.clone() }),
-        told: RunRefused::told_as(|refused| Op::WorkRefused { work, refused }),
+        payload: abi::encode(&Op::Work { work }),
+        told: Some(told),
     };
     ctx.emit(scheduler.clone(), &booked, Reply::Wanted);
 }

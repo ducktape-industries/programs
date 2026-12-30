@@ -8,25 +8,26 @@ use ::program::{
 use abi::open::Open;
 use abi::{carrier, kernel};
 
+use crate::acting::act_as;
 use crate::announced::telling_who_stops;
 use crate::devices::{device, devices_of, publish, retire};
 use crate::rules::{
     ACCOUNTS, FOUNDER, MANAGED, NAMES, OF_FOREIGN, OF_PROGRAM, STATUSES, account, add_guard,
-    add_key, add_reader_key, answer_party, answers, as_now, create_agent, create_uninvited,
-    foreign, foreign_named, generation, hears, narrow_to, narrowed, needs, of_key, profiles,
-    reader_keys, reads_as, register_program, removal_agreements, remove_key, rename_program,
-    resolve, resource, resource_account, resume, revoke, revoke_many, runs, set_avatar, set_bio,
-    set_look, set_manager, set_name, set_ownership, set_profile, set_script, set_status, shown,
-    suspend, told,
+    add_key, add_reader_key, answers, as_now, create_uninvited, foreign, foreign_named, generation,
+    hears, make_agent, narrowed, needs, of_key, profiles, read_for, reader_keys, reads_as,
+    register_program, removal_agreements, remove_key, rename_program, resolve, resource,
+    resource_account, resume, revoke_many, runs, set_account, set_computer, set_manager, shown,
+    suspend, told, unanswered,
 };
-use crate::{Op, Query, Reply};
+use crate::{
+    AccountNumber, Answering, Change, Computer, Doing, Ground, Known, Op, Opening, PageResponse,
+    Query, Refusal, Reply, WholeOp,
+};
 
 pub struct Identity;
 
 impl Program for Identity {
     const NAME: &'static str = crate::PROGRAM;
-    const IMPLEMENTS: Option<::program::implements::Implements> =
-        Some(::program::implements!(Identity: ahead_trait, confirming_trait));
     const FILLS: &'static [&'static str] = &[::program::abi::role::IDENTITY];
     type Op = Op;
     type Query = Query;
@@ -54,6 +55,9 @@ impl Program for Identity {
     }
 
     const ASKS: ::program::implements::Traits = ::program::asks!();
+    const IMPLEMENTS: Option<::program::implements::Implements> = Some(::program::implements!(
+        Identity: ahead_trait, confirming_trait, deeds_trait, followed_trait
+    ));
 
     // `programs` calls identity, so whatever identity is held to comes along with the first change that puts a
     // newer `programs` on, and one from before role names had a namespace refuses the profile for its
@@ -97,7 +101,12 @@ impl Program for Identity {
         }
         match op {
             Op::Create { name, scheme } => create_uninvited(ctx, name, scheme),
-            Op::CreateAgent { name } => create_agent(ctx, name),
+            Op::MakeAgent {
+                name,
+                manager,
+                changes,
+            } => make_agent(ctx, name, manager, changes),
+            Op::CreateAgent { name } => make_agent(ctx, name, None, Vec::new()),
             Op::AddKey {
                 scheme,
                 label,
@@ -111,41 +120,53 @@ impl Program for Identity {
                 beside,
             } => add_guard(ctx, scheme, label, consent, beside),
             Op::SetGuards { keys, guards } => crate::guards::set(ctx, keys, guards),
-            Op::SetName { account, name } => set_name(ctx, account, name),
+            Op::SetAccount { account, changes } => set_account(ctx, account, changes),
+            Op::SetName { account, name } => set_account(ctx, account, vec![Change::Name(name)]),
             Op::SetProfile {
                 account,
                 avatar,
                 bio,
-            } => set_profile(ctx, account, avatar, bio),
-            Op::SetAvatar { account, avatar } => set_avatar(ctx, account, avatar),
-            Op::SetBio { account, bio } => set_bio(ctx, account, bio),
+            } => {
+                let changes = vec![Change::Avatar(avatar), Change::Bio(bio)];
+                set_account(ctx, account, changes)
+            }
+            Op::SetAvatar { account, avatar } => {
+                set_account(ctx, account, vec![Change::Avatar(avatar)])
+            }
+            Op::SetBio { account, bio } => set_account(ctx, account, vec![Change::Bio(bio)]),
             Op::SetLook {
                 account,
                 look,
                 picture,
-            } => set_look(ctx, account, look, picture),
-            Op::Suspend { account } => {
-                telling_who_stops(ctx, vec![account], || suspend(ctx, account))
+            } => set_account(ctx, account, vec![Change::Look { look, picture }]),
+            Op::Pause { account, paused } => pause(ctx, account, paused),
+            Op::Suspend { account } => pause(ctx, account, true),
+            Op::Resume { account } => pause(ctx, account, false),
+            Op::Revoke { account } => revoke_all(ctx, vec![account]),
+            Op::SetOwnership { account, ownership } => {
+                let answers = Answering::Whole(ownership);
+                set_account(ctx, account, vec![Change::Answers(answers)])
             }
-            Op::Resume { account } => {
-                telling_who_stops(ctx, vec![account], || resume(ctx, account))
-            }
-            Op::Revoke { account } => {
-                telling_who_stops(ctx, vec![account], || revoke(ctx, account))
-            }
-            Op::SetOwnership { account, ownership } => set_ownership(ctx, account, ownership),
             Op::AnswerParty {
                 account,
                 party,
                 answered,
-            } => answer_party(ctx, account, party, answered),
-            Op::NarrowTo { account, party } => narrow_to(ctx, account, party),
-            Op::SetScript { account, script } => set_script(ctx, account, script),
-            Op::SetManager { account, manager } => set_manager(ctx, account, manager),
-            Op::SetStatus { account, text } => set_status(ctx, account, text),
-            Op::RevokeMany { accounts } => {
-                telling_who_stops(ctx, accounts.clone(), || revoke_many(ctx, accounts))
+            } => {
+                let answers = Answering::One { party, answered };
+                set_account(ctx, account, vec![Change::Answers(answers)])
             }
+            Op::NarrowTo { account, party } => {
+                let answers = Answering::NarrowedTo(party);
+                set_account(ctx, account, vec![Change::Answers(answers)])
+            }
+            Op::SetScript { account, script } => {
+                set_account(ctx, account, vec![Change::Script(script)])
+            }
+            Op::SetManager { account, manager } => set_manager(ctx, account, manager),
+            Op::SetStatus { account, text } => {
+                set_account(ctx, account, vec![Change::Status(text)])
+            }
+            Op::RevokeMany { accounts } => revoke_all(ctx, accounts),
             Op::AddReaderKey {
                 account,
                 scheme,
@@ -234,14 +255,23 @@ impl Program for Identity {
             Op::Invite { key } => crate::invites::invite(ctx, key),
             Op::InviteNode { key, owner } => crate::invites::invite_node(ctx, key, owner),
             Op::WithdrawInvite { key } => crate::invites::withdraw(ctx, key),
+            Op::SetEphemeralKey { key, opens } => crate::ephemeral::set(ctx, key, opens),
             Op::AddEphemeralKey {
                 key,
                 place,
                 rights,
                 until,
                 proof,
-            } => crate::ephemeral::add(ctx, key, place, rights, until, proof),
-            Op::RemoveEphemeralKey { key } => crate::ephemeral::remove(ctx, key),
+            } => {
+                let opens = Opening {
+                    place,
+                    rights,
+                    until,
+                    proof,
+                };
+                crate::ephemeral::set(ctx, key, Some(opens))
+            }
+            Op::RemoveEphemeralKey { key } => crate::ephemeral::set(ctx, key, None),
             Op::CreateInvited {
                 name,
                 scheme,
@@ -255,13 +285,33 @@ impl Program for Identity {
                 invite,
                 proof,
             } => crate::invites::add_key_invited(ctx, scheme, label, consent, invite, proof),
-            Op::NodeAccount { key, active } => crate::rules::node_account(ctx, key, active),
+            Op::SetComputer { key, to } => {
+                let managed = set_computer(ctx, key, to)?;
+                ctx.set_return_data(abi::encode(&managed));
+                Ok(())
+            }
+            Op::NodeAccount { key, active } => {
+                let to = match active {
+                    true => Computer::Acts,
+                    false => Computer::Stopped,
+                };
+                let managed = set_computer(ctx, key, to)?;
+                ctx.set_return_data(abi::encode(&managed));
+                Ok(())
+            }
             Op::NodeInvited {
                 key,
                 name,
                 invite,
                 proof,
-            } => crate::rules::node_invited(ctx, key, name, invite, proof),
+            } => {
+                let to = Computer::Invited {
+                    name,
+                    invite,
+                    proof,
+                };
+                set_computer(ctx, key, to).map(drop)
+            }
             Op::ResourceAccount { kind, id, name } => resource_account(ctx, kind, id, name),
             Op::PublishRecoveryKey {
                 scheme,
@@ -291,12 +341,14 @@ impl Program for Identity {
             Op::TakeBack { to, ops } => crate::entrusted::take_back(ctx, to, ops),
             Op::GiveBack { account, ops } => crate::entrusted::give_back(ctx, account, ops),
             Op::UseEntrusted { account, by, op } => {
-                crate::entrusted::use_entrusted(ctx, account, by, op)
+                let on = crate::acting::do_its_own(ctx, account, by, op)?;
+                ctx.set_return_data(abi::encode(&on.is_some()));
+                Ok(())
             }
             Op::AgreeAhead { others } => crate::agreed::agree_ahead(ctx, others),
             Op::AgreeAheadTo { by } => crate::agreed::agree_ahead_to(ctx, by),
             Op::AskMeAgain => crate::agreed::ask_me_again(ctx),
-            Op::ActFor { .. } | Op::DoAgreed { .. } => Err(wrong_state(
+            Op::ActAs { .. } | Op::ActFor { .. } | Op::DoAgreed { .. } => Err(wrong_state(
                 "an op sent as a person waits for the answer of the program it goes to",
             )),
         }
@@ -489,12 +541,14 @@ impl Program for Identity {
                 starts,
                 programs,
                 page,
-            } => Reply::Found(crate::finding::named(ctx, &starts, programs, page)?.into()),
+            } => found(crate::finding::found(ctx, &starts, programs, page)?),
             Query::RunBy { program, page } => {
-                Reply::Found(crate::finding::run_by(ctx, &program, &page)?.into())
+                let run = crate::finding::run_by(ctx, &program, &page)?;
+                found(crate::finding::told(ctx, run)?)
             }
             Query::Among { sort, page } => {
-                Reply::Found(crate::finding::among(ctx, sort, &page)?.into())
+                let among = crate::finding::among(ctx, sort, &page)?;
+                found(crate::finding::told(ctx, among)?)
             }
             Query::Count { sort } => Reply::Count(crate::finding::count(ctx, sort)?),
             Query::StandIns { page } => Reply::StandIns(crate::stand_ins::listed(ctx, &page)?),
@@ -568,7 +622,10 @@ impl Program for Identity {
             Query::DoneFor { account, page } => {
                 Reply::DoneFor(crate::entrusted::done_for(ctx, account, &page)?)
             }
-            Query::SentBy { ticket } => Reply::Number(crate::entrusted::had_it_sent(ctx, ticket)?),
+            Query::SentBy { ticket } => {
+                let done = crate::entrusted::carried_by(ctx, ticket)?;
+                Reply::Number(done.map(|done| done.by))
+            }
             Query::HadSent { ops } => Reply::Sent(crate::entrusted::had_sent(ctx, ops)?),
             Query::AgreedAhead { account } => {
                 Reply::AgreedAhead(crate::agreed::agreed_ahead(ctx, account)?)
@@ -597,6 +654,20 @@ impl Program for Identity {
             Query::MayCount { account, key } => {
                 Reply::MayCount(crate::guards::may_count(ctx, account, &key)?)
             }
+            Query::Who { are } => Reply::Known(crate::finding::who(ctx, &are)?),
+            Query::Find { which, page } => Reply::Listed(crate::finding::find(ctx, which, page)?),
+            Query::ActsAs { among, on } => Reply::MayActFor(match on {
+                Ground::Under(by) => crate::rules::acts_as(ctx, by, among)?,
+                Ground::Entrusted { by, op } => crate::entrusted::may_act_for(ctx, by, &op, among)?,
+                Ground::Agreed(by) => crate::agreed::agreed_to(ctx, by, among)?,
+                Ground::Key { key, since } => crate::devices::acted_since(ctx, &key, since, among)?,
+            }),
+            Query::ReadFor { asker } => Reply::ReadFor(Open::of(&read_for(ctx, asker)?)),
+            Query::DoneBy { ops } => Reply::Sent(crate::entrusted::done_by(ctx, ops)?),
+            Query::Refuses { pairs, why } => Reply::Refuses(match why {
+                Refusal::Blocked => crate::blocks::hold(ctx, &pairs),
+                Refusal::Unanswered => unanswered(ctx, &pairs)?,
+            }),
         })
     }
 }
@@ -604,6 +675,13 @@ impl Program for Identity {
 impl Awaiting for Identity {
     async fn execute(ctx: Ctx, op: Op) -> Result<(), Error> {
         match op {
+            Op::ActAs { account, by, what } => {
+                ctx.signed_by_an_account()?;
+                crate::guards::by_one(&ctx)?;
+                let acted = act_as(&ctx, account, by, what).await?;
+                ctx.set_return_data(abi::encode(&acted));
+                Ok(())
+            }
             Op::ActFor {
                 account,
                 program,
@@ -611,15 +689,36 @@ impl Awaiting for Identity {
             } => {
                 ctx.signed_by_an_account()?;
                 crate::guards::by_one(&ctx)?;
-                crate::entrusted::act_for(&ctx, account, program, op).await
+                let what = Doing::Ops(vec![WholeOp { program, op }]);
+                let acted = act_as(&ctx, account, None, what).await?;
+                let answer = acted.answers.into_iter().next().unwrap_or_default();
+                ctx.set_return_data(abi::encode(&answer));
+                Ok(())
             }
             Op::DoAgreed { account, by, ops } => {
                 ctx.signed_by_an_account()?;
-                crate::agreed::do_agreed(&ctx, account, by, ops).await
+                act_as(&ctx, account, Some(by), Doing::Ops(ops))
+                    .await
+                    .map(drop)
             }
             op => <Identity as Program>::execute(&ctx, op),
         }
     }
+}
+
+fn pause(ctx: &ExecCtx, account: AccountNumber, paused: bool) -> Result<(), Error> {
+    telling_who_stops(ctx, vec![account], || match paused {
+        true => suspend(ctx, account),
+        false => resume(ctx, account),
+    })
+}
+
+fn revoke_all(ctx: &ExecCtx, accounts: Vec<AccountNumber>) -> Result<(), Error> {
+    telling_who_stops(ctx, accounts.clone(), || revoke_many(ctx, accounts))
+}
+
+fn found(accounts: PageResponse<Known>) -> Reply {
+    Reply::Found(accounts.filter_map(crate::finding::face).into())
 }
 
 fn account_label(ctx: &QueryCtx, path: &[String]) -> Result<Option<String>, Error> {

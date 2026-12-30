@@ -12,7 +12,9 @@ pub const WHOEVER_ASKED: &str = "whoever asked you for this";
 
 const THIS_OP: &str = "this op";
 const AS_A_VOTE: &str = "this op as a vote of the role ";
-const BY_THE_SCHEDULER: &str = "ScheduleAt { time: 0, target: ";
+const BY_THE_SCHEDULER: &str = "Book { when: ThisBlock, target: ";
+/// What programs built before `Book` say.
+const AT_ITS_TIME: &str = "ScheduleAt { time: 0, target: ";
 const INSTEAD: &str = "instead, in one request, these ops of ";
 const A_VOTE_INSTEAD: &str = "instead, as a vote of the role ";
 
@@ -106,8 +108,11 @@ fn unsigned(what: &str) -> Option<Unsigned> {
             op,
         });
     }
-    let (program, _) = what.strip_prefix(BY_THE_SCHEDULER)?.split_once(',')?;
-    (what == by_the_scheduler(program)).then_some(Unsigned::ByTheScheduler)
+    let mut books = [BY_THE_SCHEDULER, AT_ITS_TIME].into_iter();
+    books.find_map(|book| {
+        let (program, _) = what.strip_prefix(book)?.split_once(',')?;
+        (what == sent_by(book, program)).then_some(Unsigned::ByTheScheduler)
+    })
 }
 
 /// What a signer is asked to sign where these ops of a program take the place of the one refused.
@@ -116,9 +121,9 @@ pub fn instead(program: &str, ops: &[Vec<u8>]) -> String {
     format!("{INSTEAD}{program}: {}", ops.join(", "))
 }
 
-fn by_the_scheduler(program: &str) -> String {
+fn sent_by(book: &str, program: &str) -> String {
     format!(
-        "{BY_THE_SCHEDULER}{program}, payload: this op's bytes }} as a vote of the role scheduler, which sends {program} this op as the vote"
+        "{book}{program}, payload: this op's bytes }} as a vote of the role scheduler, which sends {program} this op as the vote"
     )
 }
 
@@ -177,7 +182,7 @@ impl Env {
         if self.role(abi::role::SCHEDULER).is_err() {
             return format!("No vote reaches {program}, which fills no role");
         }
-        self.ask_the_voters(&by_the_scheduler(program))
+        self.ask_the_voters(&sent_by(BY_THE_SCHEDULER, program))
     }
 }
 
@@ -312,8 +317,12 @@ mod tests {
             assert_eq!(ending.through, through);
             assert_eq!(ending.what, Unsigned::Itself);
             let vote = env.ask_the_vote();
-            let vote = Ending::of(&vote).expect("an ask");
-            assert_eq!(vote.what, Unsigned::ByTheScheduler);
+            let before = vote.replace("Book { when: ThisBlock,", "ScheduleAt { time: 0,");
+            assert_ne!(before, vote);
+            for vote in [vote, before] {
+                let vote = Ending::of(&vote).expect("an ask");
+                assert_eq!(vote.what, Unsigned::ByTheScheduler);
+            }
             let other = env.ask_to_sign("Ada (account 1)", "this commit");
             assert_eq!(Ending::of(&other), None, "nothing says what is signed");
         }

@@ -388,13 +388,13 @@ fn pages_of_reads_the_live_pages_asked_of_a_place_in_the_order_asked() {
     );
 }
 
-/// The op that takes a page away, which ends it for good.
+/// The op that takes a page away, which pages undoes where it lists what was removed.
 fn taken_away(host: &MockHost, account: u64, tail: &[&str]) -> Option<Op> {
     let by_the_workspace = MockHost::env(PROGRAM).from_program("workspace-tree", None);
     let tail: Vec<String> = tail.iter().map(|part| (*part).to_owned()).collect();
     let ctx = host.query(by_the_workspace);
     let removal = <Pages as resource_trait::Resources>::removal(&ctx, &tail, account).unwrap()?;
-    assert!(removal.is_gone);
+    assert_eq!(removal.leaves, resource_trait::Leaves::AWayBack);
     Some(abi::decode(&removal.op).unwrap())
 }
 

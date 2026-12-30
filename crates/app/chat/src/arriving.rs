@@ -7,13 +7,14 @@ use ::program::{
     Cause, Error, ExecCtx, MessageId, Outcome, Principal, QueryCtx, Reply as Answer, unauthorized,
 };
 use borsh::{BorshDeserialize, BorshSchema, BorshSerialize};
-use conversations_contract::access::Writing;
-use conversations_contract::message::{Attachment, every_block};
-use conversations_contract::{Block, Carried};
+use conversations_contract::Carried;
 use crosspond_trait::{Carrying, Wanted};
 use messaging_protocol::File;
+use messaging_trait::message::{Attachment, every_block};
+use messaging_trait::{Block, Brought, Said};
 use protocol::Protocol as _;
 use store::{Map, Set};
+use written_trait::Did;
 
 use crate::{BlobId, LinkId, Op};
 
@@ -127,8 +128,7 @@ pub(crate) fn arrive(
     let lands_now = line_is_empty && all_put;
     if lands_now {
         let write = relocated(ctx, link, write)?;
-        relay(ctx, &room, author, write, Answer::None);
-        return Ok(());
+        return relay(ctx, &room, author, write, Answer::None).map(drop);
     }
     let at = (room.clone(), line.clone(), next);
     let mut missing = Vec::new();
@@ -285,7 +285,7 @@ fn advance(ctx: &ExecCtx, room: &str, line: &str) -> Result<(), Error> {
         head.stage = Stage::Ready;
         ARRIVING.put(ctx, &at, &head);
         let write = relocated(ctx, head.link, head.write)?;
-        let ran = relay(ctx, room, &head.author, write, Answer::Wanted);
+        let ran = relay(ctx, room, &head.author, write, Answer::Wanted)?;
         LANDING.put(ctx, &ran.seq, &at);
         LINES.put(ctx, &key, &(first + 1, next));
     }
@@ -417,16 +417,16 @@ pub(crate) fn written(
     ctx: &ExecCtx,
     room: &str,
     message_id: &str,
-    writing: Option<&Writing>,
+    did: Option<&Did>,
 ) -> Result<(), Error> {
     let copies = COPIES.scan(ctx, COPIES.prefix_of(&message_id.to_owned()))?;
     if copies.is_empty() {
         return Ok(());
     }
-    let blocks = match writing {
-        Some(Writing::Posted { blocks, .. } | Writing::Edited { blocks, .. }) => blocks.read(),
-        Some(Writing::Deleted) => Some(Vec::new()),
-        Some(Writing::Reacted { .. }) => return Ok(()),
+    let blocks = match did {
+        Some(Did::Posted { blocks, .. } | Did::Edited { blocks }) => blocks.read(),
+        Some(Did::Deleted) => Some(Vec::new()),
+        Some(Did::Reacted { .. }) => return Ok(()),
         None => None,
     };
     for (key, copy) in copies {
@@ -489,13 +489,8 @@ pub(crate) fn give_each_message_its_copies(
         let Some((room, message_id)) = put_for(&path) else {
             continue;
         };
-        let asked = conversations_contract::Query::MessageById {
-            message_id: message_id.to_owned(),
-        };
-        let named = match ctx.query(conversations_contract::PROGRAM, &asked) {
-            Ok(conversations_contract::Reply::Message(Some(message))) => {
-                names(&message.blocks, &path)
-            }
+        let named = match messaging_trait::message(ctx, message_id.to_owned(), None) {
+            Ok(Some(message)) => names(&message.blocks, &path),
             _ => true,
         };
         let copy = LinkedCopy {
@@ -586,17 +581,57 @@ fn moved_block(
     })
 }
 
-pub(crate) fn relay(
+fn relay(
     ctx: &ExecCtx,
     room: &str,
     author: &Principal,
     write: Carried,
     answer: Answer,
-) -> MessageId {
-    let op = conversations_contract::Op::Relay {
-        resource: crate::discussed::resource(room),
-        author: author.clone(),
-        write,
+) -> Result<MessageId, Error> {
+    let brought = match write {
+        Carried::Post {
+            thread,
+            message_id,
+            blocks,
+        } => Brought::Post {
+            thread,
+            message_id,
+            said: Said::Blocks(blocks),
+        },
+        Carried::Notify {
+            thread,
+            message_id,
+            notice,
+            text,
+        } => Brought::Post {
+            thread,
+            message_id,
+            said: Said::Notice {
+                notice,
+                text,
+                by: None,
+            },
+        },
+        Carried::Edit {
+            message_id, blocks, ..
+        } => Brought::Edit { message_id, blocks },
+        Carried::Delete { message_id } => Brought::Delete { message_id },
+        Carried::React {
+            message_id,
+            emoji,
+            on,
+        } => Brought::React {
+            message_id,
+            emoji,
+            on,
+        },
+        sealed @ Carried::Sealed { .. } => {
+            return crate::sealing::relay(ctx, room, author, sealed, answer);
+        }
     };
-    crate::discussed::send_answered(ctx, &op, answer)
+    let room = crate::discussed::resource(room);
+    match answer {
+        Answer::None => messaging_trait::bring(ctx, room, author.clone(), brought),
+        Answer::Wanted => messaging_trait::try_bring(ctx, room, author.clone(), brought),
+    }
 }

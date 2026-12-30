@@ -4,16 +4,12 @@ use std::path::{Path, PathBuf};
 
 use crate::{Account, Card, Category, Control, Kind, Life, Standing};
 
-const EVERYONE: [&str; 3] = [
-    "identity_contract::ask::List",
-    "identity_contract::ask::Profiles",
-    "identity_contract::ask::Narrowed",
-];
+const EVERYONE: [&str; 2] = ["which: Which::Every", "which = Whom::Every"];
 
 const LISTS_THEM_A_PAGE_AS_SCROLLED: &str = "app/explorer-view/src/queries.rs";
 
 const READS: [&str; 4] = [
-    "identity_contract::ask::Managed {",
+    "Which::ManagedBy(",
     "harness_contract::ask::Setups {",
     "harness_contract::ask::Cards {",
     "harness_contract::ask::Agents {",
@@ -128,8 +124,8 @@ fn no_view_reads_everyones_accounts() {
     assert_eq!(
         reading,
         [LISTS_THEM_A_PAGE_AS_SCROLLED],
-        "ask for the accounts drawn (view::accounts), find one by its name (Named), or list and \
-         count one kind of them a page at a time (Among, Count)"
+        "ask for the accounts drawn (view::accounts), find one by its name (Which::Named), or list \
+         and count one kind of them a page at a time (Which::Of)"
     );
 }
 

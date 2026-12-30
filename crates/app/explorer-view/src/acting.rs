@@ -2,14 +2,15 @@
 //! to change and a change to a name they hold (`schedule_view::held`), else by the validators' vote
 //! (a `Role` motion for the programs role), else nothing. The app's confirm card is the yes for every
 //! op, and a form's op is built by a pure function.
-use programs_contract::{Change, Contract as Programs, Holder, NOTICE, Pending, Scheduled};
+use programs_role::{Change, Holder, NOTICE, Pending, Scheduled};
 use schedule_view::Held;
-use valset_contract::{Contract as Valset, Motion};
+use validators_role::Motion;
 use view::prelude::*;
 use view::{Task, WeakEntity};
 
 use crate::Explorer;
 use crate::state::{Changers, Network, Note};
+use crate::tx::described;
 
 const SLACK: u64 = 30;
 const LEAD_MS: u64 = 10 * 60 * 1000;
@@ -296,7 +297,7 @@ impl Explorer {
         let bound = network
             .roles
             .as_ref()
-            .is_none_or(|roles| programs_contract::role_bound(roles, name));
+            .is_none_or(|roles| programs_role::role_bound(roles, name));
         let mut out = vec![Offer {
             edit: Edit::Upgrade {
                 name: name.to_owned(),
@@ -306,7 +307,7 @@ impl Explorer {
             word: path.upgrade_word(),
         }];
         let removes = match path {
-            Path::Account if network.is_hook(name) => self.reader.votes().then_some(Path::Vote),
+            Path::Account if self.is_hook(name) => self.reader.votes().then_some(Path::Vote),
             path => Some(path),
         };
         if let Some(path) = removes.filter(|_| !bound) {
@@ -348,6 +349,12 @@ impl Explorer {
             }
             None => self.changers.failed().map(|_| false),
         }
+    }
+
+    /// Whether the network tells `program` of every op, which is read with who changes it.
+    pub(crate) fn is_hook(&self, program: &str) -> bool {
+        let changers = self.changers.ready();
+        changers.is_some_and(|changers| changers.hooks.contains(program))
     }
 
     /// Who changes `program`, or none where that is not read.
@@ -396,17 +403,25 @@ impl Explorer {
     }
 
     fn read_voices(&mut self, cx: &mut Context<Self>) {
-        let Some(key) = self.reader.signer.clone() else {
+        let Some(signer) = self.reader.signer.clone() else {
             return;
         };
+        let reader = schedule_view::Reader {
+            account: self.reader.account,
+            signer,
+        };
         let hearing = cx.watch(
-            valset_contract::ask::Voices { key },
-            |view, answer, cx| match answer {
-                Ok(voices) => {
-                    view.reader.voices = voices;
-                    cx.notify();
+            validators_role::ask::Voters,
+            move |view, answer, cx| match answer {
+                Ok(voters) => {
+                    let voters = voters.iter().filter_map(|voter| voter.read()).collect();
+                    let voices = schedule_view::voices_of(&reader, voters);
+                    if view.reader.voices != voices {
+                        view.reader.voices = voices;
+                        cx.notify();
+                    }
                 }
-                Err(refusal) => cx.log_refused("whom this key votes for", &refusal),
+                Err(refusal) => cx.log_refused("whom the reader votes for", &refusal),
             },
         );
         self.reader.hearing = Some(hearing);
@@ -435,14 +450,14 @@ impl Explorer {
         }
     }
 
-    pub(crate) fn waits(&self, pending: &programs_contract::Pending) -> bool {
+    pub(crate) fn waits(&self, pending: &programs_role::Pending) -> bool {
         let network = self.network.ready();
         network.is_some_and(|network| pending.height <= network.height)
     }
 
     pub(crate) fn counts_blocks(&self) -> bool {
         let is_counted =
-            |pending: &programs_contract::Pending| pending.by.is_some() && !self.waits(pending);
+            |pending: &programs_role::Pending| pending.by.is_some() && !self.waits(pending);
         let network = self.network.ready();
         self.form.is_some() || network.is_some_and(|network| network.changes.iter().any(is_counted))
     }
@@ -491,33 +506,36 @@ impl Explorer {
         self.form = None;
         let height = pending.height;
         let program = pending.change.program().to_owned();
-        let op = programs_contract::Op::Cancel {
+        let op = programs_role::Op::Cancel {
             height,
             program: program.clone(),
         };
         self.send(path, op, Sender::Cancel { height, program }, cx);
     }
 
-    fn send(&mut self, path: Path, op: programs_contract::Op, by: Sender, cx: &mut Context<Self>) {
+    fn send(&mut self, path: Path, op: programs_role::Op, by: Sender, cx: &mut Context<Self>) {
         self.here.note = None;
-        let title = programs_contract::describe(&op).title;
         let host = cx.host();
         let send = async move {
+            let program = host.seat(abi::role::PROGRAMS).await?;
+            let payload = abi::encode(&op);
+            let title = described(&host, &program, payload.clone(), None)
+                .await
+                .title;
             let outcome = match path {
                 Path::Account => {
-                    let answer = host.ask::<Submit<Programs>>(op).await;
+                    let answer = host.send(op).await;
                     match design::failure(&answer) {
                         Some(problem) => Err(problem),
                         None => Ok(say!(sent_to_programs_role_title, title)),
                     }
                 }
                 Path::Vote => {
-                    let vote = valset_contract::Op::Vote(Motion::Role {
+                    let vote = validators_role::Op::Vote(Motion::Role {
                         role: abi::role::PROGRAMS.into(),
-                        op: abi::encode(&op),
+                        op: payload,
                     });
-                    let answer = host.ask::<Submit<Valset>>(vote.clone()).await;
-                    vote_view::submitted(&host, vote, answer)
+                    schedule_view::cast(&host, vote)
                         .await
                         .map(|vote| format!("{}: {title}.", vote.message()))
                         .map_err(|undone| undone.why)
@@ -569,10 +587,6 @@ impl Network {
         self.programs.is_empty() && self.views.is_empty() && self.changes.is_empty()
     }
 
-    pub(crate) fn is_hook(&self, name: &str) -> bool {
-        self.hooks.iter().any(|hook| hook == name)
-    }
-
     pub(crate) fn role_of(&self, name: &str) -> Option<&str> {
         self.roles
             .as_ref()?
@@ -611,9 +625,9 @@ pub(crate) fn built(
     form: &Form,
     network: &Network,
     tip: u64,
-) -> Result<programs_contract::Op, Problem> {
+) -> Result<programs_role::Op, Problem> {
     let over = |height: u64, change: Change, expected: Option<abi::BlobId>| {
-        programs_contract::Op::ScheduleOver {
+        programs_role::Op::ScheduleOver {
             scheduled: Scheduled { height, change },
             expected,
         }
@@ -636,7 +650,7 @@ pub(crate) fn built(
     Ok(match &form.edit {
         Edit::Upgrade { name, view: false } => {
             let current = running(name.as_str())?;
-            let entry = programs_contract::Entry {
+            let entry = programs_role::Entry {
                 code: release_code_id(form)?,
                 ..current.clone()
             };
@@ -645,7 +659,7 @@ pub(crate) fn built(
         }
         Edit::Upgrade { name, view: true } => {
             let shown = listed(name.as_str())?;
-            let view = programs_contract::View {
+            let view = programs_role::View {
                 name: name.clone(),
                 view: release_code_id(form)?,
             };
@@ -672,14 +686,14 @@ pub(crate) fn built(
             }
             let code = release_code_id(form)?;
             let change = if form.view {
-                Change::SetView(programs_contract::View { name, view: code })
+                Change::SetView(programs_role::View { name, view: code })
             } else {
                 let params = form.params.text();
                 let params = params.trim().trim_start_matches("0x");
                 let params = design::unhex(params).ok_or_else(|| {
                     Problem::at(FormField::Params, say!(params_are_hex_digits_or))
                 })?;
-                Change::Set(programs_contract::Entry {
+                Change::Set(programs_role::Entry {
                     program: name,
                     code,
                     params,

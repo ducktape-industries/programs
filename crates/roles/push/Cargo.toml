@@ -1,0 +1,19 @@
+[package]
+name = "push-role"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[dependencies]
+abi = { workspace = true }
+base64 = { workspace = true }
+borsh = { workspace = true }
+delivery = { workspace = true }
+notifications-role = { path = "../notifications" }
+program = { path = "../../sdk/program" }
+sha2 = { workspace = true }
+store = { path = "../../sdk/store" }
+
+[dev-dependencies]
+ed25519-dalek = { workspace = true }
+mldsa = { workspace = true }

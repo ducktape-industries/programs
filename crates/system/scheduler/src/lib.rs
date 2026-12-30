@@ -16,6 +16,12 @@ pub use scheduler_contract::*;
 pub fn describe(op: &Op) -> describe::Description {
     use describe::{Value, field};
     let text = |n: u64| Value::Text(n.to_string());
+    let due = |when: &When| match when {
+        When::Height(height) => field("height", text(*height)),
+        When::Time(time) => field("time", Value::Time(*time)),
+        When::ThisBlock => field("height", Value::Text("this block's".into())),
+        When::InTurn => field("height", Value::Text("when its turn comes".into())),
+    };
     let (title, fields) = match op {
         Op::Schedule {
             height,
@@ -49,20 +55,31 @@ pub fn describe(op: &Op) -> describe::Description {
             target,
             payload,
             told: _,
-        } => {
-            let due = match when {
-                When::Height(height) => field("height", text(*height)),
-                When::Time(time) => field("time", Value::Time(*time)),
-                When::ThisBlock => field("height", Value::Text("this block's".into())),
-            };
-            (
-                format!("Schedule {target}, and hear if it is refused"),
-                vec![due, field("payload", Value::count(payload.len() as u64))],
-            )
-        }
+        } => (
+            format!("Schedule {target}, and hear if it is refused"),
+            vec![
+                due(when),
+                field("payload", Value::count(payload.len() as u64)),
+            ],
+        ),
         Op::ScheduleInTurn { payload } => (
             "Run an op of its own when its turn comes".to_owned(),
             vec![field("payload", Value::count(payload.len() as u64))],
+        ),
+        Op::Book {
+            when,
+            target,
+            payload,
+            told,
+        } => (
+            match told {
+                Some(_) => format!("Schedule {target}, and hear if it is refused"),
+                None => format!("Schedule {target}"),
+            },
+            vec![
+                due(when),
+                field("payload", Value::count(payload.len() as u64)),
+            ],
         ),
     };
     describe::Description { title, fields }

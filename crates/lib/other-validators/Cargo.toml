@@ -1,0 +1,22 @@
+[package]
+name = "other-validators"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish = false
+
+[dependencies]
+abi = { workspace = true }
+approvals-trait = { path = "../../traits/approvals" }
+awaits-role = { path = "../../roles/awaits" }
+borsh = { workspace = true }
+ducklink = { workspace = true }
+identity-role = { path = "../../roles/identity" }
+program = { path = "../../sdk/program" }
+store = { path = "../../sdk/store" }
+subscriptions-trait = { path = "../../traits/subscriptions" }
+validators-role = { path = "../../roles/validators" }
+
+[dev-dependencies]
+awaits = { path = "../../system/awaits" }
+conformance = { path = "../../sdk/conformance" }

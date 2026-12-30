@@ -7,7 +7,7 @@ use encryption_contract::{
     COPIES_IN_AN_OP, CopyState, KeyCopy, Op, Opener as Opening, Owed, Public, SCHEME, Work, ask,
 };
 use error::Error;
-use mls_contract::{AccountKey, AccountNumber, MOST_ASKED};
+use mls_role::{AccountKey, AccountNumber, MOST_ASKED};
 use thing_keys::{KEY, NONCE, RANDOM, Reader, ThingKey};
 
 use crate::{Bound, Client, Opener, PAGE, PageRequest, refused};
@@ -72,7 +72,7 @@ impl<C: Client> Opener<C> {
     async fn sealing_to(&self, accounts: &[AccountNumber]) -> Result<Vec<Sealing>, Error> {
         let mut to = Vec::new();
         for accounts in accounts.chunks(MOST_ASKED) {
-            let asked = mls_contract::ask::Keys {
+            let asked = mls_role::ask::Keys {
                 accounts: accounts.to_vec(),
             };
             let keys = self.client.query(asked).await?;

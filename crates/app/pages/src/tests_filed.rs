@@ -1,7 +1,7 @@
 //! Pages over a `MockChain` beside the program that keeps where each page sits: a page made under
 //! one in its maker's Personal Workspace is that maker's alone from its first moment, and what no
 //! one may file there is not made. A page brought back is filed and read as it was before.
-use ::program::{Blob, BlobId, Error, MockChain, MockHost, Origin, interface_code};
+use ::program::{Blob, BlobId, Error, MockChain, MockHost, Origin, Program, interface_code};
 use hierarchy::{Child, Filing, Hierarchy, Parent, Spot};
 
 use crate::state::{PAGES, SPOT, TREE};
@@ -10,22 +10,27 @@ use crate::*;
 /// The code a chain with no roster names for every program on it.
 const EVERYONES: BlobId = BlobId::Sha256([0; 32]);
 const AN_OLDER_BUILD: BlobId = BlobId::Sha256([1; 32]);
-const ORTHORY: u64 = 15;
-const TECH: u64 = 21;
+pub(crate) const ORTHORY: u64 = 15;
+pub(crate) const TECH: u64 = 21;
 
-fn signed(account: u64) -> Origin {
+pub(crate) fn signed(account: u64) -> Origin {
     Origin::Signed(vec![account as u8; 32])
 }
 
 fn chain() -> MockChain {
-    let roles = MockHost::roles_with(hierarchy_trait::NAME, hierarchy::PROGRAM);
+    arranged_by::<Hierarchy>(hierarchy::PROGRAM)
+}
+
+/// Pages where this program keeps where each thing sits.
+pub(crate) fn arranged_by<P: Program>(arranger: &str) -> MockChain {
+    let roles = MockHost::roles_with(hierarchy_trait::NAME, arranger);
     let mut chain = MockChain::founded(roles);
-    identity_contract::mock::answer_identity(&chain);
+    identity_role::mock::answer_identity(&chain);
     chain.seat::<Pages>(PROGRAM);
-    chain.seat::<Hierarchy>(hierarchy::PROGRAM);
+    chain.seat::<P>(arranger);
     chain.seat::<conversations::Conversations>(conversations::PROGRAM);
     chain.seat::<scheduler::Scheduler>(scheduler::PROGRAM);
-    let seated = [PROGRAM, hierarchy::PROGRAM, conversations::PROGRAM];
+    let seated = [PROGRAM, arranger, conversations::PROGRAM];
     for (program, number) in seated.into_iter().zip(900..) {
         chain.register(program, number);
     }
@@ -42,7 +47,12 @@ fn chain() -> MockChain {
     chain
 }
 
-fn make(chain: &MockChain, by: u64, page: PageId, parent: Option<PageId>) -> Result<(), Error> {
+pub(crate) fn make(
+    chain: &MockChain,
+    by: u64,
+    page: PageId,
+    parent: Option<PageId>,
+) -> Result<(), Error> {
     let made = Op::CreatePage {
         page,
         place: Place::Shared,
@@ -52,7 +62,7 @@ fn make(chain: &MockChain, by: u64, page: PageId, parent: Option<PageId>) -> Res
     chain.submit(signed(by), PROGRAM, &made).map(drop)
 }
 
-fn address(page: PageId) -> String {
+pub(crate) fn address(page: PageId) -> String {
     format!("@{PROGRAM}/{page}")
 }
 
@@ -73,7 +83,7 @@ fn keep_alone(chain: &MockChain, by: u64, page: PageId) {
     chain.submit(signed(by), hierarchy::PROGRAM, &file).unwrap();
 }
 
-fn reads(chain: &MockChain, account: u64, page: PageId) -> bool {
+pub(crate) fn reads(chain: &MockChain, account: u64, page: PageId) -> bool {
     let list = PageRequest {
         after: None,
         limit: Some(20),

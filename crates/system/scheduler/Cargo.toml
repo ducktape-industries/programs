@@ -3,14 +3,24 @@ name = "scheduler"
 version.workspace = true
 edition.workspace = true
 license.workspace = true
+autotests = false
+
+[[test]]
+name = "scheduler-tests"
+path = "tests/main.rs"
 
 [dependencies]
+scheduler-role = { path = "../../roles/scheduler" }
 scheduler-contract = { path = "contract" }
 abi = { workspace = true }
-awaits-contract = { path = "../awaits/contract" }
+awaits-role = { path = "../../roles/awaits" }
 borsh = { workspace = true }
 describe = { path = "../../sdk/describe" }
 # an upgrade brings the rows earlier builds kept to what this one reads
 moves = { path = "../../sdk/moves" }
 program = { path = "../../sdk/program" }
 store = { path = "../../sdk/store" }
+
+[dev-dependencies]
+# `conformance::answers`: what the role is asked
+conformance = { path = "../../sdk/conformance" }

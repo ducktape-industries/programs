@@ -3,23 +3,28 @@
 //! its validators.
 use std::cell::RefCell;
 
+use abi::carrier::valset::FOUND_BY_LINK;
 use abi::open::Open;
-use identity::{EphemeralKey, ListedKey, Op, ResourceAddress, Rights};
+use identity_role::{EphemeralKey, Ground, ListedKey, Op, Opening, ResourceAddress, Rights, mock};
+use ownership_role::mock::Owns;
 use resource_trait::Readers;
 use resource_trait::before::Access;
-use valset_contract::{Asked, Motion, QueryPolicy};
-use view::methods::{ClipboardWrite, Description, NodeStatus, ProgramDescribe, StoreSet};
+use validators_role::{
+    Computer, Motion, PageRows, QueryPolicy, Request, Role, Settings, VoteStands, Voter,
+    WhichComputers, WhichVotes,
+};
+use view::methods::{ClipboardWrite, NodeStatus, StoreSet};
 
 use super::left::{Chain, NOTES, PLANS, goes_to, quiet, seated};
 use super::*;
 
-type OfIdentity = view::methods::Query<identity::Identity>;
-type OfValset = view::methods::Query<valset_contract::Contract>;
+type OfIdentity = view::methods::Query<identity_role::Contract>;
+type OfOwnership = view::methods::Query<ownership_role::Contract>;
+type OfValidators = view::methods::Query<validators_role::Contract>;
 type OfProfile = view::methods::Query<profile_trait::Asked>;
-type OfHalo = view::methods::Query<halo_contract::Contract>;
 type OfPages = view::methods::Query<pages::Pages>;
-type Sends = Submit<identity::Identity>;
-type Votes = Submit<valset_contract::Contract>;
+type Sends = Submit<identity_role::Contract>;
+type Votes = Submit<validators_role::Contract>;
 
 const ME: u64 = 15;
 const EDDY: u64 = 18;
@@ -39,12 +44,14 @@ const COMES: &str = "eddy gets a request in Approvals. You get a notice once it 
 struct Net {
     page: Option<&'static str>,
     links: Vec<ListedKey>,
-    asked: Vec<Asked>,
+    asked: Vec<VoteStands>,
     is_closed: bool,
     /// eddy, who alone votes, agreed ahead to whatever is asked of him.
     agreed_ahead: bool,
     operates: bool,
     is_kept_from_others: bool,
+    /// Whether the program at identity's role keeps such links.
+    has_links: bool,
     is_found_by_its_link: bool,
 }
 
@@ -58,6 +65,7 @@ impl Default for Net {
             agreed_ahead: false,
             operates: false,
             is_kept_from_others: false,
+            has_links: true,
             is_found_by_its_link: false,
         }
     }
@@ -109,85 +117,74 @@ fn holds(cx: &TestAppContext, held: &Held, chain: Chain) {
     });
     let net = held.clone();
     host.handle::<OfIdentity>(move |query| match query {
-        identity::Query::EphemeralKeys { place, .. } => {
-            assert_eq!(place, Some(plans()));
-            let items = net.borrow().links.iter().map(Open::of).collect();
-            Ok(identity::Reply::EphemeralKeys(PageRows {
-                items,
+        identity_role::Query::EphemeralKeys { place, .. } => {
+            let net = net.borrow();
+            if !net.has_links {
+                let why = "nothing here can be shown to somebody with no account";
+                return Err(Error::new(abi::reason::UNSUPPORTED, why));
+            }
+            let links = net.links.iter().filter(|_| place == Some(plans()));
+            Ok(identity_role::Reply::EphemeralKeys(PageRows {
+                items: links.map(Open::of).collect(),
                 next: None,
             }))
         }
-        identity::Query::ShownOutside { place } => {
-            let has_an_open_one = net.borrow().links.iter().any(|link| link.opens);
-            Ok(identity::Reply::ShownOutside(
-                (place == plans()) & has_an_open_one,
-            ))
+        identity_role::Query::ActsAs { among, on } => {
+            let agreed = net.borrow().agreed_ahead & (on == Ground::Agreed(ME));
+            let agreed = among.into_iter().filter(|_| agreed);
+            Ok(identity_role::Reply::MayActFor(agreed.collect()))
         }
-        identity::Query::Operates { account: ME } => {
-            Ok(identity::Reply::Operates(net.borrow().operates))
-        }
-        identity::Query::OfKey { .. } => Ok(identity::Reply::Number(Some(EDDY))),
-        identity::Query::AgreedTo { by, accounts } => {
-            assert_eq!((by, accounts.as_slice()), (ME, [EDDY].as_slice()));
-            let agreed = accounts.into_iter().filter(|_| net.borrow().agreed_ahead);
-            Ok(identity::Reply::MayActFor(agreed.collect()))
-        }
-        identity::Query::Resolve { references } => Ok(identity::Reply::Resolved(vec![
-            Some(EDDY);
-            references
-                .len()
-        ])),
         query => {
-            let eddy = identity::Profile {
+            let eddy = identity_role::Profile {
                 number: EDDY,
                 name: "eddy".to_owned(),
-                kind: identity::Kind::User,
+                kind: identity_role::Kind::User,
             };
-            let known = identity::mock::found(&[eddy.into()], &query);
+            let known = mock::found(&[eddy.into()], &query);
             known.ok_or_else(|| view::host::malformed(format!("not asked here: {query:?}")))
         }
     });
     let net = held.clone();
-    host.handle::<OfValset>(move |query| Ok(votes(&net.borrow(), query)));
+    host.handle::<OfOwnership>(move |query| Ok(owners(&net.borrow(), query)));
+    let net = held.clone();
+    host.handle::<OfValidators>(move |query| Ok(votes(&net.borrow(), query)));
     let net = held.clone();
     host.handle::<OfProfile>(move |query| Ok(profile(&net.borrow(), query)));
     let net = held.clone();
-    host.handle::<OfHalo>(move |query| match query {
-        halo_contract::Query::OpensByLink => {
-            let through = net.borrow().is_found_by_its_link.then(|| vec![3; 32]);
-            Ok(halo_contract::Reply::OpensByLink(
-                through.into_iter().collect(),
-            ))
-        }
-        query => panic!("unexpected halo query: {query:?}"),
-    });
-    let net = held.clone();
     host.handle::<Sends>(move |op| {
         let mut net = net.borrow_mut();
-        match op {
-            Op::AddEphemeralKey { key, until, .. } => net.links.push(link(key, until, Some(ME))),
-            Op::RemoveEphemeralKey { key } => net.links.retain(|link| link.key.key != key),
-            op => panic!("no test here sends {op:?}"),
+        let Op::SetEphemeralKey { key, opens } = op else {
+            panic!("no test here sends {op:?}")
+        };
+        match opens {
+            Some(opens) => net.links.push(link(key, opens.until, Some(ME))),
+            None => net.links.retain(|link| link.key.key != key),
         }
         Ok(view::testing::applied(Vec::new()))
     });
     let net = held.clone();
     host.handle::<Votes>(move |op| {
-        let (motion, note) = match op {
-            valset_contract::Op::AskFrom { motion, note, .. }
-            | valset_contract::Op::Ask { motion, note } => (motion, note),
-            op => panic!("the sheet asks for a vote and casts none: {op:?}"),
+        let validators_role::Op::Propose { motion, note, from } = op else {
+            panic!("the sheet asks for a vote and casts none: {op:?}")
         };
-        net.borrow_mut().asked.push(Asked {
-            motion: Open::of(&motion),
-            by: ME,
-            note,
-            waits_on: vec![EDDY],
-            declined: Vec::new(),
+        assert!(from.is_some(), "how it ended leads back to the sheet");
+        let mut net = net.borrow_mut();
+        let id = vec![net.asked.len() as u8; 32];
+        net.asked.push(VoteStands {
+            id,
+            motion: Some(Open::of(&motion)),
+            voters: Vec::new(),
+            from: None,
+            asked: Some(Request {
+                by: ME,
+                note,
+                waits_on: vec![EDDY],
+                declined: Vec::new(),
+            }),
+            passed: None,
         });
         Ok(view::testing::applied(Vec::new()))
     });
-    host.handle::<ProgramDescribe>(|_| Ok(Some(Description::default())));
     host.handle::<HostRandom>(|bytes| Ok(vec![SECRET; bytes as usize]));
     host.handle::<ClipboardWrite>(|_| Ok(()));
     let status = NodeStatus {
@@ -198,29 +195,67 @@ fn holds(cx: &TestAppContext, held: &Held, chain: Chain) {
     host.at_tip(status, NOW);
 }
 
-fn page<T>(items: Vec<T>) -> valset_contract::PageResponse<T> {
-    valset_contract::PageResponse {
-        height: 9,
-        items,
-        next: None,
-    }
+fn owners(net: &Net, query: ownership_role::Query) -> ownership_role::Reply {
+    let mine = net.operates.then_some(ME);
+    Owns::network_of([EDDY].into_iter().chain(mine)).answer(&query)
 }
 
-fn votes(net: &Net, query: valset_contract::Query) -> valset_contract::Reply {
-    use valset_contract::{Query, Reply};
+fn votes(net: &Net, query: validators_role::Query) -> validators_role::Reply {
+    use validators_role::{Query, Reply};
     match query {
-        Query::QueryPolicy => Reply::QueryPolicy(match net.is_closed {
-            true => QueryPolicy::Closed,
-            false => QueryPolicy::Signed,
-        }),
-        Query::Waiting { .. } => Reply::Waiting {
+        Query::Settings { at_height: None } => Reply::Settings(Open::of(&Settings {
+            queries: match net.is_closed {
+                true => QueryPolicy::Closed,
+                false => QueryPolicy::Signed,
+            },
+            limits: None,
+            next_limits: None,
+            block_time: None,
+            next_block_time: None,
+            start: None,
+            web: None,
+            protocol: None,
+            core: None,
+            turns: None,
+            decisions: None,
+        })),
+        Query::Votes {
+            of: WhichVotes::Open,
+            ..
+        } => Reply::Votes {
             needed: 1,
-            page: page(Vec::new()),
+            page: validators_role::PageResponse {
+                height: 9,
+                items: net.asked.iter().map(Open::of).collect(),
+                next: None,
+            },
         },
-        Query::Asked { .. } => Reply::Asked(page(net.asked.iter().map(Open::of).collect())),
-        Query::Validators => Reply::Validators(vec![vec![1; 32]]),
-        Query::Voices { .. } => Reply::Voices(Vec::new()),
-        query => panic!("unexpected valset query: {query:?}"),
+        Query::Computers {
+            of: WhichComputers::Epoch,
+            ..
+        } => Reply::Computers(PageRows {
+            items: vec![Open::of(&Computer {
+                key: vec![1; 32],
+                role: Some(Role::Validator),
+                address: None,
+                halo: String::new(),
+                signs: true,
+                speaks: net
+                    .is_found_by_its_link
+                    .then(|| FOUND_BY_LINK.to_owned())
+                    .into_iter()
+                    .collect(),
+                runs: None,
+                seating: None,
+            })],
+            next: None,
+        }),
+        Query::Voters => Reply::Voters(vec![Open::of(&Voter {
+            key: vec![1; 32],
+            computer: Some(EDDY),
+            votes: Some(EDDY),
+        })]),
+        query => panic!("unexpected question of the validators: {query:?}"),
     }
 }
 
@@ -252,8 +287,8 @@ fn plans_on(net: Net) -> (TestAppContext, Held) {
 }
 
 fn moved(cx: &mut TestAppContext) {
-    cx.host().stand::<identity::Identity>().moved();
-    cx.host().stand::<valset_contract::Contract>().moved();
+    cx.host().stand::<identity_role::Contract>().moved();
+    cx.host().stand::<validators_role::Contract>().moved();
     cx.run_until_parked();
 }
 
@@ -316,6 +351,16 @@ fn a_page_kept_from_others_offers_no_link() {
     };
     let (cx, _) = plans_on(net);
     assert!(cx.find(OPENS).is_none());
+}
+
+#[test]
+fn a_network_whose_identity_keeps_no_links_offers_none() {
+    let net = Net {
+        has_links: false,
+        ..Net::default()
+    };
+    let (cx, _) = plans_on(net);
+    assert!(cx.find(OPENS).is_none(), "{:?}", cx.texts());
 }
 
 #[test]
@@ -384,20 +429,23 @@ fn a_link_made_on_an_open_network_opens_the_page_at_once_and_its_maker_copies_it
     let (key, password) = drawn();
     let sent = cx.host().requests::<Sends>();
     let [
-        Op::AddEphemeralKey {
+        Op::SetEphemeralKey {
             key: added,
-            place,
-            rights,
-            until,
-            proof,
+            opens: Some(opens),
         },
     ] = sent.as_slice()
     else {
         panic!("one key is added: {sent:?}");
     };
+    let Opening {
+        place,
+        rights,
+        until,
+        proof,
+    } = opens;
     assert_eq!((added, place, rights), (&key, &plans(), &Rights::Read));
     assert_eq!(*until, NOW + 30 * A_DAY);
-    let bound = identity::EphemeralUse {
+    let bound = identity_role::EphemeralUse {
         network: b"dognet".to_vec(),
         place: plans(),
         rights: Rights::Read,
@@ -446,19 +494,23 @@ fn a_closed_network_says_who_approves_a_link_and_where_it_is_once_they_have() {
     }
     click(&mut cx, MAKES);
     let asked = cx.host().requests::<Votes>();
-    let [valset_contract::Op::AskFrom { motion, note, from }] = asked.as_slice() else {
+    let [validators_role::Op::Propose { motion, note, from }] = asked.as_slice() else {
         panic!("one vote is asked for: {asked:?}");
     };
     let back = format!(
         "duck://dognet-b5b6ea90/@{}/{PLANS}/public-link",
         pages::PROGRAM
     );
-    assert_eq!(*from, back, "how it ended leads back to the sheet");
+    assert_eq!(from.as_ref(), Some(&back), "it leads back to the sheet");
     let Motion::Role { role, op } = motion else {
         panic!("identity's op is voted on: {motion:?}");
     };
     let op: Op = abi::decode(op).expect("identity's op");
-    let Op::AddEphemeralKey { until, .. } = op else {
+    let Op::SetEphemeralKey {
+        opens: Some(Opening { until, .. }),
+        ..
+    } = op
+    else {
         panic!("a key is added: {op:?}");
     };
     assert_eq!(role, abi::role::IDENTITY);
@@ -497,29 +549,12 @@ fn whoever_makes_or_approves_a_link_reads_that_it_shows_the_computers_address() 
         assert_eq!(cx.has_text(ADDRESS), is_found_by_its_link);
         click(&mut cx, MAKES);
         let asked = cx.host().requests::<Votes>();
-        let [valset_contract::Op::AskFrom { note, .. }] = asked.as_slice() else {
+        let [validators_role::Op::Propose { note, .. }] = asked.as_slice() else {
             panic!("one vote is asked for: {asked:?}");
         };
         let is_told = note.lines().any(|line| line == ADDRESS);
         assert_eq!(is_told, is_found_by_its_link, "{note}");
     }
-}
-
-#[test]
-fn whoever_asks_a_network_that_tells_nobody_how_it_ended_reads_to_come_back() {
-    let net = Net {
-        is_closed: true,
-        ..Net::default()
-    };
-    let (mut cx, _) = plans_on(net);
-    cx.host().handle::<ProgramDescribe>(|_| Ok(None));
-    click(&mut cx, OPENS);
-    let comes = "Once it is approved, open this window again and copy the link here.";
-    assert!(says(&cx, comes), "{:?}", cx.texts());
-    click(&mut cx, MAKES);
-    let asked = cx.host().requests::<Votes>();
-    let is_plain = matches!(asked.as_slice(), [valset_contract::Op::Ask { .. }]);
-    assert!(is_plain, "{asked:?}");
 }
 
 #[test]
@@ -585,7 +620,8 @@ fn a_declined_link_says_by_whom_and_is_asked_for_again() {
     click(&mut cx, OPENS);
     click(&mut cx, MAKES);
     let mut net = held.borrow_mut();
-    let asked = net.asked.first_mut().expect("a link was asked for");
+    let vote = net.asked.first_mut().expect("a link was asked for");
+    let asked = vote.asked.as_mut().expect("of the validators' people");
     asked.declined = std::mem::take(&mut asked.waits_on);
     drop(net);
     moved(&mut cx);
@@ -606,13 +642,13 @@ fn a_link_is_asked_for_once_until_the_sheet_has_read_that_it_was() {
     };
     let (mut cx, held) = plans_on(net);
     click(&mut cx, OPENS);
-    cx.host().never::<OfValset>();
+    cx.host().never::<OfValidators>();
     click(&mut cx, MAKES);
     assert_eq!(cx.host().requests::<Votes>().len(), 1);
     assert_eq!(cx.interactivity(MAKES).aria.disabled, Some(true));
     cx.host()
-        .handle::<OfValset>(move |query| Ok(votes(&held.borrow(), query)));
-    cx.host().answer_held::<OfValset>();
+        .handle::<OfValidators>(move |query| Ok(votes(&held.borrow(), query)));
+    cx.host().answer_held::<OfValidators>();
     cx.run_until_parked();
     assert!(cx.find(MAKES).is_none(), "{:?}", cx.texts());
     assert!(
@@ -657,7 +693,7 @@ fn whoever_opened_a_link_or_operates_the_network_ends_it_once_asked() {
         cx.run_until_parked();
         let key = vec![1; 32];
         let sent = cx.host().requests::<Sends>();
-        assert_eq!(sent, [Op::RemoveEphemeralKey { key }]);
+        assert_eq!(sent, [Op::SetEphemeralKey { key, opens: None }]);
         moved(&mut cx);
         assert!(!is_said_open(&cx), "{:?}", cx.texts());
     }
@@ -685,11 +721,14 @@ fn anothers_link_is_seen_with_who_opened_it_and_only_the_votes_can_be_asked_to_e
     let asked = cx.host().requests::<Votes>();
     let ends = Motion::Role {
         role: abi::role::IDENTITY.to_owned(),
-        op: abi::encode(&Op::RemoveEphemeralKey { key: vec![2; 32] }),
+        op: abi::encode(&Op::SetEphemeralKey {
+            key: vec![2; 32],
+            opens: None,
+        }),
     };
     let is_asked = matches!(
         asked.as_slice(),
-        [valset_contract::Op::AskFrom { motion, .. }] if *motion == ends
+        [validators_role::Op::Propose { motion, .. }] if *motion == ends
     );
     assert!(is_asked, "{asked:?}");
     assert!(is_said_open(&cx), "it opens until they agree");

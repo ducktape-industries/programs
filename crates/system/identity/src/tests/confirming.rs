@@ -3,7 +3,7 @@
 use confirming_trait::{Confirming as _, Sending, Words, in_language};
 
 use super::*;
-use crate::{Party, ResourceAddress, Rights, Script};
+use crate::{Answering, Change, Opening, Party, ResourceAddress, Rights, Script};
 
 fn said(store: &MockHost, op: &Op, language: &str) -> Option<Words> {
     let sending = Sending {
@@ -136,6 +136,126 @@ fn an_account_whose_name_another_took_too_is_said_with_its_number() {
         format!("Ada (account {ada}) manages Porter from now on")
     );
     assert_eq!(hands(bob), "Bob manages Porter from now on");
+}
+
+#[test]
+fn an_op_of_the_role_says_what_the_older_one_says_that_does_the_same() {
+    let store = memory();
+    let bob = Party::Account(create(&store, b"bob", "Bob"));
+    let make = Op::CreateAgent {
+        name: "Porter".into(),
+    };
+    let account = run(&store, &signed(&store, b"bob"), make).unwrap();
+    let sets = |change| Op::SetAccount {
+        account,
+        changes: vec![change],
+    };
+    let answers = |answering| sets(Change::Answers(answering));
+    let place = ResourceAddress {
+        program: "acme/drive".into(),
+        kind: "file".into(),
+        id: "/shared/ticket.txt".into(),
+    };
+    for (older, of_the_role) in [
+        (
+            Op::SetName {
+                account,
+                name: "Ferry".into(),
+            },
+            sets(Change::Name("Ferry".into())),
+        ),
+        (
+            Op::SetOwnership {
+                account,
+                ownership: Ownership::Owner,
+            },
+            answers(Answering::Whole(Ownership::Owner)),
+        ),
+        (
+            Op::NarrowTo {
+                account,
+                party: bob.clone(),
+            },
+            answers(Answering::NarrowedTo(bob.clone())),
+        ),
+        (
+            Op::AnswerParty {
+                account,
+                party: bob.clone(),
+                answered: false,
+            },
+            answers(Answering::One {
+                party: bob,
+                answered: false,
+            }),
+        ),
+        (
+            Op::Resume { account },
+            Op::Pause {
+                account,
+                paused: false,
+            },
+        ),
+        (
+            Op::AddEphemeralKey {
+                key: vec![7; 32],
+                place: place.clone(),
+                rights: Rights::Read,
+                until: 1_798_675_200_000,
+                proof: Vec::new(),
+            },
+            Op::SetEphemeralKey {
+                key: vec![7; 32],
+                opens: Some(Opening {
+                    place,
+                    rights: Rights::Read,
+                    until: 1_798_675_200_000,
+                    proof: Vec::new(),
+                }),
+            },
+        ),
+        (
+            Op::RemoveEphemeralKey { key: vec![7; 32] },
+            Op::SetEphemeralKey {
+                key: vec![7; 32],
+                opens: None,
+            },
+        ),
+    ] {
+        let words = said(&store, &older, "en");
+        assert!(words.is_some());
+        assert_eq!(said(&store, &of_the_role, "en"), words);
+    }
+}
+
+#[test]
+fn an_agent_made_whole_says_each_thing_it_starts_with() {
+    let store = memory();
+    let ada = create(&store, b"ada", "Ada");
+    let script = Script {
+        calls: "acme/runner".into(),
+        config: "/agents/porter.md".into(),
+    };
+    let makes = |changes| Op::MakeAgent {
+        name: "Porter".into(),
+        manager: Some(ada),
+        changes,
+    };
+    let answers = Change::Answers(Answering::Whole(Ownership::Anyone));
+    let whole = makes(vec![Change::Script(Some(script)), answers.clone()]);
+    let words = said(&store, &whole, "en").unwrap();
+    assert_eq!(words.title, "Makes an agent called Porter");
+    assert_eq!(
+        words.follows,
+        [
+            "Ada manages Porter from now on.",
+            "acme/runner runs Porter from now on.",
+            "Porter answers anyone here.",
+        ]
+    );
+    assert!(words.is_whole);
+    let with_a_bio = makes(vec![answers, Change::Bio(Some("Carries things".into()))]);
+    assert!(!said(&store, &with_a_bio, "en").unwrap().is_whole);
 }
 
 #[test]

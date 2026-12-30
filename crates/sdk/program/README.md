@@ -28,9 +28,7 @@ blocks when it must, for the target's answer, and which sets its own answer afte
 wait, since what it set before one is lost; `Call::ticket` starts that same call and
 returns its ticket so its caller can release a ticket-scoped reply line;
 `ctx.carry_raw_as(account, target, payload)` carries an op of an account the program runs,
-whose target sees that account as its sender and no program as its origin), `ctx.schedule(height, target, &op)` and
-`ctx.cancel(entry)` (a run of `target` at a later height, through the scheduler role,
-and its cancel), `defer` and `resolve` (how a called program answers later), `Error` and
+whose target sees that account as its sender and no program as its origin), `defer` and `resolve` (how a called program answers later), `Error` and
 its constructors and `decoded` and `MockHost`, the native host the same contexts run
 over in a test, and `MockChain`, which seats several programs over their own `MockHost`s
 and runs a submission as one frame, its messages and replies as the kernel runs them, a `$bulk` too,
@@ -45,7 +43,7 @@ program written with it alone
 
 `reads_for(account, query)` puts a query in an envelope that names the account it is read for.
 `program::query` opens it before the program's own `Query` decodes, and `ctx.reads_for()` answers
-that account: a claim, which `identity_contract`'s `ctx.reading()` judges by asking identity
+that account: a claim, which `identity_role`'s `ctx.reading()` judges by asking identity
 whether the sending program runs the account. A signed key's envelope and one inside another are
 refused. A program's `schema` declares it, so an asker reads there whether to use one
 (`docs/roles.md`, A query for an account). `asked_within` opens one for a test's stand-in program.
@@ -127,19 +125,25 @@ role keeps it, and a read of the code holds up its block for as long as the disk
 The ops a program names in `Program::FLUSHES` (`flushes`, the `ducktape.flushes` section) are those whose
 writes a view reads as soon as its node predicts them; the writes of any other op show once a block carried it.
 `Program::calls`, which a program answers with `program::calls!()`, is `Calls`, each program its
-`Cargo.toml` links the contract of, with the interface it was built
+`Cargo.toml` links the contract of and each role whose crate it links, with the interface it was built
 against (its own contract is held to say what it answers, and to link no contract the program
 leaves out), packed as the `ducktape.calls` section (`CALLS_SECTION`): a `Callee::Role` where the program
 fills a role (a network may fill it with another program that honours the contract), else a
 `Callee::Program` by name. Each role whose trait it links and does not implement itself is there too, with an
 interface that holds nothing but the trait ([docs/roles.md](../../../docs/roles.md), "Traits"), unless
 `Program::ASKS_WHERE_KNOWN` names it.
+A role's own crate (`crates/roles`, `Interface::BY_ROLE`) is a callee as a program's contract is, and none of
+the program that fills that role itself. `schema::contract` is the interface such a caller knows, with the
+features the role names (`Interface::OPTIONAL`); `Program::LEAVES_OUT` stands in the interface of the program
+that has one not, and `features::less` takes it from what the caller asks before `schema::judge::meets`
+holds the two together.
 Whom the view packed into the code asks stands apart, in its `ducktape.asks`
 section (`asks::SECTION`), the same `Calls`, of those the program does not call by their contract. Each way a view has to
 ask a program leaves a mark in its code (`asks`) that the linker drops with the code that asks, so what is
 left is what that view can send: pack reads it, and nobody lists it. Each is named with the part of its
-interface that is asked (`schema::part`): the queries, the replies that answer them, and all its own ops where
-the view sends any, but none of the traits it implements. So a view is held to a newer program by what it asks of it and by nothing else that
+interface that is asked (`schema::part`): the queries, the replies that answer them, and of the ops all where
+the view sends any of its own program's or holds a role's as its `Op`, else those it sends by their type
+(`act`), but none of the traits it implements. So a view is held to a newer program by what it asks of it and by nothing else that
 program grew. A program only a view asks may run nowhere: a view draws without it. What of its calls a code
 cannot run without is its `Program::REQUIRES`, packed as the `ducktape.requires` section of every program, an empty one where it needs nothing: by role
 what it reaches through a role, whichever program fills it, and by id only a program it calls by
@@ -234,8 +238,9 @@ A program takes them up with `const ANSWERS: Option<Answers<Query, Reply>> = Som
 `program::query` then refuses any other reply of a handler with the code `unexpected_reply`, so the contract cannot say one thing and the program do another.
 `export!` and `export_awaiting!` write the same relation into the wasm as the custom section `ducktape.answers`: a line per query, its name and then the names of the replies that answer it, separated by spaces.
 The names end the line where the answer is no `Reply` of its own.
+What a program keeps for owners of their own stands in the same way as `ducktape.owns`, from its `Program::OWNS` (`program::owns`; the README of [programs](../../system/programs/README.md) says what reads it).
 
-The deploy check (`schema-diff --met`), the Software page and release (`schema::judge::meets`) read the section to tell which requests of a program's callers meet a change of its replies.
+The deploy check (pack's `runs-together`), the Software page and release (`schema::judge::meets`) read the section to tell which requests of a program's callers meet a change of its replies.
 So a program may gain a query with a reply of its own while callers built before it run on, and may not answer a query they know by a reply they do not.
 A program that leaves `ANSWERS` out is answered for as before, and there every query counts as one that any reply may answer.
 

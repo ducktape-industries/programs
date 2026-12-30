@@ -52,7 +52,7 @@ pub(crate) fn posted(
     conversation: u64,
     said: &messaging_trait::Message,
 ) -> Result<(), Error> {
-    let place = Place::of(crate::rooms::address(said), said.thread());
+    let place = Place::of(crate::timelines::address(said), said.thread());
     crate::state::ACTIVITY_POSTS.put(ctx, &(conversation, place.key()), &said.message_id);
     filed(ctx, conversation, &place)
 }
@@ -185,10 +185,11 @@ pub(crate) fn turns_now(
     let mut turns = Vec::new();
     for conversation in asked {
         let seen = sight.of_conversation(conversation);
-        let is_on_its_way = crate::whole_turns::is_on_its_way(ctx, conversation)?;
-        let computer = match is_on_its_way {
-            true => crate::whole_turns::its_computer(ctx, conversation)?,
-            false => None,
+        let on_its_way = crate::whole_turns::on_its_way(ctx, conversation)?;
+        let is_on_its_way = on_its_way.is_some();
+        let computer = match on_its_way {
+            Some(turn) => crate::whole_turns::its_computer(ctx, turn)?,
+            None => None,
         };
         let (tools, latest, is_seen) = match turn(ctx, conversation)? {
             Some(turn) => (turn.tools, turn.latest, seen.sees_now()?),
@@ -255,7 +256,7 @@ pub(crate) fn wrote(
             Destination::Unsaid if still_forming => {}
             Destination::Unsaid | Destination::Nowhere => POST_PLACES.put(ctx, &key, &None),
             Destination::At(at) => {
-                let place = Place::from(at);
+                let place = crate::place_names::place_named(ctx, at)?;
                 POST_PLACES.put(ctx, &key, &Some(place.clone()));
                 filed(ctx, conversation, &place)?;
                 crate::unsettled::posts_behind(ctx, conversation, block, &place)?;
@@ -458,7 +459,7 @@ fn part_of(place: &Place) -> Option<String> {
     let Place::Part { at, .. } = place else {
         return None;
     };
-    Some(crate::rooms::of(&::messaging_trait::Address::of(
+    Some(crate::timelines::of(&::messaging_trait::Address::of(
         at.resource.clone(),
     )))
 }
@@ -506,7 +507,7 @@ pub(crate) fn settled(ctx: &ExecCtx, row: &ThreadRow) -> Result<(), Error> {
     Ok(())
 }
 
-fn activity_state(ctx: &QueryCtx, row: &ThreadRow) -> Result<ActivityState, Error> {
+pub(crate) fn activity_state(ctx: &QueryCtx, row: &ThreadRow) -> Result<ActivityState, Error> {
     if row.closed {
         return Ok(ActivityState::Stopped);
     }
@@ -647,7 +648,7 @@ fn mark(activity: Activity) -> Mark {
 
 fn working_room(at: &::messaging_trait::Address) -> String {
     let timeline = ::messaging_trait::Address::at(at.resource.clone(), at.timeline().to_vec());
-    crate::rooms::of(&timeline)
+    crate::timelines::of(&timeline)
 }
 
 pub(crate) fn marks(
@@ -683,7 +684,7 @@ pub(crate) fn marks_in_parts(
     resource: &::messaging_trait::Resource,
     asked: &PageRequest,
 ) -> Result<PageResponse<Mark>, Error> {
-    let whole = crate::rooms::of(&::messaging_trait::Address::of(resource.clone()));
+    let whole = crate::timelines::of(&::messaging_trait::Address::of(resource.clone()));
     let scope = PageRequest::scope_of(&("working-in-parts", &whole));
     let cursor = asked.open(&scope)?;
     let listing = page(asked).listing(ctx, scope)?;
@@ -821,7 +822,10 @@ fn running_tools(
     Ok(listing.reply(running))
 }
 
-fn post_place(ctx: &QueryCtx, row: &ThreadRow) -> Result<Option<(Place, String)>, Error> {
+pub(crate) fn post_place(
+    ctx: &QueryCtx,
+    row: &ThreadRow,
+) -> Result<Option<(Place, String)>, Error> {
     let mut newest = None;
     for ((_, call), place) in POST_PLACES.scan(ctx, POST_PLACES.prefix_of(&row.id))? {
         let (position, active) = match CALLS.get(ctx, &(row.id, call.clone()))? {
@@ -868,9 +872,10 @@ pub(crate) fn drafts(
     sight: &Sight,
     held: Vec<DraftHeld>,
 ) -> Result<Vec<Open<Draft>>, Error> {
-    let asked: BTreeMap<u64, DraftHeld> = (held.into_iter())
-        .map(|held| (held.conversation, held))
-        .collect();
+    let mut asked: BTreeMap<u64, Vec<DraftHeld>> = BTreeMap::new();
+    for held in held {
+        asked.entry(held.conversation).or_default().push(held);
+    }
     let mut drafts = Vec::new();
     for (conversation, held) in asked {
         let written = match forming(ctx, conversation)? {
@@ -886,6 +891,14 @@ pub(crate) fn drafts(
         }
         let message = message_id(conversation, &call);
         let is_called = CALLS.has(ctx, &(conversation, call.clone()));
+        let held = held
+            .into_iter()
+            .rfind(|held| held.message.as_ref() == Some(&message));
+        let held = held.unwrap_or(DraftHeld {
+            conversation,
+            message: None,
+            bytes: 0,
+        });
         let draft = Draft {
             may_give_way: Later(crate::light::is_answer(&call) && !is_called),
             ..Draft::past(&held, place, message, &whole)

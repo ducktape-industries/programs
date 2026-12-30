@@ -1,0 +1,659 @@
+{
+  "declaration": "Interface<Op, Query, Reply, Returns<Op>>",
+  "definitions": [
+    [
+      "()",
+      {
+        "primitive": 0
+      }
+    ],
+    [
+      "Awaited",
+      {
+        "enum": {
+          "tag_width": 1,
+          "variants": [
+            [
+              0,
+              "Call",
+              "Awaited__Call"
+            ],
+            [
+              1,
+              "Work",
+              "Awaited__Work"
+            ]
+          ]
+        }
+      }
+    ],
+    [
+      "AwaitedCall",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "program",
+                "String"
+              ],
+              [
+                "ticket",
+                "u64"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Awaited__Call",
+      {
+        "struct": {
+          "fields": {
+            "unnamed_fields": [
+              "u64"
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Awaited__Work",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "target",
+                "String"
+              ],
+              [
+                "work",
+                "Vec<u8>"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "BringTo",
+      {
+        "enum": {
+          "tag_width": 1,
+          "variants": [
+            [
+              0,
+              "Me",
+              "BringTo__Me"
+            ],
+            [
+              1,
+              "Work",
+              "BringTo__Work"
+            ]
+          ]
+        }
+      }
+    ],
+    [
+      "BringTo__Me",
+      {
+        "struct": {
+          "fields": {
+            "unnamed_fields": [
+              "Vec<u8>"
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "BringTo__Work",
+      {
+        "struct": {
+          "fields": {
+            "unnamed_fields": [
+              "Vec<u8>"
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "GoesOnAs",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "work",
+                "Vec<u8>"
+              ],
+              [
+                "about",
+                "Option<String>"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Interface<Op, Query, Reply, Returns<Op>>",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "op",
+                "Op"
+              ],
+              [
+                "query",
+                "Query"
+              ],
+              [
+                "reply",
+                "Reply"
+              ],
+              [
+                "returns",
+                "Returns<Op>"
+              ],
+              [
+                "reads_for",
+                "u64"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Op",
+      {
+        "enum": {
+          "tag_width": 1,
+          "variants": [
+            [
+              1,
+              "Resolve",
+              "Op__Resolve"
+            ],
+            [
+              4,
+              "Stopped",
+              "Op__Stopped"
+            ],
+            [
+              5,
+              "Hold",
+              "Op__Hold"
+            ],
+            [
+              6,
+              "Later",
+              "Op__Later"
+            ],
+            [
+              7,
+              "End",
+              "Op__End"
+            ]
+          ]
+        }
+      }
+    ],
+    [
+      "Op__End",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "work",
+                "Vec<u8>"
+              ],
+              [
+                "outcome",
+                "WorkEnd"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Op__Hold",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "call",
+                "AwaitedCall"
+              ],
+              [
+                "to",
+                "BringTo"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Op__Later",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "ticket",
+                "u64"
+              ],
+              [
+                "work",
+                "Vec<u8>"
+              ],
+              [
+                "about",
+                "Option<String>"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Op__Resolve",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "ticket",
+                "u64"
+              ],
+              [
+                "answer",
+                "Result<Vec<u8>, Refusal>"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Op__Stopped",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "program",
+                "String"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Open<OpenCall>",
+      {
+        "sequence": {
+          "elements": "u8",
+          "length_range": {
+            "end": 4294967295,
+            "start": 0
+          },
+          "length_width": 4
+        }
+      }
+    ],
+    [
+      "OpenCall",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "ticket",
+                "u64"
+              ],
+              [
+                "caller",
+                "String"
+              ],
+              [
+                "target",
+                "String"
+              ],
+              [
+                "opened",
+                "u64"
+              ],
+              [
+                "parked",
+                "bool"
+              ],
+              [
+                "later",
+                "Option<GoesOnAs>"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Option<GoesOnAs>",
+      {
+        "enum": {
+          "tag_width": 1,
+          "variants": [
+            [
+              0,
+              "None",
+              "()"
+            ],
+            [
+              1,
+              "Some",
+              "GoesOnAs"
+            ]
+          ]
+        }
+      }
+    ],
+    [
+      "Option<Open<OpenCall>>",
+      {
+        "enum": {
+          "tag_width": 1,
+          "variants": [
+            [
+              0,
+              "None",
+              "()"
+            ],
+            [
+              1,
+              "Some",
+              "Open<OpenCall>"
+            ]
+          ]
+        }
+      }
+    ],
+    [
+      "Option<String>",
+      {
+        "enum": {
+          "tag_width": 1,
+          "variants": [
+            [
+              0,
+              "None",
+              "()"
+            ],
+            [
+              1,
+              "Some",
+              "String"
+            ]
+          ]
+        }
+      }
+    ],
+    [
+      "Option<Vec<u8>>",
+      {
+        "enum": {
+          "tag_width": 1,
+          "variants": [
+            [
+              0,
+              "None",
+              "()"
+            ],
+            [
+              1,
+              "Some",
+              "Vec<u8>"
+            ]
+          ]
+        }
+      }
+    ],
+    [
+      "Query",
+      {
+        "enum": {
+          "tag_width": 1,
+          "variants": [
+            [
+              6,
+              "Waiting",
+              "Query__Waiting"
+            ]
+          ]
+        }
+      }
+    ],
+    [
+      "Query__Waiting",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "on",
+                "Awaited"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Refusal",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "reason",
+                "String"
+              ],
+              [
+                "sentence",
+                "String"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Reply",
+      {
+        "enum": {
+          "tag_width": 1,
+          "variants": [
+            [
+              6,
+              "Waiting",
+              "Reply__Waiting"
+            ]
+          ]
+        }
+      }
+    ],
+    [
+      "Reply__Waiting",
+      {
+        "struct": {
+          "fields": {
+            "unnamed_fields": [
+              "Option<Open<OpenCall>>"
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Result<Vec<u8>, Refusal>",
+      {
+        "enum": {
+          "tag_width": 1,
+          "variants": [
+            [
+              1,
+              "Ok",
+              "Vec<u8>"
+            ],
+            [
+              0,
+              "Err",
+              "Refusal"
+            ]
+          ]
+        }
+      }
+    ],
+    [
+      "Returns<Op>",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": []
+          }
+        }
+      }
+    ],
+    [
+      "String",
+      {
+        "sequence": {
+          "elements": "u8",
+          "length_range": {
+            "end": 4294967295,
+            "start": 0
+          },
+          "length_width": 4
+        }
+      }
+    ],
+    [
+      "Vec<u8>",
+      {
+        "sequence": {
+          "elements": "u8",
+          "length_range": {
+            "end": 4294967295,
+            "start": 0
+          },
+          "length_width": 4
+        }
+      }
+    ],
+    [
+      "WorkEnd",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "went",
+                "WorkWent"
+              ],
+              [
+                "said",
+                "String"
+              ],
+              [
+                "link",
+                "Option<String>"
+              ],
+              [
+                "data",
+                "Option<Vec<u8>>"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "WorkWent",
+      {
+        "enum": {
+          "tag_width": 1,
+          "variants": [
+            [
+              0,
+              "Done",
+              "WorkWent__Done"
+            ],
+            [
+              1,
+              "Failed",
+              "WorkWent__Failed"
+            ],
+            [
+              2,
+              "Withdrawn",
+              "WorkWent__Withdrawn"
+            ]
+          ]
+        }
+      }
+    ],
+    [
+      "WorkWent__Done",
+      {
+        "struct": {
+          "fields": "empty"
+        }
+      }
+    ],
+    [
+      "WorkWent__Failed",
+      {
+        "struct": {
+          "fields": "empty"
+        }
+      }
+    ],
+    [
+      "WorkWent__Withdrawn",
+      {
+        "struct": {
+          "fields": "empty"
+        }
+      }
+    ],
+    [
+      "bool",
+      {
+        "primitive": 1
+      }
+    ],
+    [
+      "u64",
+      {
+        "primitive": 8
+      }
+    ],
+    [
+      "u8",
+      {
+        "primitive": 1
+      }
+    ]
+  ]
+}

@@ -2,7 +2,7 @@
 //! at an entry's, that it stands otherwise than before and that nothing more is heard of it.
 //! Each goes out in a run of its own, so what whoever hears of it spends never undoes what was read.
 use ::program::{AccountNumber, Error, ExecCtx, QueryCtx};
-use scheduler_contract::run_apart;
+use scheduler_role::run_apart;
 use subscriptions_trait::{Announced, announcement};
 
 use crate::state::FeedRow;

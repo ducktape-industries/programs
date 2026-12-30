@@ -184,7 +184,7 @@ fn a_card_that_moves_while_no_computer_answers_is_told_how_its_thing_stands_by_t
         hears(&chain, moves(order)).unwrap();
     }
     alerts(RECORD, 1, None);
-    hears(&chain, changed(FOLLOWED, Vec::new())).unwrap();
+    hears(&chain, another()).unwrap();
     let lines = shown().into_iter().map(|(.., words)| words.unwrap().line);
     assert_eq!(lines.collect::<Vec<_>>(), ["reading", "asking"]);
 }

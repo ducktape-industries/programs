@@ -1,6 +1,6 @@
 //! The notice of an item that its program keeps by the trait `encryption`: words encrypted for the thing the
 //! item is in, in one form for every such program.
-use encryption_contract::{Noted, Sealed as Text};
+use encryption_role::{Noted, Sealed as Text};
 use notifier_trait::Sealed;
 use thing_keys::{At, Lent, ThingKey, Words, notice_of};
 

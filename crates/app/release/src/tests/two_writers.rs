@@ -93,9 +93,9 @@ fn called(ticket: u64) -> Env {
 
 fn told_an_end_comes(host: &MockHost) -> Vec<u64> {
     let told = sent_to(&host.take_emitted(), "awaits").into_iter();
-    let read = told.map(|(_, payload)| decoded::<awaits_contract::Op>(&payload).unwrap());
+    let read = told.map(|(_, payload)| decoded::<awaits_role::Op>(&payload).unwrap());
     let later = read.filter_map(|op| match op {
-        awaits_contract::Op::Later { ticket, .. } => Some(ticket),
+        awaits_role::Op::Later { ticket, .. } => Some(ticket),
         _ => None,
     });
     later.collect()

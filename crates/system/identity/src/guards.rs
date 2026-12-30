@@ -1,6 +1,6 @@
 //! Guards: the keys of an account that sign only once its person was checked, as that person says, since
 //! nothing here shows how a key is kept. While an account has one, what counts wants a guard's
-//! signature: here (`wanted`) as in every program that has such ops (`identity_contract::by_guard`).
+//! signature: here (`wanted`) as in every program that has such ops (`identity_role::by_guard`).
 use ::program::{Error, ExecCtx, QueryCtx, not_found};
 use store::{PageRequest, PageResponse, Set};
 
@@ -9,8 +9,6 @@ use crate::rules::{account, acting};
 use crate::{Account, AccountNumber, Key, Op, counts, unguarded};
 
 pub(crate) const GUARDS: Set<(AccountNumber, Vec<u8>)> = Set::new("guard/");
-
-const NAMED_IN_A_REFUSAL: u64 = 3;
 
 fn stand_on(ctx: &QueryCtx, number: AccountNumber) -> Result<bool, Error> {
     let first = GUARDS.range_of(ctx, &number, &PageRequest::first(1))?;
@@ -66,7 +64,7 @@ pub(crate) fn signs(ctx: &QueryCtx, number: AccountNumber, key: &[u8]) -> Result
     if may_count(ctx, number, key)? {
         return Ok(());
     }
-    let named = of(ctx, number, &PageRequest::first(NAMED_IN_A_REFUSAL))?;
+    let named = of(ctx, number, &PageRequest::every())?;
     let labels = named.items.into_iter().map(|guard| guard.label);
     Err(unguarded(labels, &how_to_ask(ctx, number)?))
 }

@@ -201,7 +201,7 @@ fn a_door_that_starts_opens_its_lane_and_lets_go_of_every_body_its_node_left_beh
     let started = Event::Placed { id: 4 };
     let (ran, calls) = MockHost::placed().run_placed::<Door>(&started, |call| {
         Ok(match call.target.as_str() {
-            QUERY => abi::encode(&halo_contract::Reply::Lane(None)),
+            QUERY => abi::encode(&halo_role::Reply::Lane(None)),
             LAND => abi::encode(&Released {
                 released: 1,
                 next: goes_on_at.next().unwrap(),

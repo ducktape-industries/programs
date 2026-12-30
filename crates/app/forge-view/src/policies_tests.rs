@@ -1,8 +1,14 @@
 //! Who can edit a repository and a change (`policies.rs`): the rows and sheets say what ownership
 //! records, its owner relinks from them, and what the reader may do follows the item's policy once
 //! read, the rule from before policies for an item with no record.
+use abi::open::Open;
+use identity_role::PageRows;
+use ownership_role::{
+    Contract, Grouped, Letting, Of, Op, Owned, Party, Policy, Query, Reply, WhichGroup, Writers,
+};
+use program::Party as Listed;
+
 use super::*;
-use ownership::{Op as Owned, Writers};
 
 fn custody() -> Vec<u8> {
     forge::owned_repo_key("project")
@@ -16,12 +22,12 @@ fn authorship() -> Vec<u8> {
     forge::owned_change_key("project", 1)
 }
 
-fn account(number: u64) -> ownership::Party {
-    ownership::Party::Account(number)
+fn account(number: u64) -> Party {
+    Party::Account(number)
 }
 
-fn a_policy(id: u64, owner: u64, name: &str, write: Writers) -> ownership::Policy {
-    ownership::Policy {
+fn a_policy(id: u64, owner: u64, name: &str, write: Writers) -> Policy {
+    Policy {
         id,
         owner: account(owner),
         name: name.into(),
@@ -35,94 +41,74 @@ const RAE: u64 = 2;
 // a group with Rae in it and no one else
 const TEAM: u64 = 4;
 
-type Held = (Vec<u8>, u64, ownership::Policy);
+type Held = (Vec<u8>, u64, Policy);
 
-fn owned(cx: &TestAppContext, records: Vec<Held>, policies: Vec<ownership::Policy>) {
+/// Whose something of `owner`'s is under a policy, and who of `asked` may write it.
+fn under(owner: u64, policy: &Policy, asked: &[u64]) -> Owned {
+    let lists = |number: u64, parties: &[Party]| {
+        let team = (number == RAE).then_some(Party::Group(TEAM));
+        let mut acts_for = team.into_iter().chain([account(number)]);
+        acts_for.any(|party| parties.contains(&party))
+    };
+    let may = |number: &u64| match &policy.write {
+        Writers::Anyone => true,
+        Writers::Owner => *number == owner,
+        Writers::Listed(parties) => (*number == owner) | lists(*number, parties),
+    };
+    Owned {
+        owner: account(owner),
+        policy: policy.id,
+        policy_owner: policy.owner.clone(),
+        name: policy.name.clone(),
+        write: policy.write.clone(),
+        retired: policy.retired,
+        revision: 1,
+        lets: asked.iter().copied().filter(may).collect(),
+    }
+}
+
+fn owned(cx: &TestAppContext, records: Vec<Held>, policies: Vec<Policy>) {
+    cx.host().handle::<ProgramQuery<Contract>>(move |query| {
+        Ok(match query {
+            Query::Rule {
+                of: Of::Item { key, .. },
+                lets,
+            } => {
+                let held = records.iter().find(|(held, ..)| *held == key);
+                let held = held.map(|(_, owner, policy)| under(*owner, policy, &lets));
+                Reply::Rule(held.as_ref().map(Open::of))
+            }
+            Query::Policies { .. } => Reply::Policies(PageResponse {
+                height: 1,
+                items: policies.clone(),
+                next: None,
+            }),
+            Query::GroupWith {
+                of: WhichGroup::Number(id),
+                ..
+            } => {
+                let kitchen = Grouped {
+                    id,
+                    name: "kitchen".into(),
+                    manager: account(1),
+                    members: PageRows {
+                        items: Vec::new(),
+                        next: None,
+                    },
+                };
+                Reply::GroupWith((id == TEAM).then(|| Open::of(&kitchen)))
+            }
+            query => panic!("unexpected ownership query: {query:?}"),
+        })
+    });
     cx.host()
-        .handle::<ProgramQuery<ownership::Ownership>>(move |query| {
-            let held = |asked: &Vec<u8>| records.iter().find(|(key, ..)| key == asked);
-            let named = |id: u64| {
-                let held = records.iter().map(|(.., policy)| policy);
-                held.chain(&policies).find(|policy| policy.id == id)
-            };
-            Ok(match query {
-                ownership::Query::Record { key, .. } => {
-                    ownership::Reply::Record(held(&key).map(|(_, owner, policy)| {
-                        ownership::Record {
-                            owner: account(*owner),
-                            policy: policy.id,
-                            kind: None,
-                        }
-                    }))
-                }
-                ownership::Query::Effective { key, .. } => {
-                    ownership::Reply::Policy(held(&key).map(|(.., policy)| policy.clone()))
-                }
-                ownership::Query::Policies { .. } => {
-                    ownership::Reply::Policies(ownership::PageResponse {
-                        height: 1,
-                        items: policies.clone(),
-                        next: None,
-                    })
-                }
-                ownership::Query::Defaults { .. } => {
-                    ownership::Reply::Defaults(ownership::PageResponse {
-                        height: 1,
-                        items: Vec::new(),
-                        next: None,
-                    })
-                }
-                ownership::Query::OnlyMe { .. } => ownership::Reply::OnlyMe(None),
-                ownership::Query::Open { .. } => {
-                    ownership::Reply::Open(policies.first().map(|policy| policy.id))
-                }
-                ownership::Query::Policy { id } => ownership::Reply::Policy(named(id).cloned()),
-                ownership::Query::Admits {
-                    policy: asked,
-                    account,
-                } => {
-                    let admits = |policy: &ownership::Policy| match &policy.write {
-                        ownership::Writers::Anyone => true,
-                        ownership::Writers::Owner => false,
-                        ownership::Writers::Listed(parties) => {
-                            let team = (account == RAE).then_some(ownership::Party::Group(TEAM));
-                            let mut acts_for = team.into_iter().chain([self::account(account)]);
-                            acts_for.any(|party| parties.contains(&party))
-                        }
-                    };
-                    ownership::Reply::Admits(named(asked).is_some_and(admits))
-                }
-                ownership::Query::Linked { .. } => {
-                    ownership::Reply::Linked(ownership::PageResponse {
-                        height: 1,
-                        items: Vec::new(),
-                        next: None,
-                    })
-                }
-                ownership::Query::SwitchedInto { .. } => {
-                    ownership::Reply::SwitchedInto(ownership::PageRows {
-                        items: Vec::new(),
-                        next: None,
-                    })
-                }
-                ownership::Query::Group { id } => {
-                    ownership::Reply::Group((id == TEAM).then(|| ownership::Group {
-                        id,
-                        name: "kitchen".into(),
-                        manager: ownership::Party::Account(1),
-                    }))
-                }
-                query => panic!("unexpected ownership query: {query:?}"),
-            })
-        });
-    cx.host()
-        .handle::<Submit<ownership::Ownership>>(|_| Ok(view::testing::applied(Vec::new())));
+        .handle::<Submit<Contract>>(|_| Ok(view::testing::applied(Vec::new())));
 }
 
 fn opened_owned(
     account: u64,
     records: Vec<Held>,
-    policies: Vec<ownership::Policy>,
+    policies: Vec<Policy>,
 ) -> (TestAppContext, Entity<Forge>) {
     let (mut cx, view) = booted_as("default", account);
     owned(&cx, records, policies);
@@ -134,7 +120,7 @@ fn opened_owned(
 fn change_owned(
     account: u64,
     records: Vec<Held>,
-    policies: Vec<ownership::Policy>,
+    policies: Vec<Policy>,
 ) -> (TestAppContext, Entity<Forge>) {
     let (mut cx, view) = opened_owned(account, records, policies);
     cx.simulate_click("forge-tab-changes");
@@ -145,21 +131,21 @@ fn change_owned(
 }
 
 fn access_anyone(cx: &TestAppContext) {
-    cx.host().handle::<ProgramQuery<access::Access>>(|query| {
-        Ok(match query {
-            access::Query::Writers { .. } => {
-                access::Reply::Writers(access_contract::Writers::Anyone)
-            }
-            access::Query::List { .. } => access::Reply::List(None),
-            other => panic!("unexpected access query: {other:?}"),
-        })
-    });
+    cx.host()
+        .handle::<ProgramQuery<access_role::Contract>>(|query| {
+            Ok(match query {
+                access_role::Query::Writers { .. } => {
+                    access_role::Reply::Writers(access_role::Writers::Anyone)
+                }
+                other => panic!("unexpected access query: {other:?}"),
+            })
+        });
 }
 
 fn opened_open(
     account: u64,
     records: Vec<Held>,
-    policies: Vec<ownership::Policy>,
+    policies: Vec<Policy>,
 ) -> (TestAppContext, Entity<Forge>) {
     let (mut cx, view) = booted_as("default", account);
     owned(&cx, records, policies);
@@ -172,7 +158,7 @@ fn opened_open(
 fn change_open(
     account: u64,
     records: Vec<Held>,
-    policies: Vec<ownership::Policy>,
+    policies: Vec<Policy>,
 ) -> (TestAppContext, Entity<Forge>) {
     let (mut cx, view) = opened_open(account, records, policies);
     cx.simulate_click("forge-tab-changes");
@@ -204,9 +190,9 @@ fn the_settings_say_who_can_edit_the_repository_and_its_owner_relinks_it() {
     assert!(cx.has_text("You and Rae"), "{:?}", cx.texts());
     cx.simulate_click("forge-repo-policy/relink/5");
     cx.run_until_parked();
-    let sent = cx.host().requests::<Submit<ownership::Ownership>>();
+    let sent = cx.host().requests::<Submit<Contract>>();
     assert!(
-        matches!(sent.as_slice(), [Owned::Relink { program, key, policy: 5 }] if program == forge::PROGRAM && *key == custody()),
+        matches!(sent.as_slice(), [Op::LetWrite { program, key, like: Some(5), .. }] if program == forge::PROGRAM && *key == custody()),
         "{sent:?}"
     );
     assert!(
@@ -267,32 +253,26 @@ fn the_owner_on_record_decides_and_an_author_still_closes_their_own_change() {
     );
 }
 
-fn roles(cx: &TestAppContext, access: bool) {
-    cx.host()
-        .handle::<ProgramQuery<programs::Programs>>(move |query| {
-            Ok(match query {
-                programs::Query::Roles => {
-                    let bound = access.then_some((abi::role::ACCESS, "access"));
-                    programs::Reply::Roles(abi::Roles::from_iter(bound))
-                }
-                query => panic!("unexpected programs query: {query:?}"),
-            })
-        });
+fn no_program_gates_access(cx: &TestAppContext) {
+    cx.host().fills(abi::role::ACCESS, None);
 }
 
-fn owned_ops(cx: &TestAppContext) -> Vec<Owned> {
-    cx.host().requests::<Submit<ownership::Ownership>>()
+fn owned_ops(cx: &TestAppContext) -> Vec<Op> {
+    cx.host().requests::<Submit<Contract>>()
 }
 
-fn lets_rae_in(like: Option<u64>) -> Owned {
-    Owned::AmendItem {
+fn amends(add: Vec<Party>, remove: Vec<Party>) -> Op {
+    Op::LetWrite {
         program: forge::PROGRAM.into(),
         key: custody(),
         name: "project writers".into(),
-        add: vec![account(2)],
-        remove: Vec::new(),
-        like,
+        to: Letting::Amended { add, remove },
+        like: None,
     }
+}
+
+fn lets_rae_in() -> Op {
+    amends(vec![account(RAE)], Vec::new())
 }
 
 fn grant_rae(cx: &mut TestAppContext) {
@@ -303,28 +283,22 @@ fn grant_rae(cx: &mut TestAppContext) {
 }
 
 #[test]
-fn a_grant_says_who_comes_and_names_its_owners_policy_that_lets_the_same_write() {
+fn a_grant_says_who_comes() {
     let mine = a_policy(4, 1, "Only me", Writers::Owner);
-    let team = a_policy(5, 1, "Team", Writers::Listed(vec![account(2)]));
     let records = vec![(custody(), 1, mine.clone())];
-    let (mut cx, _) = opened_owned(1, records, vec![mine, team]);
+    let (mut cx, _) = opened_owned(1, records, vec![mine]);
     grant_rae(&mut cx);
     assert_eq!(
         amended_lists(&cx),
         [(vec![2], vec![])],
         "access's list too, while access gates"
     );
-    assert_eq!(owned_ops(&cx), [lets_rae_in(Some(5))]);
+    assert_eq!(owned_ops(&cx), [lets_rae_in()]);
 }
 
 #[test]
 fn a_member_of_a_group_the_policy_lists_merges_and_the_settings_name_the_group() {
-    let team = a_policy(
-        5,
-        1,
-        "Team",
-        Writers::Listed(vec![ownership::Party::Group(TEAM)]),
-    );
+    let team = a_policy(5, 1, "Team", Writers::Listed(vec![Party::Group(TEAM)]));
     let records = || vec![(custody(), 1, team.clone())];
     let (cx, _) = change_open(RAE, records(), vec![team.clone()]);
     assert!(!disabled(&cx, "forge-merge"), "Rae is in the group");
@@ -338,16 +312,11 @@ fn a_member_of_a_group_the_policy_lists_merges_and_the_settings_name_the_group()
 
 #[test]
 fn a_member_of_a_group_the_policy_lists_merges_only_where_access_lets_them_too() {
-    let team = a_policy(
-        5,
-        1,
-        "Team",
-        Writers::Listed(vec![ownership::Party::Group(TEAM)]),
-    );
+    let team = a_policy(5, 1, "Team", Writers::Listed(vec![Party::Group(TEAM)]));
     for (listed, merges) in [(RAE, true), (9, false)] {
         let (mut cx, _) = booted_as("default", RAE);
         owned(&cx, vec![(custody(), 1, team.clone())], vec![team.clone()]);
-        access_lists(&cx, Ownership::Listed(vec![Party::Account(listed)]));
+        access_lists(&cx, Ownership::Listed(vec![Listed::Account(listed)]));
         for press in [
             "forge-repo-project-open",
             "forge-tab-changes",
@@ -366,7 +335,7 @@ fn a_member_of_a_group_the_policy_lists_merges_only_where_access_lets_them_too()
 
 #[test]
 fn a_grant_and_a_revoke_send_back_no_one_they_read() {
-    let both = Writers::Listed(vec![ownership::Party::Group(3), account(9)]);
+    let both = Writers::Listed(vec![Party::Group(3), account(9)]);
     let team = a_policy(5, 1, "Team", both);
     let records = vec![(custody(), 1, team.clone())];
     let (mut cx, _) = opened_owned(1, records, vec![team]);
@@ -374,17 +343,10 @@ fn a_grant_and_a_revoke_send_back_no_one_they_read() {
     cx.simulate_click("forge-settings-revoke-acct-9");
     cx.run_until_parked();
     assert_eq!(amended_lists(&cx), [(vec![2], vec![]), (vec![], vec![9])]);
-    let without_wren = Owned::AmendItem {
-        program: forge::PROGRAM.into(),
-        key: custody(),
-        name: "project writers".into(),
-        add: Vec::new(),
-        remove: vec![account(9)],
-        like: None,
-    };
+    let without_wren = amends(Vec::new(), vec![account(9)]);
     assert_eq!(
         owned_ops(&cx),
-        [lets_rae_in(None), without_wren],
+        [lets_rae_in(), without_wren],
         "neither the group nor anyone another device took off meanwhile is named"
     );
 }
@@ -395,13 +357,19 @@ fn everyone_revoked_leaves_the_repository_to_its_owner_alone() {
     let mine = a_policy(4, 1, "Only me", Writers::Owner);
     let records = vec![(custody(), 1, open.clone())];
     let (mut cx, _) = opened_open(1, records, vec![open, mine]);
-    roles(&cx, false);
+    no_program_gates_access(&cx);
     settings(&mut cx);
     cx.simulate_click("forge-settings-revoke-everyone");
     cx.run_until_parked();
     let sent = owned_ops(&cx);
     assert!(
-        matches!(sent.as_slice(), [Owned::Relink { policy: 4, .. }]),
+        matches!(
+            sent.as_slice(),
+            [Op::LetWrite {
+                to: Letting::Whole(Writers::Owner),
+                ..
+            }]
+        ),
         "{sent:?}"
     );
 }
@@ -410,8 +378,8 @@ fn everyone_revoked_leaves_the_repository_to_its_owner_alone() {
 fn a_refused_grant_leaves_its_number_in_the_field_and_a_landed_one_lets_it_go() {
     let mine = a_policy(4, 1, "Only me", Writers::Owner);
     let (mut cx, _) = opened_owned(1, vec![(custody(), 1, mine.clone())], vec![mine]);
-    roles(&cx, false);
-    cx.host().handle::<Submit<ownership::Ownership>>(|_| {
+    no_program_gates_access(&cx);
+    cx.host().handle::<Submit<Contract>>(|_| {
         Err(view::host::Error::new(
             ::program::code::UNAUTHORIZED,
             "project is account 4's",
@@ -426,7 +394,7 @@ fn a_refused_grant_leaves_its_number_in_the_field_and_a_landed_one_lets_it_go() 
         "{texts:?}"
     );
     cx.host()
-        .handle::<Submit<ownership::Ownership>>(|_| Ok(view::testing::applied(Vec::new())));
+        .handle::<Submit<Contract>>(|_| Ok(view::testing::applied(Vec::new())));
     cx.simulate_click("forge-settings-grant");
     cx.run_until_parked();
     assert_eq!(typed(&cx).as_deref(), Some(""));
@@ -449,14 +417,16 @@ fn a_grant_of_two_ops_on_a_network_that_runs_no_bulk_yet_sets_neither_and_says_s
 fn with_access_unbound_a_grant_is_one_op_that_a_network_running_no_bulk_yet_takes() {
     let mine = a_policy(4, 1, "Only me", Writers::Owner);
     let (mut cx, _) = opened_owned(1, vec![(custody(), 1, mine.clone())], vec![mine]);
-    roles(&cx, false);
+    no_program_gates_access(&cx);
     cx.host().runs_no_bulk();
     grant_rae(&mut cx);
     assert!(
-        cx.host().requests::<Submit<access::Access>>().is_empty(),
+        cx.host()
+            .requests::<Submit<access_role::Contract>>()
+            .is_empty(),
         "access is unbound: nothing is sent to it"
     );
-    assert_eq!(owned_ops(&cx), [lets_rae_in(None)]);
+    assert_eq!(owned_ops(&cx), [lets_rae_in()]);
 }
 
 #[test]
@@ -492,7 +462,7 @@ fn a_repository_handed_over_while_its_owners_sheet_is_open_says_whose_it_is() {
         cx.assert_steady_sheet("forge-repo-policy/sheet");
         let tals = a_policy(6, 4, "Tal's own", Writers::Owner);
         owned(&cx, vec![(custody(), 4, tals.clone())], vec![tals]);
-        cx.host().stand::<ownership::Ownership>().moved();
+        cx.host().stand::<Contract>().moved();
         cx.run_until_parked();
         assert!(cx.find(&format!("{opens}/head")).is_none(), "{opens}");
         cx.assert_steady_sheet("forge-repo-policy/sheet");
@@ -551,16 +521,15 @@ fn access_closed_to_its_owner(cx: &TestAppContext) {
 
 fn access_lists(cx: &TestAppContext, list: Ownership) {
     cx.host()
-        .handle::<ProgramQuery<access::Access>>(move |query| {
+        .handle::<ProgramQuery<access_role::Contract>>(move |query| {
             Ok(match query {
-                access::Query::Writers { key, .. } => {
-                    access::Reply::Writers(access_contract::Writers::Listed {
+                access_role::Query::Writers { key, .. } => {
+                    access_role::Reply::Writers(access_role::Writers::Listed {
                         at: key,
-                        owner: Some(Party::Account(1)),
+                        owner: Some(Listed::Account(1)),
                         list: list.clone(),
                     })
                 }
-                access::Query::List { .. } => access::Reply::List(Some(list.clone())),
                 other => panic!("unexpected access query: {other:?}"),
             })
         });
@@ -582,7 +551,7 @@ fn first_words(node: &view::wire::Node) -> Option<&str> {
 
 #[test]
 fn the_repository_and_its_editors_sheet_name_the_program_that_can_write() {
-    let chat = ownership::Party::Program("chat".into());
+    let chat = Party::Program("chat".into());
     let team = a_policy(6, 1, "Writers", Writers::Listed(vec![chat]));
     let (mut cx, _) = opened_open(1, vec![(custody(), 1, team.clone())], vec![team]);
     settings(&mut cx);
@@ -601,9 +570,9 @@ fn the_repository_and_its_editors_sheet_name_the_program_that_can_write() {
 
 #[test]
 fn a_writer_that_is_no_account_wears_its_letter_and_never_a_face_still_to_come() {
-    let chat = ownership::Party::Program("chat".into());
-    let team = ownership::Party::Group(TEAM);
-    let listed = Writers::Listed(vec![chat, team, ownership::Party::Vote]);
+    let chat = Party::Program("chat".into());
+    let team = Party::Group(TEAM);
+    let listed = Writers::Listed(vec![chat, team, Party::Vote]);
     let group = format!("forge-writer-group-{TEAM}");
     for (write, rows) in [
         (
@@ -696,7 +665,7 @@ fn settings_with_a_record_of_their_own_follow_it_and_their_owner_relinks_them() 
         "{:?}",
         cx.texts()
     );
-    cx.host().never::<ProgramQuery<ownership::Ownership>>();
+    cx.host().never::<ProgramQuery<Contract>>();
     cx.update(&view, |forge, _, cx| {
         forge.settings_policy = Default::default();
         cx.notify();
@@ -716,9 +685,9 @@ fn settings_with_a_record_of_their_own_follow_it_and_their_owner_relinks_them() 
     cx.run_until_parked();
     cx.simulate_click("forge-settings-policy/relink/5");
     cx.run_until_parked();
-    let sent = cx.host().requests::<Submit<ownership::Ownership>>();
+    let sent = cx.host().requests::<Submit<Contract>>();
     assert!(
-        matches!(sent.as_slice(), [Owned::Relink { key, policy: 5, .. }] if *key == settings_row_key()),
+        matches!(sent.as_slice(), [Op::LetWrite { key, like: Some(5), .. }] if *key == settings_row_key()),
         "{sent:?}"
     );
 }

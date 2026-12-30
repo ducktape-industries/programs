@@ -25,15 +25,14 @@ required-features = ["examples"]
 # `abi::hex` is how a code blob id reaches the screen.
 abi.workspace = true
 view = { path = "../../sdk/view" }
-vote-view = { path = "../../sdk/vote-view" }
 schedule-view = { path = "../../sdk/schedule-view" }
 # mints the `duck://<chain>/explorer/…` link a page copies
 ducklink = { workspace = true }
-identity-contract = { path = "../../system/identity/contract" }
-ownership-contract = { path = "../../system/ownership/contract" }
-programs-contract = { path = "../../system/programs/contract" }
+identity-role = { path = "../../roles/identity" }
+ownership-role = { path = "../../roles/ownership" }
+programs-role = { path = "../../roles/programs" }
+validators-role = { path = "../../roles/validators" }
 activity-contract = { path = "../activity/contract" }
-valset-contract = { path = "../../system/valset/contract" }
 serde.workspace = true
 futures.workspace = true
 rooms-trait = { path = "../../traits/rooms" }

@@ -2,8 +2,7 @@
 //! as halo's placements say at the moment of asking. Neither a name nor a placement alone is enough.
 use std::collections::BTreeMap;
 
-use ::program::{Error, QueryCtx, unexpected_reply};
-use halo_contract as halo;
+use ::program::{Error, QueryCtx};
 
 use crate::queries::{holder, page};
 use crate::state::{HALOS, NAMED};
@@ -21,33 +20,13 @@ pub(crate) fn named(ctx: &QueryCtx) -> Result<Vec<Relay>, Error> {
 }
 
 pub(crate) fn runs(ctx: &QueryCtx, node: &[u8]) -> Result<bool, Error> {
-    let env = ctx.env();
-    let ask = halo::Query::SlotOf {
-        program: env.program.clone(),
-        node: node.to_vec(),
-    };
-    match ctx.query(env.role(abi::role::HALO)?, &ask)? {
-        halo::Reply::SlotOf(slot) => Ok(slot.is_some()),
-        other => Err(unexpected_reply(abi::role::HALO, "SlotOf", &other)),
-    }
+    Ok(halo_role::slot_of(ctx, &ctx.env().program, node)?.is_some())
 }
 
 fn running(ctx: &QueryCtx, after: Option<Vec<u8>>, limit: u32) -> Result<Running, Error> {
-    let env = ctx.env();
-    let ask = halo::Query::SlotsOf {
-        program: env.program.clone(),
-        after,
-        limit: Some(limit),
-    };
-    match ctx.query(env.role(abi::role::HALO)?, &ask)? {
-        halo::Reply::SlotsOf {
-            placements, next, ..
-        } => {
-            let nodes = placements.into_iter().map(|slot| slot.node).collect();
-            Ok((nodes, next))
-        }
-        other => Err(unexpected_reply(abi::role::HALO, "SlotsOf", &other)),
-    }
+    let (slots, next) = halo_role::slots_of(ctx, &ctx.env().program, after, limit)?;
+    let nodes = slots.into_iter().map(|slot| slot.placement.node);
+    Ok((nodes.collect(), next))
 }
 
 pub(crate) fn hosts(

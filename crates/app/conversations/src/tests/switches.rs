@@ -189,6 +189,26 @@ fn with_threads_off_a_thread_reply_is_refused_however_it_comes() {
 }
 
 #[test]
+fn a_message_at_a_part_is_told_among_the_five_around_its_number_one_part_above() {
+    let mut talk = Talk::with_room(Posting::Anyone);
+    turn(&mut talk, Switch::NotifyParent, true);
+    for n in 0..4 {
+        talk.post(&ADA, &format!("before-{n}"), "on the room", None);
+    }
+    talk.ok(&BO, post_at(block("5"), "comment"));
+    for n in 0..4 {
+        talk.post(&ADA, &format!("after-{n}"), "on the room", None);
+    }
+    let above = Address::of(room(GENERAL));
+    let page = PageRequest::first(5);
+    let around =
+        <Conversations as Messaging>::messages(&talk.reads(), above, Some(5), None, page).unwrap();
+    let links = around.items.iter().map(|said| said.notice()?.link.clone());
+    let told: Vec<String> = links.flatten().collect();
+    assert_eq!(told, [link_of(&block("5"), 5)]);
+}
+
+#[test]
 fn with_notify_parent_on_a_message_at_a_part_leaves_one_activity_notice_one_part_above() {
     let mut talk = Talk::with_room(Posting::Anyone);
     turn(&mut talk, Switch::NotifyParent, true);
@@ -219,14 +239,6 @@ fn with_notify_parent_on_a_message_at_a_part_leaves_one_activity_notice_one_part
     let one_part_above = timeline(&talk, block("7"));
     assert_eq!(seqs(&one_part_above), vec![8]);
     assert_eq!(activity(&one_part_above[0]).link, Some(link_of(&deep, 7)));
-    let told_above = |at: Address, seq| {
-        let told = <Conversations as Messaging>::told_above(&talk.reads(), at, seq);
-        told.unwrap()
-    };
-    assert_eq!(told_above(block("5"), 3), Some(4));
-    assert_eq!(told_above(deep, 7), Some(8));
-    assert_eq!(told_above(block("5"), 7), None, "said at another part");
-    assert_eq!(told_above(Address::of(room(GENERAL)), 1), None);
     assert_eq!(
         seqs(&timeline(&talk, Address::of(room(GENERAL)))),
         vec![6, 4, 1]

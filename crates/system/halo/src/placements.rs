@@ -1,19 +1,23 @@
 //! Nodes and slots: a halo lists itself and tells what its computer can do, the vote says what each program
 //! may ask of one, and a slot is a program its computer's owner placed there (`place`), which answers its
 //! program's live code in programs.
+use std::collections::BTreeSet;
+
 use ::program::kernel::error_from;
 use ::program::{
     Error, ExecCtx, MessageId, Outcome, QueryCtx, Range, Scheme, already_exists, invalid,
     not_found, unauthorized, unexpected_reply, wrong_state,
 };
 
+use crate::tables::{ACCEPTS, GRANTS, OWNER_GRANTS, SHARES, STARTS_AGAIN, UNRUNNABLE};
 use abi::BlobId;
 use abi::carrier::halo::{Granted, Held};
 use abi::open::Open;
 use abi::role::halo::Code;
 use borsh::{BorshDeserialize, BorshSchema, BorshSerialize};
-use halo_contract::tables::{ACCEPTS, GRANTS, OWNER_GRANTS, SHARES, STARTS_AGAIN, UNRUNNABLE};
-use identity_contract::{AccountNumber, AsksAccount as _, invite_proven};
+use identity_role::{AccountNumber, AsksAccount as _, invite_proven};
+use ownership_role::Of;
+use scheduler_role::{When, again_next_block};
 use store::{Item, Map, Set};
 
 use crate::coordinators::KEY;
@@ -189,9 +193,9 @@ pub(crate) fn rostered(ctx: &QueryCtx, program: &str) -> Result<Option<BlobId>, 
     let Some(programs) = ctx.env().roles.get(abi::role::PROGRAMS).cloned() else {
         return Ok(None);
     };
-    let asked = programs_contract::Query::Program(program.to_owned());
+    let asked = programs_role::Query::Program(program.to_owned());
     match ctx.query(programs, &asked)? {
-        programs_contract::Reply::Program { entry, .. } => Ok(entry.map(|entry| entry.code)),
+        programs_role::Reply::Program { entry, .. } => Ok(entry.map(|entry| entry.code)),
         _ => Err(invalid(
             "the programs role answered Program with another reply",
         )),
@@ -343,18 +347,8 @@ pub(crate) fn chain_admits(
         return Ok(true);
     }
     match placers_of(ctx, program)? {
-        Some(policy) => admits(ctx, policy, by),
+        Some(policy) => ownership_role::lets(ctx, Of::Policy(policy), by),
         None => Ok(false),
-    }
-}
-
-fn admits(ctx: &QueryCtx, policy: u64, account: AccountNumber) -> Result<bool, Error> {
-    let ownership = ctx.env().role(abi::role::OWNERSHIP)?.clone();
-    let asked = ownership_contract::Query::Admits { policy, account };
-    let answer = ctx.query_raw(ownership, abi::encode(&asked))?;
-    match abi::decode(&answer).map_err(error_from)? {
-        ownership_contract::Reply::Admits(admits) => Ok(admits),
-        _ => Err(wrong_state("ownership answered Admits with another reply")),
     }
 }
 
@@ -438,18 +432,20 @@ fn told_of_less(ctx: &ExecCtx, program: &str, before: RunningWith) -> Result<(),
 }
 
 pub(crate) fn tell(ctx: &ExecCtx, node: &[u8], program: &str) -> Result<(), Error> {
-    match HEARS.get(ctx, &program.to_owned())? {
-        Some(lost) => tell_by(ctx, node, program, lost),
-        None => Ok(()),
-    }
+    hears_next(ctx, program, placed_trait::takes_less(node.to_vec()))?;
+    let Some(lost) = HEARS.get(ctx, &program.to_owned())? else {
+        return Ok(());
+    };
+    let fields = abi::encode(&(node.to_vec(), u64::from(MAX_PAGE)));
+    hears_next(ctx, program, [vec![lost], fields].concat())
 }
 
-fn tell_by(ctx: &ExecCtx, node: &[u8], program: &str, lost: u8) -> Result<(), Error> {
-    let fields = abi::encode(&(node.to_vec(), u64::from(MAX_PAGE)));
-    let told = scheduler_contract::Op::Schedule {
-        height: ctx.env().height + 1,
+fn hears_next(ctx: &ExecCtx, program: &str, payload: Vec<u8>) -> Result<(), Error> {
+    let told = scheduler_role::Op::Book {
+        when: When::Height(ctx.env().height + 1),
         target: program.into(),
-        payload: [vec![lost], fields].concat(),
+        payload,
+        told: None,
     };
     let scheduler = ctx.env().role(abi::role::SCHEDULER)?.clone();
     ctx.emit(scheduler, &told, ::program::Reply::None);
@@ -509,21 +505,21 @@ fn used_up(ctx: &ExecCtx, key: Vec<u8>, came_by: Invited) -> Result<(), Error> {
     INVITED.remove(ctx, &key);
     NO_ACCOUNT.remove(ctx, &key);
     let identity = ctx.env().role(abi::role::IDENTITY)?.clone();
-    let told = identity_contract::Op::NodeInvited {
-        key,
+    let to = identity_role::Computer::Invited {
         name: came_by.name,
         invite: came_by.invite,
         proof: came_by.proof,
     };
+    let told = identity_role::Op::SetComputer { key, to };
     ctx.emit(identity, &told, ::program::Reply::None);
     Ok(())
 }
 
-fn whose(ctx: &ExecCtx, invite: Vec<u8>) -> Result<identity_contract::NodeInvite, Error> {
+fn whose(ctx: &ExecCtx, invite: Vec<u8>) -> Result<identity_role::NodeInvite, Error> {
     let identity = ctx.env().role(abi::role::IDENTITY)?.clone();
-    let asked = identity_contract::Query::NodeInvite { key: invite };
+    let asked = identity_role::Query::NodeInvite { key: invite };
     let made = match ctx.query(identity.clone(), &asked)? {
-        identity_contract::Reply::NodeInvite(made) => made,
+        identity_role::Reply::NodeInvite(made) => made,
         other => return Err(unexpected_reply(&identity, "NodeInvite", &other)),
     };
     let made = made.ok_or_else(|| {
@@ -639,14 +635,14 @@ pub(crate) fn owned_nodes_given_accounts(
 }
 
 fn given_its_account(ctx: &ExecCtx, key: Vec<u8>) -> Result<(), Error> {
-    let message = node_acts(ctx, key.clone(), true)?;
+    let message = node_acts(ctx, key.clone(), identity_role::Computer::Acts)?;
     CLAIMED.put(ctx, &message.seq, &key);
     Ok(())
 }
 
-fn node_acts(ctx: &ExecCtx, key: Vec<u8>, active: bool) -> Result<MessageId, Error> {
+fn node_acts(ctx: &ExecCtx, key: Vec<u8>, to: identity_role::Computer) -> Result<MessageId, Error> {
     let identity = ctx.env().role(abi::role::IDENTITY)?.clone();
-    let told = identity_contract::Op::NodeAccount { key, active };
+    let told = identity_role::Op::SetComputer { key, to };
     Ok(ctx.emit(identity, &told, ::program::Reply::Wanted))
 }
 
@@ -678,9 +674,9 @@ pub(crate) fn writes(ctx: &QueryCtx, key: &[u8]) -> Result<Option<Writes>, Error
 /// stopped.
 fn account_of(ctx: &QueryCtx, key: &[u8]) -> Result<Option<AccountNumber>, Error> {
     let identity = ctx.env().role(abi::role::IDENTITY)?.clone();
-    let asked = identity_contract::Query::OfKey { key: key.to_vec() };
+    let asked = identity_role::Query::OfKey { key: key.to_vec() };
     match ctx.query(identity, &asked)? {
-        identity_contract::Reply::Number(account) => Ok(account),
+        identity_role::Reply::Number(account) => Ok(account),
         _ => Err(wrong_state("identity answered OfKey with another reply")),
     }
 }
@@ -891,7 +887,7 @@ pub(crate) fn take_out(ctx: &ExecCtx, key: Vec<u8>) -> Result<(), Error> {
         let validators = ctx.env().role(abi::role::VALIDATORS)?.clone();
         for key in &keys {
             forget_other_key(ctx, key)?;
-            let taken_out = valset_contract::Op::TakenOut { key: key.clone() };
+            let taken_out = validators_role::Op::TakenOut { key: key.clone() };
             ctx.emit(validators.clone(), &taken_out, ::program::Reply::None);
         }
     }
@@ -902,7 +898,7 @@ pub(crate) fn take_out(ctx: &ExecCtx, key: Vec<u8>) -> Result<(), Error> {
         };
         let page = unlist_with_its_slots(ctx, listed)?;
         if page.more {
-            book_itself(ctx, &Op::TakeOut { node: key })?;
+            again_next_block(ctx, &Op::TakeOut { node: key })?;
         }
         removed.slots.extend(page.slots);
         removed.more |= page.more;
@@ -939,25 +935,7 @@ fn may_take_out(ctx: &ExecCtx, keys: &[Vec<u8>]) -> Result<(), Error> {
 }
 
 fn is_a_member(ctx: &QueryCtx, key: &[u8]) -> Result<bool, Error> {
-    let validators = ctx.env().role(abi::role::VALIDATORS)?.clone();
-    let asked = valset_contract::Query::Membership { key: key.to_vec() };
-    match ctx.query(validators, &asked)? {
-        valset_contract::Reply::Membership(held) => Ok(held.is_some()),
-        _ => Err(wrong_state(
-            "the validators role answered Membership with another reply",
-        )),
-    }
-}
-
-fn book_itself(ctx: &ExecCtx, op: &Op) -> Result<(), Error> {
-    let next = scheduler_contract::Op::Schedule {
-        height: ctx.env().height + 1,
-        target: ctx.env().program.clone(),
-        payload: abi::encode(op),
-    };
-    let scheduler = ctx.env().role(abi::role::SCHEDULER)?.clone();
-    ctx.emit(scheduler, &next, ::program::Reply::None);
-    Ok(())
+    Ok(validators_role::computer(ctx, key)?.is_some_and(|computer| computer.is_a_member()))
 }
 
 fn unlist_with_its_slots(ctx: &ExecCtx, listed: Node) -> Result<Removed, Error> {
@@ -987,7 +965,7 @@ fn unlist_with_its_slots(ctx: &ExecCtx, listed: Node) -> Result<Removed, Error> 
     waiting::leave_the_place(ctx, &key)?;
     forget(ctx, key.clone())?;
     tell_it_is_gone(ctx, &key)?;
-    node_acts(ctx, key, false)?;
+    node_acts(ctx, key, identity_role::Computer::Stopped)?;
     Ok(removed)
 }
 
@@ -1013,9 +991,11 @@ pub(crate) fn forget(ctx: &ExecCtx, key: Vec<u8>) -> Result<(), Error> {
 }
 
 fn tell_it_is_gone(ctx: &ExecCtx, node: &[u8]) -> Result<(), Error> {
-    for (program, lost) in HEARS.all(ctx)? {
+    let may_run = GRANTS.all(ctx)?.into_iter().map(|(program, _)| program);
+    let named_an_op = HEARS.all(ctx)?.into_iter().map(|(program, _)| program);
+    for program in may_run.chain(named_an_op).collect::<BTreeSet<_>>() {
         if rostered(ctx, &program)?.is_some() {
-            tell_by(ctx, node, &program, lost)?;
+            tell(ctx, node, &program)?;
         }
     }
     Ok(())
@@ -1230,7 +1210,7 @@ pub(crate) fn follow(ctx: &ExecCtx, to: String) -> Result<(), Error> {
     let may_left = may::follow(ctx, &from, &to)?;
     let folders_left = folders::follow(ctx, &from, &to)?;
     if slots_left || may_left || folders_left {
-        return book_itself(ctx, &Op::Follow { program: to });
+        return again_next_block(ctx, &Op::Follow { program: to });
     }
     GRANTS.remove(ctx, &from);
     OPTIONAL.remove(ctx, &from);

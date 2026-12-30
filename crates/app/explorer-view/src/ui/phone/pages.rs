@@ -261,7 +261,7 @@ fn account_row(id: String, k: &Look) -> Stateful<Div> {
 fn account_line(
     view: &Explorer,
     list: &AccountList,
-    account: &identity_contract::Account,
+    account: &identity_role::Known,
     cx: Cx,
     k: &Look,
 ) -> Stateful<Div> {
@@ -270,14 +270,14 @@ fn account_line(
     let about = format!(
         "#{number} · {} · {}",
         view.kind_of(account),
-        say!(devices, account = account.keys().len())
+        say!(devices, account = account.keys as usize)
     );
     let says = about.replace(" · ", ", ");
     let row = account_row(format!("explorer-account-{number}"), k);
     let row = opens(row, view.called(account), Route::Account(number), cx, k)
         .aria_description(says)
         .child(design::lead(design::face(
-            view.wearer(account),
+            view.wearer(number),
             k.ladder.avatar,
             &k.theme,
         )));

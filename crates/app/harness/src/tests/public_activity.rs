@@ -316,6 +316,7 @@ impl resource_trait::Resources for Boards {
                 };
                 ::conversations::Address::of(::conversations::Resource::new(BOARDS, "board", id))
             }
+            resource_trait::What::Item { .. } => return Ok(None),
         };
         let id = at.resource.id.clone();
         Ok(Some(resource_trait::Described {

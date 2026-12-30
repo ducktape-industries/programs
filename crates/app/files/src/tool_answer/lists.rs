@@ -5,15 +5,14 @@
 use ::program::{AccountNumber, Error, ExecCtx, QueryCtx, Reply, invalid, unauthorized};
 use abi::role::OWNERSHIP;
 use files_contract::tool::{Parties, SetListArgs, ToolOp, Who, WriteList};
-use identity_contract::{AsksAccount as _, CallsAccount as _, name_and_number};
-use ownership_contract::absent::takes_out_nobody;
-use ownership_contract::{Party, Policy, PolicyId, Writers};
+use identity_role::{AsksAccount as _, CallsAccount as _, name_and_number};
+use ownership_role::{Letting, Owned, Party, Writers, acts_for, takes_out_nobody};
 use serde_json::{Value, json};
 use store::PageRequest;
 use tool_answers::LISTED;
 
 use crate::paths::{change_path, join};
-use crate::{Op, Ownership, PROGRAM, guard_key, guards};
+use crate::{Op, Ownership, guard_key, guards};
 
 pub(super) const READ_BY: &str = "everyone on this network, whoever may write it";
 
@@ -79,49 +78,23 @@ fn parties(said: Parties) -> Vec<Party> {
         .collect()
 }
 
-/// The policy that says who writes `path` where it keeps a guard of its own.
-fn kept(ctx: &QueryCtx, path: &str) -> Result<Option<Policy>, Error> {
-    if guards::guarded(ctx, path)?.as_deref() != Some(path) {
-        return Ok(None);
-    }
-    let role = ctx.env().role(OWNERSHIP)?.clone();
-    let governs = ownership_contract::Query::Effective {
-        program: PROGRAM.into(),
-        key: guard_key(path),
-    };
-    match ctx.query(&role, &governs)? {
-        ownership_contract::Reply::Policy(policy) => Ok(policy),
-        other => Err(::program::unexpected_reply(&role, "Effective", &other)),
+/// Whose `path` is and who else writes it, where it keeps a guard of its own.
+fn kept(ctx: &QueryCtx, path: &str) -> Result<Option<Owned>, Error> {
+    match guards::guarded(ctx, path)?.as_deref() == Some(path) {
+        true => ownership_role::recorded(ctx, guard_key(path)),
+        false => Ok(None),
     }
 }
 
 /// Whose word alone sets who writes `path`; none where nothing is there yet.
 fn owner_of(ctx: &QueryCtx, path: &str) -> Result<Option<Party>, Error> {
-    if let Some(policy) = kept(ctx, path)? {
-        return Ok(Some(policy.owner));
+    if let Some(owned) = kept(ctx, path)? {
+        return Ok(Some(owned.owner));
     }
     Ok(guards::owner(ctx, path)?.map(|owner| match owner {
         ::program::Party::Account(number) => Party::Account(number),
         ::program::Party::Program(program) => Party::Program(program),
     }))
-}
-
-fn owns(ctx: &QueryCtx, by: AccountNumber, owner: &Party) -> Result<bool, Error> {
-    match owner {
-        Party::Account(number) => Ok(*number == by),
-        Party::Group(group) => {
-            let role = ctx.env().role(OWNERSHIP)?.clone();
-            let asked = ownership_contract::Query::InGroup {
-                group: *group,
-                account: by,
-            };
-            match ctx.query(&role, &asked)? {
-                ownership_contract::Reply::InGroup(is_in) => Ok(is_in),
-                other => Err(::program::unexpected_reply(&role, "InGroup", &other)),
-            }
-        }
-        Party::Program(_) | Party::Vote => Ok(false),
-    }
 }
 
 fn only_its_owner(
@@ -130,7 +103,7 @@ fn only_its_owner(
     path: &str,
     owner: &Party,
 ) -> Result<(), Error> {
-    if owns(ctx, by, owner)? {
+    if acts_for(ctx, owner, by)? {
         return Ok(());
     }
     let next = match owner {
@@ -155,7 +128,7 @@ pub(super) fn beside_a_write(
     let Some(owner) = owner_of(ctx, &path)? else {
         return Ok(write);
     };
-    if owns(ctx, by, &owner)? {
+    if acts_for(ctx, &owner, by)? {
         return Ok(write);
     }
     let next = match &owner {
@@ -187,9 +160,9 @@ pub(super) fn replace(
 ) -> Result<(), Error> {
     let path = join(&change_path(path)?);
     let owner = match kept(ctx, &path)? {
-        Some(policy) => {
-            only_its_owner(ctx, by, &path, &policy.owner)?;
-            policy.owner
+        Some(owned) => {
+            only_its_owner(ctx, by, &path, &owned.owner)?;
+            owned.owner
         }
         None => {
             guards::guard(ctx, path.clone())?;
@@ -215,7 +188,7 @@ fn change(
     come: Vec<Party>,
     gone: Vec<Party>,
 ) -> Result<Value, Error> {
-    let Some(Policy { owner, write, .. }) = kept(ctx, path)? else {
+    let Some(Owned { owner, write, .. }) = kept(ctx, path)? else {
         return Err(invalid(format!(
             "{path} has no write list of its own to change: give `write` to set one"
         )));
@@ -225,7 +198,7 @@ fn change(
     if !missing.is_empty() {
         let list = format!("the write list of {path}");
         let why = takes_out_nobody(ctx, &list, &write, &missing)?;
-        if !owns(ctx, by, &owner)? {
+        if !acts_for(ctx, &owner, by)? {
             return Err(invalid(format!("{why}. Nobody was asked to sign it")));
         }
         answer["not_listed"] = json!(why);
@@ -243,12 +216,12 @@ fn keep(ctx: &ExecCtx, path: String, owner: &Party, write: Writers) -> Result<()
     if everywhere {
         at_the_access_role(ctx, path.clone(), Some(in_access(owner, &write)?));
     }
-    let set = ownership_contract::Op::SetItem {
-        program: PROGRAM.into(),
+    let set = ownership_role::Op::LetWrite {
+        program: ctx.env().program.clone(),
         key: guard_key(&path),
         name: path,
-        like: policy_with(ctx, owner, &write)?,
-        write,
+        to: Letting::Whole(write),
+        like: None,
     };
     let role = ctx.env().role(OWNERSHIP)?.clone();
     ctx.emit(role, &set, Reply::None);
@@ -259,10 +232,10 @@ fn at_the_access_role(ctx: &ExecCtx, key: String, list: Option<Ownership>) {
     let Some(checker) = ::program::access_checker(&ctx.env().roles).cloned() else {
         return;
     };
-    let set = access_contract::Op::Set {
-        program: PROGRAM.into(),
+    let set = access_role::Op::SetList {
+        program: ctx.env().program.clone(),
         key,
-        list,
+        to: access_role::Letting::Whole(list),
     };
     ctx.emit(checker, &set, Reply::None);
 }
@@ -284,35 +257,6 @@ fn in_access(owner: &Party, write: &Writers) -> Result<Ownership, Error> {
     };
     let parties = std::iter::once(owner).chain(listed).map(named);
     Ok(Ownership::Listed(parties.collect::<Result<_, _>>()?))
-}
-
-// a policy of the owner's that says this already, so that paths with one list share one policy
-fn policy_with(ctx: &QueryCtx, owner: &Party, write: &Writers) -> Result<Option<PolicyId>, Error> {
-    let role = ctx.env().role(OWNERSHIP)?.clone();
-    let mut page = PageRequest::every();
-    loop {
-        let asked = ownership_contract::Query::Policies {
-            owner: owner.clone(),
-            page,
-        };
-        let policies = match ctx.query(&role, &asked)? {
-            ownership_contract::Reply::Policies(policies) => policies,
-            other => return Err(::program::unexpected_reply(&role, "Policies", &other)),
-        };
-        let same = |policy: &&Policy| {
-            policy.write.lets_the_same(write) && !policy.retired && policy.switched_to.is_none()
-        };
-        if let Some(policy) = policies.items.iter().find(same) {
-            return Ok(Some(policy.id));
-        }
-        let Some(after) = policies.next else {
-            return Ok(None);
-        };
-        page = PageRequest {
-            after: Some(after),
-            ..PageRequest::every()
-        };
-    }
 }
 
 /// The folder `path` lies in, where whoever wrote it may close it and nobody has: a list on what it

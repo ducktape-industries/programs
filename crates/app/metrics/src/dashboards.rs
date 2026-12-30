@@ -4,6 +4,7 @@ use ::program::{
     AccountNumber, Error, ExecCtx, ProgramId, QueryCtx, Range, invalid, not_found, unauthorized,
 };
 use abi::open::Open;
+use ownership_role::operates;
 use sentence::say;
 use store::{PageRequest, PageResponse};
 
@@ -199,7 +200,7 @@ pub(crate) fn rename(ctx: &ExecCtx, dashboard: u32, title: String) -> Result<(),
 pub(crate) fn end(ctx: &ExecCtx, dashboard: u32) -> Result<(), Error> {
     let by = ctx.sender_account()?;
     let Board { maker, .. } = board(ctx, dashboard)?;
-    let may_end = (maker == Some(by)) | figures::is_an_owner(ctx, by)?;
+    let may_end = (maker == Some(by)) | operates(ctx, by)?;
     if !may_end {
         let owner = figures::an_owner(ctx)?;
         return Err(unauthorized(match maker {

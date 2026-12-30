@@ -18,6 +18,13 @@ harness-provider-trait = { path = "../../traits/harness-provider" }
 # where work is asked for, and the message that asked
 messaging-trait = { path = "../../traits/messaging" }
 resource-trait = { path = "../../traits/resource" }
+# which program keeps the talk, the documents, the files, the code and the tasks a link leads to
+files-trait = { path = "../../traits/files" }
+forge-trait = { path = "../../traits/forge" }
+pages-trait = { path = "../../traits/pages" }
+programs-role = { path = "../../roles/programs" }
+rooms-trait = { path = "../../traits/rooms" }
+tasks-trait = { path = "../../traits/tasks" }
 # how a linked thing's own program says it stands
 store = { path = "../store" }
 # names all that an agent works on at once, and asks of many links at once who is there
@@ -33,7 +40,6 @@ sentences = { path = "../sentences" }
 model-wire = { path = "../../lib/model-wire" }
 # the fake node's forge, whose own labels a wait on a change reads as
 forge = { path = "../../app/forge" }
-programs-contract = { path = "../../system/programs/contract" }
 # the fake network whose programs say what a link names
 newest-view = { path = "../newest-view", features = ["testing"] }
 program = { path = "../program" }

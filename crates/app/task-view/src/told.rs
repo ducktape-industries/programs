@@ -1,21 +1,20 @@
-//! What a linked change's steps said, read from forge, which keeps it: a pushed commit's message
-//! and a review's words never change, so the opened task holds them; a change's body can be
-//! edited, so it is read again each time the rows are answered.
+//! What was written with a linked change's steps, as the program that keeps the code describes a pushed
+//! commit and a review. Neither ever changes, so the opened task holds it.
 use std::collections::{HashMap, HashSet};
 use std::rc::Rc;
 
 use ::task_contract::{Happened, Step, What};
+use forge_trait::{CHANGE_KIND, COMMIT_KIND, REVIEW_KIND, change_id, change_link, commit_id};
+use resource_trait::{Part, What as Thing};
 use view::prelude::*;
 use view::renamed::Names;
+use view::talk;
 
 use crate::via::Via;
 use crate::words::on_this_chain;
 
-type Forge = Query<forge_contract::Contract>;
-
 #[derive(Clone, Debug, PartialEq, Eq, Hash)]
 pub enum Fact {
-    Opened(String),
     Commit(String, String),
     Review(String, u64),
 }
@@ -23,12 +22,8 @@ pub enum Fact {
 impl Fact {
     fn link(&self) -> &str {
         match self {
-            Fact::Opened(link) | Fact::Commit(link, _) | Fact::Review(link, _) => link,
+            Fact::Commit(link, _) | Fact::Review(link, _) => link,
         }
-    }
-
-    fn settled(&self) -> bool {
-        !matches!(self, Fact::Opened(_))
     }
 }
 
@@ -41,18 +36,10 @@ fn fact(what: &What) -> Option<Fact> {
         return None;
     };
     match happened {
-        Happened::Opened { .. } => Some(Fact::Opened(link.clone())),
         Happened::Pushed { head } => Some(Fact::Commit(link.clone(), head.clone())),
         Happened::Review { id, .. } => Some(Fact::Review(link.clone(), *id)),
         _ => None,
     }
-}
-
-pub(crate) fn gist(words: &str) -> Option<String> {
-    let mut lines = words
-        .lines()
-        .map(|line| line.trim_start_matches('#').trim());
-    lines.find(|line| !line.is_empty()).map(str::to_owned)
 }
 
 #[derive(Clone, Default)]
@@ -76,7 +63,7 @@ impl Told {
         let mut seen = HashSet::new();
         (steps.iter())
             .filter_map(|step| fact(&step.what))
-            .filter(|fact| !(fact.settled() && self.words.contains_key(fact)))
+            .filter(|fact| !self.words.contains_key(fact))
             .filter(|fact| seen.insert(fact.clone()))
             .collect()
     }
@@ -92,67 +79,46 @@ impl Told {
     }
 }
 
-pub(crate) fn change_of(link: &str, chain: &str) -> Option<(String, String, u64)> {
-    let link = on_this_chain(link, chain)?;
-    let (repo, n) = forge_contract::change_link(&link.tail)?;
-    Some((link.program, repo, n))
-}
-
-async fn forge_change(
+/// The change a link leads to, where `code` keeps it.
+async fn change_there(
     host: &Host,
     names: &mut Names,
-    link: &str,
-    chain: &str,
+    (link, chain): (&str, &str),
+    code: &str,
 ) -> Option<(String, u64)> {
-    let (program, repo, n) = change_of(link, chain)?;
-    let names_forge = names.same(host, &program, forge_contract::PROGRAM);
-    names_forge.await.ok()?.then_some((repo, n))
+    let link = on_this_chain(link, chain)?;
+    let change = change_link(&link.tail)?;
+    let is_there = names.same(host, &link.program, code).await.ok()?;
+    is_there.then_some(change)
 }
 
-fn first() -> forge_contract::PageRequest {
-    forge_contract::PageRequest {
-        after: None,
-        limit: Some(1),
+fn thing((repo, n): (String, u64), fact: &Fact) -> Thing {
+    match fact {
+        Fact::Commit(_, head) => Thing::Object {
+            kind: COMMIT_KIND.to_owned(),
+            id: commit_id(&repo, head),
+            part: Vec::new(),
+        },
+        Fact::Review(_, id) => Thing::Object {
+            kind: CHANGE_KIND.to_owned(),
+            id: change_id(&repo, n),
+            part: vec![Part {
+                kind: REVIEW_KIND.to_owned(),
+                id: id.to_string(),
+            }],
+        },
     }
 }
 
-async fn read(host: &Host, (repo, n): (String, u64), fact: Fact) -> Option<(Fact, String)> {
-    let words = match &fact {
-        Fact::Opened(_) => {
-            let asked = forge_contract::Query::Change {
-                repo,
-                n,
-                page: first(),
-            };
-            match host.ask::<Forge>(asked).await.ok()? {
-                forge_contract::Reply::Change { change, .. } => change.body,
-                _ => return None,
-            }
-        }
-        Fact::Commit(_, head) => {
-            let asked = forge_contract::Query::Log {
-                repo,
-                from: forge_contract::Revision::Oid(head.clone()),
-                exclude: None,
-                page: first(),
-            };
-            match host.ask::<Forge>(asked).await.ok()? {
-                forge_contract::Reply::Log { page, .. } => {
-                    let commit = page.items.into_iter().next()?;
-                    String::from_utf8_lossy(&commit.message).into_owned()
-                }
-                _ => return None,
-            }
-        }
-        Fact::Review(_, id) => {
-            let asked = forge_contract::Query::Review { repo, n, id: *id };
-            match host.ask::<Forge>(asked).await.ok()? {
-                forge_contract::Reply::Review { review, .. } => review.draft.body,
-                _ => return None,
-            }
-        }
-    };
-    Some((fact, words))
+async fn read(
+    host: &Host,
+    code: &str,
+    change: (String, u64),
+    fact: Fact,
+) -> Option<(Fact, String)> {
+    let described = talk::described(host, code, thing(change, &fact)).await;
+    let label = described.ok()??.label?;
+    Some((fact, label.title))
 }
 
 pub async fn read_all(
@@ -161,32 +127,21 @@ pub async fn read_all(
     chain: &str,
     wanted: Vec<Fact>,
 ) -> Vec<(Fact, String)> {
+    let seated = host.seated(forge_trait::NAME).await;
+    let Some(code) = seated.ok().flatten() else {
+        return Vec::new();
+    };
     let mut changes: HashMap<String, Option<(String, u64)>> = HashMap::new();
     for fact in &wanted {
         if !changes.contains_key(fact.link()) {
-            let change = forge_change(host, names, fact.link(), chain).await;
+            let change = change_there(host, names, (fact.link(), chain), &code).await;
             changes.insert(fact.link().to_owned(), change);
         }
     }
     let reads = wanted.into_iter().filter_map(|fact| {
         let change = changes.get(fact.link())?.clone()?;
-        Some(read(host, change, fact))
+        Some(read(host, &code, change, fact))
     });
     let found = futures::future::join_all(reads).await;
     found.into_iter().flatten().collect()
-}
-
-#[cfg(test)]
-mod tests {
-    const CHANGE: &str = "duck://duckpond-725bcad1/@ducktape-industries/forge/programs/change/1490";
-    const FORMER: &str = "duck://duckpond-725bcad1/forge/programs/change/1490";
-
-    #[test]
-    fn a_change_link_on_this_chain_names_the_program_it_spells_its_repo_and_number() {
-        let here = |link| super::change_of(link, "duckpond-725bcad1");
-        let change = |program: &str| Some((program.to_owned(), "programs".to_owned(), 1490));
-        assert_eq!(here(CHANGE), change(forge::PROGRAM));
-        assert_eq!(here(FORMER), change("forge"));
-        assert_eq!(super::change_of(CHANGE, "elsewhere-00000000"), None);
-    }
 }

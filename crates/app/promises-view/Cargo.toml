@@ -24,7 +24,7 @@ agents-trait = { path = "../../traits/agents" }
 question-view = { path = "../../sdk/question-view" }
 questions-trait = { path = "../../traits/questions" }
 # who owns this network, and so agrees
-ownership-contract = { path = "../../system/ownership/contract" }
+ownership-role = { path = "../../roles/ownership" }
 # the task a broken promise opened, at the program that keeps it, and who has it
 tasks-trait = { path = "../../traits/tasks" }
 ducklink = { workspace = true }
@@ -36,7 +36,7 @@ sentences = { path = "../../sdk/sentences" }
 
 [dev-dependencies]
 abi = { workspace = true }
-identity-contract = { path = "../../system/identity/contract" }
+identity-role = { path = "../../roles/identity" }
 
 [package.metadata.ducktape]
 ships = true

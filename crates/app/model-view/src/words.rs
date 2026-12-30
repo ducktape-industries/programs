@@ -199,7 +199,7 @@ pub(crate) fn node(
     mine: bool,
     here: bool,
 ) -> (String, Option<String>) {
-    let called = hosting_view::called(node, mine);
+    let called = computers_view::called(node, mine);
     let (title, keyed) = match (mine, owner) {
         (true, _) => (say!(your_node).to_owned(), true),
         (false, Some(owner)) => (say!(owner_s_node, owner), true),

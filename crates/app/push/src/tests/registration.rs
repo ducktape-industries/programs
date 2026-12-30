@@ -3,7 +3,7 @@ mod seen;
 
 use super::*;
 use crate::devices::{Device, Sealed, enroll, unregister};
-use identity_contract as identity;
+use identity_role as identity;
 use store::{PageRequest, PageResponse};
 
 thread_local! {

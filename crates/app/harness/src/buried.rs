@@ -2,27 +2,22 @@
 //! place's top level after a person last wrote in it: an agent's post there is refused, and its post
 //! at the top level that links the thread carries it on, counted as its answer there.
 use ::program::{AccountNumber, Error, QueryCtx, wrong_state};
-use messaging_trait::{Address, Block, Message, duck_links};
+use messaging_trait::{Address, Message};
 use store::PageRequest;
 
 use crate::Place;
-use crate::tools::saying::{Saying, saying};
+use crate::tools::deeds::Deeds;
 
 pub(crate) const NEWER_POSTS: u64 = 5;
 
-pub(crate) fn refused(
-    ctx: &QueryCtx,
-    agent: AccountNumber,
-    target: &str,
-    payload: &[u8],
-) -> Result<(), Error> {
-    let Some(Saying { at, .. }) = saying(ctx, target, payload)? else {
+pub(crate) fn refused(ctx: &QueryCtx, agent: AccountNumber, does: &Deeds) -> Result<(), Error> {
+    let Some(said) = does.says_now() else {
         return Ok(());
     };
-    match is_buried(ctx, agent, &at, None)? {
+    match is_buried(ctx, agent, said.at, None)? {
         true => Err(wrong_state(format!(
             "nothing was sent: {}",
-            instead(ctx, &at)?
+            instead(ctx, said.at)?
         ))),
         false => Ok(()),
     }
@@ -40,7 +35,8 @@ pub(crate) fn instead(ctx: &QueryCtx, thread: &Address) -> Result<String, Error>
 
 /// How a word for a thread is said at the top level of its place.
 fn above(ctx: &QueryCtx, thread: &Address) -> Result<String, Error> {
-    let top = serde_json::to_string(&Address::of(thread.resource.clone())).unwrap_or_default();
+    let place = crate::place_names::now_named(ctx, &thread.resource)?;
+    let top = serde_json::to_string(&Address::of(place)).unwrap_or_default();
     let link = match link_to(ctx, thread)? {
         Some(link) => format!("the link {link}"),
         None => "a duck:// link to that thread".to_owned(),
@@ -129,21 +125,21 @@ pub(crate) fn spoken_for(
     ctx: &QueryCtx,
     agent: AccountNumber,
     at: &Address,
-    blocks: &[Block],
+    links: &[String],
     before: Option<u64>,
 ) -> Vec<Address> {
-    let mut threads = linked(ctx, at, blocks);
+    let mut threads = linked(ctx, at, links);
     threads.retain(|thread| is_buried(ctx, agent, thread, before).unwrap_or(false));
     threads
 }
 
 /// The threads of its own place that a post at the top level links.
-pub(crate) fn linked(ctx: &QueryCtx, at: &Address, blocks: &[Block]) -> Vec<Address> {
+pub(crate) fn linked(ctx: &QueryCtx, at: &Address, links: &[String]) -> Vec<Address> {
     let mut threads = Vec::new();
     if !at.anchor.is_empty() {
         return threads;
     }
-    for link in duck_links(blocks) {
+    for link in links {
         let Ok(Some((thread, _))) = crate::messages::named(ctx, link) else {
             continue;
         };
@@ -155,30 +151,16 @@ pub(crate) fn linked(ctx: &QueryCtx, at: &Address, blocks: &[Block]) -> Vec<Addr
     threads
 }
 
-pub(crate) fn link_on(network: &str, program: &str, tail: &[String]) -> Option<String> {
-    let tail: Vec<&str> = tail.iter().map(String::as_str).collect();
-    ducklink::path(program, &tail).map(|path| format!("duck://{network}/{path}"))
-}
-
 pub(crate) fn link_to(ctx: &QueryCtx, thread: &Address) -> Result<Option<String>, Error> {
     let Ok(network) = crate::agents::network(ctx) else {
         return Ok(None);
     };
-    let Some(seat) = messaging_trait::seated(ctx) else {
-        return Ok(None);
+    let its_own = match thread.thread() {
+        Some(root) => crate::messages::link_in_its_room(ctx, thread, root),
+        None => crate::messages::described(ctx, thread)?
+            .and_then(|described| described.label)
+            .and_then(|label| crate::messages::path_in(ctx, &thread.resource, &label.path)),
     };
-    let link = |program: &str, tail: &[String]| link_on(&network, program, tail);
-    let in_chat = chat_contract::room_of(&thread.root_key()).zip(thread.thread());
-    if let Some((room, root)) = in_chat {
-        let message = [room, root.to_string()];
-        return Ok(link(chat_contract::PROGRAM, &message));
-    }
-    let labelled = match thread.thread() {
-        Some(_) => None,
-        None => crate::messages::described(ctx, thread)?.and_then(|described| described.label),
-    };
-    Ok(match labelled {
-        Some(label) => link(&thread.resource.program, &label.path),
-        None => link(&seat, &messaging_trait::link::path(thread, None)),
-    })
+    let path = its_own.or_else(|| crate::messages::kept_link(ctx, thread, None));
+    Ok(path.map(|path| format!("duck://{network}/{path}")))
 }

@@ -95,6 +95,34 @@ fn a_post_watch_kept_from_before_is_told_after_an_upgrade_until_its_program_drop
     assert!(told_program(&chat.store, "forge").is_empty());
 }
 
+#[test]
+fn a_watch_goes_once_its_program_hears_by_the_role_and_stands_until_then() {
+    let mut chat = Talk::with_room(Posting::Anyone);
+    chat.announcing = true;
+    let forge = "forge".to_owned();
+    POST_WATCHERS.put(&chat.next(&ADA), &forge, &vec![DELIVER]);
+    let told = |chat: &mut Talk, message_id: &str, is_heard: bool| {
+        let subscribed = move |_: Env, asked: &[u8]| {
+            let asked = Called::opened::<subscriptions_trait::Op, _>(asked);
+            let everywhere = subscriptions_trait::Query::IsHeard {
+                address: ducklink::path(crate::PROGRAM, &[]).unwrap(),
+                by: Some("forge".into()),
+            };
+            assert_eq!(asked, Some(everywhere));
+            Ok(abi::encode(&subscriptions_trait::Reply::IsHeard(is_heard)))
+        };
+        let mut store = chat.store.borrow_mut();
+        let siblings = &mut store.siblings;
+        siblings.insert(SUBSCRIPTIONS.into(), Box::new(subscribed));
+        drop(store);
+        chat.post(&ADA, message_id, "hello", None);
+        told_program(&chat.store, "forge").len()
+    };
+    assert_eq!(told(&mut chat, "first", false), 1);
+    assert_eq!(told(&mut chat, "second", true), 0);
+    assert!(!POST_WATCHERS.has(&chat.next(&ADA), &forge));
+}
+
 const HERE: &str = "duck://net-725bcad1";
 
 pub(super) fn at_home(chat: &Talk) {

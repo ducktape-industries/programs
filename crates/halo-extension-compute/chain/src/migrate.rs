@@ -1,11 +1,9 @@
 //! The rows earlier builds kept, which an upgrade walks: offers and runs are brought to what this build
-//! reads, the runs that are checks are told of as every run is, and runs still stopping are ended.
+//! reads, and the runs still stopping are ended, with those whose asker hears of none any more.
 use ::program::kernel::error_from;
 use ::program::{Ctx, Error, ExecCtx, Range};
 use borsh::{BorshDeserialize, BorshSchema, BorshSerialize};
-use forge_ci_contract::runner::RunEvent;
-use halo_queue::Delivery;
-use identity_contract::AccountNumber;
+use identity_role::AccountNumber;
 use store::{Map, PageRequest, Set};
 
 use crate::{Kind, OFFERS, Offer, OwnersOffer, Run, Want, run_of, turn, waiting_line};
@@ -54,31 +52,18 @@ pub(crate) const OFFERED: Map<Vec<u8>, LabeledOwnersOffer> = Map::new("offered/"
 pub(crate) const UNREPORTED: Set<(Vec<u8>, u64)> = Set::new("unreported/");
 pub(crate) const STOPPING: Set<u64> = Set::new("stopping/");
 
-/// The runs that are a check of forge-ci's, kept while compute claimed and reported each itself. Each
-/// is told of from now on as any other run is, by the op forge-ci hears of its runs with.
+/// The runs that are a check, kept while compute claimed and reported each itself, in the words of the CI
+/// program that asked. Nobody hears those any more, so each ends, and that program asks for its check again
+/// by the trait `runner`.
 pub(crate) const CHECK_OF: Map<u64, u64> = Map::new("check_of/");
 pub(crate) const RUN_OF: Map<(AccountNumber, u64), u64> = Map::new("run_of/");
 pub(crate) const UNCLAIMED: Set<u64> = Set::new("unclaimed/");
 
-/// What the events of the run of `check` follow: forge-ci's op up to its event.
-fn told_of(check: u64) -> Vec<u8> {
-    let event = RunEvent {
-        id: 0,
-        seq: 0,
-        data: Vec::new(),
-    };
-    let unsaid = abi::encode(&event).len();
-    let mut op = abi::encode(&forge_ci_contract::Op::Told { check, event });
-    op.truncate(op.len() - unsaid);
-    op
-}
-
-pub(crate) fn told_as_runs(ctx: &ExecCtx, limit: u32) -> Result<bool, Error> {
+pub(crate) fn unheard_checks(ctx: &ExecCtx, limit: u32) -> Result<bool, Error> {
     let page = PageRequest::first(u64::from(limit));
     let checks = CHECK_OF.range(ctx, &page)?;
-    for (run, check) in checks.items {
-        let deliver = told_of(check);
-        halo_queue::redeliver(ctx, run, Delivery::Events { deliver })?;
+    for (run, _) in checks.items {
+        STOPPING.insert(ctx, &run);
         CHECK_OF.remove(ctx, &run);
         UNCLAIMED.remove(ctx, &run);
     }
@@ -86,7 +71,8 @@ pub(crate) fn told_as_runs(ctx: &ExecCtx, limit: u32) -> Result<bool, Error> {
     for (check, _) in by_check.items {
         RUN_OF.remove(ctx, &check);
     }
-    Ok(checks.next.is_some() || by_check.next.is_some())
+    let some_are_left = checks.next.is_some() || by_check.next.is_some();
+    Ok(some_are_left || still_stopping(ctx)?)
 }
 
 pub(crate) fn page(ctx: &ExecCtx, from: Stage, limit: u32) -> Result<Option<Stage>, Error> {
@@ -113,9 +99,7 @@ pub(crate) async fn end_stopping(ctx: &Ctx, limit: u32) -> Result<(), Error> {
     let left = STOPPING.range(ctx, &PageRequest::first(u64::from(limit)))?;
     for id in left.items {
         STOPPING.remove(ctx, &id);
-        if halo_queue::call_of(ctx, id)?.is_some() {
-            crate::cancelled(ctx, id).await?;
-        }
+        crate::is_over(ctx, id).await?;
     }
     Ok(())
 }

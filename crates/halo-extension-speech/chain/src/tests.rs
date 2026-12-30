@@ -102,7 +102,7 @@ fn world_with(setup: &str) -> World {
     let genesis = Founding {
         validators: vec![member],
         member_cap: 8,
-        queries: valset_contract::QueryPolicy::Signed,
+        queries: validators_role::QueryPolicy::Signed,
     };
     chain.init("valset", &genesis).unwrap();
     let eddy = account(&chain, EDDY, "Eddy");
@@ -422,17 +422,15 @@ fn a_node_that_left_speech_refuses_the_sessions_it_was_asked_for() {
 }
 
 #[test]
-fn halo_is_named_the_op_speech_hears_a_lost_node_by() {
+fn halo_tells_speech_of_a_node_that_left_it_and_the_sessions_it_was_asked_for_are_refused() {
     let world = world();
-    world.send(STRANGER, &Op::Hear).unwrap();
-    let lost = Op::Lost {
-        node: Vec::new(),
-        limit: 0,
-    };
-    let host = world.chain.host(halo::PROGRAM);
-    let ctx = host.query(world.chain.env(halo::PROGRAM));
-    let named = halo::HEARS.get(&ctx, &PROGRAM.to_owned()).unwrap();
-    assert_eq!(named, Some(abi::encode(&lost)[0]));
+    world.open(EDDY, "talk", None).unwrap();
+    let told = placed_trait::takes_less(NODE.to_vec());
+    let halo = Origin::Program(halo::PROGRAM.into());
+    world.chain.submit_raw(halo, PROGRAM, told).unwrap();
+    assert!(world.in_flight().is_empty());
+    let standing = world.session("talk").unwrap().standing;
+    assert!(matches!(standing, Standing::Refused { .. }), "{standing:?}");
 }
 
 #[test]
@@ -581,7 +579,7 @@ fn an_agent_rings_a_person_who_answers_it_with_a_session() {
 #[test]
 fn a_ring_ends_its_agents_call_with_what_the_person_did() {
     use ::program::awaiting::{Step, start};
-    use awaits_contract::{Op as Told, WorkWent};
+    use awaits_role::{Op as Told, WorkWent};
     let told = |world: &World, key: &[u8], op: &Op| -> Vec<Told> {
         let env = ::program::Env {
             origin: Origin::Signed(key.to_vec()),
@@ -915,7 +913,7 @@ fn the_setup_owner_sets_the_budget_and_spending_names_them() {
 fn group_of(world: &World, members: Vec<AccountNumber>) -> u64 {
     let create = ownership::Op::CreateGroup {
         name: "owners".into(),
-        manager: ownership_contract::Party::Account(world.eddy),
+        manager: ownership_role::Party::Account(world.eddy),
         members,
     };
     let made = (world.chain)

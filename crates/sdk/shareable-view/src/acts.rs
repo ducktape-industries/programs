@@ -4,13 +4,14 @@ use base64::Engine;
 use base64::engine::general_purpose::URL_SAFE_NO_PAD;
 use ed25519_dalek::{Signer, SigningKey};
 use files_sealed::settings::{self, Shared, Write};
-use identity_contract::{Contract, EphemeralUse, Op, ResourceAddress, Rights};
-use valset_contract::{Contract as Valset, Motion, Op as Vote};
+use identity_role::act::SetEphemeralKey;
+use identity_role::{EphemeralUse, Op, Opening, ResourceAddress, Rights};
+use validators_role::{Motion, act::Propose};
 use view::host::Ended;
-use view::methods::{HostRandom, Submit};
+use view::methods::HostRandom;
 use view::prelude::*;
 
-use crate::{Act, Acting, SHEET, Shares, Thing, Ways, password_at};
+use crate::{Act, Acting, SHEET, Shares, Thing, password_at};
 
 const DUCK: &str = "duck://";
 const SECRET_BYTES: u32 = 32;
@@ -40,35 +41,17 @@ pub(crate) fn leads_here(chain: &str, place: &ResourceAddress) -> Option<String>
 }
 
 /// What the validators' people are told beside an op they are asked for, and the link that whoever asked
-/// is brought back to once it ended, where they are told of that.
+/// is brought back to once it ended.
 struct Asked {
     note: String,
     from: Option<String>,
 }
 
 impl Asked {
-    fn about(thing: &Thing, chain: &str, ways: &Ways, note: String) -> Asked {
-        let from = leads_here(chain, &thing.place).filter(|_| ways.tells);
+    fn about(thing: &Thing, chain: &str, note: String) -> Asked {
+        let from = leads_here(chain, &thing.place);
         Asked { note, from }
     }
-
-    fn votes(self, motion: Motion) -> Vote {
-        let Asked { note, from } = self;
-        match from {
-            Some(from) => Vote::AskFrom { motion, note, from },
-            None => Vote::Ask { motion, note },
-        }
-    }
-}
-
-/// Whether this network's valset tells whoever asks how it ended.
-pub(crate) async fn tells(host: &Host) -> bool {
-    let asked = Asked {
-        note: String::new(),
-        from: Some(String::new()),
-    };
-    let op = abi::encode(&asked.votes(Motion::Door { open: true }));
-    vote_view::reads(host, valset_contract::PROGRAM, op).await
 }
 
 fn begins<V: Shares>(view: &mut V, act: Act, sending: Task<()>, cx: &mut Context<V>) {
@@ -147,7 +130,7 @@ fn sends<V: Shares>(view: &mut V, secret: [u8; SECRET_BYTES as usize], cx: &mut 
     let by_the_vote = ways.is_closed;
     let network = design::network_called(&chain);
     let note = opening_note(&thing, until, ways.leads_home.then_some(network));
-    let asked = by_the_vote.then(|| Asked::about(&thing, &chain, ways, note));
+    let asked = by_the_vote.then(|| Asked::about(&thing, &chain, note));
     let secret = SigningKey::from_bytes(&secret);
     let key = secret.verifying_key().to_bytes().to_vec();
     let bound = EphemeralUse {
@@ -157,12 +140,15 @@ fn sends<V: Shares>(view: &mut V, secret: [u8; SECRET_BYTES as usize], cx: &mut 
         until,
         by: reader.filter(|_| !by_the_vote),
     };
-    let op = Op::AddEphemeralKey {
-        key: key.clone(),
-        place: thing.place.clone(),
+    let opens = Opening {
+        proof: secret.sign(&bound.signed()).to_bytes().to_vec(),
+        place: bound.place,
         rights: bound.rights,
         until,
-        proof: secret.sign(&bound.signed()).to_bytes().to_vec(),
+    };
+    let op = SetEphemeralKey {
+        key: key.clone(),
+        opens: Some(opens),
     };
     let password = URL_SAFE_NO_PAD.encode(secret.to_bytes());
     if let Err(refused) = keeps(view, &key, Some(password), cx) {
@@ -189,12 +175,12 @@ pub(crate) fn end<V: Shares>(view: &mut V, key: Vec<u8>, cx: &mut Context<V>) {
     };
     let ends_it_herself = ways.ends(&link.key, reader);
     let note = ending_note(&thing);
-    let asked = (!ends_it_herself).then(|| Asked::about(&thing, &chain, ways, note));
-    let sent = send(
-        cx.host(),
-        Op::RemoveEphemeralKey { key: key.clone() },
-        asked,
-    );
+    let asked = (!ends_it_herself).then(|| Asked::about(&thing, &chain, note));
+    let op = SetEphemeralKey {
+        key: key.clone(),
+        opens: None,
+    };
+    let sent = send(cx.host(), op, asked);
     let ended = key.clone();
     let sending = cx.hear(sent, move |view: &mut V, answer, cx| {
         if ends_it_herself & matches!(answer, Ended::Applied(_)) {
@@ -206,17 +192,15 @@ pub(crate) fn end<V: Shares>(view: &mut V, key: Vec<u8>, cx: &mut Context<V>) {
 }
 
 /// From the reader's own account, or as what the validators' people are asked for.
-async fn send(host: Host, op: Op, asked: Option<Asked>) -> Ended {
-    let Some(asked) = asked else {
-        let sent = host.ask::<Submit<Contract>>(op).await;
-        return host.ended(identity_contract::PROGRAM, sent).await;
+async fn send(host: Host, op: SetEphemeralKey, asked: Option<Asked>) -> Ended {
+    let Some(Asked { note, from }) = asked else {
+        return host.act(op).await;
     };
     let motion = Motion::Role {
         role: abi::role::IDENTITY.to_owned(),
-        op: abi::encode(&op),
+        op: abi::encode(&Op::from(op)),
     };
-    let sent = host.ask::<Submit<Valset>>(asked.votes(motion)).await;
-    host.ended(valset_contract::PROGRAM, sent).await
+    host.act(Propose { motion, note, from }).await
 }
 
 /// `leads_to` is the network whose computer a link leads to, where one does.

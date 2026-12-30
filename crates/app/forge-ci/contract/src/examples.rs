@@ -2,7 +2,7 @@
 //! what an agent edits rather than build one from the schema.
 use ::program::{BlobId, Principal};
 use forge_contract::Watched;
-use scheduler_contract::RunRefused;
+use scheduler_role::RunRefused;
 
 use crate::runner::{CheckOutput, Ended};
 use crate::{Event, Op, PageRequest, Query};

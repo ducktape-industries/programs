@@ -15,8 +15,8 @@ use crate::state::{
 };
 use crate::words;
 use forge_contract::{Op, OpReply, Principal, Revision, Settings, Verdict, valid_repo_name};
-use ownership_contract::{Party, Writers};
-use policy_view::link::{Act, Change};
+use ownership_role::{Letting, Party, Writers};
+use policy_view::link;
 
 /// Whether the op, once it lands, has a change merged, on its way in, or approved.
 fn finishes(op: &Op) -> bool {
@@ -433,11 +433,8 @@ impl Forge {
             cx.notify();
             return;
         }
-        let change = Change {
-            come: vec![party],
-            gone: Vec::new(),
-        };
-        self.set_writers(Act::Change(change), say!(granting_write_access), cx);
+        let comes = link::between(&[], &[party]);
+        self.set_writers(comes, say!(granting_write_access), cx);
     }
 
     // The number typed is let go once its account writes; a refusal leaves it in the field.
@@ -453,44 +450,37 @@ impl Forge {
     }
 
     pub(crate) fn revoke(&mut self, writer: Writer, cx: &mut Context<Self>) {
-        let act = match writer {
-            Writer::Everyone => Act::Pick(Writers::Owner),
-            Writer::Party(party) => Act::Change(Change {
-                come: Vec::new(),
-                gone: vec![party],
-            }),
+        let to = match writer {
+            Writer::Everyone => Letting::Whole(Writers::Owner),
+            Writer::Party(party) => link::between(&[party], &[]),
         };
-        self.set_writers(act, say!(revoking_write_access), cx);
+        self.set_writers(to, say!(revoking_write_access), cx);
     }
 
-    fn set_writers(&mut self, act: Act, label: &str, cx: &mut Context<Self>) {
+    fn set_writers(&mut self, to: Letting, label: &str, cx: &mut Context<Self>) {
         let repo = self.repo_name();
         let item = policy_view::Item {
             program: self.program().to_owned(),
             key: forge_contract::owned_repo_key(&repo),
             label: policy_view::Label::Name(say!(repo_writers, repo)),
         };
-        let owner = self.repo_owner_on_record();
-        let let_in = match &act {
-            Act::Change(change) => change.come.clone(),
-            Act::Pick(_) => Vec::new(),
+        let is_on_record = self.repo_owner_on_record().is_some();
+        let let_in = match &to {
+            Letting::Amended { add, .. } => add.clone(),
+            Letting::Whole(_) => Vec::new(),
         };
         let of = repo.clone();
         let id = self.issue(self.settings_scope(), None, label, cx);
         let host = cx.host();
         let steps = async move {
             let key = forge_contract::repo_key(&repo);
-            let access = act.access_step(&host, &item.program, &key);
+            let access = link::access_step(&host, &item.program, &key, &to);
             let mut steps: Vec<_> = access.await?.into_iter().collect();
-            match owner {
-                Some(owner) => {
-                    let first = steps.len() as u32;
-                    steps.extend(act.steps(&host, item, owner, first).await?);
-                }
-                None if steps.is_empty() => {
-                    return Err(view::host::malformed(say!(repo_has_no_owner_on, repo)));
-                }
-                None => {}
+            if is_on_record {
+                steps.push(link::let_write(&host, item, to).await?);
+            }
+            if steps.is_empty() {
+                return Err(view::host::malformed(say!(repo_has_no_owner_on, repo)));
             }
             Ok(steps)
         };

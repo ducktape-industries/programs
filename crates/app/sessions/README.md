@@ -36,16 +36,16 @@ An empty room keeps its leader and makes no commits, however long it is empty. T
 It fits what many people change many times a second and nobody needs a record of, such as where each one stands. What
 has to last or be read by other programs belongs in an ordinary op.
 
-1. An op of your program opens the room: `sessions_contract::declare` with the room's name, the length of a tick and the
+1. An op of your program opens the room: `sessions_trait::declare` with the room's name, the length of a tick and the
    blocks between two commits, and a `live::grant` that lets players publish their own input track and hear the room's state.
 2. Your program's `session` handler takes each input, which comes with the account that signed it. The same inputs
    have to come to the same state on every computer, so it asks nothing of other programs and reads no clock.
-3. `sessions_contract::turns::takes` answers whether an input is new, so one sent twice counts once.
+3. `sessions_trait::turns::takes` answers whether an input is new, so one sent twice counts once.
 4. Say in your program's words which op opens the room and that sending it again is how a room that stopped comes back.
 
 # Inside sessions
 
-The sessions role. A member node runs a room's session off chain: the room program's own code, on the kernel's runtime, one call per player input. Each period it commits the session here. A tick whose root the node forged is settled by the kernel replaying that tick alone. `Op`, `Query` and `Reply` are `sessions_contract`'s (`contract/`); it re-exports the shapes they carry (`Row`, `Committed`, `Log`), which are `abi::session`'s, since the node reads them too.
+The sessions role. A member node runs a room's session off chain: the room program's own code, on the kernel's runtime, one call per player input. Each period it commits the session here. A tick whose root the node forged is settled by the kernel replaying that tick alone. `Op`, `Query` and `Reply` are `sessions_contract`'s (`contract/`); it re-exports the shapes they carry (`Row`, `Committed`, `Log`), which are `abi::session`'s, since the node reads them too. What an installed app asks is the `sessions-role` crate (`crates/roles/sessions`), which any program in the role answers.
 
 A node sends `Unsigned` and `Fail` from the protocol version `RoomFaults` on, so a network Sets this program before that version begins there. An earlier `sessions` does not know `Fail`, so a room does not say why nobody leads it. It also asks for the range of a commit found unsigned with only that one input left out, which no such node commits, so that room waits for the Set.
 

@@ -1,9 +1,5 @@
-//! What a reader is shown of the roster: no name the access program's read lists keep from the
-//! account a key signs as, or from the account a program names in its query. The kernel, and a
-//! program asking for itself, see every name.
-
-use ::program::{Error, Origin, ProgramId, QueryCtx, unexpected_reply};
-use identity_contract::ReadingAccount as _;
+//! What a reader is shown of the roster: no name a read list keeps from them.
+use ::program::{Error, ProgramId, QueryCtx};
 
 use crate::{Before, Change, Entry, Reply, Standing};
 
@@ -13,27 +9,8 @@ pub(crate) struct Shown {
 
 impl Shown {
     pub(crate) fn to(ctx: &QueryCtx) -> Result<Shown, Error> {
-        let env = ctx.env();
-        let reader = match (&env.origin, ctx.reads_for()) {
-            (Origin::Signed(key), _) => access_contract::Reader::Key(key.clone()),
-            (Origin::Program(_), Some(_)) => match ctx.reading()?.account() {
-                Some(account) => access_contract::Reader::Account(account),
-                None => access_contract::Reader::Key(Vec::new()),
-            },
-            (Origin::Root, _) | (Origin::Program(_), None) => {
-                return Ok(Shown { unread: Vec::new() });
-            }
-        };
-        let Some(bound) = env.roles.get(abi::role::ACCESS).cloned() else {
-            return Ok(Shown { unread: Vec::new() });
-        };
-        let asked = access_contract::Query::Readable { reader };
-        match ctx.query::<access_contract::Query, access_contract::Reply>(&bound, &asked)? {
-            access_contract::Reply::Readable(readable) => Ok(Shown {
-                unread: readable.unread,
-            }),
-            other => Err(unexpected_reply(&bound, "Readable", &other)),
-        }
+        let unread = programs_role::unread(ctx)?;
+        Ok(Shown { unread })
     }
 
     pub(crate) fn reads(&self, name: &str) -> bool {
@@ -57,7 +34,7 @@ impl Shown {
         programs
     }
 
-    fn standing(&self, standing: Standing) -> Standing {
+    pub(crate) fn standing(&self, standing: Standing) -> Standing {
         let Standing {
             mut names,
             program,
@@ -174,6 +151,9 @@ impl Shown {
                 Reply::ListedViews(page)
             }
             Reply::Owner { .. }
+            | Reply::Names(_)
+            | Reply::Changes { .. }
+            | Reply::Carries(_)
             | Reply::Namespace { .. }
             | Reply::Lands(_)
             | Reply::MayUpdate(_)

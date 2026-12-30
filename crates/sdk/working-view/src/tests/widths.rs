@@ -46,7 +46,10 @@ fn in_each_language(reads: impl Fn()) {
 }
 
 fn line_of(stands: Stands) -> Line {
-    let stood = Stood { stands, since: 0 };
+    let stood = Stood {
+        stands,
+        since: Some(0),
+    };
     let mut names = Names {
         account: &mut |_| "tech".into(),
         waits: &Waits::default(),

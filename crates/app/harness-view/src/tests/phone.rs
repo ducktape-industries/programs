@@ -184,10 +184,7 @@ fn the_managers_sheet_edits_starts_forks_and_takes_back() {
     tap(&mut cx, &["agent-actions", "agent-sheet-remove"]);
     assert_eq!(
         cx.host().requests::<Submit<Identity>>(),
-        [identity::Op::SetScript {
-            account: SCOUT,
-            script: None
-        }]
+        [taken_back(SCOUT)]
     );
     assert!(cx.has_text("My agents"), "{:?}", cx.texts());
 
@@ -213,12 +210,17 @@ fn the_agent_sheet_renames_suspends_and_revokes_for_its_manager() {
     assert_eq!(
         cx.host().requests::<Submit<Identity>>(),
         [
-            identity::Op::SetName {
+            identity_role::Op::SetName {
                 account: SCOUT,
                 name: "Scout II".into()
             },
-            identity::Op::Suspend { account: SCOUT },
-            identity::Op::Revoke { account: SCOUT },
+            identity_role::Op::Pause {
+                account: SCOUT,
+                paused: true
+            },
+            identity_role::Op::RevokeMany {
+                accounts: vec![SCOUT]
+            },
         ]
     );
 }

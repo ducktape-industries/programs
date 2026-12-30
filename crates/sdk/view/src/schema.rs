@@ -8,8 +8,9 @@ use std::ops::{Deref, Range};
 use std::rc::Rc;
 
 use ::program::schema::SECTION;
+use abi::BlobId;
+use abi::open::{self, Open};
 use abi::section::schema::Types;
-use abi::{BlobId, open};
 use borsh::schema::{BorshSchemaContainer, Declaration, Definition, Fields};
 use borsh_json::{Fault, Interface};
 use futures::FutureExt as _;
@@ -280,9 +281,15 @@ async fn program_about(host: &Host, code: BlobId) -> Option<String> {
 }
 
 async fn listed_alone(host: &Host, name: &str) -> Result<Option<BlobId>, Unread> {
-    let views = host.query_all_where_known(|page| programs_contract::ask::Views { page });
-    let views = views.await.map_err(Unread::Refused)?.unwrap_or_default();
-    let listed = views.into_iter().find(|listed| listed.name == name);
+    let named = host.query_where_known(programs_role::ask::Names {
+        names: vec![name.to_owned()],
+        at_height: None,
+    });
+    let named = named.await.map_err(Unread::Refused)?.unwrap_or_default();
+    let listed = named
+        .first()
+        .and_then(Open::read)
+        .and_then(|name| name.view);
     Ok(listed.map(|listed| listed.view))
 }
 
@@ -352,7 +359,7 @@ fn has(interface: &Interface, query: &str) -> bool {
 }
 
 async fn code_of(host: &Host, program: &str) -> Result<BlobId, Unread> {
-    let asked = programs_contract::ask::Program(program.to_owned());
+    let asked = programs_role::ask::Program(program.to_owned());
     let (_, entry) = host.query(asked).await.map_err(Unread::Refused)?;
     Ok(entry.ok_or(Unread::NoProgram)?.code)
 }

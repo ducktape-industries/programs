@@ -1,5 +1,7 @@
 //! The `pages` program's contract: the ops it takes, the questions it answers and the rows
 //! it keeps, for whoever speaks to it without its code.
+#![allow(deprecated)]
+mod before;
 pub mod discussed;
 mod examples;
 pub mod markdown;
@@ -9,6 +11,7 @@ pub mod text;
 
 pub use ::program::AccountNumber;
 use abi::open::Open;
+pub use before::Held;
 use borsh::{BorshDeserialize, BorshSchema, BorshSerialize};
 pub use presence::Presence;
 pub use store::{PageRequest, PageResponse, PageRows};
@@ -500,7 +503,8 @@ pub enum Op {
     Seen { page: PageId, seq: u64 } = 3,
     #[tool_op(ends = at_once, description = "Take a page away, and that page alone: it leaves every list and search, page answers null for it, and it takes no edit and no comment. The pages filed under it stay, and are Ungrouped until someone files them. Nothing is erased: whoever could read it can still ask for its blocks and comments, and bring_back returns it whole. A shared page's maker alone, or a home page's account. One they removed already stays removed, and is not refused.", example = crate::examples::remove_page)]
     RemovePage { page: PageId } = 7,
-    #[tool_op(ends = at_once, description = "Sent by conversations alone, as it takes over the comment notes pages kept in earlier builds: pages lets go of those that through names, an empty through saying that all were taken.", example = crate::examples::handed)]
+    #[deprecated(note = "pages holds no comments: whoever keeps its conversations has them all")]
+    #[tool_op(ends = at_once, description = "Changes nothing: it told pages which of the comments it once kept itself had been taken over.")]
     Handed { through: Vec<u8> } = 14,
     #[tool_op(ends = at_once, description = "Write markdown into a page as new blocks after the block after, which stands right under parent (parent null: the page itself; after null: first there), all or none. It changes and replaces nothing that stands. It reads headings, lists (a sub-list under the item it is indented under), to-dos (- [x] lands ticked), quotes, callouts (> [!NOTE]), <details> toggles, tables, dividers, raw HTML and fenced code, of which mermaid and json-render are drawn; ![name](/path/in/files.png) is a picture that lies in files, and <duck://...> alone on a line a card of what it names. In the words, **strong**, *emphasis*, `code`, ~~strikethrough~~, [title](url), bare https:// and duck:// links, and <@N>, which shows account N's name and tells them. The page's title is not among it: a leading # is a heading. Answers the new blocks' numbers in the order they stand, a table's or a toggle's before those inside it: the next part goes after the last one that stands right under parent. tag is any number of yours, given back on the page's feed. Whoever may edit the page.", returns = Vec<u64>, example = crate::examples::write_markdown)]
     WriteMarkdown {
@@ -617,7 +621,7 @@ pub enum Query {
     #[ask(Reply::LinkPreviews(::store::labels::Labels))]
     #[tool_query(description = "What links into pages are called, by the parts after the program: [page], [page, block], [page, block, comments], [page, v, n] and [page, run, n] each read as the page's title; null for a page that is missing or removed, or a path that names none. One unless page says more; go on with next.", example = crate::examples::link_previews)]
     LinkPreviews(::store::labels::LinkPreviews) = 18,
-    #[ask(Reply::Discussable(Option<conversations_contract::Access>))]
+    #[ask(Reply::Discussable(Option<resource_trait::before::Access>))]
     #[tool_query(description = "For conversations: a page's access, or none where pages has no such page. For a page kept in a Personal Workspace only its keeper, conversations and the chain are answered; any other reader gets none.", example = crate::examples::discussable)]
     Discussable { kind: String, id: String } = 19,
     #[ask(Reply::MayPost(bool))]
@@ -627,27 +631,33 @@ pub enum Query {
         id: String,
         sender: ::program::Principal,
     } = 20,
-    #[ask(Reply::Label(Option<conversations_contract::Label>))]
+    #[ask(Reply::Label(Option<resource_trait::Label>))]
     #[tool_query(description = "What an object of pages is called, and the parts of the link that opens it: a page <page>, a block <page>.<block> or a version <page>.v<n>, each by its page's title. Null for a missing or removed page, and for one in a Personal Workspace to anyone but its owner.", example = crate::examples::label)]
     Label { kind: String, id: String } = 21,
-    #[ask(Reply::Held(conversations_contract::Held))]
-    #[tool_query(description = "For conversations alone: the next limit rows of the comment notes pages kept before conversations, every note as a message under its block, then whom each page told, then the thread rows they leave.", example = crate::examples::held)]
+    #[deprecated(note = "pages holds no comments: ask whoever keeps its conversations for them")]
+    #[ask(Reply::Held(crate::Held))]
+    #[tool_query(
+        description = "Answers no rows: it handed over the comments pages once kept itself."
+    )]
     Held { limit: u32 } = 22,
+    #[deprecated(note = "pages holds no comments: ask whoever keeps its conversations for them")]
     #[ask(Reply::Holds(bool))]
-    #[tool_query(description = "For conversations: whether pages still holds a comment note by this message id from before conversations, so no new post takes it while the notes move.", example = crate::examples::holds)]
+    #[tool_query(
+        description = "Answers false: it said whether pages still kept a comment by this message id itself."
+    )]
     Holds { message_id: String } = 23,
-    #[ask(Reply::Hearing(Option<conversations_contract::Hearing>))]
+    #[ask(Reply::Hearing(Option<resource_trait::Hearing>))]
     #[tool_query(description = "For conversations: who hears a page by default, its owner (whoever made it) at All; none where pages has no such page, and for a page kept in a Personal Workspace to any reader but its keeper, conversations and the chain.", example = crate::examples::hearing)]
     Hearing { kind: String, id: String } = 24,
-    #[ask(Reply::Link(Option<conversations_contract::Linked>))]
+    #[ask(Reply::Link(Option<resource_trait::before::Linked>))]
     #[tool_query(description = "For conversations: the page a page link's tail, <page>, names.", example = crate::examples::link)]
     Link { tail: Vec<String> } = 25,
-    #[ask(Reply::Label(Option<conversations_contract::Label>))]
+    #[ask(Reply::Label(Option<resource_trait::Label>))]
     #[tool_query(description = "For conversations: what a part of a page is called and pages' link to it: a block [block:<id>] reads as its first line and [page, block, comments]; none for a removed page or block, or another part, and for a page kept in a Personal Workspace to any reader but its keeper, conversations and the chain.", example = crate::examples::part_label)]
     PartLabel {
         kind: String,
         id: String,
-        anchor: Vec<conversations_contract::Part>,
+        anchor: Vec<resource_trait::Part>,
     } = 26,
     #[ask(Reply::Hits(PageResponse<crate::Hit>))]
     #[tool_query(description = "Find a page by its title or by words in it, in one place (shared is every page but those in somebody's home): first the pages whose title holds every word of text (in_title), then those with one block that does, with the first such block, the newest page first in each. Words are matched as they are typed, in capitals or not: a page that says money back is not found by refund, so ask again with fewer words, or with others its writer may have used, before you say there is none. The last word may be the start of one, and letters of a script written without spaces are found inside words. An answer may hold fewer than its limit, or none, and still go on: read on while next is there. A text with no word in it is refused.", example = crate::examples::search)]
@@ -656,7 +666,7 @@ pub enum Query {
         text: String,
         list: PageRequest,
     } = 27,
-    #[ask(Reply::Place(Option<conversations_contract::Address>))]
+    #[ask(Reply::Place(Option<resource_trait::Address>))]
     #[tool_query(description = "For conversations: the conversation place an object pages tells attribution about sits at: a page <page> and a version <page>.v<n> at the page's own conversation, a block <page>.<block> at the page's [block:<block>] part, where its comments are; null for a removed or missing page or block, and for a page kept in a Personal Workspace to any reader but its keeper, conversations and the chain.", example = crate::examples::place_of)]
     PlaceOf { kind: String, id: String } = 28,
     #[ask(Reply::Editing(PageResponse<crate::Editor>))]
@@ -687,7 +697,7 @@ pub enum Query {
     Words {
         change: Box<notifier_trait::Reported>,
     } = 35,
-    #[ask(Reply::Place(Option<conversations_contract::Address>))]
+    #[ask(Reply::Place(Option<resource_trait::Address>))]
     #[tool_query(description = "For conversations: the conversation place a page link's tail names, read from the tail alone: a page <page> is the page's own conversation, a block <page>/<block>, or its comments <page>/<block>/comments, the page's [block:<block>] part; null for a version, a run or any other tail. It says nothing of whether the page or the block is there.", example = crate::examples::link_place)]
     LinkPlace { tail: Vec<String> } = 36,
     #[ask(Reply::Presence(Option<Open<crate::Presence>>))]
@@ -752,15 +762,15 @@ pub enum Reply {
     Authors(PageResponse<Author>) = 14,
     Cursor(u64) = 15,
     LinkPreviews(::store::labels::Labels) = 17,
-    Discussable(Option<conversations_contract::Access>) = 18,
+    Discussable(Option<resource_trait::before::Access>) = 18,
     MayPost(bool) = 19,
-    Label(Option<conversations_contract::Label>) = 20,
-    Held(conversations_contract::Held) = 21,
+    Label(Option<resource_trait::Label>) = 20,
+    Held(Held) = 21,
     Holds(bool) = 22,
-    Hearing(Option<conversations_contract::Hearing>) = 23,
-    Link(Option<conversations_contract::Linked>) = 24,
+    Hearing(Option<resource_trait::Hearing>) = 23,
+    Link(Option<resource_trait::before::Linked>) = 24,
     Hits(PageResponse<Hit>) = 25,
-    Place(Option<conversations_contract::Address>) = 26,
+    Place(Option<resource_trait::Address>) = 26,
     Alone(bool) = 28,
     Titles(PageRows<Titled>) = 29,
     Words(Option<Box<notifier_trait::Words>>) = 30,

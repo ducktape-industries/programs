@@ -57,6 +57,9 @@ pub trait Method: sealed::Sealed {
     /// The program a node method is addressed to, so a test host can key on
     /// it; `None` for the host's own methods.
     const TARGET: Option<&'static str> = None;
+    /// Whether [`Self::TARGET`] names a trait, whichever program implements it: a role's own crate may be
+    /// called the same.
+    const BY_TRAIT: bool = false;
     type Request: std::fmt::Debug;
     type Reply;
     /// Why the op this method sent did not go, by its program's word or the way there; `None` from a
@@ -239,6 +242,11 @@ impl Call {
     /// `P` itself in an act of several ops ([`BulkStep`]). A view built with this says that it sends it.
     pub fn op<P: Interface>(program: impl Into<String>, op: &P::Op) -> Self {
         asks::every_op::<P>();
+        Self::unmarked::<P>(program, op)
+    }
+
+    /// [`Self::op`] by whoever says itself which op of `P` the view sends (`program::asks::act`).
+    pub fn unmarked<P: Interface>(program: impl Into<String>, op: &P::Op) -> Self {
         Self {
             target: program.into(),
             body: asked_as::<P, _>(op),
@@ -264,10 +272,31 @@ fn asked_as<P: Interface, T: BorshSerialize>(asked: &T) -> Vec<u8> {
     }
 }
 
-/// What `P` was asked in a call: one by a trait names whichever program fills the trait's role.
+/// Whom a call asks what `P` is asked: a role's own crate says the role, in whose place the view SDK puts
+/// the program that fills it.
+const fn target_of<P: Interface>() -> &'static str {
+    match (P::BY_ROLE, P::ROLE) {
+        (true, Some(role)) => role,
+        _ => P::NAME,
+    }
+}
+
+/// `P` by its own name, for a request that goes there whoever fills which role.
+pub const fn by_name<P: Interface>() -> &'static str {
+    assert!(
+        !P::BY_ROLE,
+        "whichever program fills the role is asked: an op of it goes by Host::send"
+    );
+    P::NAME
+}
+
+/// What `P` was asked in a call: one by a trait or of a role names whichever program fills the role.
 fn read_as<P: Interface, T: BorshDeserialize>(call: &[u8]) -> Result<T, String> {
     let Some(of) = P::TRAIT else {
-        return decode(&called(call, P::NAME)?);
+        return match P::BY_ROLE {
+            true => decode(&crate::decode_asked::<Call>(call)?.body),
+            false => decode(&called(call, P::NAME)?),
+        };
     };
     let call: Call = crate::decode_asked(call)?;
     let called = Called::read(&call.body).filter(|called| called.of == of);
@@ -289,7 +318,8 @@ impl<P: Interface> sealed::Sealed for Query<P> {}
 impl<P: Interface> Method for Query<P> {
     const KIND: &'static str = NamedQuery::KIND;
     const SINCE: u32 = NamedQuery::SINCE;
-    const TARGET: Option<&'static str> = Some(P::NAME);
+    const TARGET: Option<&'static str> = Some(target_of::<P>());
+    const BY_TRAIT: bool = P::TRAIT.is_some();
     type Request = P::Query;
     type Reply = P::Reply;
     fn leave_mark() {
@@ -297,7 +327,7 @@ impl<P: Interface> Method for Query<P> {
     }
     fn encode_request(request: &P::Query) -> Vec<u8> {
         crate::encode(&Call {
-            target: P::NAME.into(),
+            target: target_of::<P>().into(),
             body: asked_as::<P, _>(request),
         })
     }
@@ -539,7 +569,8 @@ impl<P: Interface> sealed::Sealed for Submit<P> {}
 impl<P: Interface> Method for Submit<P> {
     const KIND: &'static str = NamedSubmit::KIND;
     const SINCE: u32 = NamedSubmit::SINCE;
-    const TARGET: Option<&'static str> = Some(P::NAME);
+    const TARGET: Option<&'static str> = Some(target_of::<P>());
+    const BY_TRAIT: bool = P::TRAIT.is_some();
     type Request = P::Op;
     type Reply = Submitted;
     fn leave_mark() {
@@ -556,7 +587,7 @@ impl<P: Interface> Method for Submit<P> {
     }
     fn encode_request(request: &P::Op) -> Vec<u8> {
         crate::encode(&Call {
-            target: P::NAME.into(),
+            target: const { by_name::<P>() }.into(),
             body: asked_as::<P, _>(request),
         })
     }
@@ -594,7 +625,7 @@ impl<P: Interface> sealed::Sealed for Changes<P> {}
 impl<P: Interface> Method for Changes<P> {
     const KIND: &'static str = NamedChanges::KIND;
     const SINCE: u32 = NamedChanges::SINCE;
-    const TARGET: Option<&'static str> = Some(P::NAME);
+    const TARGET: Option<&'static str> = Some(by_name::<P>());
     type Request = ();
     type Reply = Option<Change>;
     fn encode_request(_: &()) -> Vec<u8> {
@@ -709,12 +740,13 @@ impl<P: Interface> sealed::Sealed for Watch<P> {}
 impl<P: Interface> Method for Watch<P> {
     const KIND: &'static str = PROGRAM_WATCH.name;
     const SINCE: u32 = PROGRAM_WATCH.since;
-    const TARGET: Option<&'static str> = Some(P::NAME);
+    const TARGET: Option<&'static str> = Some(target_of::<P>());
+    const BY_TRAIT: bool = P::TRAIT.is_some();
     type Request = P::Query;
     type Reply = Option<P::Reply>;
     fn encode_request(request: &P::Query) -> Vec<u8> {
         crate::encode(&Call {
-            target: P::NAME.into(),
+            target: target_of::<P>().into(),
             body: asked_as::<P, _>(request),
         })
     }

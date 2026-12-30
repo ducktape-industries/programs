@@ -17,7 +17,7 @@ pub use files_trait::{EntryInfo, Node, PUT_FOR, TAKEN_OUT_BY};
 use std::collections::BTreeMap;
 pub use store::contents::Span;
 pub use store::{PageRequest, PageResponse, PageRows};
-pub use tables::{OWNED, PathGuard, guard_key};
+pub use tables::{PathGuard, guard_key};
 pub use text_reads::grep;
 pub use text_reads::grep::Fold;
 
@@ -63,7 +63,7 @@ pub enum Op {
         message: String,
         changes: Vec<Change>,
     } = 1,
-    #[tool_op(ends = at_once, description = "Guard a path you own: from then on you alone write it and everything beneath it that keeps no guard of its own, until you let others in with ownership AmendItem, by the key GuardKey answers. It keeps nobody from reading. Its owner alone guards it (Owner): the account that made it, in a home the account whose home it is, in a program's root that program. It starts on the owner's default policy for files.path, their Only me where they set none. A path guarded already keeps its guard and policy as they are.", example = examples::guard)]
+    #[tool_op(ends = at_once, description = "Guard a path you own: from then on you alone write it and everything beneath it that keeps no guard of its own, until you let others in with ownership's LetWrite, by the key GuardKey answers. It keeps nobody from reading. Its owner alone guards it (Owner): the account that made it, in a home the account whose home it is, in a program's root that program. It starts on the owner's default policy for files.path, their Only me where they set none. A path guarded already keeps its guard and policy as they are.", example = examples::guard)]
     Guard { path: String } = 5,
     #[tool_op(ends = at_once, description = "Drop a path's guard, so the guard above it decides again, else anyone. Whom the guard's policy admits. A path with no guard of its own is left as it is.", example = examples::unguard)]
     Unguard { path: String },
@@ -144,7 +144,7 @@ pub enum Op {
         program: String,
         key: delivery::FolderKey,
     },
-    #[tool_op(ends = at_once, description = "Set the most bytes a new file holds on this network, or lift the limit with null; a founding sets none. From then on a commit that puts a larger file, sealed or not, is refused whole, naming the file's path, its size and the limit. A larger file already here stays: it reads, moves, and may be put again at its path with the same bytes. The validators' vote or an account holding files' name (programs Owner). FileLimit answers it.", example = examples::set_file_limit)]
+    #[tool_op(ends = at_once, description = "Set the most bytes a new file holds on this network, or lift the limit with null; a founding sets none. From then on a commit that puts a larger file, sealed or not, is refused whole, naming the file's path, its size and the limit. A larger file already here stays: it reads, moves, and may be put again at its path with the same bytes. The validators' vote or an account holding files' name (programs' Names). FileLimit answers it.", example = examples::set_file_limit)]
     SetFileLimit { bytes: Option<u64> },
     #[tool_op(ends = at_once, description = "Goes on by itself, so nobody has to send it: open the halo lane on which a company folder's node answers a search (`<files>/search`), unless halo lists it already. files sends it as a network founds or adds it, and a node that places files as it loads. Any account, or a node an account claimed.", example = examples::open_lanes)]
     OpenLanes,
@@ -152,7 +152,7 @@ pub enum Op {
     SweepRemoved,
     #[tool_op(ends = at_once, description = "Close a sealed folder: it goes with everything under it, its key records and its group, for good. A personal folder is its account's to close, any other whoever may remove its path. key names the seal being closed, so one sealed since stays: a personal folder's current verifier (PersonalFolder), a group folder's group id (Sealed). Nothing sealed under a key is read without it, so when no device holds a personal folder's key any more (FolderHolders), or no device is left in a folder's group, this is how the place is used again: seal another after it. Returns the new snapshot's id.", returns = BlobId, example = examples::close_sealed)]
     CloseSealed { path: String, key: Vec<u8> },
-    #[tool_op(ends = at_once, description = "Sent by a person's device, through Files or ducktape-sealed, never by an agent. Start another folder in place of a sealed group folder no reader's device opens any more, and keep that one whole: to, a free path, is made, guarded and sealed with the same read, recover and audit policies and layout, and FolderBeside names it from then on. Every file and key record of the folder at path stays where it is, and opens again if a device that holds its key comes back; CloseSealed is what deletes them. key names the seal this is done for, the folder's group id (Sealed). Whom the folder's write policy admits, from a reader's device, which becomes leaf 0 of to's group as SealFolder has it; to belongs to them and starts on their default policy, so set who writes it in the same frame (ownership Relink). Refused while the folder started before it is still sealed, so of two people who ask at once one starts it. Returns the new snapshot's id.", returns = BlobId, example = examples::seal_folder_beside)]
+    #[tool_op(ends = at_once, description = "Sent by a person's device, through Files or ducktape-sealed, never by an agent. Start another folder in place of a sealed group folder no reader's device opens any more, and keep that one whole: to, a free path, is made, guarded and sealed with the same read, recover and audit policies and layout, and FolderBeside names it from then on. Every file and key record of the folder at path stays where it is, and opens again if a device that holds its key comes back; CloseSealed is what deletes them. key names the seal this is done for, the folder's group id (Sealed). Whom the folder's write policy admits, from a reader's device, which becomes leaf 0 of to's group as SealFolder has it; to belongs to them and starts on their default policy, so set who writes it in the same frame (ownership's LetWrite). Refused while the folder started before it is still sealed, so of two people who ask at once one starts it. Returns the new snapshot's id.", returns = BlobId, example = examples::seal_folder_beside)]
     SealFolderBeside {
         path: String,
         key: Vec<u8>,
@@ -628,7 +628,7 @@ pub enum Query {
     #[tool_query(description = "The entries of a directory at the head as a person reads them: its folders first, then the rest, each by name, a page at a time. Else it is Folder: the answer changes only when what stands right in the directory does, and a page goes on by name, whatever was committed since the page before it.", example = examples::listing)]
     Listing { path: String, page: PageRequest },
     #[ask(Reply::GuardKey(Option<GuardKey>))]
-    #[tool_query(description = "Who may write path starts here: the guarded path that decides it, itself or the nearest above, and that path's key in the ownership program. Ownership's Effective, asked with this program and that key, answers the policy: its owner, who always may write, and whom else it lets. Relink, with the same key, puts the path under another policy of its owner's. null where nothing guards path, so anyone writes it, and for a path in a sealed folder the reader may not read.", example = examples::guard_key)]
+    #[tool_query(description = "Who may write path starts here: the guarded path that decides it, itself or the nearest above, and that path's key in the ownership program. Ownership's Rule, of that item of this program's, answers the policy: its owner, who always may write, and whom else it lets. Relink, with the same key, puts the path under another policy of its owner's. null where nothing guards path, so anyone writes it, and for a path in a sealed folder the reader may not read.", example = examples::guard_key)]
     GuardKey { path: String },
     #[ask(Reply::LinkEnds(::store::ends::Endings))]
     #[tool_query(description = "What ends a wait at each of the link paths given, for whoever is about to wait there, a page at a time: a path outside a sealed personal folder always Comes, at the next commit that names it or a path below it. Null for a path where nothing ends a wait. An omitted limit answers one path.", example = examples::link_ends)]

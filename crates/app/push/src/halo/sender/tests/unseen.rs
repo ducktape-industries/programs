@@ -11,8 +11,8 @@ const COMPUTER: u8 = 7;
 
 fn received_on(key: u8, through: u64) {
     ON.with_borrow_mut(|node| {
-        node.put(RECORD, RECEIVED.key(&ADA), abi::encode(&through));
-        node.put(RECORD, RECEIVED_ON.key(&ADA), abi::encode(&vec![key]));
+        let on = Some(vec![key]);
+        node.received = Some(Received { through, on });
     });
 }
 
@@ -25,7 +25,7 @@ fn beside_a_computer() -> MockChain {
 
 fn alerted(chain: &MockChain, seq: u64) {
     alerts(RECORD, seq, None);
-    hears(chain, changed(FOLLOWED, Vec::new())).unwrap();
+    hears(chain, another()).unwrap();
 }
 
 fn waited(chain: &MockChain, through: u64) {
@@ -42,7 +42,7 @@ fn seen(chain: &MockChain, key: u8, change: u64) {
         sealed: abi::encode(&Open::of(&saw)),
     };
     let (at, said) = (SEEN.key(&(ADA, change)), abi::encode(&said));
-    ON.with_borrow_mut(|node| node.put(crate::PROGRAM, at.clone(), said.clone()));
+    ON.with_borrow_mut(|node| node.rows.insert(at.clone(), said.clone()));
     hears(chain, changed(SAW, vec![(at, Some(said))])).unwrap();
 }
 
@@ -154,7 +154,7 @@ fn every_alert_nobody_saw_goes_from_a_phone_that_is_gone_to_the_one_before_it() 
     }
     seen(&chain, PHONE, 2);
     alerts(RECORD, 5, Some(3));
-    hears(&chain, changed(FOLLOWED, Vec::new())).unwrap();
+    hears(&chain, another()).unwrap();
     let before = sent().len();
     hears(&chain, changed(ENROLLED, gone(PHONE))).unwrap();
     assert_eq!(went()[before..], [(2, 1), (2, 4)]);
@@ -169,7 +169,7 @@ fn an_alert_that_waited_as_the_route_closed_goes_nowhere_once_it_is_back() {
     alerted(&chain, 2);
     closed(true);
     alerts(RECORD, 3, Some(1));
-    hears(&chain, changed(FOLLOWED, Vec::new())).unwrap();
+    hears(&chain, another()).unwrap();
     waited(&chain, 2);
     closed(false);
     alerted(&chain, 4);
@@ -200,8 +200,8 @@ fn an_alert_the_node_refused_to_keep_back_waits_all_the_same() {
     let chain = beside_a_computer();
     alerts(RECORD, 1, None);
     refuses("handed.15");
-    assert!(hears(&chain, changed(FOLLOWED, Vec::new())).is_err());
-    hears(&chain, unanswered(FOLLOWED, Vec::new())).unwrap();
+    assert!(hears(&chain, another()).is_err());
+    hears(&chain, unanswered(the_notices(), Vec::new())).unwrap();
     assert!(sent().is_empty());
     waited(&chain, 1);
     assert_eq!(sent(), [(PHONE, 1, What::Notice)]);
@@ -228,7 +228,7 @@ fn what_an_older_sender_kept_is_read_once_and_leaves_a_place_it_still_reads() {
         hears(&chain, Event::Placed { id: 1 }).unwrap();
         phone(PHONE, 1);
         alerts(RECORD, 2, Some(1));
-        hears(&chain, changed(FOLLOWED, Vec::new())).unwrap();
+        hears(&chain, another()).unwrap();
         assert_eq!(sent(), [(PHONE, 2, What::Over { added: 1 })]);
         ON.with_borrow(|node| {
             assert!(!node.secrets.contains_key("marked.15"));
@@ -294,7 +294,7 @@ fn hands_the_batch_that_stood<M: BorshSerialize>(mark: M) {
     hears(&chain, Event::Placed { id: 1 }).unwrap();
     phone(PHONE, 1);
     alerts(RECORD, 2, Some(1));
-    hears(&chain, changed(FOLLOWED, Vec::new())).unwrap();
+    hears(&chain, another()).unwrap();
     let over = (PHONE, 2, What::Over { added: 1 });
     assert_eq!(sent(), [(PHONE, 1, What::Notice), over]);
     ON.with_borrow(|node| {

@@ -1,5 +1,5 @@
 //! What a person reads before a folder goes, and what is sent of what they pick.
-use hierarchy::{Child, Fate, Leaving, Sends};
+use hierarchy_trait::{Child, Fate, Leaving, Sends};
 use view::methods::{BulkStep, Bulked, Call, HostSession, NamedSubmit, OpBulk, Session, Submitted};
 
 use super::network::Network;
@@ -28,12 +28,12 @@ fn thing_in_it(item: &str, fate: Fate) -> Leaving {
     let program = item.split('/').next().unwrap_or_default();
     let goes = sends(program, &format!("end {item}"));
     let with_all = match fate {
-        Fate::Gone => vec![goes],
+        Fate::Gone | Fate::Recoverable => vec![goes],
         Fate::Ended => vec![goes, unfiled(item)],
         Fate::OverAlready | Fate::Stays => vec![unfiled(item)],
     };
     Leaving {
-        child: Child::Entry(item.to_owned()),
+        child: entry(item),
         fate,
         with_all: Some(with_all),
         alone: Some(vec![unfiled(item)]),
@@ -52,8 +52,8 @@ fn folder_in_it(folder: u64) -> Leaving {
 
 fn first_days_folder() -> Vec<Leaving> {
     vec![
-        thing_in_it("pages/1", Fate::Gone),
-        thing_in_it("pages/2", Fate::Gone),
+        thing_in_it("pages/1", Fate::Recoverable),
+        thing_in_it("pages/2", Fate::Recoverable),
         thing_in_it("task/7", Fate::Ended),
         thing_in_it("task/8", Fate::OverAlready),
         thing_in_it("chat/founders", Fate::Ended),
@@ -75,10 +75,7 @@ fn sidebar_with(leaving: Vec<Leaving>, kept: Option<u64>) -> TestAppContext {
     workspace_host(&cx, &tree);
     cx.host().fills(tasks_trait::NAME, Some("task"));
     cx.host().fills(rooms_trait::NAME, Some("chat"));
-    seated_where(
-        &mut cx,
-        vec![(pages_contract::PROGRAM.to_owned(), "pages".to_owned())],
-    );
+    seated(&mut cx);
     cx
 }
 
@@ -137,7 +134,7 @@ fn a_folder_with_things_in_it_says_what_becomes_of_each_before_anything_is_sent(
     for line in [
         "Delete the folder Tutorials?",
         "The folders inside it are deleted too, with either delete button. What they hold is treated like everything else here.",
-        "Deleted: 2 pages. You can bring them back from Deleted pages.",
+        "Deleted: 2 items in pages. You can bring them back there.",
         CANCELLED,
         CLOSED,
         "Deleted: 1 item in sketch.",
@@ -235,7 +232,7 @@ fn where_nothing_is_theirs_to_take_away_the_folder_goes_alone_or_not_at_all() {
 fn a_folder_of_many_goes_a_page_after_another_and_stops_where_one_is_refused() {
     let page = store::LISTED as usize;
     let mut leaving: Vec<Leaving> = (0..page * 2)
-        .map(|at| thing_in_it(&format!("pages/{at}"), Fate::Gone))
+        .map(|at| thing_in_it(&format!("pages/{at}"), Fate::Recoverable))
         .collect();
     leaving.push(folder_in_it(1));
     let mut cx = sidebar_with(leaving, None);
@@ -344,8 +341,8 @@ fn the_question_is_korean_where_its_reader_is() {
     reads(&cx, "Tutorials 폴더를 지울까요?");
     reads(
         &cx,
-        "지워지는 페이지: 2개. ‘지운 페이지’에서 되살릴 수 있습니다.",
+        "지워지는 것: pages 앱에서 만든 것 2개. 그 앱에서 되살릴 수 있습니다.",
     );
-    let given = ["Tutorials", "Mine", "Drafts", "sketch"];
+    let given = ["Tutorials", "Mine", "Drafts", "pages", "sketch"];
     assert_eq!(cx.left_in_english(&given), [""; 0]);
 }

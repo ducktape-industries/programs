@@ -2,10 +2,13 @@
 
 ## Programs and roles
 
-Whatever speaks to a program (a view, the app, another program) links that
-program's contract crate, its folder's `contract/`: the program's name, its
+A program's contract crate, its folder's `contract/`, holds its name, its
 `Op`, `Query` and `Reply`, the rows they carry and `Contract`, the type that
-names it. A program's own code is linked by its wasm crates, by an
+names it. The program's own view and node code speak by it. Everybody else asks whichever
+program fills a role, by the role's crate (`crates/roles`) or a trait (`crates/traits`), and links
+another program's contract only as one of the pairs that founding's `tests/named.rs`
+lists ([docs/roles.md](roles.md), "Who may know a program by name").
+A program's own code is linked by its wasm crates, by an
 extension's own node code, by founding and `rig`, which seat real programs,
 and by tests' `[dev-dependencies]`. founding's build script refuses any other
 link, and a program with no contract. A wasm crate exports its program and
@@ -50,8 +53,8 @@ account the frame acts as, and hands it to the program as `ctx.sender()`.
 Before an op runs (not a reply and not the chain's own call), the host
 asks the target program what the op needs and has the access role check
 it. A role is an interface, so another program that speaks it can fill the
-role: what the kernel asks of one is `abi::kernel`, and the rest is the contract
-crate of the program here that fills it.
+role: what the kernel asks of one is `abi::kernel`, and what everybody else does
+is the role's crate in `crates/roles`.
 [`docs/roles.md`](roles.md) has the roles, the account model,
 the update path, and how to write a program for a role.
 
@@ -257,9 +260,10 @@ The tree vocabulary, manifests, and five-function Wasm ABI are unchanged.
    reads old bytes otherwise and for an op or a query that is gone, and exits 1 on
    any `!`. `--decoded` compares only
    the replies and op returns, what another program built against OLD reads of
-   NEW. The tools repo's `schema-check.py` holds each Set to both, against the code that
-   runs and the program's listed readers (`crates/system/programs/README.md`, "A
-   published op or query stays").
+   NEW. The tools repo holds each Set to both: its `schema-check.py` against the code that
+   runs (`crates/system/programs/README.md`, "A published op or query stays"), and its
+   `deploy-check.py` against every program and view that asks it or that it asks, by
+   `runs-together` here (`crates/sdk/pack/src/together.rs`).
 6. A new program: `make new-program NAME=x`, then `make new-view NAME=x-view`;
    each prints what to do next, down to its place in `crates/sdk/founding`
    ([`crates/system/programs/README.md`](../crates/system/programs/README.md) walks it).
@@ -526,8 +530,8 @@ ships. `crates/sdk/pack` itself is built in a folder of the target directory nam
 it stands in: cargo tells a checkout's crates apart by their path within it, so in one folder for all, those
 of the SDK pinned before would stand for this one's.
 What the view asks of other programs is written into the packed code (`ducktape.asks`), each with the part of
-that program's interface it asks. Those of this repository's programs are read from
-`crates/sdk/founding/interfaces` of this checkout. For a view that asks a program of another repository,
+that program's interface it asks. Those of this repository's programs, and what each role is asked by its
+own crate (`validators-role.schema`), are read from `crates/sdk/founding/interfaces` of this checkout. For a view that asks a program of another repository,
 `--interfaces NAMESPACE=FOLDER` names the folder that holds the interfaces of that namespace's programs, each
 as `<its crate>.schema`; a pack that finds none is refused naming the program.
 `tools/pack.sh [--fast] [--interfaces NAMESPACE=FOLDER].. --alone VIEW_CRATE OUT` packs a view with no program

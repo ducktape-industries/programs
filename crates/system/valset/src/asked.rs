@@ -6,9 +6,9 @@ use std::collections::BTreeSet;
 use ::program::within::{Sealed, call, filled_by};
 use ::program::{AccountNumber, BlobId, Error, ExecCtx, ProgramId, QueryCtx, Reply, wrong_state};
 use approvals_trait::{Choice, Op as Approvals, Settled};
-use awaits_contract::{Ending, Ends as _, Unhindered, WorkEnd};
-use identity_contract::{AsksAccount as _, CallsAccount as _};
-use scheduler_contract::run_apart;
+use awaits_role::{Ending, Ends as _, Unhindered, WorkEnd};
+use identity_role::{AsksAccount as _, CallsAccount as _};
+use scheduler_role::run_apart;
 use store::{Map, PageRequest, Set};
 use valset_contract::request_key;
 
@@ -61,7 +61,7 @@ pub(crate) fn ask(
     note: String,
     from: Option<String>,
 ) -> Result<(), Error> {
-    identity_contract::in_person(ctx)?;
+    identity_role::in_person(ctx)?;
     let by = ctx.sender_account()?;
     ctx.env().role(abi::role::APPROVALS)?;
     let stands = stands_whole(ctx, &motion)?;

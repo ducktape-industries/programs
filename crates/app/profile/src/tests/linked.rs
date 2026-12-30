@@ -4,8 +4,8 @@ use ::program::{ExecCtx, MockChain, Origin, Program, QueryCtx};
 use abi::Roles;
 use crosspond::Crosspond;
 use crosspond::{CertificateKind, Delivery, LinkId, Packet, Relay};
-use identity_contract::mock::Profiles as _;
-use identity_contract::{Kind as AccountKind, Profile as Account};
+use identity_role::mock::Profiles as _;
+use identity_role::{Kind as AccountKind, Profile as Account};
 use profile_protocol::{Answer, Blob as Picture, Entry as Shown, Value as Told};
 use protocol::{Delivered, Envelope, Protocol};
 
@@ -26,16 +26,11 @@ struct Owners;
 impl Program for Owners {
     const NAME: &'static str = "ownership";
     type Op = ();
-    type Query = ownership_contract::Query;
-    type Reply = ownership_contract::Reply;
+    type Query = ownership_role::Query;
+    type Reply = ownership_role::Reply;
 
-    fn query(_: &QueryCtx, query: ownership_contract::Query) -> Result<Self::Reply, Error> {
-        Ok(match query {
-            ownership_contract::Query::Owners => {
-                ownership_contract::Reply::Owners(Some(OWNERS_GROUP))
-            }
-            _ => ownership_contract::Reply::InGroup(true),
-        })
+    fn query(_: &QueryCtx, query: ownership_role::Query) -> Result<Self::Reply, Error> {
+        Ok(Owns::network_of([ORTHORY, EDDY]).answer(&query))
     }
 }
 

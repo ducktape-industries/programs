@@ -1,31 +1,24 @@
-//! What rings the account, on both designs: the step kept, one picked and sent whole, and a refusal
-//! that puts back what stood.
+//! Notifications frames the screen of whichever program tells this network's accounts, and says so where none
+//! does.
 use super::*;
-use notifications_trait::{AlertOf, Asked as Notifications, Op, PageRows, Query as Asks, Reply};
-use notifier_trait::Reason;
 
-const MESSAGES: &str = "acme/talks";
+pub(super) const TELLS: &str = "acme/bell";
 
-pub(super) fn kept(cx: &TestAppContext, asked: &'static [(&'static str, &'static str)]) {
-    cx.host().fills(messaging_trait::NAME, Some(MESSAGES));
-    cx.host().handle::<Query<Notifications>>(move |q| match q {
-        Asks::Alerts { account: 7, .. } => {
-            let items = asked.iter().map(|(program, reason)| AlertOf {
-                program: (*program).into(),
-                reason: Reason::Defined((*reason).into()),
-            });
-            Ok(Reply::Alerts(PageRows {
-                items: items.collect(),
-                next: None,
-            }))
-        }
-        q => panic!("only what the account asked for: {q:?}"),
-    });
+pub(super) fn told_by(cx: &TestAppContext, program: Option<&'static str>) {
+    cx.host().fills(notifications_trait::NAME, program);
 }
 
-fn opened(touch: bool, asked: &'static [(&'static str, &'static str)]) -> TestAppContext {
+fn framed(cx: &TestAppContext) -> Option<String> {
+    match cx.find("settings/notifications")? {
+        wire::Node::Embed { link, .. } => Some(link.clone()),
+        _ => panic!("what rings the account is no frame"),
+    }
+}
+
+fn opened(touch: bool, program: Option<&'static str>) -> TestAppContext {
     let mut cx = fixture("ready", false);
-    kept(&cx, asked);
+    told_by(&cx, program);
+    cx.run_until_parked();
     if touch {
         cx.simulate_touch(true);
         cx.simulate_resize(390., 844.);
@@ -36,121 +29,27 @@ fn opened(touch: bool, asked: &'static [(&'static str, &'static str)]) -> TestAp
     cx
 }
 
-fn picked(cx: &TestAppContext) -> Vec<&'static str> {
-    let on = |step: &&str| {
-        let row = cx.interactivity(&format!("settings/notifications/{step}"));
-        row.aria.toggled == Some(view::Toggled::True)
-    };
-    let steps = ["called", "answers", "everything"];
-    steps.into_iter().filter(on).collect()
-}
-
-fn sent(cx: &TestAppContext) -> Vec<Op> {
-    cx.host().requests::<Submit<Notifications>>()
-}
-
-fn asking(reasons: &[&str]) -> Op {
-    let named = |name: &&str| Reason::Defined((*name).into());
-    Op::AlertMeOf {
-        program: MESSAGES.into(),
-        reasons: reasons.iter().map(named).collect(),
-    }
-}
-
 #[test]
-fn whoever_chose_nothing_is_rung_only_by_what_calls_them_and_picks_answers_in_one_press() {
+fn the_screen_of_whichever_program_tells_accounts_stands_in_the_pane() {
     for touch in [false, true] {
-        let mut cx = opened(touch, &[("somebody-elses", "thread")]);
-        assert_eq!(picked(&cx), ["called"], "touch {touch}");
-        cx.host()
-            .handle::<Submit<Notifications>>(|_| Ok(view::testing::applied(Vec::new())));
-        cx.simulate_click("settings/notifications/answers");
-        cx.run_until_parked();
-        assert_eq!(sent(&cx), [asking(&["thread"])], "touch {touch}");
-        assert_eq!(picked(&cx), ["answers"], "touch {touch}");
+        for program in [TELLS, "ducktape-industries/attribution"] {
+            let cx = opened(touch, Some(program));
+            let link = framed(&cx).unwrap();
+            let own = format!("/@{program}");
+            assert!(link.ends_with(&own), "{link}, touch {touch}");
+        }
     }
 }
 
 #[test]
-fn the_step_kept_stands_whichever_way_it_was_asked_for() {
-    let answers = opened(false, &[(MESSAGES, "thread")]);
-    assert_eq!(picked(&answers), ["answers"]);
-    let all = &[
-        (MESSAGES, "thread"),
-        (MESSAGES, "here"),
-        (MESSAGES, "listen"),
-    ];
-    let mut everything = opened(false, all);
-    assert_eq!(picked(&everything), ["everything"]);
-    everything
-        .host()
-        .handle::<Submit<Notifications>>(|_| Ok(view::testing::applied(Vec::new())));
-    everything.simulate_click("settings/notifications/called");
-    everything.run_until_parked();
-    assert_eq!(sent(&everything), [asking(&[])]);
-    let none_of_them = opened(false, &[(MESSAGES, "watch")]);
-    assert!(picked(&none_of_them).is_empty());
+fn where_no_program_tells_accounts_the_pane_says_so() {
+    let cx = opened(false, None);
+    assert_eq!(framed(&cx), None);
+    assert!(cx.find("settings/notifications/none").is_some());
 }
 
 #[test]
-fn a_step_on_its_way_stands_and_one_refused_gives_way_to_what_is_kept() {
-    let mut cx = opened(false, &[]);
-    cx.host().never::<Submit<Notifications>>();
-    cx.simulate_click("settings/notifications/answers");
-    cx.run_until_parked();
-    assert_eq!(picked(&cx), ["answers"]);
-    cx.simulate_click("settings/notifications/everything");
-    cx.run_until_parked();
-    assert_eq!(sent(&cx).len(), 1, "one write is out at a time");
-
-    let mut cx = opened(false, &[]);
-    cx.host()
-        .refuse::<Submit<Notifications>>("unauthorized", "This key may not choose.");
-    cx.simulate_click("settings/notifications/answers");
-    cx.run_until_parked();
-    assert_eq!(picked(&cx), ["called"]);
-    assert!(
-        cx.find("settings/notifications/refused").is_some(),
-        "{:?}",
-        cx.texts()
-    );
-}
-
-#[test]
-fn the_arrows_walk_the_steps_and_enter_picks_the_one_they_stand_on() {
-    let mut cx = opened(false, &[]);
-    cx.host()
-        .handle::<Submit<Notifications>>(|_| Ok(view::testing::applied(Vec::new())));
-    cx.simulate_focus("settings/notifications/steps");
-    cx.simulate_key_down("settings/notifications/steps", "down");
-    cx.run_until_parked();
-    assert!(sent(&cx).is_empty(), "a walk is no pick");
-    assert_eq!(picked(&cx), ["called"]);
-    cx.simulate_key_down("settings/notifications/steps", "enter");
-    cx.run_until_parked();
-    assert_eq!(sent(&cx), [asking(&["thread"])]);
-}
-
-#[test]
-fn what_the_node_does_not_answer_is_said_and_asked_again() {
-    let mut cx = fixture("ready", false);
-    cx.host()
-        .refuse::<Query<Notifications>>("unavailable", "Your choice can't be read.");
-    cx.simulate_click("settings/nav/notifications");
-    cx.run_until_parked();
-    assert!(
-        cx.has_text("Your choice can't be read."),
-        "{:?}",
-        cx.texts()
-    );
-    kept(&cx, &[(MESSAGES, "thread")]);
-    cx.simulate_click("settings/notifications-retry");
-    cx.run_until_parked();
-    assert_eq!(picked(&cx), ["answers"]);
-}
-
-#[test]
-fn a_key_with_no_account_is_offered_no_step() {
+fn a_key_with_no_account_is_offered_no_notifications() {
     let cx = fixture("unregistered", false);
     assert!(cx.find("settings/nav/notifications").is_none());
 }

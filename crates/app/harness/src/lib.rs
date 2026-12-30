@@ -92,7 +92,6 @@ mod resume;
 mod retired;
 mod room_for_a_person;
 mod room_rules;
-mod rooms;
 mod routes;
 mod schema;
 mod sessions;
@@ -106,6 +105,7 @@ mod tallies;
 #[cfg(test)]
 mod tests;
 mod threads;
+mod timelines;
 mod told_managers;
 mod tools;
 mod transcript;
@@ -125,17 +125,15 @@ mod wakes;
 mod watches;
 mod whole_turns;
 mod wire;
+mod works;
 mod written;
 
 sentence::sentences!();
 
 use borsh::{BorshDeserialize, BorshSchema, BorshSerialize};
-pub use by_trait::describe_by_trait;
 pub use gate::{agent_key, conversation_key, kept_key, thread_key};
 pub use harness_contract::*;
 pub use program::Harness;
-
-pub const OWNED: [&str; 1] = [<state::Conversations as store::Kind>::KIND];
 
 pub const PART: &str = "part";
 

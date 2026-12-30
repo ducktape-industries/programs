@@ -134,7 +134,7 @@ fn a_refused_phone_roster_says_why_and_retry_asks_again() {
 fn a_phone_roster_with_nobody_in_it_says_so() {
     let mut cx = TestAppContext::new();
     cx.host().handle::<Query<Identity>>(knows(vec![]));
-    cx.host().handle::<Query<Valset>>(seats(None));
+    cx.host().handle::<Query<Validators>>(seats(None));
     cx.host().fills(rooms_trait::NAME, None);
     cx.open::<Members>();
     on_a_phone(&mut cx);
@@ -376,7 +376,7 @@ fn a_member_page_with_no_such_account_says_so() {
 fn ada_before_the_roster(answer: impl FnOnce(&mut TestAppContext)) -> TestAppContext {
     let mut cx = TestAppContext::new();
     answer(&mut cx);
-    cx.host().never::<Query<ownership::Ownership>>();
+    cx.host().never::<Query<ownership_role::Contract>>();
     cx.host().fills(rooms_trait::NAME, None);
     let view = cx.open::<Members>();
     on_a_phone(&mut cx);
@@ -400,6 +400,7 @@ fn a_member_page_says_why_the_account_was_refused_and_retry_reads_it_again() {
     });
     assert!(cx.has_text("Account 11") && cx.has_text("identity is not running here"));
     respond(&mut cx);
+    cx.run_until_parked();
     cx.simulate_click("members-retry");
     cx.run_until_parked();
     assert!(cx.has_text("User · 1 device"));

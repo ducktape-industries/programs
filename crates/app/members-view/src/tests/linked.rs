@@ -1,8 +1,8 @@
 //! Someone of a linked network, opened by the link their name is anywhere: who they are and where,
 //! and the one conversation with them, on the desk and on a phone.
 use super::*;
-use abi::open::Later;
-use identity::{Being, FOREIGN, Reply, Standing};
+use abi::open::Open;
+use identity::{FOREIGN, Nature, Standing};
 use view::methods::LinkPlace;
 
 type Logos = Query<profile_trait::Asked>;
@@ -12,29 +12,13 @@ const LINK: identity::LinkId = 2;
 
 #[derive(Clone, Copy)]
 struct Afar {
-    being: Being,
+    nature: Nature,
     home: Option<&'static str>,
 }
 
-fn as_identity_says(reply: Reply, afar: Afar) -> Reply {
-    let Reply::Faces(faces) = reply else {
-        return reply;
-    };
-    let told = |face: identity::Face| match face.number {
-        AFAR => identity::Face {
-            being: Some(afar.being),
-            home: Later(afar.home.map(str::to_owned)),
-            ..face
-        },
-        _ => face,
-    };
-    let faces = faces.into_iter().map(|face| face?.read().map(told));
-    Reply::Faces(faces.map(|face| face.map(Into::into)).collect())
-}
-
-fn read_by_who_runs_this_network(touch: bool, being: Being) -> TestAppContext {
+fn read_by_who_runs_this_network(touch: bool, nature: Nature) -> TestAppContext {
     let home = Some("meadow");
-    read_of(touch, Afar { being, home })
+    read_of(touch, Afar { nature, home })
 }
 
 fn read_of(touch: bool, afar: Afar) -> TestAppContext {
@@ -46,11 +30,14 @@ fn read_of(touch: bool, afar: Afar) -> TestAppContext {
         account: 20,
     };
     let known = knows([everyone(), vec![account(AFAR, "robin", there)]].concat());
-    cx.host()
-        .handle::<Query<Identity>>(move |query| match query {
-            identity::Query::Operates { .. } => Ok(Reply::Operates(true)),
-            query => known(query).map(|reply| as_identity_says(reply, afar)),
-        });
+    let known = told(known, move |known| {
+        if known.number == AFAR {
+            known.nature = Some(Open::of(&afar.nature));
+            known.home = afar.home.map(str::to_owned);
+        }
+    });
+    cx.host().handle::<Query<Identity>>(known);
+    owned::owned_by(&mut cx, true);
     cx.host().never::<Logos>();
     cx.open::<Members>();
     if touch {
@@ -69,7 +56,7 @@ fn read_of(touch: bool, afar: Afar) -> TestAppContext {
 #[test]
 fn someone_of_a_linked_network_is_shown_by_the_name_they_go_by_and_what_is_held_here() {
     for touch in [false, true] {
-        let mut cx = read_by_who_runs_this_network(touch, Being::Person);
+        let mut cx = read_by_who_runs_this_network(touch, Nature::Person);
         for text in [
             "meadow/robin",
             "account 20 on meadow",
@@ -103,7 +90,7 @@ fn open_dm_opens_the_room_shared_with_the_linked_network() {
     let room = rooms_trait::direct::across(7, 20, LINK);
     let room = ducklink::mint("testnet#0a1b2c3d", ROOMS, &[&room]).unwrap();
     for touch in [false, true] {
-        let mut cx = read_by_who_runs_this_network(touch, Being::Person);
+        let mut cx = read_by_who_runs_this_network(touch, Nature::Person);
         cx.simulate_click("members-open-dm");
         let opened = cx.host().visited(LinkPlace::Here);
         assert_eq!(opened, std::slice::from_ref(&room), "touch {touch}");
@@ -112,7 +99,7 @@ fn open_dm_opens_the_room_shared_with_the_linked_network() {
 
 #[test]
 fn an_agent_of_a_linked_network_is_told_as_one() {
-    let agent = Being::Agent {
+    let agent = Nature::Agent {
         standing: Standing::Active,
     };
     for touch in [false, true] {
@@ -130,7 +117,7 @@ fn an_agent_of_a_linked_network_is_told_as_one() {
 fn neither_a_bare_name_nor_a_number_here_stands_for_someone_whose_network_is_called_nothing() {
     for touch in [false, true] {
         let afar = Afar {
-            being: Being::Person,
+            nature: Nature::Person,
             home: None,
         };
         let cx = read_of(touch, afar);

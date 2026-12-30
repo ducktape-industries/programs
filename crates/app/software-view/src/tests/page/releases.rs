@@ -678,7 +678,7 @@ fn what_came_for_an_app_by_the_name_it_had_before_its_rename_updates_that_app() 
             ("files", 7),
             (release::PROGRAM, RELEASE_RUNS),
         ],
-        renames: Some(vec![(CROSSPOND, RUNS_AS)]),
+        renames: vec![(CROSSPOND, RUNS_AS)],
         ..on_release(two_came())
     });
     reads(&cx, &["2 new versions", "Crosspond"]);
@@ -688,15 +688,6 @@ fn what_came_for_an_app_by_the_name_it_had_before_its_rename_updates_that_app() 
     press(&mut cx, "apps-update");
     assert_eq!(asked(&cx), [vote(vec![to(RUNS_AS, NEW_CROSSPOND, 6)])]);
     assert!(told(&cx).is_empty());
-}
-
-#[test]
-fn a_programs_too_old_to_say_what_was_renamed_renamed_nothing() {
-    let cx = network(Network {
-        renames: None,
-        ..on_release(two_came())
-    });
-    reads(&cx, &["2 new versions"]);
 }
 
 #[test]

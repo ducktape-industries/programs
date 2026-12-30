@@ -3,9 +3,11 @@
 //! what the person gives, sealed to the chosen node, made into an account on model's sign-in lane.
 use std::collections::BTreeMap;
 
-use halo_contract as halo;
-use hosting_view::Door;
+use abi::open::Open;
+use computers_view::Door;
+use halo_role as halo;
 use model_contract::sign_in::{Answer, Begun, DRAWN, Given, Offered, Opening, SEALING};
+use ownership_role::{WhichGroup, WhichMembers};
 use serde::{Deserialize, Serialize};
 use view::host::all_pages;
 use view::methods::{CallLane, CatchAsk, HaloAt, HostRandom, LaneCall, LinkCatch};
@@ -474,26 +476,27 @@ pub(crate) fn beside<'a>(
 }
 
 pub(crate) async fn model_nodes(host: Host) -> Result<ModelNodes, Error> {
-    let asked = programs_contract::ask::Program(model_contract::PROGRAM.to_owned());
+    let asked = programs_role::ask::Program(model_contract::PROGRAM.to_owned());
     let Some(running) = host.query(asked).await?.1 else {
         return Ok(ModelNodes::default());
     };
     let slots = all_pages(|after| {
-        let asked = halo::ask::SlotsOf {
+        host.query(halo::ask::Slots {
             program: running.program.clone(),
+            node: None,
+            taking: None,
             after,
             limit: None,
-        };
-        let reply = host.query(asked);
-        async move { reply.await.map(|(_, placements, next)| (placements, next)) }
+        })
     })
     .await?;
+    let slots = slots.iter().filter_map(Open::read);
+    let slots = slots.map(|slot| slot.placement);
     let holds = |slot: &halo::Placement| {
         let mut needs = model_contract::HOLDS_A_KEY.iter();
         needs.all(|need| slot.grants.contains(need))
     };
-    let slots = slots.into_iter().filter(holds);
-    let nodes: Vec<Vec<u8>> = slots.map(|slot| slot.node).collect();
+    let nodes: Vec<Vec<u8>> = slots.filter(holds).map(|slot| slot.node).collect();
     let mut owners = BTreeMap::new();
     for node in &nodes {
         let listed = host.query(halo::ask::Node { key: node.clone() }).await?;
@@ -522,8 +525,12 @@ async fn orders(host: &Host, account: u64) -> Result<bool, Error> {
     let Some(group) = host.query(model_contract::ask::Owners).await? else {
         return Ok(false);
     };
-    host.query(ownership_contract::ask::InGroup { group, account })
-        .await
+    let asked = ownership_role::ask::GroupWith {
+        of: WhichGroup::Number(group),
+        members: WhichMembers::These(vec![account]),
+    };
+    let group = host.query(asked).await?.and_then(|group| group.read());
+    Ok(group.is_some_and(|group| group.members.items.contains(&account)))
 }
 
 pub(crate) async fn held(host: Host, me: Option<u64>) -> Result<Held, Error> {
@@ -672,7 +679,7 @@ impl Models {
         cx.reread(
             self,
             |view| &mut view.served.here,
-            |_, reading| hosting_view::door(reading.host(), HaloAt::Node),
+            |_, reading| computers_view::door(reading.host(), HaloAt::Node),
             Self::read_here,
         );
     }

@@ -4,6 +4,7 @@
 use abi::BlobId;
 use abi::role::halo::{BLOBS, BlobsAsk};
 use base64::Engine as _;
+use blob::parts::{KIND, SIZE};
 use model_wire::{Block, Class, Event, Failure};
 use program::Ctx;
 
@@ -43,9 +44,9 @@ pub(crate) fn drawing(event: &Event) -> Result<Drawing, String> {
         let bytes = base64::engine::general_purpose::STANDARD
             .decode(data)
             .map_err(|error| format!("the image the provider drew is not base64: {error}"))?;
-        let pieces = bytes.chunks(files_contract::CHUNK_SIZE as usize);
+        let pieces = bytes.chunks(SIZE as usize);
         drawing.images.push((pieces.len(), bytes.len() as u64));
-        let blobs = pieces.map(|piece| (files_contract::CHUNK.to_owned(), piece.to_vec()));
+        let blobs = pieces.map(|piece| (KIND.to_owned(), piece.to_vec()));
         drawing.ask.blobs.extend(blobs);
     }
     Ok(drawing)

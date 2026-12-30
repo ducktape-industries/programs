@@ -42,6 +42,32 @@ fn kinds(layout: &Layout) -> &'static [identity_contract::DeviceKind] {
     }
 }
 
+/// The network's own computer among a folder's readers, with the key a secret for it is sealed to:
+/// its device entry as it stands, where that is still the one it reads the folder by.
+pub async fn node_of<H: FilesHost>(
+    host: &H,
+    sealed: &SealedState,
+) -> Result<Option<(Vec<u8>, [u8; 32])>, Error> {
+    for leaf in sealed.group.leaves.iter().flatten() {
+        let asked = identity_contract::ask::DeviceEntry {
+            key: leaf.device.clone(),
+            program: files_contract::PROGRAM.into(),
+        };
+        let Some(record) = host.query(asked).await? else {
+            continue;
+        };
+        let entry = record.entries.first();
+        let live = entry.filter(|entry| entry.mls_signature_key == leaf.mls_signature_key);
+        match (record.kind, live) {
+            (identity_contract::DeviceKind::Node, Some(entry)) => {
+                return Ok(Some((leaf.device.clone(), entry.agreement_key)));
+            }
+            _ => continue,
+        }
+    }
+    Ok(None)
+}
+
 async fn seeded<H: FilesHost>(host: &H) -> Result<(), Error> {
     if !mls_member::random::seeded() {
         mls_member::random::seed(host.random32().await?);

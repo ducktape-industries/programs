@@ -2,8 +2,8 @@
 //! alone; a search reads every room until those from before are. links_found adds the direct rooms a
 //! reader has, by whom each is with, whom identity finds, and last the archived rooms, which are put
 //! away and stand in no list, so that whoever wants one back gets to it.
-use ::program::{AccountNumber, Error, ExecCtx, QueryCtx, unexpected_reply};
-use identity_contract::name;
+use ::program::{AccountNumber, Error, ExecCtx, QueryCtx};
+use identity_role::{Which, ask, name};
 use store::found::{FoundBy, FoundLink};
 use store::{Indexed, PageRequest, PageResponse, PageRows, Set};
 
@@ -174,21 +174,17 @@ fn with_those_named(
     typed: &str,
     page: &PageRequest,
 ) -> Result<PageRows<RoomName>, Error> {
-    let identity = &ctx.env().role(abi::role::IDENTITY)?.clone();
-    let asked = identity_contract::Query::Named {
+    let which = Which::Named {
         starts: typed.to_owned(),
         programs: false,
-        page: page.clone(),
     };
-    let found = match ctx.query(identity, &asked)? {
-        identity_contract::Reply::Found(found) => found,
-        other => return Err(unexpected_reply(identity, "Named", &other)),
-    };
+    let page = page.clone();
+    let found = ctx.ask_role(ask::Find { which, page })?.accounts;
     let mut rooms = Vec::new();
-    for face in found.items.iter().filter_map(|face| face.read()) {
-        let id = direct_room(account, &face);
+    for with in found.items.iter().filter_map(|with| with.read()) {
+        let id = direct_room(account, &with);
         if CHANNELS.has(ctx, &id) {
-            let name = face.called();
+            let name = with.called();
             rooms.push(RoomName { id, name });
         }
     }

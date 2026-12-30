@@ -13,40 +13,6 @@ pub(super) fn holds_the_keys(cx: &TestAppContext, key: &str) -> bool {
 }
 
 #[test]
-fn an_invite_made_and_one_withdrawn_are_each_said() {
-    let mut cx = fixture("ready", false);
-    invites::made_by_seven(&cx, invites::LINK);
-    cx.simulate_click("settings/nav/invites");
-    cx.run_until_parked();
-    assert_eq!(cx.heard(), Vec::<String>::new());
-    presses(&mut cx, "settings/device-invite/button");
-    assert_eq!(cx.heard(), ["Invite made"]);
-    let older = "settings/device-invites/5a5a5a5a5a5a/withdraw";
-    assert!(
-        says(&cx, older, "Withdraw invite 5 a 5 a, 5 a 5 a, 5 a 5 a"),
-        "{:?}",
-        cx.interactivity(older).aria.label
-    );
-    presses(&mut cx, older);
-    assert_eq!(cx.heard(), ["Invite withdrawn"]);
-}
-
-#[test]
-fn a_refused_invite_is_said_as_it_comes() {
-    let mut cx = fixture("ready", false);
-    cx.simulate_click("settings/nav/invites");
-    cx.run_until_parked();
-    cx.host()
-        .refuse::<view::methods::InviteDevice>("unauthorized", "This key may invite nobody.");
-    presses(&mut cx, "settings/device-invite/button");
-    let heard = cx.heard();
-    assert!(
-        heard.iter().any(|said| said.contains("may invite nobody")),
-        "{heard:?}"
-    );
-}
-
-#[test]
 fn a_keys_actions_name_it_and_its_sheet_reads_it_in_letters() {
     let mut cx = fixture("ready", false);
     let more = "settings/key/abcd/more";

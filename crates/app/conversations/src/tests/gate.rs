@@ -2,7 +2,6 @@
 //! its author's to edit, the resource's program deletes any message in it, and a list the author
 //! sets in the access program lets others edit it.
 use ::program::{MockChain, Origin, Ownership, Party, code};
-use identity_contract::mock::Profiles as _;
 
 use super::rooms::{ROOMS, open_on};
 use super::{at, key, open, room};
@@ -15,7 +14,7 @@ const LINK: &str = "https://example.com/post";
 
 fn chain() -> MockChain {
     let mut chain = MockChain::default();
-    identity_contract::mock::answer_identity(&chain);
+    identity_role::mock::answer_identity(&chain);
     chain.seat::<crate::Conversations>(crate::PROGRAM);
     chain.seat::<access::Access>("access");
     chain.register(crate::PROGRAM, 900);
@@ -136,9 +135,9 @@ fn a_message_is_its_authors_and_the_resources_program_deletes_it() {
 
 #[test]
 fn whoever_operates_the_network_deletes_any_message_and_edits_none() {
-    let chain = chain();
+    let mut chain = chain();
     post(&chain, BO, "m1", "hello");
-    chain.operate(3);
+    super::owned_by(&mut chain, CY);
     let unauthorized = Err(code::UNAUTHORIZED.to_owned());
     assert_eq!(run(&chain, signed(CY), &edit(1)), unauthorized);
     run(&chain, signed(CY), &delete(1)).unwrap();

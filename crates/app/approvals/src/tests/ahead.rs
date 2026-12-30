@@ -5,11 +5,11 @@ use abi::kernel::identity::Ask::RegisterProgram;
 use ahead_trait::Ahead;
 use attribution::Reason;
 use borsh::{BorshDeserialize, BorshSchema, BorshSerialize};
-use identity::{Consent, Holder, NamedOp, Op as Identity, Script, had_it_sent};
+use identity::{Consent, Doing, Holder, NamedOp, Op as Identity, Script, WholeOp, had_it_sent};
 use store::Item;
 
 use super::*;
-use crate::{ALWAYS_APPROVE, APPROVE, DECLINE, LinkOp, PageResponse, ProgramOp, as_one};
+use crate::{ALWAYS_APPROVE, APPROVE, DECLINE, LinkOp, ProgramOp, as_one};
 
 const ADAS: u8 = 1;
 const BOBS: u8 = 2;
@@ -86,7 +86,12 @@ fn town_running(code: Vec<u8>) -> Town {
     chain.seat::<awaits::Awaits>(awaits::PROGRAM);
     chain.seat::<Shop>(SHOP);
     let mut host = chain.host(identity::PROGRAM).borrow_mut();
-    let lists_no_computer = |_: Env, _: &[u8]| Ok(abi::encode(&halo_contract::Reply::Node(None)));
+    let lists_no_computer = |_: Env, _: &[u8]| {
+        Ok(abi::encode(&halo_role::Reply::Computers {
+            computers: Vec::new(),
+            next: None,
+        }))
+    };
     let halo = MockHost::role(abi::role::HALO);
     host.siblings.insert(halo, Box::new(lists_no_computer));
     host.verifier = Some(Box::new(|_, _, _, _, _| true));
@@ -238,19 +243,8 @@ impl Town {
 
     /// From now on `owner` is the one owner this network has.
     fn is_owned_by(&self, owner: AccountNumber) {
-        use ownership_contract::{Query as Asked, Reply as Told};
-        let answer = move |env: Env, asked: &[u8]| {
-            let told = match abi::decode::<Asked>(asked).unwrap() {
-                Asked::Owners => Told::Owners(Some(1)),
-                Asked::Members { group: 1, .. } => Told::Members(PageResponse {
-                    height: env.height,
-                    items: vec![owner],
-                    next: None,
-                }),
-                other => panic!("approvals asks ownership who the owners are, not {other:?}"),
-            };
-            Ok(abi::encode(&told))
-        };
+        let owns = ownership_role::mock::Owns::network_of([owner]);
+        let answer = move |_: Env, asked: &[u8]| owns.answered(asked);
         let ownership = MockHost::role(abi::role::OWNERSHIP);
         let mut host = self.chain.host(PROGRAM).borrow_mut();
         host.siblings.insert(ownership, Box::new(answer));
@@ -402,10 +396,13 @@ fn nobody_asks_as_a_person_whose_requests_somebody_agreed_to() {
         signers: vec![town.bob],
         from: TASK.into(),
     };
-    let as_ada = Identity::ActFor {
+    let as_ada = Identity::ActAs {
         account: town.ada,
-        program: PROGRAM.into(),
-        op: abi::encode(&ask),
+        by: None,
+        what: Doing::Ops(vec![WholeOp {
+            program: PROGRAM.into(),
+            op: abi::encode(&ask),
+        }]),
     };
     let chain = &town.chain;
     let refused = chain.submit_acting(HARNESS, town.agent, identity::PROGRAM, &as_ada);

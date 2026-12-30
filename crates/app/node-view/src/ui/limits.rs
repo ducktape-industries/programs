@@ -1,7 +1,6 @@
 //! On the page of the reader's own computer: how much of it the network may use, and in the page's place
 //! the fields that change that (`limits.rs`).
 use halo_contract::Share;
-use hosting_view::Computer;
 use view::Div;
 use view::design::{Field, Kind as Press, Ladder};
 use view::prelude::*;
@@ -9,6 +8,7 @@ use view::prelude::*;
 use super::computers::{button, cancels, head, moves, network, refusal, verbs};
 use super::parts::{self, Elsewhere};
 use crate::computers::Read;
+use crate::hosting::Computer;
 use crate::limits::{Entry, KINDS, Kind};
 use crate::{Nodes, words};
 
@@ -57,7 +57,7 @@ pub(super) fn section(
     };
     let ask = button(CHANGE, label, Press::Outline, ask, ladder, theme);
     let ask = ask.enabled(!view.owned.is_busy()).into_any_element();
-    let runner = view.runner.program();
+    let runner = view.seats.runner.program();
     let used = (computer.on()).any(|does| runner == Some(does.program.as_str()));
     let used = used.then(|| parts::opens(view, Elsewhere::Runner, ladder, theme));
     let used = used.flatten().map(IntoElement::into_any_element);

@@ -7,9 +7,10 @@ use ::task::{
     BriefRow, Happened, PageRequest, PageResponse, Query, Reply, Stamp, Status, Step, TaskRow, What,
 };
 use abi::open::Open;
-use agents_trait::Which;
+use agents_trait::mock::{Agents, turned};
+use agents_trait::{Which, Work};
 use conversation::frame::{Given, ROWS, Rows, RowsAsk};
-use resource_trait::{Address, Described, Label, Resource, What as Of};
+use resource_trait::{Address, Described, Label, Part, Resource, What as Of};
 use store::said::Line;
 use store::standings::On;
 use view::methods::{
@@ -19,6 +20,7 @@ use view::methods::{
 use view::prelude::{Error, Query as Asked};
 use view::testing::TestAppContext;
 use view::wire::Node;
+use working_view::Kinds;
 
 use super::*;
 
@@ -326,15 +328,15 @@ fn said(seq: u64, thread: Option<u64>) -> What {
     announced(None, address, messaging_trait::POSTED_KIND, event)
 }
 
-fn agent(number: u64, name: &str) -> identity::Face {
-    identity::Face::from(identity::Profile {
+fn agent(number: u64, name: &str) -> identity_role::Known {
+    identity_role::Known::from(identity_role::Profile {
         number,
         name: name.into(),
-        kind: identity::Kind::Program {
+        kind: identity_role::Kind::Program {
             manager: 15,
-            category: identity::Category::Agent,
-            standing: identity::Standing::Active,
-            script: Some(identity::Script {
+            category: identity_role::Category::Agent,
+            standing: identity_role::Standing::Active,
+            script: Some(identity_role::Script {
                 calls: agents_trait::NAME.into(),
                 config: format!("/home/{name}/agent.toml"),
             }),
@@ -358,21 +360,22 @@ fn pictured(cx: &TestAppContext, avatar: Option<abi::BlobId>) {
     wearing(cx, avatar, &[]);
 }
 
-fn wearing(cx: &TestAppContext, avatar: Option<abi::BlobId>, looks: &[identity::Shown]) {
+fn wearing(cx: &TestAppContext, avatar: Option<abi::BlobId>, looks: &[identity_role::Shown]) {
     let looks: Vec<_> = looks.iter().map(abi::open::Open::of).collect();
-    cx.host().handle::<Asked<identity::Identity>>(move |query| {
-        let faces = PEOPLE.map(|(number, name)| identity::Face {
-            avatar,
-            looks: abi::open::Later(looks.clone()),
-            ..identity::Face::from(identity::Profile {
-                number,
-                name: name.into(),
-                kind: identity::Kind::User,
-            })
+    cx.host()
+        .handle::<Asked<identity_role::Contract>>(move |query| {
+            let faces = PEOPLE.map(|(number, name)| identity_role::Known {
+                avatar,
+                looks: looks.clone(),
+                ..identity_role::Known::from(identity_role::Profile {
+                    number,
+                    name: name.into(),
+                    kind: identity_role::Kind::User,
+                })
+            });
+            let found = identity_role::mock::found(&faces, &query);
+            Ok(found.unwrap_or(identity_role::Reply::Account(None)))
         });
-        let found = identity::mock::found(&faces, &query);
-        Ok(found.unwrap_or(identity::Reply::Account(None)))
-    });
 }
 
 fn hosted(empty: bool) -> TestAppContext {
@@ -381,96 +384,59 @@ fn hosted(empty: bool) -> TestAppContext {
     cx.host()
         .handle::<Asked<::task::Task>>(move |query| answer(query, empty));
     answer_the_host(&cx);
-    told_by_forge(&cx);
+    kept_by_their_programs(&cx);
     sessions_of_1111(&cx);
     talked_in(&cx);
     cx
 }
 
-fn session(conversation: u64, agent: u64) -> agents_trait::Standing {
-    agents_trait::Standing {
-        conversation,
-        agent,
+fn session(conversation: u64, agent: u64) -> Work {
+    Work {
         is_at_work: false,
-        moved: Some(NOW),
-        waits_on: None,
-        model: None,
+        rests_since: Some(NOW),
+        ..Work::of(agent, conversation)
     }
 }
 
-fn at_1111() -> agents_trait::Work {
+fn at_1111() -> Work {
     works_at(41, 21, ::task::resource(1111))
 }
 
-fn works_at(
-    conversation: u64,
-    agent: u64,
-    resource: messaging_trait::Resource,
-) -> agents_trait::Work {
-    agents_trait::Work {
-        conversation,
-        agent,
-        at: Some(agents_trait::Stood {
+fn works_at(conversation: u64, agent: u64, resource: messaging_trait::Resource) -> Work {
+    Work {
+        held_for: Some(agents_trait::Stood {
             at: messaging_trait::Address::of(resource),
             is_a_room: false,
         }),
-        topic: None,
-        asked: None,
+        ..Work::of(agent, conversation)
     }
 }
 
-fn sessions_of_1111(cx: &TestAppContext) {
+fn agents_are_at(cx: &TestAppContext, at: impl Fn() -> Agents + 'static) {
     cx.host()
-        .handle::<Asked<agents_trait::Asked>>(|query| match query {
-            agents_trait::Query::Standing { of, .. } => {
-                let here = messaging_trait::Address::in_thread(::task::resource(1111), None);
-                let working = agents_trait::Standing {
-                    is_at_work: true,
-                    ..session(41, 21)
-                };
-                let waiting = agents_trait::Standing {
-                    waits_on: Some(On::Link(AWAITED.to_owned())),
-                    ..session(42, 56)
-                };
-                let resting = agents_trait::Standing {
-                    waits_on: Some(On::Account(18)),
-                    ..session(43, 17)
-                };
-                let items = match of == Which::At(here) {
-                    true => vec![working, waiting, resting],
-                    false => Vec::new(),
-                };
-                Ok(agents_trait::Reply::Standing(agents_trait::PageRows {
-                    items: items.iter().map(Open::of).collect(),
-                    next: None,
-                }))
-            }
-            agents_trait::Query::Works { .. } => {
-                Ok(agents_trait::Reply::Works(agents_trait::PageRows {
-                    items: vec![Open::of(&at_1111())],
-                    next: None,
-                }))
-            }
-            agents_trait::Query::Unanswered { .. } => {
-                Ok(agents_trait::Reply::Unanswered(Vec::new()))
-            }
-            agents_trait::Query::Turns { conversations } => Ok(agents_trait::Reply::Turns(
-                (conversations.contains(&41))
-                    .then(|| agents_trait::TurnNow {
-                        conversation: 41,
-                        tools: 3,
-                        latest: "committing code".into(),
-                        kind: None,
-                        icon: Default::default(),
-                        is_on_its_way: Default::default(),
-                        computer: Default::default(),
-                    })
-                    .map(Into::into)
-                    .into_iter()
-                    .collect(),
-            )),
-            other => panic!("unexpected question of agents: {other:?}"),
+        .handle::<Asked<agents_trait::Asked>>(move |query| {
+            let answer = at().answer(&query);
+            Ok(answer.unwrap_or_else(|| panic!("unexpected question of agents: {query:?}")))
         });
+}
+
+fn sessions_of_1111(cx: &TestAppContext) {
+    let here = crate::task_link(CHAIN, 1111).expect("a task's link");
+    let waiting = Work {
+        waits_on: Some(On::Link(AWAITED.to_owned())),
+        ..session(42, 56)
+    };
+    let resting = Work {
+        waits_on: Some(On::Account(18)),
+        ..session(43, 17)
+    };
+    let agents = Agents {
+        works: vec![at_1111(), waiting, resting],
+        linked: [41, 42, 43].map(|held| (here.clone(), held)).to_vec(),
+        now: vec![turned(41, 3, "committing code")],
+        ..Agents::default()
+    };
+    agents_are_at(cx, move || agents.clone());
 }
 
 fn message(seq: u64) -> messaging_trait::Message {
@@ -518,6 +484,18 @@ fn described(query: resource_trait::Query) -> Result<resource_trait::Reply, Erro
         panic!("unexpected question of a thing's program: {query:?}");
     };
     let named = match what {
+        Of::Item { .. } => None,
+        Of::Object { kind, id, part } if !part.is_empty() => {
+            let review = Part {
+                kind: forge_trait::REVIEW_KIND.into(),
+                id: "4".into(),
+            };
+            let change = forge_trait::change_id("programs", 1490);
+            assert_eq!((id.as_str(), part), (change.as_str(), vec![review]));
+            let at = Address::of(Resource::new(forge::PROGRAM, &kind, &id));
+            let words = "Cards read the schema the program declares.";
+            Some((at, None, Some(called(words, id))))
+        }
         Of::Object { kind, id, .. } => {
             let at = Address::of(Resource::new("", &kind, &id));
             Some((at, None, Some(called("Op cards", id))))
@@ -557,7 +535,7 @@ fn speakers(newest_first: &[u64]) -> messaging_trait::Reply {
         first,
     });
     messaging_trait::Reply::Speakers(messaging_trait::PageRows {
-        items: speakers.collect(),
+        items: speakers.map(Into::into).collect(),
         next: None,
     })
 }
@@ -568,32 +546,28 @@ fn talked_in(cx: &TestAppContext) {
     cx.host().handle::<Asked<resource_trait::Asked>>(described);
 }
 
-fn told_by_forge(cx: &TestAppContext) {
-    cx.host()
-        .handle::<Asked<forge::Forge>>(|query| match query {
-            forge::Query::Review {
-                repo,
-                n: 1490,
-                id: 4,
-            } if repo == "programs" => Ok(forge::Reply::Review {
-                height: 140,
-                review: forge::Review {
-                    id: 4,
-                    author: forge::Principal::Account(56),
-                    height: 92,
-                    time: 92 * DAY,
-                    draft: forge::ReviewDraft {
-                        commit_oid: "dd75c25e1f04".into(),
-                        base_oid: None,
-                        verdict: forge::Verdict::Approve,
-                        body: "Cards read the schema the program declares.\nNo copy of it is kept."
-                            .into(),
-                        comments: Vec::new(),
-                    },
-                },
-            }),
-            other => panic!("unexpected forge query: {other:?}"),
-        });
+/// The programs that keep a network's code, documents, files, rooms and tasks here.
+const KEEPERS: [(&str, &str); 5] = [
+    (forge_trait::NAME, forge::PROGRAM),
+    ("pages", "ducktape-industries/pages"),
+    ("files", "ducktape-industries/files"),
+    ("rooms", "ducktape-industries/chat"),
+    ("tasks", ::task::PROGRAM),
+];
+
+pub(crate) fn kinds() -> Kinds {
+    let filled = KEEPERS.map(|(role, program)| programs_role::Filled {
+        role: role.into(),
+        program: program.into(),
+        office: false,
+    });
+    Kinds::of(filled.into())
+}
+
+fn kept_by_their_programs(cx: &TestAppContext) {
+    for (role, program) in KEEPERS {
+        cx.host().fills(role, Some(program));
+    }
 }
 
 fn opened_with(empty: bool, touch: bool) -> TestAppContext {
@@ -623,15 +597,13 @@ fn head_at(cx: &mut TestAppContext, time: u64) {
 
 fn answer_the_host(cx: &TestAppContext) {
     cx.host()
-        .handle::<Asked<programs_contract::Contract>>(|query| match query {
-            programs_contract::Query::Program(_) => Ok(programs_contract::Reply::Program {
+        .handle::<Asked<programs_role::Contract>>(|query| match query {
+            programs_role::Query::Program(_) => Ok(programs_role::Reply::Program {
                 height: 1,
                 entry: None,
             }),
-            programs_contract::Query::Renames(_) => {
-                Ok(programs_contract::Reply::Renames(Vec::new()))
-            }
-            programs_contract::Query::Views { .. } => Ok(view::testing::no_view_alone()),
+            programs_role::Query::Renames(_) => Ok(programs_role::Reply::Renames(Vec::new())),
+            programs_role::Query::Names { names, .. } => Ok(programs_role::mock::held(names, None)),
             other => panic!("unexpected programs query: {other:?}"),
         });
     cx.host().handle::<FrameAnswer>(|_| Ok(()));

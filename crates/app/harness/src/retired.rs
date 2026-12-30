@@ -63,5 +63,9 @@ pub(crate) const OF_CALLS_GONE_ON_WITHOUT: &[&str] = &["whole-turns-went-on/"];
 /// The code that ran and its first block, before each code noted the block it landed in.
 pub(crate) const OF_THE_CODE_THAT_RAN: &[&str] = &["running"];
 
+/// What each conversation's calls open with, made before the program that keeps the rooms was among
+/// what it is made of: a call makes it anew.
+pub(crate) const OF_OPENINGS_BEFORE_ROOMS: &[&str] = &["prepared/"];
+
 /// The block each answer could be read from, before its words stood in a row of their own.
 pub(crate) const OF_ANSWERS_READ_FROM: &[&str] = &["read-from/"];

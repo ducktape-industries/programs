@@ -72,6 +72,7 @@ struct Follows {
     things: BTreeSet<String>,
     working: Vec<u64>,
     chain: String,
+    keeps_rooms: Option<String>,
 }
 
 async fn opened_at(host: Host, conversations: Vec<u64>) -> Result<Vec<(u64, String)>, Error> {
@@ -406,8 +407,8 @@ impl State {
             return false;
         };
         let is_here = self.follows.chain.parse::<ducklink::ChainId>().ok() == Some(link.chain);
-        let is_a_message =
-            (link.tail.first()).is_some_and(|id| is_a_room(&rooms_trait::room(&link.program, id)));
+        let of_a_room = self.follows.keeps_rooms.as_ref() == Some(&link.program);
+        let is_a_message = of_a_room && !link.tail.is_empty();
         let about = self.about().map(String::as_str);
         let about = about.and_then(|about| ducklink::Link::parse(about).ok());
         let is_the_work = about.is_some_and(|about| {
@@ -806,8 +807,9 @@ impl State {
     }
 
     fn room(&self, at: &Resource) -> Option<String> {
-        let room = is_a_room(at).then(|| Opening::room(&at.id, None))?;
-        room.link(&self.follows.chain)
+        let rooms = self.follows.keeps_rooms.as_deref();
+        let rooms = rooms.filter(|_| is_a_room(at));
+        Opening::room(rooms, &at.id, None)?.link(&self.follows.chain)
     }
 
     pub(crate) fn room_name(&self, at: &Resource) -> Option<&str> {
@@ -926,7 +928,10 @@ impl State {
 
     pub(crate) fn runs_a_tool(&self, conversation: u64) -> bool {
         match self.bears(conversation).map(|bearing| bearing.row.asking) {
-            Some(Asking::Idle) => self.turns.of(conversation).is_some(),
+            Some(Asking::Idle) => {
+                let now = self.turns.of(conversation);
+                now.is_some_and(|now| now.turn.is_some())
+            }
             asking => asking == Some(Asking::Running),
         }
     }
@@ -978,6 +983,7 @@ impl Agents {
     pub(crate) fn settle_record(&mut self, cx: &mut Context<Self>) {
         let mut follows = Follows {
             chain: self.chain.clone(),
+            keeps_rooms: self.keeps_rooms.program().map(str::to_owned),
             named: self.work().called_by_their_asks(),
             ..Follows::default()
         };

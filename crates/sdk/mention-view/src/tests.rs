@@ -1,6 +1,6 @@
 //! The picker over a field the rig drives: a name being typed opens it, a pick puts the mention in
 //! whole with a space after it, and the menu offers what a name's words start with.
-use identity_contract::{Category, Face, Kind, Ownership, Party, Profile, Standing};
+use identity_role::{Category, Kind, Known, Ownership, Party, Profile, Standing};
 use view::accounts::Names;
 
 use crate::roster::{mention_choices, mentioned_in, unanswered};
@@ -85,8 +85,8 @@ fn a_head_opens_each_group_and_a_choice_keeps_its_row() {
     assert_eq!(ungrouped, [MenuRow::Choice(0), MenuRow::Choice(1)]);
 }
 
-fn face(number: u64, name: &str, kind: Kind) -> Face {
-    Face::from(Profile {
+fn account(number: u64, name: &str, kind: Kind) -> Known {
+    Known::from(Profile {
         number,
         name: name.into(),
         kind,
@@ -102,25 +102,25 @@ fn agent(manager: u64, standing: Standing) -> Kind {
     }
 }
 
-const AFAR: u64 = identity_contract::FOREIGN | 1;
+const AFAR: u64 = identity_role::FOREIGN | 1;
 
 fn known() -> Names {
     let afar = Kind::Foreign {
         link: 1,
         account: 18,
     };
-    let scout = Face {
+    let scout = Known {
         answers: Some(Ownership::Owner),
-        ..face(2, "Scout", agent(1, Standing::Active))
+        ..account(2, "Scout", agent(1, Standing::Active))
     };
-    let mut chief = face(AFAR, "chief", afar);
-    chief.home.0 = Some("there".into());
+    let mut chief = account(AFAR, "chief", afar);
+    chief.home = Some("there".into());
     Names::of([
-        face(1, "ada", Kind::User),
+        account(1, "ada", Kind::User),
         scout,
-        face(3, "forge", Kind::System("forge".into())),
-        face(4, "idle", agent(1, Standing::Suspended)),
-        face(5, "gone", agent(1, Standing::Revoked)),
+        account(3, "forge", Kind::System("forge".into())),
+        account(4, "idle", agent(1, Standing::Suspended)),
+        account(5, "gone", agent(1, Standing::Revoked)),
         chief,
     ])
 }
@@ -144,7 +144,7 @@ fn the_menu_offers_people_active_agents_and_the_linked_users_a_place_lets_be_nam
 #[test]
 fn offering_whom_is_known_asks_for_nobody() {
     let mut names = Names::empty();
-    names.keep([face(1, "ada", Kind::User)]);
+    names.keep([account(1, "ada", Kind::User)]);
     let wanted = names.wanted().next();
     assert_eq!(mention_choices(&names, &[], Some(4)).len(), 1);
     assert!(futures::FutureExt::now_or_never(wanted).is_none());
@@ -163,9 +163,9 @@ fn a_body_is_spelled_with_whom_it_names_whoever_they_are() {
 #[test]
 fn who_an_agent_leaves_unanswered() {
     let heard = |ownership: Option<Ownership>, reader| {
-        let scout = Face {
+        let scout = Known {
             answers: ownership,
-            ..face(2, "scout", agent(1, Standing::Active))
+            ..account(2, "scout", agent(1, Standing::Active))
         };
         unanswered(&scout, reader)
     };
@@ -182,9 +182,9 @@ fn who_an_agent_leaves_unanswered() {
         Kind::System("forge".into()),
         agent(1, Standing::Suspended),
     ] {
-        let other = Face {
+        let other = Known {
             answers: owner.clone(),
-            ..face(5, "other", kind)
+            ..account(5, "other", kind)
         };
         assert_eq!(unanswered(&other, 4), None);
     }

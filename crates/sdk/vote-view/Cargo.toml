@@ -14,15 +14,13 @@ abi.workspace = true
 ducklink.workspace = true
 futures.workspace = true
 serde.workspace = true
-# a vote's own name in a link: the hash of its motion's bytes, as valset takes it
+# a vote's own name in a link: the hash of its motion's bytes
 sha2.workspace = true
 # who a validator's key belongs to, and who asked for a vote
-identity-contract = { path = "../../system/identity/contract" }
+identity-role = { path = "../../roles/identity" }
 # where a person answers a request to vote
 approvals-trait = { path = "../../traits/approvals" }
-valset-contract = { path = "../../system/valset/contract" }
-# whose page in Nodes says how to take on the votes nobody is asked for
-halo-contract = { path = "../../system/halo/contract" }
+validators-role = { path = "../../roles/validators" }
 view = { path = "../view" }
 
 [build-dependencies]

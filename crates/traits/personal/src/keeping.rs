@@ -4,7 +4,7 @@
 use ::program::{AccountNumber, Error, ExecCtx, QueryCtx, corrupt, unauthorized, wrong_state};
 use borsh::{BorshDeserialize, BorshSchema, BorshSerialize};
 use hierarchy_trait::{NAME as ROLE, seated};
-use identity_contract::{AsksAccount as _, Reading, ReadingAccount as _};
+use identity_role::{AsksAccount as _, Reading, ReadingAccount as _};
 use store::{Item, KeyCodec, LISTED, Map, PageResponse, Row};
 
 /// A program's rows of whom its resources are kept for. The program names them among its own

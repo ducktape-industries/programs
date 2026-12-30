@@ -6,7 +6,7 @@ use mls_contract::{AccountNumber, BY_WORDS, ByWords, Contract, Op, PROGRAM};
 use mls_keys::{Asked, Hosted};
 use program::abi::encode;
 use view::host::{Ended, unanswered};
-use view::methods::{SignForProgram, Submit, Submitted, refusal};
+use view::methods::{Call, NamedSubmit, SignForProgram, Submitted, refusal};
 use view::{AskAgain, Host};
 
 use crate::{Client, Holder, Slot, Stands, enter};
@@ -17,7 +17,10 @@ impl Client for Host {
         let signs_unasked = (host.hosted().await).is_some_and(|app| app.signs_for_program());
         let sent = match signs_unasked {
             true => host.ask::<SignForProgram>(encode(&op)).await,
-            false => host.ask::<Submit<Contract>>(op).await,
+            false => {
+                let call = Call::unmarked::<Contract>(PROGRAM, &op);
+                host.ask::<NamedSubmit>(call).await
+            }
         };
         let cut_short = |why: &str| Err(Error::new(refusal::REQUEST_CLOSED, why));
         match ended(&host, sent).await {

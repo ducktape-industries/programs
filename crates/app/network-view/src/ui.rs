@@ -8,21 +8,17 @@ use self::list::State;
 use crate::network::Network;
 use crate::{Operations, Place, Screen};
 
-mod following;
-mod link;
+mod kept;
 mod list;
 mod operations;
 mod settings;
 mod value;
 mod vote;
-mod web;
 
 const PAGE: &str = "network-page";
 pub const START: &str = "network-start";
 const PANE_PAGE: &str = "network-pane-page";
 pub const BACK: &str = "network-pane-page-back";
-/// The section of the page about one's own account that makes invites, which programs carries.
-const INVITES: &str = "invites";
 const READING: Words = crate::sentences::reading_networks_settings;
 
 #[derive(Clone, Copy)]
@@ -59,37 +55,21 @@ fn quiet(words: impl Into<SharedString>, on: On) -> Div {
     design::quiet(words, on.theme)
 }
 
-#[derive(Clone, Copy)]
-enum Elsewhere {
-    Software,
-    /// Egress's own page in Software, which runs it on a computer of the reader's.
-    Egress,
-    /// Where a network names the server that introduces its devices.
-    Invites,
-}
-
-fn opens(on: On, place: Elsewhere) -> Option<Div> {
-    let software = updates_contract::PROGRAM;
-    let (id, label, (program, path)) = match place {
-        Elsewhere::Software => (
-            "network-to-software",
-            say!(open_software),
-            (software, Vec::new()),
-        ),
-        Elsewhere::Egress => (
-            "network-to-egress",
-            say!(open_egress_in_software),
-            (software, egress_contract::PROGRAM.split('/').collect()),
-        ),
-        Elsewhere::Invites => (
-            "network-to-invites",
-            say!(open_invites),
-            (programs_contract::PROGRAM, vec![INVITES]),
-        ),
-    };
-    let link = ducklink::mint(&on.view.chain, program, &path)?;
+/// The way to what the program that fills `role` shows at `tail`, none where no program does.
+fn opens(
+    on: On,
+    (id, label): (&'static str, &'static str),
+    role: &str,
+    tail: &[&str],
+) -> Option<Div> {
+    let link = on.view.link_to(role, tail)?;
     let open = design::open_button(id, label, link, on.ladder, on.theme);
     Some(div().flex().child(open.kind(design::Kind::Outline)))
+}
+
+fn opens_software(on: On) -> Option<Div> {
+    let button = ("network-to-software", say!(open_software));
+    opens(on, button, software_trait::NAME, &[])
 }
 
 fn heading(id: &'static str, words: impl Into<SharedString>, on: On) -> Stateful<Div> {
@@ -108,29 +88,6 @@ fn fact(label: impl Into<SharedString>, value: impl IntoElement, on: On) -> Div 
 
 fn around(on: On, block: u64) -> String {
     say!(around_block, block = on.network.clock.at(block))
-}
-
-fn waits_for<'a, T>(
-    read: &'a Reread<T>,
-    on: On,
-    read_again: fn(&mut Operations, &mut Context<Operations>),
-    cx: &mut Context<Operations>,
-) -> Result<&'a T, Div> {
-    match (read.ready(), read.failed()) {
-        (Some(read), _) => Ok(read),
-        (None, Some(refusal)) => {
-            let retry = cx.listener(move |view: &mut Operations, _: &ClickEvent, _, cx| {
-                read_again(view, cx);
-            });
-            let why = say!(this_could_not_be_read, refusal = design::sentence(refusal));
-            let refused = design::refused("network-setting", why, on.ladder, on.theme, retry);
-            Err(div().child(refused.px_0()))
-        }
-        (None, None) => {
-            let reading = design::reading("network-setting-reading", READING, on.theme);
-            Err(div().child(reading))
-        }
-    }
 }
 
 fn caption(on: On) -> String {

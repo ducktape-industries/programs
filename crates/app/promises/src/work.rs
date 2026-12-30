@@ -4,11 +4,9 @@
 //! acts no more, done where nobody holds what is over. Any program that fills the `tasks` role keeps it.
 use std::collections::BTreeSet;
 
-use ::program::{
-    AccountNumber, Ctx, Error, ExecCtx, QueryCtx, invalid, not_found, unexpected_reply,
-};
-use identity_contract::Standing;
-use scheduler_contract::run_apart;
+use ::program::{AccountNumber, Ctx, Error, ExecCtx, QueryCtx, invalid, not_found};
+use identity_role::{Kind, Reference, Standing, ask};
+use scheduler_role::run_apart;
 use tasks_trait::{Over, Stands as TaskStands, Task};
 
 use crate::state::{BREAKS, CASES, PROMISES, Path, TASK_AT, WORK_AT, Work, case, promise};
@@ -17,7 +15,6 @@ use crate::{
     hearing, telling,
 };
 
-const IDENTITY: &str = identity_contract::PROGRAM;
 const KEPT_EVERY_TASK_BEFORE_THE_TRAIT: &str = "ducktape-industries/task";
 
 pub(crate) fn tend_apart(ctx: &ExecCtx, promise: PromiseId, case: Work) {
@@ -26,13 +23,10 @@ pub(crate) fn tend_apart(ctx: &ExecCtx, promise: PromiseId, case: Work) {
 }
 
 fn standings(ctx: &QueryCtx, accounts: &[AccountNumber]) -> Result<Vec<Option<Standing>>, Error> {
-    let asked = identity_contract::Query::Standings {
-        accounts: accounts.to_vec(),
-    };
-    match ctx.query(IDENTITY, &asked)? {
-        identity_contract::Reply::Standings(standings) => Ok(standings),
-        other => Err(unexpected_reply(IDENTITY, "Standings", &other)),
-    }
+    let are = accounts.iter().copied().map(Reference::Account).collect();
+    let known = ctx.ask_role(ask::Who { are })?.into_iter();
+    let standing = known.map(|known| Some(known?.read()?.standing));
+    Ok(standing.collect())
 }
 
 /// Refuses an account that never will act: one there is not, or one revoked.
@@ -79,15 +73,11 @@ fn task_where_it_was_opened(
 }
 
 fn manager_of(ctx: &QueryCtx, number: AccountNumber) -> Result<Option<AccountNumber>, Error> {
-    match ctx.query(IDENTITY, &identity_contract::Query::Profile { number })? {
-        identity_contract::Reply::Profile(profile) => {
-            Ok(profile.and_then(|profile| match profile.kind {
-                identity_contract::Kind::Program { manager, .. } => Some(manager),
-                _ => None,
-            }))
-        }
-        other => Err(unexpected_reply(IDENTITY, "Profile", &other)),
-    }
+    let profile = ctx.ask_role(ask::Profile { number })?;
+    Ok(profile.and_then(|profile| match profile.kind {
+        Kind::Program { manager, .. } => Some(manager),
+        _ => None,
+    }))
 }
 
 fn address(ctx: &QueryCtx, program: &str, id: u64) -> Result<Path, Error> {
@@ -123,8 +113,9 @@ fn places(
         }
     }
     let mut places = vec![address(ctx, &task.kept_by, task.id.into())?];
+    let identity = ctx.env().role(abi::role::IDENTITY)?.clone();
     for account in accounts {
-        places.push(address(ctx, IDENTITY, account)?);
+        places.push(address(ctx, &identity, account)?);
     }
     Ok(places)
 }

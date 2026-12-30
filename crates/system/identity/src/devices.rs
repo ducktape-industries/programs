@@ -6,7 +6,7 @@ use identity_contract::tables::DEVICES;
 use store::{Map, Set};
 
 use crate::groups::{Gone, departed, left};
-use crate::rules::{ACCOUNTS, OF_KEY, account};
+use crate::rules::{ACCOUNTS, DEPARTED, OF_KEY, account};
 use crate::{
     AccountNumber, Acting, Control, DEVICE_ENTRY_PURPOSE, Device, DeviceEntry, DeviceKind, Life,
     PageRequest, PageResponse, device_entry_statement,
@@ -15,6 +15,23 @@ use crate::{
 pub(crate) const DEVICES_OF: Set<(AccountNumber, Vec<u8>)> = Set::new("devices/");
 pub(crate) const STOPPED: Map<(AccountNumber, Vec<u8>), u64> = Map::new("stopped/");
 pub(crate) const KEYS_GONE: Map<AccountNumber, u64> = Map::new("keys-gone/");
+
+/// What programs kept beside a key they handed out was the older count, `DEPARTED`, and is compared with
+/// `KEYS_GONE` from now on: raised to it once, no account's count is below one that was kept.
+pub(crate) fn count_the_departed(
+    ctx: &ExecCtx,
+    after: Option<Vec<u8>>,
+    limit: u64,
+) -> Result<Option<Vec<u8>>, Error> {
+    let batch = DEPARTED.batch(ctx, after.as_deref(), limit)?;
+    for (number, departed) in batch.rows {
+        let gone = KEYS_GONE.get(ctx, &number)?.unwrap_or(0);
+        if departed > gone {
+            KEYS_GONE.put(ctx, &number, &departed);
+        }
+    }
+    Ok(batch.next)
+}
 
 pub(crate) fn signing(ctx: &ExecCtx) -> Result<(Vec<u8>, AccountNumber), Error> {
     let key = ctx.env().signer()?;
@@ -161,6 +178,27 @@ pub(crate) fn acting(ctx: &QueryCtx, number: AccountNumber, key: Vec<u8>) -> Res
     }
     let since = crate::rules::stopped_since(ctx, number)?;
     Ok(since.map_or(Acting::Now, Acting::Until))
+}
+
+/// Those of `among` that a key signs for, or signed for at the height `since` or later.
+pub(crate) fn acted_since(
+    ctx: &QueryCtx,
+    key: &[u8],
+    since: u64,
+    among: Vec<AccountNumber>,
+) -> Result<Vec<AccountNumber>, Error> {
+    let mut acted = Vec::new();
+    for number in among {
+        let counts = match acting(ctx, number, key.to_vec())? {
+            Acting::Now => true,
+            Acting::Until(height) => height > since,
+            Acting::Never => false,
+        };
+        if counts {
+            acted.push(number);
+        }
+    }
+    Ok(acted)
 }
 
 pub(crate) fn forget(ctx: &ExecCtx, account: AccountNumber, key: &[u8]) -> Result<(), Error> {

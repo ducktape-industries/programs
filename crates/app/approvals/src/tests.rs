@@ -3,8 +3,10 @@
 use ::program::preview::PreviewBody;
 use ::program::within::Sealed;
 use ::program::{AccountNumber, Error, MockChain, MockHost, Origin, Program, QueryCtx, code};
+use abi::open::Open;
 use approvals_trait::Settled;
 use attribution::{Actor, Attribution, Object, Reason, Source};
+use validators_role::Voter;
 
 use crate::{
     Answered, Approval, Approvals, LinkAction, LinkStatus, Op, OpenRequest, PROGRAM, PageRequest,
@@ -13,6 +15,7 @@ use crate::{
 
 mod ahead;
 mod announced;
+mod deeds;
 mod ends;
 mod history;
 mod origins;
@@ -45,17 +48,25 @@ fn signed(account: AccountNumber) -> Origin {
 struct Validators;
 
 impl Program for Validators {
-    const NAME: &'static str = valset_contract::PROGRAM;
+    const NAME: &'static str = "valset";
     type Op = ();
-    type Query = valset_contract::Query;
-    type Reply = valset_contract::Reply;
+    type Query = validators_role::Query;
+    type Reply = validators_role::Reply;
 
     fn query(_: &QueryCtx, query: Self::Query) -> Result<Self::Reply, Error> {
-        let valset_contract::Query::Validators = query else {
-            panic!("approvals asks only who the validators are");
+        let validators_role::Query::Voters = query else {
+            panic!("approvals asks only who votes for the validators");
         };
-        let keys = [ORTHORY, EDDY, STRANGER, COMPUTER].map(key).to_vec();
-        Ok(valset_contract::Reply::Validators(keys))
+        let people = [ORTHORY, EDDY, STRANGER].map(|person| (person, person));
+        let voters = people.into_iter().chain([(COMPUTER, ORTHORY)]);
+        let voters = voters.map(|(computer, votes)| {
+            Open::of(&Voter {
+                key: key(computer),
+                computer: Some(computer),
+                votes: Some(votes),
+            })
+        });
+        Ok(validators_role::Reply::Voters(voters.collect()))
     }
 }
 
@@ -86,7 +97,7 @@ fn chain_of(roles: ::program::Roles) -> MockChain {
     for account in [ASKER, ORTHORY, EDDY, STRANGER] {
         chain.hold(key(account), account);
     }
-    identity_contract::mock::answer_identity(&chain);
+    identity_role::mock::answer_identity(&chain);
     chain
 }
 
@@ -334,8 +345,8 @@ fn a_vote_takes_every_signers_answer_and_each_casts_their_own() {
     chain.at(5, 0);
     let n = ask(&chain, vote, vec![ORTHORY, EDDY]);
     chain.at(9, 0);
-    let cast = abi::encode(&valset_contract::Op::VoteSince {
-        motion: valset_contract::Motion::Role {
+    let cast = abi::encode(&validators_role::Op::VoteSince {
+        motion: validators_role::Motion::Role {
             role: "egress".into(),
             op: vec![7],
         },
@@ -668,8 +679,10 @@ fn a_signers_notice_says_who_asks_and_the_askers_says_who_answered() {
 fn an_op_a_program_needs_signed_is_asked_of_the_person_as_any_other() {
     let chain = chain();
     let to_sign = approvals_trait::Op::AskToSign(approvals_trait::ToSign {
-        program: "probe".into(),
-        op: vec![7],
+        target: approvals_trait::Target::Op {
+            program: "probe".into(),
+            op: vec![7],
+        },
         why: "let the command start again".into(),
         signers: vec![EDDY],
         from: TASK.into(),

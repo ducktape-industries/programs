@@ -1,8 +1,8 @@
 use borsh::schema::{BorshSchemaContainer, Definition};
 use crosspond_trait::mock::{self, StandIn};
 use crosspond_trait::{LinkId, Linked};
-use identity_contract::mock::HostIdentity;
-use identity_contract::{Kind, Profile};
+use identity_role::mock::HostIdentity;
+use identity_role::{Kind, Profile};
 use program::{
     AccountNumber, Cause, Env, Error, ExecCtx, MessageId, MockHost, Program, QueryCtx, code,
 };

@@ -1,12 +1,12 @@
 //! Computers that are not the reader's, on screen: the rows of those that are no member either, the page
 //! of one, and what a computer runs for the network, which a member's page says too.
-use hosting_view::{Answers, Runs};
 use view::design::{Ladder, Lead};
 use view::prelude::*;
 use view::{Div, Stateful};
 
-use super::{computers, list};
+use super::{computers, list, parts};
 use crate::computers::short;
+use crate::hosting::{Answers, Runs};
 use crate::others::Other;
 use crate::queries::Listed;
 use crate::{Nodes, Pick, words};
@@ -186,8 +186,9 @@ fn program(
         beside: None,
         says: runs.says.iter().cloned().chain(whom).collect(),
         fails: runs.fails.as_deref().map(words::fails),
+        opens: parts::link_to_app(view, &runs.program),
     };
-    computers::app_line(view, line, ladder, theme)
+    computers::app_line(line, ladder, theme)
 }
 
 /// `named` beside its owner, where `its_owner` too. A computer on an account of its own is nobody's.

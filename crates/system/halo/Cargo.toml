@@ -5,21 +5,28 @@ edition.workspace = true
 license.workspace = true
 
 [dependencies]
-valset-contract = { path = "../valset/contract" }
-identity-contract = { path = "../identity/contract" }
+halo-role = { path = "../../roles/halo" }
+validators-role = { path = "../../roles/validators" }
+identity-role = { path = "../../roles/identity" }
 halo-contract = { path = "contract" }
-ownership-contract = { path = "../ownership/contract" }
-programs-contract = { path = "../programs/contract" }
-scheduler-contract = { path = "../scheduler/contract" }
+ownership-role = { path = "../../roles/ownership" }
+# a program is told that one of its computers takes less of its work
+placed-trait = { path = "../../traits/placed" }
+programs-role = { path = "../../roles/programs" }
+scheduler-role = { path = "../../roles/scheduler" }
 abi = { workspace = true }
 borsh = { workspace = true }
 describe = { path = "../../sdk/describe" }
 # an upgrade brings the rows earlier builds kept to what this one reads
 moves = { path = "../../sdk/moves" }
+# what an answer is read from, for code on a computer that follows it
+followed-trait = { path = "../../traits/followed" }
 program = { path = "../../sdk/program" }
 store = { path = "../../sdk/store" }
 
 [dev-dependencies]
+# `conformance::answers`: what the role is asked
+conformance = { path = "../../sdk/conformance" }
 awaits = { path = "../awaits" }
 identity = { path = "../identity" }
 valset = { path = "../valset" }

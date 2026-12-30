@@ -2,9 +2,13 @@
 //! code of each there (README).
 use std::collections::{BTreeMap, BTreeSet};
 
+use computers_view::Row;
 use futures::future::{try_join, try_join_all};
-use hosting_view::Row;
+use halo_role::ask;
 use view::prelude::*;
+
+/// The most programs one question of what may run on computers names.
+const ASKED_AT_ONCE: usize = 100;
 
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct Nodes {
@@ -20,7 +24,7 @@ impl Nodes {
 }
 
 pub async fn read(host: Host) -> Result<Nodes, Error> {
-    let (_, programs, _) = host.query(programs_contract::ask::Roster).await?;
+    let (_, programs, _) = host.query(programs_role::ask::Roster).await?;
     let runs: Vec<(String, String)> = programs
         .into_iter()
         .map(|entry| (entry.program, schedule_view::code_id(&entry.code)))
@@ -33,21 +37,23 @@ pub async fn read(host: Host) -> Result<Nodes, Error> {
     })
 }
 
+/// Those of `live` that the network lets run on a computer and that none runs.
 async fn on_no_node(host: &Host, live: &[(String, String)]) -> Result<BTreeSet<String>, Error> {
-    let mut rows = Vec::new();
-    let mut after = None;
-    loop {
-        let (_, page, next) = host
-            .query(halo_contract::ask::GrantsOf { after, limit: None })
-            .await?;
-        rows.extend(page.into_iter().map(|row| row.program));
-        match next {
-            Some(next) => after = Some(next),
-            None => break,
-        }
+    let mut may_run = Vec::new();
+    for programs in live.chunks(ASKED_AT_ONCE) {
+        let programs: Vec<String> = programs
+            .iter()
+            .map(|(program, _)| program.clone())
+            .collect();
+        let asked = ask::Permits {
+            programs: programs.clone(),
+            node: None,
+        };
+        let permits = host.query(asked).await?;
+        let permits = programs.into_iter().zip(permits);
+        may_run.extend(permits.filter_map(|(program, permitted)| permitted.map(|_| program)));
     }
-    rows.retain(|program| live.iter().any(|(runs, _)| runs == program));
-    let idle = rows.into_iter().map(|program| async move {
+    let idle = may_run.into_iter().map(|program| async move {
         let runs = runs_on_a_node(host, &program).await?;
         Ok::<_, Error>((!runs).then_some(program))
     });
@@ -57,12 +63,14 @@ async fn on_no_node(host: &Host, live: &[(String, String)]) -> Result<BTreeSet<S
 async fn runs_on_a_node(host: &Host, program: &str) -> Result<bool, Error> {
     let mut after = None;
     loop {
-        let asked = halo_contract::ask::SlotsOf {
+        let asked = ask::Slots {
             program: program.to_owned(),
+            node: None,
+            taking: None,
             after,
             limit: None,
         };
-        let (_, running, next) = host.query(asked).await?;
+        let (running, next) = host.query(asked).await?;
         if !running.is_empty() {
             return Ok(true);
         }
@@ -90,7 +98,7 @@ pub async fn unvoted(
 ) -> Result<BTreeMap<String, Row>, Error> {
     let each = codes
         .iter()
-        .map(|(program, code)| hosting_view::unvoted(host, program, code));
+        .map(|(program, code)| computers_view::unvoted(host, program, code));
     let rows = try_join_all(each).await?;
     let programs = codes.into_iter().map(|(program, _)| program);
     Ok(programs

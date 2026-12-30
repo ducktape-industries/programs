@@ -28,12 +28,12 @@ fn sends(chain: &MockChain, by: &str, text: &str) -> Result<Vec<u8>, Error> {
 }
 
 fn announced(chain: &MockChain) -> Vec<subscriptions_trait::Announced> {
-    let waiting = scheduler_contract::Query::Waiting {
+    let waiting = ::scheduler::Query::Waiting {
         after: None,
         limit: None,
     };
     let reply = chain.query(::scheduler::PROGRAM, &waiting).unwrap();
-    let scheduler_contract::Reply::Due { entries, .. } = reply else {
+    let ::scheduler::Reply::Due { entries, .. } = reply else {
         panic!("the scheduler answered {reply:?}");
     };
     let told = entries.into_iter().filter(|entry| entry.target == LISTENER);

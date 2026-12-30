@@ -163,8 +163,8 @@ fn a_file_under_its_folders_guard_says_who_can_edit_as_soon_as_it_opens() {
     let answered = Rc::new(Cell::new(1_u32));
     let (chain, left) = (net.clone(), answered.clone());
     cx.host()
-        .handle_or_hold::<Query<ownership::Ownership>>(move |query| {
-            if matches!(query, ownership::Query::Record { .. }) {
+        .handle_or_hold::<Query<ownership_role::Contract>>(move |query| {
+            if matches!(query, ownership_role::Query::Rule { .. }) {
                 left.set(left.get().checked_sub(1)?);
             }
             Some(chain.query(ownership::PROGRAM, &query))
@@ -173,7 +173,7 @@ fn a_file_under_its_folders_guard_says_who_can_edit_as_soon_as_it_opens() {
     let waits = "the page was read, and its row is still to be";
     assert!(cx.is_reading(ITS_ROW), "{waits}: {:?}", cx.texts());
     answered.set(100);
-    cx.host().answer_held::<Query<ownership::Ownership>>();
+    cx.host().answer_held::<Query<ownership_role::Contract>>();
     cx.run_until_parked();
     answered.set(1);
     press(&mut cx, "files/entry/todo.txt");

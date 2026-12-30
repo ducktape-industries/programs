@@ -8,7 +8,7 @@ publish = false
 
 [dependencies]
 sentence = { path = "../sentence" }
-identity-contract = { path = "../../system/identity/contract" }
+identity-role = { path = "../../roles/identity" }
 abi = { workspace = true }
 program = { path = "../program" }
 sha2 = { workspace = true }

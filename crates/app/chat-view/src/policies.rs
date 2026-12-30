@@ -1,7 +1,7 @@
 //! Who can edit the open room, as the ownership program says (through `policy_view::item`): read
 //! while the details are open or the room is archived, and what the reader may do by it. A room with
 //! no record keeps the rule it had before policies (Q8).
-use ownership_contract::Party;
+use ownership_role::Party;
 use policy_view::{Item, Label};
 use view::design::Ladder;
 use view::prelude::*;

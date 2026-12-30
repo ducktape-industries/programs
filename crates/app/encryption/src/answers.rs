@@ -1,7 +1,7 @@
 //! What encryption answers: how a thing's key stands, for anybody; its openers, its versions and the keys
 //! that were brought, for those who open it and its own program; and what an account's own devices read.
 use ::program::{AccountNumber, Error, QueryCtx, unauthorized};
-use identity_contract::{Reading, ReadingAccount};
+use identity_role::{Reading, ReadingAccount};
 use store::PageRows;
 
 use crate::currency::{Fit, fit, newest, state, states};

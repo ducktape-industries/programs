@@ -11,13 +11,17 @@ use crate::{Change, Op, queries};
 
 impl Confirming for Files {
     fn words(ctx: &QueryCtx, sending: Sending) -> Result<Vec<Said>, Error> {
-        let own = || abi::decode::<Op>(&sending.op).ok();
-        let op = sent_by_trait(&sending.op).or_else(own);
+        let by_trait = sent_by_trait(&sending.op);
+        let (op, guarded) = match by_trait {
+            Some((op, guarded)) => (Some(op), guarded),
+            None => (abi::decode::<Op>(&sending.op).ok(), Vec::new()),
+        };
         Ok(match op {
             Some(Op::Commit {
                 message, changes, ..
             }) => {
                 let done = changes.iter().map(|change| Done::of(ctx, change));
+                let done = done.chain(guarded.into_iter().map(|path| Ok(Done::Guards(path))));
                 let done = done.collect::<Result<Vec<_>, Error>>()?;
                 in_each(&PACK, || {
                     let words = match done.as_slice() {
@@ -65,9 +69,17 @@ enum Done {
     Makes(String),
     Writes(String),
     Deletes(String),
-    Moves { from: String, to: String },
-    LeadsTo { path: String, target: String },
+    Moves {
+        from: String,
+        to: String,
+    },
+    LeadsTo {
+        path: String,
+        target: String,
+    },
     OtherWriters(String),
+    /// A guard of the sender's goes on it.
+    Guards(String),
 }
 
 impl Done {
@@ -105,6 +117,7 @@ impl Done {
             Done::Moves { from, to } => say!(moves_from_to, from, to),
             Done::LeadsTo { path, target } => say!(path_leads_to_target, path, target),
             Done::OtherWriters(path) => say!(who_can_change_path_changes, path),
+            Done::Guards(path) => say!(you_decide_who_can_change_path, path),
         }
     }
 
@@ -116,6 +129,7 @@ impl Done {
             Done::Moves { from, to } => (from, say!(moves_to, to)),
             Done::LeadsTo { path, target } => (path, say!(leads_to_target, target)),
             Done::OtherWriters(path) => (path, say!(who_can_change_it_changes).to_owned()),
+            Done::Guards(path) => (path, say!(you_decide_who_can_change_it).to_owned()),
         };
         Fact::new(path, does)
     }

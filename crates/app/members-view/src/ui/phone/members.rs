@@ -6,7 +6,7 @@
 //! the filter, whether the filter is open (`filtering`), the arrows'
 //! `cursor`, and the page stack: a row opens its member
 //! (`Members::open`).
-use identity_contract::Face;
+use identity_role::Known;
 use view::design::{self, Ladder, Nav, space};
 use view::faces::Wearer;
 use view::prelude::*;
@@ -280,7 +280,7 @@ struct Place {
 
 fn member_row(
     view: &Members,
-    row: &Face,
+    row: &Known,
     (items, place): (&design::Items, Place),
     ladder: &Ladder,
     theme: &Theme,
@@ -328,14 +328,12 @@ fn member_row(
     items.item(place.index, element, Role::ListBoxOption)
 }
 
-fn name_line(row: &Face, me: bool, ladder: &Ladder, theme: &Theme) -> Div {
+fn name_line(row: &Known, me: bool, ladder: &Ladder, theme: &Theme) -> Div {
     design::wraps(div().flex().gap(space::SM), ladder)
         .items_baseline()
         .min_w_0()
         .text_type(ladder.body)
-        .when(design::note(&row.kind).is_some(), |line| {
-            line.text_color(theme.muted)
-        })
+        .when(row.note().is_some(), |line| line.text_color(theme.muted))
         .child(
             design::one_line(div(), ladder)
                 .min_w_0()

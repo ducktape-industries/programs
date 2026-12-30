@@ -6,7 +6,7 @@ use std::ops::Range;
 use std::rc::Rc;
 
 use mention_view::MentionChoice;
-use messaging_trait::{Address, Head, PageRequest, Places};
+use messaging_trait::{Address, Head, Message, PageRequest, PageResponse, Places};
 use pages_contract::{BlockId, Marked, PageId, Style, TITLE};
 use view::accounts::Principal;
 use view::faces::Faces;
@@ -19,6 +19,12 @@ use crate::doc::Row;
 use crate::find::Place;
 use crate::focus::Focus;
 use crate::page_lines::{self, Beside, Line, drawn_at};
+
+/// How many of a page's newest messages say whether it was spoken on.
+const NEWEST_SAID: u64 = 20;
+
+/// How many messages around a block's comment are looked through for the one that tells of it.
+const TOLD_BESIDE: u64 = 5;
 
 /// Who commented on one block, newest head of its conversation asked, oldest commenter first.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
@@ -91,16 +97,15 @@ pub(crate) async fn marked(host: &Host, text: &str) -> Result<Vec<Marked>, Error
         return Ok(Vec::new());
     }
     let names = called.iter().map(|(_, name)| (*name).to_owned());
-    let references = names.map(identity_contract::Reference::Name).collect();
-    let accounts = host
-        .query(identity_contract::ask::Resolve { references })
-        .await?;
-    let marks = called.into_iter().zip(accounts);
-    let marks = marks.filter_map(|((at, _), account)| {
+    let are = names.map(identity_role::Reference::Name).collect();
+    let known = host.query(identity_role::ask::Who { are }).await?;
+    let marks = called.into_iter().zip(known);
+    let marks = marks.filter_map(|((at, _), known)| {
+        let account = known?.read()?.number;
         Some(Marked {
             start: at.start as u32,
             end: at.end as u32,
-            style: Style::Mention(format!("<@{}>", account?)),
+            style: Style::Mention(format!("<@{account}>")),
         })
     });
     Ok(marks.collect())
@@ -111,25 +116,48 @@ async fn parts(host: Host, page: Option<PageId>) -> Result<Vec<Head>, Error> {
         return Ok(Vec::new());
     };
     let resource = pages_contract::discussed::resource(page);
-    host.query_all(|page| messaging_trait::ask::Heads {
+    let heads = host.query_all(|page| messaging_trait::ask::Heads {
         of: Places::PartsOf(resource.clone()),
         page,
-    })
-    .await
+    });
+    let heads = heads.await?;
+    Ok(heads.iter().filter_map(|head| head.read()).collect())
 }
 
-/// Whether anyone commented on the page itself, which is none of its parts: a notice of an edit or of a
-/// block's comment is told there too, and neither begins anything.
-async fn is_page_spoken_on(host: Host, page: Option<PageId>) -> Result<bool, Error> {
-    let Some(page) = page else {
-        return Ok(false);
+/// Whether somebody commented, among these messages of a page's own conversation: a notice of an edit or
+/// of a block's comment is told there too.
+fn holds_a_comment(newest: PageResponse<Message>) -> bool {
+    let mut said = newest.items.iter();
+    said.any(|said| said.notice().is_none() & !said.deleted)
+}
+
+/// Whether a notice of the page's own conversation links the comment `seq` at `at`. The program its link
+/// goes to is whichever keeps the conversations.
+fn tells_of(said: &Message, at: &Address, seq: u64) -> bool {
+    let link = (said.notice()).and_then(|notice| ducklink::parts(notice.link.as_deref()?));
+    let named = link.and_then(|(_, tail)| {
+        let tail: Vec<&str> = tail.iter().map(String::as_str).collect();
+        messaging_trait::link::of(&tail)
+    });
+    let is_of_it = |(named, of): (Address, Option<u64>)| {
+        let is_there = named.resource.id == at.resource.id && named.anchor == at.anchor;
+        is_there & (of == Some(seq))
     };
-    let begun = messaging_trait::ask::Begun {
-        at: Address::of(pages_contract::discussed::resource(page)),
-        before: None,
-        limit: 1,
+    !said.deleted & named.is_some_and(is_of_it)
+}
+
+/// The message by which the page's own conversation tells of the comment `seq` on a block of it: told
+/// in the act that took the comment, so it stands right after.
+async fn told_of(host: Host, at: Address, seq: u64) -> Result<Option<u64>, Error> {
+    let around = messaging_trait::ask::Messages {
+        at: Address::of(at.resource.clone()),
+        around: Some(seq),
+        reader: None,
+        page: PageRequest::first(TOLD_BESIDE),
     };
-    Ok(!host.query(begun).await?.is_empty())
+    let around = host.query(around).await?.items;
+    let told = around.iter().find(|said| tells_of(said, &at, seq));
+    Ok(told.map(|said| said.seq))
 }
 
 async fn commenters(host: Host, page: PageId, block: BlockId) -> Result<Vec<u64>, Error> {
@@ -137,7 +165,10 @@ async fn commenters(host: Host, page: PageId, block: BlockId) -> Result<Vec<u64>
         at: pages_contract::discussed::block_address(page, block),
         page: PageRequest::default(),
     };
-    let mut speakers = host.query(asked).await?.items;
+    let speakers = host.query(asked).await?.items;
+    let mut speakers: Vec<_> = (speakers.iter())
+        .filter_map(|speaker| speaker.read())
+        .collect();
     speakers.sort_by_key(|speaker| speaker.first);
     let by = speakers.iter().filter_map(|speaker| speaker.who.account());
     Ok(by.collect())
@@ -154,7 +185,6 @@ impl Pages {
     pub(crate) fn read_discussion(&mut self, cx: &mut Context<Self>) {
         self.read_presence(cx);
         self.read_parts(cx);
-        self.read_spoken_on(cx);
         self.read_renames(cx);
         self.read_working(cx);
     }
@@ -173,12 +203,19 @@ impl Pages {
         );
     }
 
-    fn read_spoken_on(&mut self, cx: &mut Context<Self>) {
-        cx.reread(
+    pub(crate) fn read_spoken_on(&mut self, page: PageId, cx: &mut Context<Self>) {
+        let newest = messaging_trait::ask::Messages {
+            at: Address::of(pages_contract::discussed::resource(page)),
+            around: None,
+            reader: None,
+            page: PageRequest::first(NEWEST_SAID),
+        };
+        cx.stand(
             self,
             |view| &mut view.open_page.talk.is_page_spoken_on,
-            |view, reading| is_page_spoken_on(reading.host(), view.shown_page()),
-            Self::read_spoken_on,
+            newest,
+            holds_a_comment,
+            |_, _| {},
         );
     }
 
@@ -201,7 +238,7 @@ impl Pages {
         };
         let parts = self.open_page.talk.parts.ready().into_iter().flatten();
         let heads: BTreeMap<BlockId, u64> = parts
-            .filter_map(|part| Some((block_of(part)?, part.newest)))
+            .filter_map(|part| Some((block_of(part)?, part.newest?)))
             .collect();
         self.tell_comments(page, &heads, cx);
         let talk = &mut self.open_page.talk;
@@ -281,12 +318,7 @@ impl Pages {
             return self.show_message(seq);
         };
         let at = pages_contract::discussed::block_address(page, block);
-        let host = cx.host();
-        let read = async move {
-            host.query(messaging_trait::ask::ToldAbove { at, seq })
-                .await
-        };
-        let task = cx.land(read, |view, result, cx| {
+        let task = cx.land(told_of(cx.host(), at, seq), |view, result, cx| {
             view.open_page.talk.cancel_jump();
             match result {
                 Ok(Some(seq)) => view.show_message(seq),
@@ -495,9 +527,9 @@ mod tests {
     fn a_count_is_a_blocks_parts_and_any_other_anchor_counts_for_no_block() {
         use messaging_trait::Part;
         let part = |anchor: Vec<Part>, count| Head {
-            at: Address::at(pages::discussed::resource(1), anchor),
-            newest: count,
+            newest: Some(count),
             shown: Some(count),
+            ..Head::at(Address::at(pages::discussed::resource(1), anchor))
         };
         let block = |id: &str| Part::new(pages::discussed::BLOCK, id);
         let mut view = Pages::default();

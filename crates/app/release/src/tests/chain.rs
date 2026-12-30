@@ -79,19 +79,17 @@ impl Program for Programs {
     type Reply = ();
 
     fn execute(ctx: &ExecCtx, op: programs::Op) -> Result<(), Error> {
-        match op {
-            programs::Op::ScheduleAfter {
-                scheduled,
-                expected,
-                ..
-            } if expected == Some(LIVE_CODE.get()) => {
-                let programs::Scheduled { height, change } = scheduled;
-                assert_eq!(height, ctx.env().height + programs::NOTICE);
-                WAITING.set(change.code().map(|code| (height, code, OWN)));
-                Ok(())
-            }
-            _ => Err(wrong_state("another code runs")),
-        }
+        let programs::Op::Schedule { blocks, changes } = op else {
+            panic!("{op:?}");
+        };
+        assert_eq!(blocks, programs::NOTICE);
+        let runs = Some(LIVE_CODE.get());
+        let Some(step) = changes.iter().find(|step| step.expected == runs) else {
+            return Err(wrong_state("another code runs"));
+        };
+        let height = ctx.env().height + blocks;
+        WAITING.set(step.change.code().map(|code| (height, code, OWN)));
+        Ok(())
     }
 
     fn query(_: &QueryCtx, (): ()) -> Result<(), Error> {

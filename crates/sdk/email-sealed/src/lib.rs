@@ -7,7 +7,7 @@ use std::marker::PhantomData;
 use abi::BlobId;
 use conversations_sealed::{Client, Crossing, Holder, Readers, Sealed, Words};
 use email_contract::{MAILBOX, MailboxId, PROGRAM};
-use encryption_contract::Resource;
+use encryption_role::Resource;
 use error::Error;
 use mls_view::Device;
 
@@ -19,8 +19,8 @@ mod opening;
 mod sealing;
 
 pub use answers::{Answered, also_sent_to, people, says_nothing, written};
-pub use encryption_contract::KEY_BEHIND;
-pub use encryption_contract::device::{Asks, Error as Unopened, Keys};
+pub use encryption_role::KEY_BEHIND;
+pub use encryption_role::device::{Asks, Error as Unopened, Keys};
 pub use formatted::{Part, Says, formatted, parts};
 pub use keys::{
     Contents, Older, Secrets, Stands, bring_older, contents, decrypted, lacking, read, read_its_own,

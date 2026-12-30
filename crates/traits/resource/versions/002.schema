@@ -169,6 +169,55 @@
       }
     ],
     [
+      "Leaves",
+      {
+        "enum": {
+          "tag_width": 1,
+          "variants": [
+            [
+              0,
+              "Itself",
+              "Leaves__Itself"
+            ],
+            [
+              1,
+              "Nothing",
+              "Leaves__Nothing"
+            ],
+            [
+              2,
+              "AWayBack",
+              "Leaves__AWayBack"
+            ]
+          ]
+        }
+      }
+    ],
+    [
+      "Leaves__AWayBack",
+      {
+        "struct": {
+          "fields": "empty"
+        }
+      }
+    ],
+    [
+      "Leaves__Itself",
+      {
+        "struct": {
+          "fields": "empty"
+        }
+      }
+    ],
+    [
+      "Leaves__Nothing",
+      {
+        "struct": {
+          "fields": "empty"
+        }
+      }
+    ],
+    [
       "Level",
       {
         "enum": {
@@ -241,21 +290,12 @@
       }
     ],
     [
-      "Nothing",
-      {
-        "enum": {
-          "tag_width": 1,
-          "variants": []
-        }
-      }
-    ],
-    [
       "Op",
       {
         "struct": {
           "fields": {
             "unnamed_fields": [
-              "Nothing"
+              "Told"
             ]
           }
         }
@@ -789,8 +829,8 @@
                 "Vec<u8>"
               ],
               [
-                "is_gone",
-                "bool"
+                "leaves",
+                "Leaves"
               ]
             ]
           }
@@ -1008,6 +1048,36 @@
       }
     ],
     [
+      "Told",
+      {
+        "enum": {
+          "tag_width": 1,
+          "variants": [
+            [
+              0,
+              "ChangedHands",
+              "Told__ChangedHands"
+            ]
+          ]
+        }
+      }
+    ],
+    [
+      "Told__ChangedHands",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "key",
+                "Vec<u8>"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
       "Vec<(Address, Resource)>",
       {
         "sequence": {
@@ -1165,8 +1235,28 @@
               1,
               "Link",
               "What__Link"
+            ],
+            [
+              2,
+              "Item",
+              "What__Item"
             ]
           ]
+        }
+      }
+    ],
+    [
+      "What__Item",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "key",
+                "Vec<u8>"
+              ]
+            ]
+          }
         }
       }
     ],

@@ -4,7 +4,7 @@
 use ::task_contract::{Dealt, Happened, Step, What};
 
 use crate::read::status_word;
-use crate::told::{Told, gist};
+use crate::told::Told;
 
 #[derive(Clone, Copy, Debug, Default, PartialEq)]
 pub(crate) enum Tone {
@@ -217,7 +217,7 @@ fn one(step: &Step, told: &Told) -> Entry {
         by: Some(step.at.by),
         via: told.via(step.seq),
         did: Did::Step(step.what.clone()),
-        said: written.or_else(|| gist(told.of(&step.what)?)),
+        said: written.or_else(|| told.of(&step.what).map(str::to_owned)),
         is_markdown: matches!(step.what, What::Now(_) | What::Note(_)),
         link: link_of(&step.what).cloned(),
         tone: tone(&step.what),

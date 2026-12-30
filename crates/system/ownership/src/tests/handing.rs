@@ -32,6 +32,11 @@ struct Giver;
 
 impl Program for Giver {
     const NAME: &'static str = "giver";
+    const OWNS: &'static [::program::owns::Owns] = &[::program::owns::Owns {
+        kind: "test.kept",
+        table: "",
+        called: &[],
+    }];
     type Op = Handing;
     type Query = ();
     type Reply = ();
@@ -49,6 +54,11 @@ struct Taker;
 
 impl Program for Taker {
     const NAME: &'static str = "taker";
+    const OWNS: &'static [::program::owns::Owns] = &[::program::owns::Owns {
+        kind: "test.kept",
+        table: "",
+        called: &[],
+    }];
     type Op = Handing;
     type Query = ();
     type Reply = ();

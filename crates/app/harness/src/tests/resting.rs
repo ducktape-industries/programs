@@ -250,7 +250,7 @@ fn a_canonical_conversation_handed_work_is_told_it_rests_as_a_bound_one_is() {
     let chain = &world.chain;
     room(&world, "j-a");
     let thread = world.opened("m1", "j-a is yours now", Some(WINDOW));
-    let resource = crate::rooms::address_of("j-a").unwrap().resource;
+    let resource = crate::timelines::address_of("j-a").unwrap().resource;
     let its_own = ::program::Origin::Program(resource.program.as_str().into());
     let hand = Op::BindFor {
         account: world.agent,
@@ -459,7 +459,7 @@ fn the_program_closing_its_resource_lets_the_given_work_go() {
     let world = world();
     let chain = &world.chain;
     let thread = given(&world, "j-a");
-    let resource = crate::rooms::address_of("j-a").unwrap().resource;
+    let resource = crate::timelines::address_of("j-a").unwrap().resource;
     let its_own = ::program::Origin::Program(resource.program.as_str().into());
     let close = Op::CloseBound { resource };
     chain.submit(its_own, PROGRAM, &close).unwrap();

@@ -682,7 +682,10 @@ pub(crate) fn shown(ctx: &QueryCtx, thread: u64, frame: Frame) -> Frame {
         return crate::refusals::left_out(frame, crate::refusals::LEFT_OUT);
     }
     if !WITHHELD.has(ctx, &(thread, frame.seq)) {
-        return frame;
+        return match crate::timelines::body_now(ctx, &frame.body) {
+            Some(body) => Frame { body, ..frame },
+            None => frame,
+        };
     }
     let note = too_large(frame.seq, &frame.body);
     Frame {

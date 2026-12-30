@@ -1,12 +1,13 @@
 //! What the page's conversations are about: the thing by its own title with how its program says it
 //! stands, or, about nothing else, the words that were asked. A press opens it.
 use harness_contract::Place;
+use harness_contract::rooms::named_now;
+use resource_trait::Resource;
 use store::standings::Stage;
 use view::design::{Face, rem, space};
 use view::faces::Wearer;
 use view::prelude::*;
 use view::{Div, FontWeight, Memo, Stateful, Window};
-use working_view::asks::icon_of;
 
 use super::{Ink, Look, said_in};
 use crate::Agents;
@@ -40,9 +41,8 @@ enum About {
     Called(String),
 }
 
-fn kind(place: Option<&Place>, program: &str, is_told: bool) -> Option<String> {
-    let resource = place.map(Place::resource);
-    let resource = resource.filter(|resource| resource.program == program);
+fn kind(at: Option<Resource>, program: &str, is_told: bool) -> Option<String> {
+    let resource = at.filter(|resource| resource.program == program);
     let Some(resource) = resource else {
         return (!is_told).then(|| design::program_called(program));
     };
@@ -81,13 +81,14 @@ impl About {
         if let Some(link) = record.about() {
             let program = ducklink::Link::parse(link).ok()?.program;
             let stands = stands(&record, link);
-            let place = Place::of_key(&bearing.row.place);
+            let at = Place::of_key(&bearing.row.place);
+            let at = at.map(|place| named_now(place.resource(), view.keeps_rooms.program()));
             let unnamed = || conversation_label(&bearing.row, view.called());
             let title = record.labels.heard(link);
             return Some(About::Thing {
                 title: title.map(|title| title.cloned().unwrap_or_else(unnamed)),
-                icon: icon_of(&program),
-                kind: kind(place.as_ref(), &program, stands.is_some()),
+                icon: view.kinds().icon(&program),
+                kind: kind(at, &program, stands.is_some()),
                 stands,
                 link: link.clone(),
             });
@@ -105,7 +106,7 @@ impl About {
         let place = at.map(|spot| said_in(view, record, &spot.resource));
         let time = when(record.now, ask.time, say!(yesterday_in_text));
         let aside = [place, Some(time)].into_iter().flatten();
-        let opens = at.and_then(Opening::said_at);
+        let opens = at.and_then(|spot| Opening::said_at(view.keeps_rooms.program(), spot));
         About::Asked {
             wearer,
             name,

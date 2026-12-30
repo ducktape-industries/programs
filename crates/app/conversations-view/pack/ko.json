@@ -39,6 +39,10 @@
     "agent",
     "에이전트"
   ],
+  "agent_as_badge": [
+    "Agent",
+    "에이전트"
+  ],
   "ago_ago": [
     "{ago} ago",
     "{ago} 전"
@@ -130,6 +134,10 @@
   "author_card": [
     "Author card",
     "작성자 카드"
+  ],
+  "author_in_place_ago": [
+    "{author} in {place}, {ago}",
+    "{place}, 작성자 {author}, {ago}"
   ],
   "author_wrote": [
     "{author} wrote",
@@ -555,6 +563,10 @@
     "The link answered {status}",
     "링크 응답 코드: {status}"
   ],
+  "link_copied": [
+    "Link copied",
+    "링크를 복사했습니다"
+  ],
   "linked_message": [
     "Linked message",
     "연결된 메시지"
@@ -851,6 +863,10 @@
     "Nothing can say whether this post went out. Sending it again never posts it twice.",
     "메시지 전송 여부를 알 수 없습니다. 다시 보내도 같은 메시지가 두 번 올라가지는 않습니다."
   ],
+  "nothing_saved": [
+    "Nothing saved",
+    "저장한 메시지가 없습니다"
+  ],
   "nothing_was_recorded": [
     "Nothing was recorded.",
     "녹음된 내용이 없습니다."
@@ -870,6 +886,10 @@
   "open_in_files": [
     "Open in Files",
     "‘파일’에서 열기"
+  ],
+  "open_in_place": [
+    "Open in {place}",
+    "{place}에서 열기"
   ],
   "open_in_program": [
     "Open in {program}",
@@ -1091,6 +1111,10 @@
     "Reading the thread",
     "스레드를 불러오는 중"
   ],
+  "reading_what_you_saved": [
+    "Reading what you saved",
+    "저장한 메시지를 불러오는 중"
+  ],
   "recent": [
     "Recent",
     "최근"
@@ -1122,6 +1146,10 @@
   "remove_quote": [
     "Remove quote",
     "인용 해제"
+  ],
+  "removed_from_saved": [
+    "Removed from Saved",
+    "저장을 취소했습니다"
   ],
   "replied_in_thread": [
     "Replied in a thread",
@@ -1187,9 +1215,29 @@
     "Save message",
     "메시지 저장"
   ],
+  "save_message_from_its_menu": [
+    "Save a message from its menu in any room, and it waits for you here.",
+    "어느 방에서든 메뉴를 열어 메시지를 저장하면 여기에 모입니다."
+  ],
   "saved": [
     "Saved",
     "저장됨"
+  ],
+  "saved_ago": [
+    "Saved {ago}",
+    "{ago} 저장"
+  ],
+  "saved_didnt_change_why": [
+    "Saved didn't change: {why}",
+    "저장 목록을 변경하지 못했습니다: {why}"
+  ],
+  "saved_message_actions": [
+    "Saved message actions",
+    "저장한 메시지 메뉴"
+  ],
+  "saved_messages": [
+    "Saved messages",
+    "저장한 메시지"
   ],
   "say_first_thing": [
     "Say the first thing.",
@@ -1407,6 +1455,10 @@
     "this message",
     "이 메시지"
   ],
+  "this_message_was_deleted": [
+    "This message was deleted.",
+    "지워진 메시지입니다."
+  ],
   "this_message_wasnt_sent_what": [
     "This message wasn't sent: what sends this conversation's posts didn't answer. Try again.",
     "이 대화의 전송 요청에 응답이 없어 메시지를 보내지 못했습니다. 다시 시도하세요."
@@ -1446,6 +1498,10 @@
   "under_way_here": [
     "Under way here",
     "여기서 진행 중"
+  ],
+  "undo": [
+    "Undo",
+    "실행 취소"
   ],
   "unfinished_work_linked_in_this": [
     "Unfinished work linked in this thread",
@@ -1502,6 +1558,10 @@
   "what_people_report_on_network": [
     "What people report on {network} shows here, and you are told when it does.",
     "{network}에 새 신고가 들어오면 여기에 표시되고 알림이 옵니다."
+  ],
+  "what_you_saved": [
+    "what you saved",
+    "저장한 메시지"
   ],
   "what_you_wrote_is_copied": [
     "What you wrote is copied",

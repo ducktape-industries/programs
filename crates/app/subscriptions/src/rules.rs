@@ -8,7 +8,7 @@ use ::program::{
     Error, ExecCtx, MessageId, Outcome, ProgramId, QueryCtx, Reply as Wanted, invalid, unauthorized,
 };
 
-use identity_contract::ReadingAccount as _;
+use identity_role::ReadingAccount as _;
 use subscriptions_trait::Hears;
 
 use crate::state::{

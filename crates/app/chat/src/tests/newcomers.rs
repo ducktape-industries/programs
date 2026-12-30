@@ -2,34 +2,23 @@
 //! what chat asks the subscriptions role for while one is named, and whom an activity seats.
 use super::joined::{counts, join, seats};
 use super::*;
-use ::program::implements::Called;
-use ::program::{Error, ProgramId, Sibling};
-use identity_contract::{USER_CREATED_KIND, UserCreated};
-use ownership_contract as ownership;
+use ::program::{Error, ProgramId};
+use identity_role::{USER_CREATED_KIND, UserCreated};
+use ownership_role::mock::Owns;
 use subscriber_trait::Announcement;
 use subscriptions_trait::{Hears, Op as Subscriptions};
 
 const SUBSCRIPTIONS: &str = subscriptions::PROGRAM;
-const OWNERS_GROUP: u64 = 5;
 
-fn owned_by(chat: &Chat, group: Option<u64>) {
-    let answer: Sibling = Box::new(move |_, request| {
-        let reply = match abi::decode::<ownership::Query>(request).unwrap() {
-            ownership::Query::Owners => ownership::Reply::Owners(group),
-            ownership::Query::InGroup { group, account } => {
-                ownership::Reply::InGroup((group, account) == (OWNERS_GROUP, 1))
-            }
-            other => panic!("chat asks ownership only Owners and InGroup, not {other:?}"),
-        };
-        Ok(abi::encode(&reply))
-    });
+fn owned_by(chat: &Chat, owns: Owns) {
+    let answer: Sibling = Box::new(move |_, request| owns.answered(request));
     let ownership = MockHost::role(abi::role::OWNERSHIP);
     chat.store.borrow_mut().siblings.insert(ownership, answer);
 }
 
 fn owned(post_policy: PostPolicy) -> Chat {
     let chat = Chat::with_channel(post_policy);
-    owned_by(&chat, Some(OWNERS_GROUP));
+    owned_by(&chat, Owns::network_of([1]));
     chat
 }
 
@@ -95,19 +84,6 @@ fn came(account: u64) -> Announcement {
     }
 }
 
-fn joined_lines(chat: &Chat) -> Vec<(String, Principal, String, Option<String>)> {
-    use conversations::{Carried, Op as Conversations};
-    let lines = chat.sent().into_iter().filter_map(|op| match op {
-        Conversations::Relay {
-            resource,
-            author,
-            write: Carried::Notify { notice, text, .. },
-        } => Some((resource.id, author, notice.kind, text)),
-        _ => None,
-    });
-    lines.collect()
-}
-
 #[test]
 fn a_person_whose_account_is_made_is_seated_in_the_named_room_once_as_if_they_joined() {
     let mut chat = owned(PostPolicy::Open);
@@ -117,9 +93,9 @@ fn a_person_whose_account_is_made_is_seated_in_the_named_room_once_as_if_they_jo
     hear(&mut chat, came(2)).unwrap();
     assert_eq!(seats(&chat, "general"), [ADA, BO]);
     let line = ("general".into(), BO, crate::JOINED.into(), None);
-    assert_eq!(joined_lines(&chat), [line], "with no one who added them");
+    assert_eq!(chat.joined_lines(), [line], "with no one who added them");
     hear(&mut chat, came(2)).unwrap();
-    assert_eq!(joined_lines(&chat), [], "a seat held is not taken again");
+    assert_eq!(chat.joined_lines(), [], "a seat held is not taken again");
     assert_eq!(counts(&chat, &["general"]), [2]);
     chat.ok(&BO, join("general", false));
     assert_eq!(seats(&chat, "general"), [ADA], "leaving it is theirs");
@@ -211,7 +187,7 @@ fn the_vote_or_a_member_of_the_networks_owners_names_the_room() {
         let next = "Ask one of them to send this op";
         assert!(refused.to_string().ends_with(next), "{refused}");
     }
-    owned_by(&chat, None);
+    owned_by(&chat, Owns::default());
     let refused = send(&mut chat, &ADA, naming(Some("general"))).unwrap_err();
     assert_eq!(refused.code, code::UNAUTHORIZED, "it has no owners yet");
     assert_eq!(named(&chat), None);

@@ -1,3 +1,5 @@
+//! What a program answered as it handed over the messages it had kept before conversations did. Chat's
+//! query `Held` still answers in it, with no rows.
 use crate::{Emoji, MsgRow, Notices, Resource};
 use ::program::{AccountNumber, Principal};
 use borsh::{BorshDeserialize, BorshSchema, BorshSerialize};
@@ -95,27 +97,4 @@ pub enum Moved {
     Emoji {
         emoji: Emoji,
     },
-}
-
-impl Moved {
-    pub fn resource(&self) -> Option<Resource> {
-        match self {
-            Moved::Message { row, .. } => Resource::of_key(&row.root_key),
-            Moved::Reaction { resource, .. }
-            | Moved::Listener { resource, .. }
-            | Moved::Watcher { resource, .. }
-            | Moved::Notices { resource, .. }
-            | Moved::Saved { resource, .. }
-            | Moved::Epoch { resource, .. }
-            | Moved::Wrap { resource, .. }
-            | Moved::SealedBody { resource, .. }
-            | Moved::SealedReader { resource, .. }
-            | Moved::MlsBody { resource, .. }
-            | Moved::Group { resource, .. }
-            | Moved::DeviceGroup { resource, .. }
-            | Moved::Commit { resource, .. }
-            | Moved::Welcome { resource, .. } => Some(resource.clone()),
-            Moved::KeyPackage { .. } | Moved::Emoji { .. } => None,
-        }
-    }
 }

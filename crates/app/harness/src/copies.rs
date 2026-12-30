@@ -6,7 +6,7 @@ use std::collections::BTreeSet;
 use ::program::{BlobId, Ctx, Error, ExecCtx, HashKind, QueryCtx, all, not_found};
 use borsh::{BorshDeserialize, BorshSchema, BorshSerialize};
 use files_trait::{Found, Newest, Snapshot, file_at, read_here, read_newest};
-use identity_contract::AccountNumber;
+use identity_role::AccountNumber;
 use store::Map;
 
 use crate::Op;

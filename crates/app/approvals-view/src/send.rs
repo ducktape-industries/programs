@@ -6,7 +6,7 @@ use approvals_contract::{
     ALWAYS_APPROVE, APPROVE, Answered, Approval, Called, LinkAction, LinkOp, Op, PageRequest, State,
 };
 use futures::future::join_all;
-use identity_contract::Op as Identity;
+use identity_role::Op as Identity;
 use program::{Ending, Unsigned};
 use view::accounts::{Names, Principal};
 use view::bulk;

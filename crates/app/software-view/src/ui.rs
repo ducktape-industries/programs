@@ -87,9 +87,16 @@ fn unread(id: &'static str, words: impl Into<SharedString>, on: On) -> Div {
 
 /// The page of the program that counts the votes, at `path`.
 fn at_the_validators(on: On, path: &[&str]) -> Option<String> {
-    let mut roles = on.shelf.pack.roles.iter();
-    let (_, program) = roles.find(|(role, _)| role == abi::role::VALIDATORS)?;
+    let program = on.shelf.pack.filler(abi::role::VALIDATORS)?;
     ducklink::mint(&on.view.chain, program, path)
+}
+
+/// Where the program that keeps the network's computers says which of them run `app`, and its owner
+/// starts and stops it there.
+fn at_the_computers(on: On, app: &str) -> Option<String> {
+    let program = on.shelf.pack.filler(abi::role::HALO)?;
+    let path: Vec<&str> = ["run"].into_iter().chain(app.split('/')).collect();
+    ducklink::mint(&on.view.chain, program, &path)
 }
 
 fn to_network_settings(id: &'static str, on: On) -> Option<Div> {

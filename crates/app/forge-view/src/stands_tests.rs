@@ -2,6 +2,7 @@
 //! designs: no page is empty for a moment, and what is said beside it stands still.
 use super::phone_tests::{change, repository};
 use super::*;
+use identity_role::Reference;
 use view::design;
 
 const COMMIT: &str = "forge-commit-26607f522099476177a45a8058a93108fba5a84d";
@@ -124,9 +125,9 @@ fn a_list_asks_at_once_for_every_name_it_waits_for() {
         press(&mut cx, "forge-tab-changes");
         let asked = cx.host().requests::<ProgramQuery<Identity>>().into_iter();
         let of_people = asked.filter_map(|query| match query {
-            identity::Query::Faces { accounts } => {
-                let people = accounts.iter().filter(|who| PEOPLE.contains(*who));
-                Some(people.count())
+            identity_role::Query::Who { are } => {
+                let is_one = |who: &&Reference| matches!(who, Reference::Account(number) if PEOPLE.contains(number));
+                Some(are.iter().filter(is_one).count())
             }
             _ => None,
         });

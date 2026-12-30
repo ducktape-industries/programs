@@ -19,7 +19,7 @@ use ::program::{
 };
 use abi::role::halo::{Capability, MAX_PAGE, Placement};
 pub use contract::*;
-use identity_contract::{AccountNumber, AsksAccount as _};
+use identity_role::{AccountNumber, AsksAccount as _};
 pub use reach::{REACHES, RUNS_AS, placed_reach, reach_of};
 use std::collections::BTreeMap;
 use store::Map;
@@ -62,8 +62,9 @@ impl Program for Workspace {
     };
 
     const IMPLEMENTS: Option<::program::implements::Implements> =
-        Some(::program::implements!(Workspace: pending_trait, workspace_trait));
+        Some(::program::implements!(Workspace: pending_trait, placed_trait, workspace_trait));
     const ASKS: ::program::implements::Traits = ::program::asks!();
+    const LANDS_AFTER: &'static [&'static str] = &["halo"];
 
     const ON_A_COMPUTER: Option<OnAComputer> = Some(OnAComputer {
         title: "Workspace",
@@ -171,23 +172,7 @@ impl Awaiting for Workspace {
             Op::CarryOn => upgrade::carry_on(&ctx),
             Op::Rejoin { delivery } => halo_queue::rejoin(&ctx, &delivery).map(drop),
             Op::Withdraw { delivery } => withdrawn(&ctx, delivery).await,
-            Op::Lost { node, limit } => {
-                let (ids, left) = halo_queue::left_by(&ctx, &node, limit)?;
-                for id in ids {
-                    let held = held(&ctx, [id])?;
-                    halo_queue::lose_left(&ctx, &node, id).await?;
-                    settled(&ctx, held)?;
-                }
-                let left = left | stopping_nowhere(&ctx, &node, limit)?;
-                let left = left | reach::forgotten(&ctx, &node, limit)?;
-                let goes_on = match left {
-                    true => Op::Lost { node, limit },
-                    false => Op::Unroutable { after: None, limit },
-                };
-                halo_queue::lost_on(&ctx, true, &goes_on).await?;
-                ctx.set_return_data(abi::encode(&left));
-                Ok(())
-            }
+            Op::Lost { node, limit } => lost(&ctx, node, limit).await,
             Op::Unroutable { after, limit } => {
                 let after = unroutable(&ctx, after, limit).await?;
                 let goes_on = Op::Unroutable { after, limit };
@@ -195,13 +180,8 @@ impl Awaiting for Workspace {
                 ctx.set_return_data(abi::encode(&after));
                 Ok(())
             }
-            Op::Hear => {
-                let lost = Op::Lost {
-                    node: Vec::new(),
-                    limit: 0,
-                };
-                halo_queue::hear_lost(&ctx, &lost)
-            }
+            #[allow(deprecated)]
+            Op::Hear => Ok(()),
             Op::Stopped { call, assigned } => {
                 let command = (ctx.env().signer()?, call, assigned);
                 if STOPPING.has(&ctx, &command) {
@@ -211,6 +191,24 @@ impl Awaiting for Workspace {
             }
         }
     }
+}
+
+async fn lost(ctx: &Ctx, node: Vec<u8>, limit: u64) -> Result<(), Error> {
+    let (ids, left) = halo_queue::left_by(ctx, &node, limit)?;
+    for id in ids {
+        let held = held(ctx, [id])?;
+        halo_queue::lose_left(ctx, &node, id).await?;
+        settled(ctx, held)?;
+    }
+    let left = left | stopping_nowhere(ctx, &node, limit)?;
+    let left = left | reach::forgotten(ctx, &node, limit)?;
+    let goes_on = match left {
+        true => Op::Lost { node, limit },
+        false => Op::Unroutable { after: None, limit },
+    };
+    halo_queue::lost_on(ctx, true, &goes_on).await?;
+    ctx.set_return_data(abi::encode(&left));
+    Ok(())
 }
 
 fn expiring(id: u64) -> Op {
@@ -296,10 +294,7 @@ impl Routing {
 
 /// The want of a call that names `node`, which names that node's own label where its slot has one.
 fn named_too(ctx: &QueryCtx, node: &[u8], mut want: Want) -> Result<Want, Error> {
-    let Some(slot) = halo_queue::placed_on(ctx, node)? else {
-        return Ok(want);
-    };
-    let its_own = halo_queue::terms_of(ctx, slot.id)?.naming(node);
+    let its_own = halo_queue::terms_on(ctx, node)?.naming(node);
     if let Some(label) = its_own.filter(|label| !want.labels.contains(label)) {
         want.labels.push(label);
     }
@@ -403,10 +398,10 @@ fn unopened(
     let Some(owner) = halo_queue::claimed_owner(ctx, node)? else {
         return Ok(wrong_state(nowhere));
     };
-    if let Some(slot) = halo_queue::placed_on(ctx, node)? {
+    if let Some(slot) = halo_queue::slot_on(ctx, node)? {
         let answers_anyone = halo_queue::Terms {
             callers: None,
-            ..halo_queue::terms_of(ctx, slot.id)?
+            ..slot.terms
         };
         if !answers_anyone.takes(&want.labels, None) {
             let labels = answers_anyone.labels.join(", ");
@@ -430,13 +425,6 @@ fn taking_when_named(ctx: &QueryCtx, want: &Want, calling: &Calling) -> Result<V
         Ok(false)
     })?;
     Ok(nodes)
-}
-
-/// halo's op as whoever asks for it writes it, since a refusal's reader copies its shape.
-fn taken_off(slot: u64, agent: AccountNumber) -> String {
-    format!(
-        r#"{{"change_terms":{{"id":{slot},"add_callers":[],"remove_callers":[{agent}],"add_labels":[],"remove_labels":[]}}}}"#
-    )
 }
 
 fn nowhere(named: Option<&[u8]>, want: &Want, calling: &Calling) -> String {
@@ -521,7 +509,7 @@ fn from_its_runner(ctx: &QueryCtx, agent: AccountNumber) -> Result<(), Error> {
 }
 
 fn runner_of(ctx: &QueryCtx, agent: AccountNumber) -> Result<Option<ProgramId>, Error> {
-    use identity_contract::{Kind, Query, Reply};
+    use identity_role::{Kind, Query, Reply};
     let identity = ctx.env().role(abi::role::IDENTITY)?.clone();
     let asked = Query::Profile { number: agent };
     let Reply::Profile(profile) = ctx.query::<Query, Reply>(&identity, &asked)? else {
@@ -542,7 +530,7 @@ pub fn grants(slot: &Placement) -> bool {
 
 fn takes(ctx: &QueryCtx, slot: &Placement, want: &Want, calling: &Calling) -> Result<bool, Error> {
     match grants(slot) {
-        true => halo_queue::takes(ctx, slot.id, &want.labels, calling.agent),
+        true => halo_queue::takes(ctx, &slot.node, &want.labels, calling.agent),
         false => Ok(false),
     }
 }
@@ -555,7 +543,7 @@ fn each_slot(
     loop {
         let (slots, next) = halo_queue::slots(ctx, after, MAX_PAGE)?;
         for slot in slots {
-            if seen(slot)? {
+            if seen(slot.placement)? {
                 return Ok(());
             }
         }
@@ -778,8 +766,9 @@ pub fn describe(op: &Op) -> describe::Description {
             )
         }
         Op::Withdraw { .. } => ("End the call delivered as named".to_owned(), Vec::new()),
+        #[allow(deprecated)]
         Op::Hear => (
-            "Hear from halo each node that stops running workspace".to_owned(),
+            "Do nothing: halo tells workspace of its nodes by itself".to_owned(),
             Vec::new(),
         ),
         Op::Stopped { call: id, .. } => call(format!("Say call {id}'s command is stopped"), *id),

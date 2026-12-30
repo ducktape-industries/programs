@@ -5,11 +5,12 @@
 extern crate sentence as _;
 
 mod confirming;
-mod kept;
+mod deeds;
 mod links;
 mod program;
 mod refusals;
 mod rules;
+mod tables;
 #[cfg(test)]
 mod tests;
 mod upgrade;
@@ -17,6 +18,7 @@ mod upgrade;
 use ::program::AccountNumber;
 pub use ownership_contract::*;
 pub use program::Ownership;
+pub use tables::RECORDS;
 
 pub fn describe(op: &Op) -> describe::Description {
     use describe::{Value, field};
@@ -132,7 +134,14 @@ pub fn describe(op: &Op) -> describe::Description {
                 ],
             )
         }
-        Op::AmendItem {
+        Op::LetWrite {
+            program,
+            key,
+            name,
+            to: Letting::Amended { add, remove },
+            like,
+        }
+        | Op::AmendItem {
             program,
             key,
             name,
@@ -149,7 +158,14 @@ pub fn describe(op: &Op) -> describe::Description {
             fields.extend(like.iter().map(policy));
             (format!("Change who may write · {program}"), fields)
         }
-        Op::SetItem {
+        Op::LetWrite {
+            program,
+            key,
+            name,
+            to: Letting::Whole(write),
+            like,
+        }
+        | Op::SetItem {
             program,
             key,
             name,
@@ -195,6 +211,10 @@ pub fn describe(op: &Op) -> describe::Description {
                 vec![field("policy", chosen)],
             )
         }
+        Op::Record { items } => (
+            "Record the owners of its own items".into(),
+            vec![field("items", Value::count(items.len() as u64))],
+        ),
         Op::Adopt { items } => (
             "Record the owners of its own items".into(),
             vec![field("items", Value::count(items.len() as u64))],

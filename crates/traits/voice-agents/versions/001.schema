@@ -1,0 +1,38 @@
+{
+  "declaration": "(Op, Nothing, Nothing)",
+  "definitions": [
+    [
+      "(Op, Nothing, Nothing)",
+      {
+        "tuple": {
+          "elements": [
+            "Op",
+            "Nothing",
+            "Nothing"
+          ]
+        }
+      }
+    ],
+    [
+      "Nothing",
+      {
+        "enum": {
+          "tag_width": 1,
+          "variants": []
+        }
+      }
+    ],
+    [
+      "Op",
+      {
+        "struct": {
+          "fields": {
+            "unnamed_fields": [
+              "Nothing"
+            ]
+          }
+        }
+      }
+    ]
+  ]
+}

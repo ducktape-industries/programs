@@ -5,10 +5,9 @@ use ::program::tools::Tools;
 use ::program::{Error, ExecCtx, Program, QueryCtx};
 use abi::open::Open;
 
-use conversations_contract::Linked;
+use resource_trait::before::Linked;
 
-use crate::discussed::{access, discussable, follow, label, may_post, part_label, retell};
-use crate::held::{handed, held, holds};
+use crate::discussed::{access, follow, label, may_post, part_label, retell};
 use crate::history::{
     authors, block_runs, changed_since, editing, editing_of, freeze, frozen, run_blocks, run_heads,
     runs, shapes, unseen, versions,
@@ -20,15 +19,15 @@ use crate::rules::{
 };
 use crate::search::search;
 use crate::seen::{behind, cursor, seen};
-use crate::{Op, PROGRAM, Query, Reply};
+use crate::{Held, Op, PROGRAM, Query, Reply};
 
 pub struct Pages;
 
 impl Program for Pages {
     const NAME: &'static str = PROGRAM;
-    const IMPLEMENTS: Option<::program::implements::Implements> = Some(
-        ::program::implements!(Pages: notifier_trait, personal_trait, resource_trait, shareable_trait),
-    );
+    const IMPLEMENTS: Option<::program::implements::Implements> = Some(::program::implements!(
+        Pages: notifier_trait, pages_trait, personal_trait, resource_trait, shareable_trait
+    ));
     const ASKS: ::program::implements::Traits = ::program::asks!();
     type Op = Op;
     type Query = Query;
@@ -38,11 +37,7 @@ impl Program for Pages {
 
     const REQUIRES: Requires = Requires {
         programs: &[],
-        roles: &[
-            ::program::abi::role::OWNERSHIP,
-            hierarchy_trait::NAME,
-            messaging_trait::NAME,
-        ],
+        roles: &[hierarchy_trait::NAME, messaging_trait::NAME],
         halo: None,
     };
     const TABLES: &'static [::program::schema::Table] = crate::state::TABLES;
@@ -79,6 +74,7 @@ impl Program for Pages {
         crate::state::KEEPERS.learn(ctx, &crate::state::PAGES)
     }
 
+    #[allow(deprecated)]
     fn query(ctx: &QueryCtx, query: Query) -> Result<Reply, Error> {
         crate::kept::query_reads(ctx, &query)?;
         let reply = match query {
@@ -118,7 +114,9 @@ impl Program for Pages {
                     crate::kept::link_label(ctx, path)
                 })?)
             }
-            Query::Discussable { kind, id } => Reply::Discussable(discussable(ctx, &kind, &id)?),
+            Query::Discussable { kind, id } => {
+                Reply::Discussable(access(ctx, &kind, &id)?.map(Into::into))
+            }
             Query::MayPost { kind, id, sender } => {
                 Reply::MayPost(may_post(ctx, &kind, &id, &sender)?)
             }
@@ -127,8 +125,11 @@ impl Program for Pages {
                 notifier_trait::for_the_seat(ctx)?;
                 Reply::Words(crate::discussed::words(ctx, &change.0)?.map(Box::new))
             }
-            Query::Held { limit } => Reply::Held(held(ctx, limit)?),
-            Query::Holds { message_id } => Reply::Holds(holds(ctx, &message_id)?),
+            Query::Held { .. } => Reply::Held(Held {
+                rows: Vec::new(),
+                through: Vec::new(),
+            }),
+            Query::Holds { .. } => Reply::Holds(false),
             Query::Hearing { kind, id } => {
                 let access = access(ctx, &kind, &id)?;
                 Reply::Hearing(access.and_then(|access| access.hearing))
@@ -183,6 +184,7 @@ impl Program for Pages {
     }
 }
 
+#[allow(deprecated)]
 fn run(ctx: &ExecCtx, op: Op) -> Result<(), Error> {
     match op {
         Op::CarryOn => crate::upgrade::carry_on(ctx),
@@ -220,7 +222,7 @@ fn run(ctx: &ExecCtx, op: Op) -> Result<(), Error> {
             crate::workspace::bring_back(ctx, page);
             crate::people::refresh(ctx, page)
         }
-        Op::Handed { through } => handed(ctx, through),
+        Op::Handed { .. } => Ok(()),
         Op::WriteMarkdown {
             page,
             parent,

@@ -25,6 +25,7 @@ const ADA: u64 = 21;
 const BO: u64 = 17;
 const CY: u64 = 30;
 
+const TALKS: &str = "acme/talks";
 const WORDS: &str = "Orders wait and nobody takes them";
 const WAITING: &str = "17";
 const TAKEN: &str = "18";
@@ -207,22 +208,15 @@ fn answer(world: &World, asked: Asks) -> Reply {
     }
 }
 
-fn owned(asked: ownership_contract::Query) -> ownership_contract::Reply {
-    use ownership_contract::{Query, Reply};
-    match asked {
-        Query::Owners => Reply::Owners(Some(1)),
-        Query::InGroup { account, .. } => Reply::InGroup(account == OWNER),
-        other => panic!("the view asks ownership {other:?}"),
-    }
-}
-
 fn seated(account: Option<u64>, world: World) -> (TestAppContext, Shared) {
     let mut cx = TestAppContext::new();
     let world = Rc::new(RefCell::new(world));
     let host = cx.host();
     let of = world.clone();
     host.handle::<Asked<Contract>>(move |asked| Ok(answer(&of.borrow(), asked)));
-    host.handle::<Asked<ownership_contract::Contract>>(|asked| Ok(owned(asked)));
+    host.handle::<Asked<ownership_role::Contract>>(|asked| {
+        Ok(ownership_role::mock::Owns::network_of([OWNER]).answer(&asked))
+    });
     host.handle::<Asked<metrics_contract::Contract>>(|asked| match asked {
         metrics_contract::Query::Figure { figure } => {
             let figure = a_figure(&figure).map(From::from);
@@ -230,12 +224,12 @@ fn seated(account: Option<u64>, world: World) -> (TestAppContext, Shared) {
         }
         other => panic!("the view asks metrics {other:?}"),
     });
-    host.handle::<Asked<identity_contract::Contract>>(|asked| {
-        let answer = identity_contract::mock::people(called, &asked);
+    host.handle::<Asked<identity_role::Contract>>(|asked| {
+        let answer = identity_role::mock::people(called, &asked);
         Ok(answer.unwrap_or_else(|| panic!("the view asks identity {asked:?}")))
     });
     host.handle::<Submit<Contract>>(|_| Ok(applied(Vec::new())));
-    host.fills(messaging_trait::NAME, Some(messaging_trait::NAME));
+    host.fills(messaging_trait::NAME, Some(TALKS));
     cx.open::<Triggers>();
     cx.host().stream::<HostSession>().send(Session {
         account,

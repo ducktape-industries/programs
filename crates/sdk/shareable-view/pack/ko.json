@@ -135,10 +135,6 @@
     "On {network} nothing opens to people outside without approval.",
     "{network}에서는 승인 없이 외부에 열리는 것이 없습니다."
   ],
-  "once_approved_copy_it_here": [
-    "Once it is approved, open this window again and copy the link here. Nothing opens before that.",
-    "승인되면 이 창을 다시 열어 여기서 링크를 복사하세요. 그 전에는 아무것도 열리지 않습니다."
-  ],
   "only_its_maker_copies_it": [
     "Only whoever made a link can copy it again.",
     "링크는 만든 사람만 다시 복사할 수 있습니다."

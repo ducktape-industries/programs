@@ -61,7 +61,7 @@ impl Typing {
     fn an_agent_works(&mut self, works: bool) {
         let marks = works.then(|| at_work().marks.take());
         self.works.marks.replace(marks.unwrap_or_default());
-        self.works.turns.replace(at_work().turns.take());
+        self.works.now.replace(at_work().now.take());
         self.cx.host().stand::<agents_trait::Asked>().moved();
         self.cx.run_until_parked();
         let says_who = !says(&self.cx, self.line).is_empty();

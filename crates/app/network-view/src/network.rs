@@ -1,6 +1,5 @@
 //! What both screens read of the whole network at once: its validators and whom they answer to, what
 //! each setting stands at, and every vote that is open (README).
-use futures::future::try_join_all;
 use schedule_view::{ByThen, Reader, Rules};
 use valset_contract::{
     Limits, Motion, NextBlockTime, NextLimits, NextPreparationMemory, QueryPolicy, ask,
@@ -8,7 +7,7 @@ use valset_contract::{
 use view::block_clock::BlockClock;
 use view::methods::ChainStatus;
 use view::prelude::*;
-use vote_view::voters::Voters;
+use vote_view::voters::{self, Voters};
 use vote_view::who::{self, Who};
 
 use crate::passed::{self, Passed};
@@ -35,6 +34,8 @@ pub struct Network {
 pub struct Validator {
     pub key: Vec<u8>,
     pub who: Who,
+    /// Whose vote is its, none where nobody can be asked for it or the reader may not know.
+    pub votes: Option<u64>,
 }
 
 /// What each setting stands at, and none where the network's valset is from before it knew it.
@@ -118,17 +119,17 @@ impl Network {
     }
 }
 
-async fn validator(host: &Host, key: Vec<u8>) -> Result<Validator, Error> {
-    Ok(Validator {
-        who: who::read(host, &key).await?,
-        key,
-    })
-}
-
 async fn validators(host: &Host, reader: Option<u64>) -> Result<(Vec<Validator>, Voters), Error> {
-    let keys = host.query(ask::Validators).await?;
-    let read = keys.into_iter().map(|key| validator(host, key));
-    let mut validators = try_join_all(read).await?;
+    let keys = host.query(ask::Validators);
+    let (keys, votes) = futures::try_join!(keys, voters::each(host))?;
+    let votes = votes.unwrap_or_default();
+    let who = who::read_all(host, &keys).await?;
+    let read = keys.into_iter().zip(who).map(|(key, who)| {
+        let voter = votes.iter().find(|voter| voter.key == key);
+        let votes = voter.and_then(|voter| voter.votes);
+        Validator { key, who, votes }
+    });
+    let mut validators: Vec<Validator> = read.collect();
     validators.sort_by_cached_key(|validator| {
         let who = &validator.who;
         (
@@ -137,8 +138,7 @@ async fn validators(host: &Host, reader: Option<u64>) -> Result<(Vec<Validator>,
             validator.key.clone(),
         )
     });
-    let each: Vec<&Who> = validators.iter().map(|validator| &validator.who).collect();
-    let voters = Voters::among(host, &each, reader).await?;
+    let voters = Voters::among(host, &votes, reader).await?;
     Ok((validators, voters))
 }
 

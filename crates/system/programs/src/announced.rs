@@ -3,13 +3,13 @@
 //! let an account update what runs, at programs' own; each in a run of its own in the next block, so
 //! nobody who hears of it can undo it; and what ends a wait there.
 use ::program::{AccountNumber, ExecCtx, is_id};
-use scheduler_contract::run_apart;
+use scheduler_role::run_apart;
 use store::ends::WaitEnd;
 use subscriptions_trait::{Announced, announcement};
 
 use crate::{
     Change, ChangeEnded, ENDED_KIND, LET_UPDATE_KIND, Pending, SCHEDULED_KIND, Why, address_of,
-    name_in,
+    name_in, own_address,
 };
 
 pub(crate) fn scheduled(ctx: &ExecCtx, pending: &Pending) {
@@ -57,9 +57,7 @@ pub(crate) fn ended(
 
 pub(crate) fn let_update(ctx: &ExecCtx, account: AccountNumber) {
     let said = Announced {
-        addresses: ducklink::path(&ctx.env().program, &[])
-            .into_iter()
-            .collect(),
+        addresses: own_address(&ctx.env().program).into_iter().collect(),
         kind: LET_UPDATE_KIND.to_owned(),
         by: None,
         text: format!("account {account} may update what runs from now on"),

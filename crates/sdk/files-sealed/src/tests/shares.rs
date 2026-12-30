@@ -340,24 +340,24 @@ impl Node {
             chain.query(files::PROGRAM, &query)
         });
         let files_is_old = node.files_is_old.clone();
-        (device.cx.host()).handle::<Ask<programs_contract::Contract>>(move |query| {
-            let programs_contract::Query::Program(program) = query else {
+        (device.cx.host()).handle::<Ask<programs_role::Contract>>(move |query| {
+            let programs_role::Query::Program(program) = query else {
                 panic!("settings ask programs {query:?}");
             };
-            let entry = programs_contract::Entry {
+            let entry = programs_role::Entry {
                 program,
                 code: files::BlobId::Sha256([u8::from(files_is_old.get()); 32]),
                 params: Vec::new(),
             };
             let entry = Some(entry);
-            Ok(programs_contract::Reply::Program { height: 1, entry })
+            Ok(programs_role::Reply::Program { height: 1, entry })
         });
         node
     }
 
     fn runs_a_newer_files(&self, device: &mut Laptop) {
         self.files_is_old.set(false);
-        let told = device.cx.host().stand::<programs_contract::Contract>();
+        let told = device.cx.host().stand::<programs_role::Contract>();
         assert!(!told.moved().is_empty(), "the device asks which Files runs");
         device.turn();
     }

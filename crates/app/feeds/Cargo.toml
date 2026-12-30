@@ -8,7 +8,7 @@ license.workspace = true
 feeds-contract = { path = "contract" }
 abi = { workspace = true }
 # how whoever follows a feed hears what its first look came to
-awaits-contract = { path = "../../system/awaits/contract" }
+awaits-role = { path = "../../roles/awaits" }
 borsh = { workspace = true }
 describe = { path = "../../sdk/describe" }
 ducklink = { workspace = true }
@@ -19,18 +19,18 @@ figures-trait = { path = "../../traits/figures" }
 # a page comes packed
 flate2 = { version = "1.1", default-features = false, features = ["rust_backend"] }
 # whom to ask for a signature where a feed is somebody else's
-identity-contract = { path = "../../system/identity/contract" }
+identity-role = { path = "../../roles/identity" }
 # when an entry's author says it is from
 jiff = { version = "1.1", default-features = false, features = ["std"] }
 moves = { path = "../../sdk/moves" }
 # the network's owners, who may change any feed
-ownership-contract = { path = "../../system/ownership/contract" }
+ownership-role = { path = "../../roles/ownership" }
 # a request nobody waits for any more is taken back
 pending-trait = { path = "../../traits/pending" }
 program = { path = "../../sdk/program" }
 # Atom and RSS, read as they stream by: no tree is built of a page a stranger wrote
 quick-xml = { version = "0.43", features = ["escape-html"] }
-scheduler-contract = { path = "../../system/scheduler/contract" }
+scheduler-role = { path = "../../roles/scheduler" }
 sentence = { path = "../../sdk/sentence" }
 # JSON Feed
 serde_json = { workspace = true }

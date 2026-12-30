@@ -4,7 +4,7 @@
 use std::collections::{BTreeMap, BTreeSet};
 
 use harness_contract::{FinalError, ModelPrice, Place, Wake};
-use identity_contract::Standing;
+use identity_role::Standing;
 use serde::{Deserialize, Serialize};
 use view::design::{Hand, HandOver, Presses, Rows, Stand};
 use view::faces::Wearer;

@@ -146,7 +146,7 @@ fn a_letter_is_a_readers_to_the_mailboxs_newest_key_and_once() {
     let stranger = world.send(KEVIN, letter(1, None)).unwrap_err();
     assert_eq!(stranger.code, code::UNAUTHORIZED);
     let older = world.send(EDDY, letter(0, None)).unwrap_err();
-    assert_eq!(older.code, encryption_contract::KEY_BEHIND, "{older:?}");
+    assert_eq!(older.code, encryption_role::KEY_BEHIND, "{older:?}");
     let nowhere = world.send(EDDY, letter(1, Some(9))).unwrap_err();
     assert_eq!(nowhere.code, code::NOT_FOUND, "{nowhere:?}");
     let kept_as = |mailbox: MailboxId| {

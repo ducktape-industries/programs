@@ -3,8 +3,8 @@
 
 use ::program::since::SECTION;
 use abi::version::Version;
-use valset_contract::protocol::{Activation, Founding, Upgrade};
-use valset_contract::{Motion, QueryPolicy};
+use valset::protocol::{Activation, Founding, Upgrade};
+use valset::{Motion, QueryPolicy};
 
 use super::*;
 

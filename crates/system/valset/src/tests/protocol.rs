@@ -343,7 +343,11 @@ fn the_binaries_the_vote_chose_are_announced_by_whichever_vote_chose_them() {
 #[test]
 fn the_version_in_force_at_a_block_follows_every_enacted_upgrade() {
     let at = |store: &MockHost, height| match ask(store, Query::ProtocolAt { height }) {
-        Reply::ProtocolAt(active) => active.map(|active| (active.version, active.from)),
+        Reply::ProtocolAt(active) => {
+            let settings = whole::runs_by(&whole::now(store), Some(height));
+            assert_eq!(settings.protocol, active);
+            active.map(|active| (active.version, active.from))
+        }
         other => panic!("{other:?}"),
     };
     let store = found(&[1], 8).unwrap();

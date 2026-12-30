@@ -4,8 +4,8 @@ use crate::{
     CallSaid, ContextPiece, HarnessNotice, MissingEntry, ModelKept, Place, PromptHunk, RoomRules,
     UnansweredCall, Waiter,
 };
-use awaits_contract::WorkWent;
-use identity_contract::Standing;
+use awaits_role::WorkWent;
+use identity_role::Standing;
 
 pub fn notice_words(notice: &HarnessNotice) -> String {
     let (keys, carried) = parts(notice);

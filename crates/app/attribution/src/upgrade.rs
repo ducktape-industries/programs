@@ -2,11 +2,10 @@
 //! what this one reads, a page a run.
 use ::program::{Error, ExecCtx};
 use moves::Move;
-use notifications_contract::tables::NOTICES;
 
 use crate::Op;
 use crate::rules::index_notices_page;
-use crate::state::{LIVE_NOTICES, NOTICE_WALK, NOTICES_SINCE, Walk};
+use crate::state::{LIVE_NOTICES, NOTICE_WALK, NOTICES, NOTICES_SINCE, Walk};
 
 // Each account's changes and what it held of them, which its notices answer.
 const CHANGES_BY_ACCOUNT: &[&str] = &["to/", "live/", "live-walk"];

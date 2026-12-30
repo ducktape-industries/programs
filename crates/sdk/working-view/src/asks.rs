@@ -33,16 +33,6 @@ pub struct Ask {
     pub answers: Option<String>,
 }
 
-pub fn icon_of(program: &str) -> &'static str {
-    match program.rsplit('/').next() {
-        Some("chat" | "conversations") => "message-square",
-        Some("pages") => "file-text",
-        Some("forge") => "git-pull-request",
-        Some("task") => "list-checks",
-        _ => "link",
-    }
-}
-
 /// What a press on them asks of the view, by the place in the list it gave.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub enum Pressed {

@@ -1,6 +1,6 @@
 //! Operations: a row for each open vote, and what the picked one would change, who agreed, and what
 //! the reader can do about it.
-use valset_contract::{Done, Motion};
+use validators_role::{Done, Motion};
 use view::design::Kind;
 use view::prelude::*;
 use view::{Div, Stateful};
@@ -8,7 +8,7 @@ use vote_view::open::Person;
 use vote_view::ui::{YOURS, agreed, approves, stops_with, unasked};
 
 use super::list::{self, Row, State};
-use super::{Elsewhere, On, Pane, fact, group, heading, opens, quiet, verbs, vote};
+use super::{On, Pane, fact, group, heading, opens_software, quiet, verbs, vote};
 use crate::network::Validator;
 use crate::passed::Passed;
 use crate::votes::{Line, Vote};
@@ -51,7 +51,7 @@ fn row(on: On, vote: &Vote) -> Row {
         note: by
             .map(|(by, who)| format!("{by} {who}"))
             .unwrap_or_default(),
-        state: state(on, vote),
+        state: Some(state(on, vote)),
     }
 }
 
@@ -73,7 +73,7 @@ pub fn none_open(on: On) -> Stateful<Div> {
         on.ladder,
         on.theme,
     )
-    .children(opens(on, Elsewhere::Software))
+    .children(opens_software(on))
 }
 
 fn until(on: On, vote: &Vote) -> String {
@@ -151,7 +151,7 @@ fn by_each(on: On, vote: &Vote, cx: &Context<Operations>) -> Option<Div> {
 fn stops(on: On, vote: &Vote) -> Option<Div> {
     let validators = on.network.validators.iter();
     let validators: Vec<Vec<u8>> = validators.map(|each| each.key.clone()).collect();
-    let few = valset_contract::stops_after(&validators, &vote.open.read()?)?;
+    let few = validators_role::stops_after(&validators, &vote.open.read()?)?;
     Some(quiet(stops_with(few), on))
 }
 
@@ -169,7 +169,7 @@ fn about(on: On, vote: &Vote, lines: &[Line], cx: &mut Context<Operations>) -> D
     let Some(motion) = vote.open.read() else {
         return top
             .child(quiet(say!(this_page_is_from_before), on))
-            .children(opens(on, Elsewhere::Software));
+            .children(opens_software(on));
     };
     let is_the_readers = vote.open.waits_on(on.view.reader.account);
     let request = vote.open.request.as_ref();
@@ -244,7 +244,7 @@ fn answer(vote: &Vote, validator: &Validator) -> &'static str {
     let request = vote.open.request.as_ref();
     let is_among = |people: &[Person]| {
         let mut people = people.iter();
-        people.any(|person| Some(person.account) == validator.who.votes_by)
+        people.any(|person| Some(person.account) == validator.votes)
     };
     if vote.open.voters.contains(&validator.key) {
         return say!(agreed);

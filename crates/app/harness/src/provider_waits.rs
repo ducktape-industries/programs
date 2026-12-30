@@ -67,7 +67,8 @@ fn with_no_account(ctx: &QueryCtx, conversations: Vec<u64>) -> Result<BTreeSet<u
     };
     let asked = conversations.iter().copied().flat_map(whatever_it_asks);
     let asked = asked.collect();
-    let held = model_program::waiting(ctx, &model, asked)?;
+    let held = model_program::waiting(ctx, &model, asked)?.into_iter();
+    let held: Vec<Delivery> = held.map(|waits| waits.delivery).collect();
     for conversation in conversations {
         let may_wait = whatever_it_asks(conversation).any(|one| held.contains(&one));
         let asked_now = match may_wait {

@@ -15,26 +15,31 @@ use crate::ops::{
 use crate::queries::{channel, channels, names};
 use crate::reader::Reader;
 use crate::state::MEMBERS;
-use crate::{Op, Query, Reply};
+use crate::{KeyEvent, Op, Query, Reply};
 
 const RECORDED_AS_MADE: &str = "this recorded the owners of rooms from before ownership kept any, and nothing is sent in its place: a room has its owner on record as it is made";
+
+const TOLD_BY_ITS_TRAIT: &str = "conversations told chat of a write by this, and nothing is sent in its place: whoever keeps a room's conversation tells chat by the trait `written`";
 
 pub struct Chat;
 
 impl Program for Chat {
     const NAME: &'static str = crate::PROGRAM;
     const FILLS: &'static [&'static str] = &[crate::ROLE];
-    const IMPLEMENTS: Option<::program::implements::Implements> =
-        Some(::program::implements!(Chat: rooms_trait, subscriber_trait, resource_trait));
-    const ASKS: ::program::implements::Traits = ::program::asks!();
+    const IMPLEMENTS: Option<::program::implements::Implements> = Some(
+        ::program::implements!(Chat: rooms_trait, deeds_trait, subscriber_trait, resource_trait, written_trait),
+    );
+    const ASKS: ::program::implements::Traits = ::program::asks!(messaging: 2);
     type Op = Op;
     type Query = Query;
     type Reply = Reply;
     const ENDS: &'static str = Op::ENDS;
+    const OWNS: &'static [::program::owns::Owns] =
+        &[crate::state::CHANNELS.owned(&[("en", "Chat channels"), ("ko", "채팅 채널")])];
     const ANSWERS: Option<::program::answers::Answers<Query, Reply>> = Some(Query::ANSWERS);
 
     const REQUIRES: Requires = Requires {
-        programs: &[conversations_contract::PROGRAM],
+        programs: &[],
         roles: &[
             ::program::abi::role::OWNERSHIP,
             hierarchy_trait::NAME,
@@ -49,8 +54,7 @@ impl Program for Chat {
     const CROSSPOND: Option<Entry> = Some(protocol::entry!(Chat: messaging_protocol));
 
     fn init(ctx: &ExecCtx, _params: &[u8]) -> Result<(), Error> {
-        crate::discussed::register(ctx)?;
-        crate::whose::has_hand_overs_told(ctx)?;
+        crate::sealing::register(ctx)?;
         moves::land(ctx, crate::upgrade::ASKS, &Op::CarryOn, |ctx| {
             hierarchy_trait::told_all(ctx);
             moves::founded(ctx, crate::upgrade::MOVES);
@@ -153,9 +157,8 @@ impl Program for Chat {
             Op::CreateForeignDm { counterpart, name } => {
                 open_foreign_dm(ctx, &sender, counterpart, name)
             }
-            Op::Told(told) => crate::discussed::written(ctx, told.into()),
-            Op::Written(written) => crate::discussed::written(ctx, written),
-            Op::Handed { through } => crate::held::handed(ctx, through),
+            Op::Told(_) | Op::Written(_) => Err(invalid(TOLD_BY_ITS_TRAIT)),
+            Op::Handed { .. } => Ok(()),
             Op::DeleteMessage { channel_id, seq } => crate::ops::moderate(ctx, &channel_id, seq),
             Op::OpenPond { link } => crate::linked::open_pond(ctx, link),
             Op::CarryOn => crate::upgrade::carry_on(ctx),
@@ -178,7 +181,10 @@ impl Program for Chat {
                 address,
                 on,
             } => crate::hearing::hear(ctx, &channel_id, &address, on),
-            Op::Transferred { event } => crate::whose::heard(ctx, event),
+            Op::Transferred { event } => {
+                let KeyEvent::Transferred { key } = event;
+                crate::whose::changed_hands(ctx, &key)
+            }
             Op::News(told) => crate::sealing::tell(ctx, told),
             Op::NewsDelivered {
                 channel_id,
@@ -234,6 +240,7 @@ impl Program for Chat {
     }
 }
 
+#[allow(deprecated)]
 pub(crate) fn answer(ctx: &QueryCtx, reader: &Reader, query: Query) -> Result<Reply, Error> {
     Ok(match query {
         Query::LinkPreviews(ask) => {
@@ -326,14 +333,24 @@ pub(crate) fn answer(ctx: &QueryCtx, reader: &Reader, query: Query) -> Result<Re
             Reply::MemberCounts(counts)
         }
         Query::Discussable { kind, id } => {
-            Reply::Discussable(crate::discussed::discussable(ctx, &kind, &id)?)
+            Reply::Discussable(crate::sealing::discussable(ctx, &kind, &id)?)
         }
         Query::MayPost { kind, id, sender } => {
             Reply::MayPost(crate::discussed::may_post(ctx, &kind, &id, &sender)?)
         }
-        Query::Link { tail } => Reply::Link(crate::discussed::link(&tail)),
-        Query::Held { limit } => Reply::Held(crate::held::held(ctx, limit)?),
-        Query::Holds { message_id } => Reply::Holds(crate::held::holds(ctx, &message_id)?),
+        Query::Link { tail } => {
+            let linked = crate::discussed::link(&tail);
+            Reply::Link(linked.map(|linked| conversations_contract::Linked {
+                kind: crate::discussed::ROOM.to_owned(),
+                id: linked.id,
+                seq: linked.seq,
+            }))
+        }
+        Query::Held { .. } => Reply::Held(conversations_contract::Held {
+            rows: Vec::new(),
+            through: Vec::new(),
+        }),
+        Query::Holds { .. } => Reply::Holds(false),
         Query::Label { kind, id } => Reply::Label(crate::discussed::label(ctx, &kind, &id)?),
         Query::Hearing { kind, id } => Reply::Hearing(crate::discussed::hearing(ctx, &kind, &id)?),
         Query::InRoom { kind, id, accounts } => {

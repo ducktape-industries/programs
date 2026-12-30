@@ -1,7 +1,7 @@
 //! What an upgrade does before anyone meets the new code: the rows earlier builds kept are brought to
 //! what this one reads, a page a run.
 use ::program::{Error, ExecCtx, decoded};
-use awaits_contract::WorkEnd;
+use awaits_role::WorkEnd;
 use contract::on_chain::{GONE, Login};
 use moves::Move;
 use store::Map;

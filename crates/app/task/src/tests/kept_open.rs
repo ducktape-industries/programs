@@ -2,6 +2,7 @@
 //! free once it came, once nothing says so any more, and once whoever set it is revoked.
 use super::*;
 use ::program::code;
+use identity_role::mock::HostIdentity as _;
 use store::ends::WaitEnd;
 
 const CHANGE: &str = "duck://net-725bcad1/@ducktape-industries/forge/programs/change/2400";
@@ -122,17 +123,13 @@ fn it_is_lifted_by_whoever_set_it_or_asked_for_the_task_and_nobody_else() {
 #[test]
 fn what_a_revoked_account_set_keeps_nothing() {
     let (host, id) = kept_until_the_change();
-    let answers = |_: Env, asked: &[u8]| {
-        if let Ok(identity_contract::Query::Standings { accounts }) = abi::decode(asked) {
-            let revoked = Some(identity_contract::Standing::Revoked);
-            let standings = accounts.iter().map(|_| revoked).collect();
-            return Ok(abi::encode(&identity_contract::Reply::Standings(standings)));
+    let mut roster = roster();
+    for profile in roster.profiles.values_mut() {
+        if let identity_role::Kind::Program { standing, .. } = &mut profile.kind {
+            *standing = identity_role::Standing::Revoked;
         }
-        identity_contract::mock::identity_role(&roster(), asked)
-    };
-    host.borrow_mut()
-        .siblings
-        .insert(identity_contract::PROGRAM.into(), Box::new(answers));
+    }
+    host.identity(roster);
     assert_eq!(kept_by(&host, id), None);
     finish(&host, TECH, id, Status::Done).unwrap();
 }

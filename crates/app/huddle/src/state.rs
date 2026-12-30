@@ -1,7 +1,7 @@
 //! The tables, beside the live grant rows (`live/<call>/<account>`) and the
 //! rows of nodes (`live-nodes/<call>/<account>`) the rules write through
 //! `::program::live`.
-use awaits_contract::Several;
+use awaits_role::Several;
 use store::{Map, Set};
 
 use crate::{Ask, Call, Knock, Place};

@@ -1,19 +1,15 @@
 //! What a person agreed to ahead. They list the accounts whose requests they want nobody to ask them
 //! about, and each counts by itself: an agent under one of them, or one of their own, is asked about until
 //! it is listed too. approvals keeps every request, and has such a one done here as the person
-//! (`DoAgreed`) in place of asking them. The program an op reaches learns who asked it from the same
-//! record as for an entrusted one (`entrusted`). What says who holds the person's account, and what would
+//! (`acting`) in place of asking them. What says who holds the person's account, and what would
 //! let others do more as them, waits for their own signature all the same.
-use std::future::poll_fn;
-use std::pin::Pin;
-use std::task::Poll;
-
-use ::program::{Call, Ctx, Error, ExecCtx, QueryCtx, invalid, unauthorized, wrong_state};
+use ::program::{Error, ExecCtx, QueryCtx, invalid, unauthorized};
 use abi::open::Open;
 use borsh::{BorshDeserialize, BorshSchema, BorshSerialize};
 use store::Map;
 
-use crate::entrusted::{a_person_signs, manager_of, named_op, send_as, whoever_manages};
+use crate::acting::Named;
+use crate::entrusted::{a_person_signs, manager_of, named_op, whoever_manages};
 use crate::refusals::{called, sent_by};
 use crate::rules::{acting, acts_under, may_act};
 use crate::{AccountNumber, AgreedAhead, AgreedWith, Holder, Op, WholeOp};
@@ -161,16 +157,14 @@ pub(crate) fn agreed_ahead(
     })))
 }
 
-/// Does as `person` what `by` asked of them, on the word of approvals, which keeps who asked what.
-pub(crate) async fn do_agreed(
-    ctx: &Ctx,
+/// The ops by their names, once it stands that approvals, which keeps who asked what, has them done and that
+/// `person` agreed ahead to what `by` asks.
+pub(crate) fn agreed_with(
+    ctx: &QueryCtx,
     person: AccountNumber,
     by: AccountNumber,
     ops: Vec<WholeOp>,
-) -> Result<(), Error> {
-    if ops.is_empty() {
-        return Ok(());
-    }
+) -> Result<Vec<Named>, Error> {
     let approvals = ctx.env().role(abi::role::APPROVALS)?.clone();
     if !ctx.sent_by_program(&approvals)? {
         return Err(unauthorized(format!(
@@ -188,61 +182,15 @@ pub(crate) async fn do_agreed(
             ),
         ));
     }
-    let mut named = Vec::new();
-    for WholeOp { program, op } in &ops {
-        if ctx.same_program(program, &ctx.env().program)? {
-            let op = abi::decode::<Op>(op).map_err(|unread| invalid(unread.to_string()))?;
+    let mut agreed_with = Vec::new();
+    for WholeOp { program, op } in ops {
+        if ctx.same_program(&program, &ctx.env().program)? {
+            let op = abi::decode::<Op>(&op).map_err(|unread| invalid(unread.to_string()))?;
             not_signed_alone(ctx, person, &op)?;
         }
-        named.push(named_op(ctx, program, op)?);
+        agreed_with.push((named_op(ctx, &program, &op)?, op));
     }
-    let mut sent = Vec::new();
-    for (WholeOp { op, .. }, named) in ops.into_iter().zip(named) {
-        sent.push(send_as(ctx, person, by, named, op)?);
-    }
-    if sent.len() > 1 {
-        let nothing = Op::DoAgreed {
-            account: person,
-            by,
-            ops: Vec::new(),
-        };
-        let after_them = ctx.call_raw(ctx.env().program.clone(), abi::encode(&nothing));
-        return all_or_none(sent, after_them).await;
-    }
-    for alone in sent {
-        alone.await?;
-    }
-    Ok(())
-}
-
-/// Waits for calls that are kept all or none. Calls run in the order they were sent and answer in it, so
-/// once the empty one after them is answered, whichever is still out waits on another program. Refused
-/// here, all of them are undone; waited for, the others could not be any more.
-async fn all_or_none(sent: Vec<Call>, mut after_them: Call) -> Result<(), Error> {
-    let mut out: Vec<(usize, Call)> = (1..).zip(sent).collect();
-    poll_fn(|context| {
-        let mut refused = None;
-        out.retain_mut(|(_, call)| match Pin::new(call).poll(context) {
-            Poll::Pending => true,
-            Poll::Ready(Ok(_)) => false,
-            Poll::Ready(Err(refusal)) => {
-                refused.get_or_insert(refusal);
-                false
-            }
-        });
-        if let Some(refusal) = refused {
-            return Poll::Ready(Err(refusal));
-        }
-        let every_other_answered = Pin::new(&mut after_them).poll(context).is_ready();
-        match (every_other_answered, out.first()) {
-            (false, _) => Poll::Pending,
-            (true, None) => Poll::Ready(Ok(())),
-            (true, Some((nth, _))) => Poll::Ready(Err(wrong_state(format!(
-                "op {nth} waits on another program's answer, and several ops are kept all or none: ask for it alone"
-            )))),
-        }
-    })
-    .await
+    Ok(agreed_with)
 }
 
 fn not_signed_alone(ctx: &QueryCtx, person: AccountNumber, op: &Op) -> Result<(), Error> {
@@ -279,6 +227,10 @@ pub(crate) fn is_signed_alone(person: AccountNumber, op: &Op) -> bool {
         | Op::AnswerAsking { .. } => true,
         Op::RemoveKey { account, .. }
         | Op::AddReaderKey { account, .. }
+        | Op::Pause {
+            account,
+            paused: true,
+        }
         | Op::Suspend { account }
         | Op::Revoke { account } => *account == person,
         Op::RevokeMany { accounts } => accounts.contains(&person),
@@ -286,10 +238,14 @@ pub(crate) fn is_signed_alone(person: AccountNumber, op: &Op) -> bool {
         Op::Entrust { .. }
         | Op::AgreeAhead { .. }
         | Op::AgreeAheadTo { .. }
+        | Op::ActAs { .. }
         | Op::ActFor { .. } => true,
         // to want an agent somebody else made: from then on it counts as theirs (`acts_for`)
         Op::SetManager { manager, .. } => *manager == person,
-        Op::CreateAgent { .. }
+        Op::MakeAgent { .. }
+        | Op::CreateAgent { .. }
+        | Op::SetAccount { .. }
+        | Op::Pause { paused: false, .. }
         | Op::SetName { .. }
         | Op::SetProfile { .. }
         | Op::SetAvatar { .. }
@@ -309,6 +265,7 @@ pub(crate) fn is_signed_alone(person: AccountNumber, op: &Op) -> bool {
         | Op::TakeBack { .. }
         | Op::GiveBack { .. }
         | Op::AskMeAgain
+        | Op::SetEphemeralKey { .. }
         | Op::AddEphemeralKey { .. }
         | Op::RemoveEphemeralKey { .. } => false,
         // from a key on no account, or from a program: refused as they run, whoever is named the sender
@@ -320,6 +277,7 @@ pub(crate) fn is_signed_alone(person: AccountNumber, op: &Op) -> bool {
         | Op::ForeignCard { .. }
         | Op::Crossed { .. }
         | Op::Recrossed { .. }
+        | Op::SetComputer { .. }
         | Op::NodeAccount { .. }
         | Op::NodeInvited { .. }
         | Op::ResourceAccount { .. }

@@ -7,6 +7,8 @@ use forge_sync_protocol::{Code, PAGE, Ref, RefsPage, RepoIs, asks_whole_packs};
 use protocol::Peer;
 
 use super::{PORT, exhausted, hears_it_close, link_is_open, notice, refs_after, repo_of};
+use abi::role::halo::MAX_PAGE;
+
 use crate::state::{LIVE, NEXT_PACK, OFFERED, OPEN, PACKS};
 use crate::{Pack, Packing};
 
@@ -57,8 +59,9 @@ pub(crate) fn pack(
         )));
     }
     repo_of(ctx, &repo)?;
-    let (placed, _) = halo_queue::slots(ctx, None, 1)?;
-    if placed.is_empty() {
+    let (placed, more) = halo_queue::slots(ctx, None, MAX_PAGE)?;
+    let runs_nowhere = placed.is_empty() & more.is_none();
+    if runs_nowhere {
         return Err(wrong_state(
             "no node of the network that holds the repository runs forge-sync, which packs the code a mirror takes: the owner of a node there places it with halo's Place, and Sync starts the mirror again",
         ));

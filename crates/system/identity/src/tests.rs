@@ -10,10 +10,12 @@ mod changed;
 mod closed;
 mod computers;
 mod confirming;
+mod deeds;
 mod devices;
 mod entrusted;
 mod ephemeral;
 mod finding;
+mod followed;
 mod foreign;
 mod founder;
 mod gone;
@@ -33,13 +35,14 @@ mod refusals;
 mod renames;
 mod resources;
 mod revoke;
+mod role;
 mod stand_ins;
 mod status;
 mod two_writers;
 
 use ::program::{Env, Origin, Principal, Scheme, code};
 use ::program::{MockHost, Program};
-use store::{PageRequest, PageResponse};
+use store::PageRequest;
 
 use crate::{
     Account, Acting, Admission, CONSENT_NAMESPACE, Category, Consent, Control, Identity, Kind,
@@ -635,20 +638,11 @@ fn a_card_is_edited_by_its_user_its_agent_its_manager_or_its_program() {
     assert_eq!(get(&store, forge_account).card.name, "Forge");
     assert_eq!(owner_of(&store, 1), Some(Party::Account(1)));
     assert_eq!(owner_of(&store, agent), Some(Party::Account(1)));
-    let writers = |number| {
-        let ctx = store.query(env(Origin::Root, None, 100));
-        access_contract::writers::<::program::Error>(
-            &crate::account_key(number),
-            |_| Ok(None),
-            |at| Identity::resource(&ctx, at),
-        )
-        .unwrap()
-    };
-    let agents_card = writers(agent);
-    assert!(agents_card.allows(&[Party::Account(agent)]));
-    assert!(agents_card.allows(&[Party::Account(1)]));
-    assert!(!agents_card.allows(&[Party::Account(2)]));
-    assert!(!writers(1).allows(&[Party::Account(agent)]));
+    let may_change = |number, by| managers::may_change(&store, number, Party::Account(by));
+    assert!(may_change(agent, agent));
+    assert!(may_change(agent, 1));
+    assert!(!may_change(agent, 2));
+    assert!(!may_change(1, agent));
     run(&store, &signed(&store, BOT), rename(agent, "Scout III")).unwrap();
     assert_eq!(get(&store, agent).card.name, "Scout III");
     assert_eq!(

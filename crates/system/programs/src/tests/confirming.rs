@@ -239,14 +239,20 @@ fn several_apps_at_once_stand_in_a_row_each() {
         expected: None,
         after: Vec::new(),
     };
-    let both = Op::ScheduleTogether {
+    let changes = vec![
+        step(set_with(APP, before, 0)),
+        step(Change::Remove("boot".into())),
+    ];
+    let both = Op::Schedule {
         blocks: 60,
-        changes: vec![
-            step(set_with(APP, before, 0)),
-            step(Change::Remove("boot".into())),
-        ],
+        changes: changes.clone(),
     };
     let words = said(&store, &both, "en");
+    let older = Op::ScheduleTogether {
+        blocks: 60,
+        changes,
+    };
+    assert_eq!(words, said(&store, &older, "en"));
     assert_eq!(words.title, "2 apps change at once");
     assert_eq!(
         rows(&words)[..2],

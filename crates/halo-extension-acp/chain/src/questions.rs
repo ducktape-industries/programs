@@ -8,7 +8,7 @@ use ::program::within::{call_of, filled_by};
 use ::program::{Error, ExecCtx, QueryCtx, not_found, unauthorized, wrong_state};
 use approvals_trait::{Choice, Op as Asked, Settled};
 use borsh::{BorshDeserialize, BorshSchema, BorshSerialize};
-use identity_contract::{AsksAccount as _, CallsAccount as _, agreed_to};
+use identity_role::{AsksAccount as _, CallsAccount as _, agreed_to};
 use store::Map;
 
 use crate::commands::{self, Place};
@@ -72,7 +72,7 @@ pub(crate) fn allow(
             approved.by
         )));
     }
-    identity_contract::in_person_or_agreed(ctx)?;
+    identity_role::in_person_or_agreed(ctx)?;
     let place = Place {
         node,
         command: approved,
@@ -194,7 +194,7 @@ pub(crate) fn answer(ctx: &ExecCtx, id: u64, yes: bool) -> Result<(), Error> {
         )));
     }
     if yes {
-        identity_contract::in_person_or_agreed(ctx)?;
+        identity_role::in_person_or_agreed(ctx)?;
     }
     tell(ctx, call.node, id, agent, yes, kept);
     let settled = match yes {

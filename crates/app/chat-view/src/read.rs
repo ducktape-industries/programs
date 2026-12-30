@@ -3,7 +3,7 @@
 //! room, independent of later advances.
 use std::collections::BTreeMap;
 
-use conversations_contract::ReadPosition;
+use messaging_trait::ReadTo;
 use serde::{Deserialize, Serialize};
 use view::methods::{
     Hosted, Method, NoticeCounts, PartRead, ReadPart, ReadPlaces, StartReadDisplay,
@@ -17,7 +17,7 @@ use crate::Chat;
 #[serde(default)]
 pub(crate) struct Places {
     #[serde(skip)]
-    pub(crate) positions: BTreeMap<String, ReadPosition>,
+    pub(crate) positions: BTreeMap<String, ReadTo>,
     #[serde(skip)]
     open: Option<Open>,
     #[serde(skip)]
@@ -51,12 +51,12 @@ impl Places {
 }
 
 pub(crate) fn place_key(room: &str) -> String {
-    conversations_contract::link::path(&chat_contract::address_of_place(room), None).join("/")
+    messaging_trait::link::path(&chat_contract::address_of_place(room), None).join("/")
 }
 
 fn room_of(conversation: &str) -> Option<String> {
     let path: Vec<&str> = conversation.split('/').collect();
-    let (at, _) = conversations_contract::link::of(&path)?;
+    let (at, _) = messaging_trait::link::of(&path)?;
     chat_contract::room_of(&at.resource.key()).filter(|_| at.anchor.is_empty())
 }
 
@@ -157,7 +157,7 @@ impl Chat {
             let Some(room) = room_of(&place.conversation) else {
                 continue;
             };
-            held.positions.entry(room).or_default().join(&ReadPosition {
+            held.positions.entry(room).or_default().join(&ReadTo {
                 since: place.since,
                 timeline: place.read_to,
                 threads: place.threads.into_iter().collect(),

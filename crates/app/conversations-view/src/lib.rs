@@ -57,9 +57,11 @@ mod queries;
 mod questions;
 mod quoting;
 mod read;
+mod reporting;
 mod reports;
 mod room;
 mod saved;
+mod saved_page;
 mod sealed;
 mod seals;
 mod session;
@@ -183,10 +185,10 @@ impl Conversation {
         self.settle_messages_linked(&links, cx);
         self.settle_quotes(&links, cx);
         self.follow_working(cx);
+        self.follow_post_facts(cx);
         self.settle_story(cx);
         self.settle_place_names(&links, cx);
         self.settle_previews(links, cx);
-        self.follow_post_facts(cx);
         self.settle_title(cx);
         self.settle_words(cx);
         self.settle_delete(cx);
@@ -198,6 +200,8 @@ impl Conversation {
         self.settle_proof(cx);
         self.settle_filter(cx);
         self.settle_reports(window.touch(), cx);
+        self.settle_saved_page(cx);
+        self.settle_reporting(window, cx);
         self.settle_accessories(cx);
         self.settle_named(cx);
         self.settle_files(cx);
@@ -225,6 +229,7 @@ impl Render for Conversation {
         let (screen, back) = match (self.reports.opened, window.touch()) {
             _ if self.is_a_card_on_its_way() => (ui::placeholders::card().into_any_element(), None),
             _ if self.is_yet_to_float() => (div().into_any_element(), None),
+            _ if self.saved_page.opened => ui::saved::render(self, cx),
             (true, touch) => ui::reports::render(self, touch, cx),
             (false, true) => ui::phone::render(self, cx),
             (false, false) => (ui::render(self, cx).into_any_element(), None),

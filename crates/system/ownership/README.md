@@ -33,34 +33,34 @@ identity, a program's code goes with its name in programs, and a computer has it
 
    A key is bytes. Send the hex you were given, or `{"utf8": "guarded//shared/launch\u0000\u0000"}`. The bare name in
    its place is refused with the whole key.
-2. `{"effective": {"program": "ducktape-industries/files", "key": "67756172…0000"}}` answers the policy that
-   stands over it and whom that lists, and `record` whose item it is.
-3. For a yes or no about one account, `{"admits": {"policy": 12, "account": 30}}` counts the teams they are in.
+2. `{"rule": {"of": {"item": {"program": "ducktape-industries/files", "key": "67756172…0000"}}, "lets": [30]}}` answers whose
+   item it is and the policy that stands over it: its number, whose that is, its name and whom it lists.
+3. Its `lets` answers for the accounts you name there: those of them that may write the item now, in person or as
+   members of a team.
 
 Tell a person the names and what each may do, never the numbers, with the policy's link beside it.
 
 ## Let somebody change one thing
 
-Its owner sends `amend_item`, which says only who comes and who goes, so what two people change at once both
+Its owner sends `let_write`, which says only who comes and who goes, so what two people change at once both
 stands:
 
 ```json
-{"amend_item": {
+{"let_write": {
   "program": "ducktape-industries/files",
   "key": "67756172…0000",
   "name": "Launch folder",
-  "add": [{"account": 30}],
-  "remove": [],
+  "to": {"amended": {"add": [{"account": 30}], "remove": []}},
   "like": null
 }}
 ```
 
-`name` is what the new policy is called: the name people know the thing by. Read whose number it is before you
-add it (identity's `named`), since a policy takes one that nobody has yet. Somebody you take out who was not
-there comes back in `not_listed`, which is how a wrong number shows.
+`name` is what a new policy is called, where none of the owner's says the same yet: the name people know the thing by.
+Read whose number it is before you add it (identity's `find`), since a policy takes one that nobody has yet. Somebody
+you take out who was not there comes back in `not_listed`, which is how a wrong number shows.
 
-From then on the item has a policy of its own, and later changes to the one it left no longer reach it. So
-where several things go to the same people, make one policy and put each thing under it, as below.
+Later changes to the policy the item left no longer reach it. So where several things are to go to the same
+people from then on, make one policy and put each thing under it, as below.
 
 If the thing isn't yours, the op is its owner's to send: send it yourself first, and the refusal names whom
 approvals has to ask.
@@ -83,7 +83,8 @@ approvals has to ask.
    {"create": {"name": "Launch team", "write": {"listed": [{"group": 4}]}}}
    {"relink": {"program": "ducktape-industries/files", "key": "67756172…0000", "policy": 12}}
    ```
-4. See that it holds, from their side: `admits` with policy 12 and the number of somebody in the team.
+4. See that it holds, from their side: `{"rule": {"of": {"policy": 12}, "lets": [18]}}` with the number of somebody in
+   the team.
 
 From then on the team is the one list to keep. `{"set_members": {"group": 4, "add": [41], "remove": [30]}}`, which
 its manager sends, counts at once for everything the team was let into. When somebody leaves for good, look too
@@ -115,13 +116,14 @@ before it, in one request in approvals.
 It counts at once. Nobody asks the new owner, and only they can hand it back, so have the owner's own word for
 that very thing before you send it. Whoever was let in is out: the item now follows the new owner's policy for
 new things, and it is they who let the others in again. A repository goes whole only with both its keys, its own
-and its settings'. `record` shows that it went.
+and its settings'. `rule` shows that it went.
 
 ## Add an owner of the network
 
-The people who own this network are a group: `"owners"` answers its number and `members` who is in it. Its
-manager adds somebody with `set_members`. It gives them what the network leaves to its owners, such as its model
-accounts, what every agent is told and its logo. It gives them no vote: who casts one is valset's.
+The people who own this network are a group: `{"group_with": {"of": "owners", "members": {"all": {"after": null,
+"limit": 50}}}}` answers its number and who is in it. Its manager adds somebody with `set_members`. It gives them
+what the network leaves to its owners, such as its model accounts, what every agent is told and its logo. It gives
+them no vote: who casts one is valset's.
 
 ## When a write is refused
 
@@ -145,15 +147,17 @@ A number that no team or policy has opens on words saying so.
 
 # Inside ownership
 
-The program fills the ownership role. The kernel asks it once per run that wrote owned keys (the kernel's
-`ownership::Ask::Guard`, which reaches `Program::kernel`, never an `Op`): it records each new key's owner and the
-policy its owner's defaults choose, and admits a change or delete only where the key's policy admits the actor. That comes after the run returns, so a
-program asks about a row it has just made in a later run of its own.
+The program fills the ownership role. What other programs ask of it, whichever program fills the role on their network,
+is `crates/roles/ownership`; the rest of its ops and queries serve its own screens and the validators' vote. The kernel
+asks it once per run that wrote owned keys (the kernel's `ownership::Ask::Guard`, which reaches `Program::kernel`,
+never an `Op`): it records each new key's owner and the policy its owner's defaults choose, and admits a change or
+delete only where the key's policy admits the actor. That comes after the run returns, so a program asks about a row it
+has just made in a later run of its own.
 
-A program sends `Adopt` to record owners for the owned rows it writes with no claim (a plain `set`), since who
-writes those is not the owner's default to say. A row recorded already stays as it is unless the program itself
-holds it. Each item's `rule` picks its policy: `Open` the owner's open one, `OwnerOnly` their `Only me`, `List`
-one policy per list, under the name the program gives it and owned by the party it names.
+A program sends `Record` for keys of its own. Each item that is `of` somebody names the owner of a row the program
+writes with no claim (a plain `set`), since who writes those is not the owner's default to say, and says who else writes
+it: with `Owner` their `Only me`, with `Listed` or `Anyone` a policy of theirs that says so. A row recorded already
+stays as it is unless the program itself holds it. One `moved_from` another key takes that key's record with it.
 
 ## An item's key
 
@@ -165,37 +169,45 @@ from a table. A program that moves such a row keeps its records under the key th
 
 ## Changing a policy
 
-`Amend`, `Regrant` and `AmendItem` say only what is to change, and ownership changes the policy as it stands, so what
-two people change from what each read a moment before both stands. A sender names in `like` the policy it saw say
-what the item is to say (policy-view `link::Act`); one that changed or was retired since is passed over.
+`Amend`, `Regrant` and `LetWrite` say only what is to change, and ownership changes the policy as it stands, so what
+two people change from what each read a moment before both stands.
 
-`SetItem` is the other one: it says whole who may write an item, in place of whoever its policy lets write, and leaves
-the policy and its other items alone. The item's owner sends it, and so does the program whose key the item is, for the
+`LetWrite` links the item to a policy of its owner's that lets just those parties write, and makes one
+only where there is none: the one `like` names, for a sender that saw it say so and would have the item go with that
+one's others, else the first that `SAYS` finds. `SAYS` keeps each policy that isn't retired under a hash of its owner
+and of whom it lets write, whatever its name, so finding one reads no other. An upgrade fills it in for the policies
+made before it (`src/upgrade.rs`); until that walk has passed one, an item gets a policy of its own beside it.
+
+With `whole` it says who may write an item in place of whoever its policy lets write, and leaves
+the policy and its other items alone. The item's owner sends that, and so does the program whose key the item is, for the
 owner that program has heard: files sets a path's guard and its writers in one op of its own that way, all or none, and
 the owner signs that one op. The program sends it in its own message, as its own account: an op it carries for somebody
 else, as connect and crosspond carry other accounts' ops, is that account's, who must own the item. Ownership can't see
 whom a program heard, so a program that sends it checks its sender against the item's owner first, as access has the
-program of a key do for its list.
+program of a key do for its list. With `amended` it is the owner's alone. `AmendItem` and `SetItem` are its two halves as
+callers built before it send them, and run its function.
 
 A change that is already so applies and writes nothing, no revision either. A retired policy still governs the items
 on it and still takes a change. Whoever may not make a change is told so before they are sent to its owner, with whom
-the list does name, and nobody is asked to sign a change that takes out nobody (the contract's `absent`, whose words
-`files_set_list` uses too).
+the list does name, and nobody is asked to sign a change that takes out nobody (the role's `takes_out_nobody`, whose
+words `files_set_list` uses too).
 
 ## What a refusal says
 
-`src/refusals.rs` words them all. A refused write names the item's key whole, which its owner needs for `AmendItem`,
+`src/refusals.rs` words them all. A refused write names the item's key whole, which its owner needs for `LetWrite`,
 `Relink` and `Transfer`, and whom to ask, through the program that fills the approvals role (`program`'s
 `Env::ask_to_sign`). Where the policy is one the item's owner made, it says too that `Amend` of it lets the writer into
 every item it governs. An op on a policy, an item or a group that is another's ends the same way. Whom to ask is
-worded once, by the contract's `signer::asked_to_sign`, for this program and for any other that refuses an op as
+worded once, by the role's `asked_to_sign`, for this program and for any other that refuses an op as
 someone else's to send: hand it the `Party` that may. Where identity says that the account is a program's own, a
-resource's, a computer's or another network's, it says that nobody signs for it (identity-contract's
+resource's, a computer's or another network's, it says that nobody signs for it (identity-role's
 `nobody_signs_for`).
 
 `SetDefault` with a policy that is not the sender's sends nobody to that policy's owner, whose signature on it would
 set the owner's own default. It sends whoever asked the sender to this op, or, where the number is a team's, to the
-`Create` of a policy that lists the team. `Switch` to another owner's policy names nobody to ask either.
+`Create` of a policy that lists the team. `Switch` to another owner's policy names nobody to ask either. The default is
+its sender's own, so an agent that sends one for a person sets its own: the trait `deeds` says so of it
+(`src/deeds.rs`), and harness tells the agent.
 
 ## What a policy reads as
 
@@ -216,16 +228,17 @@ key with nothing guarding it. Chat hands its message ids and custom emoji to con
 
 ## Hearing of a hand-over
 
-`Transfer` changes who owns a key without the key's program running. A program that keeps something
-by its keys' owners sends `Watch { deliver }`, in its own message as its own account
-(`ownership::watch`, which sends nothing where it watches already): from then on each `Transfer` of a
-key of its sends it `deliver ++ borsh(KeyEvent::Transferred { key })`. `deliver` is the opening byte of
-the program's own op that takes the event, and an empty one stops it. The event says which key; its
-owner now is `Record`'s to say, so a program reads it there and needs no check of who sent the event.
-A refusal of the message never undoes the hand-over. A claim, `Adopt`, `Moved` and `Take` are the
-program's own doing and tell it nothing. `Watching { program }` answers the bytes a program watches
-with, and a renamed program goes on watching under its new id. forge lists each repository under its
-owner this way.
+`Transfer` changes who owns a key without the key's program running. A program that keeps something by its keys'
+owners implements the trait `resource` and is told by its op `ChangedHands { key }` (`Resources::changed_hands`):
+each `Transfer` of a key of its sends it one. The op says which key; its owner now is the role's to say, by the
+`Rule` of that item, so the program reads it there and needs no check of who sent the op. Its refusal never undoes the
+hand-over, and nor does a program that doesn't implement the trait. A claim, `Record` and `Take` are the
+program's own doing and tell it nothing. forge lists each repository under its owner this way.
+
+A program built before the trait told it sends `Watch { deliver }` once, in its own message as its own account, and
+hears `deliver ++ borsh(KeyEvent::Transferred { key })` for the same. `deliver` is the opening byte of the program's
+own op that takes the event, and an empty one stops it. `Watching { program }` answers the bytes a program watches
+with, and a renamed program goes on watching under its new id. A program that does both hears each hand-over twice.
 
 ## Parties
 
@@ -253,7 +266,7 @@ write.
 `NameOwners { group }`, the validators' vote alone, names the group whose members own this
 network, and `Owners` answers it (null until one is named). It is the one fact a program its
 owners manage starts from: harness, model and profile ask it at each op
-(`ownership_contract::network_owners_or`) and keep no group of their own, and speech asks it where its
+(`ownership_role::network_owners_or`) and keep no group of their own, and speech asks it where its
 params name no account, so a program added years after the founding has its owners with no op sent
 to it. A founding names the founder's group. The vote alone changes which group it is; who is in it
 is its manager's to change (`SetMembers`). On a network founded before
@@ -264,8 +277,9 @@ refusal naming the vote.
 ## Revisions
 
 One network-wide edit sequence stamps each policy write and each group write with its next number, and a change that
-writes nothing takes none. files keeps the revision it last acted at for a folder's read policy, and so sees any
-change of whom that policy names by one query. Rows written before the sequence read stamp 0.
+writes nothing takes none. files keeps the revision it last acted at for a folder's read policy, and so sees any change
+of whom that policy names by one query (`Rule`'s `revision`, which goes along with every switch). Rows written before
+the sequence read stamp 0.
 
 Tiers are presets made of groups, not fixed kinds. A network that wants owners and members makes `owners` managed by
 the vote and `members` managed by `owners`; a row owned by `owners` and linked to a policy listing `members` is written

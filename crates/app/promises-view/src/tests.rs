@@ -27,6 +27,7 @@ const NOW: u64 = 1_798_200_000_000;
 const ME: u64 = 18;
 const ADA: u64 = 21;
 const BO: u64 = 17;
+const TALKS: &str = "acme/talks";
 const KEEPS_TASKS: &str = "ducktape-industries/task";
 
 struct World {
@@ -198,16 +199,6 @@ fn answer(world: &World, asked: Asks) -> Reply {
     }
 }
 
-fn owned(world: &World, asked: ownership_contract::Query) -> ownership_contract::Reply {
-    use ownership_contract::{Query, Reply};
-    match asked {
-        Query::Owners => Reply::Owners(Some(1)),
-        Query::Members { .. } => Reply::Members(page(world.owners.clone())),
-        Query::InGroup { account, .. } => Reply::InGroup(world.owners.contains(&account)),
-        other => panic!("the view asks ownership {other:?}"),
-    }
-}
-
 fn opened_by(account: Option<u64>, world: World, route: &str) -> (TestAppContext, Shared) {
     let (mut cx, world) = seated(account, world);
     cx.host().stream::<HostRoute>().send(route.into());
@@ -222,9 +213,12 @@ fn seated(account: Option<u64>, world: World) -> (TestAppContext, Shared) {
     let of = world.clone();
     host.handle::<Asked<Contract>>(move |asked| Ok(answer(&of.borrow(), asked)));
     let of = world.clone();
-    host.handle::<Asked<ownership_contract::Contract>>(move |asked| Ok(owned(&of.borrow(), asked)));
-    host.handle::<Asked<identity_contract::Contract>>(|asked| {
-        let answer = identity_contract::mock::people(called, &asked);
+    host.handle::<Asked<ownership_role::Contract>>(move |asked| {
+        let owners = of.borrow().owners.clone();
+        Ok(ownership_role::mock::Owns::network_of(owners).answer(&asked))
+    });
+    host.handle::<Asked<identity_role::Contract>>(|asked| {
+        let answer = identity_role::mock::people(called, &asked);
         Ok(answer.unwrap_or_else(|| panic!("the view asks identity {asked:?}")))
     });
     let of = world.clone();
@@ -250,14 +244,13 @@ fn seated(account: Option<u64>, world: World) -> (TestAppContext, Shared) {
     host.handle::<Submit<Questions>>(|_| {
         let talk = questions_trait::Opened {
             at: questions_trait::Resource::new("talks", "talk", "9"),
-            path: vec!["9".into()],
         };
         Ok(applied(abi::encode(&talk)))
     });
     host.runs(&[]);
     host.handle::<HostRandom>(|len| Ok(vec![1; len as usize]));
     host.fills(questions_trait::NAME, Some("talks"));
-    host.fills(messaging_trait::NAME, Some(messaging_trait::NAME));
+    host.fills(messaging_trait::NAME, Some(TALKS));
     host.fills(tasks_trait::NAME, world.borrow().fills_the_tasks_role);
     cx.open::<Promises>();
     cx.host().stream::<HostSession>().send(Session {
@@ -574,7 +567,7 @@ fn a_sentence_goes_to_an_agent_with_what_it_needs() {
 #[test]
 fn whoever_was_asked_is_called_by_name_before_their_account_is_read() {
     let mut cx = opened(a_world(Vec::new()), "new");
-    cx.host().never::<Asked<identity_contract::Contract>>();
+    cx.host().never::<Asked<identity_role::Contract>>();
     cx.simulate_input("promises-sentence", "The shelves are full every morning");
     cx.run_until_parked();
     press(&mut cx, "promises-ask");
@@ -603,7 +596,7 @@ fn a_promise_is_discussed_in_its_own_conversation() {
     let view::wire::Node::Embed { link, .. } = cx.node("promise-talk") else {
         panic!("the conversation is no embed");
     };
-    assert!(link.contains("/messaging/"), "{link}");
+    assert!(link.contains("/@acme/talks/"), "{link}");
     assert!(link.ends_with("/promise/7"), "{link}");
 }
 
@@ -626,6 +619,6 @@ fn a_promise_is_discussed_under_the_name_promises_runs_by_on_the_network() {
     let there = messaging_trait::Address::of(there);
     let path = messaging_trait::link::path(&there, None);
     let path: Vec<&str> = path.iter().map(String::as_str).collect();
-    let there = ducklink::mint("example#0a1b2c3d", messaging_trait::NAME, &path);
+    let there = ducklink::mint("example#0a1b2c3d", TALKS, &path);
     assert_eq!(Some(link), there.as_ref());
 }

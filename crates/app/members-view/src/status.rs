@@ -1,10 +1,10 @@
 //! A member's custom status, and the draft typed over it. The draft and its write belong to the
 //! member they are about: a write left under way ends on that member's page, whatever is shown.
-use identity_contract::Status;
+use identity_role::{Change, Status, act};
 use view::accounts::Names;
 use view::prelude::*;
 
-use crate::member::Member;
+use crate::member::{Member, Row, who};
 use crate::{Members, Told};
 
 const INPUT: &str = "members-status-input";
@@ -51,17 +51,8 @@ impl Draft {
 }
 
 impl Member {
-    pub(crate) fn read_status(&mut self, cx: &mut Context<Self>) {
-        let account = self.number;
-        cx.reread(
-            self,
-            |member| &mut member.status,
-            move |_, reading| {
-                let host = reading.host();
-                host.query(identity_contract::ask::Status { account })
-            },
-            Self::read_status,
-        );
+    fn status(&self) -> Option<&Status> {
+        self.row()?.status.as_ref()
     }
 
     pub(crate) fn drop_draft(&mut self, cx: &mut Context<Self>) {
@@ -75,8 +66,8 @@ impl Member {
     }
 
     fn edit_status(&mut self, cx: &mut Context<Self>) {
-        let status = self.status.ready().and_then(Option::as_ref);
-        let text = status.map(|status| status.text.clone()).unwrap_or_default();
+        let text = self.status().map(|status| status.text.clone());
+        let text = text.unwrap_or_default();
         self.draft = Some(Draft {
             text: TextField::new(text.clone()),
             opened: text,
@@ -107,36 +98,30 @@ impl Member {
 
     fn set_status(&mut self, text: Option<String>, cx: &mut Context<Self>) {
         let account = self.number;
-        let stood = self.status.ready().cloned().flatten();
+        let stood = self.status().cloned();
         let Some(draft) = self.draft.as_mut().filter(|draft| !draft.is_out()) else {
             return;
         };
-        let op = identity_contract::Op::SetStatus {
-            account,
-            text: text.clone(),
-        };
         let host = cx.host();
-        let answer = host.ask::<Submit<identity_contract::Contract>>(op);
+        let answer = host.act(act::SetAccount {
+            account,
+            changes: vec![Change::Status(text.clone())],
+        });
         let ended = async move {
-            let ended = host.ended(identity_contract::PROGRAM, answer.await).await;
-            let is = match design::ended(&ended) {
-                None => {
-                    let now = identity_contract::ask::Status { account };
-                    host.query(now).await.ok()
-                }
+            let ended = answer.await;
+            let now = match design::ended(&ended) {
+                None => who(&host, account).await.ok().flatten(),
                 Some(_) => None,
             };
-            (ended, is)
+            (ended, now)
         };
         let clears = text.is_none();
         let landed = match text {
             Some(_) => say!(status_saved),
             None => say!(status_cleared),
         };
-        let sent = cx.hear(ended, move |member, (ended, is), cx| {
-            if let Some((shown, is)) = member.status.ready_mut().zip(is) {
-                *shown = is;
-            }
+        let sent = cx.hear(ended, move |member, (ended, now), cx| {
+            member.is_now(now);
             match (design::ended(&ended), &mut member.draft) {
                 (None, draft) => {
                     *draft = None;
@@ -164,18 +149,15 @@ fn does(
     move |_, _, cx| member.update(cx, act)
 }
 
-// As identity rules it: an account's own status, and that of an account the reader manages.
-fn may_edit(view: &Members, read: &Member) -> bool {
-    let (Some(me), Some(row)) = (view.me, read.row()) else {
-        return false;
-    };
-    let is_steward = (me == row.number) | (row.manager() == Some(me));
-    is_steward & !row.revoked
+// As the network rules it: an account's own status, and that of an account the reader manages.
+fn may_edit(view: &Members, row: &Row) -> bool {
+    let is_steward = |me: u64| (me == row.number) | (row.manager() == Some(me));
+    view.me.is_some_and(is_steward) & !row.revoked()
 }
 
 pub(crate) fn section(
     view: &Members,
-    member: &Entity<Member>,
+    (member, row): (&Entity<Member>, &Row),
     cx: &App,
     ladder: &design::Ladder,
     theme: &Theme,
@@ -198,25 +180,9 @@ pub(crate) fn section(
             .child(design::row_title(say!(custom_status), ladder, theme)),
     };
     section = section.relative().child(read.results.told(cx));
-    let status = match &*read.status {
-        Loadable::Failed(error) => {
-            let read = Member::read_status;
-            let refused = crate::again("members-status", error, (member, read), ladder, theme);
-            return section.child(refused.px_0()).into_any_element();
-        }
-        Loadable::Idle | Loadable::Loading(_) => {
-            return section
-                .child(design::reading(
-                    "members-status-reading",
-                    say!(reading_status),
-                    theme,
-                ))
-                .into_any_element();
-        }
-        Loadable::Ready(status) | Loadable::Reloading(status, _) => status,
-    };
     let sent_over = read.draft.as_ref().and_then(Draft::sent_over);
-    section = match sent_over.unwrap_or(status) {
+    let stood = sent_over.map_or(row.status.as_ref(), Option::as_ref);
+    section = match stood {
         Some(status) => section
             .child(div().id("members-status-text").child(status.text.clone()))
             .child(
@@ -229,7 +195,7 @@ pub(crate) fn section(
         None => section.child(design::quiet(say!(no_status_set), theme)),
     };
     let Some(draft) = &read.draft else {
-        if !may_edit(view, &read) {
+        if !may_edit(view, row) {
             return section.into_any_element();
         }
         let edited = does(member, Member::edit_status);
@@ -300,8 +266,8 @@ fn setter(status: &Status, names: &Names) -> String {
         .set_by
         .iter()
         .map(|party| match party {
-            identity_contract::Party::Account(number) => crate::name_or_number(names, *number),
-            identity_contract::Party::Program(program) => program.clone(),
+            identity_role::Party::Account(number) => crate::name_or_number(names, *number),
+            identity_role::Party::Program(program) => program.clone(),
         })
         .collect();
     match parties.is_empty() {

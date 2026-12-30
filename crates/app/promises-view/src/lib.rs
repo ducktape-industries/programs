@@ -17,6 +17,8 @@ use std::future::Future;
 
 use agents_trait::AskableAgent;
 use futures::future::try_join_all;
+use ownership_role::ask::GroupWith;
+use ownership_role::{WhichGroup, WhichMembers, lists_any};
 use promises_contract::{
     BREAK, BreakOf, Card, PROGRAM, PageRequest, PromiseId, TaskAt, TaskId, ask,
 };
@@ -191,11 +193,10 @@ pub struct Promises {
     standings: Standings,
     #[serde(skip)]
     open: Open,
-    /// The group whose members agree, where the network named one.
+    /// The first of those who agree, the network's owners: none where it named none.
     #[serde(skip)]
-    owners: Reread<Option<u64>>,
-    #[serde(skip)]
-    members: Reread<Vec<u64>>,
+    owners: Reread<Vec<u64>>,
+    /// Whether the reader is one of them.
     #[serde(skip)]
     owns: Reread<bool>,
     #[serde(skip)]
@@ -270,17 +271,24 @@ impl View for Promises {
             |view| &mut view.keeps_tasks,
             |_, _| {},
         );
+        let owners = GroupWith {
+            of: WhichGroup::Owners,
+            members: WhichMembers::All(PageRequest::first(PAGE)),
+        };
         cx.stand(
             self,
             |view| &mut view.owners,
-            ownership_contract::ask::Owners,
-            |owners| owners,
+            owners,
+            |owners| {
+                let owners = owners.and_then(|owners| owners.read());
+                owners.map_or_else(Vec::new, |owners| owners.members.items)
+            },
             |_, _| {},
         );
         cx.observe_self(|view, window, cx| {
             view.read_where_tasks_are(cx);
             view.read_who_has_each_task(cx);
-            view.read_owners(cx);
+            view.read_whether_it_owns(cx);
             view.name_what_was_counted(cx);
             view.look_for_agents(window, cx);
         })
@@ -380,24 +388,10 @@ impl Promises {
         self.keeps_tasks.stands_empty()
     }
 
-    fn read_owners(&mut self, cx: &mut Context<Self>) {
-        let Some(Some(group)) = self.owners.ready().copied() else {
-            return;
-        };
-        let members = ownership_contract::ask::Members {
-            group,
-            page: PageRequest::resume(None, PAGE),
-        };
-        cx.stand(
-            self,
-            |view| &mut view.members,
-            members,
-            |members| members.items,
-            |_, _| {},
-        );
+    fn read_whether_it_owns(&mut self, cx: &mut Context<Self>) {
         if let Some(account) = self.account {
-            let owns = ownership_contract::ask::InGroup { group, account };
-            cx.stand(self, |view| &mut view.owns, owns, |owns| owns, |_, _| {});
+            let owns = GroupWith::listing(WhichGroup::Owners, account);
+            cx.stand(self, |view| &mut view.owns, owns, lists_any, |_, _| {});
         }
     }
 

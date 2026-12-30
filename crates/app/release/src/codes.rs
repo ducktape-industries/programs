@@ -42,7 +42,7 @@ pub(crate) struct Codes<'c> {
     meets: Known<(BlobId, ProgramId, [u8; 32]), Option<judge::Unmet>>,
     interfaces: Known<[u8; 32], Rc<judge::BuiltAgainst>>,
     runs: Known<(BlobId, ProgramId), Rc<Read<judge::Runs>>>,
-    programs_tells_seats: OnceCell<bool>,
+    rules: OnceCell<u64>,
 }
 
 /// Whom `by` calls or its view asks, and the interface of it that code was built against.
@@ -86,7 +86,7 @@ pub(crate) fn judged<T>(
     ctx: &ExecCtx,
     judge: impl FnOnce(&Codes<'_>) -> Result<T, Error>,
 ) -> Result<Option<T>, Error> {
-    let limits = valset_contract::spending::limits(ctx)?.unwrap_or_default();
+    let limits = validators_role::limits(ctx)?.unwrap_or_default();
     let codes = Codes {
         keeps: Some(ctx),
         fuel_left: Cell::new(limits.fuel / 2),
@@ -206,7 +206,7 @@ impl<'c> Codes<'c> {
             meets: RefCell::default(),
             interfaces: RefCell::default(),
             runs: RefCell::default(),
-            programs_tells_seats: OnceCell::new(),
+            rules: OnceCell::new(),
         }
     }
 
@@ -300,15 +300,28 @@ impl<'c> Codes<'c> {
 
     /// Whether `role`, once `code` fills it, is a seat, at which programs only ask each other.
     pub(crate) fn takes_a_seat(&self, code: BlobId, role: &str) -> bool {
-        !programs_contract::is_office(role, || !self.speaks(code, role).is_empty())
+        !programs_role::is_office(role, || !self.speaks(code, role).is_empty())
     }
 
-    pub(crate) fn programs_tells_seats(&self) -> Result<bool, Error> {
-        if let Some(tells) = self.programs_tells_seats.get() {
-            return Ok(*tells);
+    /// The version of the rules this network runs.
+    pub(crate) fn rules_in_force(&self) -> Result<u64, Error> {
+        if let Some(rules) = self.rules.get() {
+            return Ok(*rules);
         }
-        let tells = programs_contract::tells_seats(self.ctx)?;
-        Ok(*self.programs_tells_seats.get_or_init(|| tells))
+        let now = validators_role::settings(self.ctx, None)?.protocol;
+        let rules = now.map_or(abi::began::FIRST, |now| now.version);
+        Ok(*self.rules.get_or_init(|| rules))
+    }
+
+    /// Whether the program that fills `role` here says it leaves `feature` out.
+    pub(crate) fn leaves_out(&self, role: &str, feature: &str) -> Result<bool, Error> {
+        let env = self.ctx.env();
+        let filler = env.role(role)?;
+        let runs = programs_role::named_under(self.ctx, filler, None)?.program;
+        Ok(runs.is_some_and(|runs| {
+            let says = self.runs(filler, runs.code);
+            says.makes.leaves_out(role, feature)
+        }))
     }
 
     /// Whom `code` calls, and whom its view asks. Code with no interface of its own is a view with no

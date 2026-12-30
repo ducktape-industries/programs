@@ -231,8 +231,8 @@ pub(crate) fn judge_refused() -> Op {
     }
 }
 
-fn refused() -> scheduler_contract::RunRefused {
-    scheduler_contract::RunRefused {
+fn refused() -> scheduler_role::RunRefused {
+    scheduler_role::RunRefused {
         entry: 4_410,
         refusal: abi::Refusal::new("exhausted", "the run ran out of fuel"),
     }

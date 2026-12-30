@@ -1,11 +1,10 @@
 //! A view as the client: the app keeps the device's member, signs and sends the ops as one act, and
 //! lets go of the copies it put once the act that names them applies.
-use blobs_contract::{Contract as Blobs, Query as OfBlobs, Reply as FromBlobs};
 use error::Error;
 use mls_keys::{Asked, Hosted};
 use program::Ask;
 use secrets_contract::{AccountNumber, BlobId, COPY_KIND, Contract as Secrets, Op, PROGRAM};
-use view::methods::{BlobBody, Bulked, Call, NewBlob, PutBlobs, Query, refusal};
+use view::methods::{BlobBody, Bulked, Call, NewBlob, PutBlobs, refusal};
 use view::pictures::read_blob;
 use view::{Ended, Host, bulk, design};
 
@@ -16,17 +15,15 @@ async fn takes_back(host: &Host, copies: Vec<BlobId>) -> Result<(), Error> {
     let Some(blob) = copies.first().copied() else {
         return Ok(());
     };
-    let held = host.ask::<Query<Blobs>>(OfBlobs::Held { blob }).await?;
-    let FromBlobs::Held(Some(held)) = held else {
+    let Some(held) = host.query(blobs_role::ask::Held { blob }).await? else {
         return Ok(());
     };
-    let release = blobs_contract::Op::Release {
+    let release = host.step(blobs_role::act::Release {
         from: held.bundle,
         to: held.bundle + 1,
         kind: COPY_KIND.to_owned(),
-    };
-    let release = Call::op::<Blobs>(blobs_contract::PROGRAM, &release);
-    bulk::send(host, vec![release.into()]).await.map(drop)
+    });
+    bulk::send(host, vec![release.await?]).await.map(drop)
 }
 
 impl Client for Host {

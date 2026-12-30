@@ -5,13 +5,11 @@
 //! read, sealed.
 use abi::open::Later;
 use borsh::{BorshDeserialize, BorshSchema, BorshSerialize};
-use store::{Item, Map, Set};
+use store::{Item, Map, Set, Shrunk};
 
 use notifications_contract::{KeptRead, PanelsAsk, WordsAsk};
 
-use crate::{AccountNumber, ProgramId, Reason, Relations};
-
-pub use notifications_contract::tables::{CHANGES, SEQ};
+use crate::{AccountNumber, Change, ProgramId, Reason, Relations, Strength};
 
 pub type ObjectKey = (ProgramId, String, String);
 
@@ -20,6 +18,14 @@ pub enum Walk {
     After(Vec<u8>),
     Done,
 }
+
+pub const SEQ: Item<u64> = Item::new("seq");
+pub const CHANGES: Map<u64, Shrunk<Change>> = Map::new("change/");
+pub const NOTICES: Map<(AccountNumber, u64), Strength> = Map::new("notice/");
+/// By the change that took a notice back, the change that added it.
+pub const ENDS: Map<u64, u64> = Map::new("ends/");
+pub const RECEIVED: Map<AccountNumber, u64> = Map::new("received/");
+pub const RECEIVED_ON: Map<AccountNumber, Vec<u8>> = Map::new("received-on/");
 
 pub const OBJECTS: Map<ObjectKey, Relations> = Map::new("object/");
 pub const ADDED: Map<ObjectKey, Vec<(AccountNumber, Reason, u64)>> = Map::new("added/");

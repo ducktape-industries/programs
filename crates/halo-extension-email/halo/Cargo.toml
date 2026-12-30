@@ -17,9 +17,9 @@ blob = { workspace = true }
 borsh = { workspace = true }
 email = { path = "../../app/email" }
 # whether halo lists the door's lane
-halo-contract = { path = "../../system/halo/contract" }
+halo-role = { path = "../../roles/halo" }
 # the request's body and the answer on the door's stream
 halo-http = { path = "../../lib/halo-http" }
 # how email refuses a mail under no key, or under one that moved on
-encryption-contract = { path = "../../app/encryption/contract" }
+encryption-role = { path = "../../roles/encryption" }
 program = { path = "../../sdk/program" }

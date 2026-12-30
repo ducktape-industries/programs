@@ -3,7 +3,6 @@
 //! link or an emit crosses into or out of conversations.
 use ::program::{Error, ProgramId, QueryCtx};
 
-use crate::moved::Moved;
 use crate::state::NAMES;
 use crate::tool::ToolQuery;
 use crate::{Address, MsgRow, Op, Query, Reply, Resource};
@@ -76,27 +75,6 @@ impl<'a> Names<'a> {
         resources
             .into_iter()
             .try_for_each(|resource| self.resource(resource))
-    }
-
-    pub(crate) fn moved(self, row: &mut Moved) -> Result<(), Error> {
-        match row {
-            Moved::Message { row, .. } => self.key(&mut row.root_key),
-            Moved::Reaction { resource, .. }
-            | Moved::Listener { resource, .. }
-            | Moved::Watcher { resource, .. }
-            | Moved::Notices { resource, .. }
-            | Moved::Saved { resource, .. }
-            | Moved::Epoch { resource, .. }
-            | Moved::Wrap { resource, .. }
-            | Moved::SealedBody { resource, .. }
-            | Moved::SealedReader { resource, .. }
-            | Moved::MlsBody { resource, .. }
-            | Moved::Group { resource, .. }
-            | Moved::DeviceGroup { resource, .. }
-            | Moved::Commit { resource, .. }
-            | Moved::Welcome { resource, .. } => self.resource(resource),
-            Moved::KeyPackage { .. } | Moved::Emoji { .. } => Ok(()),
-        }
     }
 }
 

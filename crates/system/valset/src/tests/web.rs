@@ -24,7 +24,10 @@ fn put(store: &MockHost, n: u8, kind: &str) {
 
 fn web(store: &MockHost) -> Option<Web> {
     match ask(store, Query::Web) {
-        Reply::Web(web) => web,
+        Reply::Web(web) => {
+            assert_eq!(whole::runs_by(&whole::now(store), None).web, web);
+            web
+        }
         other => panic!("{other:?}"),
     }
 }

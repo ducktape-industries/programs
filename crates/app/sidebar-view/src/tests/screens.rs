@@ -159,27 +159,28 @@ fn said() -> Vec<(&'static str, Glance)> {
 
 fn knows_who_works(cx: &TestAppContext) {
     let people = ["tech", "reviewer", "grace"].into_iter().zip(1..);
-    let people: Vec<identity::Face> = people
+    let people: Vec<identity_role::Known> = people
         .map(|(name, number)| {
-            let profile = identity::Profile {
+            let profile = identity_role::Profile {
                 number,
                 name: name.into(),
-                kind: identity::Kind::User,
+                kind: identity_role::Kind::User,
             };
             profile.into()
         })
         .collect();
-    cx.host().handle::<Asked<identity::Identity>>(move |query| {
-        let answer = identity::mock::found(&people, &query);
-        Ok(answer.unwrap_or_else(|| panic!("unexpected query: {query:?}")))
-    });
+    cx.host()
+        .handle::<Asked<identity_role::Contract>>(move |query| {
+            let answer = identity_role::mock::found(&people, &query);
+            Ok(answer.unwrap_or_else(|| panic!("unexpected query: {query:?}")))
+        });
 }
 
 /// The apps' own programs, each by code of its own: Chat, which keeps a list, and those that say
 /// something at a glance and keep none.
 fn answers_the_roster(cx: &TestAppContext) -> Network {
-    let running: Vec<programs::Entry> = (APPS.iter().zip(1u8..))
-        .map(|((program, ..), code)| programs::Entry {
+    let running: Vec<programs_role::Entry> = (APPS.iter().zip(1u8..))
+        .map(|((program, ..), code)| programs_role::Entry {
             program: (*program).into(),
             code: BlobId::Sha256([code; 32]),
             params: Vec::new(),
@@ -194,17 +195,17 @@ fn answers_the_roster(cx: &TestAppContext) -> Network {
     network.glances(said());
     cx.host().handle::<Asked<Programs>>(move |query| {
         Ok(match query {
-            programs::Query::Roster => programs::Reply::Roster {
+            programs_role::Query::Roster => programs_role::Reply::Roster {
                 height: 10,
                 programs: running.clone(),
                 views: Vec::new(),
             },
-            programs::Query::Renames(_) => programs::Reply::Renames(Vec::new()),
-            programs::Query::Program(program) => programs::Reply::Program {
+            programs_role::Query::Renames(_) => programs_role::Reply::Renames(Vec::new()),
+            programs_role::Query::Program(program) => programs_role::Reply::Program {
                 height: 10,
                 entry: running.iter().find(|one| one.program == program).cloned(),
             },
-            programs::Query::Views { .. } => view::testing::no_view_alone(),
+            programs_role::Query::Names { names, .. } => programs_role::mock::held(names, None),
             other => panic!("unexpected query: {other:?}"),
         })
     });
@@ -235,10 +236,10 @@ fn team() -> TestAppContext {
     }
     for room in ["모바일", "사이드바"] {
         let address = crate::workspace::address("chat", room).expect("a room's address");
-        tree.put(Parent::Folder(1), filed(&address, Parent::Folder(1)));
+        tree.put(Parent::Folder(1), filed(&address));
     }
-    tree.put(Parent::Top, filed("chat/engineering", Parent::Top));
-    tree.put(Parent::Top, filed("chat/QA", Parent::Top));
+    tree.put(Parent::Top, filed("chat/engineering"));
+    tree.put(Parent::Top, filed("chat/QA"));
     shared(&cx, &tree);
     let network = answers_the_roster(&cx);
     let listed = ["engineering", "QA", "design", "모바일", "사이드바"];

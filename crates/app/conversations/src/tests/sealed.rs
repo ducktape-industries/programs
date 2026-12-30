@@ -3,7 +3,7 @@
 use std::rc::Rc;
 
 use ::program::{Error, Origin, Sibling, code};
-use identity_contract::mock::{Roster, identity_role};
+use identity_role::mock::{Roster, identity_role};
 use mls_groups::testing::{
     BasicCredential, Handset, MlsKeyPackage, OpenMlsProvider, Registry, Shared, bytes,
 };
@@ -269,6 +269,28 @@ fn a_dm_seals_on_a_device_and_its_first_commit_adds_the_other_persons_published_
         },
     );
     assert!(mls_posts(&chat, ROOM, 0).is_empty());
+}
+
+#[test]
+fn a_room_that_takes_only_sealed_posts_says_so_before_anything_is_said_in_it() {
+    let (mut chat, registry) = dm();
+    let reads = |chat: &Talk| chat.store.query(chat.env(signer(&ADA), None));
+    let sealed = |chat: &Talk| {
+        let query = messaging_trait::Query::Heads {
+            of: messaging_trait::Places::one(at(ROOM, None)),
+            page: PageRequest::first(1),
+        };
+        let answered = messaging_trait::answer::<crate::Conversations>(&reads(chat), query);
+        let messaging_trait::Reply::Heads(heads) = answered.unwrap() else {
+            panic!("Heads answers Heads");
+        };
+        let head = heads.items[0].read().unwrap();
+        assert_eq!(head.newest, None);
+        head.sealed
+    };
+    assert_eq!(sealed(&chat), Some(false));
+    joined(&mut chat, &registry);
+    assert_eq!(sealed(&chat), Some(true));
 }
 
 #[test]

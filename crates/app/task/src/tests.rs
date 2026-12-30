@@ -174,6 +174,7 @@ pub(crate) fn described(program: &str, asked: &[u8]) -> Result<Vec<u8>, Error> {
                 }),
             })
         }
+        What::Item { .. } => None,
     };
     Ok(abi::encode(&Reply::Described(described)))
 }
@@ -304,50 +305,52 @@ pub(crate) fn runs_programs(host: &MockHost) {
 }
 
 fn programs_answers(_: Env, asked: &[u8]) -> Result<Vec<u8>, Error> {
-    let now = |asked: ProgramId| match asked == "forge" {
+    let now = |asked: &str| match asked == "forge" {
         true => forge::PROGRAM.to_owned(),
-        false => asked,
+        false => asked.to_owned(),
     };
     let reply = match abi::decode(asked) {
-        Ok(programs::Query::Owner(_)) => programs::Reply::Owner {
-            height: 77,
-            holder: Some(programs::Holder::Account(TECH)),
-        },
-        Ok(programs::Query::Program(asked)) => {
-            let program = now(asked);
-            let entry = Some(programs::Entry {
+        Ok(programs_role::Query::Names { names, .. }) => {
+            let holder = programs_role::Holder::Account(TECH);
+            programs_role::mock::held(names, Some(holder))
+        }
+        Ok(programs_role::Query::Program(asked)) => {
+            let program = now(&asked);
+            let entry = Some(programs_role::Entry {
                 code: code_of(&program).0,
                 program,
                 params: Vec::new(),
             });
-            programs::Reply::Program { height: 77, entry }
+            programs_role::Reply::Program { height: 77, entry }
         }
-        Ok(programs::Query::CarriedBy { program, sections }) => {
+        Ok(programs_role::Query::Carries {
+            programs, sections, ..
+        }) => programs_role::mock::carries(programs, |program| {
             let (_, code) = code_of(&now(program));
-            programs::Reply::CarriedBy(Some(carried_in(code, &sections)))
-        }
+            Some(carried_in(code, &sections))
+        }),
         _ => {
             return Err(::program::invalid(
-                "this programs answers Owner, Program and CarriedBy alone",
+                "this programs answers Names, Program and Carries alone",
             ));
         }
     };
     Ok(abi::encode(&reply))
 }
 
-fn roster() -> identity_contract::mock::Roster {
-    let person = |number: u64| identity_contract::Profile {
+fn roster() -> identity_role::mock::Roster {
+    let person = |number: u64| identity_role::Profile {
         number,
         name: format!("person {number}"),
-        kind: identity_contract::Kind::User,
+        kind: identity_role::Kind::User,
     };
-    let agent = |number: u64| identity_contract::Profile {
+    let agent = |number: u64| identity_role::Profile {
         number,
         name: format!("agent {number}"),
-        kind: identity_contract::Kind::Program {
+        kind: identity_role::Kind::Program {
             manager: 17,
-            category: identity_contract::Category::Agent,
-            standing: identity_contract::Standing::Active,
+            category: identity_role::Category::Agent,
+            standing: identity_role::Standing::Active,
             script: None,
         },
     };
@@ -358,11 +361,11 @@ fn roster() -> identity_contract::mock::Roster {
         agent(TECH),
         agent(REVIEWER),
     ];
-    identity_contract::mock::Roster::from(profiles)
+    identity_role::mock::Roster::from(profiles)
 }
 
 fn identity_answers(_: Env, asked: &[u8]) -> Result<Vec<u8>, Error> {
-    identity_contract::mock::identity_role(&roster(), asked)
+    identity_role::mock::identity_role(&roster(), asked)
 }
 
 fn nothing_kept(_: Env, request: &[u8]) -> Result<Vec<u8>, Error> {
@@ -388,7 +391,7 @@ fn hosted() -> MockHost {
         siblings.insert(forge::PROGRAM.into(), Box::new(forge_answers));
         siblings.insert(CROSSPOND.into(), Box::new(crosspond_answers));
         siblings.insert(
-            identity_contract::PROGRAM.into(),
+            MockHost::role(abi::role::IDENTITY),
             Box::new(identity_answers),
         );
     }
@@ -713,7 +716,7 @@ fn a_step_asks_identity_once_whom_it_wakes_however_many_take_part() {
         counted.set(counted.get() + 1);
         identity_answers(env, request)
     };
-    let identity = identity_contract::PROGRAM.into();
+    let identity = MockHost::role(abi::role::IDENTITY);
     (host.borrow_mut().siblings).insert(identity, Box::new(answers));
     let note = |account: u64| {
         asked.set(0);
@@ -2008,13 +2011,12 @@ fn suspends_the_owner(host: &MockHost) {
         .profiles
         .get_mut(&TECH)
         .expect("the owner has a face");
-    let identity_contract::Kind::Program { standing, .. } = &mut owner.kind else {
+    let identity_role::Kind::Program { standing, .. } = &mut owner.kind else {
         panic!("the owner is an agent");
     };
-    *standing = identity_contract::Standing::Suspended;
-    let answers =
-        move |_: Env, asked: &[u8]| identity_contract::mock::identity_role(&roster, asked);
-    let identity = identity_contract::PROGRAM.into();
+    *standing = identity_role::Standing::Suspended;
+    let answers = move |_: Env, asked: &[u8]| identity_role::mock::identity_role(&roster, asked);
+    let identity = MockHost::role(abi::role::IDENTITY);
     (host.borrow_mut().siblings).insert(identity, Box::new(answers));
 }
 
@@ -3192,10 +3194,15 @@ fn rename_the_rooms_program(host: &MockHost) {
             false => asked,
         };
         let asked = match abi::decode(asked).unwrap() {
-            programs::Query::Program(asked) => programs::Query::Program(now(asked)),
-            programs::Query::CarriedBy { program, sections } => programs::Query::CarriedBy {
-                program: now(program),
+            programs_role::Query::Program(asked) => programs_role::Query::Program(now(asked)),
+            programs_role::Query::Carries {
+                programs,
                 sections,
+                page,
+            } => programs_role::Query::Carries {
+                programs: programs.into_iter().map(now).collect(),
+                sections,
+                page,
             },
             other => other,
         };

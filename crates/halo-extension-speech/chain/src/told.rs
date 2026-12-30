@@ -9,7 +9,7 @@ use resource_trait::{
     Access, Address, Described, Hearing, Label, Level, Posting, Readers, Resources, To, What,
 };
 
-use identity_contract::CallsAccount as _;
+use identity_role::CallsAccount as _;
 use notifications_trait::{Noted, Report, Strength};
 use notifier_trait::{Actor, Change, Object, Reason, Words};
 
@@ -164,7 +164,7 @@ impl Resources for Speech {
     fn describe(ctx: &QueryCtx, what: What) -> Result<Option<Described>, Error> {
         let (kind, id, room) = match what {
             What::Object { kind, id, part } if part.is_empty() => (kind, id, None),
-            What::Object { .. } => return Ok(None),
+            What::Object { .. } | What::Item { .. } => return Ok(None),
             What::Link { tail } => match tail.as_slice() {
                 [room, id] => {
                     let kind = match RINGS.get(ctx, id)? {

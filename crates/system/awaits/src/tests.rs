@@ -190,25 +190,22 @@ impl Program for Shelf {
 struct WithoutTeller;
 
 impl Program for WithoutTeller {
-    const NAME: &'static str = programs_contract::PROGRAM;
+    const NAME: &'static str = "programs";
     type Op = ();
-    type Query = programs_contract::Query;
-    type Reply = programs_contract::Reply;
+    type Query = programs_role::Query;
+    type Reply = programs_role::Reply;
 
-    fn query(
-        ctx: &QueryCtx,
-        query: programs_contract::Query,
-    ) -> Result<programs_contract::Reply, Error> {
-        let programs_contract::Query::Program(program) = query else {
+    fn query(ctx: &QueryCtx, query: programs_role::Query) -> Result<programs_role::Reply, Error> {
+        let programs_role::Query::Program(program) = query else {
             return Err(Error::new(code::UNSUPPORTED, "only Program is asked"));
         };
-        let entry = (program != "teller").then(|| programs_contract::Entry {
+        let entry = (program != "teller").then(|| programs_role::Entry {
             program,
-            code: programs_contract::mock::ROSTERED,
+            code: programs_role::mock::ROSTERED,
             params: Vec::new(),
         });
         let height = ctx.env().height;
-        Ok(programs_contract::Reply::Program { height, entry })
+        Ok(programs_role::Reply::Program { height, entry })
     }
 }
 
@@ -543,7 +540,7 @@ fn a_frame_waiting_on_two_calls_of_a_program_that_stopped_hears_both_and_holds_u
 fn a_program_that_stopped_has_what_it_owed_refused_and_one_that_runs_answers_itself() {
     let mut chain = chain();
     chain.seat::<scheduler::Scheduler>(scheduler::PROGRAM);
-    chain.seat::<programs_contract::mock::Rostered>("programs");
+    chain.seat::<programs_role::mock::Rostered>("programs");
     let waiting = 2 * store::LISTED as usize + 1;
     for _ in 0..waiting {
         chain

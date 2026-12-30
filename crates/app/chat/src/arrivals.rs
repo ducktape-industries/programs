@@ -3,8 +3,8 @@
 use ::program::{Error, ExecCtx};
 pub(crate) use chat_contract::JOINED;
 
-use conversations_contract::message::Status;
-use conversations_contract::{Carried, Notice};
+use messaging_trait::message::Status;
+use messaging_trait::{Address, Notice, Post, Said};
 
 use crate::{ChannelRow, Principal};
 
@@ -38,19 +38,16 @@ pub(crate) fn line(
         Principal::Account(adder) if by != joiner => Some(format!("added by <@{adder}>")),
         _ => None,
     };
-    crate::discussed::send_answered(
-        ctx,
-        &conversations_contract::Op::Relay {
-            resource: crate::discussed::resource(&room.id),
-            author: joiner.clone(),
-            write: Carried::Notify {
-                thread: None,
-                message_id: id,
-                notice,
-                text,
-            },
+    let line = Post {
+        at: Address::of(crate::discussed::resource(&room.id)),
+        message_id: id,
+        said: Said::Notice {
+            notice,
+            text,
+            by: None,
         },
-        ::program::Reply::Wanted,
-    );
+        author: Some(joiner.clone()),
+    };
+    messaging_trait::try_post(ctx, line);
     Ok(())
 }

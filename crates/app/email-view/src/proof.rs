@@ -54,7 +54,7 @@ impl Email {
 
 async fn key_of(host: Host, mailbox: Mailbox, mail: Mail) -> Result<Key, Error> {
     let accounts = mailbox.readers.clone();
-    let readers = host.query(mls_contract::ask::Keys {
+    let readers = host.query(mls_role::ask::Keys {
         accounts: accounts.clone(),
     });
     let sealed = async {

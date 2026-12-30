@@ -26,15 +26,19 @@ pub(crate) use std::rc::Rc;
 pub(crate) use crate::*;
 pub(crate) use abi::BlobId;
 pub(crate) use activity::Activity;
-pub(crate) use identity::Identity;
-pub(crate) use programs::Programs;
-pub(crate) use valset::Valset;
+pub(crate) use identity_role::Contract as Identity;
+pub(crate) use identity_role::{Known, Reference, Which};
+pub(crate) use programs_role::Contract as Programs;
+pub(crate) use programs_role::{Came, Course, Holder, Pending};
+pub(crate) use validators_role::Contract as Valset;
+pub(crate) use validators_role::Voter;
+pub(crate) use validators_role::mock::Network as Validators;
 pub(crate) use view::host::Error;
 pub(crate) use view::methods::{
     BlobManifest, Block, BlockAsk, BlockRef, Capability, CarriedView, ChainBlock, ChainBlocks,
-    ChainFacts, ChainHeads, ChainStatus, ChainTx, ChainTxs, Changes, ClipboardWrite, Description,
-    FactsAsk, Head, HostRoute, HostSession, Located, Manifested, NodeStatus, Outcome,
-    ProgramDescribe, Query, Receipt, Session, Tip, Tx, TxAsk, TxRef, Value,
+    ChainFacts, ChainHeads, ChainStatus, ChainTx, ChainTxs, ClipboardWrite, Description, FactsAsk,
+    Head, HostRoute, HostSession, Located, Manifested, NodeStatus, Outcome, ProgramDescribe, Query,
+    Receipt, Session, Tip, Tx, TxAsk, TxRef, Value,
 };
 pub(crate) use view::testing::TestAppContext;
 
@@ -460,27 +464,41 @@ pub(crate) fn accounts(cx: &TestAppContext, accounts: Vec<identity::Account>) {
 
 pub(crate) fn recorded(
     accounts: Vec<identity::Account>,
-) -> impl Fn(identity::Query) -> Result<identity::Reply, view::host::Error> {
+) -> impl Fn(identity_role::Query) -> Result<identity_role::Reply, view::host::Error> {
+    let release = identity::Control::System {
+        program: "release".into(),
+    };
+    let release = [account(RELEASE, "release", release)];
     move |query| {
-        if let identity::Query::List { page } = query {
+        if let identity_role::Query::Find {
+            which: Which::Every,
+            page,
+        } = &query
+        {
             let after = page.after.as_ref().map_or(0, |after| after[0] as usize);
             let rest = accounts.iter().skip(after);
-            let items: Vec<_> = rest.take(page.limit() as usize).cloned().collect();
+            let items: Vec<_> = rest
+                .take(page.limit() as usize)
+                .map(|account| abi::open::Open::of(&Known::of(account)))
+                .collect();
             let next = after + items.len();
-            return Ok(identity::Reply::Accounts(identity::PageResponse {
-                height: 1,
-                items,
-                next: (next < accounts.len()).then(|| vec![next as u8]),
+            let next = (next < accounts.len()).then(|| vec![next as u8]);
+            return Ok(identity_role::Reply::Listed(identity_role::KnownPage {
+                accounts: identity_role::PageRows { items, next },
+                all: None,
             }));
         }
-        if let identity::Query::Blocks { pairs } = &query {
-            return Ok(identity::Reply::Blocks(vec![false; pairs.len()]));
+        if let identity_role::Query::Refuses { pairs, .. } = &query {
+            return Ok(identity_role::Reply::Refuses(vec![false; pairs.len()]));
         }
-        if let identity::Query::OfProgram { program } = &query {
-            let account = (program == "release").then_some(RELEASE);
-            return Ok(identity::Reply::Number(account));
-        }
-        let answer = identity_contract::mock::held(&accounts, &query);
+        let is_of_a_program = matches!(
+            &query,
+            identity_role::Query::Who { are } if matches!(are.as_slice(), [Reference::Program(_)])
+        );
+        let answer = match is_of_a_program {
+            true => identity_role::mock::held(&release, &query),
+            false => identity_role::mock::held(&accounts, &query),
+        };
         Ok(answer.unwrap_or_else(|| panic!("unexpected identity query: {query:?}")))
     }
 }
@@ -493,10 +511,19 @@ pub(crate) fn node(cx: &mut TestAppContext, tip: Rc<RefCell<u64>>) {
     index(cx, move || chain(*head.borrow()));
     serve(cx, move || chain(*tip.borrow()));
     accounts(cx, vec![ada(), scout(), forge(), gone()]);
-    host.handle::<Query<Valset>>(|_| Ok(valset::Reply::Validators(vec![VALIDATOR.to_vec()])));
+    validates(cx, Vec::new());
     respond(cx);
     describes(cx);
     manifests(cx);
+}
+
+pub(crate) fn validates(cx: &TestAppContext, voters: Vec<Voter>) {
+    let network = Validators {
+        voters,
+        ..Validators::of([VALIDATOR.to_vec()])
+    };
+    cx.host()
+        .handle::<Query<Valset>>(move |query| network.answer(query));
 }
 
 fn manifest(name: &str, capabilities: Vec<Capability>) -> view::wire::manifest::Manifest {
@@ -574,20 +601,47 @@ pub(crate) const EXPLORER_CODE: &str =
 
 pub(crate) const STAMP: &str = "4cd69803b2faa3996ce1ddadbbc9b1d6e7641133";
 
-pub(crate) fn built(entries: &[programs::Entry]) -> Vec<programs::Built> {
-    let source = |program: &str| match program {
-        "chat" => programs::Provenance::Commit(programs::Source {
-            repo: "programs".into(),
-            commit: STAMP.into(),
-        }),
-        _ => programs::Provenance::Unstamped,
-    };
-    let built = entries.iter().map(|entry| programs::Built {
-        program: entry.program.clone(),
-        code: entry.code,
-        source: source(&entry.program),
+/// Chat's code names the commit it was built from, and identity's holds another section alone.
+fn carry_their_sections(cx: &TestAppContext) {
+    let source = abi::encode(&programs_role::Source {
+        repo: "programs".into(),
+        commit: STAMP.into(),
     });
-    built.collect()
+    let host = cx.host();
+    host.carries(::program::source::SECTION, &[("chat", &source)]);
+    host.carries(::program::schema::SECTION, &[("identity", &[])]);
+}
+
+pub(crate) fn changing(pending: &[Pending]) -> programs_role::Reply {
+    let courses = pending.iter().cloned().map(|pending| Course {
+        height: pending.height,
+        change: pending.change,
+        by: pending.by,
+        asked: None,
+        source: None,
+        came: Came::Waits { after: Vec::new() },
+    });
+    let items = courses.map(|course| abi::open::Open::of(&course)).collect();
+    programs_role::Reply::Changes {
+        as_one: false,
+        page: programs_role::PageRows { items, next: None },
+    }
+}
+
+/// These names as programs answers of them.
+pub(crate) fn named(
+    names: Vec<String>,
+    holder: impl Fn(&str) -> Holder,
+    hooks: &[String],
+) -> programs_role::Reply {
+    let named = names.into_iter().map(|name| {
+        abi::open::Open::of(&programs_role::UnderName {
+            holder: Some(holder(&name)),
+            hears_all: hooks.contains(&name),
+            ..programs_role::UnderName::unheld(name)
+        })
+    });
+    programs_role::Reply::Names(named.collect())
 }
 
 pub(crate) fn entry(program: &str, code: u8) -> programs::Entry {
@@ -623,6 +677,21 @@ pub(crate) fn programs_with(
     programs_hooking(cx, programs, views, scheduled, Vec::new(), None);
 }
 
+fn fill_the_roles(cx: &TestAppContext) {
+    for (role, program) in [
+        (abi::role::PROGRAMS, programs::PROGRAM),
+        (abi::role::VALIDATORS, valset::PROGRAM),
+        (abi::role::IDENTITY, identity::PROGRAM),
+        (abi::role::BLOBS, "blobs"),
+        (abi::role::AWAITS, "awaits"),
+        (abi::role::EGRESS, "egress"),
+        (abi::role::HALO, "halo"),
+        (abi::role::CROSSPOND, "crosspond"),
+    ] {
+        cx.host().fills(role, Some(program));
+    }
+}
+
 pub(crate) fn programs_hooking(
     cx: &TestAppContext,
     programs: Vec<programs::Entry>,
@@ -631,86 +700,54 @@ pub(crate) fn programs_hooking(
     hooks: Vec<String>,
     keeps_rooms: Option<&str>,
 ) {
-    fn whole<T>(items: Vec<T>) -> programs::PageResponse<T> {
-        programs::PageResponse {
-            height: 1,
-            items,
-            next: None,
-        }
-    }
-    let keeps_rooms = keeps_rooms.map(|program| programs::Filled {
-        role: rooms_trait::NAME.to_owned(),
-        program: program.to_owned(),
-        office: false,
-    });
-    cx.host().answers_who_fills();
+    fill_the_roles(cx);
+    cx.host().fills(rooms_trait::NAME, keeps_rooms);
+    carry_their_sections(cx);
     cx.host().handle::<Query<Programs>>(move |query| {
         Ok(match query {
-            programs::Query::Roster => programs::Reply::Roster {
+            programs_role::Query::Roster => programs_role::Reply::Roster {
                 height: 1,
                 programs: programs.clone(),
                 views: views.clone(),
             },
-            programs::Query::Scheduled { .. } => {
-                programs::Reply::Scheduled(whole(scheduled.clone()))
-            }
-            programs::Query::Hooks(_) => programs::Reply::Hooks(hooks.clone()),
-            programs::Query::Sources => programs::Reply::Sources {
-                height: 1,
-                programs: built(&programs),
-            },
-            programs::Query::Filled => {
-                let filled = [
-                    (abi::role::PROGRAMS, programs::PROGRAM),
-                    (abi::role::VALIDATORS, valset::PROGRAM),
-                    (abi::role::IDENTITY, identity::PROGRAM),
-                    (abi::role::BLOBS, "blobs"),
-                    (abi::role::AWAITS, "awaits"),
-                    (abi::role::EGRESS, "egress"),
-                    (abi::role::HALO, "halo"),
-                    (abi::role::CROSSPOND, "crosspond"),
-                ];
-                let filled = filled.map(|(role, program)| programs::Filled {
-                    role: role.to_owned(),
-                    program: program.to_owned(),
-                    office: true,
-                });
-                let filled = filled.into_iter().chain(keeps_rooms.clone());
-                programs::Reply::Filled(filled.collect())
-            }
-            programs::Query::Program(name) => programs::Reply::Program {
+            programs_role::Query::Changes { .. } => changing(&scheduled),
+            programs_role::Query::Program(name) => programs_role::Reply::Program {
                 height: 1,
                 entry: programs.iter().find(|entry| entry.program == name).cloned(),
             },
-            programs::Query::Owner(name) => programs::Reply::Owner {
-                height: 1,
-                holder: Some(match name.as_str() {
-                    "chat" | "forge" | "crosspond" | "release" => programs::Holder::Account(3),
-                    "explorer" => programs::Holder::Group(BUILDERS),
-                    _ => programs::Holder::Vote,
-                }),
-            },
-            programs::Query::MayUpdate { account } => {
-                programs::Reply::MayUpdate((account == RELEASE).then_some(true))
+            programs_role::Query::Names { names, .. } => {
+                let holder = |name: &str| match name {
+                    "chat" | "forge" | "crosspond" | "release" => Holder::Account(3),
+                    "explorer" => Holder::Group(BUILDERS),
+                    _ => Holder::Vote,
+                };
+                named(names, holder, &hooks)
+            }
+            programs_role::Query::MayUpdate { account } => {
+                programs_role::Reply::MayUpdate((account == RELEASE).then_some(true))
             }
             other => panic!("unexpected query: {other:?}"),
         })
     });
     cx.host()
-        .handle::<Query<ownership_contract::Contract>>(|query| {
-            Ok(match query {
-                ownership_contract::Query::Group { id } => {
-                    ownership_contract::Reply::Group(Some(ownership_contract::Group {
-                        id,
-                        name: "Builders".into(),
-                        manager: ownership_contract::Party::Account(3),
-                    }))
-                }
-                ownership_contract::Query::Members { .. } => {
-                    ownership_contract::Reply::Members(whole(vec![3, 5]))
-                }
-                other => panic!("unexpected query: {other:?}"),
-            })
+        .handle::<Query<ownership_role::Contract>>(|query| {
+            let ownership_role::Query::GroupWith {
+                of: ownership_role::WhichGroup::Number(id),
+                ..
+            } = query
+            else {
+                panic!("unexpected query: {query:?}");
+            };
+            let builders = abi::open::Open::of(&ownership_role::Grouped {
+                id,
+                name: "Builders".into(),
+                manager: ownership_role::Party::Account(3),
+                members: ownership_role::PageRows {
+                    items: vec![3, 5],
+                    next: None,
+                },
+            });
+            Ok(ownership_role::Reply::GroupWith(Some(builders)))
         });
 }
 
@@ -777,7 +814,7 @@ pub(crate) fn heavy(cx: &mut TestAppContext) -> Asked {
     let answered = chain.clone();
     serve(cx, move || chain.clone());
     accounts(cx, vec![ada()]);
-    host.handle::<Query<Valset>>(|_| Ok(valset::Reply::Validators(vec![VALIDATOR.to_vec()])));
+    validates(cx, Vec::new());
     respond(cx);
     describes(cx);
     manifests(cx);
@@ -785,6 +822,7 @@ pub(crate) fn heavy(cx: &mut TestAppContext) -> Asked {
 }
 
 pub(crate) fn quiet_host(cx: &TestAppContext) {
+    fill_the_roles(cx);
     let host = cx.host();
     host.never::<ChainStatus>();
     host.never::<ChainFacts>();
@@ -793,7 +831,7 @@ pub(crate) fn quiet_host(cx: &TestAppContext) {
     host.never::<Query<Identity>>();
     host.never::<Query<Valset>>();
     host.never::<Query<Programs>>();
-    host.never::<Query<ownership_contract::Contract>>();
+    host.never::<Query<ownership_role::Contract>>();
     host.never::<Query<Activity>>();
     host.never::<ProgramDescribe>();
     host.never::<BlobManifest>();

@@ -5,9 +5,9 @@ use std::collections::{BTreeMap, BTreeSet};
 use harness_contract::{ModelPrice, PageRequest, Place, Summed, Usage, UsageFacet, UsageFacets};
 use view::accounts::Principal;
 use view::prelude::*;
-use working_view::asks::icon_of;
+use working_view::Kinds;
 
-use crate::places::Opening;
+use crate::places::{Opening, shown_by};
 use crate::read::{RoomNames, Rooms, accounts_of, name_rooms, room_of};
 use crate::tokens::{Span, Sum, Unit, at_one_price};
 use crate::work::About;
@@ -246,7 +246,7 @@ async fn title(
 async fn piece(
     host: &Host,
     asked: &Asked,
-    rooms: &RoomNames,
+    (rooms, kinds): (&RoomNames, &Kinds),
     about: About,
     gathered: Gathered,
 ) -> Piece {
@@ -257,10 +257,11 @@ async fn piece(
     };
     let is_direct = place.and_then(between).is_some();
     let opens = opening.as_ref().filter(|_| !is_direct);
-    let address = place.map(Place::address);
+    let keeper = host.seated(rooms_trait::NAME).await.ok().flatten();
+    let shown_by = place.map(|place| shown_by(place, keeper.as_deref()));
     Piece {
         key: about.key(),
-        icon: address.map_or("message-square", |at| icon_of(&at.resource.program)),
+        icon: shown_by.map_or("message-square", |program| kinds.icon(&program)),
         link: opens.and_then(|opening| opening.link(&asked.chain)),
         title: title(host, asked.agent, &gathered, rooms, opening).await,
         conversation: gathered.lead,
@@ -317,9 +318,10 @@ pub(crate) async fn pieces(host: Host, rooms: Rooms, asked: Asked) -> Result<Pie
     let left = ranked.len().saturating_sub(asked.first);
     ranked.truncate(asked.first);
     let placed = ranked.iter().filter_map(|(_, all)| all.place.clone());
-    let named = name_rooms(&host, &rooms, placed).await.unwrap_or_default();
+    let (named, kinds) = futures::join!(name_rooms(&host, &rooms, placed), Kinds::read(&host));
+    let (named, kinds) = (named.unwrap_or_default(), kinds.unwrap_or_default());
     let ranked = ranked.into_iter();
-    let ranked = ranked.map(|(about, all)| piece(&host, &asked, &named, about, all));
+    let ranked = ranked.map(|(about, all)| piece(&host, &asked, (&named, &kinds), about, all));
     let named = futures::future::join_all(ranked).await;
     Ok(Pieces {
         agent,

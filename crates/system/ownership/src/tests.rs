@@ -5,17 +5,19 @@ use ::program::{
     Error, ExecCtx, MockChain, MockHost, Origin, Program, ProgramId, QueryCtx, Reply as Wanted,
     Roles, Work, code,
 };
-use identity_contract::mock::Profiles as _;
+use identity_role::mock::Profiles as _;
 
 use crate::*;
 
 mod confirming;
+mod deeds;
 mod describes;
 mod groups;
 mod handing;
 mod links;
 mod refusals;
 mod revisions;
+mod role;
 mod transferred;
 mod two_writers;
 mod watching;
@@ -26,6 +28,11 @@ struct Notes;
 
 impl Program for Notes {
     const NAME: &'static str = "notes";
+    const OWNS: &'static [::program::owns::Owns] = &[::program::owns::Owns {
+        kind: "test.note",
+        table: "n/",
+        called: &[],
+    }];
     type Op = Writes;
     type Query = ();
     type Reply = ();
@@ -74,8 +81,8 @@ fn chain() -> MockChain {
 
 fn chain_with(roles: Roles) -> MockChain {
     let mut chain = MockChain::founded(roles);
-    identity_contract::mock::answer_identity(&chain);
-    chain.seat::<programs_contract::mock::Renamer>("programs");
+    identity_role::mock::answer_identity(&chain);
+    chain.seat::<programs_role::mock::Renamer>("programs");
     chain.seat::<Notes>("notes");
     chain.seat::<Bot>("bot");
     chain.seat::<Ownership>(PROGRAM);
@@ -420,8 +427,8 @@ fn the_switches_made_before_they_were_noted_are_answered_until_and_after_they_ar
         act(&chain, "ada", &Op::Switch { from, to: kept }).unwrap();
     }
     let ctx = chain.host(PROGRAM).exec(MockHost::env(PROGRAM));
-    crate::rules::SWITCHED.remove(&ctx, &(kept, old));
-    crate::rules::SWITCHED.remove(&ctx, &(kept, older));
+    crate::tables::SWITCHED.remove(&ctx, &(kept, old));
+    crate::tables::SWITCHED.remove(&ctx, &(kept, older));
     ctx.delete(b"switched-noted");
     assert_eq!(switched_into(&chain, kept), [old, older]);
     while !crate::rules::note_switches(&ctx, 1).unwrap() {}
@@ -498,6 +505,7 @@ fn a_key_created_with_no_claim_has_no_owner() {
 enum Adopting {
     Write(String),
     Adopt(Vec<Adopted>),
+    Record(Vec<Recorded>),
     Page(String),
     Relay(AccountNumber, String),
 }
@@ -506,6 +514,11 @@ struct Adopter;
 
 impl Program for Adopter {
     const NAME: &'static str = "adopter";
+    const OWNS: &'static [::program::owns::Owns] = &[::program::owns::Owns {
+        kind: "test.old",
+        table: "",
+        called: &[],
+    }];
     type Op = Adopting;
     type Query = ();
     type Reply = ();
@@ -513,8 +526,12 @@ impl Program for Adopter {
     fn execute(ctx: &ExecCtx, op: Adopting) -> Result<(), Error> {
         match op {
             Adopting::Write(key) => ctx.set_with(key, b"v".to_vec(), Some("test.old")),
-            Adopting::Adopt(items) => crate::adopt(ctx, items)?,
-            Adopting::Page(key) => match identity_contract::by_itself(ctx)? {
+            Adopting::Adopt(items) => {
+                let role = ctx.env().role(abi::role::OWNERSHIP)?.clone();
+                ctx.emit(role, &Op::Adopt { items }, Wanted::None);
+            }
+            Adopting::Record(items) => ownership_role::record(ctx, items)?,
+            Adopting::Page(key) => match identity_role::by_itself(ctx)? {
                 true => ctx.set_with(key, b"v".to_vec(), Some("test.old")),
                 false => {
                     ctx.emit("adopter", &Adopting::Page(key), Wanted::None);
@@ -667,7 +684,7 @@ fn a_program_records_owners_once_and_by_the_rule_it_names() {
 }
 
 fn an_agent_run_by(chain: &MockChain, number: AccountNumber, program: &str) {
-    use identity_contract::{Category, Kind, Profile, Script, Standing};
+    use identity_role::{Category, Kind, Profile, Script, Standing};
     chain.profile(Profile {
         number,
         name: "relayed agent".into(),
@@ -698,7 +715,7 @@ fn an_accounts_op_the_program_relays_in_its_own_name_pages_and_records_nothing_a
 }
 
 fn renamed(chain: &mut MockChain, renames: &[(&str, &str)]) {
-    chain.seat::<programs_contract::mock::Renamer>("programs");
+    chain.seat::<programs_role::mock::Renamer>("programs");
     let renames: Vec<(ProgramId, ProgramId)> = renames
         .iter()
         .map(|(from, to)| ((*from).to_owned(), (*to).to_owned()))
@@ -872,7 +889,7 @@ fn a_renamed_program_keeps_its_policies_and_built_ins_and_is_listed_as_its_id_no
     let renames = [("bot", "o/bot"), ("o/bot", "p/bot")];
     for (landed, (from, now)) in renames.into_iter().enumerate() {
         chain.rename(from, now).unwrap();
-        chain.seat::<programs_contract::mock::Renamer>("programs");
+        chain.seat::<programs_role::mock::Renamer>("programs");
         let told: Vec<(ProgramId, ProgramId)> = renames[..=landed]
             .iter()
             .map(|(from, to)| ((*from).to_owned(), (*to).to_owned()))

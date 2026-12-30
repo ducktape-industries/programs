@@ -59,7 +59,9 @@ mod network;
 mod network_context;
 mod notices;
 mod opens_with;
+mod other_approvals;
 mod other_messaging;
+mod other_rooms;
 mod other_workspace;
 mod outside;
 mod oversize;
@@ -440,81 +442,43 @@ struct Roster;
 
 impl ::program::Program for Roster {
     const NAME: &'static str = programs::PROGRAM;
-    type Op = programs::Op;
-    type Query = programs::Query;
-    type Reply = programs::Reply;
+    type Op = programs_role::Op;
+    type Query = programs_role::Query;
+    type Reply = programs_role::Reply;
 
-    fn execute(_: &::program::ExecCtx, _: programs::Op) -> Result<(), ::program::Error> {
+    fn execute(_: &::program::ExecCtx, _: programs_role::Op) -> Result<(), ::program::Error> {
         Err(::program::invalid("the roster stand-in takes no op"))
     }
 
     fn query(
         ctx: &::program::QueryCtx,
-        query: programs::Query,
-    ) -> Result<programs::Reply, ::program::Error> {
+        query: programs_role::Query,
+    ) -> Result<programs_role::Reply, ::program::Error> {
+        let height = ctx.env().height;
         match query {
-            programs::Query::Program(program)
-                if program == files::PROGRAM || program == FORMER_FILES =>
-            {
-                Ok(programs::Reply::Program {
-                    height: ctx.env().height,
-                    entry: Some(programs::Entry {
-                        program: files::PROGRAM.into(),
-                        code: ::program::BlobId::Sha256([0; 32]),
-                        params: files_params(),
-                    }),
-                })
+            programs_role::Query::Program(program) => {
+                let entry = runs_under(program);
+                Ok(programs_role::Reply::Program { height, entry })
             }
-            programs::Query::Program(program) if HALO_PLACED.contains(&program.as_str()) => {
-                Ok(programs::Reply::Program {
-                    height: ctx.env().height,
-                    entry: Some(programs::Entry {
-                        program,
-                        code: ::program::BlobId::Sha256([9; 32]),
-                        params: Vec::new(),
-                    }),
-                })
-            }
-            programs::Query::Program(program)
-                if program == chat::PROGRAM || program == ::conversations::PROGRAM =>
-            {
-                Ok(programs::Reply::Program {
-                    height: ctx.env().height,
-                    entry: Some(programs::Entry {
-                        program,
-                        code: ::program::BlobId::Sha256([0; 32]),
-                        params: chat_params(),
-                    }),
-                })
-            }
-            programs::Query::Program(word) if NO_PROGRAMS.contains(&word.as_str()) => {
-                Ok(programs::Reply::Program {
-                    height: ctx.env().height,
-                    entry: None,
-                })
-            }
-            programs::Query::Program(program) => Ok(programs::Reply::Program {
-                height: ctx.env().height,
-                entry: Some(programs::Entry {
-                    program,
-                    code: ::program::BlobId::Sha256([0; 32]),
-                    params: Vec::new(),
-                }),
-            }),
-            programs::Query::Owner(_) => Ok(programs::Reply::Owner {
-                height: ctx.env().height,
-                holder: Some(programs::Holder::Vote),
-            }),
-            programs::Query::Programs { .. } => {
-                let also = ALSO_RUNS.get().iter().copied();
-                let running = always_there().chain(also).map(|program| programs::Running {
-                    program: program.into(),
-                    code: ::program::BlobId::Sha256([0; 32]),
+            programs_role::Query::Renames(_) => Ok(programs_role::Reply::Renames(Vec::new())),
+            programs_role::Query::Names { names, .. } => {
+                let named = names.into_iter().map(|name| {
+                    abi::open::Open::of(&programs_role::UnderName {
+                        holder: Some(programs_role::Holder::Vote),
+                        program: runs_under(name.clone()),
+                        ..programs_role::UnderName::unheld(name)
+                    })
                 });
-                Ok(programs::Reply::Running(store::PageRows {
-                    items: running.collect(),
-                    next: None,
-                }))
+                Ok(programs_role::Reply::Names(named.collect()))
+            }
+            programs_role::Query::Roster => {
+                let also = ALSO_RUNS.get().iter().copied();
+                let running = always_there().chain(also).map(str::to_owned);
+                Ok(programs_role::Reply::Roster {
+                    height,
+                    programs: running.filter_map(runs_under).collect(),
+                    views: Vec::new(),
+                })
             }
             _ => Err(::program::Error::new(
                 ::program::code::UNKNOWN_PROGRAM,
@@ -522,6 +486,29 @@ impl ::program::Program for Roster {
             )),
         }
     }
+}
+
+/// What runs under a name on the networks these tests found: something under every name but the words of
+/// `NO_PROGRAMS`.
+fn runs_under(name: String) -> Option<programs_role::Entry> {
+    if NO_PROGRAMS.contains(&name.as_str()) {
+        return None;
+    }
+    let name = match name.as_str() {
+        FORMER_FILES => files::PROGRAM.to_owned(),
+        _ => name,
+    };
+    let is_placed = HALO_PLACED.contains(&name.as_str());
+    let params = match name.as_str() {
+        files::PROGRAM => files_params(),
+        chat::PROGRAM | ::conversations::PROGRAM => chat_params(),
+        _ => Vec::new(),
+    };
+    Some(programs_role::Entry {
+        program: name,
+        code: ::program::BlobId::Sha256(if is_placed { [9; 32] } else { [0; 32] }),
+        params,
+    })
 }
 
 fn world() -> World {
@@ -602,6 +589,15 @@ fn goes_on_at_once(booked: &abi::kernel::scheduler::Entry) -> bool {
 }
 
 fn world_seating(id: &str, roles: ::program::Roles) -> World {
+    world_seating_beside(id, roles, |_| ())
+}
+
+/// A network founded with what `beside` seats there too, before any program starts.
+fn world_seating_beside(
+    id: &str,
+    roles: ::program::Roles,
+    beside: impl FnOnce(&mut MockChain),
+) -> World {
     let seats = ::subscriptions::PROGRAM;
     let roles = ::program::MockHost::roles_and(roles, subscriptions_trait::NAME, seats);
     let roles = ::program::MockHost::roles_and(roles, harness_provider_trait::NAME, model::PROGRAM);
@@ -609,6 +605,9 @@ fn world_seating(id: &str, roles: ::program::Roles) -> World {
     let runs_commands = roles.get(workspace_trait::NAME).cloned();
     let runs_commands = runs_commands.unwrap_or_else(|| ::workspace::PROGRAM.to_owned());
     let roles = ::program::MockHost::roles_and(roles, workspace_trait::NAME, runs_commands);
+    let keeps_rooms = roles.get(rooms_trait::NAME).cloned();
+    let keeps_rooms = keeps_rooms.unwrap_or_else(|| chat::PROGRAM.to_owned());
+    let roles = ::program::MockHost::roles_and(roles, rooms_trait::NAME, keeps_rooms);
     SEATED.with(|seated| *seated.borrow_mut() = id.to_owned());
     PROMPTS.with(|prompts| prompts.set(false));
     ALSO_RUNS.set(&[]);
@@ -659,6 +658,7 @@ fn world_seating(id: &str, roles: ::program::Roles) -> World {
             .kernel(identity::PROGRAM, abi::kernel::Ask::Identity(register))
             .unwrap();
     }
+    beside(&mut chain);
     let genesis = Genesis {
         validators: vec![Member {
             key: NODE.to_vec(),
@@ -666,7 +666,7 @@ fn world_seating(id: &str, roles: ::program::Roles) -> World {
             halo: "node.example.org:9100".into(),
         }],
         member_cap: 8,
-        queries: valset_contract::QueryPolicy::Signed,
+        queries: validators_role::QueryPolicy::Signed,
     };
     chain.init("valset", &genesis).unwrap();
     chain
@@ -3115,7 +3115,7 @@ impl ::program::Program for HoldsEveryBlobAsCode {
         let holding = blob::contract::Holding {
             bundle: 1,
             len: 0,
-            kind: programs_contract::CODE_KIND.into(),
+            kind: programs_role::CODE_KIND.into(),
             since: 1,
         };
         Ok(blob::contract::Reply::Held(Some(holding)))

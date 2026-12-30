@@ -33,6 +33,9 @@ runs-on = []
 steps = ["make"]
 "#;
 
+/// The op a run's words begin with.
+const TOLD: u8 = 16;
+
 fn at_machine(check: u64) -> Option<String> {
     Some(format!("{MACHINE}/run/{check}"))
 }
@@ -127,6 +130,40 @@ fn a_check_is_run_as_one_script_of_its_steps_whose_outputs_ci_holds() {
         "cache": {"line": format!("{REPO}/ci/build refs/heads/main"), "writes": true},
     });
     assert_eq!(job, expected);
+}
+
+#[test]
+fn a_check_handed_over_in_words_from_before_the_runner_trait_runs_again_as_new_code_lands() {
+    let mut world = World::new();
+    let commit = world.main_with(NIGHTLY_ON_MACHINE).to_hex();
+    let first = world.check(&commit, "build").id;
+    let row = [b"checks/".as_slice(), &first.to_be_bytes()].concat();
+    let words = [vec![TOLD], abi::encode(&first)].concat();
+    let ci = world.chain.host(forge_ci::PROGRAM);
+    let is_words = |bytes: &[u8]| bytes == words;
+    let kept = ci.borrow().state[&row].clone();
+    let at = kept.windows(words.len()).position(is_words).unwrap();
+    let mut kept = kept;
+    kept[at] = TOLD + 5;
+    ci.borrow_mut().state.insert(row, kept);
+
+    let lands = || {
+        let older = BlobId::Sha256([7; 32]);
+        world.chain.upgrade(forge_ci::PROGRAM, older).unwrap();
+        world.settle();
+    };
+    lands();
+    assert_eq!(world.check_by_id(first).state, State::Superseded);
+    let mut going = world.checks(&commit);
+    going.retain(|check| check.state == State::Running);
+    let [again] = going.try_into().unwrap();
+    assert_eq!((again.job.as_str(), again.attempt), ("build", 2));
+
+    lands();
+    assert_eq!(world.check_by_id(again.id).state, State::Running);
+    world.machine(&ToldMachine::Say(passed(again.id)));
+    let passed = Some(CheckState::Passed);
+    assert_eq!(world.status(&commit, "ci.toml#build"), passed);
 }
 
 #[test]

@@ -43,10 +43,10 @@ fn reads(chain: &MockChain, whose: AccountNumber) -> Words {
 }
 
 fn asks_from(motion: &Motion, from: &str) -> Op {
-    Op::AskFrom {
+    Op::Propose {
         motion: motion.clone(),
         note: format!("{NOTE}\nNobody waits for them."),
-        from: from.into(),
+        from: Some(from.into()),
     }
 }
 
@@ -98,9 +98,10 @@ fn a_decline_it_cannot_pass_without_is_told_once_and_the_approval_after_it_too()
 #[test]
 fn whoever_asks_for_the_same_hears_in_the_words_they_asked_in() {
     let chain = network_with_notices();
-    let his = Op::Ask {
+    let his = Op::Propose {
         motion: opens(),
         note: "Anyone can then add a computer.".into(),
+        from: None,
     };
     asks(&chain, &opens());
     sends(&chain, BOBS, &his).unwrap();

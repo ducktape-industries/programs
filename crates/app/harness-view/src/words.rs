@@ -5,8 +5,8 @@ use harness_contract::{
     AgentSetup, Asking, Body, Configured, Flow, Frame, Partial, Place, ServerTool, Serving, Spoken,
     Stop, Thinking, ThreadRow, ToolKind, ToolOf, Usage, Window, moved_at,
 };
-use identity_contract::Ownership;
-use ownership_contract::{Party, Writers};
+use identity_role::Ownership;
+use ownership_role::{Party, Writers};
 use policy_view::link;
 use resource_trait::called;
 use view::accounts::{Names, Principal};
@@ -14,7 +14,7 @@ use view::prelude::*;
 use working_view::{Doing, Waits};
 
 use crate::places::Opening;
-use crate::read::{Card, Changing, Detail, RoomNames, Transcript, Unserved, Wait, Working};
+use crate::read::{Card, Changing, Detail, RoomNames, Transcript, Unserved, Working};
 use crate::waits::newest_words;
 use crate::{Agents, State, agent_state};
 
@@ -386,7 +386,8 @@ pub(crate) struct Reach {
 pub(crate) fn reach(view: &Agents, detail: &Detail, agent: u64) -> Reach {
     let place = detail.opening.as_ref();
     let dm = view.me.filter(|me| *me != agent).and_then(|me| {
-        let room = Opening::room(&rooms_trait::direct::between(me, agent), None);
+        let room = rooms_trait::direct::between(me, agent);
+        let room = Opening::room(view.keeps_rooms.program(), &room, None)?;
         Some((say!(send_dm).to_owned(), room.link(&view.chain)?))
     });
     Reach {
@@ -420,7 +421,7 @@ pub(crate) fn names_no_provider(configured: &Configured) -> bool {
 }
 
 pub(crate) fn asks_a_model(setup: &AgentSetup) -> bool {
-    setup.standing != identity_contract::Standing::Revoked && runs_here(&setup.configured)
+    setup.standing != identity_role::Standing::Revoked && runs_here(&setup.configured)
 }
 
 pub(crate) fn problem_of(setup: &AgentSetup) -> Option<String> {
@@ -570,7 +571,7 @@ pub(crate) fn answers(ownership: &Ownership, called: Called) -> String {
     }
 }
 
-pub(crate) fn named_parties(parties: &[identity_contract::Party], called: Called) -> String {
+pub(crate) fn named_parties(parties: &[identity_role::Party], called: Called) -> String {
     let names: Vec<String> = parties
         .iter()
         .map(|party| party_name(&link::party(party), called))
@@ -838,23 +839,8 @@ pub(crate) fn unserved_words(unserved: &Unserved) -> String {
     }
 }
 
-fn request_words(wait: &Wait) -> String {
-    let place = match &wait.node {
-        Some(node) => {
-            let node: String = node.iter().map(|byte| format!("{byte:02x}")).collect();
-            say!(at_node_node, node)
-        }
-        None => say!(in_queue_taken_by_no).to_owned(),
-    };
-    say!(
-        model_call_id_since_block,
-        id = wait.id,
-        made = wait.made,
-        place
-    )
-}
-
-pub(crate) fn waiting_words(shown: &Transcript) -> Option<(String, bool)> {
+/// Which model the conversation waits on, and since when it has not moved.
+pub(crate) fn waiting_words(shown: &Transcript) -> Option<String> {
     let row = &shown.thread;
     let waiting = matches!(
         row.asking,
@@ -863,14 +849,9 @@ pub(crate) fn waiting_words(shown: &Transcript) -> Option<(String, bool)> {
     if row.closed || !waiting {
         return None;
     }
-    let waits = shown.waits.as_ref()?;
-    Some(match waits.first() {
-        Some(wait) => (say!(waiting_on_wait, wait = request_words(wait)), false),
-        None => (
-            say!(no_model_call_is_open, last_height = row.last_height),
-            true,
-        ),
-    })
+    let model = shown.reach()?.name;
+    let last_height = row.last_height;
+    Some(say!(waiting_on_model_last_moved, model, last_height))
 }
 
 pub(crate) fn compacts_words(threshold: Option<u64>) -> String {

@@ -18,10 +18,10 @@ fn sent(touch: bool) -> Network {
     let computers = Computers {
         validators: 4,
         nodes: vec![computers::runs(Some(computers::OLD_CORE), 1); 5],
-        halos: vec![halo::Running {
-            node: computers::node_key(5),
-            runs: Open::of(&computers::runs(Some(computers::OLD_CORE + 1), 1).unwrap()),
-        }],
+        halos: vec![computers::halo(
+            computers::node_key(5),
+            computers::runs(Some(computers::OLD_CORE + 1), 1).unwrap(),
+        )],
         ..Computers::default()
     };
     Network {

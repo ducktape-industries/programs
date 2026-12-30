@@ -17,7 +17,7 @@ fn seat_validators(store: &MockHost, seated: &[u8]) {
     let genesis = valset::Genesis {
         validators: seated.iter().map(member).collect(),
         member_cap: 8,
-        queries: valset_contract::QueryPolicy::Signed,
+        queries: valset::QueryPolicy::Signed,
     };
     let valset = MockHost::default();
     let root = MockHost::env(valset::PROGRAM).root();

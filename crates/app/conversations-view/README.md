@@ -474,8 +474,8 @@ What the two say to each other is `conversation::frame` (`crates/lib/conversatio
   none says it does not open on this device, in the view's own words, and is asked again when
   `seal` moves. The answers are kept for each place while the reader stays the same. The
   view holds no key of the conversation, only each opened message's files' own. "Encryption details" in a sealed message's menu, and the lock by a post just
-  sent, open a card of what the network holds of it, read as the card opens (`proof.rs`, by proof-view and
-  the `messaging` trait's `Sealed`): the first bytes and length of what was posted, their SHA-256, its block,
+  sent, open a card of what the network holds of it, read as the card opens (`proof.rs`, by conversations-sealed's
+  `held`, drawn by proof-view): the first bytes and length of what was posted, their SHA-256, its block,
   and by account the public keys of who is in the conversation. With the seal it reads conversations' `Restarts`, and draws "Started again" above the
   first message past each place the conversation started again, so a reader sees why the older ones
   above it do not open.
@@ -834,7 +834,7 @@ thread and a quote are each as wide as their own column.
 ## Where an agent wrote from
 
 After an agent's name stand a few words for the place the conversation that wrote the post is bound to
-(`origins.rs`, from the `agents` trait's `Origins`): `inbox` for the agent's current conversation, a room or
+(`origins.rs`, from the `agents` trait's `At`, asked by the messages it wrote): `inbox` for the agent's current conversation, a room or
 its thread by the title its program gives it, a direct room by its peer, any other resource as
 conversations' `view::called` calls it (`task 1952`, or `page` where its id is a number nobody
 counted), and `conversation N` for one bound nowhere. A room whose title is not read yet draws no
@@ -1000,8 +1000,8 @@ depend on debug mode.
 
 On both desktop and phone, debug mode also shows each agent post’s conversation and,
 when the answer has recorded, its model, requested effort (when known), input and output
-tokens, cached input and available context percentage. One standing read of the `agents` trait's `Origins`
-covers the visible agent posts. Parent activity notices such as those in Pages Discussion
+tokens, cached input and available context percentage. The `agents` trait's `At`, asked which
+conversations wrote them, tells the visible agent posts, and a post it accounted for is not asked about again. Parent activity notices such as those in Pages Discussion
 use the original post for diagnostics, not for the notice’s own links, actions or label.
 A later change of settings never supplies a missing effort.
 
@@ -1042,8 +1042,8 @@ words of the answer are heard, or as some of it lands where none are.
 
 In a frame given `story`, work on the timeline itself is drawn as its story in place of that mark
 (`story.rs`, `ui/story.rs`); a message still held, work in a thread and an agent whose steps nobody tells
-keep the mark. A press on `Try again` sends the `agents` trait's `Retry` for the conversation whose model did not
-answer, once until it is heard how that ended.
+keep the mark. Where a model did not answer, the link to the full log opens the conversation on the screen of the
+program that runs its agent, where the model is asked again.
 
 A reader who turned the murmur on feels an answer being written here: while `host.felt` says so and
 the view is on screen, `Haptic::Murmur` goes out as the words of an answer already drawn grow. An
@@ -1055,7 +1055,7 @@ Pressing the author's face opens a card. When a program keeps rooms, the card of
 for another person or an agent (`rooms_trait::direct::offers`). A computer or program keeps its
 profile link without an invitation to write to it.
 
-The custom status an account sets on its profile (identity's `Status`) stands last in the head of
+The custom status an account sets on its profile (identity's `Who`) stands last in the head of
 its posts, after the name and the time, on every width. One that changes while its post is on screen
 rolls up out of the way of the next (`design::rolls`), and a post that scrolls into view shows what
 stands. It is asked for the writers of the messages held and of the answers being written, a question
@@ -1073,10 +1073,10 @@ motion. The change is a colour's alone and falls between two words, where the le
 An answer is heard, for every conversation at work here, where the program that runs the agents says each reply is said
 (`working_view::Heard`), and one that grows is added to its row and asks the chain nothing. A reply that
 is begun again, by another computer that answers it, takes the row of the first with it. What becomes of it is
-for whoever runs the agents alone to say (the `agents` trait's `Fates`, asked by `forming::tell`), in a question that
+for whoever runs the agents alone to say (the fates of the `agents` trait's `Now`, asked by `forming::tell`), in a question that
 stands from the moment the row is new: a row stands until the room lists its message, and leaves only once it is said
 that it becomes none. That conversations has no such message says neither, since a node answers each program's
-questions apart, so one said to be posted keeps its words until its message is read. Where the host follows no lane, or the chain has more than was heard, the `agents` trait's drafts tell the text after what is held, for the conversations whose mark says
+questions apart, so one said to be posted keeps its words until its message is read. Where the host follows no lane, or the chain has more than was heard, the drafts in the `agents` trait's `Now` tell the text after what is held, for the conversations whose mark says
 they write or whose words stand here, and for no other, so a mark's own question stays free of text. The two are read
 apart, so words may be told before the mark says that their agent writes: they are then by whoever said the words held.
 
@@ -1202,7 +1202,9 @@ time; at the end it unfolds.
 
 Someone else's message carries Report and, while its author is an account the reader has not
 blocked, Block, in its actions on a pointer and on a phone (`trust-view`'s dialogs). A deleted
-message and the reader's own carry neither.
+message and the reader's own carry neither. Another screen that offers to report an account links to
+`messaging_trait::link::report_account(account)`: the route `report-account/<n>` opens the same dialog for the
+account, and closing it opens the account again.
 
 Reports (`src/reports.rs`, `ui/reports.rs`) is what whoever runs the network was told: the route
 `messaging_trait::link::REPORTS` opens the list and `report/<n>` one of them. It takes the
@@ -1210,6 +1212,14 @@ place of the open room, and a room's route puts it away. The list is conversatio
 which refuses everyone else, and says so. A report shows the message as it stood when it was
 reported, opens it where it is, deletes it, suspends or resumes its author, and is settled for
 every operator at once. The report the reader picked stays picked as newer ones arrive.
+
+## What the reader saved
+
+`src/saved_page.rs` lists every message the reader saved, wherever it was said, the newest saved first, at the
+route `messaging_trait::link::SAVED`. It takes the place of the open room as Reports does. A row opens
+its message where it stands; one taken out shows Undo in its place for as long as the page stands open.
+Whoever wants that list on a screen of its own frames the route, as chat's Inbox does, and says by
+`Given::titled` that it writes the title above it itself.
 
 ## Writing
 

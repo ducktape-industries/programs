@@ -44,6 +44,76 @@
       }
     ],
     [
+      "Kept",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "key",
+                "String"
+              ],
+              [
+                "resource",
+                "Resource"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Letting",
+      {
+        "enum": {
+          "tag_width": 1,
+          "variants": [
+            [
+              0,
+              "Whole",
+              "Letting__Whole"
+            ],
+            [
+              1,
+              "Amended",
+              "Letting__Amended"
+            ]
+          ]
+        }
+      }
+    ],
+    [
+      "Letting__Amended",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "add",
+                "Vec<Party>"
+              ],
+              [
+                "remove",
+                "Vec<Party>"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Letting__Whole",
+      {
+        "struct": {
+          "fields": {
+            "unnamed_fields": [
+              "Option<Ownership>"
+            ]
+          }
+        }
+      }
+    ],
+    [
       "Listed",
       {
         "struct": {
@@ -195,6 +265,11 @@
               7,
               "Amend",
               "Op__Amend"
+            ],
+            [
+              8,
+              "SetList",
+              "Op__SetList"
             ]
           ]
         }
@@ -275,6 +350,29 @@
               [
                 "list",
                 "Option<Ownership>"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Op__SetList",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "program",
+                "String"
+              ],
+              [
+                "key",
+                "String"
+              ],
+              [
+                "to",
+                "Letting"
               ]
             ]
           }
@@ -602,6 +700,11 @@
               6,
               "Judge",
               "Query__Judge"
+            ],
+            [
+              7,
+              "JudgeOwn",
+              "Query__JudgeOwn"
             ]
           ]
         }
@@ -624,6 +727,29 @@
               [
                 "needs",
                 "Vec<Need>"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Query__JudgeOwn",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "actor",
+                "Vec<Party>"
+              ],
+              [
+                "needs",
+                "Vec<Need>"
+              ],
+              [
+                "kept",
+                "Vec<Kept>"
               ]
             ]
           }
@@ -1068,6 +1194,19 @@
               ]
             ]
           }
+        }
+      }
+    ],
+    [
+      "Vec<Kept>",
+      {
+        "sequence": {
+          "elements": "Kept",
+          "length_range": {
+            "end": 4294967295,
+            "start": 0
+          },
+          "length_width": 4
         }
       }
     ],

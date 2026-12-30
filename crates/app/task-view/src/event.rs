@@ -1,9 +1,9 @@
 //! What an announced step says happened, read from its announcer's own event: a linked change's as
-//! forge tells it and a post as the program of conversations does, in the words older steps already
-//! keep, so one row draws both. A step of any other program, or at another address, keeps its
-//! announced line.
+//! the program that keeps the code tells it and a post as the program of conversations does, in the
+//! words older steps already keep, so one row draws both. A step of any other program, or at another
+//! address, keeps its announced line.
 use ::task_contract::{Happened, Step, What};
-use forge_contract::{Verdict, Watched};
+use forge_trait::{Verdict, Watched, change_link};
 use view::prelude::*;
 use view::renamed::Names;
 
@@ -17,11 +17,11 @@ fn word(verdict: &Verdict) -> &'static str {
 
 fn names(link: Option<&str>, repo: &str, n: u64) -> bool {
     let link = link.and_then(|link| ducklink::Link::parse(link).ok());
-    let change = link.and_then(|link| forge_contract::change_link(&link.tail));
+    let change = link.and_then(|link| change_link(&link.tail));
     change == Some((repo.to_owned(), n))
 }
 
-fn forged(link: Option<&str>, event: &[u8]) -> Option<Happened> {
+fn coded(link: Option<&str>, event: &[u8]) -> Option<Happened> {
     let (repo, n, happened) = match conversation::frame::decode::<Watched>(event)? {
         Watched::Status { commit, status, .. } => {
             return Some(Happened::Checked {
@@ -63,6 +63,7 @@ async fn by(names: &mut Names, host: &Host, program: &str, other: &str) -> bool 
 
 pub(crate) async fn known(host: &Host, names: &mut Names, mut steps: Vec<Step>) -> Vec<Step> {
     let talks = host.seat(messaging_trait::NAME).await.unwrap_or_default();
+    let code = host.seat(forge_trait::NAME).await.unwrap_or_default();
     for step in &mut steps {
         let What::Happened { link, happened } = &mut step.what else {
             continue;
@@ -79,11 +80,11 @@ pub(crate) async fn known(host: &Host, names: &mut Names, mut steps: Vec<Step>) 
         let Some((program, _)) = ducklink::parts(address) else {
             continue;
         };
-        let by_forge = by(names, host, &program, forge_contract::PROGRAM).await;
+        let by_code = by(names, host, &program, &code).await;
         let by_talks = by(names, host, &program, &talks).await;
         let posted = kind == messaging_trait::POSTED_KIND;
-        let known = match (by_forge, by_talks, posted) {
-            (true, _, _) => forged(link.as_deref(), event),
+        let known = match (by_code, by_talks, posted) {
+            (true, _, _) => coded(link.as_deref(), event),
             (_, true, true) => said(event),
             _ => None,
         };
@@ -106,7 +107,7 @@ mod tests {
             oid: "dd75c25e1f04".into(),
             by: messaging_trait::Principal::Account(21),
         });
-        let on = |link: &str| forged(Some(link), &merged);
+        let on = |link: &str| coded(Some(link), &merged);
         let commit = "dd75c25e1f04".to_owned();
         assert_eq!(
             on("duck://duckpond-725bcad1/forge/programs/change/1490"),

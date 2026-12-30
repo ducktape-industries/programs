@@ -4,41 +4,6 @@ use super::*;
 use crate::dm_channel_id;
 use crate::shown::SHOWN;
 
-/// Conversations as chat asks it for heads: each room's as the test set it.
-struct Heads;
-
-impl Program for Heads {
-    const NAME: &'static str = conversations::PROGRAM;
-    type Op = conversations::Op;
-    type Query = conversations::Query;
-    type Reply = conversations::Reply;
-
-    fn execute(_: &ExecCtx, _: conversations::Op) -> Result<(), ::program::Error> {
-        Ok(())
-    }
-
-    fn query(
-        ctx: &QueryCtx,
-        query: conversations::Query,
-    ) -> Result<conversations::Reply, ::program::Error> {
-        let conversations::Query::Heads { resources } = query else {
-            return Err(::program::invalid("only heads are asked here"));
-        };
-        let heads = resources.into_iter().filter_map(|resource| {
-            let head = ctx.get(resource.id.clone().into_bytes())?;
-            Some((resource, abi::decode(&head).unwrap()))
-        });
-        Ok(conversations::Reply::Heads(heads.collect()))
-    }
-}
-
-fn posted(chat: &Chat, room: &str, head: u64) {
-    let kept = MockHost::default();
-    let ctx = kept.exec(MockHost::env(conversations::PROGRAM));
-    ctx.set(room.as_bytes().to_vec(), abi::encode(&head));
-    chat.store.sibling::<Heads>(conversations::PROGRAM, &kept);
-}
-
 fn listed(chat: &Chat, reader: Option<&Principal>) -> Vec<(String, bool)> {
     (asked(chat, reader, true).into_iter())
         .map(|room| (room.info.channel.id, room.seated))
@@ -233,7 +198,7 @@ fn rooms_named_by_id_answer_archived_or_not_with_their_heads() {
     let mut chat = Chat::with_channel(PostPolicy::Open);
     chat.ok(&BO, create("team", PostPolicy::Open));
     chat.ok(&ADA, archive("general", true));
-    posted(&chat, "general", 7);
+    chat.standing(&[("general", 7, 0)]);
     let asked = Query::RoomsOf {
         reader: Some(ADA),
         ids: vec!["general".into(), "nowhere".into(), "team".into()],
@@ -266,7 +231,7 @@ fn a_list_asked_without_heads_is_the_same_whatever_is_posted() {
     let mut chat = Chat::with_channel(PostPolicy::Open);
     chat.ok(&BO, create("team", PostPolicy::Open));
     let after_a_post = |head: u64| {
-        posted(&chat, "general", head);
+        chat.standing(&[("general", head, 0)]);
         [false, true].map(|heads| asked(&chat, Some(&ADA), heads))
     };
     let ([bare, headed], [bare_later, headed_later]) = (after_a_post(7), after_a_post(8));

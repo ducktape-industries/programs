@@ -1,7 +1,8 @@
 //! Which of the changes named stand scheduled in programs, and the refusal where only some do,
 //! naming the smaller part and each change that waits for another block than the one named.
-use ::program::{AccountNumber, Error, ExecCtx, QueryCtx, unexpected_reply, wrong_state};
-use programs_contract::{PageRequest, Pending, Query as ProgramsQuery, Reply as ProgramsReply};
+use ::program::{AccountNumber, Error, ExecCtx, QueryCtx, wrong_state};
+use abi::open::Open;
+use programs_role::{Course, PageRequest, Which, ask};
 
 use crate::{Brought, Named};
 
@@ -102,7 +103,6 @@ pub(crate) fn scheduled(ctx: &QueryCtx, changes: Vec<Named>) -> Result<Vec<Named
 }
 
 fn waiting(ctx: &QueryCtx) -> Result<Vec<Waits>, Error> {
-    let programs = ctx.env().role(abi::role::PROGRAMS)?.clone();
     let mut waiting = Vec::new();
     let mut after = None;
     loop {
@@ -110,11 +110,8 @@ fn waiting(ctx: &QueryCtx) -> Result<Vec<Waits>, Error> {
             after,
             ..PageRequest::every()
         };
-        let asked = ProgramsQuery::Scheduled { page };
-        let page = match ctx.query::<ProgramsQuery, ProgramsReply>(&programs, &asked)? {
-            ProgramsReply::Scheduled(page) => page,
-            other => return Err(unexpected_reply(&programs, "Scheduled", &other)),
-        };
+        let of = Which::Waiting;
+        let (_, page) = ctx.ask_role(ask::Changes { of, page })?;
         waiting.extend(page.items.iter().filter_map(waits));
         match page.next {
             Some(next) => after = Some(next),
@@ -123,13 +120,14 @@ fn waiting(ctx: &QueryCtx) -> Result<Vec<Waits>, Error> {
     }
 }
 
-fn waits(pending: &Pending) -> Option<Waits> {
+fn waits(course: &Open<Course>) -> Option<Waits> {
+    let course = course.read()?;
     Some(Waits {
         named: Named {
-            height: pending.height,
-            program: pending.change.lands()?.to_owned(),
-            code: pending.change.code()?,
+            height: course.height,
+            program: course.change.lands()?.to_owned(),
+            code: course.change.code()?,
         },
-        by: pending.by,
+        by: course.by,
     })
 }

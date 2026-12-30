@@ -1,30 +1,39 @@
 //! What model does for the other programs of its network: the `harness-provider` trait, by which they ask
 //! a provider and learn whether it answers now, which goes for its old name too, the `model` trait; the
-//! `pending` trait, by which they wait for an answer again or stop it; and the `notifier` trait, what stands
-//! of its accounts at a glance and the words of what it tells an account's owner.
+//! `pending` trait, by which they wait for an answer again or stop it; the `notifier` trait, what stands of
+//! its accounts at a glance and the words of what it tells an account's owner; and the `placed` trait, by
+//! which halo tells it of a computer that takes less of its work.
 use std::future::Future;
 
-use ::program::abi::open::{Later, Open};
+use ::program::abi::open::Later;
 use ::program::{AccountNumber, Ctx, Error, ProgramId, QueryCtx, invalid, wrong_state};
+use abi::role::halo::MAX_PAGE;
 use halo_queue::Delivery;
 use harness_provider_trait::{
-    Account, Answering, BackBy, Capability, Feed, HarnessProvider, OpenRequest, Provider, Request,
-    Returned, Standstill, Turns, UnderWay,
+    Accounts, Answering, BackBy, Capability, Feed, HarnessProvider, Provider, Request, Returned,
+    Standstill, Turns, Waits,
 };
 use notifier_trait::{Change, Drawn, Notifier, Panel, PanelsFor};
 use pending_trait::Pending;
-use store::{PageRequest, PageRows};
+use placed_trait::Placed;
 
 use crate::feed::LiveFeed;
 use crate::{
-    ACCOUNTS, Kind, LimitReached, MAX_PAGE, Model, Op, OutOfUse, Purpose, State, Whose, adapters,
-    destinations, requested, withdrawn,
+    ACCOUNTS, Kind, LimitReached, Model, Op, OutOfUse, Purpose, State, Whose, adapters, cleared,
+    destinations, requested, steered, supports, withdrawn,
 };
 
 fn goes_on_with_no_call() -> Error {
     wrong_state(
         "model answers with one reply and goes on with none of its calls: ask again with their results",
     )
+}
+
+fn whose(asker: Option<AccountNumber>) -> Whose {
+    match asker {
+        Some(_) => Whose::Of(asker),
+        None => Whose::Anybodys,
+    }
 }
 
 /// A provider is named by its word, or by the program that adapts it.
@@ -35,10 +44,6 @@ impl HarnessProvider for Model {
     }
 
     fn returned(_: &Ctx, _: Returned) -> impl Future<Output = Result<(), Error>> + 'static {
-        std::future::ready(Err(goes_on_with_no_call()))
-    }
-
-    fn under_way(_: &Ctx, _: UnderWay) -> impl Future<Output = Result<(), Error>> + 'static {
         std::future::ready(Err(goes_on_with_no_call()))
     }
 
@@ -53,19 +58,15 @@ impl HarnessProvider for Model {
             Ok(provider) => provider,
             Err(why) => return Ok(Answering::Refused(why)),
         };
-        let whose = match asker {
-            Some(_) => Whose::Of(asker),
-            None => Whose::Anybodys,
-        };
         let pool = destinations(ctx, &provider, Purpose::Route, needs)?;
-        pool.answering(ctx, &provider, needs, whose)
+        pool.answering(ctx, &provider, needs, whose(asker))
     }
 
     fn waiting(
         ctx: &QueryCtx,
         asker: ProgramId,
         deliveries: Vec<Delivery>,
-    ) -> Result<Vec<Delivery>, Error> {
+    ) -> Result<Vec<Waits>, Error> {
         let mut waiting = Vec::new();
         for id in crate::waiting_calls(ctx)? {
             let call = halo_queue::waiting(ctx, id)?;
@@ -73,7 +74,10 @@ impl HarnessProvider for Model {
         }
         let mut asked = deliveries;
         asked.retain(|asked| waiting.iter().any(|call| call.delivery == *asked));
-        Ok(asked)
+        let waits = asked
+            .into_iter()
+            .map(|delivery| Waits { delivery, on: None });
+        Ok(waits.collect())
     }
 
     fn feed(ctx: &QueryCtx, asker: ProgramId, delivery: Delivery) -> Result<Option<Feed>, Error> {
@@ -81,60 +85,12 @@ impl HarnessProvider for Model {
         Ok(heard.map(|LiveFeed { lane, node, ask }| Feed { lane, node, ask }))
     }
 
-    fn standstill(ctx: &QueryCtx, provider: String) -> Result<Option<Standstill>, Error> {
-        let provider = adapters::word_of(ctx, provider)?.map_err(wrong_state)?;
-        let standstill = crate::standstill::of(ctx, &provider)?;
-        Ok(standstill.map(|still| Standstill {
-            adds_at: vec![still.provider.clone()],
-            out: still.out.into_iter().map(out_of_use).collect(),
-            limited: still
-                .limited
-                .map(|LimitReached { until }| harness_provider_trait::LimitReached { until }),
-            provider: still.provider,
-            provider_name: still.provider_name,
-        }))
-    }
-
-    fn ready(ctx: &QueryCtx, provider: String) -> Result<u64, Error> {
-        match adapters::word_of(ctx, provider)? {
-            Ok(provider) => Ok(destinations(ctx, &provider, Purpose::Route, None)?.routable()),
-            Err(_) => Ok(0),
-        }
-    }
-
-    fn accounts(ctx: &QueryCtx, page: PageRequest) -> Result<PageRows<Open<Account>>, Error> {
-        let page = page.bounded(u64::from(MAX_PAGE));
-        let held = ACCOUNTS.range(ctx, &page)?.map(|((provider, _), kept)| {
-            let owner = kept.owner;
-            Open::of(&Account { provider, owner })
-        });
-        Ok(PageRows::from(held))
-    }
-
-    fn open_requests(
-        ctx: &QueryCtx,
-        asker: ProgramId,
-        delivery: Delivery,
-        page: PageRequest,
-    ) -> Result<PageRows<Open<OpenRequest>>, Error> {
-        let open = halo_queue::open_calls(ctx, &asker, &delivery, &page)?;
-        let open = open.map(|call| {
-            Open::of(&OpenRequest {
-                number: call.id,
-                node: call.node,
-                since: call.since,
-                waits_for: Later(None),
-            })
-        });
-        Ok(PageRows::from(open))
-    }
-
     fn turns(_: &QueryCtx, _: String, _: AccountNumber, _: String) -> Result<Turns, Error> {
         Ok(Turns::Replies)
     }
 
-    /// No plan of the asker's own: its turns go by the accounts of the pool, which `Status` and `Usage` tell
-    /// of.
+    /// One whose program is gone is known by the accounts that are left of it. No plan of the asker's own:
+    /// its turns go by the accounts of the pool, which `Status` and `Usage` tell of.
     fn of(
         ctx: &QueryCtx,
         provider: String,
@@ -144,38 +100,59 @@ impl HarnessProvider for Model {
             Some(about) => Some(about),
             None => adapters::about(ctx, &provider)?,
         };
-        let Some(about) = about else {
+        let word = about.as_ref().map(|about| about.provider.clone());
+        let word = word.unwrap_or(provider);
+        let held = ACCOUNTS.scan(ctx, ACCOUNTS.prefix_of(&word))?.len() as u64;
+        let is_known = about.is_some() || held > 0;
+        if !is_known {
             return Ok(None);
-        };
-        let adapter = adapters::of(ctx, &about.provider)?.ok();
+        }
+        let pool = destinations(ctx, &word, Purpose::Route, None)?;
+        let ready = pool.routable();
+        let standstill = crate::standstill::of(ctx, &word, pool)?;
+        let adapter = adapters::of(ctx, &word)?.ok();
         Ok(Some(Provider {
-            word: about.provider,
-            remembers: about.remembers,
-            name: Later(Some(about.name)),
-            naming: Later(about.naming),
+            remembers: about.as_ref().and_then(|about| about.remembers),
+            name: Later(about.as_ref().map(|about| about.name.clone())),
+            naming: Later(about.and_then(|about| about.naming)),
             adapter: Later(adapter.map(|adapter| adapter.program)),
             plans: Later(Vec::new()),
             reads: Later(None),
+            accounts: Later(Some(Accounts { held, ready })),
+            standstill: Later(standstill.map(standstill_told)),
+            word,
         }))
     }
 
-    fn choice(
+    fn providers(
         ctx: &QueryCtx,
         needs: Option<Capability>,
         asker: Option<AccountNumber>,
-    ) -> Result<Option<String>, Error> {
-        let whose = Whose::Of(asker);
-        let (mut later, mut held) = (None, None);
-        for provider in adapters::providers(ctx)? {
-            let pool = destinations(ctx, &provider, Purpose::Route, needs)?;
-            match pool.answering(ctx, &provider, needs, whose)? {
-                Answering::Now(_) => return Ok(Some(provider)),
-                Answering::Later => later = later.or(Some(provider)),
-                Answering::Held(_) => held = held.or(Some(provider)),
-                Answering::Refused(_) | Answering::Never => {}
+    ) -> Result<Vec<Provider>, Error> {
+        let whose = whose(asker);
+        let mut ranked = Vec::new();
+        for word in adapters::with_an_account(ctx)? {
+            if !supports(ctx, &word, needs)? {
+                continue;
             }
+            let pool = destinations(ctx, &word, Purpose::Route, needs)?;
+            let rank = match pool.answering(ctx, &word, needs, whose)? {
+                Answering::Now(_) => 0u8,
+                Answering::Later => 1,
+                Answering::Held(_) => 2,
+                Answering::Refused(_) | Answering::Never => match asker {
+                    Some(_) => continue,
+                    None => 3,
+                },
+            };
+            ranked.push((rank, word));
         }
-        Ok(later.or(held))
+        ranked.sort();
+        let mut providers = Vec::new();
+        for (_, word) in ranked {
+            providers.extend(Self::of(ctx, word, None)?);
+        }
+        Ok(providers)
     }
 
     fn draws(
@@ -192,6 +169,16 @@ impl HarnessProvider for Model {
             Ok(adapter) => model_adapter_trait::draws(ctx, adapter.program, offered, asked),
             Err(why) => Ok(Err(why)),
         }
+    }
+}
+
+fn standstill_told(still: crate::Standstill) -> Standstill {
+    let limited = still.limited;
+    Standstill {
+        adds_at: vec![still.provider],
+        limited: limited
+            .map(|LimitReached { until }| harness_provider_trait::LimitReached { until }),
+        out: still.out.into_iter().map(out_of_use).collect(),
     }
 }
 
@@ -250,6 +237,18 @@ impl Pending for Model {
     ) -> impl Future<Output = Result<(), Error>> + 'static {
         let ctx = ctx.clone();
         async move { withdrawn(&ctx, delivery).await }
+    }
+}
+
+impl Placed for Model {
+    fn takes_less(ctx: &Ctx, node: Vec<u8>) -> impl Future<Output = Result<(), Error>> + 'static {
+        let ctx = ctx.clone();
+        async move {
+            match halo_queue::placed_on(&ctx, &node)? {
+                Some(slot) => steered::told_whom_it_answers(&ctx, &slot).map(drop),
+                None => cleared(&ctx, node, u64::from(MAX_PAGE)).await.map(drop),
+            }
+        }
     }
 }
 

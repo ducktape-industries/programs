@@ -3,11 +3,14 @@
 //! carries it out over each link whose other end is known, and `carriage::paired` does so for each one
 //! made later, so nobody has to wait for a link and name its number. While it stands, no port shuts the
 //! role on that network's links: the next one would open it again.
-use ::program::{Error, ExecCtx, wrong_state};
+use std::collections::BTreeSet;
+
+use ::program::{Error, ExecCtx, invalid, wrong_state};
 
 use super::{carriage, closing, link, open_links, put_port, reaching, steward, take_too, welcome};
-use crate::state::{HEARING, JOINED, LINKS, PORTS, TAKES};
-use crate::{Decision, LinkId, NetworkId, OpenedBy};
+use crate::queries::takes;
+use crate::state::{DOOR, HEARING, JOINED, LINKS, PORTS, TAKES};
+use crate::{Decision, Door, LinkId, NetworkId, OpenedBy};
 
 pub(crate) fn decide(ctx: &ExecCtx, network: NetworkId, decision: Decision) -> Result<(), Error> {
     steward(ctx)?;
@@ -31,6 +34,64 @@ fn take(
         }
     }
     Ok(())
+}
+
+/// Takes `role` from every network that has one of the roles `like`, each as it has that one: over the
+/// links named for it, over those the door let in, by the decisions that wait for a link, and by the door
+/// from now on.
+pub(crate) fn open_like(ctx: &ExecCtx, role: String, like: Vec<String>) -> Result<(), Error> {
+    steward(ctx)?;
+    if like.is_empty() {
+        return Err(invalid(
+            "like names no role: give one or more whose networks are to use the new one",
+        ));
+    }
+    let mut named = BTreeSet::new();
+    let mut let_in = BTreeSet::new();
+    for one in &like {
+        for id in every_link_that_has(ctx, one)? {
+            match carriage::opened_by(ctx, id, one)? {
+                Some(OpenedBy::Door) => let_in.insert(id),
+                _ => named.insert(id),
+            };
+        }
+    }
+    for id in named {
+        takes_over(ctx, id, &role, None)?;
+    }
+    for id in let_in {
+        if !carriage::open_to(ctx, id, &role)? {
+            let mut joined = JOINED.get(ctx, &id)?.unwrap_or_default();
+            joined.push(role.clone());
+            JOINED.put(ctx, &id, &joined);
+            carriage::joined(ctx, id, std::slice::from_ref(&role));
+        }
+    }
+    for ((network, taken), _) in TAKES.all(ctx)? {
+        let key = (network, role.clone());
+        if like.contains(&taken) & !TAKES.has(ctx, &key) {
+            TAKES.put(ctx, &key, &None);
+        }
+    }
+    let gives_one = |door: &Door| door.roles.iter().any(|role| like.contains(role));
+    if let Some(door) = DOOR.get(ctx)?.flatten().filter(gives_one) {
+        let Door { mut roles, welcome } = door;
+        roles.push(role);
+        super::door(ctx, Some(Door { roles, welcome }))?;
+    }
+    Ok(())
+}
+
+fn every_link_that_has(ctx: &ExecCtx, role: &str) -> Result<Vec<LinkId>, Error> {
+    let (mut links, mut after) = (Vec::new(), None);
+    loop {
+        let (page, next) = takes(ctx, role, after, None)?;
+        links.extend(page);
+        if next.is_none() {
+            return Ok(links);
+        }
+        after = next;
+    }
 }
 
 /// Every decision to take a role from the network of a link whose other end has just come to be known.

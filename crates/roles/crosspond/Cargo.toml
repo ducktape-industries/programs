@@ -1,0 +1,11 @@
+[package]
+name = "crosspond-role"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[dependencies]
+program = { path = "../../sdk/program" }
+crosspond-trait = { path = "../../traits/crosspond" }
+abi = { workspace = true }
+borsh = { workspace = true }

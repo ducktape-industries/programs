@@ -5,7 +5,7 @@
 use std::collections::{BTreeMap, BTreeSet};
 
 use ::program::schema::judge::Unmet;
-use awaits_contract::Several;
+use awaits_role::Several;
 use store::{Item, Map, Set};
 
 use borsh::{BorshDeserialize, BorshSchema, BorshSerialize};

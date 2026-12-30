@@ -5,8 +5,8 @@ use std::rc::Rc;
 
 use ::program::live::{Grant, key};
 use ::program::{MockHost, code};
-use identity_contract::mock::{HostIdentity as _, Roster};
-use identity_contract::{Category, Kind as Whose, Profile, Standing};
+use identity_role::mock::{HostIdentity as _, Roster};
+use identity_role::{Category, Kind as Whose, Profile, Standing};
 
 use crate::tests_kept::{
     ORTHORY, TECH, ask, beside_a_workspace, make, orthory_keeps_page_seven, send, told,

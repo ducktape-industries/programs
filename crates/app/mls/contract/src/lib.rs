@@ -1,25 +1,20 @@
-//! The `mls` program's contract: the ops it takes, the questions it answers, what it announces, and
-//! what its code on a device answers the program that fills the role `encryption`.
+//! The `mls` program's contract: what the role `mls` is asked (`mls_role`), at the role's tags, and beside it
+//! the ops and the questions by which an account's devices share its key.
 mod examples;
 
-pub use ::program::AccountNumber;
 use borsh::{BorshDeserialize, BorshSchema, BorshSerialize};
-pub use store::{PageRequest, PageResponse};
+pub use mls_role::{
+    ACCOUNT_KEY_KIND, AccountKey, AccountKeyMoved, AccountNumber, Answer, Ask, BY_WORDS, ByWords,
+    ForWords, MOST_ASKED, OPENS_FOR, PageRequest, PageResponse, ROLE, SealedSecret, Stand,
+    words_bound_to,
+};
 
 pub const PROGRAM: &str = "ducktape-industries/mls";
-pub const ROLE: &str = "mls";
-/// The role whose program alone has this one's code open what is sealed to an account.
-pub const OPENS_FOR: &str = "encryption";
-/// The most accounts, keys or devices one `Keys`, `Stand` or `Packages` asks of.
-pub const MOST_ASKED: usize = 100;
-/// The kind of activity announced at an account as what `Keys` or `Stand` answers of it moved.
-pub const ACCOUNT_KEY_KIND: &str = "account-key";
 /// The label of the 32 bytes that MLS exports to a group's members to seal a secret under an epoch.
 pub const EPOCH_LABEL: &str = "ducktape/mls/epoch/v1";
 /// How many bytes `sealed` opens with that are its nonce.
 pub const NONCE: usize = 24;
 const SECRET_LABEL: &str = "ducktape/mls/secret/v1";
-const WORDS_LABEL: &str = "ducktape/mls/words/v1";
 
 /// Where an account's group is named, in its MLS group id and to whoever keeps its state on a device.
 pub fn place(account: AccountNumber) -> String {
@@ -34,90 +29,6 @@ pub fn secret_bound_to(
     under: Under,
 ) -> Vec<u8> {
     ::program::abi::encode(&(SECRET_LABEL, network, account, version, under))
-}
-
-/// What a copy for recovery words is bound to.
-pub fn words_bound_to(network: &[u8], account: AccountNumber, version: u32) -> Vec<u8> {
-    ::program::abi::encode(&(WORDS_LABEL, network, account, version))
-}
-
-/// The key an account is sealed to: whoever has `public` seals, and the account's devices open.
-#[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
-pub struct AccountKey {
-    pub version: u32,
-    pub scheme: String,
-    pub public: Vec<u8>,
-}
-
-/// How a version of an account's key stands.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
-#[borsh(use_discriminant = true)]
-#[repr(u8)]
-pub enum Stand {
-    /// It is the account's key now.
-    Live = 0,
-    /// A newer one stands, and no key has left the account since this one was made.
-    Replaced = 1,
-    /// A key has left the account since this one was made, or there is no such version.
-    Left = 2,
-}
-
-/// The event of an `account-key` activity.
-#[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
-pub struct AccountKeyMoved {
-    pub account: AccountNumber,
-    /// The version `Keys` answers.
-    pub version: Option<u32>,
-    /// The highest version that stands as `Left`.
-    pub left: Option<u32>,
-}
-
-/// A version's secret with the computers that run the network, whole as a device seals it to recovery
-/// words by the scheme of their key: whoever types the words tells the network by its computers.
-#[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
-pub struct ForWords {
-    pub secret: [u8; 32],
-    pub computers: Vec<Vec<u8>>,
-}
-
-/// The secret, of this program's own on a device, under which the app leaves a `Vec<ByWords>` there as
-/// recovery words are typed.
-pub const BY_WORDS: &str = "words/opened";
-
-/// The secret of a version as recovery words opened it.
-#[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
-pub struct ByWords {
-    pub version: u32,
-    pub secret: [u8; 32],
-}
-
-/// What the program that fills the role [`OPENS_FOR`] asks this one's code on the same device.
-#[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
-#[borsh(use_discriminant = true)]
-#[repr(u8)]
-pub enum Ask {
-    /// Open what was sealed to a version of this device's account's key, for a label.
-    Open {
-        version: u32,
-        label: Vec<u8>,
-        sealed: Vec<u8>,
-    } = 0,
-    /// Answer once this device has that version. Asked by `device.wait`, since another device of the
-    /// account may have to be on first; for a version that never comes, it is the asker who lets go.
-    Wait { version: u32 } = 1,
-}
-
-#[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
-#[borsh(use_discriminant = true)]
-#[repr(u8)]
-pub enum Answer {
-    Plain(Vec<u8>) = 0,
-    /// This device has not got that version yet, and another of the account's has to be on.
-    Waiting = 1,
-    /// This device has the version, and what was sealed does not open by it.
-    Broken = 2,
-    /// This device has the version that was waited for.
-    Ready = 3,
 }
 
 /// The next version of an account's key, whose secret the device that sends it made.
@@ -201,14 +112,6 @@ pub struct KeyGroup {
     pub newest: Option<Newest>,
 }
 
-/// A secret of an account as one device sealed it.
-#[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
-pub struct SealedSecret {
-    pub version: u32,
-    pub device: Vec<u8>,
-    pub sealed: Vec<u8>,
-}
-
 /// A secret sealed under a later version of the same account's key.
 #[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
 pub struct UnderLater {
@@ -287,10 +190,10 @@ pub enum Op {
 #[repr(u8)]
 pub enum Query {
     #[ask(Reply::Keys(Vec<Option<AccountKey>>))]
-    #[tool_query(description = "The key each of accounts is sealed to now, in their order, 100 at most. Null for an account that has none: no device of it has made one yet, a key left it since the newest was made and no other device of it has been on since, or it has no device on this network, as an agent that harness runs or an account of a linked network. A scheme you don't know is as null, too.", example = crate::examples::keys)]
+    #[tool_query(role = mls_role::Query)]
     Keys { accounts: Vec<AccountNumber> } = 0,
     #[ask(Reply::Stand(Vec<Stand>))]
-    #[tool_query(description = "How each version of an account's key stands, in the order asked, 100 at most, each an account and a version. live: it is the key now. replaced: a newer one stands and nobody has left, so a copy under it only has to be made again. left: a key has left the account since it was made, so somebody who is no longer on it may open what was sealed to it, and also what that opened: whatever they should not read from now on needs a key of its own that is new. A version that never was answers left. It counts from the very op that takes a key off the account.", example = crate::examples::stand)]
+    #[tool_query(role = mls_role::Query)]
     Stand { keys: Vec<(AccountNumber, u32)> } = 1,
     #[ask(Reply::Group(KeyGroup))]
     #[tool_query(description = "Which devices of an account have its key, and which wait. seats is the group as the last commit left it, null before the first: a leaf that counts is a device that has the key or can open it, one that does not was taken off the account or lost its state. devices are those the account has now that another can add, each by its signing key, which identity's Get gives the name of; one that is in no leaf waits until a device whose leaf counts is on. newest is the last version of the account's key, and is_live false where a key has left since: Keys answers null until the next commit.", example = crate::examples::group)]
@@ -327,7 +230,7 @@ pub enum Query {
         page: PageRequest,
     } = 7,
     #[ask(Reply::Words(PageResponse<SealedSecret>))]
-    #[tool_query(description = "The copies that an account's devices left for recovery words, the newest version first, a page at a time: what whoever types them opens. words is the signing key the words hold. It is answered whether or not that key is still on the account.", example = crate::examples::words)]
+    #[tool_query(role = mls_role::Query)]
     Words {
         words: Vec<u8>,
         account: AccountNumber,
@@ -366,7 +269,6 @@ impl ::program::Interface for Contract {
     type Query = Query;
     type Reply = Reply;
     const ROLE: Option<&'static str> = Some(ROLE);
-    const IS_ASKED_BY_ROLE: bool = true;
     const RETURNS: &'static [::program::schema::Return] =
         <Op as ::program::tools::Described>::RETURNS;
 }

@@ -38,6 +38,21 @@ pub fn listed(names: &[String]) -> String {
     }
 }
 
+/// An amount of storage or traffic, by the unit that keeps it short.
+pub fn bytes(bytes: u64) -> String {
+    const UNITS: [&str; 6] = ["KiB", "MiB", "GiB", "TiB", "PiB", "EiB"];
+    if bytes < 1024 {
+        return say!(bytes_b, bytes);
+    }
+    let mut value = bytes as f64 / 1024.;
+    let mut unit = 0;
+    while (value >= 1024.) & (unit + 1 < UNITS.len()) {
+        value /= 1024.;
+        unit += 1;
+    }
+    format!("{value:.1} {}", UNITS[unit])
+}
+
 /// The words with their first letter raised, as a badge or a line that opens says them.
 pub fn capital(words: &str) -> String {
     let mut letters = words.chars();

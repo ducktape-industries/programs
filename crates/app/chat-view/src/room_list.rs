@@ -5,7 +5,7 @@ use std::collections::BTreeMap;
 
 use crate::ChannelInfo;
 use chat_contract::Principal;
-use identity_contract::Face;
+use identity_role::Known;
 use view::accounts::Found;
 use view::prelude::*;
 
@@ -256,21 +256,21 @@ impl Chat {
         }
     }
 
-    fn choices_of<'a>(&self, faces: impl IntoIterator<Item = &'a Face>) -> Vec<DmChoice> {
+    fn choices_of<'a>(&self, found: impl IntoIterator<Item = &'a Known>) -> Vec<DmChoice> {
         let Some(mine) = self.my_account() else {
             return Vec::new();
         };
         let names = self.names();
-        let others = faces
+        let others = found
             .into_iter()
-            .filter(|face| chat_contract::offers_dm(mine, face));
+            .filter(|known| chat_contract::offers_dm(mine, known));
         let choice = |peer: Principal| DmChoice {
             name: names.spoken(&peer),
             agent: crate::names::agent(names, &peer),
             peer,
         };
         others
-            .map(|face| choice(Principal::Account(face.number)))
+            .map(|known| choice(Principal::Account(known.number)))
             .collect()
     }
 

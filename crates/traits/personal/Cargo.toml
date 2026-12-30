@@ -9,7 +9,7 @@ abi = { workspace = true }
 borsh = { workspace = true }
 ducklink = { workspace = true }
 hierarchy-trait = { path = "../hierarchy" }
-identity-contract = { path = "../../system/identity/contract" }
+identity-role = { path = "../../roles/identity" }
 program = { path = "../../sdk/program" }
 store = { path = "../../sdk/store" }
 

@@ -4,9 +4,9 @@ use super::*;
 use crate::accounts::Accounts;
 use crate::design::Stirs;
 use crate::methods::{BlobGet, Query};
-use identity_contract::{Category, Contract, Face, Kind, Look, Profile, Shown, Standing, mock};
+use identity_role::{Category, Contract, Kind, Known, Look, Profile, Shown, Standing, mock};
 use program::abi::BlobId;
-use program::abi::open::{Later, Open};
+use program::abi::open::Open;
 
 const AGENT: u64 = 8;
 const AVATAR: u8 = 1;
@@ -66,7 +66,7 @@ impl Render for Undeclared {
     }
 }
 
-fn ada() -> Face {
+fn ada() -> Known {
     let shown = [(Look::Asleep, ASLEEP), (Look::Working, WORKING)];
     let shown = shown.map(|(look, picture)| Shown {
         look,
@@ -82,9 +82,9 @@ fn ada() -> Face {
             standing: Standing::Active,
         },
     };
-    Face {
+    Known {
         avatar: Some(BlobId::Sha256([AVATAR; 32])),
-        looks: Later(shown.iter().map(Open::of).collect()),
+        looks: shown.iter().map(Open::of).collect(),
         ..ada.into()
     }
 }

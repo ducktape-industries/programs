@@ -1,5 +1,5 @@
 //! The page closed on a device whose app runs: what its notifier does with nobody looking.
-use identity_contract::Op as OfIdentity;
+use identity::Op as OfIdentity;
 use mls::{KeyGroup, Query as OfMls, Reply};
 use view::methods::{ChainHeads, Head, HostMethods, Hosted, SignForProgram, Submitted};
 use view::testing::TestNotifier;
@@ -126,8 +126,7 @@ fn takes_off(net: &Network, by: &Closed, lost: &Closed) {
         account: net.me(),
         key: lost.key.clone(),
     };
-    net.submit(net.me(), identity_contract::PROGRAM, &gone)
-        .unwrap();
+    net.submit(net.me(), identity::PROGRAM, &gone).unwrap();
 }
 
 #[test]

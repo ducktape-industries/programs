@@ -3,7 +3,7 @@
 //! whose program says that the agent hears what is said there and doesn't answer it (`To::Answer`),
 //! as a change says of its reviewers, is none of them.
 use ::program::{Error, ExecCtx, QueryCtx};
-use identity_contract::{AccountNumber, Standing};
+use identity_role::{AccountNumber, Standing};
 use messaging_trait::Resource;
 use store::{Map, PageRequest};
 

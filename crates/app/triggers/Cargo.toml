@@ -14,7 +14,7 @@ ducklink = { workspace = true }
 # how long the trigger that waited the longest was not judged, as a figure
 figures-trait = { path = "../../traits/figures" }
 # who acts, and whom an agent hears
-identity-contract = { path = "../../system/identity/contract" }
+identity-role = { path = "../../roles/identity" }
 # where whoever is woken is told what crossed, and asked back
 messaging-trait = { path = "../../traits/messaging" }
 # the figures
@@ -23,12 +23,12 @@ metrics-contract = { path = "../metrics/contract" }
 notifications-trait = { path = "../../traits/notifications" }
 notifier-trait = { path = "../../traits/notifier" }
 # the network's owners, who may end any trigger
-ownership-contract = { path = "../../system/ownership/contract" }
+ownership-role = { path = "../../roles/ownership" }
 program = { path = "../../sdk/program" }
 # what went live as a figure moved
-programs-contract = { path = "../../system/programs/contract" }
+programs-role = { path = "../../roles/programs" }
 resource-trait = { path = "../../traits/resource" }
-scheduler-contract = { path = "../../system/scheduler/contract" }
+scheduler-role = { path = "../../roles/scheduler" }
 sentence = { path = "../../sdk/sentence" }
 store = { path = "../../sdk/store" }
 subscriber-trait = { path = "../../traits/subscriber" }

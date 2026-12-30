@@ -2,10 +2,10 @@
 //! program's name and the power's: no vote, no new grants row, no placement of another program and no
 //! upgrade of halo gives it more, and what one was given ends with its slot.
 
+use crate::tables::{GRANTS, MAY, OWNER_GRANTS};
 use ::program::{Error, ExecCtx, MockChain, MockHost, Origin, Program as _, code};
 use abi::carrier::halo;
-use halo_contract::tables::{GRANTS, MAY, OWNER_GRANTS};
-use identity_contract::mock::HostIdentity as _;
+use identity_role::mock::HostIdentity as _;
 
 use super::older::does;
 use super::slots::{

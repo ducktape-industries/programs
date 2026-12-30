@@ -1,6 +1,6 @@
 //! The home network's sealed registrations. The frame owns the device identity, and identity owns its current membership.
 use abi::open::Open;
-use identity_contract::{Query as Identity, Reply as Answer};
+use identity_role::{Query as Identity, Reply as Answer};
 pub use push_contract::devices::*;
 pub use push_contract::{Enrollment, Holder, Registration, Sealed};
 
@@ -124,7 +124,7 @@ fn drop_sealed(ctx: &ExecCtx, device: &Retired) -> Result<bool, Error> {
 
 /// Whom a sealed registration still stands for: an account that acts, under the route's sender.
 pub(crate) struct Standing {
-    owner: identity_contract::Account,
+    owner: identity_role::Account,
     sender: Key,
 }
 
@@ -139,8 +139,8 @@ impl Standing {
         let active = owner.filter(|owner| {
             !matches!(
                 owner.control,
-                identity_contract::Control::Program {
-                    life: identity_contract::Life::Suspended { .. },
+                identity_role::Control::Program {
+                    life: identity_role::Life::Suspended { .. },
                     ..
                 }
             )

@@ -1,9 +1,8 @@
 //! Who had the open change's acts sent. An agent that a person entrusted with forge's ops opens,
-//! reviews, merges or closes in that person's name, and identity keeps who it was (`HadSent`), by the
+//! reviews, merges or closes in that person's name, and identity keeps who it was (`DoneBy`), by the
 //! block the op ran in. The person is named with the agent wherever the change names them for an act.
 use forge_contract::{ChangeState, Principal, Query, Reply};
-use identity_contract::{DoneFor, SentAt, ask};
-use messaging_trait::Message;
+use identity_role::{DoneFor, Ran, SentAt, ask};
 use view::prelude::*;
 
 use crate::select::ChangeEvent;
@@ -11,9 +10,6 @@ use crate::state::Forge;
 
 #[derive(Default)]
 pub(crate) struct Via {
-    /// The line of its conversation that says the change was closed, and the block that ran in.
-    closing: Option<String>,
-    closed_in: Reread<Option<u64>>,
     asked: Vec<SentAt>,
     sent: Reread<Vec<DoneFor>>,
 }
@@ -60,26 +56,28 @@ impl Forge {
         })
     }
 
+    pub(crate) fn closed_at_query(&self) -> Option<Query> {
+        let (change, ..) = self.change()?;
+        let is_closed = change.state == ChangeState::Closed;
+        is_closed.then(|| Query::ClosedAt {
+            repo: self.repo_name(),
+            n: change.n,
+        })
+    }
+
     fn height_of(&self, act: Act) -> Option<u64> {
         match act {
             Act::Opened => Some(self.change()?.0.created_height),
             Act::Reviewed(height) => Some(height),
-            Act::Closed => *self.via.closed_in.ready()?,
             Act::Merged => match self.ready(&self.merge_asked_query()?)? {
                 Reply::MergeAskedAt(height) => *height,
                 _ => None,
             },
+            Act::Closed => match self.ready(&self.closed_at_query()?)? {
+                Reply::ClosedAt(height) => *height,
+                _ => None,
+            },
         }
-    }
-
-    fn closing(&self) -> Option<&Message> {
-        let closes = |row: &&Message| {
-            matches!(
-                self.change_event(row),
-                Some(ChangeEvent::Closed { by: Some(_) })
-            )
-        };
-        self.conversation()?.find(closes)
     }
 
     fn acts(&self) -> Vec<(&Principal, Act)> {
@@ -99,11 +97,6 @@ impl Forge {
 
     /// Asks who had them sent as the acts the change shows change.
     pub(crate) fn settle_via(&mut self, cx: &mut Context<Self>) {
-        let closing = self.closing().map(|line| line.message_id.clone());
-        if self.via.closing != closing {
-            self.via.closing = closing;
-            self.read_closed_in(cx);
-        }
         let sent_at = |(by, act): (&Principal, Act)| {
             Some(SentAt {
                 account: by.account()?,
@@ -118,33 +111,6 @@ impl Forge {
         }
     }
 
-    fn read_closed_in(&mut self, cx: &mut Context<Self>) {
-        let message_ids: Vec<String> = self.via.closing.clone().into_iter().collect();
-        cx.reread_then(
-            self,
-            |forge| &mut forge.via.closed_in,
-            move |_, reading| {
-                let host = reading.host();
-                async move {
-                    let ran = match message_ids.is_empty() {
-                        true => Vec::new(),
-                        false => {
-                            (host.query(messaging_trait::ask::PostedIn { message_ids })).await?
-                        }
-                    };
-                    Ok(ran.into_iter().next().flatten())
-                }
-            },
-            Self::read_closed_in,
-            |forge, cx| {
-                if let Loadable::Failed(refusal) = &*forge.via.closed_in {
-                    cx.log_refused("the block a change was closed in", refusal);
-                }
-                forge.settle_via(cx);
-            },
-        );
-    }
-
     fn read_via(&mut self, cx: &mut Context<Self>) {
         let ops = self.via.asked.clone();
         cx.reread_then(
@@ -155,7 +121,10 @@ impl Forge {
                 async move {
                     let sent = match ops.is_empty() {
                         true => Vec::new(),
-                        false => host.query(ask::HadSent { ops }).await?,
+                        false => {
+                            let ops = ops.into_iter().map(Ran::At).collect();
+                            host.query(ask::DoneBy { ops }).await?
+                        }
                     };
                     Ok(sent.iter().filter_map(|sent| sent.read()).collect())
                 }

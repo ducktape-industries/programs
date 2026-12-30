@@ -7,14 +7,13 @@ use ::program::{
     AccountNumber, BlobId, Error, ExecCtx, HashKind, MockChain, MockHost, Origin, Program,
     QueryCtx, Scheme, blob_id, carried_in, code, interface_code,
 };
+use abi::open::Open;
 use abi::spread::Spread;
 use borsh::{BorshDeserialize, BorshSchema, BorshSerialize};
 use messaging_trait::{Post, Said, Status};
 use metrics_contract::{Definition, Kind, MINUTE, Op as Figures, Source, Takes, at_percentile};
-use ownership_contract::{Op as Owning, Party};
-use programs_contract::{
-    Change, Entry, Landed, PageRows, Query as Asked, Reply as Answered, Running,
-};
+use ownership::{Op as Owning, Party};
+use programs_role::{Came, Change, Course, Entry, Query as Asked, Reply as Answered, Which, mock};
 use store::Map;
 use store::ends::{LinkEnds, WaitEnd};
 use store::standings::{LinkStandings, Stage};
@@ -157,33 +156,42 @@ impl Program for Programs {
                 height: ctx.env().height,
                 entry: runs(&program).map(|code| entry(program, code)),
             },
-            Asked::CarriedBy { program, sections } => {
-                let code = runs(&program).and_then(|code| ctx.blob_get(code));
-                Answered::CarriedBy(code.map(|code| carried_in(&code.body, &sections)))
-            }
-            Asked::Landed { page } => {
-                let (often, apart) = WENT_LIVE.get();
-                let landed = |before: u64| Landed {
-                    height: 10,
-                    time: START - before * apart,
-                    program: SHOP.into(),
-                    change: Change::Set(entry(SHOP.into(), shops)),
-                    before: None,
-                    by: None,
-                    asked: None,
-                    source: None,
-                };
-                let landed: Vec<Landed> = (0..often).map(landed).collect();
-                let listing = page.listing(ctx, PageRequest::scope_of(&"landed"))?;
-                Answered::Landed(listing.slice(&landed)?)
-            }
-            Asked::Programs { .. } => Answered::Running(PageRows {
-                items: vec![Running {
-                    program: SHOP.into(),
-                    code: shops,
-                }],
-                next: None,
+            Asked::Carries {
+                programs, sections, ..
+            } => mock::carries(programs, |program| {
+                let code = runs(program).and_then(|code| ctx.blob_get(code))?;
+                Some(carried_in(&code.body, &sections))
             }),
+            Asked::Changes {
+                of: Which::Landed,
+                page,
+            } => {
+                let (often, apart) = WENT_LIVE.get();
+                let landed = |before: u64| {
+                    Open::of(&Course {
+                        height: 10,
+                        change: Change::Set(entry(SHOP.into(), shops)),
+                        by: None,
+                        asked: None,
+                        source: None,
+                        came: Came::Landed {
+                            time: START - before * apart,
+                            before: None,
+                        },
+                    })
+                };
+                let landed: Vec<Open<Course>> = (0..often).map(landed).collect();
+                let listing = page.listing(ctx, PageRequest::scope_of(&"landed"))?;
+                Answered::Changes {
+                    as_one: true,
+                    page: listing.slice(&landed)?.into(),
+                }
+            }
+            Asked::Roster => Answered::Roster {
+                height: ctx.env().height,
+                programs: vec![entry(SHOP.into(), shops)],
+                views: Vec::new(),
+            },
             Asked::Renames(_) => Answered::Renames(Vec::new()),
             other => panic!("nothing here asks the roster more: {other:?}"),
         })

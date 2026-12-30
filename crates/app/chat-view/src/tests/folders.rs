@@ -1,7 +1,9 @@
 //! Workspace order, direct folder contents, folding, unread counts and filing a new room.
 use super::*;
 use crate::room_list::Line;
-use hierarchy_trait::{Asked as Hierarchy, Place, Query as Filing, Reply as Filed, Sits, Step};
+use hierarchy_trait::{
+    Asked as Hierarchy, Child, Place, Query as Filing, Reply as Filed, Sits, Stands, Step,
+};
 use std::collections::{BTreeMap, BTreeSet};
 use view::methods::{self, NoticeCount, NoticeCounts, StoreGet, StoreSet, WatchNoticeCounts};
 
@@ -30,6 +32,18 @@ pub(super) fn sits(within: Vec<Step>, position: u8) -> Option<Sits> {
     Some(Sits { within, position })
 }
 
+/// Where each room asked of stands: where `sits` says of its address, else loose.
+pub(super) fn located(asked: Filing, sits: impl Fn(&str) -> Option<Sits>) -> Filed {
+    let Filing::Located { children } = asked else {
+        panic!("unexpected hierarchy question");
+    };
+    let stands = children.iter().map(|child| match child {
+        Child::Resource(address) => sits(address).map_or(Stands::Loose, Stands::At),
+        Child::Folder(_) => panic!("chat asks of its own rooms alone"),
+    });
+    Filed::Located(stands.collect())
+}
+
 // The workspace: tf (1) files infra and lets-go; engineering (2) files ci and stands first.
 fn workspace(cx: &TestAppContext) {
     workspace_named(cx, "tf");
@@ -37,16 +51,12 @@ fn workspace(cx: &TestAppContext) {
 
 fn workspace_named(cx: &TestAppContext, first: &'static str) {
     cx.host().handle::<Ask<Hierarchy>>(move |asked| {
-        let Filing::Located { addresses } = asked else {
-            panic!("unexpected hierarchy question");
-        };
-        let sits = |address: String| match address.as_str() {
+        Ok(located(asked, |address| match address {
             "@ducktape-industries/chat/infra" => sits(vec![folder(1, first, 1)], 0),
             "@ducktape-industries/chat/lets-go" => sits(vec![folder(1, first, 1)], 1),
             "@ducktape-industries/chat/ci" => sits(vec![folder(2, "engineering", 0)], 0),
             _ => None,
-        };
-        Ok(Filed::Located(addresses.into_iter().map(sits).collect()))
+        }))
     });
 }
 
@@ -109,18 +119,14 @@ fn lined(pane: &Entity<Chat>) -> Vec<String> {
 // `general` at `position`.
 fn mixed(cx: &TestAppContext, general: Vec<Step>, position: u8) {
     cx.host().handle::<Ask<Hierarchy>>(move |asked| {
-        let Filing::Located { addresses } = asked else {
-            panic!("unexpected hierarchy question");
-        };
-        let sits = |address: String| match address.as_str() {
+        Ok(located(asked, |address| match address {
             "@ducktape-industries/chat/general" => sits(general.clone(), position),
             "@ducktape-industries/chat/random" => sits(Vec::new(), 5),
             "@ducktape-industries/chat/infra" => sits(vec![folder(1, "tf", 3)], 0),
             "@ducktape-industries/chat/lets-go" => sits(vec![folder(1, "tf", 3)], 1),
             "@ducktape-industries/chat/ci" => sits(vec![folder(2, "engineering", 7)], 0),
             other => panic!("not a listed channel: {other}"),
-        };
-        Ok(Filed::Located(addresses.into_iter().map(sits).collect()))
+        }))
     });
 }
 
@@ -306,6 +312,7 @@ fn new_code_draws_the_list_that_stood_before_it_is_told_anything() {
         let host = cx.host();
         host.never::<StoreGet>();
         host.never::<Ask<::chat::Chat>>();
+        host.never::<Ask<messaging_trait::Asked>>();
         host.never::<Ask<::conversations::Conversations>>();
         host.never::<Ask<Hierarchy>>();
         host.never::<Ask<Identity>>();
@@ -361,8 +368,9 @@ fn a_new_rooms_typed_folders_file_it_once_and_its_name_drops_them() {
     let filed = cx.host().requests::<Submit<Hierarchy>>();
     let [
         hierarchy_trait::Op::File {
-            address,
+            child: Child::Resource(address),
             place: Place::Folders(folders),
+            shown: false,
         },
     ] = filed.as_slice()
     else {
@@ -469,7 +477,7 @@ fn a_message_in_a_listed_room_draws_nothing_until_its_notice_marks_the_room() {
     assert!(cx.find("chat-sidebar-channel-infra").is_some());
     assert!(cx.find(mark).is_none());
     let drawn = cx.renders();
-    (cx.host().stand::<::conversations::Conversations>()).moved();
+    cx.host().stand::<messaging_trait::Asked>().moved();
     cx.run_until_parked();
     assert_eq!(cx.renders(), drawn, "nothing shown moved");
     infra_unread(&mut cx);

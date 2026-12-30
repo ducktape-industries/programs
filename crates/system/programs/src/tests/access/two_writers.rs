@@ -50,9 +50,9 @@ fn the_same_change_scheduled_twice_waits_once() {
 fn ends_asked_for(store: &MockHost) -> Vec<(u64, Vec<u8>)> {
     let sent = store.take_emissions().into_iter();
     let told = sent.filter(|message| message.target == MockHost::role(abi::role::AWAITS));
-    let read = told.map(|message| abi::decode::<awaits_contract::Op>(&message.payload).unwrap());
+    let read = told.map(|message| abi::decode::<awaits_role::Op>(&message.payload).unwrap());
     let later = read.filter_map(|op| match op {
-        awaits_contract::Op::Later { ticket, work, .. } => Some((ticket, work)),
+        awaits_role::Op::Later { ticket, work, .. } => Some((ticket, work)),
         _ => None,
     });
     later.collect()

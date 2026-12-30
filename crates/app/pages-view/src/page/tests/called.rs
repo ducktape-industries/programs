@@ -1,6 +1,6 @@
 //! An agent called in the page's own words: typed after an @, picked and written on after, then seen
 //! at work right of that line until its turn is over.
-use abi::open::Open;
+use agents_trait::mock::{Agents, Mark};
 use pages::Style;
 use view::accounts::Accounts;
 use view::methods::Query as Ask;
@@ -12,11 +12,11 @@ use super::*;
 const PIM: u64 = 17;
 const LINE: u64 = 5;
 
-fn pim() -> identity::Face {
-    identity::Face::from(identity::Profile {
+fn pim() -> identity_role::Known {
+    identity_role::Known::from(identity_role::Profile {
         number: PIM,
         name: "pim".into(),
-        kind: identity::Kind::User,
+        kind: identity_role::Kind::User,
     })
 }
 
@@ -26,8 +26,8 @@ fn calls_pim(net: &Net) -> bool {
     line.iter().any(|mark| mark.style == mention)
 }
 
-fn at_work() -> agents_trait::Mark {
-    agents_trait::Mark {
+fn at_work() -> Mark {
+    Mark {
         conversation: 170,
         agent: PIM,
         at: pages::discussed::block_address(SHARED, LINE),
@@ -39,17 +39,14 @@ fn at_work() -> agents_trait::Mark {
 fn agents_answer(desk: &mut Desk, net: &Net, is_over: &Rc<Cell<bool>>) {
     let (net, is_over) = (net.clone(), is_over.clone());
     let host = desk.cx.host();
-    host.handle::<Ask<agents_trait::Asked>>(move |query| match query {
-        agents_trait::Query::Marks { .. } => {
-            let works = calls_pim(&net) & !is_over.get();
-            Ok(agents_trait::Reply::Marks(agents_trait::PageRows {
-                items: works.then(at_work).iter().map(Open::of).collect(),
-                next: None,
-            }))
-        }
-        agents_trait::Query::Unanswered { .. } => Ok(agents_trait::Reply::Unanswered(Vec::new())),
-        agents_trait::Query::Turns { .. } => Ok(agents_trait::Reply::Turns(Vec::new())),
-        _ => Err(view::host::malformed("not asked in this test".to_owned())),
+    host.handle::<Ask<agents_trait::Asked>>(move |query| {
+        let works = calls_pim(&net) & !is_over.get();
+        let agents = Agents {
+            marks: works.then(at_work).into_iter().collect(),
+            ..Agents::default()
+        };
+        let answer = agents.answer(&query);
+        answer.ok_or_else(|| view::host::malformed("not asked in this test".to_owned()))
     });
     host.answer_held::<Ask<agents_trait::Asked>>();
     desk.cx.run_until_parked();
@@ -66,7 +63,7 @@ fn lands(desk: &mut Desk) {
 fn an_agent_called_in_a_line_is_seen_at_work_right_of_it_until_its_turn_is_over() {
     let mark = format!(
         "pages-row-{LINE}-working-{}",
-        working_view::mark_key(&at_work())
+        working_view::mark_key(&at_work().work())
     );
     for (width, touch) in [(1600., false), (390., true)] {
         let net = Net::of(&["", "the next line"]);

@@ -17,17 +17,17 @@ fn request() -> Request {
     }
 }
 
-fn person(number: u64, key: &[u8]) -> identity_contract::Account {
-    identity_contract::Account {
+fn person(number: u64, key: &[u8]) -> identity_role::Account {
+    identity_role::Account {
         number,
-        card: identity_contract::Card {
+        card: identity_role::Card {
             name: "person".to_owned(),
             avatar: None,
             bio: None,
             updated_at: 0,
         },
-        control: identity_contract::Control::User {
-            keys: vec![identity_contract::Key {
+        control: identity_role::Control::User {
+            keys: vec![identity_role::Key {
                 scheme: Scheme::Ed25519,
                 key: key.to_vec(),
                 label: None,

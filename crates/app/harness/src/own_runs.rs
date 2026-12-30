@@ -4,7 +4,7 @@
 use ::program::{Cause, Ctx, EntryId, Error, ExecCtx, MessageId, Outcome, Reply, invalid};
 use borsh::{BorshDeserialize, BorshSchema, BorshSerialize};
 pub(crate) use harness_contract::OwnRun;
-use scheduler_contract::{RunRefused, Schedule as _, When};
+use scheduler_role::{RunRefused, Schedule as _, When};
 use store::Map;
 
 use crate::Op;
@@ -30,11 +30,7 @@ fn told(run: OwnRun) -> Vec<u8> {
 }
 
 pub(crate) async fn book_here(ctx: &Ctx, run: OwnRun) -> Result<EntryId, Error> {
-    let as_this_block_ends = book(ctx, When::ThisBlock, run.clone()).await;
-    match as_this_block_ends {
-        Ok(entry) => Ok(entry),
-        Err(_the_scheduler_is_older) => book_next(ctx, run).await,
-    }
+    book(ctx, When::ThisBlock, run).await
 }
 
 pub(crate) async fn book_next(ctx: &Ctx, run: OwnRun) -> Result<EntryId, Error> {
@@ -49,11 +45,11 @@ pub(crate) fn follow(ctx: &ExecCtx, run: OwnRun) {
         begin(ctx, run, None);
         return;
     };
-    let booked = scheduler_contract::Op::ScheduleTold {
+    let booked = scheduler_role::Op::Book {
         when: When::Height(env.height.saturating_add(1)),
         target: env.program.clone(),
         payload: abi::encode(&run.op()),
-        told: told(run),
+        told: Some(told(run)),
     };
     ctx.emit(scheduler.clone(), &booked, Reply::Wanted);
 }

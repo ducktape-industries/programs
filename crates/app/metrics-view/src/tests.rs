@@ -5,6 +5,7 @@ use std::cell::RefCell;
 use std::rc::Rc;
 
 use abi::open::Open;
+use identity_role::{Query, Reference};
 use metrics_contract::{
     Chart, Charted, Compared, Contract, DAY, Dashboard, DashboardChange, Definition, Did, EVERY,
     Figure, From, HOUR, Kind, Line, Maker, Moved, Named, Of, Op, PageResponse, Query as Asks,
@@ -24,7 +25,6 @@ mod ranges;
 
 const NOW: u64 = 1_798_459_320_000;
 const SHOP: &str = "acme/orders";
-const OWNERS: u64 = 1;
 const MADE: u32 = 2;
 const KEY: &str = "00000000000000000000000000000000000000000000000000000000000000ab";
 
@@ -265,18 +265,6 @@ fn called(account: u64) -> String {
     }
 }
 
-fn owned(world: &World, asked: ownership_contract::Query) -> ownership_contract::Reply {
-    use ownership_contract::{Query, Reply};
-    match asked {
-        Query::Owners => Reply::Owners(Some(OWNERS)),
-        Query::InGroup { group, account } => {
-            assert_eq!((group, account), (OWNERS, 18));
-            Reply::InGroup(world.is_an_owner)
-        }
-        other => panic!("the view asks ownership {other:?}"),
-    }
-}
-
 fn seated(world: World) -> (TestAppContext, Shared) {
     seated_as(Some(18), world)
 }
@@ -287,16 +275,23 @@ fn seated_as(account: Option<u64>, world: World) -> (TestAppContext, Shared) {
     let host = cx.host();
     let of = world.clone();
     host.handle::<Asked<Contract>>(move |asked| Ok(answer(&of.borrow(), asked)));
-    host.handle::<Asked<identity_contract::Contract>>(|asked| {
-        if let identity_contract::Query::Resolve { references } = &asked {
-            let are = references.iter().map(|_| Some(40)).collect();
-            return Ok(identity_contract::Reply::Resolved(are));
-        }
-        let answer = identity_contract::mock::people(called, &asked);
-        Ok(answer.unwrap_or_else(|| panic!("the view asks identity {asked:?}")))
+    host.handle::<Asked<identity_role::Contract>>(|asked| {
+        let Query::Who { are } = asked else {
+            panic!("the view asks identity {asked:?}");
+        };
+        let attics = |named: Reference| match named {
+            Reference::Key(_) => Reference::Account(40),
+            named => named,
+        };
+        let are = are.into_iter().map(attics).collect();
+        let answer = identity_role::mock::people(called, &Query::Who { are });
+        Ok(answer.expect("accounts by number"))
     });
     let of = world.clone();
-    host.handle::<Asked<ownership_contract::Contract>>(move |asked| Ok(owned(&of.borrow(), asked)));
+    host.handle::<Asked<ownership_role::Contract>>(move |asked| {
+        let owners = of.borrow().is_an_owner.then_some(18);
+        Ok(ownership_role::mock::Owns::network_of(owners).answer(&asked))
+    });
     host.handle::<Submit<Contract>>(|op| match op {
         Op::MakeDashboard { .. } => Ok(applied(abi::encode(&MADE))),
         _ => Ok(applied(Vec::new())),

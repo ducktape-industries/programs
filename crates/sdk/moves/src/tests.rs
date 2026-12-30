@@ -3,9 +3,9 @@
 use abi::section::schema::interface;
 use borsh::{BorshDeserialize, BorshSchema, BorshSerialize};
 use program::schema::{SECTION, Table, walking};
-use program::{BlobId, Env, Error, ExecCtx, MockHost, section};
-use programs_contract::{Change, Entry, Landed, Pending, Query, Reply};
-use store::{Item, Kind, Map, Owned, PageResponse};
+use program::{BlobId, Env, Error, ExecCtx, MockHost, code, section};
+use programs_role::{Came, Change, Course, Entry, Open, Pending, Query, Reply, Which};
+use store::{Item, Kind, Map, Owned, PageResponse, PageRows};
 
 use super::again::{CLEARED_TO, from_the_start};
 use super::{
@@ -67,20 +67,24 @@ fn booked(host: &MockHost) -> Vec<Next> {
     let scheduled = sent.map(|message| {
         assert_eq!(message.target, MockHost::role(abi::role::SCHEDULER));
         assert!(!message.reply, "a refused booking has to fail the upgrade");
-        let (next, payload) = match abi::decode(&message.payload).unwrap() {
-            scheduler_contract::Op::Schedule {
-                height,
-                target,
-                payload,
-            } => {
-                assert_eq!(target, PROGRAM);
-                (Next::At(height), payload)
-            }
-            scheduler_contract::Op::ScheduleInTurn { payload } => (Next::InTurn, payload),
-            other => panic!("{other:?}"),
+        let scheduler_role::Op::Book {
+            when,
+            target,
+            payload,
+            told: None,
+        } = abi::decode(&message.payload).unwrap()
+        else {
+            panic!("a move only books its next run");
         };
-        assert_eq!(payload, abi::encode(&Op::CarryOn));
-        next
+        assert_eq!(
+            (target.as_str(), payload),
+            (PROGRAM, abi::encode(&Op::CarryOn))
+        );
+        match when {
+            scheduler_role::When::Height(height) => Next::At(height),
+            scheduler_role::When::InTurn => Next::InTurn,
+            other => panic!("{other:?}"),
+        }
     });
     scheduled.collect()
 }
@@ -307,7 +311,7 @@ fn work_that_asks_an_unfilled_role_is_one_run_booked_for_the_block_after() {
     assert!(booked(&host).is_empty());
 }
 
-fn comes(height: u64, program: &str, roles: &[&str]) -> Pending {
+fn comes(height: u64, program: &str, roles: &[&str]) -> Course {
     let entry = Entry {
         program: program.into(),
         code: program::blob_id(abi::HashKind::Sha256, "program", program.as_bytes()).unwrap(),
@@ -318,47 +322,79 @@ fn comes(height: u64, program: &str, roles: &[&str]) -> Pending {
         true => Change::Set(entry),
         false => Change::Publish { entry, roles },
     };
-    Pending {
+    Course {
         height,
         change,
         by: None,
+        asked: None,
+        source: None,
+        came: Came::Waits { after: Vec::new() },
     }
 }
 
-fn lists(host: &MockHost, they_land_as_one: bool, changes: Vec<Pending>) {
+fn lists(host: &MockHost, they_land_as_one: bool, changes: Vec<Course>) {
     programs_answers(host, they_land_as_one, changes, Vec::new());
 }
 
-fn roster_answers(host: &MockHost, newest_first: Vec<Landed>) {
+fn roster_answers(host: &MockHost, newest_first: Vec<Course>) {
     programs_answers(host, true, Vec::new(), newest_first);
 }
 
 fn programs_answers(
     host: &MockHost,
     they_land_as_one: bool,
-    changes: Vec<Pending>,
-    newest_first: Vec<Landed>,
+    changes: Vec<Course>,
+    newest_first: Vec<Course>,
 ) {
-    let answer = move |env: Env, asked: &[u8]| {
-        let height = env.height;
-        let reply = match abi::decode(asked).unwrap() {
-            Query::LandAsOne => Reply::LandAsOne(they_land_as_one),
-            Query::Landed { .. } => Reply::Landed(PageResponse {
-                height,
-                items: newest_first.clone(),
-                next: None,
-            }),
-            Query::Scheduled { page } => {
-                let at = page.after.map_or(0, |after| usize::from(after[0]));
-                Reply::Scheduled(PageResponse {
-                    height,
-                    items: changes.get(at).cloned().into_iter().collect(),
-                    next: (at + 1 < changes.len()).then(|| vec![at as u8 + 1]),
-                })
-            }
-            other => panic!("{other:?} is not asked"),
+    fills_programs(host, move |_, query| {
+        let Query::Changes { of, page } = query else {
+            panic!("{query:?} is not asked of a program that knows what changes there are");
         };
-        Ok(abi::encode(&reply))
+        let page = match of {
+            Which::Landed => PageRows {
+                items: newest_first.iter().map(Open::of).collect(),
+                next: None,
+            },
+            Which::Waiting => {
+                let at = page.after.map_or(0, |after| usize::from(after[0]));
+                PageRows {
+                    items: changes.get(at).map(Open::of).into_iter().collect(),
+                    next: (at + 1 < changes.len()).then(|| vec![at as u8 + 1]),
+                }
+            }
+            Which::Unlanded => panic!("what did not land is no concern of a walk's"),
+        };
+        Ok(Reply::Changes {
+            as_one: they_land_as_one,
+            page,
+        })
+    });
+}
+
+/// A program in the role from before `Changes`, beside which each change lands by itself.
+fn an_older_one_lists(host: &MockHost, changes: Vec<Course>) {
+    fills_programs(host, move |height, query| match query {
+        Query::Scheduled { .. } => Ok(Reply::Scheduled(PageResponse {
+            height,
+            items: changes.iter().map(as_it_waits).collect(),
+            next: None,
+        })),
+        _ => Err(Error::new(code::INVALID_INPUT, "no such question")),
+    });
+}
+
+fn as_it_waits(course: &Course) -> Pending {
+    Pending {
+        height: course.height,
+        change: course.change.clone(),
+        by: course.by,
+    }
+}
+
+fn fills_programs(host: &MockHost, says: impl Fn(u64, Query) -> Result<Reply, Error> + 'static) {
+    let answer = move |env: Env, asked: &[u8]| {
+        let query = abi::decode(asked).unwrap();
+        says(env.height, query).map(|reply| abi::encode(&reply))
     };
     let programs = MockHost::role(abi::role::PROGRAMS);
     host.borrow_mut()
@@ -440,6 +476,29 @@ fn where_each_change_lands_by_itself_work_waits_for_all_that_are_due() {
     assert_eq!(booked(&host), [Next::At(9)]);
     lists(&host, false, vec![comes(30, "b", &[])]);
     assert!(works_after_landing(&host, unfilled(9)));
+    assert!(booked(&host).is_empty());
+}
+
+#[test]
+fn beside_an_older_programs_role_a_walk_rests_until_every_due_change_is_over() {
+    let host = with_rows(1);
+    let older = code_naming(&host, &[]);
+    let new = &MOVES[..1];
+    let is_walked = |ctx: &ExecCtx| first_unfinished(ctx, new).unwrap().is_none();
+    an_older_one_lists(&host, vec![comes(7, "a", &[]), comes(30, "b", &[])]);
+    let ctx = at(&host, 7);
+    upgraded(&ctx, new, older).unwrap();
+    land(&ctx, &[], &Op::CarryOn, |ctx| {
+        carry_on(ctx, new, &Op::CarryOn)
+    })
+    .unwrap();
+    assert!(!is_walked(&ctx));
+    carry_on(&at(&host, 8), new, &Op::CarryOn).unwrap();
+    assert!(!is_walked(&at(&host, 8)));
+    assert_eq!(booked(&host), [Next::At(8), Next::At(9)]);
+    an_older_one_lists(&host, vec![comes(30, "b", &[])]);
+    carry_on(&at(&host, 9), new, &Op::CarryOn).unwrap();
+    assert!(is_walked(&at(&host, 9)));
     assert!(booked(&host).is_empty());
 }
 
@@ -728,21 +787,22 @@ fn an_upgrade_named_from_the_code_that_runs_asks_what_ran_before_it() {
     );
 }
 
-fn landed(time: u64, before: BlobId) -> Landed {
+fn landed(time: u64, before: BlobId) -> Course {
     let entry = Entry {
         program: PROGRAM.into(),
         code: before,
         params: Vec::new(),
     };
-    Landed {
+    Course {
         height: time,
-        time,
-        program: PROGRAM.into(),
         change: Change::Set(entry),
-        before: Some(before),
         by: None,
         asked: None,
         source: None,
+        came: Came::Landed {
+            time,
+            before: Some(before),
+        },
     }
 }
 

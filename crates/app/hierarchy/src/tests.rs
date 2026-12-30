@@ -3,7 +3,7 @@
 //! order entries arrive in, and an address under its program's former id.
 use ::program::{Env, Error, MockHost, Program, QueryCtx, Work, carried_in, interface_code};
 use borsh::BorshSchema;
-use programs_contract::mock::Renamer;
+use programs_role::mock::Renamer;
 
 use crate::*;
 
@@ -46,14 +46,18 @@ where
 {
     let role = MockHost::role(abi::role::PROGRAMS);
     let mut held = host.borrow_mut();
-    let roster = held.siblings.remove(&role).unwrap();
+    let others = held.siblings.remove(&role).unwrap();
     let code = interface_code::<P>();
     let answers = move |env: Env, asked: &[u8]| match abi::decode(asked) {
-        Ok(programs_contract::Query::CarriedBy { sections, .. }) => {
-            let carried = Some(carried_in(&code, &sections));
-            Ok(abi::encode(&programs_contract::Reply::CarriedBy(carried)))
+        Ok(programs_role::Query::Carries {
+            programs, sections, ..
+        }) => {
+            let carried = |_: &str| Some(carried_in(&code, &sections));
+            Ok(abi::encode(&programs_role::mock::carries(
+                programs, carried,
+            )))
         }
-        _ => roster(env, asked),
+        _ => others(env, asked),
     };
     held.siblings.insert(role, Box::new(answers));
 }

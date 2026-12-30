@@ -115,3 +115,26 @@ fn a_sealing_key_that_recovery_words_replace_counts_and_the_same_one_again_does_
     heard(&store, signed(&store, ALICE), removal(alice, PAPER));
     assert_eq!(gone(&store, &[alice]), [2]);
 }
+
+#[test]
+fn departures_from_before_the_count_are_in_it_once_and_an_app_installed_anew_still_is_not() {
+    let Pair { store, alice, .. } = two_devices();
+    let installs_anew = || {
+        let retired = Op::RetireDeviceEntry {
+            program: super::groups::CHAT.into(),
+        };
+        run(&store, &signed(&store, SECOND), retired).unwrap();
+    };
+    installs_anew();
+    let before = departed(&store, alice);
+    assert_eq!((before > 0, gone(&store, &[alice])), (true, vec![0]));
+
+    let upgrade = || super::brought::upgrading(&store);
+    let next = crate::devices::count_the_departed(&upgrade(), None, 500).unwrap();
+    assert_eq!((next, gone(&store, &[alice])), (None, vec![before]));
+    crate::devices::count_the_departed(&upgrade(), None, 500).unwrap();
+    assert_eq!(gone(&store, &[alice]), [before]);
+
+    run(&store, &signed(&store, ALICE), removal(alice, SECOND)).unwrap();
+    assert_eq!(gone(&store, &[alice]), [before + 1]);
+}

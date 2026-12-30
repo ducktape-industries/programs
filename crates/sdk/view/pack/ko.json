@@ -47,6 +47,10 @@
     "{bytes} bytes: {preview}",
     "{bytes}바이트: {preview}"
   ],
+  "bytes_b": [
+    "{bytes} B",
+    "{bytes} B"
+  ],
   "cant_connect_to_network_right_now": [
     "Can't connect to {network} right now",
     "지금 {network}에 연결할 수 없습니다"

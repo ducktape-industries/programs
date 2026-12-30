@@ -5,7 +5,7 @@ use std::path::Path;
 use ::program::kernel::error_from;
 use ::program::{Ctx, Error, ExecCtx, QueryCtx, unauthorized, wrong_state};
 use abi::role::halo::MAX_PAGE;
-use identity_contract::{AccountNumber, AsksAccount as _};
+use identity_role::{AccountNumber, AsksAccount as _};
 use store::Map;
 
 use crate::{Calling, Opened, PageRequest, PageResponse, Reach, Reached, held, stopping};
@@ -163,21 +163,20 @@ pub(crate) async fn change(
     }
 }
 
-/// What closing paths leaves an agent with, for whoever means to take it off the computer. It names
-/// the op that does and asks for the one that was sent: only its sender knows which was meant.
+/// What closing paths leaves an agent with, for whoever means to take it off the computer, which is not
+/// this program's to do: only its sender knows which was meant.
 fn left_running(ctx: &Ctx, node: &[u8], agent: AccountNumber) -> Result<String, Error> {
-    let Some(slot) = halo_queue::placed_on(ctx, node)? else {
+    let Some(slot) = halo_queue::slot_on(ctx, node)? else {
         return Ok(String::new());
     };
     let goes_on = format!(
         "This closes paths alone, and account {agent} goes on running commands in its own folder there."
     );
-    let terms = halo_queue::terms_of(ctx, slot.id)?;
-    Ok(match terms.callers {
+    Ok(match &slot.terms.callers {
         None => format!("{goes_on} Everyone in the network may run some there. "),
-        Some(_) if halo_queue::takes(ctx, slot.id, &terms.labels, agent)? => format!(
-            "{goes_on} Where it was to come off that computer, send halo's ChangeTerms in place of this, {}: its refusal ends with the request to send then. ",
-            crate::taken_off(slot.id, agent)
+        Some(_) if halo_queue::takes(ctx, node, &slot.terms.labels, agent)? => format!(
+            "{goes_on} Where it was to come off that computer, take it off there in place of this: {}. ",
+            halo_queue::guide_back(ctx)?
         ),
         Some(_) => String::new(),
     })
@@ -205,7 +204,7 @@ fn owned_by_the_sender(
         )));
     }
     if left_with_less.is_none() {
-        identity_contract::in_person_or_agreed(ctx)?;
+        identity_role::in_person_or_agreed(ctx)?;
     }
     Ok(owner)
 }

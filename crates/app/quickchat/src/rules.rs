@@ -6,7 +6,7 @@
 use ::program::{Error, ExecCtx, QueryCtx, invalid, not_found, unauthorized, wrong_state};
 
 use crate::discussed::{resource, shown};
-use identity_contract::{Being, ReadingAccount as _};
+use identity_role::{Nature, ReadingAccount as _, known};
 use messaging_trait::{Block, Mark, News, Post, Said, Span};
 use resource_trait::Address;
 use store::labels::{self, Labels, LinkPreviews};
@@ -37,7 +37,7 @@ pub(crate) fn open(ctx: &ExecCtx, agent: AccountNumber) -> Result<QuickchatId, E
 
 fn opened(ctx: &ExecCtx, agent: AccountNumber, title: Option<Title>) -> Result<QuickchatId, Error> {
     let opener = ctx.sender_account()?;
-    if !matches!(being(ctx, agent)?, Some(Being::Agent { .. })) {
+    if !matches!(nature(ctx, agent)?, Some(Nature::Agent { .. })) {
         return Err(not_found(format!("account {agent} is no agent")));
     }
     let id = NEXT.get(ctx)?.unwrap_or(1);
@@ -105,7 +105,7 @@ pub(crate) fn says(op: &Op) -> bool {
 /// Refused where nobody keeps conversations, since the words would be lost, and to whoever acts for
 /// another.
 fn may_be_said(ctx: &ExecCtx) -> Result<(), Error> {
-    identity_contract::in_person(ctx)?;
+    identity_role::in_person(ctx)?;
     ctx.env().role(messaging_trait::NAME)?;
     Ok(())
 }
@@ -118,7 +118,7 @@ fn say_in(
 ) -> Result<(), Error> {
     let opener = ctx.sender_account()?;
     let wakes_it = messaging_trait::mentioned(&blocks).any(|account| account == agent)
-        || being(ctx, opener)? == Some(Being::Person);
+        || nature(ctx, opener)? == Some(Nature::Person);
     let blocks = match wakes_it {
         true => blocks,
         false => tagging(agent, blocks),
@@ -213,13 +213,8 @@ pub(crate) fn going(
     going.map(|id| stored(ctx, id)).transpose()
 }
 
-fn being(ctx: &QueryCtx, account: AccountNumber) -> Result<Option<Being>, Error> {
-    use identity_contract::{Query, Reply};
-    let identity = ctx.env().role(abi::role::IDENTITY)?.clone();
-    match ctx.query::<Query, Reply>(&identity, &Query::Being { number: account })? {
-        Reply::Being(being) => Ok(being),
-        other => Err(::program::unexpected_reply(&identity, "Being", &other)),
-    }
+fn nature(ctx: &QueryCtx, account: AccountNumber) -> Result<Option<Nature>, Error> {
+    Ok(known(ctx, account)?.and_then(|known| known.nature()))
 }
 
 fn tagging(agent: AccountNumber, mut blocks: Vec<Block>) -> Vec<Block> {

@@ -44,7 +44,7 @@ pub(crate) fn access(ctx: &QueryCtx, kind: &str, id: &str) -> Result<Option<Acce
 pub(crate) fn describe(ctx: &QueryCtx, what: What) -> Result<Option<Described>, Error> {
     let (kind, id) = match what {
         What::Object { kind, id, part } if part.is_empty() => (kind, id),
-        What::Object { .. } => return Ok(None),
+        What::Object { .. } | What::Item { .. } => return Ok(None),
         What::Link { tail } => match <[String; 1]>::try_from(tail) {
             Ok([step]) => (FIRING.to_owned(), step),
             Err(_) => return Ok(None),

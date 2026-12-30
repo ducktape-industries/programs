@@ -1,18 +1,18 @@
 //! The links that open one thing of a program to somebody with no account: those identity lists for it,
 //! what a new one takes on this network, and the sheet a view shows them in (README).
 
-#[macro_use(say)]
+#[macro_use(as_is, say)]
 extern crate view as _;
 
 use std::collections::BTreeMap;
 
+use abi::carrier::valset::FOUND_BY_LINK;
 use abi::open::Open;
 use files_sealed::settings::{self, Field, Shared, Sharing};
-use identity_contract::{
-    EphemeralKey, ListedKey, Op as Identity, PageRequest, ResourceAddress, ask,
-};
+use identity_role::{EphemeralKey, ListedKey, Op as Identity, PageRequest, ResourceAddress, ask};
+use ownership_role::{WhichGroup, ask::GroupWith, lists_any};
 use profile_trait::{LINKS, Value};
-use valset_contract::{Motion, QueryPolicy};
+use validators_role::{Motion, QueryPolicy, WhichComputers};
 use view::accounts::Principal;
 use view::block_clock::BlockClock;
 use view::prelude::*;
@@ -42,14 +42,13 @@ pub struct Thing {
     pub name: String,
 }
 
-/// What a view keeps of the links to the thing it shows: whether one opens it now, and once the sheet is
-/// open those identity lists, what a new one takes here, and what the reader does with them.
+/// What a view keeps of the links to the thing it shows: those identity lists, and once the sheet is open
+/// what a new one takes here and what the reader does with them.
 #[derive(Default)]
 pub struct OpenLinks {
     thing: Option<Thing>,
     /// Where a link leads to this sheet, until the view shows that thing or goes on to another.
     awaited: Option<ResourceAddress>,
-    is_open: Reread<bool>,
     listed: Reread<Listed>,
     ways: Reread<Ways>,
     is_shown: bool,
@@ -80,8 +79,6 @@ struct Ways {
     voters: Voters,
     names: BTreeMap<u64, String>,
     now: u64,
-    /// Whether whoever asks for a vote is told how it ended. An older valset tells nobody.
-    tells: bool,
     /// Whether whoever opens a link may be led to the computer the network runs on, which shows its address.
     leads_home: bool,
 }
@@ -127,12 +124,18 @@ fn password_at(key: &[u8]) -> String {
 impl OpenLinks {
     /// Whether somebody with no account is let at the thing now.
     pub fn is_open(&self) -> bool {
-        self.is_open.ready().is_some_and(|is_open| *is_open)
+        self.links().iter().any(|link| link.opens)
     }
 
-    /// Whether what the view shows is a thing that links open.
+    /// Whether what the view shows is a thing that links open, on a network that has such links.
     pub fn has_a_thing(&self) -> bool {
-        self.thing.is_some()
+        self.thing.is_some() & !self.are_left_out()
+    }
+
+    /// Whether the program at identity's role keeps no links.
+    fn are_left_out(&self) -> bool {
+        let unread = self.listed.unread();
+        unread.is_some_and(|refused| refused.code == error::code::UNSUPPORTED)
     }
 
     pub fn is_shown(&self) -> bool {
@@ -145,10 +148,6 @@ impl OpenLinks {
 
     fn links(&self) -> &[ListedKey] {
         self.listed.ready().map_or(&[], |listed| &listed.links)
-    }
-
-    fn has_an_open_one(&self) -> bool {
-        self.links().iter().any(|link| link.opens)
     }
 
     fn days(&self) -> usize {
@@ -187,10 +186,13 @@ impl OpenLinks {
             return None;
         }
         match abi::decode(op).ok()? {
-            Identity::AddEphemeralKey {
-                place: at, until, ..
-            } => (at == *place).then_some(Asks::Opens { until }),
-            Identity::RemoveEphemeralKey { key } => {
+            Identity::SetEphemeralKey {
+                opens: Some(opens), ..
+            } => {
+                let until = opens.until;
+                (opens.place == *place).then_some(Asks::Opens { until })
+            }
+            Identity::SetEphemeralKey { key, opens: None } => {
                 let mut open = self.links().iter().filter(|link| link.opens);
                 let link = open.find(|link| link.key.key == key)?;
                 Some(Asks::Ends(&link.key.key))
@@ -241,23 +243,7 @@ pub fn settle<V: Shares>(view: &mut V, thing: Option<Thing>, cx: &mut Context<V>
         links.awaited = None;
         open(view, cx);
     }
-    let asked = ask::ShownOutside {
-        place: place.clone(),
-    };
-    cx.stand(
-        view,
-        |view| &mut view.links().is_open,
-        asked,
-        |is_open| is_open,
-        |view, cx| {
-            if let Some(refused) = view.links().is_open.unread() {
-                cx.log_refused("whether a link opens what is shown", refused);
-            }
-        },
-    );
-    if view.links().is_shown {
-        list(view, place, cx);
-    }
+    list(view, place, cx);
 }
 
 fn list<V: Shares>(view: &mut V, place: ResourceAddress, cx: &mut Context<V>) {
@@ -275,7 +261,14 @@ fn list<V: Shares>(view: &mut V, place: ResourceAddress, cx: &mut Context<V>) {
             links: page.items.iter().filter_map(Open::read).collect(),
             is_cut: page.next.is_some(),
         },
-        reads_ways_anew,
+        |view, cx| {
+            let links = view.links();
+            let unread = links.listed.unread().filter(|_| !links.are_left_out());
+            if let Some(refused) = unread {
+                cx.log_refused("the links that open what is shown", refused);
+            }
+            reads_ways_anew(view, cx);
+        },
     );
 }
 
@@ -289,9 +282,10 @@ pub fn leads_to<V: Shares>(view: &mut V, place: ResourceAddress, cx: &mut Contex
 pub fn open<V: Shares>(view: &mut V, cx: &mut Context<V>) {
     view.keeps_passwords(cx);
     let links = view.links();
-    links.is_open.ask_anew();
+    links.listed.ask_anew();
     links.is_shown = true;
     links.refused = None;
+    reads_ways_anew(view, cx);
     cx.notify();
 }
 
@@ -299,7 +293,6 @@ pub fn close<V: Shares>(view: &mut V, cx: &mut Context<V>) {
     let links = view.links();
     links.is_shown = false;
     links.makes_another = false;
-    links.listed = Reread::default();
     links.ways = Reread::default();
     links.more = 0;
     links.ends = None;
@@ -338,39 +331,54 @@ async fn ways(host: Host, reader: Option<u64>, openers: Vec<u64>) -> Result<Ways
     let host = &host;
     let operates = async {
         match reader {
-            Some(account) => host.query(ask::Operates { account }).await,
+            Some(account) => {
+                let owners = GroupWith::listing(WhichGroup::Owners, account);
+                host.query(owners).await.map(lists_any)
+            }
             None => Ok(false),
         }
     };
-    let tells = async { Ok(acts::tells(host).await) };
     let leads_home = async {
-        let through = host.query_where_known(halo_contract::ask::OpensByLink);
-        Ok::<bool, Error>(through.await?.is_some_and(|through| !through.is_empty()))
+        let of = WhichComputers::Epoch;
+        let computers = host.query_all(|page| validators_role::ask::Computers {
+            of: of.clone(),
+            page,
+        });
+        let computers = computers.await?;
+        let mut computers = computers.iter().filter_map(Open::read);
+        Ok::<bool, Error>(
+            computers.any(|computer| computer.speaks.iter().any(|name| name == FOUND_BY_LINK)),
+        )
     };
-    let (policy, page, votes, voters, clock, faces, operates, tells, leads_home) = futures::try_join!(
-        host.query(valset_contract::ask::QueryPolicy),
+    let settings = validators_role::ask::Settings { at_height: None };
+    let (settings, page, votes, voters, clock, faces, operates, leads_home) = futures::try_join!(
+        host.query(settings),
         page(host),
         votes::read(host, reader),
         Voters::read(host, reader),
         BlockClock::read(host),
         view::accounts::named(host, openers.iter().copied()),
         operates,
-        tells,
         leads_home,
     )?;
+    let settings = settings.read().ok_or_else(|| {
+        Error::new(
+            abi::reason::INVALID_INPUT,
+            as_is!("this network's settings read in no shape this page knows"),
+        )
+    })?;
     let named = openers.into_iter().filter_map(|account| {
         let name = faces.name(&Principal::Account(account))?;
         Some((account, name.to_owned()))
     });
     Ok(Ways {
-        is_closed: policy == QueryPolicy::Closed,
+        is_closed: settings.queries == QueryPolicy::Closed,
         page,
         operates,
         votes,
         voters,
         names: named.collect(),
         now: clock.time,
-        tells,
         leads_home,
     })
 }

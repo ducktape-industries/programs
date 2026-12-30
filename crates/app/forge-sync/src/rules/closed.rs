@@ -3,8 +3,9 @@
 use ::program::{Error, ExecCtx, wrong_state};
 use crosspond_trait::LinkId;
 use forge_sync_protocol::PAGE;
+use scheduler_role::again_next_block;
 
-use super::{book, link_is_open, mirror, pack};
+use super::{link_is_open, mirror, pack};
 use crate::Op;
 use crate::state::{LIVE, WAITING};
 
@@ -26,7 +27,7 @@ pub(crate) fn closed(ctx: &ExecCtx, link: LinkId) -> Result<(), Error> {
         pack::unasked(ctx, n)?;
     }
     match more {
-        true => book(ctx, &Op::Closed { link }),
+        true => again_next_block(ctx, &Op::Closed { link }),
         false => Ok(()),
     }
 }

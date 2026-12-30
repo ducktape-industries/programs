@@ -2,8 +2,8 @@
 //! the validators' vote name for it, or none. Chat hears of each account from identity through the
 //! subscriptions role, and only while a room is named.
 use ::program::{Error, ExecCtx, QueryCtx, invalid, unauthorized, wrong_state};
-use identity_contract::{USER_CREATED_KIND, UserCreated};
-use ownership_contract::{Party, acts_for, network_owners};
+use identity_role::{USER_CREATED_KIND, UserCreated};
+use ownership_role::{Party, acts_for, network_owners};
 use store::Item;
 use subscriber_trait::Announcement;
 

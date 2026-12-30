@@ -8,9 +8,9 @@ license.workspace = true
 # named to a ready ranker's node whose rank slot's terms take its params' labels.
 
 [dependencies]
-identity-contract = { path = "../../system/identity/contract" }
+identity-role = { path = "../../roles/identity" }
 abi = { workspace = true }
-awaits-contract = { path = "../../system/awaits/contract" }
+awaits-role = { path = "../../roles/awaits" }
 borsh = { workspace = true }
 contract = { package = "halo-extension-rank-contract", path = "../contract" }
 describe = { path = "../../sdk/describe" }
@@ -18,10 +18,11 @@ halo-queue = { path = "../../lib/halo-queue" }
 # an upgrade brings the rows earlier builds kept to what this one reads
 moves = { path = "../../sdk/moves" }
 pending-trait = { path = "../../traits/pending" }
+placed-trait = { path = "../../traits/placed" }
 program = { path = "../../sdk/program" }
 # moves asks it for each page of an upgrade's walk
-scheduler-contract = { path = "../../system/scheduler/contract" }
-programs-contract = { path = "../../system/programs/contract" }
+scheduler-role = { path = "../../roles/scheduler" }
+programs-role = { path = "../../roles/programs" }
 store = { path = "../../sdk/store" }
 
 [dev-dependencies]

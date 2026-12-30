@@ -1,9 +1,8 @@
-//! What a conversation waits on a model for, on the page of what it uses: the call, its node or the queue
-//! and its block, in a window and on a phone, and a turn no call is open for.
+//! What a conversation waits on a model for, on the page of what it uses: which model, the block it last
+//! moved at, and whether an account has taken it, in a window and on a phone.
 use super::*;
 
-const WAITING: &str = "Waiting on model call 41 (Explorer 9,001) at node abababab";
-const LOST: &str = "No model call is open for it · its last move: Explorer 9,003";
+const WAITING: &str = "Waiting on claude-sonnet-5-5 · its last move: Explorer 9,003";
 
 fn opened(net: Net) -> (TestAppContext, Shared) {
     let (mut cx, shared) = seated(net, EDDY);
@@ -23,41 +22,27 @@ fn on_a_phone(net: Net) -> TestAppContext {
 }
 
 #[test]
-fn a_turn_says_which_model_call_it_waits_on() {
-    let (cx, _) = opened(Net::default());
+fn a_turn_says_which_model_it_waits_on_and_when_it_last_moved() {
+    let (mut cx, shared) = opened(Net::default());
     assert!(cx.has_text(WAITING), "{:?}", cx.texts());
-    assert!(!cx.has_text(LOST), "{:?}", cx.texts());
+    shared.borrow_mut().threads[0].last_height = 9_010;
+    cx.host().stand::<harness::Harness>().moved();
+    cx.run_until_parked();
+    let moved = "Waiting on claude-sonnet-5-5 · its last move: Explorer 9,010";
+    assert!(cx.has_text(moved), "{:?}", cx.texts());
 }
 
 #[test]
-fn a_call_no_node_took_yet_says_it_waits_in_the_queue() {
-    let mut call = turn_request(41, 7, 9001);
-    call.open.node = None;
+fn an_ask_no_account_has_taken_says_so() {
     let net = Net {
-        pending: vec![call],
-        ..Net::default()
-    };
-    let (cx, _) = opened(net);
-    let words = "Waiting on model call 41 (Explorer 9,001) in the queue, taken by no node yet";
-    assert!(cx.has_text(words), "{:?}", cx.texts());
-    assert!(!cx.has_text(LOST), "{:?}", cx.texts());
-}
-
-#[test]
-fn another_threads_call_is_not_this_ones_wait() {
-    let summary = |thread| harness::deliveries(thread)[1].clone();
-    let net = Net {
-        pending: vec![turn_request(41, 9, 9001), requested(42, summary(9), 9001)],
-        ..Net::default()
-    };
-    let (cx, _) = opened(net);
-    assert!(cx.has_text(LOST), "{:?}", cx.texts());
-    let net = Net {
-        pending: vec![requested(41, summary(7), 9001)],
+        serving: Vec::new(),
+        unanswered: vec![7],
         ..Net::default()
     };
     let (cx, _) = opened(net);
     assert!(cx.has_text(WAITING), "{:?}", cx.texts());
+    let why = "No node holds a ready Anthropic account. The model is not asked, and the agent stays silent in chat.";
+    assert!(cx.has_text(why), "{:?}", cx.texts());
 }
 
 #[test]
@@ -67,53 +52,7 @@ fn a_network_without_model_shows_the_conversation() {
         ..Net::default()
     };
     let (cx, _) = opened(net);
-    assert!(cx.has_text(LOST), "{:?}", cx.texts());
-}
-
-#[test]
-fn a_turn_no_request_is_open_for_says_so_and_a_write_to_its_row_reads_the_waits_again() {
-    let (mut cx, shared) = opened(Net::default());
-    let changes = cx.host().stand::<harness::Harness>();
-    shared.borrow_mut().pending.clear();
-    cx.host().stand::<harness_provider_trait::Asked>().moved();
-    cx.run_until_parked();
     assert!(cx.has_text(WAITING), "{:?}", cx.texts());
-    shared.borrow_mut().threads[0].last_time += 1;
-    changes.moved();
-    cx.run_until_parked();
-    assert!(cx.has_text(LOST), "{:?}", cx.texts());
-    assert!(!cx.has_text(WAITING), "{:?}", cx.texts());
-}
-
-#[test]
-fn a_call_asked_under_harnesss_old_or_new_id_is_its_wait_across_the_rename() {
-    const RENAMED: &str = "ducktape-industries/harness";
-    for asker in [harness::PROGRAM, RENAMED] {
-        let mut net = Net {
-            harness_runs_as: RENAMED,
-            ..Net::default()
-        };
-        net.pending[0].asker = asker.into();
-        let (cx, _) = opened(net);
-        assert!(cx.has_text(WAITING), "{asker}: {:?}", cx.texts());
-    }
-    let mut net = Net {
-        harness_runs_as: RENAMED,
-        ..Net::default()
-    };
-    net.pending[0].asker = "ducktape-industries/other".into();
-    let (cx, _) = opened(net);
-    assert!(cx.has_text(LOST), "{:?}", cx.texts());
-}
-
-#[test]
-fn learning_the_window_says_its_request() {
-    let mut net = Net::default();
-    net.threads[0].asking = Asking::Learning;
-    net.pending = vec![requested(43, harness::metadata_as(7), 9004)];
-    let (cx, _) = opened(net);
-    let words = "Waiting on model call 43 (Explorer 9,004) at node abababab";
-    assert!(cx.has_text(words), "{:?}", cx.texts());
 }
 
 #[test]
@@ -128,25 +67,17 @@ fn a_later_relay_state_does_not_rewrite_a_recorded_frame() {
 }
 
 #[test]
-fn a_phone_says_what_the_turn_waits_on_and_when_nothing_is_open() {
+fn a_phone_says_what_the_turn_waits_on() {
     let cx = on_a_phone(Net::default());
     assert!(cx.has_text(WAITING), "{:?}", cx.texts());
-
-    let cx = on_a_phone(Net {
-        pending: Vec::new(),
-        ..Net::default()
-    });
-    assert!(cx.has_text(LOST), "{:?}", cx.texts());
-    assert!(cx.find("thread-wait").is_some());
 }
 
 #[test]
-fn an_idle_conversation_reads_no_waits_and_says_none() {
+fn an_idle_conversation_waits_on_no_model() {
     let mut net = Net::default();
     net.threads[0].asking = Asking::Idle;
     let (cx, _) = opened(net);
     assert!(!cx.has_text(WAITING), "{:?}", cx.texts());
-    assert!(!cx.has_text(LOST), "{:?}", cx.texts());
     assert!(cx.find("thread-wait").is_none());
 }
 

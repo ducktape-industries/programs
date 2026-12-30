@@ -51,14 +51,14 @@ fn only_identitys_word_is_heard_and_nothing_in_it_is_believed() {
     let world = world();
     world.laptop_and_phone();
     world.hears();
-    let gone = identity_contract::KeyGone {
+    let gone = identity_role::KeyGone {
         account: world.alice,
     };
     let says = |address: String| {
         let heard = subscriber_trait::Announcement {
             n: 1,
             addresses: vec![address],
-            kind: identity_contract::KEY_GONE_KIND.into(),
+            kind: identity_role::KEY_GONE_KIND.into(),
             by: None,
             height: 1,
             text: String::new(),

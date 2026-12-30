@@ -6,12 +6,10 @@ license.workspace = true
 
 # What a compute run asks, what a node's owner offers, and what the compute placements answer.
 [dependencies]
-identity-contract = { path = "../../system/identity/contract" }
+identity-role = { path = "../../roles/identity" }
 abi = { workspace = true }
 borsh = { workspace = true }
 halo-queue = { path = "../../lib/halo-queue" }
-# the shape `Check` keeps, by which earlier CI programs asked
-forge-ci-contract = { path = "../../app/forge-ci/contract" }
 # `#[derive(Described)]`: each op told to agents with an example
 program = { path = "../../sdk/program" }
 # what a run does and what it tells its asker

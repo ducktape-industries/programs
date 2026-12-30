@@ -28,7 +28,7 @@ pub struct Row {
     pub icon: Option<&'static str>,
     pub title: String,
     pub note: String,
-    pub state: State,
+    pub state: Option<State>,
 }
 
 impl State {
@@ -89,10 +89,14 @@ fn row(
     let On { ladder, theme, .. } = on;
     let is_picked = chosen == Some(&shown.place);
     let key = key(&shown.place);
-    let word = shown.state.word.clone();
-    let heard = design::heard([shown.title.clone(), word, shown.note.clone()]);
+    let word = shown.state.as_ref().map(|state| state.word.clone());
+    let heard = design::heard([
+        shown.title.clone(),
+        word.unwrap_or_default(),
+        shown.note.clone(),
+    ]);
     let id = ElementId::Name(format!("network-state-{key}").into());
-    let status = shown.state.shown(id, on);
+    let status = shown.state.map(|state| state.shown(id, on));
     let title = design::row_title(shown.title, ladder, theme);
     let title = match ladder.narrow {
         true => title,
@@ -105,7 +109,7 @@ fn row(
         .justify_between()
         .gap(design::space::SM)
         .child(div().min_w_0().child(title))
-        .child(status);
+        .children(status);
     let words = design::row_words(head)
         .min_w(px(0.))
         .child(design::row_caption(shown.note, ladder, theme));

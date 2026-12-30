@@ -4,7 +4,7 @@
 use borsh::{BorshDeserialize, BorshSchema, BorshSerialize};
 use program::Ticket;
 use program::schema::Table;
-use scheduler_contract::EntryId;
+use scheduler_role::EntryId;
 use store::{Item, Map, Renamed, Set};
 
 use crate::{Call, End, Queued, Row};

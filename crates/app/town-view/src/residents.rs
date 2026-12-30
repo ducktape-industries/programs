@@ -2,6 +2,7 @@
 //! its account: taken only from a plain file that account owns, behind a guard it alone writes past.
 use std::collections::BTreeMap;
 
+use file_reads::writers::Kept;
 use files_trait::{EntryInfo, Node};
 use futures::future::try_join_all;
 use view::Host;
@@ -94,25 +95,17 @@ async fn record(
 /// Whether the account alone writes its record: behind a guard it put in its own home, whose policy lets
 /// nobody else in.
 async fn guarded(host: &Host, account: u64, paths: &Paths) -> Result<(), String> {
-    let path = paths.resident.clone();
-    let guards = host.query(files_trait::ask::Guards { path });
-    let guard =
-        (guards.await.map_err(said)?.counts).ok_or(say!(resident_is_unguarded_owner_guard))?;
-    if ![&paths.home, &paths.town, &paths.resident].contains(&&guard.path) {
+    let kept = file_reads::writers::kept(host, &paths.resident).await;
+    let Kept { at, owned } =
+        (kept.map_err(said)?).ok_or(say!(resident_is_unguarded_owner_guard))?;
+    if ![&paths.home, &paths.town, &paths.resident].contains(&&at) {
         return Err(say!(resident_guard_is_outside_this).into());
     }
-    let policy = host
-        .query(ownership_contract::ask::Effective {
-            program: host.seat(files_trait::NAME).await.map_err(said)?,
-            key: guard.item,
-        })
-        .await
-        .map_err(said)?
-        .ok_or(say!(no_effective_resident_policy))?;
-    let owner_alone = policy.owner == ownership_contract::Party::Account(account)
-        && policy.write == ownership_contract::Writers::Owner
-        && !policy.retired
-        && policy.switched_to.is_none();
+    let itself = ownership_role::Party::Account(account);
+    let owner_alone = owned.owner == itself
+        && owned.policy_owner == itself
+        && owned.write == ownership_role::Writers::Owner
+        && !owned.retired;
     match owner_alone {
         true => Ok(()),
         false => Err(say!(resident_requires_active_owner_only).into()),

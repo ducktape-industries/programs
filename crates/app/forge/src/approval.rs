@@ -3,7 +3,7 @@
 //! run of its own after each thing that may move it, since the rule may read a long history, which
 //! the review or the push that moved it doesn't pay for.
 use ::program::{Error, ExecCtx, QueryCtx};
-use scheduler_contract::run_apart;
+use scheduler_role::run_apart;
 
 use crate::state::{APPROVED, load_change, load_repo, parse_oid, repo_hash};
 use crate::{Change, ChangeState, Op, Verdict, Watched};

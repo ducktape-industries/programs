@@ -1,6 +1,6 @@
 //! Another member's pane: what the connected node hears of it (how far its vote is from the tip,
 //! the path to it, the payload each way), the vote on it, and why its disk and history aren't here.
-use view::design::{Button, Ladder};
+use view::design::{Button, Ladder, bytes};
 use view::prelude::*;
 use view::{Div, Stateful};
 
@@ -9,7 +9,7 @@ use crate::Nodes;
 use crate::queries::Node;
 use crate::row::Status;
 use crate::voting::Act;
-use crate::words::{self, bytes};
+use crate::words;
 
 pub(super) fn render(node: Node, ladder: &Ladder, theme: &Theme, cx: &mut Context<Nodes>) -> Memo {
     let (ladder, theme) = (*ladder, *theme);
@@ -193,13 +193,13 @@ pub(super) fn motions(
     if let Some(motion) = view.voting.waits_for(node) {
         return Some(seat::waits(view, motion, ladder, theme, cx));
     }
-    if let Some(stands) = view.voting.needs_no_vote(node) {
-        return Some(seat::needs_no_vote(view, node, stands, ladder, theme, cx));
+    if let Some(stands) = view.needs_no_vote(node) {
+        return Some(seat::needs_no_vote(view, node, &stands, ladder, theme, cx));
     }
-    if view.voting.is_still_weighed(node) {
+    if view.is_still_weighed(node) {
         return None;
     }
-    let seating = view.voting.seating(node);
+    let seating = node.seating.as_ref();
     let is_refused = seating.is_some_and(|seating| seating.refused.is_some());
     let is_the_only_one = node.validator && view.validators() == Some(1);
     let stays = is_the_only_one

@@ -1,10 +1,7 @@
 //! The reader's own computers: the line that adds one, what each may do and for whom, those that ask
 //! to be the reader's, and taking one out (README).
-use futures::future::try_join_all;
-use hosting_view::{Computer, Computers, Does, Says};
-use identity_contract::{
-    Being, ComputerInvite, Contract as Identity, Op, Reference, Standing, ask,
-};
+use computers_view::door;
+use identity_role::{ComputerInvite, Kind, Known, Nature, Reference, Standing, Which, act, ask};
 use meeting_view::{Meeting, Meets};
 use schedule_view::Reader;
 use view::Ended;
@@ -14,6 +11,7 @@ use view::methods::{CreateInvite, HaloAt, InviteCreate, InviteDevice, refusal};
 use view::prelude::*;
 use vote_view::Undone;
 
+use crate::hosting::{Computer, Computers, Does, Says};
 use crate::limits::Entry;
 use crate::whom::{Picking, Whom};
 use crate::{Nodes, Pick};
@@ -209,14 +207,6 @@ impl Read {
         others.any(|other| self.name(other) == name)
     }
 
-    /// The name of the reader's computer that `key` is of, its node's too, where no other of theirs
-    /// goes by it.
-    pub(crate) fn told_by_name(&self, key: &[u8]) -> Option<String> {
-        let own = self.own(key)?;
-        let is_named = self.names.iter().any(|(named, _)| *named == own);
-        (is_named & !self.shares_its_name(&own)).then(|| self.name(&own))
-    }
-
     pub(crate) fn day(&self, key: &[u8]) -> Option<&str> {
         let day = self.days.iter().find(|(came, _)| came == key);
         day.map(|(_, day)| day.as_str())
@@ -256,32 +246,32 @@ pub(crate) fn short(key: &[u8]) -> String {
     design::short_hex(&abi::hex(key))
 }
 
-async fn read(host: Host, reader: Reader, account: u64) -> Result<Read, Error> {
-    let computers = hosting_view::computers(host.clone(), reader);
-    let managed = host.query_all(|page| ask::Managed { by: account, page });
-    let (computers, managed) = futures::try_join!(computers, managed)?;
-    let acts = |being| {
-        matches!(
-            being,
-            Some(Being::Agent {
-                standing: Standing::Active
-            })
-        )
+/// Whether an account is an agent that acts, which one does once a program runs it.
+fn works(known: &Known) -> bool {
+    let acts = Nature::Agent {
+        standing: Standing::Active,
     };
-    let agents = managed.into_iter().filter(|account| {
-        let kind = account.kind();
-        acts(kind.being())
-            && matches!(
-                kind,
-                identity_contract::Kind::Program {
-                    script: Some(_),
-                    ..
-                }
-            )
+    let is_run = matches!(
+        known.kind(),
+        Some(Kind::Program {
+            script: Some(_),
+            ..
+        })
+    );
+    is_run & (known.nature() == Some(acts))
+}
+
+async fn read(host: Host, reader: Reader, account: u64) -> Result<Read, Error> {
+    let computers = crate::hosting::computers(host.clone(), reader);
+    let managed = host.query_all(|page| ask::Find {
+        which: Which::ManagedBy(account),
+        page,
     });
-    let agents = agents.map(|account| Named {
-        account: account.number,
-        name: account.card.name,
+    let (computers, managed) = futures::try_join!(computers, managed)?;
+    let managed = managed.iter().filter_map(|known| known.read());
+    let agents = managed.filter(works).map(|agent| Named {
+        account: agent.number,
+        name: agent.name,
     });
     let mut read = Read {
         computers,
@@ -292,7 +282,7 @@ async fn read(host: Host, reader: Reader, account: u64) -> Result<Read, Error> {
     if keys.is_empty() {
         return Ok(read);
     }
-    let door = hosting_view::door(host.clone(), HaloAt::Computer);
+    let door = door(host.clone(), HaloAt::Computer);
     let (named, door, clock) = futures::join!(names(&host, &keys), door, BlockClock::read(&host));
     read.names = named?;
     let asking = read.computers.asking.iter();
@@ -312,16 +302,11 @@ async fn read(host: Host, reader: Reader, account: u64) -> Result<Read, Error> {
 }
 
 async fn names(host: &Host, keys: &[Vec<u8>]) -> Result<Vec<(Vec<u8>, String)>, Error> {
-    let references = keys.iter().cloned().map(Reference::Key).collect();
-    let accounts = host.query(ask::Resolve { references }).await?;
-    let held = keys.iter().zip(accounts);
-    let held = held.filter_map(|(key, account)| Some((key, account?)));
-    let names = held.map(|(key, number)| async move {
-        let account = host.query(ask::Get { number }).await?;
-        Ok::<_, Error>(account.map(|account| (key.clone(), account.card.name)))
-    });
-    let names = try_join_all(names).await?;
-    Ok(names.into_iter().flatten().collect())
+    let are = keys.iter().cloned().map(Reference::Key).collect();
+    let known = host.query(ask::Who { are }).await?;
+    let known = keys.iter().zip(known);
+    let names = known.filter_map(|(key, known)| Some((key.clone(), known?.read()?.name)));
+    Ok(names.collect())
 }
 
 /// A line a computer joins by. Where this app can make no invite, as in a browser, the network makes
@@ -357,9 +342,7 @@ async fn invite(host: &Host, names_no_server: bool) -> Result<Invite, Unmade> {
 }
 
 async fn kept(host: &Host, key: Option<Vec<u8>>) -> Result<ComputerInvite, String> {
-    let mine = Op::InviteNode { key, owner: None };
-    let answer = host.ask::<Submit<Identity>>(mine).await;
-    let ended = host.ended(identity_contract::PROGRAM, answer).await;
+    let ended = host.act(act::InviteNode { key, owner: None }).await;
     let Ended::Applied(output) = &ended else {
         return Err(design::ended(&ended).unwrap_or_default());
     };
@@ -408,14 +391,6 @@ impl Meets for Nodes {
         &mut self.owned.meeting
     }
 
-    fn results(&mut self) -> &mut design::Results {
-        &mut self.storages.results
-    }
-
-    fn reader(&self) -> Option<u64> {
-        self.storages.reader
-    }
-
     fn way_was_read(&mut self, cx: &mut Context<Self>) {
         let names_a_server = !self.owned.meeting.names_no_server();
         match self.owned.line {
@@ -427,18 +402,11 @@ impl Meets for Nodes {
 }
 
 impl Nodes {
-    pub(crate) fn reader(&self) -> Reader {
-        Reader {
-            account: self.storages.reader,
-            signer: self.voting.signer.clone().unwrap_or_default(),
-        }
-    }
-
     pub(crate) fn read_computers(&mut self, cx: &mut Context<Self>) {
-        let Some(account) = self.storages.reader else {
+        let reader = self.reader.clone();
+        let Some(account) = reader.account else {
             return;
         };
-        let reader = self.reader();
         cx.reread_then(
             self,
             |view| &mut view.owned.read,
@@ -627,11 +595,11 @@ impl Nodes {
         let switch = Switch::Program(program);
         match does.slot().map(|slot| slot.id) {
             Some(slot) => {
-                let off = move |host| hosting_view::switch_off(host, slot);
+                let off = move |host| crate::hosting::switch_off(host, slot);
                 self.sends(key, Some((switch, false)), off, cx);
             }
             None => {
-                let on = move |host| hosting_view::switch_on(host, computer, does, says);
+                let on = move |host| crate::hosting::switch_on(host, computer, does, says);
                 self.sends(key, Some((switch, true)), on, cx);
             }
         }
@@ -642,7 +610,7 @@ impl Nodes {
             return;
         };
         let open = !computer.is_open;
-        let opens = move |host| hosting_view::open_to_everyone(host, computer, open, says);
+        let opens = move |host| crate::hosting::open_to_everyone(host, computer, open, says);
         self.sends(key, Some((Switch::Everyone, open)), opens, cx);
     }
 
@@ -656,7 +624,7 @@ impl Nodes {
         };
         let stays = computer.is_open.then_some((Switch::Everyone, true));
         let asks =
-            move |host| hosting_view::ask_for_work(host, computer.key, unsent.programs, says);
+            move |host| crate::hosting::ask_for_work(host, computer.key, unsent.programs, says);
         self.sends(key, stays, asks, cx);
     }
 
@@ -665,7 +633,7 @@ impl Nodes {
         let Some((computer, does, says)) = self.does_on(&key, &program) else {
             return;
         };
-        let lets = move |host| hosting_view::lets(host, computer.key, does, says);
+        let lets = move |host| crate::hosting::lets(host, computer.key, does, says);
         self.sends(key, Some((Switch::Program(program), true)), lets, cx);
     }
 
@@ -694,19 +662,19 @@ impl Nodes {
 
     pub(crate) fn take_computer(&mut self, key: Vec<u8>, cx: &mut Context<Self>) {
         let node = key.clone();
-        let take = move |host| hosting_view::take(host, node);
+        let take = move |host| crate::hosting::take(host, node);
         self.sends(key, None, take, cx);
     }
 
     pub(crate) fn turn_away(&mut self, key: Vec<u8>, cx: &mut Context<Self>) {
         let node = key.clone();
-        let away = move |host| hosting_view::turn_away(host, node);
+        let away = move |host| crate::hosting::turn_away(host, node);
         self.sends_then(key, None, away, Self::left, cx);
     }
 
     pub(crate) fn take_out(&mut self, key: Vec<u8>, cx: &mut Context<Self>) {
         let node = key.clone();
-        let out = move |host| hosting_view::take_out(host, node);
+        let out = move |host| crate::hosting::take_out(host, node);
         self.sends_then(key, None, out, Self::left, cx);
     }
 

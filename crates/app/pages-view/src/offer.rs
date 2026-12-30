@@ -67,11 +67,9 @@ fn is_blank(doc: &Doc) -> bool {
     lines.all(|line| (line.kind == Kind::Paragraph) & line.inline.text.is_empty())
 }
 
-fn is_unsaid(talk: &Talk) -> bool {
+fn is_no_block_spoken_on(talk: &Talk) -> bool {
     let parts = talk.parts.ready();
-    let is_no_block_spoken_on =
-        parts.is_some_and(|parts| parts.iter().all(|part| part.shown.unwrap_or_default() == 0));
-    is_no_block_spoken_on & (talk.is_page_spoken_on.ready() == Some(&false))
+    parts.is_some_and(|parts| parts.iter().all(|part| part.shown.unwrap_or_default() == 0))
 }
 
 fn lets_anyone_in(access: &Access) -> bool {
@@ -79,14 +77,24 @@ fn lets_anyone_in(access: &Access) -> bool {
 }
 
 impl Pages {
+    /// Blank and with no comment on a line of it, which leaves the page's own conversation to look at.
+    fn may_be_untouched(&self) -> bool {
+        self.doc.as_ref().is_some_and(is_blank) & is_no_block_spoken_on(&self.open_page.talk)
+    }
+
     fn is_untouched(&self) -> bool {
-        self.doc.as_ref().is_some_and(is_blank) & is_unsaid(&self.open_page.talk)
+        let is_unsaid = self.open_page.talk.is_page_spoken_on.ready() == Some(&false);
+        self.may_be_untouched() & is_unsaid
     }
 
     pub(crate) fn settle_offer(&mut self, cx: Cx) {
         let Some((page, account)) = self.shown_page().zip(self.me) else {
             return;
         };
+        let is_asked = self.may_be_untouched() | self.jobs_sent.contains_key(&page);
+        if is_asked {
+            self.read_spoken_on(page, cx);
+        }
         let is_heard = self.open_page.talk.is_page_spoken_on.ready() == Some(&true);
         if is_heard {
             self.goes_on_in_discussion(page, cx);

@@ -3,12 +3,13 @@
 use ::program::{Error, QueryCtx, Range, corrupt};
 use abi::open::{Later, Open};
 use calls_trait::{Address, Held};
-use identity_contract::CallsAccount as _;
+use identity_role::CallsAccount as _;
 use store::drawn::PanelDrawn;
 use store::progress::{Over, Progress, StageMark, Tone};
 use store::{PageRequest, PageResponse, PageRows};
 
-use crate::rules::{asking, is_a_channel, knocks, standing, waiting};
+use crate::heard::is_a_room;
+use crate::rules::{asking, knocks, standing, waiting};
 use crate::state::{CALLS, HERE, KNOCKS, MINE, PLACES, PUBLIC, spot};
 use crate::{Asking, Call, Door, Knocker, Knocking, Listed, Place, Placed, Standing, Which};
 
@@ -231,9 +232,9 @@ pub(crate) fn in_place(ctx: &QueryCtx, place: &Place) -> Result<Option<Placed>, 
     }))
 }
 
-/// How a place stands for whoever shows it, none for one that is no room of chat's.
+/// How a place stands for whoever shows it, none for one that is no room.
 pub(crate) fn held(ctx: &QueryCtx, at: Address) -> Result<Option<Held>, Error> {
-    if !is_a_channel(ctx, &at.resource)? {
+    if !is_a_room(ctx, &at.resource)? {
         return Ok(None);
     }
     let place = Place {

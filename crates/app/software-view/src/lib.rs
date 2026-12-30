@@ -7,13 +7,13 @@ extern crate view as _;
 
 use std::collections::BTreeSet;
 
-use hosting_view::{Door, Hosted, Press, Row};
+use computers_view::Row;
 use program::schema::judge::Reason;
 use schedule_view::Reader;
 use serde::{Deserialize, Serialize};
 use view::Task;
 use view::host;
-use view::methods::{ChainHeads, HaloAt, Head, HostRoute, HostSession, HostVisible, Session};
+use view::methods::{ChainHeads, Head, HostRoute, HostSession, HostVisible, Session};
 use view::prelude::*;
 
 mod acts;
@@ -34,7 +34,6 @@ mod shelf;
 mod tried;
 mod ui;
 mod undo;
-mod voting;
 mod web_app;
 
 #[cfg(test)]
@@ -46,7 +45,7 @@ use acts::{Bringing, Busy, Said, Went};
 use channel::Sent;
 use nodes::Nodes;
 use pack::{Checked, Pack};
-use picked::{Picked, Shown};
+use picked::{OnAComputer, Picked, Shown};
 use place::{Group, Place};
 use releaser::Checksums;
 use senders::Senders;
@@ -105,8 +104,6 @@ pub struct Software {
     #[serde(skip)]
     picked: Reread<Picked>,
     #[serde(skip)]
-    here: Reread<Door>,
-    #[serde(skip)]
     was_out_of_sight: bool,
     /// The newest block heard of, 0 before the first.
     #[serde(skip)]
@@ -133,8 +130,6 @@ pub struct Software {
     is_putting: bool,
     #[serde(skip)]
     bringing: Option<Bringing>,
-    #[serde(skip)]
-    pressed: Option<(String, Press)>,
     // ended with its account: what is left of it is never signed by the next
     #[serde(skip)]
     acting: Option<Task<()>>,
@@ -216,7 +211,6 @@ impl Software {
         self.reread_sent(cx);
         self.reread_nodes(cx);
         self.reread_core(cx);
-        self.read_here(cx);
     }
 
     fn read_core_anew(&mut self, cx: &mut Context<Self>) {
@@ -421,15 +415,6 @@ impl Software {
         self.read_picked(cx);
     }
 
-    fn read_here(&mut self, cx: &mut Context<Self>) {
-        cx.reread(
-            self,
-            |view| &mut view.here,
-            |_, reading| hosting_view::door(reading.host(), HaloAt::Node),
-            Self::read_here,
-        );
-    }
-
     fn by_command(&self) -> Option<Command> {
         self.core.ready()?.by_command(self.height)
     }
@@ -472,7 +457,6 @@ impl Software {
                 search: std::mem::take(&mut self.search),
                 catalog: std::mem::take(&mut self.catalog),
                 roster: std::mem::take(&mut self.roster),
-                here: std::mem::take(&mut self.here),
                 was_out_of_sight: self.was_out_of_sight,
                 height: self.height,
                 whose: std::mem::take(&mut self.whose),
@@ -599,8 +583,8 @@ impl Software {
         self.shown(app).is_none() && is_out(&self.picked)
     }
 
-    fn hosted(&self, app: &str) -> Option<&Hosted> {
-        self.shown(app)?.as_ref().ok()?.hosted.as_ref()
+    fn on_a_computer(&self, app: &str) -> Option<&OnAComputer> {
+        self.shown(app)?.as_ref().ok()?.on_a_computer.as_ref()
     }
 
     fn checksums(&self, app: &str) -> Option<&Checksums> {
@@ -618,13 +602,12 @@ impl Software {
         !stands
     }
 
-    /// The core as a part of the one vote for everything new: there while the network could take it up,
-    /// the reader left it in and valset asks for that vote.
+    /// The core as a part of the one vote for everything new: there while the network could take it up
+    /// and the reader left it in.
     fn core_goes(&self) -> Option<&Core> {
         let core = self.core.ready()?;
         let is_left_out = self.left_out.contains(&Place::Core);
-        let is_asked_for = self.pack().is_none_or(|pack| pack.voting.here().is_none());
-        let goes = is_asked_for && !is_left_out && core.update().is_some();
+        let goes = !is_left_out && core.update().is_some();
         goes.then_some(core)
     }
 

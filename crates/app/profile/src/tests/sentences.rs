@@ -1,7 +1,7 @@
 //! What a running program's screen says as `Sentences` answers it: read out of the program's code through a fake
 //! programs role, each beside the line this network has for it.
 use ::program::{Env, MockHost, Program, code};
-use programs_contract::{Query as Asked, Reply as Answered, Section};
+use programs_role::{Query as Asked, Section, mock};
 
 use super::env;
 use crate::state::WORDINGS;
@@ -18,16 +18,19 @@ fn host() -> MockHost {
     host.borrow_mut().siblings.insert(
         MockHost::role(abi::role::PROGRAMS),
         Box::new(|_: Env, request: &[u8]| {
-            let Asked::CarriedBy { program, sections } = abi::decode(request).unwrap() else {
-                panic!("profile asks programs only CarriedBy");
+            let Asked::Carries {
+                programs, sections, ..
+            } = abi::decode(request).unwrap()
+            else {
+                panic!("profile asks programs only Carries");
             };
             assert_eq!(sections, ["ducktape.words"]);
-            let carried = match program.as_str() {
+            let carried = mock::carries(programs, |program| match program {
                 TALLY => Some(vec![Section::Read(CARRIED.into())]),
                 NO_SCREEN => Some(vec![Section::Absent]),
                 _ => None,
-            };
-            Ok(abi::encode(&Answered::CarriedBy(carried)))
+            });
+            Ok(abi::encode(&carried))
         }),
     );
     let place = |name: &str, english: &str| {

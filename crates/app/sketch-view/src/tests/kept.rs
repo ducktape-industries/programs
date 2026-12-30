@@ -109,13 +109,13 @@ pub(super) fn handled(held: &Held) -> TestAppContext {
     let node = held.clone();
     cx.host()
         .handle::<Asked<sketch::Sketch>>(move |query| Ok(node.borrow().answer(query)));
-    cx.host().handle::<Asked<identity::Identity>>(|query| {
-        let ada = identity::Profile {
+    cx.host().handle::<Asked<identity_role::Contract>>(|query| {
+        let ada = identity_role::Profile {
             number: 2,
             name: "Ada".into(),
-            kind: identity::Kind::User,
+            kind: identity_role::Kind::User,
         };
-        let answer = identity::mock::found(&[ada.into()], &query);
+        let answer = identity_role::mock::found(&[ada.into()], &query);
         Ok(answer.unwrap_or_else(|| panic!("unexpected identity query: {query:?}")))
     });
     cx.host().never::<Submit<sketch::Sketch>>();

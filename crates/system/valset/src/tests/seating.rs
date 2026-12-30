@@ -72,7 +72,13 @@ fn votes(store: &MockHost, voter: u8, height: u64, motion: Motion) -> Voted {
 
 fn seating(store: &MockHost, n: u8) -> Option<Seating> {
     match ask(store, Query::Seating { key: key(n) }) {
-        Reply::Seating(seating) => seating.map(|seating| seating.read().unwrap()),
+        Reply::Seating(seating) => {
+            let its = WhichComputers::These(vec![key(n)]);
+            let computer = whole::computers(&whole::now(store), its).pop();
+            let told = computer.and_then(|computer| computer.seating);
+            assert_eq!(told, seating);
+            seating.map(|seating| seating.read().unwrap())
+        }
         other => panic!("{other:?}"),
     }
 }
@@ -126,7 +132,15 @@ fn a_computer_is_seated_by_the_word_it_says_after_its_votes() {
 
 fn signs_at(store: &MockHost, height: u64) -> Vec<Vec<u8>> {
     match Valset::query(&store.query(at(height, 1)), Query::EpochValidators).unwrap() {
-        Reply::EpochValidators(validators) => validators,
+        Reply::EpochValidators(validators) => {
+            let ask = whole::on(store, height);
+            assert_eq!(whole::keys(&ask, WhichComputers::Epoch), validators);
+            let all = whole::computers(&ask, WhichComputers::All).into_iter();
+            let signing = all.filter(|computer| computer.signs);
+            let signing: Vec<Vec<u8>> = signing.map(|computer| computer.key).collect();
+            assert_eq!(signing, validators);
+            validators
+        }
         other => panic!("{other:?}"),
     }
 }

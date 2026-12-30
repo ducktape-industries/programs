@@ -1,8 +1,11 @@
 //! Why no account of a provider takes a call now, read off the pool a call is routed by.
 use super::*;
 
-pub(super) fn of(ctx: &QueryCtx, provider: &str) -> Result<Option<Standstill>, Error> {
-    let pool = destinations(ctx, provider, Purpose::Route, None)?;
+pub(super) fn of(
+    ctx: &QueryCtx,
+    provider: &str,
+    pool: Destinations,
+) -> Result<Option<Standstill>, Error> {
     let may_answer = pool.count > 0 || !pool.waiting_on.is_empty();
     if may_answer {
         return Ok(None);

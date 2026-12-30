@@ -1,6 +1,7 @@
 //! A message's face, the box its network badge draws around it and a follow-up's empty face
 //! column are one width, so the author's line and a follow-up's body start at the same edge.
 use super::*;
+use identity::{Kind, Known, Nature, Standing};
 use view::wire::Node;
 
 #[test]
@@ -98,29 +99,27 @@ fn send_message_waits_for_who_the_author_is_and_opens_the_room_shared_with_their
 #[test]
 fn a_linked_networks_account_wears_what_its_network_says_it_is() {
     const AFAR: u64 = 9;
-    let agent = identity::Being::Agent {
-        standing: identity::Standing::Active,
+    let agent = Nature::Agent {
+        standing: Standing::Active,
     };
-    let person = identity::Being::Person;
+    let person = Nature::Person;
     let patterned = |face: &Node| matches!(face, Node::Svg { .. });
     for (said, letter) in [(None, Some("C")), (Some(agent), None), (Some(person), None)] {
         let talk = Talk::new();
         *talk.rows.borrow_mut() = vec![row(1, AFAR, "hello")];
         let (mut cx, _view, _) = open_on(talk, |cx| {
-            let chief = identity::Face {
-                being: said,
-                kind: identity::Kind::Foreign {
-                    link: 1,
-                    account: 17,
-                },
-                ..super::person(AFAR, "chief").face()
+            let there = Kind::Foreign {
+                link: 1,
+                account: 17,
             };
-            let held = [chief, super::person(7, "eddy").face()];
+            let chief = Known {
+                nature: said.as_ref().map(Open::of),
+                kind: Open::of(&there),
+                ..Known::of(&super::person(AFAR, "chief"))
+            };
+            let held = [chief, Known::of(&super::person(7, "eddy"))];
             cx.host().handle::<Ask<Identity>>(move |query| {
-                match identity::mock::found(&held, &query) {
-                    Some(reply) => Ok(reply),
-                    None => in_the_roster(&[], query),
-                }
+                identity_saying(query, |asked| identity_role::mock::found(&held, asked))
             });
         });
         cx.run_until_parked();

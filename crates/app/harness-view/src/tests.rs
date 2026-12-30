@@ -55,7 +55,7 @@ mod work;
 
 use files_trait::Snapshot;
 use std::cell::RefCell;
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 use std::rc::Rc;
 
 use super::*;
@@ -65,6 +65,8 @@ use harness::{
     Forming, Frame, Partial, Principal, Said, Standing, Stop, ThreadRow, ToolKind, ToolOf, Usage,
     Window, Wire, WithheldFrame,
 };
+use harness_provider_trait::Standstill;
+use identity_role::Contract as Identity;
 use model_wire::naming::Naming;
 use view::block_clock::BlockClock;
 use view::methods::{
@@ -121,8 +123,9 @@ fn rows<T>(items: Vec<T>) -> ::store::PageRows<T> {
     ::store::PageRows { items, next: None }
 }
 
-/// What a person is shown of a provider: its name, and how its models are told apart.
-fn known_of(provider: &str) -> Option<Open<harness_provider_trait::Provider>> {
+/// What a person is shown of a provider: its name, how its models are told apart, and how many of its
+/// accounts are held and ready.
+fn known_of(net: &Net, provider: &str) -> Option<Open<harness_provider_trait::Provider>> {
     let claude = Naming {
         prefix: "claude".into(),
         families: ["Opus", "Fable", "Haiku"].map(Into::into).to_vec(),
@@ -135,6 +138,14 @@ fn known_of(provider: &str) -> Option<Open<harness_provider_trait::Provider>> {
         "openai" => ("OpenAI", None),
         _ => return None,
     };
+    let held = net.models.iter().filter(|held| *held == provider).count() as u64;
+    let ready = net.serving.iter().find(|(name, _)| name == provider);
+    let ready = ready.map_or(0, |(_, count)| *count as u64);
+    let nobody_answers = Standstill {
+        adds_at: Vec::new(),
+        limited: None,
+        out: Vec::new(),
+    };
     Some(Open::of(&harness_provider_trait::Provider {
         word: provider.into(),
         remembers: None,
@@ -143,6 +154,8 @@ fn known_of(provider: &str) -> Option<Open<harness_provider_trait::Provider>> {
         adapter: Later((provider != UNADAPTED).then(|| adapter_of(provider))),
         plans: Later::default(),
         reads: Later::default(),
+        accounts: Later(Some(harness_provider_trait::Accounts { held, ready })),
+        standstill: Later((ready == 0).then_some(nobody_answers)),
     }))
 }
 
@@ -181,7 +194,7 @@ fn serving(net: &Net, of: harness::ServingOf) -> Option<harness::Serving> {
         true => (1, None),
         false => {
             let ready = net.serving.iter().find(|(name, _)| *name == word);
-            let known = known_of(&word).and_then(|known| known.read());
+            let known = known_of(net, &word).and_then(|known| known.read());
             let name = known.and_then(|known| known.name.0);
             let ready = ready.map_or(0, |(_, count)| *count as u64);
             (ready, Some(name.unwrap_or_else(|| word.clone())))
@@ -212,10 +225,10 @@ fn page<T>(items: Vec<T>) -> harness::PageResponse<T> {
     }
 }
 
-fn account(number: u64, name: &str, control: identity::Control) -> identity::Account {
-    identity::Account {
+fn account(number: u64, name: &str, control: identity_role::Control) -> identity_role::Account {
+    identity_role::Account {
         number,
-        card: identity::Card {
+        card: identity_role::Card {
             name: name.into(),
             avatar: None,
             bio: None,
@@ -225,17 +238,21 @@ fn account(number: u64, name: &str, control: identity::Control) -> identity::Acc
     }
 }
 
-fn dressed(face: identity::Face, looks: &[(u64, identity::Shown)]) -> identity::Face {
-    let its_own = looks.iter().filter(|(of, _)| *of == face.number);
-    let its_own = its_own.map(|(_, shown)| abi::open::Open::of(shown));
-    identity::Face {
-        looks: abi::open::Later(its_own.collect()),
-        ..face
+/// What identity knows of the account: the looks it has a picture for, and whom it answers.
+fn known(net: &Net, account: &identity_role::Account) -> identity_role::Known {
+    let of_it = |of: &u64| *of == account.number;
+    let looks = net.looks.iter().filter(|(of, _)| of_it(of));
+    let answers = net.answers.iter().find(|(agent, _)| of_it(agent));
+    let known = identity_role::Known::of(account);
+    identity_role::Known {
+        looks: looks.map(|(_, shown)| Open::of(shown)).collect(),
+        answers: answers.map(|(_, list)| list.clone()).or(known.answers),
+        ..known
     }
 }
 
-fn person(number: u64, name: &str) -> identity::Account {
-    account(number, name, identity::mock::user(number))
+fn person(number: u64, name: &str) -> identity_role::Account {
+    account(number, name, identity_role::mock::user(number))
 }
 
 fn home_of(manager: u64) -> &'static str {
@@ -254,15 +271,15 @@ fn path_of(manager: u64, name: &str) -> String {
     )
 }
 
-fn agent(number: u64, name: &str, manager: u64, scripted: bool) -> identity::Account {
+fn agent(number: u64, name: &str, manager: u64, scripted: bool) -> identity_role::Account {
     account(
         number,
         name,
-        identity::Control::Program {
+        identity_role::Control::Program {
             manager,
-            category: identity::Category::Agent,
-            life: identity::Life::Active { keys: Vec::new() },
-            script: scripted.then(|| identity::Script {
+            category: identity_role::Category::Agent,
+            life: identity_role::Life::Active { keys: Vec::new() },
+            script: scripted.then(|| identity_role::Script {
                 calls: harness::PROGRAM.into(),
                 config: path_of(manager, name),
             }),
@@ -363,7 +380,7 @@ fn cards_of(net: &Net) -> Vec<harness::AgentCard> {
     let scripted = net.accounts.iter().filter(|account| {
         matches!(
             &account.control,
-            identity::Control::Program { script: Some(script), .. } if script.calls == harness::PROGRAM
+            identity_role::Control::Program { script: Some(script), .. } if script.calls == harness::PROGRAM
         )
     });
     let cards = scripted.filter_map(|account| {
@@ -583,7 +600,7 @@ type Listed = (&'static str, &'static str, &'static str);
 /// or through its handle after.
 struct Net {
     usage: Vec<harness::UsageRecord>,
-    accounts: Vec<identity::Account>,
+    accounts: Vec<identity_role::Account>,
     setups: Vec<AgentSetup>,
     threads: Vec<ThreadRow>,
     frames: Vec<(u64, Frame)>,
@@ -605,10 +622,10 @@ struct Net {
     untaken: Option<&'static str>,
     /// The conversations whose turns are taken all the same, since they began before.
     begun: Vec<u64>,
-    // the accounts the network holds, each added by Ada
-    models: Vec<harness_provider_trait::Account>,
+    // the provider of each account the network holds
+    models: Vec<String>,
     listed: Vec<Listed>,
-    answers: Vec<(u64, identity::Ownership)>,
+    answers: Vec<(u64, identity_role::Ownership)>,
     /// The rooms there are: (id, name).
     rooms: Vec<(String, String)>,
     /// What each other thing a conversation is at is called, by its id.
@@ -617,7 +634,8 @@ struct Net {
     topics: Vec<(u64, String)>,
     bound: Vec<u64>,
     // what nobody answered yet of what programs asked models
-    pending: Vec<Requested>,
+    /// The conversations whose ask of their model no account has taken.
+    unanswered: Vec<u64>,
     runs_no_model: bool,
     harness_runs_as: &'static str,
     under_way: Vec<harness::UnderWay>,
@@ -644,7 +662,7 @@ struct Net {
     runs_task: bool,
     // who starts any agent's conversations beside its manager
     starters: Vec<u64>,
-    looks: Vec<(u64, identity::Shown)>,
+    looks: Vec<(u64, identity_role::Shown)>,
     /// Whether no policy says who may write a configuration file.
     files_are_open: bool,
     /// The plans of a person's own that an agent of `TAKES_TURNS` uses up.
@@ -657,54 +675,9 @@ const TASK_CODE: [u8; 32] = [6; 32];
 const ADAPTER_CODE: [u8; 32] = [5; 32];
 
 // The one node model's accounts are held on.
-const NODE_KEY: [u8; 4] = [0xab; 4];
-
-fn open_rows<'a, T: borsh::BorshSerialize + 'a>(
-    items: impl Iterator<Item = &'a T>,
-) -> ::store::PageRows<abi::open::Open<T>> {
-    rows(items.map(abi::open::Open::of).collect())
-}
 
 /// The program that fills the role `harness-provider` here.
 const ASKS_MODELS: &str = "acme/models";
-
-fn model_account(provider: &str) -> harness_provider_trait::Account {
-    harness_provider_trait::Account {
-        provider: provider.into(),
-        owner: ADA,
-    }
-}
-
-/// A request harness made that nobody answered yet.
-#[derive(Clone)]
-struct Requested {
-    asker: String,
-    delivery: harness_provider_trait::Delivery,
-    open: harness_provider_trait::OpenRequest,
-}
-
-// One given to the node since block `made`.
-fn requested(number: u64, delivery: harness_provider_trait::Delivery, made: u64) -> Requested {
-    Requested {
-        asker: harness::PROGRAM.into(),
-        delivery,
-        open: harness_provider_trait::OpenRequest {
-            number,
-            node: Some(NODE_KEY.to_vec()),
-            since: made,
-            waits_for: abi::open::Later(None),
-        },
-    }
-}
-
-fn turn_request(number: u64, thread: u64, made: u64) -> Requested {
-    let deliver = harness::streamed_as(thread);
-    requested(
-        number,
-        harness_provider_trait::Delivery::Events { deliver },
-        made,
-    )
-}
 
 impl Default for Net {
     // Eddy manages Scout (working in #general, a closed thread in #release) and Pager
@@ -804,16 +777,16 @@ impl Default for Net {
             serving: vec![("anthropic".into(), 1)],
             untaken: None,
             begun: Vec::new(),
-            models: vec![model_account(ANTHROPIC)],
+            models: vec![ANTHROPIC.into()],
             listed: vec![(ANTHROPIC, "claude-listed", "Claude Listed")],
-            answers: vec![(SCOUT, identity::Ownership::Owner)],
+            answers: vec![(SCOUT, identity_role::Ownership::Owner)],
             things: work::is_called,
             rooms: ["general", "release", "deploys"]
                 .map(|room| (room.to_owned(), room.to_owned()))
                 .into(),
             topics: Vec::new(),
             bound: Vec::new(),
-            pending: vec![turn_request(41, 7, 9001)],
+            unanswered: Vec::new(),
             under_way: Vec::new(),
             owed: |_, _| None,
             stages: |_, _| None,
@@ -983,10 +956,10 @@ fn is_called(net: &Net, asked: resource_trait::Query) -> resource_trait::Reply {
     }))
 }
 
-fn due_panel(due: Vec<u64>) -> (String, abi::open::Open<notifier_trait::Panel>) {
-    use notifier_trait::{PanelMark, PanelRoom, PanelRow};
+fn waiting_on_the_reader(tasks: Vec<u64>) -> notifications_trait::Reply {
+    use notifier_trait::{PanelMark, PanelRow};
     let row = |task: u64| {
-        abi::open::Open::from(PanelRow {
+        let row = PanelRow {
             who: None,
             text: format!("Task {task}"),
             mark: PanelMark::Due,
@@ -996,21 +969,10 @@ fn due_panel(due: Vec<u64>) -> (String, abi::open::Open<notifier_trait::Panel>) 
             more: Later::default(),
             press: Later::default(),
             clears: Later::default(),
-        })
+        };
+        (::task::PROGRAM.to_owned(), abi::open::Open::from(row))
     };
-    let panel = notifier_trait::Panel {
-        name: "own".into(),
-        title: "My tasks".into(),
-        room: PanelRoom::Square,
-        count: None,
-        rows: due.into_iter().map(row).collect(),
-        link: None,
-        titles: Later::default(),
-        about: Later::default(),
-        progress: Later::default(),
-        drawn: Later::default(),
-    };
-    (::task::PROGRAM.into(), panel.into())
+    notifications_trait::Reply::Asks(tasks.into_iter().map(row).collect())
 }
 
 fn standings(net: &Net, program: &str, paths: Vec<Vec<String>>) -> ::store::standings::Standings {
@@ -1490,7 +1452,18 @@ fn seated_in(
                 let end = kept::call_end(&net, thread, &call);
                 harness::Reply::CallEnd(kept::when_noted(&net, thread, end))
             }
-            harness::Query::WaitsOnProvider { .. } => harness::Reply::WaitsOnProvider(Vec::new()),
+            harness::Query::WaitsOnProvider { conversations } => {
+                let unanswered = net
+                    .unanswered
+                    .iter()
+                    .filter(|id| conversations.contains(id));
+                let waits = unanswered.map(|id| harness::ProviderWait {
+                    conversation: *id,
+                    provider: ANTHROPIC.into(),
+                });
+                let waits = waits.map(|wait| abi::open::Open::of(&wait));
+                harness::Reply::WaitsOnProvider(waits.collect())
+            }
             harness::Query::Serving { of } => {
                 harness::Reply::Serving(serving(&net, of).as_ref().map(Open::of))
             }
@@ -1566,6 +1539,8 @@ fn seated_in(
     cx.host()
         .handle_or_hold::<Query<harness::Harness>>(move |query| its_own(query));
     cx.host().fills(agents_trait::NAME, Some(harness::PROGRAM));
+    let keeps_rooms = harness_contract::rooms::ROWS;
+    cx.host().fills(rooms_trait::NAME, Some(keeps_rooms));
     cx.host()
         .handle_or_hold::<Query<agents_trait::Asked>>(move |asked| {
             by_trait::answers(asked, |query| answers(query))
@@ -1573,100 +1548,87 @@ fn seated_in(
     let shared = net.clone();
     cx.host()
         .handle::<Query<notifications_trait::Asked>>(move |query| match query {
-            notifications_trait::Query::Panels { .. } => {
-                let due = shared.borrow().due.clone();
-                Ok(notifications_trait::Reply::Panels(vec![due_panel(due)]))
+            notifications_trait::Query::Asks { .. } => {
+                Ok(waiting_on_the_reader(shared.borrow().due.clone()))
             }
             query => panic!("unexpected question of the notices: {query:?}"),
         });
     let shared = net.clone();
     cx.host().handle::<Query<Identity>>(move |query| {
         let net = shared.borrow();
-        Ok(match query {
-            identity::Query::Answers { account } => identity::Reply::Answers(Some(
-                net.answers
-                    .iter()
-                    .find(|(agent, _)| *agent == account)
-                    .map_or(identity::Ownership::Anyone, |(_, list)| list.clone()),
-            )),
-            query => {
-                let faces: Vec<identity::Face> = (net.accounts.iter())
-                    .map(|account| dressed(account.face(), &net.looks))
-                    .collect();
-                identity::mock::found(&faces, &query)
-                    .or_else(|| identity::mock::held(&net.accounts, &query))
-                    .unwrap_or_else(|| panic!("unexpected query: {query:?}"))
-            }
-        })
+        let accounts: Vec<identity_role::Known> = (net.accounts.iter())
+            .map(|account| known(&net, account))
+            .collect();
+        Ok(identity_role::mock::found(&accounts, &query)
+            .or_else(|| identity_role::mock::held(&net.accounts, &query))
+            .unwrap_or_else(|| panic!("unexpected query: {query:?}")))
     });
     cx.host()
-        .handle::<Submit<access::Access>>(|_| Ok(applied(Vec::new())));
+        .handle::<Submit<access_role::Contract>>(|_| Ok(applied(Vec::new())));
     cx.host()
         .handle::<Submit<harness::Harness>>(|_| Ok(applied(Vec::new())));
     let shared = net.clone();
     cx.host()
-        .handle::<Query<ownership::Ownership>>(move |query| {
+        .handle::<Query<ownership_role::Contract>>(move |query| {
             let net = shared.borrow();
             Ok(match query {
-                ownership::Query::Record { .. } => ownership::Reply::Record(None),
-                ownership::Query::Effective { program, key } => {
+                ownership_role::Query::Rule {
+                    of: ownership_role::Of::Item { program, key },
+                    ..
+                } => {
                     let mut guarded = net.setups.iter().filter(|_| !net.files_are_open);
                     let managed = guarded.find(|setup| {
-                        program == files_trait::NAME && key == guard_on(&setup.path).item
+                        program == files_trait::NAME && key == files_trait::item(&setup.path)
                     });
-                    ownership::Reply::Policy(managed.map(|setup| managers_alone(setup.manager)))
+                    let rule = managed.map(|setup| Open::of(&managers_alone(setup.manager)));
+                    ownership_role::Reply::Rule(rule)
                 }
-                ownership::Query::Policies { .. } => ownership::Reply::Policies(page(Vec::new())),
-                ownership::Query::Defaults { .. } => ownership::Reply::Defaults(page(Vec::new())),
-                ownership::Query::OnlyMe { .. } => ownership::Reply::OnlyMe(None),
-                ownership::Query::Open { .. } => ownership::Reply::Open(None),
+                ownership_role::Query::Policies { .. } => {
+                    ownership_role::Reply::Policies(page(Vec::new()))
+                }
                 query => panic!("unexpected ownership query: {query:?}"),
             })
         });
-    cx.host().handle::<Submit<ownership::Ownership>>(|op| {
-        let output = match op {
-            ownership::Op::Create { .. } => abi::encode(&POLICY),
-            _ => Vec::new(),
-        };
-        Ok(applied(output))
-    });
+    cx.host()
+        .handle::<Submit<ownership_role::Contract>>(|_| Ok(applied(Vec::new())));
     let shared = net.clone();
-    cx.host().handle::<Query<programs::Programs>>(move |query| {
-        let net = shared.borrow();
-        Ok(match query {
-            programs::Query::Roles => {
-                programs::Reply::Roles(abi::Roles::from_iter([(abi::role::ACCESS, "access")]))
-            }
-            programs::Query::Program(name)
-                if name == harness::PROGRAM || name == net.harness_runs_as =>
-            {
-                programs::Reply::Program {
+    cx.host()
+        .handle::<Query<programs_role::Contract>>(move |query| {
+            let net = shared.borrow();
+            Ok(match query {
+                programs_role::Query::Roles => programs_role::Reply::Roles(abi::Roles::from_iter(
+                    [(abi::role::ACCESS, "access")],
+                )),
+                programs_role::Query::Program(name)
+                    if name == harness::PROGRAM || name == net.harness_runs_as =>
+                {
+                    programs_role::Reply::Program {
+                        height: 1,
+                        entry: Some(programs_role::Entry {
+                            code: abi::BlobId::Sha256([8; 32]),
+                            program: net.harness_runs_as.to_owned(),
+                            params: Vec::new(),
+                        }),
+                    }
+                }
+                programs_role::Query::Program(name) => programs_role::Reply::Program {
                     height: 1,
-                    entry: Some(programs::Entry {
-                        code: abi::BlobId::Sha256([8; 32]),
-                        program: net.harness_runs_as.to_owned(),
+                    entry: match name.as_str() {
+                        forge::PROGRAM => Some(FORGE_CODE),
+                        task::PROGRAM if net.runs_task => Some(TASK_CODE),
+                        TAKES_TURNS => Some(ADAPTER_CODE),
+                        _ => None,
+                    }
+                    .map(|code| programs_role::Entry {
+                        code: abi::BlobId::Sha256(code),
+                        program: name,
                         params: Vec::new(),
                     }),
-                }
-            }
-            programs::Query::Program(name) => programs::Reply::Program {
-                height: 1,
-                entry: match name.as_str() {
-                    forge::PROGRAM => Some(FORGE_CODE),
-                    task::PROGRAM if net.runs_task => Some(TASK_CODE),
-                    TAKES_TURNS => Some(ADAPTER_CODE),
-                    _ => None,
-                }
-                .map(|code| programs::Entry {
-                    code: abi::BlobId::Sha256(code),
-                    program: name,
-                    params: Vec::new(),
-                }),
-            },
-            programs::Query::Views { .. } => view::testing::no_view_alone(),
-            query => panic!("unexpected programs query: {query:?}"),
-        })
-    });
+                },
+                programs_role::Query::Names { .. } => programs_role::Reply::Names(Vec::new()),
+                query => panic!("unexpected programs query: {query:?}"),
+            })
+        });
     let shared = net.clone();
     let asks_models = (!net.borrow().runs_no_model).then_some(ASKS_MODELS);
     cx.host().fills(harness_provider_trait::NAME, asks_models);
@@ -1674,8 +1636,10 @@ fn seated_in(
         .handle::<Query<harness_provider_trait::Asked>>(move |query| {
             let net = shared.borrow();
             Ok(match query {
-                harness_provider_trait::Query::Accounts { .. } => {
-                    harness_provider_trait::Reply::Accounts(open_rows(net.models.iter()))
+                harness_provider_trait::Query::Providers { .. } => {
+                    let held: BTreeSet<&String> = net.models.iter().collect();
+                    let known = held.into_iter().filter_map(|held| known_of(&net, held));
+                    harness_provider_trait::Reply::Providers(known.collect())
                 }
                 harness_provider_trait::Query::Through => {
                     harness_provider_trait::Reply::Through(Some(WORKS_THROUGH.into()))
@@ -1686,30 +1650,9 @@ fn seated_in(
                 harness_provider_trait::Query::Of { provider, asker } => {
                     let known = match provider == TAKES_TURNS {
                         true => Some(takes_turns(&net, asker)),
-                        false => known_of(&provider),
+                        false => known_of(&net, &provider),
                     };
                     harness_provider_trait::Reply::Provider(known)
-                }
-                harness_provider_trait::Query::Ready { provider } => {
-                    let count = net
-                        .serving
-                        .iter()
-                        .find(|(name, _)| *name == provider)
-                        .map_or(0, |(_, count)| *count);
-                    harness_provider_trait::Reply::Ready(count as u64)
-                }
-                harness_provider_trait::Query::OpenRequests {
-                    asker, delivery, ..
-                } => {
-                    let runs_as = |id: &str| match id == harness::PROGRAM {
-                        true => net.harness_runs_as.to_owned(),
-                        false => id.to_owned(),
-                    };
-                    let its = |one: &&Requested| {
-                        (runs_as(&one.asker), &one.delivery) == (runs_as(&asker), &delivery)
-                    };
-                    let open = net.pending.iter().filter(its).map(|one| &one.open);
-                    harness_provider_trait::Reply::OpenRequests(open_rows(open))
                 }
                 other => panic!("unexpected model query: {other:?}"),
             })
@@ -1720,6 +1663,7 @@ fn seated_in(
         Ok(match query {
             rooms_trait::Query::Named {
                 starts,
+                by: rooms_trait::By::Name,
                 page: asked,
             } => {
                 let starts = starts.to_lowercase();
@@ -1756,9 +1700,7 @@ fn seated_in(
     cx.host().handle::<Query<files_trait::Asked>>(move |query| {
         let net = shared.borrow();
         Ok(match query {
-            files_trait::Query::Guards { path } | files_trait::Query::Stat { path, .. }
-                if !path.starts_with('/') =>
-            {
+            files_trait::Query::Stat { path, .. } if !path.starts_with('/') => {
                 return Err(view::host::Error::new(
                     program::code::INVALID_INPUT,
                     format!("{path:?} is not absolute: a path starts with /"),
@@ -1780,10 +1722,6 @@ fn seated_in(
                         })
                     }),
             ),
-            files_trait::Query::Guards { path } => {
-                let is_guarded = net.setups.iter().any(|setup| setup.path == path);
-                guarded_alone(path, is_guarded)
-            }
             files_trait::Query::Read { path, offset, .. } => {
                 let Some(text) = text_at(&net, &path) else {
                     return Err(view::host::Error::new(
@@ -2058,10 +1996,7 @@ fn close_and_take_back_are_the_managers_alone() {
     );
     assert_eq!(
         cx.host().requests::<Submit<Identity>>(),
-        [identity::Op::SetScript {
-            account: SCOUT,
-            script: None
-        }]
+        [taken_back(SCOUT)]
     );
     assert!(cx.has_text("My agents"), "{:?}", cx.texts());
 }
@@ -2075,10 +2010,33 @@ fn applied(output: Vec<u8>) -> Submitted {
     }
 }
 
-/// Answers identity's ops as identity would: `CreateAgent` with the new account's number.
+fn runs(path: &str) -> identity_role::Change {
+    identity_role::Change::Script(Some(identity_role::Script {
+        calls: harness::PROGRAM.into(),
+        config: path.into(),
+    }))
+}
+
+fn made_agent(name: &str, changes: Vec<identity_role::Change>) -> identity_role::Op {
+    identity_role::Op::MakeAgent {
+        name: name.into(),
+        manager: None,
+        changes,
+    }
+}
+
+fn set(account: u64, changes: Vec<identity_role::Change>) -> identity_role::Op {
+    identity_role::Op::SetAccount { account, changes }
+}
+
+fn taken_back(account: u64) -> identity_role::Op {
+    set(account, vec![identity_role::Change::Script(None)])
+}
+
+/// Answers identity's ops as identity would: `MakeAgent` with the new account's number.
 fn identity_takes(cx: &TestAppContext) {
     cx.host().handle::<Submit<Identity>>(|op| match op {
-        identity::Op::CreateAgent { .. } => Ok(applied(view::methods::encode(&ROVER))),
+        identity_role::Op::MakeAgent { .. } => Ok(applied(view::methods::encode(&ROVER))),
         _ => Ok(applied(Vec::new())),
     });
 }
@@ -2111,29 +2069,23 @@ fn held_as(bytes: &[u8]) -> [u8; 32] {
     id
 }
 
-/// A guard on a path, by an item only this test's files know it by.
-fn guard_on(path: &str) -> files_trait::Guard {
-    files_trait::Guard {
-        path: path.to_owned(),
-        item: format!("guard of {path}").into_bytes(),
-    }
-}
-
-fn guarded_alone(path: String, is_guarded: bool) -> files_trait::Reply {
-    let own = guard_on(&path);
-    files_trait::Reply::Guards(files_trait::Guards {
-        counts: is_guarded.then(|| own.clone()),
-        own,
-    })
-}
-
 fn edit_of(path: &str, config: &Config, base: Option<BlobId>, message: String) -> files_trait::Op {
     put_of(path, &config.write(&provided()), base, message)
 }
 
+/// The commit that makes an agent's file and keeps it to whoever puts it.
 fn new_of(path: &str, config: &Config) -> files_trait::Op {
     let text = config.write(&adapted());
-    put_of(path, &text, Some(SNAPSHOT), "Configure agent Rover".into())
+    let put = put_of(path, &text, Some(SNAPSHOT), "Configure agent Rover".into());
+    kept_as(put, path)
+}
+
+/// The same commit, which keeps the file to whoever puts it as well.
+fn kept_as(op: files_trait::Op, path: &str) -> files_trait::Op {
+    let files_trait::Op::Commit(mut commit) = op;
+    let path = path.to_owned();
+    commit.changes.push(files_trait::Change::Keep { path });
+    files_trait::Op::Commit(commit)
 }
 
 fn put_of(path: &str, text: &str, base: Option<BlobId>, message: String) -> files_trait::Op {
@@ -2150,37 +2102,48 @@ fn put_of(path: &str, text: &str, base: Option<BlobId>, message: String) -> file
     })
 }
 
-const POLICY: u64 = 41;
-
-fn managers_alone(manager: u64) -> ownership::Policy {
-    ownership::Policy {
-        id: 1,
-        owner: ownership::Party::Account(manager),
+fn managers_alone(manager: u64) -> ownership_role::Owned {
+    let manager = ownership_role::Party::Account(manager);
+    ownership_role::Owned {
+        owner: manager.clone(),
+        policy: 1,
+        policy_owner: manager,
         name: "Only me".into(),
-        write: ownership::Writers::Owner,
+        write: ownership_role::Writers::Owner,
         retired: false,
-        switched_to: None,
+        revision: 0,
+        lets: Vec::new(),
     }
 }
 
 fn commits(cx: &TestAppContext) -> Vec<files_trait::Op> {
-    cx.host()
-        .requests::<Submit<files_trait::Asked>>()
-        .into_iter()
-        .filter(|op| matches!(op, files_trait::Op::Commit(_)))
-        .collect()
+    cx.host().requests::<Submit<files_trait::Asked>>()
 }
 
-fn kept(path: &str) -> access::Op {
-    access::Op::Set {
+fn listed_as(path: &str, list: identity_role::Ownership) -> access_role::Op {
+    access_role::Op::SetList {
         program: files_trait::NAME.into(),
         key: path.into(),
-        list: Some(identity::Ownership::Owner),
+        to: access_role::Letting::Whole(Some(list)),
     }
 }
 
-fn answering(account: u64, ownership: identity::Ownership) -> identity::Op {
-    identity::Op::SetOwnership { account, ownership }
+fn kept(path: &str) -> access_role::Op {
+    listed_as(path, identity_role::Ownership::Owner)
+}
+
+fn written_by(path: &str, to: ownership_role::Letting) -> ownership_role::Op {
+    ownership_role::Op::LetWrite {
+        program: files_trait::NAME.into(),
+        key: files_trait::item(path),
+        name: path.into(),
+        to,
+        like: None,
+    }
+}
+
+fn answering(ownership: identity_role::Ownership) -> identity_role::Change {
+    identity_role::Change::Answers(identity_role::Answering::Whole(ownership))
 }
 
 fn fill(cx: &mut TestAppContext) {
@@ -2223,12 +2186,17 @@ fn a_configuration_already_written_whole_is_not_written_again() {
     cx.simulate_click("create-answers-0");
     cx.simulate_click("create-next");
     cx.run_until_parked();
-    assert_eq!(commits(&cx), []);
+    let keep = files_trait::Change::Keep {
+        path: "/shared/agents/rover/agent.md".into(),
+    };
+    let changes = commits(&cx)
+        .into_iter()
+        .map(|files_trait::Op::Commit(commit)| commit.changes);
+    assert!(changes.eq([vec![keep]]), "{:?}", commits(&cx));
+    let answers = answering(identity_role::Ownership::Owner);
+    let changes = vec![runs("/shared/agents/rover/agent.md"), answers];
     let sent = cx.host().requests::<Submit<Identity>>();
-    let scripted = sent
-        .iter()
-        .any(|op| matches!(op, identity::Op::SetScript { .. }));
-    assert!(scripted, "{sent:?}");
+    assert_eq!(sent, [made_agent("Rover", changes)]);
 }
 
 #[test]
@@ -2251,44 +2219,22 @@ fn the_create_flow_sends_its_ops_in_order() {
     );
     assert_eq!(
         cx.host().requests::<Submit<Identity>>(),
-        [
-            identity::Op::CreateAgent {
-                name: "Rover".into()
-            },
-            identity::Op::SetScript {
-                account: ROVER,
-                script: Some(identity::Script {
-                    calls: harness::PROGRAM.into(),
-                    config: "/shared/agents/rover/agent.md".into(),
-                })
-            },
-            answering(ROVER, identity::Ownership::Owner),
-        ]
+        [made_agent(
+            "Rover",
+            vec![
+                runs("/shared/agents/rover/agent.md"),
+                answering(identity_role::Ownership::Owner),
+            ]
+        )]
     );
     assert_eq!(
-        cx.host().requests::<Submit<access::Access>>(),
+        cx.host().requests::<Submit<access_role::Contract>>(),
         [kept("/shared/agents/rover/agent.md")]
     );
+    let alone = ownership_role::Letting::Whole(ownership_role::Writers::Owner);
     assert_eq!(
-        cx.host().requests::<Submit<files_trait::Asked>>().last(),
-        Some(&files_trait::Op::Guard {
-            path: "/shared/agents/rover/agent.md".into()
-        }),
-        "the new file keeps a guard of its own"
-    );
-    let owned = cx.host().requests::<Submit<ownership::Ownership>>();
-    assert!(
-        matches!(
-            owned.as_slice(),
-            [
-                ownership::Op::Create {
-                    write: ownership::Writers::Owner,
-                    ..
-                },
-                ownership::Op::Relink { policy: POLICY, .. },
-            ]
-        ),
-        "{owned:?}"
+        cx.host().requests::<Submit<ownership_role::Contract>>(),
+        [written_by("/shared/agents/rover/agent.md", alone)]
     );
     assert_eq!(
         cx.host().requests::<Submit<harness::Harness>>(),
@@ -2316,16 +2262,14 @@ fn the_create_flow_lists_accounts_and_programs_it_answers() {
     cx.simulate_input("create-accounts", "7, forge");
     cx.simulate_click("create-next");
     cx.run_until_parked();
-    let answered = cx.host().requests::<Submit<Identity>>().pop();
+    let listed = identity_role::Ownership::Listed(vec![
+        identity_role::Party::Account(7),
+        identity_role::Party::Program("forge".into()),
+    ]);
+    let changes = vec![runs("/shared/agents/rover/agent.md"), answering(listed)];
     assert_eq!(
-        answered,
-        Some(answering(
-            ROVER,
-            identity::Ownership::Listed(vec![
-                identity::Party::Account(7),
-                identity::Party::Program("forge".into()),
-            ])
-        ))
+        cx.host().requests::<Submit<Identity>>(),
+        [made_agent("Rover", changes)]
     );
 }
 
@@ -2343,17 +2287,11 @@ fn a_path_typed_in_the_form_is_the_one_committed_and_scripted() {
     cx.run_until_parked();
     assert_eq!(commits(&cx), [new_of("/home/Eddy/rover.md", &rover())]);
     assert_eq!(
-        cx.host().requests::<Submit<Identity>>().last(),
-        Some(&identity::Op::SetScript {
-            account: ROVER,
-            script: Some(identity::Script {
-                calls: harness::PROGRAM.into(),
-                config: "/home/Eddy/rover.md".into(),
-            })
-        })
+        cx.host().requests::<Submit<Identity>>(),
+        [made_agent("Rover", vec![runs("/home/Eddy/rover.md")])]
     );
     assert_eq!(
-        cx.host().requests::<Submit<access::Access>>(),
+        cx.host().requests::<Submit<access_role::Contract>>(),
         [kept("/home/Eddy/rover.md")]
     );
 }
@@ -2378,19 +2316,14 @@ fn a_refused_step_keeps_nothing_and_the_next_press_sends_the_whole_create_again(
     files_take(&cx);
     cx.simulate_click("create-next");
     cx.run_until_parked();
-    let created = cx
-        .host()
-        .requests::<Submit<Identity>>()
-        .into_iter()
-        .filter(|op| matches!(op, identity::Op::CreateAgent { .. }))
-        .count();
-    assert_eq!(created, 2);
     assert_eq!(commits(&cx).len(), 2);
-    assert!(
-        cx.host()
-            .requests::<Submit<Identity>>()
-            .iter()
-            .any(|op| matches!(op, identity::Op::SetScript { .. }))
+    assert_eq!(
+        cx.host().requests::<Submit<Identity>>(),
+        [made_agent(
+            "Rover",
+            vec![runs("/shared/agents/rover/agent.md")]
+        )],
+        "the first press ended at the file"
     );
 }
 
@@ -2427,6 +2360,7 @@ fn a_prompt_alone_is_saved_on_a_network_that_runs_no_bulk_yet() {
 #[test]
 fn a_create_with_no_answer_says_the_account_may_exist() {
     let (mut cx, _) = seated(Net::default(), EDDY);
+    files_take(&cx);
     cx.host().handle::<Submit<Identity>>(|_| {
         Ok(Submitted::InDoubt {
             frame: [0; 32],
@@ -2466,13 +2400,7 @@ fn a_create_link_continues_an_agent_at_its_configuration() {
     assert_eq!(commits(&cx).len(), 1);
     assert_eq!(
         cx.host().requests::<Submit<Identity>>(),
-        [identity::Op::SetScript {
-            account: PAGER,
-            script: Some(identity::Script {
-                calls: harness::PROGRAM.into(),
-                config: "/shared/agents/pager/agent.md".into(),
-            })
-        }]
+        [set(PAGER, vec![runs("/shared/agents/pager/agent.md")])]
     );
 }
 
@@ -2504,7 +2432,11 @@ fn edit_commits_a_new_version_of_the_file_and_scripts_only_a_moved_path() {
         )]
     );
     assert!(cx.host().requests::<Submit<Identity>>().is_empty());
-    assert!(cx.host().requests::<Submit<access::Access>>().is_empty());
+    assert!(
+        cx.host()
+            .requests::<Submit<access_role::Contract>>()
+            .is_empty()
+    );
     cx.simulate_click("agent-tab-setup");
     cx.run_until_parked();
     assert!(
@@ -2520,27 +2452,24 @@ fn edit_commits_a_new_version_of_the_file_and_scripts_only_a_moved_path() {
     cx.run_until_parked();
     assert_eq!(
         commits(&cx).last(),
-        Some(&edit_of(
-            "/home/Eddy/scout.md",
-            &config_of("Scout"),
-            Some(SNAPSHOT),
-            "Configure agent Scout (account 12)".into()
+        Some(&kept_as(
+            edit_of(
+                "/home/Eddy/scout.md",
+                &config_of("Scout"),
+                Some(SNAPSHOT),
+                "Configure agent Scout (account 12)".into()
+            ),
+            "/home/Eddy/scout.md"
         )),
     );
     assert_eq!(
-        cx.host().requests::<Submit<access::Access>>(),
+        cx.host().requests::<Submit<access_role::Contract>>(),
         [kept("/home/Eddy/scout.md")],
         "a moved file gets its own list"
     );
     assert_eq!(
         cx.host().requests::<Submit<Identity>>(),
-        [identity::Op::SetScript {
-            account: SCOUT,
-            script: Some(identity::Script {
-                calls: harness::PROGRAM.into(),
-                config: "/home/Eddy/scout.md".into(),
-            })
-        }]
+        [set(SCOUT, vec![runs("/home/Eddy/scout.md")])]
     );
 }
 
@@ -2697,7 +2626,11 @@ fn an_edit_sends_who_may_change_the_file_and_whom_it_answers_only_when_they_chan
     cx.simulate_click("create-answers-0");
     cx.simulate_click("create-next");
     cx.run_until_parked();
-    assert!(cx.host().requests::<Submit<access::Access>>().is_empty());
+    assert!(
+        cx.host()
+            .requests::<Submit<access_role::Contract>>()
+            .is_empty()
+    );
 
     cx.simulate_click("agent-edit");
     cx.run_until_parked();
@@ -2707,18 +2640,18 @@ fn an_edit_sends_who_may_change_the_file_and_whom_it_answers_only_when_they_chan
     cx.simulate_click("create-next");
     cx.run_until_parked();
     assert_eq!(
-        cx.host().requests::<Submit<access::Access>>(),
-        [access::Op::Set {
-            program: files_trait::NAME.into(),
-            key: "/home/Eddy/agents/scout.md".into(),
-            list: Some(identity::Ownership::Listed(vec![identity::Party::Account(
-                ADA
-            )])),
-        },]
+        cx.host().requests::<Submit<access_role::Contract>>(),
+        [listed_as(
+            "/home/Eddy/agents/scout.md",
+            identity_role::Ownership::Listed(vec![identity_role::Party::Account(ADA)])
+        )]
     );
     assert_eq!(
         cx.host().requests::<Submit<Identity>>(),
-        [answering(SCOUT, identity::Ownership::Anyone)]
+        [set(
+            SCOUT,
+            vec![answering(identity_role::Ownership::Anyone)]
+        )]
     );
 }
 
@@ -2744,14 +2677,14 @@ fn an_edit_says_who_may_change_the_file_as_it_stands() {
 
 #[test]
 fn an_edit_of_the_people_an_agent_answers_sends_only_who_came_and_who_went() {
-    let of = |number| identity::Party::Account(number);
-    let step = |party, answered| identity::Op::AnswerParty {
-        account: SCOUT,
-        party,
-        answered,
+    let of = |number| identity_role::Party::Account(number);
+    let step = |party, answered| identity_role::Answering::One { party, answered };
+    let sent = |steps: Vec<identity_role::Answering>| {
+        let changes = steps.into_iter().map(identity_role::Change::Answers);
+        [set(SCOUT, changes.collect())]
     };
-    let forge = || identity::Party::Program("forge".into());
-    let answered = |before: identity::Ownership, typed: &str| {
+    let forge = || identity_role::Party::Program("forge".into());
+    let answered = |before: identity_role::Ownership, typed: &str| {
         let net = Net {
             answers: vec![(SCOUT, before)],
             ..Net::default()
@@ -2766,23 +2699,20 @@ fn an_edit_of_the_people_an_agent_answers_sends_only_who_came_and_who_went() {
         cx.run_until_parked();
         cx.host().requests::<Submit<Identity>>()
     };
-    let listed = || identity::Ownership::Listed(vec![of(ADA), of(9)]);
+    let listed = || identity_role::Ownership::Listed(vec![of(ADA), of(9)]);
     assert_eq!(
         answered(listed(), "9, forge"),
-        [step(forge(), true), step(of(ADA), false)]
+        sent(vec![step(forge(), true), step(of(ADA), false)])
     );
     assert_eq!(answered(listed(), "9 8"), []);
     assert_eq!(
-        answered(identity::Ownership::Owner, "9"),
-        [step(of(9), true)]
+        answered(identity_role::Ownership::Owner, "9"),
+        sent(vec![step(of(9), true)])
     );
-    let narrowed = |party| identity::Op::NarrowTo {
-        account: SCOUT,
-        party,
-    };
+    let narrowed = identity_role::Answering::NarrowedTo;
     assert_eq!(
-        answered(identity::Ownership::Anyone, "9, forge"),
-        [narrowed(of(9)), narrowed(forge())]
+        answered(identity_role::Ownership::Anyone, "9, forge"),
+        sent(vec![narrowed(of(9)), narrowed(forge())])
     );
 }
 
@@ -2912,9 +2842,9 @@ fn an_agent_that_answers_more_than_its_manager_names_whom() {
     let net = Net {
         answers: vec![(
             SCOUT,
-            identity::Ownership::Listed(vec![
-                identity::Party::Account(ADA),
-                identity::Party::Program("forge".into()),
+            identity_role::Ownership::Listed(vec![
+                identity_role::Party::Account(ADA),
+                identity_role::Party::Program("forge".into()),
             ]),
         )],
         ..Net::default()
@@ -2983,7 +2913,7 @@ fn a_create_link_to_an_agent_harness_runs_under_its_new_name_opens_the_agent() {
         ..Net::default()
     };
     for account in &mut net.accounts {
-        if let identity::Control::Program {
+        if let identity_role::Control::Program {
             script: Some(script),
             ..
         } = &mut account.control
@@ -3123,12 +3053,17 @@ fn a_manager_renames_suspends_and_revokes_its_agent_on_its_page() {
     assert_eq!(
         cx.host().requests::<Submit<Identity>>(),
         [
-            identity::Op::SetName {
+            identity_role::Op::SetName {
                 account: SCOUT,
                 name: "Scout II".into()
             },
-            identity::Op::Suspend { account: SCOUT },
-            identity::Op::Revoke { account: SCOUT },
+            identity_role::Op::Pause {
+                account: SCOUT,
+                paused: true
+            },
+            identity_role::Op::RevokeMany {
+                accounts: vec![SCOUT]
+            },
         ]
     );
 }
@@ -3149,7 +3084,10 @@ fn a_suspended_agent_resumes_and_a_revoked_one_takes_no_standing_action() {
     cx.run_until_parked();
     assert_eq!(
         cx.host().requests::<Submit<Identity>>(),
-        [identity::Op::Resume { account: SCOUT }]
+        [identity_role::Op::Pause {
+            account: SCOUT,
+            paused: false
+        }]
     );
     shared.borrow_mut().setups[0].standing = Standing::Revoked;
     cx.host().stand::<harness::Harness>().moved();
@@ -3589,7 +3527,7 @@ fn an_agent_with_no_list_answers_anyone_and_a_new_one_starts_open() {
     cx.simulate_click("create-next");
     cx.run_until_parked();
     assert_eq!(
-        cx.host().requests::<Submit<access::Access>>(),
+        cx.host().requests::<Submit<access_role::Contract>>(),
         [kept("/shared/agents/rover/agent.md")]
     );
 }
@@ -3843,6 +3781,8 @@ fn takes_turns(net: &Net, asker: Option<u64>) -> Open<harness_provider_trait::Pr
         adapter: Later(None),
         plans: Later(plans.map(Open::of).collect()),
         reads: Later::default(),
+        accounts: Later(None),
+        standstill: Later(None),
     })
 }
 

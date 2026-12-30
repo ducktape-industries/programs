@@ -4,6 +4,7 @@
 pub mod catalog;
 mod found;
 pub mod records;
+pub mod together;
 mod view;
 
 use std::borrow::Cow;
@@ -64,8 +65,10 @@ impl Built {
         let calls = written(parts::CALLS).map(|(_, calls)| abi::decode::<Calls>(calls));
         let takes = written(parts::SCHEMA).map(|(_, schema)| interface(schema));
         let needs = written(parts::REQUIRES).map(|(_, needs)| requires::read(needs));
+        let needs = needs.transpose()?;
         let of_program = view::Rides {
-            program: needs.transpose()?.and_then(|needs| needs.id),
+            fills: (needs.as_ref()).map_or_else(Vec::new, |needs| needs.fills.clone()),
+            program: needs.and_then(|needs| needs.id),
             calls: calls.transpose()?.unwrap_or_default(),
             takes: (takes.transpose()?)
                 .map_or_else(Vec::new, |takes| taken_by_trait(&takes.schema)),

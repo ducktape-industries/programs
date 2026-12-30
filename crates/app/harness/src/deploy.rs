@@ -3,7 +3,8 @@
 //! of it. Whoever may Set decides alone where the network holds no history the live code's commit is in.
 use ::program::{Error, QueryCtx, code, section, source};
 use forge_trait::Lineage;
-use valset_contract::{Motion, Op as Validators};
+use programs_role::{Change, ask};
+use validators_role::{Motion, Op as Validators};
 
 pub(crate) fn validate(
     ctx: &QueryCtx,
@@ -11,33 +12,21 @@ pub(crate) fn validate(
     payload: &[u8],
     rollback: bool,
 ) -> Result<(), Error> {
-    let Some(programs_role) = ctx.env().roles.get(abi::role::PROGRAMS).cloned() else {
+    if ctx.env().roles.get(abi::role::PROGRAMS).is_none() {
         return Ok(());
-    };
-    for change in scheduled(ctx, target, payload)? {
-        descends(ctx, &programs_role, change, rollback)?;
+    }
+    for change in scheduled(ctx, target, payload) {
+        descends(ctx, change, rollback)?;
     }
     Ok(())
 }
 
-fn descends(
-    ctx: &QueryCtx,
-    programs_role: &str,
-    change: programs_contract::Change,
-    rollback: bool,
-) -> Result<(), Error> {
+fn descends(ctx: &QueryCtx, change: Change, rollback: bool) -> Result<(), Error> {
     let candidate = match change {
-        programs_contract::Change::Set(entry)
-        | programs_contract::Change::Publish { entry, .. } => entry,
+        Change::Set(entry) | Change::Publish { entry, .. } => entry,
         _ => return Ok(()),
     };
-    let asked = programs_contract::Query::Program(candidate.program.clone());
-    let programs_contract::Reply::Program { entry, .. } = ctx.query(programs_role, &asked)? else {
-        return Err(Error::new(
-            code::CORRUPT,
-            "programs Program returned another reply",
-        ));
-    };
+    let (_, entry) = ctx.ask_role(ask::Program(candidate.program.clone()))?;
     let Some(live) = entry else {
         return Ok(());
     };
@@ -98,11 +87,7 @@ fn descends(
     ))
 }
 
-fn scheduled(
-    ctx: &QueryCtx,
-    target: &str,
-    payload: &[u8],
-) -> Result<Vec<programs_contract::Change>, Error> {
+fn scheduled(ctx: &QueryCtx, target: &str, payload: &[u8]) -> Vec<Change> {
     let env = ctx.env();
     let is_role = |role: &str| {
         let filled_by = env.roles.get(role);
@@ -112,30 +97,26 @@ fn scheduled(
         return changes(payload);
     }
     if !is_role(abi::role::VALIDATORS) {
-        return Ok(Vec::new());
+        return Vec::new();
     }
     match abi::decode::<Validators>(payload) {
         Ok(Validators::Vote(motion) | Validators::VoteSince { motion, .. }) => voted(&motion),
-        _ => Ok(Vec::new()),
+        _ => Vec::new(),
     }
 }
 
-fn voted(motion: &Motion) -> Result<Vec<programs_contract::Change>, Error> {
+fn voted(motion: &Motion) -> Vec<Change> {
     match motion {
         Motion::Role { role, op } if role == abi::role::PROGRAMS => changes(op),
         Motion::Together(parts) => {
-            let mut all = Vec::new();
-            for part in parts {
-                all.extend(voted(&part.motion())?);
-            }
-            Ok(all)
+            let parts = parts.iter();
+            parts.flat_map(|part| voted(&part.motion())).collect()
         }
-        _ => Ok(Vec::new()),
+        _ => Vec::new(),
     }
 }
 
-fn changes(op: &[u8]) -> Result<Vec<programs_contract::Change>, Error> {
-    let op = abi::decode::<programs_contract::Op>(op)
-        .map_err(|fault| ::program::invalid(fault.sentence))?;
-    Ok(op.changes().into_iter().cloned().collect())
+fn changes(op: &[u8]) -> Vec<Change> {
+    let read = programs_role::Op::read(op);
+    read.map_or_else(Vec::new, |op| op.changes().into_iter().cloned().collect())
 }

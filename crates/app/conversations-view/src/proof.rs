@@ -1,7 +1,7 @@
 //! What the network holds of one sealed message, read while its card is open: the bytes posted for
 //! it, and the public keys of who is in its conversation.
 use conversations_contract::MsgRow;
-use proof_view::Held;
+use conversations_sealed::AsHeld;
 use view::prelude::*;
 
 use crate::{Conversation, Mode, Pane};
@@ -9,7 +9,7 @@ use crate::{Conversation, Mode, Pane};
 #[derive(Default)]
 pub(crate) struct Proof {
     of: Option<(String, u64)>,
-    pub(crate) held: Loadable<Held>,
+    pub(crate) held: Loadable<AsHeld>,
 }
 
 impl Conversation {
@@ -26,7 +26,8 @@ impl Conversation {
         }
         let held = match &of {
             Some((place, seq)) => {
-                let read = proof_view::held(cx.host(), crate::place::resource(place), *seq);
+                let read =
+                    conversations_sealed::held(cx.host(), crate::place::resource(place), *seq);
                 Loadable::Loading(cx.land(read, |chat, held, cx| {
                     chat.proof.held = held.into();
                     cx.notify();

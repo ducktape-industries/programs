@@ -5,8 +5,8 @@ use std::collections::BTreeSet;
 use ::program::{Error, ExecCtx, QueryCtx, already_exists, invalid, not_found};
 use ::program::{unauthorized, wrong_state};
 use abi::open::{Later, Open};
-use ownership_contract::{
-    Adopted, GroupId, Party, Rule, acts_for, adopt, network_owners, recorded_owner,
+use ownership_role::{
+    GroupId, Party, Recorded, Rule, Whose, acts_for, network_owners, record, recorded_owner,
 };
 use store::Kind as _;
 
@@ -57,13 +57,14 @@ pub(crate) fn keep_address(ctx: &ExecCtx, address: &str, mailbox: MailboxId) -> 
 
 /// What ownership is told of an address as it opens: it is every owner's of the network, till one hands
 /// it on.
-fn theirs(address: &str, owners: GroupId) -> Adopted {
-    Adopted {
-        key: address_key(address),
+fn theirs(address: &str, owners: GroupId) -> Recorded {
+    let whose = Whose::Of {
         owner: Party::Group(owners),
         kind: Some(Address::KIND.to_owned()),
         rule: Rule::OwnerOnly,
-    }
+    };
+    let key = address_key(address);
+    Recorded { key, whose }
 }
 
 /// Tells ownership of a page of the addresses opened before it was told of any: a walk over older rows.
@@ -81,7 +82,7 @@ pub(crate) fn tell_ownership_page(
     let page = MAILBOXES.range(ctx, &page)?;
     let opened = page.items.iter();
     let opened = opened.map(|(_, row)| theirs(&row.address, owners));
-    adopt(ctx, opened.collect())?;
+    record(ctx, opened.collect())?;
     Ok(page.next)
 }
 
@@ -220,7 +221,7 @@ fn people(ctx: &QueryCtx, readers: Vec<AccountNumber>) -> Result<Vec<AccountNumb
         ));
     }
     for reader in &readers {
-        let is_a_person = conversations_contract::foreign::is_a_person(ctx, *reader)?;
+        let is_a_person = messaging_trait::foreign::is_a_person(ctx, *reader)?;
         if !is_a_person {
             return Err(invalid(format!(
                 "account {reader} is no person of this network, and only people read an address: its mail is sealed to its readers' own devices"
@@ -256,7 +257,7 @@ pub(crate) fn open(ctx: &ExecCtx, written: &str, readers: Vec<AccountNumber>) ->
     let readers = people(ctx, readers)?;
     let mailbox = next_number(ctx)?;
     keep_address(ctx, &address, mailbox)?;
-    adopt(ctx, vec![theirs(&address, owners)])?;
+    record(ctx, vec![theirs(&address, owners)])?;
     let row = MailboxRow {
         address,
         readers,

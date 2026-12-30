@@ -147,7 +147,7 @@ fn every_place_it_names_on_its_manifest_is_one_it_turns_to() {
 fn a_tapped_folder_folds_and_unfolds_and_its_line_is_not_left_raised() {
     let tree = Tree::default();
     tree.put(Parent::Top, folder(1, "tf"));
-    tree.put(Parent::Folder(1), filed("chat/infra", Parent::Folder(1)));
+    tree.put(Parent::Folder(1), filed("chat/infra"));
     let Workspace { mut cx, .. } = under_a_finger(sharing(tree));
     turned_to(&mut cx, "workspace");
     let ground = cx.style("folder-1").background.clone();
@@ -586,7 +586,7 @@ fn a_long_press_on_an_app_offers_desk_on_a_sheet_and_its_row_there_opens_the_app
 
 fn in_chats_list() -> (TestAppContext, view::Entity<Sidebar>) {
     let tree = Tree::default();
-    tree.put(Parent::Top, filed("chat/notes", Parent::Top));
+    tree.put(Parent::Top, filed("chat/notes"));
     tree.ungrouped.borrow_mut().push("chat/general".to_owned());
     let Workspace { mut cx, view, .. } = under_a_finger(sharing(tree));
     Network::of(&cx, &["chat"], &[]).lists("chat", rooms(&["general", "notes"]));

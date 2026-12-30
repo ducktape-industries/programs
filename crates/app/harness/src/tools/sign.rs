@@ -1,9 +1,10 @@
 //! The request that asks someone else to sign an op, whole and ready to send, for the end of a
 //! refusal that says who may send that op.
+use ::program::within::filled_by;
 use ::program::{AccountNumber, Asked, ProgramId, QueryCtx, Unsigned};
-use approvals_contract::{Op, ProgramOp, Target};
+use approvals_trait::{Op, Target, ToSign};
+use identity_role::WholeOp;
 use serde_json::{Value, json};
-use valset_contract::voters;
 
 use super::inner_op::{to_copy, unpacked};
 use super::interface::encoded;
@@ -11,9 +12,12 @@ use super::{Write, entrusted};
 use crate::schema::schema_of;
 
 const WHY: &str = "<for whoever signs, in their language and in plain words: first what changes once they approve, then why it is needed, what happens if they don't approve, and whether it can be undone>";
-const FROM: &str = "<the duck:// link of the message, task or page this came from>";
+pub(super) const FROM: &str = "<the duck:// link of the message, task or page this came from>";
 const SIGNERS: &str = "<the account number of each person who may sign it>";
 const VOTERS: &str = "<the account number of each person who manages a validator's node account>";
+
+// nobody's number: it stands where the words that say who signs go
+const NOBODY: AccountNumber = AccountNumber::MAX;
 
 // a longer op is not worth saying again to the agent that has just written it
 const SAID_AGAIN: usize = 4096;
@@ -37,9 +41,12 @@ impl Sent {
 pub(crate) fn after(ctx: &QueryCtx, thread: u64, sent: Sent, refused: &str) -> Option<String> {
     let asked = ctx.env().asked_in(refused)?;
     let Sent { program, payload } = sent;
-    let as_somebody = entrusted::sends(ctx, &program, &payload);
-    let was_its_own = as_somebody.is_none();
-    let (program, payload) = as_somebody.unwrap_or((program, payload));
+    let mut ops = entrusted::sends(ctx, &program, &payload);
+    let was_its_own = ops.is_empty();
+    if was_its_own {
+        let op = payload;
+        ops.push(WholeOp { program, op });
+    }
     let Asked {
         signers,
         is_the_asker,
@@ -53,21 +60,23 @@ pub(crate) fn after(ctx: &QueryCtx, thread: u64, sent: Sent, refused: &str) -> O
         false => signers,
     };
     let target = match what {
-        Unsigned::Itself => Target::Op { program, payload },
-        Unsigned::AsVoteOf(role) => Target::Vote { role, op: payload },
+        Unsigned::Itself => themselves(ops),
+        Unsigned::AsVoteOf(role) => Target::Vote {
+            role,
+            op: alone(ops)?.op,
+        },
         Unsigned::Instead { program, ops } => {
-            let sent = |payload| ProgramOp {
-                program: program.clone(),
-                payload,
-            };
+            let sent = |op| (program.clone(), op);
             Target::Ops(ops.into_iter().map(sent).collect())
         }
         Unsigned::VoteInstead { role, op } => Target::Vote { role, op },
         Unsigned::ByTheScheduler => {
-            let scheduled = scheduler_contract::Op::ScheduleAt {
-                time: 0,
+            let WholeOp { program, op } = alone(ops)?;
+            let scheduled = scheduler_role::Op::Book {
+                when: scheduler_role::When::ThisBlock,
                 target: program,
-                payload,
+                payload: op,
+                told: None,
             };
             Target::Vote {
                 role: abi::role::SCHEDULER.to_owned(),
@@ -82,6 +91,24 @@ pub(crate) fn after(ctx: &QueryCtx, thread: u64, sent: Sent, refused: &str) -> O
     by_their_leave.or_else(|| request(ctx, thread, target, signers))
 }
 
+// the refusal does not say which of several it is of
+fn alone(ops: Vec<WholeOp>) -> Option<WholeOp> {
+    <[WholeOp; 1]>::try_from(ops).ok().map(|[op]| op)
+}
+
+fn themselves(mut ops: Vec<WholeOp>) -> Target {
+    match ops.len() {
+        1 => {
+            let WholeOp { program, op } = ops.remove(0);
+            Target::Op { program, op }
+        }
+        _ => {
+            let each = ops.into_iter().map(|WholeOp { program, op }| (program, op));
+            Target::Ops(each.collect())
+        }
+    }
+}
+
 /// The request for any target; ops that belong together are one, `Target::Ops`. `None` where no
 /// program takes requests.
 pub(crate) fn request(
@@ -90,32 +117,48 @@ pub(crate) fn request(
     target: Target,
     signers: Vec<AccountNumber>,
 ) -> Option<String> {
-    let approvals = ctx.env().role(abi::role::APPROVALS).ok()?.clone();
-    let (signers, unnamed) = match target {
+    let approvals = filled_by::<Op>(ctx)?;
+    let (mut signers, unnamed) = match target {
         Target::Vote { .. } if signers.is_empty() => {
-            (voters::voters(ctx).unwrap_or_default(), VOTERS)
+            (entrusted::voters(ctx).unwrap_or_default(), VOTERS)
         }
         _ => (signers, SIGNERS),
     };
-    let is_unnamed = signers.is_empty();
-    let ask = abi::encode(&Op::AskFrom {
+    if signers.is_empty() {
+        signers.push(NOBODY);
+    }
+    let ask = Op::AskToSign(ToSign {
         target,
         why: WHY.to_owned(),
         signers,
         from: asked_at(ctx, thread).unwrap_or_else(|| FROM.to_owned()),
     });
-    let mut op = written_out(ctx, &approvals, &ask)?;
-    if is_unnamed {
-        op["ask_from"]["signers"] = json!([unnamed]);
-    }
+    let ask = deeds_trait::in_its_own(ctx, &approvals, &ask).ok()?;
+    let op = in_nobodys_place(written_out(ctx, &approvals, &ask)?, unnamed);
     let call = to_copy(&json!({ "program": approvals, "op": op }));
     Some(format!(
         "This refusal asked nobody. Where a request of yours for this op has run already, it is done and nothing is left to send. Otherwise, whoever signs decides by signing, so do not ask whether to ask them: send this with network_call now and post them its link, once each <...> in it is written: {call}"
     ))
 }
 
+fn in_nobodys_place(op: Value, words: &str) -> Value {
+    match op {
+        Value::Array(items) => {
+            let items = items.into_iter();
+            Value::Array(items.map(|item| in_nobodys_place(item, words)).collect())
+        }
+        Value::Object(fields) => {
+            let fields = fields.into_iter();
+            let named = fields.map(|(name, value)| (name, in_nobodys_place(value, words)));
+            Value::Object(named.collect())
+        }
+        Value::Number(number) if number.as_u64() == Some(NOBODY) => json!(words),
+        value => value,
+    }
+}
+
 /// An op in the words `network_call` takes, to send as it stands.
-pub(super) fn call_to_copy(ctx: &QueryCtx, program: &str, op: &[u8]) -> Option<String> {
+pub(crate) fn call_to_copy(ctx: &QueryCtx, program: &str, op: &[u8]) -> Option<String> {
     let op = written_out(ctx, program, op)?;
     Some(to_copy(&json!({ "program": program, "op": op })))
 }
@@ -190,12 +233,8 @@ fn asked_by(ctx: &QueryCtx, thread: u64) -> Option<AskedBy> {
 fn asked_at(ctx: &QueryCtx, thread: u64) -> Option<String> {
     let asked = asked_by(ctx, thread)?;
     let network = crate::agents::network(ctx).ok()?;
-    let at = conversations_contract::Address::of_root_key(&asked.root_key)?;
-    if let Some(room) = chat_contract::room_of(&at.root_key()) {
-        let message = [room, asked.seq.to_string()];
-        return crate::buried::link_on(&network, chat_contract::PROGRAM, &message);
-    }
-    let at = crate::rooms::thread_at(at, asked.root);
-    let path = conversations_contract::link::path(&at, Some(asked.seq));
-    crate::buried::link_on(&network, conversations_contract::PROGRAM, &path)
+    let at = messaging_trait::Address::of_root_key(&asked.root_key)?;
+    let at = crate::timelines::thread_at(at, asked.root);
+    let path = crate::messages::link_of(ctx, &at, asked.seq)?;
+    Some(format!("duck://{network}/{path}"))
 }

@@ -108,13 +108,13 @@ fn email_landing_in_the_block_that_fills_encryption_tells_it_of_its_addresses_fr
     world.knows_no_mailbox();
     world.told_of_keys();
     let landing = world.rows();
-    let role = encryption_contract::ROLE;
+    let role = encryption_role::ROLE;
     assert!(landing.env().roles.get(role).is_none());
     Email::upgraded(Upgrade::new(landing, BlobId::Sha256([0; 32]))).unwrap();
     assert_eq!(world.told_of_keys(), []);
     world.send(EDDY, Op::CarryOn).unwrap();
     (0..4).for_each(|_| world.blocks(1));
-    let opened = encryption_contract::Op::Create {
+    let opened = encryption_role::Op::Create {
         kind: MAILBOX.to_owned(),
         id: "1".to_owned(),
         openers: vec![ORTHORY, EDDY],

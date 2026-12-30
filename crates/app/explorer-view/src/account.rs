@@ -2,7 +2,7 @@
 //! day, and under a finger the transactions behind its newest frames. It holds its own reads.
 use activity_contract::{Frame, Used};
 use futures::future::try_join_all;
-use identity_contract::Account;
+use identity_role::{Account, Refusal};
 use view::Paged;
 use view::prelude::*;
 
@@ -85,7 +85,7 @@ impl OpenAccount {
         cx.stand(
             self,
             |page| &mut page.whole,
-            identity_contract::ask::Get { number },
+            identity_role::ask::Get { number },
             |account| account,
             |_, _| {},
         );
@@ -116,8 +116,9 @@ impl OpenAccount {
         cx.stand(
             self,
             |page| &mut page.blocked,
-            identity_contract::ask::Blocks {
+            identity_role::ask::Refuses {
                 pairs: vec![(reader, self.number)],
+                why: Refusal::Blocked,
             },
             |held| held == [true],
             |_, _| {},

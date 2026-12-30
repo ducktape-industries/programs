@@ -1,10 +1,10 @@
-//! Where each item Desk or a pane shows sits in Workspace, from hierarchy's trails, some items to a
-//! question: a Desk row draws its nearest folder before its title, and the panes' title strips get
-//! the whole trail of each (`slot.trails`), a folder by its name, an entry by its program's title
-//! and an app by the rail's name for it.
+//! Where each item Desk or a pane shows stands in Workspace, some items to a question: a Desk row draws
+//! its nearest folder before its title, and the panes' title strips get the whole trail of each
+//! (`slot.trails`), a folder by its name, an entry by its program's title and an app by the rail's name
+//! for it.
 use std::collections::BTreeSet;
 
-use hierarchy_contract::Step;
+use hierarchy_trait::{Child, Stands, Step, ask};
 use view::Each;
 use view::methods::{SlotTrails, Trail};
 use view::prelude::*;
@@ -14,8 +14,8 @@ use crate::model::names_an_app;
 use crate::titles::Called;
 use crate::workspace::{address, resource};
 
-/// What each address sits within, or none while Ungrouped.
-pub(crate) type Trails = Each<String, Option<Vec<Step>>>;
+/// Where each address stands.
+pub(crate) type Trails = Each<String, Stands>;
 
 const ADDRESSES_TO_A_QUESTION: usize = 20;
 
@@ -33,25 +33,16 @@ impl Sidebar {
         let addresses = (self.trail_items().iter())
             .filter_map(|(program, item)| address(program, item))
             .collect();
-        let ask = |addresses| hierarchy_contract::ask::Trails { addresses };
+        let ask = |addresses: Vec<String>| ask::Located {
+            children: addresses.into_iter().map(Child::Resource).collect(),
+        };
         (self.trails).follow(&addresses, ADDRESSES_TO_A_QUESTION, cx, ask, |view| {
             &mut view.trails
         });
     }
 
-    pub(crate) fn follow_ungrouped(&mut self, cx: &mut Context<Self>) {
-        let addresses = (self.desk.rows.shown().into_iter())
-            .filter(|(_, row)| !row.is_an_app())
-            .filter_map(|(_, row)| address(&row.program, &row.item))
-            .collect();
-        let ask = |addresses| hierarchy_contract::ask::IsUngrouped { addresses };
-        (self.ungrouped_on_desk).follow(&addresses, ADDRESSES_TO_A_QUESTION, cx, ask, |view| {
-            &mut view.ungrouped_on_desk
-        });
-    }
-
-    pub(crate) fn is_ungrouped_on_desk(&self, address: &str) -> bool {
-        self.ungrouped_on_desk.heard().get(address) == Some(&true)
+    pub(crate) fn is_loose(&self, address: &str) -> bool {
+        self.trails.heard().get(address) == Some(&Stands::Loose)
     }
 
     /// The names of what an item sits within, outermost first; none while it is Ungrouped, at the
@@ -60,8 +51,7 @@ impl Sidebar {
         let Some(at) = address(program, item) else {
             return Vec::new();
         };
-        let within = self.trails.heard().get(&at);
-        let steps = within.and_then(Option::as_deref).unwrap_or_default();
+        let steps = self.trails.heard().get(&at).map(steps).unwrap_or_default();
         let is_read = |step: &Step| match step_in_a_program(step) {
             Some((program, item)) => self.entry_title(&program, &item) != Called::Unread,
             None => true,
@@ -81,9 +71,9 @@ impl Sidebar {
         let Some(told) = self.trails.heard().get(&at) else {
             return self.stood.as_ref()?.folders.get(&at).cloned();
         };
-        (told.iter().flatten().rev()).find_map(|step| match step {
+        steps(told).iter().rev().find_map(|step| match step {
             Step::Folder { name, .. } => Some(name.clone()),
-            Step::Entry(_) => None,
+            Step::Resource(_) => None,
         })
     }
 
@@ -97,7 +87,7 @@ impl Sidebar {
 
     /// The entries the trails read name, so their programs title them.
     pub(crate) fn trail_entries(&self) -> Vec<(String, String)> {
-        let steps = self.trails.heard().values().flatten().flatten();
+        let steps = self.trails.heard().values().flat_map(steps);
         steps.filter_map(step_in_a_program).collect()
     }
 
@@ -114,9 +104,16 @@ impl Sidebar {
     }
 }
 
+fn steps(stands: &Stands) -> &[Step] {
+    match stands {
+        Stands::At(sits) => &sits.within,
+        Stands::Loose | Stands::Nowhere => &[],
+    }
+}
+
 fn step_in_a_program(step: &Step) -> Option<(String, String)> {
     match step {
-        Step::Entry(address) => resource(address),
+        Step::Resource(address) => resource(address),
         Step::Folder { .. } => None,
     }
 }

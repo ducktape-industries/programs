@@ -5,7 +5,7 @@ use crate::design::TOUCH;
 use crate::faces::{Looks, Picture};
 use crate::wire::{self, Node, SvgSource};
 use gpui::ImageFormat;
-use identity_contract::{Being, Standing};
+use identity_role::{Nature, Standing};
 
 const NEW: Stirs = Stirs::AtWork { called: true };
 const BUSY: Stirs = Stirs::AtWork { called: false };
@@ -24,7 +24,7 @@ const EVERY: [Stirs; 8] = [
 
 fn worn(standing: Standing, stirs: Option<Stirs>, picture: Picture, looks: Looks) -> Worn {
     Worn {
-        wearer: Wearer::new(Being::Agent { standing }, "ada", picture),
+        wearer: Wearer::new(Nature::Agent { standing }, "ada", picture),
         stirs,
         looks,
     }

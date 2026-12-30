@@ -80,8 +80,11 @@ pub(crate) fn one_more_interface(ctx: &ExecCtx) -> Result<bool, Error> {
 }
 
 pub(crate) fn asks_for_the_next(ctx: &ExecCtx) {
-    let in_turn = scheduler_contract::Op::ScheduleInTurn {
+    let in_turn = scheduler_role::Op::Book {
+        when: scheduler_role::When::InTurn,
+        target: ctx.env().program.clone(),
         payload: abi::encode(&Op::Fold),
+        told: None,
     };
     book(ctx, &in_turn);
 }

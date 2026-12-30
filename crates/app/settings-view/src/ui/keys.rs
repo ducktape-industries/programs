@@ -64,15 +64,6 @@ pub(crate) fn row(
             theme.accent_soft,
         )
     });
-    let pending = words::removal_pending(view.removal_of(key)).map(|pending| {
-        design::badge(
-            format!("settings/key/{hex}/pending"),
-            pending,
-            ladder,
-            theme.danger,
-            theme.danger_soft,
-        )
-    });
     let validator = key.validator.then(|| {
         design::badge(
             format!("settings/key/{hex}/validator"),
@@ -89,7 +80,6 @@ pub(crate) fn row(
         .min_w_0()
         .child(design::row_title(label.clone(), ladder, theme).font_weight(FontWeight::MEDIUM))
         .children(this_device)
-        .children(pending)
         .children(validator);
     let id = format!("settings/key/{hex}/details");
     let details = match opens {
@@ -150,7 +140,7 @@ pub(crate) fn sheet(
     let this = key.key == mine;
     let hex = abi::hex(&key.key);
     let label = words::key_label(key.label.as_deref(), index);
-    let (verb, said) = words::removal(view.removal_of(key), this);
+    let (verb, said) = words::removal(key.goes, this);
     let form = view.remove_key.get(&key.key);
     let busy = form.is_some_and(|form| form.busy());
     let line = |id: &str, text: String, color: Hsla| {
@@ -169,7 +159,7 @@ pub(crate) fn sheet(
         )
         .child(lettered("key", words::signs_with(key)))
         .child(lettered("fingerprint", words::fingerprint(&key.key)))
-        .children(said.map(|said| line("said", said, theme.danger)));
+        .children(said.map(|said| line("said", said.into(), theme.danger)));
     let whole = hex.clone();
     let copy = cx.listener(move |_: &mut Settings, _: &ClickEvent, _, cx| {
         design::copies(

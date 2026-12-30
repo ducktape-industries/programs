@@ -14,7 +14,7 @@ use store::progress::Progress;
 use super::hosted::{asked_raw, keep, kept, offered, query};
 use super::sender::{Row, Sent, opened};
 use crate::cards::MOVED;
-use crate::devices::Retired;
+use crate::devices::{Device, Retired};
 use crate::{Query, Reply};
 
 /// The time the last push of a card said, under this name in the node's store.
@@ -111,7 +111,7 @@ async fn enrolled(ctx: &Ctx, card: &Card) -> Result<Option<EnrolledCard>, Error>
     let Some(opened) = opened(ctx, &registration.sealed).await? else {
         return Ok(None);
     };
-    let holder = card.device().holder(&ctx.env().chain_id, card.account);
+    let holder = Device::from(card).holder(&ctx.env().chain_id, card.account);
     Ok(Enrollment::card(
         &opened,
         &holder,
@@ -149,7 +149,7 @@ fn filled(progress: &Progress, room: usize) -> Open<Progress> {
 }
 
 async fn served(ctx: &Ctx, card: &Card, was_told: bool, time: u64) -> Result<Served, Error> {
-    let origin = card.device().retired(ctx, card.account);
+    let origin = Device::from(card).retired(ctx, card.account);
     if !card.stands {
         return Ok(Served::Never(origin));
     }

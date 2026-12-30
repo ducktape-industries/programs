@@ -20,6 +20,3 @@ mod upgrade;
 pub use description::describe;
 pub use email_contract::*;
 pub use program::Email;
-
-/// The kind of item each owned table here claims its rows as.
-pub const OWNED: [&str; 1] = [<Address as store::Kind>::KIND];

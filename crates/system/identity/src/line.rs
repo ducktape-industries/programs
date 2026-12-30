@@ -3,11 +3,9 @@
 //! whoever sends one op, what follows it with the invite's secret, which everyone can read here: the
 //! network's own link (`ducklink::NetworkLink`), or, until a validator says that the link finds the
 //! network, the text of core's `node_seal::reach`, unsigned, since a program has no node's key.
-use ::program::{AccountNumber, Error, ExecCtx, QueryCtx, unexpected_reply, wrong_state};
+use ::program::{AccountNumber, Error, ExecCtx, QueryCtx, wrong_state};
 use abi::carrier::valset::FOUND_BY_LINK;
 use abi::open::Open;
-use abi::protocol::Founding;
-use abi::role;
 use abi::role::halo::{Coordinator, Coordinators};
 use borsh::BorshSerialize;
 use ducklink::{Brings, ChainId, Lets, NetworkLink};
@@ -15,6 +13,7 @@ use ed25519_dalek::SigningKey;
 use light::Trust;
 use profile_trait::{Publisher, publisher};
 use store::Item;
+use validators_role::{Computer, WhichComputers, computers, settings};
 
 use crate::ComputerInvite;
 
@@ -123,39 +122,23 @@ fn secret(ctx: &ExecCtx, maker: AccountNumber) -> Result<Key, Error> {
 }
 
 fn seated(ctx: &QueryCtx) -> Result<Vec<Seated>, Error> {
-    let env = ctx.env();
-    let validators = env.role(role::VALIDATORS)?;
-    let seated = match ctx.query(validators, &valset_contract::Query::Validators)? {
-        valset_contract::Reply::Validators(seated) => seated,
-        other => return Err(unexpected_reply(validators, "Validators", &other)),
-    };
-    let keys = seated.into_iter().filter_map(|key| Key::try_from(key).ok());
-    keys.map(|key| {
-        let web = web(ctx, validators, &key)?;
-        Ok(Seated { key, web })
-    })
-    .collect()
-}
-
-fn web(ctx: &QueryCtx, validators: &str, key: &Key) -> Result<Option<String>, Error> {
-    let asked = valset_contract::Query::Membership { key: key.to_vec() };
-    match ctx.query(validators, &asked)? {
-        valset_contract::Reply::Membership(membership) => Ok(membership
-            .and_then(|membership| membership.address)
-            .filter(|address| is_at_the_web(address))),
-        other => Err(unexpected_reply(validators, "Membership", &other)),
-    }
+    let seated = computers(ctx, WhichComputers::Validators)?.into_iter();
+    Ok(seated
+        .filter_map(|computer| {
+            let key = Key::try_from(computer.key).ok()?;
+            let web = computer.address.filter(|address| is_at_the_web(address));
+            Some(Seated { key, web })
+        })
+        .collect())
 }
 
 fn coordinators(ctx: &QueryCtx) -> Result<Coordinators, Error> {
-    let env = ctx.env();
-    let halo = env.role(role::HALO)?;
-    match ctx.query(halo, &halo_contract::Query::Coordinators)? {
-        halo_contract::Reply::Coordinators(listed) if listed.list.is_empty() => Err(wrong_state(
+    let listed = ctx.ask_role(halo_role::ask::Coordinators)?;
+    match listed.list.is_empty() {
+        true => Err(wrong_state(
             "this network names no coordinator, so no line leads a computer to it from elsewhere: the validators' vote names one (halo's ChangeCoordinators)",
         )),
-        halo_contract::Reply::Coordinators(listed) => Ok(listed),
-        other => Err(unexpected_reply(halo, "Coordinators", &other)),
+        false => Ok(listed),
     }
 }
 
@@ -167,13 +150,14 @@ fn link(
     introducers: &[Coordinator],
     secret: Key,
 ) -> Result<Option<NetworkLink>, Error> {
-    let validators = whose_signatures_its_blocks_carry(ctx)?;
-    if !is_found_by_link(ctx, &validators)? {
+    let signing = computers(ctx, WhichComputers::Epoch)?;
+    if !signing.iter().any(is_found_by_link) {
         return Ok(None);
     }
-    let Some(founding) = founding(ctx)? else {
+    let Some(start) = settings(ctx, None)?.start else {
         return Ok(None);
     };
+    let founding = start.founding().clone();
     let Some(network) = ChainId::of(chain, &founding.genesis) else {
         return Ok(None);
     };
@@ -181,7 +165,7 @@ fn link(
         network: chain.to_owned(),
         epoch_length: founding.epoch_length,
         epoch: 0,
-        validators,
+        validators: signing.into_iter().map(|computer| computer.key).collect(),
     };
     let brings = Brings {
         lets: Lets::Invited(secret),
@@ -196,40 +180,8 @@ fn link(
     }))
 }
 
-fn whose_signatures_its_blocks_carry(ctx: &QueryCtx) -> Result<Vec<Vec<u8>>, Error> {
-    let env = ctx.env();
-    let validators = env.role(role::VALIDATORS)?;
-    match ctx.query(validators, &valset_contract::Query::EpochValidators)? {
-        valset_contract::Reply::EpochValidators(signing) => Ok(signing),
-        other => Err(unexpected_reply(validators, "EpochValidators", &other)),
-    }
-}
-
-fn is_found_by_link(ctx: &QueryCtx, signing: &[Vec<u8>]) -> Result<bool, Error> {
-    let env = ctx.env();
-    let validators = env.role(role::VALIDATORS)?;
-    for key in signing {
-        let asked = valset_contract::Query::Speaks { key: key.clone() };
-        let speaks = match ctx.query(validators, &asked)? {
-            valset_contract::Reply::Speaks(speaks) => speaks,
-            other => return Err(unexpected_reply(validators, "Speaks", &other)),
-        };
-        if speaks.iter().any(|name| name == FOUND_BY_LINK) {
-            return Ok(true);
-        }
-    }
-    Ok(false)
-}
-
-fn founding(ctx: &QueryCtx) -> Result<Option<Founding>, Error> {
-    let env = ctx.env();
-    let validators = env.role(role::VALIDATORS)?;
-    match ctx.query(validators, &valset_contract::Query::ProtocolStart)? {
-        valset_contract::Reply::ProtocolStart(start) => {
-            Ok(start.map(|start| start.founding().clone()))
-        }
-        other => Err(unexpected_reply(validators, "ProtocolStart", &other)),
-    }
+fn is_found_by_link(computer: &Computer) -> bool {
+    computer.speaks.iter().any(|name| name == FOUND_BY_LINK)
 }
 
 fn text(

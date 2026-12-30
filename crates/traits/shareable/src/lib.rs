@@ -1,15 +1,15 @@
 //! The `shareable` trait: what a program implements so that one of the things it keeps can be shown by
 //! a link to somebody with no account. Identity keeps the link's key and which thing it is for
-//! (`AddEphemeralKey`), whoever holds the link signs these queries with it, and this crate finds the
+//! (`SetEphemeralKey`), whoever holds the link signs these queries with it, and this crate finds the
 //! thing by that key before the program is asked, and answers none where a read list keeps strangers
 //! from the program. A program that implements none shows nothing outside.
 //! What a client of such a link sends and reads: README.
 pub use abi::AccountNumber;
 use abi::open::Open;
-use access_contract::Reader;
+use access_role::Reader;
 use borsh::{BorshDeserialize, BorshSchema, BorshSerialize};
-pub use identity_contract::Rights;
-use identity_contract::{Reading, ReadingAccount as _};
+pub use identity_role::Rights;
+use identity_role::{Reading, ReadingAccount as _};
 use program::within::call_of;
 use program::{Error, ExecCtx, ProgramId, QueryCtx, not_found, unauthorized};
 
@@ -137,7 +137,7 @@ pub fn take<S: Shareable>(ctx: &ExecCtx, op: Op) -> Result<(), Error> {
     let identity = ctx.env().role(abi::role::IDENTITY)?.clone();
     if !ctx.sent_by_program(&identity)? {
         return Err(unauthorized(
-            "identity alone tells this, as it takes a key for the thing: send it AddEphemeralKey",
+            "identity alone tells this, as it takes a key for the thing: send it SetEphemeralKey",
         ));
     }
     if rights != Rights::Read {
@@ -184,7 +184,7 @@ fn read_by_its_key(ctx: &QueryCtx) -> Result<Option<(String, String)>, Error> {
         return Ok(None);
     };
     let stranger = Reader::Key(held.key);
-    let is_kept_out = access_contract::kept_from(ctx, stranger, &ctx.env().program)?;
+    let is_kept_out = access_role::kept_from(ctx, stranger, &ctx.env().program)?;
     let reads = held.rights == Rights::Read && !is_kept_out;
     Ok(reads.then_some((held.place.kind, held.place.id)))
 }
@@ -194,7 +194,7 @@ fn read_by_its_key(ctx: &QueryCtx) -> Result<Option<(String, String)>, Error> {
 /// keeps a program that asks for somebody else.
 pub fn is_kept_from(ctx: &QueryCtx, program: &str) -> Result<bool, Error> {
     match ctx.reading()? {
-        Reading::Ephemeral(held) => access_contract::kept_from(ctx, Reader::Key(held.key), program),
+        Reading::Ephemeral(held) => access_role::kept_from(ctx, Reader::Key(held.key), program),
         Reading::Chain | Reading::Account(_) => Ok(true),
     }
 }

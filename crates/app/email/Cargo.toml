@@ -8,31 +8,37 @@ publish = false
 [dependencies]
 abi = { workspace = true }
 borsh = { workspace = true }
-# a mailbox's conversation: who reads it, and follows it
-conversations-contract = { path = "../conversations/contract" }
 describe = { path = "../../sdk/describe" }
 # where a carrier is told that a letter waits
 egress-trait = { path = "../../traits/egress" }
 email-contract = { path = "contract" }
 # whose keys an address's mail is encrypted under
-encryption-contract = { path = "../encryption/contract" }
-halo-contract = { path = "../../system/halo/contract" }
+encryption-role = { path = "../../roles/encryption" }
+halo-role = { path = "../../roles/halo" }
 # how many devices have gone of those who held a key a mailbox had of its own
-identity-contract = { path = "../../system/identity/contract" }
+identity-role = { path = "../../roles/identity" }
+# whether a reader is a person, and who takes part in a mailbox's conversation, told to whoever keeps it
+messaging-trait = { path = "../../traits/messaging" }
 moves = { path = "../../sdk/moves" }
 notifications-trait = { path = "../../traits/notifications" }
 notifier-trait = { path = "../../traits/notifier" }
-ownership-contract = { path = "../../system/ownership/contract" }
+ownership-role = { path = "../../roles/ownership" }
 pending-trait = { path = "../../traits/pending" }
 program = { path = "../../sdk/program" }
-scheduler-contract = { path = "../../system/scheduler/contract" }
+# what a mailbox is called, and who reads it
+resource-trait = { path = "../../traits/resource" }
+scheduler-role = { path = "../../roles/scheduler" }
 store = { path = "../../sdk/store" }
 
 [dev-dependencies]
 attribution = { path = "../attribution" }
 awaits = { path = "../../system/awaits" }
-awaits-contract = { path = "../../system/awaits/contract" }
+awaits-role = { path = "../../roles/awaits" }
 ducklink = { workspace = true }
+# the program at the role `encryption` that the tests run beside
+other-encryption = { path = "../../lib/other-encryption" }
+# another program in the role that keeps the conversations
+other-messaging = { path = "../../lib/other-messaging" }
 # who decides about an address, judged as it is on a network
 ownership = { path = "../../system/ownership" }
 scheduler = { path = "../../system/scheduler" }

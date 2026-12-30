@@ -9,18 +9,11 @@ publish = false
 doctest = false
 
 [dependencies]
-abi.workspace = true
-# mints the link to a vote's own page
+# where an invite says a computer is
 ducklink.workspace = true
-futures.workspace = true
-# the servers a linked network said its own devices are introduced by
-crosspond-contract = { path = "../../system/crosspond/contract" }
-# the servers this network names, and the op that names one
-halo-contract = { path = "../../system/halo/contract" }
-valset-contract = { path = "../../system/valset/contract" }
+# the servers this network names
+halo-role = { path = "../../roles/halo" }
 view = { path = "../view" }
-# how an open vote reads, and what a press that starts one says
-vote-view = { path = "../vote-view" }
 
 [build-dependencies]
 sentences = { path = "../sentences" }

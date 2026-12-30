@@ -601,7 +601,7 @@ impl<H: Holder> Pass<'_, H> {
         }
         let for_words = ForWords {
             secret: *secret,
-            computers: host.query(valset_contract::ask::EpochValidators).await?,
+            computers: host.computers().await?,
         };
         let plain = encode(&for_words);
         let bound_to = words_bound_to(&self.held.chain, account, version);

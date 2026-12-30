@@ -2,7 +2,7 @@
 //! had such a wait hears once that nothing watches those things, and every row of them goes, a page a run.
 use ::program::{Error, ExecCtx, QueryCtx};
 use borsh::{BorshDeserialize, BorshSchema, BorshSerialize};
-use identity_contract::AccountNumber;
+use identity_role::AccountNumber;
 
 use crate::state::{
     ARMED, MESSAGE_WAITS, MESSAGE_WAITS_AT, NOT_OVER, NOT_OVER_FILL_DONE, NOT_OVER_FILLED, THREADS,
@@ -75,12 +75,6 @@ fn over_in(ctx: &ExecCtx, thread: u64, armed: &[(u64, u64)]) -> Result<(), Error
         let Some(row) = read else {
             continue;
         };
-        if let WaitFor::Message { channel, .. } = &row.event
-            && WATCHED.has(ctx, wait)
-            && acts(ctx, row.agent)?
-        {
-            crate::listening::unwatch(ctx, row.agent, channel)?;
-        }
         left.push(stands(&row.event));
     }
     let open = THREADS.get(ctx, &thread)?.filter(|row| !row.closed);

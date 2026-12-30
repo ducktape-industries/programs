@@ -28,20 +28,20 @@ vote-view = { path = "../../sdk/vote-view" }
 releaser = { path = "../../sdk/releaser" }
 # whether new code may replace live code (schema::judge), as release judges its arrivals
 program = { path = "../../sdk/program" }
-# the part of an app that runs on a node: what its code asks for there that halo's rows do not allow,
-# the changes that do, and running it on one
-hosting-view = { path = "../../sdk/hosting-view" }
-halo-contract = { path = "../../system/halo/contract" }
+# the part of an app that runs on a node: what its code asks for there that the network does not allow it
+# yet, and the vote that does
+computers-view = { path = "../../sdk/computers-view" }
 # mints the links to an open vote and to Network settings
 ducklink = { workspace = true }
 futures.workspace = true
+# whoever says what runs, takes the votes, places apps on computers and lets linked networks in
+programs-role = { path = "../../roles/programs" }
+validators-role = { path = "../../roles/validators" }
+halo-role = { path = "../../roles/halo" }
+crosspond-role = { path = "../../roles/crosspond" }
 # the name each linked network goes by
-crosspond-contract = { path = "../../system/crosspond/contract" }
-programs-contract = { path = "../../system/programs/contract" }
-valset-contract = { path = "../../system/valset/contract" }
+crosspond-trait = { path = "../../traits/crosspond" }
 release-contract = { path = "../release/contract" }
-# closes the votes of a network from before valset could ask for one
-updates-contract = { path = "../updates/contract" }
 serde.workspace = true
 
 [build-dependencies]
@@ -52,12 +52,9 @@ sentences = { path = "../../sdk/sentences" }
 view = { path = "../../sdk/view", features = ["laid"] }
 # where the reader is asked for their vote
 approvals-trait = { path = "../../traits/approvals" }
-identity = { path = "../../system/identity" }
-programs = { path = "../../system/programs" }
-halo = { path = "../../system/halo" }
-valset = { path = "../../system/valset" }
+# how a test network names whoever keeps a computer or votes for one
+identity-role = { path = "../../roles/identity" }
 release = { path = "../release" }
-crosspond = { path = "../../system/crosspond" }
 # the interfaces and calls a fake host answers as code sections
 borsh.workspace = true
 # the frames a screen export writes

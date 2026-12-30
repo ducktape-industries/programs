@@ -3,7 +3,7 @@ use std::cell::RefCell;
 use std::rc::Rc;
 
 use abi::open::Open;
-use agents_trait::{Asked, LiveFeed};
+use agents_trait::{Asked, Followed, LiveFeed};
 use model_wire::forming::line;
 use model_wire::{Block, Event};
 use serde::{Deserialize, Serialize};
@@ -57,10 +57,13 @@ impl Said {
     fn answers(&self, cx: &TestAppContext) {
         let said = self.clone();
         cx.host().handle::<Query<Asked>>(move |asked| match asked {
-            agents_trait::Query::Feeds { conversations } => {
-                assert_eq!(conversations, [TALK]);
-                let feeds = said.0.borrow().iter().map(Open::of).collect();
-                Ok(agents_trait::Reply::Feeds(feeds))
+            agents_trait::Query::Now { of } => {
+                assert_eq!(of, [Followed::heard(TALK)]);
+                let now = Now {
+                    feed: said.0.borrow().clone(),
+                    ..Now::of(TALK, ActivityState::Preparing)
+                };
+                Ok(agents_trait::Reply::Now(vec![Open::of(&now)]))
             }
             other => panic!("unexpected question {other:?}"),
         });

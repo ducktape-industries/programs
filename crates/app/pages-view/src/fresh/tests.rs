@@ -93,13 +93,13 @@ fn open_on(comments: Vec<(BlockId, Message)>) -> Open {
 fn open_with(blocks: Vec<PageBlock>, comments: Vec<(BlockId, Message)>) -> Open {
     let mut cx = TestAppContext::new();
     let host = cx.host();
-    host.handle::<Asked<identity::Identity>>(|query| {
-        let ada = identity::Face::from(identity::Profile {
+    host.handle::<Asked<identity_role::Contract>>(|query| {
+        let ada = identity_role::Known::from(identity_role::Profile {
             number: ADA,
             name: "ada".into(),
-            kind: identity::Kind::User,
+            kind: identity_role::Kind::User,
         });
-        identity::mock::found(&[ada], &query)
+        identity_role::mock::found(&[ada], &query)
             .ok_or_else(|| view::host::malformed("not asked in this test".to_owned()))
     });
     host.never::<Asked<chat::Chat>>();
@@ -124,11 +124,12 @@ fn open_with(blocks: Vec<PageBlock>, comments: Vec<(BlockId, Message)>) -> Open 
                 let blocks: std::collections::BTreeSet<BlockId> =
                     said.iter().map(|(block, _)| *block).collect();
                 let part = |block: BlockId| messaging_trait::Head {
-                    at: pages::discussed::block_address(PAGE, block),
-                    newest: on(block).map(|(_, row)| row.seq).max().unwrap_or(0),
+                    newest: on(block).map(|(_, row)| row.seq).max(),
                     shown: Some(on(block).count() as u64),
+                    ..messaging_trait::Head::at(pages::discussed::block_address(PAGE, block))
                 };
-                let parts = blocks.into_iter().map(part).collect();
+                let parts = blocks.into_iter().map(|block| part(block).into());
+                let parts = parts.collect();
                 Ok(messaging_trait::Reply::Heads(answered(parts)))
             }
             messaging_trait::Query::Messages {
@@ -410,14 +411,13 @@ fn it_stands_in_the_margin_where_the_margin_holds_it_and_over_the_words_where_no
 
 #[test]
 fn an_opening_is_prose_without_the_readers_own_name_cut_between_words() {
-    let names =
-        Names::from_roster(
-            [(ME, "me"), (ADA, "ada")].map(|(number, name)| identity::Profile {
-                number,
-                name: name.into(),
-                kind: identity::Kind::User,
-            }),
-        );
+    let names = Names::from_roster([(ME, "me"), (ADA, "ada")].map(|(number, name)| {
+        identity_role::Profile {
+            number,
+            name: name.into(),
+            kind: identity_role::Kind::User,
+        }
+    }));
     let opens = |words: &str| opening(&messaging_trait::parse_message(words), &names, Some(ME));
     assert_eq!(opens("<@15> Thursday works."), "Thursday works.");
     assert_eq!(opens("<@15>, Thursday works."), "Thursday works.");

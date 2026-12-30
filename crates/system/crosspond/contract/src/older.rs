@@ -322,8 +322,7 @@ pub fn ops(link: LinkId, rows: &Rows) -> Result<Vec<Op>, Error> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::{Coordinators, Packet, Relay, Settled, Taken};
-    use identity_contract::{Being, HomeCard};
+    use crate::{Being, Coordinators, HomeCard, Packet, Relay, Settled, Taken};
 
     const LINK: LinkId = 2;
     const PEER: LinkId = 5;

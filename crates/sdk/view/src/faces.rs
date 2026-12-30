@@ -5,7 +5,7 @@ use std::sync::Arc;
 
 use ::design::names::{Names, Read, unnamed};
 use ::design::wanted::Wanted;
-use identity_contract::{AccountNumber, Being, Face, Look, Shown};
+use identity_role::{AccountNumber, Look, Nature, Shown};
 use program::Principal;
 use program::abi::BlobId;
 use program::abi::open::Open;
@@ -54,7 +54,7 @@ pub enum Known {
     /// Identity was asked and cannot say: no card its linked network sent says it, or it does not know
     /// what the account's category is for.
     Unsaid,
-    Is(Being),
+    Is(Nature),
 }
 
 /// The one a face belongs to. A kept row whose deps hold it draws again when any of it moves.
@@ -68,7 +68,7 @@ pub struct Wearer {
 }
 
 impl Wearer {
-    pub fn new(being: Being, name: impl Into<SharedString>, picture: Picture) -> Self {
+    pub fn new(being: Nature, name: impl Into<SharedString>, picture: Picture) -> Self {
         Self {
             being: Known::Is(being),
             name: name.into(),
@@ -96,7 +96,7 @@ impl Wearer {
 
     /// A program named by its id, which no account is read for.
     pub fn program(id: impl Into<SharedString>) -> Self {
-        Self::new(Being::Program, id, Picture::Unset)
+        Self::new(Nature::Program, id, Picture::Unset)
     }
 
     /// The chain itself, which acts through no account.
@@ -157,15 +157,15 @@ impl From<Wearer> for Worn {
 /// What identity says of an account's face.
 #[derive(Clone, Debug)]
 pub(crate) struct Card {
-    pub being: Option<Being>,
+    pub being: Option<Nature>,
     pub name: SharedString,
     pub avatar: Option<BlobId>,
 }
 
-impl From<&Face> for Card {
-    fn from(face: &Face) -> Self {
+impl From<&identity_role::Known> for Card {
+    fn from(face: &identity_role::Known) -> Self {
         Self {
-            being: face.being,
+            being: face.nature(),
             name: face.name.clone().into(),
             avatar: face.avatar,
         }
@@ -339,10 +339,10 @@ impl Faces {
         }
     }
 
-    /// The one whose face a view already holds as identity shows it, from `Among`, `Named` or
-    /// `Faces`; of an account's own record ask [`Faces::of`], since a record says nothing of the
-    /// picture the network lends.
-    pub fn wearing(&self, shown: &Face) -> Wearer {
+    /// The one whose face a view already holds as identity shows it, from `Who` or `Find`; of an
+    /// account's own record ask [`Faces::of`], since a record says nothing of the picture the network
+    /// lends.
+    pub fn wearing(&self, shown: &identity_role::Known) -> Wearer {
         Card::from(shown).worn(self.portraits())
     }
 
@@ -351,7 +351,7 @@ impl Faces {
         let wearer = self.of(account);
         let looks = match (self.names.read(account), &self.portraits) {
             (Read::Is(face), Some(portraits)) if stirs.is_some() => {
-                let shown = face.looks.0.clone();
+                let shown = face.looks.clone();
                 portraits.tells(move |portraits| portraits.looks(&shown))
             }
             _ => Looks::default(),

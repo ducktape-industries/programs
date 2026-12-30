@@ -7,13 +7,13 @@ publish = false
 
 [features]
 # a view as the client, whose app keeps the device's member
-view = ["dep:blobs-contract", "dep:view", "devices-sealed/view", "mls-keys/view", "mls-view/view"]
+view = ["dep:blobs-role", "dep:view", "devices-sealed/view", "mls-keys/view", "mls-view/view"]
 
 # secrets with no screen, over the group identity keeps of an account's devices: the key an account's
 # copies are sealed to, a value sealed to its readers, a copy opened and what copies are owed paid, for
 # any client (secrets-view and ducktape-sealed are two). Sealing a value takes no device of its own.
 [dependencies]
-blobs-contract = { path = "../../system/blobs/contract", optional = true }
+blobs-role = { path = "../../roles/blobs", optional = true }
 devices-sealed = { path = "../devices-sealed" }
 error = { path = "../error" }
 futures.workspace = true

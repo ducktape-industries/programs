@@ -3,30 +3,52 @@
 use super::sections::{reached, traffic_page};
 use super::voting::{Network, connected_to, sheet_of};
 use super::*;
+use crate::candidates::{Candidates, ENOUGH};
 use crate::words;
 use node_wire::traffic;
-use valset::{Candidates, Seating};
+use validators_role::Seating;
 use view::testing;
 
-fn both() -> Candidates {
-    Candidates {
-        enough: 3,
-        validators: 1,
-        caught_up: 2,
-        refused: None,
+/// One computer validates, and `residents` have caught up, each held back by `refused` where it says why.
+fn joined(residents: usize, refused: Option<&str>) -> Network {
+    let seating = Seating {
+        refused: refused.map(str::to_owned),
+        caught_up: Some(4100),
+        awaited: None,
+    };
+    Network {
+        validators: vec![THIS],
+        needed: 1,
+        seating: Some(seating.clone()),
+        others: vec![seating; residents - 1],
+        ..Network::default()
     }
+}
+
+fn enough() -> Network {
+    joined(ENOUGH as usize - 1, None)
+}
+
+fn held_back() -> Network {
+    let why = "this network has no memory limit";
+    joined(ENOUGH as usize - 1, Some(why))
+}
+
+/// The network's pane where this node reaches one of the residents.
+fn pane_of(signer: &[u8], network: Network) -> TestAppContext {
+    let residents = network.residents().into_iter();
+    let peers = residents.map(|computer| match computer.key == OTHER {
+        true => connected(),
+        false => reached(&computer.key, 0, Vec::new()),
+    });
+    pane_beside(peers.collect(), signer, network)
 }
 
 fn connected() -> traffic::Peer {
     reached(&OTHER, 4100, vec![traffic::PeerPath::Direct])
 }
 
-fn pane_of(signer: &[u8], candidates: Candidates) -> TestAppContext {
-    let away = reached(&RESIDENT, 0, Vec::new());
-    pane_beside(vec![connected(), away], signer, candidates)
-}
-
-fn pane_beside(peers: Vec<traffic::Peer>, signer: &[u8], candidates: Candidates) -> TestAppContext {
+fn pane_beside(peers: Vec<traffic::Peer>, signer: &[u8], network: Network) -> TestAppContext {
     let mut cx = TestAppContext::new();
     node(&mut cx);
     cx.host().handle::<Tells<tells::Traffic>>(move |ask| {
@@ -34,30 +56,24 @@ fn pane_beside(peers: Vec<traffic::Peer>, signer: &[u8], candidates: Candidates)
         page.peers.rows = peers.clone();
         Ok(page)
     });
-    let network = Network {
-        validators: vec![THIS],
-        needed: 1,
-        seating: Some(Seating {
-            refused: candidates.refused.clone(),
-            caught_up: Some(4100),
-            awaited: None,
-        }),
-        candidates: Some(candidates),
-        ..Network::default()
-    };
     sheet_of(cx, signer, network).0
 }
 
 #[test]
 fn enough_computers_are_said_with_how_many_this_node_reaches_and_what_comes_before_the_first_vote()
 {
-    let cx = pane_of(&THIS, both());
-    let title = say!(enough_computers_joined, enough = 3u64);
+    let cx = pane_of(&THIS, enough());
+    let title = say!(enough_computers_joined, enough = ENOUGH);
     assert_eq!(texts_of(&cx, "nodes-together-title"), [title]);
     let says = texts_of(&cx, "nodes-together");
-    let connected = "Connected to this node now: 1 of the 2 computers that aren't validators.";
+    let connected = "Connected to this node now: 1 of the 5 computers that aren't validators.";
+    let stands = Candidates {
+        validators: 1,
+        caught_up: 5,
+        refused: None,
+    };
     for said in [
-        words::why_enough(&both()),
+        words::why_enough(&stands),
         connected.to_owned(),
         say!(open_each_to_vote).to_owned(),
     ] {
@@ -67,15 +83,14 @@ fn enough_computers_are_said_with_how_many_this_node_reaches_and_what_comes_befo
 
 #[test]
 fn a_node_that_cannot_say_whom_it_reaches_leaves_that_out() {
-    let cx = pane_beside(vec![connected()], &THIS, both());
+    let cx = pane_beside(vec![connected()], &THIS, enough());
     assert!(cx.find("nodes-together-connected").is_none());
     assert!(cx.has_text(say!(open_each_to_vote)));
 }
 
 #[test]
 fn what_keeps_every_computer_from_a_seat_is_said_in_their_place_and_leads_to_where_it_is_settled() {
-    let refused = Some("this network has no memory limit".into());
-    let mut cx = pane_of(&THIS, Candidates { refused, ..both() });
+    let mut cx = pane_of(&THIS, held_back());
     let why = "This network has no memory limit.";
     assert_eq!(texts_of(&cx, "nodes-together-refused"), [why]);
     assert!(cx.find("nodes-together-connected").is_none());
@@ -89,12 +104,8 @@ fn what_keeps_every_computer_from_a_seat_is_said_in_their_place_and_leads_to_whe
 
 #[test]
 fn nothing_is_suggested_while_fewer_could_validate_nor_to_a_reader_who_does_not_vote() {
-    let few = Candidates {
-        enough: 6,
-        ..both()
-    };
-    for (signer, candidates) in [(THIS, few), (RESIDENT, both())] {
-        let cx = pane_of(&signer, candidates);
+    for (signer, network) in [(THIS, joined(2, None)), (RESIDENT, enough())] {
+        let cx = pane_of(&signer, network);
         assert!(cx.find("nodes-network-pane").is_some());
         assert!(cx.find("nodes-together").is_none(), "{signer:?}");
     }
@@ -102,9 +113,8 @@ fn nothing_is_suggested_while_fewer_could_validate_nor_to_a_reader_who_does_not_
 
 #[test]
 fn the_suggestion_fits_a_phone_360_390_and_430_wide() {
-    let refused = Some("this network has no memory limit".into());
-    for candidates in [both(), Candidates { refused, ..both() }] {
-        let mut cx = pane_of(&THIS, candidates);
+    for network in [enough(), held_back()] {
+        let mut cx = pane_of(&THIS, network);
         cx.simulate_touch(true);
         cx.simulate_resize(390., 844.);
         cx.run_until_parked();

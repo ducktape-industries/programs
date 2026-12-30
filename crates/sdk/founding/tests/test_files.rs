@@ -12,7 +12,7 @@ use toml::{Table, Value};
 
 use crate::views::folders_in;
 
-fn crates_under(folder: &Path) -> Vec<PathBuf> {
+pub fn crates_under(folder: &Path) -> Vec<PathBuf> {
     let vendored = folder.ends_with("crates/vendor");
     if vendored {
         return Vec::new();

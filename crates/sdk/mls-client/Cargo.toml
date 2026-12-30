@@ -17,7 +17,7 @@ borsh.workspace = true
 error = { path = "../error" }
 futures.workspace = true
 # what each device is called, and which keys are recovery words
-identity-contract = { path = "../../system/identity/contract" }
+identity-role = { path = "../../roles/identity" }
 mls-contract = { path = "../../app/mls/contract" }
 mls-groups = { path = "../../lib/mls-groups" }
 mls-keys = { path = "../mls-keys" }
@@ -25,9 +25,7 @@ mls-member = { path = "../../lib/mls-member" }
 mls-view = { path = "../mls-view" }
 program = { path = "../program" }
 # which program fills the role whose asks are answered
-programs-contract = { path = "../../system/programs/contract" }
+programs-role = { path = "../../roles/programs" }
 seal = { path = "../../lib/seal" }
 store = { path = "../store" }
-# which computers run the network, left beside the secret for recovery words
-valset-contract = { path = "../../system/valset/contract" }
 view = { path = "../view", optional = true }

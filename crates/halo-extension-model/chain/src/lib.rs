@@ -38,15 +38,15 @@ use abi::role::halo::{Capability as Grant, MAX_PAGE, Placement, PlacementId};
 use adapters::Off;
 pub use attempts::{ASSIGNMENTS, Assignment, AttemptState};
 use attempts::{UNREACHED, UNSENT};
-use awaits_contract::Several;
+use awaits_role::Several;
 use borsh::{BorshDeserialize, BorshSchema, BorshSerialize};
 pub use contract::*;
 use harness_provider_trait::Answering;
-use identity_contract::{AsksAccount as _, CallsAccount as _, name_and_number};
+use identity_role::{AsksAccount as _, CallsAccount as _, name_and_number};
 pub use lapses::{ACCESS, LAPSES, Lapse};
 pub use readings::{CHECKS, Check};
 pub use renewals::{RENEWALS, is_under_way};
-use scheduler_contract::{Schedule, run_apart};
+use scheduler_role::{Schedule, run_apart};
 pub use status::{Generation, NUMBER, registered};
 use status::{LABELS, LAST_NUMBER, number};
 use std::collections::{BTreeMap, BTreeSet};
@@ -123,7 +123,7 @@ const MEMBERS: Set<Vec<u8>> = Set::new("members/");
 const USAGE: Map<Key, LastRead> = Map::new("usage/");
 const COUNTS: Map<Key, Counts> = Map::new("counts/");
 pub const USAGE_ASKED: Item<u64> = Item::new("usage-asked");
-const OWNERS: Item<ownership_contract::GroupId> = Item::new("owners");
+const OWNERS: Item<ownership_role::GroupId> = Item::new("owners");
 const ORDER: Map<String, Vec<String>> = Map::new("order/");
 pub const ARRIVED: Set<(String, u64)> = Set::new("arrived/");
 pub const RETURNED: Set<(String, String, u64)> = Set::new("returned/");
@@ -254,7 +254,7 @@ impl Program for Model {
     };
 
     const IMPLEMENTS: Option<::program::implements::Implements> = Some(
-        ::program::implements!(Model: figures_trait, harness_provider_trait, model_trait, notifier_trait, pending_trait),
+        ::program::implements!(Model: figures_trait, harness_provider_trait, model_trait, notifier_trait, pending_trait, placed_trait),
     );
     const ASKS: ::program::implements::Traits = ::program::asks!();
 
@@ -264,8 +264,9 @@ impl Program for Model {
         "ducktape-industries/model-adapter-openai",
     ];
     // It hears a request from the agent it is for, and harness asked as itself before. It asks owners to
-    // sign, by a trait that older approvals does not answer. It asks halo how it stands on one computer and
-    // has owners sign halo's Place, neither of which older halo knows.
+    // sign, by a trait that older approvals does not answer. It asks halo how it stands on one computer,
+    // has owners sign halo's Place and hears of a computer by the placed trait, none of which older halo
+    // knows.
     const LANDS_AFTER: &'static [&'static str] = &[
         "ducktape-industries/harness",
         "ducktape-industries/approvals",
@@ -353,7 +354,7 @@ impl Program for Model {
     Answerers(ctx, request) => answerers(ctx, &request.page),
     Opener(_ctx, _) => Err(invalid(contract::on_chain::NO_OPENER)),
     Order(ctx, request) => Ok(names(&ordered(ctx, &request.provider)?)),
-    Owners(ctx, _) => ownership_contract::network_owners_or(ctx, &OWNERS),
+    Owners(ctx, _) => ownership_role::network_owners_or(ctx, &OWNERS),
     Calls(ctx, request) => halo_queue::pending_calls(ctx, &request.node, &request.page),
     Queued(ctx, request) => halo_queue::queued(ctx, &request.page),
     Ways(ctx, request) => ways::ways(ctx, &[], &request.page),
@@ -387,7 +388,8 @@ impl Program for Model {
         Ok(panels.map(Open::from).collect::<Vec<_>>())
     },
     Standstill(ctx, request) => {
-        let standstill = standstill::of(ctx, &request.provider)?;
+        let pool = destinations(ctx, &request.provider, Purpose::Route, None)?;
+        let standstill = standstill::of(ctx, &request.provider, pool)?;
         Ok(standstill.as_ref().map(Open::of))
     },
     Words(ctx, request) => {
@@ -515,13 +517,8 @@ impl Awaiting for Model {
             Op::Withdraw { delivery } => withdrawn(&ctx, delivery).await,
             Op::Rejoin { delivery } => halo_queue::rejoin(&ctx, &delivery).map(drop),
             Op::Lost { node, limit } => lost(&ctx, node, limit).await,
-            Op::Hear => {
-                let lost = Op::Lost {
-                    node: Vec::new(),
-                    limit: 0,
-                };
-                halo_queue::hear_lost(&ctx, &lost)
-            }
+            #[allow(deprecated)]
+            Op::Hear => Ok(()),
             Op::Opener { .. } => Err(invalid(contract::on_chain::NO_OPENER)),
             Op::Order { provider, name, at } => reorder(&ctx, (provider, name), at),
             Op::Ahead { provider, name, of } => ahead(&ctx, (provider, name), &of),
@@ -549,7 +546,7 @@ impl Awaiting for Model {
 fn open_lanes(ctx: &ExecCtx) -> Result<(), Error> {
     let program = ctx.env().program.clone();
     for lane in contract::lanes(&program) {
-        halo_contract::open_lane(ctx, &lane, halo_contract::Class::Client)?;
+        halo_role::open_lane(ctx, &lane, halo_role::Class::Client)?;
     }
     Ok(())
 }
@@ -570,7 +567,7 @@ fn unlet(slot: &Placement, base: &str, kind: Kind) -> Vec<Grant> {
 }
 
 fn does(powers: &[Grant]) -> String {
-    let does = powers.iter().map(|power| halo_contract::asks_to(*power));
+    let does = powers.iter().map(|power| halo_role::asks_to(*power));
     does.collect::<Vec<_>>().join(" and ").to_lowercase()
 }
 
@@ -582,7 +579,7 @@ fn starting(ctx: &ExecCtx, node: &[u8], needs: &[Grant]) -> Result<String, Error
     let place = halo_queue::placing(&abi::hex(node), program, &does, &nobody);
     let offers = match halo_queue::offering(ctx, program, needs)? {
         Some(offers) => format!(
-            "no computer of this network may let it yet, which the validators' vote changes with halo's ChangeOptional, {offers}. Then "
+            "no computer of this network may let it yet, which the validators' vote changes with halo's Permit, {offers}. Then "
         ),
         None => String::new(),
     };
@@ -712,7 +709,7 @@ fn register(
 fn unchecked(ctx: &ExecCtx, account: &Registered, how: &str) -> Result<(), Error> {
     let Registered { provider, name, .. } = account;
     let said = format!("{provider} account {name} was {how} before its node said it ready");
-    let outcome = awaits_contract::WorkEnd::withdrawn(said);
+    let outcome = awaits_role::WorkEnd::withdrawn(said);
     CHECKED_FOR.over(ctx, account, outcome)?;
     Ok(())
 }
@@ -725,7 +722,7 @@ fn never_checked(ctx: &ExecCtx, node: &Vec<u8>) -> Result<bool, Error> {
             "{} account {} was not checked: its node holds model's placement no more",
             key.0, key.1
         );
-        waited_for |= CHECKED_FOR.over(ctx, &account, awaits_contract::WorkEnd::failed(said))?;
+        waited_for |= CHECKED_FOR.over(ctx, &account, awaits_role::WorkEnd::failed(said))?;
     }
     Ok(waited_for)
 }
@@ -809,16 +806,16 @@ fn may_order(ctx: &ExecCtx, key: &Key) -> Result<(), Error> {
 }
 
 fn by_an_owner(ctx: &ExecCtx, what: &str) -> Result<(), Error> {
-    let Some(group) = ownership_contract::network_owners_or(ctx, &OWNERS)? else {
+    let Some(group) = ownership_role::network_owners_or(ctx, &OWNERS)? else {
         return Err(wrong_state(format!(
             "no owners group is named, by a member of which {what}: ownership's NameOwners names the network's"
         )));
     };
     let sender = ctx.sender_account()?;
-    if !ownership_contract::acts_for(ctx, &ownership_contract::Party::Group(group), sender)? {
+    if !ownership_role::acts_for(ctx, &ownership_role::Party::Group(group), sender)? {
         return Err(unauthorized(format!(
             "{what} by a member of owners group {group} alone. {}",
-            ownership_contract::signer::asked_of_a_member(ctx, group, "this op")?
+            ownership_role::asked_of_a_member(ctx, group, "this op")?
         )));
     }
     Ok(())
@@ -903,9 +900,9 @@ fn became(ctx: &ExecCtx, account: Registered, state: State) -> Result<(), Error>
     let Registered { provider, name, .. } = &account;
     let outcome = match &state {
         State::Failed(why) => {
-            awaits_contract::WorkEnd::failed(format!("{provider} account {name} failed: {why}"))
+            awaits_role::WorkEnd::failed(format!("{provider} account {name} failed: {why}"))
         }
-        _ => awaits_contract::WorkEnd::done(format!("{provider} account {name} is ready")),
+        _ => awaits_role::WorkEnd::done(format!("{provider} account {name} is ready")),
     };
     CHECKED_FOR.over(ctx, &account, outcome)?;
     let went_out = kept.state == State::Ready && state != State::Ready;
@@ -1008,12 +1005,11 @@ fn put_order(ctx: &ExecCtx, provider: &str, order: &[String]) {
     }
 }
 
-/// An account a call may go to, and the slot of its computer, whose terms say whose calls it takes.
+/// An account a call may go to, and its computer, whose slot says whose calls it takes.
 #[derive(Clone)]
 struct Destination {
     key: Key,
     node: Vec<u8>,
-    slot: PlacementId,
 }
 
 impl Destination {
@@ -1023,7 +1019,7 @@ impl Destination {
         whose: Whose,
     ) -> Result<Option<Self>, Error> {
         among
-            .find_map(|to| match takes_there(ctx, to.slot, &to.node, whose) {
+            .find_map(|to| match takes_there(ctx, &to.node, whose) {
                 Ok(Takes::It) => Some(Ok(to.clone())),
                 Ok(Takes::ButIsAnothers | Takes::Not) => None,
                 Err(broken) => Some(Err(broken)),
@@ -1067,10 +1063,8 @@ impl Whose {
         let held = ordered(ctx, provider)?.into_iter();
         let nodes: BTreeSet<Vec<u8>> = held.map(|(_, kept)| kept.node).collect();
         for node in nodes {
-            let slot = halo_queue::placed_on(ctx, &node)?;
-            if let Some(slot) = slot
-                && takes_there(ctx, slot.id, &node, self)? == Takes::It
-            {
+            let runs_there = halo_queue::placed_on(ctx, &node)?.is_some();
+            if runs_there && takes_there(ctx, &node, self)? == Takes::It {
                 return Ok(true);
             }
         }
@@ -1089,19 +1083,17 @@ enum Takes {
 
 /// Whether the slot model has on `node` takes a call. model picks the computer itself, by the
 /// account it holds, so each call names that computer where its slot asks for it.
-fn takes_there(
-    ctx: &QueryCtx,
-    slot: PlacementId,
-    node: &[u8],
-    whose: Whose,
-) -> Result<Takes, Error> {
+fn takes_there(ctx: &QueryCtx, node: &[u8], whose: Whose) -> Result<Takes, Error> {
     let Whose::Of(asker) = whose else {
         return Ok(Takes::It);
     };
-    let terms = halo_queue::terms_of(ctx, slot)?;
-    let named = steered::kept_by_its_owner(&terms, node);
+    let Some(there) = halo_queue::slot_on(ctx, node)? else {
+        return Ok(Takes::Not);
+    };
+    let slot = there.placement.id;
+    let named = steered::kept_by_its_owner(&there.terms, node);
     let lets_it_in = steered::answers_past_its_list(ctx, (slot, node))?
-        || halo_queue::takes(ctx, slot, named.as_slice(), asker)?;
+        || halo_queue::takes(ctx, node, named.as_slice(), asker)?;
     if !lets_it_in {
         return Ok(Takes::Not);
     }
@@ -1178,8 +1170,8 @@ impl Destinations {
             return Ok(Outlook::Never(not_found(none_ready_for(provider, need))));
         }
         let mut anothers = None;
-        for (slot, node) in &self.slots {
-            match takes_there(ctx, *slot, node, whose)? {
+        for node in self.slots.values() {
+            match takes_there(ctx, node, whose)? {
                 Takes::It => return Ok(Outlook::Waits),
                 Takes::ButIsAnothers => anothers = anothers.or(Some(node.as_slice())),
                 Takes::Not => {}
@@ -1210,9 +1202,9 @@ impl Destinations {
     ) -> Result<Option<(PlacementId, &[u8])>, Error> {
         let mut anothers = None;
         for (slot, node) in &self.in_use {
-            let open = halo_contract::Terms {
+            let open = halo_queue::Terms {
                 callers: None,
-                ..halo_queue::terms_of(ctx, *slot)?
+                ..halo_queue::terms_on(ctx, node)?
             };
             let named = steered::kept_by_its_owner(&open, node);
             if !open.takes(named.as_slice(), None) {
@@ -1284,8 +1276,8 @@ impl Destinations {
     /// The computers that hold an account and take no call of `whose`.
     fn closed_to(&self, ctx: &QueryCtx, whose: Whose) -> Result<BTreeSet<Vec<u8>>, Error> {
         let mut closed = BTreeSet::new();
-        for (slot, node) in &self.slots {
-            if takes_there(ctx, *slot, node, whose)? != Takes::It {
+        for node in self.slots.values() {
+            if takes_there(ctx, node, whose)? != Takes::It {
                 closed.insert(node.clone());
             }
         }
@@ -1442,7 +1434,7 @@ fn destinations(
                 pool.checking |= kept.state != State::Waiting;
                 pool.waiting_on.push(kept.node);
             }
-            (State::Ready, Some(slot)) => {
+            (State::Ready, Some(_)) => {
                 let window = Window::of(ctx, &key)?;
                 let limit = window
                     .limit(ctx, &key)?
@@ -1457,7 +1449,7 @@ fn destinations(
                     continue;
                 }
                 let node = kept.node;
-                pool.include(Destination { key, node, slot }, limit);
+                pool.include(Destination { key, node }, limit);
             }
         }
     }
@@ -1531,7 +1523,7 @@ async fn requested(
     body: Vec<abi::BlobId>,
     delivery: Delivery,
 ) -> Result<(), Error> {
-    let asker = identity_contract::asker(ctx)?;
+    let asker = identity_role::asker(ctx)?;
     let ask = Ask {
         account: String::new(),
         provider: provider.clone(),
@@ -1865,6 +1857,17 @@ async fn lost(ctx: &Ctx, node: Vec<u8>, limit: u64) -> Result<(), Error> {
             "node {hex} still holds model's placement: its calls end by what it sends"
         )));
     }
+    if !cleared(ctx, node, limit).await? {
+        return Err(not_found(format!(
+            "no open call is named to node {hex}, and no queued call is left without an account"
+        )));
+    }
+    Ok(())
+}
+
+/// Whether there was anything left of a node that runs model no more.
+async fn cleared(ctx: &Ctx, node: Vec<u8>, limit: u64) -> Result<bool, Error> {
+    let hex = abi::hex(&node);
     let mut ended = never_checked(ctx, &node)?;
     ended |= steered::taken_off(ctx, &node);
     let limit = limit.clamp(1, u64::from(MAX_PAGE));
@@ -1906,12 +1909,8 @@ async fn lost(ctx: &Ctx, node: Vec<u8>, limit: u64) -> Result<(), Error> {
     for provider in waited_for(ctx)? {
         ended |= swept(ctx, &provider).await?;
     }
-    if !ended {
-        return Err(not_found(format!(
-            "no open call is named to node {hex}, and no queued call is left without an account"
-        )));
-    }
-    halo_queue::lost_on(ctx, left, &Op::Lost { node, limit }).await
+    halo_queue::lost_on(ctx, left, &Op::Lost { node, limit }).await?;
+    Ok(ended)
 }
 
 /// The providers a call waits for an account of.
@@ -2232,8 +2231,9 @@ pub fn describe(op: &Op) -> describe::Description {
             "Withdraw the calls delivered as named".to_owned(),
             Vec::new(),
         ),
+        #[allow(deprecated)]
         Op::Hear => (
-            "Hear from halo each node that stops running model".to_owned(),
+            "Do nothing: halo tells model of its nodes by itself".to_owned(),
             Vec::new(),
         ),
         Op::Lost { node, limit } => (

@@ -7,7 +7,7 @@ use ::program::{
 };
 use abi::role::halo::http::Method;
 use borsh::{BorshDeserialize, BorshSerialize};
-use identity_contract::AccountNumber;
+use identity_role::AccountNumber;
 use programs::{Entry, Genesis, Programs};
 use store::Item;
 
@@ -1329,8 +1329,6 @@ fn a_placed_node_keeps_its_calls_and_once_unplaced_they_go_back_for_another_read
 #[test]
 fn a_node_that_stops_running_model_gives_its_calls_back_with_no_one_sending_lost() {
     let chain = chain();
-    let anyone = Origin::Signed(OTHER_KEY.to_vec());
-    chain.submit(anyone, PROGRAM, &Op::Hear).unwrap();
     say(&chain, OWNER_KEY, NODE, "a");
     say(&chain, OWNER_KEY, OTHER, "b");
     ask(&chain, HARNESS, Some("a"));
@@ -1339,6 +1337,21 @@ fn a_node_that_stops_running_model_gives_its_calls_back_with_no_one_sending_lost
     chain.at(chain.env(PROGRAM).height + 2, 0);
     assert!(pending(&chain, NODE).is_empty());
     assert_eq!(pending(&chain, OTHER), [(1, "b".to_owned())]);
+}
+
+#[test]
+fn halo_may_tell_model_of_a_node_that_runs_it_or_left_nothing_and_is_refused_neither() {
+    let chain = chain();
+    say(&chain, OWNER_KEY, NODE, "a");
+    ask(&chain, HARNESS, Some("a"));
+    let told = |node: [u8; 32]| {
+        let payload = placed_trait::takes_less(node.to_vec());
+        chain.submit_raw(Origin::Program(halo::PROGRAM.into()), PROGRAM, payload)
+    };
+    told(NODE).unwrap();
+    assert_eq!(pending(&chain, NODE), [(1, "a".to_owned())]);
+    unplaced(&chain, OTHER);
+    told(OTHER).unwrap();
 }
 
 #[test]

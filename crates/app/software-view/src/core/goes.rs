@@ -1,7 +1,7 @@
 //! What a vote on the network's own core puts up, the core or the rules it brings, and the votes
 //! already open for the same (README).
-use valset_contract::protocol::{Activation, Platform, Source, Upgrade, after_opening};
-use valset_contract::{Begin, CoreUpdate, Later, Motion, Open};
+use validators_role::protocol::{Activation, Platform, Source, Upgrade, after_opening};
+use validators_role::{Begin, CoreUpdate, Later, Motion, Open};
 use view::prelude::*;
 
 use vote_view::open::Vote;

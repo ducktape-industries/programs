@@ -1,5 +1,6 @@
 //! Who connects a domain and opens an address on it, and who reads it.
 use ::program::code;
+use resource_trait::{Posting, Resources as _, To, What};
 
 use super::hosted::*;
 use crate::*;
@@ -89,6 +90,43 @@ fn its_conversation_follows_who_reads_it() {
             panic!("the mailboxes an account reads")
         };
         assert_eq!(listed.items.len(), usize::from(reads));
+    }
+}
+
+#[test]
+fn a_mailbox_is_named_and_kept_to_its_readers_whoever_asks() {
+    let world = World::opened();
+    let ctx = world.rows();
+    let named = |what: What| Email::describe(&ctx, what).unwrap();
+    let object = |kind: &str, id: &str| What::Object {
+        kind: kind.into(),
+        id: id.into(),
+        part: Vec::new(),
+    };
+    let by_its_key = What::Item {
+        key: address_key(SUPPORT),
+    };
+    for what in [object(MAILBOX, "1"), by_its_key] {
+        let support = named(what).unwrap();
+        assert_eq!(support.at.resource, resource(PROGRAM, 1));
+        let label = support.label.unwrap();
+        assert_eq!(
+            (label.title.as_str(), label.path),
+            (SUPPORT, vec!["1".to_owned()])
+        );
+    }
+    let gone = What::Item {
+        key: address_key("gone@example.org"),
+    };
+    for what in [object(MAILBOX, "2"), object("room", "1"), gone] {
+        assert_eq!(named(what), None);
+    }
+    let access = Email::access(&ctx, MAILBOX, "1").unwrap().unwrap();
+    assert_eq!((access.posting, access.threads), (Posting::Asked, false));
+    let who = [ORTHORY, KEVIN].map(Principal::Account).to_vec();
+    for to in [To::Post, To::TakePart, To::BeNamed, To::Answer] {
+        let let_in = Email::admits(&ctx, MAILBOX, "1", to, who.clone()).unwrap();
+        assert_eq!(let_in, [Principal::Account(ORTHORY)]);
     }
 }
 

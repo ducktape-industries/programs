@@ -12,13 +12,14 @@ pub use ::program::{AccountNumber, BlobId, NetworkId, Principal};
 pub use abi::hex;
 use abi::open::Open;
 use borsh::{BorshDeserialize, BorshSchema, BorshSerialize};
+pub use conversations_contract::link::{CHAT_AT, CHAT_EMBEDDED, of_chat};
 use conversations_contract::{Block, NewsTold, Undone};
 pub use conversations_contract::{FILES_ROOT, foreign_of, is_foreign};
 pub use crosspond_trait::LinkId;
 pub use discussed::{
     ROOM, address_of_place, address_of_root_key, place, resource, resource as room, room_of,
 };
-pub use identity_contract::{Category, FOREIGN, Face, Kind, Profile, Standing};
+pub use identity_role::{Category, FOREIGN, Kind, Known, Profile, Standing};
 pub use mls_groups::{Group, Leaf, credential};
 pub use rooms_trait::RoomName;
 pub use rooms_trait::direct::{
@@ -38,7 +39,7 @@ pub fn owned_key(channel_id: &str) -> Vec<u8> {
 }
 
 pub fn conversation_path(at: &conversations_contract::Address, seq: u64) -> Vec<String> {
-    conversations_contract::link::chat_path(conversations_contract::link::CHAT_AT, at, seq)
+    conversations_contract::link::chat_path(CHAT_AT, at, seq)
 }
 
 pub const RULES: &str = "rules";
@@ -134,9 +135,15 @@ pub enum Op {
     } = 63,
     #[tool_op(ends = at_once, description = "From crosspond only: a network joined this one's door, so its pond room opens and greeting is posted there.", example = examples::pond)]
     Pond { greeting: Vec<Block>, link: LinkId } = 64,
-    #[tool_op(ends = at_once, description = "From conversations only, in a build from before Written: what Written says.", example = examples::told)]
+    #[deprecated(
+        note = "whoever keeps a room's messages tells of each write by the trait `written`"
+    )]
+    #[tool_op(ends = at_once, description = "Refused: whoever keeps a room's messages tells chat of each write by the trait written, not by an op of chat's own.")]
     Told(conversations_contract::Told) = 73,
-    #[tool_op(ends = at_once, description = "From conversations only: it took a page of the messages chat kept before conversations, so chat lets them go.", example = examples::handed)]
+    #[deprecated(
+        note = "chat holds no messages: whoever keeps its rooms' conversations has them all"
+    )]
+    #[tool_op(ends = at_once, description = "Changes nothing: it told chat which of the messages it once kept itself had been taken over.")]
     Handed { through: Vec<u8> } = 75,
     #[tool_op(ends = at_once, description = "Delete somebody else's message in a room you moderate: its owner, or whom the owner lets write it. Your own you delete with conversations' Delete, anywhere.", example = examples::delete_message)]
     DeleteMessage { channel_id: String, seq: u64 } = 76,
@@ -162,7 +169,10 @@ pub enum Op {
         write: SentWrite,
         delivery: crosspond_trait::Delivery,
     } = 82,
-    #[tool_op(ends = at_once, description = "From conversations only: something was written in a room. Chat seats who posted there, where the room is open to every poster, and sends it on over the room's link.", example = examples::written)]
+    #[deprecated(
+        note = "whoever keeps a room's messages tells of each write by the trait `written`"
+    )]
+    #[tool_op(ends = at_once, description = "Refused: whoever keeps a room's messages tells chat of each write by the trait written, not by an op of chat's own.")]
     Written(conversations_contract::Written) = 83,
     #[tool_op(ends = at_once, description = "Chat's own after a room is unlinked: takes back the files its messages offered the other side, a page a block. From anyone else it takes back only what no link still needs.", example = examples::withdraw_offers)]
     WithdrawOffers {
@@ -188,8 +198,8 @@ pub enum Op {
         value: Option<String>,
         over: Option<String>,
     } = 88,
-    #[tool_op(ends = at_once, description = "Sent by ownership as a room is handed to another owner there, for chat to read whose it is now from ownership's record. Anyone may; it changes nothing the record doesn't say.", example = examples::transferred)]
-    Transferred { event: ownership_contract::KeyEvent } = 89,
+    #[tool_op(ends = at_once, description = "What an ownership program that was built before the trait `resource` told it (changed_hands) sends as a room is handed to another owner there, for chat to read whose it is now from ownership's record. Anyone may; it changes nothing the record doesn't say.", example = examples::transferred)]
+    Transferred { event: KeyEvent } = 89,
     #[tool_op(ends = at_once, description = "From conversations only: what an encrypted direct room tells the other person's network, carried over the link.", example = examples::news)]
     News(NewsTold) = 90,
     #[tool_op(ends = at_once, description = "From crosspond only: what became of such news, handed on to conversations.", example = examples::news_delivered)]
@@ -204,6 +214,12 @@ pub enum Op {
         address: String,
         on: bool,
     } = 92,
+}
+
+/// What ownership told of an item handed to another owner before it told so by the trait `resource`.
+#[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
+pub enum KeyEvent {
+    Transferred { key: Vec<u8> },
 }
 
 #[derive(BorshSerialize, BorshDeserialize, BorshSchema, Debug, Clone, PartialEq, Eq)]
@@ -267,7 +283,7 @@ pub enum Query {
         page: PageRequest,
     } = 7,
     #[ask(Reply::Accounts(PageResponse<Profile>))]
-    #[tool_query(description = "Every account's profile as identity keeps it, a page at a time by number. To find somebody by name ask identity's Named.", example = examples::accounts)]
+    #[tool_query(description = "Every account's profile as identity keeps it, a page at a time by number. To find somebody by name ask identity's Find.", example = examples::accounts)]
     Accounts { page: PageRequest } = 10,
     #[ask(Reply::Names(Vec<(String, String)>))]
     #[tool_query(description = "The names of the rooms ids names, each as (id, name); an id no room has is left out.", example = examples::names)]
@@ -312,14 +328,24 @@ pub enum Query {
     #[ask(Reply::Link(Option<conversations_contract::Linked>))]
     #[tool_query(description = "For conversations: the room, and the message's seq, that the end of a chat link names.", example = examples::link_tail)]
     Link { tail: Vec<String> } = 61,
+    #[deprecated(
+        note = "chat holds no messages: ask whoever keeps its rooms' conversations for them"
+    )]
     #[ask(Reply::Held(conversations_contract::Held))]
-    #[tool_query(description = "For conversations: the next rows of the messages chat kept before it.", example = examples::held)]
+    #[tool_query(
+        description = "Answers no rows: it handed over the messages chat once kept itself."
+    )]
     Held { limit: u32 } = 62,
     #[ask(Reply::Label(Option<conversations_contract::Label>))]
     #[tool_query(description = "For conversations: what a room is called, and the path of its link.", example = examples::label)]
     Label { kind: String, id: String } = 63,
+    #[deprecated(
+        note = "chat holds no messages: ask whoever keeps its rooms' conversations for them"
+    )]
     #[ask(Reply::Holds(bool))]
-    #[tool_query(description = "For conversations: whether chat still keeps a message by this id from before it.", example = examples::holds)]
+    #[tool_query(
+        description = "Answers false: it said whether chat still kept a message by this id itself."
+    )]
     Holds { message_id: String } = 64,
     #[ask(Reply::Member(Option<MemberRow>))]
     #[tool_query(description = "One account's seat in a room with when it was taken, or null.", example = examples::member)]

@@ -225,7 +225,6 @@ pub(super) fn answer(
         Query::Told {
             after: Some(after), ..
         } => told_since(notices, after, |notice| in_words(notice, true)),
-        Query::Received { .. } => Reply::Received(None),
         Query::Asks { .. } => Reply::Asks(Vec::new()),
         other => panic!("Desk asked of the notices {other:?}"),
     }
@@ -376,7 +375,10 @@ fn a_phone_beside_a_tidied_desk_shows_that_desk_and_a_row_either_takes_off_stays
 fn is_seated_in_founders(device: &mut Device) {
     let host = device.cx.host();
     host.handle::<Asked<messaging_trait::Asked>>(|query| match query {
-        messaging_trait::Query::Heard { .. } => Ok(hears(&["founders"])),
+        messaging_trait::Query::Heads {
+            of: messaging_trait::Places::HeardBy(_),
+            ..
+        } => Ok(hears(&["founders"])),
         other => panic!("the sidebar asked of what is said {other:?}"),
     });
     called(&device.cx, |id| Some(format!("#{id}")));

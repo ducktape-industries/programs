@@ -127,31 +127,32 @@ pub(super) enum Elsewhere {
     NetworkSettings,
     /// Network settings, from beside what they hold back.
     WhatHoldsItBack,
+    /// Where the network's files are kept.
+    Storage,
     /// The screen of whatever runs builds on a computer, where what they use of it shows.
     Runner,
 }
 
-impl Elsewhere {
-    fn place(self, view: &Nodes) -> Option<(&str, &'static [&'static str])> {
-        match self {
-            Elsewhere::Software => Some((updates_contract::PROGRAM, &[])),
-            Elsewhere::NetworkSettings | Elsewhere::WhatHoldsItBack => {
-                Some((valset_contract::PROGRAM, &["settings"]))
-            }
-            Elsewhere::Runner => Some((view.runner.program()?, &[])),
-        }
-    }
-}
-
 fn link(view: &Nodes, place: Elsewhere) -> Option<String> {
-    let (program, path) = place.place(view)?;
-    ducklink::mint(view.chain.as_deref()?, program, path)
+    let seats = &view.seats;
+    let (seat, path): (&view::Seat, &[&str]) = match place {
+        Elsewhere::Software => (&seats.software, &[]),
+        Elsewhere::NetworkSettings | Elsewhere::WhatHoldsItBack => (&seats.votes, &["settings"]),
+        Elsewhere::Storage => (&seats.blobs, &[]),
+        Elsewhere::Runner => (&seats.runner, &[]),
+    };
+    seat.mint(view.chain.as_deref()?, path)
 }
 
 /// The app's own page in Software, whose route is the id it runs by.
 pub(super) fn link_to_app(view: &Nodes, app: &str) -> Option<String> {
-    let path: Vec<&str> = app.split('/').collect();
-    ducklink::mint(view.chain.as_deref()?, updates_contract::PROGRAM, &path)
+    let path = software_trait::page_of(app);
+    view.seats.software.mint(view.chain.as_deref()?, &path)
+}
+
+/// A page of Nodes itself, for a press that Back returns from to where it was.
+pub(super) fn link_here(view: &Nodes, path: &[&str]) -> Option<String> {
+    ducklink::mint(view.chain.as_deref()?, halo_contract::PROGRAM, path)
 }
 
 pub(super) fn opens(
@@ -164,6 +165,7 @@ pub(super) fn opens(
         Elsewhere::Software => ("nodes-to-software", say!(open_software)),
         Elsewhere::NetworkSettings => ("nodes-to-network-settings", say!(open_network_settings)),
         Elsewhere::WhatHoldsItBack => ("nodes-to-what-holds-it-back", say!(open_network_settings)),
+        Elsewhere::Storage => ("nodes-to-storage", say!(open_storage)),
         Elsewhere::Runner => ("nodes-to-runner", say!(see_what_is_used)),
     };
     let link = link(view, place)?;

@@ -8,7 +8,7 @@ mod tests;
 
 use conversations_contract::{SealedPost, credential, text_without_its_code};
 use email_contract::{Noted as EarlierMail, NotedBy as OfMail, PROGRAM as EMAIL};
-use encryption_contract::Noted as OfItem;
+use encryption_role::Noted as OfItem;
 use mls_member::{Heard, Past};
 use notifier_trait::Sealed;
 

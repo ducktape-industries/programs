@@ -42,8 +42,8 @@ pub(super) fn is_drawn(cx: &TestAppContext, item: &str) -> bool {
 pub(super) fn three_put_together_and_two_opened_after() -> Workspace {
     let tree = Tree::default();
     tree.put(Parent::Top, folder(1, "feat"));
-    tree.put(Parent::Folder(1), filed("chat/infra", Parent::Folder(1)));
-    tree.put(Parent::Top, filed("chat/general", Parent::Top));
+    tree.put(Parent::Folder(1), filed("chat/infra"));
+    tree.put(Parent::Top, filed("chat/general"));
     let mut held = sharing(tree);
     let open = |held: &mut Workspace, items: &[&str]| {
         for item in items {

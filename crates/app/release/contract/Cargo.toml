@@ -10,9 +10,9 @@ borsh = { workspace = true }
 crosspond-trait = { path = "../../../traits/crosspond" }
 notifier-trait = { path = "../../../traits/notifier" }
 program = { path = "../../../sdk/program" }
-programs-contract = { path = "../../../system/programs/contract" }
+programs-role = { path = "../../../roles/programs" }
 protocol = { path = "../../../sdk/protocol" }
 release-protocol = { path = "../../../protocols/release" }
-scheduler-contract = { path = "../../../system/scheduler/contract" }
+scheduler-role = { path = "../../../roles/scheduler" }
 store = { path = "../../../sdk/store" }
 subscriber-trait = { path = "../../../traits/subscriber" }

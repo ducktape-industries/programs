@@ -1,10 +1,20 @@
 //! Whom a query about relations is answered: the chain reads all; any other reader reads what
 //! concerns the account identity says the query is read for, and a program asking for itself also
-//! reads what its own objects tell, and at the push role each notice it carries.
+//! reads what its own objects tell, and at the push role each notice it carries to a phone.
 use ::program::{Error, Origin, ProgramId, QueryCtx, unauthorized};
-use identity_contract::{Reading, ReadingAccount as _};
+use identity_role::{Reading, ReadingAccount as _};
 
 use crate::{AccountNumber, CARRIER, Change};
+
+/// Whether the program at the push role asks, for itself: it wakes the phones of whom a notice is to and
+/// puts what it says in the letter.
+pub(crate) fn is_the_carrier(ctx: &QueryCtx) -> bool {
+    let env = ctx.env();
+    match (&env.origin, ctx.reads_for(), env.role(CARRIER)) {
+        (Origin::Program(asking), None, Ok(carrier)) => asking == carrier,
+        _ => false,
+    }
+}
 
 pub(crate) struct Reader {
     reading: Reading,
@@ -36,6 +46,13 @@ impl Reader {
         }
     }
 
+    pub(crate) fn reads_told(&self, ctx: &QueryCtx, to: AccountNumber) -> Result<(), Error> {
+        match is_the_carrier(ctx) {
+            true => Ok(()),
+            false => self.reads(to),
+        }
+    }
+
     pub(crate) fn holds(&self, ctx: &QueryCtx, program: &str) -> Result<bool, Error> {
         match (&self.program, &self.reading) {
             (_, Reading::Chain) => Ok(true),
@@ -52,12 +69,7 @@ impl Reader {
     }
 
     pub(crate) fn reads_notice(&self, ctx: &QueryCtx, change: &Change) -> Result<(), Error> {
-        let env = ctx.env();
-        let carries_it = match (&self.program, env.role(CARRIER)) {
-            (Some(asking), Ok(carrier)) => asking == carrier,
-            _ => false,
-        };
-        match carries_it {
+        match is_the_carrier(ctx) {
             true => Ok(()),
             false => self.reads_change(ctx, change),
         }

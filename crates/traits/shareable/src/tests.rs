@@ -3,9 +3,9 @@
 //! else, and identity alone tells the shop of a key.
 use std::path::Path;
 
-use access_contract::{Query as Lists, Readable, Reply as Told};
-use identity_contract::ResourceAddress;
-use identity_contract::mock::{HostIdentity as _, Roster};
+use access_role::{Query as Lists, Readable, Reply as Told};
+use identity_role::ResourceAddress;
+use identity_role::mock::{HostIdentity as _, Roster};
 use program::implements::{Called, Implements};
 use program::within::{Within, record};
 use program::{Env, MockHost, Program, Roles, code};
@@ -255,8 +255,8 @@ fn a_key_is_taken_for_what_is_shown_to_read_it_and_by_whoever_may_show_it() {
 #[test]
 fn a_client_written_from_the_guide_asks_identity_by_the_tags_it_has() {
     let guide = include_str!("../README.md");
-    let asked = identity_contract::Query::Opens { key: vec![1; 32] };
-    let told = identity_contract::Reply::Opens(None);
+    let asked = identity_role::Query::Opens { key: vec![1; 32] };
+    let told = identity_role::Reply::Opens(None);
     let asks = format!("being the public key: tag {},", abi::encode(&asked)[0]);
     let answers = format!("The answer is tag {} ", abi::encode(&told)[0]);
     assert!(guide.contains(&asks), "{asks}");

@@ -30,9 +30,9 @@ abi = { workspace = true }
 borsh-json = { workspace = true }
 ducklink = { workspace = true }
 typed-link = { path = "../../lib/typed-link" }
-programs-contract = { path = "../../system/programs/contract" }
-identity-contract = { path = "../../system/identity/contract" }
-ownership-contract = { path = "../../system/ownership/contract" }
+programs-role = { path = "../../roles/programs" }
+identity-role = { path = "../../roles/identity" }
+ownership-role = { path = "../../roles/ownership" }
 messaging-trait = { path = "../../traits/messaging" }
 resource-trait = { path = "../../traits/resource" }
 profile-trait = { path = "../../traits/profile" }

@@ -8,11 +8,9 @@ use abi::NetworkId;
 use abi::kernel::scheduler::EntryId;
 pub use abi::role::halo::{Capability, http};
 use borsh::{BorshDeserialize, BorshSchema, BorshSerialize};
-pub use identity_contract::AccountNumber;
+pub use identity_role::AccountNumber;
 pub use pending_trait::{Delivery, Event};
 pub use store::{PageRequest, PageResponse};
-
-pub const OWNED: [&str; 1] = [<state::Service as store::Kind>::KIND];
 
 pub const CATALOG_BASE: &str = "catalog:";
 pub const HEALTH_BASE: &str = "health:";
@@ -112,7 +110,7 @@ pub const PROGRAM: &str = "ducktape-industries/egress";
 #[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
 pub struct RegisteredService {
     pub name: String,
-    pub owner: ownership_contract::Party,
+    pub owner: ownership_role::Party,
     pub nodes: Vec<Vec<u8>>,
     pub registered: u64,
 }
@@ -175,7 +173,7 @@ pub enum Op {
 pub enum Servers {
     Nobody,
     Anyone,
-    Policy(ownership_contract::PolicyId),
+    Policy(ownership_role::PolicyId),
 }
 
 pub use query::{Query, ask};

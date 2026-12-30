@@ -8,7 +8,7 @@ use ::program::{
 use abi::Refusal;
 use abi::open::Open;
 use mls_groups::{Ends, Followed, person};
-use scheduler_contract::again_next_block;
+use scheduler_role::again_next_block;
 use store::Map;
 
 use crate::foreign::{foreign_of, is_foreign, network_named};

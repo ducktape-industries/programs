@@ -9,6 +9,9 @@ pub struct Updates;
 
 impl Program for Updates {
     const NAME: &'static str = PROGRAM;
+    const IMPLEMENTS: Option<::program::implements::Implements> =
+        Some(::program::implements!(Updates: software_trait));
+    const ASKS: ::program::implements::Traits = ::program::asks!();
     type Op = Op;
     type Query = Query;
     type Reply = Reply;

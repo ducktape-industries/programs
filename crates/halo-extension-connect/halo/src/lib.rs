@@ -47,7 +47,7 @@ impl Awaiting for Door {
     async fn execute(ctx: Ctx, event: Event) -> Result<(), Error> {
         match event {
             Event::Placed { .. } => {
-                halo_contract::placed_opens(&ctx, &[LANE], &connect::Op::OpenLanes).await
+                halo_role::placed_opens(&ctx, &[LANE], &connect::Op::OpenLanes).await
             }
             Event::Lane {
                 lane,

@@ -20,18 +20,9 @@ fn newer_rules_begin() -> (TestAppContext, Held) {
         accounts_offered: NEEDS_NEWER,
         ..Network::default()
     });
-    chain.borrow_mut().adopted.push(Adoption {
-        at: HEIGHT,
-        upgrade: Upgrade {
-            previous: Activation {
-                version: RUNNING,
-                from: RULES_BEGAN,
-            },
-            next: Activation {
-                version: RUNNING + 1,
-                from: BEGIN,
-            },
-        },
+    chain.borrow_mut().begins.push(Activation {
+        version: RUNNING + 1,
+        from: BEGIN,
     });
     cx.host().stand::<Valset>().moved();
     cx.run_until_parked();

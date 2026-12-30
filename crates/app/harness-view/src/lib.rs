@@ -68,7 +68,8 @@ use create::{Draft, EDIT_PLACE, NEW_PLACE};
 use detail::Detailed;
 use fence_view::Fences;
 use harness_contract::Asking;
-use identity_contract::Contract as Identity;
+use identity_role::Change;
+use identity_role::act::{Pause, RevokeMany, SetAccount, SetName};
 pub use look::Look;
 use offers::Offers;
 use roll::Roll;
@@ -78,7 +79,7 @@ use talk::{Beside, Talk};
 use told::{Told, tell};
 use ui::model_pick::Picked;
 use words::{Called, name_alone};
-use working_view::Waits;
+use working_view::{Kinds, Waits};
 
 #[derive(Default, Serialize, Deserialize)]
 pub struct Agents {
@@ -161,9 +162,15 @@ pub struct Agents {
     /// The program that keeps the network's files, for the links to them.
     #[serde(default)]
     files: view::Seat,
+    /// The program that keeps the network's rooms, for the links to them.
+    #[serde(default)]
+    keeps_rooms: view::Seat,
     /// The program that asks models for the network's agents, for the links to its accounts.
     #[serde(default)]
     models: view::Seat,
+    /// What each program keeps, by the roles filled here.
+    #[serde(skip)]
+    kinds: Reread<Kinds>,
     #[serde(skip)]
     detail: Told<Detailed>,
     #[serde(default)]
@@ -331,11 +338,11 @@ pub(crate) struct AgentMenu {
 
 pub(crate) fn standing_toggle(
     agent: u64,
-    standing: identity_contract::Standing,
+    standing: identity_role::Standing,
 ) -> (&'static str, &'static str, Arm) {
     match standing {
-        identity_contract::Standing::Suspended => ("resume", say!(resume), Arm::Resume(agent)),
-        identity_contract::Standing::Active | identity_contract::Standing::Revoked => {
+        identity_role::Standing::Suspended => ("resume", say!(resume), Arm::Resume(agent)),
+        identity_role::Standing::Active | identity_role::Standing::Revoked => {
             ("suspend", say!(suspend), Arm::Suspend(agent))
         }
     }
@@ -358,9 +365,9 @@ pub(crate) fn log_refused(host: &Host, what: &str, refusal: &Error) {
 
 pub(crate) fn agent_state(card: &read::Card) -> State {
     match card.setup.standing {
-        identity_contract::Standing::Suspended => return State::Suspended,
-        identity_contract::Standing::Revoked => return State::Revoked,
-        identity_contract::Standing::Active => {}
+        identity_role::Standing::Suspended => return State::Suspended,
+        identity_role::Standing::Revoked => return State::Revoked,
+        identity_role::Standing::Active => {}
     }
     if crate::words::names_no_provider(&card.setup.configured) {
         return State::Unconfigured;
@@ -424,6 +431,10 @@ impl Agents {
 }
 
 impl Agents {
+    pub(crate) fn kinds(&self) -> &Kinds {
+        Kinds::now(&self.kinds)
+    }
+
     fn asks_a_person(&self, card: &read::Card) -> bool {
         let (names, whose_move) = (self.accounts.names(), self.whose_move.as_ref());
         whose_move.is_some_and(|whose_move| work::waits_for_a_person(card, names, whose_move))
@@ -500,10 +511,17 @@ impl View for Agents {
         cx.follow_seat(self, files_trait::NAME, |view| &mut view.files, |_, _| {});
         cx.follow_seat(
             self,
+            rooms_trait::NAME,
+            |view| &mut view.keeps_rooms,
+            Self::settle_front,
+        );
+        cx.follow_seat(
+            self,
             harness_provider_trait::NAME,
             |view| &mut view.models,
             Self::settle_front,
         );
+        Kinds::follow(self, |view| &mut view.kinds, cx, Self::settle_front);
         view::unsent::Records::follow(cx);
         self.visits = view::Visits::follow(
             cx,
@@ -1184,11 +1202,11 @@ impl Agents {
         let named = async move {
             let names = view::accounts::named(&host, [agent]).await?;
             let face = names.faces().next().cloned();
-            let calls = face.as_ref().and_then(|face| match &face.kind {
-                identity_contract::Kind::Program {
+            let calls = face.as_ref().and_then(|face| match face.kind.read()? {
+                identity_role::Kind::Program {
                     script: Some(script),
                     ..
-                } => Some(script.calls.clone()),
+                } => Some(script.calls),
                 _ => None,
             });
             let harnessed = match calls {
@@ -1203,16 +1221,16 @@ impl Agents {
         self.routing = Some(cx.land(named, move |view, read, cx| {
             view.routing = None;
             match read {
-                Ok((Some(face), harnessed)) => match &face.kind {
-                    identity_contract::Kind::Program {
+                Ok((Some(face), harnessed)) => match face.kind.read() {
+                    Some(identity_role::Kind::Program {
                         script: Some(_), ..
-                    } if harnessed => view.go(Screen::Agent(agent), cx),
-                    identity_contract::Kind::Program {
+                    }) if harnessed => view.go(Screen::Agent(agent), cx),
+                    Some(identity_role::Kind::Program {
                         manager,
-                        category: identity_contract::Category::Agent,
+                        category: identity_role::Category::Agent,
                         script: None,
                         ..
-                    } if Some(*manager) == view.me => view.resume(agent, &face.name, cx),
+                    }) if Some(manager) == view.me => view.resume(agent, &face.name, cx),
                     _ => {
                         let why = say!(name_isnt_agent_of_yours, name = face.called());
                         view.leads_nowhere(why, cx);
@@ -1336,21 +1354,25 @@ impl Agents {
             self.sheet = None;
         }
         let work = async move {
-            let op = match arm {
+            let paused = matches!(arm, Arm::Suspend(_));
+            match arm {
                 Arm::Close(thread) => {
                     let close = harness_contract::Op::Close { thread };
-                    return sends::op::<harness_contract::Contract>(&host, close).await;
+                    sends::op::<harness_contract::Contract>(&host, close).await
                 }
-                Arm::Remove(account) => identity_contract::Op::SetScript {
-                    account,
-                    script: None,
-                },
-                Arm::Rename(account) => identity_contract::Op::SetName { account, name },
-                Arm::Suspend(account) => identity_contract::Op::Suspend { account },
-                Arm::Resume(account) => identity_contract::Op::Resume { account },
-                Arm::Revoke(account) => identity_contract::Op::Revoke { account },
-            };
-            sends::op::<Identity>(&host, op).await
+                Arm::Remove(account) => {
+                    let changes = vec![Change::Script(None)];
+                    sends::by_trait(&host, SetAccount { account, changes }).await
+                }
+                Arm::Rename(account) => sends::by_trait(&host, SetName { account, name }).await,
+                Arm::Suspend(account) | Arm::Resume(account) => {
+                    sends::by_trait(&host, Pause { account, paused }).await
+                }
+                Arm::Revoke(account) => {
+                    let accounts = vec![account];
+                    sends::by_trait(&host, RevokeMany { accounts }).await
+                }
+            }
         };
         cx.hear(work, move |view, ended, cx| {
             view.acted(arm, &sent, ended.err(), cx);

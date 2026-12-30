@@ -1,6 +1,7 @@
 //! The headless half hands the app this network's mark, even when no profile pane is open.
-use logo_view::{Digest, logo};
 use view::prelude::*;
+
+use crate::logo::{Digest, logo};
 
 #[derive(Default)]
 pub struct Mark {

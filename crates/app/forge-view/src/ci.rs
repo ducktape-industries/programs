@@ -45,10 +45,7 @@ impl Asked {
 }
 
 async fn not_run(host: Host, ask: ask::Unstarted) -> Result<Option<NotRun>, Error> {
-    let filled = host.query(programs_contract::ask::Filled).await?;
-    let mut filled = filled.into_iter();
-    let ci = filled.find(|filled| filled.role == forge_ci_contract::ROLE);
-    let Some(program) = ci.map(|ci| ci.program) else {
+    let Some(program) = host.seated(forge_ci_contract::ROLE).await? else {
         return Ok(None);
     };
     let call = Call::query(program.clone(), ask);

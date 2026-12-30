@@ -16,15 +16,17 @@ doctest = false
 abi.workspace = true
 view = { path = "../../sdk/view" }
 connect-contract = { path = "../connect/contract" }
-# the reader's own halos, whether connect stands on them, and placing it there
-hosting-view = { path = "../../sdk/hosting-view" }
+# the doors of this app's halos, what the vote lets connect do on computers, and where Nodes shows it runs
+computers-view = { path = "../../sdk/computers-view" }
 schedule-view = { path = "../../sdk/schedule-view" }
 vote-view = { path = "../../sdk/vote-view" }
 # the network's name as a product takes it
 ducklink.workspace = true
-halo-contract = { path = "../../system/halo/contract" }
+futures.workspace = true
+# the reader's own computers, and whether connect runs on them
+halo-role = { path = "../../roles/halo" }
 # connect's live code
-programs-contract = { path = "../../system/programs/contract" }
+programs-role = { path = "../../roles/programs" }
 serde.workspace = true
 
 [build-dependencies]
@@ -32,7 +34,7 @@ sentences = { path = "../../sdk/sentences" }
 
 [dev-dependencies]
 program = { path = "../../sdk/program" }
-valset-contract = { path = "../../system/valset/contract" }
+validators-role = { path = "../../roles/validators" }
 
 [package.metadata.ducktape]
 ships = true

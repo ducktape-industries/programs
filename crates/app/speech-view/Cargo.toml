@@ -22,14 +22,14 @@ resource-trait = { path = "../../traits/resource" }
 # the thread a call is written in
 messaging-trait = { path = "../../traits/messaging" }
 # the room a huddle lends, and the transcript its track carries
-huddle-contract = { path = "../huddle/contract" }
+calls-trait = { path = "../../traits/calls" }
+voice-agents-trait = { path = "../../traits/voice-agents" }
 # the agent called, at work on what it was asked
 agents-trait = { path = "../../traits/agents" }
 abi.workspace = true
 # the agent's answer heard as it is written
 working-view = { path = "../../sdk/working-view" }
-identity-contract = { path = "../../system/identity/contract" }
-programs-contract = { path = "../../system/programs/contract" }
+identity-role = { path = "../../roles/identity" }
 serde.workspace = true
 serde_json.workspace = true
 
@@ -40,8 +40,7 @@ sentences = { path = "../../sdk/sentences" }
 # the words of an answer as its feed says them
 model-wire = { path = "../../lib/model-wire" }
 speech = { path = "../../halo-extension-speech/chain" }
-identity = { path = "../../system/identity" }
-programs = { path = "../../system/programs" }
+programs-role = { path = "../../roles/programs" }
 rig = { path = "../../sdk/rig" }
 borsh.workspace = true
 

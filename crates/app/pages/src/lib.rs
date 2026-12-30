@@ -2,7 +2,6 @@
 //! one block id, and a text edit read at an older revision carried over what landed since.
 mod by_trait;
 pub mod discussed;
-mod held;
 mod history;
 mod kept;
 pub mod markdown;
@@ -18,9 +17,9 @@ mod state;
 #[cfg(test)]
 mod tests;
 #[cfg(test)]
-mod tests_filed;
+mod tests_discussed;
 #[cfg(test)]
-mod tests_held;
+mod tests_filed;
 #[cfg(test)]
 mod tests_history;
 #[cfg(test)]
@@ -42,6 +41,8 @@ mod tests_search;
 #[cfg(test)]
 mod tests_shareable;
 #[cfg(test)]
+mod tests_shelved;
+#[cfg(test)]
 mod tests_workspace;
 pub mod text;
 mod things;
@@ -51,32 +52,11 @@ mod upgrade;
 mod workspace;
 mod written;
 
-use borsh::{BorshDeserialize, BorshSchema, BorshSerialize};
 pub use notes::mentioned_in_order;
 pub use pages_contract::*;
 pub use program::Pages;
 
-/// A comment thread on one block: who opened it and how many notes it holds.
-#[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
-pub struct Thread {
-    pub thread: u64,
-    pub block: BlockId,
-    pub by: AccountNumber,
-    pub height: u64,
-    pub notes: u64,
-}
-
-/// One note of a thread, its text and marks as a block's (a mention is `<@N>`), and its block's time once notes kept it.
-#[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
-pub struct Note {
-    pub n: u64,
-    pub by: AccountNumber,
-    pub height: u64,
-    pub time: Option<u64>,
-    pub text: String,
-    pub marks: Vec<Marked>,
-}
-
+#[allow(deprecated)]
 pub fn describe(op: &Op) -> describe::Description {
     use describe::{Value, field};
     let page_field = |page: &PageId| field("page", Value::text(page.to_string()));
@@ -115,10 +95,7 @@ pub fn describe(op: &Op) -> describe::Description {
             "Bring back a removed page".to_owned(),
             vec![page_field(page)],
         ),
-        Op::Handed { .. } => (
-            "Let go of the notes conversations took".to_owned(),
-            Vec::new(),
-        ),
+        Op::Handed { .. } => ("Change nothing".to_owned(), Vec::new()),
         Op::WriteMarkdown { page, .. } => ("Write markdown".to_owned(), vec![page_field(page)]),
         Op::Kept { rest } => (
             "Read again who reads a page".to_owned(),

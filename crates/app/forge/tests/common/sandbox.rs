@@ -5,13 +5,14 @@
 //! its account ([`PROGRAMS`]) and each agent its standing ([`agent`](MemorySandbox::agent)).
 //! An agent writes through [`Runner`], the program that runs it.
 
-use identity_contract::mock::Profiles as _;
-use identity_contract::{Category, Kind, Profile, Script, Standing};
+use identity_role::mock::Profiles as _;
+use identity_role::{Category, Kind, Profile, Script, Standing};
 use program::within::Sealed;
 use program::{Env, Error, MockChain, Origin, Principal, Program, ProgramId, Reply, Roles};
 use program::{ExecCtx, MockHost, QueryCtx};
 use subscriptions_trait::{Announced, Hears, Op as Subscribing};
-use valset_contract::{Limits, QueryPolicy};
+use validators_role::Limits;
+use validators_role::mock::Network;
 
 pub const VALIDATORS: &str = "valset";
 
@@ -24,27 +25,17 @@ pub struct Validators;
 impl Program for Validators {
     const NAME: &'static str = VALIDATORS;
     type Op = ();
-    type Query = valset_contract::Query;
-    type Reply = valset_contract::Reply;
+    type Query = validators_role::Query;
+    type Reply = validators_role::Reply;
 
     fn execute(_: &ExecCtx, (): ()) -> Result<(), Error> {
         Ok(())
     }
 
     fn query(ctx: &QueryCtx, asked: Self::Query) -> Result<Self::Reply, Error> {
-        match asked {
-            valset_contract::Query::Limits => Ok(valset_contract::Reply::Limits {
-                now: LIMITS.get(ctx)?.unwrap_or(Some(Limits::default())),
-                next: None,
-            }),
-            valset_contract::Query::QueryPolicy => {
-                Ok(valset_contract::Reply::QueryPolicy(QueryPolicy::Signed))
-            }
-            _ => Err(Error::new(
-                program::code::UNSUPPORTED,
-                "only what a run may spend and who may ask is asked here",
-            )),
-        }
+        let mut network = Network::of([]);
+        network.settings.limits = LIMITS.get(ctx)?.unwrap_or(Some(Limits::default()));
+        network.answer(asked)
     }
 }
 
@@ -220,7 +211,7 @@ impl MemorySandbox {
     pub fn with_roles(roles: Roles) -> Self {
         let roles = MockHost::roles_and(roles, subscriptions_trait::NAME, WATCHER);
         let mut chain = MockChain::founded(roles);
-        identity_contract::mock::answer_identity(&chain);
+        identity_role::mock::answer_identity(&chain);
         let forge = chain.seat_awaiting::<forge::Forge>(forge::PROGRAM);
         let watcher = chain.seat::<Watcher>(WATCHER);
         let access = chain.seat::<access::Access>("access");

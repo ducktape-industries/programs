@@ -1,9 +1,10 @@
 //! updates over a MockHost whose programs role answers what is scheduled, one change a page, or which
 //! apps stand here.
 use ::program::{Env, Error, MockHost, Program, code};
-use programs_contract::{
-    Change, Entry, PageResponse, Pending, Query as ProgramsQuery, Reply as ProgramsReply, Standing,
-    View,
+use abi::open::Open;
+use programs_role::{
+    Came, Change, Course, Entry, PageRows, Pending, Query as ProgramsQuery, Reply as ProgramsReply,
+    UnderName, View, Which,
 };
 
 use crate::*;
@@ -18,8 +19,8 @@ fn named(program: &str, code: u8) -> Named {
     }
 }
 
-fn waits(program: &str, code: u8) -> Pending {
-    Pending {
+fn waits(program: &str, code: u8) -> Course {
+    Course {
         height: AT,
         change: Change::Set(Entry {
             program: program.into(),
@@ -27,30 +28,39 @@ fn waits(program: &str, code: u8) -> Pending {
             params: vec![5],
         }),
         by: None,
+        asked: None,
+        source: None,
+        came: Came::Waits { after: Vec::new() },
     }
 }
 
-fn host(waiting: Vec<Pending>) -> MockHost {
+fn host(waiting: Vec<Course>) -> MockHost {
     let host = MockHost::default();
     host.borrow_mut().siblings.insert(
         MockHost::role(abi::role::PROGRAMS),
         Box::new(move |_: Env, request: &[u8]| {
-            let ProgramsQuery::Scheduled { page } = abi::decode(request).unwrap() else {
-                panic!("updates asks programs only Scheduled");
+            let ProgramsQuery::Changes {
+                of: Which::Waiting,
+                page,
+            } = abi::decode(request).unwrap()
+            else {
+                panic!("updates asks programs only which changes wait");
             };
             let at = page.after.map_or(0, |after| usize::from(after[0]));
             let next = at + 1;
-            Ok(abi::encode(&ProgramsReply::Scheduled(PageResponse {
-                height: 10,
-                items: waiting.get(at).cloned().into_iter().collect(),
-                next: (next < waiting.len()).then(|| vec![next as u8]),
-            })))
+            Ok(abi::encode(&ProgramsReply::Changes {
+                as_one: true,
+                page: PageRows {
+                    items: waiting.get(at).map(Open::of).into_iter().collect(),
+                    next: (next < waiting.len()).then(|| vec![next as u8]),
+                },
+            }))
         }),
     );
     host
 }
 
-fn whole(waiting: Vec<Pending>, changes: Vec<Named>) -> Result<(), Error> {
+fn whole(waiting: Vec<Course>, changes: Vec<Named>) -> Result<(), Error> {
     let host = host(waiting);
     host.attempt(|| Updates::execute(&host.exec(MockHost::env(PROGRAM)), Op::Whole { changes }))
 }
@@ -84,7 +94,7 @@ fn one_change_programs_did_not_take_refuses_them_all_naming_it() {
 
 #[test]
 fn a_change_that_waits_already_for_another_block_refuses_the_set_saying_whose_and_which() {
-    let already = |program: &str, code, by| Pending {
+    let already = |program: &str, code, by| Course {
         height: AT + 1,
         by,
         ..waits(program, code)
@@ -113,7 +123,7 @@ fn a_change_that_waits_already_for_another_block_refuses_the_set_saying_whose_an
     assert_eq!(whole(all_already.collect(), sent()), Ok(()));
 }
 
-fn whole_now(waiting: Vec<Pending>, passes: bool) -> Result<(), Error> {
+fn whole_now(waiting: Vec<Course>, passes: bool) -> Result<(), Error> {
     let brought = |program: &str, code: u8| Brought {
         program: program.into(),
         code: BlobId::Sha256([code; 32]),
@@ -126,7 +136,7 @@ fn whole_now(waiting: Vec<Pending>, passes: bool) -> Result<(), Error> {
 
 #[test]
 fn votes_that_name_no_block_are_kept_where_all_they_bring_waits_for_one() {
-    let at = |height, program: &str, code| Pending {
+    let at = |height, program: &str, code| Course {
         height,
         ..waits(program, code)
     };
@@ -157,7 +167,7 @@ fn votes_that_passed_and_brought_nothing_are_refused_and_votes_still_counted_are
 
 #[test]
 fn scheduled_answers_the_changes_that_stand_a_view_among_them() {
-    let view = Pending {
+    let view = Course {
         change: Change::SetView(View {
             name: "explorer".into(),
             view: BlobId::Sha256([4; 32]),
@@ -174,27 +184,31 @@ fn scheduled_answers_the_changes_that_stand_a_view_among_them() {
 
 fn stands_here(here: &'static [&'static str], coming: &'static [&'static str]) -> MockHost {
     let host = MockHost::default();
-    let stands = move |name: String| Standing {
-        program: here.contains(&name.as_str()).then(|| Entry {
+    let stands = move |name: String| {
+        let runs = here.contains(&name.as_str()).then(|| Entry {
             program: name.clone(),
             code: BlobId::Sha256([1; 32]),
             params: Vec::new(),
-        }),
-        view: None,
-        waits: match coming.contains(&name.as_str()) {
-            true => vec![waits(&name, 1)],
-            false => Vec::new(),
-        },
-        names: vec![name],
+        });
+        let waits = coming.contains(&name.as_str()).then(|| Pending {
+            height: AT,
+            change: waits(&name, 1).change,
+            by: None,
+        });
+        Open::of(&UnderName {
+            program: runs,
+            waits: waits.into_iter().collect(),
+            ..UnderName::unheld(name)
+        })
     };
     host.borrow_mut().siblings.insert(
         MockHost::role(abi::role::PROGRAMS),
         Box::new(move |_: Env, request: &[u8]| {
-            let ProgramsQuery::Standing { names, .. } = abi::decode(request).unwrap() else {
+            let ProgramsQuery::Names { names, .. } = abi::decode(request).unwrap() else {
                 panic!("updates asks programs which apps stand here");
             };
             let standing = names.into_iter().map(stands).collect();
-            Ok(abi::encode(&ProgramsReply::Standing(standing)))
+            Ok(abi::encode(&ProgramsReply::Names(standing)))
         }),
     );
     host

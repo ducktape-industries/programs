@@ -1,12 +1,12 @@
 //! An agent's mark against the fake host: beside the message it answers, at the end when it
 //! answers none, saying what its turn is doing, and opening the agent's conversation when pressed.
 use super::*;
-use abi::open::Open;
-use agents_trait::{ActivityState, TurnNow};
+use agents_trait::mock::{Mark, turned};
+use agents_trait::{ActivityState, Now};
 use view::testing::drawn_px;
 
-fn work(conversation: u64, root: Option<u64>, state: ActivityState) -> agents_trait::Mark {
-    agents_trait::Mark {
+fn work(conversation: u64, root: Option<u64>, state: ActivityState) -> Mark {
+    Mark {
         conversation,
         agent: 8,
         at: at().threaded(root),
@@ -14,55 +14,33 @@ fn work(conversation: u64, root: Option<u64>, state: ActivityState) -> agents_tr
     }
 }
 
-pub(super) fn beside(message: &str, work: &agents_trait::Mark) -> String {
-    format!(
-        "chat-message-{message}-mark-{}",
-        working_view::mark_key(work)
-    )
+pub(super) fn beside(message: &str, mark: &Mark) -> String {
+    let key = working_view::mark_key(&mark.work());
+    format!("chat-message-{message}-mark-{key}")
 }
 
-pub(super) fn at_end(work: &agents_trait::Mark) -> String {
-    format!("chat-working-{}", working_view::mark_key(work))
+pub(super) fn at_end(mark: &Mark) -> String {
+    format!("chat-working-{}", working_view::mark_key(&mark.work()))
 }
 
-fn answering(works: Vec<agents_trait::Mark>) -> impl FnOnce(&mut TestAppContext) {
-    answering_with(works, vec![])
+fn answering(marks: Vec<Mark>) -> impl FnOnce(&mut TestAppContext) {
+    answering_with(marks, vec![])
 }
 
-fn answering_with(
-    works: Vec<agents_trait::Mark>,
-    turns: Vec<TurnNow>,
-) -> impl FnOnce(&mut TestAppContext) {
-    answering_as_it_goes(Rc::new(RefCell::new(works)), turns)
+fn answering_with(marks: Vec<Mark>, now: Vec<Now>) -> impl FnOnce(&mut TestAppContext) {
+    answering_as_it_goes(Rc::new(RefCell::new(marks)), now)
 }
 
 fn answering_as_it_goes(
-    works: Rc<RefCell<Vec<agents_trait::Mark>>>,
-    turns: Vec<TurnNow>,
+    marks: Rc<RefCell<Vec<Mark>>>,
+    now: Vec<Now>,
 ) -> impl FnOnce(&mut TestAppContext) {
     move |cx| {
-        cx.host()
-            .handle::<Ask<agents_trait::Asked>>(move |asked| match asked {
-                agents_trait::Query::Marks { .. } => {
-                    Ok(agents_trait::Reply::Marks(agents_trait::PageRows {
-                        items: works.borrow().iter().map(Open::of).collect(),
-                        next: None,
-                    }))
-                }
-                agents_trait::Query::Unanswered { .. } => {
-                    Ok(agents_trait::Reply::Unanswered(Vec::new()))
-                }
-                agents_trait::Query::Turns { conversations } => Ok(agents_trait::Reply::Turns(
-                    (turns.iter())
-                        .filter(|turn| conversations.contains(&turn.conversation))
-                        .map(Open::of)
-                        .collect(),
-                )),
-                agents_trait::Query::Drafts { .. } => Ok(agents_trait::Reply::Drafts(Vec::new())),
-                agents_trait::Query::Feeds { .. } => Ok(agents_trait::Reply::Feeds(Vec::new())),
-                agents_trait::Query::Origins { .. } => Ok(agents_trait::Reply::Origins(empty())),
-                _ => panic!("unexpected question of agents"),
-            });
+        agents_are_at(cx, move || Agents {
+            marks: marks.borrow().clone(),
+            now: now.clone(),
+            ..Agents::default()
+        });
     }
 }
 
@@ -121,15 +99,7 @@ fn one_conversation_working_here_and_held_in_a_thread_not_drawn_stands_twice_at_
 #[test]
 fn a_mark_running_a_tool_says_which_in_words_and_how_many_the_turn_used() {
     let running = work(43, Some(99), ActivityState::Tools);
-    let turns = vec![TurnNow {
-        conversation: 43,
-        tools: 2,
-        latest: "naming the thread".into(),
-        kind: None,
-        icon: Default::default(),
-        is_on_its_way: Default::default(),
-        computer: Default::default(),
-    }];
+    let turns = vec![turned(43, 2, "naming the thread")];
     let (cx, _view, _) = opened_with(answering_with(vec![running.clone()], turns));
     assert!(cx.find(&at_end(&running)).is_some());
     assert!(
@@ -263,6 +233,7 @@ fn pictured(cx: &TestAppContext, face: &str) -> Vec<u64> {
 
 /// eddy and an agent, ada, in a face with a picture for each look, as the network lends one.
 fn with_a_lent_face(cx: &mut TestAppContext) {
+    use identity::Known;
     use identity::Look::{Asking, Asleep, Glad, Stuck, Working, WorkingOn};
     let picture = |byte| program::abi::BlobId::Sha256([byte; 32]);
     let looks = [Asleep, Working, WorkingOn, Asking, Glad, Stuck];
@@ -273,17 +244,18 @@ fn with_a_lent_face(cx: &mut TestAppContext) {
         })
     });
     let people = [person(7, "eddy"), super::debug::agent()];
-    let ada = identity::Face {
+    let ada = Known {
         avatar: Some(picture(1)),
-        looks: abi::open::Later(looks.collect()),
-        ..people[1].face()
+        looks: looks.collect(),
+        ..Known::of(&people[1])
     };
-    let faces = [people[0].face(), ada];
-    cx.host()
-        .handle::<Ask<Identity>>(move |query| match identity::mock::found(&faces, &query) {
-            Some(reply) => Ok(reply),
-            None => in_the_roster(&people, query),
-        });
+    let known = [Known::of(&people[0]), ada];
+    cx.host().handle::<Ask<Identity>>(move |query| {
+        let among = |asked: &identity_role::Query| identity_role::mock::found(&known, asked);
+        identity_saying(query, |asked| {
+            among(asked).or_else(|| identity_role::mock::held(&people, asked))
+        })
+    });
     cx.host().handle::<view::methods::BlobGet>(|id| {
         let named = [b"\x89PNG\r\n\x1a\n".as_slice(), id.as_bytes()];
         Ok(Some(named.concat()))
@@ -304,27 +276,10 @@ fn an_agents_newest_face_sleeps_until_it_is_called_and_again_once_its_work_is_ov
         let marks = works.clone();
         let (mut cx, _view, _) = open_on(talk, move |cx| {
             with_a_lent_face(cx);
-            cx.host()
-                .handle::<Ask<agents_trait::Asked>>(move |asked| match asked {
-                    agents_trait::Query::Marks { .. } => {
-                        Ok(agents_trait::Reply::Marks(agents_trait::PageRows {
-                            items: marks.borrow().iter().map(Open::of).collect(),
-                            next: None,
-                        }))
-                    }
-                    agents_trait::Query::Unanswered { .. } => {
-                        Ok(agents_trait::Reply::Unanswered(Vec::new()))
-                    }
-                    agents_trait::Query::Turns { .. } => Ok(agents_trait::Reply::Turns(Vec::new())),
-                    agents_trait::Query::Drafts { .. } => {
-                        Ok(agents_trait::Reply::Drafts(Vec::new()))
-                    }
-                    agents_trait::Query::Feeds { .. } => Ok(agents_trait::Reply::Feeds(Vec::new())),
-                    agents_trait::Query::Origins { .. } => {
-                        Ok(agents_trait::Reply::Origins(empty()))
-                    }
-                    _ => panic!("unexpected question of agents"),
-                });
+            agents_are_at(cx, move || Agents {
+                marks: marks.borrow().clone(),
+                ..Agents::default()
+            });
         });
         cx.simulate_touch(touch);
         cx.run_until_parked();
@@ -353,7 +308,7 @@ fn an_agents_newest_face_sleeps_until_it_is_called_and_again_once_its_work_is_ov
 #[test]
 fn an_agents_card_wears_what_its_newest_face_does_whichever_face_is_pressed() {
     for touch in [false, true] {
-        let pressed = |works: Vec<agents_trait::Mark>| {
+        let pressed = |works: Vec<Mark>| {
             let talk = Talk::new();
             *talk.rows.borrow_mut() = vec![
                 row(1, 8, "the first"),
@@ -385,38 +340,15 @@ fn an_agents_card_wears_what_its_newest_face_does_whichever_face_is_pressed() {
 #[test]
 fn a_turn_moving_lowers_only_its_mark_and_the_new_line_pushes_the_last_one_out() {
     let thinking = work(41, Some(2), ActivityState::Tools);
-    let turns = std::rc::Rc::new(std::cell::RefCell::new(vec![TurnNow {
-        conversation: 41,
-        tools: 1,
-        latest: "reading code".into(),
-        kind: None,
-        icon: Default::default(),
-        is_on_its_way: Default::default(),
-        computer: Default::default(),
-    }]));
+    let turns = std::rc::Rc::new(std::cell::RefCell::new(1));
     let answered = turns.clone();
-    let works = [thinking.clone()];
+    let works = vec![thinking.clone()];
     let (mut cx, _view, _) = opened_with(move |cx| {
-        cx.host()
-            .handle::<Ask<agents_trait::Asked>>(move |asked| match asked {
-                agents_trait::Query::Marks { .. } => {
-                    Ok(agents_trait::Reply::Marks(agents_trait::PageRows {
-                        items: works.iter().map(Open::of).collect(),
-                        next: None,
-                    }))
-                }
-                agents_trait::Query::Unanswered { .. } => {
-                    Ok(agents_trait::Reply::Unanswered(Vec::new()))
-                }
-                agents_trait::Query::Turns { .. } => {
-                    let turns = answered.borrow().iter().map(Open::of).collect();
-                    Ok(agents_trait::Reply::Turns(turns))
-                }
-                agents_trait::Query::Drafts { .. } => Ok(agents_trait::Reply::Drafts(Vec::new())),
-                agents_trait::Query::Feeds { .. } => Ok(agents_trait::Reply::Feeds(Vec::new())),
-                agents_trait::Query::Origins { .. } => Ok(agents_trait::Reply::Origins(empty())),
-                _ => panic!("unexpected question of agents"),
-            });
+        agents_are_at(cx, move || Agents {
+            marks: works.clone(),
+            now: vec![turned(41, *answered.borrow(), "reading code")],
+            ..Agents::default()
+        });
     });
     cx.simulate_touch(true);
     cx.simulate_resize(390., 640.);
@@ -424,7 +356,7 @@ fn a_turn_moving_lowers_only_its_mark_and_the_new_line_pushes_the_last_one_out()
     cx.memo_checks(false);
     let node = cx.host().stand::<agents_trait::Asked>();
     for tools in 2..5 {
-        turns.borrow_mut()[0].tools = tools;
+        turns.replace(tools);
         node.moved();
         let drawn: Vec<String> = cx.drawn_until_parked().into_iter().collect();
         let shown = format!("reading code · tool {tools}");
@@ -438,29 +370,14 @@ fn a_turn_moving_lowers_only_its_mark_and_the_new_line_pushes_the_last_one_out()
 #[test]
 fn a_tool_the_mark_does_not_say_draws_nothing_and_stands_once_it_does() {
     let state = std::rc::Rc::new(std::cell::RefCell::new(ActivityState::Preparing));
-    let turns = std::rc::Rc::new(std::cell::RefCell::new(Vec::new()));
-    let (stands, answered) = (state.clone(), turns.clone());
+    let now = std::rc::Rc::new(std::cell::RefCell::new(Vec::new()));
+    let (stands, answered) = (state.clone(), now.clone());
     let (mut cx, _view, _) = opened_with(move |cx| {
-        cx.host()
-            .handle::<Ask<agents_trait::Asked>>(move |asked| match asked {
-                agents_trait::Query::Marks { .. } => {
-                    Ok(agents_trait::Reply::Marks(agents_trait::PageRows {
-                        items: vec![Open::of(&work(41, Some(2), *stands.borrow()))],
-                        next: None,
-                    }))
-                }
-                agents_trait::Query::Unanswered { .. } => {
-                    Ok(agents_trait::Reply::Unanswered(Vec::new()))
-                }
-                agents_trait::Query::Turns { .. } => {
-                    let turns = answered.borrow().iter().map(Open::of).collect();
-                    Ok(agents_trait::Reply::Turns(turns))
-                }
-                agents_trait::Query::Drafts { .. } => Ok(agents_trait::Reply::Drafts(Vec::new())),
-                agents_trait::Query::Feeds { .. } => Ok(agents_trait::Reply::Feeds(Vec::new())),
-                agents_trait::Query::Origins { .. } => Ok(agents_trait::Reply::Origins(empty())),
-                _ => panic!("unexpected question of agents"),
-            });
+        agents_are_at(cx, move || Agents {
+            marks: vec![work(41, Some(2), *stands.borrow())],
+            now: answered.borrow().clone(),
+            ..Agents::default()
+        });
     });
     let node = cx.host().stand::<agents_trait::Asked>();
     let block = |cx: &mut TestAppContext| {
@@ -469,15 +386,7 @@ fn a_tool_the_mark_does_not_say_draws_nothing_and_stands_once_it_does() {
     };
     let drawn = cx.renders();
     for tools in 1..4 {
-        *turns.borrow_mut() = vec![TurnNow {
-            conversation: 41,
-            tools,
-            latest: "reading code".into(),
-            kind: None,
-            icon: Default::default(),
-            is_on_its_way: Default::default(),
-            computer: Default::default(),
-        }];
+        now.replace(vec![turned(41, tools, "reading code")]);
         block(&mut cx);
         assert!(cx.has_text("thinking"));
         assert_eq!(cx.renders(), drawn, "a mark that says thinking drew");

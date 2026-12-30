@@ -1,4 +1,4 @@
-use conversations_contract::Group;
+use chat_contract::Group;
 use conversations_sealed::Standing;
 
 use super::*;

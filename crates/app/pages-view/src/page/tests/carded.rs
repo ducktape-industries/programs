@@ -44,7 +44,7 @@ const THE_SCREENS_OWN: [&str; 20] = [
 fn nothing_beside_the_page_is_read(host: &view::testing::FakeHost) {
     use view::methods::Query;
     const WHY: (&str, &str) = ("unavailable", "The node is gone");
-    host.refuse::<Query<identity::Identity>>(WHY.0, WHY.1);
+    host.refuse::<Query<identity_role::Contract>>(WHY.0, WHY.1);
     host.refuse::<Query<chat::Chat>>(WHY.0, WHY.1);
     host.refuse::<Query<messaging_trait::Asked>>(WHY.0, WHY.1);
     host.refuse::<Query<agents_trait::Asked>>(WHY.0, WHY.1);

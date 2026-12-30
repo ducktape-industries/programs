@@ -188,25 +188,22 @@ impl Awaiting for Middleman {
 struct WithoutShop;
 
 impl Program for WithoutShop {
-    const NAME: &'static str = programs_contract::PROGRAM;
+    const NAME: &'static str = abi::role::PROGRAMS;
     type Op = ();
-    type Query = programs_contract::Query;
-    type Reply = programs_contract::Reply;
+    type Query = programs_role::Query;
+    type Reply = programs_role::Reply;
 
-    fn query(
-        ctx: &QueryCtx,
-        query: programs_contract::Query,
-    ) -> Result<programs_contract::Reply, Error> {
-        let programs_contract::Query::Program(program) = query else {
+    fn query(ctx: &QueryCtx, query: programs_role::Query) -> Result<programs_role::Reply, Error> {
+        let programs_role::Query::Program(program) = query else {
             return Err(Error::new(code::UNSUPPORTED, "only Program is asked"));
         };
-        let entry = (program != "shop").then(|| programs_contract::Entry {
+        let entry = (program != "shop").then(|| programs_role::Entry {
             program,
-            code: programs_contract::mock::ROSTERED,
+            code: programs_role::mock::ROSTERED,
             params: Vec::new(),
         });
         let height = ctx.env().height;
-        Ok(programs_contract::Reply::Program { height, entry })
+        Ok(programs_role::Reply::Program { height, entry })
     }
 }
 
@@ -218,7 +215,7 @@ fn chain() -> MockChain {
     chain.seat_awaiting::<Buyer>("buyer");
     chain.seat_awaiting::<Buyer>("neighbour");
     chain.seat_awaiting::<Middleman>("middleman");
-    chain.seat::<WithoutShop>(programs_contract::PROGRAM);
+    chain.seat::<WithoutShop>(abi::role::PROGRAMS);
     chain.hold(b"ada".to_vec(), 1);
     chain
 }

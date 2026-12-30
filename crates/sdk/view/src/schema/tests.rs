@@ -62,20 +62,19 @@ impl Render for Cards {
 }
 
 pub(crate) fn host_with_plain(cx: &mut TestAppContext) {
-    cx.host()
-        .handle::<Ask<programs_contract::Contract>>(|query| {
-            let programs_contract::Query::Program(name) = query else {
-                panic!("a program lookup")
-            };
-            Ok(programs_contract::Reply::Program {
-                height: 1,
-                entry: Some(programs_contract::Entry {
-                    code: abi::BlobId::Sha256([2; 32]),
-                    program: name,
-                    params: vec![],
-                }),
-            })
-        });
+    cx.host().handle::<Ask<programs_role::Contract>>(|query| {
+        let programs_role::Query::Program(name) = query else {
+            panic!("a program lookup")
+        };
+        Ok(programs_role::Reply::Program {
+            height: 1,
+            entry: Some(programs_role::Entry {
+                code: abi::BlobId::Sha256([2; 32]),
+                program: name,
+                params: vec![],
+            }),
+        })
+    });
 }
 
 pub(crate) fn plain_section() -> Option<Sectioned> {

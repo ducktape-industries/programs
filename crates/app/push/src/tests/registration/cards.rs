@@ -204,11 +204,11 @@ fn a_card_the_relay_calls_gone_goes_alone_unless_it_was_raised_again() {
     register(&phone, KEY, vec![1]).unwrap();
     raises(&host, PHONE, TASK, 2).unwrap();
     raises(&host, PHONE, OTHER, 3).unwrap();
-    let old = of(&host, PHONE)[0].device().retired(&phone, OWNER);
+    let old = Device::from(&of(&host, PHONE)[0]).retired(&phone, OWNER);
     raises(&host, PHONE, TASK, 4).unwrap();
     retire_gone(&phone, &[old], &[0]).unwrap();
     assert_eq!(of(&host, PHONE).len(), 2);
-    let now = of(&host, PHONE)[0].device().retired(&phone, OWNER);
+    let now = Device::from(&of(&host, PHONE)[0]).retired(&phone, OWNER);
     retire_gone(&phone, &[now], &[0]).unwrap();
     let [left] = &of(&host, PHONE)[..] else {
         panic!("one card left")
@@ -225,11 +225,11 @@ fn a_card_nothing_can_be_sent_to_goes_by_its_senders_word_alone_unless_it_was_ra
     let phone = by(&host, PHONE);
     let sender = by(&host, KEY);
     raises(&host, PHONE, TASK, 1).unwrap();
-    let old = [of(&host, PHONE)[0].device().retired(&phone, OWNER)];
+    let old = [Device::from(&of(&host, PHONE)[0]).retired(&phone, OWNER)];
     assert!(dropped(&phone, &old).is_err());
     raises(&host, PHONE, TASK, 2).unwrap();
     dropped(&sender, &old).unwrap();
-    let now = of(&host, PHONE)[0].device().retired(&phone, OWNER);
+    let now = Device::from(&of(&host, PHONE)[0]).retired(&phone, OWNER);
     host.take_emitted();
     dropped(&sender, &[now]).unwrap();
     assert!(of(&host, PHONE).is_empty());

@@ -3,7 +3,7 @@
 use ::program::{Error, ExecCtx};
 use abi::open::Later;
 use borsh::{BorshDeserialize, BorshSchema, BorshSerialize};
-use identity_contract::AccountNumber;
+use identity_role::AccountNumber;
 use moves::Move;
 use store::Map;
 

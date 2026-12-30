@@ -54,9 +54,9 @@ impl Awaiting for CrosspondHalo {
     async fn execute(ctx: Ctx, event: Event) -> Result<(), Error> {
         match event {
             Event::Placed { .. } | Event::Unfinished { .. } => follows::begin(&ctx).await,
-            Event::Seeded { id, height, .. }
-            | Event::Changed { id, height, .. }
-            | Event::Unanswered { id, height, .. } => follows::moved(&ctx, id, height).await,
+            Event::Seeded { .. } | Event::Changed { .. } | Event::Unanswered { .. } => {
+                follows::moved(&ctx, &event).await
+            }
             Event::Cut { .. } | Event::Head { .. } => Ok(()),
             Event::Lane {
                 lane,

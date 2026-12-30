@@ -38,10 +38,10 @@ once there was time to read it, or as the reader puts it away.
 
 ## The accounts
 
-Explorer never reads every account. The Accounts list is identity's `List`, a page
-at a time as it is scrolled, and a page that was refused says why over the list;
-how many there are is its `Count`, one for each sort;
-a typed name asks `Named`; a name, a face or whose key signed is asked for what is
+Explorer never reads every account. The Accounts list is the identity role's `Find` of
+everyone, a page at a time as it is scrolled, and a page that was refused says why over the
+list; how many there are is what `Find` counts of each sort;
+a typed name asks it too; a name, a face or whose key signed is asked for what is
 on screen (`view::accounts`). Only the account a page is about is read whole, for
 its devices. What accounts sent is counted by activity's `UsedBy` for the rows on
 screen, or for the one account whose page is open, so a block that moves nobody
@@ -79,7 +79,8 @@ A link that names no account (`tx/<height>/<position>`) says from which block on
 
 ## What a program was built from
 
-`Sources` opens every running program's code, so it is asked only once the Programs list or a
+The section each program's code says it in is asked for with `Carries`, which opens every running
+program's code, so it is asked only once the Programs list or a
 program's page is on show, and stands from then on.
 
 ## Who changes a program
@@ -89,8 +90,9 @@ Who holds a name and whose word changes what runs under it are worked out in one
 validators' vote alone. A program's row and page name the changer, who alone is offered a change by
 their account. A change that waits is another question: programs lets the name's holder take back one an
 account made, also where only the vote may schedule one, so Cancel goes by the holder. A reader whose
-key has a voice is offered the vote. That takes up to three small questions a name, so it is asked where
-`Sources` is. Until it is read no name stands there and a
+key votes for a validator is offered the vote. That takes one question for all the names and up to two
+small ones for each, so it is asked where the sources are. The same answer says which programs hear every
+op. Until it is read no name stands there and a
 reader with an account is offered nothing, and where it is refused a voter still proposes to the vote.
 
 ## An account's days

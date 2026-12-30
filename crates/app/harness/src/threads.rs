@@ -7,7 +7,7 @@ use ::program::schema::Table;
 use ::program::{BlobId, Error, ExecCtx, Order, QueryCtx, Range, corrupt};
 use abi::open::Later;
 use borsh::{BorshDeserialize, BorshSchema, BorshSerialize};
-use identity_contract::AccountNumber;
+use identity_role::AccountNumber;
 use model_wire::pace::Pace;
 use store::{Batch, Item, Map, Set};
 

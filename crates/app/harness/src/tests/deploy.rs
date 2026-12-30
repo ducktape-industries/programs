@@ -8,9 +8,9 @@ struct Validators;
 
 impl ::program::Program for Validators {
     const NAME: &'static str = "valset";
-    type Op = valset_contract::Op;
-    type Query = valset_contract::Query;
-    type Reply = valset_contract::Reply;
+    type Op = validators_role::Op;
+    type Query = validators_role::Query;
+    type Reply = validators_role::Reply;
     const TABLES: &'static [::program::schema::Table] = &[];
 
     fn execute(_: &::program::ExecCtx, _: Self::Op) -> Result<(), ::program::Error> {
@@ -18,15 +18,7 @@ impl ::program::Program for Validators {
     }
 
     fn query(_: &::program::QueryCtx, asked: Self::Query) -> Result<Self::Reply, ::program::Error> {
-        match asked {
-            valset_contract::Query::Limits => Ok(valset_contract::Reply::Limits {
-                now: None,
-                next: None,
-            }),
-            _ => Err(::program::invalid(
-                "the validators fixture takes votes and sets no limits",
-            )),
-        }
+        validators_role::mock::Network::of([]).answer(asked)
     }
 }
 

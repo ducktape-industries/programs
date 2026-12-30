@@ -1,6 +1,6 @@
 //! A program that sends an op for an agent and asks awaits for its end, as harness does, and keeps how
 //! each one went.
-use awaits_contract::{AwaitedCall, CallBrought, CallCame, Ends as _, Ticket, WorkEnd};
+use awaits_role::{AwaitedCall, CallBrought, CallCame, Ends as _, Ticket, WorkEnd};
 use borsh::{BorshDeserialize, BorshSchema, BorshSerialize};
 use program::{Awaiting, Ctx, Error, Program, QueryCtx};
 

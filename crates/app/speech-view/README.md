@@ -29,7 +29,7 @@ what is drawn: `src/ui.rs`; what is told aloud: `src/heard.rs`.
 - **Its own place:** a call made from a direct room, or from a huddle in one, is written at its
   session's own conversation (speech's resource `session/<session>`, `speech_contract::told::place`)
   and never in the room, encrypted or not. So is one from a huddle in any other room that is
-  encrypted, where `messaging`'s `Sealed` answers one: the keys to a room are its own view's
+  encrypted, where `messaging`'s `Heads` says so: the keys to a room are its own view's
   alone, and nothing is taken in an encrypted one in the clear. It is settled as the call
   is made (`With::is_written_apart`). What is asked there and answered
   anyone who reads the network can read, so the screen says that above its controls (in a huddle,
@@ -69,13 +69,13 @@ what is drawn: `src/ui.rs`; what is told aloud: `src/heard.rs`.
   paraphrase), and the rest stays in the thread. At the call's own place the host is told the
   person has each reply the call showed (`host.shown`), so none is left unread behind it; one that
   came with nothing asked is not shown, and stays unread with all after it. The voice speaks it as the agent
-  writes it: `agents`' `Marks` in the thread are watched, and the words of the
+  writes it: who `agents` says is at work in the thread (`At`) is watched, and the words of the
   conversation they name are heard as they form (`working_view::Heard`),
-  or come with `Drafts` where the host hears none. Each sentence of the first
+  or come with its `Now` where the host hears none. Each sentence of the first
   paragraph is spoken once it is finished. One post is spoken at a time, known by
   the message it becomes, until it is over (`Talk::awaits`): its message landed,
   which adds only what was not spoken, or it never will. That is for whoever runs the agent to
-  say and never the feed's (`call::fate`, `agents`' `Fates`): the post failed, it was taken back,
+  say and never the feed's (`call::fate`, the fates of `agents`' `Now`): the post failed, it was taken back,
   or the reply that said it ended without it.
   Then what was spoken of it is a Problem row, and the next post starts from
   nothing.
@@ -136,7 +136,7 @@ what is drawn: `src/ui.rs`; what is told aloud: `src/heard.rs`.
 
 ## In a huddle
 
-- **Where:** the route huddle's contract gives a lent room (`huddle_contract::Lent`:
+- **Where:** the route a call gives a lent room (`voice_agents_trait::Lent`:
   `huddle/<call>/<channel>[/<thread>]`), which the huddle view draws inside the call
   (`embed(..).body().fits()`) when someone in it presses Call an agent: nobody leaves
   the call to call one. Fitted there, this view draws two things alone: the agents to
@@ -145,7 +145,7 @@ what is drawn: `src/ui.rs`; what is told aloud: `src/heard.rs`.
   agents scroll there, and the timeline gives way to the line above it, down to none,
   which is how a small huddle window shows it. It is one call long: when the call ends, is cut by
   new code or never opens, it tells the huddle why (`host.frame_tell`,
-  `huddle_contract::VOICE_LEFT`, the reason as its body) before it lets the lent room go, and the huddle takes it off the
+  `voice_agents_trait::VOICE_LEFT`, the reason as its body) before it lets the lent room go, and the huddle takes it off the
   screen and says so. The huddle's Dismiss, or its person leaving, takes it off
   mid-call: the session is then closed by the farewell, as when a window closes. The agent is
   picked from the same list of agents, so it is known for one before its account is read:
@@ -172,7 +172,7 @@ what is drawn: `src/ui.rs`; what is told aloud: `src/heard.rs`.
   who was in the huddle.
 - **Shared transcript:** once connected, the call publishes its fragments on
   the seat's `words/{me}` track (lent beside `voice/{me}`) in stream mode, one
-  `huddle_contract::words::Fragment` an object, and the whole transcript in a new group whenever a listener
+  `voice_agents_trait::words::Fragment` an object, and the whole transcript in a new group whenever a listener
   comes, the host cut a group, or the track opens again after its way to the node was
   lost, so everyone seated reads it from the start.
 - **Thread:** the call header is a reply in the huddle's thread (the thread

@@ -3,10 +3,10 @@
 use std::collections::BTreeSet;
 
 use error::Error;
-use identity_contract::{Control, Life};
+use identity_role::Account;
 use mls_contract::{AccountNumber, ByWords, ForWords, KeyGroup, SealedSecret, ask, words_bound_to};
 use mls_keys::recovery::Words;
-use program::abi;
+use program::{abi, code};
 
 use crate::{Client, every};
 
@@ -40,30 +40,26 @@ fn has_key(group: &KeyGroup, signer: &[u8]) -> HasKey {
     }
 }
 
-/// The devices of an account, in the order identity keeps their keys. Its recovery words are none: they
-/// are on paper and run no app.
+/// The devices of an account, in the order its keys are kept. Its recovery words are none: they are on
+/// paper and run no app.
 pub async fn devices<C: Client>(
     host: &C,
     account: AccountNumber,
     group: &KeyGroup,
 ) -> Result<Vec<Listed>, Error> {
-    let words = |page| identity_contract::ask::RecoveryKeys { account, page };
-    let words = every(host, words).await?;
-    let words: BTreeSet<Vec<u8>> = words.into_iter().map(|words| words.key).collect();
-    let found = identity_contract::ask::Get { number: account };
-    let found = host.query(found).await?;
-    let keys = match found.map(|account| account.control) {
-        Some(Control::User { keys }) => keys,
-        Some(Control::Program {
-            life: Life::Active { keys } | Life::Suspended { keys },
-            ..
-        }) => keys,
-        _ => Vec::new(),
+    let words = |page| identity_role::ask::RecoveryKeys { account, page };
+    let words = match every(host, words).await {
+        Err(refused) if refused.code == code::UNSUPPORTED => Vec::new(),
+        words => words?,
     };
-    let listed = keys.into_iter().enumerate().map(|(index, key)| Listed {
+    let words: BTreeSet<Vec<u8>> = words.into_iter().map(|words| words.key).collect();
+    let found = identity_role::ask::Get { number: account };
+    let found = host.query(found).await?;
+    let keys = found.as_ref().map_or(&[][..], Account::keys);
+    let listed = keys.iter().enumerate().map(|(index, key)| Listed {
         key: has_key(group, &key.key),
-        label: key.label,
-        signer: key.key,
+        label: key.label.clone(),
+        signer: key.key.clone(),
         index,
     });
     Ok(listed

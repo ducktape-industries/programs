@@ -3,7 +3,8 @@
 use node_wire::{CatalogAsk, tells};
 use schedule_view::{Offered, code_id};
 use serde::{Deserialize, Serialize};
-pub use valset_contract::web::KIND;
+use validators_role::Settings;
+pub use validators_role::web::KIND;
 use view::host;
 use view::prelude::*;
 
@@ -69,18 +70,13 @@ impl Served {
     }
 }
 
-/// None where valset is from before a vote could put a web app up.
-pub async fn served(host: &Host) -> Result<Option<Served>, Error> {
-    let web = host.query_where_known(valset_contract::ask::Web).await?;
-    let Some(web) = web else {
-        return Ok(None);
-    };
-    let before = web.as_ref().and_then(|web| web.before.as_ref());
-    let before = before.map(code_id);
+pub fn served(settings: &Settings) -> Served {
+    let web = settings.web.as_ref();
     let code = web.map(|web| code_id(&web.archive));
+    let before = web.and_then(|web| web.before.as_ref()).map(code_id);
     let runs = Runs {
         code: code.unwrap_or_default(),
         ..Runs::default()
     };
-    Ok(Some(Served { runs, before }))
+    Served { runs, before }
 }

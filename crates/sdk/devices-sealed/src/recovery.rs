@@ -74,7 +74,7 @@ async fn leave_the_computers<P: Groups>(
         if !P::shared(&held.local).may_write() {
             return Ok(());
         }
-        let computers = host.query(valset_contract::ask::EpochValidators).await?;
+        let computers = host.computers().await?;
         let nonce =
             mls_member::random::bytes::<NONCE>().ok_or_else(|| fault("no randomness seeded"))?;
         let sealed = beside.seal(computers, nonce);

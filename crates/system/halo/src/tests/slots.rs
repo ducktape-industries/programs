@@ -5,13 +5,13 @@
 use ::program::{Env, Error, MockChain, MockHost, Origin, Program as _, code};
 use abi::carrier::{self, halo};
 use abi::open::Later;
-use identity_contract::mock::Profiles as _;
-use identity_contract::{Kind, Profile};
+use identity_role::mock::Profiles as _;
+use identity_role::{Kind, Profile};
+use scheduler_role::When;
 
 use super::{
-    BOOKED, COMPUTE_CODE, PLACER, ROSTER_ASKED, STRANGER, Scheduler, UNROSTERED, as_key, chain,
-    claimed, enacted, founded_code, founded_grants, key, listed, owned_by, pass, placements_on,
-    registered,
+    BOOKED, COMPUTE_CODE, PLACER, ROSTER_ASKED, STRANGER, UNROSTERED, as_key, chain, claimed,
+    enacted, founded_code, founded_grants, key, listed, owned_by, pass, placements_on, registered,
 };
 use crate::{
     Callers, Capability, Grants, Halo, Hosting, MAX_PAGE, Op, Open, PROGRAM, Placement,
@@ -709,7 +709,7 @@ fn a_slot_its_node_cannot_run_is_still_placed_there_and_still_the_open_one_until
 #[test]
 fn an_upgrade_notes_the_open_slots_kept_before_and_no_open_slot_is_answered_until_it_has() {
     use crate::open_slots::{ALL_NOTED, note_a_page};
-    use halo_contract::tables::OPEN_SLOTS;
+    use crate::tables::OPEN_SLOTS;
     let chain = placed();
     for node in [20, 21, 22] {
         hosted(&chain, node);
@@ -1005,8 +1005,7 @@ fn what_valset_refuses_refuses_the_whole_and_the_computer_keeps_all_it_had() {
 
 #[test]
 fn a_computer_with_more_slots_than_a_page_goes_out_by_one_op_whose_rest_halo_books_itself() {
-    let mut chain = placed();
-    chain.seat::<Scheduler>(scheduler_contract::PROGRAM);
+    let chain = placed();
     hosted(&chain, BESIDE_SEATED);
     say_beside(&chain, SEATED, key(BESIDE_SEATED)).unwrap();
     say_beside(&chain, BESIDE_SEATED, key(SEATED)).unwrap();
@@ -1023,10 +1022,11 @@ fn a_computer_with_more_slots_than_a_page_goes_out_by_one_op_whose_rest_halo_boo
     assert_eq!((first.slots.len(), first.more), (MAX_PAGE as usize, true));
     assert!(!is_a_member(&chain, SEATED));
     assert!(listed(&chain, BESIDE_SEATED).is_some());
-    let next = scheduler_contract::Op::Schedule {
-        height: chain.env(PROGRAM).height + 1,
+    let next = scheduler_role::Op::Book {
+        when: When::Height(chain.env(PROGRAM).height + 1),
         target: PROGRAM.into(),
         payload: abi::encode(&out(BESIDE_SEATED)),
+        told: None,
     };
     assert!(BOOKED.with_borrow(|booked| booked.contains(&next)));
     let halo_itself = || {
@@ -1581,8 +1581,8 @@ fn a_rename_moves_a_page_of_slots_a_block_and_answers_the_rest_under_the_new_id_
     let rest = Op::Follow {
         program: RENAMED.into(),
     };
-    let next: scheduler_contract::Op = abi::decode(&booked[0].payload).unwrap();
-    let scheduler_contract::Op::Schedule { payload, .. } = next else {
+    let next: scheduler_role::Op = abi::decode(&booked[0].payload).unwrap();
+    let scheduler_role::Op::Book { payload, .. } = next else {
         panic!("{next:?}")
     };
     assert_eq!(payload, abi::encode(&rest));
@@ -1622,31 +1622,42 @@ fn hears(chain: &MockChain, by: Origin, lost: u8) -> Result<(), Error> {
     chain.submit(by, PROGRAM, &Op::Hears { lost }).map(drop)
 }
 
-type Told = (u64, String, u8, Vec<u8>, u64);
-
-fn told(chain: &MockChain) -> Vec<Told> {
+fn booked(chain: &MockChain) -> Vec<(u64, String, Vec<u8>)> {
     let by_the_node = chain.host(PROGRAM).take_emissions().into_iter();
     let by_the_node = by_the_node.map(|sent| abi::decode(&sent.payload).unwrap());
     let booked = BOOKED.with_borrow_mut(std::mem::take);
     let read = |op| {
-        let scheduler_contract::Op::Schedule {
-            height,
+        let scheduler_role::Op::Book {
+            when: When::Height(height),
             target,
             payload,
+            ..
         } = op
         else {
             panic!("halo books, and asks the scheduler nothing else")
         };
-        let (tag, fields) = payload.split_first().unwrap();
-        let (node, limit) = abi::decode(fields).unwrap();
-        (height, target.to_string(), *tag, node, limit)
+        (height, target.to_string(), payload)
     };
     booked.into_iter().chain(by_the_node).map(read).collect()
 }
 
+type Told = (u64, String, u8, Vec<u8>, u64);
+
+/// What each program was told by the op it named, which the `placed` trait told it in the same block.
+fn told(chain: &MockChain) -> Vec<Told> {
+    let booked = booked(chain);
+    let told = booked.iter().filter_map(|(height, target, payload)| {
+        let (tag, fields) = payload.split_first().unwrap();
+        let (node, limit): (Vec<u8>, u64) = abi::decode(fields).ok()?;
+        let by_the_trait = placed_trait::takes_less(node.clone());
+        assert!(booked.contains(&(*height, target.clone(), by_the_trait)));
+        Some((*height, target.clone(), *tag, node, limit))
+    });
+    told.collect()
+}
+
 fn hosting_a_hearer() -> (MockChain, Told) {
-    let mut chain = placed();
-    chain.seat::<Scheduler>(scheduler_contract::PROGRAM);
+    let chain = placed();
     hosted(&chain, 20);
     place(&chain, OPERATOR_KEY, 20, "compute").unwrap();
     place(&chain, OPERATOR_KEY, 20, "egress").unwrap();
@@ -1685,6 +1696,32 @@ fn a_program_that_named_its_op_hears_each_node_that_stops_running_it_whichever_o
         taken(&chain);
         assert_eq!(told(&chain), [once]);
     }
+}
+
+#[test]
+fn a_program_hears_by_the_placed_trait_having_named_nothing() {
+    let chain = placed();
+    hosted(&chain, 20);
+    place(&chain, OPERATOR_KEY, 20, "egress").unwrap();
+    booked(&chain);
+    let next = chain.env(PROGRAM).height + 1;
+    let hears = |program: &str| {
+        let less = placed_trait::takes_less(key(20));
+        (next, program.to_owned(), less)
+    };
+    describe(&chain, 20, vec![Capability::Process]).unwrap();
+    assert_eq!(booked(&chain), [hears("egress")]);
+    let row = Grants {
+        grants: vec![Capability::Submit],
+        targets: Vec::new(),
+    };
+    enacted(&chain, &granting(UNROSTERED, Some(row))).unwrap();
+    enacted(&chain, &Op::Unlist { node: key(20) }).unwrap();
+    let every_running_one = ["compute", "egress", "model"].map(hears);
+    let mut heard = booked(&chain);
+    heard.sort();
+    heard.dedup();
+    assert_eq!(heard, every_running_one, "each keeps what it will of it");
 }
 
 #[test]
@@ -1944,7 +1981,7 @@ fn the_rows_node_code_follows_are_kept_at_the_roles_keys() {
     assert!(crate::TERMS.key(&0u64).starts_with(b"t/"));
     let open = crate::tables::OPEN_SLOTS.key(&("compute".to_owned(), 0u64));
     assert!(open.starts_with(b"open-slots/"));
-    assert!(open.starts_with(&crate::open_slots_key("compute")));
+    assert!(open.starts_with(&crate::tables::OPEN_SLOTS.key(&"compute".to_owned())));
     assert!(crate::HEARS.key(&"compute".to_owned()).starts_with(b"e/"));
 }
 

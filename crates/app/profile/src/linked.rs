@@ -1,9 +1,7 @@
 //! The logos of linked networks: this network's logo told to each one's profile and theirs taken,
 //! over the `crosspond/profile` role, which this program takes from every link, each picture's bytes
 //! asked for once and held here.
-use ::program::{
-    AccountNumber, Error, ExecCtx, QueryCtx, Reply as Wanted, invalid, not_found, unexpected_reply,
-};
+use ::program::{AccountNumber, Error, ExecCtx, QueryCtx, invalid, not_found};
 use crosspond_trait::{Carrying, Which};
 use profile_protocol::{Answer, Entry as Shown, Value as Told};
 use protocol::{Peer, Protocol};
@@ -68,7 +66,7 @@ pub(crate) fn exchange(ctx: &ExecCtx, after: Option<LinkId>) -> Result<Vec<LinkI
         }
     }
     if next.is_some() {
-        book(ctx, &Op::Exchange { after: next })?;
+        scheduler_role::again_next_block(ctx, &Op::Exchange { after: next })?;
     }
     Ok(unconfirmed)
 }
@@ -351,27 +349,8 @@ fn bring(ctx: &ExecCtx, link: LinkId, mut logo: LinkedLogo) -> Result<(), Error>
 }
 
 fn own_account(ctx: &QueryCtx) -> Result<AccountNumber, Error> {
-    use identity_contract::{Query, Reply};
-    let identity = ctx.env().role(abi::role::IDENTITY)?.clone();
-    let asked = Query::OfProgram {
-        program: ctx.env().program.clone(),
-    };
-    match ctx.query::<Query, Reply>(&identity, &asked)? {
-        Reply::Number(Some(account)) => Ok(account),
-        Reply::Number(None) => Err(not_found("the profile holds no account of its own")),
-        other => Err(unexpected_reply(&identity, "OfProgram", &other)),
-    }
-}
-
-fn book(ctx: &ExecCtx, op: &Op) -> Result<(), Error> {
-    let scheduler = ctx.env().role(abi::role::SCHEDULER)?.clone();
-    let booked = scheduler_contract::Op::Schedule {
-        height: ctx.env().height + 1,
-        target: ctx.env().program.clone(),
-        payload: abi::encode(op),
-    };
-    ctx.emit(scheduler, &booked, Wanted::None);
-    Ok(())
+    let its = identity_role::account_of(ctx, &ctx.env().program)?;
+    its.ok_or_else(|| not_found("the profile holds no account of its own"))
 }
 
 fn prefix(whole: &Op, tail: usize) -> Vec<u8> {

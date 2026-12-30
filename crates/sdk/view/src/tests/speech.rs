@@ -1,6 +1,6 @@
 //! What a view says to a reader whose language it does not bring, or whose network words it better: played by a reader's
 //! languages and a network's answers, read off the screen.
-use profile_trait::{Numbers, Query, Reply, Spoken, Wording};
+use profile_trait::{Has, Numbers, Query, Reply, Said, Spoken, Wording};
 use serde::{Deserialize, Serialize};
 
 use crate::methods;
@@ -137,10 +137,23 @@ impl Network {
 
     fn answer(&self, query: Query, language: &str) -> Reply {
         self.asked.borrow_mut().push(query.clone());
+        let Query::Said { screen, has, .. } = query else {
+            panic!("the kit asks no {query:?}")
+        };
         let lines = self.lines.borrow();
-        let lines_of = |of: &str| lines.iter().filter(|line| line.of == of).cloned().collect();
-        match query {
-            Query::Spoken { of, .. } => Reply::Spoken(Spoken {
+        let has_lines = |of: &String| lines.iter().any(|line| line.of == *of);
+        let worded: Vec<(String, u64)> = (screen.of.into_iter().filter(has_lines))
+            .map(|of| (of, lines.len() as u64))
+            .collect();
+        let had = has.filter(|has| has.language == language);
+        let had = had.map(|has| has.worded).unwrap_or_default();
+        let lacks = |line: &&Wording| {
+            let mut moved = worded.iter().filter(|worded| !had.contains(worded));
+            moved.any(|(of, _)| line.of == *of)
+        };
+        let items = lines.iter().filter(lacks).cloned().collect();
+        Reply::Said(Said {
+            spoken: Spoken {
                 language: language.into(),
                 numbers: Some(Numbers {
                     plurals: String::new(),
@@ -150,17 +163,10 @@ impl Network {
                     others: 3,
                     least: 1,
                 }),
-                worded: (of.into_iter())
-                    .filter(|of| lines.iter().any(|line| line.of == *of))
-                    .map(|of| (of, lines.len() as u64))
-                    .collect(),
-            }),
-            Query::Said { of, .. } => Reply::Said(store::PageRows {
-                items: lines_of(&of),
-                next: None,
-            }),
-            other => panic!("the kit asks no {other:?}"),
-        }
+                worded,
+            },
+            lines: store::PageRows { items, next: None },
+        })
     }
 
     fn asked(&self) -> Vec<Query> {
@@ -274,25 +280,27 @@ fn a_line_the_network_puts_is_said_at_once_and_only_what_moved_is_read() {
     let mut cx = opened(&["ko"]);
     let stands = network.answers(&cx.host(), "ko");
     cx.open::<Letters>();
-    let of = |query: &Query| match query {
-        Query::Spoken { of, .. } => of.clone(),
+    let last_asked = || match network.asked().pop() {
+        Some(Query::Said { screen, has, .. }) => (screen.of, has),
         other => panic!("{other:?}"),
     };
-    let asked = network.asked();
-    assert_eq!(of(asked.last().unwrap()), ["letters-view", "kit"]);
+    let has = |worded: &[(&str, u64)]| {
+        let worded = worded.iter().map(|(of, at)| ((*of).to_owned(), *at));
+        Some(Has {
+            language: "ko".into(),
+            worded: worded.collect(),
+        })
+    };
+    assert_eq!(last_asked().0, ["letters-view", "kit"]);
     network.lines.borrow_mut().push(wording(CLOSE, "접기"));
     stands.moved();
     cx.run_until_parked();
     assert_eq!(cx.texts(), ["보내기", "서명", "편지 3통", "접기"]);
-    let read = |query: &Query| match query {
-        Query::Said { of, .. } => Some(of.clone()),
-        _ => None,
-    };
-    let asked = network.asked();
-    assert_eq!(asked.iter().filter_map(read).collect::<Vec<_>>(), ["kit"]);
+    assert_eq!(last_asked().1, has(&[]));
     network.lines.borrow_mut().clear();
     stands.moved();
     cx.run_until_parked();
+    assert_eq!(last_asked().1, has(&[("kit", 1)]));
     assert_eq!(cx.texts(), ["보내기", "서명", "편지 3통", "닫기"]);
     assert_eq!(
         cx.host().requests::<methods::HostTitle>(),

@@ -37,7 +37,11 @@ Say what they take on before step 4. Whoever runs the bucket can read what lies 
 
 `copies` 0 brings every body back to the validators, which needs room on their disks. Do that, and wait until `gone` in `stowage` is zero, before you `unlist` the last storage: what lies in it alone can't be read from then on. `storages` says for each whether it works and why it stopped.
 
-`list`, `unlist` and `copies` are the validators' vote, asked for as an op of the role `blobs`: valset's guide, `## Have the validators decide something`. A person does all of it on Nodes, under Storage: `duck://example-0a1b2c3d/halo`.
+`list`, `unlist` and `copies` are the validators' vote, asked for as an op of the role `blobs`: valset's guide, `## Have the validators decide something`. A person does all of it on Storage, whose link is under `## Links`.
+
+## Links
+
+`duck://example-0a1b2c3d/blobs` opens Storage: each storage, whether it works, how much it has and how many must have a file before validators delete it. `duck://example-0a1b2c3d/blobs/storage/<name>` opens one of them.
 
 # Inside blobs
 

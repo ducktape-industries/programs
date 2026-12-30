@@ -1,6 +1,7 @@
 //! `calls!()`: what a program calls, from its own Cargo.toml: each dependency on a contract crate
-//! (its package is named `<program>-contract`) is a program it speaks to. A call the program's own
-//! contract makes is the program's too, so what that contract links the program links as well.
+//! (its package is named `<program>-contract`) is a program it speaks to, and each on a role's crate
+//! (`<role>-role`) is whichever program fills that role. A call the program's own contract makes is the
+//! program's too, so what that contract links the program links as well.
 //! `asks!()` answers the traits it asks by the same way, each a dependency on a `<trait>-trait` crate,
 //! and `calls!()` names the program at each one's role among those it speaks to. `asks!(files: 2)` asks
 //! by `files` from its second version on, for a program that can do nothing with one that speaks less.
@@ -15,11 +16,14 @@ use syn::punctuated::Punctuated;
 use syn::{Error, Ident, LitInt, Token};
 use toml::{Table, Value};
 
-const CONTRACT: &str = "-contract";
 const TRAIT: &str = "-trait";
 
+/// The kinds of crates a program asks by, each by how their packages' names end.
+const CALLED: &[&str] = &["-contract", "-role"];
+const ASKED: &[&str] = &[TRAIT];
+
 pub fn expand(input: Tokens) -> syn::Result<Tokens> {
-    let asked = of_the_manifest(|home| said(home, TRAIT))?;
+    let asked = of_the_manifest(|home| said(home, ASKED))?;
     let says_what_it_asks = (!asked.is_empty()).then(|| {
         quote!(const {
             ::core::assert!(
@@ -32,7 +36,7 @@ pub fn expand(input: Tokens) -> syn::Result<Tokens> {
         let why = "it takes nothing: it reads the crate's Cargo.toml";
         return Err(Error::new_spanned(input, why));
     }
-    let linked = of_the_manifest(|home| said(home, CONTRACT))?;
+    let linked = of_the_manifest(|home| said(home, CALLED))?;
     let called = linked
         .iter()
         .map(|linked| quote!(::program::schema::called::<::#linked::Contract>()));
@@ -61,7 +65,7 @@ impl Parse for Since {
 }
 
 pub fn asked(input: Tokens) -> syn::Result<Tokens> {
-    let linked = of_the_manifest(|home| said(home, TRAIT))?;
+    let linked = of_the_manifest(|home| said(home, ASKED))?;
     asked_of(&linked, input)
 }
 
@@ -95,16 +99,15 @@ fn of_the_manifest(
     Ok(linked.keys().map(named).collect())
 }
 
-// The contracts, or the traits, the program in `home` links, each one its own contract links among
-// them. That contract is in the program's folder, or beside it where the program is an extension's
-// chain crate.
-fn said(home: &Path, kind: &str) -> Result<BTreeMap<String, String>, String> {
-    let linked = crates(home, kind)?;
+// What the program in `home` links of some kinds, each one its own contract links among them. That
+// contract is in the program's folder, or beside it where the program is an extension's chain crate.
+fn said(home: &Path, kinds: &[&str]) -> Result<BTreeMap<String, String>, String> {
+    let linked = crates(home, kinds)?;
     for own in [home.join("contract"), home.join("../contract")] {
         if !own.join("Cargo.toml").is_file() {
             continue;
         }
-        let unsaid = crates(&own, kind)?
+        let unsaid = crates(&own, kinds)?
             .into_values()
             .find(|package| !linked.values().any(|linked| linked == package));
         if let Some(package) = unsaid {
@@ -118,8 +121,8 @@ fn said(home: &Path, kind: &str) -> Result<BTreeMap<String, String>, String> {
     Ok(linked)
 }
 
-// The crates of a kind `home`'s manifest links: the name its code calls each, and its package.
-fn crates(home: &Path, kind: &str) -> Result<BTreeMap<String, String>, String> {
+// The crates of some kinds `home`'s manifest links: the name its code calls each, and its package.
+fn crates(home: &Path, kinds: &[&str]) -> Result<BTreeMap<String, String>, String> {
     let manifest = read(&home.join("Cargo.toml"))?;
     let targets = manifest.get("target").and_then(Value::as_table);
     let dependencies = targets
@@ -138,11 +141,12 @@ fn crates(home: &Path, kind: &str) -> Result<BTreeMap<String, String>, String> {
         let named = spec.and_then(|spec| spec.get("package")?.as_str());
         named.unwrap_or(name).to_owned()
     };
+    let is_one = |package: &str| kinds.iter().any(|kind| package.ends_with(kind));
     Ok(dependencies
         .iter()
         .flatten()
         .map(|(name, spec)| (name.clone(), package(name, spec)))
-        .filter(|(_, package)| package.ends_with(kind))
+        .filter(|(_, package)| is_one(package))
         .collect())
 }
 
@@ -173,7 +177,7 @@ mod tests {
     use super::*;
 
     #[test]
-    fn a_program_calls_each_contract_its_manifest_links_by_the_name_its_code_does() {
+    fn a_program_calls_each_contract_and_role_its_manifest_links_by_the_name_its_code_does() {
         let root = tempfile::tempdir().unwrap();
         let workspace = r#"
             [workspace.dependencies]
@@ -192,6 +196,7 @@ mod tests {
             chat-contract = { workspace = true }
             who.workspace = true
             store = { workspace = true }
+            programs-role = { path = "../../roles/programs" }
             model-contract = { package = "halo-extension-model-contract", path = "../model/contract" }
             [dev-dependencies]
             files-contract = { path = "../files/contract" }
@@ -199,11 +204,12 @@ mod tests {
             task-contract = { path = "../task/contract" }
         "#;
         fs::write(home.join("Cargo.toml"), manifest).unwrap();
-        let linked: Vec<String> = crates(&home, CONTRACT).unwrap().into_keys().collect();
+        let linked: Vec<String> = crates(&home, CALLED).unwrap().into_keys().collect();
         let all = [
             "chat-contract",
             "model-contract",
             "poll-contract",
+            "programs-role",
             "task-contract",
             "who",
         ];
@@ -225,7 +231,7 @@ mod tests {
 
     #[test]
     fn what_a_programs_own_contract_links_the_program_says_too() {
-        let asks = "[dependencies]\nidentity-contract = { path = \"../../identity/contract\" }\n";
+        let asks = "[dependencies]\nidentity-role = { path = \"../../roles/identity\" }\n";
         for (program, contract) in [("poll", "poll/contract"), ("poll/chain", "poll/contract")] {
             let root = tempfile::tempdir().unwrap();
             let (home, own) = (root.path().join(program), root.path().join(contract));
@@ -234,12 +240,11 @@ mod tests {
             fs::write(own.join("Cargo.toml"), asks).unwrap();
             let silent = "[dependencies]\npoll-contract = { path = \"contract\" }\n";
             fs::write(home.join("Cargo.toml"), silent).unwrap();
-            let refused = said(&home, CONTRACT).unwrap_err();
-            assert!(refused.contains("link identity-contract"), "{refused}");
-            let spoken =
-                format!("{silent}who = {{ package = \"identity-contract\", path = \"i\" }}\n");
+            let refused = said(&home, CALLED).unwrap_err();
+            assert!(refused.contains("link identity-role"), "{refused}");
+            let spoken = format!("{silent}who = {{ package = \"identity-role\", path = \"i\" }}\n");
             fs::write(home.join("Cargo.toml"), spoken).unwrap();
-            let linked: Vec<String> = said(&home, CONTRACT).unwrap().into_keys().collect();
+            let linked: Vec<String> = said(&home, CALLED).unwrap().into_keys().collect();
             assert_eq!(linked, ["poll-contract", "who"], "{program}");
         }
     }

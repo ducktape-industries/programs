@@ -6,7 +6,7 @@ use ::program::{Error, MockChain, Origin, Scheme, code};
 use identity::Identity;
 
 use super::waiting::after_a_round_of_every_place;
-use super::{Roster, as_key, key, seat_validators};
+use super::{Roster, Scheduler, as_key, key, seat_validators};
 use crate::placements::INVITED;
 use crate::{
     Callers, Capability, Genesis, Grants, Halo, LONGEST_COMPUTER_NAME, NODES, Node, Op, PROGRAM,
@@ -19,6 +19,7 @@ const LEAVING: u8 = 71;
 
 fn seated(mut chain: MockChain) -> MockChain {
     chain.seat::<Identity>(identity::PROGRAM);
+    chain.seat::<Scheduler>(abi::role::SCHEDULER);
     seat_validators(&mut chain);
     for program in [identity::PROGRAM, PROGRAM] {
         let host = chain.host(program);
@@ -42,7 +43,7 @@ fn founded() -> MockChain {
 fn founded_with(grants: Vec<(String, Grants)>) -> MockChain {
     let mut chain = MockChain::default();
     chain.seat::<Halo>(PROGRAM);
-    chain.seat::<Roster>(programs_contract::PROGRAM);
+    chain.seat::<Roster>(abi::role::PROGRAMS);
     let genesis = Genesis {
         lanes: Vec::new(),
         grants,

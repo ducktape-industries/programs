@@ -3,7 +3,7 @@
 use ::program::Work;
 use ::program::within::Sealed;
 use subscriber_trait::Announcement;
-use valset_contract::{VoteCame, VoteEnd};
+use validators_role::{VoteCame, VoteEnd};
 
 use super::*;
 
@@ -189,7 +189,7 @@ fn more_requests_than_a_page_close_in_the_blocks_after() {
         .filter(|sent| sent.target == scheduler)
         .collect();
     let [booked] = booked.try_into().unwrap();
-    let scheduler_contract::Op::Schedule {
+    let scheduler_role::Op::Book {
         target, payload, ..
     } = abi::decode(&booked.payload).unwrap()
     else {

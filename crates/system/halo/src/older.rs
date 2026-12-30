@@ -6,8 +6,8 @@
 //! Each op does what it did, on the word of the computer's owner alone. The vote puts a program there only
 //! where that owner said both what the program may do (`Op::AllowProgram`) and that the network places
 //! there (`Op::Attach`).
-use ::program::{Error, ExecCtx, QueryCtx, invalid, unexpected_reply};
-use identity_contract::{AccountNumber, in_person_or_agreed};
+use ::program::{Error, ExecCtx, QueryCtx, invalid};
+use identity_role::{AccountNumber, Which, in_person_or_agreed, under};
 use store::{Item, Map, PageRequest, Set};
 
 use crate::changed::Changed;
@@ -197,7 +197,7 @@ pub(crate) fn answers(ctx: &QueryCtx, slot: &Slot, account: AccountNumber) -> Re
         return Ok(false);
     }
     match node(ctx, &slot.node)?.and_then(|node| node.owner) {
-        Some(owner) => act_for(ctx, account, the_first(ctx, owner)?),
+        Some(owner) => Ok(!under(ctx, &the_first(ctx, owner)?, account)?.is_empty()),
         None => Ok(false),
     }
 }
@@ -206,19 +206,6 @@ fn the_first(ctx: &QueryCtx, owner: AccountNumber) -> Result<Vec<AccountNumber>,
     let lent = LENT.scan(ctx, LENT.prefix_of(&owner))?;
     let lent = lent.into_iter().map(|(_, account)| account);
     Ok(std::iter::once(owner).chain(lent).collect())
-}
-
-fn act_for(
-    ctx: &QueryCtx,
-    account: AccountNumber,
-    any_of: Vec<AccountNumber>,
-) -> Result<bool, Error> {
-    let identity = ctx.env().role(abi::role::IDENTITY)?.clone();
-    let asked = identity_contract::Query::ActsFor { account, any_of };
-    match ctx.query(identity.clone(), &asked)? {
-        identity_contract::Reply::ActsFor(acts) => Ok(acts),
-        other => Err(unexpected_reply(&identity, "ActsFor", &other)),
-    }
 }
 
 /// The owner, whom they lent their computers to, and the agents that act for one of them now. An agent
@@ -230,7 +217,10 @@ fn those_let_in(ctx: &QueryCtx, owner: AccountNumber) -> Result<Vec<AccountNumbe
     while let Some(manager) = let_in.get(asked).copied() {
         asked += 1;
         for agent in managed(ctx, manager)? {
-            if !let_in.contains(&agent) && act_for(ctx, agent, first.clone())? {
+            if let_in.contains(&agent) {
+                continue;
+            }
+            if !under(ctx, &first, agent)?.is_empty() {
                 let_in.push(agent);
             }
         }
@@ -239,18 +229,17 @@ fn those_let_in(ctx: &QueryCtx, owner: AccountNumber) -> Result<Vec<AccountNumbe
 }
 
 fn managed(ctx: &QueryCtx, by: AccountNumber) -> Result<Vec<AccountNumber>, Error> {
-    let identity = ctx.env().role(abi::role::IDENTITY)?.clone();
     let mut managed = Vec::new();
     let mut after = None;
     loop {
         let page = PageRequest { after, limit: None };
-        let asked = identity_contract::Query::Managed { by, page };
-        let page = match ctx.query(identity.clone(), &asked)? {
-            identity_contract::Reply::Accounts(page) => page,
-            other => return Err(unexpected_reply(&identity, "Managed", &other)),
-        };
-        managed.extend(page.items.into_iter().map(|account| account.number));
-        match page.next {
+        let which = Which::ManagedBy(by);
+        let listed = ctx
+            .ask_role(identity_role::ask::Find { which, page })?
+            .accounts;
+        let known = listed.items.iter().filter_map(|account| account.read());
+        managed.extend(known.map(|account| account.number));
+        match listed.next {
             Some(next) => after = Some(next),
             None => return Ok(managed),
         }

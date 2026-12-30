@@ -107,16 +107,10 @@ fn keys_carry_a_line_of_workspace_into_a_folder() {
     let said = says(&cx, "carried-said").expect("said");
     assert!(said.contains(", in feat."), "{said}");
     press(&mut cx, LIST, "enter");
-    let infra = hierarchy::Child::Entry("chat/infra".to_owned());
+    let after_it = hierarchy_trait::Spot::After(entry("chat/infra"));
     assert_eq!(
         cx.host().requests::<Submit<Hierarchy>>(),
-        [hierarchy::Op::File {
-            filings: vec![hierarchy::Filing {
-                address: "chat/general".to_owned(),
-                parent: Parent::Folder(1),
-                spot: hierarchy::Spot::After(infra),
-            }]
-        }]
+        [files(entry("chat/general"), Parent::Folder(1), after_it)]
     );
 }
 

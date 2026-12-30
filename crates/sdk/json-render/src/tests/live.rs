@@ -104,19 +104,18 @@ fn told(account: Option<u64>, connected: bool) -> Session {
 }
 
 fn a_node_answers(cx: &TestAppContext, answers: &Answers) {
-    cx.host()
-        .handle::<Ask<programs_contract::Contract>>(|asked| {
-            let programs_contract::Query::Program(program) = asked else {
-                panic!("only what a program runs as is read here: {asked:?}")
-            };
-            let runs = program == "board";
-            let entry = runs.then(|| programs_contract::Entry {
-                program,
-                code: abi::BlobId::Sha256([2; 32]),
-                params: Vec::new(),
-            });
-            Ok(programs_contract::Reply::Program { height: 1, entry })
+    cx.host().handle::<Ask<programs_role::Contract>>(|asked| {
+        let programs_role::Query::Program(program) = asked else {
+            panic!("only what a program runs as is read here: {asked:?}")
+        };
+        let runs = program == "board";
+        let entry = runs.then(|| programs_role::Entry {
+            program,
+            code: abi::BlobId::Sha256([2; 32]),
+            params: Vec::new(),
         });
+        Ok(programs_role::Reply::Program { height: 1, entry })
+    });
     let answering = answers.clone();
     cx.host().handle::<NamedQuery>(move |call: Call| {
         let query = Query::try_from_slice(&call.body).expect("a query of the board");
@@ -163,7 +162,7 @@ impl Shown {
         let state = self.cx.snapshot().expect("a board's state");
         let mut cx = TestAppContext::new();
         the_device_holds_the_schema(&cx);
-        cx.host().never::<Ask<programs_contract::Contract>>();
+        cx.host().never::<Ask<programs_role::Contract>>();
         cx.host().never::<NamedQuery>();
         let board = cx.restore::<Board>(&state).expect("the board it was");
         cx.host()
@@ -176,9 +175,7 @@ impl Shown {
 
     fn a_node_answers_what_waits(&mut self) {
         a_node_answers(&self.cx, &self.answers);
-        self.cx
-            .host()
-            .answer_held::<Ask<programs_contract::Contract>>();
+        self.cx.host().answer_held::<Ask<programs_role::Contract>>();
         self.cx.host().answer_held::<NamedQuery>();
         self.cx.run_until_parked();
     }

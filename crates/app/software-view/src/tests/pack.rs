@@ -2,10 +2,10 @@
 //! plain values and no host.
 use std::collections::BTreeSet;
 
-use programs::{Change, NOTICE, Op, Step};
+use programs_role::{Change, Entry, NOTICE, Op, Step};
 use schedule_view::{Offered, Reader};
 use updating::Update;
-use valset::{Motion, Part, WebUpdate};
+use validators_role::{Motion, Part, WebUpdate};
 use view::block_clock::BlockClock;
 use vote_view::open::{self, Vote};
 
@@ -76,7 +76,7 @@ fn checked() -> Checked {
 
 fn step(id: &str, params: u8, code: u8) -> Step {
     Step {
-        change: Change::Set(programs::Entry {
+        change: Change::Set(Entry {
             program: id.into(),
             code: blob(code),
             params: vec![params],
@@ -106,6 +106,8 @@ fn vote(motion: &Motion) -> Voted {
         request: None,
         unasked: Vec::new(),
         answered_at: None,
+        page: None,
+        nodes: None,
     })
 }
 

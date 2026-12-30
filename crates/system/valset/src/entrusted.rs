@@ -1,22 +1,21 @@
-//! The votes people entrusted to someone (identity's `Entrust`), or left to whoever they agreed with ahead
-//! (`AgreeAhead`). As that someone asks for a motion or
-//! votes for it, the votes are cast in a run of valset's own at the end of the block, each by leave of
-//! identity (`UseEntrusted`), and whoever has still to vote after that is asked as ever. Where the run is
+//! The votes people entrusted to someone, or left to whoever they agreed with ahead. As that someone asks
+//! for a motion or votes for it, the votes are cast in a run of valset's own at the end of the block, each
+//! by leave of the identity role (`ActAs`), and whoever has still to vote after that is asked as ever. Where the run is
 //! refused, everyone is asked. A person's own word stands over what they entrusted: no vote is cast for
 //! them for a motion they said no to, nor one that would take back a vote they cast themselves. A vote
 //! somebody has sent as a person who agreed ahead is cast by the same rules, and calls for no other.
 use ::program::{AccountNumber, Ctx, Error, ExecCtx, QueryCtx, Reply, unauthorized};
 use borsh::{BorshDeserialize, BorshSchema, BorshSerialize};
-use identity_contract::{NamedOp, agreed_to, entrusted_by};
-use scheduler_contract::{Op as Scheduler, RunRefused, When};
+use identity_role::{Acted, Doing, NamedOp, Op as Identity, agreed_to, entrusted_by};
+use scheduler_role::{Op as Scheduler, RunRefused, When};
 use store::{Map, Set};
 
 use crate::asked::is_asked;
 use crate::rules::{self, SENT, VOTES, named, validators};
 use crate::stands::admissible;
 use crate::together::takes_the_place_of;
-use crate::voters::{VOTE, voter_for};
-use crate::{Motion, Op, Voted, seating};
+use crate::voters::voted_for;
+use crate::{Motion, Op, VOTE, Voted, seating};
 
 /// Where a validator stands on a motion, when that isn't a vote its person cast themselves.
 #[derive(Clone, Copy, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
@@ -90,12 +89,10 @@ fn silent(ctx: &QueryCtx, motion: &Motion) -> Result<Vec<(AccountNumber, Vec<u8>
     let moved_on = moved_on(ctx, motion)?;
     let id = named(ctx, motion);
     let mut silent = Vec::new();
-    for key in validators(ctx)? {
+    for (key, person) in voted_for(ctx, validators(ctx)?)? {
         let said_no = STAND.get(ctx, &(id.clone(), key.clone()))? == Some(Stand::No);
-        if said_no || voters.contains(&key) || moved_on.contains(&key) {
-            continue;
-        }
-        if let Some(person) = voter_for(ctx, &key)? {
+        let has_spoken = said_no || voters.contains(&key) || moved_on.contains(&key);
+        if !has_spoken {
             silent.push((person, key));
         }
     }
@@ -134,6 +131,22 @@ pub(crate) fn vouches(motion: &Motion) -> bool {
     matches!(motion, Motion::UpgradeVouched(_))
 }
 
+/// Those of `people` who let `by` cast their votes.
+fn letting(
+    ctx: &QueryCtx,
+    mut people: Vec<AccountNumber>,
+    by: AccountNumber,
+) -> Result<Vec<AccountNumber>, Error> {
+    let vote = NamedOp {
+        program: ctx.env().program.clone(),
+        op: VOTE.to_owned(),
+    };
+    let entrusted = entrusted_by(ctx, &people, by, vote)?;
+    let agreed = agreed_to(ctx, &people, by)?;
+    people.retain(|person| entrusted.contains(person) || agreed.contains(person));
+    Ok(people)
+}
+
 /// Whether anybody lets `by` cast a vote that this motion still lacks.
 pub(crate) fn any_for(ctx: &QueryCtx, motion: &Motion, by: AccountNumber) -> Result<bool, Error> {
     Ok(!lent_to(ctx, motion, by)?.is_empty())
@@ -148,14 +161,8 @@ pub(crate) fn lent_to(
     if vouches(motion) {
         return Ok(Vec::new());
     }
-    let vote = NamedOp {
-        program: ctx.env().program.clone(),
-        op: VOTE.to_owned(),
-    };
     let people = people(&to_cast(ctx, motion)?);
-    let mut lent = entrusted_by(ctx, &people, by, vote)?;
-    lent.extend(agreed_to(ctx, &people, by)?);
-    Ok(lent)
+    letting(ctx, people, by)
 }
 
 /// The votes of a person that somebody has cast as them. They are asked where their own word stands: they
@@ -190,14 +197,17 @@ pub(crate) fn book(ctx: &ExecCtx, motion: &Motion, by: AccountNumber) -> Result<
     let env = ctx.env();
     let scheduler = env.role(abi::role::SCHEDULER)?.clone();
     let motion = motion.clone();
-    let cast = Scheduler::ScheduleTold {
+    let cast = Scheduler::Book {
         when: When::ThisBlock,
         target: env.program.clone(),
         payload: abi::encode(&Op::CastEntrusted {
             motion: motion.clone(),
             by,
         }),
-        told: RunRefused::told_as(|refused| Op::CastRefused { motion, refused }),
+        told: Some(RunRefused::told_as(|refused| Op::CastRefused {
+            motion,
+            refused,
+        })),
     };
     ctx.emit(scheduler, &cast, Reply::None);
     Ok(())
@@ -218,16 +228,14 @@ pub(crate) async fn cast(ctx: &Ctx, motion: Motion, by: AccountNumber) -> Result
     admissible(ctx, &motion)?;
     let identity = ctx.env().role(abi::role::IDENTITY)?.clone();
     let mut silent = to_cast(ctx, &motion)?;
-    let mut voters = Vec::new();
-    for person in people(&silent) {
-        let vote = identity_contract::Op::UseEntrusted {
-            account: person,
-            by,
-            op: VOTE.to_owned(),
+    let voters = letting(ctx, people(&silent), by)?;
+    for person in &voters {
+        let vote = Identity::ActAs {
+            account: *person,
+            by: Some(by),
+            what: Doing::Own(VOTE.to_owned()),
         };
-        if ctx.call::<_, bool>(identity.clone(), &vote).await? {
-            voters.push(person);
-        }
+        ctx.call::<_, Acted>(identity.clone(), &vote).await?;
     }
     silent.retain(|(person, _)| voters.contains(person));
     let voices: Vec<Vec<u8>> = silent.into_iter().map(|(_, key)| key).collect();

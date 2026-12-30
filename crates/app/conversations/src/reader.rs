@@ -1,12 +1,11 @@
 //! Who reads a conversation its program keeps to some readers: the account identity says a query
 //! is read for (`ReadingAccount`) or, from a program conversations' params list, the reader its
-//! `As` names; the kernel reads all.
+//! `As` names. That program says itself who reads there, so it names its reader unlisted (`told`).
+//! The kernel reads all.
 use std::cell::OnceCell;
 
-use ::program::{
-    Error, Origin, Principal, ProgramId, QueryCtx, invalid, unauthorized, unexpected_reply,
-};
-use identity_contract::{Moderation as _, ReadingAccount as _};
+use ::program::{Error, Origin, Principal, ProgramId, QueryCtx, invalid, unauthorized};
+use identity_role::{Moderation as _, ReadingAccount as _};
 
 use crate::{Access, AccountNumber, Readers};
 
@@ -58,6 +57,15 @@ impl Reader {
         })
     }
 
+    /// As a resource's own program names whom it reads for there.
+    pub(crate) fn told(ctx: &QueryCtx, reader: Principal) -> Result<Reader, Error> {
+        let named = Reader::naming(ctx, reader.clone())?;
+        Ok(Reader {
+            account: OnceCell::from(Some(reader)),
+            ..named
+        })
+    }
+
     pub(crate) fn room(&self, ctx: &QueryCtx, root_key: &str) -> Result<(), Error> {
         if matches!(self.asking, Asking::Kernel) {
             return Ok(());
@@ -89,7 +97,7 @@ impl Reader {
             return Ok(true);
         }
         match self.account(ctx)?.and_then(|me| me.account()) {
-            Some(me) => ctx.operates_the_network(me),
+            Some(me) => ownership_role::operates(ctx, me),
             None => Ok(false),
         }
     }
@@ -170,14 +178,10 @@ fn proxied_by(ctx: &QueryCtx, program: &str) -> Result<bool, Error> {
 }
 
 fn proxies(ctx: &QueryCtx) -> Result<Vec<ProgramId>, Error> {
-    let role = ctx.env().role(abi::role::PROGRAMS)?.clone();
-    let asked = programs_contract::Query::Program(ctx.env().program.clone());
-    match ctx.query::<programs_contract::Query, programs_contract::Reply>(&role, &asked)? {
-        programs_contract::Reply::Program { entry, .. } => match entry {
-            Some(entry) => proxied(&entry.params),
-            None => Ok(Vec::new()),
-        },
-        other => Err(unexpected_reply(&role, "Program", &other)),
+    let own = programs_role::ask::Program(ctx.env().program.clone());
+    match ctx.ask_role(own)? {
+        (_, Some(entry)) => proxied(&entry.params),
+        (_, None) => Ok(Vec::new()),
     }
 }
 

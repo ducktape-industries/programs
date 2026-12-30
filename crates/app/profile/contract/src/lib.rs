@@ -5,9 +5,9 @@ mod examples;
 pub use ::program::{AccountNumber, BlobId};
 use borsh::{BorshDeserialize, BorshSchema, BorshSerialize};
 pub use crosspond_trait::{Carried, Delivery, LinkId};
-pub use ownership_contract::GroupId;
+pub use ownership_role::GroupId;
 pub use profile_trait::{
-    Kind, LARGEST_LOGO, LINKS, Numbers, PUBLISHER, Picture, Spoken, UNLESS_NAMED, Value, Wording,
+    LINKS, LOGO, Numbers, PUBLISHER, Picture, REPORTS, Spoken, UNLESS_NAMED, Value, Wording,
 };
 pub use store::{PageRequest, PageResponse};
 
@@ -15,6 +15,31 @@ pub const PROGRAM: &str = "ducktape-industries/profile";
 
 /// The item whose policy in ownership says who puts the network's words (`Say`).
 pub const SAY_KEY: &str = "say";
+
+/// The most bytes a logo holds, set here or told by a linked network, whose picture each network
+/// keeps for every one that links with it.
+pub const LARGEST_LOGO: u64 = 1024 * 1024;
+
+/// The kind of value a name takes.
+#[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
+pub enum Kind {
+    /// A text.
+    Text,
+    /// A blob whose media type starts with `media`.
+    Blob { media: String },
+}
+
+impl Kind {
+    pub fn admits(&self, value: &Value) -> bool {
+        match (self, value) {
+            (Kind::Text, Value::Text(_)) => true,
+            (Kind::Blob { media: wanted }, Value::Blob { media, .. }) => {
+                media.starts_with(wanted.as_str())
+            }
+            (Kind::Text, Value::Blob { .. }) | (Kind::Blob { .. }, Value::Text(_)) => false,
+        }
+    }
+}
 
 /// One entry: its value, the account that set it and the block it was set in.
 #[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]

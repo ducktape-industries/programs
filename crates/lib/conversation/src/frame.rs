@@ -398,6 +398,8 @@ pub struct NamedRoom {
 pub enum Posted {
     Taken,
     Refused(String),
+    /// There is nothing to seal: the frame posts it itself, as it does where nobody embeds it.
+    Yours,
 }
 
 /// The thread a press opens, or a route's message stands in (`landing`), the reply it lands on,
@@ -827,6 +829,7 @@ mod tests {
         assert_eq!(decode(&encode(&kept_before_files)), Some(words_alone));
         let refused = Posted::Refused("no".into());
         assert_eq!(decode::<Posted>(&encode(&refused)), Some(refused));
+        assert_eq!(decode(&encode(&Posted::Yours)), Some(Posted::Yours));
         let followed = ThreadFollowed {
             at: Address::of(messaging_trait::Resource::new("chat", "room", "general")),
             root: 2,

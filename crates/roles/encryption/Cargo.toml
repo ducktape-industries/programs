@@ -1,0 +1,28 @@
+[package]
+name = "encryption-role"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[features]
+# the trait in a view: what answers other programs' code, and how one is asked
+view = ["dep:futures", "dep:view"]
+
+[dependencies]
+abi = { workspace = true }
+borsh = { workspace = true }
+error = { path = "../../sdk/error" }
+futures = { workspace = true, optional = true }
+# a notice whose words are encrypted beside what it is of
+notifier-trait = { path = "../../traits/notifier" }
+program = { path = "../../sdk/program" }
+# the thing of a program whose key it is
+resource-trait = { path = "../../traits/resource" }
+serde = { workspace = true }
+store = { path = "../../sdk/store" }
+view = { path = "../../sdk/view", optional = true }
+
+[dev-dependencies]
+describe = { path = "../../sdk/describe" }
+encryption-role = { path = ".", features = ["view"] }
+view = { path = "../../sdk/view" }

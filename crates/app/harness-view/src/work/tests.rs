@@ -1,7 +1,7 @@
 //! The shelves are laid a piece at a time: they hold what laying the whole day over would put there,
 //! and of all that is read each move stands again the pieces it may move and no other.
 use harness_contract::{Asking, WaitFor};
-use identity_contract::{Face, Kind};
+use identity_role::{Kind, Known, Profile};
 
 use super::*;
 
@@ -73,17 +73,11 @@ impl Told {
     }
 
     fn names(&self) -> Names {
-        let eddy = Face {
+        let eddy = Known::from(Profile {
             number: EDDY,
             name: "Eddy".to_owned(),
-            avatar: None,
             kind: Kind::User,
-            revoked: false,
-            being: None,
-            answers: None,
-            looks: Default::default(),
-            home: Default::default(),
-        };
+        });
         Names::of(self.is_eddy_known.then_some(eddy))
     }
 

@@ -1,8 +1,8 @@
 //! What another resource's conversation is called in chat's own pane: the title its program gives
-//! the resource (conversations `Label`), followed from when it first opens there.
+//! the resource (`resource`), followed from when it first opens there.
 use std::collections::BTreeMap;
 
-use view::Standing;
+use messaging_trait::Address;
 use view::prelude::*;
 
 use crate::{Chat, words};
@@ -11,7 +11,7 @@ use crate::{Chat, words};
 #[derive(Default)]
 pub(crate) struct Titles {
     named: BTreeMap<String, String>,
-    standing: BTreeMap<String, Standing>,
+    followed: BTreeMap<String, Task<()>>,
 }
 
 impl Chat {
@@ -32,19 +32,24 @@ impl Chat {
         }
         let resource = crate::place::resource(place);
         let key = resource.key();
-        if self.titles.standing.contains_key(&key) {
+        if self.titles.followed.contains_key(&key) {
             return;
         }
-        let named = key.clone();
-        let asked = conversations_contract::ask::Label { resource };
-        let standing = cx.watch(asked, move |chat, label, cx| {
-            match label {
-                Ok(Some(label)) => chat.titles.named.insert(named.clone(), label.title),
-                Ok(None) => chat.titles.named.remove(&named),
-                Err(refusal) => return cx.log_refused("the conversation's title", &refusal),
-            };
-            cx.notify();
-        });
-        self.titles.standing.insert(key, standing);
+        let (named, at) = (key.clone(), Address::of(resource));
+        let followed = cx.keep(
+            move |_, reading| {
+                let (host, at) = (reading.host(), at.clone());
+                async move { view::talk::label(&host, &at).await }
+            },
+            move |chat, label, cx| {
+                match label {
+                    Ok(Some(label)) => chat.titles.named.insert(named.clone(), label.title),
+                    Ok(None) => chat.titles.named.remove(&named),
+                    Err(refusal) => return cx.log_refused("the conversation's title", &refusal),
+                };
+                cx.notify();
+            },
+        );
+        self.titles.followed.insert(key, followed);
     }
 }

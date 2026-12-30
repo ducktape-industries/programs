@@ -2,9 +2,9 @@
 //! all of them, or, for links_found, those a text finds, by their titles first and then by what they are
 //! for. It knows those that were offered as this program was built; the page lists what the reader's own
 //! node offers now.
-use ::program::{Error, QueryCtx, invalid, unexpected_reply};
+use ::program::{Error, QueryCtx, invalid};
 use abi::open::Open;
-use programs_contract::{Query as ProgramsQuery, Reply as ProgramsReply};
+use programs_role::named;
 use store::found::{FoundBy, FoundLink};
 use store::{PageRequest, PageResponse};
 use words::Budget;
@@ -71,15 +71,8 @@ fn not_here(ctx: &QueryCtx, apps: &[App]) -> Result<Vec<Option<Offer>>, Error> {
     if apps.is_empty() {
         return Ok(Vec::new());
     }
-    let programs = ctx.env().role(abi::role::PROGRAMS)?.clone();
-    let asked = ProgramsQuery::Standing {
-        names: apps.iter().map(|(id, ..)| (*id).to_owned()).collect(),
-        at_height: ctx.env().height,
-    };
-    let standing = match ctx.query::<ProgramsQuery, ProgramsReply>(&programs, &asked)? {
-        ProgramsReply::Standing(standing) => standing,
-        other => return Err(unexpected_reply(&programs, "Standing", &other)),
-    };
+    let names = apps.iter().map(|(id, ..)| (*id).to_owned());
+    let standing = named(ctx, names.collect(), None)?;
     let offers = apps
         .iter()
         .zip(standing)

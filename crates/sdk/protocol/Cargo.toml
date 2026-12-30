@@ -10,6 +10,6 @@ borsh = { workspace = true }
 # a version's record checked against the bytes sent and answered in it
 borsh-json = { workspace = true }
 crosspond-trait = { path = "../../traits/crosspond" }
-identity-contract = { path = "../../system/identity/contract" }
+identity-role = { path = "../../roles/identity" }
 program = { path = "../program" }
 records = { path = "../records" }

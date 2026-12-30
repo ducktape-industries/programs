@@ -161,19 +161,20 @@ fn where_the_kernel_does_not_tell_a_change_books_the_fold_at_its_height() {
         .take_emissions()
         .into_iter()
         .map(|message| {
-            let op: scheduler_contract::Op = abi::decode(&message.payload).unwrap();
+            let op: scheduler_role::Op = abi::decode(&message.payload).unwrap();
             (message.target, op)
         })
         .collect();
-    let fold = scheduler_contract::Op::Schedule {
-        height: 10,
+    let fold = scheduler_role::Op::Book {
+        when: scheduler_role::When::Height(10),
         target: crate::PROGRAM.into(),
         payload: abi::encode(&Op::Fold),
+        told: None,
     };
     assert_eq!(booked, [(MockHost::role(abi::role::SCHEDULER), fold)]);
 }
 
-fn told_awaits(store: &MockHost) -> Vec<awaits_contract::Op> {
+fn told_awaits(store: &MockHost) -> Vec<awaits_role::Op> {
     let sent = store.take_emissions().into_iter();
     let told = sent.filter(|message| message.target == MockHost::role(abi::role::AWAITS));
     let read = told.map(|message| {
@@ -183,10 +184,10 @@ fn told_awaits(store: &MockHost) -> Vec<awaits_contract::Op> {
     read.collect()
 }
 
-fn ends(store: &MockHost) -> Vec<(awaits_contract::WorkWent, Option<String>)> {
+fn ends(store: &MockHost) -> Vec<(awaits_role::WorkWent, Option<String>)> {
     let told = told_awaits(store).into_iter();
     let ends = told.filter_map(|op| match op {
-        awaits_contract::Op::End { outcome, .. } => Some((outcome.went, outcome.link)),
+        awaits_role::Op::End { outcome, .. } => Some((outcome.went, outcome.link)),
         _ => None,
     });
     ends.collect()
@@ -194,7 +195,7 @@ fn ends(store: &MockHost) -> Vec<(awaits_contract::WorkWent, Option<String>)> {
 
 #[test]
 fn a_change_ends_its_schedulers_call_as_it_lands_is_refused_or_is_cancelled() {
-    use awaits_contract::WorkWent;
+    use awaits_role::WorkWent;
     let (store, code) = founded();
     let at = crate::address_of(crate::PROGRAM, APP);
     schedule(&store, 10, Change::Set(entry(APP, code))).unwrap();
@@ -230,7 +231,7 @@ fn a_code_put_up_as_what_it_was_not_written_as_is_told_its_own_id() {
         tell(&store, height, all_landed());
         let told = told_awaits(&store).into_iter();
         let mut said = told.filter_map(|op| match op {
-            awaits_contract::Op::End { outcome, .. } => Some(outcome.said),
+            awaits_role::Op::End { outcome, .. } => Some(outcome.said),
             _ => None,
         });
         said.next().unwrap()
@@ -263,7 +264,7 @@ fn a_removal_that_landed_tells_awaits_what_stopped() {
     store.take_emissions();
     tell(&store, 10, all_landed());
     tell(&store, 20, refusing(APP, "it stays"));
-    let stopped = awaits_contract::Op::Stopped {
+    let stopped = awaits_role::Op::Stopped {
         program: APP.into(),
     };
     assert!(!told_awaits(&store).contains(&stopped));
@@ -555,7 +556,7 @@ fn told_apart(store: &MockHost) -> Vec<(String, Vec<u8>)> {
         assert_eq!(message.target, MockHost::role(abi::role::SCHEDULER));
         assert!(message.reply, "the scheduler's refusal undoes nothing");
         match abi::decode(&message.payload).unwrap() {
-            scheduler_contract::Op::Schedule {
+            scheduler_role::Op::Book {
                 target, payload, ..
             } => (target, payload),
             other => panic!("{other:?}"),
@@ -1239,7 +1240,7 @@ fn a_change_whose_need_was_taken_back_ends_at_its_height() {
     assert_eq!(wanted(&store, 10, APP), None);
     store.take_emissions();
     tell(&store, 10, all_landed());
-    let failed = awaits_contract::WorkWent::Failed;
+    let failed = awaits_role::WorkWent::Failed;
     let at = crate::address_of(crate::PROGRAM, APP);
     assert_eq!(ends(&store), [(failed, at)]);
     assert!(landed(&store, 10).is_empty() && to_come(&store, 10).is_empty());

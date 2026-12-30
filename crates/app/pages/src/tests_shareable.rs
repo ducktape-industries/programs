@@ -5,10 +5,10 @@ use std::collections::BTreeMap;
 
 use ::program::implements::Called;
 use ::program::{BlobId, Env, Error, MockHost, Roles, code};
-use access_contract::{Readable, Reply as Told};
+use access_role::{Readable, Reply as Told};
 use files_trait::{Contents, EntryInfo, Node, Snapshot, Stood};
-use identity_contract::mock::{HostIdentity as _, Roster};
-use identity_contract::{Kind as Whose, Profile, ResourceAddress};
+use identity_role::mock::{HostIdentity as _, Roster};
+use identity_role::{Kind as Whose, Profile, ResourceAddress};
 use shareable_trait::{File, PART, Part, Shown};
 
 use crate::tests_kept::{

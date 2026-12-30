@@ -4,7 +4,7 @@ use super::*;
 use crate::faces::{Picture, Wearer};
 use crate::testing::{Screen, export_screens};
 use crate::{Input, TextField};
-use identity_contract::{Being, Standing};
+use identity_role::{Nature, Standing};
 
 #[derive(Default, serde::Serialize, serde::Deserialize)]
 struct Gallery {
@@ -28,16 +28,16 @@ impl crate::View for Gallery {
 
 fn none(_: &ClickEvent, _: &mut Window, _: &mut App) {}
 
-fn worn(being: Being, name: &str) -> Wearer {
+fn worn(being: Nature, name: &str) -> Wearer {
     Wearer::new(being, name.to_owned(), Picture::Unset)
 }
 
 fn person(name: &str, size: Face, theme: &Theme) -> AnyElement {
-    face(worn(Being::Person, name), size, theme).into_any_element()
+    face(worn(Nature::Person, name), size, theme).into_any_element()
 }
 
 fn agent(name: &str, size: Face, theme: &Theme) -> AnyElement {
-    let being = Being::Agent {
+    let being = Nature::Agent {
         standing: Standing::Active,
     };
     face(worn(being, name), size, theme).into_any_element()

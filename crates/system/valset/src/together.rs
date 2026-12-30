@@ -3,8 +3,8 @@
 use std::collections::BTreeSet;
 
 use ::program::{BlobId, Ctx, Error, ExecCtx, ProgramId, QueryCtx, Reply, invalid, wrong_state};
-use awaits_contract::{Ends as _, Unhindered, WorkEnd};
-use programs_contract::{Change, Op as Programs};
+use awaits_role::{Ends as _, Unhindered, WorkEnd};
+use programs_role::{Change, Op as Programs};
 
 use crate::rules::{self, SENT, named};
 use crate::stands::admissible;
@@ -187,8 +187,9 @@ pub(crate) fn not_taken(role: &str, op: &[u8], answer: &Result<Vec<u8>, Error>) 
     let Ok(answer) = answer else {
         return programs_changed(role, op);
     };
+    let says_what_it_left_out = !answer.is_empty();
     match programs_op(role, op) {
-        Some(Programs::ScheduleTogether { .. }) => {
+        Some(Programs::Schedule { .. }) if says_what_it_left_out => {
             abi::decode(answer).unwrap_or_else(|_| programs_changed(role, op))
         }
         _ => Vec::new(),

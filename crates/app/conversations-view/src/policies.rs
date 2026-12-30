@@ -1,7 +1,7 @@
 //! Who can edit the message whose menu is open, as the ownership program says (through
 //! `policy_view::item`): read while its menu or its sheet asks it, and what the reader may do by it.
 //! A message with no record keeps the rule it had before policies: its author edits it.
-use ownership_contract::Party;
+use ownership_role::Party;
 use policy_view::{Item, Label};
 use view::design::Ladder;
 use view::prelude::*;

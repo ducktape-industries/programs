@@ -1,11 +1,12 @@
 //! What a program may start on a computer: one command, by the signature of the person who answers for that
 //! computer and nobody else's, in a row the computer reads itself, and gone with the slot it was approved for.
 
+use crate::tables::APPROVED;
 use ::program::{Error, MockChain, MockHost, Program as _, code};
 use abi::carrier::halo;
 use abi::role::halo::Approved;
-use halo_contract::tables::APPROVED;
-use identity_contract::mock::HostIdentity as _;
+use conformance::heard_to_change;
+use identity_role::mock::HostIdentity as _;
 
 use super::may::{owned, row, said};
 use super::older::agent;
@@ -356,4 +357,17 @@ fn what_was_approved_on_a_computer_is_read_a_page_at_a_time() {
         }
     }
     assert_eq!(names, ["agy", "claude", "codex"]);
+}
+
+#[test]
+fn a_computer_that_follows_its_commands_hears_of_each_approved() {
+    let chain = offered();
+    let asked = Query::Commands {
+        node: key(NODE),
+        after: None,
+        limit: None,
+    };
+    heard_to_change::<Halo>(chain.host(PROGRAM), &chain.env(PROGRAM), &asked, || {
+        approves(&chain, OPERATOR_KEY, agy()).unwrap();
+    });
 }

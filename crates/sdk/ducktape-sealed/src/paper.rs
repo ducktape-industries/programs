@@ -255,7 +255,7 @@ impl<N: Net> Person<N> {
     }
 
     async fn reads_mail(&self) -> Result<bool, Error> {
-        let email = programs_contract::ask::Program(email_contract::PROGRAM.into());
+        let email = programs_role::ask::Program(email_contract::PROGRAM.into());
         let (_, running) = self.hand.query(email).await?;
         if running.is_none() {
             return Ok(false);

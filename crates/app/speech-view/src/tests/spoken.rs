@@ -21,28 +21,20 @@ fn answers_the(cx: &mut TestAppContext, chain: &Chain) {
     let at = chain.clone();
     cx.host()
         .handle::<Asked<agents_trait::Asked>>(move |query| {
-            Ok(match query {
-                agents_trait::Query::Forming { .. } => agents_trait::Reply::Forming(at.forms.get()),
-                agents_trait::Query::Feeds { conversations } => {
-                    let feeds = conversations.iter().filter_map(|conversation| {
-                        let reply = at.forms.get()?;
-                        Some(Open::of(&agents_trait::LiveFeed {
-                            conversation: *conversation,
-                            reply,
-                            lane: "model/live-model-feed".into(),
-                            node: vec![7; 32],
-                            ask: vec![reply as u8, at.attempt.get()],
-                            posts_as: format!("harness-{conversation}-"),
-                        }))
-                    });
-                    agents_trait::Reply::Feeds(feeds.collect())
-                }
-                agents_trait::Query::Fates { posts } => became(&posts, |post| {
-                    let first = at.first.get().filter(|_| post.message == POST);
-                    first.unwrap_or(PostFate::Forms)
-                }),
-                query => agents_say(query, &[AGENT], working(Some("forge_log"))),
-            })
+            let feed = at.forms.get().map(|reply| LiveFeed {
+                conversation: 1,
+                reply,
+                lane: "model/live-model-feed".into(),
+                node: vec![7; 32],
+                ask: vec![reply as u8, at.attempt.get()],
+                posts_as: "harness-1-".into(),
+            });
+            let became = |post: &PostHeld| {
+                let first = at.first.get().filter(|_| post.message == POST);
+                first.unwrap_or(PostFate::Forms)
+            };
+            let work = working(Some("forge_log"));
+            Ok(agents_tell(query, &[AGENT], work, feed, became))
         });
     live(cx);
     cx.host()

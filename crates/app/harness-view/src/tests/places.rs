@@ -15,12 +15,17 @@ fn bound_to(place: &str) -> Net {
     net
 }
 
-pub(super) fn placed(mut net: Net, named: bool) -> TestAppContext {
+pub(super) fn placed(net: Net, named: bool) -> TestAppContext {
+    placed_beside(Some(harness_contract::rooms::ROWS), net, named)
+}
+
+fn placed_beside(rooms: Option<&str>, mut net: Net, named: bool) -> TestAppContext {
     net.things = match named {
         true => |_| Some("What its program calls it".into()),
         false => |_| None,
     };
     let (mut cx, _) = seated_in(TestAppContext::new(), net, EDDY, |cx| {
+        cx.host().fills(rooms_trait::NAME, rooms);
         cx.open::<Agents>();
     });
     cx.host().stream::<ChainHeads>().send(Head {
@@ -83,6 +88,21 @@ fn a_conversation_is_called_by_its_place_in_few_words_and_opens_there() {
             assert_eq!(opened, [link.clone(), link.clone()]);
         }
     }
+}
+
+#[test]
+fn a_room_opens_in_the_program_that_keeps_the_rooms_here_and_nowhere_without_one() {
+    let thread = format!("chat/{ROOM}/12");
+    let mut cx = placed_beside(Some("harbor/halls"), bound_to(&thread), true);
+    presses(&mut cx, &["agent-12"]);
+    assert!(cx.has_text("Open in chat"), "{:?}", cx.texts());
+    cx.simulate_click("agent-open");
+    let opened = cx.host().visited(LinkPlace::Here);
+    let in_the_halls = format!("duck://garage-0a1b2c3d/@harbor/halls/{ROOM}/12");
+    assert_eq!(opened, [in_the_halls]);
+    let mut cx = placed_beside(None, bound_to(&thread), true);
+    presses(&mut cx, &["agent-12"]);
+    assert!(cx.find("agent-open").is_none(), "{:?}", cx.texts());
 }
 
 #[test]

@@ -73,7 +73,7 @@ fn a_program_that_sends_an_op_on_names_it_and_stops_it_without_reading_it() {
         deliver: vec![heard_tag()],
     });
     assert!(!names(streams), "a stream has its deliver for a name");
-    assert!(!names(abi::encode(&Op::Hear)), "it ends in its block");
+    assert!(!names(abi::encode(&Op::CarryOn)), "it ends in its block");
     assert!(!names(b"no op".to_vec()));
 
     let whole = op(Delivery::Whole);

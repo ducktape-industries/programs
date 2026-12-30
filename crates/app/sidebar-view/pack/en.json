@@ -153,7 +153,7 @@
     "delete_the_folder_name": "Delete the folder {name}?",
     "delete_the_folder_only": "Delete the folder only",
     "deleted_in_app": "{count, plural, one {Deleted: # item} other {Deleted: # items}} in {app}.",
-    "deleted_pages": "{count, plural, one {Deleted: # page. You can bring it back from Deleted pages.} other {Deleted: # pages. You can bring them back from Deleted pages.}}",
+    "deleted_in_app_with_a_way_back": "{count, plural, one {Deleted: # item in {app}. You can bring it back there.} other {Deleted: # items in {app}. You can bring them back there.}}",
     "ended_in_app": "{count, plural, one {Ended: # item} other {Ended: # items}} in {app}.",
     "if_you_delete_everything": "If you delete everything in it:",
     "keep_it_in_personal_workspace": "Keep it in Personal Workspace",

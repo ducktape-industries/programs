@@ -1,7 +1,7 @@
 //! Committing a gesture: resolve its names, check the read set and write set, then publish
 //! together.
 use crate::{state::*, *};
-use identity_contract::CallsAccount as _;
+use identity_role::CallsAccount as _;
 use program::{already_exists, invalid, not_found, stale, wrong_state};
 use std::collections::{BTreeMap, BTreeSet};
 

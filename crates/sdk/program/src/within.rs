@@ -7,7 +7,7 @@ use crate::implements::Called;
 use crate::{
     AccountNumber, Ctx, Error, ExecCtx, MessageId, ProgramId, QueryCtx, Reply as Wanted, code,
 };
-use borsh::schema::{BorshSchemaContainer, Declaration, Definition};
+use borsh::schema::{BorshSchemaContainer, Declaration, Definition, Fields};
 use borsh::{BorshDeserialize, BorshSchema, BorshSerialize};
 use std::collections::BTreeMap;
 use std::fmt::Debug;
@@ -103,6 +103,41 @@ macro_rules! within {
     };
 }
 
+/// Makes the crate it stands in the trait of a role that is asked nothing: a program implements it to be the
+/// one its network knows by that role, as whose pages a link leads to. `seat!("pages")` there, and
+/// `implements!(Pages: pages_trait)` in the program. The role is the trait's, so it is a seat and no office,
+/// and no person is asked before a page sends its program an op (`docs/roles.md`, "Offices and seats").
+#[macro_export]
+macro_rules! seat {
+    ($name:literal) => {
+        $crate::within!($name);
+
+        #[derive(
+            Clone,
+            Debug,
+            PartialEq,
+            Eq,
+            ::borsh::BorshSerialize,
+            ::borsh::BorshDeserialize,
+            ::borsh::BorshSchema,
+        )]
+        pub struct Op(pub $crate::within::Nothing);
+        pub type Query = $crate::within::Nothing;
+        pub type Reply = $crate::within::Nothing;
+
+        pub fn take<P>(_: &$crate::ExecCtx, op: Op) -> ::core::result::Result<(), $crate::Error> {
+            match op.0 {}
+        }
+
+        pub fn answer<P>(
+            _: &$crate::QueryCtx,
+            query: Query,
+        ) -> ::core::result::Result<Reply, $crate::Error> {
+            match query {}
+        }
+    };
+}
+
 /// What can be asked by the trait `W`: the trait, then each of its ops and queries, as
 /// `files/query/Stat`. A program's interface names them, so that whoever judges an update sees what
 /// the one that runs was built before.
@@ -122,10 +157,18 @@ pub(crate) fn method(of: &str, kind: &str, name: &str) -> String {
 
 fn variants<T: BorshSchema>() -> Vec<String> {
     let schema = BorshSchemaContainer::for_type::<T>();
-    match schema.get_definition(schema.declaration()) {
+    named_in(&schema, schema.declaration())
+}
+
+/// An op that is a struct around what a program may be told is told by the names of that.
+fn named_in(schema: &BorshSchemaContainer, of: &Declaration) -> Vec<String> {
+    match schema.get_definition(of) {
         Some(Definition::Enum { variants, .. }) => {
             variants.iter().map(|(_, name, _)| name.clone()).collect()
         }
+        Some(Definition::Struct {
+            fields: Fields::UnnamedFields(within),
+        }) => within.iter().flat_map(|of| named_in(schema, of)).collect(),
         _ => Vec::new(),
     }
 }
@@ -252,6 +295,12 @@ impl BorshDeserialize for Nothing {
     }
 }
 
+impl crate::tools::Described for Nothing {
+    fn tools() -> Vec<crate::tools::Tool> {
+        Vec::new()
+    }
+}
+
 impl BorshSchema for Nothing {
     fn declaration() -> Declaration {
         "Nothing".to_owned()
@@ -375,4 +424,22 @@ pub fn ask_of<W: Within>(
 ) -> Result<W::Reply, Error> {
     let answer = ctx.query_raw(program, Called::sealed(W::NAME, query))?;
     abi::decode(&answer).map_err(crate::kernel::error_from)
+}
+
+/// The same of a program that may know nothing of the trait: none where it was built with no answer to it.
+pub fn asked_of<W: Within>(
+    ctx: &QueryCtx,
+    program: ProgramId,
+    query: &W::Query,
+) -> Result<Option<W::Reply>, Error> {
+    let answers_none = [
+        code::UNKNOWN_PROGRAM,
+        code::UNSUPPORTED,
+        code::INVALID_INPUT,
+    ];
+    match ask_of::<W>(ctx, program, query) {
+        Ok(reply) => Ok(Some(reply)),
+        Err(refusal) if answers_none.contains(&refusal.code.as_str()) => Ok(None),
+        Err(refusal) => Err(refusal),
+    }
 }

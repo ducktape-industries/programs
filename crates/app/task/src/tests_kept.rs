@@ -5,7 +5,7 @@ use ::program::implements::Called;
 use std::collections::BTreeMap;
 
 use ::program::{Env, Error, MockHost, Program, Sibling};
-use identity_contract::mock::{HostIdentity as _, Roster};
+use identity_role::mock::{HostIdentity as _, Roster};
 use store::things::Thing;
 
 use crate::tests::TALKS;
@@ -752,8 +752,9 @@ fn taken_away(host: &MockHost, account: u64, tail: &[&str]) -> Option<Op> {
     let tail: Vec<String> = tail.iter().map(|part| (*part).to_owned()).collect();
     let ctx = host.query(with_workspace(by_the_workspace));
     let removal = <Task as resource_trait::Resources>::removal(&ctx, &tail, account).unwrap()?;
-    assert!(
-        !removal.is_gone,
+    assert_eq!(
+        removal.leaves,
+        resource_trait::Leaves::Itself,
         "a cancelled task stands where it is filed"
     );
     Some(abi::decode(&removal.op).unwrap())

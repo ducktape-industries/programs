@@ -11,7 +11,7 @@ use borsh::{BorshDeserialize, BorshSerialize};
 use chat_sealed::Rooms;
 use conversations_sealed::{Client, Holder, Sealed, Sent, Words};
 use email_sealed::{Mailboxes, Mailer};
-use encryption_contract::ROLE as KEEPS_KEYS;
+use encryption_role::ROLE as KEEPS_KEYS;
 use error::Error;
 use files_contract::{BlobId, SealedState};
 use files_sealed::{FilesHost, Plain, SecretHost, WriteHost};
@@ -38,8 +38,15 @@ pub struct Hand<N> {
     pub put: RefCell<Vec<BlobId>>,
 }
 
+/// Whoever fills the role `P` is asked by, else the program of its name.
+fn who_answers<P: Interface>(roles: &Roles) -> &str {
+    let filled = P::ROLE.and_then(|role| roles.get(role));
+    filled.map_or(P::NAME, String::as_str)
+}
+
 pub async fn asked<A: Ask>(net: &impl Net, ask: A) -> Result<A::Reply, Error> {
-    asked_of(net, <A::Program as Interface>::NAME, ask).await
+    let roles = net.roles().await?;
+    asked_of(net, who_answers::<A::Program>(&roles), ask).await
 }
 
 async fn asked_of<A: Ask>(net: &impl Net, program: &str, ask: A) -> Result<A::Reply, Error> {
@@ -48,17 +55,6 @@ async fn asked_of<A: Ask>(net: &impl Net, program: &str, ask: A) -> Result<A::Re
     let reply = abi::decode(&answer).map_err(program::kernel::error_from)?;
     let other = || program::wrong_state(format!("{program} answered another question"));
     A::answer(reply).ok_or_else(other)
-}
-
-async fn who_fills_each(net: &impl Net) -> Result<Roles, Error> {
-    let from_before = [error::code::INVALID_INPUT, error::code::UNSUPPORTED];
-    match asked(net, programs_contract::ask::Filled).await {
-        Ok(filled) => Ok(programs_contract::every_role(filled)),
-        Err(refused) if from_before.contains(&refused.code.as_str()) => {
-            asked(net, programs_contract::ask::Roles).await
-        }
-        Err(refused) => Err(refused),
-    }
 }
 
 impl<N: Net> Hand<N> {
@@ -96,21 +92,17 @@ impl<N: Net> Hand<N> {
         self.that_keeps_under("key ")
     }
 
-    pub async fn filling(&self, role: &str) -> Result<Option<String>, Error> {
-        if self.roles.get().is_none() {
-            let roles = who_fills_each(&*self.net).await?;
-            self.roles.get_or_init(|| roles);
+    async fn roles(&self) -> Result<&Roles, Error> {
+        if let Some(roles) = self.roles.get() {
+            return Ok(roles);
         }
-        let program = self.roles.get().and_then(|roles| roles.get(role));
-        Ok(program.map(ToString::to_string))
+        let roles = self.net.roles().await?;
+        Ok(self.roles.get_or_init(|| roles))
     }
 
-    async fn answering<P: Interface>(&self) -> Result<String, Error> {
-        let program = match P::ROLE {
-            Some(role) => self.filling(role).await?,
-            None => None,
-        };
-        Ok(program.unwrap_or_else(|| P::NAME.to_owned()))
+    pub async fn filling(&self, role: &str) -> Result<Option<String>, Error> {
+        let program = self.roles().await?.get(role);
+        Ok(program.map(ToString::to_string))
     }
 
     fn name(&self, kind: &str, name: &str) -> String {
@@ -226,8 +218,8 @@ impl<N: Net> Device for Hand<N> {
     }
 
     async fn query<A: Ask + 'static>(&self, ask: A) -> Result<A::Reply, Error> {
-        let program = self.answering::<A::Program>().await?;
-        asked_of(&*self.net, &program, ask).await
+        let program = who_answers::<A::Program>(self.roles().await?);
+        asked_of(&*self.net, program, ask).await
     }
 
     async fn recovered(&self) -> Result<Vec<Opened>, Error> {
@@ -236,6 +228,16 @@ impl<N: Net> Device for Hand<N> {
 
     async fn seals_to_recovery_keys(&self) -> bool {
         true
+    }
+
+    /// A program from before the validators role reads no question of it, and is asked its own.
+    async fn computers(&self) -> Result<Vec<Vec<u8>>, Error> {
+        match mls_view::signing(self).await {
+            Err(refused) if refused.code == program::code::INVALID_INPUT => {
+                self.query(valset_contract::ask::EpochValidators).await
+            }
+            answered => answered,
+        }
     }
 }
 
@@ -437,7 +439,7 @@ impl<N: Net> secrets_sealed::Client for Hand<N> {
     }
 
     async fn answer<A: Ask + 'static>(&self, ask: A) -> Result<A::Reply, Error> {
-        asked(&*self.net, ask).await
+        self.query(ask).await
     }
 
     async fn put(&self, copies: Vec<Vec<u8>>) -> Result<Vec<BlobId>, Error> {
@@ -485,8 +487,8 @@ impl<N: Net> mls_client::Holder for InKey<N> {
 
 impl<N: Net> mls_client::Client for Hand<N> {
     async fn send(&self, op: mls_contract::Op) -> Result<(), Error> {
-        let mls = self.answering::<mls_contract::Contract>().await?;
-        let sent = self.net.send(&mls, abi::encode(&op));
+        let mls = who_answers::<mls_contract::Contract>(self.roles().await?);
+        let sent = self.net.send(mls, abi::encode(&op));
         sent.await.applied().map(drop)
     }
 
@@ -509,11 +511,8 @@ impl<N: Net> encryption_client::Client for OpensByKey<N> {
     }
 
     async fn send(&self, op: encryption_contract::Op) -> Result<(), Error> {
-        let encryption = self
-            .hand
-            .answering::<encryption_contract::Contract>()
-            .await?;
-        let sent = self.hand.net.send(&encryption, abi::encode(&op));
+        let encryption = who_answers::<encryption_contract::Contract>(self.hand.roles().await?);
+        let sent = self.hand.net.send(encryption, abi::encode(&op));
         sent.await.applied().map(drop)
     }
 

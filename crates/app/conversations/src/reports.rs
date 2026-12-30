@@ -1,8 +1,9 @@
-//! Reports of a message, or of any other resource, to whoever operates the network (identity's
-//! `Operators`): each kept with the words it is about as they stood, told to every operator, and
+//! Reports of a message, or of any other resource, to whoever operates the network (the
+//! members of its owners group): each kept with the words it is about as they stood, told to every operator, and
 //! settled by one of them, which withdraws the notice.
+use std::collections::BTreeSet;
+
 use ::program::{Error, ExecCtx, QueryCtx, not_found, unauthorized};
-use identity_contract::Moderation as _;
 use notifications_trait::{Noted, Report, Strength};
 use notifier_trait::{Actor, Object, Reason};
 use store::{PageRequest, PageResponse};
@@ -68,9 +69,9 @@ fn readable(
 
 pub(crate) fn settle(ctx: &ExecCtx, number: u64) -> Result<(), Error> {
     let by = ctx.sender_account()?;
-    if !ctx.operates_the_network(by)? {
+    if !ownership_role::operates(ctx, by)? {
         return Err(unauthorized(format!(
-            "an account that operates the network settles what is reported to it, and identity's Operators lists them: each has the reports, and what settles one, on the screen duck://<network>/@ducktape-industries/conversations/reports. {}",
+            "an account that operates the network settles what is reported to it, and ownership's Owners names their group: each has the reports, and what settles one, on the screen duck://<network>/@ducktape-industries/conversations/reports. {}",
             ctx.env().ask_to_sign("one of them", "this op")
         )));
     }
@@ -90,7 +91,7 @@ pub(crate) fn settle(ctx: &ExecCtx, number: u64) -> Result<(), Error> {
 
 fn tell(ctx: &ExecCtx, actor: AccountNumber, row: &ReportRow) -> Result<(), Error> {
     let told = match row.settled {
-        Some(_) => Vec::new(),
+        Some(_) => BTreeSet::new(),
         None => operators(ctx)?,
     };
     let relations = told.into_iter().map(|recipient| Noted {
@@ -108,23 +109,10 @@ fn tell(ctx: &ExecCtx, actor: AccountNumber, row: &ReportRow) -> Result<(), Erro
     Ok(())
 }
 
-fn operators(ctx: &QueryCtx) -> Result<Vec<AccountNumber>, Error> {
-    use identity_contract::{Query, Reply};
-    let identity = ctx.env().role(abi::role::IDENTITY)?.clone();
-    let mut operators = Vec::new();
-    let mut after = None;
-    loop {
-        let page = PageRequest { after, limit: None };
-        let asked = Query::Operators { page };
-        let found = match ctx.query::<Query, Reply>(&identity, &asked)? {
-            Reply::Operators(found) => found,
-            other => return Err(::program::unexpected_reply(&identity, "Operators", &other)),
-        };
-        operators.extend(found.items);
-        let Some(next) = found.next else {
-            return Ok(operators);
-        };
-        after = Some(next);
+fn operators(ctx: &QueryCtx) -> Result<BTreeSet<AccountNumber>, Error> {
+    match ownership_role::network_owners(ctx)? {
+        Some(owners) => ownership_role::accounts_of(ctx, &ownership_role::Party::Group(owners)),
+        None => Ok(BTreeSet::new()),
     }
 }
 
@@ -146,7 +134,7 @@ fn read_by_an_operator(ctx: &QueryCtx, reader: &Reader) -> Result<(), Error> {
     match reader.operates(ctx)? {
         true => Ok(()),
         false => Err(unauthorized(
-            "reports answer an account that operates the network, and identity's Operators lists them: they read and settle them on the screen duck://<network>/@ducktape-industries/conversations/reports, so give one of them that link",
+            "reports answer an account that operates the network, and ownership's Owners names their group: they read and settle them on the screen duck://<network>/@ducktape-industries/conversations/reports, so give one of them that link",
         )),
     }
 }

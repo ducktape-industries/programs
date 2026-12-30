@@ -98,20 +98,17 @@ fn closing_what_an_agent_reaches_asks_for_that_and_names_what_takes_it_off_the_c
         agent: scout,
         reach: None,
     };
-    let takes_it_off = crate::taken_off(slot, scout);
+    let takes_it_off = "take it off there in place of this: the guide of halo";
     for op in [close, cleared] {
         let said = refused(op);
-        assert!(said.contains(&takes_it_off), "{said}");
+        assert!(said.contains(takes_it_off), "{said}");
     }
     let opened = Op::Reach {
         node: NODE_A.to_vec(),
         agent: scout,
         reach: Some(open_to(&[("/data", false)])),
     };
-    assert!(
-        !refused(opened).contains("change_terms"),
-        "it is given more"
-    );
+    assert!(!refused(opened).contains(takes_it_off), "it is given more");
 }
 
 fn open_to(paths: &[(&str, bool)]) -> Reach {
@@ -132,8 +129,8 @@ fn nobody_opens_more_as_the_owner_and_whoever_they_entrusted_closes() {
         kind: "program".into(),
         body: interface_code::<Workspace>(),
     };
-    let named = programs_contract::mock::ROSTERED;
-    let mut roster = chain.host(programs_contract::PROGRAM).borrow_mut();
+    let named = programs_role::mock::ROSTERED;
+    let mut roster = chain.host(abi::role::PROGRAMS).borrow_mut();
     roster.blobs.insert(named, code);
     drop(roster);
     let owner = account_of(chain, OWNER_KEY);
@@ -295,9 +292,9 @@ fn a_computer_off_halos_list_takes_every_reach_on_it_along_and_one_without_its_s
 }
 
 pub(super) fn account_of(chain: &MockChain, key: &[u8]) -> AccountNumber {
-    let of = identity_contract::Query::OfKey { key: key.to_vec() };
+    let of = identity_role::Query::OfKey { key: key.to_vec() };
     let reply = chain.query(identity::PROGRAM, &of).unwrap();
-    let identity_contract::Reply::Number(Some(account)) = reply else {
+    let identity_role::Reply::Number(Some(account)) = reply else {
         panic!("the key is an account's")
     };
     account

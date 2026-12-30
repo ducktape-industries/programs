@@ -1,7 +1,7 @@
 //! One transaction's page: the transaction whole, what its program says it does and who signed it,
 //! or, where the node has its block no longer, what activity recorded of it for its account.
 use activity_contract::Sent;
-use identity_contract::Account;
+use identity_role::Account;
 use serde::{Deserialize, Serialize};
 use view::prelude::*;
 
@@ -125,7 +125,7 @@ impl OpenTx {
         cx.stand(
             self,
             |page| &mut page.signer,
-            identity_contract::ask::Get { number },
+            identity_role::ask::Get { number },
             |account| account,
             |_, _| {},
         );

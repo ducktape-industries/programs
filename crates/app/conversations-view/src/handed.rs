@@ -5,7 +5,7 @@ use std::collections::BTreeSet;
 use borsh::io::{Read, Result};
 use borsh::{BorshDeserialize, BorshSerialize};
 use conversations_contract::{MsgRow, Principal, frame};
-use identity_contract::{AccountNumber, Face, Kind};
+use identity_role::{AccountNumber, Kind, Known};
 use program::abi::open::Open;
 
 use crate::message::accounts_tagged;
@@ -15,7 +15,7 @@ use crate::{Conversation, Pane};
 #[derive(BorshSerialize, Clone, Debug, PartialEq, Eq)]
 pub(crate) struct Handed {
     pub(crate) row: MsgRow,
-    pub(crate) faces: Vec<Open<Face>>,
+    pub(crate) faces: Vec<Open<Known>>,
     pub(crate) today: Option<u64>,
 }
 
@@ -25,7 +25,7 @@ impl BorshDeserialize for Handed {
         let mut rest = Vec::new();
         reader.read_to_end(&mut rest)?;
         let mut rest = rest.as_slice();
-        let faces = Vec::<Open<Face>>::deserialize(&mut rest).unwrap_or_default();
+        let faces = Vec::<Open<Known>>::deserialize(&mut rest).unwrap_or_default();
         let today = Option::<u64>::deserialize(&mut rest).ok().flatten();
         Ok(Handed { row, faces, today })
     }
@@ -44,7 +44,7 @@ impl Conversation {
         })
     }
 
-    fn faces_drawn_in(&self, row: &MsgRow) -> Vec<Open<Face>> {
+    fn faces_drawn_in(&self, row: &MsgRow) -> Vec<Open<Known>> {
         let names = self.names();
         let author = row.author.account();
         let named: Vec<AccountNumber> = author

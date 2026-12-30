@@ -28,6 +28,7 @@ pub(crate) fn tells_its_readers(ctx: &QueryCtx, page: PageId) -> Result<bool, Er
     Ok(resource_trait::asked_by_a_program(ctx) || shown(ctx, page)?)
 }
 
+#[allow(deprecated)]
 pub(crate) fn query_reads(ctx: &QueryCtx, query: &Query) -> Result<(), Error> {
     let page = match query {
         Query::Page { page }
@@ -105,6 +106,7 @@ pub(crate) fn link_label(ctx: &QueryCtx, path: &[String]) -> Result<Option<Strin
     rules::link_label(ctx, path)
 }
 
+#[allow(deprecated)]
 pub(crate) fn op_writes(ctx: &ExecCtx, op: &Op) -> Result<(), Error> {
     let pages: Vec<PageId> = match op {
         Op::Edit { page, .. }

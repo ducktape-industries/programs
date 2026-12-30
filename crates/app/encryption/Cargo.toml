@@ -11,26 +11,26 @@ abi = { workspace = true }
 borsh = { workspace = true }
 describe = { path = "../../sdk/describe" }
 encryption-contract = { path = "contract" }
+encryption-role = { path = "../../roles/encryption" }
 # whether a person signed an op themselves, and whom a query is read for
-identity-contract = { path = "../../system/identity/contract" }
+identity-role = { path = "../../roles/identity" }
 # which version of an account's key is its now, and what became of one
-mls-contract = { path = "../mls/contract" }
+mls-role = { path = "../../roles/mls" }
 # hears mls once the subscriptions role is there
 moves = { path = "../../sdk/moves" }
-# what a program says of its own encrypted things, read by nobody here
-notifier-trait = { path = "../../traits/notifier" }
 program = { path = "../../sdk/program" }
-# the things of other programs that keys are for
-resource-trait = { path = "../../traits/resource" }
 # books the next things of an account
-scheduler-contract = { path = "../../system/scheduler/contract" }
+scheduler-role = { path = "../../roles/scheduler" }
 store = { path = "../../sdk/store" }
 # hears from mls that an account's key moved
 subscriber-trait = { path = "../../traits/subscriber" }
 subscriptions-trait = { path = "../../traits/subscriptions" }
 
 [dev-dependencies]
+conformance = { path = "../../sdk/conformance" }
 # the address mls announces at
 ducklink = { workspace = true }
+# the program at the role `mls` that the tests run beside
+other-mls = { path = "../../lib/other-mls" }
 # books and runs the pages the tests follow
 scheduler = { path = "../../system/scheduler" }

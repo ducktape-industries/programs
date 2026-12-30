@@ -111,7 +111,6 @@ struct World {
     strengths: Rc<RefCell<BTreeMap<u64, Strength>>>,
     kept: Rc<RefCell<BTreeMap<String, Vec<u8>>>>,
     down: Rc<Cell<bool>>,
-    received_is_down: Rc<Cell<bool>>,
     height: Rc<Cell<u64>>,
     received: Rc<Cell<Option<u64>>>,
     taken_back: Rc<RefCell<BTreeSet<u64>>>,
@@ -148,12 +147,6 @@ impl World {
             } => Ok(notifications_trait::Reply::Told(
                 world.told_since(after, limit),
             )),
-            notifications_trait::Query::Received { .. } if world.received_is_down.get() => {
-                Err(away())
-            }
-            notifications_trait::Query::Received { .. } => {
-                Ok(notifications_trait::Reply::Received(world.received.get()))
-            }
             other => panic!("the notifier asked of the notices {other:?}"),
         };
         host.handle::<Ask<notifications_trait::Asked>>(answered);
@@ -211,6 +204,8 @@ impl World {
                 .map(|change| self.finished(self.told(change.clone())))
                 .collect(),
             more: false,
+            received: self.received.get(),
+            received_on: None,
         }
     }
 
@@ -232,6 +227,8 @@ impl World {
             through: last.map_or(after, |told| told.change.seq),
             items: told.into_iter().map(|told| self.finished(told)).collect(),
             more,
+            received: self.received.get(),
+            received_on: None,
         }
     }
 }
@@ -818,18 +815,6 @@ fn a_first_run_the_node_did_not_answer_files_nothing_until_it_does() {
     cx.host().stand::<notifications_trait::Asked>().moved();
     cx.run_until_parked();
     assert_eq!(handed_seqs(&cx), [4, 5, 6]);
-}
-
-#[test]
-fn a_catch_up_waits_until_the_node_says_how_far_another_device_received() {
-    let world = away_since_4();
-    world.received_is_down.set(true);
-    let mut cx = started(&world);
-    assert!(handed_seqs(&cx).is_empty());
-    world.received_is_down.set(false);
-    cx.host().stand::<notifications_trait::Asked>().moved();
-    cx.run_until_parked();
-    assert_eq!(raised(&cx), [(6, Received), (9, New)]);
 }
 
 #[test]

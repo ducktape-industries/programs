@@ -28,6 +28,7 @@ email-contract = { path = "../../app/email/contract" }
 email-sealed = { path = "../email-sealed" }
 encryption-client = { path = "../encryption-client" }
 encryption-contract = { path = "../../app/encryption/contract" }
+encryption-role = { path = "../../roles/encryption" }
 error = { path = "../error" }
 file-type = { path = "../../lib/file-type" }
 files-contract = { path = "../../app/files/contract" }
@@ -37,6 +38,7 @@ getrandom.workspace = true
 hkdf.workspace = true
 identity-client.workspace = true
 identity-contract = { path = "../../system/identity/contract" }
+identity-role = { path = "../../roles/identity" }
 keyscheme.workspace = true
 keystore.workspace = true
 mail = { path = "../../lib/mail" }
@@ -49,7 +51,7 @@ node-client.workspace = true
 node-home.workspace = true
 node-wire.workspace = true
 program = { path = "../program" }
-programs-contract = { path = "../../system/programs/contract" }
+programs-role = { path = "../../roles/programs" }
 secrets-contract = { path = "../../app/secrets/contract" }
 secrets-sealed = { path = "../secrets-sealed" }
 serde_json.workspace = true
@@ -57,6 +59,8 @@ sha2.workspace = true
 store = { path = "../store" }
 tempfile.workspace = true
 tokio.workspace = true
+# which computers sign, on a network whose validators program is from before its role
+valset-contract = { path = "../../system/valset/contract" }
 zeroize.workspace = true
 
 [dev-dependencies]

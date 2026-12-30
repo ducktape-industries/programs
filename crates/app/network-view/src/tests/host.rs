@@ -3,23 +3,22 @@
 use std::cell::RefCell;
 use std::rc::Rc;
 
-use ::program::requires;
 use abi::open::Open;
-use abi::role::halo::Capability as Grant;
 use abi::version::Version;
-use crosspond::Crosspond;
-use egress_contract as egress;
-use identity::Identity;
-use ownership::Ownership;
-use programs::{PageResponse, Programs};
-use valset::protocol::{Activation, Adoption, Binary, Founding, Platform, Source, Start, Upgrade};
+use identity_role::{
+    Category, Contract as Identity, FOREIGN, Ground, Kind, Known, Profile, Reference, Standing,
+};
+use programs_role::{Course, PageResponse, PageRows};
+use protocol::Protocol;
+use valset::protocol::{Activation, Binary, Founding, Platform, Source, Start};
 use valset::{
     Asked, CoreUpdate, Decision, Later, Limits, Motion, NextBlockTime, NextLimits,
-    NextPreparationMemory, Outcome, Part, Passed, QueryPolicy, Setting, Valset, Waiting,
+    NextPreparationMemory, Outcome, Part, Passed, QueryPolicy, Request, Setting, Settings, Valset,
+    VoteStands, Voter, Waiting, WhichVotes,
 };
 use view::methods::{
-    BlobSection, ChainHeads, ClipboardWrite, Description, Head, HostRoute, HostSession, LinkVisit,
-    NamedQuery, NamedSubmit, NodeStatus, ProgramDescribe, Sectioned, Session, Submit,
+    ChainHeads, ClipboardWrite, Description, Head, HostRoute, HostSession, LinkVisit, NodeStatus,
+    ProgramDescribe, Session, Submit,
 };
 use view::prelude::*;
 use view::testing::TestAppContext;
@@ -32,15 +31,16 @@ pub const RUNNING: u64 = Version::Running as u64;
 pub const GROWTH: u64 = Version::Growth as u64;
 pub const PREPARED: u64 = Version::Prepared as u64;
 pub const CLOSED: u64 = Version::Closed as u64;
-pub const RELEASE: u64 = 55;
-const RELEASER: &str = "wasabi/updates";
-pub const SEALPOND: u64 = 3;
-pub const SEALGARDEN: u64 = 4;
-pub const HARBOR: [u8; 32] = [9; 32];
-pub const WHY: &str = "the node at https://harbor.example refused the proof: HTTP 502";
+/// The programs that keep a setting on a screen of their own, none of them one this page was built with.
+pub const KEEPERS: &[(&str, &str)] = &[
+    (abi::role::EGRESS, "acme/outside"),
+    (release_protocol::Op::ROLE, "wasabi/updates"),
+    (profile_trait::NAME, "acme/profile"),
+];
+const SEALPOND: u64 = 3;
 pub const READER: u64 = 21;
 /// Somebody of sealpond's who goes by the name of one of this network's people.
-pub const AFAR: u64 = identity::FOREIGN + 15;
+pub const AFAR: u64 = FOREIGN + 15;
 const PEOPLE: [&str; 5] = ["Eddy", "Kevin", "Mina", "Orthory", "Sam"];
 const TEN_BLOCKS_IN_AT_3_40_PM: u64 = 56_400_000;
 
@@ -64,13 +64,12 @@ pub struct Net {
     pub waiting: Vec<Open<Waiting>>,
     pub asked: Vec<Asked>,
     pub passed: Vec<Passed>,
-    /// None where programs is older than the question.
-    pub unlanded: Option<Vec<programs::Unlanded>>,
-    pub releases: Option<Releases>,
-    pub web: Option<Web>,
-    /// None where halo is from before a network chose to be found by its link.
-    pub link: Option<Link>,
-    pub has_a_logo: bool,
+    /// None where the program that keeps the programs keeps none.
+    pub unlanded: Option<Vec<Course>>,
+    /// A program keeps the network's computers.
+    pub halo: bool,
+    /// Whoever fills the role of a setting this page does not keep itself.
+    pub keepers: &'static [(&'static str, &'static str)],
     pub touch: bool,
     /// identity tells the reader whose each key is.
     pub tells_whose: bool,
@@ -78,74 +77,6 @@ pub struct Net {
     pub agreed: Vec<u64>,
     pub account: Option<u64>,
     pub route: Option<String>,
-}
-
-/// What the program in release's role, which goes by a name of its own here, answers.
-#[derive(Clone, Default)]
-pub struct Releases {
-    pub follows: Vec<release::Follow>,
-    pub wanted: Vec<release::Wanted>,
-    pub linked: Option<Vec<u64>>,
-    pub may_update: Option<bool>,
-    pub has_asked: bool,
-    pub is_held: bool,
-}
-
-#[derive(Clone)]
-pub struct Web {
-    pub served: bool,
-    pub servers: Option<egress::Servers>,
-    pub offered: bool,
-    pub states: &'static [Grant],
-}
-
-/// The servers the network names, each by its address and a key of its own, and what it chose of them.
-#[derive(Clone)]
-pub struct Link {
-    pub servers: &'static [&'static str],
-    pub chosen: Vec<Vec<u8>>,
-    /// A server has taken the network from one of its validators.
-    pub is_taken: bool,
-}
-
-impl Link {
-    pub fn on() -> Self {
-        Self {
-            chosen: vec![server_key(0)],
-            ..Self::off()
-        }
-    }
-
-    pub fn off() -> Self {
-        Self {
-            servers: &["relay.example:9100"],
-            chosen: Vec::new(),
-            is_taken: true,
-        }
-    }
-}
-
-pub fn server_key(at: usize) -> Vec<u8> {
-    vec![at as u8 + 101; 32]
-}
-
-impl Web {
-    pub fn on() -> Self {
-        Self {
-            served: true,
-            servers: Some(egress::Servers::Anyone),
-            offered: true,
-            states: &[Grant::Http],
-        }
-    }
-
-    pub fn off() -> Self {
-        Self {
-            served: false,
-            servers: Some(egress::Servers::Nobody),
-            ..Self::on()
-        }
-    }
 }
 
 /// Bytes that read as a hash does, another for each `byte`.
@@ -206,10 +137,8 @@ impl Default for Net {
             asked: Vec::new(),
             passed: Vec::new(),
             unlanded: Some(Vec::new()),
-            releases: None,
-            web: None,
-            link: None,
-            has_a_logo: false,
+            halo: true,
+            keepers: &[],
             touch: false,
             tells_whose: true,
             agreed: Vec::new(),
@@ -285,6 +214,79 @@ impl Net {
         });
     }
 
+    /// Every vote that is open, one nobody voted for yet too.
+    fn votes(&self) -> Vec<VoteStands> {
+        let stands = |motion: &Open<Motion>| VoteStands {
+            id: abi::unhex(&vote_view::open::id(motion.bytes())).expect("a vote's id is hex"),
+            motion: Some(motion.clone()),
+            voters: Vec::new(),
+            from: None,
+            asked: None,
+            passed: None,
+        };
+        let waiting = self.waiting.iter().filter_map(Open::read);
+        let waiting = waiting.map(|waiting| VoteStands {
+            voters: waiting.voters,
+            from: waiting.from.0,
+            ..stands(&waiting.motion)
+        });
+        let mut votes: Vec<VoteStands> = waiting.collect();
+        for asked in &self.asked {
+            let vote = stands(&asked.motion);
+            let vote = VoteStands {
+                asked: Some(Request {
+                    by: asked.by,
+                    note: asked.note.clone(),
+                    waits_on: asked.waits_on.clone(),
+                    declined: asked.declined.clone(),
+                }),
+                ..vote
+            };
+            match votes.iter_mut().find(|open| open.id == vote.id) {
+                Some(open) => open.asked = vote.asked,
+                None => votes.push(vote),
+            }
+        }
+        votes
+    }
+
+    /// Who votes for each validator, as identity tells the reader.
+    fn who_votes(&self) -> Result<Vec<Voter>, Error> {
+        if !self.tells_whose {
+            return Err(Error::new(abi::reason::UNAUTHORIZED, "not told whose"));
+        }
+        let voters = (0..self.validators).map(|at| {
+            let key = node_key(at);
+            let computer = account_of(&key);
+            Voter {
+                votes: computer.map(|_| self.manager(at)),
+                computer,
+                key,
+            }
+        });
+        Ok(voters.collect())
+    }
+
+    /// The newest rules began just now, and the first ones held before.
+    fn settings(&self, at_height: u64) -> Settings {
+        let begins = |version, from| Activation { version, from };
+        let protocol = match at_height < HEIGHT {
+            true => begins(abi::began::FIRST, 0),
+            false => begins(self.protocol, HEIGHT),
+        };
+        let start = Start::Created(Founding {
+            genesis: [0; 32],
+            epoch_length: EPOCH,
+            version: abi::began::FIRST,
+        });
+        let network = validators_role::mock::Network::of(Vec::new());
+        Settings {
+            protocol: Some(protocol),
+            start: Some(start),
+            ..network.settings
+        }
+    }
+
     fn takes_back(&mut self, motion: &Motion) {
         let voices = self.voices();
         let mut left = self.voters(motion);
@@ -343,104 +345,8 @@ impl Net {
                 let next = NextPreparationMemory { bytes, from: EPOCH };
                 self.preparing = Some((1 << 30, Some(next)));
             }
-            Motion::Role { role, op } => self.role_takes(&role, &op),
             other => panic!("unexpected motion: {other:?}"),
         }
-    }
-
-    fn role_takes(&mut self, role: &str, op: &[u8]) {
-        match role {
-            release::ROLE => self.release().takes(abi::decode(op).expect("a release op")),
-            abi::role::PROGRAMS => {
-                let programs::Op::LetUpdate { may, .. } = abi::decode(op).expect("a programs op")
-                else {
-                    panic!("not the right to update");
-                };
-                let release = self.release();
-                assert!(release.has_asked, "programs refuses the vote then");
-                release.may_update = Some(may);
-            }
-            abi::role::EGRESS => {
-                let egress::Op::Servers { servers, .. } = abi::decode(op).expect("an egress op")
-                else {
-                    panic!("not the web's switch");
-                };
-                let web = self.web.as_mut().expect("a network that runs egress");
-                web.served = servers != egress::Servers::Nobody;
-                web.servers = Some(servers);
-            }
-            abi::role::HALO => match abi::decode(op).expect("a halo op") {
-                halo::Op::OpenByLink { through } => {
-                    let link = self.link.as_mut();
-                    link.expect("a halo that has the choice").chosen = through;
-                }
-                _ => {
-                    let web = self.web.as_mut();
-                    web.expect("a network that runs egress").offered = true;
-                }
-            },
-            role => panic!("unexpected role: {role}"),
-        }
-    }
-
-    fn release(&mut self) -> &mut Releases {
-        let releases = self.releases.as_mut();
-        releases.expect("a network that runs release")
-    }
-}
-
-impl Releases {
-    pub fn follows_sealpond() -> Self {
-        Self {
-            follows: vec![follow(SEALPOND, false)],
-            linked: Some(vec![SEALPOND]),
-            may_update: Some(false),
-            ..Self::default()
-        }
-    }
-
-    fn takes(&mut self, op: release::Op) {
-        match op {
-            release::Op::Follow { link, .. } => self.follows.push(follow(link, false)),
-            release::Op::Unfollow { link, .. } => {
-                self.follows.retain(|follow| follow.link != link);
-            }
-            release::Op::UnfollowNetwork { network, .. } => {
-                self.wanted.retain(|wanted| wanted.network != network);
-            }
-            release::Op::Settings {
-                link, auto, ring, ..
-            } => {
-                let mut follows = self.follows.iter_mut();
-                let followed = follows.find(|follow| follow.link == link);
-                let followed = followed.expect("a followed network");
-                (followed.auto, followed.ring) = (auto, ring);
-            }
-            other => panic!("unexpected op: {other:?}"),
-        }
-        let wanted = self.wanted.iter().any(|wanted| wanted.auto);
-        let is_automatic = wanted || self.follows.iter().any(|follow| follow.auto);
-        self.has_asked = is_automatic;
-        self.may_update = self.may_update.map(|may| may && is_automatic);
-    }
-}
-
-pub fn wanted(network: [u8; 32], auto: bool) -> release::Wanted {
-    release::Wanted {
-        network,
-        channel: release::STABLE.into(),
-        auto,
-        ring: Some(READER),
-    }
-}
-
-pub fn follow(link: u64, auto: bool) -> release::Follow {
-    release::Follow {
-        link,
-        channel: release::STABLE.into(),
-        auto,
-        ring: Some(21),
-        state: release::Following::Following,
     }
 }
 
@@ -504,28 +410,11 @@ fn is_older(program: &str) -> Error {
     Error::new(abi::reason::INVALID_INPUT, why)
 }
 
-fn began_just_now(protocol: u64) -> Adoption {
-    let begins = |version, from| Activation { version, from };
-    Adoption {
-        at: 1,
-        upgrade: Upgrade {
-            previous: begins(abi::began::FIRST, 0),
-            next: begins(protocol, HEIGHT),
-        },
-    }
-}
-
 fn valset_answers(net: &Net, query: &valset::Query) -> Result<valset::Reply, Error> {
     use valset::{Query as Ask, Reply};
     let older = || is_older(valset::PROGRAM);
     Ok(match query {
         Ask::Validators => Reply::Validators((0..net.validators).map(node_key).collect()),
-        Ask::Speaks { .. } => {
-            let link = net.link.as_ref();
-            let is_taken = link.is_some_and(|link| link.is_taken & !link.chosen.is_empty());
-            let found = abi::carrier::valset::FOUND_BY_LINK.to_owned();
-            Reply::Speaks(is_taken.then_some(found).into_iter().collect())
-        }
         Ask::Members => {
             let members = (0..net.members()).map(|at| valset::Member {
                 key: node_key(at),
@@ -534,12 +423,18 @@ fn valset_answers(net: &Net, query: &valset::Query) -> Result<valset::Reply, Err
             });
             Reply::Members(members.collect())
         }
-        Ask::Voices { .. } => Reply::Voices(net.voices()),
-        Ask::Waiting { .. } => Reply::Waiting {
+        Ask::Voters => Reply::Voters(net.who_votes()?.iter().map(Open::of).collect()),
+        Ask::Votes {
+            of: WhichVotes::Open,
+            ..
+        } => Reply::Votes {
             needed: net.needed,
-            page: page(net.waiting.clone()),
+            page: page(net.votes().iter().map(Open::of).collect()),
         },
-        Ask::Asked { .. } => Reply::Asked(page(net.asked.iter().map(Open::of).collect())),
+        Ask::Settings { at_height } => {
+            let at_height = at_height.unwrap_or(HEIGHT);
+            Reply::Settings(Open::of(&net.settings(at_height)))
+        }
         Ask::Passed { vote } => {
             let mut passed = net.passed.iter();
             let passed = passed.find(|passed| id(&passed.motion.read().unwrap()) == abi::hex(vote));
@@ -564,111 +459,55 @@ fn valset_answers(net: &Net, query: &valset::Query) -> Result<valset::Reply, Err
             let (now, next) = net.preparing.ok_or_else(older)?;
             Reply::PreparationMemory { now, next }
         }
-        Ask::ProtocolStart => Reply::ProtocolStart(Some(Start::Created(Founding {
-            genesis: [0; 32],
-            epoch_length: EPOCH,
-            version: abi::began::FIRST,
-        }))),
-        Ask::Upgrades { .. } => {
-            let adoption = began_just_now(net.protocol);
-            Reply::Upgrades(PageResponse {
-                height: adoption.at,
-                ..page(vec![adoption])
-            })
-        }
         other => panic!("unexpected query: {other:?}"),
     })
 }
 
-fn programs_answer(net: &mut Net, query: programs::Query) -> Result<programs::Reply, Error> {
-    use programs::{Query as Ask, Reply};
-    Ok(match query {
-        Ask::Program(name) => {
-            let runs = match name.as_str() {
-                RELEASER => net.releases.is_some(),
-                egress::PROGRAM => net.web.is_some(),
-                _ => false,
-            };
-            let entry = runs.then(|| programs::Entry {
-                program: name,
-                code: blob(1),
-                params: Vec::new(),
-            });
-            Reply::Program {
-                height: HEIGHT,
-                entry,
-            }
-        }
-        Ask::Filled => {
-            let programs = (abi::role::PROGRAMS, programs::PROGRAM);
-            let releases = net.releases.is_some();
-            let releases = releases.then_some((release::ROLE, RELEASER));
-            let profile = (profile_trait::NAME, "acme/profile");
-            let profile = net.has_a_logo.then_some(profile);
-            let approvals = (approvals_trait::NAME, "acme/approvals");
-            let filled = [programs, approvals].into_iter();
-            let filled = filled.chain(releases).chain(profile);
-            let filled = filled.map(|(role, program)| programs::Filled {
-                role: role.to_owned(),
-                program: program.to_owned(),
-                office: true,
-            });
-            Reply::Filled(filled.collect())
-        }
-        Ask::Owner(name) => {
-            let is_held = name == RELEASER && net.release().is_held;
-            let holder = match is_held {
-                true => programs::Holder::Account(21),
-                false => programs::Holder::Vote,
-            };
-            Reply::Owner {
-                height: HEIGHT,
-                holder: Some(holder),
-            }
-        }
-        Ask::Unlanded { .. } => {
-            let older = || is_older(programs::PROGRAM);
-            Reply::Unlanded(page(net.unlanded.clone().ok_or_else(older)?))
-        }
-        Ask::MayUpdate { .. } => {
-            let release = net.release();
-            let older = || is_older(programs::PROGRAM);
-            let may = release.may_update.ok_or_else(older)?;
-            Reply::MayUpdate(release.has_asked.then_some(may))
-        }
-        other => panic!("unexpected query: {other:?}"),
+fn programs_answer(net: &Net, query: &programs_role::Query) -> Result<programs_role::Reply, Error> {
+    use programs_role::{Query as Ask, Reply, Which};
+    let Ask::Changes {
+        of: Which::Unlanded,
+        ..
+    } = query
+    else {
+        panic!("unexpected query: {query:?}");
+    };
+    let left_out = || Error::new(abi::reason::UNSUPPORTED, "no change is kept here");
+    let unlanded = net.unlanded.as_ref().ok_or_else(left_out)?;
+    Ok(Reply::Changes {
+        as_one: true,
+        page: PageRows {
+            items: unlanded.iter().map(Open::of).collect(),
+            next: None,
+        },
     })
 }
 
-fn person(net: &Net, number: u64) -> identity::Profile {
-    let named = |name: String, kind| identity::Profile { number, name, kind };
+fn known(net: &Net, number: u64) -> Known {
+    let named = |name: String, kind| Known::from(Profile { number, name, kind });
     match number {
-        1..=5 => named(PEOPLE[number as usize - 1].into(), identity::Kind::User),
-        RELEASE => named("release".into(), identity::Kind::User),
+        1..=5 => named(PEOPLE[number as usize - 1].into(), Kind::User),
         AFAR => {
-            let kind = identity::Kind::Foreign {
+            let kind = Kind::Foreign {
                 link: SEALPOND,
                 account: 15,
             };
-            named("Orthory".into(), kind)
+            Known {
+                home: Some("sealpond".into()),
+                ..named("Orthory".into(), kind)
+            }
         }
         101.. => {
-            let node = identity::Kind::Program {
+            let node = Kind::Program {
                 manager: net.manager(number as usize - 101),
-                category: identity::Category::Agent,
-                standing: identity::Standing::Active,
+                category: Category::Agent,
+                standing: Standing::Active,
                 script: None,
             };
             named(format!("node-{}", number - 100), node)
         }
-        _ => named("tech".into(), identity::Kind::User),
+        _ => named("tech".into(), Kind::User),
     }
-}
-
-fn face(net: &Net, number: u64) -> identity::Face {
-    let mut face = identity::Face::from(person(net, number));
-    face.home.0 = (number == AFAR).then(|| "sealpond".into());
-    face
 }
 
 /// The sixth validator's key and any after it are on no account.
@@ -679,143 +518,34 @@ fn account_of(key: &[u8]) -> Option<u64> {
 
 fn identity_answers(cx: &TestAppContext, held: Held) {
     cx.host().handle::<Query<Identity>>(move |query| {
-        use identity::{Query as Ask, Reply};
-        let asks_whose = matches!(query, Ask::OfKey { .. } | Ask::Resolve { .. });
-        if asks_whose & !held.borrow().tells_whose {
-            return Err(Error::new(abi::reason::UNAUTHORIZED, "not told whose"));
-        }
+        use identity_role::{Query as Ask, Reply};
+        let net = held.borrow();
         Ok(match query {
-            Ask::OfKey { key } => Reply::Number(account_of(&key)),
-            Ask::Resolve { references } => {
-                let of = |reference: &identity::Reference| match reference {
-                    identity::Reference::Key(key) => account_of(key),
+            Ask::Who { are } => {
+                let asks_whose = are.iter().any(|named| matches!(named, Reference::Key(_)));
+                if asks_whose & !net.tells_whose {
+                    return Err(Error::new(abi::reason::UNAUTHORIZED, "not told whose"));
+                }
+                let of = |reference: &Reference| match reference {
+                    Reference::Key(key) => account_of(key),
+                    Reference::Account(number) => Some(*number),
                     other => panic!("unexpected reference: {other:?}"),
                 };
-                Reply::Resolved(references.iter().map(of).collect())
-            }
-            Ask::OfProgram { program } => Reply::Number((program == RELEASER).then_some(RELEASE)),
-            Ask::MayActFor { .. } => Reply::MayActFor(Vec::new()),
-            Ask::AgreedTo { accounts, .. } => {
-                let net = held.borrow();
-                let agreed = accounts.into_iter();
-                Reply::MayActFor(agreed.filter(|who| net.agreed.contains(who)).collect())
-            }
-            Ask::Faces { accounts } => {
-                let net = held.borrow();
-                let faces = accounts.into_iter().map(|number| face(&net, number));
-                Reply::Faces(faces.map(|face| Some(face.into())).collect())
-            }
-            other => panic!("unexpected query: {other:?}"),
-        })
-    });
-}
-
-fn release_answers(cx: &TestAppContext, held: Held) {
-    cx.host().handle::<Query<Crosspond>>(|query| {
-        let link = match query {
-            crosspond::Query::Called { link } => link,
-            crosspond::Query::To { .. } => {
-                let links = Vec::new();
-                return Ok(crosspond::Reply::Linked { links, next: None });
-            }
-            crosspond::Query::Offered { .. } => {
-                let offered = vec![crosspond::Anchor {
-                    network: HARBOR,
-                    name: "harbor".into(),
-                    epoch_length: EPOCH,
-                    epoch: 0,
-                    kind: crosspond::CertificateKind::Ed25519SimplexFinalize,
-                    validators: Vec::new(),
-                    relays: Vec::new(),
-                    ports: vec![release::ROLE.into()],
-                }];
-                return Ok(crosspond::Reply::Offered {
-                    offered,
-                    next: None,
-                });
-            }
-            crosspond::Query::Reaching { network } => {
-                let reaching = (network == HARBOR).then(|| crosspond::Reaching {
-                    origin: "https://harbor.example".into(),
-                    attempt: 1,
-                    why: Some(WHY.into()),
-                });
-                return Ok(crosspond::Reply::Reaching(reaching));
-            }
-            query => panic!("unexpected query: {query:?}"),
-        };
-        let called = match link {
-            SEALPOND => "sealpond",
-            _ => "sealgarden",
-        };
-        Ok(crosspond::Reply::Called(Some(called.into())))
-    });
-    cx.host().handle::<NamedQuery>(move |asked| {
-        use release::{Query as Ask, Reply};
-        assert_eq!(asked.target, RELEASER);
-        let mut net = held.borrow_mut();
-        let release = net.release();
-        let query = abi::decode(&asked.body).expect("a release query");
-        let answer = match query {
-            Ask::Follows { .. } => Reply::Follows(page(release.follows.clone())),
-            Ask::Wanted { .. } => Reply::Wanted(page(release.wanted.clone())),
-            Ask::Followable { .. } => {
-                let older = || is_older(release::PROGRAM);
-                Reply::Followable(page(release.linked.clone().ok_or_else(older)?))
-            }
-            other => panic!("unexpected query: {other:?}"),
-        };
-        Ok(abi::encode(&answer))
-    });
-}
-
-fn halo_answers(cx: &TestAppContext, held: Held) {
-    let net = held.clone();
-    cx.host().handle::<BlobSection>(move |_| {
-        let net = net.borrow();
-        let states = net.web.as_ref().map_or(&[][..], |web| web.states);
-        let stated = requires::Stated {
-            halo: Some(requires::StatedHalo {
-                grants: vec![Grant::Submit],
-                targets: Vec::new(),
-                optional: states.to_vec(),
-            }),
-            ..requires::Stated::default()
-        };
-        let section = (!states.is_empty()).then(|| requires::write(&stated));
-        Ok(Some(Sectioned { section }))
-    });
-    cx.host().handle::<Query<halo::Contract>>(move |query| {
-        Ok(match query {
-            halo::Query::Grants { .. } => halo::Reply::Grants(Some(halo::Grants {
-                grants: vec![Grant::Submit],
-                targets: Vec::new(),
-            })),
-            halo::Query::OpensByLink => {
-                let net = held.borrow();
-                let link = net.link.as_ref().ok_or_else(|| is_older(halo::PROGRAM))?;
-                halo::Reply::OpensByLink(link.chosen.clone())
-            }
-            halo::Query::Coordinators => {
-                let net = held.borrow();
-                let servers = net.link.as_ref().map_or(&[][..], |link| link.servers);
-                let listed = servers
+                let known = are
                     .iter()
-                    .enumerate()
-                    .map(|(at, server)| halo::Coordinator {
-                        key: server_key(at),
-                        at: (*server).to_owned(),
-                    });
-                halo::Reply::Coordinators(halo::Coordinators {
-                    sequence: 1,
-                    list: listed.collect(),
-                })
+                    .map(|reference| Some(known(&net, of(reference)?)));
+                Reply::Known(known.map(|known| known.as_ref().map(Open::of)).collect())
             }
-            halo::Query::Optional { .. } => {
-                let net = held.borrow();
-                let offered = net.web.as_ref().is_some_and(|web| web.offered);
-                let offered = offered.then_some(Grant::Http);
-                halo::Reply::Optional(offered.into_iter().collect())
+            Ask::ActsAs {
+                on: Ground::Entrusted { .. },
+                ..
+            } => Reply::MayActFor(Vec::new()),
+            Ask::ActsAs {
+                among,
+                on: Ground::Agreed(READER),
+            } => {
+                let agreed = among.into_iter();
+                Reply::MayActFor(agreed.filter(|who| net.agreed.contains(who)).collect())
             }
             other => panic!("unexpected query: {other:?}"),
         })
@@ -823,21 +553,11 @@ fn halo_answers(cx: &TestAppContext, held: Held) {
 }
 
 fn logo_answers(cx: &TestAppContext) {
-    cx.host().handle::<Query<profile_trait::Asked>>(|query| {
-        use profile_trait::{Kind, Query as Ask, Reply};
-        let logo = || logo_view::LOGO.to_owned();
-        Ok(match query {
-            Ask::Kinds => {
-                let media = "image/".into();
-                Reply::Kinds(vec![(logo(), Kind::Blob { media })])
-            }
-            Ask::Owners => Reply::Owners(Some(3)),
-            Ask::Entries { .. } => Reply::Entries(vec![None]),
-            other => panic!("unexpected query: {other:?}"),
-        })
-    });
     cx.host()
-        .handle::<Query<Ownership>>(|_| Ok(ownership::Reply::InGroup(true)));
+        .handle::<Query<profile_trait::Asked>>(|query| match query {
+            profile_trait::Query::Entries { .. } => Ok(profile_trait::Reply::Entries(vec![None])),
+            other => panic!("unexpected query: {other:?}"),
+        });
 }
 
 pub fn takes_submits(cx: &TestAppContext, held: &Held) {
@@ -845,21 +565,12 @@ pub fn takes_submits(cx: &TestAppContext, held: &Held) {
     cx.host().handle::<Submit<Valset>>(move |op| {
         let mut net = net.borrow_mut();
         match op {
-            valset::Op::Ask { motion, note } => net.asks(&motion, note),
+            valset::Op::Propose { motion, note, .. } => net.asks(&motion, note),
             valset::Op::Unvote(motion) => net.takes_back(&motion),
             op => panic!("the page asks for votes and casts none: {op:?}"),
         }
         Ok(view::testing::applied(Vec::new()))
     });
-    let net = held.clone();
-    cx.host().handle::<NamedSubmit>(move |told| {
-        assert_eq!(told.target, RELEASER);
-        let op = abi::decode(&told.body).expect("a release op");
-        net.borrow_mut().release().takes(op);
-        Ok(view::testing::applied(Vec::new()))
-    });
-    cx.host()
-        .handle::<Submit<Crosspond>>(|_| Ok(view::testing::applied(Vec::new())));
 }
 
 pub fn open(net: Net) -> TestAppContext {
@@ -889,24 +600,16 @@ pub fn valset_reads(cx: &TestAppContext, held: Held) {
         .handle::<Query<Valset>>(move |query| valset_answers(&held.borrow(), &query));
 }
 
-pub fn egress_reads(cx: &TestAppContext, held: Held) {
-    cx.host().handle::<Query<egress::Contract>>(move |query| {
-        let net = held.borrow();
-        let web = net.web.as_ref().expect("a network that runs egress");
-        Ok(match query {
-            egress::Query::ServingPage { page: asked, .. } => {
-                let (keys, next) = match (web.served, asked.after.as_deref()) {
-                    (false, _) => (Vec::new(), None),
-                    (true, None) => (Vec::new(), Some(vec![1])),
-                    (true, Some([1])) => (vec![node_key(0)], Some(vec![2])),
-                    (true, Some(after)) => panic!("a node was named before {after:?}"),
-                };
-                egress::Reply::ServingPage(PageResponse { next, ..page(keys) })
-            }
-            egress::Query::Servers { .. } => egress::Reply::Servers(web.servers.clone()),
-            other => panic!("unexpected query: {other:?}"),
-        })
-    });
+fn fills_the_roles(cx: &TestAppContext, net: &Net) {
+    let host = cx.host();
+    host.fills(abi::role::VALIDATORS, Some(valset::PROGRAM));
+    host.fills(abi::role::HALO, net.halo.then_some(halo::PROGRAM));
+    host.fills(approvals_trait::NAME, Some("acme/approvals"));
+    host.fills(software_trait::NAME, Some("acme/software"));
+    for (role, _) in KEEPERS {
+        let keeper = net.keepers.iter().find(|(kept, _)| kept == role);
+        host.fills(role, keeper.map(|(_, program)| *program));
+    }
 }
 
 pub fn on_chain(net: Net) -> (TestAppContext, Held) {
@@ -914,24 +617,29 @@ pub fn on_chain(net: Net) -> (TestAppContext, Held) {
     let (touch, account, route) = (net.touch, net.account, net.route.clone());
     let held = Rc::new(RefCell::new(net));
     valset_reads(&cx, held.clone());
-    egress_reads(&cx, held.clone());
     let net = held.clone();
-    cx.host().answers_who_fills();
     cx.host()
-        .handle::<Query<Programs>>(move |query| programs_answer(&mut net.borrow_mut(), query));
+        .handle::<Query<programs_role::Contract>>(move |query| {
+            programs_answer(&net.borrow(), &query)
+        });
+    fills_the_roles(&cx, &held.borrow());
     approvals_answers(&cx, held.clone());
-    halo_answers(&cx, held.clone());
     identity_answers(&cx, held.clone());
-    release_answers(&cx, held.clone());
     logo_answers(&cx);
     takes_submits(&cx, &held);
     cx.host()
         .handle::<ProgramDescribe>(|(program, op)| match program.as_str() {
-            programs::PROGRAM => Ok(Some(Description {
+            abi::role::PROGRAMS => Ok(Some(Description {
                 title: "Files is looked at".into(),
                 fields: Vec::new(),
             })),
             halo::PROGRAM => Ok(Some(halo::describe(&abi::decode(&op).unwrap()))),
+            keeper if KEEPERS.iter().any(|(_, program)| *program == keeper) => {
+                Ok(Some(Description {
+                    title: format!("{keeper} is told something"),
+                    fields: Vec::new(),
+                }))
+            }
             _ => Ok(None),
         });
     let session = cx.host().stream::<HostSession>();
@@ -1054,19 +762,13 @@ pub fn has_none(cx: &TestAppContext, ids: &[&str]) {
 
 /// What a press that starts a vote sends.
 pub fn ask(motion: Motion) -> valset::Op {
-    valset::Op::Ask {
+    valset::Op::Propose {
         motion,
         note: String::new(),
+        from: None,
     }
 }
 
 pub fn sent(cx: &TestAppContext) -> Vec<valset::Op> {
     cx.host().requests::<Submit<Valset>>()
-}
-
-pub fn told_release(cx: &TestAppContext) -> Vec<release::Op> {
-    let told = cx.host().requests::<NamedSubmit>().into_iter();
-    let told = told.filter(|told| told.target == RELEASER);
-    let ops = told.map(|told| abi::decode(&told.body).expect("a release op"));
-    ops.collect()
 }

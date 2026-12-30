@@ -3,7 +3,7 @@
 //! never takes a page out of a Personal Workspace, which the workspace itself refuses.
 use std::collections::BTreeSet;
 
-use hierarchy_trait::{Place, Spot, act};
+use hierarchy_trait::{Child, Place, Spot, act};
 use pages_contract::PageId;
 use view::host::Ended;
 
@@ -39,6 +39,10 @@ pub(crate) fn address(page: PageId) -> Option<String> {
     ducklink::path(pages_contract::PROGRAM, &[&page.to_string()])
 }
 
+fn child(page: PageId) -> Option<Child> {
+    address(page).map(Child::Resource)
+}
+
 pub(crate) fn page_of(address: &str) -> Option<PageId> {
     let tail = address.strip_prefix(&ducklink::path(pages_contract::PROGRAM, &[])?)?;
     tail.strip_prefix('/')?.parse().ok()
@@ -46,29 +50,30 @@ pub(crate) fn page_of(address: &str) -> Option<PageId> {
 
 impl Pages {
     pub(crate) fn file_at(&mut self, mine: bool, row: &Found, to: Destination, cx: Cx) {
-        let Some(moved) = address(row.page) else {
+        let Some(moved) = child(row.page) else {
             return;
         };
-        let place = match to.parent.and_then(address) {
+        let place = match to.parent.and_then(child) {
             Some(above) => {
                 let spot = match to.beside {
-                    Beside::Before(page) => address(page).map(Spot::Before),
-                    Beside::After(page) => address(page).map(Spot::After),
+                    Beside::Before(page) => child(page).map(Spot::Before),
+                    Beside::After(page) => child(page).map(Spot::After),
                     Beside::Last => Some(Spot::Last),
                 };
                 let Some(spot) = spot else {
                     return;
                 };
                 Place::Under {
-                    address: above,
+                    above: Some(above),
                     spot,
                 }
             }
             None => Place::Out,
         };
         let filed = act::File {
-            address: moved,
+            child: moved,
             place,
+            shown: false,
         };
         if let Some(parent) = to.parent {
             self.unfolded.insert(parent);

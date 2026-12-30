@@ -7,7 +7,7 @@ use ::program::Principal;
 use abi::open::Open;
 use borsh::{BorshDeserialize, BorshSchema, BorshSerialize};
 use forge_contract::Watched;
-use scheduler_contract::RunRefused;
+use scheduler_role::RunRefused;
 pub use store::{PageRequest, PageResponse};
 
 use runner::{CheckOffer, CheckOutput, Ended};

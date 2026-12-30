@@ -2,7 +2,8 @@
 //! records, the owner relinks and transfers from them, and what the reader may do follows the
 //! item's policy once read, the rule from before policies until then and for an item with none.
 use super::*;
-use ownership::{Op as Owned, Ownership, Party, Writers};
+use identity::Reference;
+use ownership_role::{Contract as Ownership, Letting, Op as Owned, Party, Writers};
 
 fn details(cx: &mut TestAppContext, view: &Entity<Chat>) {
     cx.update(view, |chat, _, cx| chat.toggle_details(cx));
@@ -35,7 +36,7 @@ fn the_details_say_who_can_edit_the_room_and_its_owner_relinks_it() {
     cx.run_until_parked();
     let sent = cx.host().requests::<Submit<Ownership>>();
     assert!(
-        matches!(sent.as_slice(), [Owned::Relink { program, key, policy: 4 }] if program == chat::PROGRAM && *key == general()),
+        matches!(sent.as_slice(), [Owned::LetWrite { program, key, to: Letting::Whole(Writers::Owner), like: Some(4), .. }] if program == chat::PROGRAM && *key == general()),
         "{sent:?}"
     );
     assert!(
@@ -175,7 +176,7 @@ fn a_person_looked_up_in_a_cancelled_transfer_fills_no_later_one() {
     cx.simulate_input("chat-room-policy/transfer/person", "#10");
     let accounts = roster();
     let lookups_wait = move |query: identity::Query| match query {
-        identity::Query::Faces { accounts } if accounts == [10] => None,
+        identity::Query::Who { are } if are == [Reference::Account(10)] => None,
         query => Some(known(&accounts, query)),
     };
     cx.host()

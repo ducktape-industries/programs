@@ -42,15 +42,17 @@ impl Screen {
     /// What `identity` answers, as `change` makes it.
     fn hears_of_people(
         &self,
-        change: impl Fn(identity::Query, &Network) -> Result<identity::Reply, Error> + 'static,
+        change: impl Fn(identity_role::Query, &Network) -> Result<identity_role::Reply, Error> + 'static,
     ) {
         let net = self.net.clone();
         let answers = move |query| change(query, &net);
-        self.cx.host().handle::<Asked<identity::Identity>>(answers);
+        self.cx
+            .host()
+            .handle::<Asked<identity_role::Contract>>(answers);
     }
 }
 
-fn people(query: identity::Query, net: &Network) -> Result<identity::Reply, Error> {
+fn people(query: identity_role::Query, net: &Network) -> Result<identity_role::Reply, Error> {
     net.query(identity::PROGRAM, &query)
 }
 
@@ -195,7 +197,7 @@ fn a_search_that_was_refused_says_so_and_never_that_nobody_matches() {
     owner.looks_for("nobody");
     owner.sees(&["Nothing matches"]);
     let host = owner.cx.host();
-    host.refuse::<Asked<identity::Identity>>("unavailable", "no answer");
+    host.refuse::<Asked<identity_role::Contract>>("unavailable", "no answer");
     owner.looks_for("kevin");
     owner.sees(&["no answer"]);
     owner.sees_none_of(&["Nothing matches"]);
@@ -215,18 +217,21 @@ fn an_enter_lets_in_only_whom_the_text_typed_was_answered_with() {
     };
     owner.hears_of_people(|query, net| {
         let mut found = people(query, net)?;
-        if let identity::Reply::Found(page) = &mut found {
-            page.next = Some(vec![1]);
+        if let identity_role::Reply::Listed(listed) = &mut found {
+            listed.accounts.next = Some(vec![1]);
         }
         Ok(found)
     });
     owner.opens_the_people();
     enter(&mut owner);
-    owner.cx.host().never::<Asked<identity::Identity>>();
+    owner.cx.host().never::<Asked<identity_role::Contract>>();
     owner.looks_for("kevin");
     enter(&mut owner);
     owner.hears_of_people(people);
-    owner.cx.host().answer_held::<Asked<identity::Identity>>();
+    owner
+        .cx
+        .host()
+        .answer_held::<Asked<identity_role::Contract>>();
     owner.runs();
     owner.sees(&["Kevin", say!(only_you)]);
     assert!(!owner.draws_reader(kevin), "nobody was picked unseen");
@@ -238,20 +243,22 @@ fn an_enter_lets_in_only_whom_the_text_typed_was_answered_with() {
 fn a_reader_with_no_device_here_says_so_beside_their_name() {
     let mut owner = Screen::at("github");
     owner.hears_of_people(|query, net| {
-        let kelly = identity::Face::from(identity::Profile {
+        let kelly = identity_role::Known::from(identity_role::Profile {
             number: AFAR,
             name: "kelly".into(),
-            kind: identity::Kind::Foreign {
+            kind: identity_role::Kind::Foreign {
                 link: 1,
                 account: 18,
             },
         });
         let asks_of_kelly = match &query {
-            identity::Query::Faces { accounts } => accounts.contains(&AFAR),
+            identity_role::Query::Who { are } => {
+                are.contains(&identity_role::Reference::Account(AFAR))
+            }
             _ => false,
         };
         match asks_of_kelly {
-            true => Ok(identity::mock::found(&[kelly], &query).unwrap()),
+            true => Ok(identity_role::mock::found(&[kelly], &query).unwrap()),
             false => people(query, net),
         }
     });

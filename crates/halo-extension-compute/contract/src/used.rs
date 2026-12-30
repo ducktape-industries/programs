@@ -3,7 +3,7 @@
 use abi::open::{Later, Open};
 use abi::role::halo::Share;
 use borsh::{BorshDeserialize, BorshSchema, BorshSerialize};
-use identity_contract::AccountNumber;
+use identity_role::AccountNumber;
 
 use crate::Outcome;
 

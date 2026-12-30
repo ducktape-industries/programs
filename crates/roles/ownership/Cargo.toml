@@ -1,0 +1,13 @@
+[package]
+name = "ownership-role"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[dependencies]
+program = { path = "../../sdk/program" }
+store = { path = "../../sdk/store" }
+abi = { workspace = true }
+borsh = { workspace = true }
+# who acts as a program, and how an account is named to whoever a refusal is for
+identity-role = { path = "../identity" }

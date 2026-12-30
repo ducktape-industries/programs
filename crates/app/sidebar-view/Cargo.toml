@@ -19,11 +19,11 @@ view = { path = "../../sdk/view" }
 # text typed (`links_found`), judged by how well each name fits it
 store = { path = "../../sdk/store", features = ["json"] }
 words = { path = "../../lib/words" }
-programs-contract = { path = "../../system/programs/contract" }
+programs-role = { path = "../../roles/programs" }
 ducklink = { workspace = true }
 error = { path = "../../sdk/error" }
 sidebar-contract = { path = "../sidebar/contract" }
-hierarchy-contract = { path = "../hierarchy/contract" }
+hierarchy-trait = { path = "../../traits/hierarchy" }
 notifications-trait = { path = "../../traits/notifications" }
 notifier-trait = { path = "../../traits/notifier" }
 messaging-trait = { path = "../../traits/messaging" }
@@ -46,8 +46,6 @@ questions-trait = { path = "../../traits/questions" }
 question-view = { path = "../../sdk/question-view" }
 # Whose things are tasks, where a folder with some in it is deleted
 tasks-trait = { path = "../../traits/tasks" }
-# That a deleted page is brought back from Deleted pages, a screen of its own app
-pages-contract = { path = "../pages/contract" }
 # What the agent asked to tidy Desk is doing, and whether an AI account answers it
 working-view = { path = "../../sdk/working-view" }
 
@@ -56,12 +54,11 @@ sentences = { path = "../../sdk/sentences" }
 
 [dev-dependencies]
 newest-view = { path = "../../sdk/newest-view", features = ["testing"] }
-programs = { path = "../../system/programs" }
 sidebar = { path = "../sidebar" }
-hierarchy = { path = "../hierarchy" }
 subscriptions = { path = "../subscriptions" }
 program = { path = "../../sdk/program" }
 identity = { path = "../../system/identity" }
+identity-role = { path = "../../roles/identity" }
 resource-trait = { path = "../../traits/resource" }
 # Why no AI account answers the agent that tidies
 harness-provider-trait = { path = "../../traits/harness-provider" }

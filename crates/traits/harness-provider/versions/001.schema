@@ -31,6 +31,25 @@
       }
     ],
     [
+      "Accounts",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "held",
+                "u64"
+              ],
+              [
+                "ready",
+                "u64"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
       "Answering",
       {
         "enum": {
@@ -114,6 +133,55 @@
               "String"
             ]
           }
+        }
+      }
+    ],
+    [
+      "BackBy",
+      {
+        "enum": {
+          "tag_width": 1,
+          "variants": [
+            [
+              0,
+              "Nothing",
+              "BackBy__Nothing"
+            ],
+            [
+              1,
+              "Key",
+              "BackBy__Key"
+            ],
+            [
+              2,
+              "SignIn",
+              "BackBy__SignIn"
+            ]
+          ]
+        }
+      }
+    ],
+    [
+      "BackBy__Key",
+      {
+        "struct": {
+          "fields": "empty"
+        }
+      }
+    ],
+    [
+      "BackBy__Nothing",
+      {
+        "struct": {
+          "fields": "empty"
+        }
+      }
+    ],
+    [
+      "BackBy__SignIn",
+      {
+        "struct": {
+          "fields": "empty"
         }
       }
     ],
@@ -314,6 +382,240 @@
       }
     ],
     [
+      "Lasts",
+      {
+        "enum": {
+          "tag_width": 1,
+          "variants": [
+            [
+              0,
+              "Minutes",
+              "Lasts__Minutes"
+            ],
+            [
+              1,
+              "Months",
+              "Lasts__Months"
+            ]
+          ]
+        }
+      }
+    ],
+    [
+      "Lasts__Minutes",
+      {
+        "struct": {
+          "fields": {
+            "unnamed_fields": [
+              "u64"
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Lasts__Months",
+      {
+        "struct": {
+          "fields": {
+            "unnamed_fields": [
+              "u32"
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Later<Option<Accounts>>",
+      {
+        "tuple": {
+          "elements": [
+            "Option<Accounts>"
+          ]
+        }
+      }
+    ],
+    [
+      "Later<Option<Naming>>",
+      {
+        "tuple": {
+          "elements": [
+            "Option<Naming>"
+          ]
+        }
+      }
+    ],
+    [
+      "Later<Option<Open<Reads>>>",
+      {
+        "tuple": {
+          "elements": [
+            "Option<Open<Reads>>"
+          ]
+        }
+      }
+    ],
+    [
+      "Later<Option<Standstill>>",
+      {
+        "tuple": {
+          "elements": [
+            "Option<Standstill>"
+          ]
+        }
+      }
+    ],
+    [
+      "Later<Option<String>>",
+      {
+        "tuple": {
+          "elements": [
+            "Option<String>"
+          ]
+        }
+      }
+    ],
+    [
+      "Later<Vec<Open<Plan>>>",
+      {
+        "tuple": {
+          "elements": [
+            "Vec<Open<Plan>>"
+          ]
+        }
+      }
+    ],
+    [
+      "Left",
+      {
+        "enum": {
+          "tag_width": 1,
+          "variants": [
+            [
+              0,
+              "Unsaid",
+              "Left__Unsaid"
+            ],
+            [
+              1,
+              "NotYet",
+              "Left__NotYet"
+            ],
+            [
+              2,
+              "Unread",
+              "Left__Unread"
+            ],
+            [
+              3,
+              "Read",
+              "Left__Read"
+            ]
+          ]
+        }
+      }
+    ],
+    [
+      "Left__NotYet",
+      {
+        "struct": {
+          "fields": "empty"
+        }
+      }
+    ],
+    [
+      "Left__Read",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "at",
+                "u64"
+              ],
+              [
+                "used_since",
+                "bool"
+              ],
+              [
+                "limits",
+                "Vec<Open<Limit>>"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Left__Unread",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "at",
+                "u64"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Left__Unsaid",
+      {
+        "struct": {
+          "fields": "empty"
+        }
+      }
+    ],
+    [
+      "Limit",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "name",
+                "Option<String>"
+              ],
+              [
+                "part",
+                "Option<String>"
+              ],
+              [
+                "lasts",
+                "Option<Lasts>"
+              ],
+              [
+                "used",
+                "u32"
+              ],
+              [
+                "resets",
+                "Option<u64>"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "LimitReached",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "until",
+                "Option<u64>"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
       "Method",
       {
         "enum": {
@@ -406,6 +708,33 @@
       }
     ],
     [
+      "Naming",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "prefix",
+                "String"
+              ],
+              [
+                "families",
+                "Vec<String>"
+              ],
+              [
+                "family_last",
+                "bool"
+              ],
+              [
+                "dated",
+                "bool"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
       "Op",
       {
         "enum": {
@@ -450,6 +779,32 @@
       }
     ],
     [
+      "Open<Limit>",
+      {
+        "sequence": {
+          "elements": "u8",
+          "length_range": {
+            "end": 4294967295,
+            "start": 0
+          },
+          "length_width": 4
+        }
+      }
+    ],
+    [
+      "Open<Plan>",
+      {
+        "sequence": {
+          "elements": "u8",
+          "length_range": {
+            "end": 4294967295,
+            "start": 0
+          },
+          "length_width": 4
+        }
+      }
+    ],
+    [
       "Open<Provider>",
       {
         "sequence": {
@@ -459,6 +814,52 @@
             "start": 0
           },
           "length_width": 4
+        }
+      }
+    ],
+    [
+      "Open<Reads>",
+      {
+        "sequence": {
+          "elements": "u8",
+          "length_range": {
+            "end": 4294967295,
+            "start": 0
+          },
+          "length_width": 4
+        }
+      }
+    ],
+    [
+      "Open<Waits>",
+      {
+        "sequence": {
+          "elements": "u8",
+          "length_range": {
+            "end": 4294967295,
+            "start": 0
+          },
+          "length_width": 4
+        }
+      }
+    ],
+    [
+      "Option<Accounts>",
+      {
+        "enum": {
+          "tag_width": 1,
+          "variants": [
+            [
+              0,
+              "None",
+              "()"
+            ],
+            [
+              1,
+              "Some",
+              "Accounts"
+            ]
+          ]
         }
       }
     ],
@@ -503,6 +904,66 @@
       }
     ],
     [
+      "Option<Lasts>",
+      {
+        "enum": {
+          "tag_width": 1,
+          "variants": [
+            [
+              0,
+              "None",
+              "()"
+            ],
+            [
+              1,
+              "Some",
+              "Lasts"
+            ]
+          ]
+        }
+      }
+    ],
+    [
+      "Option<LimitReached>",
+      {
+        "enum": {
+          "tag_width": 1,
+          "variants": [
+            [
+              0,
+              "None",
+              "()"
+            ],
+            [
+              1,
+              "Some",
+              "LimitReached"
+            ]
+          ]
+        }
+      }
+    ],
+    [
+      "Option<Naming>",
+      {
+        "enum": {
+          "tag_width": 1,
+          "variants": [
+            [
+              0,
+              "None",
+              "()"
+            ],
+            [
+              1,
+              "Some",
+              "Naming"
+            ]
+          ]
+        }
+      }
+    ],
+    [
       "Option<Open<Provider>>",
       {
         "enum": {
@@ -517,6 +978,46 @@
               1,
               "Some",
               "Open<Provider>"
+            ]
+          ]
+        }
+      }
+    ],
+    [
+      "Option<Open<Reads>>",
+      {
+        "enum": {
+          "tag_width": 1,
+          "variants": [
+            [
+              0,
+              "None",
+              "()"
+            ],
+            [
+              1,
+              "Some",
+              "Open<Reads>"
+            ]
+          ]
+        }
+      }
+    ],
+    [
+      "Option<Standstill>",
+      {
+        "enum": {
+          "tag_width": 1,
+          "variants": [
+            [
+              0,
+              "None",
+              "()"
+            ],
+            [
+              1,
+              "Some",
+              "Standstill"
             ]
           ]
         }
@@ -543,6 +1044,46 @@
       }
     ],
     [
+      "Option<Vec<BlobId>>",
+      {
+        "enum": {
+          "tag_width": 1,
+          "variants": [
+            [
+              0,
+              "None",
+              "()"
+            ],
+            [
+              1,
+              "Some",
+              "Vec<BlobId>"
+            ]
+          ]
+        }
+      }
+    ],
+    [
+      "Option<Vec<u8>>",
+      {
+        "enum": {
+          "tag_width": 1,
+          "variants": [
+            [
+              0,
+              "None",
+              "()"
+            ],
+            [
+              1,
+              "Some",
+              "Vec<u8>"
+            ]
+          ]
+        }
+      }
+    ],
+    [
       "Option<u64>",
       {
         "enum": {
@@ -563,6 +1104,56 @@
       }
     ],
     [
+      "OutOfUse",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "owner",
+                "u64"
+              ],
+              [
+                "back_by",
+                "BackBy"
+              ],
+              [
+                "is_only_down",
+                "bool"
+              ],
+              [
+                "mended_at",
+                "Vec<String>"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Plan",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "owner",
+                "u64"
+              ],
+              [
+                "name",
+                "String"
+              ],
+              [
+                "left",
+                "Left"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
       "Provider",
       {
         "struct": {
@@ -575,6 +1166,34 @@
               [
                 "remembers",
                 "Option<u64>"
+              ],
+              [
+                "name",
+                "Later<Option<String>>"
+              ],
+              [
+                "naming",
+                "Later<Option<Naming>>"
+              ],
+              [
+                "adapter",
+                "Later<Option<String>>"
+              ],
+              [
+                "plans",
+                "Later<Vec<Open<Plan>>>"
+              ],
+              [
+                "reads",
+                "Later<Option<Open<Reads>>>"
+              ],
+              [
+                "accounts",
+                "Later<Option<Accounts>>"
+              ],
+              [
+                "standstill",
+                "Later<Option<Standstill>>"
               ]
             ]
           }
@@ -614,18 +1233,18 @@
             ],
             [
               5,
-              "Provider",
-              "Query__Provider"
+              "Of",
+              "Query__Of"
             ],
             [
               6,
-              "Choice",
-              "Query__Choice"
+              "Draws",
+              "Query__Draws"
             ],
             [
               7,
-              "Draws",
-              "Query__Draws"
+              "Providers",
+              "Query__Providers"
             ]
           ]
         }
@@ -652,25 +1271,6 @@
               [
                 "talk",
                 "Option<String>"
-              ]
-            ]
-          }
-        }
-      }
-    ],
-    [
-      "Query__Choice",
-      {
-        "struct": {
-          "fields": {
-            "named_fields": [
-              [
-                "needs",
-                "Option<Capability>"
-              ],
-              [
-                "asker",
-                "Option<u64>"
               ]
             ]
           }
@@ -716,7 +1316,7 @@
       }
     ],
     [
-      "Query__Provider",
+      "Query__Of",
       {
         "struct": {
           "fields": {
@@ -724,6 +1324,29 @@
               [
                 "provider",
                 "String"
+              ],
+              [
+                "asker",
+                "Option<u64>"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Query__Providers",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "needs",
+                "Option<Capability>"
+              ],
+              [
+                "asker",
+                "Option<u64>"
               ]
             ]
           }
@@ -777,6 +1400,29 @@
       }
     ],
     [
+      "Reads",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "media",
+                "Vec<String>"
+              ],
+              [
+                "most",
+                "u64"
+              ],
+              [
+                "how",
+                "Option<String>"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
       "Reply",
       {
         "enum": {
@@ -814,13 +1460,13 @@
             ],
             [
               6,
-              "Choice",
-              "Reply__Choice"
+              "Draws",
+              "Reply__Draws"
             ],
             [
               7,
-              "Draws",
-              "Reply__Draws"
+              "Providers",
+              "Reply__Providers"
             ]
           ]
         }
@@ -833,18 +1479,6 @@
           "fields": {
             "unnamed_fields": [
               "Answering"
-            ]
-          }
-        }
-      }
-    ],
-    [
-      "Reply__Choice",
-      {
-        "struct": {
-          "fields": {
-            "unnamed_fields": [
-              "Option<String>"
             ]
           }
         }
@@ -887,6 +1521,18 @@
       }
     ],
     [
+      "Reply__Providers",
+      {
+        "struct": {
+          "fields": {
+            "unnamed_fields": [
+              "Vec<Open<Provider>>"
+            ]
+          }
+        }
+      }
+    ],
+    [
       "Reply__Through",
       {
         "struct": {
@@ -916,7 +1562,7 @@
         "struct": {
           "fields": {
             "unnamed_fields": [
-              "Vec<Delivery>"
+              "Vec<Open<Waits>>"
             ]
           }
         }
@@ -993,7 +1639,30 @@
               ],
               [
                 "result",
-                "Vec<BlobId>"
+                "Option<Vec<BlobId>>"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Standstill",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "adds_at",
+                "Vec<String>"
+              ],
+              [
+                "limited",
+                "Option<LimitReached>"
+              ],
+              [
+                "out",
+                "Vec<OutOfUse>"
               ]
             ]
           }
@@ -1096,6 +1765,84 @@
       }
     ],
     [
+      "Vec<Open<Limit>>",
+      {
+        "sequence": {
+          "elements": "Open<Limit>",
+          "length_range": {
+            "end": 4294967295,
+            "start": 0
+          },
+          "length_width": 4
+        }
+      }
+    ],
+    [
+      "Vec<Open<Plan>>",
+      {
+        "sequence": {
+          "elements": "Open<Plan>",
+          "length_range": {
+            "end": 4294967295,
+            "start": 0
+          },
+          "length_width": 4
+        }
+      }
+    ],
+    [
+      "Vec<Open<Provider>>",
+      {
+        "sequence": {
+          "elements": "Open<Provider>",
+          "length_range": {
+            "end": 4294967295,
+            "start": 0
+          },
+          "length_width": 4
+        }
+      }
+    ],
+    [
+      "Vec<Open<Waits>>",
+      {
+        "sequence": {
+          "elements": "Open<Waits>",
+          "length_range": {
+            "end": 4294967295,
+            "start": 0
+          },
+          "length_width": 4
+        }
+      }
+    ],
+    [
+      "Vec<OutOfUse>",
+      {
+        "sequence": {
+          "elements": "OutOfUse",
+          "length_range": {
+            "end": 4294967295,
+            "start": 0
+          },
+          "length_width": 4
+        }
+      }
+    ],
+    [
+      "Vec<String>",
+      {
+        "sequence": {
+          "elements": "String",
+          "length_range": {
+            "end": 4294967295,
+            "start": 0
+          },
+          "length_width": 4
+        }
+      }
+    ],
+    [
       "Vec<Vec<u8>>",
       {
         "sequence": {
@@ -1118,6 +1865,25 @@
             "start": 0
           },
           "length_width": 4
+        }
+      }
+    ],
+    [
+      "Waits",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "delivery",
+                "Delivery"
+              ],
+              [
+                "on",
+                "Option<Vec<u8>>"
+              ]
+            ]
+          }
         }
       }
     ],
@@ -1151,6 +1917,12 @@
       "bool",
       {
         "primitive": 1
+      }
+    ],
+    [
+      "u32",
+      {
+        "primitive": 4
       }
     ],
     [

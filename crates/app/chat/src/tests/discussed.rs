@@ -1,11 +1,12 @@
-//! What chat answers conversations about its rooms, and what it tells conversations as a room
-//! changes or a write lands in one.
-use ::program::code;
+//! What chat answers of its rooms to whoever keeps their conversations, what it tells it as a room
+//! changes, and what it does as a write lands in one.
+use ::program::{Error, code};
 use abi::open::Open;
-use conversations::{Access, Carried, Event, Posting, Readers, Told};
-use identity_contract::mock::HostIdentity as _;
+use conversations::{Access, Posting, Readers};
+use identity_role::mock::HostIdentity as _;
+use written_trait::{Did, Written};
 
-use super::{ADA, BO, CONVERSATIONS, CY, Chat, roster};
+use super::{ADA, BO, CONVERSATIONS, CY, Chat, Messaging, roster};
 use crate::{Op, PostPolicy, Principal, Query, Reply};
 
 fn discussable(chat: &Chat, id: &str) -> Option<Access> {
@@ -39,20 +40,26 @@ fn seated(chat: &Chat, who: &Principal) -> bool {
     chat.ask(asked) == Reply::Seated(vec!["general".into()])
 }
 
-fn posted(author: &Principal, mentions: &[u64], notice: bool) -> Told {
-    Told {
-        kind: crate::discussed::ROOM.into(),
-        id: "general".into(),
+fn posted(author: &Principal, mentions: &[u64], notice: bool) -> Written {
+    let did = Did::Posted {
+        thread: None,
+        blocks: messaging_trait::parse_message("hello").into(),
+        notice,
+        mentions: mentions.to_vec(),
+    };
+    Written {
+        resource: crate::discussed::resource("general"),
         seq: 1,
         message_id: "m1".into(),
         author: author.clone(),
-        event: Event::Posted {
-            thread: None,
-            blocks: conversations::parse_message("hello"),
-            notice,
-            mentions: mentions.to_vec(),
-        },
+        did: did.into(),
     }
+}
+
+fn told(chat: &mut Chat, by: &Principal, written: Written) -> Result<(), Error> {
+    let ctx = chat.next(by);
+    let op = written_trait::Op::Written(written);
+    (chat.store).attempt(|| written_trait::take::<crate::Chat>(&ctx, op))
 }
 
 #[test]
@@ -122,8 +129,7 @@ fn a_blocked_account_opens_no_direct_room_and_writes_in_none_and_in_every_other_
         name: "direct".into(),
     };
     chat.ok(&ADA, dm(2));
-    chat.store
-        .moderated_identity(roster(), &[(2, 1), (3, 1)], &[]);
+    chat.store.moderated_identity(roster(), &[(2, 1), (3, 1)]);
     assert!(!may_post(&chat, "dm-1-2", &ADA));
     assert!(may_post(&chat, "dm-1-2", &BO));
     assert_eq!(chat.refused(&ADA, dm(3)), code::UNAUTHORIZED);
@@ -142,9 +148,9 @@ fn archiving_closes_a_room_and_retells_it() {
         discussable(&chat, "general").unwrap().posting,
         Posting::Closed
     );
-    let retell = conversations::Op::Retell {
-        kind: crate::discussed::ROOM.into(),
-        id: "general".into(),
+    let retell = Messaging::Changed {
+        resource: crate::discussed::resource("general"),
+        news: messaging_trait::News::Access,
     };
     assert_eq!(chat.sent(), vec![retell]);
 }
@@ -171,40 +177,85 @@ fn a_chat_link_names_its_room_and_a_message_link_its_seq() {
 }
 
 #[test]
-fn only_conversations_tells_chat_of_a_write_and_its_author_takes_a_seat() {
+fn only_whoever_keeps_the_conversations_tells_chat_of_a_write_and_its_author_takes_a_seat() {
     let mut chat = Chat::with_channel(PostPolicy::Open);
-    let told = Op::Told(posted(&BO, &[], false));
-    assert_eq!(chat.refused(&BO, told.clone()), code::UNAUTHORIZED);
-    chat.ok(&CONVERSATIONS, told);
+    for stranger in [BO, super::FORGE] {
+        let refused = told(&mut chat, &stranger, posted(&BO, &[], false));
+        assert_eq!(refused.unwrap_err().code, code::UNAUTHORIZED);
+    }
+    assert!(!seated(&chat, &BO));
+    told(&mut chat, &CONVERSATIONS, posted(&BO, &[], false)).unwrap();
     assert!(seated(&chat, &BO));
     assert_eq!(chat.follows(), vec![("general".into(), 2, true)]);
 }
 
 #[test]
+fn chat_wants_to_be_told_of_the_writes_in_its_rooms_and_of_no_others() {
+    let chat = Chat::with_channel(PostPolicy::Open);
+    let hears = |kind: &str, id: &str| {
+        let asked = written_trait::Query::Hears {
+            kind: kind.into(),
+            id: id.into(),
+        };
+        let answered = written_trait::answer::<crate::Chat>(&chat.reads(), asked);
+        let written_trait::Reply::Hears(hears) = answered.unwrap();
+        hears
+    };
+    assert!(hears(crate::discussed::ROOM, "general"));
+    assert!(!hears(crate::discussed::ROOM, "nowhere"));
+    assert!(!hears("page", "general"));
+}
+
+#[test]
+#[allow(deprecated)]
+fn what_told_chat_of_writes_before_the_trait_is_refused_and_what_it_once_kept_is_nowhere() {
+    let mut chat = Chat::with_channel(PostPolicy::Open);
+    let told = conversations::Told {
+        kind: crate::discussed::ROOM.into(),
+        id: "general".into(),
+        seq: 1,
+        message_id: "m1".into(),
+        author: BO,
+        event: conversations::Event::Deleted,
+    };
+    let refused = chat.refused(&CONVERSATIONS, Op::Told(told.clone()));
+    assert_eq!(refused, code::INVALID_INPUT);
+    let refused = chat.refused(&CONVERSATIONS, Op::Written(told.into()));
+    assert_eq!(refused, code::INVALID_INPUT);
+    let Reply::Held(held) = chat.ask(Query::Held { limit: 5 }) else {
+        panic!("Held answers rows");
+    };
+    assert!(held.rows.is_empty());
+    let holds = Query::Holds {
+        message_id: "m1".into(),
+    };
+    assert_eq!(chat.ask(holds), Reply::Holds(false));
+}
+
+#[test]
 fn a_post_of_blocks_chat_does_not_know_seats_its_author_and_a_write_of_a_later_kind_does_nothing() {
     let mut chat = Chat::with_channel(PostPolicy::Open);
-    let written = |writing| {
-        Op::Written(conversations::Written {
-            writing,
-            ..posted(&BO, &[], false).into()
-        })
+    let written = |did| Written {
+        did,
+        ..posted(&BO, &[], false)
     };
-    chat.ok(&CONVERSATIONS, written(Open::carried(vec![200, 1])));
+    let of_later = written(Open::carried(vec![200, 1]));
+    told(&mut chat, &CONVERSATIONS, of_later).unwrap();
     assert!(!seated(&chat, &BO));
-    let post = conversations::Writing::Posted {
+    let post = Did::Posted {
         thread: None,
         blocks: Open::carried(vec![1, 0, 0, 0, 250, 7]),
         notice: false,
         mentions: Vec::new(),
     };
-    chat.ok(&CONVERSATIONS, written(post.into()));
+    told(&mut chat, &CONVERSATIONS, written(post.into())).unwrap();
     assert!(seated(&chat, &BO));
 }
 
 #[test]
 fn a_notice_seats_no_one() {
     let mut chat = Chat::with_channel(PostPolicy::Open);
-    chat.ok(&CONVERSATIONS, Op::Told(posted(&BO, &[], true)));
+    told(&mut chat, &CONVERSATIONS, posted(&BO, &[], true)).unwrap();
     assert!(!seated(&chat, &BO));
 }
 
@@ -217,7 +268,7 @@ fn a_room_listed_for_the_involved_seats_whom_a_post_mentions() {
         value: crate::INVOLVED.into(),
     };
     chat.ok(&ADA, listed);
-    chat.ok(&CONVERSATIONS, Op::Told(posted(&BO, &[3], false)));
+    told(&mut chat, &CONVERSATIONS, posted(&BO, &[3], false)).unwrap();
     assert!(seated(&chat, &BO));
     assert!(seated(&chat, &CY));
 }
@@ -230,63 +281,35 @@ fn a_join_writes_its_joined_line_as_the_joiner() {
         joined: true,
     };
     chat.ok(&BO, join);
-    let lines: Vec<_> = chat
-        .sent()
-        .into_iter()
-        .filter_map(|op| match op {
-            conversations::Op::Relay {
-                resource,
-                author,
-                write: Carried::Notify { notice, text, .. },
-            } => Some((resource.id, author, notice.kind, text)),
-            _ => None,
-        })
-        .collect();
-    assert_eq!(
-        lines,
-        vec![("general".into(), BO, crate::JOINED.into(), None)]
-    );
+    let line = |who, words| ("general".to_owned(), who, crate::JOINED.to_owned(), words);
+    assert_eq!(chat.joined_lines(), [line(BO, None)]);
     let add = Op::SetMembership {
         channel_id: "general".into(),
         principal: CY,
         member: true,
     };
     chat.ok(&BO, add);
-    let added = chat.sent().into_iter().find_map(|op| match op {
-        conversations::Op::Relay {
-            author,
-            write: Carried::Notify { text, .. },
-            ..
-        } => Some((author, text)),
-        _ => None,
-    });
-    assert_eq!(added, Some((CY, Some("added by <@2>".into()))));
+    let added = line(CY, Some("added by <@2>".into()));
+    assert_eq!(chat.joined_lines(), [added]);
 }
 
 #[test]
-fn chat_registers_its_hooks_with_conversations_as_it_is_founded() {
+fn beside_conversations_itself_chat_registers_what_its_sealed_rooms_need_as_it_is_founded() {
     let mut chat = Chat::default();
     let ctx = chat.next(&Principal::Root);
     <crate::Chat as ::program::Program>::init(&ctx, &[]).unwrap();
     let register = conversations::Op::Register {
-        hooks: crate::discussed::hooks(false),
+        hooks: crate::sealing::hooks(),
     };
-    let hearing = conversations::Op::RegisterHearing {
-        hearing: crate::discussed::hearing_tags(),
-    };
-    let members = conversations::Op::RegisterMembers {
-        members: crate::discussed::members_tags(),
-    };
-    let naming = conversations::Op::RegisterNaming {
-        naming: crate::discussed::naming_tags(),
-    };
-    let written = conversations::Op::RegisterWritten {
-        written: crate::discussed::written_tag(),
-    };
-    let (sealed_only, news) = crate::discussed::sealing_tags();
+    let (sealed_only, news) = crate::sealing::sealing_tags();
     let sealing = conversations::Op::RegisterSealing { sealed_only, news };
-    let sent = vec![register, hearing, members, naming, written, sealing];
-    assert_eq!(chat.sent(), sent);
+    let to = ::program::ProgramId::from(conversations::PROGRAM);
+    let emitted = chat.store.take_emitted().into_iter();
+    let by_name: Vec<conversations::Op> = emitted
+        .filter(|emitted| emitted.message.target == to)
+        .filter_map(|emitted| abi::decode(&emitted.message.payload).ok())
+        .collect();
+    assert_eq!(by_name, [register, sealing]);
 }
 
 #[test]
@@ -402,4 +425,19 @@ fn a_room_lets_a_message_name_this_networks_accounts_and_another_networks_only_o
     };
     assert_eq!(nameable(&chat, crate::discussed::ROOM), vec![3, 1]);
     assert_eq!(nameable(&chat, "page"), Vec::<u64>::new());
+}
+
+#[test]
+fn a_room_is_called_what_it_is_by_the_key_its_owner_is_kept_under() {
+    let chat = Chat::with_channel(PostPolicy::Open);
+    let called = |key: Vec<u8>| {
+        let what = resource_trait::What::Item { key };
+        let ctx = chat.reads();
+        let named = <crate::Chat as resource_trait::Resources>::describe(&ctx, what).unwrap();
+        named.and_then(|named| named.label).map(|label| label.path)
+    };
+    let there = Some(vec!["general".to_owned()]);
+    assert_eq!(called(crate::owned_key("general")), there);
+    assert_eq!(called(crate::owned_key("gone")), None);
+    assert_eq!(called(b"else/general".to_vec()), None);
 }

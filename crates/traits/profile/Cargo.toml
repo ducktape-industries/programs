@@ -7,7 +7,6 @@ license.workspace = true
 [dependencies]
 borsh = { workspace = true }
 crosspond-trait = { path = "../crosspond" }
-ownership-contract = { path = "../../system/ownership/contract" }
 profile-protocol = { path = "../../protocols/profile" }
 program = { path = "../../sdk/program" }
 # a view keeps the publisher it draws links by in its snapshot

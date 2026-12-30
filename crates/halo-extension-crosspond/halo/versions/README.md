@@ -50,3 +50,5 @@ ends both know only `012` loses nothing by it.
 only `013` loses nothing by it.
 `015` is `014` with `Op::OpenDoor`, which a network runs only for itself: a link whose ends both know
 only `014` loses nothing by it.
+`016` is `015` with `Op::OpenLike`, which a network runs only for itself: a link whose ends both know
+only `015` loses nothing by it.

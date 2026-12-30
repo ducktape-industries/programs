@@ -14,7 +14,7 @@ pub(crate) struct Answering {
 }
 
 pub(crate) async fn answering(host: Host, query: &'static str) -> Result<Answering, Error> {
-    let (_, running, _) = host.query(programs_contract::ask::Roster).await?;
+    let (_, running, _) = host.query(programs_role::ask::Roster).await?;
     let read = running.into_iter().map(|entry| {
         let host = host.clone();
         async move {

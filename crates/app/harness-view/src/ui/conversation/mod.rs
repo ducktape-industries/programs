@@ -13,6 +13,7 @@ mod record;
 mod stands;
 pub(crate) mod used;
 
+use harness_contract::rooms::program_now;
 use resource_trait::Resource;
 use view::design::{Face, Ladder, Orientation, Type, rem, space};
 use view::prelude::*;
@@ -210,7 +211,8 @@ impl Look {
 
 fn said_in(view: &Agents, record: &State, at: &Resource) -> String {
     if !is_a_room(at) {
-        return say!(in_program, program = design::program_called(&at.program));
+        let program = program_now(&at.program, view.keeps_rooms.program());
+        return say!(in_program, program = design::program_called(program));
     }
     if rooms_trait::direct::is_direct(&at.id) {
         return say!(in_direct_message).to_owned();
@@ -484,8 +486,9 @@ pub(crate) fn card(
 fn writes_to(view: &Agents) -> Option<(String, String)> {
     let record = view.record();
     let (_, bearing) = record.lead()?;
-    let asked = record.last_asked_at().and_then(Opening::said_at);
-    let asked = asked.and_then(|at| at.link(&view.chain));
+    let rooms = view.keeps_rooms.program();
+    let asked = record.last_asked_at();
+    let asked = asked.and_then(|spot| Opening::said_at(rooms, spot)?.link(&view.chain));
     let link = asked.or_else(|| record.about().cloned())?;
     let name = view.called().name(bearing.row.agent);
     Some((say!(write_to_name, name), link))

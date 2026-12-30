@@ -39,6 +39,15 @@ impl Program for Forge {
     type Query = Query;
     type Reply = Reply;
     const ENDS: &'static str = Op::ENDS;
+    const OWNS: &'static [::program::owns::Owns] = &[
+        crate::state::CUSTODY.owned(&[("en", "Forge repositories"), ("ko", "Forge 저장소")]),
+        crate::state::SETTINGS_CUSTODY.owned(&[
+            ("en", "Forge repository settings"),
+            ("ko", "Forge 저장소 설정"),
+        ]),
+        crate::state::AUTHORSHIP.owned(&[("en", "Forge changes"), ("ko", "Forge 변경 사항")]),
+        crate::state::REVIEWS.owned(&[("en", "Forge reviews"), ("ko", "Forge 리뷰")]),
+    ];
     const ANSWERS: Option<::program::answers::Answers<Query, Reply>> = Some(Query::ANSWERS);
     const TABLES: &'static [::program::schema::Table] = crate::kept::TABLES;
     const WALKS: &'static [&'static str] =
@@ -309,6 +318,10 @@ impl Program for Forge {
             Query::MergeAskedAt { repo, n } => {
                 crate::state::load_change(ctx, repo, *n)?;
                 Reply::MergeAskedAt(crate::state::MERGE_ASKED_AT.get(ctx, &(repo.clone(), *n))?)
+            }
+            Query::ClosedAt { repo, n } => {
+                crate::state::load_change(ctx, repo, *n)?;
+                Reply::ClosedAt(crate::state::CLOSED_AT.get(ctx, &(repo.clone(), *n))?)
             }
             Query::RepoCount => Reply::RepoCount {
                 height,
@@ -637,7 +650,10 @@ pub(crate) fn ran(ctx: &ExecCtx, op: Op) -> Result<Option<Vec<u8>>, Error> {
         } => crate::watchers::dispatch(ctx, actor, &repo, event_type, payload, &at).map(|()| None),
         Op::SetFileLimit { bytes } => crate::file_limit::set(ctx, bytes).map(|()| None),
         Op::CarryOn => crate::upgrade::carry_on(ctx).map(|()| None),
-        Op::Transferred { event } => crate::listing::heard(ctx, event).map(|()| None),
+        Op::Transferred { event } => {
+            let crate::KeyEvent::Transferred { key } = event;
+            crate::listing::changed_hands(ctx, &key).map(|()| None)
+        }
         Op::Retarget {
             repo,
             from,

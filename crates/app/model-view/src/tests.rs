@@ -135,8 +135,8 @@ fn page<T>(items: Vec<T>) -> model::PageResponse<T> {
     }
 }
 
-fn placed(program: String) -> halo_contract::Placement {
-    halo_contract::Placement {
+fn placed(program: String) -> halo_role::Placement {
+    halo_role::Placement {
         id: 1,
         node: node(),
         program,
@@ -146,6 +146,14 @@ fn placed(program: String) -> halo_contract::Placement {
         by: EDDY,
         since: 1,
     }
+}
+
+/// A slot that answers everyone.
+fn works(placement: halo_role::Placement) -> Open<halo_role::Working> {
+    Open::of(&halo_role::Working {
+        placement,
+        terms: halo_role::Terms::default(),
+    })
 }
 
 fn holding(cx: &TestAppContext, accounts: Vec<AccountStatus>) {
@@ -190,8 +198,24 @@ fn answering(cx: &TestAppContext, accounts: Vec<AccountStatus>, calls: &[(&str, 
 
 fn in_the_owners_group(cx: &TestAppContext, member: bool) {
     cx.host()
-        .handle::<Query<ownership_contract::Contract>>(move |_| {
-            Ok(ownership_contract::Reply::InGroup(member))
+        .handle::<Query<ownership_role::Contract>>(move |query| {
+            let ownership_role::Query::GroupWith {
+                members: ownership_role::WhichMembers::These(asked),
+                ..
+            } = query
+            else {
+                panic!("unexpected ownership query: {query:?}");
+            };
+            let owners = ownership_role::Grouped {
+                id: OWNERS,
+                name: "owners".into(),
+                manager: ownership_role::Party::Account(EDDY),
+                members: ownership_role::PageRows {
+                    items: if member { asked } else { Vec::new() },
+                    next: None,
+                },
+            };
+            Ok(ownership_role::Reply::GroupWith(Some(Open::of(&owners))))
         });
 }
 
@@ -223,11 +247,12 @@ fn opened(accounts: Vec<AccountStatus>) -> (TestAppContext, Sent) {
         })
     });
     holding(&cx, accounts);
-    cx.host().handle::<Query<programs::Programs>>(|query| {
+    cx.host().fills(abi::role::HALO, Some("halo"));
+    cx.host().handle::<Query<programs_role::Contract>>(|query| {
         Ok(match query {
-            programs::Query::Program(_) => programs::Reply::Program {
+            programs_role::Query::Program(_) => programs_role::Reply::Program {
                 height: 1,
-                entry: Some(programs::Entry {
+                entry: Some(programs_role::Entry {
                     code: abi::BlobId::Sha256([9; 32]),
                     program: RUNS_AS.to_owned(),
                     params: Vec::new(),
@@ -236,26 +261,23 @@ fn opened(accounts: Vec<AccountStatus>) -> (TestAppContext, Sent) {
             other => panic!("unexpected programs query: {other:?}"),
         })
     });
-    cx.host().handle::<Query<halo_contract::Contract>>(|query| {
+    cx.host().handle::<Query<halo_role::Contract>>(|query| {
         Ok(match query {
-            halo_contract::Query::SlotsOf { program, .. } => halo_contract::Reply::SlotsOf {
-                height: 1,
-                placements: vec![placed(program)],
+            halo_role::Query::Slots { program, .. } => halo_role::Reply::Slots {
+                slots: vec![works(placed(program))],
                 next: None,
             },
-            halo_contract::Query::Node { key } => {
-                halo_contract::Reply::Node(Some(halo_contract::Node {
-                    key,
-                    owner: Some(NODE_OWNER),
-                    asks: None,
-                    since: 1,
-                }))
-            }
+            halo_role::Query::Node { key } => halo_role::Reply::Node(Some(halo_role::Node {
+                key,
+                owner: Some(NODE_OWNER),
+                asks: None,
+                since: 1,
+            })),
             other => panic!("unexpected halo query: {other:?}"),
         })
     });
-    cx.host().handle::<Query<identity::Identity>>(|query| {
-        identity::mock::people(|_| "Mina".into(), &query)
+    cx.host().handle::<Query<identity_role::Contract>>(|query| {
+        identity_role::mock::people(|_| "Mina".into(), &query)
             .ok_or_else(|| panic!("unexpected {query:?}"))
     });
     in_the_owners_group(&cx, false);
@@ -366,7 +388,7 @@ fn an_owner_s_move_up_is_sent_as_the_account_it_passes() {
     let (mut cx, sent) = seated(accounts.to_vec());
     cx.simulate_touch(true);
     in_the_owners_group(&cx, true);
-    cx.host().stand::<ownership_contract::Contract>().moved();
+    cx.host().stand::<ownership_role::Contract>().moved();
     cx.run_until_parked();
     tap(&mut cx, "account-more-anthropic-claude-18-2");
     tap(&mut cx, "account-sheet-up");
@@ -407,7 +429,7 @@ fn an_account_moved_from_its_menu_is_told_where_it_stands_now() {
     let (mut cx, _) = seated(accounts.to_vec());
     cx.simulate_touch(true);
     in_the_owners_group(&cx, true);
-    cx.host().stand::<ownership_contract::Contract>().moved();
+    cx.host().stand::<ownership_role::Contract>().moved();
     cx.run_until_parked();
     assert_eq!(told(&cx), None);
     let [first, second] = accounts;
@@ -643,7 +665,7 @@ fn one_who_did_not_add_an_account_is_offered_neither_its_name_nor_its_login() {
     let mut first = held("claude-16-1", None, State::Ready);
     first.account.owner = 16;
     holding(&cx, vec![first, last]);
-    cx.host().stand::<ownership_contract::Contract>().moved();
+    cx.host().stand::<ownership_role::Contract>().moved();
     cx.host().stand::<model::Model>().moved();
     cx.run_until_parked();
     tap(&mut cx, menu);
@@ -752,7 +774,7 @@ fn moving_up() -> TestAppContext {
     let both = ["claude-18-1", "claude-18-2"].map(|name| held(name, None, State::Ready));
     let (mut cx, _) = seated(both.to_vec());
     in_the_owners_group(&cx, true);
-    cx.host().stand::<ownership_contract::Contract>().moved();
+    cx.host().stand::<ownership_role::Contract>().moved();
     cx.run_until_parked();
     cx.simulate_touch(true);
     cx.host().never::<Submit<model::Model>>();
@@ -840,38 +862,35 @@ fn with_model_on(cx: &TestAppContext, nodes: &'static [u8]) {
     with_model_let(cx, nodes, model::HOLDS_A_KEY.to_vec());
 }
 
-fn with_model_let(
-    cx: &TestAppContext,
-    nodes: &'static [u8],
-    grants: Vec<halo_contract::Capability>,
-) {
+fn with_model_let(cx: &TestAppContext, nodes: &'static [u8], grants: Vec<halo_role::Capability>) {
     cx.host()
-        .handle::<Query<halo_contract::Contract>>(move |query| {
+        .handle::<Query<halo_role::Contract>>(move |query| {
             Ok(match query {
-                halo_contract::Query::SlotsOf { program, .. } => {
-                    let placements = nodes.iter().map(|at| halo_contract::Placement {
-                        node: vec![*at; 32],
-                        grants: grants.clone(),
-                        ..placed(program.clone())
+                halo_role::Query::Slots { program, .. } => {
+                    let slots = nodes.iter().map(|at| {
+                        works(halo_role::Placement {
+                            node: vec![*at; 32],
+                            grants: grants.clone(),
+                            ..placed(program.clone())
+                        })
                     });
-                    halo_contract::Reply::SlotsOf {
-                        height: 1,
-                        placements: placements.collect(),
+                    halo_role::Reply::Slots {
+                        slots: slots.collect(),
                         next: None,
                     }
                 }
-                halo_contract::Query::Node { .. } => halo_contract::Reply::Node(None),
+                halo_role::Query::Node { .. } => halo_role::Reply::Node(None),
                 other => panic!("unexpected halo query: {other:?}"),
             })
         });
-    cx.host().stand::<halo_contract::Contract>().moved();
+    cx.host().stand::<halo_role::Contract>().moved();
 }
 
 #[test]
 fn an_account_is_added_only_where_a_node_can_hold_it_and_the_form_says_what_to_do_until_then() {
     let (mut cx, _) = seated(Vec::new());
     cx.host()
-        .refuse::<Query<halo_contract::Contract>>("unavailable", "The node is away.");
+        .refuse::<Query<halo_role::Contract>>("unavailable", "The node is away.");
     cx.open::<Models>();
     cx.host().stream::<HostSession>().send(Session {
         account: Some(EDDY),
@@ -886,7 +905,7 @@ fn an_account_is_added_only_where_a_node_can_hold_it_and_the_form_says_what_to_d
     let asks = |cx: &TestAppContext| fields.map(|field| cx.find(field).is_some());
     assert_eq!(asks(&cx), [false; 3]);
 
-    let of_a_server_inside_it = vec![halo_contract::Capability::Loopback];
+    let of_a_server_inside_it = vec![halo_role::Capability::Loopback];
     with_model_let(&cx, &[1], of_a_server_inside_it);
     tap(&mut cx, "account-node-retry");
     assert_eq!(asks(&cx), [false; 3], "it can hold no key");

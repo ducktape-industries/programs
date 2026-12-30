@@ -1,7 +1,7 @@
 //! How Outside agents reads, alike on a desktop and a phone: a row a product with what it needs opened
 //! right under it, the ones that cannot connect from here with why, then what is connected now.
 use abi::open::Open;
-use connect_contract::Connection;
+use connect_contract::{Connection, PROGRAM};
 use ducklink::ChainId;
 use view::design::{Kind, Ladder, Nav, fonts, placeholder, space};
 use view::prelude::*;
@@ -102,14 +102,14 @@ impl Page<'_> {
 
     fn nowhere(&self, why: Why, cx: &mut Context<Outside>) -> Div {
         let said = self.block().child(self.quiet(words::nowhere(&why)));
-        let Why::Votes(lacks, waits) = why else {
+        let Why::Votes(vote) = why else {
             return said;
         };
         let done = words::ALLOWED.said();
-        let vote = cx.listener(move |view: &mut Outside, _: &ClickEvent, _, cx| {
-            view.vote(lacks.clone(), waits.clone(), done, cx);
+        let press = cx.listener(move |view: &mut Outside, _: &ClickEvent, _, cx| {
+            view.vote((*vote).clone(), done, cx);
         });
-        said.child(self.allow(vote))
+        said.child(self.allow(press))
             .children(self.wrong(Act::Allow, words::NOT_ALLOWED))
     }
 
@@ -136,7 +136,7 @@ impl Page<'_> {
             rows.push(self.product(product, cx, |cx| self.asks(product, offer.leads, cx)));
         }
         let terminal = match self.touch {
-            true => Some(words::PHONE.to_owned()),
+            true => Some(words::PHONE),
             false => why.map(|why| words::nowhere(&why)),
         };
         rows.extend(terminal.map(|says| self.barred(&ways::TERMINAL, says)));
@@ -176,29 +176,29 @@ impl Page<'_> {
     }
 
     fn needs(&self, product: Product, way: &Way, cx: &mut Context<Outside>) -> Div {
-        match way.node.slot {
-            None => self.first(way, cx),
-            Some(_) => self.gives(self.under(), product, &way.address, way.while_open, cx),
+        match way.runs {
+            false => self.first(),
+            true => self.gives(self.under(), product, &way.address, way.while_open, cx),
         }
     }
 
-    fn first(&self, way: &Way, cx: &mut Context<Outside>) -> Div {
-        let node = way.node.clone();
-        let done = words::ALLOWED.said();
-        let allow = cx.listener(move |view: &mut Outside, _: &ClickEvent, _, cx| {
-            view.allow(node.clone(), done, cx);
+    fn first(&self) -> Div {
+        let there = computers_view::runs_at(PROGRAM);
+        let there = self
+            .view
+            .computers
+            .mint(&self.view.session.chain_id, &there);
+        let opens = there.map(|there| {
+            let id = "connect-nodes";
+            let open = design::open_button(id, words::OPEN_NODES, there, self.ladder, self.theme);
+            div().flex().child(open.kind(Kind::Primary))
         });
-        let lets = words::allow_lets(&way.node.refuses).map(|lets| self.quiet(lets));
-        self.under()
-            .child(self.quiet(words::FIRST))
-            .children(lets)
-            .child(self.allow(allow))
-            .children(self.wrong(Act::Allow, words::NOT_ALLOWED))
+        self.under().child(self.quiet(words::FIRST)).children(opens)
     }
 
     fn asks(&self, product: Product, leads: Leads<'_>, cx: &mut Context<Outside>) -> Div {
         let here = match leads {
-            Leads::First(way) => return self.first(way, cx),
+            Leads::First => return self.first(),
             Leads::Here(way) => Some(way),
             Leads::Home => None,
         };
@@ -288,7 +288,7 @@ impl Page<'_> {
             .child(copy.result(said, answer))
     }
 
-    fn barred(&self, products: &[Product], says: String) -> Div {
+    fn barred(&self, products: &[Product], says: Words) -> Div {
         let names: Vec<&str> = (products.iter())
             .map(|product| words::product(*product).said())
             .collect();

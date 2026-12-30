@@ -8,7 +8,7 @@ mod terms;
 pub use abi::AccountNumber;
 use abi::open::Open;
 use borsh::{BorshDeserialize, BorshSchema, BorshSerialize};
-use scheduler_contract::RunRefused;
+use scheduler_role::RunRefused;
 use store::ends::Endings;
 use store::labels::Labels;
 use store::standings::Standings;

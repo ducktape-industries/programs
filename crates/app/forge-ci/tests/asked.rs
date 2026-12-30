@@ -245,7 +245,7 @@ fn a_booked_step_that_is_refused_whole_still_ends_what_was_asked() {
             head: topic.to_hex(),
             by: Principal::Account(WRITER.1),
         },
-        refused: scheduler_contract::RunRefused {
+        refused: scheduler_role::RunRefused {
             entry: 1,
             refusal: abi::Refusal::new("trap", "out of fuel"),
         },

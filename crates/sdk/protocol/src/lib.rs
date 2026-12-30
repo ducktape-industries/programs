@@ -6,7 +6,6 @@ use borsh::{BorshDeserialize, BorshSchema, BorshSerialize};
 use crosspond_trait::{LinkId, Packet};
 use program::{
     AccountNumber, Error, ExecCtx, MessageId, QueryCtx, invalid, not_found, unauthorized,
-    unexpected_reply,
 };
 
 pub use program;
@@ -151,22 +150,19 @@ pub fn unheard(envelope: &Envelope, spoken: &[(&str, &[Version])]) -> Error {
 }
 
 fn peer_of(ctx: &ExecCtx, here: AccountNumber, version: Version) -> Result<Peer, Error> {
-    use identity_contract::{Kind, Query, Reply};
-    let identity = ctx.env().role(abi::role::IDENTITY)?.clone();
-    match ctx.query::<Query, Reply>(&identity, &Query::Profile { number: here })? {
-        Reply::Profile(Some(profile)) => match profile.kind {
-            Kind::Foreign { link, account } => Ok(Peer {
-                link,
-                account,
-                here,
-                version,
-            }),
-            _ => Err(unauthorized(format!(
-                "account {here} is no account of another network"
-            ))),
-        },
-        Reply::Profile(None) => Err(not_found(format!("no account {here}"))),
-        other => Err(unexpected_reply(&identity, "Profile", &other)),
+    use identity_role::Kind;
+    let known = identity_role::known(ctx, here)?;
+    let known = known.ok_or_else(|| not_found(format!("no account {here}")))?;
+    match known.kind() {
+        Some(Kind::Foreign { link, account }) => Ok(Peer {
+            link,
+            account,
+            here,
+            version,
+        }),
+        Some(Kind::User | Kind::Program { .. } | Kind::System(_)) | None => Err(unauthorized(
+            format!("account {here} is no account of another network"),
+        )),
     }
 }
 

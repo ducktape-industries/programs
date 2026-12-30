@@ -631,7 +631,7 @@ pub(crate) fn merge_stage_refused() -> Op {
     Op::MergeStageRefused {
         repo: repo(),
         into: main(),
-        refused: scheduler_contract::RunRefused {
+        refused: scheduler_role::RunRefused {
             entry: 7,
             refusal: abi::Refusal::new("out_of_fuel", "the run is out of fuel"),
         },
@@ -657,6 +657,10 @@ pub(crate) fn merge_asked_at() -> Query {
     Query::MergeAskedAt { repo: repo(), n: 1 }
 }
 
+pub(crate) fn closed_at() -> Query {
+    Query::ClosedAt { repo: repo(), n: 1 }
+}
+
 pub fn merge_left() -> Query {
     Query::MergeLeft { repo: repo(), n: 1 }
 }
@@ -677,7 +681,7 @@ pub(crate) fn link() -> Query {
 pub(crate) fn transferred() -> Op {
     let key = crate::tables::CUSTODY.key(&repo());
     Op::Transferred {
-        event: ownership_contract::KeyEvent::Transferred { key },
+        event: crate::KeyEvent::Transferred { key },
     }
 }
 
@@ -687,7 +691,7 @@ pub(crate) fn repo_count() -> Query {
 
 pub(crate) fn owned_repos() -> Query {
     Query::OwnedRepos {
-        owner: ownership_contract::Party::Account(21),
+        owner: ownership_role::Party::Account(21),
         page: page(),
     }
 }

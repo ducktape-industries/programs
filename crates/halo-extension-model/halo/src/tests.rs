@@ -698,7 +698,7 @@ fn picture(data: String) -> model_wire::Block {
 #[test]
 fn a_drawn_image_is_asked_as_chunk_blobs_and_said_as_their_ids_and_every_other_block_as_it_was() {
     use base64::Engine as _;
-    let png = vec![7u8; files::CHUNK_SIZE as usize + 3];
+    let png = vec![7u8; blob::parts::SIZE as usize + 3];
     let data = base64::engine::general_purpose::STANDARD.encode(&png);
     let words = model_wire::Block::Text {
         text: "here".to_owned(),
@@ -713,8 +713,11 @@ fn a_drawn_image_is_asked_as_chunk_blobs_and_said_as_their_ids_and_every_other_b
     let asked: Vec<(&str, usize)> = (drawing.ask.blobs.iter())
         .map(|(kind, bytes)| (kind.as_str(), bytes.len()))
         .collect();
-    let chunk = files::CHUNK_SIZE as usize;
-    assert_eq!(asked, vec![(files::CHUNK, chunk), (files::CHUNK, 3)]);
+    let chunk = blob::parts::SIZE as usize;
+    assert_eq!(
+        asked,
+        vec![(blob::parts::KIND, chunk), (blob::parts::KIND, 3)]
+    );
     let ids = vec![abi::BlobId::Sha256([1; 32]), abi::BlobId::Sha256([2; 32])];
     let said = kept::named(reply, drawing, ids);
     let image = model_wire::Block::Kept {
@@ -830,7 +833,10 @@ fn every_follow_a_refused_run_left_is_worked_again_as_the_change_it_was_handed()
         let _step = program::awaiting::start::<crate::ModelHalo>(exec, &abi::encode(&event));
         host.take_calls().len()
     };
-    for id in [0, taking::FOLLOWED, whom::FOLLOWED] {
+    let Event::Changed { id: whom, .. } = followed_trait::mock::moved(whom::FOLLOWED) else {
+        panic!("another answer comes as a change of its rows");
+    };
+    for id in [0, taking::FOLLOWED, whom] {
         let changed = began(Event::Changed {
             id,
             since: 1,
@@ -1120,11 +1126,11 @@ fn sent_on_loading(open: &[&str]) -> Vec<Vec<u8>> {
             return Err(program::invalid("only the lanes are asked about here"));
         }
         let ask: QueryAsk = abi::decode(&call.payload).unwrap();
-        let halo_contract::Query::Lane { name } = abi::decode(&ask.query).unwrap() else {
+        let halo_role::Query::Lane { name } = abi::decode(&ask.query).unwrap() else {
             panic!("the lanes are asked about first");
         };
         let lane = open.contains(&name.as_str()).then(|| listed(&name));
-        Ok(abi::encode(&halo_contract::Reply::Lane(lane)))
+        Ok(abi::encode(&halo_role::Reply::Lane(lane)))
     });
     (calls.into_iter())
         .filter(|call| call.target == SUBMIT)

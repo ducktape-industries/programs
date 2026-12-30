@@ -10,6 +10,7 @@ use approvals_contract::{
     Target, Tone,
 };
 use futures::future::{join_all, try_join_all};
+use identity_role::Ground;
 use view::accounts::Names;
 use view::methods::{ChainFacts, FactsAsk};
 use view::prelude::*;
@@ -461,8 +462,8 @@ impl Source {
         };
         let agreed_to = async {
             let (reader, by) = reader.zip(agrees_to)?;
-            let accounts = vec![reader];
-            let agreed = identity_contract::ask::AgreedTo { by, accounts };
+            let (among, on) = (vec![reader], Ground::Agreed(by));
+            let agreed = identity_role::ask::ActsAs { among, on };
             let agreed = source.host.query(agreed).await.ok()?;
             agreed.contains(&reader).then_some(by)
         };

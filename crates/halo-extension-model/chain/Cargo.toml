@@ -11,10 +11,10 @@ license.workspace = true
 abi = { workspace = true }
 # which program may call a provider
 adapter-rule = { path = "../../lib/adapter-rule" }
-# an upgrade asks a computer's owner to let their agents go on
+# a computer's owner is asked to let in an agent that no computer answers
 approvals-trait = { path = "../../traits/approvals" }
 asker-trait = { path = "../../traits/asker" }
-awaits-contract = { path = "../../system/awaits/contract" }
+awaits-role = { path = "../../roles/awaits" }
 borsh = { workspace = true }
 contract = { package = "halo-extension-model-contract", path = "../contract" }
 crosspond-trait = { path = "../../traits/crosspond" }
@@ -25,8 +25,8 @@ figures-trait = { path = "../../traits/figures" }
 halo-queue = { path = "../../lib/halo-queue" }
 harness-provider-trait = { path = "../../traits/harness-provider" }
 # the lanes model opens under its own name on halo
-halo-contract = { path = "../../system/halo/contract" }
-identity-contract = { path = "../../system/identity/contract" }
+halo-role = { path = "../../roles/halo" }
+identity-role = { path = "../../roles/identity" }
 # what model asks the program that calls a provider
 model-adapter-trait = { path = "../../traits/model-adapter" }
 model-trait = { path = "../../traits/model" }
@@ -36,10 +36,11 @@ moves = { path = "../../sdk/moves" }
 notifications-trait = { path = "../../traits/notifications" }
 # what a phone's home screen shows of the accounts, and the words of the notice of one out of use
 notifier-trait = { path = "../../traits/notifier" }
-ownership-contract = { path = "../../system/ownership/contract" }
+ownership-role = { path = "../../roles/ownership" }
 pending-trait = { path = "../../traits/pending" }
+placed-trait = { path = "../../traits/placed" }
 program = { path = "../../sdk/program" }
-scheduler-contract = { path = "../../system/scheduler/contract" }
+scheduler-role = { path = "../../roles/scheduler" }
 store = { path = "../../sdk/store" }
 
 [build-dependencies]

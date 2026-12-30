@@ -1,6 +1,6 @@
 //! How the thing a duck:// link names stands, composed once for every view that draws it: over in
 //! its program's word, else the agent at work there, else what holds it, else that nothing says so.
-use agents_trait::Standing as There;
+use agents_trait::Work as There;
 use store::standings::{On, Stage, Standing, Tone};
 use view::design::Ladder;
 use view::faces::Wearer;
@@ -39,11 +39,11 @@ pub enum Hold {
     Words(String),
 }
 
-/// How a thing stands and the time (ms) it last moved.
+/// How a thing stands and the time (ms) it last moved, none while that is still read.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Stood {
     pub stands: Stands,
-    pub since: u64,
+    pub since: Option<u64>,
 }
 
 /// What a standing is said by: the names of accounts, and what its waits need.
@@ -101,14 +101,14 @@ impl Stood {
             return Some(by_its_program(over));
         }
         let at_work = known.iter().filter(|row| row.is_at_work);
-        if let Some(row) = at_work.max_by_key(|row| row.moved) {
+        if let Some(row) = at_work.max_by_key(|row| turns.moved(row)) {
             return Some(Stood {
                 stands: Stands::Working {
                     agent: row.agent,
                     conversation: row.conversation,
                     doing: doing(row, turns),
                 },
-                since: row.moved.unwrap_or_default(),
+                since: turns.moved(row),
             });
         }
         let owner = owner?;
@@ -120,11 +120,11 @@ impl Stood {
         let waiting = (known.iter())
             .filter_map(|row| Some((row, row.waits_on.as_ref()?)))
             .filter(|_| !held_by_its_program)
-            .max_by_key(|(row, _)| row.moved);
+            .max_by_key(|(row, _)| turns.moved(row));
         Some(match waiting {
             Some((row, on)) => Stood {
                 stands: Stands::Held(Hold::by(on)),
-                since: row.moved.unwrap_or_default(),
+                since: turns.moved(row),
             },
             None => by_its_program(owner),
         })
@@ -157,7 +157,7 @@ fn by_its_program(standing: &Standing) -> Stood {
     };
     Stood {
         stands,
-        since: standing.since,
+        since: Some(standing.since),
     }
 }
 

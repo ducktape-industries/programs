@@ -4,7 +4,7 @@
 use std::collections::{BTreeMap, BTreeSet};
 use std::rc::Rc;
 
-use identity_contract::{AccountNumber, Face, Kind, LinkId, Profile};
+use identity_role::{AccountNumber, Kind, Known, LinkId, Profile, Standing};
 use program::Principal;
 
 use crate::wanted::Wanted;
@@ -18,7 +18,7 @@ pub enum Read<'a> {
     Coming,
     /// Identity was asked and has none.
     Nobody,
-    Is(&'a Face),
+    Is(&'a Known),
 }
 
 /// What was asked for and is not read.
@@ -37,6 +37,14 @@ pub struct Wants {
 pub struct Network<'a> {
     pub name: &'a str,
     pub logo: Option<&'a str>,
+}
+
+/// An account that was read, and its kind as a screen draws it: none where a newer identity than this
+/// screen was built for has a kind it can't read.
+#[derive(Clone, Debug, PartialEq)]
+struct Held {
+    known: Known,
+    kind: Option<Kind>,
 }
 
 /// What an account of a linked network is called, and what its network is.
@@ -58,8 +66,8 @@ pub enum Holder {
 /// for with the one it was cloned from.
 #[derive(Clone, Debug, Default)]
 pub struct Names {
-    read: Rc<BTreeMap<AccountNumber, Option<Face>>>,
-    kept: Rc<BTreeMap<AccountNumber, Face>>,
+    read: Rc<BTreeMap<AccountNumber, Option<Held>>>,
+    kept: Rc<BTreeMap<AccountNumber, Held>>,
     issued: Rc<BTreeMap<(LinkId, AccountNumber), Option<AccountNumber>>>,
     held: Rc<BTreeMap<Vec<u8>, Option<AccountNumber>>>,
     logos: Rc<BTreeMap<LinkId, Option<String>>>,
@@ -92,33 +100,37 @@ impl Names {
         Names::default()
     }
 
-    pub fn of(faces: impl IntoIterator<Item = Face>) -> Names {
+    pub fn of(accounts: impl IntoIterator<Item = Known>) -> Names {
         let mut names = Names {
             whole: true,
             ..Names::default()
         };
-        names.learn(faces.into_iter().map(|face| (face.number, Some(face))));
+        let accounts = accounts.into_iter();
+        names.learn(accounts.map(|known| (known.number, Some(known))));
         names
     }
 
     pub fn from_roster(roster: impl IntoIterator<Item = Profile>) -> Names {
-        Names::of(roster.into_iter().map(Face::from))
+        Names::of(roster.into_iter().map(Known::from))
     }
 
     pub fn wanted(&self) -> Wanted<Wants> {
         self.wanted.clone()
     }
 
-    pub fn learn(&mut self, read: impl IntoIterator<Item = (AccountNumber, Option<Face>)>) -> bool {
+    pub fn learn(
+        &mut self,
+        read: impl IntoIterator<Item = (AccountNumber, Option<Known>)>,
+    ) -> bool {
+        let read = (read.into_iter()).map(|(number, known)| (number, known.map(Held::of)));
         let moved: Vec<_> = read
-            .into_iter()
-            .filter(|(number, face)| self.read.get(number) != Some(face))
+            .filter(|(number, held)| self.read.get(number) != Some(held))
             .collect();
         if moved.is_empty() {
             return false;
         }
-        for (_, face) in &moved {
-            if let Some((link, account, number)) = face.as_ref().and_then(user_afar) {
+        for (_, held) in &moved {
+            if let Some((link, account, number)) = held.as_ref().and_then(Held::afar) {
                 Rc::make_mut(&mut self.issued).insert((link, account), Some(number));
             }
         }
@@ -127,9 +139,9 @@ impl Names {
         true
     }
 
-    pub fn keep(&mut self, faces: impl IntoIterator<Item = Face>) {
-        let faces = faces.into_iter().map(|face| (face.number, face));
-        Rc::make_mut(&mut self.kept).extend(faces);
+    pub fn keep(&mut self, accounts: impl IntoIterator<Item = Known>) {
+        let kept = (accounts.into_iter()).map(|known| (known.number, Held::of(known)));
+        Rc::make_mut(&mut self.kept).extend(kept);
         self.call_those_afar();
     }
 
@@ -184,26 +196,28 @@ impl Names {
         true
     }
 
-    pub fn known(&self) -> impl Iterator<Item = &Face> {
+    pub fn known(&self) -> impl Iterator<Item = &Known> {
         let read = self.read.values().flatten();
         let kept = self.kept.iter();
         let kept = kept.filter(|(number, _)| !self.read.contains_key(*number));
-        read.chain(kept.map(|(_, face)| face))
+        read.chain(kept.map(|(_, held)| held))
+            .map(|held| &held.known)
     }
 
     fn call_those_afar(&mut self) {
-        let handles = self.known().filter_map(|face| {
+        let handles = self.known().filter_map(|known| {
             let handle = Handle {
-                network: face.network()?,
-                called: face.called(),
+                network: known.network()?,
+                called: known.called(),
             };
-            Some((face.number, handle))
+            Some((known.number, handle))
         });
         self.handles = Rc::new(handles.collect());
     }
 
-    pub fn faces(&self) -> impl Iterator<Item = &Face> {
-        self.read.values().flatten()
+    pub fn faces(&self) -> impl Iterator<Item = &Known> {
+        let read = self.read.values().flatten();
+        read.map(|held| &held.known)
     }
 
     pub fn holds(&self, number: AccountNumber) -> bool {
@@ -228,19 +242,27 @@ impl Names {
 
     pub fn read(&self, number: AccountNumber) -> Read<'_> {
         match self.read.get(&number) {
-            Some(Some(face)) => return Read::Is(face),
+            Some(Some(held)) => return Read::Is(&held.known),
             Some(None) => return Read::Nobody,
             None if self.whole => return Read::Nobody,
             None => {}
         }
         self.wanted.note(|wants| wants.accounts.insert(number));
-        self.kept.get(&number).map_or(Read::Coming, Read::Is)
+        let kept = self.kept.get(&number);
+        kept.map_or(Read::Coming, |held| Read::Is(&held.known))
     }
 
-    pub fn face(&self, principal: &Principal) -> Option<&Face> {
+    pub fn face(&self, principal: &Principal) -> Option<&Known> {
         match self.read(principal.account()?) {
-            Read::Is(face) => Some(face),
+            Read::Is(known) => Some(known),
             Read::Coming | Read::Nobody => None,
+        }
+    }
+
+    fn at(&self, number: AccountNumber) -> Option<&Held> {
+        match self.read.get(&number) {
+            Some(read) => read.as_ref(),
+            None => self.kept.get(&number),
         }
     }
 
@@ -274,26 +296,28 @@ impl Names {
     }
 
     pub fn afar(&self, number: AccountNumber) -> Option<(LinkId, AccountNumber)> {
-        let (link, account, _) = user_afar(self.face(&Principal::Account(number))?)?;
+        let known = self.face(&Principal::Account(number))?;
+        let (link, account, _) = self.at(known.number)?.afar()?;
         Some((link, account))
     }
 
     pub fn listed(&self, principal: &Principal) -> bool {
-        self.face(principal).is_none_or(|face| !face.revoked)
+        self.face(principal).is_none_or(|known| !known.revoked())
     }
 
     pub fn kind(&self, principal: &Principal) -> Option<&Kind> {
-        self.face(principal).map(|face| &face.kind)
+        let known = self.face(principal)?;
+        self.at(known.number)?.kind.as_ref()
     }
 
     pub fn name(&self, principal: &Principal) -> Option<&str> {
         self.called(self.face(principal)?)
     }
 
-    fn called<'a>(&'a self, face: &'a Face) -> Option<&'a str> {
-        match user_afar(face) {
-            Some((_, _, number)) => Some(&self.handles.get(&number)?.called),
-            None => Some(&face.name),
+    fn called<'a>(&'a self, known: &'a Known) -> Option<&'a str> {
+        match known.kind() {
+            Some(Kind::Foreign { .. }) => Some(&self.handles.get(&known.number)?.called),
+            Some(Kind::User | Kind::Program { .. } | Kind::System(_)) | None => Some(&known.name),
         }
     }
 
@@ -301,7 +325,7 @@ impl Names {
         match self.read(number) {
             Read::Coming => None,
             Read::Nobody => Some(format!("#{number}")),
-            Read::Is(face) => self.called(face).map(str::to_owned),
+            Read::Is(known) => self.called(known).map(str::to_owned),
         }
     }
 
@@ -309,9 +333,11 @@ impl Names {
         self.home(self.face(principal)?)
     }
 
-    pub fn home(&self, face: &Face) -> Option<Network<'_>> {
-        let (link, _, number) = user_afar(face)?;
-        let name = &self.handles.get(&number)?.network;
+    pub fn home(&self, known: &Known) -> Option<Network<'_>> {
+        let Some(Kind::Foreign { link, .. }) = known.kind() else {
+            return None;
+        };
+        let name = &self.handles.get(&known.number)?.network;
         let logo = self.logos.get(&link);
         let unread = logo.is_none() & !self.whole;
         if unread {
@@ -332,9 +358,9 @@ impl Names {
         match self.read(*number) {
             Read::Coming => String::new(),
             Read::Nobody => unnamed(principal),
-            Read::Is(face) => {
+            Read::Is(known) => {
                 let name = self.name(principal).unwrap_or_default();
-                match note(face) {
+                match note(known) {
                     Some(note) if !name.is_empty() => format!("{name} ({note})"),
                     _ => name.to_owned(),
                 }
@@ -399,17 +425,26 @@ impl Names {
     }
 }
 
-fn user_afar(face: &Face) -> Option<(LinkId, AccountNumber, AccountNumber)> {
-    match face.kind {
-        Kind::Foreign { link, account } => Some((link, account, face.number)),
-        Kind::User | Kind::Program { .. } | Kind::System(_) => None,
+impl Held {
+    fn of(known: Known) -> Held {
+        let kind = known.kind();
+        Held { known, kind }
+    }
+
+    /// The link a linked network's user is behind, their number there, and the one they have here.
+    fn afar(&self) -> Option<(LinkId, AccountNumber, AccountNumber)> {
+        match self.kind {
+            Some(Kind::Foreign { link, account }) => Some((link, account, self.known.number)),
+            Some(Kind::User | Kind::Program { .. } | Kind::System(_)) | None => None,
+        }
     }
 }
 
-fn note(face: &Face) -> Option<&'static str> {
-    match face.kind {
-        Kind::User if face.revoked => Some(words::revoked()),
-        _ => crate::note(&face.kind),
+fn note(known: &Known) -> Option<&'static str> {
+    match known.standing {
+        Standing::Active => None,
+        Standing::Suspended => Some(words::suspended()),
+        Standing::Revoked => Some(words::revoked()),
     }
 }
 
@@ -419,13 +454,12 @@ mod tests {
     use std::pin::pin;
     use std::task::{Context, Poll, Waker};
 
-    use identity_contract::FOREIGN;
-    use program::abi::open::Later;
+    use identity_role::FOREIGN;
 
     use super::*;
 
-    fn user(number: AccountNumber, name: &str, kind: Kind) -> Face {
-        Face::from(Profile {
+    fn user(number: AccountNumber, name: &str, kind: Kind) -> Known {
+        Known::from(Profile {
             number,
             name: name.into(),
             kind,
@@ -518,9 +552,8 @@ mod tests {
     fn a_linked_networks_user_goes_by_what_identity_calls_its_network() {
         let afar = |number, link, home: Option<&str>| {
             let kind = Kind::Foreign { link, account: 2 };
-            let home = Later(home.map(str::to_owned));
-            Face {
-                home,
+            Known {
+                home: home.map(str::to_owned),
                 ..user(FOREIGN + number, "chief", kind)
             }
         };

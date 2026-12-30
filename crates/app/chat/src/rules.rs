@@ -2,7 +2,7 @@
 //! view can act on (`program::refuse`); none writes.
 use ::program::{AccountNumber, Error, Origin, Principal, QueryCtx, invalid, unauthorized};
 
-use resource_trait::Removal;
+use resource_trait::{Leaves, Removal};
 
 use crate::state::room;
 use crate::{ChannelRow, Op, is_direct};
@@ -42,7 +42,7 @@ pub(crate) fn removal(
     };
     Ok((row.owner == Principal::Account(by)).then(|| Removal {
         op: abi::encode(&archived),
-        is_gone: false,
+        leaves: Leaves::Itself,
     }))
 }
 
@@ -56,8 +56,8 @@ pub(crate) fn namespace(id: &str, ctx: &QueryCtx) -> Result<(), Error> {
     };
     let allowed = match &ctx.env().origin {
         Origin::Program(program) => {
-            prefix == ::program::slug(program)
-                || prefix == ::program::slug(&crate::discussed::kept_as(ctx, program)?)
+            let is_its = |id: &String| prefix == ::program::slug(id);
+            is_its(program) || ctx.ids_of(program)?.iter().any(is_its)
         }
         Origin::Root => true,
         Origin::Signed(_) => false,

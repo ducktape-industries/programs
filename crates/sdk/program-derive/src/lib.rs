@@ -1,5 +1,5 @@
 //! `#[derive(Ask)]` on a program's `Query`: one type per variant, asked alone, each knowing the
-//! reply that answers it (`program::Ask`); `#[derive(Act)]` on a trait's `Op`: one type per variant, sent
+//! reply that answers it (`program::Ask`); `#[derive(Act)]` on a trait's or a role's `Op`: one type per variant, sent
 //! alone (`program::Act`); `#[derive(Described)]` on an `Op` and a `Query`: each variant as it tells an
 //! agent; `calls!()`: the programs a crate's manifest links; and `asks!()`: the traits it asks other
 //! programs by.
@@ -171,12 +171,16 @@ fn actable(input: &DeriveInput) -> syn::Result<Tokens> {
     let Data::Enum(data) = &input.data else {
         return Err(Error::new_spanned(
             op,
-            "`#[derive(Act)]` goes on a trait's `Op` enum",
+            "`#[derive(Act)]` goes on the `Op` enum of a trait or a role",
         ));
     };
     let program: Path = (input.attrs.iter())
         .find(|attr| attr.path().is_ident("act"))
-        .ok_or_else(|| Error::new_spanned(op, "`#[act(Asked)]` names the trait as a view asks it"))?
+        .ok_or_else(|| {
+            let why =
+                "`#[act(Asked)]` names the trait, or the role's `Contract`, as a view asks it";
+            Error::new_spanned(op, why)
+        })?
         .parse_args()?;
     let mut types = Vec::new();
     let mut impls = Vec::new();
@@ -209,7 +213,7 @@ fn actable(input: &DeriveInput) -> syn::Result<Tokens> {
     }
     let doc = format!(
         "Each [`{op}`] a view sends, as its own type: built like the variant, it is that variant on \
-         the wire, and the view's code says that it sends it."
+         the wire, and the view's code says that it sends it. Sent as an [`{op}`], a role's may be any."
     );
     Ok(quote! {
         #[doc = #doc]
@@ -217,6 +221,11 @@ fn actable(input: &DeriveInput) -> syn::Result<Tokens> {
             #[allow(unused_imports)]
             use super::*;
             #(#types)*
+        }
+
+        impl ::program::Act for #op {
+            type Program = #program;
+            const NAME: &'static str = ::program::asks::EVERY;
         }
 
         #(#impls)*
@@ -440,6 +449,7 @@ struct ToolDescription {
     returns: Option<Type>,
     example: Option<Tokens>,
     ends: Option<&'static str>,
+    role: Option<Type>,
 }
 
 const ENDS: &str = "say when this op's work is over: `ends = at_once` where its answer is the end, \
@@ -469,13 +479,24 @@ fn told(attr: &Attribute, op: bool) -> syn::Result<ToolDescription> {
                 value => quote!(#value),
             };
             told.example = Some(made);
+        } else if meta.path.is_ident("role") {
+            told.role = Some(meta.value()?.parse::<Type>()?);
         } else {
             return Err(meta.error(
-                "a tool tells `description`, `returns` and `ends` (an op's) and `example`",
+                "a tool tells `description`, `returns` and `ends` (an op's) and `example`, or `role`, \
+                 the interface of a role that says them of the variant of the same name",
             ));
         }
         Ok(())
     })?;
+    let says_it_twice =
+        told.role.is_some() && (!told.description.is_empty() || told.example.is_some());
+    if says_it_twice {
+        return Err(Error::new_spanned(
+            attr,
+            "the role's interface says what this variant is: leave out `description` and `example`",
+        ));
+    }
     let unsaid = op && told.ends.is_none();
     if unsaid {
         return Err(Error::new_spanned(attr, ENDS));
@@ -602,14 +623,17 @@ fn described(input: &DeriveInput) -> syn::Result<Tokens> {
         if let Some(ty) = &told.returns {
             returns.push(quote!(::program::schema::returns::<#ty>(#variant)));
         }
-        listed.push(quote! {
-            ::program::tools::Tool {
-                variant: #variant,
-                description: #description,
-                example: #example,
-                reply: #reply,
-                deprecated: #deprecated,
-            }
+        listed.push(match &told.role {
+            Some(role) => quote!(::program::tools::of_role::<#role>(#variant)),
+            None => quote! {
+                ::program::tools::Tool {
+                    variant: #variant,
+                    description: #description,
+                    example: #example,
+                    reply: #reply,
+                    deprecated: #deprecated,
+                }
+            },
         });
     }
     let (generics, types, bounds) = input.generics.split_for_impl();

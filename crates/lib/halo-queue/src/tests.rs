@@ -250,9 +250,9 @@ fn chain() -> MockChain {
     let mut chain = MockChain::founded(MockHost::roles());
     chain.seat::<awaits::Awaits>(awaits::PROGRAM);
     chain.seat::<::scheduler::Scheduler>(::scheduler::PROGRAM);
-    chain.seat::<halo_program::Halo>(halo::PROGRAM);
+    chain.seat::<halo::Halo>(halo::PROGRAM);
     chain.seat::<HoldsEveryBlobAsCode>("blobs");
-    chain.seat::<programs_contract::mock::Rostered>(programs_contract::PROGRAM);
+    chain.seat::<programs_role::mock::Rostered>(abi::role::PROGRAMS);
     chain.seat_awaiting::<Worker>(WORKER);
     chain.seat_awaiting::<Asker>(ASKER);
     chain
@@ -849,50 +849,8 @@ fn the_calls_a_follow_of_the_queue_names_are_the_rows_it_put_and_never_one_that_
     assert_eq!(ids(&changed(QUEUE)), [4]);
     assert_eq!(ids(&unanswered), [4]);
     assert_eq!(ids(&seeded), [4, 6]);
-    assert!(ids(&changed(TERMS_FOLLOWED)).is_empty());
+    assert!(ids(&changed(FOLLOWED)).is_empty());
     assert!(ids(&Handed::Placed { id: 5 }).is_empty());
-}
-
-#[test]
-fn a_slots_terms_are_followed_apart_from_its_assigned_calls_and_each_read_of_them_is_told() {
-    use abi::role::halo::{Event as Handed, Seeding};
-    let followed = terms_followed("halo", 5);
-    assert_eq!(followed.id, TERMS_FOLLOWED);
-    assert_ne!(TERMS_FOLLOWED, FOLLOWED);
-    assert_eq!(followed.program, "halo");
-    assert_eq!(followed.prefixes, [halo::TERMS.key(&5u64)]);
-    assert!(!halo::TERMS.key(&6u64).starts_with(&followed.prefixes[0]));
-    let changed = |id: u32| Handed::Changed {
-        id,
-        since: 1,
-        height: 2,
-        writes: Vec::new(),
-    };
-    let seeded = |after: Seeding| Handed::Seeded {
-        id: TERMS_FOLLOWED,
-        since: 1,
-        height: 2,
-        entries: Vec::new(),
-        after,
-    };
-    let unanswered = Handed::Unanswered {
-        id: TERMS_FOLLOWED,
-        since: 1,
-        height: 2,
-        why: String::new(),
-        writes: Vec::new(),
-    };
-    let cut = Handed::Cut {
-        id: TERMS_FOLLOWED,
-        why: String::new(),
-    };
-    assert!(terms_read(&changed(TERMS_FOLLOWED)));
-    assert!(terms_read(&seeded(Seeding::Load)));
-    assert!(terms_read(&seeded(Seeding::Cut)));
-    assert!(terms_read(&unanswered));
-    assert!(!terms_read(&changed(FOLLOWED)));
-    assert!(!terms_read(&cut));
-    assert!(!terms_read(&Handed::Placed { id: 5 }));
 }
 
 #[test]
@@ -1000,12 +958,10 @@ fn calls_on(chain: &MockChain, node: [u8; 32]) -> Vec<(u64, Vec<u8>)> {
         .collect()
 }
 
-fn booked(chain: &MockChain, entry: scheduler_contract::EntryId) -> bool {
-    let asked = scheduler_contract::Query::Entry { id: entry };
-    match chain.query(::scheduler::PROGRAM, &asked).unwrap() {
-        scheduler_contract::Reply::Entry(entry) => entry.is_some(),
-        other => panic!("Entry answers Entry, not {other:?}"),
-    }
+fn booked(chain: &MockChain, entry: scheduler_role::EntryId) -> bool {
+    let asked = scheduler_role::Query::Entry { id: entry };
+    let scheduler_role::Reply::Entry(entry) = chain.query(::scheduler::PROGRAM, &asked).unwrap();
+    entry.is_some()
 }
 
 fn done(id: u64) -> Work {
@@ -1316,7 +1272,7 @@ impl Program for HoldsEveryBlobAsCode {
         let holding = blob::contract::Holding {
             bundle: 1,
             len: 0,
-            kind: programs_contract::CODE_KIND.into(),
+            kind: programs_role::CODE_KIND.into(),
             since: 1,
         };
         Ok(blob::contract::Reply::Held(Some(holding)))
@@ -1403,6 +1359,14 @@ fn a_queued_call_no_node_can_take_is_failed_and_then_none_is_assigned_it() {
     };
     let gone = work(&chain, NODE, &claim).unwrap_err();
     assert_eq!(gone.code, code::NOT_FOUND);
+}
+
+#[test]
+fn what_a_refusal_points_to_stands_in_halos_guide() {
+    let guide = include_str!("../../../system/halo/README.md");
+    for heading in [PUT_TO_WORK, TAKE_BACK] {
+        assert!(guide.lines().any(|line| line == heading), "{heading}");
+    }
 }
 
 #[test]

@@ -139,10 +139,6 @@ pub(crate) fn uses() -> Op {
     }
 }
 
-pub(crate) fn hear() -> Op {
-    Op::Hear
-}
-
 pub(crate) fn stopped() -> Op {
     Op::Stopped {
         id: RUN,

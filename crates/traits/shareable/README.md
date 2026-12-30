@@ -10,7 +10,7 @@ the thing answers them.
 
 ## Implement it
 
-Link this crate, `identity-contract` and `access-contract`, name `shareable_trait` in `Program::IMPLEMENTS`, and write
+Link this crate, `identity-role` and `access-role`, name `shareable_trait` in `Program::IMPLEMENTS`, and write
 `Shareable`:
 
 - `may_open`: whether there is such a thing that people with no account may be shown, and whether this account may show it

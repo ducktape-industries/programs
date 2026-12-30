@@ -1,9 +1,12 @@
 use super::*;
-use logo_view::{Digest, LOGO};
-use profile_contract::Contract;
-use profile_trait::{Asked as Profile, BlobId, LARGEST_LOGO};
+use crate::logo::Digest;
+use ownership_role::mock::Owns;
+use profile_contract::{Contract, LARGEST_LOGO, LOGO};
+use profile_trait::{Asked as Profile, BlobId};
 use std::cell::Cell;
+use std::collections::BTreeMap;
 use std::rc::Rc;
+use view::methods::{Framing, FramingGiven};
 use view::testing::{FakeHost, TestAppContext, TestNotifier};
 
 fn entries(digest: Option<Digest>) -> profile_trait::Reply {
@@ -91,36 +94,35 @@ fn words_answer(host: &FakeHost, line: Rc<Cell<Option<&'static str>>>) {
         Ok(profile_contract::Reply::Languages(offered))
     });
     host.handle::<Query<Profile>>(move |query| {
-        Ok(match query {
-            profile_trait::Query::Spoken { languages, own, of } => {
-                assert_eq!(
-                    (languages, own, of),
-                    (vec!["ja".to_owned()], brings(), vec![APP.to_owned()])
-                );
-                let speaks = line.get().is_some();
-                profile_trait::Reply::Spoken(profile_trait::Spoken {
-                    language: if speaks { "ja" } else { "en" }.into(),
-                    numbers: Some(profile_trait::Numbers {
-                        plurals: String::new(),
-                        between: ",".into(),
-                        zero: "0".into(),
-                        last: 3,
-                        others: 3,
-                        least: 1,
-                    }),
-                    worded: line
-                        .get()
-                        .map(|line| (APP.to_owned(), line.len() as u64))
-                        .into_iter()
-                        .collect(),
-                })
-            }
-            profile_trait::Query::Said { .. } => profile_trait::Reply::Said(store::PageRows {
-                items: line.get().map(said).into_iter().collect(),
-                next: None,
+        let profile_trait::Query::Said { screen, has, .. } = query else {
+            panic!("the app's words asked {query:?}")
+        };
+        let languages = vec!["ja".to_owned()];
+        let of = vec![APP.to_owned()];
+        let own = brings();
+        assert_eq!(screen, profile_trait::Screen { languages, own, of });
+        let line = line.get();
+        let worded = line.map(|line| (APP.to_owned(), line.len() as u64));
+        let worded: Vec<(String, u64)> = worded.into_iter().collect();
+        let lacks_it = has.is_none_or(|has| has.worded != worded);
+        let spoken = profile_trait::Spoken {
+            language: if line.is_some() { "ja" } else { "en" }.into(),
+            numbers: Some(profile_trait::Numbers {
+                plurals: String::new(),
+                between: ",".into(),
+                zero: "0".into(),
+                last: 3,
+                others: 3,
+                least: 1,
             }),
-            other => panic!("{other:?}"),
-        })
+            worded,
+        };
+        let items = line.filter(|_| lacks_it).map(said).into_iter().collect();
+        let lines = store::PageRows { items, next: None };
+        Ok(profile_trait::Reply::Said(profile_trait::Said {
+            spoken,
+            lines,
+        }))
     });
 }
 
@@ -186,24 +188,26 @@ fn applied() -> Submitted {
 }
 
 fn profile_answers(host: &FakeHost, supported: bool) {
-    profile_answers_with(host, supported, Some([1; 32]));
+    logo_stands(host, Some([1; 32]));
+    may_be_changed(host, supported, Some(3));
 }
 
-fn profile_answers_with(host: &FakeHost, supported: bool, logo: Option<[u8; 32]>) {
-    host.handle::<Query<Profile>>(move |query| {
+fn logo_stands(host: &FakeHost, logo: Option<Digest>) {
+    host.handle::<Query<Profile>>(move |query| match query {
+        profile_trait::Query::Entries { .. } => Ok(entries(logo)),
+        other => panic!("{other:?}"),
+    });
+}
+
+fn may_be_changed(host: &FakeHost, supported: bool, owners: Option<u64>) {
+    use profile_contract::{Kind, Query as Asks, Reply};
+    let media = "image/".to_owned();
+    let logo = (LOGO.to_owned(), Kind::Blob { media });
+    let kinds: Vec<_> = supported.then_some(logo).into_iter().collect();
+    host.handle::<Query<Contract>>(move |query| {
         Ok(match query {
-            profile_trait::Query::Kinds => profile_trait::Reply::Kinds(if supported {
-                vec![(
-                    LOGO.into(),
-                    profile_trait::Kind::Blob {
-                        media: "image/".into(),
-                    },
-                )]
-            } else {
-                vec![]
-            }),
-            profile_trait::Query::Owners => profile_trait::Reply::Owners(Some(3)),
-            profile_trait::Query::Entries { .. } => entries(logo),
+            Asks::Kinds => Reply::Kinds(kinds.clone()),
+            Asks::Owners => Reply::Owners(owners),
             other => panic!("{other:?}"),
         })
     });
@@ -218,19 +222,22 @@ fn on_the_network(chain: &str) -> Session {
     }
 }
 
+/// The network's owners, group 3, with the reader in it or not.
+fn owners_with_reader(listed: bool) -> Owns {
+    let members = listed.then_some(1).into_iter().collect();
+    Owns {
+        owners: Some(3),
+        groups: BTreeMap::from([(3, members)]),
+        items: BTreeMap::new(),
+    }
+}
+
 fn opened(member: bool, supported: bool) -> TestAppContext {
     let mut cx = TestAppContext::new();
     let host = cx.host();
     profile_answers(&host, supported);
-    host.handle::<Query<ownership::Contract>>(move |query| {
-        assert_eq!(
-            query,
-            ownership::Query::InGroup {
-                group: 3,
-                account: 1
-            }
-        );
-        Ok(ownership::Reply::InGroup(member))
+    host.handle::<Query<ownership_role::Contract>>(move |query| {
+        Ok(owners_with_reader(member).answer(&query))
     });
     host.handle::<FilePick>(|pick| {
         assert!(!pick.multiple);
@@ -240,8 +247,7 @@ fn opened(member: bool, supported: bool) -> TestAppContext {
             size: 42,
         }])
     });
-    host.handle::<Submit<Profile>>(|_| Ok(applied()));
-    let _ = host.stream::<Changes<ownership::Ownership>>();
+    host.handle::<Submit<Contract>>(|_| Ok(applied()));
     let _ = host.stream::<OpPut>();
     cx.open::<Editor>();
     host.stream::<HostSession>()
@@ -273,17 +279,17 @@ fn the_picker_is_not_the_picture_and_only_a_held_image_is_submitted() {
     cx.run_until_parked();
     let host = cx.host();
     assert!(cx.find("cancel").is_some());
-    assert!(host.requests::<Submit<Profile>>().is_empty());
+    assert!(host.requests::<Submit<Contract>>().is_empty());
     let put = host.stream::<OpPut>();
     put.send(Putting::Sent(42));
     cx.run_until_parked();
-    assert!(host.requests::<Submit<Profile>>().is_empty());
+    assert!(host.requests::<Submit<Contract>>().is_empty());
     put.send(Putting::Held(vec![[5; 32]]));
     cx.run_until_parked();
     let id = BlobId::Sha256([5; 32]);
     assert_eq!(
-        host.requests::<Submit<Profile>>(),
-        [profile_trait::Op::Set {
+        host.requests::<Submit<Contract>>(),
+        [profile_contract::Op::Set {
             name: LOGO.into(),
             value: profile_trait::Value::Blob {
                 id,
@@ -297,7 +303,7 @@ fn the_picker_is_not_the_picture_and_only_a_held_image_is_submitted() {
 fn a_picture_goes_up_in_the_place_of_its_press_and_the_one_that_stands_stays_drawn() {
     let mut cx = opened(true, true);
     let host = cx.host();
-    host.never::<Submit<Profile>>();
+    host.never::<Submit<Contract>>();
     let put = host.stream::<OpPut>();
     let said = "Everyone on this network sees this logo.";
     let is_off = |cx: &TestAppContext| cx.interactivity("cancel").aria.disabled == Some(true);
@@ -316,6 +322,23 @@ fn a_picture_goes_up_in_the_place_of_its_press_and_the_one_that_stands_stays_dra
     assert_eq!(goes(&cx).as_deref(), Some("Saving"));
     assert!(cx.has_text(said), "{:?}", cx.texts());
     assert!(cx.interactivity("change").aria.busy & is_off(&cx));
+}
+
+#[test]
+fn a_screen_that_frames_it_gets_the_logo_and_what_may_be_done_with_it_alone() {
+    for touch in [false, true] {
+        let mut cx = opened(true, true);
+        cx.simulate_touch(touch);
+        cx.host().stream::<FramingGiven>().send(Framing {
+            layout: FrameLayout::Fit,
+            ..Framing::default()
+        });
+        cx.run_until_parked();
+        assert!(cx.find("change").is_some(), "{:?}", cx.texts());
+        for head in ["profile-title", "profile-page-title"] {
+            assert!(cx.find(head).is_none(), "touch {touch}: {:?}", cx.texts());
+        }
+    }
 }
 
 #[test]
@@ -345,7 +368,7 @@ fn a_logo_is_asked_about_before_it_goes_and_kept_by_a_press() {
     assert!(cx.find("change").is_none());
     cx.simulate_click("remove-no");
     cx.run_until_parked();
-    assert!(cx.host().requests::<Submit<Profile>>().is_empty());
+    assert!(cx.host().requests::<Submit<Contract>>().is_empty());
     assert!(cx.find("remove").is_some() && cx.find("change").is_some());
 }
 
@@ -357,7 +380,7 @@ fn a_question_about_a_logo_ends_as_that_logo_goes() {
         cx.simulate_click("remove");
         cx.run_until_parked();
         assert!(cx.find("remove-yes").is_some(), "{:?}", cx.texts());
-        profile_answers_with(&host, true, now);
+        logo_stands(&host, now);
         host.stand::<Profile>().moved();
         cx.run_until_parked();
         assert!(cx.find("remove-yes").is_none(), "{:?}", cx.texts());
@@ -378,8 +401,8 @@ fn removing_does_not_upload_and_neither_guests_nor_unknown_names_get_controls() 
     let mut cx = opened(true, true);
     removes_the_logo(&mut cx);
     assert_eq!(
-        cx.host().requests::<Submit<Profile>>(),
-        [profile_trait::Op::Clear { name: LOGO.into() }]
+        cx.host().requests::<Submit<Contract>>(),
+        [profile_contract::Op::Clear { name: LOGO.into() }]
     );
     assert!(cx.host().requests::<OpPut>().is_empty());
 }
@@ -387,20 +410,10 @@ fn removing_does_not_upload_and_neither_guests_nor_unknown_names_get_controls() 
 #[test]
 fn a_network_with_no_owners_named_says_who_names_them() {
     let mut cx = opened(true, true);
-    cx.host().handle::<Query<Profile>>(|query| {
-        Ok(match query {
-            profile_trait::Query::Kinds => profile_trait::Reply::Kinds(vec![(
-                LOGO.into(),
-                profile_trait::Kind::Blob {
-                    media: "image/".into(),
-                },
-            )]),
-            profile_trait::Query::Owners => profile_trait::Reply::Owners(None),
-            profile_trait::Query::Entries { .. } => entries(None),
-            other => panic!("{other:?}"),
-        })
-    });
+    logo_stands(&cx.host(), None);
+    may_be_changed(&cx.host(), true, None);
     cx.host().stand::<Profile>().moved();
+    cx.host().stand::<Contract>().moved();
     cx.run_until_parked();
     assert!(cx.find("change").is_none());
     assert!(cx.has_text(
@@ -428,7 +441,7 @@ fn another_network_or_cancelling_drops_the_pending_upload() {
         }
         cx.run_until_parked();
         assert!(!put.subscribed());
-        assert!(host.requests::<Submit<Profile>>().is_empty());
+        assert!(host.requests::<Submit<Contract>>().is_empty());
         assert_eq!(cx.find("change").is_some(), !leave);
     }
 }
@@ -452,22 +465,24 @@ fn an_upload_goes_on_while_its_account_is_not_told() {
     assert!(put.subscribed());
     put.send(Putting::Held(vec![[8; 32]]));
     cx.run_until_parked();
-    assert_eq!(host.requests::<Submit<Profile>>().len(), 1);
+    assert_eq!(host.requests::<Submit<Contract>>().len(), 1);
 }
 
 #[test]
 fn a_refused_write_never_claims_the_program_took_custody() {
     let mut cx = opened(true, true);
     let host = cx.host();
-    host.refuse::<Submit<Profile>>("refused", "membership changed");
+    host.refuse::<Submit<Contract>>("refused", "membership changed");
     cx.simulate_click("change");
     cx.run_until_parked();
     host.stream::<OpPut>().send(Putting::Held(vec![[8; 32]]));
     cx.run_until_parked();
-    assert!(!host.requests::<Submit<Profile>>().is_empty());
+    assert!(!host.requests::<Submit<Contract>>().is_empty());
     assert!(cx.find("change").is_some());
-    host.handle::<Query<ownership::Contract>>(|_| Ok(ownership::Reply::InGroup(false)));
-    host.stream::<Changes<ownership::Ownership>>().send(None);
+    host.handle::<Query<ownership_role::Contract>>(|query| {
+        Ok(owners_with_reader(false).answer(&query))
+    });
+    host.stand::<ownership_role::Contract>().moved();
     cx.run_until_parked();
     assert!(cx.find("change").is_none());
     assert!(cx.find("remove").is_none());
@@ -480,7 +495,7 @@ fn a_save_in_doubt_is_under_way_until_a_block_tells() {
     let heads = host.stream::<ChainHeads>();
     let _wrote = host.stream::<NamedChanges>();
     host.handle::<ChainTx>(|_| Ok(None));
-    host.handle::<Submit<Profile>>(|_| {
+    host.handle::<Submit<Contract>>(|_| {
         Ok(Submitted::InDoubt {
             frame: [7; 32],
             until: 5,
@@ -500,7 +515,7 @@ fn a_save_in_doubt_is_under_way_until_a_block_tells() {
 fn a_session_the_host_refuses_leaves_a_save_under_way() {
     let mut cx = opened(true, true);
     let host = cx.host();
-    host.never::<Submit<Profile>>();
+    host.never::<Submit<Contract>>();
     removes_the_logo(&mut cx);
     host.stream::<HostSession>()
         .refuse("lost", "the host went away");

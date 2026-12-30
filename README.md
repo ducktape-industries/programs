@@ -22,6 +22,8 @@ that link core alongside the SDK use that same revision so their ABI types agree
 - `crates/app`: the applications and the views
 - `crates/halo-extension-<name>`: the work a program does on nodes, in `halo`; where neither folder
   above holds the program itself, its chain side in `chain` and its shapes in `contract`
+- `crates/roles`: what whoever fills a role is asked, each role a crate
+- `crates/traits`: what programs ask each other for, by whichever program does it
 - `crates/protocols`: what two linked networks say to each other
 - `crates/lib`: what several programs share
 - `crates/vendor`: others' crates kept here with changes, each `README.ducktape.md` saying which

@@ -10,7 +10,7 @@ use crate::queries::{
     cards, carriage, claimed, door as door_of, every_link, genesis, heard, hears, holder, home,
     link_row, link_told, linked, linked_with, links, low, offered, offers, open_carriages,
     outbound, peer_reads as peer_reads_of, ported, ports, receipted, receipts, record, relays,
-    role_from, speaking, spoken, status, takes, to, trust_period, untold, waiting,
+    role_from, speaking, spoken, status, takes, to, trust_period, unlinked, untold, waiting,
 };
 use crate::rules::carriage::Requesting;
 use crate::rules::ends::Ran;
@@ -219,6 +219,7 @@ impl Program for Crosspond {
             Query::Reaching { network } => {
                 Ok(Reply::Reaching(crate::state::REACHING.get(ctx, &network)?))
             }
+            Query::Unlinked { network } => Ok(Reply::Unlinked(unlinked(ctx, network)?)),
             Query::Called { link } => Ok(Reply::Called(crate::called::called(ctx, link)?)),
             Query::LinkedAs {
                 called,
@@ -237,7 +238,7 @@ impl Program for Crosspond {
 
 impl Awaiting for Crosspond {
     async fn execute(ctx: Ctx, op: Op) -> Result<(), Error> {
-        halo_contract::signed_by_an_account_or_node(&ctx)?;
+        halo_role::signed_by_an_account_or_node(&ctx)?;
         match op {
             Op::Open {
                 network,
@@ -270,6 +271,7 @@ impl Awaiting for Crosspond {
             Op::Decide { network, decision } => {
                 crate::rules::deciding::decide(&ctx, network, decision)
             }
+            Op::OpenLike { role, like } => crate::rules::deciding::open_like(&ctx, role, like),
             Op::Port { role, from } => port(&ctx, role, from),
             Op::Send {
                 to,

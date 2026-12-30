@@ -58,7 +58,7 @@ impl Program for Push {
 
     const REQUIRES: Requires = Requires {
         programs: &[],
-        roles: &[notifications_contract::ROLE, egress_trait::NAME],
+        roles: &[notifications_trait::NAME, egress_trait::NAME],
         halo: Some(Halo {
             grants: &[Capability::Secrets, Capability::Submit],
             targets: &["blobs"],
@@ -88,8 +88,8 @@ impl Program for Push {
     ];
 
     const IMPLEMENTS: Option<::program::implements::Implements> =
-        Some(::program::implements!(Push: subscriber_trait));
-    const ASKS: ::program::implements::Traits = ::program::asks!();
+        Some(::program::implements!(Push: subscriber_trait, followed_trait));
+    const ASKS: ::program::implements::Traits = ::program::asks!(notifications: 2);
 
     fn calls() -> Option<::program::schema::Calls> {
         ::program::calls!()
@@ -132,13 +132,15 @@ impl Program for Push {
             Query::RouteAsked => Reply::RouteAsked(through::ASKED.get(ctx)?.map(Open::from)),
             Query::Waking => Reply::Waking(waking(ctx)?.map(Open::from)),
             Query::Handed => Reply::Handed(send::HANDED.get(ctx)?.map(Open::from)),
+            Query::ToCarry { after, limit } => Reply::ToCarry(says::to_carry(ctx, after, limit)?),
+            Query::Received { account } => Reply::Received(says::received(ctx, account)?),
         })
     }
 }
 
 impl Awaiting for Push {
     async fn execute(ctx: Ctx, op: Op) -> Result<(), Error> {
-        halo_contract::signed_by_an_account_or_node(&ctx)?;
+        halo_role::signed_by_an_account_or_node(&ctx)?;
         match op {
             Op::Delegated { key } => {
                 delegated(&ctx, key)?;
@@ -224,23 +226,15 @@ fn outbound(ctx: &QueryCtx) -> Result<Option<Authority>, Error> {
 }
 
 fn waking(ctx: &QueryCtx) -> Result<Option<Waking>, Error> {
-    use halo_contract::{Query, Reply};
     let Some(Authority { key, path }) = outbound(ctx)? else {
         return Ok(None);
     };
-    let halo = ctx.env().role(abi::role::HALO)?.clone();
-    let its_slot = Query::SlotOf {
-        program: ctx.env().program.to_string(),
-        node: key.to_vec(),
-    };
+    let its_slot = halo_role::slot_of(ctx, &ctx.env().program, &key)?;
     let through = match path {
         Path::Local { .. } => None,
         Path::Linked { relay, .. } => Some(relay.network),
     };
-    match ctx.query::<Query, Reply>(&halo, &its_slot)? {
-        Reply::SlotOf(slot) => Ok(slot.map(|_| Waking { key, through })),
-        other => Err(program::unexpected_reply(&halo, "SlotOf", &other)),
-    }
+    Ok(its_slot.map(|_| Waking { key, through }))
 }
 
 fn sender(ctx: &QueryCtx, link: Option<LinkId>) -> Result<Option<Authority>, Error> {
@@ -278,17 +272,12 @@ struct Change {
 }
 
 fn own_account(ctx: &QueryCtx) -> Result<AccountNumber, Error> {
-    use identity_contract::{Query, Reply};
-    let identity = ctx.env().role(abi::role::IDENTITY)?.clone();
-    let program = ctx.env().program.clone();
-    match ctx.query::<Query, Reply>(&identity, &Query::OfProgram { program })? {
-        Reply::Number(Some(account)) => Ok(account),
-        other => Err(program::unexpected_reply(&identity, "OfProgram", &other)),
-    }
+    identity_role::account_of(ctx, &ctx.env().program)?
+        .ok_or_else(|| program::not_found("push holds no account of its own"))
 }
 
 fn may_set_route(ctx: &ExecCtx) -> Result<(), Error> {
-    programs_contract::by_the_vote_or_the_names_holder(ctx, "set the push sender")
+    programs_role::by_the_vote_or_the_names_holder(ctx, "set the push sender")
 }
 
 fn former_link(ctx: &QueryCtx) -> Result<Option<LinkId>, Error> {

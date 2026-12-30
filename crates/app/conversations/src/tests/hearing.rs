@@ -283,7 +283,7 @@ fn a_page_of_hearers_reads_its_own_followers_however_many_follow() {
 #[test]
 fn nameable_without_a_naming_hook_answers_this_networks_accounts_alone() {
     let talk = Talk::with_room(Posting::Anyone);
-    let afar = identity_contract::FOREIGN | 5;
+    let afar = identity_role::FOREIGN | 5;
     let asked = Query::Nameable {
         resource: room(GENERAL),
         accounts: vec![3, afar, 1],

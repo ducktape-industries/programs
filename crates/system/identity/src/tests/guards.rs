@@ -1,13 +1,13 @@
 //! Guards: the keys that sign only once their person was checked, and what is refused without one.
 
 use super::*;
-use crate::{Holder, counts};
+use crate::{Change, Holder, counts};
 
 const FACE: &[u8] = b"alice-face-key";
 const WORDS: &[u8] = b"alice-paper-key";
 const THIEFS: &[u8] = b"a-key-of-a-thief";
 
-fn guard(account: u64, key: &[u8]) -> Op {
+pub(super) fn guard(account: u64, key: &[u8]) -> Op {
     let Op::AddKey {
         scheme,
         label,
@@ -125,7 +125,7 @@ fn a_guard_takes_off_an_older_everyday_key_at_once_and_an_older_guard_as_keys_al
     run(&store, &words, guard(alice, WORDS)).unwrap();
     let by_words = |key: &[u8]| {
         let does = super::agreement::a_press_does(&store, WORDS, key);
-        assert_eq!(does, crate::view::Removal::Now);
+        assert_eq!(does, crate::Removal::Now);
         let words = signed_at(&store, WORDS, 130).unwrap();
         run(&store, &words, remove(alice, key)).unwrap();
         get(&store, alice).holds(key)
@@ -156,7 +156,7 @@ fn a_phone_that_recovery_words_let_in_takes_the_lost_phones_guard_off_alone() {
 
     let finger = signed_at(&store, b"alice-mac-finger", 150).unwrap();
     let does = super::agreement::a_press_does(&store, b"alice-mac-finger", WORDS);
-    let first_of_two = crate::view::Removal::Agrees {
+    let first_of_two = crate::Removal::Agrees {
         agreed: 1,
         needed: 2,
     };
@@ -200,6 +200,14 @@ fn whoever_has_the_everyday_key_puts_no_key_on_an_agent_that_votes_for_its_perso
         script,
     };
     wants_a_guard(&store, ALICE, hers(Some(script("a-thief/program"))));
+    let another = |changes| Op::MakeAgent {
+        name: "Helper".into(),
+        manager: None,
+        changes,
+    };
+    let run_by_a_thief = vec![Change::Script(Some(script("a-thief/program")))];
+    wants_a_guard(&store, ALICE, another(run_by_a_thief));
+    run(&store, &signed(&store, ALICE), another(Vec::new())).unwrap();
     let to_bob = Op::SetManager {
         account: agent,
         manager: create(&store, BOB, "Bob"),

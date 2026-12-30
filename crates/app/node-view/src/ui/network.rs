@@ -1,16 +1,16 @@
 //! The network's pane: its height, block time, throughput and validators, whether more should validate
-//! (`together`), the newest blocks' intervals (`pulse`), where its files are (`storages`), the History of
-//! the window shown, and where what else the whole network agrees on is changed.
+//! (`together`), the newest blocks' intervals (`pulse`), the History of the window shown, and the ways to where a
+//! device meets it from elsewhere and to what else the whole network agrees on.
 use view::design::{Ladder, Series, Span};
 use view::prelude::*;
 use view::{Div, Stateful};
 
 use super::parts::Elsewhere;
-use super::{parts, processing, pulse, storages, together};
+use super::{computers, meet, parts, processing, pulse, together};
 use crate::health::{Blocks, History, Range, Sample, Series as Window};
 use crate::row::Status;
 use crate::words::{self, EpochPlace};
-use crate::{Nodes, is_answered, tell};
+use crate::{Nodes, Pick, is_answered, tell};
 
 const SECOND: f64 = 1_000.;
 const HOUR: f64 = 3_600. * SECOND;
@@ -24,9 +24,6 @@ const COUNT: Titled = ("count", crate::sentences::transactions_per_block);
 const THROUGHPUT: Titled = ("throughput", crate::sentences::transactions_per_second);
 
 pub(super) fn render(view: &Nodes, ladder: &Ladder, theme: &Theme, cx: &mut Context<Nodes>) -> Div {
-    if let Some(page) = storages::page(view, ladder, theme, cx) {
-        return div().child(page);
-    }
     let pane = div().id("nodes-network-pane").flex().flex_col();
     if !is_answered(&view.tip().status) {
         let id = "nodes-network-loading";
@@ -34,28 +31,49 @@ pub(super) fn render(view: &Nodes, ladder: &Ladder, theme: &Theme, cx: &mut Cont
         let network = network.head(design::Lead::Icon).facts(4);
         return div().child(pane.child(network.build()));
     }
-    let settings = settings(view, ladder, theme);
+    let elsewhere = elsewhere(view, ladder, theme);
+    let meets = meets(ladder, theme, cx);
     if view.tip().status.failed().is_some() {
-        return div().child(pane.child(settings));
+        return div().child(pane.child(meets).child(elsewhere));
     }
     let above = pane
         .child(summary(ladder, theme, cx))
         .children(together::block(view, ladder, theme))
         .child(pulse::strip(ladder, theme, cx))
-        .children(storages::block(view, ladder, theme, cx));
-    if view.reads_the_storages() {
-        return div().child(above);
-    }
-    let above = above.child(history(ladder, theme, cx));
+        .child(history(ladder, theme, cx));
     let stands = view.history().is_answered();
-    div().child(above.children(stands.then_some(settings)))
+    let below = stands.then_some([meets, elsewhere]);
+    div().child(above.children(below.into_iter().flatten()))
 }
 
-fn settings(view: &Nodes, ladder: &Ladder, theme: &Theme) -> Div {
-    let open = parts::opens(view, Elsewhere::NetworkSettings, ladder, theme);
+fn meets(ladder: &Ladder, theme: &Theme, cx: &mut Context<Nodes>) -> Div {
+    let opens = computers::moves(Some("nodes-picked-back"), cx, |view, cx| {
+        view.choose(Pick::Meet, cx)
+    });
+    let row = computers::goes_on(
+        "nodes-network-meet",
+        meet::title().to_owned(),
+        say!(servers_and_short_link).to_owned(),
+        opens,
+        ladder,
+        theme,
+    );
+    design::section(theme).child(row)
+}
+
+/// Where the rest of what holds for the whole network is set.
+fn elsewhere(view: &Nodes, ladder: &Ladder, theme: &Theme) -> Div {
+    let opens = |place: Elsewhere| {
+        let open = parts::opens(view, place, ladder, theme);
+        open.map(|open| div().flex().child(open.small()))
+    };
+    let agreed = design::quiet(say!(what_whole_network_agrees_on), theme);
+    let files = design::quiet(say!(where_files_are_kept), theme);
     design::section(theme)
-        .child(design::quiet(say!(what_whole_network_agrees_on), theme).id("nodes-whole-network"))
-        .children(open.map(|open| div().flex().child(open.small())))
+        .child(agreed.id("nodes-whole-network"))
+        .children(opens(Elsewhere::NetworkSettings))
+        .child(files.id("nodes-files"))
+        .children(opens(Elsewhere::Storage))
 }
 
 pub(super) fn block_time(newest: &Blocks, status: &NodeStatus) -> (String, String) {

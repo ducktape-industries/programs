@@ -13,52 +13,18 @@ fn key(key: &[u8], label: &str, added_at: u64) -> identity::Key {
     }
 }
 
-fn agreed_by(agreeing: &[u8]) -> identity::RemovalAgreement {
-    identity::RemovalAgreement {
-        removed: OLD.to_vec(),
-        agreeing: agreeing.to_vec(),
-    }
-}
-
-fn holding(
-    keys: Vec<identity::Key>,
-    agreements: Vec<identity::RemovalAgreement>,
-) -> TestAppContext {
-    let (mut cx, props) = seated("ready", false);
-    cx.host().handle::<Query<Identity>>(move |q| {
-        Ok(match q {
-            identity::Query::Get { number } => {
-                let keys = keys.clone();
-                identity::Reply::Account(Some(account(
-                    number,
-                    "Maya",
-                    identity::Control::User { keys },
-                )))
-            }
-            identity::Query::Managed { by: 7, .. } => {
-                identity::Reply::Accounts(identity::PageResponse {
-                    height: 42,
-                    items: Vec::new(),
-                    next: None,
-                })
-            }
-            identity::Query::RemovalAgreements { account: 7 } => {
-                identity::Reply::RemovalAgreements(agreements.clone())
-            }
-            q => known(&[], q),
-        })
-    });
+fn holding(keys: Vec<identity::Key>) -> TestAppContext {
+    let mut cx = fixture("ready", false);
+    holds(&cx, keys);
     cx.host()
         .handle::<Submit<Identity>>(|_| Ok(view::testing::applied(Vec::new())));
-    props.send(Session {
-        signer: "abcd".into(),
-        account: Some(7),
-        chain_id: "garage#0a1b2c3d".into(),
-        endpoint: "http://127.0.0.1:19001".into(),
-        ..Session::default()
-    });
-    cx.run_until_parked();
+    identity_moves(&mut cx);
     cx
+}
+
+fn holds(cx: &TestAppContext, keys: Vec<identity::Key>) {
+    let maya = account(7, "Maya", identity::Control::User { keys });
+    standing(cx, vec![maya]);
 }
 
 fn three_keys() -> Vec<identity::Key> {
@@ -81,7 +47,7 @@ fn each_key_says_when_it_was_added_and_how_it_signs_under_its_name() {
     keys[1].scheme = abi::Scheme::MlDsa65;
     keys[1].added_at = 1_796_941_976_315;
     for touch in [false, true] {
-        let mut cx = holding(keys.clone(), Vec::new());
+        let mut cx = holding(keys.clone());
         if touch {
             on_phone(&mut cx);
         }
@@ -98,7 +64,7 @@ fn each_key_says_when_it_was_added_and_how_it_signs_under_its_name() {
 #[test]
 fn this_device_leads_the_keys_and_the_rest_keep_identitys_order() {
     for touch in [false, true] {
-        let mut cx = holding(three_keys(), Vec::new());
+        let mut cx = holding(three_keys());
         if touch {
             on_phone(&mut cx);
         }
@@ -116,7 +82,7 @@ fn this_device_leads_the_keys_and_the_rest_keep_identitys_order() {
 #[test]
 fn a_keys_sheet_tells_its_fingerprint_and_copies_it_whole() {
     for touch in [false, true] {
-        let mut cx = holding(three_keys(), Vec::new());
+        let mut cx = holding(three_keys());
         if touch {
             on_phone(&mut cx);
         }
@@ -132,34 +98,70 @@ fn a_keys_sheet_tells_its_fingerprint_and_copies_it_whole() {
     }
 }
 
+const MAY_WAIT: &str = "This key is older than this device’s, so another of your devices may have to ask for it to go too.";
+
+fn removes_the_old() -> identity::Op {
+    identity::Op::RemoveKey {
+        account: 7,
+        key: OLD.to_vec(),
+    }
+}
+
 #[test]
-fn a_senior_key_asks_this_device_to_agree_in_its_sheet_and_sends_its_removal() {
-    let mut cx = holding(three_keys(), Vec::new());
-    assert!(cx.find("settings/key/01/remove").is_none());
-    assert!(!cx.has_text("Agree to remove"), "{:?}", cx.texts());
+fn an_older_key_says_that_another_device_may_have_to_ask_and_what_came_of_it() {
+    let two_left = || {
+        let mut left = three_keys();
+        left.remove(0);
+        left
+    };
+    for (left, said) in [
+        (
+            three_keys(),
+            "Old laptop goes once another of your devices asks for it too",
+        ),
+        (two_left(), "Removed Old laptop"),
+    ] {
+        let mut cx = holding(three_keys());
+        assert!(cx.find("settings/key/01/remove").is_none());
+        cx.simulate_click("settings/key/01/more");
+        cx.run_until_parked();
+        assert!(cx.has_text(MAY_WAIT), "{:?}", cx.texts());
+        assert!(cx.has_text("Remove"), "{:?}", cx.texts());
+        holds(&cx, left);
+        cx.simulate_click("settings/key/01/remove");
+        cx.run_until_parked();
+        assert_eq!(sent(&cx), [removes_the_old()]);
+        assert_eq!(cx.heard(), [said]);
+        assert!(cx.find("settings/key-sheet").is_none());
+    }
+}
+
+#[test]
+fn a_removal_whose_end_cant_be_read_says_no_more_than_that_it_was_saved() {
+    let mut cx = holding(three_keys());
     cx.simulate_click("settings/key/01/more");
     cx.run_until_parked();
-    assert!(
-        cx.has_text("0 of 2 of your devices agreed to remove it"),
-        "{:?}",
-        cx.texts()
-    );
-    assert!(cx.has_text("Agree to remove"), "{:?}", cx.texts());
+    cx.host()
+        .refuse::<Query<Identity>>("unavailable", "The node could not be reached.");
     cx.simulate_click("settings/key/01/remove");
     cx.run_until_parked();
-    assert_eq!(
-        sent(&cx),
-        [identity::Op::RemoveKey {
-            account: 7,
-            key: OLD.to_vec(),
-        }]
-    );
-    assert!(cx.find("settings/key-sheet").is_none());
+    assert_eq!(cx.heard(), ["Saved"]);
+}
+
+#[test]
+fn a_newer_key_goes_at_once() {
+    let mut keys = three_keys();
+    keys[0].added_at = 9;
+    let mut cx = holding(keys);
+    cx.simulate_click("settings/key/01/more");
+    cx.run_until_parked();
+    assert!(cx.has_text("Remove"), "{:?}", cx.texts());
+    assert!(!cx.has_text(MAY_WAIT), "{:?}", cx.texts());
 }
 
 #[test]
 fn a_landed_removal_closes_only_the_sheet_of_the_key_it_removed() {
-    let mut cx = holding(three_keys(), Vec::new());
+    let mut cx = holding(three_keys());
     cx.simulate_click("settings/key/01/more");
     cx.run_until_parked();
     let remove = press(&cx, "settings/key/01/remove");
@@ -167,13 +169,7 @@ fn a_landed_removal_closes_only_the_sheet_of_the_key_it_removed() {
     let another = press(&cx, "settings/key/02/more");
     cx.tick(vec![remove, cancel, another]);
     cx.run_until_parked();
-    assert_eq!(
-        sent(&cx),
-        [identity::Op::RemoveKey {
-            account: 7,
-            key: OLD.to_vec(),
-        }]
-    );
+    assert_eq!(sent(&cx), [removes_the_old()]);
     assert!(
         matches!(cx.node("settings/key-sheet"), wire::Node::Sheet { label, .. }
             if label.as_deref() == Some("Phone")),
@@ -183,42 +179,14 @@ fn a_landed_removal_closes_only_the_sheet_of_the_key_it_removed() {
 }
 
 #[test]
-fn the_second_agreement_reads_as_a_plain_remove() {
-    let mut cx = holding(three_keys(), vec![agreed_by(PHONE)]);
-    cx.simulate_click("settings/key/01/more");
-    cx.run_until_parked();
-    assert!(cx.find("settings/key/01/remove").is_some());
-    assert!(!cx.has_text("Agree to remove"), "{:?}", cx.texts());
-    assert!(!cx.has_text("1 of 2 of your devices agreed to remove it"));
-
-    let mut cx = holding(three_keys(), vec![agreed_by(LAPTOP)]);
-    assert!(
-        cx.has_text("Removal pending · 1 of 2"),
-        "the row says a removal is under way: {:?}",
-        cx.texts()
-    );
-    cx.simulate_click("settings/key/01/more");
-    cx.run_until_parked();
-    assert!(cx.find("settings/key/01/remove").is_none());
-    assert!(
-        cx.has_text("This device agreed to remove it · 1 of 2"),
-        "{:?}",
-        cx.texts()
-    );
-}
-
-#[test]
 fn two_keys_remove_the_other_at_once_and_the_last_key_has_no_remove() {
-    let mut cx = holding(
-        vec![key(OLD, "Old laptop", 1), key(LAPTOP, "Laptop", 3)],
-        Vec::new(),
-    );
+    let mut cx = holding(vec![key(OLD, "Old laptop", 1), key(LAPTOP, "Laptop", 3)]);
     cx.simulate_click("settings/key/01/more");
     cx.run_until_parked();
     assert!(cx.find("settings/key/01/remove").is_some());
-    assert!(!cx.has_text("Agree to remove"), "{:?}", cx.texts());
+    assert!(!cx.has_text(MAY_WAIT), "{:?}", cx.texts());
 
-    let mut cx = holding(vec![key(LAPTOP, "Laptop", 3)], Vec::new());
+    let mut cx = holding(vec![key(LAPTOP, "Laptop", 3)]);
     cx.simulate_click("settings/key/abcd/more");
     cx.run_until_parked();
     assert!(cx.find("settings/key-sheet").is_some());
@@ -228,7 +196,7 @@ fn two_keys_remove_the_other_at_once_and_the_last_key_has_no_remove() {
 #[test]
 fn this_devices_own_key_is_marked_and_its_sheet_says_removing_it_signs_out() {
     for touch in [false, true] {
-        let mut cx = holding(three_keys(), Vec::new());
+        let mut cx = holding(three_keys());
         if touch {
             on_phone(&mut cx);
         }
@@ -263,7 +231,7 @@ fn this_devices_own_key_is_marked_and_its_sheet_says_removing_it_signs_out() {
 
 #[test]
 fn cancel_back_and_a_dismiss_each_close_a_keys_sheet() {
-    let mut cx = holding(three_keys(), Vec::new());
+    let mut cx = holding(three_keys());
     cx.simulate_click("settings/key/01/more");
     cx.run_until_parked();
     assert!(cx.find("settings/key-sheet").is_some());

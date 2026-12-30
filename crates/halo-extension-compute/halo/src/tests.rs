@@ -169,6 +169,8 @@ fn a_run_an_earlier_load_left_is_waited_on_if_held_started_if_it_never_ran_here_
     assert_eq!(left(Ok(None), true), Left::Lost(RESTARTED.to_owned()));
 }
 
+/// Whichever program keeps the repositories here.
+const FORGE: &str = "ducktape-industries/forge";
 const COMMIT: &str = "0123456789abcdef0123456789abcdef01234567";
 const BASE: &str = "89abcdef0123456789abcdef0123456789abcdef";
 
@@ -202,7 +204,7 @@ fn a_body_reads_as_places_a_fetch_per_forge_input_what_was_kept_and_its_command(
         "keep": {"outputs": "blobs"},
     });
     let run = read(body).unwrap();
-    let steps = steps::steps("9-1".into(), &run, 7, &offer()).unwrap();
+    let steps = steps::steps("9-1".into(), &run, 7, &offer(), Some(FORGE)).unwrap();
     let lines: Vec<(&str, &str)> = (steps.lines.iter())
         .map(|line| (line.name.as_str(), line.at.as_str()))
         .collect();
@@ -292,7 +294,7 @@ fn a_body_reads_as_places_a_fetch_per_forge_input_what_was_kept_and_its_command(
 #[test]
 fn a_run_with_no_cache_writes_its_requesters_own_line_and_one_with_no_forge_input_sees_no_other() {
     let run = read(json!({"command": ["true"]})).unwrap();
-    let steps = steps::steps("1-1".into(), &run, 12, &offer()).unwrap();
+    let steps = steps::steps("1-1".into(), &run, 12, &offer(), Some(FORGE)).unwrap();
     let names: Vec<&str> = steps.lines.iter().map(|line| line.name.as_str()).collect();
     assert_eq!(names, ["12"]);
     let [given, main, kept] = &steps.steps[..] else {
@@ -332,8 +334,17 @@ fn no_text_of_a_body_reaches_git_as_an_option() {
     assert!(input(json!({"repo": "core", "commit": "0123"})).is_err());
     assert!(input(json!({"repo": "core", "commit": COMMIT.to_uppercase()})).is_err());
     let spaced = input(json!({"repo": "a b", "commit": COMMIT})).unwrap();
-    let refused = steps::steps("1-1".into(), &spaced, 7, &offer()).unwrap_err();
+    let refused = steps::steps("1-1".into(), &spaced, 7, &offer(), Some(FORGE)).unwrap_err();
     assert!(refused.contains("no repository name"), "{refused}");
+    let above = input(json!({"repo": "../core", "commit": COMMIT})).unwrap();
+    let refused = steps::steps("1-1".into(), &above, 7, &offer(), Some(FORGE)).unwrap_err();
+    assert!(refused.contains("no repository name"), "{refused}");
+    let core = input(json!({"repo": "core", "commit": COMMIT})).unwrap();
+    let refused = steps::steps("1-1".into(), &core, 7, &offer(), None).unwrap_err();
+    assert!(
+        refused.contains("no program here keeps repositories"),
+        "{refused}"
+    );
     assert!(input(json!({"repo": "core", "commit": COMMIT, "depth": 0})).is_err());
     let branch = |name: &str| json!({"repo": "core", "commit": COMMIT, "target": {"branch": name, "commit": BASE}});
     assert!(input(branch("-x")).is_err());
@@ -503,6 +514,14 @@ impl Node {
                 let takes: Vec<u8> = self.in_use.iter().map(|_| used).collect();
                 Ok(abi::encode(&takes))
             }
+            halo::QUERY => {
+                let ask: halo::QueryAsk = abi::decode(&call.payload).unwrap();
+                assert_eq!(ask.program, MockHost::role(abi::role::HALO));
+                Ok(abi::encode(&halo_role::Reply::Computers {
+                    computers: Vec::new(),
+                    next: None,
+                }))
+            }
             halo::QUERY_AT => {
                 let ask: halo::QueryAt = abi::decode(&call.payload).unwrap();
                 self.asked_at = Some(ask.height);
@@ -595,13 +614,6 @@ impl Node {
         host.borrow_mut()
             .siblings
             .insert(compute::PROGRAM.into(), rows);
-        let no_computer = Box::new(|_, _: &[u8]| {
-            let rows = Vec::new();
-            Ok(abi::encode(&halo::Rows { rows, next: None }))
-        });
-        host.borrow_mut()
-            .siblings
-            .insert(MockHost::role(abi::role::HALO), no_computer);
         let env = || MockHost::env(compute::PROGRAM);
         let mut step = start::<ComputeHalo>(host.exec(env()), &abi::encode(event));
         let mut calls = Vec::new();

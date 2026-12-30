@@ -1,6 +1,6 @@
 //! New code that takes over from a sidebar goes on from the picture that stood: it draws the same rows,
 //! marks and icons before anything is told to it, for a pointer and for a finger.
-use messaging_trait::{Address, Query, Reply, Resource};
+use messaging_trait::{Address, Places, Query, Resource};
 use view::methods::{
     HostSession, ReadPlace, ReadPlaces, Session, WatchReadPlaces, WatchSlotUnread,
 };
@@ -15,7 +15,7 @@ const NOTHING: &str = "Nothing on Desk yet";
 fn three_rooms_on_desk(touch: bool) -> TestAppContext {
     let tree = Rc::new(Tree::default());
     tree.put(Parent::Top, folder(1, "App"));
-    tree.put(Parent::Folder(1), filed("chat/notes", Parent::Folder(1)));
+    tree.put(Parent::Folder(1), filed("chat/notes"));
     let mut cx = TestAppContext::new();
     workspace_host(&cx, &tree);
     if touch {
@@ -62,12 +62,15 @@ fn place(room: &str) -> Address {
 fn conversations_find(cx: &TestAppContext, unread: &'static [&str], waits: Option<usize>) {
     (cx.host()).handle_or_hold::<Asked<messaging_trait::Asked>>(move |query| {
         let read = match query {
-            Query::Unread { read } if Some(read.len()) != waits => read,
+            Query::Heads {
+                of: Places::Unread(read),
+                ..
+            } if Some(read.len()) != waits => read,
             _ => return None,
         };
         let is_unread = |at: &Address| unread.contains(&at.resource.id.as_str());
-        let answers = read.iter().map(|(at, _)| is_unread(at));
-        Some(Ok(Reply::Unread(answers.collect())))
+        let places = read.into_iter().map(|(at, _)| at);
+        Some(Ok(are_at(places.filter(is_unread))))
     });
     called(cx, |id| Some(id.to_owned()));
 }

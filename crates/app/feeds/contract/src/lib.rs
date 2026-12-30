@@ -7,7 +7,7 @@ pub mod examples;
 pub use abi::AccountNumber;
 use abi::open::{Later, Open};
 use borsh::{BorshDeserialize, BorshSchema, BorshSerialize};
-use scheduler_contract::RunRefused;
+use scheduler_role::RunRefused;
 use store::ends::Endings;
 use store::labels::Labels;
 pub use store::{PageRequest, PageResponse};

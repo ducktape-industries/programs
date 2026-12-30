@@ -13,10 +13,9 @@ use abi::open::Open;
 use abi::role::halo::http::Response;
 use abi::role::halo::{
     Event, FollowAsk, HALO_COUNTED, HEALTH, HEALTH_COUNTED, HaloCounted, Heads, HealthAsk,
-    HealthCounted, PLACEMENT, Placement, QUERY, QueryAsk, SUBMIT,
+    HealthCounted, PLACEMENT, Placement, SUBMIT,
 };
-use abi::role::{HALO, VALIDATORS};
-use borsh::{BorshDeserialize, BorshSerialize};
+use borsh::BorshDeserialize;
 use program::kernel::error_from;
 use program::{Awaiting, Ctx, Error, Placed, Program, QueryCtx, code, wrong_state};
 
@@ -24,9 +23,7 @@ use crate::shelf::{
     LastSaid, SpreadsSaid, Teller, read_as, said_from_here, slot_at, spreads_said_from_here,
 };
 use crate::state::{LEADS, ROUND};
-use crate::told::{
-    Computer, beside_asked, beside_told, leads, member_asked, member_told, shelf_of, thing_of,
-};
+use crate::told::{Computer, leads, shelf_of, thing_of};
 use crate::{Count, Counted, Counts, Op, Spreads, Takes, Tally, Told, Whose, Work};
 
 pub(crate) const ROUNDS: u32 = 0;
@@ -96,24 +93,12 @@ async fn asked_where_known<T: BorshDeserialize>(
     }
 }
 
-async fn answered<T: BorshDeserialize>(
-    ctx: &Ctx,
-    role: &str,
-    query: &impl BorshSerialize,
-) -> Result<T, Error> {
-    let ask = QueryAsk {
-        program: ctx.env().role(role)?.clone(),
-        query: abi::encode(query),
-    };
-    asked(ctx, QUERY, abi::encode(&ask)).await
-}
-
 async fn computer(ctx: &Ctx) -> Result<Option<Computer>, Error> {
     let Placement { node: halo, .. } = asked(ctx, PLACEMENT, Vec::new()).await?;
-    let node = beside_told(answered(ctx, HALO, &beside_asked(&halo)).await?)?;
-    let computer = Computer::of(&halo, node);
-    let is_member = member_told(answered(ctx, VALIDATORS, &member_asked(&computer)).await?)?;
-    Ok(is_member.then_some(computer))
+    let listed = halo_role::placed_listed(ctx, &halo).await?;
+    let key = halo_role::computer(&halo, listed.and_then(|listed| listed.beside));
+    let known = validators_role::placed_computer(ctx, &key).await?;
+    Ok(Computer::of(key, known))
 }
 
 async fn health(ctx: &Ctx) -> Result<Vec<u8>, Error> {

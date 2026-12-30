@@ -54,7 +54,14 @@ git -C "$at" -c advice.detachedHead=false checkout --quiet "$commit"
 rm unfetched/source
 "#;
 
-pub fn steps(name: String, run: &Workload, requester: u64, offer: &Offer) -> Result<Steps, String> {
+/// `forge` is the program that keeps this network's repositories, where one does.
+pub fn steps(
+    name: String,
+    run: &Workload,
+    requester: u64,
+    offer: &Offer,
+    forge: Option<&str>,
+) -> Result<Steps, String> {
     let (line, writes) = match &run.cache {
         Some(Cache { line, writes }) => (format!("{requester} {line}"), *writes),
         None => (requester.to_string(), true),
@@ -79,14 +86,15 @@ pub fn steps(name: String, run: &Workload, requester: u64, offer: &Offer) -> Res
             Source::Chunks(chunks) => places.push(placed(path, chunks_of(chunks))),
             Source::Blob(Id(blob)) => places.push(placed(path, Content::Blob(*blob))),
             Source::Forge(asked) => {
-                if !forge::valid_repo_name(&asked.repo) {
+                if !is_a_place_of_its_own(&asked.repo) {
                     return Err(format!(
                         "a forge input's repo {:?} is no repository name",
                         asked.repo
                     ));
                 }
-                let url = forge::repo_link(NETWORK, &asked.repo)
-                    .ok_or("forge's id is no link segment")?;
+                let kept_at = forge.and_then(|forge| ducklink::path(forge, &[]));
+                let kept_at = kept_at.ok_or("no program here keeps repositories")?;
+                let url = format!("duck://{NETWORK}/{kept_at}/{}", asked.repo);
                 steps.push(fetch(&input.at, &url, asked));
                 fetched.push(input.at.clone());
             }
@@ -189,6 +197,14 @@ fn shell(script: &str, name: &str, args: Vec<String>, lines: Vec<LineUse>) -> St
         lines,
         lend: vec![LENT.into()],
     }
+}
+
+/// Whether a repository so named ends a link and names a folder of this computer's git line, and leads
+/// nowhere else with either.
+fn is_a_place_of_its_own(repo: &str) -> bool {
+    let is_plain = |c: char| c.is_ascii_alphanumeric() | matches!(c, '-' | '_' | '.' | '~' | '@');
+    let mut parts = repo.split('/');
+    parts.all(|part| !part.is_empty() & !part.starts_with('.') & part.chars().all(is_plain))
 }
 
 fn fetch(at: &str, url: &str, asked: &Forge) -> Step {

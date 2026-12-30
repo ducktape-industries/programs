@@ -199,6 +199,15 @@ pub(super) fn reaching(chain: &MockChain) -> Option<Reaching> {
     })
 }
 
+fn unlinked(chain: &MockChain, network: NetworkId) -> Option<Unlinked> {
+    let asked = Query::Unlinked { network };
+    let answered = ask(chain, &asked, |reply| match reply {
+        Reply::Unlinked(unlinked) => Some(unlinked),
+        _ => None,
+    });
+    answered.map(|unlinked| unlinked.read().expect("this build's own answer"))
+}
+
 fn under_way(attempt: u64) -> Option<Reaching> {
     Some(Reaching {
         origin: ORIGIN.into(),
@@ -410,4 +419,25 @@ fn what_an_earlier_build_introduced_by_is_refused_and_names_reach() {
         assert_eq!(refused.code, code::WRONG_STATE);
         assert!(refused.message.contains("Reach"));
     }
+}
+
+#[test]
+fn an_offered_network_is_unlinked_with_why_the_last_try_failed_until_a_link_is_open() {
+    let chain = offered();
+    let named = |why: Option<&str>| {
+        Some(Unlinked {
+            name: THERE_NAME.into(),
+            why: why.map(str::to_owned),
+        })
+    };
+    assert_eq!(unlinked(&chain, ELSEWHERE), None);
+    assert_eq!(unlinked(&chain, THERE), named(None));
+    vote(&chain, &reach(THERE)).unwrap();
+    after_the_next_block(&chain);
+    assert_eq!(unlinked(&chain, THERE), named(None));
+    answers(&chain, Answer::Failed("no node answers there".into()));
+    let failed = unlinked(&chain, THERE).and_then(|unlinked| unlinked.why);
+    assert!(failed.is_some_and(|why| why.contains("no node answers there")));
+    vote(&chain, &Op::Link { network: THERE }).unwrap();
+    assert_eq!(unlinked(&chain, THERE), None);
 }

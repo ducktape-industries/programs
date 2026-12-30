@@ -8,7 +8,7 @@ use view::motion::{Follows, Motion, Pose};
 use view::prelude::*;
 use view::{Div, Stateful, accesskit, relative};
 
-use huddle_contract::words::Fragment;
+use voice_agents_trait::words::Fragment;
 
 use crate::Huddle;
 use crate::call::{Lend, LendStage, Piece};
@@ -145,7 +145,7 @@ pub(crate) fn agents(
     });
     let mine = match &view.lend {
         Some(lend) => Some(your_agent(lend, compact, cx, theme).into_any_element()),
-        None if has_no_voice & view.speech.runs() & view.agent_hosted => {
+        None if has_no_voice & view.speech.program().is_some() & view.agent_hosted => {
             Some(call_agent(call.is_some(), cx, theme).into_any_element())
         }
         None => None,
@@ -220,7 +220,7 @@ fn your_agent(lend: &Lend, compact: bool, cx: &mut Context<Huddle>, theme: &Them
 }
 
 fn transcript(view: &Huddle, voice: u64, fragments: &[Fragment], theme: &Theme) -> Stateful<Div> {
-    let lines = huddle_contract::words::lines(fragments)
+    let lines = voice_agents_trait::words::lines(fragments)
         .into_iter()
         .enumerate()
         .map(|(at, line)| {

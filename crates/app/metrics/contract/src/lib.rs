@@ -17,7 +17,7 @@ pub use figure::{
     on_a_computer, own_figure, part_of, program_in,
 };
 pub use program::ProgramId;
-use scheduler_contract::RunRefused;
+use scheduler_role::RunRefused;
 use store::labels::Labels;
 pub use store::{PageRequest, PageResponse};
 

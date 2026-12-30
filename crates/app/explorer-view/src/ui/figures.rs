@@ -118,7 +118,7 @@ impl Explorer {
 }
 
 impl OpenAccount {
-    pub(crate) fn facts(&self, account: &identity_contract::Account) -> [Fact; 2] {
+    pub(crate) fn facts(&self, account: &identity_role::Account) -> [Fact; 2] {
         [
             Fact {
                 key: "transactions",

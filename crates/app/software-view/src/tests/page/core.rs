@@ -2,12 +2,12 @@
 //! into it one after another, the rules it brings, and the version another network sent.
 use abi::carrier::WentBack;
 use node_wire::CoreOffer;
-use valset::protocol::{Activation, Away, Failed, Input, Platform, Source, Turns, Upgrade};
-use valset::{Begin, CoreUpdate, Later, Runs};
+use validators_role::protocol::{Away, Failed, Input, Platform, Source, Turns, Upgrade};
+use validators_role::{Begin, CoreUpdate, Later, Runs};
 
 use super::computers::{
-    DECISIONS, NEW_CORE, OLD_CORE, core, named as files, new_core, node_key, platforms, runs,
-    source,
+    DECISIONS, NEW_CORE, OLD_CORE, core, halo as says_it_runs, named as files, new_core, node_key,
+    platforms, runs, source,
 };
 use super::parts::is_read_again;
 use super::releases::{on_release, told};
@@ -254,10 +254,25 @@ fn a_version_every_computer_runs_offers_no_press_and_one_left_behind_is_counted(
 }
 
 #[test]
+fn where_nobody_votes_on_a_core_whoever_runs_a_computer_is_said_to_update_it() {
+    for (second, state) in [(NEW_CORE, "Up to date"), (OLD_CORE, "1 of 2 updated")] {
+        let mut cx = network(on(Computers {
+            nodes: [NEW_CORE, second].map(|core| runs(Some(core), 1)).into(),
+            decisions: None,
+            ..offers_the_newest()
+        }));
+        reads(&cx, &[state]);
+        press(&mut cx, "the-core");
+        let says = say!(whoever_runs_computer_updates_core);
+        reads(&cx, &[says, "node-1 (Eddy)", "node-2 (Kevin)"]);
+        has_none(&cx, &[ASK]);
+    }
+}
+
+#[test]
 fn a_halo_of_its_own_is_listed_apart_and_one_inside_a_node_is_not() {
-    let told = |byte: u8, core: u8, commit: u8| halo::Running {
-        node: vec![byte; 32],
-        runs: Open::of(&runs(Some(core), commit).unwrap()),
+    let told = |byte: u8, core: u8, commit: u8| {
+        says_it_runs(vec![byte; 32], runs(Some(core), commit).unwrap())
     };
     let mut cx = network(on(Computers {
         halos: vec![told(6, OLD_CORE + 1, 1), told(7, 51, 3)],
@@ -276,10 +291,7 @@ fn a_halo_of_its_own_is_listed_apart_and_one_inside_a_node_is_not() {
 
 #[test]
 fn a_halo_that_says_nothing_of_its_version_is_not_counted_as_behind_and_one_that_went_back_is() {
-    let halo = |byte: u8, runs: Runs| halo::Running {
-        node: vec![byte; 32],
-        runs: Open::of(&runs),
-    };
+    let halo = |byte: u8, runs: Runs| says_it_runs(vec![byte; 32], runs);
     let updated = || halo(6, runs(Some(OLD_CORE + 1), 1).unwrap());
     let silent = || Runs {
         commit: None,

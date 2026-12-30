@@ -3,6 +3,8 @@
 //! section of its details. Reads the widgets the open room names; writes the fold and the pane.
 mod sections;
 
+use conversation::document::{self, Mentions};
+use messaging_trait::{Block, parse_message};
 use serde_json::Value;
 use view::design::Ladder;
 use view::prelude::*;
@@ -90,10 +92,9 @@ fn first_line(text: &Text) -> String {
         Ok(markdown) => markdown,
         Err(why) => return why.clone(),
     };
-    let blocks = conversations_contract::parse_message(markdown);
+    let blocks = parse_message(markdown);
     let said = blocks.iter().find_map(|block| match block {
-        conversations_contract::Block::Paragraph(spans)
-        | conversations_contract::Block::Quote(spans) => Some(
+        Block::Paragraph(spans) | Block::Quote(spans) => Some(
             spans
                 .iter()
                 .map(|span| span.text.as_str())
@@ -384,9 +385,8 @@ fn markdown_view(
     ladder: &Ladder,
 ) -> AnyElement {
     let names = chat.names();
-    let parsed = conversations_contract::parse_message(said);
-    let mentions = conversations_contract::document::Mentions::NameOnly;
-    let document = conversations_contract::document::read(&parsed, names, mentions);
+    let parsed = parse_message(said);
+    let document = document::read(&parsed, names, Mentions::NameOnly);
     let on_link = markdown::OnLink::new(cx.listener(|chat, link: &String, _, cx| {
         chat.open_link(link.clone(), cx);
     }));

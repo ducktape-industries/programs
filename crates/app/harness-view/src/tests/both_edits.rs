@@ -164,7 +164,8 @@ fn a_save_that_changes_only_who_it_answers_writes_no_file() {
     cx.run_until_parked();
     assert_eq!(commits(&cx), []);
     let sent = cx.host().requests::<Submit<Identity>>();
-    assert_eq!(sent, [answering(SCOUT, identity::Ownership::Anyone)]);
+    let answers = answering(identity_role::Ownership::Anyone);
+    assert_eq!(sent, [set(SCOUT, vec![answers])]);
 }
 
 #[test]

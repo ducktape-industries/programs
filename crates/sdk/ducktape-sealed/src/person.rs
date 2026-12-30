@@ -7,7 +7,7 @@ use std::rc::Rc;
 use encryption_client::Opener;
 use error::Error;
 use files_sealed::Reader;
-use identity_contract::{Being, Face, Kind, ask};
+use identity_role::{Kind, Known, Nature, ask};
 use mls_view::{Entry, Held, Program, entry};
 
 use crate::hand::{ByHand, Hand, InKey, InMail, InRooms, InSecrets, OpensByKey, asked};
@@ -55,9 +55,9 @@ impl<N: Net> Person<N> {
         let key = net.signer().public_key();
         let account = asked(&net, ask::OfKey { key: key.clone() }).await?;
         let account = account.ok_or(Stop::OnNoAccount)?;
-        let is_agent = match kind_of(&net, account).await?.being() {
-            Some(Being::Person) => false,
-            Some(Being::Agent { .. }) => true,
+        let is_agent = match face_of(&net, account).await?.nature() {
+            Some(Nature::Person) => false,
+            Some(Nature::Agent { .. }) => true,
             _ => return Err(Stop::NotAPerson(account)),
         };
         let hand = Hand::of(net, shelf(account)?, key.clone());
@@ -106,19 +106,14 @@ impl<N: Net> Person<N> {
 }
 
 pub async fn only_a_person(net: &impl Net, account: u64) -> Result<(), Stop> {
-    match kind_of(net, account).await? {
-        Kind::User => Ok(()),
+    match face_of(net, account).await?.kind() {
+        Some(Kind::User) => Ok(()),
         _ => Err(Stop::NotAPerson(account)),
     }
 }
 
-async fn kind_of(net: &impl Net, account: u64) -> Result<Kind, Stop> {
-    Ok(face_of(net, account).await?.ok_or(Stop::Newer)?.kind)
-}
-
-pub async fn face_of(net: &impl Net, account: u64) -> Result<Option<Face>, Stop> {
-    let accounts = vec![account];
-    let faces = asked(net, ask::Faces { accounts }).await?;
-    let face = faces.into_iter().flatten().next();
-    Ok(face.ok_or(Stop::NoSuchAccount(account))?.read())
+pub async fn face_of(net: &impl Net, account: u64) -> Result<Known, Stop> {
+    let found = asked(net, ask::Get { number: account }).await?;
+    let found = found.ok_or(Stop::NoSuchAccount(account))?;
+    Ok(Known::of(&found))
 }

@@ -7162,6 +7162,11 @@
               78,
               "LivesAt",
               "Query__LivesAt"
+            ],
+            [
+              79,
+              "ClosedAt",
+              "Query__ClosedAt"
             ]
           ]
         }
@@ -7367,6 +7372,25 @@
               [
                 "page",
                 "PageRequest"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Query__ClosedAt",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "repo",
+                "String"
+              ],
+              [
+                "n",
+                "u64"
               ]
             ]
           }
@@ -9052,6 +9076,11 @@
               74,
               "LivesAt",
               "Reply__LivesAt"
+            ],
+            [
+              75,
+              "ClosedAt",
+              "Reply__ClosedAt"
             ]
           ]
         }
@@ -9251,6 +9280,18 @@
           "fields": {
             "unnamed_fields": [
               "PageRows<ChangeSummary>"
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Reply__ClosedAt",
+      {
+        "struct": {
+          "fields": {
+            "unnamed_fields": [
+              "Option<u64>"
             ]
           }
         }
@@ -11275,6 +11316,10 @@
                 "u64"
               ],
               [
+                "closed-at/",
+                "u64"
+              ],
+              [
                 "merge-staged/",
                 "StagedMerge"
               ],
@@ -11842,6 +11887,11 @@
             [
               6537223359004507802,
               "resource",
+              "()"
+            ],
+            [
+              7339217069916659180,
+              "resource/op/ChangedHands",
               "()"
             ],
             [

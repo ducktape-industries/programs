@@ -1,9 +1,11 @@
 //! What goes in one batch, and one batch at a time: the relay keeps the last number it took of a sender,
 //! so a batch goes only once the relay is done with the one before, and one that failed is handed again
-//! first, under its own number. What is due meanwhile stays where it is found: the notices in the record,
-//! what was seen under `seen/`, and the rest in `Left`.
+//! first, under its own number. What is due meanwhile stays where it is found: the notices with the
+//! program that tells them, what was seen under `seen/`, and the rest in `Left`.
 use std::collections::BTreeMap;
 
+use abi::role::halo::MAX_PAGE;
+use program::Range;
 use push_contract::{PURPOSE, Saw, SeenAt};
 
 use super::*;
@@ -11,7 +13,7 @@ use crate::Op;
 use crate::batch::Batch;
 use crate::halo::cards::{Moves, Moving, moves};
 use crate::halo::hosted::{land, secret};
-use crate::halo::stream::Page;
+use crate::halo::stream::recipients;
 use crate::seen::Said;
 
 const LEFT: &str = "left";
@@ -58,10 +60,15 @@ struct Sender {
 /// node cannot send: then it passes all of it by.
 pub(super) async fn forward(ctx: &Ctx, came: Left) -> Result<Option<Place>, Error> {
     ctx.call_raw(HOLD, []).await?;
-    let mut place = placed(ctx).await?;
     let before: Left = kept(ctx, LEFT).await?.unwrap_or_default();
-    let Some((route, grant)) = sending(ctx).await? else {
-        place.through = head(ctx, &place.record)?;
+    let Some(route) = route(ctx).await? else {
+        displaced(ctx).await?;
+        stays(ctx, &before, Left::default()).await?;
+        return Ok(None);
+    };
+    let mut place = placed(ctx).await?;
+    let Some(grant) = grant(ctx, &route).await? else {
+        place.through = notices::newest(ctx).await?;
         place.unanswered = None;
         passed_on(ctx, &place).await?;
         stays(ctx, &before, Left::default()).await?;
@@ -137,22 +144,15 @@ impl Sender {
         }
     }
 
-    /// Whether the record told a phone anything since the block of the newest try, of its last page alone.
+    /// Whether a phone was told anything since the block of the newest try, of the last page of notices
+    /// alone.
     async fn is_another_due(&self, ctx: &Ctx, tried: u64) -> Result<bool, Error> {
-        let source = &self.followed.record;
-        let head = head(ctx, source)?;
-        let last_page = head.saturating_sub(u64::from(MAX_PAGE));
-        let scan = Range::prefix(CHANGES.prefix())
-            .after(CHANGES.key(&self.place.through.max(last_page)))
-            .limit(u64::from(MAX_PAGE));
-        for (_, change) in CHANGES.rows_of(ctx, source, scan)? {
-            if change.height < tried {
-                continue;
-            }
-            let account = change.recipient;
-            let due = noted(ctx, source, change)?.due();
-            let is_told = matches!(due, Some(Due::Notice | Due::Ring { .. }));
-            if is_told && has_a_phone(ctx, account).await? {
+        let last_page = notices::newest(ctx).await?.saturating_sub(MAX_PAGE.into());
+        let told = notices::after(ctx, self.place.through.max(last_page)).await?;
+        let told = told.items.iter().filter_map(|told| told.read());
+        for told in told.filter(|told| told.height >= tried) {
+            let wakes = matches!(Due::of(&told), Some(Due::Notice | Due::Ring { .. }));
+            if wakes && has_a_phone(ctx, told.account).await? {
                 return Ok(true);
             }
         }
@@ -171,21 +171,17 @@ impl Sender {
         say(ctx, &op).await
     }
 
-    /// What was seen is read before the head of the record, so that no alert is seen that the round does
-    /// not know yet.
+    /// What was seen is read before the notices are, so that no alert is seen that the round does not know
+    /// yet.
     async fn next(&self, ctx: &Ctx) -> Result<Option<Round>, Error> {
-        let source = &self.followed.record;
         let after = self.place.through;
         let a_page = Range::prefix(SEEN.prefix()).limit(u64::from(MAX_PAGE));
         let said = SEEN.rows_of(ctx, &ctx.env().program, a_page)?;
-        let head = head(ctx, source)?;
-        let page = match after < head {
-            true => Page::after(after, noted_after(ctx, source, after, head)?)?,
-            false => Page::default(),
-        };
-        let through = page.through.max(after);
+        let told = notices::after(ctx, after).await?;
+        let through = told.through.max(after);
+        let is_read_to_the_end = through >= told.newest;
         let mut news: BTreeMap<u64, News> = BTreeMap::new();
-        for (account, due) in page.recipients {
+        for (account, due) in recipients(told) {
             news.entry(account).or_default().due = due;
         }
         let mut accounts = Vec::new();
@@ -194,9 +190,8 @@ impl Sender {
             accounts.push(*account);
         }
         let mut seen = Vec::new();
-        let is_read_to_the_head = through >= head;
         for ((account, order), Said { key, sealed }) in said {
-            if is_read_to_the_head {
+            if is_read_to_the_end {
                 let saw = Saw::of(&opened(ctx, &sealed).await?.unwrap_or_default());
                 news.entry(account).or_default().seen.push((key, saw));
                 seen.push(SeenAt { account, order });

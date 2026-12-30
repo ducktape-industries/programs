@@ -1,8 +1,7 @@
 //! What a refusal says of an item, and whom it sends the refused account to: the one account that may,
 //! and the program where it can be asked for its signature, unless nobody signs for that account.
 use ::program::{Error, ExecCtx, ProgramId, WHOEVER_ASKED, not_found, unauthorized};
-use ownership_contract::absent::called;
-use ownership_contract::signer::asked_to_sign;
+use ownership_role::{asked_to_sign, called};
 
 use crate::{Group, KEY_END, Op, Party, Policy, PolicyId, Record, Writers, visible_text_of};
 
@@ -22,7 +21,7 @@ pub(crate) fn refuse_write(
         false => format!("does not list {actor}"),
     };
     let this_item = format!(
-        "An AmendItem with add {actor}, which its owner sends, lets it write this item from then on"
+        "A LetWrite to amended with add {actor}, which its owner sends, lets it write this item from then on"
     );
     let the_owners_own = policy.owner == *owner && !built_in;
     let ways_on = match the_owners_own {

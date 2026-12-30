@@ -6,7 +6,7 @@ use common::line::*;
 use common::story::*;
 use common::*;
 use forge::{CheckState, MergeWay, OpReply, Verdict};
-use identity_contract::mock::Profiles as _;
+use identity_role::mock::Profiles as _;
 
 const SECOND: &[u8] = b"reviewer";
 const CLEAN: &[u8] = b"refs/heads/clean";
@@ -15,10 +15,10 @@ fn opened() -> (Rig, Story) {
     let mut rig = Rig::start(bounds(), HashKind::Sha1);
     let story = Story::pushed(&mut rig);
     for (number, name) in [(1, "Ada"), (2, "Grace")] {
-        rig.sandbox.chain.profile(identity_contract::Profile {
+        rig.sandbox.chain.profile(identity_role::Profile {
             number,
             name: name.into(),
-            kind: identity_contract::Kind::User,
+            kind: identity_role::Kind::User,
         });
     }
     let writers = [Principal::Account(2)];

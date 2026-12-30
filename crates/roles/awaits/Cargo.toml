@@ -1,0 +1,11 @@
+[package]
+name = "awaits-role"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[dependencies]
+program = { path = "../../sdk/program" }
+store = { path = "../../sdk/store" }
+abi = { workspace = true }
+borsh = { workspace = true }

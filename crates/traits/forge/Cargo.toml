@@ -13,4 +13,5 @@ program = { path = "../../sdk/program" }
 records = { path = "../../sdk/records" }
 
 [dev-dependencies]
+describe = { path = "../../sdk/describe" }
 pack = { path = "../../sdk/pack" }

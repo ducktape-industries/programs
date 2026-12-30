@@ -14,8 +14,8 @@ use crate::Requests;
 
 const FACE: &[u8] = &[0xfa, 0xce];
 
-fn guard(key: &[u8], label: &str) -> identity::Key {
-    identity::Key {
+fn guard(key: &[u8], label: &str) -> identity_role::Key {
+    identity_role::Key {
         scheme: abi::Scheme::MlDsa65,
         key: key.to_vec(),
         label: Some(label.into()),
@@ -23,10 +23,10 @@ fn guard(key: &[u8], label: &str) -> identity::Key {
     }
 }
 
-fn guards() -> [identity::Key; 2] {
+fn guards() -> [identity_role::Key; 2] {
     [
         guard(FACE, "iPhone (Face ID)"),
-        guard(&[0x0d], identity::RECOVERY_KEY_LABEL),
+        guard(&[0x0d], identity_role::RECOVERY_KEY_LABEL),
     ]
 }
 
@@ -271,7 +271,7 @@ fn words_on_paper_are_named_where_nothing_else_is_left() {
     *book.guards.borrow_mut() = guards()[1..].to_vec();
     let mut cx = on(&book, GuardHere::default());
     press(&mut cx, "approval-alike-3");
-    let keys = identity::RECOVERY_KEY_LABEL;
+    let keys = identity_role::RECOVERY_KEY_LABEL;
     assert!(cx.has_text(&say!(this_device_cant_check_you, keys)));
 }
 

@@ -1,12 +1,12 @@
-//! The program: init registers its hooks with conversations and opens the door's lane, an upgrade
-//! begins its walks over older rows, sends the letters it cut off on their way again and books what
-//! later runs owe, then one match over every op and every query.
+//! The program: init opens the door's lane, an upgrade begins its walks over older rows, sends the letters
+//! it cut off on their way again and books what later runs owe, then one match over every op and every
+//! query.
 use ::program::requires::{Halo, OnAComputer, Requires, WorksFor};
 use ::program::tools::Tools;
 use ::program::{Awaiting, Ctx, Error, ExecCtx, Program, QueryCtx};
 use abi::open::Open;
 use abi::role::halo::Capability;
-use halo_contract::Class;
+use halo_role::Class;
 
 use crate::upgrade::{ASKS, MOVES};
 use crate::{BODY, LANE, Op, PROGRAM, Query, Reply};
@@ -15,25 +15,28 @@ use crate::{closing, discussed, keys, later, letters, mailboxes, mails, names, n
 pub struct Email;
 
 fn open_lanes(ctx: &ExecCtx) -> Result<(), Error> {
-    halo_contract::open_lane(ctx, LANE, Class::Client)
+    halo_role::open_lane(ctx, LANE, Class::Client)
 }
 
 impl Program for Email {
     const NAME: &'static str = PROGRAM;
     const IMPLEMENTS: Option<::program::implements::Implements> =
-        Some(::program::implements!(Email: notifier_trait));
+        Some(::program::implements!(Email: notifier_trait, resource_trait));
     type Op = Op;
     type Query = Query;
     type Reply = Reply;
     const ENDS: &'static str = Op::ENDS;
+    const OWNS: &'static [::program::owns::Owns] =
+        &[email_contract::ADDRESSES.owned(&[("en", "Email addresses"), ("ko", "이메일 주소")])];
     const ANSWERS: Option<::program::answers::Answers<Query, Reply>> = Some(Query::ANSWERS);
 
     const REQUIRES: Requires = Requires {
-        programs: &[conversations_contract::PROGRAM],
+        programs: &[],
         roles: &[
             egress_trait::NAME,
             ::program::abi::role::SCHEDULER,
-            encryption_contract::ROLE,
+            encryption_role::ROLE,
+            messaging_trait::NAME,
             notifications_trait::NAME,
         ],
         halo: Some(Halo {
@@ -63,7 +66,6 @@ impl Program for Email {
     fn init(ctx: &ExecCtx, _params: &[u8]) -> Result<(), Error> {
         moves::founded(ctx, MOVES);
         ctx.blob_unread(BODY);
-        discussed::register(ctx);
         open_lanes(ctx)
     }
 
@@ -74,7 +76,6 @@ impl Program for Email {
             moves::carry_on(ctx, MOVES, &Op::CarryOn)
         })?;
         ctx.blob_unread(BODY);
-        discussed::register(ctx);
         letters::cut_off(ctx)?;
         later::go_on(ctx)?;
         open_lanes(ctx)
@@ -99,10 +100,10 @@ impl Program for Email {
             Query::Mail { mail } => Reply::Mail(mails::mail(ctx, mail)?.map(Into::into)),
             Query::Wanted { signed } => Reply::Wanted(mails::wanted(ctx, &signed)?),
             Query::Discussable { kind, id } => {
-                Reply::Discussable(discussed::discussable(ctx, &kind, &id)?)
+                Reply::Discussable(discussed::access(ctx, &kind, &id)?.map(Into::into))
             }
             Query::MayPost { kind, id, sender } => {
-                Reply::MayPost(discussed::may_post(ctx, &kind, &id, &sender)?)
+                Reply::MayPost(!discussed::admits(ctx, &kind, &id, vec![sender])?.is_empty())
             }
             Query::Members { kind, id, accounts } => {
                 Reply::Members(discussed::members(ctx, &kind, &id, accounts)?)
@@ -133,7 +134,7 @@ impl Program for Email {
 
 impl Awaiting for Email {
     async fn execute(ctx: Ctx, op: Op) -> Result<(), Error> {
-        halo_contract::signed_by_an_account_or_node(&ctx)?;
+        halo_role::signed_by_an_account_or_node(&ctx)?;
         match op {
             Op::Connect { carrier } => mailboxes::connect(&ctx, carrier),
             Op::Open { address, readers } => mailboxes::open(&ctx, &address, readers),

@@ -1,9 +1,9 @@
 //! A vote that passed, as the link to it opens it: what it was for, and what of it was not done and why.
-//! valset says which part its program refused and which programs were left out, and programs why, and which
-//! change it took never landed (README).
+//! valset says which part its program refused and which programs were left out, and the program that keeps the
+//! programs why, and which change it took never landed (README).
 use std::collections::BTreeMap;
 
-use programs_contract::{Change, Doing, Op as Programs, PageRequest, Unlanded};
+use programs_role::{Came, Change, Course, Doing, Op as Programs, PageRequest, Which, ask};
 use schedule_view::why_unlanded;
 use valset_contract::{Done, Motion, Outcome, Passed as Kept, programs_op};
 use view::prelude::*;
@@ -56,7 +56,8 @@ fn programs_ops(kept: &Kept) -> Vec<Programs> {
 
 /// Why each of the vote's changes that programs left out, or took and never landed, is not there, by program.
 /// A row is the vote's where programs had that very change between the vote and the last answer to it. The
-/// newest is listed first, so the first one that ended before the vote ends the walk.
+/// newest is listed first, so the first one that ended before the vote ends the walk. No reasons where the
+/// program that keeps the programs keeps no such rows.
 async fn reasons(
     host: &Host,
     kept: &Kept,
@@ -68,27 +69,37 @@ async fn reasons(
     }
     let mut after = None;
     let passed = kept.decision.height;
-    let is_the_votes = |row: &&Unlanded| {
-        let was_there = |asked: programs_contract::Asked| {
-            asked.height <= kept.answered && row.ended.height >= passed
-        };
-        changes.contains(&&row.change) && row.asked.is_some_and(was_there)
-    };
     loop {
-        let page = PageRequest::resume(after, PAGE);
-        let unlanded = host.query_where_known(programs_contract::ask::Unlanded { page });
-        let Some(unlanded) = unlanded.await? else {
+        let asked = ask::Changes {
+            of: Which::Unlanded,
+            page: PageRequest::resume(after, PAGE),
+        };
+        let Some((_, page)) = host.query_where_offered(asked).await? else {
             return Ok(reasons);
         };
-        for row in unlanded.items.iter().filter(is_the_votes) {
-            reasons.insert(row.program.clone(), why_unlanded(&row.why));
+        after = page.next;
+        for row in page.items.iter().filter_map(|row| row.read()) {
+            let Course {
+                change,
+                asked,
+                came,
+                ..
+            } = row;
+            let Came::Unlanded { ended, why, .. } = came else {
+                continue;
+            };
+            if ended.height < passed {
+                return Ok(reasons);
+            }
+            let was_there = asked.is_some_and(|asked| asked.height <= kept.answered);
+            let is_the_votes = was_there & changes.contains(&&change);
+            if is_the_votes {
+                reasons.insert(change.program().to_owned(), why_unlanded(&why));
+            }
         }
-        let is_from_before = |row: &Unlanded| row.ended.height < passed;
-        let is_the_last = unlanded.next.is_none() || unlanded.items.iter().any(is_from_before);
-        if is_the_last {
+        if after.is_none() {
             return Ok(reasons);
         }
-        after = unlanded.next;
     }
 }
 
@@ -122,6 +133,8 @@ pub async fn read(host: &Host, id: &str) -> Result<Option<Passed>, Error> {
         request: None,
         unasked: Vec::new(),
         answered_at: None,
+        page: None,
+        nodes: None,
     };
     let asked_by = match kept.asked_by {
         Some(account) => Some(who::name(host, account).await?),

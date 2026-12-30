@@ -11,7 +11,7 @@ use super::{On, danger, group, unread, verb, vote, went};
 use crate::core::Core;
 use crate::core::goes::ByVote;
 use crate::core::releases::{Arrival, Files};
-use crate::core::standing::Computer;
+use crate::core::standing::{Computer, Stands};
 use crate::{Bringing, Busy, Place, Software};
 
 mod computers;
@@ -168,9 +168,13 @@ fn goes(on: On, core: &Core, cx: &mut Context<Software>) -> Option<Div> {
 
 fn pane(on: On, place: Place, by: Named, cx: &mut Context<Software>) -> Stateful<Div> {
     let title = super::title(Some(on.shelf), &place);
-    let what = match place {
-        Place::Halo => say!(it_runs_agents_and_apps),
-        _ => say!(every_computer_of_this_network),
+    let standing = on.view.core.ready().map(|core| &core.standing);
+    let by_vote = standing.is_none_or(|standing| standing.stands != Stands::ByEachOwner);
+    let what = match (&place, by_vote) {
+        (Place::Halo, true) => say!(it_runs_agents_and_apps),
+        (Place::Halo, false) => say!(whoever_runs_computer_updates_halo),
+        (_, true) => say!(every_computer_of_this_network),
+        (_, false) => say!(whoever_runs_computer_updates_core),
     };
     let head = detail::head(on, by, title, state(on, &place), None);
     let top = design::section(on.theme).child(head);

@@ -4,7 +4,7 @@ A network shows itself by a few things it has one of: a logo, a line about itsel
 reported, and what its screens say. profile keeps them, and every ducktape network answers them the same way, so any app
 draws any network's logo.
 
-The owners of the network write them (`Owners` answers their group, ownership's `Members` who is in it) and everybody
+The owners of the network write them (`Owners` answers their group, ownership's `GroupWith` who is in it) and everybody
 reads them. An agent is seldom among them: an op refused for that names whom to ask, through approvals. The network's
 name was fixed as it was founded and is changed nowhere. A person's or an agent's own name and picture are identity's.
 
@@ -133,9 +133,9 @@ screen: one can be used once all of its own sentences are put, and the others fo
    ```
 
    Only an owner puts the first line of a network. Where that isn't you, ask one for it through approvals in one request
-   with a second op, which lets you put all the others: ownership's `{"amend_item": {"program":
-   "ducktape-industries/profile", "key": {"utf8": "say"}, "name": "Who words the screens", "add": [{"account": 41}],
-   "remove": [], "like": null}}`.
+   with a second op, which lets you put all the others: ownership's `{"let_write": {"program":
+   "ducktape-industries/profile", "key": {"utf8": "say"}, "name": "Who words the screens", "to": {"amended": {"add":
+   [{"account": 41}], "remove": []}}, "like": null}}`.
 2. **Put a whole screen, the one they use most, before you say that it is ready.** A screen speaks the language as soon
    as the crate named after it (`chat-view`) has one line, and what has none stays English, so somebody who reads no
    English can't use one that is done in part. Go through it with
@@ -164,16 +164,21 @@ program).
 
 # Inside profile
 
-It fills the role `profile`, and its screens and every view reach it by the trait of that name
-(`crates/traits/profile`, `src/by_trait.rs`): `Entries` and what a program that shows a network needs beside
-them, and `Set` and `Clear`. Which languages are listed (`Languages`) is only its own screen's to ask, and `Say`
-is an owner's or whoever they let in.
+It fills the role `profile`, and every other program's screen reads it by the trait of that name
+(`crates/traits/profile`, `src/by_trait.rs`): `Entries`, `LinkedLogos` and `Said`. Nothing is written by the trait.
+What the profile takes, who writes it and which languages are listed is asked and set on its own screen, by its own
+`Kinds`, `Owners`, `Languages`, `Set` and `Clear`, and a screen that offers the logo, as Network settings does, frames
+that one. `Say` is an owner's or whoever they let in.
 
 ## The network mark
 
 The program ships `profile-view`. Its headless half reads `Entries` for `logo` on connection and again after changes. It passes the digest of the stored picture or an explicit clear to shells advertising `host.network_mark`. A failed read is not a clear. Other shells can still use the profile screen. The shell does not need to understand this program's entries or watch its tables.
 
-The screen is `logo-view` (crates/sdk/logo-view), which Network settings (crates/app/network-view) shows too. It reads `Kinds`, `Owners` and ownership's `InGroup` before offering edits. The program still authorizes each write. Picking a file puts its bytes on the network; only after the network holds the blob does the view submit `Set`. Pictures are drawn from the network, never from the file picker. `Clear` removes the logo without changing any other entry.
+The screen shows the logo (`profile-view`'s `logo.rs`), and for a member of the network's owners group a press that takes another file or clears it. Network settings (crates/app/network-view) frames it, and in a frame it has no head of its own. It reads `Kinds`, `Owners` and ownership's `InGroup` before offering edits. The program still authorizes each write. Picking a file puts its bytes on the network; only after the network holds the blob does the view submit `Set`. Pictures are drawn from the network, never from the file picker. `Clear` removes the logo without changing any other entry.
+
+By ear the picture says whose logo it is, or that the network has none and which letter stands for it, and a logo changed or removed is said as it lands, since the picture alone shows it. Remove asks first, since nothing brings the picture back: Remove and Keep stand in the presses' place, with what everyone will see instead, until it is kept or the network has answered. The question is about the logo it was asked of, so it ends where that one is gone or another stands.
+
+While another picture goes up the logo that stands stays drawn and nothing under it moves: the press that took the file says how far it is (Choosing, Uploading, Saving), with Cancel beside it until the picture is being saved. The new one is drawn once its bytes are here, over the one before it.
 
 ## Entries
 
@@ -201,15 +206,15 @@ A new kind of information is a new name added at the end of that table. A name i
 
 A view brings what it says in the languages of its crate's `pack/` folder (view SDK README, "The language a view speaks"). They come with the program to every network that runs it, so a language for everyone is a file more in each pack and nothing here. A network that wants a sentence worded its own way, or a language its programs do not bring, in any that Unicode's CLDR knows, puts lines of its own here. Every view it runs says them from then on, with no build and no update of the app, and no other network does.
 
-A line is kept by its language, the crate whose pack has the sentence, the sentence's name there and the English it was put for. The English is part of the place, so a changed sentence is never said with the translation of the old one, and lines for both stand side by side while views built from either run. What a running view says, in English and by name, is the section `ducktape.words` of its code: a line of JSON for each crate it draws with, and one for what its manifest shows (`chat-view/manifest`), its name among them. `Sentences` asks programs for it (`CarriedBy`) and answers it as text, each sentence beside the line kept here, so whoever translates needs no way to read bytes.
+A line is kept by its language, the crate whose pack has the sentence, the sentence's name there and the English it was put for. The English is part of the place, so a changed sentence is never said with the translation of the old one, and lines for both stand side by side while views built from either run. What a running view says, in English and by name, is the section `ducktape.words` of its code: a line of JSON for each crate it draws with, and one for what its manifest shows (`chat-view/manifest`), its name among them. `Sentences` asks the programs role for it (`Carries`, with the program and that section) and answers it as text, each sentence beside the line kept here, so whoever translates needs no way to read bytes.
 
 `Say` takes only lines that can be said: `language::fits` holds each to its English, and refuses one that takes a value the English does not give or leaves out one it shows. Whether a sentence may be worded at all is not known here: a view never says a network's line for a sentence its crate closed.
 
-A view asks `Spoken` with its reader's languages and hears it as a standing question. The answer is the language it speaks and, for each crate it says sentences of, the revision that crate's lines were last changed at, so the view reads `Said` only for what moved. The first crate asked is the view's own: a language is spoken once that crate has a line in it, and what the network has no line for is said as the view brings it, else in English. `Spoken` carries the language's plural forms and digits with it (`Numbers`, from CLDR), so a view built before the language was put counts in it rightly.
+A view asks the trait's `Said` with its reader's languages and what it has of an earlier answer (`Has`), and hears it as a standing question. The answer is the language it speaks, for each crate it says sentences of the revision that crate's lines were last changed at, and the lines of those the view has not at that revision, so it opens without reading again what its device keeps. This program's own `Spoken` and `Said` answer the two apart. The first crate asked is the view's own: a language is spoken once that crate has a line in it, and what the network has no line for is said as the view brings it, else in English. `Spoken` carries the language's plural forms and digits with it (`Numbers`, from CLDR), so a view built before the language was put counts in it rightly.
 
-The app's own sentences, its menus and Settings, are worded the same way, with no update of it. `profile-view`'s headless half (`words.rs`) hears from the app which languages its reader wants, which it brings itself and which of its crates speak (`host.words_wanted`), asks `Languages` for what Settings offers, every language any screen has a line in, and `Spoken` and `Said` for the lines, and hands both to the app (`host.network_words`). The app draws the programs' names, groups and menu labels too, so it asks for `<view>/manifest` of each view in its rail beside its own crates. In a language the app brings, one line of any of these is enough to be heard; in another `ducktape-app` has to have one. The app checks each itself, and knows nothing of this program. Each sentence of its own that a network may word, in English, by its crate and its name, is in `/app/sentences.json` of a node that serves the web app; one of its crate `ducktape-app` names the language itself (`this_language`), and Settings shows a language with no line for that by its bare tag.
+The app's own sentences, its menus and Settings, are worded the same way, with no update of it. `profile-view`'s headless half (`words.rs`) hears from the app which languages its reader wants, which it brings itself and which of its crates speak (`host.words_wanted`), asks `Languages` for what Settings offers, every language any screen has a line in, and the trait's `Said` for the lines, and hands both to the app (`host.network_words`). The app draws the programs' names, groups and menu labels too, so it asks for `<view>/manifest` of each view in its rail beside its own crates. In a language the app brings, one line of any of these is enough to be heard; in another `ducktape-app` has to have one. The app checks each itself, and knows nothing of this program. Each sentence of its own that a network may word, in English, by its crate and its name, is in `/app/sentences.json` of a node that serves the web app; one of its crate `ducktape-app` names the language itself (`this_language`), and Settings shows a language with no line for that by its bare tag.
 
-Who may put lines is ownership's to say, not this program's: one owned row, `say`, stands for them all. A member of the owners group sends the first `Say`, which gives the row to the group. From then on the row's policy judges, and an owner lets an account, a program or a group in with ownership's `AmendItem` on the key `say`.
+Who may put lines is ownership's to say, not this program's: one owned row, `say`, stands for them all. A member of the owners group sends the first `Say`, which gives the row to the group. From then on the row's policy judges, and an owner lets an account, a program or a group in with ownership's `LetWrite` on the key `say`.
 
 ## Linked networks
 

@@ -1,7 +1,8 @@
 //! What an address's mail is encrypted under: its key at the role `encryption` from the first its readers'
 //! devices make, and until then the last key it had of its own.
 use ::program::code;
-use encryption_contract::{KEY_BEHIND, NO_KEY, Op as Told, PUBLIC, SCHEME};
+use encryption_role::{KEY_BEHIND, NO_KEY, Op as Told};
+use other_encryption::SCHEME;
 
 use super::hosted::*;
 use crate::*;
@@ -25,7 +26,7 @@ fn an_address_takes_mail_from_its_first_key_on_and_under_the_newest_alone() {
         bound_to: PROGRAM.into(),
         version: 1,
         scheme: SCHEME.into(),
-        public: vec![1; PUBLIC],
+        public: PUBLIC.to_vec(),
     };
     let takes = (Taking::Mail, Some(under));
     assert_eq!((mailbox.taking, mailbox.under.0), takes);

@@ -2,7 +2,7 @@
 use super::*;
 use crate::accounts::AccountList;
 use crate::decode::scheme;
-use identity_contract::Account;
+use identity_role::{Account, Known};
 use view::Rems;
 use view::design::{Further, Ladder};
 
@@ -81,14 +81,14 @@ pub(super) fn accounts(
 fn account_row(
     view: &Explorer,
     list: &AccountList,
-    account: &Account,
+    account: &Known,
     theme: &Theme,
 ) -> Stateful<Div> {
     let name = view.called(account);
     let sent = list.sent_by(account.number);
-    let face = design::face(view.wearer(account), design::size::AVATAR, theme);
+    let face = design::face(view.wearer(account.number), design::size::AVATAR, theme);
     let kind = view.kind_of(account);
-    let devices = say!(devices, account = account.keys().len());
+    let devices = say!(devices, account = account.keys as usize);
     let says = [
         Some(say!(
             number_number_kind_devices,
@@ -249,14 +249,15 @@ fn title(
     cx: Cx,
     theme: &Theme,
 ) -> impl IntoElement {
-    let name = view.called(account);
+    let known = Known::of(account);
+    let name = view.called(&known);
     let about = say!(
         account_number_account_devices,
         number = account.number,
-        account = view.kind_of(account),
+        account = view.kind_of(&known),
         keys = account.keys().len()
     );
-    let face = design::face(view.wearer(account), PAGE_AVATAR, theme);
+    let face = design::face(view.wearer(account.number), PAGE_AVATAR, theme);
     div()
         .flex()
         .items_center()
@@ -316,7 +317,7 @@ fn open_dm(link: String, theme: &Theme) -> AnyElement {
 pub(super) fn key_id(
     view: &Explorer,
     index: usize,
-    key: &identity_contract::Key,
+    key: &identity_role::Key,
     cx: &Context<Explorer>,
     look: (&Ladder, &Theme),
 ) -> Div {
@@ -329,7 +330,7 @@ pub(super) fn key_id(
         .child(super::short_hash(view, named, &key.key, cx, look))
 }
 
-pub(super) fn last_used(page: &OpenAccount, key: &identity_contract::Key) -> Div {
+pub(super) fn last_used(page: &OpenAccount, key: &identity_role::Key) -> Div {
     match page.last_signed(&key.key) {
         Some(last) => aged(last, words::last_used),
         None if page.knows_activity() => mono(say!(not_used_lately)),

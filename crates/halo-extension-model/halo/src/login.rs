@@ -15,7 +15,7 @@ use crate::{hosted, sending, taking};
 #[cfg(test)]
 mod tests;
 
-type Acting = Option<(u64, identity_contract::Account)>;
+type Acting = Option<(u64, identity_role::Account)>;
 
 fn unsigned() -> Error {
     unauthorized("this ask is not signed by a key that acts as an account")
@@ -64,23 +64,20 @@ fn added_by(ctx: &Ctx, account: &contract::Registered) -> Result<Option<u64>, Er
     Ok(kept.map(|kept| kept.owner()))
 }
 
-async fn identity(
-    ctx: &Ctx,
-    query: &identity_contract::Query,
-) -> Result<identity_contract::Reply, Error> {
-    hosted::asked(ctx, identity_contract::PROGRAM, query).await
+async fn identity(ctx: &Ctx, query: &identity_role::Query) -> Result<identity_role::Reply, Error> {
+    hosted::asked(ctx, ctx.env().role(abi::role::IDENTITY)?, query).await
 }
 
 async fn acting(ctx: &Ctx, key: &[u8]) -> Result<Acting, Error> {
-    let of_key = identity_contract::Query::OfKey { key: key.to_vec() };
-    let identity_contract::Reply::Number(number) = identity(ctx, &of_key).await? else {
+    let of_key = identity_role::Query::OfKey { key: key.to_vec() };
+    let identity_role::Reply::Number(number) = identity(ctx, &of_key).await? else {
         return Err(wrong_state("identity answered OfKey with another reply"));
     };
     let Some(number) = number else {
         return Ok(None);
     };
-    let get = identity_contract::Query::Get { number };
-    let identity_contract::Reply::Account(held) = identity(ctx, &get).await? else {
+    let get = identity_role::Query::Get { number };
+    let identity_role::Reply::Account(held) = identity(ctx, &get).await? else {
         return Err(wrong_state("identity answered Get with another reply"));
     };
     Ok(held.map(|held| (number, held)))

@@ -1,7 +1,7 @@
 //! What an upgrade does before anyone meets the new code: the rows earlier builds kept are brought to
 //! what this one reads, a page a run.
+use crate::tables::{MAY, OPEN_SLOTS, OWNER_GRANTS};
 use ::program::{Error, ExecCtx};
-use halo_contract::tables::{MAY, OPEN_SLOTS, OWNER_GRANTS};
 use moves::Move;
 
 use crate::Op;

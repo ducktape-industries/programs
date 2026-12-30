@@ -11,7 +11,7 @@ use email_sealed::{
     Answered, Asks, Held, Keys, Mailboxes, Opens, Unread, people, says_nothing, thing,
 };
 use encryption_client::Usable;
-use encryption_contract::Ask;
+use encryption_role::Ask;
 use error::Error;
 use mail::reading::Read;
 use mls_view::{Device as _, Entry, Store as _, entry, ready};
@@ -89,7 +89,7 @@ impl<N: Net> Person<N> {
     }
 
     pub(crate) async fn has_encryption(&self) -> Result<bool, Stop> {
-        let encryption = self.mail.filling(encryption_contract::ROLE).await?;
+        let encryption = self.mail.filling(encryption_role::ROLE).await?;
         Ok(encryption.is_some())
     }
 

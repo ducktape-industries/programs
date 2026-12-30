@@ -191,8 +191,40 @@
               8,
               "ScheduleInTurn",
               "Op__ScheduleInTurn"
+            ],
+            [
+              9,
+              "Book",
+              "Op__Book"
             ]
           ]
+        }
+      }
+    ],
+    [
+      "Op__Book",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "when",
+                "When"
+              ],
+              [
+                "target",
+                "String"
+              ],
+              [
+                "payload",
+                "Vec<u8>"
+              ],
+              [
+                "told",
+                "Option<Vec<u8>>"
+              ]
+            ]
+          }
         }
       }
     ],
@@ -342,6 +374,26 @@
               1,
               "Some",
               "Receipt"
+            ]
+          ]
+        }
+      }
+    ],
+    [
+      "Option<Vec<u8>>",
+      {
+        "enum": {
+          "tag_width": 1,
+          "variants": [
+            [
+              0,
+              "None",
+              "()"
+            ],
+            [
+              1,
+              "Some",
+              "Vec<u8>"
             ]
           ]
         }
@@ -660,6 +712,10 @@
               [
                 "ScheduleTold",
                 "u64"
+              ],
+              [
+                "Book",
+                "Option<u64>"
               ]
             ]
           }
@@ -937,6 +993,11 @@
               2,
               "ThisBlock",
               "When__ThisBlock"
+            ],
+            [
+              3,
+              "InTurn",
+              "When__InTurn"
             ]
           ]
         }
@@ -951,6 +1012,14 @@
               "u64"
             ]
           }
+        }
+      }
+    ],
+    [
+      "When__InTurn",
+      {
+        "struct": {
+          "fields": "empty"
         }
       }
     ],

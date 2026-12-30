@@ -26,22 +26,22 @@ email-contract = { path = "../email/contract" }
 # a mailbox's key, its mails opened and its letters sealed
 email-sealed = { path = "../../sdk/email-sealed" }
 # what encrypts and decrypts under a mailbox's key on this device, and what other programs' code asks of Email's
-encryption-contract = { path = "../encryption/contract", features = ["view"] }
+encryption-role = { path = "../../roles/encryption", features = ["view"] }
 # how a reader has their inboxes stand, on every device of their account
 files-sealed = { path = "../../sdk/files-sealed", features = ["view", "personal"] }
 # what a paste holds: words, or files its words only name
 file-reads = { path = "../../lib/file-reads" }
 futures.workspace = true
 # whom a mailbox may be opened to: the people of this network
-identity-contract = { path = "../../system/identity/contract" }
+identity-role = { path = "../../roles/identity" }
 mail = { path = "../../lib/mail" }
 # a mail's words, drawn with the web addresses in them as links
 markdown = { path = "../../sdk/markdown" }
 # the keys of the accounts that read a mailbox, for "Encryption details"
-mls-contract = { path = "../mls/contract" }
+mls-role = { path = "../../roles/mls" }
 mls-view = { path = "../../sdk/mls-view", features = ["view"] }
 # whether the reader is one of the network's owners, who open mailboxes, and who decides about one
-ownership-contract = { path = "../../system/ownership/contract" }
+ownership-role = { path = "../../roles/ownership" }
 # who decides about an address, in the words of the policies
 policy-view = { path = "../../sdk/policy-view" }
 # the document a mail and a letter are

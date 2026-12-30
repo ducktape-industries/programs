@@ -24,7 +24,7 @@ Was the other network offered as this one was founded (`{"offered": {"after": nu
 5. **The other side links back.** With its door open for those roles (`OpenDoor`, asked there), its network does so by itself as this one's first letter arrives, if yours was founded on protocol version 21 or later (valset's `ProtocolStart`). Otherwise its people send the same three ops for this network, with your link's number as `peer`.
 6. **See that it stands.** `Link` answers a `peer` and `refused` null, which takes no more than a letter each way once both sides' computers are up. Then use it: "Open a room with the other network", below, or release's guide for its updates.
 
-As a vote, each op here goes into valset's `Ask` as an op of the role `crosspond`: `{"ask": {"motion": {"role": {"role": "crosspond", "op": {"open": {…}}}}, "note": "Links us with harbor, so that we can talk with its people."}}`. `Relays` needs the number `Open` answered, so it is a second ask. `Decide` names the network by its id, so it goes in either.
+As a vote, each op here goes into valset's `Propose` as an op of the role `crosspond`: `{"propose": {"motion": {"role": {"role": "crosspond", "op": {"open": {…}}}}, "note": "Links us with harbor, so that we can talk with its people."}}`. `Relays` needs the number `Open` answered, so it is proposed second. `Decide` names the network by its id, so it goes in either.
 
 What most often goes wrong: `peer` stays null. Read `refused` first. Where it is null too, the other side has not linked back: its door is shut, or its people have not sent their half. A network whose crosspond is much older than this one's may not read how this one joins, and links by itself once it has updated.
 
@@ -75,7 +75,7 @@ Offer it where it helps: somebody is stuck on what the people there would know, 
 
 1. **See whether it is open.** `{"links": {"after": null, "limit": 8}}` names the `roles` of each link. Where this one's hold `crosspond/messaging`, go to step 4. Before there is a link, `RoleFrom` says whether the yes was given: a founding may have left its founder a request for it, so look among what waits for them (approvals' `Asked`) and point to that one.
 2. **Say what it brings before they answer.** From then on everyone of that network can write to the people here, in the room and directly, and ask this network's agents, and those answers run on the model accounts of this network. The link takes that back only as a whole role, not person by person.
-3. **On their yes, one `Decide`:** `{"decide": {"network": "<the other network's id>", "decision": {"take": {"role": "crosspond/messaging", "welcome": null}}}}`. It holds for the link there is and for each later one to that network, and may be asked before there is any. By the validators' vote, it goes into valset's `Ask` as an op of the role `crosspond`.
+3. **On their yes, one `Decide`:** `{"decide": {"network": "<the other network's id>", "decision": {"take": {"role": "crosspond/messaging", "welcome": null}}}}`. It holds for the link there is and for each later one to that network, and may be asked before there is any. By the validators' vote, it goes into valset's `Propose` as an op of the role `crosspond`.
 4. **Open the room** with chat's `{"open_pond": {"link": 3}}`, which you may send yourself. Its id is `pond@3`. Have the other network open the same role for its link to you: until then their words arrive here and yours do not arrive there.
 5. **Listen to it** (conversations' `Listen`), so that an answer from there reaches you, and bring a fault there with what you saw.
 
@@ -135,7 +135,7 @@ A network names itself, so two may take one name, and one may take yours. `Calle
 
 # Inside crosspond
 
-What a change to this program needs, or another halo, network or program that speaks with it. It fills the `crosspond` role, whose `Op`, `Query` and `Reply` are `contract/`. That crate holds nothing of the light client's commonware crates, so a view or another program links it alone. Checks: `src/rules.rs` and `src/light.rs`; queries: `src/queries.rs`; tables: `src/state.rs`.
+What a change to this program needs, or another halo, network or program that speaks with it. It fills the `crosspond` role: what whoever fills it is asked stands in `crates/roles/crosspond`, `tests/role.rs` holds this program to it, and `contract/` has those with crosspond's own. That crate holds nothing of the light client's commonware crates, so a view or another program links it alone. Checks: `src/rules.rs` and `src/light.rs`; queries: `src/queries.rs`; tables: `src/state.rs`.
 
 ## What the other programs call
 
@@ -143,7 +143,7 @@ A program of this network reaches crosspond through the `crosspond` trait (`crat
 
 Two things of a link are announced through the subscriptions role at `<crosspond's address>/link/<link>`, each in a run of its own the block after (`src/announced.rs`): that its other end is known, so packets go over it from now on (kind `linked`, its event the link and the network it leads to), and that it closed for good (kind `closed`, its event the link's number). A program whose work waits on the other network with nothing outstanding here subscribes there (`crosspond_trait::announced_at`), as does one that acts on every new link, at the role itself. `Watch` told such a program before that and stays for one built earlier.
 
-The rest of its ops and queries are crosspond's own: how links are opened and kept, what its halo lands, and what core and the validators' vote send.
+What the trait leaves out and a screen or another program still asks is the crosspond role's (`crosspond_role`): what the founding offered and no link reaches yet (`Unlinked`), where a linked network's nodes meet (`Meets`), that an account's card changed (`BringCard`), one more try for a link (`Seek`), and a role opened to whoever has another (`OpenLike`). The rest of its ops and queries are crosspond's own: how links are opened and kept, what its halo lands, and what core and the validators' vote send.
 
 ## How two links pair
 
@@ -167,7 +167,7 @@ crosspond asks no one to carry a packet: its halo placement (`crates/halo-extens
 
 ### When a letter is written
 
-The placement is handed no heads. It follows the rows its work is decided from (`crates/halo-extension-crosspond/halo/src/follows.rs`), so a network where none of them moves starts no run of it, however many blocks pass: each link by a follow of its own (`rows_of_link`), and what no one link owns by one follow for the links it keeps, the blobs asked, the halos named, the roles' programs and halo's coordinators and slots. A role another program comes to fill is followed there, since the placement asks those follows again as the roles' programs move. A link with no relay named has no one to write to, and waits for the row that names one. A run whose rows ask for something this network's own next block brings (a proof the newest close lacks, an op of its own yet to land) ends refused, `not_yet` when nothing failed, and halo hands that follow's work again at each head until a run over it ends well (core README, "Work a slot was handed stays open"). A run that can but wait for the other end, or that has nothing left to say, ends well, and no head brings it back ("A link that waits on its other end", below). Before it takes a link's lock, a run waits until its node proves a close at the height of the block that moved the link's rows (core `prove.from`), which is as soon as the next block is final and before the node has executed it, so a packet leaves with the proof of its own block and waits for no later head. A halo from before the ask refuses it, and so does one whose node proves nothing yet: the run then goes on at once under the newest close. Each walk of a link holds the halo lock `relay/<link>`, and the others `network`, `carrying`, `speaking` and `meeting`; a run that finds its lock held leaves its work open for the next head, but for a link that waits on its other end (below). So a link whose other end never takes the stream opened to it holds up its own letters and no other link's, and at most one run a link is writing. For each link it decides from rows alone whether this end owes the other anything: its own standing newer than what the other end proved it holds, packets past the other end's `next_in`, acks the other end lacks, protocol roles' versions written after the last standing of this end the other end proved it holds, or blobs, pictures and records it wants. A letter that would tell just what a halo's last one told, `wrote/<link>/<key>`, is not written again in the same epoch of this network, by that halo or another. Only then does it prove what is owed under its newest close, open a stream to one of the link's `Relays`, write it as letters and finish the stream: its own `Taken`, as that close holds it even when the row has moved since, the `Header`s the other end lacks to trust its newest close (each validator-set change its node kept after the epoch the other end's standing trusts, core `prove.changes`, in epoch order), the rows it tells every link when the other end's proven standing is older than their last change (`reads`, `meeting`, `halos`), the packets with their cards, the acks and the protocol roles' versions, all as `Rows`, and its `Wants`. What the newest close does not hold yet waits for the next head and is not counted as told.
+The placement is handed no heads. It follows what its work is decided from (`crates/halo-extension-crosspond/halo/src/follows.rs`), so a network where none of it moves starts no run of it, however many blocks pass: of its own rows each link's by a follow of its own (`rows_of_link`), and one each for the links it keeps, the blobs asked and the halos named; and of other programs three questions, to programs which code each name runs and which program fills each role, and to halo where crosspond is placed and where computers meet. A role another program comes to fill is followed there, since the placement asks those follows again as the roles' programs move. A link with no relay named has no one to write to, and waits for the row that names one. A run whose rows ask for something this network's own next block brings (a proof the newest close lacks, an op of its own yet to land) ends refused, `not_yet` when nothing failed, and halo hands that follow's work again at each head until a run over it ends well (core README, "Work a slot was handed stays open"). A run that can but wait for the other end, or that has nothing left to say, ends well, and no head brings it back ("A link that waits on its other end", below). Before it takes a link's lock, a run waits until its node proves a close at the height of the block that moved the link's rows (core `prove.from`), which is as soon as the next block is final and before the node has executed it, so a packet leaves with the proof of its own block and waits for no later head. A halo from before the ask refuses it, and so does one whose node proves nothing yet: the run then goes on at once under the newest close. Each walk of a link holds the halo lock `relay/<link>`, and the others `network`, `carrying`, `speaking` and `meeting`; a run that finds its lock held leaves its work open for the next head, but for a link that waits on its other end (below). So a link whose other end never takes the stream opened to it holds up its own letters and no other link's, and at most one run a link is writing. For each link it decides from rows alone whether this end owes the other anything: its own standing newer than what the other end proved it holds, packets past the other end's `next_in`, acks the other end lacks, protocol roles' versions written after the last standing of this end the other end proved it holds, or blobs, pictures and records it wants. A letter that would tell just what a halo's last one told, `wrote/<link>/<key>`, is not written again in the same epoch of this network, by that halo or another. Only then does it prove what is owed under its newest close, open a stream to one of the link's `Relays`, write it as letters and finish the stream: its own `Taken`, as that close holds it even when the row has moved since, the `Header`s the other end lacks to trust its newest close (each validator-set change its node kept after the epoch the other end's standing trusts, core `prove.changes`, in epoch order), the rows it tells every link when the other end's proven standing is older than their last change (`reads`, `meeting`, `halos`), the packets with their cards, the acks and the protocol roles' versions, all as `Rows`, and its `Wants`. What the newest close does not hold yet waits for the next head and is not counted as told.
 
 ### A link that waits on its other end
 
@@ -362,7 +362,7 @@ list of the ops a linked network may land here.
 other networks and repeats left out, as many as fit beside the packet in one relay frame
 (`cards_room`). Over a link whose letters don't carry a row under its own key, which the format it
 writes in says (`Letters::carries_rows`), the row is `cards/<link><seq>` (`cards_key`) instead, each
-card as an identity `HomeCard`, where a computer and a resource read as a program's own account, in
+card as the older `HomeCard` (`contract/src/card.rs`), where a computer and a resource read as a program's own account, in
 the three kinds those networks know. So the cards are there whenever
 the other end turns out to read them, however late its relay learns that. `Query::Cards { to, seq }`
 answers either as home cards; the row goes with the packet's ack or a `Close`. The relay writes a
@@ -377,18 +377,18 @@ it and that end reads cards. A packet refused raises nothing, since its cards ma
 { account }` when an account's card changes, and crosspond commits, for each link given an older one,
 a packet to the port `crosspond` with no op, sent by its own account, whose cards are the changed
 ones. The end that takes it runs nothing and needs no `Port`: it sends
-identity `Recrossed` for each card, which renews an account that link was already issued here and
-makes none. identity decides that as the message runs, after the cards of the packets before it in
-the same letter, and a card it refuses leaves the packet taken. A network never given a card is told
+identity `Crossed` for the card of each account that link was already issued here, or that an earlier
+packet of the same letter brings, and passes over every other card, since `Crossed` would make an
+account by it. A card identity refuses leaves the packet taken. A network never given a card is told
 nothing. An end says it takes these with the level
 `READS_CHANGES` (2) in its `reads` row; one that doesn't is sent none, and once it does crosspond
 books `BringCards { link }`, which brings what changed before, a page of accounts a block.
 
 Whatever becomes of a picture, a packet with cards is taken as one without. Each packet taken first
 sends identity `Crossed` for every card it carries but its sender's, then issues its sender with
-`Crossed` when the sender's card rides and `Foreign` otherwise, and runs as the account that
-answers. A card naming a picture this network doesn't hold goes to identity marked as not pictured
-(identity takes no card as pictured whose picture it can't hold) and is kept in
+`Crossed` too, by a card of their name alone, older than any other, where the sender's own does not
+ride, and runs as the account that answers. A card naming a picture this network doesn't hold goes
+to identity marked as not pictured (identity takes no card as pictured whose picture it can't hold) and is kept in
 `awaited-pictures/<link><account>` until its picture comes; a newer card of the account replaces it,
 one whose picture is held removes it, and a `Close` removes a page of them. `Query::Waiting { link,
 after, limit }` names each waiting account with the picture its card names.
@@ -396,8 +396,8 @@ after, limit }` names each waiting account with the picture its card names.
 Pictures cross on their own op, `DeliverPictures { link, pictures }`: each is kept as a blob on the
 line `picture/<link><account>` and must be the picture that account's waiting card names
 (`invalid_input` otherwise, and for a picture no card waits for); the card then goes to identity
-whole, as `Recrossed`, since the card it completes made the account or was for one known here. A relay's letter names the pictures its cards wait for (`Wants.pictures`),
-and the other end writes them back as `DeliverPictures`, packed into as few letters as fit. A relay serves a picture only when it is the
+whole, as `Crossed`, where that account was issued here, and nowhere else. A relay's letter names
+the pictures its cards wait for (`Wants.pictures`), and the other end writes them back as `DeliverPictures`, packed into as few letters as fit. A relay serves a picture only when it is the
 one its own identity's card of that account names, and passes over one its node doesn't hold or
 that fills more than a frame alone: that card keeps waiting, and no packet waits for it.
 
@@ -417,6 +417,8 @@ An attempt that opened no link ends there: `reaching/<network>` keeps the reason
 - While that row stands, a `Port` that leaves out one of that network's links is refused `wrong_state`: it says something of one link, the decision of the network, and only `StopTaking` takes the decision back.
 - **`StopTaking { role }`** drops that row and shuts the role on every open link to that network, whichever way it was open: by a `Port`, by a `Take` or because the link joined while the door named the role. A role its program takes from every link (`EveryLink`) is refused `wrong_state`, as it is by `Port`, since it would stay open.
 - **`Part`** drops every such row, gives up a link `Reach` is still opening and closes each open link to that network. What the founding offered stays, so a vote may link the two again.
+
+`OpenLike { role, like }` opens one role to every network that has another, for an app that comes to use two where it used one. Each has the new one as it has the old: by name where a port names its link, by the door where the door let it in, by a decision that waits for its link, and from now on by the door where the door gives the old one. A vote for it names the role alone, so a network linked while the vote runs is let in too.
 
 `RoleFrom` and `LinkedWith` ask by the network's id too: whether a link to it is open, was, or never was, a link whose other end is not known yet counting for nothing. So whoever waits for a link sees that the yes was given and that the link has yet to open.
 

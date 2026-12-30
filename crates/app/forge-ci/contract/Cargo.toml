@@ -11,6 +11,6 @@ forge-contract = { path = "../../forge/contract" }
 # what a run says of itself reaches forge-ci as one of these events
 pending-trait = { path = "../../../traits/pending" }
 program = { path = "../../../sdk/program" }
-scheduler-contract = { path = "../../../system/scheduler/contract" }
+scheduler-role = { path = "../../../roles/scheduler" }
 store = { path = "../../../sdk/store" }
 

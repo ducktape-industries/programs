@@ -98,8 +98,8 @@ fn at_a_wait(view: &Tasks, task: &Head, wait: &Wait) -> Vec<AtIt> {
         return Vec::new();
     }
     let place = view.place_of(task.id, wait);
-    let (owner, wait) = (task.owner, wait.clone());
-    let there = move |work: &AtWork| hands::at_a_wait(work, owner, &wait, &place);
+    let (owner, wait, kinds) = (task.owner, wait.clone(), view.kinds().clone());
+    let there = move |work: &AtWork| hands::at_a_wait(work, owner, &wait, (&place, &kinds));
     view.at_work().tells(there)
 }
 

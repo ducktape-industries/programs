@@ -2,27 +2,16 @@
 //! asked as somebody finishes the task, never remembered, so one that is gone, refuses the question or
 //! says nothing of its links keeps no task, and neither does what an account kept open once it is
 //! revoked. Whoever set it, and whoever asked for the task, lift it with no question asked of anyone.
-use ::program::{Error, ExecCtx, QueryCtx, unauthorized, unexpected_reply, wrong_state};
+use ::program::{Error, ExecCtx, QueryCtx, unauthorized, wrong_state};
 use abi::open::Open;
-use identity_contract::Standing;
 use store::ends::{Said, WaitEnd};
 
 use crate::rules::{address, stamp, stored, will_end};
 use crate::state::KEPT_OPEN;
 use crate::{KeptOpen, PageRequest, PageResponse, TaskId};
 
-const IDENTITY: &str = identity_contract::PROGRAM;
-
 fn is_revoked(ctx: &QueryCtx, account: u64) -> Result<bool, Error> {
-    let asked = identity_contract::Query::Standings {
-        accounts: vec![account],
-    };
-    match ctx.query(IDENTITY, &asked)? {
-        identity_contract::Reply::Standings(standings) => {
-            Ok(standings.first() == Some(&Some(Standing::Revoked)))
-        }
-        other => Err(unexpected_reply(IDENTITY, "Standings", &other)),
-    }
+    Ok(identity_role::known(ctx, account)?.is_some_and(|known| known.revoked()))
 }
 
 /// Whether the link's own program says its end is still to come: one that refuses to answer does not.

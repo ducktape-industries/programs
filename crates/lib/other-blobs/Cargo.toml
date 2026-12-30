@@ -1,0 +1,18 @@
+[package]
+name = "other-blobs"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish = false
+
+[dependencies]
+abi = { workspace = true }
+awaits-role = { path = "../../roles/awaits" }
+blob = { workspace = true }
+blobs-role = { path = "../../roles/blobs" }
+borsh = { workspace = true }
+program = { path = "../../sdk/program" }
+validators-role = { path = "../../roles/validators" }
+
+[dev-dependencies]
+conformance = { path = "../../sdk/conformance" }

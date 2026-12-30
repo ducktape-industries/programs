@@ -21,25 +21,20 @@ required-features = ["examples"]
 [dependencies]
 abi.workspace = true
 view = { path = "../../sdk/view" }
-ownership-contract = { path = "../../system/ownership/contract" }
+ownership-role = { path = "../../roles/ownership" }
 policy-view = { path = "../../sdk/policy-view" }
-identity-contract = { path = "../../system/identity/contract" }
-# a device that asks to approve too, where another one signs
-approvals-trait = { path = "../../traits/approvals" }
-# how many reports are new, to whoever runs the network, and why a message rings
+identity-role = { path = "../../roles/identity" }
+# the way to what was reported, for whoever runs the network
 messaging-trait = { path = "../../traits/messaging" }
-# what rings the account
+# whose screen says what rings the account
 notifications-trait = { path = "../../traits/notifications" }
-notifier-trait = { path = "../../traits/notifier" }
 # where an agent runs, and where one is taken on
 agents-trait = { path = "../../traits/agents" }
 # the dialogs, and unblocking someone
 trust-view = { path = "../../sdk/trust-view" }
-valset-contract = { path = "../../system/valset/contract" }
-# the program whose view adds a computer
-halo-contract = { path = "../../system/halo/contract" }
-# whether an invite leads a device here, and the vote that mends it
-meeting-view = { path = "../../sdk/meeting-view" }
+# whether a key of the account validates here
+validators-role = { path = "../../roles/validators" }
+store = { path = "../../sdk/store" }
 # mints the links an agent's row opens
 ducklink = { workspace = true }
 serde.workspace = true
@@ -52,21 +47,16 @@ image = { version = "0.25", default-features = false, features = ["jpeg", "png",
 sentences = { path = "../../sdk/sentences" }
 
 [dev-dependencies]
+program = { path = "../../sdk/program" }
 # an agent's card laid out as the app lays it
 view = { path = "../../sdk/view", features = ["laid"] }
-ownership = { path = "../../system/ownership" }
 identity = { path = "../../system/identity" }
-valset = { path = "../../system/valset" }
-# a network that names no server, one its links name, and the vote for it
-halo-contract = { path = "../../system/halo/contract" }
-crosspond-contract = { path = "../../system/crosspond/contract" }
-vote-view = { path = "../../sdk/vote-view" }
 # `examples/settings-live.rs`: the view in the real app over the fake node
 rig = { path = "../../sdk/rig" }
 # the screen export writes the fixtures as JSON
 serde_json.workspace = true
 # the program a test answers an agent's script by
-programs = { path = "../../system/programs" }
+programs-role = { path = "../../roles/programs" }
 
 [package.metadata.ducktape]
 ships = true

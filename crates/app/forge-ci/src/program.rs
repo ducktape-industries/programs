@@ -49,6 +49,10 @@ impl Program for ForgeCi {
         enrolment::arrived(ctx)
     }
 
+    fn upgraded(upgrade: ::program::Upgrade) -> Result<(), Error> {
+        checks::unheard_run_again(upgrade.may_wait())
+    }
+
     fn renamed(ctx: &ExecCtx, from: &str, to: &str) -> Result<(), Error> {
         state::NAMES.follow(ctx, from, to)
     }

@@ -1,0 +1,517 @@
+{
+  "declaration": "Interface<Nothing, Query, Reply, Returns<Nothing>>",
+  "definitions": [
+    [
+      "()",
+      {
+        "primitive": 0
+      }
+    ],
+    [
+      "(u64, u32)",
+      {
+        "tuple": {
+          "elements": [
+            "u64",
+            "u32"
+          ]
+        }
+      }
+    ],
+    [
+      "AccountKey",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "version",
+                "u32"
+              ],
+              [
+                "scheme",
+                "String"
+              ],
+              [
+                "public",
+                "Vec<u8>"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Interface<Nothing, Query, Reply, Returns<Nothing>>",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "op",
+                "Nothing"
+              ],
+              [
+                "query",
+                "Query"
+              ],
+              [
+                "reply",
+                "Reply"
+              ],
+              [
+                "returns",
+                "Returns<Nothing>"
+              ],
+              [
+                "reads_for",
+                "u64"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Nothing",
+      {
+        "enum": {
+          "tag_width": 1,
+          "variants": []
+        }
+      }
+    ],
+    [
+      "Option<AccountKey>",
+      {
+        "enum": {
+          "tag_width": 1,
+          "variants": [
+            [
+              0,
+              "None",
+              "()"
+            ],
+            [
+              1,
+              "Some",
+              "AccountKey"
+            ]
+          ]
+        }
+      }
+    ],
+    [
+      "Option<Vec<u8>>",
+      {
+        "enum": {
+          "tag_width": 1,
+          "variants": [
+            [
+              0,
+              "None",
+              "()"
+            ],
+            [
+              1,
+              "Some",
+              "Vec<u8>"
+            ]
+          ]
+        }
+      }
+    ],
+    [
+      "Option<u64>",
+      {
+        "enum": {
+          "tag_width": 1,
+          "variants": [
+            [
+              0,
+              "None",
+              "()"
+            ],
+            [
+              1,
+              "Some",
+              "u64"
+            ]
+          ]
+        }
+      }
+    ],
+    [
+      "PageRequest",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "after",
+                "Option<Vec<u8>>"
+              ],
+              [
+                "limit",
+                "Option<u64>"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "PageResponse<SealedSecret>",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "height",
+                "u64"
+              ],
+              [
+                "items",
+                "Vec<SealedSecret>"
+              ],
+              [
+                "next",
+                "Option<Vec<u8>>"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Query",
+      {
+        "enum": {
+          "tag_width": 1,
+          "variants": [
+            [
+              0,
+              "Keys",
+              "Query__Keys"
+            ],
+            [
+              1,
+              "Stand",
+              "Query__Stand"
+            ],
+            [
+              8,
+              "Words",
+              "Query__Words"
+            ]
+          ]
+        }
+      }
+    ],
+    [
+      "Query__Keys",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "accounts",
+                "Vec<u64>"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Query__Stand",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "keys",
+                "Vec<(u64, u32)>"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Query__Words",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "words",
+                "Vec<u8>"
+              ],
+              [
+                "account",
+                "u64"
+              ],
+              [
+                "page",
+                "PageRequest"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Reply",
+      {
+        "enum": {
+          "tag_width": 1,
+          "variants": [
+            [
+              0,
+              "Keys",
+              "Reply__Keys"
+            ],
+            [
+              1,
+              "Stand",
+              "Reply__Stand"
+            ],
+            [
+              8,
+              "Words",
+              "Reply__Words"
+            ]
+          ]
+        }
+      }
+    ],
+    [
+      "Reply__Keys",
+      {
+        "struct": {
+          "fields": {
+            "unnamed_fields": [
+              "Vec<Option<AccountKey>>"
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Reply__Stand",
+      {
+        "struct": {
+          "fields": {
+            "unnamed_fields": [
+              "Vec<Stand>"
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Reply__Words",
+      {
+        "struct": {
+          "fields": {
+            "unnamed_fields": [
+              "PageResponse<SealedSecret>"
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Returns<Nothing>",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": []
+          }
+        }
+      }
+    ],
+    [
+      "SealedSecret",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "version",
+                "u32"
+              ],
+              [
+                "device",
+                "Vec<u8>"
+              ],
+              [
+                "sealed",
+                "Vec<u8>"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Stand",
+      {
+        "enum": {
+          "tag_width": 1,
+          "variants": [
+            [
+              0,
+              "Live",
+              "Stand__Live"
+            ],
+            [
+              1,
+              "Replaced",
+              "Stand__Replaced"
+            ],
+            [
+              2,
+              "Left",
+              "Stand__Left"
+            ]
+          ]
+        }
+      }
+    ],
+    [
+      "Stand__Left",
+      {
+        "struct": {
+          "fields": "empty"
+        }
+      }
+    ],
+    [
+      "Stand__Live",
+      {
+        "struct": {
+          "fields": "empty"
+        }
+      }
+    ],
+    [
+      "Stand__Replaced",
+      {
+        "struct": {
+          "fields": "empty"
+        }
+      }
+    ],
+    [
+      "String",
+      {
+        "sequence": {
+          "elements": "u8",
+          "length_range": {
+            "end": 4294967295,
+            "start": 0
+          },
+          "length_width": 4
+        }
+      }
+    ],
+    [
+      "Vec<(u64, u32)>",
+      {
+        "sequence": {
+          "elements": "(u64, u32)",
+          "length_range": {
+            "end": 4294967295,
+            "start": 0
+          },
+          "length_width": 4
+        }
+      }
+    ],
+    [
+      "Vec<Option<AccountKey>>",
+      {
+        "sequence": {
+          "elements": "Option<AccountKey>",
+          "length_range": {
+            "end": 4294967295,
+            "start": 0
+          },
+          "length_width": 4
+        }
+      }
+    ],
+    [
+      "Vec<SealedSecret>",
+      {
+        "sequence": {
+          "elements": "SealedSecret",
+          "length_range": {
+            "end": 4294967295,
+            "start": 0
+          },
+          "length_width": 4
+        }
+      }
+    ],
+    [
+      "Vec<Stand>",
+      {
+        "sequence": {
+          "elements": "Stand",
+          "length_range": {
+            "end": 4294967295,
+            "start": 0
+          },
+          "length_width": 4
+        }
+      }
+    ],
+    [
+      "Vec<u64>",
+      {
+        "sequence": {
+          "elements": "u64",
+          "length_range": {
+            "end": 4294967295,
+            "start": 0
+          },
+          "length_width": 4
+        }
+      }
+    ],
+    [
+      "Vec<u8>",
+      {
+        "sequence": {
+          "elements": "u8",
+          "length_range": {
+            "end": 4294967295,
+            "start": 0
+          },
+          "length_width": 4
+        }
+      }
+    ],
+    [
+      "u32",
+      {
+        "primitive": 4
+      }
+    ],
+    [
+      "u64",
+      {
+        "primitive": 8
+      }
+    ],
+    [
+      "u8",
+      {
+        "primitive": 1
+      }
+    ]
+  ]
+}

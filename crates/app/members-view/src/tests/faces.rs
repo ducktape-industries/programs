@@ -38,10 +38,7 @@ fn faces(touch: bool) -> TestAppContext {
     let shown = knows(accounts.iter().cloned().map(lent).collect());
     let recorded = knows(accounts);
     cx.host().handle::<Query<Identity>>(move |query| {
-        let asks_for_a_record = matches!(
-            query,
-            identity::Query::Get { .. } | identity::Query::Managed { .. }
-        );
+        let asks_for_a_record = matches!(query, identity::Query::Get { .. });
         match asks_for_a_record {
             true => recorded(query),
             false => shown(query),

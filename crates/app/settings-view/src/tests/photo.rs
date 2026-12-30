@@ -56,26 +56,18 @@ fn cards_where(
     let mut maya = maya(7, "Laptop key");
     maya.card.avatar = avatar;
     maya.card.bio = Some(BIO.into());
-    let faces = [&maya, &agent].map(|account| identity::Face {
-        avatar: account.card.avatar.or(lent),
-        answers: (account.number == agent.number).then_some(identity::Ownership::Owner),
-        ..account.face()
-    });
-    cx.host().handle::<Query<Identity>>(move |q| {
-        if let Some(shown) = identity::mock::found(&faces, &q) {
-            return Ok(shown);
-        }
-        Ok(match q {
-            identity::Query::Get { number: 7 } => identity::Reply::Account(Some(maya.clone())),
-            identity::Query::Managed { by: 7, .. } => {
-                identity::Reply::Accounts(identity::PageResponse {
-                    height: 42,
-                    items: vec![agent.clone()],
-                    next: None,
-                })
+    let accounts = [maya, agent, ada()];
+    let answers = [(12, identity::Ownership::Owner)];
+    cx.host().handle::<Query<Identity>>(move |asked| {
+        let mut reply = stands(&accounts, &answers, asked);
+        if let identity::Reply::Known(found) = &mut reply {
+            for each in found.iter_mut().flatten() {
+                let mut known = each.read().expect("an account of this suite");
+                known.avatar = known.avatar.or(lent);
+                *each = Open::of(&known);
             }
-            q => ungoverned(q),
-        })
+        }
+        Ok(reply)
     });
     identity_moves(cx);
 }
@@ -161,10 +153,7 @@ fn a_picked_picture_is_cut_and_saved_as_the_avatar_with_the_bio_kept() {
     let moved = cx.node("settings/photo/picture");
     assert_ne!(*moved, before, "an arrow moves the picture");
     holds_the_square(&cx);
-    let set = identity::Op::SetAvatar {
-        account: 7,
-        avatar: held(),
-    };
+    let set = changes(7, Change::Avatar(held()));
     sets(&cx, set);
     cx.simulate_click("settings/photo/save");
     cx.run_until_parked();
@@ -182,10 +171,7 @@ fn remove_photo_takes_the_picture_off_and_says_nothing_of_the_bio() {
     card(&mut cx, held());
     let read = format!("sha256:{}", "09".repeat(32));
     assert_eq!(cx.host().requests::<BlobGet>(), [read], "the picture, once");
-    let set = identity::Op::SetAvatar {
-        account: 7,
-        avatar: None,
-    };
+    let set = changes(7, Change::Avatar(None));
     sets(&cx, set);
     cx.simulate_click("settings/photo/remove");
     cx.run_until_parked();
@@ -216,10 +202,7 @@ fn a_manager_saves_an_agents_picture_with_the_agents_bio_kept() {
     picks(&mut cx, png(300, 300), "settings/agents/12/photo/change");
     assert!(cx.find("settings/photo").is_some(), "the crop sheet opens");
     holds_the_square(&cx);
-    let set = identity::Op::SetAvatar {
-        account: 12,
-        avatar: held(),
-    };
+    let set = changes(12, Change::Avatar(held()));
     sets(&cx, set);
     cx.simulate_click("settings/photo/save");
     cx.run_until_parked();
@@ -276,10 +259,7 @@ fn on_a_phone_an_agents_sheet_changes_and_removes_its_picture() {
     assert!(cx.has_text("Change photo…"));
     assert!(cx.has_text("Remove photo"));
     cx.assert_steady_sheet("settings/agents/12/sheet");
-    let set = identity::Op::SetAvatar {
-        account: 12,
-        avatar: None,
-    };
+    let set = changes(12, Change::Avatar(None));
     sets(&cx, set);
     cx.simulate_click("settings/agents/12/photo/remove");
     cx.run_until_parked();

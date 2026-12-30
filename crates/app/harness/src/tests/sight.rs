@@ -648,7 +648,7 @@ fn under_way(waiter: Waiter, world: &World, hears: u64) -> HarnessNotice {
             about: None,
             since: 11,
         },
-        outcome: awaits_contract::WorkEnd::done(NOTE),
+        outcome: awaits_role::WorkEnd::done(NOTE),
     }
 }
 

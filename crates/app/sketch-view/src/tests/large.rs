@@ -445,9 +445,9 @@ fn whom_to_ask_is_read_a_page_and_one_further_on_is_found_by_name() {
     cx.simulate_click("Send");
     cx.run_until_parked();
     let sent = cx.host().requests::<Submit<questions_trait::Asked>>();
-    let asked = sent.iter().map(|op| match op {
-        questions_trait::Op::Ask { agent, .. } => *agent,
-        other => panic!("only asks: {other:?}"),
+    let asked = sent.iter().map(|op| {
+        let questions_trait::Op::Ask { agent, .. } = op;
+        *agent
     });
     assert_eq!(asked.collect::<Vec<_>>(), [900]);
 }

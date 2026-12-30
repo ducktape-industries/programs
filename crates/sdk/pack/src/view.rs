@@ -10,7 +10,8 @@ use crate::{Result, interface, read};
 
 /// A folder that holds the interfaces of one namespace's programs, each by the name of the program's
 /// crate: `chat.schema`, as crates/sdk/founding/interfaces keeps them. Two programs of one name in two
-/// namespaces are two programs, so a folder says whose it holds.
+/// namespaces are two programs, so a folder says whose it holds. What a role is asked by its own crate is
+/// under that crate's name, with no namespace: `validators-role.schema`.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Interfaces {
     /// Empty for programs of no namespace, as `valset` is.
@@ -25,10 +26,12 @@ pub struct View<'a> {
     pub interfaces: &'a [Interfaces],
 }
 
-/// The program a view is packed into: its id, whom it calls, and what it takes by a trait.
+/// The program a view is packed into: its id, the roles it fills, whom it calls, and what it takes by a
+/// trait.
 #[derive(Default)]
 pub(crate) struct Rides {
     pub(crate) program: Option<String>,
+    pub(crate) fills: Vec<String>,
     pub(crate) calls: Calls,
     pub(crate) takes: Vec<String>,
 }
@@ -47,9 +50,10 @@ impl View<'_> {
         Ok(Read { code, asks })
     }
 
-    /// Whom `code` asks beside its own program, which runs with it, and those that program calls by their
-    /// contract, which its calls name whole. One it calls by a trait alone is named here: its calls say
-    /// nothing of what of the trait a view asks. A trait its own program implements runs with it too.
+    /// Whom `code` asks beside its own program, which runs with it and fills the roles it says, and those
+    /// that program calls by their contract, which its calls name whole. One it calls by a trait alone is
+    /// named here: its calls say nothing of what of the trait a view asks. A trait its own program
+    /// implements runs with it too.
     fn asks(&self, code: &[u8], rides: &Rides) -> Result<Calls> {
         let mut called = Vec::new();
         for (callee, built_against) in &rides.calls {
@@ -60,7 +64,9 @@ impl View<'_> {
         let asked = asks::of(code)?.into_iter();
         let others = asked.filter(|asked| {
             let is_its_own = rides.program.as_ref() == Some(&asked.program);
-            !is_its_own && !called.contains(&&asked.callee)
+            let fills_it =
+                matches!(&asked.callee, Callee::Role(role) if rides.fills.contains(role));
+            !is_its_own && !fills_it && !called.contains(&&asked.callee)
         });
         let each = others.map(|asked| {
             let whole = self.recorded(&asked.program)?;

@@ -8,7 +8,7 @@ license.workspace = true
 # placed node that takes it or queued for the first of several to claim.
 
 [dependencies]
-identity-contract = { path = "../../system/identity/contract" }
+identity-role = { path = "../../roles/identity" }
 abi = { workspace = true }
 borsh = { workspace = true }
 contract = { package = "halo-extension-workspace-contract", path = "../contract" }
@@ -17,9 +17,10 @@ halo-queue = { path = "../../lib/halo-queue" }
 # an upgrade brings the rows earlier builds kept to what this one reads
 moves = { path = "../../sdk/moves" }
 pending-trait = { path = "../../traits/pending" }
+placed-trait = { path = "../../traits/placed" }
 program = { path = "../../sdk/program" }
 # moves asks it for each page of an upgrade's walk
-scheduler-contract = { path = "../../system/scheduler/contract" }
+scheduler-role = { path = "../../roles/scheduler" }
 serde_json = { workspace = true }
 store = { path = "../../sdk/store" }
 workspace-trait = { path = "../../traits/workspace" }
@@ -30,5 +31,5 @@ awaits = { path = "../../system/awaits" }
 blob = { workspace = true }
 halo = { path = "../../system/halo" }
 identity = { path = "../../system/identity" }
-programs-contract = { path = "../../system/programs/contract" }
+programs-role = { path = "../../roles/programs" }
 scheduler = { path = "../../system/scheduler" }

@@ -8,7 +8,7 @@ extern crate sentence as _;
 mod tests;
 
 use describe::{DRAWN, Description, Value, around};
-use identity_contract::AccountNumber;
+use identity_role::AccountNumber;
 use workspace_contract::{Op, Opened, Reach};
 
 use crate::sentences::PACK;
@@ -30,6 +30,7 @@ pub fn warning(op: &Op) -> Description {
             connect,
             ..
         } => opens(node, *agent, open, connect),
+        #[allow(deprecated)]
         Op::Answer { .. }
         | Op::Events(_)
         | Op::End { .. }

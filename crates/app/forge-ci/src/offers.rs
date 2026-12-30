@@ -103,6 +103,13 @@ fn told_as(check: u64) -> Vec<u8> {
     op
 }
 
+/// Whether what the check's runner says of it comes to `told`.
+pub(crate) fn is_heard(check: &CheckRow) -> bool {
+    let words = told_as(check.id);
+    let handed = check.handed.as_ref();
+    handed.is_none_or(|handed| handed.deliver == words)
+}
+
 enum Taker {
     Accounts(Vec<u64>),
     Program(u64, Box<CheckOffer>),
@@ -116,7 +123,7 @@ fn taker(ctx: &QueryCtx, check: &CheckRow) -> Result<Taker, Error> {
         return Ok(Taker::Accounts(accounts.clone()));
     }
     let runner = filled_by::<runner_trait::Op>(ctx).ok_or_else(|| wrong_state(NO_RUNNER))?;
-    let account = identity_contract::account_of(ctx, &runner)?
+    let account = identity_role::account_of(ctx, &runner)?
         .ok_or_else(|| not_found(format!("{runner} holds no account to run as")))?;
     Ok(Taker::Program(account, Box::new(offer)))
 }
@@ -414,7 +421,7 @@ pub(crate) fn taken_back(
 }
 
 fn program_of(ctx: &QueryCtx, account: u64) -> Result<Option<ProgramId>, Error> {
-    use identity_contract::{Kind, Query, Reply};
+    use identity_role::{Kind, Query, Reply};
     let identity = ctx.env().role(abi::role::IDENTITY)?.clone();
     let asked = Query::Profile { number: account };
     match ctx.query::<Query, Reply>(identity.clone(), &asked)? {

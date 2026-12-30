@@ -2,7 +2,7 @@
 //! asked, and that nobody is waited on for it any more. Each goes in a run of its own in the next
 //! block, so nobody who hears of it can undo it.
 use ::program::ExecCtx;
-use scheduler_contract::run_apart;
+use scheduler_role::run_apart;
 use subscriptions_trait::{Announced, Went, announcement};
 
 use crate::rules::how_it_stands;

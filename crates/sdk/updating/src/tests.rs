@@ -1,6 +1,6 @@
 //! The motion of an update, whoever composes it, and what its note says of new powers.
-use halo_contract::{Capability, Grants};
-use programs_contract::{Change, Entry};
+use halo_role::{Capability, Grants};
+use programs_role::{Change, Entry};
 
 use super::*;
 
@@ -28,14 +28,14 @@ fn web() -> WebUpdate {
     }
 }
 
-fn calls_out(program: &str) -> halo_contract::Op {
-    halo_contract::Op::ChangeGrants {
+fn calls_out(program: &str) -> Halo {
+    Halo::Permit {
         program: program.into(),
         add: Grants {
             grants: vec![Capability::Http],
             targets: Vec::new(),
         },
-        remove: Grants::default(),
+        optional: Vec::new(),
     }
 }
 
@@ -59,7 +59,7 @@ fn the_programs_go_as_one_part_in_the_order_of_their_names_and_each_power_with_i
     let update = Update {
         web: Some(web()),
         programs: BTreeMap::from([step(MODEL), step(CHAT)]),
-        powers: BTreeMap::from([(MODEL.into(), vec![calls_out(MODEL)])]),
+        powers: BTreeMap::from([(MODEL.into(), calls_out(MODEL))]),
         ..Update::default()
     };
     let Some(Motion::Together(parts)) = update.motion() else {
@@ -68,7 +68,7 @@ fn the_programs_go_as_one_part_in_the_order_of_their_names_and_each_power_with_i
     let [Part::Web(_), Part::Role { op, .. }, power] = parts.as_slice() else {
         panic!("the web app, the programs and the power: {parts:?}");
     };
-    let changes = abi::decode::<programs_contract::Op>(op).unwrap();
+    let changes = abi::decode::<Programs>(op).unwrap();
     let names = changes.changes().into_iter().map(Change::program);
     assert_eq!(names.collect::<Vec<_>>(), [CHAT, MODEL]);
     assert_eq!(power.goes_with(), [MODEL]);
@@ -81,7 +81,7 @@ fn a_program_new_here_is_handed_to_its_holder_once_its_change_is_scheduled() {
     let update = Update {
         programs: BTreeMap::from([step(MODEL), step(adapter)]),
         split_off: BTreeMap::from([split_off(adapter, Some(holder.clone()))]),
-        powers: BTreeMap::from([(MODEL.into(), vec![calls_out(MODEL)])]),
+        powers: BTreeMap::from([(MODEL.into(), calls_out(MODEL))]),
         ..Update::default()
     };
     let Some(Motion::Together(parts)) = update.motion() else {
@@ -105,7 +105,7 @@ fn a_program_new_here_is_handed_to_its_holder_once_its_change_is_scheduled() {
 fn a_power_of_a_program_that_stays_as_it_is_waits_for_no_change_of_it() {
     let update = Update {
         programs: BTreeMap::from([step(CHAT)]),
-        powers: BTreeMap::from([(MODEL.into(), vec![calls_out(MODEL)])]),
+        powers: BTreeMap::from([(MODEL.into(), calls_out(MODEL))]),
         ..Update::default()
     };
     let Some(Motion::Together(parts)) = update.motion() else {
@@ -124,7 +124,7 @@ fn a_power_of_a_program_that_stays_as_it_is_waits_for_no_change_of_it() {
 #[test]
 fn the_note_says_each_new_power_on_a_line_of_its_own() {
     let update = Update {
-        powers: BTreeMap::from([(MODEL.into(), vec![calls_out(MODEL)])]),
+        powers: BTreeMap::from([(MODEL.into(), calls_out(MODEL))]),
         ..Update::default()
     };
     let allows = "Let model run on nodes and there call out to the web.";

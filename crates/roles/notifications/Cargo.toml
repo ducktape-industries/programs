@@ -1,0 +1,13 @@
+[package]
+name = "notifications-role"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[dependencies]
+abi = { workspace = true }
+borsh = { workspace = true }
+notifications-trait = { path = "../../traits/notifications" }
+notifier-trait = { path = "../../traits/notifier" }
+program = { path = "../../sdk/program" }
+store = { path = "../../sdk/store" }

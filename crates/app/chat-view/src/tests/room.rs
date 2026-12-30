@@ -154,7 +154,7 @@ fn a_members_name_opens_their_profile_and_a_reader_is_offered_only_what_the_room
     for owner in [7, 9] {
         let (mut cx, view) = opened();
         seating(&cx, &[7, 8]);
-        let close = a_policy(4, owner, "Close", ownership::Writers::Owner);
+        let close = a_policy(4, owner, "Close", ownership_role::Writers::Owner);
         let general = chat::owned_key("general");
         owned(&cx, general, owner, close.clone(), vec![close]);
         cx.simulate_click("chat-room-details");
@@ -167,10 +167,27 @@ fn a_members_name_opens_their_profile_and_a_reader_is_offered_only_what_the_room
         cx.simulate_click("chat-details-member-name-<@8>");
         cx.run_until_parked();
         let chain = view.read(|chat| chat.session.chain_id.clone());
-        let profile = ducklink::mint(&chain, identity_contract::PROGRAM, &["8"]).unwrap();
+        let profile = ducklink::mint(&chain, identity::PROGRAM, &["8"]).unwrap();
         let opened = cx.host().visited(view::methods::LinkPlace::Here);
         assert_eq!(opened, [profile]);
     }
+}
+
+#[test]
+fn a_members_name_opens_the_screen_of_whichever_program_keeps_accounts() {
+    let (mut cx, _) = opened_with(|cx| {
+        let accounts = roster();
+        cx.host().fills(abi::role::IDENTITY, Some("acme/people"));
+        cx.host()
+            .handle::<Ask<Identity>>(move |query| known(&accounts, query));
+    });
+    seating(&cx, &[7, 8]);
+    cx.simulate_click("chat-room-details");
+    cx.run_until_parked();
+    cx.simulate_click("chat-details-member-name-<@8>");
+    cx.run_until_parked();
+    let opened = cx.host().visited(view::methods::LinkPlace::Here);
+    assert_eq!(opened, ["duck://testnet-0a1b2c3d/@acme/people/8"]);
 }
 
 #[test]
@@ -384,25 +401,6 @@ fn names_shown_stay_when_reading_them_again_is_refused() {
 }
 
 #[test]
-fn a_loaded_timeline_compacts_only_a_contiguous_read_prefix() {
-    let first = row(1, 8, "root");
-    let mut reply = row(2, 8, "reply");
-    reply.thread = Some(1);
-    let last = row(3, 8, "next root");
-    let mut position = conversations::ReadPosition::at(0);
-    position.advance(None, 3);
-    position.advance_through([&first, &last].into_iter());
-    assert_eq!(position.since, 1);
-    position.advance_through([&first, &reply, &last].into_iter());
-    assert_eq!(position.since, 1);
-    position.advance(Some(1), 2);
-    position.advance_through([&first, &reply, &last].into_iter());
-    assert_eq!(position.since, 3);
-    assert_eq!(position.cursor(Some(1)), 3);
-    assert!(position.threads.is_empty());
-}
-
-#[test]
 fn thread_width_follows_the_drag_and_available_viewport_without_a_fixed_maximum() {
     let (mut cx, view) = opened();
     cx.simulate_resize(1920., 800.);
@@ -466,7 +464,7 @@ fn a_message_in_another_room_draws_nothing_and_a_renamed_room_is_named_again() {
     let named = frame::given(&cx).rooms;
     let renders = cx.renders();
     for _ in 0..3 {
-        (cx.host().stand::<::conversations::Conversations>()).moved();
+        cx.host().stand::<messaging_trait::Asked>().moved();
         cx.run_until_parked();
         assert_eq!(cx.renders(), renders, "nothing shown moved");
     }

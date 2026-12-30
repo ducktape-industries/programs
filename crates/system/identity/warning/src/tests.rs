@@ -1,5 +1,8 @@
 use describe::{Description, Field, SHOWN, Value};
-use identity_contract::{AccountNumber, Holder, NamedOp, Op, ResourceAddress, Rights, Script};
+use identity_contract::{
+    AccountNumber, Answering, Change, Computer, Doing, Holder, NamedOp, Op, Opening, Ownership,
+    Party, ResourceAddress, Rights, Script,
+};
 
 use super::{PACK, warning};
 
@@ -77,6 +80,134 @@ fn what_takes_a_key_or_an_agent_away_warns_in_each_language_and_the_rest_does_no
     ] {
         assert_eq!(warning(&op), Description::default(), "{op:?}");
     }
+}
+
+#[test]
+fn an_op_that_took_the_place_of_others_warns_as_each_of_them_does() {
+    let account = 7;
+    let running = Script {
+        calls: "harness".into(),
+        config: "/home/ada/agent.toml".into(),
+    };
+    let set = |change: Change| Op::SetAccount {
+        account,
+        changes: vec![change],
+    };
+    let party = Party::Account(9);
+    let place = ResourceAddress {
+        program: "ducktape-industries/pages".into(),
+        kind: "page".into(),
+        id: "1200".into(),
+    };
+    let key = vec![1; 32];
+    let (until, proof) = (1_801_393_200_000, vec![1; 64]);
+    let opens = |rights| Opening {
+        place: place.clone(),
+        rights,
+        until,
+        proof: proof.clone(),
+    };
+    let added = |rights| Op::AddEphemeralKey {
+        key: key.clone(),
+        place: place.clone(),
+        rights,
+        until,
+        proof: proof.clone(),
+    };
+    let link = |opens| Op::SetEphemeralKey {
+        key: key.clone(),
+        opens,
+    };
+    let one = |answered| {
+        let party = party.clone();
+        Change::Answers(Answering::One { party, answered })
+    };
+    let answers = |answered| Op::AnswerParty {
+        account,
+        party: party.clone(),
+        answered,
+    };
+    let alike = [
+        (
+            set(Change::Name("ada".into())),
+            Op::SetName {
+                account,
+                name: "ada".into(),
+            },
+        ),
+        (set(Change::Script(None)), script(None)),
+        (
+            set(Change::Script(Some(running.clone()))),
+            script(Some(running.clone())),
+        ),
+        (
+            set(Change::Answers(Answering::Whole(Ownership::Anyone))),
+            Op::SetOwnership {
+                account,
+                ownership: Ownership::Anyone,
+            },
+        ),
+        (set(one(true)), answers(true)),
+        (set(one(false)), answers(false)),
+        (
+            Op::Pause {
+                account,
+                paused: true,
+            },
+            Op::Suspend { account },
+        ),
+        (
+            Op::Pause {
+                account,
+                paused: false,
+            },
+            Op::Resume { account },
+        ),
+        (link(Some(opens(Rights::Read))), added(Rights::Read)),
+        (link(Some(opens(Rights::Other(1)))), added(Rights::Other(1))),
+        (link(None), Op::RemoveEphemeralKey { key: key.clone() }),
+        (
+            Op::SetComputer {
+                key: key.clone(),
+                to: Computer::Stopped,
+            },
+            Op::NodeAccount {
+                key: key.clone(),
+                active: false,
+            },
+        ),
+        (
+            Op::MakeAgent {
+                name: "scout".into(),
+                manager: Some(9),
+                changes: vec![Change::Script(Some(running.clone()))],
+            },
+            Op::CreateAgent {
+                name: "scout".into(),
+            },
+        ),
+        (
+            Op::ActAs {
+                account,
+                by: None,
+                what: Doing::Ops(Vec::new()),
+            },
+            Op::ActFor {
+                account,
+                program: "ducktape-industries/forge".into(),
+                op: Vec::new(),
+            },
+        ),
+    ];
+    for (now, before) in alike {
+        assert_eq!(warning(&now), warning(&before), "{now:?}");
+    }
+    let several = |changes| Op::SetAccount { account, changes };
+    let (stops, runs) = (Change::Script(None), Change::Script(Some(running)));
+    let stops_last = several(vec![runs.clone(), stops.clone(), one(true)]);
+    assert_eq!(warning(&stops_last), warning(&script(None)));
+    let runs_last = several(vec![stops, runs]);
+    assert_eq!(warning(&runs_last), Description::default());
 }
 
 #[test]
@@ -178,6 +309,12 @@ fn who_lets_someone_act_as_them_reads_who_can_and_who_decides_for_an_agent() {
     assert_eq!(
         everything[5],
         "Exact names: ducktape-industries/forge, valset."
+    );
+    let elsewhere = [named("harbor/council", "vote")];
+    let everything = entrust(Holder::Owners, None, &elsewhere);
+    assert!(
+        everything[2].contains("the whole network"),
+        "{everything:?}"
     );
 }
 

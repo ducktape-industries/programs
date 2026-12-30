@@ -1,6 +1,6 @@
 //! Which program accounts are computers' of this network: each one the halo role manages for a node,
 //! and any other whose every key is a computer's own and which no program runs, whoever made it.
-use ::program::{Error, ExecCtx, QueryCtx, unexpected_reply};
+use ::program::{Error, ExecCtx, QueryCtx};
 use abi::role;
 
 use crate::rules::{ACCOUNTS, MANAGED, halo_account, save};
@@ -68,25 +68,16 @@ fn every_one_is_a_computers(ctx: &QueryCtx, keys: &[Key]) -> Result<bool, Error>
 }
 
 fn is_a_members(ctx: &QueryCtx, key: &[u8]) -> Result<bool, Error> {
-    let env = ctx.env();
-    let Some(validators) = env.roles.get(role::VALIDATORS) else {
+    if ctx.env().roles.get(role::VALIDATORS).is_none() {
         return Ok(false);
-    };
-    let asked = valset_contract::Query::Membership { key: key.to_vec() };
-    match ctx.query(validators, &asked)? {
-        valset_contract::Reply::Membership(membership) => Ok(membership.is_some()),
-        other => Err(unexpected_reply(validators, "Membership", &other)),
     }
+    let computer = validators_role::computer(ctx, key)?;
+    Ok(computer.is_some_and(|computer| computer.is_a_member()))
 }
 
 fn is_a_nodes(ctx: &QueryCtx, key: &[u8]) -> Result<bool, Error> {
-    let env = ctx.env();
-    let Some(halo) = env.roles.get(role::HALO) else {
+    if ctx.env().roles.get(role::HALO).is_none() {
         return Ok(false);
-    };
-    let asked = halo_contract::Query::Node { key: key.to_vec() };
-    match ctx.query(halo, &asked)? {
-        halo_contract::Reply::Node(node) => Ok(node.is_some()),
-        other => Err(unexpected_reply(halo, "Node", &other)),
     }
+    Ok(halo_role::listed(ctx, key)?.is_some())
 }

@@ -1,9 +1,10 @@
 //! Keeping an app heard by linked networks once it takes on a role their packets come by: what opens
 //! that role to every network that reaches the app already, which roles an app takes from every linked
 //! network by its own code, and what is said of either before the press (README).
-use std::collections::{BTreeMap, BTreeSet};
+use std::collections::BTreeMap;
 
-use crosspond_contract::{Door, LinkId, Op as Crosspond, ask, is_protocol_role};
+use crosspond_role::Op as Crosspond;
+use program::crosspond::is_protocol_role;
 use program::requires;
 use program::schema::judge;
 use schedule_view::Offered;
@@ -81,63 +82,6 @@ async fn stated(codes: &mut Codes<'_>, code: &str, whose: &str) -> Result<Vec<St
     Ok(open.into_iter().map(|open| open.role).collect())
 }
 
-async fn links(host: &Host, role: &str) -> Result<Option<BTreeSet<LinkId>>, Error> {
-    let mut links = BTreeSet::new();
-    let mut after = None;
-    loop {
-        let role = role.to_owned();
-        let limit = None;
-        let asked = host.query_where_known(ask::Takes { role, after, limit });
-        let Some((page, next)) = asked.await? else {
-            return Ok(None);
-        };
-        links.extend(page);
-        if next.is_none() {
-            return Ok(Some(links));
-        }
-        after = next;
-    }
-}
-
-async fn opened(
-    host: &Host,
-    fills: &[&str],
-    takes_on: Vec<String>,
-) -> Result<Option<Vec<Crosspond>>, Error> {
-    let mut reach_it = BTreeSet::new();
-    for role in fills {
-        let Some(links) = links(host, role).await? else {
-            return Ok(None);
-        };
-        reach_it.extend(links);
-    }
-    let mut opens = Vec::new();
-    for role in &takes_on {
-        let Some(open) = links(host, role).await? else {
-            return Ok(None);
-        };
-        if !reach_it.is_subset(&open) {
-            opens.push(Crosspond::Port {
-                role: role.clone(),
-                from: reach_it.union(&open).copied().collect(),
-            });
-        }
-    }
-    let Some(door) = host.query_where_known(ask::Door).await? else {
-        return Ok(None);
-    };
-    let lets_in = |door: &Door| door.roles.iter().any(|role| fills.contains(&role.as_str()));
-    if let Some(mut door) = door.filter(lets_in) {
-        let had = door.roles.clone();
-        let more = takes_on.into_iter().filter(|role| !had.contains(role));
-        door.roles.extend(more);
-        if door.roles != had {
-            opens.push(Crosspond::Door { door: Some(door) });
-        }
-    }
-    Ok(Some(opens))
-}
-
 /// What the update of `app` gives it among linked networks and at this one's roles, which whoever
 /// approves it gives too.
 pub fn words(pack: &Pack, every_link: &EveryLink, app: &str) -> Vec<String> {
@@ -181,22 +125,29 @@ fn takes_on_words(pack: &Pack, every_link: &[String], app: &str) -> Option<Strin
     })
 }
 
-/// What opens each role `app` takes on to the networks that reach it now, none where crosspond is too
-/// old to say. One it takes from every linked network (`every_link`) crosspond opens by itself.
-pub async fn opens(
-    host: &Host,
-    pack: &Pack,
-    app: &str,
-    every_link: &EveryLink,
-) -> Result<Option<Vec<Crosspond>>, Error> {
+/// What opens each role `app` takes on to the networks that reach it by another now: nothing where the
+/// program that keeps the links opens a new app to all of them by itself. One it takes from every linked
+/// network (`every_link`) is open to them all without.
+pub async fn opens(host: &Host, pack: &Pack, app: &str, every_link: &EveryLink) -> Vec<Crosspond> {
     let mut takes_on = pack.takes_on(app);
     takes_on.retain(|role| is_protocol_role(role) && !every_link.of(app).contains(role));
-    let crosspond_runs = pack.filler(abi::role::CROSSPOND).is_some();
-    let opens_one = crosspond_runs && !takes_on.is_empty();
-    if !opens_one {
-        return Ok(Some(Vec::new()));
-    }
     let fills = pack.roles.iter().filter(|(_, program)| program == app);
-    let fills: Vec<&str> = fills.map(|(role, _)| role.as_str()).collect();
-    opened(host, &fills, takes_on).await
+    let like: Vec<String> = fills.map(|(role, _)| role.clone()).collect();
+    let crosspond = pack.filler(abi::role::CROSSPOND);
+    let Some(crosspond) = crosspond.filter(|_| !like.is_empty()) else {
+        return Vec::new();
+    };
+    let opens = takes_on.into_iter().map(|role| Crosspond::OpenLike {
+        role,
+        like: like.clone(),
+    });
+    let opens: Vec<Crosspond> = opens.collect();
+    let takes_it = match opens.first() {
+        Some(op) => vote_view::reads(host, crosspond, abi::encode(op)).await,
+        None => false,
+    };
+    match takes_it {
+        true => opens,
+        false => Vec::new(),
+    }
 }

@@ -2,7 +2,10 @@
 //! the accounts they carry, the acks of those sent there, what it reads and speaks, where its nodes
 //! meet, which halos relay for it and where its end of the link stands or that it closed. A row or
 //! field added after this build is passed over.
+use std::collections::BTreeSet;
+
 use ::program::{Error, ExecCtx, code, invalid};
+use abi::open::Open;
 use borsh::BorshDeserialize;
 
 use super::carriage::heard;
@@ -13,7 +16,7 @@ use super::{
 use crate::light;
 use crate::state::{LINKS, LinkRow, OUTBOX, RECEIPTS, REPEATED, REPORTED, TAKEN};
 use crate::{
-    Cards, Crossing, LinkId, Op, Packet, People, Place, Row, Rows, Settled, Status, Taken,
+    Cards, Crossing, HomeCard, LinkId, Op, Packet, People, Place, Row, Rows, Settled, Status, Taken,
 };
 
 pub(super) struct Taking {
@@ -72,7 +75,8 @@ pub(crate) fn rows(ctx: &ExecCtx, id: LinkId, sent: Rows) -> Result<(), Error> {
             Place::Packet { seq, .. } => packets.push(packet(ctx, id, &place, *seq, value)?),
             Place::Cards { seq, .. } => {
                 let cards: Cards = read(&place, &value)?;
-                let person = |(account, card)| (account, Crossing::from(card).into());
+                let person =
+                    |(account, card): (_, HomeCard)| (account, Open::of(&Crossing::from(card)));
                 beside(&mut packets, *seq, cards.into_iter().map(person).collect());
             }
             Place::People { seq, .. } => beside(&mut packets, *seq, read(&place, &value)?),
@@ -101,8 +105,9 @@ pub(crate) fn rows(ctx: &ExecCtx, id: LinkId, sent: Rows) -> Result<(), Error> {
     if carries_or_reads {
         advertise(ctx)?;
     }
+    let mut came = BTreeSet::new();
     for taking in taken {
-        take(ctx, id, peer_of(id, &row)?, &row.name, taking)?;
+        take(ctx, id, peer_of(id, &row)?, &row.name, taking, &mut came)?;
     }
     match closed {
         true => closing::closed_there(ctx, id),

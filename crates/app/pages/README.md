@@ -203,10 +203,6 @@ and the word index by place first).
 - `frozen/`, `frozenblock/` — each version, newest first, and each version's blocks with their
   shapes' hashes.
 - `seen/` — each account's read cursor on a page: the page seq it has read through.
-- `threads/`, `onblock/`, `notes/`, `resolved/`, `follower/`, `answered/` — the comment threads,
-  notes and followers pages kept before its discussions were conversations. The hand stream
-  (`Held`, `Handed`) gives each note to conversations as a message under its block's part and each
-  follower as a conversations follower, and then these rows go.
 - `writer/`, `written-through/`, `writers-pass`: each page with each account that has written it,
   put by every `Edit` and `WriteMarkdown` and with every block author pages notes (an edit's, a
   closed run's, the walk "history by block"'s), and by the walk "writers" for the edits a build that kept no writers
@@ -305,7 +301,9 @@ An edit whose wish already stands writes nothing, and its event is still told, s
 - **`PrepareLive`** opens the live room `page/<id>`: each account speaks under `at/<its own number>/` alone and all of it is heard by whoever reads the page. What a track is called and what one object on it holds is the contract's (`pages-contract` `presence`), so any view of a page shows the same people. A view sends it when the node answers that the room is not open yet, so it is sent once in a page's life.
 - **`CarryOn`** walks `MOVES` in `src/upgrade.rs` (`crates/sdk/moves`). "pages in the workspace" registers each live page with the program filling the hierarchy role, each with the pages an earlier build kept under it in `tree/`, in their order, and lets go of what it told in the same run, so a page someone has taken out since is never put back; its last run says it told all (`told_all`), so the workspace may sweep the entries of pages removed before. "who reads a kept page" has conversations read each kept page's access again (`Retell`), since a kept page's discussion first opened under a pages build that knew no Personal Workspace stays open to anyone until then. "removed pages by who may bring them back" notes in `removed-newest/` what was removed before that row was kept; until it has, `Removed` leaves those out.
 
-`init` registers pages with conversations as a program whose pages are discussed there, and `upgraded` does again as its code changes: its hooks (`Discussable`, `MayPost`, `Label`, `Link`, `PartLabel`, `PlaceOf`, `LinkPlace`, `Hearing`, and the hand stream while pages holds notes from before) and its switches (`NotifyParent` on, so a block's comment leaves its bare link as an activity row in the page's conversation; `Threads` off, so its conversations take no thread reply). The pages it files follow once the program filling the hierarchy role has landed, where both come together. That program asks and tells pages by the `personal` trait which page is one account's alone (`src/by_trait.rs`).
+Pages fills the seat `pages` (`crates/traits/pages`), by which a screen that lists links tells a document from the rest.
+
+Pages registers with nobody to have its pages talked about: whoever keeps the conversations asks it by the `resource` trait who reads a page and posts on it, who hears it, and what a page and its blocks are called (`src/by_trait.rs`), and pages tells it by the `messaging` trait of what moves (`src/discussed.rs`). `Discussable`, `MayPost`, `Hearing`, `Label`, `PartLabel`, `PlaceOf`, `Link` and `LinkPlace` answer the same to a program from before that trait. An early build kept comments itself, under `notes/` and six prefixes beside it. The builds up to the one before this handed them over, and `upgraded` refuses this code while a row of them stands (`holds_no_comments`), so a network that passed over those builds goes on with the one it runs and loses no comment. The pages it files follow once the program filling the hierarchy role has landed, where both come together. That program asks and tells pages by the `personal` trait which page is one account's alone (`src/by_trait.rs`).
 
 ## Pages kept in a Personal Workspace
 
@@ -322,7 +320,7 @@ one boundary, `crates/app/pages/src/kept.rs`, which every op and query passes:
   `WriteMarkdown`, and `CreatePage` under it) is refused to anyone else, and `BringBack` answers
   them as it answers for a page nobody made;
 - every query naming a page is refused to any reader but its owner and the chain, read for the
-  account its key acts or reads as (identity-contract `Reading`); every listing (`Placed`,
+  account its key acts or reads as (identity-role `Reading`); every listing (`Placed`,
   `PagesOf`, `Search`, `LinksFound`, `Behind`, `Removed`) leaves it out, and `LinkPreviews` answers no title
   for it;
 - `Discussable` answers its owner as its one reader and posting `Asked`, and `MayPost` answers its
@@ -338,13 +336,13 @@ be shared, so no upgrade files them.
 
 `is_alone`, of the `personal` trait, is the workspace's question before a page goes in: the account made the
 page and is its one writer, as its `Home` page or by `writer/` for a shared page (false while its
-`written-through/` row is short of its seq, until the walk "writers" reads the edits in between). Of the hooks
-conversations asks, `Discussable`, `MayPost`, `Hearing`, `PartLabel`, `PlaceOf` and, for the page
+`written-through/` row is short of its seq, until the walk "writers" reads the edits in between). Of what
+whoever keeps the conversations may ask, `Discussable`, `MayPost`, `Hearing`, `PartLabel`, `PlaceOf` and, for the page
 itself, `Label` answer conversations and the page's readers: conversations shows a title or a place
 to those readers alone, and answers anyone who may read, post and hear. A block or a version has no
 conversation, so no one but pages knows its readers, and `Label` of one checks the reader itself.
 Which account keeps a page is therefore visible to anyone; its title and text are not.
-`Link`, `LinkPlace`, `Held`, `Holds` and `Shapes`, by hash, name no page's content and answer anyone. The boundary itself
+`Link`, `LinkPlace` and `Shapes`, by hash, name no page's content and answer anyone. The boundary itself
 (whom the workspace keeps an address for, whether a reader sees it, which ops tell) is
 `personal_trait::keeping`, shared by every program whose resources go in; `kept.rs` keeps only pages'
 addresses, `is_alone` and which op or query names which page. This is a query gate, not secrecy: a node reading the chain's blocks reads

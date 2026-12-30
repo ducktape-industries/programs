@@ -1,0 +1,75 @@
+{
+  "declaration": "(Op, Nothing, Nothing)",
+  "definitions": [
+    [
+      "(Op, Nothing, Nothing)",
+      {
+        "tuple": {
+          "elements": [
+            "Op",
+            "Nothing",
+            "Nothing"
+          ]
+        }
+      }
+    ],
+    [
+      "Nothing",
+      {
+        "enum": {
+          "tag_width": 1,
+          "variants": []
+        }
+      }
+    ],
+    [
+      "Op",
+      {
+        "enum": {
+          "tag_width": 1,
+          "variants": [
+            [
+              0,
+              "TakesLess",
+              "Op__TakesLess"
+            ]
+          ]
+        }
+      }
+    ],
+    [
+      "Op__TakesLess",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "node",
+                "Vec<u8>"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Vec<u8>",
+      {
+        "sequence": {
+          "elements": "u8",
+          "length_range": {
+            "end": 4294967295,
+            "start": 0
+          },
+          "length_width": 4
+        }
+      }
+    ],
+    [
+      "u8",
+      {
+        "primitive": 1
+      }
+    ]
+  ]
+}

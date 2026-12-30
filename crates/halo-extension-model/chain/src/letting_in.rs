@@ -6,9 +6,9 @@ use ::program::within::filled_by;
 use ::program::{Ctx, Error, ExecCtx, QueryCtx, unauthorized};
 use abi::AccountNumber;
 use abi::role::halo::PlacementId;
-use approvals_trait::{Op as Asked, ToSign, ask_to_sign};
-use halo_contract as halo;
-use identity_contract::{AsksAccount as _, CallsAccount as _};
+use approvals_trait::{Op as Asked, Target, ToSign, ask_to_sign};
+use halo_role as halo;
+use identity_role::{AsksAccount as _, CallsAccount as _};
 use store::Map;
 
 /// By computer and agent, the slot its owner was asked for.
@@ -85,8 +85,10 @@ fn to_sign(ctx: &QueryCtx, yes: &Yes, from: String) -> Result<ToSign, Error> {
         callers: halo::Callers::Named(vec![yes.agent]),
     };
     Ok(ToSign {
-        program: ctx.env().role(abi::role::HALO)?.clone(),
-        op: abi::encode(&place),
+        target: Target::Op {
+            program: ctx.env().role(abi::role::HALO)?.clone(),
+            op: abi::encode(&place),
+        },
         why: why(&ctx.called(yes.agent)?, &yes.node),
         signers: vec![halo_queue::owner_of(ctx, &yes.node)?],
         from,
@@ -113,7 +115,9 @@ pub(crate) fn awaited(ctx: &QueryCtx, yes: &Yes) -> Result<String, Error> {
 
 fn profile_of(ctx: &QueryCtx, agent: AccountNumber) -> Result<Option<String>, Error> {
     let identity = ctx.env().role(abi::role::IDENTITY)?.clone();
-    let path = ducklink::path(&identity, &[&agent.to_string()]);
+    let tail = identity_role::link::account(agent);
+    let tail: Vec<&str> = tail.iter().map(String::as_str).collect();
+    let path = ducklink::path(&identity, &tail);
     let chain = crosspond_trait::this_chain(ctx);
     let link = chain.zip(path);
     Ok(link.and_then(|(chain, path)| ducklink::on_chain(&chain.authority(), &path)))

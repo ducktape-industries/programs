@@ -291,26 +291,30 @@ pub enum Op {
     } = 4,
 }
 
-#[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
+/// The trait as a view asks it.
+pub type Asked = program::within::ByTrait<Op>;
+
+#[derive(
+    Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema, program::Ask,
+)]
+#[ask(Asked)]
 #[borsh(use_discriminant = true)]
 #[repr(u8)]
 pub enum Query {
-    Link {
-        link: LinkId,
-        role: Option<String>,
-    } = 0,
+    #[ask(Reply::Link(Option<Linked>))]
+    Link { link: LinkId, role: Option<String> } = 0,
+    #[ask(Reply::Links(crate::Links))]
     Links {
         which: Which,
         after: Option<LinkId>,
         limit: Option<u32>,
     } = 1,
+    #[ask(Reply::Here(crate::Here))]
     Here = 2,
     /// The link over which the program of this role there sent the packet that runs here as this
     /// message; none where one of its accounts sent it, or no packet runs as it.
-    Sender {
-        message: u64,
-        role: String,
-    } = 3,
+    #[ask(Reply::Sender(Option<LinkId>))]
+    Sender { message: u64, role: String } = 3,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
@@ -532,11 +536,10 @@ pub fn needs_role_open(ctx: &QueryCtx, id: LinkId, role: &str) -> Result<(), Err
         return Ok(());
     }
     let network = abi::hex(&network);
-    let opens = format!(
-        r#"{{"decide": {{"network": "{network}", "decision": {{"take": {{"role": "{role}", "welcome": null}}}}}}}}"#
-    );
+    let env = ctx.env();
+    let links = env.role(abi::role::CROSSPOND)?;
     Err(wrong_state(format!(
-        "the role {role} is shut here to {name}, at the other end of link {id}, so what this asks of it would never come in. Open it first with crosspond's op {opens}, sent by whom its query Holder names, else by the validators' vote. What {name} may do here from then on stands in crosspond's guide, `## What each side can do over a link`"
+        "the role {role} is shut here to {name} (network {network}), at the other end of link {id}, so what this asks of it would never come in. Whom crosspond's query Holder names opens it first, else the validators' vote: the guide of {links}, which keeps the links, says how, and what {name} may do here from then on"
     )))
 }
 

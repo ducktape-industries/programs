@@ -65,6 +65,26 @@
       }
     ],
     [
+      "Awaited",
+      {
+        "enum": {
+          "tag_width": 1,
+          "variants": [
+            [
+              0,
+              "Call",
+              "Awaited__Call"
+            ],
+            [
+              1,
+              "Work",
+              "Awaited__Work"
+            ]
+          ]
+        }
+      }
+    ],
+    [
       "AwaitedCall",
       {
         "struct": {
@@ -77,6 +97,37 @@
               [
                 "ticket",
                 "u64"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Awaited__Call",
+      {
+        "struct": {
+          "fields": {
+            "unnamed_fields": [
+              "u64"
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Awaited__Work",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "target",
+                "String"
+              ],
+              [
+                "work",
+                "Vec<u8>"
               ]
             ]
           }
@@ -200,6 +251,25 @@
                 "end",
                 "u64"
               ],
+              [
+                "work",
+                "Vec<u8>"
+              ],
+              [
+                "about",
+                "Option<String>"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "GoesOnAs",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
               [
                 "work",
                 "Vec<u8>"
@@ -474,6 +544,54 @@
       }
     ],
     [
+      "Open<OpenCall>",
+      {
+        "sequence": {
+          "elements": "u8",
+          "length_range": {
+            "end": 4294967295,
+            "start": 0
+          },
+          "length_width": 4
+        }
+      }
+    ],
+    [
+      "OpenCall",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "ticket",
+                "u64"
+              ],
+              [
+                "caller",
+                "String"
+              ],
+              [
+                "target",
+                "String"
+              ],
+              [
+                "opened",
+                "u64"
+              ],
+              [
+                "parked",
+                "bool"
+              ],
+              [
+                "later",
+                "Option<GoesOnAs>"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
       "Option<(u64, u32)>",
       {
         "enum": {
@@ -514,6 +632,26 @@
       }
     ],
     [
+      "Option<GoesOnAs>",
+      {
+        "enum": {
+          "tag_width": 1,
+          "variants": [
+            [
+              0,
+              "None",
+              "()"
+            ],
+            [
+              1,
+              "Some",
+              "GoesOnAs"
+            ]
+          ]
+        }
+      }
+    ],
+    [
       "Option<HeldCall>",
       {
         "enum": {
@@ -528,6 +666,26 @@
               1,
               "Some",
               "HeldCall"
+            ]
+          ]
+        }
+      }
+    ],
+    [
+      "Option<Open<OpenCall>>",
+      {
+        "enum": {
+          "tag_width": 1,
+          "variants": [
+            [
+              0,
+              "None",
+              "()"
+            ],
+            [
+              1,
+              "Some",
+              "Open<OpenCall>"
             ]
           ]
         }
@@ -688,6 +846,11 @@
               5,
               "Waited",
               "Query__Waited"
+            ],
+            [
+              6,
+              "Waiting",
+              "Query__Waiting"
             ]
           ]
         }
@@ -812,6 +975,21 @@
       }
     ],
     [
+      "Query__Waiting",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "on",
+                "Awaited"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
       "Refusal",
       {
         "struct": {
@@ -865,6 +1043,11 @@
               5,
               "Waited",
               "Reply__Waited"
+            ],
+            [
+              6,
+              "Waiting",
+              "Reply__Waiting"
             ]
           ]
         }
@@ -937,6 +1120,18 @@
           "fields": {
             "unnamed_fields": [
               "bool"
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Reply__Waiting",
+      {
+        "struct": {
+          "fields": {
+            "unnamed_fields": [
+              "Option<Open<OpenCall>>"
             ]
           }
         }

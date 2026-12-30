@@ -7,8 +7,8 @@ use std::pin::pin;
 use conversations_sealed::{Holder, KeptBy, Opened, Sealed as Room, open_posts};
 use devices_sealed::Groups as _;
 use email_contract::{Earlier, ID, Keyring, Mailbox, MailboxId, MailboxKey, Sealed, What, item_id};
-use encryption_contract::device::{self, Asks, Keys};
-use encryption_contract::{Named, Resource, in_thing};
+use encryption_role::device::{self, Asks, Keys};
+use encryption_role::{Named, Resource, in_thing};
 use error::Error;
 use futures::future::{Either, join_all, select};
 use mail::sealing::{KEY, public_of};
@@ -64,8 +64,8 @@ fn had(last: &MailboxKey, mut secrets: Secrets) -> Secrets {
 async fn brought_rows<H: Device>(
     host: &H,
     mailbox: MailboxId,
-) -> Result<Vec<encryption_contract::Brought>, Error> {
-    let ask = |page| encryption_contract::ask::Brought {
+) -> Result<Vec<encryption_role::Brought>, Error> {
+    let ask = |page| encryption_role::ask::Brought {
         thing: thing(mailbox),
         page,
     };
@@ -75,7 +75,7 @@ async fn brought_rows<H: Device>(
 async fn opened<A: Asks>(
     keys: &Keys<A>,
     mailbox: MailboxId,
-    rows: &[encryption_contract::Brought],
+    rows: &[encryption_role::Brought],
 ) -> Result<Secrets, device::Error> {
     let thing = thing(mailbox);
     let names = rows.iter().map(|row| row.name.as_str());
@@ -329,7 +329,7 @@ pub async fn decrypted<H: Device, A: Asks>(
     keys: &Keys<A>,
     chain: &str,
     named: &Resource,
-    sealed: encryption_contract::Sealed,
+    sealed: encryption_role::Sealed,
 ) -> Result<Vec<u8>, device::Error> {
     if sealed.version > 0 {
         return keys.decrypt(named, sealed).await;

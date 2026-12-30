@@ -1,0 +1,44 @@
+[package]
+name = "release-view"
+edition.workspace = true
+version.workspace = true
+license.workspace = true
+publish = false
+
+[lib]
+crate-type = ["cdylib", "rlib"]
+doctest = false
+
+[dependencies]
+abi.workspace = true
+futures.workspace = true
+serde.workspace = true
+# why no link to a network is up, and another try at one
+crosspond-role = { path = "../../roles/crosspond" }
+# what a linked network is called here
+crosspond-trait = { path = "../../traits/crosspond" }
+halo-role = { path = "../../roles/halo" }
+programs-role = { path = "../../roles/programs" }
+release-contract = { path = "../release/contract" }
+# release by whatever name it runs under here
+releaser = { path = "../../sdk/releaser" }
+schedule-view = { path = "../../sdk/schedule-view" }
+setting-view = { path = "../../sdk/setting-view" }
+# several changes as the one motion they are voted on
+updating = { path = "../../sdk/updating" }
+validators-role = { path = "../../roles/validators" }
+view = { path = "../../sdk/view" }
+vote-view = { path = "../../sdk/vote-view" }
+
+[dev-dependencies]
+# a network of votes
+setting-view = { path = "../../sdk/setting-view", features = ["testing"] }
+# where egress is run from
+software-trait = { path = "../../traits/software" }
+
+[build-dependencies]
+sentences = { path = "../../sdk/sentences" }
+
+[package.metadata.ducktape]
+ships = true
+rides = "release"

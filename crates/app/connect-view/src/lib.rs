@@ -6,9 +6,12 @@ extern crate view as _;
 
 use abi::AccountNumber;
 use abi::open::Open;
+use abi::role;
+use computers_view::{Door, Row, door, yes_where_it_runs};
 use connect_contract::{Connection, Contract as Connect, PROGRAM};
-use hosting_view::{Door, Mine, Press, Row};
-use schedule_view::{Reader, Waits};
+use futures::future::try_join_all;
+use halo_role::ask::Slots;
+use schedule_view::Reader;
 use serde::{Deserialize, Serialize};
 use view::methods::{HaloAt, HostSession, Session};
 use view::prelude::*;
@@ -20,7 +23,7 @@ mod ui;
 mod ways;
 mod words;
 
-use ways::{Here, Part, Product, Why};
+use ways::{Here, Mine, Part, Product, Vote, Why};
 
 #[derive(Default, Serialize, Deserialize)]
 pub struct Outside {
@@ -28,6 +31,9 @@ pub struct Outside {
     session: Session,
     #[serde(skip)]
     whose: view::Whose,
+    /// Who runs the network's computers, whose screen puts connect on one.
+    #[serde(skip)]
+    computers: view::Seat,
     #[serde(skip)]
     node: Reread<Door>,
     #[serde(skip)]
@@ -142,7 +148,7 @@ impl Outside {
         cx.reread(
             self,
             |view| &mut view.node,
-            |_, reading| hosting_view::door(reading.host(), HaloAt::Node),
+            |_, reading| door(reading.host(), HaloAt::Node),
             Self::read_node,
         );
     }
@@ -151,7 +157,7 @@ impl Outside {
         cx.reread(
             self,
             |view| &mut view.computer,
-            |_, reading| hosting_view::door(reading.host(), HaloAt::Computer),
+            |_, reading| door(reading.host(), HaloAt::Computer),
             Self::read_computer,
         );
     }
@@ -175,6 +181,7 @@ impl Outside {
         self.part = Reread::default();
         self.node = Reread::default();
         self.computer = Reread::default();
+        cx.follow_seat(self, role::HALO, |view| &mut view.computers, |_, _| {});
         self.read_part(cx);
         cx.notify();
     }
@@ -227,24 +234,14 @@ impl Outside {
         design::copies(given.clone(), given, |view| &mut view.answers, cx);
     }
 
-    fn allow(&mut self, node: Mine, done: &'static str, cx: &mut Context<Self>) {
-        let sent = hosting_view::send(cx.host(), PROGRAM.to_owned(), Press::Run(node));
+    fn vote(&mut self, vote: Vote, done: &'static str, cx: &mut Context<Self>) {
+        let host = cx.host();
+        let sent = async move {
+            let Vote { lets, yes, waits } = vote;
+            let voted = computers_view::vote(&host, &lets, yes, &waits).await;
+            voted.map(|_| ())
+        };
         self.send(Act::Allow, done.to_owned(), sent, cx);
-    }
-
-    fn vote(
-        &mut self,
-        lacks: Vec<halo_contract::Op>,
-        waits: Waits,
-        done: &'static str,
-        cx: &mut Context<Self>,
-    ) {
-        self.send(
-            Act::Allow,
-            done.to_owned(),
-            voted(cx.host(), lacks, waits),
-            cx,
-        );
     }
 
     fn disconnect(&mut self, account: AccountNumber, done: String, cx: &mut Context<Self>) {
@@ -253,13 +250,7 @@ impl Outside {
         let sent = async move {
             let answer = host.ask::<Submit<Connect>>(op).await;
             let ended = host.ended(PROGRAM, answer).await;
-            design::ended(&ended).map_or(Ok(()), |why| {
-                Err(Undone {
-                    why,
-                    is_declined: ended.is_declined(),
-                    ..Undone::default()
-                })
-            })
+            Undone::at_the_end(&ended).map_or(Ok(()), Err)
         };
         self.send(Act::Disconnect(account), done, sent, cx);
     }
@@ -311,38 +302,56 @@ impl Outside {
 }
 
 async fn part(host: Host, reader: Reader) -> Result<Part, Error> {
-    let live = programs_contract::ask::Program(PROGRAM.to_owned());
+    let live = programs_role::ask::Program(PROGRAM.to_owned());
     let (_, entry) = host.query(live).await?;
     let Some(entry) = entry else {
         return Ok(Part::Absent);
     };
     let code = schedule_view::code_id(&entry.code);
-    let row = hosting_view::unvoted(&host, PROGRAM, &code).await?;
+    let row = computers_view::unvoted(&host, PROGRAM, &code).await?;
     if let Some(row) = row.filter(Row::lacks_a_need) {
-        return Ok(Part::Unallowed(waits(&host, &reader, row).await?));
+        return Ok(Part::Unallowed(waits(&host, &reader, &row).await?));
     }
-    let hosted = hosting_view::read(host, reader, PROGRAM.to_owned(), code).await?;
-    Ok(hosted.map_or(Part::Absent, Part::Allowed))
+    Ok(Part::Allowed(mine(&host, reader.account).await?))
 }
 
-async fn waits(host: &Host, reader: &Reader, row: Row) -> Result<Why, Error> {
+async fn waits(host: &Host, reader: &Reader, row: &Row) -> Result<Why, Error> {
     let voices = schedule_view::voices(host, reader).await?;
-    let votes = row.votes();
-    if [voices.is_empty(), votes.is_empty()].contains(&true) {
+    let Some(lets) = row.vote().filter(|_| !voices.is_empty()) else {
         return Ok(Why::Unvoted);
-    }
+    };
     let open = schedule_view::motions(host).await?;
-    Ok(match row.standing(&voices, &open.waiting).mine_are_in {
-        true => Why::Voted,
-        false => Why::Votes(votes, open.waits),
-    })
+    if row.standing(&voices, &open.waiting).mine_are_in {
+        return Ok(Why::Voted);
+    }
+    Ok(Why::Votes(Box::new(Vote {
+        lets: lets.clone(),
+        yes: yes_where_it_runs(host, reader.account, lets).await?,
+        waits: open.waits,
+    })))
 }
 
-async fn voted(host: Host, lacks: Vec<halo_contract::Op>, waits: Waits) -> Result<(), Undone> {
-    for row in &lacks {
-        hosting_view::vote(&host, row, &waits).await?;
-    }
-    Ok(())
+async fn mine(host: &Host, account: Option<AccountNumber>) -> Result<Vec<Mine>, Error> {
+    let Some(owner) = account else {
+        return Ok(Vec::new());
+    };
+    let keys = computers_view::owned(host, owner).await?;
+    try_join_all(keys.into_iter().map(|key| there(host, key))).await
+}
+
+async fn there(host: &Host, key: Vec<u8>) -> Result<Mine, Error> {
+    let asked = Slots {
+        program: PROGRAM.to_owned(),
+        node: Some(key.clone()),
+        taking: None,
+        after: None,
+        limit: None,
+    };
+    let (slots, _) = host.query(asked).await?;
+    Ok(Mine {
+        key,
+        runs: !slots.is_empty(),
+    })
 }
 
 async fn connected(host: Host, account: Option<AccountNumber>) -> Result<Vec<Connection>, Error> {

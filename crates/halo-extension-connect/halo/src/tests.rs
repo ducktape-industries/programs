@@ -1,6 +1,7 @@
 //! The door's own decisions: forms and links read and written, the address a
 //! request names, the account a name means, the confirm code, an answer framed as halo's door reads
 //! it, and what a product hears of the ops it sends (`answers`).
+use abi::open::Open;
 use abi::role::halo::http::Opened;
 use abi::role::halo::{
     Arrived, Class, Event, HTTP_NEXT, HTTP_OPEN, HttpAnswer, HttpAsked, LAND, LANE as STREAM, Lane,
@@ -8,7 +9,8 @@ use abi::role::halo::{
 };
 use abi::{BLOCK_BYTES, BlobId};
 use connect::{Agent, ClientRow, LANE, Op};
-use identity_contract::{Account, Card, Category, Control, Life, Script};
+use halo_role::{Computer, Later, Lent, Share};
+use identity_role::{Category, Kind, Known, KnownPage, PageRows, Profile, Script, Standing};
 use program::MockHost;
 use serde_json::{Value, json};
 
@@ -189,7 +191,7 @@ fn sent_on_loading(lane: Option<Lane>) -> Vec<Vec<u8>> {
     let placed = Event::Placed { id: 4 };
     let (ran, calls) = MockHost::default().run_placed::<crate::Door>(&placed, |call| {
         Ok(match call.target.as_str() {
-            QUERY => abi::encode(&halo_contract::Reply::Lane(lane.clone())),
+            QUERY => abi::encode(&halo_role::Reply::Lane(lane.clone())),
             _ => Vec::new(),
         })
     });
@@ -246,52 +248,58 @@ fn a_product_is_told_its_declined_request_was_denied() {
 const EDDY: u64 = 18;
 const NODE: [u8; 32] = [7; 32];
 
-fn agent(number: u64, name: &str) -> Account {
-    Account {
-        number,
-        card: Card {
-            name: name.into(),
-            avatar: None,
-            bio: None,
-            updated_at: 0,
-        },
-        control: Control::Program {
-            manager: EDDY,
-            category: Category::Agent,
-            life: Life::Active { keys: Vec::new() },
-            script: Some(Script {
-                calls: connect::PROGRAM.into(),
-                config: String::new(),
-            }),
-        },
+fn agent(number: u64, name: &str) -> Known {
+    let kind = Kind::Program {
+        manager: EDDY,
+        category: Category::Agent,
+        standing: Standing::Active,
+        script: Some(Script {
+            calls: connect::PROGRAM.into(),
+            config: String::new(),
+        }),
+    };
+    let name = name.into();
+    Known::from(Profile { number, name, kind })
+}
+
+fn computer() -> Computer {
+    let lent = Lent {
+        share: Open::of(&Share::default()),
+        most: None,
+        anyone: Later(false),
+    };
+    Computer {
+        key: NODE.into(),
+        owner: Some(EDDY),
+        since: 0,
+        beside: None,
+        runs: None,
+        lent: Open::of(&lent),
     }
 }
 
-fn answered(client: &ClientRow, held: &[Account], ask: QueryAsk) -> Vec<u8> {
+fn answered(client: &ClientRow, held: &[Known], ask: QueryAsk) -> Vec<u8> {
     match ask.program.as_str() {
         connect::PROGRAM => abi::encode(&connect::Reply::Client(Some(client.clone()))),
-        halo_contract::PROGRAM => {
-            let node = halo_contract::Node {
-                key: NODE.into(),
-                owner: Some(EDDY),
-                asks: None,
-                since: 0,
-            };
-            abi::encode(&halo_contract::Reply::Node(Some(node)))
-        }
-        identity_contract::PROGRAM => {
-            let page = identity_contract::PageResponse {
-                height: 1,
-                items: held.to_vec(),
+        abi::role::HALO => abi::encode(&halo_role::Reply::Computers {
+            computers: vec![Open::of(&computer())],
+            next: None,
+        }),
+        abi::role::IDENTITY => {
+            let accounts = PageRows {
+                items: held.iter().map(Open::of).collect(),
                 next: None,
             };
-            abi::encode(&identity_contract::Reply::Accounts(page))
+            abi::encode(&identity_role::Reply::Listed(KnownPage {
+                accounts,
+                all: None,
+            }))
         }
         other => panic!("the page asks nothing of {other}"),
     }
 }
 
-fn sent(held: &[Account], chosen: &str) -> (String, Vec<Agent>) {
+fn sent(held: &[Known], chosen: &str) -> (String, Vec<Agent>) {
     let host = "127.0.0.1:53211";
     let origin = format!("http://{host}");
     let client = ClientRow {

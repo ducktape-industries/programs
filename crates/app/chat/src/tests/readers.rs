@@ -1,8 +1,8 @@
 //! Who reads a direct room: its peers by their own keys, a program as its own account, the reader
 //! a proxy in chat's params names through `As`, and the kernel; no one else. Other rooms read for all.
 use ::program::{Env, Error, MockHost, Origin, code};
-use identity_contract::mock::HostIdentity as _;
-use identity_contract::mock::Roster;
+use identity_role::mock::HostIdentity as _;
+use identity_role::mock::Roster;
 
 use super::*;
 

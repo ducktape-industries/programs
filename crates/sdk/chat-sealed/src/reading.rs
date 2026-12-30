@@ -7,7 +7,9 @@ use std::rc::Rc;
 use conversations_contract::Group;
 use conversations_sealed::{Afar, Client, Ended, Lost, PeerKeys, Sealed};
 use error::Error;
+use futures::future::try_join_all;
 use identity_contract::DeviceKind;
+use identity_role::{Kind, ask::Get};
 use mls_keys::{Keys, Store};
 use mls_view::{Device, mine_live, ready, targets_of};
 
@@ -136,13 +138,10 @@ pub async fn restart<S: Holder>(
 }
 
 async fn people<H: Device>(host: &H, readers: &[u64]) -> Result<bool, Error> {
-    let accounts = readers.to_vec();
-    let faces = host
-        .query(identity_contract::ask::Faces { accounts })
-        .await?;
-    let mut faces = faces.into_iter().flatten().filter_map(|face| face.read());
-    let program = faces.any(|face| matches!(face.kind, identity_contract::Kind::Program { .. }));
-    Ok(!program)
+    let accounts = readers.iter().map(|&number| host.query(Get { number }));
+    let accounts = try_join_all(accounts).await?;
+    let mut accounts = accounts.into_iter().flatten();
+    Ok(!accounts.any(|account| matches!(account.kind(), Kind::Program { .. })))
 }
 
 /// Whether every one of a room is a person, this one among them on a device its account holds.

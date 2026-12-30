@@ -7,6 +7,7 @@ use super::threads::room_of;
 use super::*;
 use crate::composer::Target;
 use conversations_contract::{Block, Mark, Span, parse_message};
+use identity::Known;
 use view::methods::{BlobGet, HostMethods, Hosted, LinkPlace, LinkVisit};
 use view::wire::Node;
 
@@ -276,10 +277,22 @@ fn a_posted_mention_is_a_pill_that_stands_over_its_words_and_still_presses_throu
         cx.host().handle::<LinkVisit>(|_| Ok(()));
         cx.simulate_rich_click("chat-message-m1-block-0", 0);
         cx.run_until_parked();
-        let hers = crate::links::pressed_link("8".into(), &session().chain_id);
         let opened = cx.host().visited(LinkPlace::Here);
-        assert_eq!(opened, hers.into_iter().collect::<Vec<_>>());
+        assert_eq!(opened, ["duck://testnet-0a1b2c3d/identity/8"]);
     }
+}
+
+#[test]
+fn a_pressed_mention_opens_the_screen_of_whichever_program_keeps_accounts() {
+    let (mut cx, _view, _) = open_on(said("hi <@8>, look"), |cx| {
+        cx.host().fills(abi::role::IDENTITY, Some("acme/people"));
+        roster(cx, vec![person(7, "eddy"), person(8, "ada")]);
+    });
+    cx.host().handle::<LinkVisit>(|_| Ok(()));
+    cx.simulate_rich_click("chat-message-m1-block-0", 0);
+    cx.run_until_parked();
+    let opened = cx.host().visited(LinkPlace::Here);
+    assert_eq!(opened, ["duck://testnet-0a1b2c3d/@acme/people/8"]);
 }
 
 #[test]
@@ -301,16 +314,13 @@ fn a_posted_pill_is_drawn_again_once_its_face_comes() {
     }
     for blocks in [parse_message("hi <@8>"), told_of_ada()] {
         let (mut cx, _view, _) = open_on(of_blocks(blocks), |cx| {
-            let ada = identity::Face {
+            let ada = Known {
                 avatar: Some(program::abi::BlobId::Sha256([8; 32])),
-                ..super::person(8, "ada").face()
+                ..Known::of(&super::person(8, "ada"))
             };
-            let held = [ada, super::person(7, "eddy").face()];
+            let held = [ada, Known::of(&super::person(7, "eddy"))];
             cx.host().handle::<Ask<Identity>>(move |query| {
-                match identity::mock::found(&held, &query) {
-                    Some(reply) => Ok(reply),
-                    None => in_the_roster(&[], query),
-                }
+                identity_saying(query, |asked| identity_role::mock::found(&held, asked))
             });
             cx.host().never::<BlobGet>();
         });

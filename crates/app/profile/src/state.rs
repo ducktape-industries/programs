@@ -2,7 +2,7 @@
 //! kept it, how many times the logo changed, the logo each linked network told, the one of this
 //! network's each of them was told, and the network's own words for what its screens say.
 use borsh::{BorshDeserialize, BorshSchema, BorshSerialize};
-use ownership_contract::GroupId;
+use ownership_role::GroupId;
 use store::{Item, Kind, Map, Owned};
 
 use crate::{BlobId, Entry, LinkId, LinkedLogo};

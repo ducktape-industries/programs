@@ -1087,14 +1087,12 @@ impl Conversation {
                                 let Some(number) = owner.account else {
                                     return Some(Evidence::Untold);
                                 };
-                                let account = host
-                                    .query(identity_contract::ask::Get { number })
-                                    .await
-                                    .ok()?;
+                                let account =
+                                    host.query(identity_role::ask::Get { number }).await.ok()?;
                                 let signed_here = account.is_some_and(|account| {
                                     !matches!(
                                         account.control,
-                                        identity_contract::Control::Foreign { .. }
+                                        identity_role::Control::Foreign { .. }
                                     )
                                 });
                                 return Some(match signed_here {

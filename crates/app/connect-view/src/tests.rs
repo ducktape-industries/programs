@@ -4,13 +4,13 @@ use super::*;
 use ::program::requires;
 use abi::open::Later;
 use connect_contract::Product as Through;
-use halo_contract::Capability as Grant;
-use halo_contract::Contract as Halo;
+use halo_role::{Capability as Grant, Contract as Halo, Grants, Permitted};
 use std::cell::RefCell;
 use std::rc::Rc;
+use validators_role::{Contract as Validators, Motion};
 use view::methods::{
-    BlobSection, ChainDoor, Description, HaloDoor, HostMethods, Hosted as Answers, LinkPlace,
-    LinkVisit, ProgramDescribe, Query as Asked, Sectioned, refusal,
+    BlobSection, Bulked, ChainDoor, Description, HaloDoor, HostMethods, Hosted as Answers,
+    LinkPlace, LinkVisit, OpBulk, ProgramDescribe, Query as Asked, Sectioned, refusal,
 };
 use view::testing::{Standings, TestAppContext, applied};
 
@@ -29,8 +29,6 @@ struct Scene {
     tells: bool,
     owns: bool,
     placed: bool,
-    unsaid: Vec<Grant>,
-    unaccepted: Vec<Grant>,
     row: Vec<Grant>,
     voters: u64,
     votes: bool,
@@ -45,8 +43,6 @@ impl Scene {
             tells: true,
             owns: true,
             placed: true,
-            unsaid: Vec::new(),
-            unaccepted: Vec::new(),
             row: NEEDS.to_vec(),
             voters: 1,
             votes: false,
@@ -66,94 +62,93 @@ fn through(account: u64, name: &str, product: &str) -> Connection {
     }
 }
 
+fn granted(grants: &[Grant]) -> Grants {
+    Grants {
+        grants: grants.to_vec(),
+        targets: Vec::new(),
+    }
+}
+
+/// The reader's own computer, and connect on it where `placed` says so, which the vote lets do what `row` says.
 fn halo_answers(
     cx: &TestAppContext,
     scene: &Scene,
     placed: Rc<RefCell<bool>>,
     row: Rc<RefCell<Vec<Grant>>>,
 ) {
-    let grants = NEEDS.to_vec();
-    let mut may = vec![Grant::Http, Grant::Secrets];
-    may.retain(|grant| !scene.unsaid.contains(grant));
-    let mut accepts = grants.clone();
-    accepts.retain(|grant| !scene.unaccepted.contains(grant));
     let owns = scene.owns;
-    let listed = halo_contract::Node {
-        key: HERE.to_vec(),
-        owner: Some(ME),
-        asks: None,
-        since: 1,
-    };
     cx.host().handle::<Asked<Halo>>(move |query| {
-        use halo_contract::{Placement, Query, Reply};
-        let slot = placed.borrow().then(|| Placement {
-            id: 4,
-            node: HERE.to_vec(),
-            program: PROGRAM.into(),
-            code: abi::BlobId::Sha256([1; 32]),
-            grants: grants.clone(),
-            folder: None,
-            by: ME,
-            since: 2,
-        });
+        use halo_role::{Query, Reply, Which};
+        let placed = *placed.borrow();
+        let row = row.borrow().clone();
         Ok(match query {
-            Query::Grants { .. } => {
-                let row = row.borrow().clone();
-                Reply::Grants((!row.is_empty()).then(|| halo_contract::Grants {
-                    grants: row,
-                    targets: Vec::new(),
-                }))
+            Query::Permits { programs, node } => {
+                assert_eq!(programs, [PROGRAM]);
+                let does = row.iter().copied().filter(|_| node.is_some());
+                let does = does.filter(|grant| halo_role::over_a_computer(*grant));
+                let permitted = Permitted {
+                    grants: granted(&row),
+                    does: does.collect(),
+                    placed: placed && node.is_some(),
+                    ..Permitted::default()
+                };
+                Reply::Permits(vec![(!row.is_empty()).then(|| Open::of(&permitted))])
             }
-            Query::Optional { .. } => Reply::Optional(Vec::new()),
-            Query::SlotsOf { .. } => Reply::SlotsOf {
-                height: 10,
-                placements: slot.into_iter().collect(),
-                next: None,
-            },
-            Query::NodesOf { .. } => Reply::Nodes {
-                height: 10,
-                nodes: owns.then(|| listed.clone()).into_iter().collect(),
-                next: None,
-            },
-            Query::Hosting { .. } => Reply::Hosting(Some(halo_contract::Hosting {
-                node: listed.clone(),
-                chain_places: false,
-                allowed: vec![Grant::Lane, Grant::Submit],
-                takes: Vec::new(),
-            })),
-            Query::Machine { .. } => Reply::Machine(Some(accepts.clone())),
-            Query::DoesThere { .. } => Reply::DoesThere(Some(Open::from(there(may.clone(), slot)))),
-            Query::Lent { .. } => Reply::Lent(Some(Open::from(halo_contract::Lent {
-                share: Open::from(halo_contract::Share::default()),
-                most: None,
-                anyone: Later(false),
-            }))),
-            Query::Lacks { .. } => Reply::Lacks(Vec::new()),
+            Query::Computers {
+                which: Which::Of(owner),
+                ..
+            } => {
+                let theirs = (owns & (owner == ME)).then(own);
+                Reply::Computers {
+                    computers: theirs.iter().map(Open::of).collect(),
+                    next: None,
+                }
+            }
+            Query::Slots {
+                program,
+                node: Some(node),
+                taking: None,
+                ..
+            } => {
+                assert_eq!((program.as_str(), node.as_slice()), (PROGRAM, &HERE[..]));
+                Reply::Slots {
+                    slots: placed.then(works).iter().map(Open::of).collect(),
+                    next: None,
+                }
+            }
             other => panic!("unexpected query: {other:?}"),
         })
     });
 }
 
-/// connect on the reader's computer as halo tells it: what its owner lets it do there, and whether it stands.
-fn there(may: Vec<Grant>, slot: Option<halo_contract::Placement>) -> halo_contract::Does {
-    let placing = vec![Grant::Http, Grant::Secrets];
-    let asks = placing.iter().filter(|power| !may.contains(power));
-    let asks: Vec<Grant> = asks.copied().collect();
-    halo_contract::Does {
-        program: PROGRAM.into(),
-        for_owners: true,
-        stands: slot.map(|slot| halo_contract::Stands {
-            id: slot.id,
-            callers: Some(vec![ME]),
-            for_its_owner: false,
-            unrunnable: None,
+fn own() -> halo_role::Computer {
+    halo_role::Computer {
+        key: HERE.to_vec(),
+        owner: Some(ME),
+        since: 1,
+        beside: None,
+        runs: None,
+        lent: Open::from(halo_role::Lent {
+            share: Open::from(halo_role::Share::default()),
+            most: None,
+            anyone: Later(false),
         }),
-        lacks: Vec::new(),
-        kept_back: asks.clone(),
-        asks: Later(asks),
-        may: Later(may),
-        placing: Later(placing),
-        listed: Later(Some(vec![ME])),
+    }
+}
+
+fn works() -> halo_role::Working {
+    halo_role::Working {
+        placement: halo_role::Placement {
+            id: 4,
+            node: HERE.to_vec(),
+            program: PROGRAM.into(),
+            code: abi::BlobId::Sha256([1; 32]),
+            grants: NEEDS.to_vec(),
+            folder: None,
+            by: ME,
+            since: 2,
+        },
+        terms: halo_role::Terms::default(),
     }
 }
 
@@ -170,49 +165,57 @@ fn stated() -> Option<Vec<u8>> {
     Some(requires::write(&stated))
 }
 
-fn valset_answers(cx: &TestAppContext, scene: &Scene, row: Rc<RefCell<Vec<Grant>>>) {
-    use valset_contract::{
-        Contract as Valset, Decision, Later, Op, PageResponse, Query, Reply, Voted, Waiting,
-    };
+/// One validator's vote is the reader's where `votes` says so, and what passes lets connect do what its code needs.
+fn validators_answer(cx: &TestAppContext, scene: &Scene, row: Rc<RefCell<Vec<Grant>>>) {
+    use validators_role::{Op, Query, Reply, Voted, Voter, WhichVotes};
     let (votes, needed) = (scene.votes, scene.voters);
-    let pending = Rc::new(RefCell::new(Vec::new()));
-    let taken = pending.clone();
-    cx.host().handle::<Asked<Valset>>(move |query| {
+    let open = Rc::new(RefCell::new(Vec::new()));
+    let cast = open.clone();
+    cx.host().handle::<Asked<Validators>>(move |query| {
         Ok(match query {
-            Query::Voices { .. } => Reply::Voices(match votes {
-                true => vec![vec![9; 32]],
-                false => Vec::new(),
-            }),
-            Query::Decision { .. } => Reply::Decision(Some(Decision {
-                height: 1,
-                outcome: valset_contract::Outcome::Applied,
-            })),
-            Query::Waiting { .. } => Reply::Waiting {
+            Query::Voters => {
+                let voter = Voter {
+                    key: vec![9; 32],
+                    computer: Some(ME),
+                    votes: Some(ME),
+                };
+                Reply::Voters(votes.then(|| Open::from(voter)).into_iter().collect())
+            }
+            Query::Votes { of, .. } => Reply::Votes {
                 needed,
-                page: PageResponse {
-                    height: 10,
-                    items: pending.borrow().clone(),
-                    next: None,
-                },
+                page: page(match of {
+                    WhichVotes::Open => open.borrow().iter().map(Open::of).collect(),
+                    WhichVotes::These(ids) => ids.into_iter().map(passed).collect(),
+                    other => panic!("unexpected votes: {other:?}"),
+                }),
             },
             other => panic!("unexpected query: {other:?}"),
         })
     });
     cx.host()
         .handle::<ProgramDescribe>(|_| Ok(Some(Description::default())));
-    cx.host().handle::<Submit<Valset>>(move |op| {
+    let takes = move |op: Op| {
         let Op::Vote(motion) = op else {
             panic!("a page of connections only votes: {op:?}");
         };
         match needed {
             1 => drop(row.replace(NEEDS.to_vec())),
-            _ => taken.borrow_mut().push(Open::from(Waiting {
-                motion: motion.into(),
-                voters: vec![vec![9; 32]],
-                from: Later(None),
-            })),
+            _ => cast.borrow_mut().push(voted(motion)),
         }
+    };
+    let taken = takes.clone();
+    cx.host().handle::<Submit<Validators>>(move |op| {
+        taken(op);
         Ok(applied(Vec::new()))
+    });
+    cx.host().handle::<OpBulk>(move |steps| {
+        let vote = steps.last().expect("the vote ends the act");
+        takes(abi::decode(&vote.body).expect("a vote"));
+        Ok(Bulked::Applied {
+            frame: [0; 32],
+            until: 0,
+            outputs: vec![Vec::new(); steps.len()],
+        })
     });
     let voted = match needed {
         1 => Voted::Enacted,
@@ -222,13 +225,53 @@ fn valset_answers(cx: &TestAppContext, scene: &Scene, row: Rc<RefCell<Vec<Grant>
         .handle::<ChainTx>(move |_| Ok(Some(vote_at(&voted))));
 }
 
-fn vote_at(voted: &valset_contract::Voted) -> Located {
+fn page<T>(items: Vec<T>) -> validators_role::PageResponse<T> {
+    validators_role::PageResponse {
+        height: 10,
+        items,
+        next: None,
+    }
+}
+
+fn voted(motion: Motion) -> validators_role::VoteStands {
+    validators_role::VoteStands {
+        id: Vec::new(),
+        motion: Some(motion.into()),
+        voters: vec![vec![9; 32]],
+        from: None,
+        asked: None,
+        passed: None,
+    }
+}
+
+fn passed(id: Vec<u8>) -> Open<validators_role::VoteStands> {
+    let decision = validators_role::Decision {
+        height: 1,
+        outcome: validators_role::Outcome::Applied,
+    };
+    Open::from(validators_role::VoteStands {
+        id,
+        motion: None,
+        voters: Vec::new(),
+        from: None,
+        asked: None,
+        passed: Some(validators_role::PassedVote {
+            asked_by: None,
+            at: None,
+            decision,
+            answered: 1,
+            left_out: Vec::new(),
+        }),
+    })
+}
+
+fn vote_at(voted: &validators_role::Voted) -> Located {
     let output = abi::encode(voted);
     Located {
         tx: Tx {
-            target: valset_contract::PROGRAM.into(),
+            target: role::VALIDATORS.into(),
             receipt: Some(Receipt {
-                program: valset_contract::PROGRAM.into(),
+                program: role::VALIDATORS.into(),
                 outcome: Outcome::Applied { output },
                 events: Vec::new(),
                 nested: Vec::new(),
@@ -261,7 +304,8 @@ fn opened(scene: Scene, touch: bool, locale: &str) -> TestAppContext {
 
 struct Networks {
     halo: Standings<Halo>,
-    valset: Standings<valset_contract::Contract>,
+    placed: Rc<RefCell<bool>>,
+    validators: Standings<Validators>,
     connect: Standings<Connect>,
     connected: Rc<RefCell<Vec<Connection>>>,
 }
@@ -287,17 +331,13 @@ fn opened_beside(scene: Scene, touch: bool, locale: &str) -> (TestAppContext, Ne
     let placed = Rc::new(RefCell::new(scene.placed));
     let row = Rc::new(RefCell::new(scene.row.clone()));
     halo_answers(&cx, &scene, placed.clone(), row.clone());
-    valset_answers(&cx, &scene, row);
-    cx.host().handle::<Submit<Halo>>(move |_| {
-        *placed.borrow_mut() = true;
-        Ok(applied(Vec::new()))
-    });
+    validators_answer(&cx, &scene, row);
     cx.host()
         .handle::<BlobSection>(|_| Ok(Some(Sectioned { section: stated() })));
-    cx.host().handle::<Asked<programs_contract::Contract>>(|_| {
-        Ok(programs_contract::Reply::Program {
+    cx.host().handle::<Asked<programs_role::Contract>>(|_| {
+        Ok(programs_role::Reply::Program {
             height: 10,
-            entry: Some(programs_contract::Entry {
+            entry: Some(programs_role::Entry {
                 program: PROGRAM.into(),
                 code: abi::BlobId::Sha256([1; 32]),
                 params: Vec::new(),
@@ -328,7 +368,8 @@ fn opened_beside(scene: Scene, touch: bool, locale: &str) -> (TestAppContext, Ne
     cx.host().handle::<LinkVisit>(|_| Ok(()));
     let networks = Networks {
         halo: cx.host().stand::<Halo>(),
-        valset: cx.host().stand::<valset_contract::Contract>(),
+        placed,
+        validators: cx.host().stand::<Validators>(),
         connect: cx.host().stand::<Connect>(),
         connected,
     };
@@ -530,7 +571,7 @@ fn away_from_the_computer_connect_stands_on_a_typed_address_still_connects() {
 }
 
 #[test]
-fn an_address_is_asked_for_only_after_allow_put_connect_on_the_readers_halo() {
+fn an_address_is_asked_for_only_once_connect_runs_on_the_readers_computer() {
     let scene = Scene {
         placed: false,
         ..Scene::at(NEAR)
@@ -541,7 +582,7 @@ fn an_address_is_asked_for_only_after_allow_put_connect_on_the_readers_halo() {
         cx.has_text("Once, before the first one: let outside products in through this computer.")
     );
     assert_eq!(cx.field_text("connect-address"), None);
-    cx.simulate_click("connect-allow");
+    networks.placed.replace(true);
     networks.halo.moved();
     cx.run_until_parked();
     assert_eq!(cx.field_text("connect-address").as_deref(), Some(""));
@@ -560,37 +601,31 @@ fn where_connect_stands_on_no_computer_a_phone_is_sent_to_one() {
 }
 
 #[test]
-fn the_first_time_allow_puts_connect_on_the_readers_halo_and_the_line_follows() {
-    let powers = vec![Grant::Http, Grant::Secrets];
-    let scene = Scene {
-        placed: false,
-        unsaid: powers.clone(),
-        ..Scene::at(NEAR)
-    };
-    let (mut cx, networks) = opened_beside(scene, false, "ko-KR");
-    cx.simulate_click("connect-codex");
-    assert!(!cx.texts().iter().any(|text| text.contains(MCP)));
-    let lets = "허용하면 이 컴퓨터에서 이런 일도 할 수 있습니다: 인터넷 접속, 키와 로그인 정보를 봉인해 보관.";
-    assert!(cx.has_text(lets), "{:?}", cx.texts());
-    cx.simulate_click("connect-allow");
-    cx.run_until_parked();
-    assert_eq!(
-        cx.host().requests::<Submit<Halo>>(),
-        [halo_contract::Op::Place {
-            node: HERE.to_vec(),
-            program: PROGRAM.into(),
-            does: powers,
-            callers: halo_contract::Callers::Named(Vec::new()),
-        }],
-        "one press, one act"
-    );
-    networks.halo.moved();
-    cx.run_until_parked();
-    assert!(
-        cx.texts().iter().any(|text| text.contains(MCP)),
-        "{:?}",
-        cx.texts()
-    );
+fn the_first_time_a_product_leads_to_where_connect_is_put_on_a_computer_and_its_line_follows() {
+    let link = |at: &str| format!("duck://mina-1f0c2ab4/{at}/run/{PROGRAM}");
+    for (fills, leads_to) in [
+        (role::HALO, link(role::HALO)),
+        ("acme/computers", link("@acme/computers")),
+    ] {
+        let scene = Scene {
+            placed: false,
+            ..Scene::at(NEAR)
+        };
+        let (mut cx, networks) = opened_beside(scene, false, "ko-KR");
+        cx.host().fills(role::HALO, Some(fills));
+        cx.run_until_parked();
+        cx.simulate_click("connect-codex");
+        assert!(!gives_a_line(&cx), "{:?}", cx.texts());
+        assert!(
+            cx.has_text("처음 한 번, 외부 제품이 이 컴퓨터를 거쳐 들어오도록 허용해야 합니다.")
+        );
+        cx.simulate_click("connect-nodes");
+        assert_eq!(cx.host().visited(LinkPlace::Here), [leads_to]);
+        networks.placed.replace(true);
+        cx.host().landed();
+        cx.run_until_parked();
+        assert!(gives_a_line(&cx), "{:?}", cx.texts());
+    }
 }
 
 #[test]
@@ -681,20 +716,9 @@ fn what_the_vote_has_yet_to_allow_is_asked_of_who_votes_and_the_products_follow(
     assert!(cx.has_text(anyone), "{:?}", cx.texts());
     cx.simulate_click("connect-allow");
     cx.run_until_parked();
-    let row = halo_contract::Op::ChangeGrants {
-        program: PROGRAM.into(),
-        add: halo_contract::Grants {
-            grants: NEEDS.to_vec(),
-            targets: Vec::new(),
-        },
-        remove: halo_contract::Grants::default(),
-    };
-    let voted = valset_contract::Op::Vote(hosting_view::motion(&row));
-    assert_eq!(
-        cx.host().requests::<Submit<valset_contract::Contract>>(),
-        [voted]
-    );
-    assert!(cx.host().requests::<Submit<Halo>>().is_empty());
+    let voted = validators_role::Op::Vote(lets(&NEEDS));
+    assert_eq!(cx.host().requests::<Submit<Validators>>(), [voted]);
+    assert!(cx.host().requests::<OpBulk>().is_empty());
     networks.halo.moved();
     cx.run_until_parked();
     assert!(cx.has_text("Codex"), "{:?}", cx.texts());
@@ -703,7 +727,7 @@ fn what_the_vote_has_yet_to_allow_is_asked_of_who_votes_and_the_products_follow(
     let (mut cx, networks) = opened_beside(unvoted(true, 3), false, "ko-KR");
     cx.simulate_click("connect-allow");
     cx.run_until_parked();
-    networks.valset.moved();
+    networks.validators.moved();
     cx.run_until_parked();
     let counted = "내 허용은 들어갔습니다. 네트워크를 함께 운영하는 사람도 허용해야 합니다.";
     assert!(cx.has_text(counted), "{:?}", cx.texts());
@@ -711,6 +735,51 @@ fn what_the_vote_has_yet_to_allow_is_asked_of_who_votes_and_the_products_follow(
         assert!(!cx.has_text(gone), "{gone}");
     }
     assert!(cx.find("connect-allow").is_none());
+}
+
+/// The vote that lets connect do `grants` on computers.
+fn lets(grants: &[Grant]) -> Motion {
+    computers_view::motion(&halo_role::Op::Permit {
+        program: PROGRAM.into(),
+        add: granted(grants),
+        optional: Vec::new(),
+    })
+}
+
+#[test]
+fn a_voter_whose_computer_runs_connect_already_says_yes_there_in_one_act_with_the_vote() {
+    let scene = Scene {
+        row: vec![Grant::Lane, Grant::Secrets, Grant::Submit],
+        votes: true,
+        ..Scene::at(NEAR)
+    };
+    let (mut cx, networks) = opened_beside(scene, false, "ko-KR");
+    cx.simulate_click("connect-allow");
+    cx.run_until_parked();
+    let acts = cx.host().requests::<OpBulk>();
+    let [act] = acts.as_slice() else {
+        panic!("one press, one act: {acts:?}");
+    };
+    let [yes, vote] = act.as_slice() else {
+        panic!("the yes, then the vote: {act:?}");
+    };
+    let place = halo_role::Op::Place {
+        node: HERE.to_vec(),
+        program: PROGRAM.into(),
+        does: vec![Grant::Secrets, Grant::Http],
+        callers: halo_role::Callers::Named(Vec::new()),
+    };
+    assert_eq!(yes.target, role::HALO);
+    assert_eq!(abi::decode::<halo_role::Op>(&yes.body).ok(), Some(place));
+    let voted = validators_role::Op::Vote(lets(&[Grant::Http]));
+    assert_eq!(vote.target, role::VALIDATORS);
+    assert_eq!(
+        abi::decode::<validators_role::Op>(&vote.body).ok(),
+        Some(voted)
+    );
+    networks.halo.moved();
+    cx.run_until_parked();
+    assert!(cx.has_text("Codex"), "{:?}", cx.texts());
 }
 
 #[test]
@@ -726,8 +795,7 @@ fn allow_stays_pressed_until_what_it_allows_shows_with_no_address_asked_for_firs
     cx.host().never::<ChainDoor>();
     cx.simulate_click("connect-allow");
     cx.run_until_parked();
-    let voted = cx.host().requests::<Submit<valset_contract::Contract>>();
-    assert_eq!(voted.len(), 1);
+    assert_eq!(cx.host().requests::<Submit<Validators>>().len(), 1);
     assert!(is_busy(&cx, "connect-allow"), "{:?}", cx.texts());
     let allowed = Rc::new(RefCell::new(NEEDS.to_vec()));
     halo_answers(&cx, &scene(), Rc::default(), allowed);
@@ -739,32 +807,22 @@ fn allow_stays_pressed_until_what_it_allows_shows_with_no_address_asked_for_firs
 
 #[test]
 fn what_a_person_turns_down_on_the_apps_card_leaves_the_page_as_it_stood() {
-    let by_vote = Scene {
+    let scene = Scene {
         placed: false,
         row: Vec::new(),
         votes: true,
         ..Scene::at(NEAR)
     };
-    let on_the_computer = Scene {
-        placed: false,
-        unsaid: vec![Grant::Http, Grant::Secrets],
-        ..Scene::at(NEAR)
-    };
-    for (scene, opens) in [(by_vote, None), (on_the_computer, Some("connect-codex"))] {
-        let mut cx = opened(scene, false, "ko-KR");
-        opens.into_iter().for_each(|id| cx.simulate_click(id));
-        let stood = cx.texts();
-        let no = "the person did not confirm";
-        cx.host()
-            .refuse::<Submit<Halo>>(refusal::CONSENT_REFUSED, no);
-        cx.host()
-            .refuse::<Submit<valset_contract::Contract>>(refusal::CONSENT_REFUSED, no);
-        cx.simulate_click("connect-allow");
-        cx.run_until_parked();
-        assert!(!is_busy(&cx, "connect-allow"), "{:?}", cx.texts());
-        assert_eq!(cx.texts(), stood);
-        assert!(cx.answers().is_empty());
-    }
+    let mut cx = opened(scene, false, "ko-KR");
+    let stood = cx.texts();
+    let no = "the person did not confirm";
+    cx.host()
+        .refuse::<Submit<Validators>>(refusal::CONSENT_REFUSED, no);
+    cx.simulate_click("connect-allow");
+    cx.run_until_parked();
+    assert!(!is_busy(&cx, "connect-allow"), "{:?}", cx.texts());
+    assert_eq!(cx.texts(), stood);
+    assert!(cx.answers().is_empty());
 }
 
 #[test]
@@ -790,15 +848,6 @@ fn where_nothing_connects_one_line_says_why() {
     says(
         nothing(elsewhere),
         "이 네트워크에 들어와 있는 내 컴퓨터의 앱에서 이 화면을 열어 연결하세요. ‘노드’에서 해당 컴퓨터를 확인할 수 있습니다.",
-    );
-    let narrowed = Scene {
-        placed: false,
-        unaccepted: vec![Grant::Http, Grant::Lane],
-        ..Scene::at(NEAR)
-    };
-    says(
-        nothing(narrowed),
-        "이 컴퓨터의 halo-node.toml에서 accepts에 http, lane 권한을 더하고 다시 켜면 연결할 수 있습니다.",
     );
     let old = Scene {
         halo: None,

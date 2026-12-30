@@ -1,5 +1,5 @@
 use super::*;
-use identity_contract::Contract as Identity;
+use identity_role::{Contract as Identity, Kind, Known, Profile, Query, Reference, Reply};
 use view::methods::Query as Ask;
 use view::testing::laid::laid;
 use view::wire;
@@ -142,17 +142,12 @@ impl Shown {
     }
 }
 
-fn person(number: u64) -> identity_contract::Account {
-    identity_contract::Account {
+fn person(number: u64) -> Known {
+    Known::from(Profile {
         number,
-        card: identity_contract::Card {
-            name: format!("person {number}"),
-            avatar: None,
-            bio: None,
-            updated_at: 0,
-        },
-        control: identity_contract::mock::user(number),
-    }
+        name: format!("person {number}"),
+        kind: Kind::User,
+    })
 }
 
 fn pictures(node: &wire::Node) -> usize {
@@ -272,12 +267,14 @@ fn a_component_this_screen_does_not_know_says_what_it_holds_beside_the_rest() {
 #[test]
 fn a_bar_and_a_row_wear_the_face_of_the_account_they_name_once_it_is_read() {
     let mut shown = Shown::new(NOTHING);
-    let says = |shown: &Shown, account: fn(u64) -> Option<identity_contract::Account>| {
+    let says = |shown: &Shown, account: fn(u64) -> Option<Known>| {
         (shown.cx.host()).handle::<Ask<Identity>>(move |query| match query {
-            identity_contract::Query::Faces { accounts } => {
-                let faces = accounts.into_iter().map(account);
-                let faces = faces.map(|account| account.map(|account| account.face().into()));
-                Ok(identity_contract::Reply::Faces(faces.collect()))
+            Query::Who { are } => {
+                let known = are.into_iter().map(|named| match named {
+                    Reference::Account(number) => account(number).map(Into::into),
+                    named => panic!("a screen names an account by its number: {named:?}"),
+                });
+                Ok(Reply::Known(known.collect()))
             }
             query => panic!("{query:?}"),
         });

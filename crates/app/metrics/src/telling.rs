@@ -1,7 +1,7 @@
 //! That figures were read, announced at the address of each that somebody listens at, in a run of its own,
 //! so that whoever hears of it undoes no reading.
 use ::program::{Error, ExecCtx};
-use scheduler_contract::run_apart;
+use scheduler_role::run_apart;
 use subscriptions_trait::{Announced, announcement, is_heard};
 
 use crate::READ;

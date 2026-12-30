@@ -3,11 +3,10 @@
 //! kept and told to the conversation it was booked from or its heir, which is how an agent wakes
 //! itself. Only who booked cancels it.
 use ::program::{
-    Ctx, Error, ExecCtx, QueryCtx, Range, corrupt, invalid, not_found, unauthorized,
-    unexpected_reply, wrong_state,
+    Ctx, Error, ExecCtx, QueryCtx, Range, corrupt, invalid, not_found, unauthorized, wrong_state,
 };
-use identity_contract::AccountNumber;
-use scheduler_contract as scheduler;
+use identity_role::AccountNumber;
+use scheduler_role as scheduler;
 use store::{PageRequest, PageResponse};
 
 use crate::calls::{refusal, relayable};
@@ -15,8 +14,9 @@ use crate::conversations::{current, heir};
 use crate::own_runs;
 use crate::speaks::Sending;
 use crate::state::{AHEAD, AHEAD_KEPT, BOOKED, BOOKED_FOR, BOOKINGS, HEIRS, THREADS, UNDER_WAY};
+use crate::tools::Write;
+use crate::tools::deeds::{Deeds, posts_in};
 use crate::tools::interface::answered;
-use crate::tools::saying::posted_by;
 use crate::turns::{append, continue_turn};
 use crate::{Body, Booking, HarnessNotice, OwnRun, Ran, ThreadRow};
 
@@ -25,17 +25,11 @@ fn bound_scheduler(ctx: &QueryCtx) -> Result<String, Error> {
 }
 
 fn runs(ctx: &QueryCtx, account: AccountNumber) -> Result<(), Error> {
-    let role = ctx.env().role(abi::role::IDENTITY)?.clone();
-    let asked = identity_contract::Query::Runs {
-        program: ctx.env().program.clone(),
-        account,
-    };
-    match ctx.query::<identity_contract::Query, identity_contract::Reply>(&role, &asked)? {
-        identity_contract::Reply::Number(Some(number)) if number == account => Ok(()),
-        identity_contract::Reply::Number(_) => Err(unauthorized(format!(
+    match crate::agents::running(ctx, account)? {
+        Some(_) => Ok(()),
+        None => Err(unauthorized(format!(
             "harness does not run account {account}: set the account's script to call harness before booking a run"
         ))),
-        other => Err(unexpected_reply(&role, "Runs", &other)),
     }
 }
 
@@ -210,34 +204,36 @@ pub(crate) async fn run_booked(ctx: &Ctx) -> Result<(), Error> {
     let booking = kept(ctx, entry)?;
     unran(&booking)?;
     let booking = begun(ctx, booking);
-    let relays = relayable(ctx, &booking.target, &booking.payload, false);
-    let may_be_sent = relays.and_then(|()| {
-        if let Some(writer) = booking.thread {
-            crate::speaks::taking_refused(
-                ctx,
-                booking.agent,
-                writer,
-                &booking.target,
-                &booking.payload,
-            )?;
-        }
-        crate::buried::refused(ctx, booking.agent, &booking.target, &booking.payload)
-    });
-    let said = match may_be_sent {
-        Ok(()) => sent(ctx, &booking).await,
+    let said = match may_be_sent(ctx, &booking) {
+        Ok(does) => sent(ctx, &booking, does).await,
         Err(refused) => Err(refused),
     };
     let said = said.map_err(|error| refusal(&error));
     did(ctx, entry, said).await
 }
 
-async fn sent(ctx: &Ctx, booking: &Booking) -> Result<String, Error> {
+fn may_be_sent(ctx: &QueryCtx, booking: &Booking) -> Result<Deeds, Error> {
+    relayable(ctx, &booking.target, &booking.payload, false)?;
+    let write = Write {
+        target: booking.target.clone(),
+        payload: booking.payload.clone(),
+        rollback: false,
+    };
+    let does = Deeds::of(ctx, &write.target, &write.payload)?;
+    if let Some(writer) = booking.thread {
+        crate::speaks::taking_refused(ctx, booking.agent, writer, &write.target, &write.payload)?;
+    }
+    crate::buried::refused(ctx, booking.agent, &does)?;
+    Ok(does)
+}
+
+async fn sent(ctx: &Ctx, booking: &Booking, does: Deeds) -> Result<String, Error> {
     let Booking { entry, agent, .. } = *booking;
     let (target, payload) = (&booking.target, &booking.payload);
-    let post = posted_by(ctx, target, payload)?;
+    let posts = posts_in(&[does]);
     let sending = booking.thread.map(|writer| {
         let call = format!("booked-{entry}");
-        Sending::begun(ctx, agent, writer, &call, post.into_iter().collect())
+        Sending::begun(ctx, agent, writer, &call, posts)
     });
     UNDER_WAY.insert(ctx, &entry);
     let waiter = crate::Waiter::Run { entry };

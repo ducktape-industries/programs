@@ -138,6 +138,9 @@ pub struct Requests {
     arrives: bool,
     #[serde(skip)]
     accounts: Accounts,
+    /// The program with everyone's accounts, whose screen lists whom the reader agreed ahead to.
+    #[serde(skip)]
+    accounts_kept: view::Seat,
     #[serde(skip)]
     held: Rc<RefCell<Held>>,
     #[serde(skip)]
@@ -188,6 +191,12 @@ impl View for Requests {
     fn attach(&mut self, _: &mut Window, cx: &mut Context<Self>) {
         self.accounts = Accounts::follow(cx, |view| &mut view.accounts);
         cx.follow_guard(|view| &mut view.guarded.here);
+        cx.follow_seat(
+            self,
+            abi::role::IDENTITY,
+            |view| &mut view.accounts_kept,
+            |_, _| {},
+        );
         let linked = |route: &str| words::route_of(route).map(Screen::Linked);
         view::Visits::follow_links(cx, |view| &mut view.visits, linked, Self::arrive);
         self.visits = view::Visits::follow(
@@ -537,13 +546,10 @@ impl Requests {
         ducklink::mint(chain, approvals_contract::PROGRAM, &[&n.to_string()])
     }
 
-    /// Settings at Approvals, where whom the reader agreed ahead to is listed.
-    pub(crate) fn settings_link(&self) -> Option<String> {
-        ducklink::mint(
-            self.chain.as_deref()?,
-            programs_contract::PROGRAM,
-            &["approvals"],
-        )
+    /// Where whom the reader agreed ahead to is listed, and taken off that list.
+    pub(crate) fn agreements_link(&self) -> Option<String> {
+        let way = [identity_role::link::APPROVALS];
+        self.accounts_kept.mint(self.chain.as_deref()?, &way)
     }
 
     pub(crate) fn copy_link(&mut self, cx: &mut Context<Self>) {

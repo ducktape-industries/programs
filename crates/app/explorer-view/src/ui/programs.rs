@@ -8,7 +8,7 @@ use crate::Network;
 use crate::acting::{Edit, Path};
 use crate::decode::{self, bytes_preview};
 use crate::program::{Declared, OpenProgram, Unlisted};
-use ::programs_contract::{NOTICE, Pending};
+use ::programs_role::{NOTICE, Pending};
 use view::design::Ladder;
 
 pub(super) fn programs(view: &Explorer, cx: Cx, theme: &Theme, ladder: &Ladder) -> AnyElement {
@@ -118,10 +118,10 @@ fn running(
             let row = row(
                 SharedString::from(format!("explorer-program-{}", entry.program)).into(),
                 entry.program.clone(),
-                says(view, network, &entry.program),
+                says(view, &entry.program),
                 theme,
             )
-            .child(named(view, network, &entry.program, theme, ladder))
+            .child(named(view, &entry.program, theme, ladder))
             .child(
                 div()
                     .text_size(design::text::SECONDARY)
@@ -152,14 +152,10 @@ fn listed(
         let row = row(
             SharedString::from(format!("explorer-view-{}", listed.name)).into(),
             listed.name.clone(),
-            format!(
-                "{}, {}",
-                say!(view_only_in_text),
-                says(view, network, &listed.name)
-            ),
+            format!("{}, {}", say!(view_only_in_text), says(view, &listed.name)),
             theme,
         )
-        .child(named(view, network, &listed.name, theme, ladder))
+        .child(named(view, &listed.name, theme, ladder))
         .child(muted(say!(view_only_in_text), theme))
         .child(mono(short(listed.view.digest())).text_color(theme.muted))
         .children(presses(view, network, &listed.name, true, cx, theme));
@@ -168,8 +164,8 @@ fn listed(
     Some(list.build(cx))
 }
 
-fn says(view: &Explorer, network: &Network, name: &str) -> String {
-    match (network.is_hook(name), view.changed_by(name)) {
+fn says(view: &Explorer, name: &str) -> String {
+    match (view.is_hook(name), view.changed_by(name)) {
         (true, Some(changed_by)) => say!(hook_changed_by, changed_by),
         (true, None) => say!(hook).to_owned(),
         (false, changed_by) => changed_by.unwrap_or_default(),
@@ -177,7 +173,7 @@ fn says(view: &Explorer, network: &Network, name: &str) -> String {
 }
 
 fn stamp(view: &Explorer, name: &str, theme: &Theme) -> Option<AnyElement> {
-    let source @ ::programs_contract::Provenance::Commit(_) = view.source_of(name)? else {
+    let source @ ::programs_role::Provenance::Commit(_) = view.source_of(name)? else {
         return None;
     };
     let built = mono(words::built_from(source)).text_color(theme.muted);
@@ -185,8 +181,8 @@ fn stamp(view: &Explorer, name: &str, theme: &Theme) -> Option<AnyElement> {
     Some(built.id(id).into_any_element())
 }
 
-fn named(view: &Explorer, network: &Network, name: &str, theme: &Theme, ladder: &Ladder) -> Div {
-    let hook = network.is_hook(name);
+fn named(view: &Explorer, name: &str, theme: &Theme, ladder: &Ladder) -> Div {
+    let hook = view.is_hook(name);
     div()
         .flex_1()
         .min_w_0()
@@ -231,7 +227,7 @@ pub(super) fn program(
         .into_any_element();
     };
     let listed = entry.is_none();
-    let hook = network.is_hook(name);
+    let hook = view.is_hook(name);
     let role = network.role_of(name);
     let page = view.program_page(name).map(Entity::get);
     let page = page.as_deref();

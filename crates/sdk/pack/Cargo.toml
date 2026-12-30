@@ -17,8 +17,8 @@ abi = { workspace = true }
 blob = { workspace = true }
 borsh = { workspace = true }
 describe = { path = "../describe" }
-# the row a founding seeds halo with for each program's node code
-halo-contract = { path = "../../system/halo/contract" }
+# what a founding hands whoever fills the role halo, each program's node code among it
+halo-role = { path = "../../roles/halo" }
 parts = { path = "../parts" }
 program = { path = "../program" }
 protocol = { path = "../protocol" }

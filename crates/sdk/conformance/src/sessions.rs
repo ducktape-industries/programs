@@ -10,7 +10,7 @@ use abi::session::{
 use abi::{AccountNumber, BlobId, Root, Scheme, carrier};
 use program::within::Sealed;
 use program::{Env, Error, MockHost, Origin, Program};
-use programs_contract as programs;
+use programs_role as programs;
 
 use crate::{carried, env, execute, seat_validators};
 
@@ -78,20 +78,20 @@ fn declaration() -> Declared {
 }
 
 fn founded<F: Fixture>(fixture: &F) -> MockHost {
-    use identity_contract::{Acting, Query, Reply};
+    use identity_role::{Ground, Query, Reply};
     let host = fixture.host();
     seat_validators(&host, vec![node(LEADER), node(SECOND)]);
     host.borrow_mut().siblings.insert(
         MockHost::role(abi::role::IDENTITY),
         Box::new(|_, asked| match abi::decode(asked) {
-            Ok(Query::Acts { account, key }) => {
-                let acting = match account {
-                    PLAYER if key == players_key() => Acting::Now,
-                    _ => Acting::Never,
-                };
-                Ok(abi::encode(&Reply::Acts(acting)))
+            Ok(Query::ActsAs {
+                mut among,
+                on: Ground::Key { key, .. },
+            }) => {
+                among.retain(|account| *account == PLAYER && key == players_key());
+                Ok(abi::encode(&Reply::MayActFor(among)))
             }
-            other => panic!("sessions: identity is asked until when a key acts, not {other:?}"),
+            other => panic!("sessions: identity is asked whom a key signed for, not {other:?}"),
         }),
     );
     let code = abi::Blob {
@@ -120,7 +120,6 @@ fn town_runs(host: &MockHost, runs: bool) {
                     height: asker.height,
                     entry: running.iter().find(|entry| entry.program == name).cloned(),
                 },
-                Ok(programs::Query::At(_)) => programs::Reply::Programs(running.clone()),
                 other => panic!("sessions: programs is asked what runs, not {other:?}"),
             };
             Ok(abi::encode(&reply))

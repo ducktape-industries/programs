@@ -1,7 +1,7 @@
 //! What a vote does, in the words the list and its page show (README).
 use abi::hex;
-use valset_contract::protocol::{Platform, Source, Upgrade};
-use valset_contract::{Motion, Open};
+use validators_role::protocol::{Platform, Source, Upgrade};
+use validators_role::{Motion, Open};
 use view::prelude::*;
 
 use crate::network::Network;

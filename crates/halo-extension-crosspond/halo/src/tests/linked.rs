@@ -124,7 +124,7 @@ fn seated(id: NetworkId) -> MockChain {
     let crosspond = chain.seat_awaiting::<Crosspond>(CROSSPOND);
     crosspond.borrow_mut().verifier = Some(Box::new(verify));
     chain.seat::<Board>(BOARD);
-    chain.seat::<crosspond_rig::halo::Halo>(halo_contract::PROGRAM);
+    chain.seat::<crosspond_rig::halo::Halo>(role::HALO);
     let genesis = valset::Genesis {
         validators: vec![valset::Member {
             key: vec![1; 32],
@@ -132,7 +132,7 @@ fn seated(id: NetworkId) -> MockChain {
             halo: String::new(),
         }],
         member_cap: 8,
-        queries: valset_contract::QueryPolicy::Signed,
+        queries: validators_role::QueryPolicy::Signed,
     };
     chain.init(VALIDATORS, &genesis).unwrap();
     for program in [CROSSPOND, BOARD] {
@@ -226,8 +226,8 @@ impl Side {
         let codes = self.speaks.iter();
         let codes = codes.map(|(role, spoken)| (role.clone().into_bytes(), abi::encode(spoken)));
         match program {
-            programs_contract::PROGRAM => codes.collect(),
-            halo_contract::PROGRAM => self.chain.host(program).borrow().state.clone(),
+            role::PROGRAMS => codes.collect(),
+            role::HALO => self.chain.host(program).borrow().state.clone(),
             _ => {
                 let host = self.chain.host(program).borrow();
                 let under = |prefix: &Vec<u8>| {
@@ -1131,6 +1131,18 @@ impl Rig {
                     Ok(Query::Record { .. }) => Some(Reply::Record(None)),
                     _ => None,
                 };
+                let roles = side.chain.env(CROSSPOND).roles;
+                let of_halo = |of: &[u8]| side.chain.query_bytes(role::HALO, of);
+                let followed = match asked.program.as_str() {
+                    role::PROGRAMS => {
+                        followed_trait::mock::roster(role::PROGRAMS, &asked.query, &roles)
+                    }
+                    role::HALO => followed_trait::mock::answered(role::HALO, &asked.query, of_halo),
+                    _ => None,
+                };
+                if let Some(answered) = followed {
+                    return Some(Ok(answered));
+                }
                 match (asked.program.as_str(), of_its_code) {
                     (BLOBS, _) => Ok(side.held(&asked.query)),
                     (CROSSPOND, Some(reply)) => Ok(abi::encode(&reply)),

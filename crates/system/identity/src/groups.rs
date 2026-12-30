@@ -48,8 +48,8 @@ impl Registry for Own {
     }
 
     fn holds_keys(ctx: &QueryCtx, account: AccountNumber) -> Result<bool, Error> {
-        let being = ACCOUNTS.get(ctx, &account)?.and_then(|kept| kept.being());
-        Ok(being.is_some_and(|being| being.has_devices()))
+        let nature = ACCOUNTS.get(ctx, &account)?.and_then(|kept| kept.nature());
+        Ok(nature.is_some_and(|nature| nature.has_devices()))
     }
 
     fn devices_of(ctx: &QueryCtx, account: AccountNumber) -> Result<Vec<Vec<u8>>, Error> {

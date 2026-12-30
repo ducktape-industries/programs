@@ -1,7 +1,7 @@
 //! A row by an author its reader blocks is left out of that reader's answers and lights nothing
 //! for them, and stays for everyone else.
 use ::program::{MockHost, Program as _};
-use identity_contract::mock::{HostIdentity as _, Roster};
+use identity_role::mock::{HostIdentity as _, Roster};
 
 use super::{ADA, BO, CY, GENERAL, Talk, at, room, roster, signer};
 use crate::{Posting, Principal, Query, ReadPosition, Reply};
@@ -12,7 +12,7 @@ pub(super) fn blocks(talk: &Talk, blocks: &[(u64, u64)]) {
         keys: (1u64..=3).map(|n| (n.to_be_bytes().to_vec(), n)).collect(),
         profiles: roster().into_iter().map(|p| (p.number, p)).collect(),
     };
-    talk.store.moderated_identity(people, blocks, &[]);
+    talk.store.moderated_identity(people, blocks);
 }
 
 fn room_of_bo() -> Talk {

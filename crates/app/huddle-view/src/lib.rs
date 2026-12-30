@@ -3,7 +3,7 @@
 #[macro_use(say)]
 extern crate view as _;
 
-use identity_contract::Face;
+use identity_role::Known;
 use serde::{Deserialize, Serialize};
 use view::Paged;
 use view::accounts::Accounts;
@@ -184,7 +184,7 @@ pub struct Huddle {
     #[serde(skip)]
     pub(crate) agent_hosted: bool,
     #[serde(skip)]
-    pub(crate) speech: view::Running,
+    pub(crate) speech: view::Seat,
     #[serde(skip)]
     pub(crate) cards: view::Cards,
     #[serde(skip)]
@@ -242,7 +242,7 @@ pub struct Huddle {
     #[serde(skip)]
     pub(crate) accounts: Accounts,
     #[serde(skip)]
-    pub(crate) invitable: Option<Paged<Face, Huddle>>,
+    pub(crate) invitable: Option<Paged<Known, Huddle>>,
     /// Why the call's last op did not go through: on the check until the
     /// next call, in the room until closed, the next press, or what it was
     /// for coming about.
@@ -330,9 +330,9 @@ impl View for Huddle {
         );
         self.watch_calls(cx);
         view::Cards::follow(cx, |view| &mut view.cards);
-        cx.follow_running(
+        cx.follow_seat(
             self,
-            huddle_contract::VOICE,
+            voice_agents_trait::NAME,
             |view| &mut view.speech,
             |_, _| {},
         );

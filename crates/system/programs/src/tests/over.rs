@@ -70,7 +70,7 @@ fn a_first_set_expects_nothing_under_its_name() {
     assert_eq!(runs(&store, 5, "o/new"), Some(code));
 }
 
-fn by(account: AccountNumber, height: u64) -> Env {
+pub(super) fn by(account: AccountNumber, height: u64) -> Env {
     Env {
         height,
         ..MockHost::env(crate::PROGRAM)
@@ -114,7 +114,7 @@ fn a_height_picked_a_block_before_the_op_lands_is_refused_and_notice_blocks_in_l
     };
     let stale = store.refused(|| Programs::execute(&store.exec(by(CAROL, LANDS_IN)), picked));
     assert_eq!(stale.code, code::INVALID_INPUT, "{}", stale.message);
-    let by_blocks = format!("schedule_over_in with blocks {NOTICE}");
+    let by_blocks = format!("schedule with blocks {NOTICE}");
     assert!(stale.message.contains(&by_blocks), "{}", stale.message);
     let gone_by_once_approved = (LANDS_IN + NOTICE).to_string();
     let named = stale.message.contains(&gone_by_once_approved);

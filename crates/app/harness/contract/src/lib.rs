@@ -22,7 +22,7 @@ mod price;
 mod public_activity;
 mod reading;
 mod replies;
-mod rooms;
+pub mod rooms;
 mod sessions;
 mod state;
 mod under_way;
@@ -44,7 +44,7 @@ pub use gist::{
     Asked, Gist, GistPart, GistTold, Moment, MomentKind, RefusedCall, Since, StepsBy, Stretch,
     WhenNoted,
 };
-pub use identity_contract::{AccountNumber, Standing};
+pub use identity_role::{AccountNumber, Standing};
 pub use let_go::Waited;
 pub use live_reply::LiveFeed;
 pub use meter::MeterRow;
@@ -163,7 +163,7 @@ pub mod op {
             description = "From the program bound to the egress role only: one event of a watched tool call's stream."
         )]
         Heard { watch: u64, event: Event },
-        #[tool_op(ends = at_once, description = "Claim who besides an agent itself may act on its conversations: the ownership role records the row as yours, and from then on its policy decides who else starts one (NewThread, OpenExternal, and ForkThread, the agent's own too), closes, renews or binds one (Close, CloseBound, CloseQuiet, Renew, Bind, BindFor), changes the model of one (ChangeModel), and speaks as the agent in one kept outside harness (Record, Ask). Whoever that policy lists may do all of these. Claimed alone the row follows your default in ownership, Only me where you set none; to name somebody, send ownership's AmendItem right after it, in the same request, with this program and the key ClaimKey answers. An agent given another manager leaves the row yours until you Transfer it. The agent's manager only.", example = examples::claim)]
+        #[tool_op(ends = at_once, description = "Claim who besides an agent itself may act on its conversations: the ownership role records the row as yours, and from then on its policy decides who else starts one (NewThread, OpenExternal, and ForkThread, the agent's own too), closes, renews or binds one (Close, CloseBound, CloseQuiet, Renew, Bind, BindFor), changes the model of one (ChangeModel), and speaks as the agent in one kept outside harness (Record, Ask). Whoever that policy lists may do all of these. Claimed alone the row follows your default in ownership, Only me where you set none; to name somebody, send ownership's LetWrite right after it, in the same request, with this program and the key ClaimKey answers. An agent given another manager leaves the row yours until you Transfer it. The agent's manager only.", example = examples::claim)]
         ClaimConversations { agent: AccountNumber } = 24,
         #[tool_op(ends = at_once, description = "Close a conversation bound to a place, or the current conversation of an agent whose configuration says single_conversation, and open its heir there in one op (a current conversation's heir becomes current): the heir takes over the work under way for it and its unanswered messages and starts with a post naming the one it renews, so the place is never left without one. A turn the old one is at is stopped where the agent is one made elsewhere, whose turns are whole (acp), and the heir answers what it had not. The parts and packs the old one uploaded to blobs end with it as Close says, so the heir uploads again what no request or run has named yet. Who may is as for Close; a conversation that is neither is refused and stays as it is, and one closed already answers the heir that took its place, or is refused where it has none. Returns the heir's id.", returns = u64, example = examples::renew)]
         Renew { thread: u64 } = 39,
@@ -211,9 +211,9 @@ pub mod op {
         },
         #[tool_op(ends = at_once, description = "Ask a provider for the models its accounts reach: model asks a ready account of the provider the harness wire's GET /models, whose list replaces the one ProviderModels read before. Any account may. Returns how many it lists.", returns = u64, example = examples::list_models)]
         ListModels { provider: String } = 55,
-        #[tool_op(ends = at_once, description = "Name the files folder the network's context is read from: its context.toml lists sections, each [[section]] with a name and a file (its text) or a folder (one entry per agent, named <account>.md; an agent suspended or retired is left out until it is resumed). Every agent harness runs is told it whole when a conversation starts or after a summary, and what changed before its next turn once it changes, waking no one; a folder that goes missing leaves the last context read. Refused for a root that files does not take as a path of a folder in it, / included. An account holding the name harness runs under in programs (programs Owner) sends it, or the validators' vote, which holds that name on a new network: as a vote of the role scheduler, whose ScheduleAt with time 0 carries this op to harness.", example = examples::set_context)]
+        #[tool_op(ends = at_once, description = "Name the files folder the network's context is read from: its context.toml lists sections, each [[section]] with a name and a file (its text) or a folder (one entry per agent, named <account>.md; an agent suspended or retired is left out until it is resumed). Every agent harness runs is told it whole when a conversation starts or after a summary, and what changed before its next turn once it changes, waking no one; a folder that goes missing leaves the last context read. Refused for a root that files does not take as a path of a folder in it, / included. An account holding the name harness runs under in programs (programs' Names) sends it, or the validators' vote, which holds that name on a new network: as a vote of the role scheduler, whose Book for this block carries this op to harness.", example = examples::set_context)]
         SetContext { root: String } = 57,
-        #[tool_op(ends = at_once, description = "Name a sealed model gateway: an egress service that opens a turn sealed to key (core node-seal), asks model (the model each turn names) on the accounts it holds and seals the answer to the one-time key the turn names, so a conversation kept outside harness asks a model (Ask) with words no node reads. An account holding the name harness runs under in programs (programs Owner) sends it, as for SetContext: a person's device trusts the key a gateway names.", example = examples::set_gateway)]
+        #[tool_op(ends = at_once, description = "Name a sealed model gateway: an egress service that opens a turn sealed to key (core node-seal), asks model (the model each turn names) on the accounts it holds and seals the answer to the one-time key the turn names, so a conversation kept outside harness asks a model (Ask) with words no node reads. An account holding the name harness runs under in programs (programs' Names) sends it, as for SetContext: a person's device trusts the key a gateway names.", example = examples::set_gateway)]
         SetGateway {
             name: String,
             service: String,
@@ -228,7 +228,7 @@ pub mod op {
         },
         #[tool_op(
             ends = at_once,
-            description = "Name the programs harness tells as a conversation's frames settle: as it compacts, as it closes, and as a closed one still records a frame. Each extension is sent Settled { thread } after its deliver prefix (the tag of its own op that takes it), through the scheduler the block after, so nothing it does runs in a harness frame; what settled is the conversation's own row to read (base, or every frame once closed). The list replaces the one before, whoever named it: ChangeExtensions adds and removes one and leaves the rest. An empty list tells no one. An account holding the name harness runs under in programs (programs Owner) sends it, as for SetContext.",
+            description = "Name the programs harness tells as a conversation's frames settle: as it compacts, as it closes, and as a closed one still records a frame. Each extension is sent Settled { thread } after its deliver prefix (the tag of its own op that takes it), through the scheduler the block after, so nothing it does runs in a harness frame; what settled is the conversation's own row to read (base, or every frame once closed). The list replaces the one before, whoever named it: ChangeExtensions adds and removes one and leaves the rest. An empty list tells no one. An account holding the name harness runs under in programs (programs' Names) sends it, as for SetContext.",
             example = examples::set_extensions
         )]
         SetExtensions { extensions: Vec<Extension> } = 61,
@@ -331,11 +331,11 @@ pub mod op {
         #[tool_op(ends = at_once, description = "From the scheduler only, right after it ran one of harness's own runs that was refused whole (it trapped, or ran out of fuel, so it kept nothing): ends what waited on that run with why. A tool call fails, a stream breaks off, a conversation's turn gives up as FinalErrors lists it, a manager's report can be booked again, and a run an agent booked ends as failed and wakes its conversation.", example = examples::unran)]
         Unran {
             run: OwnRun,
-            refused: scheduler_contract::RunRefused,
+            refused: scheduler_role::RunRefused,
         },
         #[tool_op(
             ends = at_once,
-            description = "End the custody blobs still keeps for harness of the reads it was answered, in harness's own bundles numbered from up to to: a page of them a block, booking itself for the next block until the last. The kernel now ends each answered read's custody itself, so this is for the bundles put before it did; name as to a bundle no later than that, since a read still being answered loses the bytes it waits for. Refused until harness's walk \"reads held by their frames\" has ended, as an older conversation's read has only that bundle until then. An account holding the name harness runs under in programs (programs Owner) sends it, as for SetContext."
+            description = "End the custody blobs still keeps for harness of the reads it was answered, in harness's own bundles numbered from up to to: a page of them a block, booking itself for the next block until the last. The kernel now ends each answered read's custody itself, so this is for the bundles put before it did; name as to a bundle no later than that, since a read still being answered loses the bytes it waits for. Refused until harness's walk \"reads held by their frames\" has ended, as an older conversation's read has only that bundle until then. An account holding the name harness runs under in programs (programs' Names) sends it, as for SetContext."
         )]
         EndReadCustody { from: u64, to: u64 },
         #[tool_op(
@@ -354,9 +354,9 @@ pub mod op {
         Brought {
             waiter: Waiter,
             agent: AccountNumber,
-            brought: awaits_contract::CallBrought,
+            brought: awaits_role::CallBrought,
         },
-        #[tool_op(ends = at_once, description = "Change which programs harness tells as a conversation's frames settle (SetExtensions says when and how), one by one: each of add joins the list, or takes the place of the deliver prefix kept for its program, and each program of remove leaves it, there or not. Every other program stays as it is. An account holding the name harness runs under in programs (programs Owner) sends it, as for SetContext.", example = examples::change_extensions)]
+        #[tool_op(ends = at_once, description = "Change which programs harness tells as a conversation's frames settle (SetExtensions says when and how), one by one: each of add joins the list, or takes the place of the deliver prefix kept for its program, and each program of remove leaves it, there or not. Every other program stays as it is. An account holding the name harness runs under in programs (programs' Names) sends it, as for SetContext.", example = examples::change_extensions)]
         ChangeExtensions {
             add: Vec<Extension>,
             remove: Vec<String>,
@@ -455,7 +455,7 @@ impl Place {
     pub fn of(at: ::resource_trait::Address, root: Option<u64>) -> Place {
         let anchor = at.timeline().to_vec();
         let channel = (anchor.is_empty())
-            .then(|| chat_contract::room_of(&at.resource.key()))
+            .then(|| crate::rooms::id_of(&at.resource).map(str::to_owned))
             .flatten();
         match (channel, root) {
             (Some(channel), Some(root)) => Place::Thread { channel, root },
@@ -572,7 +572,7 @@ impl Place {
     pub fn resource(&self) -> ::resource_trait::Resource {
         match self {
             Place::Channel { channel } | Place::Thread { channel, .. } => {
-                chat_contract::room(channel)
+                crate::rooms::room(channel)
             }
             Place::Resource { resource, .. } => resource.clone(),
             Place::Part { at, .. } => at.resource.clone(),
@@ -608,7 +608,9 @@ impl Place {
             Place::Resource { resource, root } => {
                 let whole = format!(
                     "the conversation of {}'s {} {}",
-                    resource.program, resource.kind, resource.id
+                    crate::rooms::program_now(&resource.program, None),
+                    resource.kind,
+                    resource.id
                 );
                 match root {
                     Some(root) => format!("the thread of message {root} in {whole}"),
@@ -623,7 +625,7 @@ impl Place {
                 let whole = format!(
                     "the conversation at {} of {}'s {} {}",
                     parts.join(", "),
-                    resource.program,
+                    crate::rooms::program_now(&resource.program, None),
                     resource.kind,
                     resource.id
                 );
@@ -1868,9 +1870,9 @@ pub enum Query {
         example = examples::link_previews
     )]
     LinkPreviews(::store::labels::LinkPreviews) = 77,
-    #[ask(Reply::Owners(Option<::ownership_contract::GroupId>))]
+    #[ask(Reply::Owners(Option<::ownership_role::GroupId>))]
     #[tool_query(
-        description = "The ownership group whose members, as ownership's InGroup answers at each op, close, renew, bind and start a program agent's conversations (Close, Renew, Bind, BindFor's account, NewThread, ForkThread, OpenExternal) as its manager does, whatever a list at its keys says; a kept conversation's Record and Ask stay its owner's. It is the network's owners (ownership's Owners); null while ownership names none. Anyone may."
+        description = "The ownership group whose members, as ownership's GroupWith answers at each op, close, renew, bind and start a program agent's conversations (Close, Renew, Bind, BindFor's account, NewThread, ForkThread, OpenExternal) as its manager does, whatever a list at its keys says; a kept conversation's Record and Ask stay its owner's. It is the network's owners (ownership's Owners); null while ownership names none. Anyone may."
     )]
     Owners = 80,
     #[ask(Reply::AgentCard(Option<Box<AgentCard>>))]
@@ -1966,7 +1968,7 @@ pub enum Query {
         page: PageRequest,
     },
     #[ask(Reply::Agents(PageRows<AccountNumber>))]
-    #[tool_query(description = "Which accounts are agents: each one whose script calls harness, and each one harness keeps an external agent's conversations for, by number alone, a page at a time. AgentCard draws one of them and Cards draws them all; this moves only when an agent is made or taken back. Setups answers how each is set up beside it, and AgentNow what one does now. To find one by its name, ask identity's Named (network_accounts). Anyone may.", example = examples::agents)]
+    #[tool_query(description = "Which accounts are agents: each one whose script calls harness, and each one harness keeps an external agent's conversations for, by number alone, a page at a time. AgentCard draws one of them and Cards draws them all; this moves only when an agent is made or taken back. Setups answers how each is set up beside it, and AgentNow what one does now. To find one by its name, ask identity's Find (network_accounts). Anyone may.", example = examples::agents)]
     Agents { page: PageRequest },
     #[ask(Reply::Conversing(Conversing))]
     #[tool_query(description = "What an agent's conversations are doing now, as numbers: how many are open, which of those wait on a model (newest first), its newest conversation, open or closed, and when one of the open ones or the newest last moved. SessionRows with Named draws the ones named, and ConversationsOpened counts them all: a reader that keeps this current is told no conversation it does not draw. An agent with none answers zeros and nulls. Anyone may.", example = examples::conversing)]
@@ -2091,7 +2093,7 @@ pub enum Query {
     #[tool_query(description = "What stands now, for whoever reads it, at what a reader's links name, a page at a time: with an empty path, the agents at work, as AtWork says who works, as the few words that fit beside this program's name, whether a person's hand is wanted (due), something goes on (works) or neither (rests), and the accounts the words count; null for every other path and when there is nothing to say. An omitted limit returns one reference.", example = examples::link_glances)]
     LinkGlances(::store::glance::LinkGlances),
     #[ask(Reply::ClaimKey(Vec<u8>))]
-    #[tool_query(description = "The key ownership knows an agent's conversations by once its manager claims them (ClaimConversations): ownership's AmendItem lets somebody act on them or stops letting them, and its Effective says whom it lets. It is the same before the claim and after, so one request can hold both. Anyone may.", example = examples::claim_key)]
+    #[tool_query(description = "The key ownership knows an agent's conversations by once its manager claims them (ClaimConversations): ownership's LetWrite lets somebody act on them or stops letting them, and its Rule says whom it lets. It is the same before the claim and after, so one request can hold both. Anyone may.", example = examples::claim_key)]
     ClaimKey { agent: AccountNumber },
     #[ask(Reply::ToolKinds(Vec<Open<ToolOf>>))]
     #[tool_query(description = "What an agent can do: every tool it gets on its next model call, by name and in the order of AgentTools, each with the kind of act a call of it is: looks (it only reads), writes (it changes something, as the agent) or runs (it runs work on a computer), and null for a tool that is none of them, such as gather. A tool file's or a program's tool is of the strongest kind among its steps. AgentTools says where each comes from, and why a tool file left out does not load. Anyone may.", example = examples::tool_kinds)]
@@ -2209,7 +2211,7 @@ pub enum Reply {
     Extensions(Vec<Extension>),
     Inherited(u64),
     LinkPreviews(::store::labels::Labels) = 65,
-    Owners(Option<::ownership_contract::GroupId>) = 67,
+    Owners(Option<::ownership_role::GroupId>) = 67,
     AgentCard(Option<Box<AgentCard>>),
     BoundPlaces(Option<BoundPlaces>) = 70,
     Marks(PageResponse<Mark>) = 72,

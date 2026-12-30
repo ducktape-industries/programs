@@ -5,14 +5,14 @@ pub const BLOCK: &str = "block";
 pub const RUN: &str = "run";
 pub const COMMENTS: &str = "comments";
 
-pub fn resource(page: PageId) -> conversations_contract::Resource {
-    conversations_contract::Resource::new(crate::PROGRAM, PAGE, &page.to_string())
+pub fn resource(page: PageId) -> resource_trait::Resource {
+    resource_trait::Resource::new(crate::PROGRAM, PAGE, &page.to_string())
 }
 
-pub fn block_address(page: PageId, block: crate::BlockId) -> conversations_contract::Address {
+pub fn block_address(page: PageId, block: crate::BlockId) -> resource_trait::Address {
     if block == TITLE {
-        return conversations_contract::Address::of(resource(page));
+        return resource_trait::Address::of(resource(page));
     }
-    let part = conversations_contract::Part::new(BLOCK, &block.to_string());
-    conversations_contract::Address::at(resource(page), vec![part])
+    let part = resource_trait::Part::new(BLOCK, &block.to_string());
+    resource_trait::Address::at(resource(page), vec![part])
 }

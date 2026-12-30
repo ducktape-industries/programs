@@ -5,6 +5,7 @@ mod state;
 
 pub use ::program::AccountNumber;
 use borsh::{BorshDeserialize, BorshSchema, BorshSerialize};
+pub use hierarchy_trait::{Fate, Sends};
 pub use store::{PageRequest, PageResponse};
 
 pub const PROGRAM: &str = "ducktape-industries/hierarchy";
@@ -99,28 +100,6 @@ pub struct Leaving {
     pub with_all: Option<Vec<Sends>>,
     /// Sent of it to delete the folder alone and keep every thing. None likewise.
     pub alone: Option<Vec<Sends>>,
-}
-
-/// What becomes of a thing as its folder is deleted with everything in it.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
-#[borsh(use_discriminant = true)]
-#[repr(u8)]
-pub enum Fate {
-    /// Deleted, as a page or a folder is.
-    Gone,
-    /// Ended, as a task is cancelled and a room archived.
-    Ended,
-    /// Over already, and nothing more comes of it.
-    OverAlready,
-    /// Not that account's to take away, so it goes on.
-    Stays,
-}
-
-/// An op as its bytes, and the program it goes to.
-#[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
-pub struct Sends {
-    pub program: String,
-    pub payload: Vec<u8>,
 }
 
 /// One resource to file: its address, what it goes under and where among its siblings.
@@ -416,7 +395,7 @@ fn query_and_reply_variants_only_append() {
     assert_eq!(describe::variants::<Placed>(), ["Folder", "Entry"]);
     assert_eq!(
         describe::variants::<Fate>(),
-        ["Gone", "Ended", "OverAlready", "Stays"]
+        ["Gone", "Ended", "OverAlready", "Stays", "Recoverable"]
     );
 }
 

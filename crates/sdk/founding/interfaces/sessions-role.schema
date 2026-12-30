@@ -1,0 +1,479 @@
+{
+  "declaration": "Interface<Nothing, Query, Reply, Returns<Nothing>>",
+  "definitions": [
+    [
+      "()",
+      {
+        "primitive": 0
+      }
+    ],
+    [
+      "BlobId",
+      {
+        "enum": {
+          "tag_width": 1,
+          "variants": [
+            [
+              0,
+              "Sha256",
+              "BlobId__Sha256"
+            ],
+            [
+              1,
+              "Sha1",
+              "BlobId__Sha1"
+            ]
+          ]
+        }
+      }
+    ],
+    [
+      "BlobId__Sha1",
+      {
+        "struct": {
+          "fields": {
+            "unnamed_fields": [
+              "[u8; 20]"
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "BlobId__Sha256",
+      {
+        "struct": {
+          "fields": {
+            "unnamed_fields": [
+              "[u8; 32]"
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Declared",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "tick_micros",
+                "u64"
+              ],
+              [
+                "commit_every",
+                "u64"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Failure",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "code",
+                "BlobId"
+              ],
+              [
+                "by",
+                "Vec<u8>"
+              ],
+              [
+                "height",
+                "u64"
+              ],
+              [
+                "reason",
+                "String"
+              ],
+              [
+                "detail",
+                "String"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Interface<Nothing, Query, Reply, Returns<Nothing>>",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "op",
+                "Nothing"
+              ],
+              [
+                "query",
+                "Query"
+              ],
+              [
+                "reply",
+                "Reply"
+              ],
+              [
+                "returns",
+                "Returns<Nothing>"
+              ],
+              [
+                "reads_for",
+                "u64"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Nothing",
+      {
+        "enum": {
+          "tag_width": 1,
+          "variants": []
+        }
+      }
+    ],
+    [
+      "Option<Failure>",
+      {
+        "enum": {
+          "tag_width": 1,
+          "variants": [
+            [
+              0,
+              "None",
+              "()"
+            ],
+            [
+              1,
+              "Some",
+              "Failure"
+            ]
+          ]
+        }
+      }
+    ],
+    [
+      "Option<Row>",
+      {
+        "enum": {
+          "tag_width": 1,
+          "variants": [
+            [
+              0,
+              "None",
+              "()"
+            ],
+            [
+              1,
+              "Some",
+              "Row"
+            ]
+          ]
+        }
+      }
+    ],
+    [
+      "Option<Vec<u8>>",
+      {
+        "enum": {
+          "tag_width": 1,
+          "variants": [
+            [
+              0,
+              "None",
+              "()"
+            ],
+            [
+              1,
+              "Some",
+              "Vec<u8>"
+            ]
+          ]
+        }
+      }
+    ],
+    [
+      "Query",
+      {
+        "enum": {
+          "tag_width": 1,
+          "variants": [
+            [
+              0,
+              "Session",
+              "Query__Session"
+            ],
+            [
+              4,
+              "Failure",
+              "Query__Failure"
+            ]
+          ]
+        }
+      }
+    ],
+    [
+      "Query__Failure",
+      {
+        "struct": {
+          "fields": {
+            "unnamed_fields": [
+              "Session"
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Query__Session",
+      {
+        "struct": {
+          "fields": {
+            "unnamed_fields": [
+              "Session"
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Reply",
+      {
+        "enum": {
+          "tag_width": 1,
+          "variants": [
+            [
+              0,
+              "Session",
+              "Reply__Session"
+            ],
+            [
+              4,
+              "Failure",
+              "Reply__Failure"
+            ]
+          ]
+        }
+      }
+    ],
+    [
+      "Reply__Failure",
+      {
+        "struct": {
+          "fields": {
+            "unnamed_fields": [
+              "Option<Failure>"
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Reply__Session",
+      {
+        "struct": {
+          "fields": {
+            "unnamed_fields": [
+              "Option<Row>"
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Returns<Nothing>",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": []
+          }
+        }
+      }
+    ],
+    [
+      "Root",
+      {
+        "struct": {
+          "fields": {
+            "unnamed_fields": [
+              "[u8; 32]"
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Row",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "declared",
+                "Declared"
+              ],
+              [
+                "leader",
+                "Option<Vec<u8>>"
+              ],
+              [
+                "since",
+                "u64"
+              ],
+              [
+                "commits",
+                "u64"
+              ],
+              [
+                "tip",
+                "Tip"
+              ],
+              [
+                "redo",
+                "Vec<u64>"
+              ],
+              [
+                "ended",
+                "bool"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Session",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "program",
+                "String"
+              ],
+              [
+                "room",
+                "String"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "String",
+      {
+        "sequence": {
+          "elements": "u8",
+          "length_range": {
+            "end": 4294967295,
+            "start": 0
+          },
+          "length_width": 4
+        }
+      }
+    ],
+    [
+      "Tip",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "next",
+                "u64"
+              ],
+              [
+                "root",
+                "Root"
+              ],
+              [
+                "present",
+                "Vec<u64>"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Vec<u64>",
+      {
+        "sequence": {
+          "elements": "u64",
+          "length_range": {
+            "end": 4294967295,
+            "start": 0
+          },
+          "length_width": 4
+        }
+      }
+    ],
+    [
+      "Vec<u8>",
+      {
+        "sequence": {
+          "elements": "u8",
+          "length_range": {
+            "end": 4294967295,
+            "start": 0
+          },
+          "length_width": 4
+        }
+      }
+    ],
+    [
+      "[u8; 20]",
+      {
+        "sequence": {
+          "elements": "u8",
+          "length_range": {
+            "end": 20,
+            "start": 20
+          },
+          "length_width": 0
+        }
+      }
+    ],
+    [
+      "[u8; 32]",
+      {
+        "sequence": {
+          "elements": "u8",
+          "length_range": {
+            "end": 32,
+            "start": 32
+          },
+          "length_width": 0
+        }
+      }
+    ],
+    [
+      "bool",
+      {
+        "primitive": 1
+      }
+    ],
+    [
+      "u64",
+      {
+        "primitive": 8
+      }
+    ],
+    [
+      "u8",
+      {
+        "primitive": 1
+      }
+    ]
+  ]
+}

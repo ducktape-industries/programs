@@ -5,7 +5,7 @@ use ::program::{AccountNumber, Error, ExecCtx, QueryCtx, Range, not_found, wrong
 use crosspond_trait::{Delivery, LinkId, by_the_links_keeper, is_open};
 use protocol::Peer;
 use release_protocol::{Answer, Bundled, Released};
-use scheduler_contract::{again_next_block, run_apart};
+use scheduler_role::{again_next_block, run_apart};
 
 use crate::rules::{PAGE, PORT, blob_ids, channel_name, own_account, told_as};
 use crate::state::{

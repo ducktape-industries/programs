@@ -1,7 +1,7 @@
 //! Starting a vote: whatever this page would change is put to the network's validators here, as one
 //! motion with what whoever approves it should read (README).
 use updating::{SplitOff, Update};
-use valset_contract::Motion;
+use validators_role::Motion;
 use view::methods::BulkStep;
 use view::prelude::*;
 
@@ -67,31 +67,47 @@ pub async fn update(host: &Host, pack: &Pack, checked: &Checked) -> Result<Updat
         };
         update.programs.insert(offer.id.clone(), step);
         if let Some(from) = checked.split_off.get(&offer.id) {
-            let split_off = held_as(host, &offer.id, from).await?;
+            let split_off = held_as(host, pack, &offer.id, from).await?;
             update.split_off.insert(offer.id.clone(), split_off);
         }
-        let doors = linked::opens(host, pack, &offer.id, &checked.every_link).await?;
-        if let Some(doors) = doors.filter(|doors| !doors.is_empty()) {
+        let doors = linked::opens(host, pack, &offer.id, &checked.every_link).await;
+        if !doors.is_empty() {
             update.doors.insert(offer.id.clone(), doors);
         }
     }
     let mut codes = pack.new_codes(&checked.apps);
     codes.retain(|(app, _)| update.programs.contains_key(app));
     for (app, row) in nodes::beside_an_update(host, codes).await? {
-        let shown = checked.allows.get(&app).map(hosting_view::Row::asks);
+        let shown = checked.allows.get(&app).map(computers_view::Row::asks);
         let shown = shown.unwrap_or_default();
         let was_shown = row.asks().iter().all(|asked| shown.contains(asked));
-        let powers = row.votes();
-        if was_shown && !powers.is_empty() {
-            update.powers.insert(app, powers);
+        if let Some(permit) = row.vote().filter(|_| was_shown) {
+            update.powers.insert(app, permit.clone());
         }
     }
     Ok(update)
 }
 
-async fn held_as(host: &Host, app: &str, from: &str) -> Result<SplitOff, Error> {
-    let holder = |name: &str| host.query(programs_contract::ask::Owner(name.to_owned()));
-    let (_, holds_from) = holder(from).await?;
-    let (_, holds_it) = holder(app).await?;
-    Ok(SplitOff::held_as(from.to_owned(), holds_from, holds_it))
+/// Held as `from` is, unless the program that keeps the names lets nobody hand one on.
+async fn held_as(host: &Host, pack: &Pack, app: &str, from: &str) -> Result<SplitOff, Error> {
+    let names = [from.to_owned(), app.to_owned()];
+    let names = schedule_view::all_of_each(host, &names).await?;
+    let mut holders = names.into_iter().map(|name| name?.holder);
+    let (holds_from, holds_it) = (holders.next().flatten(), holders.next().flatten());
+    let split_off = SplitOff::held_as(from.to_owned(), holds_from, holds_it);
+    let own = split_off
+        .holder
+        .clone()
+        .map(|holder| programs_role::Op::Own {
+            program: app.to_owned(),
+            holder,
+        });
+    let hands_it_on = match pack.filler(abi::role::PROGRAMS).zip(own) {
+        Some((programs, own)) => vote_view::reads(host, programs, abi::encode(&own)).await,
+        None => false,
+    };
+    Ok(SplitOff {
+        holder: split_off.holder.filter(|_| hands_it_on),
+        ..split_off
+    })
 }

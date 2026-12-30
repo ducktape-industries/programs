@@ -3,12 +3,10 @@
 //! conversations, and the notice it posts there for each step that is no post, to the agents involved.
 use std::collections::BTreeSet;
 
-use ::program::{
-    AccountNumber, Error, ExecCtx, Principal, QueryCtx, unexpected_reply, wrong_state,
-};
+use ::program::{AccountNumber, Error, ExecCtx, Principal, QueryCtx, wrong_state};
 pub(crate) use task_contract::{TASK, linked as link, resource};
 
-use identity_contract::Standing;
+use identity_role::{Kind, Reference, Standing, ask};
 use messaging_trait::{Address, Block, News, Notice, Post, Said, Status};
 use resource_trait::{
     Access, Described, Hearing, Label, Level, Posting, Readers, To, What as Asked,
@@ -19,10 +17,7 @@ use crate::state::{PARTICIPANTS, STEPS, TASKS, THREADS};
 use crate::{Happened, PageRequest, Stamp, TaskId, TaskRow, What};
 
 pub(crate) fn set_threads(ctx: &ExecCtx, on: bool) -> Result<(), Error> {
-    programs_contract::by_the_vote_or_the_names_holder(
-        ctx,
-        "turns threads in task's conversations",
-    )?;
+    programs_role::by_the_vote_or_the_names_holder(ctx, "turns threads in task's conversations")?;
     THREADS.put(ctx, &on);
     Ok(())
 }
@@ -192,16 +187,14 @@ fn agents(
     if accounts.is_empty() {
         return Ok(Vec::new());
     }
-    let identity = ctx.env().role(abi::role::IDENTITY)?.clone();
-    let asked = identity_contract::Query::Faces { accounts };
-    let faces = match ctx.query::<_, identity_contract::Reply>(&identity, &asked)? {
-        identity_contract::Reply::Faces(faces) => faces,
-        other => return Err(unexpected_reply(&identity, "Faces", &other)),
-    };
-    let faces = (faces.into_iter().flatten()).filter_map(|face| face.read());
-    let agents = faces.filter_map(|face| match face.kind {
-        identity_contract::Kind::Program { standing, .. } => Some((face.number, standing)),
-        _ => None,
+    let are = accounts.into_iter().map(Reference::Account).collect();
+    let known = ctx.ask_role(ask::Who { are })?.into_iter().flatten();
+    let agents = known.filter_map(|known| {
+        let known = known.read()?;
+        match known.kind()? {
+            Kind::Program { standing, .. } => Some((known.number, standing)),
+            _ => None,
+        }
     });
     Ok(agents.collect())
 }
@@ -331,6 +324,7 @@ pub(crate) fn describe(ctx: &QueryCtx, what: Asked) -> Result<Option<Described>,
     let program = env.program.as_str();
     let (at, seq, label) = match what {
         Asked::Object { part, .. } if !part.is_empty() => return Ok(None),
+        Asked::Item { .. } => return Ok(None),
         Asked::Object { kind, id, .. } => {
             let at = Address::of(messaging_trait::Resource::new(program, &kind, &id));
             let Some(label) = label(ctx, &kind, &id)? else {

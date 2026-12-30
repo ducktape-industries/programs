@@ -1,7 +1,7 @@
 //! What a connection's op answers after the run that sent it. Its request stays open for the answer a
 //! little less than the 60 seconds MCP's TypeScript SDK waits; past that it is answered `under_way`
 //! with the call's number, on which `network_answer` waits in the same way.
-use awaits_contract::{WorkEnd, WorkWent};
+use awaits_role::{WorkEnd, WorkWent};
 use borsh_json::{Interface, discover};
 use connect::{CallGlance, CallRow, PageRequest, Query, Reply, Stands};
 use program::kernel::error_from;

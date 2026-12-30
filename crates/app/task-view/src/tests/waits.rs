@@ -309,20 +309,19 @@ fn a_wait_on_a_tag_is_never_called_a_code_change() {
         vec![(1702, wait)]
     };
     let labelled = |cx: &TestAppContext| {
-        cx.host()
-            .handle::<Asked<programs_contract::Contract>>(|query| {
-                let programs_contract::Query::Program(program) = query else {
-                    return Err(Error::new("unavailable", "The node is away."));
-                };
-                Ok(programs_contract::Reply::Program {
-                    height: 1,
-                    entry: Some(programs_contract::Entry {
-                        program,
-                        code: abi::BlobId::Sha256([1; 32]),
-                        params: Vec::new(),
-                    }),
-                })
-            });
+        cx.host().handle::<Asked<programs_role::Contract>>(|query| {
+            let programs_role::Query::Program(program) = query else {
+                return Err(Error::new("unavailable", "The node is away."));
+            };
+            Ok(programs_role::Reply::Program {
+                height: 1,
+                entry: Some(programs_role::Entry {
+                    program,
+                    code: abi::BlobId::Sha256([1; 32]),
+                    params: Vec::new(),
+                }),
+            })
+        });
         cx.host().handle::<BlobSection>(|_| {
             let interface = ::program::schema::interface::<forge::Forge>();
             Ok(Some(Sectioned {

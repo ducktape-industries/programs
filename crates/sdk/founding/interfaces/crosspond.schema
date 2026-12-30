@@ -1870,6 +1870,11 @@
               "Op__OpenDoor"
             ],
             [
+              71,
+              "OpenLike",
+              "Op__OpenLike"
+            ],
+            [
               255,
               "ByTrait",
               "TraitsByName"
@@ -2696,6 +2701,25 @@
       }
     ],
     [
+      "Op__OpenLike",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "role",
+                "String"
+              ],
+              [
+                "like",
+                "Vec<String>"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
       "Op__PeerReads",
       {
         "struct": {
@@ -3439,6 +3463,19 @@
       }
     ],
     [
+      "Open<Unlinked>",
+      {
+        "sequence": {
+          "elements": "u8",
+          "length_range": {
+            "end": 4294967295,
+            "start": 0
+          },
+          "length_width": 4
+        }
+      }
+    ],
+    [
       "Opened",
       {
         "struct": {
@@ -3758,6 +3795,26 @@
               1,
               "Some",
               "Link"
+            ]
+          ]
+        }
+      }
+    ],
+    [
+      "Option<Open<Unlinked>>",
+      {
+        "enum": {
+          "tag_width": 1,
+          "variants": [
+            [
+              0,
+              "None",
+              "()"
+            ],
+            [
+              1,
+              "Some",
+              "Open<Unlinked>"
             ]
           ]
         }
@@ -4515,6 +4572,11 @@
               49,
               "LinkedWith",
               "Query__LinkedWith"
+            ],
+            [
+              50,
+              "Unlinked",
+              "Query__Unlinked"
             ]
           ]
         }
@@ -5257,6 +5319,21 @@
       }
     ],
     [
+      "Query__Unlinked",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "network",
+                "[u8; 32]"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
       "Query__Untold",
       {
         "struct": {
@@ -5613,6 +5690,11 @@
               45,
               "LinkedWith",
               "Reply__LinkedWith"
+            ],
+            [
+              46,
+              "Unlinked",
+              "Reply__Unlinked"
             ]
           ]
         }
@@ -6134,6 +6216,18 @@
           "fields": {
             "unnamed_fields": [
               "Option<TrustPeriod>"
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Reply__Unlinked",
+      {
+        "struct": {
+          "fields": {
+            "unnamed_fields": [
+              "Option<Open<Unlinked>>"
             ]
           }
         }
@@ -7377,6 +7471,25 @@
               [
                 "answer",
                 "Vec<u8>"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Unlinked",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "name",
+                "String"
+              ],
+              [
+                "why",
+                "Option<String>"
               ]
             ]
           }

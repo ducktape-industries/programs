@@ -5,7 +5,7 @@
 //! decoded from the bytes the view sent.
 use super::*;
 use crate::acting::{self, Edit, Form, Path};
-use programs::{Change, Pending};
+use programs::Change;
 use valset::{Motion, Voted};
 use view::methods::Submit;
 
@@ -85,16 +85,12 @@ pub(super) fn seated(
         hooks,
         None,
     );
-    cx.host().handle::<Query<Valset>>(move |query| {
-        Ok(match query {
-            valset::Query::Voices { .. } => valset::Reply::Voices(if votes {
-                vec![VALIDATOR.to_vec()]
-            } else {
-                Vec::new()
-            }),
-            _ => valset::Reply::Validators(vec![VALIDATOR.to_vec()]),
-        })
-    });
+    let voter = Voter {
+        key: VALIDATOR.to_vec(),
+        computer: None,
+        votes: account,
+    };
+    validates(&cx, votes.then_some(voter).into_iter().collect());
     cx.host()
         .handle::<Submit<Programs>>(|_| Ok(view::testing::applied(Vec::new())));
     cx.host().handle::<Submit<Valset>>(|_| {
@@ -136,8 +132,8 @@ pub(super) fn ada() -> TestAppContext {
     reader(Some(3), ADA, false, waiting())
 }
 
-fn upgrade(height: u64) -> programs::Op {
-    programs::Op::ScheduleOver {
+fn upgrade(height: u64) -> programs_role::Op {
+    programs_role::Op::ScheduleOver {
         scheduled: programs::Scheduled {
             height,
             change: Change::Set(programs::Entry {
@@ -280,7 +276,7 @@ fn a_reader_with_voices_and_no_account_proposes_the_same_change_to_the_vote() {
     let op = abi::encode(&upgrade(12 + 600));
     assert_eq!(
         cx.host().requests::<Submit<Valset>>(),
-        [valset::Op::Vote(Motion::Role {
+        [validators_role::Op::Vote(Motion::Role {
             role: abi::role::PROGRAMS.into(),
             op,
         })]
@@ -346,7 +342,7 @@ fn a_hook_is_upgraded_by_its_holder_and_removed_only_by_vote() {
     assert!(cx.has_text("Propose removal · chat"), "{:?}", cx.texts());
     cx.simulate_click("explorer-form-submit");
     cx.run_until_parked();
-    let op = abi::encode(&programs::Op::ScheduleOver {
+    let op = abi::encode(&programs_role::Op::ScheduleOver {
         scheduled: programs::Scheduled {
             height: 12 + 600,
             change: Change::Remove("chat".into()),
@@ -355,7 +351,7 @@ fn a_hook_is_upgraded_by_its_holder_and_removed_only_by_vote() {
     });
     assert_eq!(
         cx.host().requests::<Submit<Valset>>(),
-        [valset::Op::Vote(Motion::Role {
+        [validators_role::Op::Vote(Motion::Role {
             role: abi::role::PROGRAMS.into(),
             op,
         })]
@@ -435,7 +431,7 @@ fn a_scheduled_change_says_who_made_it_and_the_names_holder_cancels_it() {
     cx.run_until_parked();
     assert_eq!(
         cx.host().requests::<Submit<Programs>>(),
-        [programs::Op::Cancel {
+        [programs_role::Op::Cancel {
             height: 700,
             program: "chat".into(),
         }]
@@ -443,13 +439,13 @@ fn a_scheduled_change_says_who_made_it_and_the_names_holder_cancels_it() {
     let mut cx = reader(None, VALIDATOR, true, waiting());
     cx.simulate_click("explorer-cancel-0");
     cx.run_until_parked();
-    let op = abi::encode(&programs::Op::Cancel {
+    let op = abi::encode(&programs_role::Op::Cancel {
         height: 120,
         program: "forge".into(),
     });
     assert_eq!(
         cx.host().requests::<Submit<Valset>>(),
-        [valset::Op::Vote(Motion::Role {
+        [validators_role::Op::Vote(Motion::Role {
             role: abi::role::PROGRAMS.into(),
             op,
         })]
@@ -553,7 +549,7 @@ fn a_form_builds_its_op_or_says_why_not() {
     let added = acting::built(&form(Edit::Add, &code, "1000"), &network, 12).unwrap();
     assert_eq!(
         added,
-        programs::Op::ScheduleOver {
+        programs_role::Op::ScheduleOver {
             scheduled: programs::Scheduled {
                 height: 1000,
                 change: Change::Set(programs::Entry {
@@ -591,7 +587,7 @@ fn a_change_expects_the_code_the_page_shows_under_its_name() {
         view: false,
         problem: None,
     };
-    let over = |change: Change, expected: Option<BlobId>| programs::Op::ScheduleOver {
+    let over = |change: Change, expected: Option<BlobId>| programs_role::Op::ScheduleOver {
         scheduled: programs::Scheduled {
             height: 1000,
             change,

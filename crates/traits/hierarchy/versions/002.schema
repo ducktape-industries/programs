@@ -31,6 +31,297 @@
       }
     ],
     [
+      "Child",
+      {
+        "enum": {
+          "tag_width": 1,
+          "variants": [
+            [
+              0,
+              "Folder",
+              "Child__Folder"
+            ],
+            [
+              1,
+              "Resource",
+              "Child__Resource"
+            ]
+          ]
+        }
+      }
+    ],
+    [
+      "Child__Folder",
+      {
+        "struct": {
+          "fields": {
+            "unnamed_fields": [
+              "u64"
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Child__Resource",
+      {
+        "struct": {
+          "fields": {
+            "unnamed_fields": [
+              "String"
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Fate",
+      {
+        "enum": {
+          "tag_width": 1,
+          "variants": [
+            [
+              0,
+              "Gone",
+              "Fate__Gone"
+            ],
+            [
+              1,
+              "Ended",
+              "Fate__Ended"
+            ],
+            [
+              2,
+              "OverAlready",
+              "Fate__OverAlready"
+            ],
+            [
+              3,
+              "Stays",
+              "Fate__Stays"
+            ],
+            [
+              4,
+              "Recoverable",
+              "Fate__Recoverable"
+            ]
+          ]
+        }
+      }
+    ],
+    [
+      "Fate__Ended",
+      {
+        "struct": {
+          "fields": "empty"
+        }
+      }
+    ],
+    [
+      "Fate__Gone",
+      {
+        "struct": {
+          "fields": "empty"
+        }
+      }
+    ],
+    [
+      "Fate__OverAlready",
+      {
+        "struct": {
+          "fields": "empty"
+        }
+      }
+    ],
+    [
+      "Fate__Recoverable",
+      {
+        "struct": {
+          "fields": "empty"
+        }
+      }
+    ],
+    [
+      "Fate__Stays",
+      {
+        "struct": {
+          "fields": "empty"
+        }
+      }
+    ],
+    [
+      "Folder",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "folder",
+                "u64"
+              ],
+              [
+                "name",
+                "String"
+              ],
+              [
+                "description",
+                "String"
+              ],
+              [
+                "kept",
+                "bool"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Leaving",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "child",
+                "Child"
+              ],
+              [
+                "fate",
+                "Fate"
+              ],
+              [
+                "with_all",
+                "Option<Vec<Sends>>"
+              ],
+              [
+                "alone",
+                "Option<Vec<Sends>>"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Level",
+      {
+        "enum": {
+          "tag_width": 1,
+          "variants": [
+            [
+              0,
+              "Top",
+              "Level__Top"
+            ],
+            [
+              1,
+              "Under",
+              "Level__Under"
+            ],
+            [
+              2,
+              "Loose",
+              "Level__Loose"
+            ],
+            [
+              3,
+              "Few",
+              "Level__Few"
+            ]
+          ]
+        }
+      }
+    ],
+    [
+      "Level__Few",
+      {
+        "struct": {
+          "fields": {
+            "unnamed_fields": [
+              "u64"
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Level__Loose",
+      {
+        "struct": {
+          "fields": {
+            "unnamed_fields": [
+              "String"
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Level__Top",
+      {
+        "struct": {
+          "fields": "empty"
+        }
+      }
+    ],
+    [
+      "Level__Under",
+      {
+        "struct": {
+          "fields": {
+            "unnamed_fields": [
+              "Child"
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Listed",
+      {
+        "enum": {
+          "tag_width": 1,
+          "variants": [
+            [
+              0,
+              "Folder",
+              "Listed__Folder"
+            ],
+            [
+              1,
+              "Resource",
+              "Listed__Resource"
+            ]
+          ]
+        }
+      }
+    ],
+    [
+      "Listed__Folder",
+      {
+        "struct": {
+          "fields": {
+            "unnamed_fields": [
+              "Folder"
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Listed__Resource",
+      {
+        "struct": {
+          "fields": {
+            "unnamed_fields": [
+              "String"
+            ]
+          }
+        }
+      }
+    ],
+    [
       "Made",
       {
         "struct": {
@@ -92,6 +383,11 @@
               5,
               "File",
               "Op__File"
+            ],
+            [
+              6,
+              "Word",
+              "Op__Word"
             ]
           ]
         }
@@ -128,12 +424,16 @@
           "fields": {
             "named_fields": [
               [
-                "address",
-                "String"
+                "child",
+                "Child"
               ],
               [
                 "place",
                 "Place"
+              ],
+              [
+                "shown",
+                "bool"
               ]
             ]
           }
@@ -173,7 +473,30 @@
       }
     ],
     [
-      "Option<Sits>",
+      "Op__Word",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "folder",
+                "Which"
+              ],
+              [
+                "name",
+                "Option<String>"
+              ],
+              [
+                "description",
+                "Option<String>"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Option<Child>",
       {
         "enum": {
           "tag_width": 1,
@@ -186,7 +509,7 @@
             [
               1,
               "Some",
-              "Sits"
+              "Child"
             ]
           ]
         }
@@ -207,6 +530,26 @@
               1,
               "Some",
               "String"
+            ]
+          ]
+        }
+      }
+    ],
+    [
+      "Option<Vec<Sends>>",
+      {
+        "enum": {
+          "tag_width": 1,
+          "variants": [
+            [
+              0,
+              "None",
+              "()"
+            ],
+            [
+              1,
+              "Some",
+              "Vec<Sends>"
             ]
           ]
         }
@@ -272,14 +615,41 @@
       }
     ],
     [
-      "PageRows<String>",
+      "PageResponse<Leaving>",
       {
         "struct": {
           "fields": {
             "named_fields": [
               [
+                "height",
+                "u64"
+              ],
+              [
                 "items",
-                "Vec<String>"
+                "Vec<Leaving>"
+              ],
+              [
+                "next",
+                "Option<Vec<u8>>"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "PageResponse<Listed>",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "height",
+                "u64"
+              ],
+              [
+                "items",
+                "Vec<Listed>"
               ],
               [
                 "next",
@@ -342,8 +712,8 @@
           "fields": {
             "named_fields": [
               [
-                "address",
-                "String"
+                "above",
+                "Option<Child>"
               ],
               [
                 "spot",
@@ -372,13 +742,13 @@
             ],
             [
               2,
-              "Holds",
-              "Query__Holds"
+              "Beneath",
+              "Query__Beneath"
             ],
             [
               3,
-              "Beneath",
-              "Query__Beneath"
+              "Emptying",
+              "Query__Emptying"
             ]
           ]
         }
@@ -391,8 +761,8 @@
           "fields": {
             "named_fields": [
               [
-                "address",
-                "String"
+                "levels",
+                "Vec<Level>"
               ],
               [
                 "page",
@@ -404,14 +774,22 @@
       }
     ],
     [
-      "Query__Holds",
+      "Query__Emptying",
       {
         "struct": {
           "fields": {
             "named_fields": [
               [
-                "addresses",
-                "Vec<String>"
+                "folder",
+                "u64"
+              ],
+              [
+                "by",
+                "u64"
+              ],
+              [
+                "page",
+                "PageRequest"
               ]
             ]
           }
@@ -440,8 +818,8 @@
           "fields": {
             "named_fields": [
               [
-                "addresses",
-                "Vec<String>"
+                "children",
+                "Vec<Child>"
               ]
             ]
           }
@@ -466,13 +844,13 @@
             ],
             [
               2,
-              "Holds",
-              "Reply__Holds"
+              "Beneath",
+              "Reply__Beneath"
             ],
             [
               3,
-              "Beneath",
-              "Reply__Beneath"
+              "Emptying",
+              "Reply__Emptying"
             ]
           ]
         }
@@ -484,19 +862,19 @@
         "struct": {
           "fields": {
             "unnamed_fields": [
-              "PageRows<String>"
+              "Vec<PageResponse<Listed>>"
             ]
           }
         }
       }
     ],
     [
-      "Reply__Holds",
+      "Reply__Emptying",
       {
         "struct": {
           "fields": {
             "unnamed_fields": [
-              "Vec<bool>"
+              "PageResponse<Leaving>"
             ]
           }
         }
@@ -520,7 +898,26 @@
         "struct": {
           "fields": {
             "unnamed_fields": [
-              "Vec<Option<Sits>>"
+              "Vec<Stands>"
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Sends",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "program",
+                "String"
+              ],
+              [
+                "payload",
+                "Vec<u8>"
+              ]
             ]
           }
         }
@@ -553,16 +950,21 @@
           "variants": [
             [
               0,
+              "First",
+              "Spot__First"
+            ],
+            [
+              1,
               "Last",
               "Spot__Last"
             ],
             [
-              1,
+              2,
               "Before",
               "Spot__Before"
             ],
             [
-              2,
+              3,
               "After",
               "Spot__After"
             ]
@@ -576,7 +978,7 @@
         "struct": {
           "fields": {
             "unnamed_fields": [
-              "String"
+              "Child"
             ]
           }
         }
@@ -588,14 +990,75 @@
         "struct": {
           "fields": {
             "unnamed_fields": [
-              "String"
+              "Child"
             ]
           }
         }
       }
     ],
     [
+      "Spot__First",
+      {
+        "struct": {
+          "fields": "empty"
+        }
+      }
+    ],
+    [
       "Spot__Last",
+      {
+        "struct": {
+          "fields": "empty"
+        }
+      }
+    ],
+    [
+      "Stands",
+      {
+        "enum": {
+          "tag_width": 1,
+          "variants": [
+            [
+              0,
+              "At",
+              "Stands__At"
+            ],
+            [
+              1,
+              "Loose",
+              "Stands__Loose"
+            ],
+            [
+              2,
+              "Nowhere",
+              "Stands__Nowhere"
+            ]
+          ]
+        }
+      }
+    ],
+    [
+      "Stands__At",
+      {
+        "struct": {
+          "fields": {
+            "unnamed_fields": [
+              "Sits"
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Stands__Loose",
+      {
+        "struct": {
+          "fields": "empty"
+        }
+      }
+    ],
+    [
+      "Stands__Nowhere",
       {
         "struct": {
           "fields": "empty"
@@ -684,6 +1147,58 @@
       }
     ],
     [
+      "Vec<Child>",
+      {
+        "sequence": {
+          "elements": "Child",
+          "length_range": {
+            "end": 4294967295,
+            "start": 0
+          },
+          "length_width": 4
+        }
+      }
+    ],
+    [
+      "Vec<Leaving>",
+      {
+        "sequence": {
+          "elements": "Leaving",
+          "length_range": {
+            "end": 4294967295,
+            "start": 0
+          },
+          "length_width": 4
+        }
+      }
+    ],
+    [
+      "Vec<Level>",
+      {
+        "sequence": {
+          "elements": "Level",
+          "length_range": {
+            "end": 4294967295,
+            "start": 0
+          },
+          "length_width": 4
+        }
+      }
+    ],
+    [
+      "Vec<Listed>",
+      {
+        "sequence": {
+          "elements": "Listed",
+          "length_range": {
+            "end": 4294967295,
+            "start": 0
+          },
+          "length_width": 4
+        }
+      }
+    ],
+    [
       "Vec<Made>",
       {
         "sequence": {
@@ -697,10 +1212,10 @@
       }
     ],
     [
-      "Vec<Option<Sits>>",
+      "Vec<Option<u64>>",
       {
         "sequence": {
-          "elements": "Option<Sits>",
+          "elements": "Option<u64>",
           "length_range": {
             "end": 4294967295,
             "start": 0
@@ -710,10 +1225,36 @@
       }
     ],
     [
-      "Vec<Option<u64>>",
+      "Vec<PageResponse<Listed>>",
       {
         "sequence": {
-          "elements": "Option<u64>",
+          "elements": "PageResponse<Listed>",
+          "length_range": {
+            "end": 4294967295,
+            "start": 0
+          },
+          "length_width": 4
+        }
+      }
+    ],
+    [
+      "Vec<Sends>",
+      {
+        "sequence": {
+          "elements": "Sends",
+          "length_range": {
+            "end": 4294967295,
+            "start": 0
+          },
+          "length_width": 4
+        }
+      }
+    ],
+    [
+      "Vec<Stands>",
+      {
+        "sequence": {
+          "elements": "Stands",
           "length_range": {
             "end": 4294967295,
             "start": 0
@@ -749,19 +1290,6 @@
       }
     ],
     [
-      "Vec<bool>",
-      {
-        "sequence": {
-          "elements": "bool",
-          "length_range": {
-            "end": 4294967295,
-            "start": 0
-          },
-          "length_width": 4
-        }
-      }
-    ],
-    [
       "Vec<u64>",
       {
         "sequence": {
@@ -784,6 +1312,57 @@
             "start": 0
           },
           "length_width": 4
+        }
+      }
+    ],
+    [
+      "Which",
+      {
+        "enum": {
+          "tag_width": 1,
+          "variants": [
+            [
+              0,
+              "New",
+              "Which__New"
+            ],
+            [
+              1,
+              "Folder",
+              "Which__Folder"
+            ]
+          ]
+        }
+      }
+    ],
+    [
+      "Which__Folder",
+      {
+        "struct": {
+          "fields": {
+            "unnamed_fields": [
+              "u64"
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Which__New",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "within",
+                "Option<u64>"
+              ],
+              [
+                "kept",
+                "bool"
+              ]
+            ]
+          }
         }
       }
     ],

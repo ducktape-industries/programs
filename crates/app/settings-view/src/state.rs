@@ -1,15 +1,12 @@
 //! The state Settings keeps: what it read, and each form as typed.
+use identity_role::{Ownership, Party};
 use serde::{Deserialize, Serialize};
 use std::collections::BTreeMap;
 use view::prelude::*;
-use view::{Menu, MenuRow, Paged, Task, Words};
+use view::{Menu, MenuRow, Task, Words};
 
 use crate::photo::Photo;
-use crate::policies::OpenSheet;
-use crate::queries::{Agent, Seat};
-use crate::words;
-
-pub(crate) const COPY_DEVICE_INVITE: &str = "settings/device-invite/copy";
+use crate::queries::{Agent, Deed, Seat};
 
 #[derive(Default, Serialize, Deserialize)]
 pub struct Settings {
@@ -36,13 +33,10 @@ pub struct Settings {
     pub(crate) key_sheet: Option<Vec<u8>>,
     pub(crate) agent_standing: Form,
     #[serde(skip)]
-    pub(crate) standing_sent: Option<identity_contract::Op>,
+    pub(crate) standing_sent: Option<(u64, Deed)>,
     #[serde(default)]
     pub(crate) agent: AgentPick,
     pub(crate) answering: BTreeMap<u64, Answering>,
-    pub(crate) holdings: Reread<policy_view::Holdings>,
-    #[serde(default)]
-    pub(crate) policy: Option<Entity<OpenSheet>>,
     pub(crate) change_photo: Form,
     pub(crate) remove_photo: Form,
     pub(crate) photo_of: Option<u64>,
@@ -56,111 +50,24 @@ pub struct Settings {
     pub(crate) shows_add_device: Option<bool>,
     #[serde(skip)]
     pub(crate) runs_agents: view::Seat,
+    /// Who fills the ownership role, whose screen shows policies.
     #[serde(skip)]
-    pub(crate) device: DeviceInviting,
+    pub(crate) shares: view::Seat,
+    /// Who fills the identity role, whose screen shows approvals and invites.
     #[serde(skip)]
-    pub(crate) meeting: meeting_view::Meeting,
+    pub(crate) knows: view::Seat,
+    /// A section another program shows, which a way asked for here, until its screen is known.
+    #[serde(skip)]
+    pub(crate) leads_on: Option<Section>,
+    #[serde(skip)]
+    pub(crate) keeps_talk: view::Seat,
+    #[serde(skip)]
+    pub(crate) tells: view::Seat,
     #[serde(skip)]
     pub(crate) governed: crate::trust::Governed,
-    #[serde(skip)]
-    pub(crate) acting: crate::approvals::Acting,
-    #[serde(skip)]
-    pub(crate) guarding: crate::guarding::Guarding,
-    #[serde(skip)]
-    pub(crate) rings: crate::rings::Rings,
     /// The route of a link that names no section, until the reader goes on.
     #[serde(skip)]
     pub(crate) nowhere: Option<String>,
-}
-
-impl meeting_view::Meets for Settings {
-    fn meeting(&mut self) -> &mut meeting_view::Meeting {
-        &mut self.meeting
-    }
-
-    fn results(&mut self) -> &mut design::Results {
-        &mut self.results
-    }
-
-    fn reader(&self) -> Option<u64> {
-        self.session.account
-    }
-}
-
-/// Invites' device invites: the one just made; the invites this account made that still stand on
-/// identity, read while Invites is open, each withdrawn by its key; the one write out, the one
-/// withdrawn last, which the read before it still names, what refused one, and the copy.
-#[derive(Default)]
-pub(crate) struct DeviceInviting {
-    pub(crate) made: Option<MadeInvite>,
-    pub(crate) standing: Option<Paged<Vec<u8>, Settings>>,
-    pub(crate) makes_none: bool,
-    pub(crate) _asks: Option<Task<()>>,
-    pub(crate) out: Option<InviteWrite>,
-    pub(crate) withdrawn: Option<Vec<u8>>,
-    pub(crate) problem: Option<InviteRefused>,
-    pub(crate) uncopied: Option<String>,
-    pub(crate) answers: design::Answers,
-}
-
-/// What an invite's write was refused for: the making of one, or the withdrawal of the one whose
-/// key it names.
-pub(crate) struct InviteRefused {
-    pub(crate) withdraws: Option<Vec<u8>>,
-    pub(crate) said: String,
-}
-
-/// Where on Invites a device invite stands: the one just made, or those made before.
-#[derive(PartialEq)]
-pub(crate) enum InvitePart {
-    Made,
-    Unused,
-}
-
-/// An invite's write on its way: one being made, or the withdrawal of the one whose key it names.
-pub(crate) struct InviteWrite {
-    pub(crate) withdraws: Option<Vec<u8>>,
-    pub(crate) _sending: Task<()>,
-}
-
-impl DeviceInviting {
-    pub(crate) fn makes(&self) -> bool {
-        (self.out.as_ref()).is_some_and(|out| out.withdraws.is_none())
-    }
-
-    pub(crate) fn withdraws(&self, key: &[u8]) -> bool {
-        (self.out.as_ref()).is_some_and(|out| out.withdraws.as_deref() == Some(key))
-    }
-
-    pub(crate) fn has_made(&self, key: &[u8]) -> bool {
-        (self.made.as_ref()).is_some_and(|made| made.invite.key == key)
-    }
-
-    pub(crate) fn lists(&self, key: &[u8]) -> bool {
-        let is_gone = self.withdrawn.as_deref() == Some(key);
-        !(is_gone | self.has_made(key))
-    }
-
-    /// The refusal of a write pressed in `part`.
-    pub(crate) fn refused(&self, part: InvitePart) -> Option<&str> {
-        let refused = self.problem.as_ref()?;
-        let pressed_in = match &refused.withdraws {
-            Some(key) if !self.has_made(key) => InvitePart::Unused,
-            _ => InvitePart::Made,
-        };
-        (pressed_in == part).then_some(refused.said.as_str())
-    }
-}
-
-/// The invite just made: its code where its text is a link, whether it brings in only a device on a
-/// network of its own with a computer of this one, which it then names, and whether identity still
-/// keeps it, which `_stands` hears.
-pub(crate) struct MadeInvite {
-    pub(crate) invite: DeviceInvite,
-    pub(crate) code: Option<design::Qr>,
-    pub(crate) nearby: bool,
-    pub(crate) used: bool,
-    pub(crate) _stands: Standing,
 }
 
 /// The agent the desk's Agents pane shows: the first, one by number, or the form that connects one.
@@ -173,24 +80,36 @@ pub(crate) enum AgentPick {
 }
 
 impl Settings {
+    /// The sections shown here, of those the reader has.
     pub(crate) fn sections(&self) -> Vec<Section> {
+        let all = Section::ALL.into_iter();
+        let here = all.filter(|section| self.screen_of(*section).is_none());
+        here.filter(|section| self.has(*section)).collect()
+    }
+
+    /// The sections that screens of other programs show, of those the reader has, each with its way.
+    pub(crate) fn ways(&self) -> Vec<(Section, String)> {
+        let theirs = Section::ALL
+            .into_iter()
+            .filter(|section| self.has(*section));
+        let ways = theirs.map(|section| Some((section, self.way_to(section)?)));
+        ways.flatten().collect()
+    }
+
+    fn has(&self, section: Section) -> bool {
         let (has_account, has_a_key) = match self.account.ready() {
             Some(seat) => (matches!(seat, Some(Seat::Account(_))), seat.is_some()),
             None => (self.session.account.is_some(), true),
         };
-        let is_a_person = match self.account.ready() {
-            Some(_) => self.person().is_some(),
-            None => has_account,
-        };
-        Section::ALL
-            .into_iter()
-            .filter(|section| match section {
-                Section::Account => true,
-                Section::Approvals => is_a_person,
-                Section::Invites => has_a_key,
-                Section::Notifications | Section::Agents | Section::Policies => has_account,
-            })
-            .collect()
+        match section {
+            Section::Account => true,
+            Section::Approvals => match self.account.ready() {
+                Some(_) => self.person().is_some(),
+                None => has_account,
+            },
+            Section::Invites => has_a_key,
+            Section::Notifications | Section::Agents | Section::Policies => has_account,
+        }
     }
 
     pub(crate) fn writing(&self) -> bool {
@@ -208,7 +127,7 @@ impl Settings {
             || self.answering.values().any(Answering::busy)
     }
 
-    pub(crate) fn whom<'a>(&'a self, agent: &'a Agent) -> &'a identity_contract::Ownership {
+    pub(crate) fn whom<'a>(&'a self, agent: &'a Agent) -> &'a Ownership {
         let answering = self.answering.get(&agent.number);
         answering.map_or(&agent.ownership, |it| it.chosen(&agent.ownership))
     }
@@ -276,9 +195,9 @@ pub(crate) struct Answering {
 /// What was pressed last of whom an agent answers.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub(crate) enum Asked {
-    Answers(identity_contract::Ownership),
+    Answers(Ownership),
     Adds,
-    Removes(identity_contract::Party),
+    Removes(Party),
 }
 
 impl Answering {
@@ -299,15 +218,12 @@ impl Answering {
         self.out() == Some(&Asked::Adds)
     }
 
-    pub(crate) fn removes(&self, party: &identity_contract::Party) -> bool {
+    pub(crate) fn removes(&self, party: &Party) -> bool {
         matches!(self.out(), Some(Asked::Removes(removed)) if removed == party)
     }
 
     /// Whom the agent answers, as its person left it: the choice on its way, else what was `read`.
-    pub(crate) fn chosen<'a>(
-        &'a self,
-        read: &'a identity_contract::Ownership,
-    ) -> &'a identity_contract::Ownership {
+    pub(crate) fn chosen<'a>(&'a self, read: &'a Ownership) -> &'a Ownership {
         match self.out() {
             Some(Asked::Answers(chosen)) => chosen,
             _ => read,
@@ -333,19 +249,11 @@ pub(crate) enum Choice {
 impl Choice {
     pub(crate) const ALL: [Choice; 3] = [Self::Manager, Self::Specific, Self::Anyone];
 
-    pub(crate) fn shown(ownership: &identity_contract::Ownership, listing: bool) -> Self {
+    pub(crate) fn shown(ownership: &Ownership, listing: bool) -> Self {
         match (ownership, listing) {
-            (identity_contract::Ownership::Listed(_), _) | (_, true) => Self::Specific,
-            (identity_contract::Ownership::Owner, false) => Self::Manager,
-            (identity_contract::Ownership::Anyone, false) => Self::Anyone,
-        }
-    }
-
-    pub(crate) fn granted(write: &ownership_contract::Writers) -> Self {
-        match write {
-            ownership_contract::Writers::Anyone => Self::Anyone,
-            ownership_contract::Writers::Owner => Self::Manager,
-            ownership_contract::Writers::Listed(_) => Self::Specific,
+            (Ownership::Listed(_), _) | (_, true) => Self::Specific,
+            (Ownership::Owner, false) => Self::Manager,
+            (Ownership::Anyone, false) => Self::Anyone,
         }
     }
 
@@ -371,36 +279,25 @@ pub(crate) enum Section {
     Account,
     Notifications,
     Agents,
+    /// No pane: the screen of whichever program fills the ownership role
     Policies,
+    /// No pane: the screen of whichever program fills the identity role
     Invites,
     // last: a view that is open through an update reads its section back by its place here
+    /// No pane: the screen of whichever program fills the identity role
     Approvals,
 }
 
 pub(crate) const PLACES: &[view::Place] = &[
-    Section::Approvals.place("icons/circle-check.svg"),
     Section::Notifications.place("icons/bell.svg"),
     Section::Agents.place("icons/bot.svg"),
-    Section::Policies.place("icons/shield.svg"),
-    Section::Invites.place("icons/user-plus.svg"),
 ];
 
-/// Inviting someone comes first, where identity's description sends people to look for it.
 pub(crate) const MENUS: &[MenuRow] = &[
-    Section::Invites.row(
-        "icons/user-plus.svg",
-        words::INVITE_SOMEONE,
-        crate::sentences::link_or_qr_code_that_lets,
-    ),
     Section::Account.row(
         "icons/key-round.svg",
         crate::sentences::profile_and_keys,
         crate::sentences::your_picture_name_and_keys,
-    ),
-    Section::Approvals.row(
-        "icons/circle-check.svg",
-        Section::Approvals.words(),
-        crate::sentences::what_is_done_without_asking,
     ),
     Section::Notifications.row(
         "icons/bell.svg",
@@ -411,11 +308,6 @@ pub(crate) const MENUS: &[MenuRow] = &[
         "icons/circle-user.svg",
         Section::Agents.words(),
         crate::sentences::agents_your_account_manages,
-    ),
-    Section::Policies.row(
-        "icons/lock.svg",
-        Section::Policies.words(),
-        crate::sentences::who_may_write_what_you,
     ),
 ];
 
@@ -529,19 +421,4 @@ pub(crate) enum Problem {
     SeveralAccounts,
     NotAPicture,
     Refused(String),
-}
-
-#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
-pub(crate) enum PolicySheet {
-    Actions(u64),
-    Edit(Option<u64>),
-    Remove(u64),
-    Move(u64),
-    Default(#[serde(with = "view::borsh_bytes")] ownership_contract::Scope),
-}
-
-impl Default for PolicySheet {
-    fn default() -> Self {
-        Self::Edit(None)
-    }
 }

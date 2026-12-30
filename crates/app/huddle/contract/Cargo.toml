@@ -9,7 +9,6 @@ publish = false
 resource-trait = { path = "../../../traits/resource" }
 messaging-trait = { path = "../../../traits/messaging" }
 borsh = { workspace = true }
-serde = { workspace = true }
 program = { path = "../../../sdk/program" }
 notifier-trait = { path = "../../../traits/notifier" }
 store = { path = "../../../sdk/store" }

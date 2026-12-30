@@ -82,10 +82,6 @@ pub(crate) fn lost() -> Op {
     }
 }
 
-pub(crate) fn hear() -> Op {
-    Op::Hear
-}
-
 pub(crate) fn adapt() -> Op {
     Op::Adapt {
         adapter: ADAPTER.into(),

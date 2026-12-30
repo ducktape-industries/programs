@@ -7,6 +7,7 @@ use std::rc::Rc;
 
 use ::program::schema::SECTION;
 use ::store::standings::{On, Stage, Standing};
+use abi::open::Open;
 use borsh::{BorshDeserialize, BorshSchema, BorshSerialize};
 use design::sentence::{Pack, Put, Rules, Speech};
 use serde::{Deserialize, Serialize};
@@ -15,7 +16,7 @@ use super::{Labels, Standings, place};
 use crate::methods::{
     BlobSection, Call, Capability, NamedChanges, NamedQuery, Query as Ask, Sectioned, StoreGet,
 };
-use crate::testing::{TestAppContext, no_view_alone};
+use crate::testing::TestAppContext;
 use crate::tests::speech::{IN_THE_MANIFEST, OURS, line};
 use crate::wire::manifest::MANIFEST_SECTION;
 use crate::{Context, Entity, IntoElement, Place, Render, View, Window};
@@ -166,27 +167,28 @@ fn stood(ask: ::store::standings::LinkStandings) -> Answered {
 }
 
 fn host_with_programs(cx: &mut TestAppContext, titled_answers: Rc<Cell<bool>>) {
-    cx.host()
-        .handle::<Ask<programs_contract::Contract>>(|query| {
-            let name = match query {
-                programs_contract::Query::Program(name) => name,
-                programs_contract::Query::Views { .. } => return Ok(no_view_alone()),
-                other => panic!("a program lookup: {other:?}"),
-            };
-            let code = match name.as_str() {
-                "titled" => Some(1),
-                "plain" => Some(2),
-                _ => None,
-            };
-            Ok(programs_contract::Reply::Program {
-                height: 1,
-                entry: code.map(|code| programs_contract::Entry {
-                    code: abi::BlobId::Sha256([code; 32]),
-                    program: name,
-                    params: vec![],
-                }),
-            })
-        });
+    cx.host().handle::<Ask<programs_role::Contract>>(|query| {
+        let name = match query {
+            programs_role::Query::Program(name) => name,
+            programs_role::Query::Names { names, .. } => {
+                return Ok(programs_role::mock::held(names, None));
+            }
+            other => panic!("a program lookup: {other:?}"),
+        };
+        let code = match name.as_str() {
+            "titled" => Some(1),
+            "plain" => Some(2),
+            _ => None,
+        };
+        Ok(programs_role::Reply::Program {
+            height: 1,
+            entry: code.map(|code| programs_role::Entry {
+                code: abi::BlobId::Sha256([code; 32]),
+                program: name,
+                params: vec![],
+            }),
+        })
+    });
     cx.host().handle::<BlobSection>(|ask| {
         let titled = ask.id.contains(&abi::hex(&[1u8; 32]));
         let schema = match titled {
@@ -349,7 +351,7 @@ fn a_view_started_from_its_state_reads_its_links_before_the_host_says_anything()
     cx.run_until_parked();
     let state = cx.snapshot().unwrap();
     let mut cx = TestAppContext::new();
-    cx.host().never::<Ask<programs_contract::Contract>>();
+    cx.host().never::<Ask<programs_role::Contract>>();
     cx.host().never::<NamedQuery>();
     cx.host().never::<BlobSection>();
     cx.host().never::<StoreGet>();
@@ -647,7 +649,7 @@ fn what_a_refused_page_said_last_goes_with_the_views_state_as_another_moves() {
     cx.run_until_parked();
     let state = cx.snapshot().unwrap();
     let mut cx = TestAppContext::new();
-    cx.host().never::<Ask<programs_contract::Contract>>();
+    cx.host().never::<Ask<programs_role::Contract>>();
     cx.host().never::<NamedQuery>();
     cx.host().never::<BlobSection>();
     cx.host().never::<StoreGet>();
@@ -722,29 +724,32 @@ const ATLAS_CODE: [u8; 32] = [4; 32];
 
 /// A network that runs `guild/now`, which labels its things, and lists `guild/atlas` alone.
 fn host_with_views(cx: &TestAppContext) {
-    cx.host()
-        .handle::<Ask<programs_contract::Contract>>(|query| {
-            Ok(match query {
-                programs_contract::Query::Program(program) => programs_contract::Reply::Program {
-                    height: 1,
-                    entry: (program == "guild/now").then(|| programs_contract::Entry {
-                        code: abi::BlobId::Sha256(NOW_CODE),
-                        program,
-                        params: vec![],
-                    }),
-                },
-                programs_contract::Query::Views { .. } => {
-                    programs_contract::Reply::ListedViews(programs_contract::PageRows {
-                        items: vec![programs_contract::View {
-                            name: "guild/atlas".into(),
-                            view: abi::BlobId::Sha256(ATLAS_CODE),
-                        }],
-                        next: None,
+    cx.host().handle::<Ask<programs_role::Contract>>(|query| {
+        Ok(match query {
+            programs_role::Query::Program(program) => programs_role::Reply::Program {
+                height: 1,
+                entry: (program == "guild/now").then(|| programs_role::Entry {
+                    code: abi::BlobId::Sha256(NOW_CODE),
+                    program,
+                    params: vec![],
+                }),
+            },
+            programs_role::Query::Names { names, .. } => {
+                let atlas = programs_role::View {
+                    name: "guild/atlas".into(),
+                    view: abi::BlobId::Sha256(ATLAS_CODE),
+                };
+                let named = names.into_iter().map(|name| {
+                    Open::of(&programs_role::UnderName {
+                        view: (name == atlas.name).then(|| atlas.clone()),
+                        ..programs_role::UnderName::unheld(name)
                     })
-                }
-                other => panic!("neither a program nor the views: {other:?}"),
-            })
-        });
+                });
+                programs_role::Reply::Names(named.collect())
+            }
+            other => panic!("neither a program nor the views: {other:?}"),
+        })
+    });
     cx.host().handle::<BlobSection>(|ask| {
         let is_atlas = ask.id.contains(&abi::hex(&ATLAS_CODE));
         let section = match (ask.name.as_str(), is_atlas) {
@@ -902,7 +907,7 @@ fn a_view_started_from_its_state_names_the_screens_before_the_host_says_anything
     cx.run_until_parked();
     let state = cx.snapshot().unwrap();
     let mut cx = TestAppContext::new();
-    cx.host().never::<Ask<programs_contract::Contract>>();
+    cx.host().never::<Ask<programs_role::Contract>>();
     cx.host().never::<NamedQuery>();
     cx.host().never::<BlobSection>();
     cx.host().never::<StoreGet>();

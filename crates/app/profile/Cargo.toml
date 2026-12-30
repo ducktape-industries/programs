@@ -12,16 +12,16 @@ crosspond-trait = { path = "../../traits/crosspond" }
 # whether a line fits the English it is put for, and what each language does to a number
 language = { path = "../../lib/language", features = ["known"] }
 describe = { path = "../../sdk/describe" }
-identity-contract = { path = "../../system/identity/contract" }
+identity-role = { path = "../../roles/identity" }
 # who writes the profile: the members of the owners group, as ownership lists them
-ownership-contract = { path = "../../system/ownership/contract" }
+ownership-role = { path = "../../roles/ownership" }
 profile-protocol = { path = "../../protocols/profile" }
 profile-trait = { path = "../../traits/profile" }
 program = { path = "../../sdk/program" }
 # what a running program's code says of its screen
-programs-contract = { path = "../../system/programs/contract" }
+programs-role = { path = "../../roles/programs" }
 protocol = { path = "../../sdk/protocol" }
-scheduler-contract = { path = "../../system/scheduler/contract" }
+scheduler-role = { path = "../../roles/scheduler" }
 serde = { workspace = true }
 serde_json = { workspace = true }
 store = { path = "../../sdk/store" }

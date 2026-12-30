@@ -5,18 +5,21 @@ edition.workspace = true
 license.workspace = true
 
 [dependencies]
+access-role = { path = "../../roles/access" }
 access-contract = { path = "contract" }
-identity-contract = { path = "../identity/contract" }
-ownership-contract = { path = "../ownership/contract" }
+identity-role = { path = "../../roles/identity" }
+ownership-role = { path = "../../roles/ownership" }
 abi = { workspace = true }
 borsh = { workspace = true }
 describe = { path = "../../sdk/describe" }
 # an upgrade brings the rows earlier builds kept to what this one reads
 moves = { path = "../../sdk/moves" }
-program = { path = "../../sdk/program" }
 # moves asks it for each page of an upgrade's walk
-scheduler-contract = { path = "../scheduler/contract" }
+scheduler-role = { path = "../../roles/scheduler" }
+program = { path = "../../sdk/program" }
 store = { path = "../../sdk/store" }
 
 [dev-dependencies]
-programs-contract = { path = "../programs/contract" }
+# `answers`: every question of the role is answered
+conformance = { path = "../../sdk/conformance" }
+programs-role = { path = "../../roles/programs" }

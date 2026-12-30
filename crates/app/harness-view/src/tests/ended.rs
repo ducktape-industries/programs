@@ -42,9 +42,8 @@ fn reads_the_words(query: &harness::Query) -> bool {
 }
 
 fn times_asked_what_forms(cx: &TestAppContext) -> usize {
-    let asked = cx.host().requests::<Query<agents_trait::Asked>>();
-    let what_forms =
-        |query: &&agents_trait::Query| matches!(query, agents_trait::Query::Forming { .. });
+    let asked = cx.host().requests::<Query<harness::Harness>>();
+    let what_forms = |query: &&harness::Query| matches!(query, harness::Query::ReplyForming { .. });
     asked.iter().filter(what_forms).count()
 }
 

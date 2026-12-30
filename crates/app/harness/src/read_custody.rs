@@ -3,14 +3,14 @@
 //! first, since an older one stands on its bundle alone.
 use ::program::{Ctx, Error, wrong_state};
 use blob::contract::{Op as Blobs, Released};
-use scheduler_contract::Schedule as _;
+use scheduler_role::Schedule as _;
 use store::{MoveReached, REACHED};
 
 use crate::transcript::READS_HELD;
 
 pub(crate) async fn end(ctx: &Ctx, from: u64, to: u64) -> Result<(), Error> {
     let own = ctx.env().program.clone();
-    if !identity_contract::by_itself(ctx)? {
+    if !identity_role::by_itself(ctx)? {
         crate::network_context::by_the_vote_or_the_names_holder(
             ctx,
             "ends the custody of its answered reads",

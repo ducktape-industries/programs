@@ -679,16 +679,18 @@ async fn our_picture(
     account: AccountNumber,
     avatar: BlobId,
 ) -> Result<Option<Picture>, Error> {
-    use identity_contract::{Query, Reply};
+    use identity_role::{Query, Reply};
     let identity = ctx
         .env()
         .roles
         .bound(abi::role::IDENTITY)
         .map_err(program::kernel::error_from)?
         .clone();
-    let asked = Query::HomeCard { number: account };
+    let asked = Query::Crossing { number: account };
     let named = match hosted::asked::<Query, Reply>(ctx, &identity, &asked).await? {
-        Reply::HomeCard(card) => card.is_some_and(|card| card.avatar == Some(avatar)),
+        Reply::Crossing(card) => card
+            .and_then(|card| card.read())
+            .is_some_and(|card| card.avatar == Some(avatar)),
         _ => false,
     };
     if !named {

@@ -78,6 +78,7 @@ impl Conversation {
             self.quotes = Default::default();
             self.unfollow_room();
             self.forget_reports();
+            self.forget_saved_page();
             self.files_mut().forget();
             self.previews = Default::default();
             self.left.clear();
@@ -206,6 +207,12 @@ impl Conversation {
         cx.follow_seat(self, agents_trait::NAME, |chat| &mut chat.agents, |_, _| {});
         cx.follow_seat(
             self,
+            abi::role::IDENTITY,
+            |chat| &mut chat.accounts_kept,
+            Conversation::follow_the_picked,
+        );
+        cx.follow_seat(
+            self,
             harness_provider_trait::NAME,
             |chat| &mut chat.models,
             |_, _| {},
@@ -225,6 +232,12 @@ impl Conversation {
             self.stored.chat = keeps_them;
             cx.notify();
         }
+    }
+
+    /// Why nobody reads here yet; none while somebody does.
+    pub(crate) fn nobody(&self) -> Option<Nobody> {
+        let session = &self.session;
+        Nobody::of(&session.chain_id, session.account, self.key.as_ref())
     }
 
     /// The reader's account number, as the host resolved it.
@@ -250,9 +263,7 @@ impl Conversation {
     /// Why the reader may not write in the open room; none when they may.
     pub(crate) fn write_gate(&self) -> Option<Gate> {
         if !self.holds_account() {
-            let session = &self.session;
-            let nobody = Nobody::of(&session.chain_id, session.account, self.key.as_ref());
-            return Some(nobody.map_or(Gate::Opening, Gate::Nobody));
+            return Some(self.nobody().map_or(Gate::Opening, Gate::Nobody));
         }
         let room = self.room.as_ref()?;
         let sealed_unheard = self.sealed(&room.id) && !self.reads.hears;

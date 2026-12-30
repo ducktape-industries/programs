@@ -1,7 +1,7 @@
 //! Who else may open a secret: the picker its owner finds people and agents in by name, and under it
 //! each one let in, with a cross that asks before it takes them off. A person picked is let in at once.
 //! Before an agent is, a card says who opens what the agent may.
-use identity_contract::{Category, Kind};
+use identity_role::{Category, Kind};
 use secrets_contract::{CopyState, ReaderStanding};
 use view::accounts::{Found, Principal};
 use view::design::{Ladder, PickerList};

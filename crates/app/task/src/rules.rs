@@ -3,7 +3,7 @@
 //! conversation.
 use ::program::{Error, ExecCtx, QueryCtx, Range, corrupt, invalid, not_found, wrong_state};
 use abi::open::{Later, Open};
-use resource_trait::Removal;
+use resource_trait::{Leaves, Removal};
 use store::KeyCodec as _;
 use store::Listing;
 use store::ends::{Said, WaitEnd};
@@ -325,7 +325,7 @@ pub(crate) fn removal(
     };
     Ok((row.created.by == by).then(|| Removal {
         op: abi::encode(&cancelled),
-        is_gone: false,
+        leaves: Leaves::Itself,
     }))
 }
 

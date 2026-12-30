@@ -1,7 +1,7 @@
 //! An agent approved for good from its request: what the third press names and sends, what the card says
 //! after it, and what stands where the app's own question about it is turned down.
 use approvals::{Answered, LinkAction, LinkOp, ProgramOp, Target};
-use identity::Op as Identity;
+use identity_role::Op as Identity;
 use view::design;
 use view::methods::{
     BulkStep, Call, Changes, GuardHere, LinkPlace, LinkVisit, NamedSubmit, OpBulk, PersonCheck,
@@ -10,8 +10,8 @@ use view::methods::{
 use view::testing::TestAppContext;
 
 use super::{
-    Book, ORTHORY, Requests, TECH, archive, asked, builds, hosting, opened, press, ran, rename,
-    shows, sign_in, step,
+    Book, ORTHORY, PEOPLE, Requests, TECH, archive, asked, builds, hosting, opened, press, ran,
+    rename, shows, sign_in, step,
 };
 
 const ALWAYS: &str = "approval-verb-2";
@@ -21,7 +21,7 @@ const VOTES: u64 = 900;
 
 fn agrees() -> ProgramOp {
     ProgramOp {
-        program: identity::PROGRAM.into(),
+        program: PEOPLE.into(),
         payload: abi::encode(&Identity::AgreeAheadTo { by: TECH }),
     }
 }
@@ -58,7 +58,7 @@ fn one_press_approves_this_and_whatever_the_agent_asks_next_and_says_where_it_is
     assert!(says_it_is_on(&cx), "{:?}", cx.texts());
     cx.host().handle::<LinkVisit>(|_| Ok(()));
     press(&mut cx, "approval-agreed-settings");
-    let settings = "duck://example-0a1b2c3d/programs/approvals";
+    let settings = "duck://example-0a1b2c3d/people/approvals";
     assert_eq!(cx.host().visited(LinkPlace::Here), [settings]);
 }
 
@@ -217,7 +217,7 @@ fn an_op_that_ran_unrecorded_offers_its_record_alone() {
 #[test]
 fn it_stands_only_where_this_device_approves() {
     let book = knows_tech(builds());
-    *book.guards.borrow_mut() = vec![identity::Key {
+    *book.guards.borrow_mut() = vec![identity_role::Key {
         scheme: abi::Scheme::MlDsa65,
         key: vec![0xfa],
         label: Some("iPhone (Face ID)".into()),

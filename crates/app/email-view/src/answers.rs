@@ -2,8 +2,8 @@
 //! contract gives it in its address.
 use email_contract::{PROGRAM, ask};
 use email_sealed::Keys;
-use encryption_contract::device::{Encryption, Error};
-use encryption_contract::{Named, Resource, Sealed};
+use encryption_role::device::{Encryption, Error};
+use encryption_role::{Named, Resource, Sealed};
 use futures::StreamExt as _;
 use view::prelude::{Host, HostSession};
 

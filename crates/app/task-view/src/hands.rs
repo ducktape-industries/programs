@@ -7,11 +7,10 @@ use view::Div;
 use view::design::Stirs;
 use view::faces::{Faces, Worn};
 use view::prelude::*;
-use working_view::{AtWork, lists};
+use working_view::{AtWork, Kinds, lists};
 
-use crate::told::change_of;
 use crate::waits::Place;
-use crate::words::task_linked;
+use crate::words::{on_this_chain, task_linked};
 use crate::{Wait, Word};
 
 /// One conversation at a task: whose it is, and what it does there.
@@ -70,12 +69,16 @@ pub(crate) fn at_a_wait(
     at_work: &AtWork,
     owner: Option<u64>,
     wait: &Wait,
-    place: &Place,
+    (place, kinds): (&Place, &Kinds),
 ) -> Vec<AtIt> {
-    let chain = at_work.chain();
-    let change = change_of(&wait.link, chain);
+    let change_at = |link: &str| {
+        let link = on_this_chain(link, at_work.chain())?;
+        let change = kinds.change(&link)?;
+        Some((change.repo, change.n)).filter(|_| change.message.is_none())
+    };
+    let change = change_at(&wait.link);
     let is_there = |link: &str| {
-        let is_the_change = change.is_some() && change_of(link, chain) == change;
+        let is_the_change = change.is_some() && change_at(link) == change;
         link == wait.link || is_the_change
     };
     let mut there = Vec::new();

@@ -17,7 +17,7 @@ fn answers(cx: &TestAppContext, answer: Submitted) {
         .handle::<Submit<Hierarchy>>(move |_| Ok(answer.clone()));
 }
 
-fn sent(cx: &TestAppContext) -> Vec<hierarchy::Op> {
+fn sent(cx: &TestAppContext) -> Vec<hierarchy_trait::Op> {
     cx.host().requests::<Submit<Hierarchy>>()
 }
 
@@ -25,24 +25,11 @@ fn says(cx: &TestAppContext, words: &str) -> bool {
     cx.texts().iter().any(|text| text.contains(words))
 }
 
-fn standing_under(folder: u64, name: &str, parent: Option<u64>) -> Placed {
-    let Placed::Folder(row) = super::folder(folder, name) else {
-        unreachable!("a folder's row")
-    };
-    Placed::Folder(hierarchy::Folder { parent, ..row })
-}
-
 impl Tree {
-    fn deletes(&self, folder: u64) {
-        let another = |(_, placed): &(Parent, Placed)| !matches!(placed, Placed::Folder(row) if row.id == folder);
-        self.rows.borrow_mut().retain(another);
-        self.height.set(self.height.get() + 1);
-    }
-
     fn stands(&self, folder: u64, name: &str, under: Option<u64>) {
         self.deletes(folder);
         let parent = under.map_or(Parent::Top, Parent::Folder);
-        self.put(parent, standing_under(folder, name, under));
+        self.put(parent, super::folder(folder, name));
     }
 }
 
@@ -92,9 +79,10 @@ fn a_name_or_description_left_as_it_opened_never_puts_back_what_another_changed(
     assert_eq!(sent(&cx), []);
     begins(&mut cx, "folder-1", "rename");
     writes(&mut cx, "tf");
-    let back = hierarchy::Op::RenameFolder {
-        folder: 1,
-        name: "tf".into(),
+    let back = hierarchy_trait::Op::Word {
+        folder: hierarchy_trait::Which::Folder(1),
+        name: Some("tf".into()),
+        description: None,
     };
     assert_eq!(sent(&cx), [back], "said on purpose, it is sent");
 }
@@ -223,8 +211,8 @@ fn a_folder_moved_while_its_name_is_written_keeps_the_field_where_it_went() {
     let (mut cx, tree) = two_folders();
     begins(&mut cx, "folder-1", "rename");
     cx.simulate_input(NAMING, "Release notes");
-    let inside = Question::Level(Parent::Folder(2));
-    tree.hold(Question::Level(Parent::Folder(2)));
+    let inside = Parent::Folder(2);
+    tree.hold(inside.clone());
     tree.stands(1, "tf", Some(2));
     heard(&mut cx);
     assert!(!says(&cx, "You wrote"), "{:?}", cx.texts());
@@ -274,8 +262,8 @@ fn a_line_moved_within_a_personal_workspace_is_never_shown_to_others_by_the_move
     let mut cx = TestAppContext::new();
     let tree = Rc::new(Tree::default());
     tree.put(Parent::Top, folder(1, "mine"));
-    tree.put(Parent::Folder(1), standing_under(3, "drafts", Some(1)));
-    tree.put(Parent::Folder(1), filed("chat/notes", Parent::Folder(1)));
+    tree.put(Parent::Folder(1), folder(3, "drafts"));
+    tree.put(Parent::Folder(1), filed("chat/notes"));
     tree.kept.borrow_mut().insert(1);
     shared(&cx, &tree);
     let _node = cx.host().stand::<Hierarchy>();
@@ -285,10 +273,11 @@ fn a_line_moved_within_a_personal_workspace_is_never_shown_to_others_by_the_move
     cx.simulate_bounds("bounds-folder-3", (0., 40.), (200., 40.));
     cx.simulate_bounds("bounds-filed-chat/notes", (0., 80.), (200., 40.));
     let_go(&mut cx, ("filed-chat/notes", 100.), ("folder-3", 60.));
-    let filings = vec![hierarchy::Filing {
-        address: "chat/notes".to_owned(),
-        parent: Parent::Folder(3),
-        spot: hierarchy::Spot::Last,
-    }];
-    assert_eq!(sent(&cx), [hierarchy::Op::FileKept { filings }]);
+    let last = hierarchy_trait::Spot::Last;
+    let within = files(entry("chat/notes"), Parent::Folder(3), last);
+    assert_eq!(
+        sent(&cx),
+        [within],
+        "where others would read it, it is refused"
+    );
 }

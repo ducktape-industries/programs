@@ -1,6 +1,6 @@
 //! The reader's Full-width messages setting, one for the account's phones and one for its desktops
 //! (`kept`): each offers its own and, while it is on, conversations-view gives a message's words the
-//! whole width there (`conversations_contract::frame::Given::full_width`). On a desktop those are the
+//! whole width there (`conversation::frame::Given::full_width`). On a desktop those are the
 //! words of a thread and of one talk: a room whose threads open beside it stays rows beside their faces,
 //! in the order they were said, and the thread has the greater half of the window. A desktop's room then
 //! drops the reader's rooms from its name too (`rooms_board.rs`).

@@ -4377,11 +4377,6 @@
               "()"
             ],
             [
-              1976993609072438030,
-              "notifications/op/AlertMeOf",
-              "()"
-            ],
-            [
               1486460281671752979,
               "notifications/query/Concerned",
               "()"
@@ -4392,21 +4387,6 @@
               "()"
             ],
             [
-              1829089720112364155,
-              "notifications/query/Received",
-              "()"
-            ],
-            [
-              1514272259153552665,
-              "notifications/query/Alerts",
-              "()"
-            ],
-            [
-              5347874044590247419,
-              "notifications/query/Panels",
-              "()"
-            ],
-            [
               804372766945149503,
               "notifications/query/Asks",
               "()"
@@ -4414,6 +4394,21 @@
             [
               2307517107854260243,
               "notifications/query/Reads",
+              "()"
+            ],
+            [
+              3750161895565745075,
+              "notifications/query/ToCarry",
+              "()"
+            ],
+            [
+              5301771535658750024,
+              "followed",
+              "()"
+            ],
+            [
+              4062546616331707850,
+              "followed/query/Ask",
               "()"
             ]
           ]

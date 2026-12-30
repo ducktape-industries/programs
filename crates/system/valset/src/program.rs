@@ -7,23 +7,21 @@ use abi::{carrier, kernel};
 
 use crate::notices::tell;
 use crate::rules::{
-    MEMBERS, Moving, RUNS, answered, ballots, block_time, carry, decision, door_open, epoch_opened,
+    MEMBERS, Moving, RUNS, answered, ballots, carry, decision, door_open, epoch_opened,
     epoch_validators, execute, halo_cleared, lapse, member_cap, memberships, motions,
-    preparation_memory, query_policy, runs, settings, speaking, speaks, spending, validators,
-    voices, waiting,
+    preparation_memory, query_policy, runs, settings, speaking, speaks, validators, voices,
+    waiting,
 };
 use crate::voters::account_of;
-use crate::{
-    Membership, NextBlockTime, NextLimits, NextPreparationMemory, Op, Open, PROGRAM, Query, Reply,
-    Running,
-};
+use crate::{Membership, NextPreparationMemory, Op, Open, PROGRAM, Query, Reply, Running};
 
 pub struct Valset;
 
 impl Program for Valset {
     const NAME: &'static str = PROGRAM;
-    const IMPLEMENTS: Option<::program::implements::Implements> =
-        Some(::program::implements!(Valset: ahead_trait, confirming_trait, notifier_trait));
+    const IMPLEMENTS: Option<::program::implements::Implements> = Some(::program::implements!(
+        Valset: ahead_trait, confirming_trait, notifier_trait, followed_trait, subscriber_trait
+    ));
     const FILLS: &'static [&'static str] = &[::program::abi::role::VALIDATORS];
     type Op = Op;
     type Query = Query;
@@ -176,8 +174,7 @@ impl Program for Valset {
             }
             Query::Decision { motion } => Reply::Decision(decision(ctx, &motion)?),
             Query::Limits => {
-                let Moving { now, next } = spending(ctx)?;
-                let next = next.map(|(limits, from)| NextLimits { limits, from });
+                let (now, next) = crate::whole::limits(ctx)?;
                 Reply::Limits { now, next }
             }
             Query::Running { page } => Reply::Running(
@@ -190,9 +187,7 @@ impl Program for Valset {
                 Reply::MemberCap { members }
             }
             Query::BlockTime => {
-                let Moving { now, next } = block_time(ctx)?;
-                let next = next
-                    .and_then(|(millis, from)| millis.map(|millis| NextBlockTime { millis, from }));
+                let (now, next) = crate::whole::block_time(ctx)?;
                 Reply::BlockTime { now, next }
             }
             Query::PreparationMemory => {
@@ -228,6 +223,17 @@ impl Program for Valset {
             Query::Seating { key } => {
                 let seating = crate::seating::seating(ctx, &key)?;
                 Reply::Seating(seating.map(|seating| Open::of(&seating)))
+            }
+            Query::Computers { of, page } => {
+                Reply::Computers(crate::whole::computers(ctx, &of, &page)?)
+            }
+            Query::Voters => Reply::Voters(crate::whole::voters(ctx)?),
+            Query::Votes { of, page } => {
+                let (needed, page) = crate::whole::votes(ctx, &of, &page)?;
+                Reply::Votes { needed, page }
+            }
+            Query::Settings { at_height } => {
+                Reply::Settings(Open::of(&crate::whole::settings(ctx, at_height)?))
             }
             Query::Candidates => Reply::Candidates(Open::of(&crate::seating::candidates(ctx)?)),
             Query::Words { change } => {

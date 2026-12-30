@@ -13,6 +13,7 @@ use crate::{Nodes, Pick, Screen, motions};
 mod computers;
 mod limits;
 mod list;
+mod meet;
 mod network;
 mod node;
 mod others;
@@ -21,8 +22,8 @@ mod peer;
 mod picking;
 mod processing;
 mod pulse;
+mod running;
 mod seat;
-mod storages;
 mod taking;
 mod together;
 
@@ -55,25 +56,6 @@ pub(crate) fn render(
                 .children(said)
                 .child(scroller("nodes-pane").child(pane(view, &pick, ladder, &theme, cx)))
                 .into_any_element()
-        }
-        (true, Screen::Storage(page)) => {
-            let close = cx.listener(|view: &mut Nodes, _: &ClickEvent, window, cx| {
-                let left = view.storages.page.clone();
-                view.back(cx);
-                storages::keys_follow(view, &left, window);
-            });
-            let title = storages::title(view, &page);
-            let pane = pane(view, &Pick::Network, ladder, &theme, cx);
-            design::page(
-                "nodes-storage-page",
-                title,
-                Nav::back(2, close),
-                ladder,
-                &theme,
-            )
-            .children(said)
-            .child(scroller("nodes-pane").child(pane))
-            .into_any_element()
         }
         (true, Screen::Here) => {
             let row = list::row_key(view, &Pick::Network);
@@ -109,7 +91,7 @@ pub(crate) fn render(
         .text_type(ladder.body)
         .when_some(back, |root, back| root.on_back(back))
         .relative()
-        .child(view.storages.results.told(cx))
+        .child(view.setting.results.told(cx))
         .children(motions::confirm(view, cx, &theme, ladder))
         .child(page)
 }
@@ -210,6 +192,11 @@ fn pane(
         Pick::Adding => {
             return computers::adding(view, one_page, ladder, theme, cx).into_any_element();
         }
+        Pick::Meet => return meet::render(view, one_page, ladder, theme, cx).into_any_element(),
+        Pick::Running(program) => {
+            let page = running::render(view, program, one_page, ladder, theme, cx);
+            return page.into_any_element();
+        }
         Pick::Computer(key) => match view.is_the_readers(key) {
             Some(true) => {
                 let own = view.owned().and_then(|read| read.own(key));
@@ -265,6 +252,8 @@ fn title(view: &Nodes, pick: &Pick) -> String {
             .ready()
             .map_or(say!(network).to_owned(), |status| status.chain_id.clone()),
         Pick::Adding => computers::adding_title(view).to_owned(),
+        Pick::Meet => meet::title().to_owned(),
+        Pick::Running(program) => running::title(view, program),
         Pick::Member(key) => short(key),
         Pick::Computer(key) => {
             let own = view
@@ -280,7 +269,7 @@ fn title(view: &Nodes, pick: &Pick) -> String {
 fn subtitle(view: &Nodes, pick: &Pick) -> String {
     match pick {
         Pick::Network => say!(network).to_owned(),
-        Pick::Adding => String::new(),
+        Pick::Adding | Pick::Meet | Pick::Running(_) => String::new(),
         Pick::Computer(key) => {
             let read = view.owned();
             let own = read.and_then(|read| Some((read, read.own(key)?)));

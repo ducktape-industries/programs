@@ -100,7 +100,7 @@ impl Program for Metrics {
 
 impl Awaiting for Metrics {
     async fn execute(ctx: Ctx, op: Op) -> Result<(), Error> {
-        halo_contract::signed_by_an_account_or_node(&ctx)?;
+        halo_role::signed_by_an_account_or_node(&ctx)?;
         match op {
             Op::Define { program, figure } => figures::define(&ctx, program, figure),
             Op::Reword {

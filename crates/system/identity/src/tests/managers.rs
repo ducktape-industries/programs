@@ -27,7 +27,7 @@ fn manager_of(store: &MockHost, number: u64) -> u64 {
 
 #[track_caller]
 fn cleared(store: &MockHost, number: u64) {
-    let sent: Vec<(::program::ProgramId, access::Op)> = store
+    let sent: Vec<(::program::ProgramId, access_role::Op)> = store
         .take_emissions()
         .iter()
         .map(|message| {
@@ -35,10 +35,10 @@ fn cleared(store: &MockHost, number: u64) {
             (message.target.clone(), op)
         })
         .collect();
-    let clear = access::Op::Set {
+    let clear = access_role::Op::SetList {
         program: MockHost::role(abi::role::IDENTITY),
         key: crate::account_key(number),
-        list: None,
+        to: access_role::Letting::Whole(None),
     };
     assert_eq!(
         sent,
@@ -47,14 +47,12 @@ fn cleared(store: &MockHost, number: u64) {
     );
 }
 
-pub(super) fn writers(store: &MockHost, number: u64) -> access_contract::Writers {
+/// Whether an actor may change an account whose key nobody set a list on.
+pub(super) fn may_change(store: &MockHost, number: u64, actor: Party) -> bool {
     let ctx = store.query(env(Origin::Root, None, 100));
-    access_contract::writers::<::program::Error>(
-        &crate::account_key(number),
-        |_| Ok(None),
-        |at| Identity::resource(&ctx, at),
-    )
-    .unwrap()
+    let key = Identity::resource(&ctx, &crate::account_key(number)).unwrap();
+    let default = key.default.expect("an account's key has a list of its own");
+    default.allows(key.owner.as_ref(), &[actor])
 }
 
 #[test]
@@ -199,17 +197,16 @@ fn an_agent_that_manages_itself_runs_its_day_and_only_the_vote_changes_its_stand
         owner_of(&store, agent),
         Some(Party::Program(validators.clone()))
     );
-    let own_key = writers(&store, agent);
     assert!(
-        own_key.allows(&[Party::Account(agent)]),
+        may_change(&store, agent, Party::Account(agent)),
         "it writes its own key"
     );
     assert!(
-        own_key.allows(&[Party::Program(validators.clone())]),
+        may_change(&store, agent, Party::Program(validators.clone())),
         "and so does the vote"
     );
     assert!(
-        !own_key.allows(&[Party::Account(alice)]),
+        !may_change(&store, agent, Party::Account(alice)),
         "its old manager no more"
     );
 

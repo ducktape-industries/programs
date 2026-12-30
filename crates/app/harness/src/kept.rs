@@ -2,7 +2,7 @@
 //! for it, written as it opens, or for one open since before this was kept at its next turn; a
 //! front-matter edit reaches only conversations opened after it.
 use ::program::{Error, ExecCtx, QueryCtx};
-use identity_contract::AccountNumber;
+use identity_role::AccountNumber;
 use store::{PageRequest, PageResponse};
 
 use crate::agents::{Agent, card, configured_file, configured_pinned, provided};

@@ -6,7 +6,7 @@ use std::rc::Rc;
 
 use encryption_client::{Client, Lender, Opener, has_one_of, keeps_up};
 use encryption_contract::{Held, Owed, ask};
-use mls_contract::AccountKey;
+use mls_role::AccountKey;
 use view::Notifier;
 use view::prelude::*;
 
@@ -144,7 +144,7 @@ async fn goes_by(host: Host, me: u64) -> Result<Option<GoesBy>, Error> {
     }
     let owed = host.query_all(|page| ask::Owed { page });
     let things = host.query_all(|page| ask::Things { page });
-    let own = Client::query(&host, mls_contract::ask::Keys { accounts: vec![me] });
+    let own = Client::query(&host, mls_role::ask::Keys { accounts: vec![me] });
     Ok(Some((owed.await?, things.await?, own.await?)))
 }
 

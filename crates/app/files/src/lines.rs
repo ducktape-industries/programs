@@ -202,10 +202,11 @@ fn book_while_any_is_left(ctx: &ExecCtx) -> Result<bool, Error> {
 fn book_the_next_call(ctx: &ExecCtx) -> Result<u64, Error> {
     let env = ctx.env();
     let height = env.height.saturating_add(1);
-    let next = scheduler_contract::Op::Schedule {
-        height,
+    let next = scheduler_role::Op::Book {
+        when: scheduler_role::When::Height(height),
         target: env.program.clone(),
         payload: abi::encode(&Op::SweepRemoved),
+        told: None,
     };
     ctx.emit(env.role(abi::role::SCHEDULER)?.clone(), &next, Reply::None);
     Ok(height)

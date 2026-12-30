@@ -163,7 +163,7 @@ fn an_account_another_network_issued_sends_over_no_link() {
     let chain = chain();
     open(&chain, &[1, 2, 3, 4]);
     let board = Origin::Program(BOARD.into());
-    let afar = identity_contract::FOREIGN | 1;
+    let afar = ::identity::FOREIGN | 1;
     let sent = chain.submit(board, PROGRAM, &send_for(PORT, afar));
     assert_eq!(code_of(sent), code::UNAUTHORIZED);
     assert!(outbound(&chain, LINK, 0).is_empty());

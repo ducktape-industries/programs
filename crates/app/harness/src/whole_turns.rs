@@ -5,8 +5,8 @@
 //! as its answer. It has the tools its settings name and no other, and some ops it never sends.
 use ::program::{Ctx, Error, ExecCtx, Principal, QueryCtx, Range};
 use abi::role::halo::Capability;
-use harness_provider_trait::{Op as Tells, Returned, Turns, UnderWay};
-use identity_contract::CallsAccount as _;
+use harness_provider_trait::{Returned, Turns, Waits};
+use identity_role::CallsAccount as _;
 use messaging_trait::{Address, Message, PageRequest, Resource};
 use store::{Map, Set};
 
@@ -220,26 +220,27 @@ pub(crate) fn window(ctx: &QueryCtx, thread: u64) -> Result<Option<u64>, Error> 
     }
 }
 
-/// Whether a conversation's turn was handed to its agent's program and the agent has not begun it, as
+/// A conversation's turn that was handed to its agent's program and that the agent has not begun, as
 /// where the computer it works on is off. No account of a provider is waited for then.
-pub(crate) fn is_on_its_way(ctx: &QueryCtx, thread: u64) -> Result<bool, Error> {
+pub(crate) fn on_its_way(ctx: &QueryCtx, thread: u64) -> Result<Option<Waits>, Error> {
     let is_handed_on = asks(ctx, thread) && MODEL_ASKS.has(ctx, &thread);
     if !is_handed_on {
-        return Ok(false);
+        return Ok(None);
     }
     let Some(program) = model_program::of_conversation(ctx, thread)? else {
-        return Ok(false);
+        return Ok(None);
     };
     let delivered = vec![crate::turns::delivered(thread)];
-    Ok(!model_program::waiting(ctx, &program, delivered)?.is_empty())
+    let waiting = model_program::waiting(ctx, &program, delivered)?;
+    Ok(waiting.into_iter().next())
 }
 
 /// What the computer is called that such a turn is on its way to, where no other may take it.
-pub(crate) fn its_computer(ctx: &QueryCtx, thread: u64) -> Result<Option<String>, Error> {
-    let Some(node) = model_program::open_on(ctx, thread, crate::turns::delivered(thread))? else {
+pub(crate) fn its_computer(ctx: &QueryCtx, on_its_way: Waits) -> Result<Option<String>, Error> {
+    let Some(key) = on_its_way.on else {
         return Ok(None);
     };
-    crate::agents::holder(ctx, node)?
+    ctx.ask_role(identity_role::ask::OfKey { key })?
         .map(|account| ctx.called(account))
         .transpose()
 }
@@ -392,7 +393,7 @@ impl Reading<'_> {
         let Some(root) = place.root() else {
             return self.timeline(&at, into, true);
         };
-        let replies = crate::rooms::thread_at(at.clone(), Some(root));
+        let replies = crate::timelines::thread_at(at.clone(), Some(root));
         let is_whole = self.timeline(&replies, into, false)?;
         let opened = crate::messages::said_at(self.ctx, self.agent, &at.resource, root);
         if let Some(opened) = opened {
@@ -413,7 +414,7 @@ impl Reading<'_> {
             for message in &said.items {
                 let answered = with_threads && message.replies > 0;
                 if answered {
-                    let replies = crate::rooms::thread_at(at.clone(), Some(message.seq));
+                    let replies = crate::timelines::thread_at(at.clone(), Some(message.seq));
                     self.timeline(&replies, into, false)?;
                 }
                 self.take(message, into);
@@ -458,8 +459,8 @@ pub(crate) fn apart(
     if !does(ctx, agent)? {
         return Ok(None);
     }
-    let room = crate::rooms::room(said);
-    let between_two = chat_contract::dm_peers(&room).is_some();
+    let room = crate::timelines::room(said);
+    let between_two = rooms_trait::direct::peers(&room).is_some();
     let root = match between_two {
         true => None,
         false => said
@@ -488,12 +489,12 @@ pub(crate) async fn called(
     if !is_told {
         return Ok(());
     }
-    let under_way = UnderWay {
+    let goes_on_without = Returned {
         delivery: crate::turns::delivered(id),
-        calls: vec![call.to_owned()],
+        call: call.to_owned(),
+        result: None,
     };
-    let _waits_for_it_when_refused =
-        model_program::told(ctx, id, agent, &Tells::UnderWay(under_way)).await;
+    let _waits_for_it_when_refused = model_program::told(ctx, id, agent, goes_on_without).await;
     Ok(())
 }
 
@@ -561,10 +562,10 @@ pub(crate) async fn returned(
     let returned = Returned {
         delivery: crate::turns::delivered(id),
         call: call.to_owned(),
-        result: parts,
+        result: Some(parts),
     };
     let _told_with_what_comes_next_when_refused =
-        model_program::told(ctx, id, agent, &Tells::Returned(returned)).await;
+        model_program::told(ctx, id, agent, returned).await;
     Ok(())
 }
 
@@ -691,20 +692,16 @@ fn starts_something(power: &Capability) -> bool {
 }
 
 fn runs_commands(ctx: &QueryCtx, program: &str) -> Result<bool, Error> {
-    let halo = ctx.env().role(abi::role::HALO)?.clone();
-    let asked = halo_contract::Query::Grants {
-        program: program.to_owned(),
+    let programs = vec![program.to_owned()];
+    let permits = ctx.ask_role(halo_role::ask::Permits {
+        programs,
+        node: None,
+    })?;
+    let Some(permitted) = permits.into_iter().flatten().next() else {
+        return Ok(false);
     };
-    let mut powers = match ctx.query(halo.clone(), &asked)? {
-        halo_contract::Reply::Grants(row) => row.unwrap_or_default().grants,
-        other => return Err(::program::unexpected_reply(&halo, "Grants", &other)),
-    };
-    let asked = halo_contract::Query::Optional {
-        program: program.to_owned(),
-    };
-    match ctx.query(halo.clone(), &asked)? {
-        halo_contract::Reply::Optional(optional) => powers.extend(optional),
-        other => return Err(::program::unexpected_reply(&halo, "Optional", &other)),
-    }
-    Ok(powers.iter().any(starts_something))
+    let read = permitted.read();
+    let read = read.ok_or_else(|| ::program::unexpected_reply("halo", "Permits", &permitted))?;
+    let mut powers = read.grants.grants.iter().chain(&read.optional);
+    Ok(powers.any(starts_something))
 }

@@ -1,7 +1,7 @@
 //! The page shown as somebody with no account may be let at it by a link (shareable-view): only one that
 //! everyone here reads, since pages shows no other outside.
 use files_sealed::settings::{Seat, Shared, Sharing};
-use identity_contract::ResourceAddress;
+use identity_role::ResourceAddress;
 use pages_contract::{PROGRAM, PageId, discussed};
 use resource_trait::{Posting, Readers};
 use shareable_view::{OpenLinks, Shares, Thing, ui};

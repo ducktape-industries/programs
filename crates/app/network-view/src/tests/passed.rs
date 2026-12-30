@@ -1,5 +1,5 @@
 //! A vote that passed, as its link opens it: when, who asked, and what of it was left out and why.
-use programs::{Asked, Change, Entry, Step, Unlanded, Why};
+use programs_role::{Asked, Came, Change, Course, Entry, Step, Why};
 use valset::{Motion, Outcome, Part, Passed, WebUpdate};
 use view::testing::TestAppContext;
 
@@ -29,7 +29,7 @@ fn all() -> Motion {
         expected: Some(blob(1)),
         after: Vec::new(),
     };
-    let together = programs::Op::ScheduleTogether {
+    let together = programs_role::Op::Schedule {
         blocks: 60,
         changes: [CHAT, FILES].map(step).into(),
     };
@@ -50,24 +50,25 @@ fn refused(why: &str) -> Outcome {
 }
 
 /// A change of chat that programs had from the first block to the last, and that never landed.
-fn never_landed([asked, ended]: [u64; 2], why: Why) -> Unlanded {
+fn never_landed([asked, ended]: [u64; 2], why: Why) -> Course {
     let at = |height| Asked { height, time: 0 };
-    Unlanded {
+    Course {
         height: ended,
-        ended: at(ended),
-        program: CHAT.into(),
         change: sets(CHAT),
-        stays: Some(blob(1)),
         by: None,
         asked: Some(at(asked)),
         source: None,
-        why,
+        came: Came::Unlanded {
+            ended: at(ended),
+            stays: Some(blob(1)),
+            why,
+        },
     }
 }
 
 fn opened(
     outcome: Outcome,
-    unlanded: impl Into<Option<Vec<Unlanded>>>,
+    unlanded: impl Into<Option<Vec<Course>>>,
     touch: bool,
 ) -> TestAppContext {
     opened_without(&[], outcome, unlanded, touch)
@@ -77,7 +78,7 @@ fn opened(
 fn opened_without(
     left_out: &[&str],
     outcome: Outcome,
-    unlanded: impl Into<Option<Vec<Unlanded>>>,
+    unlanded: impl Into<Option<Vec<Course>>>,
     touch: bool,
 ) -> TestAppContext {
     let motion = all();
@@ -146,7 +147,7 @@ fn a_change_programs_had_as_it_answered_the_vote_and_never_landed_is_named_with_
 fn a_change_of_another_time_or_to_other_code_is_not_the_votes() {
     let after = never_landed([ANSWERED + 1, ANSWERED + 61], does_not_load());
     let before = never_landed([HEIGHT - 9, HEIGHT - 1], does_not_load());
-    let another = Unlanded {
+    let another = Course {
         change: Change::Remove(CHAT.into()),
         ..never_landed([HEIGHT, HEIGHT + 60], does_not_load())
     };
@@ -175,8 +176,7 @@ fn a_program_the_vote_left_out_is_named_whether_or_not_programs_says_why() {
 #[test]
 fn a_vote_of_which_nothing_was_done_says_so_however_its_parts_came_to_nothing() {
     let web_refused = || Outcome::Each(vec![refused("the web app changed"), Outcome::Applied]);
-    let files = Unlanded {
-        program: FILES.into(),
+    let files = Course {
         change: sets(FILES),
         ..never_landed([ANSWERED, ANSWERED + 60], does_not_load())
     };

@@ -1,19 +1,19 @@
 //! The votes a network's validators have open: what each is for, who cast one, who asked for it and
 //! whose answer it waits on (README).
-use std::collections::{BTreeMap, BTreeSet};
+use std::collections::BTreeSet;
 
-use futures::future::{join_all, try_join_all};
-use identity_contract::Reference;
+use abi::open::Later;
+use futures::future::join_all;
 use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
-use valset_contract::{Asked, Later, Motion, Open as Carried, PageRequest, Waiting};
+use validators_role::{Motion, OBJECT, PageRequest, Part, VoteStands, Waiting, WhichVotes, ask};
+use view::accounts::{Names, named};
 use view::prelude::*;
 
-use crate::who;
+use crate::{ui, voters, who};
 
-/// How many votes pass one, whether valset asks the validators' people to approve one (`Ask`), every
-/// vote that is open, and those nobody voted for and everybody asked declined, which valset keeps to be
-/// asked for again.
+/// How many votes pass one, whether people can be asked for their votes here, every vote that is open, and
+/// those nobody voted for and everybody asked declined, which are kept to be asked for again.
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Open {
     pub needed: u64,
@@ -23,19 +23,19 @@ pub struct Open {
     pub declined: Vec<Vote>,
 }
 
-/// The motions valset counts votes for, how many pass one, and the last block they were read at: none
-/// where valset is from before a vote could name one.
+/// The motions that have a vote, how many pass one, and the last block they were read at.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct Counted {
     pub needed: u64,
     pub waiting: Vec<Waiting>,
-    pub read_at: Option<u64>,
+    pub read_at: u64,
 }
 
 /// `id` is what a link to it names: the sha256 of `motion`, the bytes the votes are counted by.
 /// `unasked` are the validators still to vote whose key is on no account, so nobody is asked for theirs.
 /// `from` is the block one that has its votes is carried out at, where it waits for an epoch to open.
-/// `answered_at` is the address of the request the reader answers it at, where theirs is waited on.
+/// `answered_at` is the address of the request the reader answers it at, where theirs is waited on, `page`
+/// that of its own page, and `nodes` that of where somebody takes the votes of `unasked` on.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Vote {
     pub id: String,
@@ -48,6 +48,10 @@ pub struct Vote {
     pub unasked: Vec<Vec<u8>>,
     #[serde(default)]
     pub answered_at: Option<String>,
+    #[serde(default)]
+    pub page: Option<String>,
+    #[serde(default)]
+    pub nodes: Option<String>,
 }
 
 /// Who asked the validators' people to approve it, what they said it brings, and how each answered.
@@ -65,8 +69,24 @@ pub struct Person {
     pub name: String,
 }
 
+impl Person {
+    pub(crate) fn of(names: &Names, account: u64) -> Person {
+        let name = who::called(names, account);
+        Person { account, name }
+    }
+}
+
 pub fn id(motion: &[u8]) -> String {
     abi::hex(&Sha256::digest(motion))
+}
+
+/// The op the program of a role is sent, as a part that stands by itself.
+pub fn of_a_role(role: &str, op: Vec<u8>) -> Part {
+    Part::Role {
+        role: role.to_owned(),
+        op,
+        with: Vec::new(),
+    }
 }
 
 /// Each motion that `motion` carries out: itself, or one for each part.
@@ -97,8 +117,8 @@ impl Vote {
     }
 
     /// Whether it has the votes it needs and seats a computer whose own word is still to come. A vote of
-    /// another kind that has them and is open waits for no computer: it waits for an epoch (`from`), or valset
-    /// could not carry it out.
+    /// another kind that has them and is open waits for no computer: it waits for an epoch (`from`), or it
+    /// could not be carried out.
     pub fn waits_for_its_computer(&self, needed: u64) -> bool {
         let has_its_votes = self.voters.len() as u64 >= needed;
         has_its_votes && matches!(self.read(), Some(Motion::Promote { .. }))
@@ -150,110 +170,117 @@ impl Counted {
     }
 }
 
-pub async fn counted(host: &Host) -> Result<Counted, Error> {
-    let (mut waiting, mut after) = (Vec::new(), None);
+/// How many votes pass one, the last block the open ones were read at, and those.
+#[derive(Default)]
+struct Standing {
+    needed: u64,
+    read_at: u64,
+    votes: Vec<VoteStands>,
+}
+
+/// None where the program that fills the validators' role takes no votes.
+async fn standing(host: &Host) -> Result<Option<Standing>, Error> {
+    let (mut votes, mut after) = (Vec::new(), None);
     let mut read_at = u64::MAX;
     loop {
         let page = PageRequest {
             after,
             ..PageRequest::every()
         };
-        let asked = valset_contract::ask::Waiting { page };
-        let Some((needed, page)) = host.query_where_known(asked).await? else {
-            return ballots(host).await;
+        let of = WhichVotes::Open;
+        let found = host.query_where_offered(ask::Votes { of, page }).await?;
+        let Some((needed, page)) = found else {
+            return Ok(None);
         };
         read_at = read_at.min(page.height);
-        waiting.extend(page.items.iter().filter_map(|row| row.read()));
+        votes.extend(page.items.iter().filter_map(|row| row.read()));
         match page.next {
             Some(next) => after = Some(next),
             None => {
-                return Ok(Counted {
+                return Ok(Some(Standing {
                     needed,
-                    waiting,
-                    read_at: Some(read_at),
-                });
+                    read_at,
+                    votes,
+                }));
             }
         }
     }
 }
 
-/// The same of a valset from before `Waiting`, which tells every kind of vote it knows.
-async fn ballots(host: &Host) -> Result<Counted, Error> {
-    let (mut waiting, mut after) = (Vec::new(), None);
-    loop {
-        let page = PageRequest {
-            after,
-            ..PageRequest::every()
-        };
-        let (needed, page) = host.query(valset_contract::ask::Ballots { page }).await?;
-        waiting.extend(page.items.into_iter().filter_map(|pending| {
-            Some(Waiting {
-                motion: Carried::of(&abi::decode(&abi::encode(&pending.motion)).ok()?),
-                voters: pending.voters,
-                from: Later(None),
-            })
-        }));
-        match page.next {
-            Some(next) => after = Some(next),
-            None => {
-                return Ok(Counted {
-                    needed,
-                    waiting,
-                    read_at: None,
-                });
-            }
-        }
-    }
-}
-
-async fn person(host: &Host, account: u64) -> Result<Person, Error> {
-    let name = who::name(host, account).await?;
-    Ok(Person { account, name })
-}
-
-async fn people(host: &Host, accounts: &[u64]) -> Result<Vec<Person>, Error> {
-    try_join_all(accounts.iter().map(|account| person(host, *account))).await
-}
-
-async fn request(host: &Host, asked: &Asked) -> Result<Request, Error> {
-    Ok(Request {
-        by: person(host, asked.by).await?,
-        note: asked.note.clone(),
-        waits_on: people(host, &asked.waits_on).await?,
-        declined: people(host, &asked.declined).await?,
+pub async fn counted(host: &Host) -> Result<Counted, Error> {
+    let Standing {
+        needed,
+        read_at,
+        votes,
+    } = standing(host).await?.unwrap_or_default();
+    let voted = votes.into_iter().filter(|vote| !vote.voters.is_empty());
+    let waiting = voted.filter_map(|vote| {
+        Some(Waiting {
+            motion: vote.motion?,
+            voters: vote.voters,
+            from: Later(vote.from),
+        })
+    });
+    Ok(Counted {
+        needed,
+        waiting: waiting.collect(),
+        read_at,
     })
 }
 
-/// Whether valset's `Ask` finds anybody to ask here: a program keeps people's answers, and some validator's key
-/// is on an account.
+fn request(names: &Names, asked: validators_role::Request) -> Request {
+    let people = |accounts: Vec<u64>| {
+        let people = accounts
+            .into_iter()
+            .map(|account| Person::of(names, account));
+        people.collect()
+    };
+    Request {
+        by: Person::of(names, asked.by),
+        note: asked.note,
+        waits_on: people(asked.waits_on),
+        declined: people(asked.declined),
+    }
+}
+
+/// Whether an ask for votes finds anybody to ask here: a program keeps people's answers, and somebody votes for
+/// a validator.
 pub async fn asks_somebody(host: &Host) -> Result<bool, Error> {
     if host.seated(approvals_trait::NAME).await?.is_none() {
         return Ok(false);
     }
-    let validators = host.query(valset_contract::ask::Validators).await?;
-    let on_none = on_no_account(host, &validators).await?;
-    Ok(on_none.len() < validators.len())
+    let voters = voters::each(host).await?;
+    Ok(voters.is_none_or(|voters| voters.iter().any(|voter| voter.votes.is_some())))
 }
 
-/// Those of `validators` whose key is on no account: none where identity keeps from the reader whose a key is.
-async fn on_no_account(host: &Host, validators: &[Vec<u8>]) -> Result<Vec<Vec<u8>>, Error> {
-    let references = validators.iter().cloned().map(Reference::Key).collect();
-    let held = identity_contract::ask::Resolve { references };
-    let held = match host.query_where_known(held).await {
-        Err(refused) if refused.code == abi::reason::UNAUTHORIZED => None,
-        answer => answer?,
-    };
-    let each = validators.iter().zip(held.into_iter().flatten());
-    let on_none = each.filter(|(_, account)| account.is_none());
-    Ok(on_none.map(|(key, _)| key.clone()).collect())
+/// The validators whose key is on no account: none where the reader may not know whose a key is.
+async fn on_no_account(host: &Host) -> Result<Vec<Vec<u8>>, Error> {
+    let voters = voters::each(host).await?.unwrap_or_default();
+    let on_none = voters.into_iter().filter(|voter| voter.computer.is_none());
+    Ok(on_none.map(|voter| voter.key).collect())
 }
 
-async fn answered_at(host: &Host, vote: &Vote, reader: Option<u64>) -> Option<String> {
+/// Where somebody takes the votes of `unasked` on: the page of the one there is, else of every computer.
+fn takes_votes_on(computers: &str, unasked: &[Vec<u8>]) -> Option<String> {
+    match unasked {
+        [] => None,
+        [one] => ducklink::path(computers, &[ui::COMPUTER, &abi::hex(one)]),
+        _ => ducklink::path(computers, &[]),
+    }
+}
+
+/// `counts` is the program that counts the votes and asked for the reader's.
+async fn answered_at(
+    host: &Host,
+    counts: &str,
+    vote: &Vote,
+    reader: Option<u64>,
+) -> Option<String> {
     let reader = reader.filter(|_| vote.waits_on(reader))?;
     let motion = Sha256::digest(&vote.motion);
     let asked = approvals_trait::ask::Open {
-        program: valset_contract::PROGRAM.to_owned(),
-        key: valset_contract::request_key(&motion, reader),
+        program: counts.to_owned(),
+        key: validators_role::request_key(&motion, reader),
     };
     let number = host.query(asked).await.ok().flatten()?;
     let keeps_it = host.seat(approvals_trait::NAME).await.ok()?;
@@ -262,49 +289,51 @@ async fn answered_at(host: &Host, vote: &Vote, reader: Option<u64>) -> Option<St
 
 /// Every open vote, the one with the most votes first.
 pub async fn read(host: &Host, reader: Option<u64>) -> Result<Open, Error> {
-    let asked = host.query_all_where_known(|page| valset_contract::ask::Asked { page });
-    let (counted, asked) = futures::try_join!(counted(host), asked)?;
-    let asks = asked.is_some();
-    let mut votes: BTreeMap<Vec<u8>, Vote> = BTreeMap::new();
-    let vote = |motion: &[u8]| Vote {
-        id: id(motion),
-        motion: motion.to_vec(),
-        voters: Vec::new(),
-        from: None,
-        request: None,
-        unasked: Vec::new(),
-        answered_at: None,
-    };
-    for waiting in counted.waiting {
-        let motion = waiting.motion.bytes();
-        let voted = votes.entry(motion.to_vec()).or_insert_with(|| vote(motion));
-        voted.voters = waiting.voters;
-        voted.from = waiting.from.0;
-    }
-    let asked = asked.iter().flatten();
-    for asked in asked.filter_map(|row| row.read()) {
-        let motion = asked.motion.bytes();
-        let request = request(host, &asked).await?;
-        let voted = votes.entry(motion.to_vec()).or_insert_with(|| vote(motion));
-        voted.request = Some(request);
-    }
-    let (mut votes, declined): (Vec<Vote>, Vec<Vote>) =
-        votes.into_values().partition(Vote::is_open);
+    let standing = standing(host).await?;
+    let asks = standing.is_some();
+    let Standing { needed, votes, .. } = standing.unwrap_or_default();
+    let asked = votes.iter().filter_map(|vote| vote.asked.as_ref());
+    let people = asked.flat_map(|asked| {
+        let answers = asked.waits_on.iter().chain(&asked.declined);
+        answers.copied().chain([asked.by])
+    });
+    let names = named(host, people).await?;
+    let counts = host.seated(abi::role::VALIDATORS).await?;
+    let counts = counts.unwrap_or_default();
+    let votes = votes.into_iter().filter_map(|vote| {
+        let motion = vote.motion?.bytes().to_vec();
+        Some(Vote {
+            id: abi::hex(&vote.id),
+            motion,
+            voters: vote.voters,
+            from: vote.from,
+            request: vote.asked.map(|asked| request(&names, asked)),
+            unasked: Vec::new(),
+            answered_at: None,
+            page: ducklink::path(&counts, &[OBJECT, &abi::hex(&vote.id)]),
+            nodes: None,
+        })
+    });
+    let (mut votes, declined): (Vec<Vote>, Vec<Vote>) = votes.partition(Vote::is_open);
     votes.sort_by_key(|vote| (std::cmp::Reverse(vote.voters.len()), vote.id.clone()));
     if !votes.is_empty() {
-        let validators = host.query(valset_contract::ask::Validators).await?;
-        let unasked = on_no_account(host, &validators).await?;
+        let unasked = on_no_account(host).await?;
+        let computers = host.seated(abi::role::HALO).await?;
         for vote in &mut votes {
             let left = unasked.iter().filter(|key| !vote.voters.contains(key));
             vote.unasked = left.cloned().collect();
+            let computers = computers.as_ref();
+            vote.nodes = computers.and_then(|computers| takes_votes_on(computers, &vote.unasked));
         }
     }
-    let requests = join_all(votes.iter().map(|vote| answered_at(host, vote, reader))).await;
+    let requests = votes.iter();
+    let requests = requests.map(|vote| answered_at(host, &counts, vote, reader));
+    let requests = join_all(requests).await;
     for (vote, request) in votes.iter_mut().zip(requests) {
         vote.answered_at = request;
     }
     Ok(Open {
-        needed: counted.needed,
+        needed,
         asks,
         votes,
         declined,

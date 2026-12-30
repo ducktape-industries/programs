@@ -2,7 +2,7 @@
 //! to the conversation that sent the op, whatever became of it meanwhile, as one message.
 use ::program::schema::{SECTION, interface};
 use ::program::{ExecCtx, Program, QueryCtx, Ticket, invalid};
-use awaits_contract::{Ending, Ends as _, Resolve as _, WorkEnd};
+use awaits_role::{Ending, Ends as _, Resolve as _, WorkEnd};
 use borsh::{BorshDeserialize, BorshSchema, BorshSerialize};
 use store::standings::{On, Stage, Standing, Tone};
 
@@ -674,7 +674,7 @@ fn work_its_program_says_another_holds_calls_for_no_word_that_it_rests() {
     let host = chain.host(&harness());
     let ctx = host.query(chain.env(harness()));
     let held = |id: &str, agent: AccountNumber| {
-        let resource = ::conversations_contract::Resource::new(YARD, "ship", id);
+        let resource = resource_trait::Resource::new(YARD, "ship", id);
         let place = Place::Resource {
             resource,
             root: None,

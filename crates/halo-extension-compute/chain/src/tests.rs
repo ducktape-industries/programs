@@ -638,11 +638,11 @@ fn a_program_that_asks_a_run_as_no_account_runs_it_as_its_own_and_cancels_it_its
         panic!("run 1 is queued")
     };
     let asked: Run = abi::decode(&queued.ask).unwrap();
-    let query = identity_contract::Query::OfProgram {
+    let query = identity::Query::OfProgram {
         program: CALLER.into(),
     };
     let reply = chain.query(identity::PROGRAM, &query).unwrap();
-    let identity_contract::Reply::Number(Some(own)) = reply else {
+    let identity::Reply::Number(Some(own)) = reply else {
         panic!("the caller has an account of its own")
     };
     assert_eq!(asked.account, own);
@@ -1831,15 +1831,9 @@ fn unplaced(chain: &MockChain, node: &[u8]) {
     halo::mock::taken_off(chain, key, node, PROGRAM);
 }
 
-fn hears(chain: &MockChain) {
-    let anyone = Origin::Signed(OTHER_KEY.to_vec());
-    chain.submit(anyone, PROGRAM, &Op::Hear).unwrap();
-}
-
 #[test]
 fn a_node_that_stops_running_compute_gives_its_runs_back_with_no_node_left_to_say_so() {
     let World { chain, agent } = world();
-    hears(&chain);
     offered(&chain, OWNER_KEY, NODE, Some(offer(&[], false))).unwrap();
     run(&chain, agent, &[]);
     run(&chain, agent, &[]);
@@ -1916,6 +1910,29 @@ fn a_computer_that_runs_compute_says_its_free_disk_and_its_word_goes_with_its_sl
     assert_eq!(disks(&chain), []);
 }
 
+/// What halo itself told of the loss, a whole page of it at once, is not heard.
+fn untold(chain: &MockChain) {
+    let waiting = ::scheduler::Query::Waiting {
+        after: None,
+        limit: None,
+    };
+    let ::scheduler::Reply::Due { entries, .. } =
+        chain.query(::scheduler::PROGRAM, &waiting).unwrap()
+    else {
+        panic!("the scheduler answers what waits");
+    };
+    let told = entries
+        .iter()
+        .filter(|entry| entry.scheduler == halo::PROGRAM);
+    for entry in told {
+        let cancel = ::scheduler::Op::Cancel { entry: entry.id };
+        let by_halo = Origin::Program(halo::PROGRAM.into());
+        chain
+            .submit(by_halo, ::scheduler::PROGRAM, &cancel)
+            .unwrap();
+    }
+}
+
 #[test]
 fn a_told_loss_longer_than_its_limit_goes_on_in_the_next_block_until_none_is_left() {
     let World { chain, agent } = world();
@@ -1925,6 +1942,7 @@ fn a_told_loss_longer_than_its_limit_goes_on_in_the_next_block_until_none_is_lef
     }
     offered(&chain, OTHER_KEY, RESERVED, Some(offer(&[], false))).unwrap();
     unplaced(&chain, &NODE);
+    untold(&chain);
     let next = chain.env(PROGRAM).height + 1;
     let lost = Op::Lost {
         node: NODE.to_vec(),
@@ -2167,6 +2185,29 @@ fn an_upgrade_ends_the_runs_a_node_was_still_stopping() {
     let cancelled = String::from("cancelled");
     assert_eq!(ends_heard(&chain), [(1, cancelled.clone()), (2, cancelled)]);
     assert!(state(&chain, 3).is_some());
+}
+
+#[test]
+fn an_upgrade_ends_the_checks_an_earlier_build_told_of_in_a_ci_programs_words_waiting_or_handed() {
+    use migrate::{CHECK_OF, RUN_OF, UNCLAIMED};
+    let World { chain, agent } = world();
+    offered(&chain, OWNER_KEY, NODE, Some(offer(&["host=a"], false))).unwrap();
+    for label in ["host=a", "host=b", "host=a"] {
+        run(&chain, agent, &[label]);
+    }
+    assert!(matches!(state(&chain, 2), Some(State::Queued(_))));
+    let ctx = chain.host(PROGRAM).exec(chain.env(PROGRAM));
+    for (run, check) in [(1, 42), (2, 43)] {
+        CHECK_OF.put(&ctx, &run, &check);
+        RUN_OF.put(&ctx, &(5, check), &run);
+        UNCLAIMED.insert(&ctx, &run);
+    }
+    carried_on_from_the_first_move(&chain);
+    assert_eq!([1, 2].map(|run| state(&chain, run)), [None, None]);
+    assert!(state(&chain, 3).is_some());
+    assert!(CHECK_OF.all(&ctx).unwrap().is_empty());
+    assert!(RUN_OF.all(&ctx).unwrap().is_empty());
+    assert!(!UNCLAIMED.has(&ctx, &1));
 }
 
 #[test]

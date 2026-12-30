@@ -3,7 +3,7 @@
 //! what a close costs a block does not grow with how long its conversation was.
 use ::program::{Ctx, Error, ExecCtx, QueryCtx, Range};
 use borsh::{BorshDeserialize, BorshSchema, BorshSerialize};
-use scheduler_contract::again_next_block;
+use scheduler_role::again_next_block;
 use store::{Item, Map};
 
 use crate::Op;

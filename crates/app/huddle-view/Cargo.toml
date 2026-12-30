@@ -30,15 +30,17 @@ view = { path = "../../sdk/view" }
 # `relative` for the view's line height, which the SDK does not re-export
 gpui.workspace = true
 serde.workspace = true
-chat-contract = { path = "../chat/contract" }
+# whose rooms a call's place names, and the one two people have to themselves
+rooms-trait = { path = "../../traits/rooms" }
 # the post a call begins with in its room
 messaging-trait = { path = "../../traits/messaging" }
 # the program a huddle lends its room to, the place it lends it at, and the words its voices carry
 huddle-contract = { path = "../huddle/contract" }
+voice-agents-trait = { path = "../../traits/voice-agents" }
 # `Reads`: which tables a query reads, asked of each block's change
 program = { path = "../../sdk/program" }
 store = { path = "../../sdk/store" }
-identity-contract = { path = "../../system/identity/contract" }
+identity-role = { path = "../../roles/identity" }
 # a ring's link (`duck://<chain>/huddle/call/<id>`)
 ducklink = { workspace = true }
 
@@ -47,13 +49,10 @@ sentences = { path = "../../sdk/sentences" }
 
 [dev-dependencies]
 huddle = { path = "../huddle" }
-chat = { path = "../chat" }
 resource-trait = { path = "../../traits/resource" }
-identity = { path = "../../system/identity" }
-programs = { path = "../../system/programs" }
 # the run-outs huddle books, read off the mock chain's emissions and run in their block
 abi.workspace = true
-scheduler-contract = { path = "../../system/scheduler/contract" }
+scheduler-role = { path = "../../roles/scheduler" }
 # `examples/huddle-live.rs`: the view in the real app over the fake node
 rig = { path = "../../sdk/rig" }
 # `examples/frames.rs`: the frames the view draws as the JSON the app's

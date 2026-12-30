@@ -4,15 +4,15 @@ use ::program::{
     Error, ExecCtx, MockChain, MockHost, Origin, Program, QueryCtx, Reply as Wanted, Work, code,
 };
 use borsh::{BorshDeserialize, BorshSerialize};
-use identity_contract::mock::Profiles as _;
-use identity_contract::{Category, Kind as Account, Profile, Script, Standing};
-use notifications_contract::tables;
+use identity_role::mock::Profiles as _;
+use identity_role::{Category, Kind as Account, Profile, Script, Standing};
 use store::Item;
 
 use crate::*;
 
 mod alerts;
 mod by_trait;
+mod followed;
 mod panels;
 mod words;
 
@@ -21,6 +21,11 @@ const REPORTER: &str = "reporter";
 const LISTENER: &str = "listener";
 const OTHER: &str = "other";
 const PUSH: &str = "push-now";
+
+#[test]
+fn an_accounts_devices_are_answered_what_they_ask_of_the_role() {
+    conformance::answers::<notifications_role::Contract, Attribution>();
+}
 
 #[derive(Debug, BorshSerialize, BorshDeserialize)]
 enum Report {
@@ -112,7 +117,7 @@ fn chain_of(roles: ::program::Roles) -> MockChain {
         chain.register(program, number);
     }
     chain.hold(ADA.to_vec(), 1);
-    identity_contract::mock::answer_identity(&chain);
+    identity_role::mock::answer_identity(&chain);
     chain
 }
 
@@ -824,10 +829,10 @@ fn notices_are_answered_to_their_account_its_program_and_the_chain_alone() {
         panic!("Told answers the notice")
     };
     assert!(told.is_some());
-    for query in [after(1), held(1), Query::Change { seq }] {
-        let refused = asked(program(PUSH), query);
-        assert_eq!(refused.unwrap_err().code, code::UNAUTHORIZED);
-    }
+    let what_stands = asked(program(PUSH), held(1)).unwrap();
+    assert_eq!(asked(signed(ADA), held(1)).unwrap(), what_stands);
+    let the_change = asked(program(PUSH), Query::Change { seq });
+    assert_eq!(the_change.unwrap_err().code, code::UNAUTHORIZED);
 }
 
 #[test]
@@ -849,8 +854,8 @@ fn index_notices_tells_quietly_of_the_changes_recorded_before_notices_were_kept(
     assert!(change_at(&chain, recorded + 1).is_none());
 
     let ctx = chain.host(PROGRAM).exec(chain.env(PROGRAM));
-    for (told, _) in notifications_contract::tables::NOTICES.all(&ctx).unwrap() {
-        notifications_contract::tables::NOTICES.remove(&ctx, &told);
+    for (told, _) in crate::state::NOTICES.all(&ctx).unwrap() {
+        crate::state::NOTICES.remove(&ctx, &told);
     }
     for held in crate::state::LIVE_NOTICES.all(&ctx).unwrap() {
         crate::state::LIVE_NOTICES.remove(&ctx, &held);
@@ -923,7 +928,7 @@ fn an_account_records_how_far_it_received_its_notices_forward_only_and_reads_it_
     assert_eq!(past.unwrap_err().code, code::INVALID_INPUT);
     assert_eq!(read(signed(ADA)).unwrap(), Reply::Received(Some(newest)));
     let kept = chain.host(PROGRAM).query(chain.env(PROGRAM));
-    let on = tables::RECEIVED_ON.get(&kept, &1).unwrap();
+    let on = crate::state::RECEIVED_ON.get(&kept, &1).unwrap();
     assert_eq!(on, Some(ADA.to_vec()), "the key that moved it");
 
     for origin in [

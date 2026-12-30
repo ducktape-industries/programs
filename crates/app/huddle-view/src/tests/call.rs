@@ -8,7 +8,7 @@ use std::rc::Rc;
 
 use ::program::{Cause, Env, Error, MockHost, Principal, Program, QueryCtx};
 use huddle::{Huddle as Calls, Op};
-use identity_contract::mock::{HostIdentity as _, Roster};
+use identity_role::mock::{HostIdentity as _, Roster};
 use resource_trait::{Access, Described, Posting, Resources, To, What};
 use view::methods::{
     ChainHeads, ChainTx, Haptic, Head, HostHaptic, HostRandom, HostRoute, HostSession, HostUnfloat,
@@ -64,6 +64,7 @@ fn env(now: u64) -> Env {
     Env {
         height: now + 1,
         time: now * 1000,
+        roles: MockHost::roles_with(rooms_trait::NAME, KEEPER),
         ..MockHost::env(huddle::PROGRAM)
     }
 }
@@ -105,12 +106,15 @@ fn line(touch: bool) -> Line {
     seated(ME, MockHost::default(), Rc::new(Cell::new(1_000)), touch)
 }
 
-/// Chat as the huddle program asks it who may post where a call is held: in a direct room its two
-/// peers, in every other room anyone.
+/// Whoever keeps the rooms: a program of its own, which shares nothing with chat but the traits.
+const KEEPER: &str = "hall";
+
+/// It as the huddle program asks it who may post where a call is held: in a direct room its two peers,
+/// in every other room anyone.
 struct Rooms;
 
 impl Program for Rooms {
-    const NAME: &'static str = chat::PROGRAM;
+    const NAME: &'static str = KEEPER;
     type Op = ();
     type Query = ();
     type Reply = ();
@@ -124,7 +128,7 @@ impl Program for Rooms {
 
 impl Resources for Rooms {
     fn access(_: &QueryCtx, _: &str, id: &str) -> Result<Option<Access>, Error> {
-        let posting = match chat::dm_peers(id) {
+        let posting = match rooms_trait::direct::peers(id) {
             Some(_) => Posting::Asked,
             None => Posting::Anyone,
         };
@@ -141,7 +145,7 @@ impl Resources for Rooms {
         _: To,
         mut who: Vec<Principal>,
     ) -> Result<Vec<Principal>, Error> {
-        if let Some((low, high)) = chat::dm_peers(id) {
+        if let Some((low, high)) = rooms_trait::direct::peers(id) {
             who.retain(|one| [low, high].map(Principal::Account).contains(one));
         }
         Ok(who)
@@ -152,31 +156,34 @@ impl Resources for Rooms {
     }
 }
 
+/// How each place stands: a room of two people and the encrypted one take only sealed posts.
+fn heads(places: Vec<messaging_trait::Address>) -> messaging_trait::Reply {
+    let stands = |at: messaging_trait::Address| {
+        let id = at.resource.id.as_str();
+        let sealed = Some(id == SEALED_ROOM || rooms_trait::direct::is_direct(id));
+        let head = messaging_trait::Head {
+            sealed,
+            ..messaging_trait::Head::at(at)
+        };
+        head.into()
+    };
+    messaging_trait::Reply::Heads(messaging_trait::PageResponse {
+        height: 1,
+        items: places.into_iter().map(stands).collect(),
+        next: None,
+    })
+}
+
 fn start_post(message_id: &str) -> Option<messaging_trait::Message> {
     (message_id == format!("huddle-{ADAS}")).then(|| messaging_trait::Message {
-        at: messaging_trait::Address::of(chat::room("lobby")),
+        at: messaging_trait::Address::of(rooms_trait::room(KEEPER, "lobby")),
         seq: 42,
         message_id: message_id.into(),
-        ..messaging_trait::Message::by(chat::Principal::Account(ADA))
+        ..messaging_trait::Message::by(Principal::Account(ADA))
     })
 }
 
 const VOICE_RUNS_AS: &str = "ducktape-industries/voices";
-
-fn voice(query: programs::Query, runs_as: Option<&str>) -> programs::Reply {
-    assert_eq!(
-        query,
-        programs::Query::Program(huddle_contract::VOICE.into())
-    );
-    programs::Reply::Program {
-        height: 1,
-        entry: runs_as.map(|program| programs::Entry {
-            program: program.to_owned(),
-            code: abi::BlobId::Sha256([41; 32]),
-            params: Vec::new(),
-        }),
-    }
-}
 
 /// The view's questions answered as `chain` has it at `now`.
 fn answers(cx: &TestAppContext, chain: &MockHost, now: &Rc<Cell<u64>>) {
@@ -202,18 +209,13 @@ fn reads_as(account: u64, signer: &str) -> Session {
 fn seated(me: u64, chain: MockHost, now: Rc<Cell<u64>>, touch: bool) -> Line {
     let (mut cx, ticks) = hosted();
     let sent = Rc::new(RefCell::new(Vec::new()));
-    chain.sibling::<Rooms>(chat::PROGRAM, &MockHost::default());
+    chain.sibling::<Rooms>(KEEPER, &MockHost::default());
     chain.identity(Roster::users(1..=300));
     let posted = Rc::new(RefCell::new(Vec::new()));
     let wrote = posted.clone();
+    cx.host().fills(rooms_trait::NAME, Some(KEEPER));
     cx.host()
-        .handle::<Submit<chat::Chat>>(|_| Ok(view::testing::applied(Vec::new())));
-    cx.host().handle::<Ask<chat::Chat>>(|query| match query {
-        chat::Query::SealedOnly { id, .. } => {
-            Ok(chat::Reply::SealedOnly(chat::dm_peers(&id).is_some()))
-        }
-        query => panic!("unexpected chat query: {query:?}"),
-    });
+        .handle::<Submit<rooms_trait::Asked>>(|_| Ok(view::testing::applied(Vec::new())));
     cx.host()
         .handle::<Submit<messaging_trait::Asked>>(move |op| {
             wrote.borrow_mut().push(op);
@@ -224,11 +226,10 @@ fn seated(me: u64, chain: MockHost, now: Rc<Cell<u64>>, touch: bool) -> Line {
             messaging_trait::Query::Message { message_id, .. } => {
                 Ok(messaging_trait::Reply::Message(start_post(&message_id)))
             }
-            messaging_trait::Query::Sealed { resource, .. } => {
-                let is_sealed = resource.id == SEALED_ROOM;
-                let sealed = is_sealed.then(messaging_trait::Sealed::default);
-                Ok(messaging_trait::Reply::Sealed(sealed))
-            }
+            messaging_trait::Query::Heads {
+                of: messaging_trait::Places::These(places),
+                ..
+            } => Ok(heads(places)),
             query => panic!("unexpected question of what was said: {query:?}"),
         });
     answers(&cx, &chain, &now);
@@ -245,11 +246,11 @@ fn seated(me: u64, chain: MockHost, now: Rc<Cell<u64>>, touch: bool) -> Line {
         })
     });
     cx.host()
-        .handle::<Ask<identity::Identity>>(|query| Ok(who_is_who(query)));
+        .handle::<Ask<identity_role::Contract>>(|query| Ok(who_is_who(query)));
     cx.host()
         .handle::<HostRandom>(|n| Ok(vec![0x18; n as usize]));
     cx.host()
-        .handle::<Ask<programs::Programs>>(|query| Ok(voice(query, Some(VOICE_RUNS_AS))));
+        .fills(voice_agents_trait::NAME, Some(VOICE_RUNS_AS));
     let sessions = cx.host().stream::<HostSession>();
     let moves = cx.host().stand::<Calls>();
     let route = cx.host().stream::<HostRoute>();
@@ -415,8 +416,11 @@ impl Line {
 
     fn book(&mut self) {
         for message in self.chain.take_emissions() {
-            let Ok(scheduler_contract::Op::ScheduleAt { time, payload, .. }) =
-                abi::decode(&message.payload)
+            let Ok(scheduler_role::Op::Book {
+                when: scheduler_role::When::Time(time),
+                payload,
+                ..
+            }) = abi::decode(&message.payload)
             else {
                 panic!("huddle emits only the bookings of its run-outs");
             };
@@ -536,7 +540,7 @@ fn nobody_can_answer_before_the_name_of_who_calls_is_read_or_cannot_be() {
     for (touch, key) in [(false, ring.as_str()), (true, "huddle-incoming-caller")] {
         for refused in [false, true] {
             let mut line = line(touch);
-            line.cx.host().never::<Ask<identity::Identity>>();
+            line.cx.host().never::<Ask<identity_role::Contract>>();
             line.block(
                 ADA,
                 Op::Start {
@@ -548,15 +552,15 @@ fn nobody_can_answer_before_the_name_of_who_calls_is_read_or_cannot_be() {
             let host = line.cx.host();
             let calls = match refused {
                 true => {
-                    host.refuse::<Ask<identity::Identity>>("unavailable", "no node answered");
+                    host.refuse::<Ask<identity_role::Contract>>("unavailable", "no node answered");
                     "account 2 is calling"
                 }
                 false => {
-                    host.handle::<Ask<identity::Identity>>(|query| Ok(who_is_who(query)));
+                    host.handle::<Ask<identity_role::Contract>>(|query| Ok(who_is_who(query)));
                     "ada is calling"
                 }
             };
-            host.answer_held::<Ask<identity::Identity>>();
+            host.answer_held::<Ask<identity_role::Contract>>();
             line.cx.run_until_parked();
             let seen = seen_in(&line.cx, key);
             assert!(seen.iter().any(|said| said == calls), "{seen:?}");
@@ -577,7 +581,7 @@ fn a_way_back_into_a_call_says_whose_it_is_only_once_their_name_is_read_or_canno
             },
         );
         line.block(ME, Op::Join { call: ADAS.into() });
-        line.cx.host().never::<Ask<identity::Identity>>();
+        line.cx.host().never::<Ask<identity_role::Contract>>();
         line.view = line.cx.restore::<Huddle>(&saved).expect("restored");
         line.cx.host().stream::<HostSession>().send(Session {
             connected: true,
@@ -607,15 +611,15 @@ fn a_way_back_into_a_call_says_whose_it_is_only_once_their_name_is_read_or_canno
         let host = line.cx.host();
         let back = match refused {
             true => {
-                host.refuse::<Ask<identity::Identity>>("unavailable", "no node answered");
+                host.refuse::<Ask<identity_role::Contract>>("unavailable", "no node answered");
                 numbered
             }
             false => {
-                host.handle::<Ask<identity::Identity>>(|query| Ok(who_is_who(query)));
+                host.handle::<Ask<identity_role::Contract>>(|query| Ok(who_is_who(query)));
                 "Return to ada's huddle"
             }
         };
-        host.answer_held::<Ask<identity::Identity>>();
+        host.answer_held::<Ask<identity_role::Contract>>();
         line.cx.run_until_parked();
         assert_eq!(named(&line).as_deref(), Some(back));
         for key in ["huddle-join", titled] {
@@ -732,14 +736,14 @@ fn an_end_link_leaves_its_call_and_no_other() {
     assert_eq!(line.pieces().microphone, None, "no hot mic");
 }
 
-fn who_is_who(query: identity::Query) -> identity::Reply {
-    let person = |number, name: &str| identity::Profile {
+fn who_is_who(query: identity_role::Query) -> identity_role::Reply {
+    let person = |number, name: &str| identity_role::Profile {
         number,
         name: name.into(),
-        kind: identity::Kind::User,
+        kind: identity_role::Kind::User,
     };
     let people = [person(ME, "me"), person(ADA, "ada"), person(BO, "bo")];
-    let answer = identity::mock::found(&people.map(identity::Face::from), &query);
+    let answer = identity_role::mock::found(&people.map(identity_role::Known::from), &query);
     answer.unwrap_or_else(|| panic!("unexpected identity query: {query:?}"))
 }
 
@@ -748,14 +752,14 @@ fn the_people_to_invite_who_did_not_come_say_why_and_are_asked_for_again() {
     let mut line = line(false);
     line.cx.simulate_click("huddle-join");
     line.cx.run_until_parked();
-    line.cx.host().never::<Ask<identity::Identity>>();
+    line.cx.host().never::<Ask<identity_role::Contract>>();
     line.cx.simulate_click("huddle-invite");
     line.cx.run_until_parked();
     assert!(line.cx.is_reading(say!(looking_for_people)));
     line.cx
         .host()
-        .refuse::<Ask<identity::Identity>>("unavailable", "no node answered");
-    line.cx.host().answer_held::<Ask<identity::Identity>>();
+        .refuse::<Ask<identity_role::Contract>>("unavailable", "no node answered");
+    line.cx.host().answer_held::<Ask<identity_role::Contract>>();
     line.cx.run_until_parked();
     assert!(
         line.cx.has_text("no node answered"),
@@ -764,7 +768,7 @@ fn the_people_to_invite_who_did_not_come_say_why_and_are_asked_for_again() {
     );
     line.cx
         .host()
-        .handle::<Ask<identity::Identity>>(|query| Ok(who_is_who(query)));
+        .handle::<Ask<identity_role::Contract>>(|query| Ok(who_is_who(query)));
     line.cx.simulate_click("huddle-menu-1");
     line.cx.run_until_parked();
     assert!(line.cx.has_text("bo"), "{:?}", line.cx.texts());
@@ -949,7 +953,7 @@ fn whoever_comes_into_the_call_later_is_heard_with_no_turn_of_the_view() {
         assert!(!plays(huddle::voice_track(ME)));
         assert!(!plays(huddle::camera_track(BO)));
         assert!(!plays(huddle::screen_track(BO)));
-        assert!(!plays(huddle::words_track(BO)));
+        assert!(!plays(voice_agents_trait::words_track(BO)));
     }
 }
 
@@ -2804,7 +2808,7 @@ fn a_place_with_no_call_starts_one_there_and_posts_its_link() {
             posted.as_slice(),
             [messaging_trait::Op::Post(messaging_trait::Post { at, message_id, .. })]
                 if *at == messaging_trait::Address::at(
-                    chat::room("lobby"),
+                    rooms_trait::room(KEEPER, "lobby"),
                     vec![messaging_trait::Part::new(resource_trait::address::MESSAGE, "7")],
                 ) && *message_id == start_post
         ),
@@ -2972,7 +2976,7 @@ fn a_place_link_read_after_a_later_one_takes_the_person_nowhere() {
 #[test]
 fn a_call_to_a_person_left_before_their_room_opened_starts_nothing() {
     let mut line = line(false);
-    line.cx.host().never::<Submit<chat::Chat>>();
+    line.cx.host().never::<Submit<rooms_trait::Asked>>();
     line.cx.simulate_click("huddle-join");
     line.cx.run_until_parked();
     line.cx.simulate_click("huddle-invite");
@@ -2983,8 +2987,8 @@ fn a_call_to_a_person_left_before_their_room_opened_starts_nothing() {
         .update(&line.view, |view, _, cx| view.leave_room(cx));
     line.cx
         .host()
-        .handle::<Submit<chat::Chat>>(|_| Ok(view::testing::applied(Vec::new())));
-    line.cx.host().answer_held::<Submit<chat::Chat>>();
+        .handle::<Submit<rooms_trait::Asked>>(|_| Ok(view::testing::applied(Vec::new())));
+    line.cx.host().answer_held::<Submit<rooms_trait::Asked>>();
     line.cx.run_until_parked();
     assert!(line.sent.borrow().is_empty(), "{:?}", line.sent.borrow());
     assert_eq!(line.pieces().microphone, None);
@@ -3279,7 +3283,7 @@ fn a_call_to_an_agent_that_fails_before_it_joins_says_speechs_reason_in_the_call
     line.cx.simulate_frame_ask(
         "huddle-speech",
         None,
-        huddle_contract::VOICE_LEFT,
+        voice_agents_trait::VOICE_LEFT,
         b"no node opens speech sessions yet".to_vec(),
     );
     line.cx.run_until_parked();
@@ -3299,7 +3303,7 @@ fn an_agent_whose_call_ends_leaves_the_call_saying_why() {
     line.cx.simulate_frame_ask(
         "huddle-speech",
         None,
-        huddle_contract::VOICE_LEFT,
+        voice_agents_trait::VOICE_LEFT,
         b"the budget is spent".to_vec(),
     );
     line.cx.run_until_parked();
@@ -3364,7 +3368,7 @@ fn an_agent_is_offered_only_where_the_app_can_call_one_and_while_speech_runs() {
     assert!(line.cx.find("huddle-call-agent").is_none());
     app_calls_agents(&mut line, true);
     assert!(line.cx.find("huddle-call-agent").is_some());
-    line.cx.host().runs(&[]);
+    line.cx.host().fills(voice_agents_trait::NAME, None);
     line.cx.run_until_parked();
     assert!(line.cx.find("huddle-call-agent").is_none());
 }
@@ -3471,9 +3475,9 @@ fn an_agents_transcript_reads_from_the_latest_whole_group_past_what_a_later_voic
     line.arrives(&tracks, ADA);
     line.announce(&tracks, huddle::voice_track(ADA), ADA, true);
     let words = line.cx.host().stream::<view::methods::LiveSubscribeTrack>();
-    line.announce(&tracks, huddle::words_track(ADA), ADA, true);
+    line.announce(&tracks, voice_agents_trait::words_track(ADA), ADA, true);
     let said = |group: u64, who: u64, start_ms: u64, text: &str| {
-        let fragment = huddle_contract::words::Fragment {
+        let fragment = voice_agents_trait::words::Fragment {
             who: vec![who],
             start_ms,
             end_ms: start_ms + 100,
@@ -3510,7 +3514,7 @@ fn an_agents_transcript_reads_from_the_latest_whole_group_past_what_a_later_voic
     );
     sized(&mut line, (768., 500.));
     assert!(line.cx.has_text("ada: Did it ship?"));
-    line.announce(&tracks, huddle::words_track(ADA), ADA, false);
+    line.announce(&tracks, voice_agents_trait::words_track(ADA), ADA, false);
     assert!(!line.cx.has_text("ada: Did it ship?"));
 }
 

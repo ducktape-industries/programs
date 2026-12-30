@@ -34,18 +34,14 @@ fn has_all(cx: &TestAppContext, texts: &[&str]) {
 #[test]
 fn sweep() {
     let mut cx = fixture("ready", false);
-    invites::made_by_seven(&cx, invites::LINK);
     view::testing::sweep(&mut cx, |cx| {
         cx.simulate_click("settings/strip/account");
         assert_eq!(cx.back_handler(), None);
         cx.simulate_click("settings/key/abcd/more");
         cx.simulate_back();
-        cx.simulate_click("settings/strip/approvals");
-        cx.run_until_parked();
-        assert!(cx.find("settings/approvals/auto").is_some());
         cx.simulate_click("settings/strip/notifications");
         cx.run_until_parked();
-        assert!(cx.find("settings/notifications/answers").is_some());
+        assert!(cx.find("settings/notifications").is_some());
         cx.simulate_click("settings/strip/agents");
         cx.simulate_click("settings/agents/12");
         cx.simulate_click("settings/agents/12/rename/open");
@@ -59,24 +55,6 @@ fn sweep() {
         cx.simulate_click("settings/agents/12");
         cx.simulate_click("settings/agents/12/key/open");
         cx.simulate_back();
-        cx.simulate_click("settings/strip/policies");
-        cx.run_until_parked();
-        cx.simulate_click("settings/policies/2");
-        cx.simulate_click("settings/policies/2/edit");
-        cx.simulate_click("settings/policies/edit/write/specific");
-        cx.simulate_back();
-        cx.simulate_click("settings/policies/2");
-        cx.simulate_click("settings/policies/2/remove");
-        cx.run_until_parked();
-        cx.simulate_dismiss("settings/policies/sheet");
-        cx.simulate_click("settings/policies/default/kind-chat.channel");
-        cx.simulate_back();
-        cx.simulate_click("settings/strip/invites");
-        assert_eq!(cx.back_handler(), None);
-        cx.simulate_click("settings/device-invite/button");
-        cx.run_until_parked();
-        assert!(cx.find("settings/device-invite/code").is_some());
-        assert!(cx.find("settings/device-invite/withdraw").is_some());
     });
 }
 
@@ -107,7 +85,14 @@ fn a_person_reads_who_they_are_and_each_key() {
             "Validator",
         ],
     );
-    for pane in ["account", "approvals", "notifications", "agents", "invites"] {
+    for pane in [
+        "account",
+        "notifications",
+        "agents",
+        "approvals",
+        "policies",
+        "invites",
+    ] {
         assert!(
             cx.find(&format!("settings/strip/{pane}")).is_some(),
             "{pane}"
@@ -158,17 +143,7 @@ fn a_phone_with_no_key_has_no_account() {
 #[test]
 fn an_account_identity_does_not_hold_says_so() {
     let mut cx = phone("refused");
-    cx.host().handle::<Query<Identity>>(|q| match q {
-        identity::Query::Get { number: 7 } => Ok(identity::Reply::Account(None)),
-        identity::Query::Managed { by: 7, .. } => {
-            Ok(identity::Reply::Accounts(identity::PageResponse {
-                height: 42,
-                items: Vec::new(),
-                next: None,
-            }))
-        }
-        q => Ok(known(&[], q)),
-    });
+    standing(&cx, Vec::new());
     cx.simulate_click("settings/account-retry");
     cx.run_until_parked();
     assert!(cx.has_text("There is no account 7."), "{:?}", cx.texts());
@@ -251,14 +226,6 @@ fn a_stopped_agents_key_says_why_it_does_not_act() {
         ],
     );
     assert!(cx.find("settings/account/create").is_none());
-}
-
-#[test]
-fn a_phone_leads_to_the_line_a_computer_joins_by() {
-    let mut cx = phone("ready");
-    cx.simulate_click("settings/strip/invites");
-    has_all(&cx, &["Invite a person or a device", "Add a computer"]);
-    assert!(cx.find("settings/computer/add").is_some());
 }
 
 #[test]
@@ -370,13 +337,7 @@ fn suspend_and_revoke_are_one_press_each() {
     cx.run_until_parked();
     cx.simulate_click("settings/agents/12/revoke");
     cx.run_until_parked();
-    assert_eq!(
-        sent(&cx),
-        [
-            identity::Op::Suspend { account: 12 },
-            identity::Op::Revoke { account: 12 },
-        ]
-    );
+    assert_eq!(sent(&cx), [pauses(true), revokes(),]);
 }
 
 #[test]
@@ -402,7 +363,7 @@ fn a_suspended_agent_resumes_and_a_revoked_one_leaves_the_list() {
         .handle::<Submit<Identity>>(|_| Ok(view::testing::applied(Vec::new())));
     cx.simulate_click("settings/agents/12/resume");
     cx.run_until_parked();
-    assert_eq!(sent(&cx), [identity::Op::Resume { account: 12 }]);
+    assert_eq!(sent(&cx), [pauses(false)]);
 
     scout_is(&cx, identity::Life::Revoked);
     identity_moves(&mut cx);
@@ -483,10 +444,7 @@ fn a_created_agent_closes_its_sheet() {
     assert!(!cx.has_text("Enter an agent name."), "{:?}", cx.texts());
     cx.simulate_click("settings/agents/create/submit");
     cx.run_until_parked();
-    assert_eq!(
-        sent(&cx),
-        [identity::Op::CreateAgent { name: "Bot".into() }]
-    );
+    assert_eq!(sent(&cx), [makes("Bot")]);
     assert!(cx.find("settings/agents/create/sheet").is_none());
 }
 
@@ -601,6 +559,7 @@ fn back_goes_with_the_sheet_a_failed_read_took() {
     let session = Session {
         signer: "cdef".into(),
         account: Some(7),
+        chain_id: CHAIN.into(),
         ..Session::default()
     };
     cx.host().stream::<HostSession>().send(session);

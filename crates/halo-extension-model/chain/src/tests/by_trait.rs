@@ -57,11 +57,20 @@ pub(super) fn choice(
     needs: Option<Capability>,
     asker: Option<AccountNumber>,
 ) -> Option<String> {
-    let asked = provider::Query::Choice { needs, asker };
-    let provider::Reply::Choice(provider) = asked_by_trait(chain, &asked) else {
-        panic!("Choice names a provider")
+    let first = providers(chain, needs, asker).into_iter().next();
+    first.map(|first| first.word)
+}
+
+fn providers(
+    chain: &MockChain,
+    needs: Option<Capability>,
+    asker: Option<AccountNumber>,
+) -> Vec<provider::Provider> {
+    let asked = provider::Query::Providers { needs, asker };
+    let provider::Reply::Providers(providers) = asked_by_trait(chain, &asked) else {
+        panic!("Providers answers providers")
     };
-    provider
+    providers.iter().filter_map(|one| one.read()).collect()
 }
 
 fn question() -> Head {
@@ -185,9 +194,12 @@ fn what_an_asker_has_to_know_of_a_provider_is_what_its_adapter_says() {
     let chain = chain();
     let knows = |provider: &str| {
         let provider = provider.to_owned();
-        let asked = provider::Query::Provider { provider };
+        let asked = provider::Query::Of {
+            provider,
+            asker: None,
+        };
         let provider::Reply::Provider(known) = asked_by_trait(&chain, &asked) else {
-            panic!("Provider says what an asker has to know")
+            panic!("Of says what an asker has to know")
         };
         known.map(|known| known.read().unwrap())
     };
@@ -254,19 +266,25 @@ fn an_op_of_its_own_sent_on_under_a_name_is_stopped_by_it() {
     assert!(pending(&chain, NODE).is_empty());
 }
 
+fn known(chain: &MockChain, provider: &str) -> provider::Provider {
+    let asked = provider::Query::Of {
+        provider: provider.to_owned(),
+        asker: None,
+    };
+    let provider::Reply::Provider(known) = asked_by_trait(chain, &asked) else {
+        panic!("Of says what is known of one")
+    };
+    known.and_then(|known| known.read()).expect("it is known")
+}
+
 #[test]
 fn a_standstill_names_each_account_out_of_use_and_where_it_is_mended() {
     let chain = chain();
     add_as(&chain, OWNER_KEY, NODE, "a", BASE).unwrap();
     let why = "could not open account".to_owned();
     took(&chain, NODE, "anthropic", "a", State::Failed(why)).unwrap();
-    let asked = provider::Query::Standstill {
-        provider: "anthropic".to_owned(),
-    };
-    let provider::Reply::Standstill(said) = asked_by_trait(&chain, &asked) else {
-        panic!("Standstill says why nobody answers")
-    };
-    let still = said.and_then(|said| said.read()).expect("nobody answers");
+    let still = known(&chain, "anthropic").standstill.0;
+    let still = still.expect("nobody answers");
     assert_eq!(still.adds_at, ["anthropic"]);
     let [out] = still.out.as_slice() else {
         panic!("one account is out: {still:?}")
@@ -276,56 +294,19 @@ fn a_standstill_names_each_account_out_of_use_and_where_it_is_mended() {
 }
 
 #[test]
-fn how_many_accounts_answer_and_whose_they_are_is_told_by_the_trait() {
-    use provider::{Query as Question, Reply as Answer};
+fn how_many_accounts_a_provider_has_and_how_many_answer_is_told_by_the_trait() {
     let chain = chain();
-    let ready = |provider: &str| {
-        let provider = provider.to_owned();
-        let Answer::Ready(ready) = asked_by_trait(&chain, &Question::Ready { provider }) else {
-            panic!("Ready counts accounts")
-        };
-        ready
-    };
     both_limited_and_the_soonest_asked(&chain);
-    assert_eq!(ready("anthropic"), 1, "the one that is back soonest");
-    assert_eq!(ready(model_adapter_anthropic::PROGRAM), 1, "its adapter");
-    assert_eq!(ready("openai"), 0);
+    let two = Some(provider::Accounts { held: 2, ready: 1 });
+    let anthropic = known(&chain, "anthropic");
+    assert_eq!(anthropic.accounts.0, two, "the one that is back soonest");
+    let adapter = model_adapter_anthropic::PROGRAM;
+    assert_eq!(known(&chain, adapter), anthropic);
+    let none = Some(provider::Accounts { held: 0, ready: 0 });
+    assert_eq!(known(&chain, "openai").accounts.0, none);
 
-    let page = PageRequest::first(10);
-    let Answer::Accounts(accounts) = asked_by_trait(&chain, &Question::Accounts { page }) else {
-        panic!("Accounts answers accounts")
-    };
-    let accounts = accounts.items.iter().map(|account| account.read().unwrap());
-    let accounts: Vec<(String, u64)> = accounts
-        .map(|account| (account.provider, account.owner))
-        .collect();
-    let owner = held(&chain)[0].owner;
-    let one = ("anthropic".to_owned(), owner);
-    assert_eq!(accounts, [one.clone(), one]);
-}
-
-#[test]
-fn which_computer_an_open_request_is_at_is_told_by_the_trait_to_whoever_names_its_asker() {
-    use provider::{Query as Question, Reply as Answer};
-    let chain = chain();
-    say(&chain, OWNER_KEY, NODE, "a");
-    ask_delivered(&chain, HARNESS, None, streamed());
-    assert_eq!(pending(&chain, NODE), [(1, "a".to_owned())]);
-    let waits_on = |asker: &str| {
-        let question = Question::OpenRequests {
-            asker: asker.into(),
-            delivery: streamed(),
-            page: PageRequest::first(10),
-        };
-        let Answer::OpenRequests(open) = asked_by_trait(&chain, &question) else {
-            panic!("OpenRequests answers requests")
-        };
-        let open = open.items.iter().map(|request| request.read().unwrap());
-        open.map(|request| (request.number, request.node))
-            .collect::<Vec<_>>()
-    };
-    assert_eq!(waits_on(HARNESS), [(1, Some(NODE.to_vec()))]);
-    assert!(waits_on("acme/other").is_empty());
+    let held = providers(&chain, None, None);
+    assert_eq!(held, [anthropic], "openai has no account here");
 }
 
 #[test]
@@ -343,7 +324,10 @@ fn which_requests_wait_is_asked_again_as_one_begins_or_ends_to_wait_and_not_as_a
         let asked = Sealed::of::<provider::Op>(&asked);
         let asker = Origin::Program(asker.into());
         chain.stand(|| match chain.query_as(asker, PROGRAM, &asked) {
-            Ok(provider::Reply::Waiting(waiting)) => waiting,
+            Ok(provider::Reply::Waiting(waiting)) => {
+                let waiting = waiting.iter().map(|waits| waits.read().unwrap());
+                waiting.map(|waits| waits.delivery).collect::<Vec<_>>()
+            }
             other => panic!("Waiting answers those that wait: {other:?}"),
         })
     };

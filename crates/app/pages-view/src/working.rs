@@ -3,7 +3,7 @@
 use std::collections::BTreeMap;
 
 use abi::open::Open;
-use agents_trait::{Mark, Where};
+use agents_trait::{Which, Work};
 use pages_contract::BlockId;
 use resource_trait::{Address, Resource};
 use view::prelude::*;
@@ -43,7 +43,7 @@ impl Pages {
 
     fn doings(&self) -> Vec<Doing> {
         (self.open_page.working.ready().into_iter().flatten())
-            .map(|work| self.open_page.turns.doing(work.conversation, &work.state))
+            .map(|work| self.open_page.turns.doing(work))
             .collect()
     }
 
@@ -67,7 +67,8 @@ impl Pages {
             .ready()
             .map_or(&[][..], Vec::as_slice);
         for work in works {
-            let place = block_at(&work.at).and_then(|block| beside(doc.around(block), block));
+            let block = work.at.as_ref().and_then(block_at);
+            let place = block.and_then(|block| beside(doc.around(block), block));
             let Some(at) = place else { continue };
             let name = self.name_of(work.agent);
             let shown = Shown::of(work, &self.open_page.turns, name, cx);
@@ -77,12 +78,12 @@ impl Pages {
     }
 }
 
-async fn working_in(host: Host, resource: Option<Resource>) -> Result<Vec<Mark>, Error> {
+async fn working_in(host: Host, resource: Option<Resource>) -> Result<Vec<Work>, Error> {
     let Some(resource) = resource else {
         return Ok(Vec::new());
     };
-    let marks = host.query_all(|page| agents_trait::ask::Marks {
-        of: Where::PartsOf(resource.clone()),
+    let marks = host.query_all(|page| agents_trait::ask::At {
+        which: Which::PartsOf(resource.clone()),
         page,
     });
     Ok(marks.await?.iter().filter_map(Open::read).collect())

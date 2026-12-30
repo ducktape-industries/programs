@@ -1,0 +1,18 @@
+{
+  "grant_it_runs_without": [
+    "{grant} (it runs without this too)",
+    "{grant} (없어도 실행됩니다)"
+  ],
+  "it_asks_for_something_this": [
+    "It asks for something this page is too old to name, so it is neither allowed nor run from here.",
+    "이 화면이 오래되어 이름을 모르는 것을 요구합니다. 그래서 여기서는 허용하지도 실행하지도 않습니다."
+  ],
+  "run_there": [
+    "Run there",
+    "거기서 실행"
+  ],
+  "write_to_target_signed_as": [
+    "Write to {target}, signed as that node",
+    "{target}에 쓰기, 그 노드의 이름으로 서명"
+  ]
+}

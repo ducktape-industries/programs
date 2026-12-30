@@ -2,7 +2,6 @@
 //! its pane says until the change has landed.
 use abi::version::Version;
 
-use super::older::BOARD;
 use super::*;
 use crate::tests::REQUEST;
 
@@ -282,7 +281,7 @@ fn under_rules_that_know_it_apps_that_need_each_other_are_said_to_change_all_or_
     press(&mut cx, "apps-update-checked");
 
     let motions = asked(&cx);
-    let agreed = Op::ScheduleTogether {
+    let agreed = Op::Schedule {
         blocks: NOTICE,
         changes: motions.iter().flat_map(steps).collect(),
     };
@@ -363,6 +362,31 @@ fn new_code_that_needs_what_the_network_does_not_run_offers_no_vote() {
         &["ducktape-industries/rank has to run here first. Nothing offers it here yet."],
     );
     has_none(&cx, &["apps-update-checked"]);
+}
+
+#[test]
+fn an_app_that_calls_what_only_a_newer_one_here_answers_is_not_added_before_it() {
+    let mut cx = network(Network {
+        runs: vec![("identity", 5), (CROSSPOND, 6), (CHAT, 8)],
+        offers: vec![offered(BOARD, "Board", CALLS_CHAT)],
+        ..Network::default()
+    });
+    press(&mut cx, &format!("app-{BOARD}"));
+    press(&mut cx, "apps-add");
+    reads(&cx, &["Chat has to be updated first."]);
+    assert!(asked(&cx).is_empty());
+}
+
+#[test]
+fn a_screen_with_no_program_is_not_added_before_the_app_it_asks_knows_what_it_asks() {
+    let mut cx = network(Network {
+        offers: vec![shelf()],
+        ..Network::default()
+    });
+    press(&mut cx, &format!("app-{SHELF}"));
+    press(&mut cx, "apps-add");
+    reads(&cx, &["Crosspond has to be updated first."]);
+    assert!(asked(&cx).is_empty());
 }
 
 #[test]
@@ -522,13 +546,9 @@ fn an_open_vote_shows_how_far_it_is_and_leads_whoever_it_waits_for_to_their_requ
 
 #[test]
 fn a_change_whose_block_has_come_waits_is_not_offered_again_and_shows_once_it_lands() {
-    let due = |step: Step| Pending {
-        height: HEIGHT,
-        change: step.change,
-        by: None,
-    };
+    let its_block_came = |step: Step| due(HEIGHT, step, None);
     let (mut cx, chain) = on_chain(Network {
-        waiting: both().into_iter().map(due).collect(),
+        waiting: both().into_iter().map(its_block_came).collect(),
         ..Network::default()
     });
     press(&mut cx, "app-identity");

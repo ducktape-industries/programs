@@ -29,6 +29,8 @@ ducklink = { workspace = true }
 agents-trait = { path = "../../traits/agents" }
 rooms-trait = { path = "../../traits/rooms" }
 conversations-contract = { path = "../conversations/contract", features = ["document"] }
+# what the network holds of a sealed message, and whose keys are in its conversation
+conversations-sealed = { path = "../../sdk/conversations-sealed", features = ["view"] }
 files-contract = { path = "../files/contract" }
 files-trait = { path = "../../traits/files" }
 resource-trait = { path = "../../traits/resource" }
@@ -45,7 +47,7 @@ seal = { path = "../../lib/seal" }
 sha2.workspace = true
 # the picker's emoji: Unicode's whole set in CLDR order, names, shortcodes, skin tones
 emojis = "0.9"
-identity-contract = { path = "../../system/identity/contract" }
+identity-role = { path = "../../roles/identity" }
 # why no AI account answers what an agent asks, and the account a press opens
 harness-provider-trait = { path = "../../traits/harness-provider" }
 # an agent's writing/thinking mark beside the message it answers, every conversation view's
@@ -60,7 +62,7 @@ abi.workspace = true
 image = { version = "0.25", default-features = false, features = ["jpeg", "png", "gif", "webp", "bmp"] }
 # an animated emoji shrunk frame by frame, each frame clearing the one before
 gif = "0.14"
-ownership-contract = { path = "../../system/ownership/contract" }
+ownership-role = { path = "../../roles/ownership" }
 # the record of how far the account read, which this view's notifier keeps with its devices
 notifications-trait = { path = "../../traits/notifications" }
 policy-view = { path = "../../sdk/policy-view" }
@@ -74,7 +76,8 @@ markdown = { path = "../../sdk/markdown" }
 fence-view = { path = "../../sdk/fence-view" }
 borsh.workspace = true
 borsh-json = { workspace = true }
-programs-contract = { path = "../../system/programs/contract" }
+programs-role = { path = "../../roles/programs" }
+validators-role = { path = "../../roles/validators" }
 
 [build-dependencies]
 sentences = { path = "../../sdk/sentences" }
@@ -90,6 +93,7 @@ identity = { path = "../../system/identity" }
 ownership = { path = "../../system/ownership" }
 programs = { path = "../../system/programs" }
 store = { path = "../../sdk/store" }
+# the interface a role vote is written by
 valset = { path = "../../system/valset" }
 scheduler = { path = "../../system/scheduler" }
 rig = { path = "../../sdk/rig" }

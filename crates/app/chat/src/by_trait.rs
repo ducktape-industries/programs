@@ -1,10 +1,14 @@
 //! What other programs of the network ask chat by a trait: of its rooms and how an account takes one
-//! away, and to hear of what happened at an address it subscribed to.
+//! away, and to hear of each write in them, of one handed to another owner, and of what happened at
+//! an address it subscribed to.
 use ::program::implements::Called;
 use ::program::{AccountNumber, Error, ExecCtx, Need, Principal, Program, QueryCtx};
+use identity_role::{CallsAccount as _, name_and_number};
 use resource_trait::{Access, Described, Removal, Resources, To, What};
+use rooms_trait::By;
 use store::{PageRequest, PageRows};
 use subscriber_trait::{Announcement, Subscriber};
+use written_trait::{Hearer, Written};
 
 use crate::program::Chat;
 use crate::{Op, RoomName};
@@ -17,12 +21,14 @@ pub(crate) fn needs(ctx: &QueryCtx, called: &Called) -> Result<Vec<Need>, Error>
     crate::gate::needs(ctx, &own(asked))
 }
 
+/// The one of this program's own ops that does what an op of the trait asks. A direct room it opens is
+/// named by the account's number alone, which [`rooms_trait::Rooms::open_direct`] puts its name to.
 fn own(asked: rooms_trait::Op) -> Op {
-    let rooms_trait::Op::Hear { room, address, on } = asked;
-    Op::Hear {
-        channel_id: room,
-        address,
-        on,
+    match asked {
+        rooms_trait::Op::OpenDirect { with } => Op::CreateDmChannel {
+            counterpart: with,
+            name: name_and_number("", with),
+        },
     }
 }
 
@@ -45,28 +51,36 @@ impl rooms_trait::Rooms for Chat {
     fn named(
         ctx: &QueryCtx,
         starts: String,
+        by: By,
         page: PageRequest,
     ) -> Result<PageRows<RoomName>, Error> {
-        Ok(crate::finding::named(ctx, false, &starts, &page)?.into())
+        let rooms = match by {
+            By::Name => crate::finding::named(ctx, false, &starts, &page)?,
+            By::Id => crate::finding::under(ctx, &starts, &page)?,
+        };
+        Ok(rooms.into())
     }
 
-    fn heard_in(
-        ctx: &QueryCtx,
-        address: String,
-        page: PageRequest,
-    ) -> Result<PageRows<RoomName>, Error> {
-        let rooms = crate::hearing::hearing(ctx, &address, &page)?;
-        Ok(crate::finding::as_named(ctx, rooms)?.into())
-    }
-
-    fn hear(ctx: &ExecCtx, room: String, address: String, on: bool) -> Result<(), Error> {
-        Chat::execute(ctx, own(rooms_trait::Op::Hear { room, address, on }))
+    fn open_direct(ctx: &ExecCtx, with: AccountNumber) -> Result<(), Error> {
+        let name = name_and_number(&ctx.called(with)?, with);
+        let counterpart = with;
+        Chat::execute(ctx, Op::CreateDmChannel { counterpart, name })
     }
 }
 
 impl Subscriber for Chat {
     fn heard(ctx: &ExecCtx, activity: Announcement) -> Result<(), Error> {
         crate::newcomers::announced(ctx, activity)
+    }
+}
+
+impl Hearer for Chat {
+    fn hears(ctx: &QueryCtx, kind: &str, id: &str) -> Result<bool, Error> {
+        Ok(crate::discussed::is_a_room(ctx, kind, id))
+    }
+
+    fn written(ctx: &ExecCtx, written: Written) -> Result<(), Error> {
+        crate::discussed::written(ctx, written)
     }
 }
 
@@ -87,6 +101,10 @@ impl Resources for Chat {
 
     fn describe(ctx: &QueryCtx, what: What) -> Result<Option<Described>, Error> {
         crate::discussed::describe(ctx, what)
+    }
+
+    fn changed_hands(ctx: &ExecCtx, key: &[u8]) -> Result<(), Error> {
+        crate::whose::changed_hands(ctx, key)
     }
 
     fn removal(

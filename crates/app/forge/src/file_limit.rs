@@ -10,10 +10,7 @@ use crate::ops::refusal_of;
 use crate::state::FILE_LIMIT;
 
 pub(crate) fn set(ctx: &ExecCtx, bytes: Option<u64>) -> Result<(), Error> {
-    programs_contract::by_the_vote_or_the_names_holder(
-        ctx,
-        "limits the size of a new file in git",
-    )?;
+    programs_role::by_the_vote_or_the_names_holder(ctx, "limits the size of a new file in git")?;
     match bytes {
         Some(bytes) => FILE_LIMIT.put(ctx, &bytes),
         None => FILE_LIMIT.remove(ctx),

@@ -1,7 +1,6 @@
 //! This device's MLS member of chat's sealed rooms, as conversations-sealed's `Holder`: the app
 //! host keeps it, and the view signs, sends and sees its ops land.
-use conversations_contract::Op;
-use conversations_sealed::{Holder, Sent, Words};
+use conversations_sealed::{Holder, Op, Sent, Words};
 use mls_view::mls_keys;
 use view::prelude::*;
 
@@ -80,7 +79,7 @@ mod tests {
         Located {
             tx: Tx {
                 receipt: Some(Receipt {
-                    program: ::conversations_contract::PROGRAM.into(),
+                    program: ::conversations::PROGRAM.into(),
                     outcome,
                     events: Vec::new(),
                     nested: Vec::new(),
@@ -97,7 +96,7 @@ mod tests {
         let _ = cx.host().stream::<NamedChanges>();
         cx.host().handle::<ChainTx>(|_| Ok(None));
         cx.host()
-            .handle::<Submit<::conversations_contract::Contract>>(|_| {
+            .handle::<Submit<::conversations::Conversations>>(|_| {
                 Ok(Submitted::InDoubt {
                     frame: [3; 32],
                     until: 9,

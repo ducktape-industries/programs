@@ -2,8 +2,8 @@
 //! statuses still pending end superseded, and each run's rows go with its hold on files. A program
 //! that takes the role `ci` asks for it as it arrives, and hears first which squashes wait for it.
 use ::program::{Error, ExecCtx, Range, invalid};
-use identity_contract::account_of;
-use scheduler_contract::again_next_block;
+use identity_role::account_of;
+use scheduler_role::again_next_block;
 use store::Set;
 
 use crate::state::STATUSES;

@@ -3,7 +3,7 @@
 //! what is kept of the text there is now answers for it, whatever has been deployed since.
 use ::program::{BlobId, QueryCtx};
 use borsh::{BorshDeserialize, BorshSchema, BorshSerialize};
-use identity_contract::AccountNumber;
+use identity_role::AccountNumber;
 
 use super::brought::{self, Brought};
 use super::folder::{self, Stands, ToolRead};

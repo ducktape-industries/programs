@@ -4,7 +4,7 @@ use std::collections::BTreeSet;
 
 use encryption_contract::{CopyState, Held, KeyCopy, Op, Version, ask};
 use error::Error;
-use mls_contract::Answer;
+use mls_role::Answer;
 use thing_keys::{Lent, Link, ThingKey, back_from};
 
 use crate::{Bound, Client, Opener, PageRequest};

@@ -22,7 +22,7 @@ path = "examples/chat-live.rs"
 required-features = ["examples"]
 
 [dependencies]
-identity-contract = { path = "../../system/identity/contract" }
+identity-role = { path = "../../roles/identity" }
 # the @ picker every view shares: its choices, matching, menu and token
 mention-view = { path = "../../sdk/mention-view" }
 view = { path = "../../sdk/view" }
@@ -30,14 +30,15 @@ serde.workspace = true
 serde_json.workspace = true
 ducklink = { workspace = true }
 chat-contract = { path = "../chat/contract" }
-conversations-contract = { path = "../conversations/contract", features = ["document"] }
+messaging-trait = { path = "../../traits/messaging" }
+conversation = { path = "../../lib/conversation", features = ["document"] }
 calls-trait = { path = "../../traits/calls" }
 file-reads = { path = "../../lib/file-reads" }
 # the closed folders and where threads open, sealed in the account's personal Files folder for chat
 files-sealed = { path = "../../sdk/files-sealed", features = ["view", "personal"] }
 # where a find's terms stand in a line, as pages' search marks them too
 words = { path = "../../lib/words" }
-crosspond-contract = { path = "../../system/crosspond/contract" }
+crosspond-trait = { path = "../../traits/crosspond" }
 hierarchy-trait = { path = "../../traits/hierarchy" }
 program = { path = "../../sdk/program", features = ["serde"] }
 abi.workspace = true
@@ -47,7 +48,7 @@ chat-sealed = { path = "../../sdk/chat-sealed" }
 mls-view = { path = "../../sdk/mls-view", features = ["view"] }
 # the account's device group and the archive its devices keep, so a new device opens earlier posts
 conversations-sealed = { path = "../../sdk/conversations-sealed", features = ["view"] }
-ownership-contract = { path = "../../system/ownership/contract" }
+ownership-role = { path = "../../roles/ownership" }
 policy-view = { path = "../../sdk/policy-view" }
 # code blocks, tables and headings drawn as forge-view draws them, with no parser
 markdown = { path = "../../sdk/markdown" }
@@ -67,12 +68,10 @@ forge = { path = "../forge" }
 huddle = { path = "../huddle" }
 files = { path = "../files" }
 files-trait = { path = "../../traits/files" }
+resource-trait = { path = "../../traits/resource" }
 identity = { path = "../../system/identity" }
 crosspond = { path = "../../system/crosspond" }
-access = { path = "../../system/access" }
-harness = { path = "../harness" }
-ownership = { path = "../../system/ownership" }
-programs = { path = "../../system/programs" }
+programs-role = { path = "../../roles/programs" }
 # `examples/chat-live.rs` and the chain-backed tests: the fake node
 scheduler = { path = "../../system/scheduler" }
 # a widget of chat's guide is held to what task answers

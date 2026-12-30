@@ -6,11 +6,11 @@ pub use files_contract::sealed::{EPOCH, WRAP};
 use std::collections::{BTreeMap, BTreeSet};
 
 use ::program::{
-    AccountNumber, BlobId, Error, ExecCtx, Principal, ProgramId, QueryCtx, Range, invalid,
-    not_found, unauthorized, unexpected_reply, wrong_state,
+    AccountNumber, BlobId, Error, ExecCtx, Principal, QueryCtx, Range, invalid, not_found,
+    unauthorized, wrong_state,
 };
 use abi::open::Open;
-use ownership_contract::{PolicyId, Writers};
+use ownership_role::{Of, Owned, PolicyId, Writers};
 
 use crate::commit::ReadBy;
 use crate::now::Tree;
@@ -33,40 +33,19 @@ fn admits(layout: &Layout) -> Admits {
 
 const NAME_ID: usize = 64;
 
-fn ownership_role(ctx: &QueryCtx) -> Result<ProgramId, Error> {
-    Ok(ctx.env().role(abi::role::OWNERSHIP)?.clone())
-}
-
-fn policy(ctx: &QueryCtx, id: PolicyId) -> Result<ownership_contract::Policy, Error> {
-    let ownership = ownership_role(ctx)?;
-    let mut id = id;
-    let mut seen = BTreeSet::from([id]);
-    loop {
-        let asked = ownership_contract::Query::Policy { id };
-        let found = match ctx
-            .query::<ownership_contract::Query, ownership_contract::Reply>(&ownership, &asked)?
-        {
-            ownership_contract::Reply::Policy(found) => found,
-            other => return Err(unexpected_reply(&ownership, "Policy", &other)),
-        };
-        let Some(found) = found else {
-            return Err(not_found(format!("ownership holds no policy #{id}")));
-        };
-        match found.switched_to {
-            Some(next) if seen.insert(next) => id = next,
-            _ => return Ok(found),
-        }
-    }
+fn rule(ctx: &QueryCtx, id: PolicyId) -> Result<Owned, Error> {
+    ownership_role::rule(ctx, Of::Policy(id))?
+        .ok_or_else(|| not_found(format!("ownership holds no policy #{id}")))
 }
 
 fn party(
     ctx: &QueryCtx,
-    party: &ownership_contract::Party,
+    party: &ownership_role::Party,
     into: &mut BTreeSet<AccountNumber>,
 ) -> Result<(), Error> {
     match party {
-        ownership_contract::Party::Account(_) | ownership_contract::Party::Group(_) => {
-            into.extend(ownership_contract::accounts_of(ctx, party)?);
+        ownership_role::Party::Account(_) | ownership_role::Party::Group(_) => {
+            into.extend(ownership_role::accounts_of(ctx, party)?);
             Ok(())
         }
         other => Err(unauthorized(format!(
@@ -76,9 +55,9 @@ fn party(
 }
 
 fn people(ctx: &QueryCtx, id: PolicyId, into: &mut BTreeSet<AccountNumber>) -> Result<(), Error> {
-    let policy = policy(ctx, id)?;
-    party(ctx, &policy.owner, into)?;
-    match &policy.write {
+    let rule = rule(ctx, id)?;
+    party(ctx, &rule.policy_owner, into)?;
+    match &rule.write {
         Writers::Anyone => Err(invalid(format!(
             "policy #{id} lets anyone in: a folder anyone reads is not sealed"
         ))),
@@ -100,20 +79,8 @@ fn readers(ctx: &QueryCtx, sealed: &SealedFolder) -> Result<BTreeSet<AccountNumb
 }
 
 fn revision(ctx: &QueryCtx, sealed: &SealedFolder) -> Result<u64, Error> {
-    let ownership = ownership_role(ctx)?;
-    let mut newest = 0;
-    for id in [sealed.read, sealed.recover] {
-        let asked = ownership_contract::Query::Revision { policy: id };
-        let stamp = match ctx
-            .query::<ownership_contract::Query, ownership_contract::Reply>(&ownership, &asked)?
-        {
-            ownership_contract::Reply::Revision(stamp) => stamp,
-            other => return Err(unexpected_reply(&ownership, "Revision", &other)),
-        };
-        let stamp = stamp.ok_or_else(|| not_found(format!("ownership holds no policy #{id}")))?;
-        newest = newest.max(stamp);
-    }
-    Ok(newest)
+    let read = rule(ctx, sealed.read)?.revision;
+    Ok(read.max(rule(ctx, sealed.recover)?.revision))
 }
 
 fn behind(
@@ -256,7 +223,7 @@ pub(crate) fn seal_folder(
 ) -> Result<(), Error> {
     let segments = empty_guarded(ctx, &path)?;
     let folder = join(&segments);
-    policy(ctx, audit)?;
+    rule(ctx, audit)?;
     let sealed = SealedFolder {
         read,
         recover,

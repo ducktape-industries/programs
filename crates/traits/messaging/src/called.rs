@@ -4,7 +4,7 @@ use std::collections::{BTreeMap, BTreeSet};
 use ::program::preview::{Preview, PreviewBody, first_lines};
 use ::program::{Error, QueryCtx};
 use design::names::Names;
-use identity_contract::{CallsAccount as _, face_of};
+use identity_role::{CallsAccount as _, known};
 
 use crate::{AccountNumber, Block, Mark, Notice, Principal, Resource, Span, at};
 
@@ -142,6 +142,6 @@ pub fn author_name(ctx: &QueryCtx, author: &Principal) -> Result<String, Error> 
 }
 
 fn author_names(ctx: &QueryCtx, author: &Principal) -> Result<Names, Error> {
-    let face = author.account().map(|number| face_of(ctx, number));
-    Ok(Names::of(face.transpose()?.flatten()))
+    let known = author.account().map(|number| known(ctx, number));
+    Ok(Names::of(known.transpose()?.flatten()))
 }

@@ -12,7 +12,7 @@ use crate::api::Ask as Forge;
 use crate::state::Talk;
 use forge_contract::{PageRequest, PageResponse, Query, Reply};
 use messaging_trait::{Address, Message};
-use ownership_contract::Writers;
+use ownership_role::Writers;
 
 pub(crate) const PAGE: PageRequest = PageRequest::every();
 /// A page of the repositories, which are all drawn, or of history, whose commits carry their whole
@@ -110,6 +110,7 @@ fn next_cursor(reply: &Reply) -> Option<&Vec<u8>> {
         Reply::MergeLine { page, .. } => page.next.as_ref(),
         Reply::Folder { page, .. } => page.next.as_ref(),
         Reply::Log { .. }
+        | Reply::ClosedAt(_)
         | Reply::RepoCards { .. }
         | Reply::ChangesListed(_)
         | Reply::RefsUnder(_)
@@ -204,13 +205,17 @@ pub(crate) struct Writing {
 }
 
 pub(crate) async fn writers(host: Host, program: String, repo: String) -> Result<Writing, Error> {
-    let policy = host.query(ownership_contract::ask::Effective {
-        program: program.clone(),
-        key: forge_contract::owned_repo_key(&repo),
+    let rule = host.query(ownership_role::ask::Rule {
+        of: ownership_role::Of::Item {
+            program: program.clone(),
+            key: forge_contract::owned_repo_key(&repo),
+        },
+        lets: Vec::new(),
     });
     let key = forge_contract::repo_key(&repo);
     let access = policy_view::link::access_writers(&host, &program, &key).await?;
-    let by_policy = (policy.await?).map_or(Writers::Anyone, |policy| policy.write);
+    let owned = rule.await?.map(ownership_role::read).transpose()?;
+    let by_policy = owned.map_or(Writers::Anyone, |owned| owned.write);
     let write = match access.clone() {
         Some(access) => policy_view::link::narrower(by_policy, access),
         None => by_policy,

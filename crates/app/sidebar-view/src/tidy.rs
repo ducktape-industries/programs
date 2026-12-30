@@ -9,7 +9,7 @@ mod tests;
 use std::collections::{BTreeMap, BTreeSet};
 
 use abi::open::Open;
-use agents_trait::{Mark, PageRequest, Where};
+use agents_trait::{PageRequest, Which, Work};
 use files_sealed::settings::{self, Field, Kind, Shared, Value, Write};
 use messaging_trait::{Address, Block, Message, Principal, Resource};
 use question_view::{Asked, Opened, Question, Talk};
@@ -479,19 +479,22 @@ async fn read_answer(
 enum Came {
     Answered(Heard),
     /// Not answered yet, with the mark of the turn its agent has for it, if it has one.
-    Open(Option<Mark>),
+    Open(Option<Box<Work>>),
 }
 
 /// The turn is read before the answer, so one that is over has its answer in what is read after it.
 async fn read_ask(host: Host, resource: Resource, account: u64, agent: u64) -> Result<Came, Error> {
-    let marks = host.query(agents_trait::ask::Marks {
-        of: Where::At(Address::of(resource.clone())),
+    let marks = host.query(agents_trait::ask::At {
+        which: Which::At(Address::of(resource.clone())),
         page: PageRequest::first(1),
     });
     let marks = marks.await;
     match read_answer(host, resource, account, agent).await? {
         Some(answer) => Ok(Came::Answered(answer)),
-        None => Ok(Came::Open(marks?.items.iter().find_map(Open::read))),
+        None => {
+            let mark = marks?.items.iter().find_map(Open::read);
+            Ok(Came::Open(mark.map(Box::new)))
+        }
     }
 }
 
@@ -513,7 +516,7 @@ pub(crate) struct Tidy {
     pub(crate) offered: Offered,
     asking: Option<Task<()>>,
     reading: Option<(Awaited, Task<()>)>,
-    mark: Option<Mark>,
+    mark: Option<Work>,
     turns: Turns,
     pub(crate) in_doubt: bool,
     in_sight: Option<line::InSight>,
@@ -545,7 +548,7 @@ impl Sidebar {
         let asked_in = self.tidying().and_then(|tidying| tidying.talk);
         let held = asked_in.or_else(|| self.tidied().and_then(|tidied| tidied.talk));
         held.is_some_and(|opened| {
-            let key = (self.desk.rows).key(&opened.at.program, &opened.path.join("/"));
+            let key = (self.desk.rows).key(&opened.at.program, &opened.at.id);
             self.desk.rows.key(&filed.program, &filed.item) == key
         })
     }
@@ -635,7 +638,7 @@ impl Sidebar {
     /// What the agent asked is doing for the ask, once it has a turn for it.
     fn tidier_does(&self) -> Option<Doing> {
         let mark = self.tidy.mark.as_ref()?;
-        Some(self.tidy.turns.doing(mark.conversation, &mark.state))
+        Some(self.tidy.turns.doing(mark))
     }
 
     fn open_ask(&self, ask: &str) -> Option<Tidying> {
@@ -818,7 +821,7 @@ impl Sidebar {
                 self.tidy_answered(tidying, answer, cx);
             }
             Ok(Came::Answered(_)) => {}
-            Ok(Came::Open(mark)) => self.tidier_is_at(mark, cx),
+            Ok(Came::Open(mark)) => self.tidier_is_at(mark.map(|mark| *mark), cx),
             Err(refusal) => cx.log_refused("reading Tidy's answer", &refusal),
         }
     }
@@ -832,7 +835,7 @@ impl Sidebar {
         cx.notify();
     }
 
-    fn tidier_is_at(&mut self, mark: Option<Mark>, cx: &mut Context<Self>) {
+    fn tidier_is_at(&mut self, mark: Option<Work>, cx: &mut Context<Self>) {
         let works_in = mark.as_ref().map(|mark| mark.conversation);
         let said = self.tidy_says();
         self.tidy.mark = mark;

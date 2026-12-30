@@ -197,11 +197,12 @@ fn place_of(at: &Address) -> String {
 
 async fn head_of(host: &Host, at: &Address) -> Result<Option<u64>, Error> {
     let asked = messaging_trait::ask::Heads {
-        of: Places::These(vec![at.clone()]),
+        of: Places::one(at.clone()),
         page: PageRequest::first(1),
     };
-    let heads = host.query(asked).await?;
-    Ok(heads.items.into_iter().next().map(|head| head.newest))
+    let heads = host.query(asked).await?.items;
+    let head = heads.first().and_then(|head| head.read());
+    Ok(head.and_then(|head| head.newest))
 }
 
 /// The message a link names and the place it is read at, whichever thread of it the link names, where the

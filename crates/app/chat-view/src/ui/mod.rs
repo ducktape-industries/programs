@@ -133,6 +133,20 @@ pub fn render(chat: &Chat, ladder: &Ladder, cx: &mut Context<Chat>) -> impl Into
     }
 }
 
+fn inbox(chat: &Chat, cx: &mut Context<Chat>, theme: &Theme, ladder: &Ladder) -> Stateful<Div> {
+    let close = cx.listener(|chat, _: &ClickEvent, _, cx| {
+        chat.close_inbox();
+        cx.notify();
+    });
+    let nav = design::Nav::back(1, close);
+    div()
+        .id("chat-inbox")
+        .flex_1()
+        .min_w(px(0.))
+        .h_full()
+        .child(crate::inbox::screen(chat, nav, theme, ladder))
+}
+
 fn connected(
     chat: &Chat,
     cx: &mut Context<Chat>,
@@ -145,17 +159,10 @@ fn connected(
         Some(side) => side.rest(main),
         None => main,
     };
-    let main = match (chat.inbox_open, &chat.inbox, &chat.room) {
-        (true, Some(inbox), _) => main(
-            div()
-                .id("chat-inbox")
-                .flex_1()
-                .min_w(px(0.))
-                .h_full()
-                .child(inbox.clone()),
-        ),
-        (_, _, Some(open)) => main(room::render(chat, open, cx, theme, ladder)),
-        _ => main(sidebar::render(chat, cx, theme, ladder)),
+    let main = match (chat.inbox_open, &chat.room) {
+        (true, _) => main(inbox(chat, cx, theme, ladder)),
+        (false, Some(open)) => main(room::render(chat, open, cx, theme, ladder)),
+        (false, None) => main(sidebar::render(chat, cx, theme, ladder)),
     };
     let panes = div()
         .id("chat-panes")
@@ -163,7 +170,7 @@ fn connected(
         .flex()
         .size_full()
         .child(main);
-    let room_drawn = chat.room.is_some() && !(chat.inbox_open && chat.inbox.is_some());
+    let room_drawn = chat.room.is_some() && !chat.inbox_open;
     let room_kept = match room_drawn {
         true => None,
         false => chat.room_out_of_sight("chat-room", cx),

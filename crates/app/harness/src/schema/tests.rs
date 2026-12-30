@@ -55,11 +55,13 @@ pub(crate) fn code_with(schema: &BorshSchemaContainer) -> Vec<u8> {
 
 fn said_once<P>(with_tools: bool, say: impl FnOnce() -> Vec<u8>) -> Vec<u8> {
     static SAID: Mutex<BTreeMap<(&str, bool), Vec<u8>>> = Mutex::new(BTreeMap::new());
-    SAID.lock()
-        .unwrap()
-        .entry((type_name::<P>(), with_tools))
-        .or_insert_with(say)
-        .clone()
+    let which = (type_name::<P>(), with_tools);
+    let said = SAID.lock().unwrap().get(&which).cloned();
+    said.unwrap_or_else(|| {
+        let code = say();
+        SAID.lock().unwrap().insert(which, code.clone());
+        code
+    })
 }
 
 pub(crate) fn packed<P: Program>() -> Vec<u8>

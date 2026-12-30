@@ -1,7 +1,7 @@
 //! The faces of Now: an agent at work inside a rim that goes round, one at rest asleep, and one that
 //! goes from the first to the second before the reader's eyes, or back. A row at rest keeps the room
 //! its face is drawn in until the face is small, and no row waits for one.
-use identity_contract::Being;
+use identity_role::Nature;
 use view::StyleRefinement;
 use view::design::{CHANGE, Rim, SINK, Stirs, rem};
 use view::faces::Known;
@@ -57,7 +57,7 @@ impl Stands {
 impl Now {
     pub(super) fn is_an_agent(&self, account: u64) -> bool {
         let being = self.accounts.faces().of(account).being;
-        matches!(being, Known::Is(Being::Agent { .. }))
+        matches!(being, Known::Is(Nature::Agent { .. }))
     }
 
     pub(super) fn face_at_work(&self, shown: &Works, look: &Look) -> AnyElement {

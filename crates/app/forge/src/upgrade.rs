@@ -6,7 +6,7 @@ use moves::Move;
 use crate::Op;
 use crate::change_lists::note_page;
 use crate::held::link_page;
-use crate::listing::{has_hand_overs_told, index_repos};
+use crate::listing::index_repos;
 use crate::state::{
     CALLED, CALLED_WHOLE, CHANGES_BY_AUTHOR, CHANGES_BY_STATE, CHANGES_LISTED, COUNTED, IndexWalk,
     LINKS, MERGE_STAGED, NAMED, NAMED_BY_CHANGES, REPO_COUNT, REPO_INDEX, REPOS_BY_OWNER,
@@ -19,7 +19,6 @@ pub(crate) const ASKS: &[&str] = &[notifications_trait::NAME];
 const OLD_COLLECTION: [&str; 3] = ["collection", "collect-again", "collect-swept"];
 const NAMED_WHILE_COLLECTED: [&str; 2] = ["unreached-named/", "unreached-newest"];
 const STAGES_BY_OBJECT: [&str; 2] = ["collect-staged/", "collect-staged-by/"];
-const REPOSITORIES_LISTED: &str = "repositories listed";
 
 pub(crate) const MOVES: &[Move] = &[
     Move::new("staged squashes by place", |ctx, after| {
@@ -29,7 +28,7 @@ pub(crate) const MOVES: &[Move] = &[
     Move::new("reviews asked, told", |ctx, after| {
         tell_reviews_page(ctx, after, None)
     }),
-    Move::new(REPOSITORIES_LISTED, |ctx, _| {
+    Move::new("repositories listed", |ctx, _| {
         Ok(moves::more(!index_repos(ctx, 128)?))
     })
     .whole_at(REPOS_INDEXED.table(), |ctx| {
@@ -117,10 +116,6 @@ fn counting_begins(ctx: &ExecCtx) {
 }
 
 pub(crate) fn upgraded(ctx: &ExecCtx) -> Result<(), Error> {
-    let is_told_only_from_now = has_hand_overs_told(ctx)?;
-    if is_told_only_from_now {
-        moves::begin_again(ctx, MOVES, REPOSITORIES_LISTED);
-    }
     moves::land(ctx, ASKS, &Op::CarryOn, work)
 }
 
@@ -137,7 +132,7 @@ fn work(ctx: &ExecCtx) -> Result<(), Error> {
     }
     let more_waits = crate::placing::has_more(ctx)? || crate::counts::has_more(ctx)?;
     if more_waits {
-        scheduler_contract::again_in_turn(ctx, &Op::CarryOn);
+        scheduler_role::again_in_turn(ctx, &Op::CarryOn);
     }
     Ok(())
 }

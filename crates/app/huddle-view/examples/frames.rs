@@ -108,23 +108,23 @@ fn line(touch: bool, dark: bool) -> Line {
             },
         })
     });
-    cx.host().handle::<Ask<identity::Identity>>(|query| {
+    cx.host().handle::<Ask<identity_role::Contract>>(|query| {
         let people = [
             (ADA, "Ada Lovelace"),
             (BO, "Bo Diddley"),
             (CY, "Cy Twombly"),
         ];
-        let accounts = people.map(|(number, name)| identity::Account {
+        let accounts = people.map(|(number, name)| identity_role::Account {
             number,
-            card: identity::Card {
+            card: identity_role::Card {
                 name: name.into(),
                 avatar: None,
                 bio: None,
                 updated_at: 0,
             },
-            control: identity::mock::user(number),
+            control: identity_role::mock::user(number),
         });
-        let held = identity::mock::held(&accounts, &query);
+        let held = identity_role::mock::held(&accounts, &query);
         Ok(held.unwrap_or_else(|| panic!("unexpected identity query: {query:?}")))
     });
     let sessions = cx.host().stream::<HostSession>();
@@ -132,7 +132,8 @@ fn line(touch: bool, dark: bool) -> Line {
     let route = cx.host().stream::<HostRoute>();
     let (width, height) = if touch { PHONE } else { DESK };
     cx.simulate_resize(width, height);
-    cx.host().runs(&[huddle_contract::VOICE]);
+    cx.host()
+        .fills(voice_agents_trait::NAME, Some("acme/voices"));
     cx.open::<Huddle>();
     if touch {
         cx.simulate_touch(true);

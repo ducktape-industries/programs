@@ -3,7 +3,7 @@
 //! page by a recipe on somebody's computer.
 use ::program::{Error, ExecCtx, Range};
 use moves::Move;
-use scheduler_contract::again_in_turn;
+use scheduler_role::again_in_turn;
 
 use crate::state::{CALLED, ENDED, ENTRIES, FeedId, KNOWN, LATEST, STANDS};
 use crate::{Op, telling};

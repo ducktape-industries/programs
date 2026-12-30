@@ -1,0 +1,19 @@
+[package]
+name = "other-ownership"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish = false
+
+[dependencies]
+abi = { workspace = true }
+borsh = { workspace = true }
+identity-role = { path = "../../roles/identity" }
+ownership-role = { path = "../../roles/ownership" }
+program = { path = "../../sdk/program" }
+resource-trait = { path = "../../traits/resource" }
+store = { path = "../../sdk/store" }
+
+[dev-dependencies]
+conformance = { path = "../../sdk/conformance" }
+programs-contract = { path = "../../system/programs/contract" }

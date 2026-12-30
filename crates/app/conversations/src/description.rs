@@ -344,12 +344,9 @@ pub fn describe(op: &Op) -> Description {
                 field("id", Value::text(id)),
             ],
         ),
-        Op::Move { program, limit } => (
+        Op::Move { program, .. } => (
             "Take over a program's history",
-            vec![
-                field("program", Value::text(program)),
-                field("limit", Value::text(limit.to_string())),
-            ],
+            vec![field("program", Value::text(program))],
         ),
         Op::Relay {
             resource,

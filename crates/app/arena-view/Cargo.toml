@@ -24,4 +24,4 @@ rides = "arena"
 
 [dev-dependencies]
 arena = { path = "../arena" }
-identity = { path = "../../system/identity" }
+identity-role = { path = "../../roles/identity" }

@@ -1,7 +1,7 @@
 //! The votes that are open: what each would change, who asked for it and who agreed, and what its
 //! reader can do about it, whatever became of it meanwhile.
 use abi::open::Open;
-use programs::{Change, Entry, Step};
+use programs_role::{Change, Entry, Step};
 use valset::protocol::{Activation, Upgrade};
 use valset::{Asked, Begin, Later, Motion, Op, Part, Setting as Voted, Waiting, WebUpdate};
 use view::methods::LinkPlace;
@@ -34,7 +34,7 @@ fn sets(program: &str, expected: Option<u8>) -> Step {
 }
 
 fn schedules(changes: Vec<Step>) -> Part {
-    let together = programs::Op::ScheduleTogether {
+    let together = programs_role::Op::Schedule {
         blocks: 60,
         changes,
     };
@@ -148,10 +148,10 @@ fn a_vote_for_many_things_names_each_and_its_title_leaves_none_unsaid() {
         previous: None,
         archive: blob(8),
     });
-    let lets_it = halo_contract::Op::ChangeOptional {
+    let lets_it = halo_role::Op::Permit {
         program: "ducktape-industries/egress".into(),
-        add: vec![abi::role::halo::Capability::Http],
-        remove: Vec::new(),
+        add: halo_role::Grants::default(),
+        optional: vec![halo_role::Capability::Http],
     };
     let motion = Motion::Together(vec![
         new_core(),
@@ -269,7 +269,7 @@ fn a_vote_about_a_computer_names_it_and_whose_it_is() {
 #[test]
 fn a_vote_says_once_when_a_network_of_so_few_validators_stops() {
     let out = |n: usize| {
-        let op = halo_contract::Op::TakeOut { node: node_key(n) };
+        let op = halo_role::Op::TakeOut { node: node_key(n) };
         part(abi::role::HALO, abi::encode(&op))
     };
     let promotes = Motion::Promote { key: node_key(4) };
@@ -331,6 +331,19 @@ fn a_change_only_its_program_can_name_is_told_in_that_programs_words() {
     let fold = part(abi::role::PROGRAMS, abi::encode(&programs::Op::Fold));
     let cx = open(asked_by_kevin(&fold.motion(), ""));
     reads(&cx, &["Files is looked at"]);
+    for (role, keeper) in KEEPERS {
+        let says = format!("{keeper} is told something");
+        let told = || part(role, vec![1]);
+        let of = |motion: &Motion| {
+            open(Net {
+                keepers: KEEPERS,
+                ..asked_by_kevin(motion, "")
+            })
+        };
+        reads(&of(&told().motion()), &[&says]);
+        let both = Motion::Together(vec![fold.clone(), told()]);
+        reads(&of(&both), &[&format!("{says}, with 1 other change")]);
+    }
     let unknown = part("weather", vec![1]);
     let cx = open(asked_by_kevin(&unknown.motion(), ""));
     reads(
@@ -372,9 +385,10 @@ fn everyone_who_was_asked_is_asked_again_once_nobody_is_left_to_answer() {
     let mut cx = open(declined(&[]));
     reads(&cx, &["Ask them again"]);
     press(&mut cx, &named("ask", &motion));
-    let again = Op::Ask {
+    let again = Op::Propose {
         motion: motion.clone(),
         note: note.into(),
+        from: None,
     };
     assert_eq!(sent(&cx), [again]);
 }
@@ -439,12 +453,12 @@ fn a_vote_of_a_later_kind_is_shown_with_what_to_update_and_nothing_to_press_on_i
     let ask = format!("network-ask-{}", vote_view::open::id(later.bytes()));
     has_none(&cx, &[&ask]);
     press(&mut cx, "network-to-software");
-    assert!(visited(&cx).ends_with("ducktape-industries/updates"));
+    assert!(visited(&cx).ends_with("/software"));
 }
 
 #[test]
 fn a_vote_never_names_somebody_of_a_linked_network_as_the_one_here_of_their_name() {
-    let lets_them_update = programs::Op::LetUpdate {
+    let lets_them_update = programs_role::Op::LetUpdate {
         account: AFAR,
         may: true,
     };
@@ -541,7 +555,7 @@ fn a_vote_that_passes_goes_from_an_open_page() {
     approve(&mut cx, &held, &motion, &[3]);
     reads(&cx, &[NONE]);
     press(&mut cx, "network-to-software");
-    assert!(visited(&cx).ends_with("ducktape-industries/updates"));
+    assert!(visited(&cx).ends_with("/software"));
 }
 
 #[test]

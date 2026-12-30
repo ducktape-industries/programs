@@ -3,8 +3,8 @@
 use std::collections::{BTreeMap, BTreeSet};
 
 use ::program::view::WORDS_SECTION;
-use ::program::{Error, QueryCtx, not_found, unexpected_reply};
-use programs_contract::Section;
+use ::program::{Error, QueryCtx, not_found};
+use programs_role::{Section, ask};
 use serde::Deserialize;
 
 use crate::state::WORDINGS;
@@ -79,21 +79,17 @@ pub(crate) fn sentences(
 }
 
 fn packs(ctx: &QueryCtx, program: &str) -> Result<Vec<Pack>, Error> {
-    let role = ctx.env().role(abi::role::PROGRAMS)?.clone();
-    let asked = programs_contract::Query::CarriedBy {
-        program: program.to_owned(),
+    let carried = ctx.ask_role(ask::Carries {
+        programs: vec![program.to_owned()],
         sections: vec![WORDS_SECTION.to_owned()],
-    };
-    let carried = match ctx.query::<_, programs_contract::Reply>(&role, &asked)? {
-        programs_contract::Reply::CarriedBy(carried) => carried,
-        other => return Err(unexpected_reply(&role, "CarriedBy", &other)),
-    };
-    let Some(sections) = carried else {
+        page: PageRequest::first(1),
+    })?;
+    let Some(its) = carried.items.into_iter().next() else {
         return Err(not_found(format!(
-            "no program {program} runs on this network: {role}'s Programs lists those that do, by their full names"
+            "no program {program} runs on this network: whoever fills the programs role lists those that do, by their full names, as Carries is asked with no program"
         )));
     };
-    let words = match sections.into_iter().next() {
+    let words = match its.sections.into_iter().next() {
         Some(Section::Read(words)) => words,
         Some(Section::Unread(why)) => return Err(not_found(why)),
         Some(Section::Absent) | None => {

@@ -11,16 +11,17 @@ pub(crate) mod proven;
 pub(crate) mod reaching;
 pub(crate) mod standing;
 
+use std::collections::BTreeSet;
+
 use ::program::Principal;
 use ::program::{
     Ctx, Error, ExecCtx, MessageId, Origin, Outcome, QueryCtx, Range, Reply as Wanted,
-    already_exists, code, invalid, not_found, stale, unauthorized, unexpected_reply, wrong_state,
+    already_exists, code, invalid, not_found, stale, unauthorized, wrong_state,
 };
 use abi::Refusal;
-use abi::open::Open;
+use abi::open::{Later, Open};
 use abi::protocol;
-use identity_contract as identity;
-use valset_contract as validators;
+use identity_role as identity;
 
 use crosspond_contract::RELAY_LANE;
 
@@ -44,7 +45,7 @@ use crate::{
 };
 
 pub(crate) fn open_lanes(ctx: &ExecCtx) -> Result<(), Error> {
-    halo_contract::open_lane(ctx, RELAY_LANE, halo_contract::Class::Client)
+    halo_role::open_lane(ctx, RELAY_LANE, halo_role::Class::Client)
 }
 
 pub(crate) fn init(ctx: &ExecCtx, params: &[u8]) -> Result<(), Error> {
@@ -97,11 +98,9 @@ fn published(ctx: &ExecCtx, params: &[u8]) -> Result<(), Error> {
 }
 
 fn founded(ctx: &QueryCtx) -> Option<protocol::Founding> {
-    use validators::{Query, Reply};
-    let valset = ctx.env().role(abi::role::VALIDATORS).ok()?.clone();
-    match ctx.query::<Query, Reply>(&valset, &Query::ProtocolStart) {
-        Ok(Reply::ProtocolStart(Some(protocol::Start::Created(founding)))) => Some(founding),
-        _ => None,
+    match validators_role::settings(ctx, None).ok()?.start? {
+        protocol::Start::Created(founding) => Some(founding),
+        protocol::Start::Imported { .. } => None,
     }
 }
 
@@ -339,8 +338,8 @@ fn kept_from(ctx: &QueryCtx, holder: &Holder) -> String {
     };
     format!(
         "only {}, whom the validators' vote named for it (Hold), or the vote does this. {}",
-        programs_contract::one_of(accounts),
-        programs_contract::asked_of_accounts_or_the_vote(ctx, accounts, &by_vote)
+        programs_role::one_of(accounts),
+        programs_role::asked_of_accounts_or_the_vote(ctx, accounts, &by_vote)
     )
 }
 
@@ -379,12 +378,7 @@ fn next_link(ctx: &ExecCtx) -> Result<LinkId, Error> {
 }
 
 fn seated(ctx: &QueryCtx) -> Result<Vec<Vec<u8>>, Error> {
-    use validators::{Query, Reply};
-    let valset = ctx.env().role(abi::role::VALIDATORS)?.clone();
-    match ctx.query::<Query, Reply>(&valset, &Query::Validators)? {
-        Reply::Validators(keys) => light::seated(&keys),
-        other => Err(unexpected_reply(&valset, "Validators", &other)),
-    }
+    light::seated(&validators_role::validators(ctx)?)
 }
 
 fn ours(ctx: &QueryCtx) -> Result<[u8; 32], Error> {
@@ -728,22 +722,14 @@ pub(crate) fn port(ctx: &ExecCtx, role: String, mut from: Vec<LinkId>) -> Result
 }
 
 fn name_of(ctx: &QueryCtx, account: AccountNumber) -> Result<String, Error> {
-    use identity_contract::{Query, Reply};
-    let identity = ctx.env().role(abi::role::IDENTITY)?.clone();
-    match ctx.query::<Query, Reply>(&identity, &Query::Profile { number: account })? {
-        Reply::Profile(Some(profile)) => Ok(profile.name),
-        Reply::Profile(None) => Err(not_found(format!("account {account} has no profile"))),
-        other => Err(unexpected_reply(&identity, "Profile", &other)),
-    }
+    let profile = ctx.ask_role(identity::ask::Profile { number: account })?;
+    profile
+        .map(|profile| profile.name)
+        .ok_or_else(|| not_found(format!("account {account} has no profile")))
 }
 
 fn crossing(ctx: &QueryCtx, account: AccountNumber) -> Result<Option<Open<Crossing>>, Error> {
-    use identity_contract::{Query, Reply};
-    let identity = ctx.env().role(abi::role::IDENTITY)?.clone();
-    match ctx.query::<Query, Reply>(&identity, &Query::Crossing { number: account })? {
-        Reply::Crossing(card) => Ok(card),
-        other => Err(unexpected_reply(&identity, "Crossing", &other)),
-    }
+    ctx.ask_role(identity::ask::Crossing { number: account })
 }
 
 fn people_of(
@@ -866,7 +852,7 @@ async fn commit(
         told,
         about,
     } = sending;
-    if from & identity_contract::FOREIGN != 0 {
+    if from & identity::FOREIGN != 0 {
         return Err(unauthorized(format!(
             "account {from} belongs to another network: it sends over no link from here"
         )));
@@ -1133,7 +1119,6 @@ pub(crate) fn deliver_pictures(
 ) -> Result<(), Error> {
     let row = open_link(ctx, id)?;
     peer_of(id, &row)?;
-    let identity = ctx.env().role(abi::role::IDENTITY)?.clone();
     for Picture {
         account,
         kind,
@@ -1159,24 +1144,40 @@ pub(crate) fn deliver_pictures(
             )));
         }
         AWAITED.remove(ctx, &key);
-        let whole = identity::Op::Recrossed {
-            link: id,
-            account,
-            card,
-            pictured: true,
-        };
-        ctx.emit_raw(identity.clone(), abi::encode(&whole), Wanted::None);
+        if came_over(ctx, id, account)? {
+            show_again(ctx, id, account, card, true, Wanted::None)?;
+        }
     }
     Ok(())
 }
 
-pub(crate) fn meet(ctx: &ExecCtx) -> Result<(), Error> {
-    use halo_contract::{Query, Reply};
-    let halo = ctx.env().role(abi::role::HALO)?.clone();
-    let named = match ctx.query::<Query, Reply>(&halo, &Query::Coordinators)? {
-        Reply::Coordinators(coordinators) => coordinators,
-        other => return Err(unexpected_reply(&halo, "Coordinators", &other)),
+fn came_over(ctx: &QueryCtx, link: LinkId, account: AccountNumber) -> Result<bool, Error> {
+    let asked = identity::ask::OfForeign { link, account };
+    Ok(ctx.ask_role(asked)?.is_some())
+}
+
+/// The card of somebody who came over already: identity would make whoever never did an account by it.
+fn show_again(
+    ctx: &ExecCtx,
+    link: LinkId,
+    account: AccountNumber,
+    card: Open<Crossing>,
+    pictured: bool,
+    wanted: Wanted,
+) -> Result<(), Error> {
+    let identity = ctx.env().role(abi::role::IDENTITY)?.clone();
+    let again = identity::Op::Crossed {
+        link,
+        account,
+        card,
+        pictured,
     };
+    ctx.emit_raw(identity, abi::encode(&again), wanted);
+    Ok(())
+}
+
+pub(crate) fn meet(ctx: &ExecCtx) -> Result<(), Error> {
+    let named = ctx.ask_role(halo_role::ask::Coordinators)?;
     let kept = crate::state::MEETING.get(ctx)?.unwrap_or_default();
     if kept != named {
         crate::state::MEETING.put(ctx, &named);
@@ -1265,6 +1266,23 @@ fn crossed(
     })
 }
 
+/// What a packet that brings no card of its sender says of them, older than any card.
+fn name_alone(link: LinkId, account: AccountNumber, name: String) -> identity::Op {
+    let card = Crossing {
+        name,
+        avatar: None,
+        updated_at: 0,
+        nature: Open::carried(Vec::new()),
+        keys: Later::default(),
+    };
+    identity::Op::Crossed {
+        link,
+        account,
+        card: Open::of(&card),
+        pictured: false,
+    }
+}
+
 fn unfilled(port: &str) -> Refusal {
     Refusal::new(
         code::UNSUPPORTED,
@@ -1280,6 +1298,7 @@ fn take(
     peer: LinkId,
     name: &str,
     taking: proven::Taking,
+    came: &mut BTreeSet<AccountNumber>,
 ) -> Result<(), Error> {
     let proven::Taking {
         packet,
@@ -1299,7 +1318,7 @@ fn take(
     }
     let to_crosspond_itself = packet.port == abi::role::CROSSPOND;
     if to_crosspond_itself {
-        given::refresh(ctx, id, people)?;
+        given::refresh(ctx, id, people, came)?;
         ends::heard(ctx, id, &packet)?;
         return settled(Ok(Vec::new()));
     }
@@ -1316,12 +1335,10 @@ fn take(
         )));
     }
     let identity = env.role(abi::role::IDENTITY)?.clone();
-    let mut issue = identity::Op::Foreign {
-        link: id,
-        account: packet.from,
-        name: packet.name,
-    };
+    let mut issue = name_alone(id, packet.from, packet.name);
+    came.insert(packet.from);
     for (account, card) in people {
+        came.insert(account);
         let crossed = crossed(ctx, id, account, card)?;
         if account == packet.from {
             issue = crossed;

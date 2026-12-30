@@ -1,8 +1,10 @@
 //! The workspace extension's words: a tool call a program makes for an agent, routed by the labels it
 //! wants of a machine, or to the node it names, and how far each agent's shell reaches on a node. A call
 //! answers its node and an http `Response` whole, or streams what `told` names.
+#![allow(deprecated)]
+
 use borsh::{BorshDeserialize, BorshSchema, BorshSerialize};
-use identity_contract::AccountNumber;
+use identity_role::AccountNumber;
 
 pub use abi::role::halo::http::Response;
 pub use halo_queue::{Answer, Delivery, End, Event, Row, stream};
@@ -128,11 +130,14 @@ pub enum Op {
     } = 13,
     #[tool_op(ends = at_once, description = "For the program that made a call alone, which names it by the delivery it asked for: end it, streamed or answered whole. The run that waits on it is answered queue_withdrawn, a call no node claimed is claimed by none, and the node it is on stops its command. An agent ends a call of its own with harness's LetGo. A program that may want to end a call it is answered whole asks it with Named. Refused when no open call, or more than one, is delivered so; one asked with Whole is named by nothing.", example = crate::examples::withdraw)]
     Withdraw { delivery: Delivery } = 14,
-    #[tool_op(ends = at_once, description = "Sent by itself: halo has the scheduler run it on workspace when a node stops running it or takes less of its work (workspace named it with Hear). Any account, or a node an account claimed, may send it once a node holds workspace's placement no more: up to limit of the calls it was handed or claimed end refused queue_node_lost, and of a computer off halo's list, what each agent reaches there goes too. Answers whether more are left, which a scheduled run books itself again for in the next block; a node that still holds the placement loses nothing. Once none is, a scheduled run goes on to Unroutable.", returns = bool, example = crate::examples::lost)]
+    #[tool_op(ends = at_once, description = "Sent by itself: once a node stopped running workspace or took less of its work, workspace goes through what it had been handed, a page a block. Any account, or a node an account claimed, may send it once a node holds workspace's placement no more: up to limit of the calls it was handed or claimed end refused queue_node_lost, and of a computer off halo's list, what each agent reaches there goes too. Answers whether more are left, which a scheduled run books itself again for in the next block; a node that still holds the placement loses nothing. Once none is, a scheduled run goes on to Unroutable.", returns = bool, example = crate::examples::lost)]
     Lost { node: Vec<u8>, limit: u64 } = 15,
     #[tool_op(ends = at_once, description = "Sent by itself, as Lost goes on to when a node takes less of workspace's work; any account, or a node an account claimed, may send it. Of up to limit queued calls after one, each that no node's slot takes any more is refused, as RouteTo would refuse it now. Answers the call to go on after, or null once none is left; a scheduled run books itself again for the next block to go on.", returns = Option<u64>, example = crate::examples::unroutable)]
     Unroutable { after: Option<u64>, limit: u64 } = 16,
-    #[tool_op(ends = at_once, description = "Sent by itself: workspace names Lost to halo as the op it hears each node that stops running it by. Its placed code sends it when it loads and halo names no such op for workspace yet. Any account, or a node an account claimed, may.", example = crate::examples::hear)]
+    #[deprecated(
+        note = "send nothing: halo tells workspace by itself of a computer that runs it no more or takes less of its work"
+    )]
+    #[tool_op(ends = at_once, description = "Does nothing. Code of workspace on a computer from before halo told it of its computers sent this as it loaded.")]
     Hear = 17,
     #[tool_op(ends = at_once, description = "A node, with its own key, says that the command of a call it was on, which was withdrawn or expired before the node answered it, is stopped or never started there: the row that asks the node to stop it goes. assigned is the block the call became the node's at.", example = crate::examples::stopped)]
     Stopped { call: u64, assigned: u64 } = 18,
@@ -160,7 +165,7 @@ pub enum Op {
         carry: Option<Vec<u8>>,
         reads: Option<Vec<u8>>,
     } = 22,
-    #[tool_op(ends = at_once, description = "The owner of a computer alone: open a folder to an agent there, or close one, and leave the rest as it is. open names each path with writable, false where reading is enough, and gives one open already the writable named; close closes each; connect and disconnect are the TCP ports of a full reach. An agent that needs a folder asks its owner for exactly that one, as a request in approvals; one they entrusted with this op may only close and disconnect as them, unless they agreed ahead to all it asks (AgreeAhead). One that stands so already changes nothing. Refused when the agent would still reach a path it closes through another that is open, naming it, and when it takes a path from an unconfined reach or a port from one that is not full, which list none: Reach sets the whole. With every path closed the agent still runs commands in its own folder there: halo's ChangeTerms takes it off the computer. A call the agent has open ends only when it began with what is taken back.", example = crate::examples::change_reach)]
+    #[tool_op(ends = at_once, description = "The owner of a computer alone: open a folder to an agent there, or close one, and leave the rest as it is. open names each path with writable, false where reading is enough, and gives one open already the writable named; close closes each; connect and disconnect are the TCP ports of a full reach. An agent that needs a folder asks its owner for exactly that one, as a request in approvals; one they entrusted with this op may only close and disconnect as them, unless they agreed ahead to all it asks (AgreeAhead). One that stands so already changes nothing. Refused when the agent would still reach a path it closes through another that is open, naming it, and when it takes a path from an unconfined reach or a port from one that is not full, which list none: Reach sets the whole. With every path closed the agent still runs commands in its own folder there: taking it off the computer is halo's, whose guide says how. A call the agent has open ends only when it began with what is taken back.", example = crate::examples::change_reach)]
     ChangeReach {
         node: Vec<u8>,
         agent: AccountNumber,

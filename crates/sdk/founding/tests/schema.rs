@@ -3,7 +3,6 @@ use std::path::Path;
 use borsh::schema::{BorshSchemaContainer, Definition};
 use program::schema::{Roots, returned, roots};
 
-const QUERY_IN_CORE: &str = "blobs";
 const RETIRED_TABLES: Retired = Retired {
     lines: include_str!("../retired-tables.txt"),
     between: " ",
@@ -20,6 +19,12 @@ fn programs() -> impl Iterator<Item = &'static str> {
         .iter()
         .map(|(program, _)| *program)
         .chain(founding::UNVIEWED.iter().copied())
+}
+
+/// What `interfaces/` holds for a program, or for the crate of a role.
+fn recorded(name: &str) -> BorshSchemaContainer {
+    let recorded = founding::role(name).or_else(|| founding::schema(name));
+    recorded.unwrap_or_else(|| panic!("{name} has no schema"))
 }
 
 fn tables(schema: &BorshSchemaContainer) -> Vec<String> {
@@ -159,6 +164,7 @@ fn the_committed_interfaces_are_the_built_ones() {
     let write = std::env::var_os("INTERFACES_WRITE");
     let every: Vec<&str> = programs()
         .chain(founding::UNFOUNDED.iter().copied())
+        .chain(founding::ROLES.iter().copied())
         .collect();
     let mut stale = Vec::new();
     if let Some(asked) = &write {
@@ -170,7 +176,7 @@ fn the_committed_interfaces_are_the_built_ones() {
                 continue;
             };
             let was = pack::interface(&kept).unwrap().schema;
-            let is = founding::schema(program).unwrap();
+            let is = recorded(program);
             lost.extend(RETIRED_TABLES.unexplained(program, &tables(&was), &tables(&is)));
             walked_no_more.extend(RETIRED_WALKS.unexplained(program, &walks(&was), &walks(&is)));
             let found = pack::differences(&was, &is).unwrap();
@@ -202,7 +208,7 @@ fn the_committed_interfaces_are_the_built_ones() {
         }
     }
     for program in &every {
-        let built = protocol::baseline(&founding::schema(program).unwrap()).unwrap();
+        let built = protocol::baseline(&recorded(program)).unwrap();
         let path = dir.join(format!("{program}.schema"));
         if write.is_some() {
             std::fs::create_dir_all(&dir).unwrap();
@@ -228,7 +234,7 @@ fn the_committed_interfaces_are_the_built_ones() {
         .collect();
     assert!(
         stale.is_empty() && unknown.is_empty(),
-        "interfaces/ is not what the programs build (stale: {stale:?}, no program: {unknown:?}): \
+        "interfaces/ is not what the programs and roles build (stale: {stale:?}, neither: {unknown:?}): \
          write it again with INTERFACES_WRITE=1"
     );
 }
@@ -306,7 +312,6 @@ fn every_program_says_which_of_its_replies_answer_each_query() {
         let schema = founding::schema(program).unwrap();
         let Roots { query, reply, .. } = roots(&schema).unwrap();
         let mut queries = variants(&schema, query);
-        queries.retain(|_| program != QUERY_IN_CORE);
         queries.sort();
         let said = founding::answers(program).unwrap();
         assert!(said.keys().eq(&queries), "{program}: {:?}", said.keys());

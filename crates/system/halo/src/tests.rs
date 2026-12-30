@@ -38,18 +38,19 @@ fn seat_validators(chain: &mut MockChain) {
     let seated = valset::Genesis {
         validators,
         member_cap: 8,
-        queries: valset_contract::QueryPolicy::Signed,
+        queries: validators_role::QueryPolicy::Signed,
     };
     chain.init(valset::PROGRAM, &seated).unwrap();
 }
 
 fn chain() -> MockChain {
     let mut chain = MockChain::default();
-    identity_contract::mock::answer_identity(&chain);
+    identity_role::mock::answer_identity(&chain);
     seat_validators(&mut chain);
     chain.seat::<awaits::Awaits>(awaits::PROGRAM);
     chain.seat::<Halo>(PROGRAM);
-    chain.seat::<Roster>(programs_contract::PROGRAM);
+    chain.seat::<Roster>(abi::role::PROGRAMS);
+    chain.seat::<Scheduler>(abi::role::SCHEDULER);
     let lanes = Genesis {
         lanes: vec![
             founding("blobs", Class::Critical, true),
@@ -91,17 +92,19 @@ thread_local! {
 struct Roster;
 
 impl ::program::Program for Roster {
-    const NAME: &'static str = programs_contract::PROGRAM;
+    const NAME: &'static str = abi::role::PROGRAMS;
+    const IMPLEMENTS: Option<::program::implements::Implements> =
+        Some(::program::implements!(Roster: followed_trait));
     type Op = ();
-    type Query = programs_contract::Query;
-    type Reply = programs_contract::Reply;
+    type Query = programs_role::Query;
+    type Reply = programs_role::Reply;
 
     fn query(
         ctx: &::program::QueryCtx,
-        query: programs_contract::Query,
-    ) -> Result<programs_contract::Reply, Error> {
+        query: programs_role::Query,
+    ) -> Result<programs_role::Reply, Error> {
         match query {
-            programs_contract::Query::Program(program) => {
+            programs_role::Query::Program(program) => {
                 let program = RENAMED.with_borrow(|renamed| {
                     let moved = renamed.iter().find(|(from, _)| *from == program);
                     moved.map_or(program.clone(), |(_, to)| to.clone())
@@ -112,13 +115,13 @@ impl ::program::Program for Roster {
                     UNROSTERED => None,
                     _ => Some([5; 32]),
                 };
-                let entry = digest.map(|digest| programs_contract::Entry {
+                let entry = digest.map(|digest| programs_role::Entry {
                     program,
                     code: abi::BlobId::Sha256(digest),
                     params: Vec::new(),
                 });
                 let height = ctx.env().height;
-                Ok(programs_contract::Reply::Program { height, entry })
+                Ok(programs_role::Reply::Program { height, entry })
             }
             other => Err(Error::new(
                 code::UNSUPPORTED,
@@ -129,18 +132,18 @@ impl ::program::Program for Roster {
 }
 
 thread_local! {
-    static BOOKED: RefCell<Vec<scheduler_contract::Op>> = const { RefCell::new(Vec::new()) };
+    static BOOKED: RefCell<Vec<scheduler_role::Op>> = const { RefCell::new(Vec::new()) };
 }
 
 struct Scheduler;
 
 impl ::program::Program for Scheduler {
-    const NAME: &'static str = scheduler_contract::PROGRAM;
-    type Op = scheduler_contract::Op;
+    const NAME: &'static str = abi::role::SCHEDULER;
+    type Op = scheduler_role::Op;
     type Query = ();
     type Reply = ();
 
-    fn execute(_: &::program::ExecCtx, op: scheduler_contract::Op) -> Result<(), Error> {
+    fn execute(_: &::program::ExecCtx, op: scheduler_role::Op) -> Result<(), Error> {
         BOOKED.with_borrow_mut(|booked| booked.push(op));
         Ok(())
     }
@@ -735,9 +738,11 @@ mod accounts;
 mod again;
 mod commands;
 mod folders;
+mod followed;
 mod may;
 mod older;
 mod place;
+mod read;
 mod share;
 mod slots;
 mod two_writers;

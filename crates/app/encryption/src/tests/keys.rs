@@ -1,6 +1,6 @@
 //! What a device brings for a thing: the next version of its key, copies, the key before and those from
 //! before the thing was here, each taken from somebody who opens the thing and for nobody else.
-use identity_contract::mock::HostIdentity as _;
+use identity_role::mock::HostIdentity as _;
 
 use super::*;
 
@@ -152,7 +152,7 @@ fn a_key_whose_maker_did_not_have_the_one_before_gets_it_from_one_who_opens_both
     world.change("mail", &[], &[BOB]);
     world.change("mail", &[BOB, CAROL], &[]);
     world.loses_a_device(ALICE);
-    world.keyed(ALICE, 2);
+    world.keyed(ALICE);
     let made = next_key("mail", Some(1), vec![copy(BOB, 1), copy(ALICE, 2)]);
     world.send(BOB, made).unwrap();
     let asked = Work::Backs { versions: vec![2] };

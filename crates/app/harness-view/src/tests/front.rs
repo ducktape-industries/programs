@@ -242,8 +242,8 @@ fn one_agent_that_moves_at_work_due_the_reader_is_asked_about_at_that_work_alone
     let node = cx.host().stand::<agents_trait::Asked>();
     let asked: Vec<String> = (node.moved().into_iter())
         .filter_map(|asked| match asked {
-            agents_trait::Query::Standing {
-                of: agents_trait::Which::Link(link),
+            agents_trait::Query::At {
+                which: agents_trait::Which::Link(link),
                 ..
             } => Some(link),
             _ => None,

@@ -5,7 +5,8 @@ use std::collections::BTreeSet;
 
 use ::program::{Error, ExecCtx, QueryCtx, Range, invalid};
 use language::known;
-use ownership_contract::{Adopted, Party, Rule, adopt};
+use ownership_role::{Party, Recorded, Rule, Whose, record};
+use profile_trait::{Has, Said, Screen};
 use store::Kind as _;
 
 use crate::rules::owners_of;
@@ -97,16 +98,15 @@ fn by_whom_may(ctx: &ExecCtx) -> Result<u64, Error> {
         return Ok(revision);
     }
     let owners = owners_of(ctx)?;
-    // written with no claim, so the row is the group's by `Adopt` and never the one owner's who sent it
+    // written with no claim, so the row is the group's by `Record` and never the one owner's who sent it
     let key = SAY.key();
     ctx.set(key.clone(), abi::encode(&Say { revision: 1 }));
-    let claim = Adopted {
-        key,
+    let whose = Whose::Of {
         owner: Party::Group(owners),
         kind: Some(Say::KIND.to_owned()),
         rule: Rule::OwnerOnly,
     };
-    adopt(ctx, vec![claim])?;
+    record(ctx, vec![Recorded { key, whose }])?;
     Ok(1)
 }
 
@@ -146,6 +146,30 @@ fn numbers(written: language::Written) -> Numbers {
         others: written.others,
         least: written.least,
     }
+}
+
+/// What the network's screens ask by the trait: the lines of each crate the asker has not as they stand. A
+/// cursor goes on within the language it was given in.
+pub(crate) fn said_on(
+    ctx: &QueryCtx,
+    screen: Screen,
+    has: Option<Has>,
+    page: &PageRequest,
+) -> Result<Said, Error> {
+    let spoken = spoken(ctx, &screen.languages, &screen.own, screen.of.clone())?;
+    let scope = abi::encode(&(&screen, &has, &spoken.language));
+    let had = has.filter(|has| has.language == spoken.language);
+    let had = had.map(|has| has.worded).unwrap_or_default();
+    let lacks = spoken.worded.iter().filter(|worded| !had.contains(worded));
+    let lacks: BTreeSet<String> = lacks.map(|(of, _)| of.clone()).collect();
+    let lacks = lacks.into_iter().map(|of| (of, ()));
+    let lines = page.listing(ctx, scope)?.each(lacks, |of, (), page| {
+        said(ctx, spoken.language.clone(), of.clone(), page)
+    })?;
+    Ok(Said {
+        spoken,
+        lines: lines.into(),
+    })
 }
 
 pub(crate) fn said(

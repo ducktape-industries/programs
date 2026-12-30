@@ -1,5 +1,5 @@
 use super::*;
-use agents_trait::Standing as There;
+use agents_trait::Work as There;
 use resource_trait::{Address, Resource};
 use store::standings::{On, Stage, Standing};
 use view::faces::Wearer;
@@ -15,30 +15,38 @@ fn a_room(id: &str) -> Resource {
     Resource::new("ducktape-industries/chat", "room", id)
 }
 
-fn work(conversation: u64, root: Option<u64>, state: ActivityState) -> Mark {
+fn work(conversation: u64, root: Option<u64>) -> Mark {
     Mark {
-        conversation,
-        agent: 21,
-        at: Address::in_thread(a_room("general"), root),
-        state,
+        at: Some(Address::in_thread(a_room("general"), root)),
+        ..Mark::of(21, conversation)
     }
 }
 
-fn turn(tools: u64, latest: &str, kind: Option<ToolKind>) -> TurnNow {
-    TurnNow {
-        conversation: 4,
+fn turn(tools: u64, latest: &str, kind: Option<ToolKind>) -> Turn {
+    Turn {
         tools,
         latest: latest.into(),
         kind,
-        icon: Default::default(),
-        is_on_its_way: Default::default(),
-        computer: Default::default(),
+        icon: None,
+        is_on_its_way: false,
+        computer: None,
     }
 }
 
-fn holding(turn: TurnNow) -> Turns {
+fn runs_a_tool(turn: Turn) -> Now {
+    Now {
+        turn: Some(turn),
+        ..Now::of(4, ActivityState::Tools)
+    }
+}
+
+fn holding(now: Now) -> Turns {
+    let does = Does {
+        now,
+        unanswered: None,
+    };
     Turns {
-        answered: Loadable::Ready(vec![turn]).into(),
+        does: Loadable::Ready(vec![does]).into(),
         ..Turns::default()
     }
 }
@@ -54,15 +62,15 @@ fn shown_by(work: &Mark, turns: &Turns) -> Shown {
 
 #[test]
 fn a_mark_stands_beside_the_message_it_answers_when_the_pane_draws_it() {
-    let answering = work(1, Some(7), ActivityState::Preparing);
+    let answering = work(1, Some(7));
     let drawn = |seq| seq == 7;
     assert_eq!(spot(&answering, None, drawn), Some(Spot::Beside(7)));
 }
 
 #[test]
 fn a_mark_with_no_message_or_one_not_drawn_stands_at_the_end() {
-    let fresh = work(1, None, ActivityState::Answering);
-    let far = work(2, Some(3), ActivityState::Preparing);
+    let fresh = work(1, None);
+    let far = work(2, Some(3));
     let drawn = |seq| seq == 7;
     assert_eq!(spot(&fresh, None, drawn), Some(Spot::End));
     assert_eq!(spot(&far, None, drawn), Some(Spot::End));
@@ -70,9 +78,9 @@ fn a_mark_with_no_message_or_one_not_drawn_stands_at_the_end() {
 
 #[test]
 fn a_thread_pane_shows_only_its_own_thread_at_its_end() {
-    let in_it = work(1, Some(7), ActivityState::Preparing);
-    let elsewhere = work(2, Some(8), ActivityState::Preparing);
-    let whole = work(3, None, ActivityState::Preparing);
+    let in_it = work(1, Some(7));
+    let elsewhere = work(2, Some(8));
+    let whole = work(3, None);
     let drawn = |_| true;
     assert_eq!(spot(&in_it, Some(7), drawn), Some(Spot::End));
     assert_eq!(spot(&elsewhere, Some(7), drawn), None);
@@ -126,9 +134,9 @@ fn running_tools_before_the_turn_is_told_reads_as_running_a_tool() {
 #[test]
 fn a_turn_no_computer_has_taken_says_so_with_and_without_its_mark() {
     let says = |computer: Option<&str>| {
-        let on_its_way = TurnNow {
-            is_on_its_way: abi::open::Later(true),
-            computer: abi::open::Later(computer.map(str::to_owned)),
+        let on_its_way = Turn {
+            is_on_its_way: true,
+            computer: computer.map(str::to_owned),
             ..turn(0, "reaching its computer", None)
         };
         let by_its_mark = Doing::of(&ActivityState::Preparing, Some(&on_its_way));
@@ -156,8 +164,8 @@ fn a_kind_named_later_keeps_the_words_and_draws_no_picture() {
 
 #[test]
 fn a_mark_says_whose_it_is_and_what_it_does() {
-    let working = work(4, Some(7), ActivityState::Tools);
-    let so_far = holding(turn(1, "reading a file", None));
+    let working = work(4, Some(7));
+    let so_far = holding(runs_a_tool(turn(1, "reading a file", None)));
     let shown = shown_by(&working, &so_far);
     assert_eq!(shown.said(), "tech · reading a file · tool 1");
     assert_eq!((shown.conversation, shown.agent), (4, 21));
@@ -178,8 +186,8 @@ fn a_mark_wider_than_its_row_wraps_its_words_instead_of_running_past_it() {
         "reading every program this network runs and what each is for",
         None,
     );
-    let calls = work(4, Some(7), ActivityState::Tools);
-    let shown = shown_by(&calls, &holding(running));
+    let calls = work(4, Some(7));
+    let shown = shown_by(&calls, &holding(runs_a_tool(running)));
     let (node, styles, _) = view::testing::lower(|_: &mut Context<()>| {
         under(
             "row",
@@ -242,11 +250,33 @@ fn a_held_message_reads_as_received_and_waiting_its_turn() {
 }
 
 #[test]
+fn a_turn_writes_only_where_its_post_goes_and_a_held_message_waits_beside_it() {
+    let (here, elsewhere) = (work(4, Some(7)), work(4, Some(8)));
+    let held = Mark {
+        is_held: true,
+        ..here.clone()
+    };
+    let turns = holding(Now {
+        writes_at: here.at.clone(),
+        ..runs_a_tool(turn(2, "reading a file", None))
+    });
+    assert_eq!(turns.doing(&here), Doing::Writing);
+    assert_eq!(turns.doing(&elsewhere).words(), "reading a file · tool 2");
+    assert_eq!(turns.doing(&held), Doing::Held);
+}
+
+#[test]
 fn one_conversation_in_two_places_is_two_marks_and_in_one_place_is_one() {
-    let working = work(4, None, ActivityState::Preparing);
-    let held = work(4, Some(7), ActivityState::Held);
-    let moved_on = work(4, None, ActivityState::Answering);
-    let another = work(5, None, ActivityState::Preparing);
+    let working = work(4, None);
+    let held = Mark {
+        is_held: true,
+        ..work(4, Some(7))
+    };
+    let moved_on = Mark {
+        topic: Some("the next thing".into()),
+        ..working.clone()
+    };
+    let another = work(5, None);
     assert_ne!(mark_key(&working), mark_key(&held));
     assert_eq!(mark_key(&working), mark_key(&moved_on));
     assert_ne!(mark_key(&working), mark_key(&another));
@@ -254,19 +284,13 @@ fn one_conversation_in_two_places_is_two_marks_and_in_one_place_is_one() {
 }
 
 fn works(conversation: u64) -> There {
-    There {
-        conversation,
-        agent: 21,
-        is_at_work: true,
-        moved: Some(1_000 * conversation),
-        waits_on: None,
-        model: None,
-    }
+    There::of(21, conversation)
 }
 
 fn rests(conversation: u64, waits_on: Option<On>) -> There {
     There {
         is_at_work: false,
+        rests_since: Some(1_000 * conversation),
         waits_on,
         ..works(conversation)
     }
@@ -300,7 +324,12 @@ fn line_of(stood: &Stood) -> Line {
 
 #[test]
 fn what_a_wait_is_on_said_anew_is_no_move_in_any_language_nor_is_the_language() {
-    let stands = |stands| line_of(&Stood { stands, since: 500 });
+    let stands = |stands| {
+        line_of(&Stood {
+            stands,
+            since: Some(500),
+        })
+    };
     let waits_on = |hold| stands(Stands::Held(hold));
     for language in ["en", "ko"] {
         Speech::brought(language).saying(|| {

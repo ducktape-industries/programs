@@ -159,9 +159,10 @@ fn a_new_talk_waits_for_the_computer_that_took_the_first_and_says_which() {
     assert!(world.waits_for_a_computer(id));
     assert!(takes_now(&world, NODE, &[id]).is_empty());
     assert_eq!(world.takes(NODE, id).unwrap_err().code, code::WRONG_STATE);
-    assert_eq!(world.open_on(), [(None, Some(SPARE.to_vec()))]);
+    let on_the_spare = Some(Some(SPARE.to_vec()));
+    assert_eq!(world.waits_on(), on_the_spare);
     world.takes(SPARE, id).unwrap();
-    assert_eq!(world.open_on(), [(Some(SPARE.to_vec()), None)]);
+    assert_eq!(world.waits_on(), on_the_spare, "it has not begun there");
 }
 
 #[test]
@@ -169,8 +170,7 @@ fn talks_that_begin_at_once_go_to_the_computer_that_takes_one_of_them() {
     let world = world();
     approves(&world.chain, SPARE, CODER, Some([9; 32]));
     let both = [TALK, KITCHEN].map(|talk| world.asks_by_in(PROGRAM, talk));
-    let either = [(None, None), (None, None)];
-    assert_eq!(world.open_on(), either, "each may take them");
+    assert_eq!(world.waits_on(), Some(None), "each may take them");
     assert_eq!(takes_now(&world, NODE, &both), both);
     world.takes(SPARE, both[0]).unwrap();
     assert!(takes_now(&world, NODE, &both).is_empty());
@@ -183,7 +183,7 @@ fn an_agent_stays_on_a_computer_that_cannot_run_acp_for_a_while() {
     describes(&world.chain, SPARE, Vec::new());
     let new = world.asks_by_in(PROGRAM, KITCHEN);
     assert!(takes_now(&world, NODE, &[new]).is_empty());
-    assert_eq!(world.open_on(), [(None, Some(SPARE.to_vec()))]);
+    assert_eq!(world.waits_on(), Some(Some(SPARE.to_vec())));
     assert!(world.knows(PROGRAM, TALK));
 }
 

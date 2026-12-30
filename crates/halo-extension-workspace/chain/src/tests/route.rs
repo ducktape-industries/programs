@@ -25,7 +25,7 @@ pub(super) fn world() -> World {
     chain.seat::<::scheduler::Scheduler>(::scheduler::PROGRAM);
     chain.seat::<halo::Halo>(halo::PROGRAM);
     chain.seat::<Blobs>("blobs");
-    chain.seat::<programs_contract::mock::Rostered>(programs_contract::PROGRAM);
+    chain.seat::<programs_role::mock::Rostered>(abi::role::PROGRAMS);
     chain.seat_awaiting::<Workspace>(PROGRAM);
     chain.seat_awaiting::<Harness>(HARNESS);
     chain
@@ -725,7 +725,6 @@ fn stop_goes_to_the_node_its_command_runs_on_and_ends_no_other_agents_or_ended_o
 fn what_a_node_was_asked_to_stop_goes_with_the_node() {
     let World { chain, placed } = world();
     let scout = agent(&chain, "scout");
-    placed_code(&chain, &Op::Hear);
     through_harness(&chain, scout, streamed(bash(false), 1));
     claimed(&chain, &NODE_A, 1).unwrap();
     let delivery = delivered(1);
@@ -745,7 +744,6 @@ fn what_a_node_was_asked_to_stop_goes_with_the_node() {
 fn a_queued_call_is_refused_once_the_last_slot_stops_taking_it_with_its_nodes_asleep() {
     let World { chain, placed } = world();
     let scout = agent(&chain, "scout");
-    placed_code(&chain, &Op::Hear);
     for slot in placed {
         terms(&chain, slot, &["host=a"], None);
     }
@@ -823,7 +821,6 @@ fn on_a(seq: u8) -> Op {
 fn halo_tells_workspace_of_a_node_that_stopped_running_it_and_its_waiting_calls_are_refused_too() {
     let World { chain, placed } = world();
     let scout = agent(&chain, "scout");
-    placed_code(&chain, &Op::Hear);
     terms(&chain, placed[0], &["host=a"], None);
     through_harness(&chain, scout, on_a(1));
     terms(&chain, placed[1], &["host=a"], None);

@@ -1,7 +1,7 @@
 //! Sketch over its public op and query surfaces.
 use super::*;
-use identity_contract::mock::{HostIdentity as _, Roster};
-use identity_contract::{Kind as Whose, Profile};
+use identity_role::mock::{HostIdentity as _, Roster};
+use identity_role::{Kind as Whose, Profile};
 use program::{Env, MockHost};
 
 mod two_writers;

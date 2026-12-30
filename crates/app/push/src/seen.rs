@@ -45,10 +45,11 @@ pub(crate) fn taken_in(ctx: &ExecCtx, seen: &[SeenAt]) -> Result<(), Error> {
 pub(crate) fn wait(ctx: &ExecCtx, waits: Vec<Waiting>) -> Result<(), Error> {
     sending(ctx)?;
     let env = ctx.env();
-    let booking = scheduler_contract::Op::ScheduleAt {
-        time: env.time.saturating_add(WAIT_MS),
+    let booking = scheduler_role::Op::Book {
+        when: scheduler_role::When::Time(env.time.saturating_add(WAIT_MS)),
         target: env.program.clone(),
         payload: abi::encode(&Op::Waited { waits }),
+        told: None,
     };
     let scheduler = env.role(abi::role::SCHEDULER)?.clone();
     ctx.emit(scheduler, &booking, Answered::None);

@@ -91,13 +91,13 @@ impl Waits {
     }
 
     fn to_start(cx: TestAppContext, waiting: Vec<(String, PanelRow)>) -> Self {
-        cx.host().handle::<Asked<identity::Identity>>(|query| {
-            let asker = identity::Profile {
+        cx.host().handle::<Asked<identity_role::Contract>>(|query| {
+            let asker = identity_role::Profile {
                 number: ASKER,
                 name: "tech".into(),
-                kind: identity::Kind::User,
+                kind: identity_role::Kind::User,
             };
-            let answer = identity::mock::found(&[asker.into()], &query);
+            let answer = identity_role::mock::found(&[asker.into()], &query);
             Ok(answer.unwrap_or_else(|| panic!("the sidebar asked identity {query:?}")))
         });
         let node = cx.host().stand::<notifications_trait::Asked>();

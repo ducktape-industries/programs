@@ -140,12 +140,6 @@ pub fn of<P: Program>() -> Stated {
             "Program::FILLS names a protocol role, which Program::CROSSPOND alone states"
         );
     }
-    let protocols = P::CROSSPOND.map_or(&[][..], |entry| entry.speaks);
-    let traits = P::IMPLEMENTS.map_or_else(Vec::new, |implements| (implements.roles)());
-    let mut fills: Vec<&str> = P::FILLS.to_vec();
-    fills.extend(protocols.iter().map(|(role, _)| *role).chain(traits));
-    let mut named = std::collections::BTreeSet::new();
-    fills.retain(|role| named.insert(*role));
     Stated {
         id: Some(P::NAME.to_owned()),
         programs: owned(P::REQUIRES.programs),
@@ -155,7 +149,7 @@ pub fn of<P: Program>() -> Stated {
             targets: owned(halo.targets),
             optional: halo.optional.to_vec(),
         }),
-        fills: owned(&fills),
+        fills: owned(&fills::<P>()),
         every_link: (P::CROSSPOND
             .map_or(&[][..], |entry| entry.every_link)
             .iter())
@@ -181,6 +175,17 @@ pub fn of<P: Program>() -> Stated {
     }
 }
 
+/// Each role the program fills, once.
+pub(crate) fn fills<P: Program>() -> Vec<&'static str> {
+    let protocols = P::CROSSPOND.map_or(&[][..], |entry| entry.speaks);
+    let traits = P::IMPLEMENTS.map_or_else(Vec::new, |implements| (implements.roles)());
+    let mut fills: Vec<&str> = P::FILLS.to_vec();
+    fills.extend(protocols.iter().map(|(role, _)| *role).chain(traits));
+    let mut named = std::collections::BTreeSet::new();
+    fills.retain(|role| named.insert(*role));
+    fills
+}
+
 const fn names_no_protocol(roles: &[&str]) -> bool {
     let mut at = 0;
     while at < roles.len() {
@@ -192,7 +197,7 @@ const fn names_no_protocol(roles: &[&str]) -> bool {
     true
 }
 
-const fn begins(name: &[u8], with: &[u8]) -> bool {
+pub(crate) const fn begins(name: &[u8], with: &[u8]) -> bool {
     if name.len() < with.len() {
         return false;
     }

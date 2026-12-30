@@ -2,12 +2,12 @@
 //! it, and what is read of the computer whose page is shown, whoever it belongs to (README).
 use futures::future::try_join_all;
 use halo_contract::ask;
-use hosting_view::Seen;
-use identity_contract::{Kind, Standing};
+use identity_role::{Kind, Standing};
 use view::Paged;
 use view::accounts::{Holder, Principal};
 use view::prelude::*;
 
+use crate::hosting::Seen;
 use crate::queries::Listed;
 use crate::{Nodes, is_answered, words};
 
@@ -49,7 +49,7 @@ async fn page(host: Host, after: Option<Vec<u8>>) -> Result<(Vec<Other>, Option<
 }
 
 async fn other(host: &Host, node: halo_contract::Node) -> Result<Other, Error> {
-    let beside = hosting_view::listed_beside(host, &node.key).await?;
+    let beside = crate::hosting::listed_beside(host, &node.key).await?;
     let keys = [node].into_iter().chain(beside);
     Ok(Other {
         keys: keys.map(Listed::from).collect(),
@@ -81,7 +81,7 @@ impl Nodes {
 
     /// It stands under Your computers, whatever else it is.
     pub(crate) fn belongs_to_the_reader(&self, keys: &[Listed]) -> bool {
-        let reader = self.storages.reader;
+        let reader = self.reader.account;
         reader.is_some_and(|reader| keys.iter().any(|one| one.is_of(reader)))
     }
 
@@ -104,7 +104,7 @@ impl Nodes {
         cx.reread_then(
             self,
             |view| &mut view.others.seen,
-            move |_, reading| hosting_view::seen(reading.host(), key.clone()),
+            move |_, reading| crate::hosting::seen(reading.host(), key.clone()),
             Self::read_the_one_shown,
             Self::pane_moved,
         );
@@ -131,7 +131,7 @@ impl Nodes {
 
     /// Whether a computer is the reader's or asks to be, once one of the reads that say so is in.
     pub(crate) fn is_the_readers(&self, key: &[u8]) -> Option<bool> {
-        if self.storages.reader.is_none() {
+        if self.reader.account.is_none() {
             return Some(false);
         }
         if let Some(read) = self.owned() {
@@ -156,7 +156,7 @@ impl Nodes {
                 return Some(Holder::Coming);
             };
             let is_its_own = holder == Holder::Account(owner);
-            let is_a_program = matches!(face.kind, Kind::System(_));
+            let is_a_program = matches!(face.kind(), Some(Kind::System(_)));
             if !(is_its_own | is_a_program) {
                 return Some(Holder::Account(owner));
             }
@@ -167,7 +167,7 @@ impl Nodes {
         let Some(face) = names.face(&Principal::Account(holder)) else {
             return Some(Holder::Coming);
         };
-        match face.kind {
+        match face.kind()? {
             Kind::User => Some(Holder::Account(holder)),
             Kind::Program {
                 manager,
@@ -186,10 +186,10 @@ impl Nodes {
             return false;
         };
         let holds = |one: &Listed| names.holder(&one.key) == Holder::Account(account);
-        match face.kind {
-            Kind::System(_) => true,
-            Kind::Program { script: None, .. } => keys.iter().any(holds),
-            Kind::User | Kind::Program { .. } | Kind::Foreign { .. } => false,
+        match face.kind() {
+            Some(Kind::System(_)) => true,
+            Some(Kind::Program { script: None, .. }) => keys.iter().any(holds),
+            Some(Kind::User | Kind::Program { .. } | Kind::Foreign { .. }) | None => false,
         }
     }
 

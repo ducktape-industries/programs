@@ -61,7 +61,7 @@ fn what_was_agreed_is_counted_while_many_proposals_still_wait() {
 #[test]
 fn only_the_scheduler_says_a_count_was_refused_and_only_the_role_what_was_announced() {
     let world = world();
-    let refused = scheduler_contract::RunRefused {
+    let refused = scheduler_role::RunRefused {
         entry: 1,
         refusal: abi::Refusal::new("invalid_input", "no"),
     };

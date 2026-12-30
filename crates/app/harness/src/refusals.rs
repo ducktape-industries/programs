@@ -440,8 +440,8 @@ fn who_hears(
             continue;
         }
         let record = &answer.record;
-        let at = crate::rooms::address_of(&record.channel)?;
-        let at = crate::rooms::thread_at(at, record.discussion);
+        let at = crate::timelines::address_of(&record.channel)?;
+        let at = crate::timelines::thread_at(at, record.discussion);
         let place = (record.channel.clone(), record.discussion);
         let asked = places.entry(place).or_insert(Asked {
             at,

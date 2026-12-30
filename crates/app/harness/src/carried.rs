@@ -19,9 +19,9 @@ use crate::speaks::Sending;
 use crate::state::{CARRIED, CARRIED_ASKS, CARRIED_COUNT};
 use crate::threads::lasting;
 use crate::tools::Write;
+use crate::tools::deeds::{Deeds, posts_in};
 use crate::tools::interface::{answered, encoded, read_as};
 use crate::tools::left::Leaves;
-use crate::tools::saying::posts_in;
 
 pub(crate) fn command_reads(ctx: &QueryCtx, read: CarriedQuery) -> Result<CarriedAnswer, Error> {
     let agent = commanding(ctx, read.call)?;
@@ -171,9 +171,10 @@ async fn sent(
         payload: payload.clone(),
         rollback: false,
     };
+    let does = Deeds::of(ctx, &write.target, &write.payload)?;
     let writes = vec![write];
     let left = Leaves::of(ctx, &writes)?;
-    let posts = posts_in(ctx, &writes)?;
+    let posts = posts_in(&[does]);
     let sending = Sending::begun(ctx, carried.agent, thread, call, posts);
     let wrote = match written(ctx, carried.agent, thread, call, at, writes).await {
         Ok(wrote) => wrote,

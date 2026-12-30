@@ -7,11 +7,14 @@ use ::program::{
     AccountNumber, BlobId, Error, ExecCtx, HashKind, MockChain, MockHost, Origin, Program,
     QueryCtx, Scheme, blob_id, carried_in, code, interface_code,
 };
+use abi::open::{Later, Open};
 use abi::role::halo::Placement;
 use borsh::{BorshDeserialize, BorshSchema, BorshSerialize};
-use ownership_contract::{Op as Owning, Party};
-use programs_contract::{Change, Entry, Landed, PageRows, Running};
-use store::Map;
+use halo_role::{Lent, Which as Computers, Working};
+use ownership::{Op as Owning, Party};
+use programs_role::{Came, Change, Course, Entry, Which, mock};
+use store::{Map, PageRows};
+use validators_role::mock::Network;
 
 use crate::*;
 
@@ -208,8 +211,8 @@ struct Programs;
 impl Program for Programs {
     const NAME: &'static str = "programs";
     type Op = ();
-    type Query = programs_contract::Query;
-    type Reply = programs_contract::Reply;
+    type Query = programs_role::Query;
+    type Reply = programs_role::Reply;
 
     fn query(ctx: &QueryCtx, asked: Self::Query) -> Result<Self::Reply, Error> {
         let installed = ROSTER.with_borrow(|roster| roster.shop);
@@ -219,47 +222,57 @@ impl Program for Programs {
             other if other.starts_with("acme/") => None,
             _ => Some(own),
         };
+        let entry = |program: ProgramId, code| Entry {
+            program,
+            code,
+            params: Vec::new(),
+        };
+        let height = ctx.env().height;
         Ok(match asked {
-            programs_contract::Query::Program(program) => programs_contract::Reply::Program {
-                height: ctx.env().height,
-                entry: runs(&program).map(|code| Entry {
-                    program,
-                    code,
-                    params: Vec::new(),
-                }),
+            programs_role::Query::Program(program) => programs_role::Reply::Program {
+                height,
+                entry: runs(&program).map(|code| entry(program, code)),
             },
-            programs_contract::Query::CarriedBy { program, sections } => {
+            programs_role::Query::Carries {
+                programs, sections, ..
+            } => mock::carries(programs, |program| {
                 ROSTER.with_borrow_mut(|roster| roster.asked += 1);
-                let code = runs(&program).and_then(|code| ctx.blob_get(code));
-                let carried = code.map(|code| carried_in(&code.body, &sections));
-                programs_contract::Reply::CarriedBy(carried)
-            }
-            programs_contract::Query::Programs { .. } => {
-                let shop = installed.map(|code| (SHOP, code));
-                let running = [(PROGRAM, own)].into_iter().chain(shop);
-                let running = running.map(|(program, code)| Running {
-                    program: program.to_owned(),
-                    code,
-                });
-                programs_contract::Reply::Running(PageRows {
-                    items: running.collect(),
-                    next: None,
-                })
-            }
-            programs_contract::Query::Landed { page } => {
-                let landed = ROSTER.with_borrow(|roster| roster.landed.clone());
-                let landed = landed.into_iter().rev().map(|(height, program)| Landed {
+                let code = runs(program).and_then(|code| ctx.blob_get(code))?;
+                Some(carried_in(&code.body, &sections))
+            }),
+            programs_role::Query::Roster => {
+                let shop = installed.map(|code| entry(SHOP.to_owned(), code));
+                let own = entry(PROGRAM.to_owned(), own);
+                programs_role::Reply::Roster {
                     height,
-                    time: START,
-                    change: Change::Remove(program.clone()),
-                    program,
-                    before: None,
-                    by: None,
-                    asked: None,
-                    source: None,
+                    programs: [own].into_iter().chain(shop).collect(),
+                    views: Vec::new(),
+                }
+            }
+            programs_role::Query::Changes {
+                of: Which::Landed, ..
+            } => {
+                let landed = ROSTER.with_borrow(|roster| roster.landed.clone());
+                let landed = landed.into_iter().rev().map(|(height, program)| {
+                    Open::of(&Course {
+                        height,
+                        change: Change::Remove(program),
+                        by: None,
+                        asked: None,
+                        source: None,
+                        came: Came::Landed {
+                            time: START,
+                            before: None,
+                        },
+                    })
                 });
-                let listing = page.listing(ctx, PageRequest::scope_of(&"landed"))?;
-                programs_contract::Reply::Landed(listing.page(landed.collect(), None))
+                programs_role::Reply::Changes {
+                    as_one: true,
+                    page: PageRows {
+                        items: landed.collect(),
+                        next: None,
+                    },
+                }
             }
             other => panic!("metrics asks programs nothing else: {other:?}"),
         })
@@ -271,28 +284,11 @@ struct Validators;
 impl Program for Validators {
     const NAME: &'static str = "valset";
     type Op = ();
-    type Query = valset_contract::Query;
-    type Reply = valset_contract::Reply;
+    type Query = validators_role::Query;
+    type Reply = validators_role::Reply;
 
     fn query(_: &QueryCtx, asked: Self::Query) -> Result<Self::Reply, Error> {
-        match asked {
-            valset_contract::Query::Membership { key } => {
-                let is_one = [NODE_HERE, NODE_THERE, ALONE].contains(&key.as_slice());
-                let member = valset_contract::Membership {
-                    key,
-                    address: None,
-                    halo: String::new(),
-                    role: valset_contract::Role::Validator,
-                };
-                let member = is_one.then_some(member);
-                Ok(valset_contract::Reply::Membership(member))
-            }
-            valset_contract::Query::QueryPolicy => {
-                let signed = valset_contract::QueryPolicy::Signed;
-                Ok(valset_contract::Reply::QueryPolicy(signed))
-            }
-            other => panic!("neither metrics nor identity asks valset anything else: {other:?}"),
-        }
+        Network::of([NODE_HERE, NODE_THERE, ALONE].map(<[u8]>::to_vec)).answer(asked)
     }
 }
 
@@ -303,37 +299,66 @@ struct Halos;
 impl Program for Halos {
     const NAME: &'static str = HALOS;
     type Op = ();
-    type Query = halo_contract::Query;
-    type Reply = halo_contract::Reply;
+    type Query = halo_role::Query;
+    type Reply = halo_role::Reply;
 
     fn query(ctx: &QueryCtx, asked: Self::Query) -> Result<Self::Reply, Error> {
         let is_one = |node: &[u8]| [HERE, THERE, LAPTOP, ALONE].contains(&node);
-        match asked {
-            halo_contract::Query::Node { key } => {
-                let node = is_one(&key).then_some(halo_contract::Node {
-                    key,
-                    owner: Some(1),
-                    asks: None,
-                    since: 0,
-                });
-                Ok(halo_contract::Reply::Node(node))
+        Ok(match asked {
+            halo_role::Query::Computers {
+                which: Computers::Keys(keys),
+                ..
+            } => {
+                let known = keys.into_iter().filter(|key| is_one(key));
+                halo_role::Reply::Computers {
+                    computers: known.map(listed).collect(),
+                    next: None,
+                }
             }
-            halo_contract::Query::SlotOf { program, node } => {
-                let slot = slot_of(program, &node, ctx.env().height);
-                Ok(halo_contract::Reply::SlotOf(is_one(&node).then_some(slot)))
+            halo_role::Query::Slots {
+                program,
+                node: Some(node),
+                ..
+            } => {
+                let working = || Working {
+                    placement: slot_of(program, &node, ctx.env().height),
+                    terms: Default::default(),
+                };
+                let slot = is_one(&node).then(|| Open::of(&working()));
+                halo_role::Reply::Slots {
+                    slots: slot.into_iter().collect(),
+                    next: None,
+                }
             }
-            halo_contract::Query::Beside { key } => {
-                let pairs = [(HERE, NODE_HERE), (THERE, NODE_THERE)];
-                let other = pairs.into_iter().find_map(|(halo, node)| match key {
-                    _ if key == halo => Some(node),
-                    _ if key == node => Some(halo),
-                    _ => None,
-                });
-                Ok(halo_contract::Reply::Beside(other.map(<[u8]>::to_vec)))
-            }
+            halo_role::Query::Beside { key } => halo_role::Reply::Beside(beside(&key)),
             other => panic!("metrics asks halo nothing else: {other:?}"),
-        }
+        })
     }
+}
+
+fn beside(key: &[u8]) -> Option<Vec<u8>> {
+    let pairs = [(HERE, NODE_HERE), (THERE, NODE_THERE)];
+    let other = pairs.into_iter().find_map(|(halo, node)| match key {
+        _ if key == halo => Some(node),
+        _ if key == node => Some(halo),
+        _ => None,
+    });
+    other.map(<[u8]>::to_vec)
+}
+
+fn listed(key: Vec<u8>) -> Open<halo_role::Computer> {
+    Open::of(&halo_role::Computer {
+        beside: beside(&key),
+        key,
+        owner: Some(1),
+        since: 0,
+        runs: None,
+        lent: Open::of(&Lent {
+            share: Open::of(&Default::default()),
+            most: None,
+            anyone: Later(false),
+        }),
+    })
 }
 
 fn slot_of(program: String, halo: &[u8], since: u64) -> Placement {

@@ -1,4 +1,5 @@
 use ::program::schema::interface;
+use harness_contract::post_input::message_id;
 use programs::Programs;
 
 use super::network::{
@@ -205,6 +206,48 @@ fn booked_run_posts_as_the_agent(world: World) {
     assert!(report.starts_with("harness run entry="), "{report}");
     assert!(report.contains(" answered\n"), "{report}");
     assert_eq!(called(chain).len(), 1, "the report asks the model");
+}
+
+#[test]
+fn a_booked_message_is_posted_at_its_block_and_lists_as_an_op_an_agent_could_send() {
+    let world = schemed();
+    let chain = &world.chain;
+    let thread = world.opened("m1", "remind us at block 10", Some(WINDOW));
+    let post = json!({ "at": room_at("general"), "text": "The doors are open." });
+    let of_post = json!({ "height": 10, "post": post });
+    let mut two_things = book(10, "general", "wake");
+    two_things["post"] = post;
+    turn(
+        &world,
+        3,
+        &[
+            ("b1", "schedule_run", of_post),
+            ("b2", "schedule_run", two_things),
+            ("b3", "schedule_run", json!({ "height": 10 })),
+        ],
+    );
+    for call in ["b2", "b3"] {
+        let said = refused(chain, thread, call);
+        assert!(said.contains("a run does one thing"), "{said}");
+    }
+    let entry = entry_of(chain, thread, "b1");
+    let id = format!("{}-booked", message_id(thread, "b1"));
+    assert_eq!(
+        author(chain, &id),
+        None,
+        "nothing is posted before its block"
+    );
+
+    turn(&world, 5, &[("l1", "schedule_list", json!({}))]);
+    let listed = answered(chain, thread, "l1");
+    let shown = listed.to_string();
+    assert!(shown.contains("The doors are open."), "{shown}");
+    assert!(shown.contains(&id), "{shown}");
+
+    chain.at(11, 0);
+    assert_eq!(author(chain, &id), Some(Principal::Account(world.agent)));
+    let ran = booking(chain, entry).unwrap().ran.expect("the run ran");
+    assert!(!ran.failed, "{}", ran.text);
 }
 
 pub(super) fn at(height: u64, mut run: Value) -> Value {

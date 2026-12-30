@@ -2,14 +2,14 @@
 //! what ownership records, or harness's own rule while nobody claimed them, the manager claims an
 //! agent's conversations nobody holds, and what the reader may start is harness's answer.
 use super::*;
-use ownership::Writers;
+use ownership_role::{Grouped, Letting, Of, Owned, Party, Policy, WhichGroup, Writers};
 
-type Held = (Vec<u8>, u64, ownership::Policy);
+type Held = (Vec<u8>, u64, Policy);
 
-fn a_policy(id: u64, owner: u64, name: &str, write: Writers) -> ownership::Policy {
-    ownership::Policy {
+fn a_policy(id: u64, owner: u64, name: &str, write: Writers) -> Policy {
+    Policy {
         id,
-        owner: ownership::Party::Account(owner),
+        owner: Party::Account(owner),
         name: name.into(),
         write,
         retired: false,
@@ -21,68 +21,65 @@ fn scouts() -> Vec<u8> {
     harness::owned_key(SCOUT)
 }
 
-fn owned(cx: &TestAppContext, records: Vec<Held>, policies: Vec<ownership::Policy>) {
+fn ruled(owner: Party, policy: &Policy, lets: Vec<u64>) -> Owned {
+    let is_let = |account: &u64| {
+        let party = Party::Account(*account);
+        let by_policy = match &policy.write {
+            Writers::Anyone => true,
+            Writers::Owner => false,
+            Writers::Listed(parties) => parties.contains(&party),
+        };
+        by_policy | (owner == party)
+    };
+    Owned {
+        lets: lets.into_iter().filter(is_let).collect(),
+        owner: owner.clone(),
+        policy: policy.id,
+        policy_owner: policy.owner.clone(),
+        name: policy.name.clone(),
+        write: policy.write.clone(),
+        retired: policy.retired,
+        revision: 0,
+    }
+}
+
+fn owned(cx: &TestAppContext, records: Vec<Held>, policies: Vec<Policy>) {
     cx.host()
-        .handle::<Query<ownership::Ownership>>(move |query| {
-            let held = |asked: &Vec<u8>| records.iter().find(|(key, ..)| key == asked);
-            let named = |id: u64| {
-                let held = records.iter().map(|(.., policy)| policy);
-                held.chain(&policies).find(|policy| policy.id == id)
-            };
+        .handle::<Query<ownership_role::Contract>>(move |query| {
             Ok(match query {
-                ownership::Query::Record { key, .. } => {
-                    ownership::Reply::Record(held(&key).map(|(_, owner, policy)| {
-                        ownership::Record {
-                            owner: ownership::Party::Account(*owner),
-                            policy: policy.id,
-                            kind: None,
+                ownership_role::Query::Rule { of, lets } => {
+                    let governs = match of {
+                        Of::Item { key, .. } => {
+                            let held = records.iter().find(|(held, ..)| *held == key);
+                            held.map(|(_, owner, policy)| (Party::Account(*owner), policy))
                         }
-                    }))
-                }
-                ownership::Query::Effective { key, .. } => {
-                    ownership::Reply::Policy(held(&key).map(|(.., policy)| policy.clone()))
-                }
-                ownership::Query::Policies { .. } => {
-                    ownership::Reply::Policies(page(policies.clone()))
-                }
-                ownership::Query::Defaults { .. } => ownership::Reply::Defaults(page(Vec::new())),
-                ownership::Query::OnlyMe { .. } => ownership::Reply::OnlyMe(None),
-                ownership::Query::Open { .. } => {
-                    ownership::Reply::Open(policies.first().map(|policy| policy.id))
-                }
-                ownership::Query::Policy { id } => ownership::Reply::Policy(named(id).cloned()),
-                ownership::Query::Admits {
-                    policy: asked,
-                    account,
-                } => {
-                    let admits = |policy: &ownership::Policy| match &policy.write {
-                        ownership::Writers::Anyone => true,
-                        ownership::Writers::Owner => false,
-                        ownership::Writers::Listed(parties) => {
-                            parties.contains(&ownership::Party::Account(account))
+                        Of::Policy(id) => {
+                            let held = records.iter().map(|(.., policy)| policy);
+                            let named = held.chain(&policies).find(|policy| policy.id == id);
+                            named.map(|policy| (policy.owner.clone(), policy))
                         }
                     };
-                    ownership::Reply::Admits(named(asked).is_some_and(admits))
+                    let rule = governs.map(|(owner, policy)| ruled(owner, policy, lets));
+                    ownership_role::Reply::Rule(rule.as_ref().map(Open::of))
                 }
-                ownership::Query::Linked { .. } => ownership::Reply::Linked(page(Vec::new())),
-                ownership::Query::SwitchedInto { .. } => {
-                    ownership::Reply::SwitchedInto(ownership::PageRows {
-                        items: Vec::new(),
-                        next: None,
-                    })
+                ownership_role::Query::Policies { .. } => {
+                    ownership_role::Reply::Policies(page(policies.clone()))
                 }
-                ownership::Query::Group { id } => {
-                    ownership::Reply::Group((id == 4).then(|| ownership::Group {
-                        id,
+                ownership_role::Query::GroupWith { of, .. } => {
+                    let kitchen = Grouped {
+                        id: 4,
                         name: "kitchen".into(),
-                        manager: ownership::Party::Account(1),
-                    }))
+                        manager: Party::Account(1),
+                        members: rows(Vec::new()),
+                    };
+                    let is_kitchen = of == WhichGroup::Number(4);
+                    let group = is_kitchen.then(|| Open::of(&kitchen));
+                    ownership_role::Reply::GroupWith(group)
                 }
-                query => panic!("unexpected ownership query: {query:?}"),
             })
         });
     cx.host()
-        .handle::<Submit<ownership::Ownership>>(|_| Ok(applied(Vec::new())));
+        .handle::<Submit<ownership_role::Contract>>(|_| Ok(applied(Vec::new())));
 }
 
 fn harness_takes(cx: &TestAppContext) {
@@ -131,12 +128,7 @@ fn an_agents_page_says_who_starts_its_conversations_and_its_manager_claims_them(
 
 #[test]
 fn a_reader_the_conversations_policy_lists_starts_them_and_a_claimed_agent_offers_no_claim() {
-    let team = a_policy(
-        5,
-        EDDY,
-        "Team",
-        Writers::Listed(vec![ownership::Party::Account(ADA)]),
-    );
+    let team = a_policy(5, EDDY, "Team", Writers::Listed(vec![Party::Account(ADA)]));
     let net = Net {
         starters: vec![ADA],
         ..Net::default()
@@ -207,12 +199,12 @@ fn on_a_phone_the_manager_claims_from_the_agents_sheet_and_back_closes_a_policy_
 #[test]
 fn an_edit_of_who_may_change_the_file_sends_who_comes_and_goes_and_not_the_list_it_read() {
     let path = "/home/Eddy/agents/scout.md";
-    let listed = Writers::Listed(vec![ownership::Party::Account(ADA)]);
+    let listed = Writers::Listed(vec![Party::Account(ADA)]);
     let (mut cx, _) = seated(Net::default(), EDDY);
     identity_takes(&cx);
     files_take(&cx);
     let ours = a_policy(5, EDDY, "Scout's file", listed);
-    let record = (guard_on(path).item, EDDY, ours.clone());
+    let record = (files_trait::item(path), EDDY, ours.clone());
     owned(&cx, vec![record], vec![ours]);
     editing_scout(&mut cx);
     assert_eq!(
@@ -222,39 +214,38 @@ fn an_edit_of_who_may_change_the_file_sends_who_comes_and_goes_and_not_the_list_
     cx.simulate_input("create-changers-listed", "9");
     cx.simulate_click("create-next");
     cx.run_until_parked();
-    let account = |number: u64| vec![identity::Party::Account(number)];
+    let account = |number: u64| vec![identity_role::Party::Account(number)];
     assert_eq!(
-        cx.host().requests::<Submit<access::Access>>(),
-        [access::Op::Amend {
+        cx.host().requests::<Submit<access_role::Contract>>(),
+        [access_role::Op::SetList {
             program: files_trait::NAME.into(),
             key: path.into(),
-            add: account(9),
-            remove: account(ADA),
+            to: access_role::Letting::Amended {
+                add: account(9),
+                remove: account(ADA),
+            },
         }]
     );
+    let amended = Letting::Amended {
+        add: vec![Party::Account(9)],
+        remove: vec![Party::Account(ADA)],
+    };
     assert_eq!(
-        cx.host().requests::<Submit<ownership::Ownership>>(),
-        [ownership::Op::AmendItem {
-            program: files_trait::NAME.into(),
-            key: guard_on(path).item,
-            name: path.into(),
-            add: vec![ownership::Party::Account(9)],
-            remove: vec![ownership::Party::Account(ADA)],
-            like: None,
-        }]
+        cx.host().requests::<Submit<ownership_role::Contract>>(),
+        [written_by(path, amended)]
     );
 }
 
 #[test]
 fn a_group_that_may_change_the_file_is_named_and_stays_in_the_list_an_edit_starts_from() {
     let path = "/home/Eddy/agents/scout.md";
-    let (kitchen, ada) = (ownership::Party::Group(4), ownership::Party::Account(ADA));
+    let (kitchen, ada) = (Party::Group(4), Party::Account(ADA));
     let (mut cx, _) = seated(Net::default(), EDDY);
     identity_takes(&cx);
     files_take(&cx);
     let listed = Writers::Listed(vec![kitchen, ada.clone()]);
     let ours = a_policy(5, EDDY, "Scout's file", listed);
-    let record = (guard_on(path).item, EDDY, ours.clone());
+    let record = (files_trait::item(path), EDDY, ours.clone());
     owned(&cx, vec![record], vec![ours]);
     open(&mut cx, "agent-12");
     open(&mut cx, "agent-tab-setup");
@@ -271,16 +262,13 @@ fn a_group_that_may_change_the_file_is_named_and_stays_in_the_list_an_edit_start
     cx.simulate_input("create-changers-listed", "group#4, 9");
     cx.simulate_click("create-next");
     cx.run_until_parked();
+    let amended = Letting::Amended {
+        add: vec![Party::Account(9)],
+        remove: vec![ada],
+    };
     assert_eq!(
-        cx.host().requests::<Submit<ownership::Ownership>>(),
-        [ownership::Op::AmendItem {
-            program: files_trait::NAME.into(),
-            key: guard_on(path).item,
-            name: path.into(),
-            add: vec![ownership::Party::Account(9)],
-            remove: vec![ada],
-            like: None,
-        }],
+        cx.host().requests::<Submit<ownership_role::Contract>>(),
+        [written_by(path, amended)],
         "the group neither comes nor goes"
     );
 }

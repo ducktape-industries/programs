@@ -7,7 +7,7 @@ mod order;
 #[cfg(test)]
 mod tests;
 
-use abi::role::halo::{Event, FollowAsk, Heads, Lock, LockAsk};
+use abi::role::halo::{Event, Heads, Lock, LockAsk};
 use forge_sync::{Code, OPEN, Op, PACKS, Pack, Packing};
 use program::{Awaiting, Ctx, Error, Placed, Program, QueryCtx};
 
@@ -36,6 +36,9 @@ impl Placed for ForgeSyncHalo {
 
 impl Awaiting for ForgeSyncHalo {
     async fn execute(ctx: Ctx, event: Event) -> Result<(), Error> {
+        if followed_trait::is_of(&event, RUNS) {
+            follows_who_else_runs(&ctx).await?;
+        }
         match event {
             Event::Placed { .. } | Event::Unfinished { .. } => followed(&ctx).await,
             Event::Seeded { .. } | Event::Changed { .. } => open(&ctx, RESTARTED).await,
@@ -45,21 +48,26 @@ impl Awaiting for ForgeSyncHalo {
     }
 }
 
-const SLOTS_FOLLOWED: u32 = 1;
+/// The question which computers run this program.
+pub(crate) const RUNS: u32 = 1;
 
-pub(crate) fn slots_followed(halo: &str, program: &str) -> FollowAsk {
-    FollowAsk {
-        id: SLOTS_FOLLOWED,
-        program: halo.to_owned(),
-        prefixes: vec![halo_contract::slots_key(program)],
-    }
+async fn follows_who_else_runs(ctx: &Ctx) -> Result<(), Error> {
+    let slots = halo_role::Query::Slots {
+        program: ctx.env().program.clone(),
+        node: None,
+        taking: None,
+        after: None,
+        limit: None,
+    };
+    followed_trait::follow::<halo_role::Contract>(ctx, RUNS, &slots)
+        .await
+        .map(drop)
 }
 
 async fn followed(ctx: &Ctx) -> Result<(), Error> {
     let open = vec![OPEN.prefix().as_bytes().to_vec()];
     halo_queue::placed_follow(ctx, &halo_queue::following(&ctx.env().program, open)).await?;
-    let halo = ctx.env().role(abi::role::HALO)?.clone();
-    halo_queue::placed_follow(ctx, &slots_followed(&halo, &ctx.env().program)).await
+    follows_who_else_runs(ctx).await
 }
 
 async fn open(ctx: &Ctx, ended: &str) -> Result<(), Error> {

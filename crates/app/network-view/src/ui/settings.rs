@@ -3,7 +3,7 @@ use view::prelude::*;
 use view::{Div, Stateful};
 
 use super::list::{self, Row, State};
-use super::{On, Pane, following, link, value, vote, web};
+use super::{On, Pane, kept, value, vote};
 use crate::network::Network;
 use crate::setting::{GROUPS, Setting};
 use crate::{Operations, Place, values};
@@ -12,43 +12,30 @@ const READING: Words = crate::sentences::reading;
 
 type Value = fn(&Network, Setting) -> Option<String>;
 
-fn stands(on: On, setting: Setting, value: Value) -> State {
+/// None for a setting whose program alone can say what it stands at.
+fn stands(on: On, setting: Setting, value: Value) -> Option<State> {
     let view = on.view;
     if let Some((_, at)) = values::coming(on.network, setting) {
-        return State::marked(say!(changes_at_at, at = on.network.clock.at(at)));
+        let at = on.network.clock.at(at);
+        return Some(State::marked(say!(changes_at_at, at)));
     }
-    match setting {
-        Setting::Following => {
-            let following = view.following.ready().and_then(Option::as_ref);
-            let caption = following.map(|following| following.caption());
-            caption.map_or_else(|| State::to_come(READING), State::plain)
-        }
-        Setting::Link => match view.link.ready().and_then(Option::as_ref) {
-            Some(link) => link::state(link.state),
-            None => State::to_come(READING),
+    Some(match setting {
+        Setting::Following | Setting::Web | Setting::Link => return None,
+        Setting::Logo => match (view.has_a_logo.ready(), view.has_a_logo.failed()) {
+            (Some(Some(true)), _) => State::plain(say!(added)),
+            (Some(_), _) => State::plain(say!(none)),
+            (None, Some(_)) => State::plain(say!(not_known)),
+            (None, None) => State::to_come(READING),
         },
-        Setting::Web => match view.web.ready().and_then(Option::as_ref) {
-            Some(web) => web::state(web.state),
-            None => State::to_come(READING),
-        },
-        Setting::Logo => {
-            let logo = view.logo.as_ref();
-            let is_added = logo.and_then(|logo| logo.read(logo_view::Logo::is_added));
-            match is_added {
-                Some(true) => State::plain(say!(added)),
-                Some(false) => State::plain(say!(none)),
-                None => State::to_come(READING),
-            }
-        }
         setting => {
             State::plain(value(on.network, setting).unwrap_or_else(|| say!(not_known).to_owned()))
         }
-    }
+    })
 }
 
-fn state(on: On, setting: Setting) -> State {
+fn state(on: On, setting: Setting) -> Option<State> {
     match vote::open_for(on, setting).next() {
-        Some(_) => State::marked(say!(in_vote)),
+        Some(_) => Some(State::marked(say!(in_vote))),
         None => stands(on, setting, values::in_short),
     }
 }
@@ -76,14 +63,12 @@ pub fn side(on: On, chosen: Option<&Place>, cx: &mut Context<Operations>) -> Sta
 
 pub fn pane(on: On, setting: Setting, cx: &mut Context<Operations>) -> Pane {
     let sections = match setting {
-        Setting::Following => following::sections(on, cx),
-        Setting::Link => link::sections(on, cx),
-        Setting::Web => web::sections(on, cx),
-        Setting::Logo => vec![div().children(on.view.logo.clone())],
+        Setting::Link => kept::elsewhere(on),
+        setting if setting.role().is_some() => kept::sections(on, setting),
         setting => value::sections(on, setting, cx),
     };
     Pane {
-        state: Some(stands(on, setting, values::stands)),
+        state: stands(on, setting, values::stands),
         sections,
         rows: Vec::new(),
     }

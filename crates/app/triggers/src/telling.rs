@@ -2,7 +2,7 @@
 //! it was met that something crossed it and how that was over. Each goes out in a run of its own, so
 //! what whoever hears of it spends never undoes what was judged.
 use ::program::{AccountNumber, ExecCtx, QueryCtx};
-use scheduler_contract::run_apart;
+use scheduler_role::run_apart;
 use subscriptions_trait::{Announced, announcement};
 
 use crate::{BACK, CROSSED, ENDED, Firing, Over, SET, Stamp, Trigger, TriggerId, firing_step};

@@ -5,7 +5,9 @@ use ::program::tools::Tools;
 use ::program::{Error, ExecCtx, MessageId, Outcome, Program, QueryCtx};
 use abi::kernel;
 
-use crate::rules::{cancel, due, entry, owed, ran, schedule, schedule_at, schedule_told, waiting};
+use crate::rules::{
+    book, cancel, due, entry, owed, ran, schedule, schedule_at, schedule_told, waiting,
+};
 use crate::state::NAMES;
 use crate::{Op, PROGRAM, Query, Reply, in_turn};
 
@@ -65,6 +67,12 @@ impl Program for Scheduler {
                 told,
             } => schedule_told(ctx, when, target, payload, told),
             Op::ScheduleInTurn { payload } => in_turn::schedule(ctx, payload),
+            Op::Book {
+                when,
+                target,
+                payload,
+                told,
+            } => book(ctx, when, target, payload, told),
         }
     }
 

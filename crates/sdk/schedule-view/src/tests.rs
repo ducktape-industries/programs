@@ -1,5 +1,3 @@
-use valset::protocol::{Activation, Founding, Upgrade};
-
 use super::*;
 
 #[test]
@@ -36,7 +34,7 @@ fn a_role_app_is_published_a_view_set_as_a_view_and_the_rest_set() {
         (entry.code, entry.params, roles),
         (code, vec![1, 2], vec!["sessions".to_owned()])
     );
-    let view = programs::View {
+    let view = programs_role::View {
         name: "explorer".into(),
         view: code,
     };
@@ -75,6 +73,13 @@ fn tip(height: u64) -> BlockClock {
     }
 }
 
+fn settings(start: Option<Start>) -> Settings {
+    Settings {
+        start,
+        ..validators_role::mock::Network::of([]).settings
+    }
+}
+
 fn took_three(height: u64) -> Rules {
     let previous = Activation {
         version: 2,
@@ -91,11 +96,8 @@ fn took_three(height: u64) -> Rules {
     };
     Rules {
         clock: tip(height),
-        start: Some(Start::Created(founding)),
-        adopted: vec![Adoption {
-            at: 100,
-            upgrade: Upgrade { previous, next },
-        }],
+        settings: settings(Some(Start::Created(founding))),
+        begins: vec![next, previous],
     }
 }
 
@@ -116,8 +118,8 @@ fn the_rules_in_force_are_the_last_that_began_by_the_tip() {
 fn a_network_that_recorded_no_rules_runs_the_first() {
     let unrecorded = Rules {
         clock: tip(500),
-        start: None,
-        adopted: Vec::new(),
+        settings: settings(None),
+        begins: Vec::new(),
     };
     assert_eq!(unrecorded.in_force(), InForce(abi::began::FIRST));
     assert_eq!(

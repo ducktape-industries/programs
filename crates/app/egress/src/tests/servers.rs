@@ -259,7 +259,7 @@ fn a_registered_service_outlives_the_web_and_stops_on_a_node_whose_owner_takes_e
 
 #[test]
 fn a_service_no_one_chose_servers_for_is_answered_by_any_node_with_its_endpoints_grants() {
-    let chain = founded(MockHost::roles());
+    let chain = founded();
     let unchosen = |service: &str| {
         let asked = Query::Servers {
             service: service.into(),
@@ -294,7 +294,7 @@ fn a_service_no_one_chose_servers_for_is_answered_by_any_node_with_its_endpoints
 
 #[test]
 fn http_alone_is_answered_without_an_endpoint_and_only_with_the_http_grant() {
-    let chain = founded(MockHost::roles());
+    let chain = founded();
     for service in RESERVED {
         let open = Op::Servers {
             service: service.into(),

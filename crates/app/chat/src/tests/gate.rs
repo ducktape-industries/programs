@@ -3,8 +3,8 @@
 //! others do the same, or ownership hands it to another, whose it is from then on.
 use ::program::{BlobId, MockChain, Origin, Ownership, Party, code};
 use conversations::{Address, Resource};
-use identity_contract::mock::Profiles as _;
-use identity_contract::{Category, Kind, Profile, Standing};
+use identity_role::mock::Profiles as _;
+use identity_role::{Category, Kind, Profile, Standing};
 
 use crate::{Op, PageRequest, PostPolicy, Principal, Query, Reply};
 
@@ -14,7 +14,7 @@ const CY: &[u8] = b"cy-key";
 
 fn chain() -> MockChain {
     let mut chain = MockChain::default();
-    identity_contract::mock::answer_identity(&chain);
+    identity_role::mock::answer_identity(&chain);
     chain.seat::<crate::Chat>(crate::PROGRAM);
     chain.seat::<access::Access>("access");
     chain.seat::<conversations::Conversations>(conversations::PROGRAM);
@@ -373,6 +373,40 @@ fn a_rooms_owner_deletes_anothers_message_through_chat_and_no_one_else_does() {
         panic!("bo-1 keeps its tombstone");
     };
     assert!(row.deleted);
+}
+
+#[test]
+fn in_a_direct_room_its_owner_deletes_what_the_other_wrote() {
+    let chain = chain();
+    chain.profile(Profile {
+        number: 2,
+        name: "Bo".into(),
+        kind: Kind::Program {
+            script: None,
+            manager: 1,
+            category: Category::Agent,
+            standing: Standing::Active,
+        },
+    });
+    let open = Op::CreateDmChannel {
+        counterpart: 2,
+        name: "dm".into(),
+    };
+    run(&chain, ADA, &open).unwrap();
+    let dm = crate::dm_channel_id(1, 2);
+    post_in(&chain, BO, &dm, "d1").unwrap();
+    let heads = conversations::Query::Heads {
+        resources: vec![crate::discussed::resource(&dm)],
+    };
+    let newest = match chain.query(conversations::PROGRAM, &heads).unwrap() {
+        conversations::Reply::Heads(heads) => heads[0].1,
+        other => panic!("Heads answers each room's newest: {other:?}"),
+    };
+    let delete = Op::DeleteMessage {
+        channel_id: dm,
+        seq: newest,
+    };
+    assert_eq!(run(&chain, ADA, &delete), Ok(()));
 }
 
 #[test]

@@ -5,7 +5,7 @@
 //! supply the authenticated account and preserve the sequencer's log order.
 use borsh::{BorshDeserialize, BorshSchema, BorshSerialize};
 
-pub type Account = identity_contract::AccountNumber;
+pub type Account = identity_role::AccountNumber;
 pub type Tick = u64;
 
 pub const TICK_MICROS: u64 = 1_000;

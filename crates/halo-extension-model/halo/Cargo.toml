@@ -12,13 +12,16 @@ doctest = false
 [dependencies]
 abi = { workspace = true }
 base64 = { workspace = true }
+# a drawn image is kept in the pieces a file is
+blob = { workspace = true }
 borsh = { workspace = true }
 contract = { package = "halo-extension-model-contract", path = "../contract" }
 delivery = { workspace = true }
-files-contract = { path = "../../app/files/contract" }
-halo-contract = { path = "../../system/halo/contract" }
+# how whom this computer answers is followed
+followed-trait = { path = "../../traits/followed" }
+halo-role = { path = "../../roles/halo" }
 halo-queue = { path = "../../lib/halo-queue" }
-identity-contract = { path = "../../system/identity/contract" }
+identity-role = { path = "../../roles/identity" }
 model = { path = "../chain" }
 # what the program that calls a provider is asked, here on the node
 model-adapter-trait = { path = "../../traits/model-adapter" }
@@ -28,7 +31,6 @@ serde = { workspace = true }
 serde_json = { workspace = true }
 
 [dev-dependencies]
-files = { path = "../../app/files" }
 halo = { path = "../../system/halo" }
 # the programs that call each provider, as the tests have them asked
 model-adapter-anthropic = { path = "../../app/model-adapter-anthropic" }

@@ -1,28 +1,16 @@
 {
   "a_network_may_word": {
-    "asked_for_approval_of_server": "Asked for approval of the server",
-    "earlier_invites_stay_nearby": "Invites made before this keep working only on the same Wi-Fi or private network: make new ones after it.",
     "from_anywhere_else": "From anywhere else",
     "invite_doesnt_say_where": "The invite doesn't say where {network}'s computer is. Update Ducktape here and on that computer, then make another one.",
     "invite_doesnt_say_where_here": "The invite doesn't say where this network's computer is. Update Ducktape here and on that computer, then make another one.",
     "invite_needs_a_server": "A small server has to introduce a new device to one of {network}'s computers. {network} names no such server yet.",
     "invite_needs_a_server_here": "A small server has to introduce a new device to one of this network's computers. This network names no such server yet.",
-    "invites_can_bring_anyone_in": "New phones and computers can come in with an invite, at home or away.",
     "it_has_to_be_nearby": "It has to be on the same Wi-Fi as {network}'s computer, or on a private network with it, such as Tailscale.",
-    "it_has_to_be_nearby_here": "It has to be on the same Wi-Fi as this network's computer, or on a private network with it, such as Tailscale.",
-    "no_network_linked_to_this": "No network linked to this one is known to use one. Tell an agent here its address and its key, and it asks for the approval. Anyone can run one on a computer that others can reach from outside.",
-    "reading_which_server_this_network": "Reading which server this network could name",
-    "validators_cant_be_asked_for": "It can't be asked for from here yet. Update this network in Software first."
+    "it_has_to_be_nearby_here": "It has to be on the same Wi-Fi as this network's computer, or on a private network with it, such as Tailscale."
   },
   "no_network_may_word": {
-    "invite_then_leads_through": "An invite then leads them through {at}.",
-    "invite_then_leads_through_shared": "{count, plural, one {An invite then leads them through {at}, which {networks} uses too.} other {An invite then leads them through {at}, which {networks} use too.}}",
     "name_server": "Name a server",
     "such_server_tells_new_device": "Such a server tells a new device and a computer of {network} where the other is, so they can connect. It sees their keys and outside addresses, and nothing they say to each other. While it is down, new devices can't find {network}. It is taken off again the same way, by a request.",
-    "this_network_in_text": "this network",
-    "use_the_server_of": "{count, plural, one {Use the server {networks} uses} other {Use the server {networks} use}}",
-    "use_the_servers_of": "{count, plural, one {Use the servers {networks} uses} other {Use the servers {networks} use}}",
-    "use_these_servers": "Use these servers",
-    "use_this_server": "Use this server"
+    "this_network_in_text": "this network"
   }
 }

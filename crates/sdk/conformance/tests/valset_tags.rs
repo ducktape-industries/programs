@@ -1,4 +1,4 @@
-use valset_contract::{Op, Query, QueryPolicy, Reply};
+use valset::{Op, Query, QueryPolicy, Reply};
 
 #[test]
 fn the_validators_role_asks_and_answers_at_valsets_own_tags() {

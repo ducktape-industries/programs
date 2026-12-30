@@ -11,10 +11,7 @@ pub(crate) use mirror::{
 };
 pub(crate) use pack::{begin, built, let_go, pack, part, refs, repo, unbuilt};
 
-use ::program::{
-    AccountNumber, Error, ExecCtx, ProgramId, QueryCtx, Reply as Wanted, not_found,
-    unexpected_reply,
-};
+use ::program::{AccountNumber, Error, ExecCtx, ProgramId, QueryCtx, not_found, unexpected_reply};
 use crosspond_trait::LinkId;
 use forge_contract::{RefName, Repo};
 use forge_sync_protocol::PAGE;
@@ -28,16 +25,8 @@ fn role(ctx: &QueryCtx, name: &str) -> Result<ProgramId, Error> {
 }
 
 fn own_account(ctx: &QueryCtx) -> Result<AccountNumber, Error> {
-    use identity_contract::{Query, Reply};
-    let identity = role(ctx, abi::role::IDENTITY)?;
-    let asked = Query::OfProgram {
-        program: ctx.env().program.clone(),
-    };
-    match ctx.query::<Query, Reply>(&identity, &asked)? {
-        Reply::Number(Some(account)) => Ok(account),
-        Reply::Number(None) => Err(not_found("forge-sync holds no account of its own")),
-        other => Err(unexpected_reply(&identity, "OfProgram", &other)),
-    }
+    identity_role::account_of(ctx, &ctx.env().program)?
+        .ok_or_else(|| not_found("forge-sync holds no account of its own"))
 }
 
 fn link_is_open(ctx: &QueryCtx, link: LinkId) -> Result<bool, Error> {
@@ -50,17 +39,6 @@ fn notice(ctx: &ExecCtx, link: LinkId, op: &forge_sync_protocol::Op) -> Result<(
     }
     let account = own_account(ctx)?;
     forge_sync_protocol::send(ctx, link, op, account, None).map(drop)
-}
-
-fn book(ctx: &ExecCtx, op: &crate::Op) -> Result<(), Error> {
-    let scheduler = role(ctx, abi::role::SCHEDULER)?;
-    let booked = scheduler_contract::Op::Schedule {
-        height: ctx.env().height + 1,
-        target: ctx.env().program.clone(),
-        payload: abi::encode(op),
-    };
-    ctx.emit(scheduler, &booked, Wanted::None);
-    Ok(())
 }
 
 fn hears_it_close(ctx: &ExecCtx, link: LinkId) -> Result<(), Error> {

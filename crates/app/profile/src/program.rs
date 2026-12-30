@@ -20,7 +20,7 @@ impl profile_protocol::Profile for Profile {
 }
 
 pub(crate) fn owners(ctx: &QueryCtx) -> Result<Option<GroupId>, Error> {
-    ownership_contract::network_owners_or(ctx, &crate::state::OWNERS)
+    ownership_role::network_owners_or(ctx, &crate::state::OWNERS)
 }
 
 pub(crate) fn taken() -> Vec<(String, Kind)> {
@@ -36,6 +36,8 @@ impl Program for Profile {
     type Query = Query;
     type Reply = Reply;
     const ENDS: &'static str = Op::ENDS;
+    const OWNS: &'static [::program::owns::Owns] =
+        &[crate::state::SAY.owned(&[("en", "Language packs"), ("ko", "언어팩")])];
     const ANSWERS: Option<::program::answers::Answers<Query, Reply>> = Some(Query::ANSWERS);
 
     const REQUIRES: Requires = Requires {

@@ -19,10 +19,18 @@ fn own(asked: tasks_trait::Op) -> Op {
             links: work.links,
             brief: work.brief,
         },
-        Asked::Link { task, link } => Op::Link { task, link },
-        Asked::KeepOpen { task, until } => Op::KeepOpen {
+        Asked::Link {
             task,
-            until: Some(until),
+            link,
+            until_over: false,
+        } => Op::Link { task, link },
+        Asked::Link {
+            task,
+            link,
+            until_over: true,
+        } => Op::KeepOpen {
+            task,
+            until: Some(link),
         },
         Asked::Assign { task, owner } => Op::Assign { task, owner },
         Asked::Finish { task } => Op::SetStatus {
@@ -58,12 +66,13 @@ impl Tasks for Task {
         crate::rules::open(ctx, opening)
     }
 
-    fn link(ctx: &ExecCtx, task: TaskId, link: String) -> Result<(), Error> {
-        Task::execute(ctx, own(tasks_trait::Op::Link { task, link }))
-    }
-
-    fn keep_open(ctx: &ExecCtx, task: TaskId, until: String) -> Result<(), Error> {
-        Task::execute(ctx, own(tasks_trait::Op::KeepOpen { task, until }))
+    fn link(ctx: &ExecCtx, task: TaskId, link: String, until_over: bool) -> Result<(), Error> {
+        let asked = tasks_trait::Op::Link {
+            task,
+            link,
+            until_over,
+        };
+        Task::execute(ctx, own(asked))
     }
 
     fn assign(ctx: &ExecCtx, task: TaskId, owner: Option<AccountNumber>) -> Result<(), Error> {

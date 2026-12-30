@@ -397,7 +397,7 @@ fn an_ask_stopped_in_doubt_takes_in_its_chat_on_any_device_once_its_message_is_f
         rows[0].message_id = format!("tidy-{}", "01".repeat(16));
     }
     for device in [&mut desk, &mut another] {
-        (device.cx.host().stand::<questions_trait::Asked>()).moved();
+        (device.cx.host().stand::<messaging_trait::Asked>()).moved();
         device.cx.run_until_parked();
     }
     desk.stopped_with_its_chat_to_press();
@@ -428,7 +428,7 @@ fn an_ask_refused_after_it_was_stopped_stays_stopped() {
 #[test]
 fn the_line_names_no_agent_by_a_number_while_its_name_is_read() {
     let mut desk = Desk::of_two(false);
-    desk.cx.host().never::<Asked<identity::Identity>>();
+    desk.cx.host().never::<Asked<identity_role::Contract>>();
     tidy_with_chief(&mut desk.cx);
     let words = &desk.cx.node(LINE).children()[0].children()[0];
     let style = &desk.cx.styles()[words.style().expect("the words have a look")];

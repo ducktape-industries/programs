@@ -2,7 +2,7 @@
 //! company's node over the lane `files/search` for a company folder and of this device's own index
 //! for a shared one, and what either found as rows that open each entry. A part of its own, held
 //! while this device sits for a reader.
-use files_contract::{Layout, SealedState};
+use files_contract::Layout;
 use files_sealed::asking::{
     self, Answer, Asking, Found as Page, HITS, LANE, PURPOSE, QUERY, Request,
 };
@@ -43,27 +43,6 @@ struct Searched {
 
 fn refused(sentence: impl Into<String>) -> Error {
     Error::new("wrong_state", sentence)
-}
-
-async fn node_of(host: &Host, sealed: &SealedState) -> Result<Option<(Vec<u8>, [u8; 32])>, Error> {
-    for leaf in sealed.group.leaves.iter().flatten() {
-        let asked = identity_contract::ask::DeviceEntry {
-            key: leaf.device.clone(),
-            program: files_contract::PROGRAM.into(),
-        };
-        let Some(record) = host.query(asked).await? else {
-            continue;
-        };
-        let entry = record.entries.first();
-        let live = entry.filter(|entry| entry.mls_signature_key == leaf.mls_signature_key);
-        match (record.kind, live) {
-            (identity_contract::DeviceKind::Node, Some(entry)) => {
-                return Ok(Some((leaf.device.clone(), entry.agreement_key)));
-            }
-            _ => continue,
-        }
-    }
-    Ok(None)
 }
 
 fn unreached(why: Error) -> Error {
@@ -135,7 +114,7 @@ async fn search(
     if let Ready::Group(state, _, held) = &ready
         && state.sealed.layout == Layout::Company
     {
-        let node = node_of(&host, state).await?;
+        let node = files_sealed::node_of(&host, state).await?;
         let node = node.ok_or_else(|| refused(say!(no_company_node_reads_this)))?;
         let page = asked_node(&host, held, &device, &folder, node, (asked, after)).await?;
         return Ok(Searched {

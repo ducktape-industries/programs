@@ -919,7 +919,7 @@ impl Shared {
                 }));
             }
             Watched::WhichFilesRuns => {
-                let live = programs_contract::ask::Program(files_contract::PROGRAM.to_owned());
+                let live = programs_role::ask::Program(files_contract::PROGRAM.to_owned());
                 let mut tried = None;
                 standing.push(cx.watch(live, move |view: &mut V, answer, cx| {
                     let Ok((_, entry)) = answer else {

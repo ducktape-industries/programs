@@ -1,12 +1,12 @@
 //! The pane of a setting that holds a value: how it stands, the votes open for it, and the entry or
 //! the press that starts one.
-use valset_contract::{Motion, QueryPolicy, Setting as Voted};
+use validators_role::{Motion, QueryPolicy, Setting as Voted};
 use view::Div;
 use view::accesskit::Invalid;
 use view::design::Kind;
 use view::prelude::*;
 
-use super::{Elsewhere, On, START, around, fact, group, heading, opens, quiet, vote};
+use super::{On, START, around, fact, group, heading, opens_software, quiet, vote};
 use crate::setting::Setting;
 use crate::values::{self, Votable};
 use crate::{Busy, Operations};
@@ -269,7 +269,7 @@ pub fn sections(on: On, setting: Setting, cx: &mut Context<Operations>) -> Vec<D
     };
     if let Some(why) = refuses {
         let top = top.child(quiet(why, on));
-        let top = top.children(opens(on, Elsewhere::Software));
+        let top = top.children(opens_software(on));
         return [top].into_iter().chain(votes).collect();
     }
     let starts = starts(on, setting, cx);

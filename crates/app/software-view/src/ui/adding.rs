@@ -18,14 +18,13 @@ fn has(adds: &[(String, Whose)], whose: Whose) -> bool {
     adds.iter().any(|(_, each)| *each == whose)
 }
 
-fn who(on: On, adds: &[(String, Whose)]) -> (&'static str, &'static str) {
+fn who(adds: &[(String, Whose)]) -> (&'static str, &'static str) {
     if has(adds, Whose::AtFounding) {
         return (say!(nobody_now), say!(new_name_comes_only_at));
     }
-    match (is_the_readers(adds), on.shelf.pack.voting.here()) {
-        (true, _) => (say!(you), say!(you_hold_its_name)),
-        (false, None) => (say!(the_validators), say!(by_vote_anyone_here_can)),
-        (false, Some(_)) => (say!(the_validators), say!(each_by_press_on_this)),
+    match is_the_readers(adds) {
+        true => (say!(you), say!(you_hold_its_name)),
+        false => (say!(the_validators), say!(by_vote_anyone_here_can)),
     }
 }
 
@@ -66,10 +65,10 @@ fn figures(on: On, app: &Offered, shown: Option<&Shown>) -> Div {
     if let Some(shown) = shown {
         let names = titles(on, &shown.adds);
         let count = say!(count_apps, count = names.len());
-        let (whom, why) = who(on, &shown.adds);
+        let (whom, why) = who(&shown.adds);
         let runs = say!(
             in_programs_contract,
-            programs_contract = shelf.pack.clock.takes(programs_contract::NOTICE)
+            programs_contract = shelf.pack.clock.takes(programs_role::NOTICE)
         );
         let known = [
             figure("app-adds", say!(adds), count.into()).note(joined(&names)),

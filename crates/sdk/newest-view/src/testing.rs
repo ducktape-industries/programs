@@ -7,7 +7,7 @@ use ::store::labels::{Labels, LinkPreviews};
 use ::store::standings::{LinkStandings, Standing, Standings, Tone};
 use abi::BlobId;
 use borsh::{BorshDeserialize, BorshSchema, BorshSerialize};
-use identity_contract::{Category, Face, Kind, Profile, Standing as Active, mock};
+use identity_role::{Category, Kind, Known, Profile, Standing as Active, mock};
 use program::preview::{Preview, PreviewBody};
 use resource_trait::{Described, Label, Resource, What};
 use view::methods::{
@@ -166,7 +166,7 @@ fn said(asked: messaging_trait::Query) -> messaging_trait::Reply {
             }],
             next: None,
         }),
-        Query::Repliers { at, .. } => {
+        Query::Speakers { at, .. } => {
             let repliers = match at.thread() {
                 Some(DOVS_THREAD) => vec![DOV],
                 Some(DOVS_THREAD_ANSWERED) => vec![ADA, DOV],
@@ -176,8 +176,8 @@ fn said(asked: messaging_trait::Query) -> messaging_trait::Reply {
                 who: Account(who),
                 first: 1,
             };
-            Reply::Repliers(messaging_trait::PageRows {
-                items: repliers.into_iter().map(first).collect(),
+            Reply::Speakers(messaging_trait::PageRows {
+                items: repliers.into_iter().map(|who| first(who).into()).collect(),
                 next: None,
             })
         }
@@ -286,7 +286,7 @@ fn called_in_its_manifest(name: &str) -> Manifest {
     }
 }
 
-fn profile(number: u64) -> Profile {
+fn known(number: u64) -> Known {
     let kind = match number {
         COMPUTE => Kind::System("ducktape-industries/compute".into()),
         ADA | BEN | DOV => Kind::Program {
@@ -297,29 +297,25 @@ fn profile(number: u64) -> Profile {
         },
         _ => Kind::User,
     };
-    Profile {
+    Known::from(Profile {
         number,
         name: format!("account {number}"),
         kind,
-    }
+    })
 }
 
 /// What identity says of these accounts: whether one is a person's, as a line asks before it stands,
 /// and their names and faces, as a view asks of who it draws.
-pub fn who(query: &identity_contract::Query) -> identity_contract::Reply {
-    let answer = match query {
-        identity_contract::Query::Profile { number } => {
-            Some(identity_contract::Reply::Profile(Some(profile(*number))))
-        }
-        identity_contract::Query::Faces { accounts } => {
-            let faces: Vec<_> = (accounts.iter())
-                .map(|number| Face::from(profile(*number)))
-                .collect();
-            mock::found(&faces, query)
-        }
-        _ => None,
+pub fn who(query: &identity_role::Query) -> identity_role::Reply {
+    let identity_role::Query::Who { are } = query else {
+        panic!("a view of Newest asked identity {query:?}");
     };
-    answer.unwrap_or_else(|| panic!("a view of Newest asked identity {query:?}"))
+    let numbered = are.iter().filter_map(|named| match named {
+        Reference::Account(number) => Some(known(*number)),
+        _ => None,
+    });
+    let asked_of: Vec<Known> = numbered.collect();
+    mock::found(&asked_of, query).expect("whom a view names is answered")
 }
 
 pub type Kept = Rc<RefCell<Vec<Newest>>>;
@@ -331,36 +327,34 @@ pub fn serve(cx: &TestAppContext, kept: &Kept) {
         ..NodeStatus::default()
     };
     cx.host().at_tip(status, 10_000);
-    cx.host()
-        .handle::<Asked<programs_contract::Contract>>(|query| {
-            Ok(match query {
-                programs_contract::Query::Roster => programs_contract::Reply::Roster {
+    cx.host().handle::<Asked<programs_role::Contract>>(|query| {
+        Ok(match query {
+            programs_role::Query::Names { names, .. } => programs_role::mock::held(names, None),
+            programs_role::Query::Roster => programs_role::Reply::Roster {
+                height: 10,
+                programs: Vec::new(),
+                views: Vec::new(),
+            },
+            programs_role::Query::Renames(10) => programs_role::Reply::Renames(Vec::new()),
+            programs_role::Query::Program(program) => {
+                let code = match program.as_str() {
+                    TALKS => Some(TALKS_CODE),
+                    program => (CALLED.iter())
+                        .find(|(called, _, _)| *called == program)
+                        .map(|(_, code, _)| *code),
+                };
+                programs_role::Reply::Program {
                     height: 10,
-                    programs: Vec::new(),
-                    views: Vec::new(),
-                },
-                programs_contract::Query::Renames(10) => {
-                    programs_contract::Reply::Renames(Vec::new())
+                    entry: code.map(|code| programs_role::Entry {
+                        program,
+                        code,
+                        params: Vec::new(),
+                    }),
                 }
-                programs_contract::Query::Program(program) => {
-                    let code = match program.as_str() {
-                        TALKS => Some(TALKS_CODE),
-                        program => (CALLED.iter())
-                            .find(|(called, _, _)| *called == program)
-                            .map(|(_, code, _)| *code),
-                    };
-                    programs_contract::Reply::Program {
-                        height: 10,
-                        entry: code.map(|code| programs_contract::Entry {
-                            program,
-                            code,
-                            params: Vec::new(),
-                        }),
-                    }
-                }
-                other => panic!("a view of Newest asked programs {other:?}"),
-            })
-        });
+            }
+            other => panic!("a view of Newest asked programs {other:?}"),
+        })
+    });
     cx.host().handle::<BlobManifest>(|asked: String| {
         let called = (CALLED.iter()).find(|(_, code, _)| blob_get_id(code) == asked);
         Ok(called.map(|(_, _, name)| Manifested {
@@ -393,7 +387,7 @@ pub fn serve(cx: &TestAppContext, kept: &Kept) {
     cx.host()
         .handle::<Asked<resource_trait::Asked>>(|query| Ok(is_called(query)));
     cx.host()
-        .handle::<Asked<identity_contract::Contract>>(|query| Ok(who(&query)));
+        .handle::<Asked<identity_role::Contract>>(|query| Ok(who(&query)));
     let kept = kept.clone();
     cx.host().fills(subscriptions_trait::NAME, Some(NEWS));
     cx.host()

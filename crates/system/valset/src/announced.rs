@@ -2,10 +2,10 @@
 //! up, newer rules as they begin, and what came of a vote on an op for a role's program, so whoever
 //! waits for one hears of it and need not ask.
 use ::program::{Error, ExecCtx};
-use scheduler_contract::run_apart;
+use scheduler_role::run_apart;
 use store::ends::WaitEnd;
 use subscriptions_trait::{Announced, announcement, seated};
-use valset_contract::{ADOPTED_KIND, Adopted, VoteCame, VoteEnd};
+use valset_contract::{ADOPTED_KIND, Adopted, VOTED_KIND, VoteCame, VoteEnd};
 
 use crate::rules::named;
 use crate::{Motion, OBJECT, schedule};
@@ -63,7 +63,7 @@ pub(crate) fn vote_end(ctx: &ExecCtx, motion: &Motion, came: VoteCame) {
         op: op.clone(),
         came,
     };
-    say(ctx, &[OBJECT, &id], "voted", text, abi::encode(&end));
+    say(ctx, &[OBJECT, &id], VOTED_KIND, text, abi::encode(&end));
 }
 
 fn say(ctx: &ExecCtx, below: &[&str], kind: &str, text: String, event: Vec<u8>) {

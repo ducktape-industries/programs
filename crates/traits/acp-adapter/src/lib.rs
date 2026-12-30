@@ -25,9 +25,9 @@ pub use set_up::{Fetch, Line, SetUp, System, alone, at_home};
 
 program::within!("acp-adapter", of_an_address);
 
-/// The program that speaks the Agent Client Protocol on a network, and so takes the turns of every agent an
-/// adapter knows.
-pub const SPEAKER: &str = "ducktape-industries/acp";
+/// The role of the program that speaks the Agent Client Protocol on a network, and so takes the turns of
+/// every agent an adapter knows.
+pub const SPOKEN_BY: &str = acp_trait::NAME;
 
 /// Nothing: an adapter is asked, never told.
 #[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
@@ -158,9 +158,9 @@ pub fn answer<T: Adapter>(_ctx: &QueryCtx, query: Query) -> Result<Reply, Error>
     })
 }
 
-/// The program that speaks the protocol with the agents adapters know, by the name it runs under now.
+/// The program that speaks the protocol with the agents adapters know.
 pub fn acp(ctx: &QueryCtx) -> Result<ProgramId, Error> {
-    ctx.runs_as(SPEAKER)
+    Ok(ctx.env().role(SPOKEN_BY)?.clone())
 }
 
 /// The bytes that ask an adapter, for whoever runs its code beside itself (`QUERY_HERE`).

@@ -130,7 +130,7 @@ mod tests {
     fn opened(cx: &mut TestAppContext) -> view::Entity<Pages> {
         let host = cx.host();
         host.never::<view::methods::Query<pages::Pages>>();
-        host.never::<view::methods::Query<identity::Identity>>();
+        host.never::<view::methods::Query<identity_role::Contract>>();
         host.never::<view::methods::Query<chat::Chat>>();
         let pages = cx.open::<Pages>();
         cx.simulate_resize(1400., 1000.);

@@ -202,7 +202,11 @@ fn a_card_waits_for_who_wrote_its_message() {
         quotes(cx);
         cx.host()
             .handle_or_hold::<Ask<Identity>>(|query| match &query {
-                identity::Query::Faces { accounts } if accounts.contains(&TASKS_ACCOUNT) => None,
+                identity::Query::Who { are }
+                    if are.contains(&identity::Reference::Account(TASKS_ACCOUNT)) =>
+                {
+                    None
+                }
                 _ => Some(in_the_roster(&who_is_here(), query)),
             });
     });

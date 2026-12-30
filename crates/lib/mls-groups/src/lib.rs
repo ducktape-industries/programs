@@ -10,6 +10,7 @@ use ::program::{
     wrong_state,
 };
 use borsh::{BorshDeserialize, BorshSchema, BorshSerialize};
+pub use role::{AccountLeaf, Device, DeviceKind};
 use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
 use store::{Map, Set};
@@ -214,7 +215,7 @@ pub fn leaf_of<R: Registry>(
     program: &::program::ProgramId,
     account: AccountNumber,
     device: &[u8],
-) -> Result<Option<role::AccountLeaf>, Error> {
+) -> Result<Option<AccountLeaf>, Error> {
     let mut answered = R::account_leaves(ctx, program, &[account], device)?;
     Ok(answered.pop().flatten())
 }
@@ -362,7 +363,7 @@ fn offer<R: Registry>(program: &::program::ProgramId, bytes: &[u8]) -> [u8; 32] 
 /// The MLS key a device signs with for one program, and whose device it says it is.
 pub struct Entered {
     pub account: AccountNumber,
-    pub kind: role::DeviceKind,
+    pub kind: DeviceKind,
     pub mls_signature_key: [u8; 32],
 }
 
@@ -370,7 +371,7 @@ pub struct Entered {
 pub fn entered_in_identity(
     ctx: &QueryCtx,
     program: &::program::ProgramId,
-    record: role::Device,
+    record: Device,
 ) -> Result<Option<Entered>, Error> {
     let mls_key = (record.entry_for(ctx, program)?).map(|entry| entry.mls_signature_key);
     Ok(mls_key.map(|mls_signature_key| Entered {
@@ -397,7 +398,7 @@ pub trait Registry {
         program: &::program::ProgramId,
         accounts: &[AccountNumber],
         device: &[u8],
-    ) -> Result<Vec<Option<role::AccountLeaf>>, Error>;
+    ) -> Result<Vec<Option<AccountLeaf>>, Error>;
     fn departures(ctx: &QueryCtx, accounts: &[AccountNumber]) -> Result<Vec<u64>, Error>;
 }
 
@@ -434,7 +435,7 @@ impl Registry for Asked {
         program: &::program::ProgramId,
         accounts: &[AccountNumber],
         device: &[u8],
-    ) -> Result<Vec<Option<role::AccountLeaf>>, Error> {
+    ) -> Result<Vec<Option<AccountLeaf>>, Error> {
         account_leaves(ctx, program, accounts, device)
     }
 
@@ -455,7 +456,7 @@ fn account_leaves(
     program: &::program::ProgramId,
     accounts: &[AccountNumber],
     device: &[u8],
-) -> Result<Vec<Option<role::AccountLeaf>>, Error> {
+) -> Result<Vec<Option<AccountLeaf>>, Error> {
     let identity = identity_role(ctx)?;
     let asked = role::Query::AccountLeaves {
         program: program.clone(),
@@ -468,7 +469,7 @@ fn account_leaves(
     }
 }
 
-fn device(ctx: &QueryCtx, key: &[u8]) -> Result<Option<role::Device>, Error> {
+fn device(ctx: &QueryCtx, key: &[u8]) -> Result<Option<Device>, Error> {
     let identity = identity_role(ctx)?;
     let asked = role::Query::Device { key: key.to_vec() };
     match ctx.query::<role::Query, role::Reply>(&identity, &asked)? {
@@ -533,8 +534,8 @@ pub fn entry<R: Registry>(
         return Ok(None);
     };
     let kind_admitted = match entered.kind {
-        ::identity::DeviceKind::Person => R::holds_keys(ctx, entered.account)?,
-        ::identity::DeviceKind::Node => admits == Admits::PeopleAndNodes,
+        DeviceKind::Person => R::holds_keys(ctx, entered.account)?,
+        DeviceKind::Node => admits == Admits::PeopleAndNodes,
     };
     let acts_for_its_account = kind_admitted && R::acts_as(ctx, device)? == Some(entered.account);
     Ok(acts_for_its_account.then_some((entered.account, entered.mls_signature_key)))

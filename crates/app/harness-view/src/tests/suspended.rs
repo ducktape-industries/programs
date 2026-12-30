@@ -9,8 +9,8 @@ fn suspended() -> Net {
     }
     let accounts = net.accounts.iter_mut();
     for account in accounts.filter(|account| account.number == SCOUT) {
-        if let identity::Control::Program { life, .. } = &mut account.control {
-            *life = identity::Life::Suspended { keys: Vec::new() };
+        if let identity_role::Control::Program { life, .. } = &mut account.control {
+            *life = identity_role::Life::Suspended { keys: Vec::new() };
         }
     }
     net

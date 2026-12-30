@@ -10,10 +10,15 @@ doctest = false
 
 # Reporting, blocking and suspending someone, alike in every view that offers them.
 [dependencies]
-identity-contract = { path = "../../system/identity/contract" }
-messaging-trait = { path = "../../traits/messaging" }
+abi.workspace = true
+identity-role = { path = "../../roles/identity" }
+resource-trait = { path = "../../traits/resource" }
 serde.workspace = true
 view = { path = "../view" }
 
 [build-dependencies]
 sentences = { path = "../sentences" }
+
+[dev-dependencies]
+# a program that takes reports
+conversations-contract = { path = "../../app/conversations/contract" }

@@ -5,18 +5,20 @@ use ::program::{
     Error, ExecCtx, Principal, QueryCtx, Range, already_exists, invalid, not_found, unauthorized,
     wrong_state,
 };
-use identity_contract::AccountNumber;
+use identity_role::AccountNumber;
 use messaging_trait::message::Status;
 use messaging_trait::{Message, Notice, Resource};
 
 use crate::agents::{Agent, agent_named, managed, thread};
 use crate::gate::Act;
+use crate::place_names::room_named;
 use crate::state::{
     ALSO, ASKED_IN, BOUND, Binding, CONVERSATIONS, COUNT, CURRENT, Conversations, FRAMES, HEIRS,
     PLACES, READ_LATER, THREADS, TOPICS, VACATED, WITHHELD, WORK,
 };
 use crate::state::{ANSWERED, LANES};
 use crate::threads::Lasting;
+use crate::tools::deeds::Deeds;
 use crate::{Asking, Body, Context, Frame, Place, Said, ThreadRow};
 
 pub(crate) fn current(ctx: &QueryCtx, agent: AccountNumber) -> Result<Option<ThreadRow>, Error> {
@@ -537,6 +539,7 @@ pub(crate) fn told(
     text: String,
 ) -> Result<(), Error> {
     if !crate::gate::from_its_program(ctx, &resource)? {
+        let resource = crate::place_names::now_named(ctx, &resource)?;
         return Err(unauthorized(format!(
             "only {} tells an agent what happened at {}",
             resource.program,
@@ -863,7 +866,7 @@ pub(crate) fn bind_for(
     if !crate::gate::from_its_program(ctx, &resource)? {
         return Err(unauthorized(format!(
             "only {} binds a conversation to {} for the account that sent it",
-            resource.program,
+            crate::place_names::program_now(ctx, &resource.program)?,
             place.words()
         )));
     }
@@ -999,22 +1002,18 @@ pub(crate) fn vacate(ctx: &ExecCtx, row: &ThreadRow) -> Result<(), Error> {
     Ok(())
 }
 
-pub(crate) fn in_place(
-    ctx: &QueryCtx,
-    row: &ThreadRow,
-    writes: &[crate::tools::Write],
-) -> Result<(), Error> {
+pub(crate) fn in_place(ctx: &QueryCtx, row: &ThreadRow, does: &[Deeds]) -> Result<(), Error> {
     let mut places: Vec<Place> = binding(ctx, row)?.into_iter().collect();
     places.extend(also(ctx, row.id)?);
     let mut also: Option<Vec<String>> = None;
-    for write in writes {
-        let Some(at) = crate::tools::saying::written_in(ctx, row.agent, write)? else {
+    for does in does {
+        let Some(at) = does.written_in() else {
             continue;
         };
         let Err(elsewhere) = may_write(ctx, row, &places, &mut also, &at)? else {
             continue;
         };
-        if speaks_for_a_buried_thread(ctx, row, &places, &mut also, write)? {
+        if speaks_for_a_buried_thread(ctx, row, &places, &mut also, does)? {
             continue;
         }
         return Err(elsewhere);
@@ -1118,24 +1117,27 @@ pub(crate) fn handing(from: u64, to: u64) -> String {
     format!("Hand it what it should do or say with harness: {hand}")
 }
 
-fn in_words_of_an_op(place: &Place) -> serde_json::Value {
-    let resource = |resource: &Resource| serde_json::json!({ "program": resource.program, "kind": resource.kind, "id": resource.id });
-    match place {
+fn in_words_of_an_op(ctx: &QueryCtx, place: &Place) -> Result<serde_json::Value, Error> {
+    let resource = |resource: &Resource| {
+        let Resource { program, kind, id } = crate::place_names::now_named(ctx, resource)?;
+        Ok::<_, Error>(serde_json::json!({ "program": program, "kind": kind, "id": id }))
+    };
+    Ok(match place {
         Place::Channel { channel } => serde_json::json!({ "channel": { "channel": channel } }),
         Place::Thread { channel, root } => {
             serde_json::json!({ "thread": { "channel": channel, "root": root } })
         }
         Place::Resource { resource: of, root } => {
-            serde_json::json!({ "resource": { "resource": resource(of), "root": root } })
+            serde_json::json!({ "resource": { "resource": resource(of)?, "root": root } })
         }
         Place::Part { at, root } => {
             let anchor: Vec<serde_json::Value> = (at.anchor.iter())
                 .map(|part| serde_json::json!({ "kind": part.kind, "id": part.id }))
                 .collect();
-            let at = serde_json::json!({ "resource": resource(&at.resource), "anchor": anchor });
+            let at = serde_json::json!({ "resource": resource(&at.resource)?, "anchor": anchor });
             serde_json::json!({ "part": { "at": at, "root": root } })
         }
-    }
+    })
 }
 
 fn taking_the_thread(
@@ -1155,8 +1157,7 @@ fn taking_the_thread(
         return Ok(String::new());
     }
     let place = Place::at(channel, Some(root_of(ctx, row.agent, channel, seq)?))?;
-    let bind =
-        serde_json::json!({ "bind": { "thread": row.id, "place": in_words_of_an_op(&place) } });
+    let bind = serde_json::json!({ "bind": { "thread": row.id, "place": in_words_of_an_op(ctx, &place)? } });
     Ok(format!(
         " Or, where this thread is yours to answer, take it alone, and it is heard and answered here from then on: {bind}"
     ))
@@ -1167,21 +1168,13 @@ fn speaks_for_a_buried_thread(
     row: &ThreadRow,
     places: &[Place],
     also: &mut Option<Vec<String>>,
-    write: &crate::tools::Write,
+    does: &Deeds,
 ) -> Result<bool, Error> {
-    let to_harness = ctx.same_program(&write.target, &ctx.env().program)?;
-    let own = to_harness
-        .then(|| abi::decode::<crate::Op>(&write.payload).ok())
-        .flatten();
-    let (target, payload) = own
-        .as_ref()
-        .and_then(crate::Op::books)
-        .unwrap_or((&write.target, &write.payload));
-    let Some(said) = crate::tools::saying::saying(ctx, target, payload)? else {
+    let Some(said) = does.says() else {
         return Ok(false);
     };
-    for thread in crate::buried::spoken_for(ctx, row.agent, &said.at, &said.blocks, None) {
-        let at = (crate::rooms::of(&thread), thread.thread(), true);
+    for thread in crate::buried::spoken_for(ctx, row.agent, said.at, said.links, None) {
+        let at = (crate::timelines::of(&thread), thread.thread(), true);
         if may_write(ctx, row, places, also, &at)?.is_ok() {
             return Ok(true);
         }
@@ -1264,20 +1257,22 @@ fn covers_post(
 }
 
 fn root_of(ctx: &QueryCtx, agent: AccountNumber, channel: &str, seq: u64) -> Result<u64, Error> {
-    let resource = crate::rooms::address_of(channel)?.resource;
+    let resource = crate::timelines::address_of(channel)?.resource;
     let said = crate::messages::said_at(ctx, agent, &resource, seq);
     Ok(said.and_then(|said| said.thread()).unwrap_or(seq))
 }
 
 fn posts_also_in(ctx: &QueryCtx, agent: AccountNumber) -> Result<Vec<String>, Error> {
-    Ok(match crate::agents::running(ctx, agent)? {
-        Some(found) => crate::agents::also_posts_in(ctx, &found.path),
-        None => Vec::new(),
-    })
+    let Some(found) = crate::agents::running(ctx, agent)? else {
+        return Ok(Vec::new());
+    };
+    let named = crate::agents::also_posts_in(ctx, &found.path);
+    let rooms = named.iter().map(|entry| room_named(ctx, entry));
+    rooms.collect()
 }
 
 fn whole_of(places: &[Place], room: &str) -> Result<bool, Error> {
-    let at = crate::rooms::address_of(room)?;
+    let at = crate::timelines::address_of(room)?;
     let names_a_whole_resource = at.anchor.is_empty();
     Ok(names_a_whole_resource && places.iter().any(|place| place.resource() == at.resource))
 }

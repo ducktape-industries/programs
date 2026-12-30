@@ -6,9 +6,9 @@ use abi::{carrier, kernel};
 
 use crate::reads::{readable, readers, renamed, set_readers};
 use crate::rules::{
-    amend, check, in_force, judged, list, lists, moved, resource_of, set, writers_of,
+    amend, check, in_force, judged, judged_own, list, lists, moved, resource_of, set, writers_of,
 };
-use crate::{Op, PROGRAM, Query, Reply};
+use crate::{Letting, Op, PROGRAM, Query, Reply};
 
 pub struct Access;
 
@@ -45,12 +45,22 @@ impl Program for Access {
     fn execute(ctx: &ExecCtx, op: Op) -> Result<(), Error> {
         ctx.signed_by_an_account()?;
         match op {
-            Op::Set { program, key, list } => {
+            Op::SetList {
+                program,
+                key,
+                to: Letting::Whole(list),
+            }
+            | Op::Set { program, key, list } => {
                 in_force(ctx, &program, &key)?;
                 let list = list.map(|list| ctx.ownership_runs_as(list)).transpose()?;
                 set(ctx, ctx.runs_as(&program)?, key, list)
             }
-            Op::Amend {
+            Op::SetList {
+                program,
+                key,
+                to: Letting::Amended { add, remove },
+            }
+            | Op::Amend {
                 program,
                 key,
                 add,
@@ -124,10 +134,18 @@ impl Program for Access {
                 for need in &needs {
                     in_force(ctx, &program, &need.key)?;
                 }
-                let actor = actor.into_iter().map(|party| ctx.party_runs_as(party));
-                let actor = actor.collect::<Result<Vec<Party>, _>>()?;
-                Reply::Judged(judged(ctx, &ctx.runs_as(&program)?, &actor, &needs)?)
+                let (program, actor) = (ctx.runs_as(&program)?, now(ctx, actor)?);
+                let resource = |at: &str| resource_of(ctx, &program, at);
+                Reply::Judged(judged(ctx, &program, &actor, &needs, resource)?)
+            }
+            Query::JudgeOwn { actor, needs, kept } => {
+                Reply::Judged(judged_own(ctx, &now(ctx, actor)?, &needs, &kept)?)
             }
         })
     }
+}
+
+fn now(ctx: &QueryCtx, actor: Vec<Party>) -> Result<Vec<Party>, Error> {
+    let now = actor.into_iter().map(|party| ctx.party_runs_as(party));
+    now.collect()
 }

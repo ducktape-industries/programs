@@ -25,11 +25,17 @@ use crate::{
 /// Why a frame of a key on no account is refused.
 pub const OF_NO_ACCOUNT: &str = "a write acts as an account, and this frame holds none";
 
+/// What serves a frame's asks of the host in place of the host itself.
+pub(crate) type Serves = Rc<dyn Fn(&Frame, HostOp) -> HostReply>;
+
 pub(crate) struct Frame {
     env: RefCell<Rc<Env>>,
     reads_for: Cell<Option<AccountNumber>>,
+    served_by: RefCell<Option<Serves>>,
     #[cfg(not(target_arch = "wasm32"))]
     ending: Cell<Option<crate::ends::When>>,
+    #[cfg(not(target_arch = "wasm32"))]
+    claimed: RefCell<std::collections::BTreeSet<String>>,
     #[cfg(not(target_arch = "wasm32"))]
     host: crate::MockHost,
     in_op: bool,
@@ -53,8 +59,33 @@ impl Frame {
         self.ending.get()
     }
 
+    /// Whether an answer is being given with the rows it is read from.
+    pub(crate) fn is_written_down(&self) -> bool {
+        self.served_by.borrow().is_some()
+    }
+
+    pub(crate) fn served_by<T>(&self, serves: Serves, run: impl FnOnce() -> T) -> T {
+        self.served_by.replace(Some(serves));
+        let ran = run();
+        self.served_by.replace(None);
+        ran
+    }
+
+    #[cfg(not(target_arch = "wasm32"))]
+    pub(crate) fn claimed(&self) -> std::collections::BTreeSet<String> {
+        self.claimed.borrow().clone()
+    }
+
     pub(crate) fn host(&self, ask: Ask) -> HostReply {
         let op = ask.op();
+        let serves = self.served_by.borrow().clone();
+        match serves {
+            Some(serves) => serves(self, op),
+            None => self.called(op),
+        }
+    }
+
+    pub(crate) fn called(&self, op: HostOp) -> HostReply {
         #[cfg(target_arch = "wasm32")]
         return ffi::host(&op);
         #[cfg(not(target_arch = "wasm32"))]
@@ -154,6 +185,7 @@ impl QueryCtx {
             frame: Rc::new(Frame {
                 env,
                 reads_for: Cell::new(None),
+                served_by: RefCell::default(),
                 in_op,
             }),
             as_of: AsOf::ThisFrame,
@@ -186,7 +218,9 @@ impl QueryCtx {
             frame: Rc::new(Frame {
                 env,
                 reads_for: Cell::new(None),
+                served_by: RefCell::default(),
                 ending: Cell::new(None),
+                claimed: RefCell::default(),
                 host,
                 in_op,
             }),
@@ -435,6 +469,16 @@ impl QueryCtx {
             .map_err(crate::kernel::error_from)
     }
 
+    /// What whichever program fills a role answers to one question of it, `ask::Changes { .. }` say.
+    pub fn ask_role<A: crate::Ask>(&self, ask: A) -> Result<A::Reply, Error> {
+        let role = <A::Program as crate::Interface>::ROLE;
+        let env = self.env();
+        let program = env.role(role.unwrap_or(<A::Program as crate::Interface>::NAME))?;
+        let answer: <A::Program as crate::Interface>::Reply = self.query(program, &ask.into())?;
+        A::answer(answer)
+            .ok_or_else(|| crate::unexpected_reply(program, A::ROUTE, &"another question's answer"))
+    }
+
     pub fn replay(&self, replay: abi::session::Replay) -> Result<Root, Error> {
         match self.host(ask!(HostOp::Replay(replay))) {
             HostReply::Root(Some(root)) => Ok(root),
@@ -535,6 +579,8 @@ impl ExecCtx {
         claim: Option<&str>,
     ) {
         let (key, value) = (key.into(), value.into());
+        #[cfg(not(target_arch = "wasm32"))]
+        (self.frame().claimed.borrow_mut()).extend(claim.map(str::to_owned));
         match claim {
             Some(kind) => self.done(ask!(HostOp::SetOwned {
                 key,

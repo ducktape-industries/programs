@@ -16,7 +16,7 @@ doctest = false
 ducklink = { workspace = true }
 # whom a secret is shared with: who else opens what an agent may, and an account of another network
 # has no device here
-identity-contract = { path = "../../system/identity/contract" }
+identity-role = { path = "../../roles/identity" }
 secrets-contract = { path = "../secrets/contract" }
 # a value sealed to its readers' devices and opened on this one
 secrets-sealed = { path = "../../sdk/secrets-sealed", features = ["view"] }

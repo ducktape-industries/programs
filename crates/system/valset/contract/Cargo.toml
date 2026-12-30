@@ -9,18 +9,12 @@ store = { path = "../../../sdk/store" }
 program = { path = "../../../sdk/program" }
 abi = { workspace = true }
 borsh = { workspace = true }
-# the call a passed op goes on as
-awaits-contract = { path = "../../awaits/contract" }
-# whose vote a validator's node key casts
-identity-contract = { path = "../../identity/contract" }
-# which programs an op of a vote's changes
-programs-contract = { path = "../../programs/contract" }
-# which computer an op of a vote's takes out of the network
-halo-contract = { path = "../../halo/contract" }
+# what everybody asks of the role, and the types it is asked in
+validators-role = { path = "../../../roles/validators" }
 # how a notice of a waiting vote is asked its words
 notifier-trait = { path = "../../../traits/notifier" }
 # why a run valset booked was refused, as the scheduler hands it back
-scheduler-contract = { path = "../../scheduler/contract" }
+scheduler-role = { path = "../../../roles/scheduler" }
 
 [dev-dependencies]
 describe = { path = "../../../sdk/describe" }

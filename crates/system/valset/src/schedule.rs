@@ -214,7 +214,7 @@ impl Schedule {
             matches!(self, Self::Recorded { decisions, .. } if *decisions == previous);
         if !follows_the_latest {
             return Err(wrong_state(
-                "the network decided what its nodes run since this was asked: read Decisions and ask anew",
+                "the network decided what its nodes run since this was asked: read decisions of Settings and ask anew",
             ));
         }
         Ok(())
@@ -427,10 +427,11 @@ pub(crate) fn lapses(ctx: &ExecCtx, motion: &Motion) -> Result<(), Error> {
 }
 
 pub(crate) fn book(ctx: &ExecCtx, height: u64, op: &Op) -> Result<(), Error> {
-    let run = scheduler_contract::Op::Schedule {
-        height,
+    let run = scheduler_role::Op::Book {
+        when: scheduler_role::When::Height(height),
         target: ctx.env().program.clone(),
         payload: abi::encode(op),
+        told: None,
     };
     let scheduler = ctx.env().role(abi::role::SCHEDULER)?.clone();
     ctx.emit(scheduler, &run, Reply::Wanted);

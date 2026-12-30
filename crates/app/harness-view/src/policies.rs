@@ -2,7 +2,7 @@
 //! `policy_view::item`), or, until then, harness's own rule. Whether the reader may is harness's
 //! to answer (`MayStart`).
 use harness_contract::AgentSetup;
-use ownership_contract::Party;
+use ownership_role::Party;
 use policy_view::{Item, Label, item};
 use view::design::Ladder;
 use view::prelude::*;
@@ -40,7 +40,7 @@ impl Agents {
     fn unclaimed(&self, agent: u64) -> bool {
         let held = self.conversations_item(agent);
         let standing = self.conversations_policy.standing(&held);
-        standing.is_some_and(|standing| standing.record.is_none())
+        standing.is_some_and(|standing| standing.owned.is_none())
     }
 
     pub(crate) fn claims(&self, setup: &AgentSetup) -> bool {

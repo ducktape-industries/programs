@@ -1,10 +1,10 @@
 //! Whose cards identity has crosspond bring to linked networks: a card that came to say something
 //! else, once for each change.
 use ::program::{BlobId, MessageId, Outcome, invalid};
-use crosspond_contract::Op as Crossing;
+use crosspond_role::Op as Crossing;
 
 use super::*;
-use crate::Being;
+use crate::{Being, Change};
 
 const CROSSPOND: &str = "crosspond";
 
@@ -70,6 +70,26 @@ fn a_new_name_and_a_new_picture_are_each_brought_once() {
     };
     by(&store, ALICE, show);
     assert_eq!(brought(&store), [number]);
+}
+
+#[test]
+fn a_name_a_picture_and_a_bio_changed_together_are_brought_once() {
+    let store = memory();
+    let number = alice(&store);
+    let changes = vec![
+        Change::Name("alicia".into()),
+        Change::Avatar(Some(picture(&store))),
+        Change::Bio(Some("hello".into())),
+        Change::Status(Some("away".into())),
+    ];
+    let set = |changes| Op::SetAccount {
+        account: number,
+        changes,
+    };
+    by(&store, ALICE, set(changes));
+    assert_eq!(brought(&store), [number]);
+    by(&store, ALICE, set(vec![Change::Status(None)]));
+    assert_eq!(brought(&store), [0; 0], "a status is no part of the card");
 }
 
 #[test]

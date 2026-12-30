@@ -341,42 +341,10 @@ pub(crate) fn delivered_over() -> Query {
     }
 }
 
-fn reacted() -> conversations_contract::Told {
-    conversations_contract::Told {
-        kind: crate::discussed::ROOM.into(),
-        id: room(),
-        seq: 7,
-        message_id: "hello-1".into(),
-        author: Principal::Account(21),
-        event: conversations_contract::Event::Reacted {
-            emoji: "👍".into(),
-            on: true,
-        },
-    }
-}
-
-pub(crate) fn told() -> Op {
-    Op::Told(reacted())
-}
-
-pub(crate) fn written() -> Op {
-    Op::Written(reacted().into())
-}
-
-pub(crate) fn handed() -> Op {
-    Op::Handed { through: vec![] }
-}
-
 pub(crate) fn delete_message() -> Op {
     Op::DeleteMessage {
         channel_id: room(),
         seq: 1,
-    }
-}
-
-pub(crate) fn holds() -> Query {
-    Query::Holds {
-        message_id: "msg-1".into(),
     }
 }
 
@@ -408,10 +376,6 @@ pub(crate) fn nameable() -> Query {
         id: room(),
         accounts: vec![15, FOREIGN + 18],
     }
-}
-
-pub(crate) fn held() -> Query {
-    Query::Held { limit: 200 }
 }
 
 pub(crate) fn discussable() -> Query {
@@ -469,7 +433,7 @@ pub(crate) fn rooms_of() -> Query {
 pub(crate) fn transferred() -> Op {
     let key = crate::owned_key(&room());
     Op::Transferred {
-        event: ownership_contract::KeyEvent::Transferred { key },
+        event: crate::KeyEvent::Transferred { key },
     }
 }
 

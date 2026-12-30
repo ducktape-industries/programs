@@ -5,8 +5,8 @@
 use view::prelude::*;
 use view::{Div, Stateful};
 
-use conversations_contract::MsgRow;
 use files_sealed::settings::Shared;
+use messaging_trait::Message;
 
 use crate::ui::{Sides, badge, button, empty_state, placeholders, rooms_board};
 use crate::words;
@@ -83,7 +83,7 @@ pub(crate) fn frame(
     cx: &mut Context<Chat>,
     (theme, ladder): (&Theme, &Ladder),
 ) -> AnyElement {
-    let waits = chat.choices_are_out() && !chat.inline;
+    let waits = !chat.inline && !chat.talks.stands_empty();
     match (chat.frame(key, id, root, cx), chat.inline) {
         (Some(embed), true) => {
             fitted(embed.w_full(), |size, style| style.max_h(size.height)).into_any_element()
@@ -549,7 +549,7 @@ pub(super) fn more_hits(
     super::show_more(chat.search.further(), name, sides, ladder, theme, press)
 }
 
-fn hit(chat: &Chat, row: &MsgRow, cx: &mut Context<Chat>, theme: &Theme) -> AnyElement {
+fn hit(chat: &Chat, row: &Message, cx: &mut Context<Chat>, theme: &Theme) -> AnyElement {
     let names = chat.names();
     let at = crate::place::of(row);
     let room = match chat_contract::is_direct(&at) {
@@ -560,7 +560,7 @@ fn hit(chat: &Chat, row: &MsgRow, cx: &mut Context<Chat>, theme: &Theme) -> AnyE
         false if crate::place::is_room(&at) => {
             chat.info(&at).map(|info| format!("#{}", info.channel.name))
         }
-        false => chat.titled(&at).map(str::to_owned),
+        false => crate::search::said_in(row).map(str::to_owned),
     };
     let author = Some(names.member(&row.author));
     let place = [room, author]

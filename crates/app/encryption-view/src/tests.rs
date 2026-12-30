@@ -7,6 +7,7 @@ use encryption_contract::{
     Contract, CopyState, Held, Opener, PROGRAM, PageRows, Public, Query, ROLE, Reply, Resource,
     SCHEME,
 };
+use resource_trait::{Address, Described, Label, What};
 use rig::Network;
 use view::methods::{HostSession, KeyState, Query as Asks, WatchKey};
 use view::prelude::*;
@@ -80,16 +81,23 @@ impl Page {
             }
             other => panic!("unexpected query: {other:?}"),
         });
-        host.handle::<Asks<conversations_contract::Contract>>(|query| {
-            let conversations_contract::Query::PlaceLabel { at } = query else {
+        host.handle::<Asks<resource_trait::Asked>>(|query| {
+            let resource_trait::Query::Describe {
+                what: What::Object { id, .. },
+            } = query
+            else {
                 panic!("unexpected query: {query:?}")
             };
-            let is_named = at.resource == mailbox("3");
-            let label = is_named.then(|| conversations_contract::Label {
-                title: SUPPORT.to_owned(),
-                path: vec!["3".to_owned()],
+            let is_named = id == "3";
+            let described = is_named.then(|| Described {
+                at: Address::of(mailbox(&id)),
+                seq: None,
+                label: Some(Label {
+                    title: SUPPORT.to_owned(),
+                    path: vec![id],
+                }),
             });
-            Ok(conversations_contract::Reply::Label(label))
+            Ok(resource_trait::Reply::Described(described))
         });
         Page {
             cx,

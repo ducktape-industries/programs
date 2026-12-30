@@ -1,0 +1,21 @@
+[package]
+name = "programs-role"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[dependencies]
+# which names a read list keeps from whoever asks
+access-role = { path = "../access" }
+# whom a refusal sends to sign, and whom a query is read for
+identity-role = { path = "../identity" }
+# a group that holds a name
+ownership-role = { path = "../ownership" }
+ducklink = { workspace = true }
+program = { path = "../../sdk/program" }
+store = { path = "../../sdk/store" }
+abi = { workspace = true }
+borsh = { workspace = true }
+
+[dev-dependencies]
+describe = { path = "../../sdk/describe" }

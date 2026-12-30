@@ -3,7 +3,7 @@
 use crate::UnansweredCall;
 use crate::envelope::{Envelope, HeardInput, HeardWhy, Named, Spot, Via};
 use ::program::Principal;
-use identity_contract::name_and_number;
+use identity_role::name_and_number;
 use resource_trait::Resource;
 
 pub fn heard_words(items: &[HeardInput]) -> String {

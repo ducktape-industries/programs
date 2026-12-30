@@ -12189,10 +12189,6 @@
                 "u8"
               ],
               [
-                "handing/",
-                "()"
-              ],
-              [
                 "thread-link/",
                 "()"
               ],
@@ -12724,8 +12720,13 @@
               "()"
             ],
             [
-              4645498726595716813,
-              "messaging/op/Report",
+              5061948059492478430,
+              "messaging/op/Bring",
+              "()"
+            ],
+            [
+              4411327837486746624,
+              "messaging/op/Hear",
               "()"
             ],
             [
@@ -12744,23 +12745,13 @@
               "()"
             ],
             [
-              415872622662405554,
-              "messaging/query/PostedIn",
-              "()"
-            ],
-            [
               1345791031862763942,
               "messaging/query/Heads",
               "()"
             ],
             [
-              4890071651889489563,
-              "messaging/query/Unread",
-              "()"
-            ],
-            [
-              1352534886433071535,
-              "messaging/query/Heard",
+              1544964257546592411,
+              "messaging/query/Speakers",
               "()"
             ],
             [
@@ -12774,33 +12765,18 @@
               "()"
             ],
             [
-              1544964257546592411,
-              "messaging/query/Speakers",
+              728759308608532320,
+              "deeds",
               "()"
             ],
             [
-              639418953208340627,
-              "messaging/query/Begun",
+              2200479742820216126,
+              "deeds/query/Of",
               "()"
             ],
             [
-              8457321961648385691,
-              "messaging/query/Reported",
-              "()"
-            ],
-            [
-              6617304738623507968,
-              "messaging/query/ToldAbove",
-              "()"
-            ],
-            [
-              3042026063965973978,
-              "messaging/query/Sealed",
-              "()"
-            ],
-            [
-              9027226779629823716,
-              "messaging/query/Repliers",
+              3832022716729846548,
+              "deeds/query/InItsOwn",
               "()"
             ],
             [
@@ -12826,6 +12802,11 @@
             [
               6537223359004507802,
               "resource",
+              "()"
+            ],
+            [
+              7339217069916659180,
+              "resource/op/ChangedHands",
               "()"
             ],
             [

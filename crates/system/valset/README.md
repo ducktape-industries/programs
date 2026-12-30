@@ -25,23 +25,23 @@ This takes no Tailscale, no web address and no port opened by hand. Every networ
 1. Ask halo `"coordinators"`. If `list` names one, go on to step 2. An empty list, as in networks founded by an older release, names nobody who leads a device in from far away: an invite then works only on the same Wi-Fi as a computer of this network, or on a private network with it. Ask for the coordinator new networks start with, which the makers of ducktape run:
 
    ```json
-   {"ask": {"motion": {"role": {"role": "halo", "op": {"change_coordinators": {"add": [{"at": "relay.ducktape.industries:9100", "key": "7458c2f335802a05f970e628ede14294c1ee2ee6ad87ac5bac1284b4b069d01d"}], "remove": []}}}}, "note": "Your phones and computers can then open this network away from home, and people you invite can come in from anywhere. A small server run by the makers of ducktape tells them where this network's computer is. It learns their internet addresses, never what is said. It can be taken back the same way."}}
+   {"propose": {"motion": {"role": {"role": "halo", "op": {"change_coordinators": {"add": [{"at": "relay.ducktape.industries:9100", "key": "7458c2f335802a05f970e628ede14294c1ee2ee6ad87ac5bac1284b4b069d01d"}], "remove": []}}}}, "note": "Your phones and computers can then open this network away from home, and people you invite can come in from anywhere. A small server run by the makers of ducktape tells them where this network's computer is. It learns their internet addresses, never what is said. It can be taken back the same way."}}
    ```
 
    A network that would rather depend on nobody names its own: the command `halo coordinate --keeps 256 --carries 32`, on a computer with an internet address. Without those two numbers it introduces devices, and no link is found there.
 2. Only where they want the short link, have the network found by it; everyone else goes on with step 3. A coordinator on the list keeps nothing of the network until the network chooses that, and until then the link by itself opens it only on a device that was here before. So an empty answer to halo's `"opens_by_link"` is a choice too, and no fault to mend. For whoever wants it, tell those who vote all that the note below says, then ask, with the `key` of each coordinator that is to keep it:
 
    ```json
-   {"ask": {"motion": {"role": {"role": "halo", "op": {"open_by_link": {"through": ["7458c2f335802a05f970e628ede14294c1ee2ee6ad87ac5bac1284b4b069d01d"]}}}}, "note": "This network's link then opens it from anywhere. For that, relay.ducktape.industries:9100 keeps its name, a fingerprint of its founding, and the public keys of the computers that run it, with each change of them; none of their addresses. Anyone who has the link can look this up there. It is deleted once turning it off is approved, or once none of those computers has been connected there for 90 days. While it is on, whoever opens a public link to a page or a file here can see the internet address of the computer this network runs on. That includes links made before."}}
+   {"propose": {"motion": {"role": {"role": "halo", "op": {"open_by_link": {"through": ["7458c2f335802a05f970e628ede14294c1ee2ee6ad87ac5bac1284b4b069d01d"]}}}}, "note": "This network's link then opens it from anywhere. For that, relay.ducktape.industries:9100 keeps its name, a fingerprint of its founding, and the public keys of the computers that run it, with each change of them; none of their addresses. Anyone who has the link can look this up there. It is deleted once turning it off is approved, or once none of those computers has been connected there for 90 days. While it is on, whoever opens a public link to a page or a file here can see the internet address of the computer this network runs on. That includes links made before."}}
    ```
 
-   A person can do the same under Network settings, Short link. `{"open_by_link": {"through": []}}` takes it back.
+   A person can do the same in Nodes, beside the servers the computers meet at. `{"open_by_link": {"through": []}}` takes it back.
 3. The computer that keeps the network stays on and awake. While it sleeps, nobody gets in from anywhere.
-4. Where the network chose the short link, see that it leads there. A coordinator it chose takes it for as long as the computer declares `found-by-link`: ask `"validators"` for its key, then `{"speaks": {"key": "<that key>"}}`. Without that word there are three possible causes. Its ducktape is older, and an update brings the word (`## Change what the network runs on`). Or the coordinator finds no networks by their links: whoever runs it starts it with the two numbers of step 1, and the computers then register there by themselves. Or the network is of an early release, whose first block does not say which computers keep it. `ducktape link` on one of them then says so, and a coordinator takes the card from none of them by itself. `ducktape card` there prints a line, and whoever runs the coordinator enters that once.
+4. Where the network chose the short link, see that it leads there. A coordinator it chose takes it for as long as the computer declares `found-by-link`: `{"computers": {"of": "validators"}}` has it in `speaks`. Without that word there are three possible causes. Its ducktape is older, and an update brings the word (`## Change what the network runs on`). Or the coordinator finds no networks by their links: whoever runs it starts it with the two numbers of step 1, and the computers then register there by themselves. Or the network is of an early release, whose first block does not say which computers keep it. `ducktape link` on one of them then says so, and a coordinator takes the card from none of them by itself. `ducktape card` there prints a line, and whoever runs the coordinator enters that once.
 5. How each person comes in. All of them open the app, and under Join a network put in what they have:
    - **Somebody with an account** puts in the network's link and is in, on any device they used here before. It stands on the network's page under Settings, Networks, to copy or read out.
    - **A new phone of somebody here** takes the same link where the network chose it, else an invite somebody here makes, and there they choose Add this phone from another device.
-   - **Somebody new** opens an invite and makes an account. An invite is the same link with a secret after it. Whoever invites them makes it on [their Invites screen](duck://example-0a1b2c3d/programs/invites). An invite made while the list was empty never leads in: withdraw it and make another.
+   - **Somebody new** opens an invite and makes an account. An invite is the same link with a secret after it. Whoever invites them makes it on [their Invites screen](duck://example-0a1b2c3d/identity/invites). An invite made while the list was empty never leads in: withdraw it and make another.
 6. See that it works: with Wi-Fi and any VPN off, open the network on a phone. Its page under Settings, Networks then says "Linked straight to the node".
 
 If it fails, the app says why:
@@ -58,7 +58,7 @@ If it fails, the app says why:
 
 ### Let anyone read it, or anyone join
 
-Who may read and who may make an account are one setting, which `QueryPolicy` answers:
+Who may read and who may make an account are one setting, `queries` in what `settings` answers:
 
 - **`closed`**, as a new network starts: its own people and computers read, and an account takes an invite, which any of them can make.
 - **`signed`**: whoever reaches the network reads everything that is not sealed, and makes an account with no invite. `open` is the same, and lets a script read with no key.
@@ -72,13 +72,13 @@ Nothing lies between them: a network strangers can read is one they can join. To
 - A newcomer can do what a member can: write in open rooms, change shared pages, ask your agents and make agents of their own. First choose whom your agents answer (identity's guide, `## Choose whom an agent answers`), and let only members post in the rooms that should stay yours (chat's `SetPostPolicy`).
 - Every agent here runs on the network's AI accounts, a newcomer's agents too, and nothing keeps those off them. The bill stays with whoever added the account (model), so ask them before you open.
 
-Then ask for it, with that in the note: `{"ask": {"motion": {"queries": {"policy": "signed"}}, "note": "<what it opens, and that closing takes nothing back>"}}`. Strangers need nothing more than the network's link, so hand out that; the coordinator from `### Reach it from outside` has to know it. Whoever comes without the app needs a web address. `{"queries": {"policy": "closed"}}` shuts it to newcomers at once, and with it each link by which an account showed something to outsiders; one that a vote opened stays until its last day, or until somebody ends it. The door for other people's computers is a setting of its own and stays shut: `## Letting a computer in`.
+Then ask for it, with that in the note: `{"propose": {"motion": {"queries": {"policy": "signed"}}, "note": "<what it opens, and that closing takes nothing back>"}}`. Strangers need nothing more than the network's link, so hand out that; the coordinator from `### Reach it from outside` has to know it. Whoever comes without the app needs a web address. `{"queries": {"policy": "closed"}}` shuts it to newcomers at once, and with it each link by which an account showed something to outsiders; one that a vote opened stays until its last day, or until somebody ends it. The door for other people's computers is a setting of its own and stays shut: `## Letting a computer in`.
 
 ### Give it a web address
 
 The app needs none, and neither does a link that shows one thing to somebody with no account. Using the network itself in a browser takes one. A service that signs in to an agent account needs a single path: connect's guide, `## Give a cloud product an https address`.
 
-Ask `QueryPolicy` before anything else. On a `closed` network an address shows strangers what the table above says; under any other setting it shows them everything that is not sealed.
+Read `queries` in `settings` before anything else. On a `closed` network an address shows strangers what the table above says; under any other setting it shows them everything that is not sealed.
 
 The person whose computer keeps the network does this, as it takes a domain name, an account with whoever carries the address, and a program on that computer. Tell them the whole way at once, down to the address their people will open: somebody who hears only that a web address is needed, or is only asked whether they have a domain, can't take the next step. What you need to know from them you ask after it. The way with Cloudflare Tunnel, which costs nothing but the domain, opens no port at home and hides the home's internet address:
 
@@ -100,19 +100,19 @@ A computer joins with an invite. A validator's own key signs it, so the validato
 1. On the validator's computer, `ducktape --workspace <the node's folder> invite` prints an invite that lets one computer in and is good for 72 hours. `ducktape --workspace <its owner's wallet folder> --node <the node's address> access` prints the link the other computer reaches this network by, which begins `duck://`.
 2. Both go to the other person in private, outside this network. Whoever holds them gets in, and what is posted here everyone reads.
 3. On the new computer, `ducktape --workspace <a new folder> run --join '<that link>' --invite <the invite>`. It needs no address of its own and no open port.
-4. See that it came: `members` names its key. It is a resident, which follows the network and does not vote. Its owner then claims it in halo, which is where it is lent, given work and taken out.
+4. See that it came: `computers` names its key. It is a resident, which follows the network and does not vote. Its owner then claims it in halo, which is where it is lent, given work and taken out.
 
 What goes wrong most: an invite is used once and ends after 72 hours, or when its signer takes it back (`WithdrawInvite`), so make a new one rather than send the old one again. A network that holds as many members as `MemberCap` answers takes no more until a vote raises it.
 
-Without an invite, a vote opens the door (`{"door": {"open": true}}`), the new computer runs the same command without `--invite`, and a second vote closes it. While it is open any computer that reaches the network joins, so close it the same day. It stays shut on a network that answers its own accounts and computers alone (`QueryPolicy`).
+Without an invite, a vote opens the door (`{"door": {"open": true}}`), the new computer runs the same command without `--invite`, and a second vote closes it. While it is open any computer that reaches the network joins, so close it the same day. It stays shut on a network that answers its own accounts and computers alone (`closed`).
 
 An account for the other person is another matter: identity's `## Invites`.
 
 ## Be ready to lose the only computer
 
-Most new networks are kept by one computer, the one `validators` answers. All that was ever written here lies on the computers `members` names and nowhere else, since somebody else's app or phone shows the network without keeping it. While that one computer is off nobody can write, and once its disk is dead or it is stolen the network is gone. Two things together bring it back, and both are made while it still runs:
+Most new networks are kept by one computer, the one validator `computers` names. All that was ever written here lies on the computers it names and nowhere else, since somebody else's app or phone shows the network without keeping it. While that one computer is off nobody can write, and once its disk is dead or it is stolen the network is gone. Two things together bring it back, and both are made while it still runs:
 
-1. **A second computer that keeps a full copy.** Let one in as above, one that is mostly on, and leave it a resident: that takes no vote. A computer that came by the app's own line (identity's guide, `## Add a computer`) runs things for its owner and keeps no copy; `members` tells which do.
+1. **A second computer that keeps a full copy.** Let one in as above, one that is mostly on, and leave it a resident: that takes no vote. A computer that came by the app's own line (identity's guide, `## Add a computer`) runs things for its owner and keeps no copy; `computers` tells which do.
 2. **A copy of the first computer's key**, kept in private and away from it. It is the file `identity.key` in the node's folder. Where the network was founded in the app, the app there offers to save it once a second computer has joined; else its owner copies the file. Nobody can make that key again, and whoever has it can write the network's blocks, so it goes into no message and no file here.
 
 The copy alone can be read and takes nothing new, and the key alone brings no word back. With both, the second computer goes on from the last block it copied, once it is certain that the first never comes back: two computers that sign with one key split the network. The steps are at `<site>/docs/troubleshooting.md`, under "You lost a computer", and the same for before it happens at `<site>/docs/computers.md`, where `<site>` is where this network's people get Ducktape (profile's guide, `## Say where people here get Ducktape`).
@@ -121,17 +121,17 @@ This keeps what was written. For a network that also goes on by itself while a c
 
 ## Make a computer a validator, or take it out
 
-`{"ask": {"motion": {"promote": {"key": "<its node key>"}}, "note": "The Mac mini in the office also helps to keep this network. It is the last of six, so the network goes on with one computer off, even after two are lost for good and taken out."}}` asks for its seat. Don't propose it by yourself. A computer that joined follows the network and keeps a full copy of it, and most networks need no more of it: with one validator the network stops when that computer is off, but with two or three it stops whenever any of them is. Four or five go on with one off, until one or two are lost for good and only three are left. So one is enough until six could validate: `"candidates"` says how many there are (`validators`), how many more could be voted in (`caught_up`) and how many are `enough`. Whoever wants a seat for a computer sooner hears that from you first, and then it is theirs to decide. Seat a computer that is always on, not a laptop.
+`{"propose": {"motion": {"promote": {"key": "<its node key>"}}, "note": "The Mac mini in the office also helps to keep this network. It is the last of six, so the network goes on with one computer off, even after two are lost for good and taken out."}}` asks for its seat. Don't propose it by yourself. A computer that joined follows the network and keeps a full copy of it, and most networks need no more of it: with one validator the network stops when that computer is off, but with two or three it stops whenever any of them is. Four or five go on with one off, until one or two are lost for good and only three are left. So one is enough until six could validate: `"candidates"` says how many there are (`validators`), how many more could be voted in (`caught_up`) and how many are `enough`. Whoever wants a seat for a computer sooner hears that from you first, and then it is theirs to decide. Seat a computer that is always on, not a laptop.
 
 Each computer is a vote of its own. On the way from one to six the network is for a while one of two or three, so have all of them on before the first vote and until the last one is in. `caught_up` can't tell you that: a computer's node says once that it has caught up, and it may have been off for months since. Ask whoever has each of them; Nodes says in its list which of them the node it shows is connected to.
 
-`{"seating": {"key": "<its node key>"}}` answers beforehand whether it can have the seat. `refused` says why not. Mostly its computer has never said that it follows the network, and its person has to turn it on with the newest Ducktape; or this network has no limit on the memory of a run, which more than one validator needs (`## Change what the network runs on`).
+`{"computers": {"of": {"these": ["<its node key>"]}}}` answers beforehand, in `seating`, whether it can have the seat. `refused` says why not. Mostly its computer has never said that it follows the network, and its person has to turn it on with the newest Ducktape; or this network has no limit on the memory of a run, which more than one validator needs (`## Change what the network runs on`).
 
 The votes decide the seat, and the computer takes it once its own node says that it is on and has caught up. Until then, however long it is off, the network goes on as before and `Unvote` takes the vote back.
 
-A phone, and each network linked with this one, follows it from the validators of one epoch to those of the next, and only while enough of the ones it knows sign on. So a change of validators that comes too soon after others is kept with its votes, and carried out by itself as the next epoch opens. On the way from one to six, the fourth waits so. `"waiting"` answers the block as `from`, and nobody has to press anything again.
+A phone, and each network linked with this one, follows it from the validators of one epoch to those of the next, and only while enough of the ones it knows sign on. So a change of validators that comes too soon after others is kept with its votes, and carried out by itself as the next epoch opens. On the way from one to six, the fourth waits so. `votes` answers the block as `from`, and nobody has to press anything again.
 
-To move a network to another computer, vote the new one in and the old one out. Both votes can be given right after each other: the network then runs on the two for an epoch, and on the new one alone after that. Tell whoever does it to leave the old computer on until its key is gone from `"epoch_validators"`. Being gone from `"validators"` is not enough, since it signs until the epoch ends, and turning it off before then stops the network. A `Leave` it sends itself, and a `TakeOut` its owner sends, are refused while they would come too soon, and say from which block to send them again.
+To move a network to another computer, vote the new one in and the old one out. Both votes can be given right after each other: the network then runs on the two for an epoch, and on the new one alone after that. Tell whoever does it to leave the old computer on until its `signs` is false, or it is gone from `{"computers": {"of": "epoch"}}`. Being no validator any more is not enough, since it signs until the epoch ends, and turning it off before then stops the network. A `Leave` it sends itself, and a `TakeOut` its owner sends, are refused while they would come too soon, and say from which block to send them again.
 
 `demote` takes the vote and leaves the computer a resident, `remove` takes its membership too. Neither unseats the last validator. A computer that was sold, lost or given away goes out of the network whole by halo's `TakeOut`, which does this in the same op. Ask for that vote as soon as a validator is gone for good: until it passes, the lost computer still counts among those that have to sign. Six that lose two before either is voted out are four where five have to sign, so the network stops, and those four can't pass the vote either.
 
@@ -140,62 +140,63 @@ Nobody is asked for a new validator's votes until its person takes them on. A co
 1. identity `CreateAgent` makes an account they manage, one for each computer.
 2. On that computer, `ducktape --workspace <the node's folder> wallet consent --node-key --account <that account>` prints the node's own consent to come onto it.
 3. identity `AddKey` with that consent, from the person's account.
-4. Where votes are open already, valset `TellAsked` with `after` null, sent by them, asks them for each.
+
+The votes that are open already are then asked of them by themselves. Only on a network with no program in the role `subscriptions` (programs `"filled"` lists the roles that have one) do they send valset `TellAsked` with `after` null, which asks them for each.
 
 A computer claimed in halo first has its key on an account that halo manages and nobody signs as. No step here moves it, so nobody is asked for its votes either, and `ducktape vote` on that computer casts them.
 
 ## Have the validators decide something
 
-`Ask` does it: every person whose validator has yet to vote gets a request in Approvals, and one press there is their vote. Where one of them entrusted you with their votes, valset casts it as you ask, and only the others get a request (`## Vote without being asked each time`). Say whom it waits on.
+`propose` does it: every person whose validator has yet to vote gets a request in Approvals, and one press there is their vote. Where one of them entrusted you with their votes, valset casts it as you ask, and only the others get a request (`## Vote without being asked each time`). Say whom it waits on.
 
-1. **Look whether it is decided or asked already.** `{"asked": {"page": {"after": null, "limit": 8}}}` lists what waits and for whom, the settings' own queries what stands.
-2. **Ask,** with the motion and a note: `{"ask": {"motion": {"door": {"open": true}}, "note": "Anyone can then add a computer without an invite."}}`. For an op of a program whose role the validators hold, the motion is `{"role": {"role": "halo", "op": {…}}}`, its op written in JSON as that program takes it where harness's `network_call` sends the ask; anything that sends bytes takes the hex that `network_encode` answers for it.
+1. **Look whether it is decided or asked already.** `{"votes": {"of": "open", "page": {"after": null, "limit": 8}}}` lists what waits and for whom, `settings` what stands.
+2. **Ask,** with the motion, a note and, in `from`, the link of the page, message or task here that you ask from: `{"propose": {"motion": {"door": {"open": true}}, "note": "Anyone can then add a computer without an invite.", "from": "duck://example-0a1b2c3d/@ducktape-industries/pages/7"}}`. For an op of a program whose role the validators hold, the motion is `{"role": {"role": "halo", "op": {…}}}`, its op written in JSON as that program takes it where harness's `network_call` sends the ask; anything that sends bytes takes the hex that `network_encode` answers for it.
 3. **Write the note for someone who has seen none of your work:** in their language, with no ids, first what changes for them and then why, and whether it can be undone. It is all they read before they press. valset adds what a vote does.
 4. **Put changes that belong together in one ask** (`together`, "Several at once" below), and never one thing in many: a person who is asked ten times stops reading.
-5. **Hear how it ended.** Your call ends when the vote does: passed, with what the op it sent came to, or declined, or replaced. Passed is not yet done, since the program may refuse the op: `Decision` says which. A person who asked, in the app or by an op they signed, gets a notice instead, on their phone too, with who approved or declined. It opens the vote, or the place they asked from where the ask was `ask_from` with that place's link in `from`.
+5. **Hear how it ended.** Your call ends when the vote does: passed, with what the op it sent came to, or declined, or replaced. Passed is not yet done, since the program may refuse the op: the `decision` in `votes` says which. A person who asked, in the app or by an op they signed, gets a notice instead, on their phone too, with who approved or declined. It opens the place in `from`, or the vote where there was none.
 
 Where the validators' people can't be asked, because no account votes for their validators, `ducktape vote` on each validator's own computer is the way. It is refused for a person whose account votes only with their face (identity's guide, `## Let nobody approve or vote without my face`): they press Approve in their app.
 
 ## Vote without being asked each time
 
-A person whose computer votes can stop being asked, by letting valset cast their vote whenever somebody they named asks for one. That is the op `vote` of `valset`, entrusted in identity (its guide, `## Act for a person`), or part of a switch that covers everything:
+A person whose computer votes can stop being asked, by letting valset cast their vote whenever somebody they named asks for one. That is the op `vote` of `valset`, entrusted as identity's guide has it under `## Act for a person`, or part of a switch that covers everything:
 
 | They want | What it takes |
 |---|---|
-| to vote yes on whatever you ask | they say so to you, and you ask them in approvals for `{"entrust": {"to": {"account": 40}, "managed_by": 7, "ops": [{"program": "valset", "op": "vote"}]}}` |
-| to approve nothing that you ask, votes among it | "Auto approvals" in their Settings under Approvals, `duck://example-0a1b2c3d/programs/approvals`, where they add you themselves (identity's guide, `## Have nobody ask me`) |
+| to vote yes on whatever you ask | they say so to you, and you ask them in approvals to entrust you with it: the program `valset`, the op `vote` |
+| to approve nothing that you ask, votes among it | "Auto approvals" in their Settings under Approvals, `duck://example-0a1b2c3d/identity/approvals`, where they add you themselves (identity's guide, `## Have nobody ask me`) |
 
-The request's `why` says plainly what they give: a vote can put new code in any program and change who votes, so on a network where theirs is enough, you could change everything on it. It holds until they take it back in Settings under Approvals or tell you to stop (`give_back`).
+The request's `why` says plainly what they give: a vote can put new code in any program and change who votes, so on a network where theirs is enough, you could change everything on it. It holds until they take it back in Settings under Approvals or tell you to stop, and you give it back.
 
-From then on send `Ask` as before. Their vote is cast at the end of the same block, and everyone whose vote you do not have still gets a request. A motion they declined, or took their vote back from, is never voted for them again until they vote for it. Where your motion takes the place of one they voted for themselves, that vote stands and they get a request. `UpgradeVouched` is never cast so either, since it says that somebody looked at their own computer. `act_for` a vote is refused: `Ask` is the way, sent as yourself, since an `Ask` sent as somebody else is refused too. Of somebody who added you to their auto approvals, a vote asked in approvals is cast as well.
+From then on send `propose` as before. Their vote is cast at the end of the same block, and everyone whose vote you do not have still gets a request. A motion they declined, or took their vote back from, is never voted for them again until they vote for it. Where your motion takes the place of one they voted for themselves, that vote stands and they get a request. `UpgradeVouched` is never cast so either, since it says that somebody looked at their own computer. Sending a vote in their name is refused: `propose` is the way, sent as yourself, since one sent as somebody else is refused too. Of somebody who added you to their auto approvals, a vote asked in approvals is cast as well.
 
 ## Change what the network runs on
 
-Each of these is a motion for `Ask`, and a query answers what stands now and what is coming (`next`). Read it first, and say what the change costs, since every computer of the network pays it.
+Each of these is a motion for `propose`. `{"settings": {}}` answers in one read what stands now and what is coming of most, under the names below; two have a query of their own. Read it first, and say what the change costs, since every computer of the network pays it.
 
 | To change | Motion | Read | From when |
 |---|---|---|---|
-| how fast blocks come | `{"setting": {"block_time": {"millis": 500}}}` | `BlockTime` | next epoch |
-| what one op and one block may use up | `{"setting": {"limits": {"fuel": …, "memory_bytes": …, "block_fuel": …}}}`, or null for no limits, which a network of several validators can't have | `Limits` | next epoch |
-| the memory a node may use to prepare new code | `{"setting": {"preparation_memory": {"bytes": …}}}` | `PreparationMemory` | next epoch |
-| how many computers may be members | `{"setting": {"member_cap": {"members": 20}}}` | `MemberCap` | at once |
-| who may read this network | `{"queries": {"policy": "closed"}}` | `QueryPolicy` | at once |
-| the page every node serves to a browser | `web_update` | `Web` | at once |
-| the program the computers themselves run | `core_update` | `Core`, `Running` | each computer in turn |
-| the rules blocks follow | `begin` | `ProtocolAt` | the first block it can, for good |
+| how fast blocks come | `{"setting": {"block_time": {"millis": 500}}}` | `block_time`, `next_block_time` | next epoch |
+| what one op and one block may use up | `{"setting": {"limits": {"fuel": …, "memory_bytes": …, "block_fuel": …}}}`, or null for no limits, which a network of several validators can't have | `limits`, `next_limits` | next epoch |
+| the memory a node may use to prepare new code | `{"setting": {"preparation_memory": {"bytes": …}}}` | the query `preparation_memory` | next epoch |
+| how many computers may be members | `{"setting": {"member_cap": {"members": 20}}}` | the query `member_cap` | at once |
+| who may read this network | `{"queries": {"policy": "closed"}}` | `queries` | at once |
+| the page every node serves to a browser | `web_update` | `web` | at once |
+| the program the computers themselves run | `core_update` | `core`, `turns`, `decisions`, and `runs` of each in `computers` | each computer in turn |
+| the rules blocks follow | `begin` | `protocol` | the first block it can, for good |
 
 - **Who may read** is also who may make an account, and nothing read is taken back: `## Opening the network to the public` before you ask for it. It hides nothing from whoever is in: what only some of them may read is sealed, by the program that keeps it.
 - **A new version of the computers' own program, of the web page or of the rules** mostly comes from the network this one takes updates from, and release asks for the vote by itself. Its guide says how, so write one of these motions yourself only for files somebody built here.
-- **Newer rules can't be taken back.** They begin only once enough validators run a core that knows them, and `Running` says who does. An `Ask` for `begin` waits for that by itself.
-- **A limit set too low** stops programs in the middle of their work, which looks like many faults at once. Read `Limits` when several programs refuse for want of fuel or memory, and change one thing at a time so that you see what it did. `memory_bytes` belongs well below the memory of the smallest computer that validates: a computer that can't give a run what the limit allows stops.
+- **Newer rules can't be taken back.** They begin only once enough validators run a core that knows them, and `runs` in `computers` says who does. A `begin` you propose waits for that by itself.
+- **A limit set too low** stops programs in the middle of their work, which looks like many faults at once. Read `limits` when several programs refuse for want of fuel or memory, and change one thing at a time so that you see what it did. `memory_bytes` belongs well below the memory of the smallest computer that validates: a computer that can't give a run what the limit allows stops.
 
 ## When a vote does not pass
 
-`{"asked": {…}}` names whom it waits on (`waits_on`) and who turned it down (`declined`). Tell the requester that, by name, instead of asking again: a request stands until it is answered, and asking anew with other words only takes the first one back. Asked again after a decline, that person is asked once more, so do it only with something new to say.
+`{"votes": {"of": "open"}}` names whom it waits on (`waits_on`) and who turned it down (`declined`). Tell the requester that, by name, instead of asking again: a request stands until it is answered, and asking anew with other words only takes the first one back. Asked again after a decline, that person is asked once more, so do it only with something new to say.
 
-Nobody listed and still not passed: a validator whose key sits on no account is asked by nobody (above). The computer of a validator may also be away; `Running` and halo's guide help there. A core or newer rules may be waiting for the last one to begin. A new validator may have its votes and wait for its own computer: `Seating` says from which block (`awaited`), and turning that computer on is all it takes.
+Nobody listed and still not passed: a validator whose key sits on no account is asked by nobody (above). The computer of a validator may also be away; `runs` in `computers` and halo's guide help there. A core or newer rules may be waiting for the last one to begin. A new validator may have its votes and wait for its own computer: its `seating` in `computers` says from which block (`awaited`), and turning that computer on is all it takes.
 
-Passed and nothing happened: `Decision` of the same motion answers `refused` with why, or for several at once what became of each part. Mend that and ask again.
+Passed and nothing happened: `{"votes": {"of": {"these": ["<id>"]}}}` has the `decision`, `refused` with why, or for several at once what became of each part. Mend that and ask again.
 
 ## Links
 
@@ -206,7 +207,7 @@ Passed and nothing happened: `Decision` of the same motion answers `refused` wit
 
 # Inside valset
 
-What a change to this program needs, or another node, program or client that speaks with it. It fills the `validators` role. `contract/` holds its `Op`, `Query` and `Reply`; `src/rules.rs` the checks, `src/asked.rs`, `src/passed.rs`, `src/together.rs`, `src/notices.rs`, `src/ready.rs` and `src/seating.rs` one matter each, as below.
+What a change to this program needs, or another node, program or client that speaks with it. It fills the `validators` role: what any program in that role answers stands in [crates/roles/validators](../../roles/validators/src/lib.rs), and everybody asks it by that alone. `contract/` holds the whole `Op`, `Query` and `Reply`, where the rest is this program's own, what a node asks of it, or what apps and programs built before that role was written down still send. `Ask` is a `Propose` with no `from` and `AskFrom` one with it; `Validators`, `Members`, `Memberships`, `Membership`, `EpochValidators`, `HaloCleared`, `Speaks`, `Running` and `Seating` each answer a part of `Computers`, `Voices` one of `Voters`, `Asked`, `Passed` and `AllPassed` one of `Votes`, and `QueryPolicy`, `Limits`, `BlockTime`, `ProtocolStart` and `Web` one of `Settings` (`src/whole.rs`). `src/rules.rs` has the checks, `src/asked.rs`, `src/hearing.rs`, `src/passed.rs`, `src/together.rs`, `src/notices.rs`, `src/ready.rs` and `src/seating.rs` one matter each, as below.
 
 ## Members and what their nodes say
 
@@ -246,8 +247,8 @@ put there), the highest protocol it executes and the last block at which it said
 network. valset keeps it as the node wrote it (`Open`), so a node built later may say more, and an older
 valset still hands back all of it. It refuses more than `Runs::BYTES`, core's limit beside the shape, so no
 member decides how much a page reads.
-The node writes whenever that differs from the row, and the row leaves with the member. `Running`
-pages through every member's, so whether a voted core reached them all is one read.
+The node writes whenever that differs from the row, and the row leaves with the member. `Computers`
+has every member's as `runs`, so whether a voted core reached them all is one read.
 
 ## When a computer should validate
 
@@ -258,11 +259,12 @@ Of six, two can be lost, each voted out before the next one goes, and the four l
 away. So a network is better run by one validator or by six, and passes the numbers between them as quickly as
 its votes can and as whoever follows it from outside allows ("Who can follow a change of validators").
 
-`Candidates` is where every reader learns that, so no page, command or agent counts by itself
-(`contract/src/candidates.rs`, `seating::candidates`): `enough`, the six; `validators`, how many there are; and
-`caught_up`, how many residents a vote could seat by what their own nodes said. `refused` says beside them why
-nobody can be voted in here yet, so a network with no memory limit still hears that six of its computers could.
-The contract answers facts alone, and each page says them in its reader's language.
+`Computers` has what tells that, the validators and the `seating` of each resident, and the six stand in the role's
+crate (`validators_role::LOSES_TWO_AND_SPARES_ONE`), so every page goes by the same number. An agent or a command that
+would rather not count asks `Candidates` (`contract/src/candidates.rs`, `seating::candidates`): `enough`, the six;
+`validators`, how many there are; and `caught_up`, how many residents a vote could seat by what their own nodes said.
+`refused` says beside them why nobody can be voted in here yet, so a network with no memory limit still hears that six
+of its computers could. Each page says these facts in its reader's language.
 
 It names no computer to vote in, because it can't tell which are on. A node says that it has caught up once,
 as it first does, and again only while a vote waits for its word, so of two residents the one heard from last
@@ -282,9 +284,9 @@ seat and the computer takes it, by its own word (`src/seating.rs`):
   (`caught_up`): once as it first catches up, and again each time the network waits for its word. Only it can
   say so, and nobody else's guess, no clock and no count of missed blocks stands in for it.
 - The row `protocol/awaited/<its key>` (`Awaited { since }`) is what its node reads at each block. valset
-  writes it at a vote or an `Ask` for a `Promote`, so that whoever votes next reads a fresh answer, and at the
+  writes it at a vote or a `Propose` for a `Promote`, so that whoever votes next reads a fresh answer, and at the
   moment the votes are enough. While a seat is decided for the computer (`seating::is_decided`) nothing moves
-  it, so neither a vote cast again nor another `Ask` keeps the computer's word from counting.
+  it, so neither a vote cast again nor another `Propose` keeps the computer's word from counting.
 - As a word of `since` or later comes and the votes are still enough, the whole of what the vote was allowed
   under is judged again, since days may lie between. Where it fits, the computer is seated in that op. Where
   it does not, the vote ends with the reason. What the node said is kept either way.
@@ -293,7 +295,7 @@ seat and the computer takes it, by its own word (`src/seating.rs`):
   computer is off, and `Unvote` takes the vote back. As a validator leaves and the votes of those left are
   enough, the computer is called in that op.
 
-`Seating { key }` answers how a resident stands before anyone votes: why the vote is refused, if it is, the
+A resident's `seating` in `Computers` answers how it stands before anyone votes: why the vote is refused, if it is, the
 last block its node said, and the block its word is waited for from. The vote is refused where the computer
 never said that it follows the network, and where the protocol in force is older than `Version::Running`,
 under which no node can say so.
@@ -309,7 +311,7 @@ The limit does its work only well below the memory of the smallest validator's c
 computer cannot give a run what the limit allows, and its node ends (core's README, "What a run may spend").
 valset does not know how much memory a computer has, so whoever votes the limit looks.
 
-`valset_contract::stops_after` answers whether a vote leaves two to five validators (`Few`), and how many of
+`validators_role::stops_after` answers whether a vote leaves two to five validators (`Few`), and how many of
 them can be lost before those left all have to be on, counted for the whole vote: one that adds a validator,
 or one that takes some out, halo's `TakeOut` too where it names the key the computer validates with. Which
 other key a computer has is halo's to know, so nothing is said before a `TakeOut` that names that one. The
@@ -317,12 +319,12 @@ request and the notice say it in this program's words, the pages in vote-view's,
 out waits for no other computer: the vote may be what removes one that harms the network, and it must not hang on
 what others answer. It waits for blocks alone, and only where other seats changed in the same epoch (below).
 
-`Validators` answers who sits now, which a vote changes at once. Whose signatures the blocks carry changes only as
-the next epoch opens, and `EpochValidators` answers that: the row `stood` keeps the seats from before the first
-change in an epoch until the epoch ends (`rules::before_a_seat_changes`). Two votes in one epoch can leave a list in
-`Validators` that never signs a block, so whatever is held against a proof later reads `EpochValidators`: identity's
+`Computers` of `Validators` answers who sits now, which a vote changes at once. Whose signatures the blocks carry changes
+only as the next epoch opens, and `Computers` of `Epoch` answers that: the row `stood` keeps the seats from before the first
+change in an epoch until the epoch ends (`rules::before_a_seat_changes`). Two votes in one epoch can leave
+validators that never sign a block, so whatever is held against a proof later reads the epoch's: identity's
 line for a computer, and what an account's devices note beside their recovery words. A network that kept no word of
-its epochs (`ProtocolStart` null) keeps no `stood` either.
+its epochs (`start` null in `Settings`) keeps no `stood` either.
 
 ## Who can follow a change of validators
 
@@ -335,10 +337,10 @@ validators (crosspond's `Repin`). The network's own computers notice nothing, si
 
 One seat that changes in an epoch never comes to that. Several can: one validator that is voted out a moment
 after a second was voted in leaves none that signed both epochs. So valset holds each change of a seat against
-the validators that sign this epoch (`src/followed.rs`), by `valset_contract::follows`: whichever quorum of
+the validators that sign this epoch (`src/followed.rs`), by `validators_role::follows`: whichever quorum of
 the next ones signs, more than a third of today's have to be in it.
 
-- A vote that would break that is put off. Its votes stay, `Unvote` takes them back, `Waiting` answers the
+- A vote that would break that is put off. Its votes stay, `Unvote` takes them back, `Votes` answers the
   block the next epoch opens at as `from`, and nobody is asked for a vote more. valset books itself for that
   block (`EpochOpened`) and carries out one motion a run, judged again as things stand then. What still does not
   fit is put off once more, and the first of an epoch always fits, so each epoch brings the network nearer. A
@@ -364,7 +366,7 @@ what became of it, also where halo refused. That count walks the open motions, w
 
 Once the person a validator votes for has a guard (identity's README, "Guards"), a guard casts the vote and nothing
 else does: neither another key of theirs nor the validator's own (`rules::not_by_the_nodes_key_alone`), which lies in a
-file on that computer. `Ask` and `AskFrom` want the guard too, since they cast what others entrusted to whoever asks. Three
+file on that computer. `Propose` wants the guard too, since it casts what others entrusted to whoever asks. Three
 things stay as they were. `UpgradeVouched` is the node's word about itself, by the node's key. `Unvote`, `Decline` and
 `Leave` only give something up. And while identity answers nothing, a validator's own key votes as ever, because those
 votes are how a broken identity is replaced.
@@ -372,7 +374,7 @@ votes are how a broken identity is replaced.
 Two who vote for one motion at once may each hold the vote that passes it. The later names the last
 block whose state they knew (`VoteSince { motion, since }`): where the motion passed in a later block,
 nothing is voted and the answer is `Enacted`, and where it passed by then the vote opens it anew, since
-its sender knew. A list of open motions sends the height its page was read at (`Waiting`), and an
+its sender knew. A list of open motions sends the height its page was read at (`Votes`), and an
 approval request the block before the one it was asked in. A `Vote` names no block: it opens the motion
 anew whenever it passed, which is what a proposer means by it. `Unvote` of a motion that passed is
 refused, naming the block; where the motion is open without a vote of the signer's, or was opened again
@@ -381,10 +383,10 @@ since it passed and every vote was taken back (`dropped/`), it changes nothing.
 Every motion that passes leaves its decision (`Decision { motion }`, one row per motion, the last time
 it passed): one valset carries out itself as applied. A `Role` motion's op is sent to the program that
 fills the role, and what it answers is kept in that row and announced at the
-vote's link, `valset/vote/<the hex of the motion's sha256>`, as `valset_contract::VoteEnd`, as is a motion
+vote's link, `valset/vote/<the hex of the motion's sha256>`, as `validators_role::VoteEnd`, as is a motion
 that is gone with no vote passed. A refused op does not undo the vote,
 and nobody who is told of one can: whoever hears what valset announces, as approvals does, is told in the
-next block in a run and with fuel of its own (`scheduler_contract::run_apart`). A reader asks
+next block in a run and with fuel of its own (`scheduler_role::run_apart`). A reader asks
 `Decision`; nothing reads it off the order of the receipts under the vote, so valset may send more
 messages.
 
@@ -415,11 +417,11 @@ says what became of it (`src/passed.rs`):
 
 - it keeps each motion that passed (`passed/`), with who had people asked for it, when it passed, the block
   of the last answer to an op it sent and the programs the programs role answered it left out.
-  `Passed { vote }` answers that beside the decision, by the id in the vote's link, and `AllPassed` every one
-  of them, the last one first. Why a program was left out is that role's to say (programs `Unlanded`), and a
+  `Votes` of `These` answers that beside the decision, by the id in the vote's link, and of `Passed` every one
+  of them, the last one first. Why a program was left out is that role's to say (programs' `Changes`), and a
   reader asks it: a row is of this vote where programs had the vote's very change between the block it passed
   in and that last answer;
-- how much of it was done has one answer, `valset_contract::Passed::done`: all, part or nothing, by the
+- how much of it was done has one answer, `validators_role::Passed::done`: all, part or nothing, by the
   decision and the programs left out together, since an op counts as applied where the programs role left out
   every change in it. The notice, the vote's link, the end of the vote's work, what is announced of it and the
   page all ask it. A page that learns of a change that never landed adds it to `left_out` first;
@@ -432,12 +434,12 @@ says what became of it (`src/passed.rs`):
 - a vote of which nothing was left out is told to nobody but whoever asked for it ("What whoever asked hears").
 
 A change that programs scheduled and the kernel refuses at its height is not known here: it is in programs'
-`Unlanded`. A vote that passed before valset kept its motion answers null, and is in no list.
+`Changes` of `Unlanded`. A vote that passed before valset kept its motion answers its decision alone, by its id, and is in no list.
 
 ## Asking for a vote
 
 A vote is a person's own act, and the person is rarely looking at the network when something needs one. So
-any account may have valset ask (`Ask { motion, note }`, `src/asked.rs`): each account that votes for a
+any account may have valset ask (`Propose { motion, note, from }`, `src/asked.rs`): each account that votes for a
 validator still to vote gets one request at the approvals role, saying who asks, what the motion brings
 (`note`), what a vote does and what cannot be undone. valset asks, and not whoever wants the vote, because
 valset alone knows who votes, who has, and when the motion is over: a request asked by anyone else outlives
@@ -457,13 +459,18 @@ its vote.
 - Before an ask or a vote goes, its card says what the motion changes, in the words of the program it changes, and by
   name whose approval it still waits for: what is cast already, what people entrusted to the sender and, of a vote, the
   sender's own is counted (`src/confirming.rs`, the trait `confirming`).
-- Who declined, or took their vote back, is asked again only by a new `Ask`, which takes back what still
+- Who declined, or took their vote back, is asked again only by a new `Propose`, which takes back what still
   waits for the motion and asks everyone left under its own words. A validator seated meanwhile is asked with
   the rest: an op that moves a vote or a seat books a walk over what is asked for (`TellAsked`), which reads
   the accounts anew. Any account may ask, so the walk goes a page a run, and no vote's own frame walks it.
-  identity tells valset nothing as a validator's key comes onto an account, so whoever took its votes on
-  sends `TellAsked` with no `after`, and is asked for what is open too. Every other page is valset's own.
-- One version of a thing is asked for at a time: an `Ask` takes back each earlier one that changes nothing
+- Whoever comes to vote for a validator meanwhile is asked for what is open too, however they came to it:
+  identity says that a key came to an account, that an account was handed over or that one acts again, and
+  valset, which hears it at the subscriptions role (`src/hearing.rs`), books the same walk where that account
+  is a validator's or votes for one. It asks that role to be told each time it books the walk, in a run of its
+  own, since a network may give the role to a program later, or to another one, and what refuses there costs no
+  vote. Where nobody fills it, whoever took a validator's votes on sends `TellAsked` with no `after`. Every
+  other page is valset's own.
+- One version of a thing is asked for at a time: a `Propose` takes back each earlier one that changes nothing
   it does not change too ("Several at once"), so nobody approves a version a newer one replaced. A motion
   that passed takes back those all of whose changes it made, once every program its ops went to has
   answered: one for what it left out stays. Every ask stands under each thing it changes
@@ -475,17 +482,17 @@ its vote.
 - A `CoreUpdate` is void once something else is decided. Where that was newer rules (`Upgrade` or `Begin`),
   each core people are asked for, alone or among other parts, goes on under the new number of decisions: the
   walk that follows the vote puts it there (`go_on`), and its people are asked anew at the block that
-  decision is active. An `Ask` sent while a decision is still ahead waits for that
+  decision is active. A `Propose` sent while a decision is still ahead waits for that
   block the same way.
 - Newer rules begin only where enough validators execute them ("Protocol decisions"), and an update that
-  brings the core and programs that need its rules finds none that do. So an `Ask` for a `Begin` is kept and
+  brings the core and programs that need its rules finds none that do. So a `Propose` for a `Begin` is kept and
   asks nobody until a quorum's nodes say they execute that version: a node that says another version than
   before books the walk. Should too many fall back meanwhile, the requests are taken back and it waits again.
   An `Upgrade` names the block it begins at, which nobody can know ahead, so it is refused until then.
 - Whoever asks by a call that waits hears how it ended, as whoever votes does ("What whoever asked hears" has
-  the others): `Ask` ends later (awaits), under the motion's own name, as the motion passes and its op has run.
+  the others): `Propose` ends later (awaits), under the motion's own name, as the motion passes and its op has run.
   It ends as failed once the motion can pass no more, another takes its place, or those who declined are too
-  many for it to pass without them. That last one leaves the motion open, and a new `Ask` waits anew. A motion
+  many for it to pass without them. That last one leaves the motion open, and a new `Propose` waits anew. A motion
   that lost its last vote is over only where nobody is asked for it.
 - A request can wait for days, and whoever brought a core's files, the web app's or a program's code may let
   go of them the day after. So valset holds what a motion puts in force on lines of its own (`hold`)
@@ -506,9 +513,9 @@ its vote.
   "asks for your approval to update 8 programs". That is what a network that follows another one's releases reads.
 - A motion asked for sends no notice of its own ("Who is told that a vote waits"): its request is the notice.
 
-`Asked` lists what is asked for, whom each waits on and who declined (whose vote moved on is neither, "Several
-at once"), each row `Open`, as `Waiting`'s are, so a reader built before a kind of motion reads past it.
-`RulesAsked` answers the one that is for newer rules, which whoever would ask for some reads first. `Ask` is
+`Votes` of `Open` lists what is asked for beside what is voted for: whom each waits on and who declined (whose vote moved on is
+neither, "Several at once"), each row and each motion in it `Open`, so a reader built before a kind of motion reads past it.
+Whoever would ask for newer rules reads there first whether somebody has. `Propose` is
 refused where nothing fills the approvals role, for a motion `Vote` would refuse that waits for no block and
 no node as above, and where nobody is left to ask: where the votes are in and the motion waits for a new
 validator's word or for an epoch, or where whoever still has to vote is a validator whose node key sits on
@@ -521,7 +528,7 @@ answers has not looked at that node.
 Whoever asked goes on with something else while people decide, so each hears once how it ended, wherever they
 are by then (`src/askers.rs`). `askers/` keeps a row for each account that asked for a motion, since several may
 ask for the same one: what they asked for in a line (the first of their `note`, else what the motion does),
-the place they asked from (`AskFrom`), the ticket of the call they asked with, how it ended and what a notice
+the place they asked from (`from`), the ticket of the call they asked with, how it ended and what a notice
 told them.
 
 - Where their call still waits for the motion (awaits), its end tells them, and nothing else does. That is read
@@ -538,7 +545,7 @@ told them.
   that is then the only one they get.
 - A decline leaves the motion open. The next end is therefore told as well, and takes the notice of the decline
   back first; another decline is not. Once somebody asks anew, everyone who asked before waits with them.
-- The place they asked from is on this network, since a notice opens a path here: `AskFrom` refuses a link into
+- The place they asked from is on this network, since a notice opens a path here: `from` refuses a link into
   another one, by the name and the genesis it gives. A network that keeps no record of its founding knows
   its name alone, and goes by that.
 - An ask that goes on under newer rules has not ended: its rows move to the motion it goes on as.
@@ -553,8 +560,8 @@ so an account whose call waits just then hears of it by a notice as well.
 identity keeps who may do what as whom, and valset reads it there each time (`src/entrusted.rs`). Whoever may act for a
 person with `vote` has that person's vote cast by asking for the motion or by voting for it.
 
-- As `Ask` finds somebody still to vote who entrusted the asker, it books `CastEntrusted` for the end of the block in
-  place of the requests. That run asks identity for each vote (`UseEntrusted`, which writes it down), casts those it
+- As `Propose` finds somebody still to vote who entrusted the asker, it books `CastEntrusted` for the end of the block in
+  place of the requests. That run has the identity role leave it each vote (`ActAs`, which writes it down), casts those it
   may, counts, and then asks whoever is left. Where the run is refused, `CastRefused` asks everyone. So a request is
   never sent to somebody whose vote is about to be cast, and nobody is left out where it can't be.
 - By the end of the block the motion may have passed by people's own votes, or given its place to another ask. The run
@@ -566,9 +573,9 @@ person with `vote` has that person's vote cast by asking for the motion or by vo
   taken back or declined (`No`), or that whoever they entrusted cast it (`VotedFor`); a vote with no row there is
   their own. No vote is cast over a `No`, nor where it would take back a vote of their own for another motion.
   Their own vote clears the row, and it goes as the motion is over.
-- Whoever asks has the votes entrusted to them cast, so `Ask` is taken only in person (`in_person`): else somebody
-  entrusted with one person's `Ask` would vote for everyone who entrusted that person.
-- Who agreed ahead to whatever the asker asks (identity's `AgreeAhead`) counts as having entrusted their votes, by the
+- Whoever asks has the votes entrusted to them cast, so `Propose` is taken only in person (`in_person`): else somebody
+  entrusted with one person's `Propose` would vote for everyone who entrusted that person.
+- Who agreed ahead to whatever the asker asks counts as having entrusted their votes, by the
   same rules. A `Vote` or `VoteSince` that identity carries for them, asked of them in approvals, is cast without their
   key (`Word::Ahead`): it stands as `VotedFor`, is refused as theirs to cast where their own word stands, and calls for
   no vote entrusted to them, which are for what they vote themselves.
@@ -576,7 +583,7 @@ person with `vote` has that person's vote cast by asking for the motion or by vo
   trait who asked for the motion (`asked::for_whom`), and approvals offers its signer to agree ahead to that one. For a
   motion no yes ahead casts a vote for (`vouches`) it says nobody, so the offer never stands where it would change
   nothing.
-- `MayActFor` says whether a run is worth booking. No vote is cast on its word.
+- What the identity role answers to `ActsAs` says whether a run is worth booking. No vote is cast on its word.
 
 ## Several at once
 
@@ -591,7 +598,7 @@ Votes take as long as they take, and in the meantime another motion may have pas
 So each part is judged again as the vote passes, and one that can no longer be carried out is left out with
 its reason, while the rest goes on. The core and the web app are taken up in the block the vote passes in.
 The role parts are sent in a run of valset's own (`CarryTogether`), one after another in the order given.
-Several programs go in one part, as programs' `ScheduleTogether`, which leaves out what it cannot take and
+Several programs go in one part, as programs' `Schedule`, which leaves out what it cannot take and
 answers whom; a part that is there for one of those, such as a lane its new code needs, names it in `with`,
 and is not sent where that change was left out. `Decision` answers `Outcome::Each`, what became of each
 part in its order. Two parts that change the same thing are refused before anyone votes. A `Together` whose
@@ -609,7 +616,7 @@ another where it changes all the other does:
   so, apart from a no of their own (`stand/`). Nobody is asked for such a vote, nor casts it, while a motion
   that covers the older one is open with it or is being carried out (`entrusted::moved_on`). Where that ends
   without what the older one changes, its person is asked again;
-- an `Ask` takes back the asks it covers;
+- a `Propose` takes back the asks it covers;
 - a motion that passed takes the place of others only once it was carried out, and by what it did change
   (`changed`): the things of each part that applied, without the programs the programs role left out. Every
   other open motion all of whose things are among them is over then, whoever voted for it or was asked for it
@@ -750,9 +757,10 @@ omits it, as it omits protocol votes; `Ballots` lists it.
 A vote waits until enough validators answer it, so each one it waits for has to hear of it. This program owns
 that fact, and tells it through the notifications role (`src/notices.rs`): each motion that can still pass is
 one object, `vote/<the hex of its bytes' sha256>`, related to every account that votes for a validator still
-to vote ("Links to a vote" says which). An op that moves a vote or a seat books the telling for the next
-block, as an op of this program's own (`Tell`), and that run reads the accounts anew. So a notice goes back as
-its recipient votes, as the motion passes or is taken back, and a new validator hears what waits already. A
+to vote ("Links to a vote" says which). An op that moves a vote or a seat, and identity's word that somebody
+may have come to vote ("Asking for a vote"), books the telling for the next block, as an op of this program's
+own (`Tell`), and that run reads the accounts anew. So a notice goes back as its recipient votes, as the motion
+passes or is taken back, and a new validator, or whoever comes to vote for one, hears what waits already. A
 motion that can pass no more, since the block it names has come, is worded no longer from that block on
 (`Notifier::words` answers none, as `Waiting` leaves it out), and its notice goes back as `Lapse` ends it. The notice
 names who voted first as the one who proposes it. A validator whose node key sits on nobody's account has
@@ -770,7 +778,7 @@ whether it passed, passed in part or did nothing, with the time of the last bloc
 A person asked for a vote reads there that two of three agreed already, on a page of another program that
 knows nothing of votes.
 
-`valset_contract::voters` is the one place that says which accounts cast these votes, read from
+`validators_role::voters` is the one place that says which accounts cast these votes, read from
 `Validators` and identity: the manager of a validator's active computer account, and a user who holds the node
 key themselves, from any device of theirs. This program counts a vote, tells of one and asks for one by it, and
 approvals asks it who may sign a request for a vote, so nobody is asked whose vote is then refused.

@@ -2,7 +2,7 @@
 //! growth, the votes on it, its Network as peers and lanes, what the computer runs, and the Storage they
 //! split into with program state by namespace. The node may take long to count that, so it stands last.
 use node_wire::traffic::{HaloCounts, Page};
-use view::design::Ladder;
+use view::design::{Ladder, bytes};
 use view::host;
 use view::prelude::*;
 use view::{Div, Stateful};
@@ -12,7 +12,7 @@ use super::{others, peer, taking};
 use crate::queries::Node;
 use crate::storage::{Counted, Observed, Storage};
 use crate::traffic::{Cursor, Shown, Traffic};
-use crate::words::{self, bytes};
+use crate::words;
 use crate::{Nodes, is_answered, tell};
 
 /// `runs_for` is the key of a computer whose page says what it runs: one of the reader's own says it beside

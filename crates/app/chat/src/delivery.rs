@@ -119,13 +119,7 @@ pub(crate) fn became(
         }
         Sent::News(undone) => {
             if let (Some(undone), Err(why)) = (undone, result) {
-                let refused = conversations_contract::Op::NewsRefused {
-                    resource: crate::discussed::resource(channel_id),
-                    undone,
-                    why,
-                    told: crate::sealing::has_told(ctx, link)?,
-                };
-                crate::discussed::send(ctx, &refused);
+                crate::sealing::refused(ctx, channel_id, undone, why, link)?;
             }
             return Ok(());
         }

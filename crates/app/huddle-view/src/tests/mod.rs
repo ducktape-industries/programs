@@ -93,7 +93,8 @@ fn on_node(cx: &TestAppContext, node: u8) {
 
 /// The view open where nobody reads yet, which the host says as it opens it.
 fn open(cx: &mut TestAppContext) -> Entity<Huddle> {
-    cx.host().runs(&[huddle_contract::VOICE]);
+    cx.host()
+        .fills(voice_agents_trait::NAME, Some("acme/voices"));
     let view = cx.open::<Huddle>();
     cx.host().stream::<HostSession>().send(Session::default());
     view

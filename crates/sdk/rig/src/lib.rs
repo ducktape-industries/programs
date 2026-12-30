@@ -50,8 +50,8 @@ use program::{
     AccountNumber, Awaiting, ExecCtx, MockChain, MockHost, Origin, Program, ProgramId, Rows, hook,
 };
 use programs::{Entry, Genesis as Roster, Stored};
-use valset_contract::protocol::Founding;
-use valset_contract::{Genesis as Validators, Later, Member, Open};
+use validators_role::protocol::Founding;
+use validators_role::{Genesis as Validators, Later, Member, Open};
 use view_wire::methods::{self, Method};
 
 use view::testing::{FakeHost, WeakHost};
@@ -237,7 +237,7 @@ impl Network {
                             halo: "dev.example.org:9100".into(),
                         }],
                         member_cap: 8,
-                        queries: valset_contract::QueryPolicy::Signed,
+                        queries: validators_role::QueryPolicy::Signed,
                     },
                     Founding {
                         genesis: [0; 32],
@@ -1403,9 +1403,9 @@ impl Network {
 }
 
 fn acting(chain: &MockChain, key: &[u8]) -> Option<AccountNumber> {
-    let asked = identity_contract::Query::OfKey { key: key.to_vec() };
+    let asked = identity_role::Query::OfKey { key: key.to_vec() };
     match chain.query(identity::PROGRAM, &asked) {
-        Ok(identity_contract::Reply::Number(account)) => account,
+        Ok(identity_role::Reply::Number(account)) => account,
         Ok(_) | Err(_) => None,
     }
 }

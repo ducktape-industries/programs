@@ -1,7 +1,7 @@
 //! When the work an op started is over: with the checks it started, which the program in the role `ci`
 //! ends, with the merge its change waits in line for, which forge ends itself, or with its answer.
 use ::program::{Ctx, Error, ExecCtx, QueryCtx, Ticket};
-use awaits_contract::{Ending, Ends as _, WorkEnd, WorkWent};
+use awaits_role::{Ending, Ends as _, WorkEnd, WorkWent};
 use borsh::BorshSerialize;
 
 use crate::ci::Told;

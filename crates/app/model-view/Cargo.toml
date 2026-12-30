@@ -16,14 +16,14 @@ doctest = false
 view = { path = "../../sdk/view" }
 model-contract = { package = "halo-extension-model-contract", path = "../../halo-extension-model/contract" }
 # the nodes model is placed on, which an account is added to
-halo-contract = { path = "../../system/halo/contract" }
+halo-role = { path = "../../roles/halo" }
 # which of those nodes is the one this app is on
-hosting-view = { path = "../../sdk/hosting-view" }
+computers-view = { path = "../../sdk/computers-view" }
 # how much of each limit is used, in words and meters
 limits-view = { path = "../../sdk/limits-view" }
-ownership-contract = { path = "../../system/ownership/contract" }
+ownership-role = { path = "../../roles/ownership" }
 program = { path = "../../sdk/program" }
-programs-contract = { path = "../../system/programs/contract" }
+programs-role = { path = "../../roles/programs" }
 # the one-time key a login's name is sealed to
 seal = { path = "../../lib/seal" }
 # the providers, their ways in and each sign-in's plan
@@ -37,8 +37,7 @@ sentences = { path = "../../sdk/sentences" }
 
 [dev-dependencies]
 model = { path = "../../halo-extension-model/chain" }
-identity = { path = "../../system/identity" }
-programs = { path = "../../system/programs" }
+identity-role = { path = "../../roles/identity" }
 # the node's key a sign-in is sealed to, made from a seed
 ed25519-dalek = { workspace = true }
 # the rows laid out as the app lays them

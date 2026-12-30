@@ -4,8 +4,11 @@
 use std::collections::BTreeSet;
 
 use abi::BlobId;
-use halo_contract::{
-    Class, Coordinators, Lane, MAX_PAGE, Node, Op, PROGRAM, Placement, Query, Reply,
+use abi::open::Open;
+use abi::role::HALO as PROGRAM;
+use halo_role::{
+    Class, Computer, Coordinators, Lane, Later, Lent, MAX_PAGE, Op, Placement, Query, Reply, Share,
+    Terms, Which, Working,
 };
 use program::{Error, ExecCtx, MockChain, MockHost, Program, QueryCtx, code};
 use store::Item;
@@ -17,8 +20,8 @@ const LANES: Item<Vec<Lane>> = Item::new("lanes");
 
 pub struct Halo;
 
-fn slot(program: &str, node: Vec<u8>) -> Placement {
-    Placement {
+fn slot(program: &str, node: Vec<u8>) -> Open<Working> {
+    let placement = Placement {
         id: 1,
         node,
         program: program.to_owned(),
@@ -27,7 +30,25 @@ fn slot(program: &str, node: Vec<u8>) -> Placement {
         folder: None,
         by: 1,
         since: 1,
-    }
+    };
+    let terms = Terms::default();
+    Open::of(&Working { placement, terms })
+}
+
+fn computer(key: Vec<u8>) -> Open<Computer> {
+    let lent = Lent {
+        share: Open::of(&Share::default()),
+        most: None,
+        anyone: Later(false),
+    };
+    Open::of(&Computer {
+        key,
+        owner: Some(1),
+        since: 1,
+        beside: None,
+        runs: None,
+        lent: Open::of(&lent),
+    })
 }
 
 pub fn lane(name: String, cap: Class) -> Lane {
@@ -69,36 +90,35 @@ impl Program for Halo {
                 let listed = lanes.into_iter().find(|lane| lane.name == name);
                 Ok(Reply::Lane(listed))
             }
-            Query::Node { key } => Ok(Reply::Node(Some(Node {
-                key,
-                owner: Some(1),
-                asks: None,
-                since: 1,
-            }))),
+            Query::Computers {
+                which: Which::Keys(keys),
+                ..
+            } => Ok(Reply::Computers {
+                computers: keys.into_iter().map(computer).collect(),
+                next: None,
+            }),
             Query::Coordinators => Ok(Reply::Coordinators(NAMED.get(ctx)?.unwrap_or_default())),
-            Query::SlotOf { program, node } => {
-                let runs = placed.contains(&node) && !idle.contains(&node);
-                Ok(Reply::SlotOf(runs.then(|| slot(&program, node))))
-            }
-            Query::SlotsOf {
+            Query::Slots {
                 program,
+                node,
                 after,
                 limit,
+                ..
             } => {
                 let limit = limit.unwrap_or(MAX_PAGE).min(MAX_PAGE) as usize;
                 let mut nodes = placed
                     .into_iter()
-                    .filter(|node| after.as_ref().is_none_or(|after| node > after));
+                    .filter(|placed| node.as_ref().is_none_or(|node| node == placed))
+                    .filter(|placed| after.as_ref().is_none_or(|after| placed > after));
                 let page: Vec<Vec<u8>> = nodes.by_ref().take(limit).collect();
                 let last = page.last().cloned();
-                let placements = page
+                let slots = page
                     .into_iter()
                     .filter(|node| !idle.contains(node))
                     .map(|node| slot(&program, node))
                     .collect();
-                Ok(Reply::SlotsOf {
-                    height: ctx.env().height,
-                    placements,
+                Ok(Reply::Slots {
+                    slots,
                     next: nodes.next().and(last),
                 })
             }

@@ -30,6 +30,6 @@ pub use program::ForgeCi;
 sentence::sentences!();
 
 fn own_account(ctx: &QueryCtx) -> Result<u64, Error> {
-    identity_contract::account_of(ctx, &ctx.env().program)?
+    identity_role::account_of(ctx, &ctx.env().program)?
         .ok_or_else(|| not_found("forge-ci holds no account to report its checks as"))
 }

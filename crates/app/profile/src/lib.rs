@@ -11,13 +11,10 @@ mod state;
 mod tests;
 mod words;
 
-pub use by_trait::describe_by_trait;
 pub use profile_contract::*;
 pub use program::Profile;
 
 pub const ROLE: &str = profile_trait::NAME;
-pub const OWNED: [&str; 1] = [<state::Say as store::Kind>::KIND];
-pub(crate) const LOGO: &str = "logo";
 
 pub fn kinds() -> [(&'static str, Kind); 5] {
     [
@@ -28,7 +25,7 @@ pub fn kinds() -> [(&'static str, Kind); 5] {
             },
         ),
         ("bio", Kind::Text),
-        ("reports", Kind::Text),
+        (REPORTS, Kind::Text),
         (LINKS, Kind::Text),
         (PUBLISHER, Kind::Text),
     ]

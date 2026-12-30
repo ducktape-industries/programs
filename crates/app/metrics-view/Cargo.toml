@@ -16,9 +16,9 @@ doctest = false
 view = { path = "../../sdk/view" }
 metrics-contract = { path = "../metrics/contract" }
 # whose computer a key in hex is
-identity-contract = { path = "../../system/identity/contract" }
+identity-role = { path = "../../roles/identity" }
 # who owns this network, and so ends a dashboard somebody else made
-ownership-contract = { path = "../../system/ownership/contract" }
+ownership-role = { path = "../../roles/ownership" }
 abi = { workspace = true }
 ducklink = { workspace = true }
 serde.workspace = true

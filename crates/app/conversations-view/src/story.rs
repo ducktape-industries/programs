@@ -3,26 +3,17 @@
 //! and kept by message, and of what it does now, followed on while it works.
 use std::collections::{BTreeMap, BTreeSet};
 
-use abi::open::Open;
-use agents_trait::{
-    ActivityState, Gist, Mark as Work, PageRequest, Since, Standing, Stretch, Which,
-};
+use agents_trait::{Gist, Since, Stretch, Work};
 use conversations_contract::{Block, Mark as Marked, MsgRow, every_block};
 use view::Task;
 use view::prelude::*;
 use working_view::Hold;
 use working_view::story::{self, Step, Stories};
 
-use crate::actions::Write;
 use crate::room::{room_of, screenful};
+use crate::working::Working;
 use crate::{Conversation, Pane};
 use view::stamped::fresh_stamp;
-
-impl Write for agents_trait::act::Retry {
-    fn sent(self, host: Host) -> impl Future<Output = Result<Submitted, Error>> + 'static {
-        host.send(self)
-    }
-}
 
 /// Where what led to a post begins: when the first of what it answers was written here, else when
 /// its agent last posted here.
@@ -37,7 +28,7 @@ impl Begun {
     fn led(&self, stories: &Stories, to: Option<&str>) -> Option<story::Led> {
         let after = match &self.since {
             Since::Post(message) => Some(message.as_str()),
-            Since::Time(_) => None,
+            Since::Time(_) | Since::Frame(_) => None,
         };
         stories.led(after, self.time, to)
     }
@@ -138,8 +129,6 @@ pub(crate) struct Telling {
     answers: BTreeMap<String, Answer>,
     reading: Reread<Vec<(String, Answer)>>,
     lives: BTreeMap<u64, Live>,
-    holding: Reread<Vec<Standing>>,
-    again: BTreeSet<u64>,
 }
 
 /// What led to one message of an agent's: the steps, what they made that the message does not name
@@ -165,11 +154,6 @@ struct Wanted {
     message: String,
     conversation: u64,
     begun: Begun,
-}
-
-enum Next {
-    Since(Since),
-    From(u64),
 }
 
 impl Telling {
@@ -242,12 +226,13 @@ impl Telling {
         moved
     }
 
-    fn next(&self, conversation: u64) -> Option<Next> {
+    /// Where the frames of a conversation not folded yet begin.
+    fn next(&self, conversation: u64) -> Option<Since> {
         let live = self.lives.get(&conversation)?;
         let folded = live.stories().map_or(0, |stories| stories.next);
         Some(match folded {
-            0 => Next::Since(live.begun.since.clone()),
-            next => Next::From(next),
+            0 => live.begun.since.clone(),
+            next => Since::Frame(next),
         })
     }
 
@@ -328,7 +313,7 @@ fn named(row: &MsgRow) -> BTreeSet<&String> {
 /// Whether this mark's work is told as a story: one here, and not a message its agent holds while
 /// its turn runs elsewhere.
 fn is_told(work: &Work) -> bool {
-    work.at.thread().is_none() && work.state != ActivityState::Held
+    work.thread().is_none() && !work.is_held
 }
 
 impl Conversation {
@@ -347,7 +332,6 @@ impl Conversation {
         }
         self.follow_work(cx);
         self.read_what_led(cx);
-        self.follow_holding(cx);
     }
 
     fn begins(&self) -> Begins {
@@ -449,15 +433,16 @@ impl Conversation {
     }
 
     fn unread_answers(&self) -> Vec<Wanted> {
-        let Some((room, facts)) = self.room.as_ref().zip(self.origins.facts.ready()) else {
+        let Some(room) = &self.room else {
             return Vec::new();
         };
+        let facts = &self.origins.facts;
         let telling = &room.telling;
         let shown = self.shown(Pane::Timeline);
         let mut wanted: Vec<Wanted> = (shown.rows())
             .filter_map(|row| {
                 let begun = telling.begins.posts.get(&row.message_id)?;
-                let conversation = facts.post(row)?.conversation;
+                let conversation = facts.post(row)?.work.conversation;
                 let known = telling.knows(&row.message_id, conversation, begun);
                 (!known).then(|| Wanted {
                     message: row.message_id.clone(),
@@ -499,34 +484,10 @@ impl Conversation {
         cx.notify();
     }
 
-    fn follow_holding(&mut self, cx: &mut Context<Self>) {
-        let waiting: Vec<u64> = (self.told_here().iter())
-            .filter(|work| work.state == ActivityState::Waiting)
-            .map(|work| work.conversation)
-            .collect();
-        if waiting.is_empty() {
-            room_of(self).telling.holding = Reread::default();
-            return;
-        }
-        let page = PageRequest::first(waiting.len() as u64);
-        cx.stand(
-            self,
-            |chat| &mut room_of(chat).telling.holding,
-            agents_trait::ask::Standing {
-                of: Which::These(waiting),
-                page,
-            },
-            |page| page.items.iter().filter_map(Open::read).collect(),
-            |_, _| {},
-        );
-    }
-
     /// What each conversation waiting here waits for.
     pub(crate) fn holds_here(&self) -> impl Iterator<Item = (u64, Hold)> {
-        let held = self.room.iter();
-        let held = held.filter_map(|room| room.telling.holding.ready());
-        held.flatten()
-            .filter_map(|row| Some((row.conversation, Hold::by(row.waits_on.as_ref()?))))
+        let told = self.told_here().into_iter();
+        told.filter_map(|work| Some((work.conversation, Hold::by(work.waits_on.as_ref()?))))
     }
 
     pub(crate) fn led(&self, row: &MsgRow) -> Option<Led> {
@@ -569,37 +530,17 @@ impl Conversation {
             forming.iter().any(|one| one.is_by(work.conversation))
         };
         let is_listed = || {
-            work.state == ActivityState::Answering && self.lists_its_answer(pane, work.conversation)
+            let conversation = work.conversation;
+            let is_writer = move |work: &Working| work.writers().contains_key(&conversation);
+            self.work().tells(is_writer) && self.lists_its_answer(pane, conversation)
         };
         self.now(pane, work).is_some() && (is_written() || is_listed())
     }
-
-    pub(crate) fn tries_again(&self, conversation: u64) -> bool {
-        let room = self.room.as_ref();
-        room.is_some_and(|room| room.telling.again.contains(&conversation))
-    }
-
-    pub(crate) fn try_again(&mut self, conversation: u64, cx: &mut Context<Self>) {
-        if !room_of(self).telling.again.insert(conversation) {
-            return;
-        }
-        let over = move |chat: &mut Self, _: &mut Context<Self>| {
-            if let Some(room) = &mut chat.room {
-                room.telling.again.remove(&conversation);
-            }
-        };
-        let retry = agents_trait::act::Retry { conversation };
-        self.submit_then(retry, over, over, cx);
-        cx.notify();
-    }
 }
 
-async fn between(
-    host: &Host,
-    stretches: Vec<Stretch>,
-    page: u64,
-) -> Result<Vec<(u32, Gist)>, Error> {
-    let told = host.query_all_by(page, |page| agents_trait::ask::ToldBetween {
+/// The frames of each stretch, its place among them beside each, newest first.
+async fn told(host: &Host, stretches: Vec<Stretch>, page: u64) -> Result<Vec<(u32, Gist)>, Error> {
+    let told = host.query_all_by(page, |page| agents_trait::ask::Told {
         stretches: stretches.clone(),
         page,
     });
@@ -611,29 +552,19 @@ async fn between(
 async fn read_on(
     host: Host,
     conversation: u64,
-    next: Option<Next>,
+    next: Option<Since>,
     page: u64,
 ) -> Result<Vec<Gist>, Error> {
-    match next {
-        None => Ok(Vec::new()),
-        Some(Next::Since(since)) => {
-            let stretch = Stretch {
-                conversation,
-                since,
-                to: None,
-            };
-            let told = between(&host, vec![stretch], page).await?;
-            Ok(told.into_iter().rev().map(|(_, gist)| gist).collect())
-        }
-        Some(Next::From(from)) => {
-            let told = host.query_all_by(page, |page| agents_trait::ask::Told {
-                conversation,
-                from,
-                page,
-            });
-            Ok(told.await?.iter().filter_map(Open::read).collect())
-        }
-    }
+    let Some(since) = next else {
+        return Ok(Vec::new());
+    };
+    let stretch = Stretch {
+        conversation,
+        since,
+        to: None,
+    };
+    let told = told(&host, vec![stretch], page).await?;
+    Ok(told.into_iter().rev().map(|(_, gist)| gist).collect())
 }
 
 async fn answers(
@@ -649,7 +580,7 @@ async fn answers(
         })
         .collect();
     let mut gists: BTreeMap<u32, Vec<Gist>> = BTreeMap::new();
-    for (nth, gist) in between(&host, stretches, page).await? {
+    for (nth, gist) in told(&host, stretches, page).await? {
         gists.entry(nth).or_default().push(gist);
     }
     let answered = (0u32..).zip(wanted).map(|(nth, post)| {

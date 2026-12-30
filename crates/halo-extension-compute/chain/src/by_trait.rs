@@ -1,14 +1,17 @@
 //! What compute does for the other programs of its network: the `runner` trait, by which they have a
-//! command run, and the `pending` trait, by which one asks a run for whoever wrote its op and is
-//! answered how it ended, waits for a run again or stops it.
+//! command run, the `pending` trait, by which one asks a run for whoever wrote its op and is answered
+//! how it ended, waits for a run again or stops it, and the `placed` trait, by which halo tells it of a
+//! computer that takes less of its work.
 use std::future::Future;
 
 use ::program::{Ctx, Error, QueryCtx, invalid};
+use abi::role::halo::MAX_PAGE;
 use halo_queue::Delivery;
 use pending_trait::Pending;
+use placed_trait::Placed;
 use runner_trait::Runner;
 
-use crate::{Compute, Op, Run, Want, acting, asked, asker, cancel};
+use crate::{Compute, Op, Run, Want, acting, asked, asker, cancel, lost};
 
 impl Runner for Compute {
     fn run(ctx: &Ctx, run: runner_trait::Run) -> impl Future<Output = Result<(), Error>> + 'static {
@@ -77,6 +80,13 @@ impl Pending for Compute {
             let run = halo_queue::open_call(&ctx, &delivery)?;
             acting(&ctx, vec![run], cancel(&ctx, run)).await
         }
+    }
+}
+
+impl Placed for Compute {
+    fn takes_less(ctx: &Ctx, node: Vec<u8>) -> impl Future<Output = Result<(), Error>> + 'static {
+        let ctx = ctx.clone();
+        async move { lost(&ctx, node, u64::from(MAX_PAGE)).await }
     }
 }
 

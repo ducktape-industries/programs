@@ -2,7 +2,7 @@
 //! phone and on the desktop, while a Desk its person emptied or uses already is left as it is.
 use std::cell::RefCell;
 
-use messaging_trait::Query;
+use messaging_trait::{Places, Query};
 use view::host::Error;
 use view::methods::{HostSession, Session, StoreChanges, WatchSlotWindows};
 
@@ -29,8 +29,8 @@ fn answers_seats(cx: &TestAppContext, seats: &Seats) {
     let seats = seats.clone();
     cx.host()
         .handle::<Asked<messaging_trait::Asked>>(move |query| match query {
-            Query::Heard {
-                account: READER,
+            Query::Heads {
+                of: Places::HeardBy(READER),
                 page,
             } => {
                 let shows = page.limit.map_or(usize::MAX, |limit| limit as usize);
@@ -93,8 +93,13 @@ impl Opened {
 
     fn asked(&self) -> usize {
         let asked = self.cx.host().requests::<Asked<messaging_trait::Asked>>();
-        let is_that = |query: &&Query| matches!(query, Query::Heard { .. });
-        asked.iter().filter(is_that).count()
+        let of_seats = |query: &&Query| {
+            let Query::Heads { of, .. } = query else {
+                return false;
+            };
+            matches!(of, Places::HeardBy(_))
+        };
+        asked.iter().filter(of_seats).count()
     }
 }
 
@@ -133,7 +138,7 @@ fn a_newcomers_first_desk_holds_the_rooms_they_were_seated_in_and_a_press_opens_
 #[test]
 fn a_first_room_goes_by_the_title_its_program_told_before_desk_began() {
     let tree = Tree::default();
-    tree.put(Parent::Top, filed("chat/founders", Parent::Top));
+    tree.put(Parent::Top, filed("chat/founders"));
     let cx = TestAppContext::new();
     let seats = seated_in(&["founders"]);
     network_over(&cx, tree, &seats);

@@ -7,7 +7,6 @@ use view::design::{Ladder, Presses, Rows, Type, rem, space};
 use view::prelude::*;
 use view::{Div, FontWeight, Memo, Rems, Stateful};
 use working_view::Hold;
-use working_view::asks::icon_of;
 
 use super::conversation::Ink;
 use super::said::Text;
@@ -127,10 +126,10 @@ fn said_of(record: &State, link: Option<&str>) -> Option<String> {
     (!line.is_empty()).then_some(line)
 }
 
-fn icon(link: Option<&str>, is_in_a_room: bool) -> &'static str {
+fn icon(view: &Agents, link: Option<&str>, is_in_a_room: bool) -> &'static str {
     let link = link.and_then(|link| ducklink::Link::parse(link).ok());
     match (link, is_in_a_room) {
-        (Some(link), _) => icon_of(&link.program),
+        (Some(link), _) => view.kinds().icon(&link.program),
         (None, true) => "hash",
         (None, false) => "message-square",
     }
@@ -179,7 +178,7 @@ impl Way {
         Way {
             to: To::Work(row.about.key()),
             link: view.link_to_work(&row.about),
-            icon: icon(link, is_a_room(lead.place.as_ref())),
+            icon: icon(view, link, is_a_room(lead.place.as_ref())),
             title,
             said,
             ink,
@@ -237,7 +236,7 @@ impl Way {
         Some(Way {
             to: To::Conversation(conversation),
             link: crate::links::conversation(&view.chain, row.agent, conversation),
-            icon: icon(link, is_a_room(place.as_ref())),
+            icon: icon(view, link, is_a_room(place.as_ref())),
             title: title.unwrap_or_else(|| conversation_label(row, view.called())),
             said,
             ink,
@@ -283,7 +282,7 @@ impl Way {
         Way {
             to: To::Conversation(session.id),
             link: crate::links::conversation(&view.chain, session.agent, session.id),
-            icon: icon(link, is_a_room(place.as_ref())),
+            icon: icon(view, link, is_a_room(place.as_ref())),
             title: named.map_or_else(|| session.label.clone(), str::to_owned),
             said,
             ink,

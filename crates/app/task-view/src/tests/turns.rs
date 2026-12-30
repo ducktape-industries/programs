@@ -57,55 +57,32 @@ fn the_change() -> messaging_trait::Resource {
 }
 
 fn people(cx: &TestAppContext) {
-    cx.host().handle::<Asked<identity::Identity>>(|query| {
+    cx.host().handle::<Asked<identity_role::Contract>>(|query| {
         let users = [(15, "orthory"), (18, "eddy")].map(|(number, name)| {
-            identity::Face::from(identity::Profile {
+            identity_role::Known::from(identity_role::Profile {
                 number,
                 name: name.into(),
-                kind: identity::Kind::User,
+                kind: identity_role::Kind::User,
             })
         });
         let agents = AGENTS.map(|(number, name)| agent(number, name));
-        let every: Vec<identity::Face> = users.into_iter().chain(agents).collect();
-        let found = identity::mock::found(&every, &query);
-        Ok(found.unwrap_or(identity::Reply::Account(None)))
+        let every: Vec<identity_role::Known> = users.into_iter().chain(agents).collect();
+        let found = identity_role::mock::found(&every, &query);
+        Ok(found.unwrap_or(identity_role::Reply::Account(None)))
     });
 }
 
 fn at_work(cx: &TestAppContext, works: Vec<(u64, messaging_trait::Resource)>) {
-    cx.host()
-        .handle::<Asked<agents_trait::Asked>>(move |query| match query {
-            agents_trait::Query::Works { .. } => {
-                let works = works.iter();
-                let works = works.map(|(agent, at)| works_at(*agent, *agent, at.clone()));
-                Ok(agents_trait::Reply::Works(agents_trait::PageRows {
-                    items: works.map(|work| Open::of(&work)).collect(),
-                    next: None,
-                }))
-            }
-            agents_trait::Query::Unanswered { .. } => {
-                Ok(agents_trait::Reply::Unanswered(Vec::new()))
-            }
-            agents_trait::Query::Turns { conversations } => {
-                let turns = conversations.iter().map(|at| agents_trait::TurnNow {
-                    conversation: *at,
-                    tools: 3,
-                    latest: "reading files".into(),
-                    kind: None,
-                    icon: Default::default(),
-                    is_on_its_way: Default::default(),
-                    computer: Default::default(),
-                });
-                Ok(agents_trait::Reply::Turns(turns.map(Into::into).collect()))
-            }
-            agents_trait::Query::Standing { .. } => {
-                Ok(agents_trait::Reply::Standing(agents_trait::PageRows {
-                    items: Vec::new(),
-                    next: None,
-                }))
-            }
-            other => panic!("unexpected question of agents: {other:?}"),
-        });
+    let on = works.iter();
+    let on = on.map(|(agent, at)| works_at(*agent, *agent, at.clone()));
+    let agents = Agents {
+        works: on.collect(),
+        now: (works.iter())
+            .map(|(agent, _)| turned(*agent, 3, "reading files"))
+            .collect(),
+        ..Agents::default()
+    };
+    agents_are_at(cx, move || agents.clone());
 }
 
 fn opened(stands: Stands, touch: bool) -> TestAppContext {

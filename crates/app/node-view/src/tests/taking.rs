@@ -1,6 +1,6 @@
 //! Taking on the votes of a validator whose key is on no account: the steps on its page, what they
 //! send, and what the page says where nobody can, or something is in the way.
-use identity::{Consent, Op};
+use identity_role::{Consent, Op};
 use view::methods::{HostSession, Session, Submit, Submitted};
 use view::testing::{applied, refused};
 
@@ -17,8 +17,8 @@ type Answered = Result<Submitted, Error>;
 
 fn answers(cx: &TestAppContext, adds: impl Fn() -> Answered + 'static) {
     cx.host()
-        .handle::<Submit<identity::Identity>>(move |op| match op {
-            Op::CreateAgent { .. } => Ok(applied(abi::encode(&MADE))),
+        .handle::<Submit<identity_role::Contract>>(move |op| match op {
+            Op::MakeAgent { .. } => Ok(applied(abi::encode(&MADE))),
             _ => adds(),
         });
 }
@@ -33,7 +33,7 @@ fn page_of_another(adds: impl Fn() -> Answered + 'static) -> TestAppContext {
 }
 
 fn sent(cx: &TestAppContext) -> Vec<Op> {
-    cx.host().requests::<Submit<identity::Identity>>()
+    cx.host().requests::<Submit<identity_role::Contract>>()
 }
 
 fn pastes(cx: &mut TestAppContext, printed: &str) {
@@ -55,20 +55,22 @@ fn adds_its_key() -> Op {
 }
 
 fn makes_its_account() -> Op {
-    Op::CreateAgent {
+    Op::MakeAgent {
         name: "validator 9c1e".into(),
+        manager: None,
+        changes: Vec::new(),
     }
 }
 
-fn made() -> identity::Profile {
-    identity::Profile {
+fn made() -> identity_role::Profile {
+    identity_role::Profile {
         number: MADE,
         name: "validator 9c1e".into(),
-        kind: identity::Kind::Program {
+        kind: identity_role::Kind::Program {
             script: None,
             manager: READER,
-            category: identity::Category::Agent,
-            standing: identity::Standing::Active,
+            category: identity_role::Category::Agent,
+            standing: identity_role::Standing::Active,
         },
     }
 }
@@ -85,10 +87,9 @@ fn a_validators_votes_are_taken_on_in_two_presses_and_what_its_computer_prints()
     assert!(cx.has_text(&command(MADE)), "{:?}", cx.texts());
     pastes(&mut cx, PRINTED);
     assert_eq!(sent(&cx), [makes_its_account(), adds_its_key()]);
-    let asks = valset::Op::TellAsked { after: None };
-    assert_eq!(submitted(&cx), [asks]);
+    assert_eq!(submitted(&cx), []);
     assert!(
-        cx.has_text(say!(you_vote_for_this_computer)),
+        cx.has_text(say!(you_vote_for_this_computer_now)),
         "{:?}",
         cx.texts()
     );
@@ -153,21 +154,7 @@ fn a_refusal_stands_beside_the_steps_and_they_can_be_sent_again() {
     assert_eq!(submitted(&cx), []);
     answers(&cx, || Ok(applied(Vec::new())));
     click(&mut cx, "nodes-taking-send");
-    assert!(!shows(&cx, taken) && cx.has_text(say!(you_vote_for_this_computer)));
-}
-
-#[test]
-fn a_valset_that_takes_no_word_of_it_asks_from_the_next_vote_on() {
-    let mut cx = page_of_another(|| Ok(applied(Vec::new())));
-    cx.host()
-        .handle::<Submit<Valset>>(|_| Ok(refused("unauthorized", "valset alone sends this")));
-    click(&mut cx, "nodes-take-on");
-    pastes(&mut cx, PRINTED);
-    assert!(
-        cx.has_text(say!(you_vote_for_this_computer_now)),
-        "{:?}",
-        cx.texts()
-    );
+    assert!(!shows(&cx, taken) && cx.has_text(say!(you_vote_for_this_computer_now)));
 }
 
 #[test]

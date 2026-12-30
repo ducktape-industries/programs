@@ -18,7 +18,7 @@ fn signed(key: &[u8]) -> Origin {
 
 fn chain() -> MockChain {
     let mut chain = MockChain::default();
-    identity_contract::mock::answer_identity(&chain);
+    identity_role::mock::answer_identity(&chain);
     chain.seat::<crate::Chat>(crate::PROGRAM);
     chain.seat::<conversations::Conversations>(conversations::PROGRAM);
     chain.seat::<scheduler::Scheduler>(scheduler::PROGRAM);

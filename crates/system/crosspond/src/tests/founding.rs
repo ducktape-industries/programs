@@ -32,7 +32,7 @@ fn genesis_of(seeds: &[u64]) -> Genesis {
     Genesis {
         validators: validators.collect(),
         member_cap: 8,
-        queries: valset_contract::QueryPolicy::Signed,
+        queries: validators_role::QueryPolicy::Signed,
     }
 }
 
@@ -171,7 +171,7 @@ fn crosspond_opens_its_relay_lane_as_it_starts_and_leaves_one_already_open() {
     let host = newborn();
     Crosspond::init(&host.exec(env_at(0)), &[]).unwrap();
     let asked: Vec<halo::Op> = (host.take_emitted().into_iter())
-        .filter(|emitted| emitted.message.target == halo::PROGRAM)
+        .filter(|emitted| emitted.message.target == role::HALO)
         .map(|emitted| abi::decode(&emitted.message.payload).unwrap())
         .collect();
     let open = halo::Op::Open {

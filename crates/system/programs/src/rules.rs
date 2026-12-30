@@ -10,25 +10,28 @@ use ::program::requires::{self, Stated};
 use ::program::{AccountNumber, BlobId, Env, Principal, ProgramId, Roles};
 use ::program::{
     Error, ExecCtx, QueryCtx, Reply as Wanted, already_exists, corrupt, decoded, invalid,
-    not_found, unauthorized, unexpected_reply, wrong_state,
+    not_found, unauthorized, wrong_state,
 };
 use abi::kernel::programs::{Ask, Place, Waiting};
 use abi::version::Version;
-use awaits_contract::{Ending, Ends as _, Unhindered, WorkEnd};
+use awaits_role::{Ending, Ends as _, Several, Unhindered, WorkEnd, WorkWent};
+use identity_role::account_of;
+use ownership_role::{GroupId, WhichGroup, WhichMembers, grouped};
 use store::{Item, KeyCodec, LISTED, Map, PageRequest, PageResponse, Renamed, Set};
 
+use crate::keys::{self, as_handed, settled};
 use crate::laid::Codes;
 use crate::turns::{self, NEEDS, NeedsOf, Order};
 use crate::{
     Asked, Before, Built, Carried, Change, ChangeEnded, Entry, Filled, Founding, Genesis, Holder,
-    Landed, NOTICE, Needs, Op, Pending, Preparation, Provenance, Running, Scheduled, Section,
-    Sectioned, Source, Standing, Step, Unlanded, View, Why, Written, address_of, as_handed,
-    held_code, holds, name_in, role_bound, settled,
+    Landed, NOTICE, Needs, Op, Pending, Preparation, Provenance, Running, Scheduled, Sectioned,
+    Standing, Step, Unlanded, View, Why, Written, address_of, held_code, holds, name_in,
+    role_bound,
 };
 use crate::{announced, held, laid, ran, readers::Shown};
 use programs_contract::tables::{PROGRAMS, ROLES};
 use programs_contract::{every_role, is_office, the_votes_alone};
-use scheduler_contract::run_apart;
+use scheduler_role::run_apart;
 
 pub(crate) const VIEWS: Map<ProgramId, View> = Map::new("v/");
 pub(crate) const HOOKS: Set<ProgramId> = Set::new("h/");
@@ -67,6 +70,8 @@ pub(crate) const TURN: Item<bool> = Item::new("turn");
 pub(crate) const PREPARED: Set<(Vec<u8>, Vec<u8>)> = Set::new("d/");
 
 pub(crate) const BEFORE: Map<ProgramId, Before> = Map::new("before/");
+// The calls whose op scheduled several changes, each until the last of them is over.
+pub(crate) const TOGETHER: Several = Several::new("together/", "one-of/");
 
 fn newest_first(height: u64) -> u64 {
     u64::MAX - height
@@ -108,6 +113,9 @@ pub(crate) fn init(ctx: &ExecCtx, genesis: Genesis) -> Result<(), Error> {
     let holder = genesis
         .founder
         .map_or(Holder::Vote, |founder| Holder::Key(founder.key));
+    if let Holder::Key(founder) = &holder {
+        keys::UNSETTLED.put(ctx, founder, &0);
+    }
     for namespace in founding.namespaces {
         NAMESPACES.put(ctx, &namespace, &holder);
     }
@@ -195,7 +203,7 @@ fn belongs(ctx: &QueryCtx, name: &str, holder: &Holder) -> String {
     }
 }
 
-fn namespace_holder(ctx: &QueryCtx, name: &str) -> Result<Option<Holder>, Error> {
+pub(crate) fn namespace_holder(ctx: &QueryCtx, name: &str) -> Result<Option<Holder>, Error> {
     let Some((namespace, _)) = name.split_once('/') else {
         return Ok(None);
     };
@@ -239,13 +247,9 @@ fn made_in_its_namespace(ctx: &QueryCtx, name: &str, account: AccountNumber) -> 
     )))
 }
 
-fn group_exists(ctx: &QueryCtx, group: ownership_contract::GroupId) -> Result<bool, Error> {
-    let role = ctx.env().role(abi::role::OWNERSHIP)?.clone();
-    let asked = ownership_contract::Query::Group { id: group };
-    match ctx.query::<ownership_contract::Query, ownership_contract::Reply>(role.clone(), &asked)? {
-        ownership_contract::Reply::Group(found) => Ok(found.is_some()),
-        other => Err(unexpected_reply(&role, "Group", &other)),
-    }
+fn group_exists(ctx: &QueryCtx, group: GroupId) -> Result<bool, Error> {
+    let nobody = WhichMembers::These(Vec::new());
+    Ok(grouped(ctx, WhichGroup::Number(group), nobody)?.is_some())
 }
 
 fn handable(ctx: &QueryCtx, name: &str, to: &Holder) -> Result<(), Error> {
@@ -330,7 +334,7 @@ pub(crate) fn let_update(ctx: &ExecCtx, account: AccountNumber, may: bool) -> Re
     let was_let = UPDATERS.get(ctx, &account)?;
     match (by_the_vote, by_itself, may) {
         (false, false, _) => Err(unauthorized(format!(
-            "only account {account} asks this for itself, and only the validators' vote lets it put new code under every name that runs: have the validators asked with valset ask, as a vote of the role programs"
+            "only account {account} asks this for itself, and only the validators' vote lets it put new code under every name that runs: Propose it to the validators, as a vote of the role programs"
         ))),
         (false, true, true) => {
             UPDATERS.put(ctx, &account, &was_let.unwrap_or(false));
@@ -368,7 +372,7 @@ fn no_account_changes_its_program(ctx: &QueryCtx, account: AccountNumber) -> Res
         let change = SCHEDULE.get(ctx, &at)?;
         let names = change.iter().flat_map(Change::names);
         for name in names {
-            if identity_contract::account_of(ctx, &name)? == Some(account) {
+            if account_of(ctx, &name)? == Some(account) {
                 return Err(wrong_state(format!(
                     "an account changes {name}, which acts as account {account}, at {}: the vote would let code in that it did not see, so let that change land or cancel it first",
                     at.0
@@ -386,7 +390,7 @@ fn acts_with_the_right(ctx: &QueryCtx, name: &ProgramId) -> Result<bool, Error> 
     if !somebody_asks {
         return Ok(false);
     }
-    Ok(match identity_contract::account_of(ctx, name)? {
+    Ok(match account_of(ctx, name)? {
         Some(account) => lets_update(ctx, account)? == Some(true),
         None => false,
     })
@@ -434,7 +438,8 @@ fn updates_what_runs(ctx: &QueryCtx, scheduled: &Scheduled) -> Result<bool, Erro
     })
 }
 
-fn by_account(ctx: &QueryCtx, scheduled: &Scheduled, account: AccountNumber) -> Result<(), Error> {
+/// Whether the account may make this change at all, whenever that is.
+fn may_make(ctx: &QueryCtx, scheduled: &Scheduled, account: AccountNumber) -> Result<(), Error> {
     let name = scheduled.change.program();
     if matches!(scheduled.change, Change::SetHook(_) | Change::RemoveHook(_)) {
         return Err(unauthorized(format!(
@@ -465,11 +470,17 @@ fn by_account(ctx: &QueryCtx, scheduled: &Scheduled, account: AccountNumber) -> 
         }
         is_not_with_the_right(ctx, &scheduled.change)?;
     }
+    Ok(())
+}
+
+fn by_account(ctx: &QueryCtx, scheduled: &Scheduled, account: AccountNumber) -> Result<(), Error> {
+    may_make(ctx, scheduled, account)?;
+    let name = scheduled.change.program();
     let earliest = ctx.env().height.checked_add(NOTICE);
     if earliest.is_none_or(|earliest| scheduled.height < earliest) {
         let height = scheduled.height;
         return Err(invalid(format!(
-            "a change by an account lands at least {NOTICE} blocks after the block that carries it, and block {height} is nearer than that or gone by. Send the same change by schedule_over_in with blocks {NOTICE}, which counts from the block that carries it, so it holds however long a person takes to approve it. Only changes that must share one block name its height, one still {NOTICE} blocks off once the last of them is approved"
+            "a change by an account lands at least {NOTICE} blocks after the block that carries it, and block {height} is nearer than that or gone by. Send the same change by schedule with blocks {NOTICE}, which counts from the block that carries it, so it holds however long a person takes to approve it. Only changes that must share one block name its height, one still {NOTICE} blocks off once the last of them is approved"
         )));
     }
     if let Some(height) = pending_vote_height(ctx, name)? {
@@ -848,16 +859,17 @@ fn book_fold(ctx: &ExecCtx, height: u64) {
     if tells(ctx, height) {
         return;
     }
-    let fold = scheduler_contract::Op::Schedule {
-        height,
+    let fold = scheduler_role::Op::Book {
+        when: scheduler_role::When::Height(height),
         target: ctx.env().program.clone(),
         payload: abi::encode(&Op::Fold),
+        told: None,
     };
     book(ctx, &fold);
 }
 
 // The scheduler's refusal undoes nothing: what is booked is upkeep that no change waits on.
-pub(crate) fn book(ctx: &ExecCtx, booked: &scheduler_contract::Op) {
+pub(crate) fn book(ctx: &ExecCtx, booked: &scheduler_role::Op) {
     if let Ok(scheduler) = ctx.env().role(abi::role::SCHEDULER) {
         ctx.emit(scheduler.clone(), booked, Wanted::Wanted);
     }
@@ -881,7 +893,7 @@ fn keep_waiting(ctx: &ExecCtx, height: u64) -> Result<(), Error> {
 
 pub(crate) fn prepared(ctx: &ExecCtx, code: BlobId) -> Result<(), Error> {
     let key = ctx.env().signer()?;
-    if !validates(ctx, &key)? {
+    if !validators_role::validates(ctx, &key)? {
         return Err(unauthorized(
             "only a current validator's node key signs that it prepared a code",
         ));
@@ -894,17 +906,6 @@ pub(crate) fn prepared(ctx: &ExecCtx, code: BlobId) -> Result<(), Error> {
     }
     PREPARED.insert(ctx, &(abi::encode(&code), key));
     Ok(())
-}
-
-fn validates(ctx: &QueryCtx, key: &[u8]) -> Result<bool, Error> {
-    let role = ctx.env().role(abi::role::VALIDATORS)?.clone();
-    let asked = valset_contract::Query::Membership { key: key.to_vec() };
-    match ctx.query(&role, &asked)? {
-        valset_contract::Reply::Membership(member) => {
-            Ok(member.is_some_and(|member| member.role == valset_contract::Role::Validator))
-        }
-        other => Err(unexpected_reply(&role, "Membership", &other)),
-    }
 }
 
 fn signed_by(ctx: &QueryCtx, code: &BlobId) -> Result<Vec<Vec<u8>>, Error> {
@@ -947,11 +948,7 @@ pub(crate) fn preparations(
     ctx: &QueryCtx,
     page: &PageRequest,
 ) -> Result<(u64, PageResponse<Preparation>), Error> {
-    let role = ctx.env().role(abi::role::VALIDATORS)?.clone();
-    let seated = match ctx.query(&role, &valset_contract::Query::Validators)? {
-        valset_contract::Reply::Validators(seated) => seated,
-        other => return Err(unexpected_reply(&role, "Validators", &other)),
-    };
+    let seated = validators_role::validators(ctx)?;
     let needed = blob::contract::quorum(seated.len()) as u64;
     let rows = WAITING.range(ctx, page)?.try_map(|(_, at)| {
         let code = scheduled_code(ctx, &at)?;
@@ -1038,7 +1035,7 @@ fn not_moved(
         None => "Landed says who changed it".to_owned(),
     };
     Err(wrong_state(format!(
-        "{name} has {} {when}, not the expected {}: {by}. Read Program and Scheduled again",
+        "{name} has {} {when}, not the expected {}: {by}. Read Names again",
         named(code),
         named(expected)
     )))
@@ -1132,15 +1129,99 @@ fn not_after_itself(step: &Step) -> Result<(), Error> {
     Ok(())
 }
 
+/// One change is made as an op of its own makes it, and refused as that is.
+pub(crate) fn schedule(ctx: &ExecCtx, blocks: u64, changes: Vec<Step>) -> Result<(), Error> {
+    let alone: Result<[Step; 1], Vec<Step>> = changes.try_into();
+    let left_out = match alone {
+        Ok([step]) => {
+            schedule_alone(ctx, blocks, step)?;
+            Vec::new()
+        }
+        Err(changes) => schedule_several(ctx, blocks, &changes)?,
+    };
+    ctx.set_return_data(abi::encode(&left_out));
+    Ok(())
+}
+
+fn schedule_alone(ctx: &ExecCtx, blocks: u64, step: Step) -> Result<(), Error> {
+    let height = in_blocks(ctx, blocks)?;
+    if Found::now(ctx)?.is_made(&step, height) {
+        return Unhindered(ctx).ending(Ending::Now);
+    }
+    let Step {
+        change,
+        expected,
+        after,
+    } = step;
+    schedule_after(ctx, Scheduled { height, change }, expected, after)
+}
+
+/// The names of the changes it left out.
+fn schedule_several(ctx: &ExecCtx, blocks: u64, changes: &[Step]) -> Result<Vec<ProgramId>, Error> {
+    let judged = judge_each(ctx, blocks, changes)?;
+    if judged.left_out.len() == changes.len() {
+        return Err(none_goes_on(judged.left_out));
+    }
+    let Placed { waits, left_out } = place_each(ctx, judged)?;
+    let failed = left_out
+        .iter()
+        .map(|(name, why)| (WorkWent::Failed, did_not_change(name, &why.message)));
+    TOGETHER.ending_beside(&Unhindered(ctx), &waits, failed.collect(), None)?;
+    Ok(left_out.into_keys().collect())
+}
+
+fn none_goes_on(left_out: BTreeMap<ProgramId, Error>) -> Error {
+    let each = left_out.iter();
+    let each: Vec<String> = each
+        .map(|(name, why)| did_not_change(name, &why.message))
+        .collect();
+    let Some(first) = left_out.into_values().next() else {
+        return invalid("no change to schedule");
+    };
+    Error::new(
+        &first.code,
+        format!("none of these changes can be made. {}", each.join("; ")),
+    )
+}
+
+fn did_not_change(name: &str, why: &str) -> String {
+    format!("{name} did not change: {why}")
+}
+
 pub(crate) fn schedule_together(
     ctx: &ExecCtx,
     blocks: u64,
     changes: Vec<Step>,
 ) -> Result<(), Error> {
     ctx.env().authority()?;
+    let judged = judge_each(ctx, blocks, &changes)?;
+    let Placed { left_out, .. } = place_each(ctx, judged)?;
+    let left_out: Vec<ProgramId> = left_out.into_keys().collect();
+    ctx.set_return_data(abi::encode(&left_out));
+    Ok(())
+}
+
+/// The changes of one op: those that wait now, and those it left out, each with why.
+struct Placed {
+    waits: Vec<At>,
+    left_out: BTreeMap<ProgramId, Error>,
+}
+
+/// The changes of one op, judged beside each other with nothing kept yet, so that an op of which none can
+/// be made is refused before it writes.
+struct Judged<'a> {
+    codes: Codes<'a>,
+    height: u64,
+    changes: Vec<Step>,
+    left_out: BTreeMap<ProgramId, Error>,
+    made: Vec<(Scheduled, Admitted)>,
+    needs: Vec<(At, Vec<ProgramId>)>,
+}
+
+fn judge_each<'a>(ctx: &'a ExecCtx, blocks: u64, changes: &[Step]) -> Result<Judged<'a>, Error> {
     let height = in_blocks(ctx, blocks)?;
     let mut named = BTreeSet::new();
-    for step in &changes {
+    for step in changes {
         not_after_itself(step)?;
         let name = step.change.program();
         if !named.insert(name.to_owned()) {
@@ -1149,10 +1230,11 @@ pub(crate) fn schedule_together(
     }
     let codes = Codes::of(ctx);
     let found = Found::now(ctx)?;
-    let changes: Vec<Step> = changes
-        .into_iter()
+    let changes: Vec<Step> = (changes.iter())
         .filter(|step| !found.is_made(step, height))
+        .cloned()
         .collect();
+    each_is_the_senders_to_make(ctx, height, &changes)?;
     let left_out = left_out_of(ctx, &codes, &found, height, &changes)?;
     let mut together = found.clone();
     let mut made = Vec::new();
@@ -1161,18 +1243,37 @@ pub(crate) fn schedule_together(
     for step in changes.iter().filter(stays_in) {
         let change = step.change.clone();
         if let Some(at) = waits_already(ctx, &change)? {
-            needs.push((at, &step.after));
+            needs.push((at, step.after.clone()));
             continue;
         }
         let scheduled = Scheduled { height, change };
         let admitted = admit(ctx, &codes, &together, &scheduled, step.expected)?;
         together = together.and(&scheduled, &admitted);
-        needs.push((at_of(&scheduled), &step.after));
+        needs.push((at_of(&scheduled), step.after.clone()));
         made.push((scheduled, admitted));
     }
     let made_at: Vec<At> = made.iter().map(|(made, _)| at_of(made)).collect();
     holds_together(&codes, &found, &together.waiting, &made_at)?;
-    for step in &changes {
+    Ok(Judged {
+        codes,
+        height,
+        changes,
+        left_out,
+        made,
+        needs,
+    })
+}
+
+fn place_each(ctx: &ExecCtx, judged: Judged) -> Result<Placed, Error> {
+    let Judged {
+        codes,
+        height,
+        changes,
+        left_out,
+        made,
+        needs,
+    } = judged;
+    for step in changes {
         if let Some(why) = left_out.get(step.change.program()) {
             leave_out(ctx, &codes, height, step.change.clone(), why)?;
         }
@@ -1180,15 +1281,27 @@ pub(crate) fn schedule_together(
     for (scheduled, admitted) in made {
         put(ctx, &codes, scheduled, admitted)?;
     }
+    let mut waits = Vec::new();
     for (at, after) in needs {
-        turns::say(ctx, &at, after.clone())?;
+        turns::say(ctx, &at, after)?;
+        waits.extend(Some(at).filter(|at| SCHEDULE.has(ctx, at)));
     }
-    let left_out: Vec<ProgramId> = left_out.into_keys().collect();
-    ctx.set_return_data(abi::encode(&left_out));
+    Ok(Placed { waits, left_out })
+}
+
+/// What is left out is listed for everybody under its program's name, so one that is not the sender's to
+/// make refuses the op whole.
+fn each_is_the_senders_to_make(ctx: &ExecCtx, height: u64, changes: &[Step]) -> Result<(), Error> {
+    for step in changes {
+        let change = step.change.clone();
+        if let Some(account) = actor(&ctx.env(), change.program())? {
+            may_make(ctx, &Scheduled { height, change }, account)?;
+        }
+    }
     Ok(())
 }
 
-/// The changes of one op that it leaves out, each with why: one the op may not make, one that names a
+/// The changes of one op that it leaves out, each with why: one that cannot be made now, one that names a
 /// change left out as what it needs, and one that could land neither alone nor beside the others.
 fn left_out_of(
     ctx: &ExecCtx,
@@ -1200,12 +1313,14 @@ fn left_out_of(
     let mut left_out = BTreeMap::new();
     let mut made = Vec::new();
     for step in changes {
-        if waits_already(ctx, &step.change)?.is_some() {
-            continue;
-        }
         let change = step.change.clone();
         let scheduled = Scheduled { height, change };
-        match admit(ctx, codes, found, &scheduled, step.expected) {
+        let admitted = match waits_already(ctx, &step.change) {
+            Ok(Some(_)) => continue,
+            Ok(None) => admit(ctx, codes, found, &scheduled, step.expected),
+            Err(why) => Err(why),
+        };
+        match admitted {
             Ok(admitted) => made.push((scheduled, admitted)),
             Err(why) => {
                 left_out.insert(step.change.program().to_owned(), why);
@@ -1274,7 +1389,7 @@ fn leave_out(
         height,
         ended: now,
         stays: code_under(&stored(ctx)?, &program),
-        by: None,
+        by: actor(&env, &program)?,
         asked: Some(now),
         source: (change.code())
             .map(|code| provenance(codes, &program, code))
@@ -1527,7 +1642,10 @@ fn ended(
     };
     if let Some(change) = change {
         announced::ended(ctx, change, scheduled_by, &ended);
-        Unhindered(ctx).end(at, came_to(ctx, codes, at, change, &ended.unlanded))?;
+        let came = came_to(ctx, codes, at, change, &ended.unlanded);
+        let awaits = Unhindered(ctx);
+        awaits.end(at, came.clone())?;
+        TOGETHER.over(&awaits, at, came)?;
     }
     let Some((hears, told)) = told else {
         return Ok(());
@@ -1568,9 +1686,7 @@ fn came_to(
             Change::RemoveHook(_) => format!("{name} is no hook since block {height}"),
             Change::Rename { to, .. } => format!("{name} is {to} since block {height}"),
         }),
-        Some(Why::Refused(refusal)) => {
-            WorkEnd::failed(format!("{name} did not change: {}", refusal.sentence))
-        }
+        Some(Why::Refused(refusal)) => WorkEnd::failed(did_not_change(name, &refusal.sentence)),
         Some(Why::Cancelled { .. }) => {
             WorkEnd::withdrawn(format!("the change of {name} was cancelled"))
         }
@@ -1625,7 +1741,7 @@ pub(crate) fn cancel(ctx: &ExecCtx, height: u64, program: ProgramId) -> Result<(
     forget(ctx, [(key, cancelled)])
 }
 
-const OFF: &str = "A program that runs is taken off the network by ScheduleOverIn with a Remove";
+const OFF: &str = "A program that runs is taken off the network by Schedule with a Remove";
 
 fn gone_already(ctx: &QueryCtx, at: &At) -> Result<(), Error> {
     let (height, name) = at;
@@ -1642,7 +1758,7 @@ fn gone_already(ctx: &QueryCtx, at: &At) -> Result<(), Error> {
     match taken_back {
         true => Ok(()),
         false => Err(not_found(format!(
-            "{name} does not change at {height}: Scheduled lists what waits. {OFF}"
+            "{name} does not change at {height}: Changes lists what waits. {OFF}"
         ))),
     }
 }
@@ -1654,6 +1770,7 @@ pub(crate) fn fold(ctx: &ExecCtx, height: u64) -> Result<(), Error> {
 }
 
 pub(crate) fn upgraded(ctx: &ExecCtx) -> Result<(), Error> {
+    keys::upgraded(ctx)?;
     held::landed(ctx, &Roster::default(), &stored(ctx)?)?;
     for (at, change) in SCHEDULE.all(ctx)? {
         held::waits(ctx, &at, &change)?;
@@ -1883,7 +2000,7 @@ fn take_in(ctx: &ExecCtx, height: u64, told: Option<&Ask>) -> Result<(), Error> 
 
 fn tell_awaits(ctx: &ExecCtx, program: ProgramId) {
     if let Ok(awaits) = ctx.env().role(abi::role::AWAITS) {
-        let stopped = awaits_contract::Op::Stopped { program };
+        let stopped = awaits_role::Op::Stopped { program };
         ctx.emit(awaits.clone(), &stopped, Wanted::Wanted);
     }
 }
@@ -2313,12 +2430,7 @@ fn spoken_by(
 }
 
 pub(crate) fn version_at(ctx: &QueryCtx, height: u64) -> Result<u64, Error> {
-    let validators = ctx.env().role(abi::role::VALIDATORS)?.clone();
-    let asked = valset_contract::Query::ProtocolAt { height };
-    let answered: valset_contract::Reply = ctx.query(&validators, &asked)?;
-    let valset_contract::Reply::ProtocolAt(active) = answered else {
-        return Err(unexpected_reply(&validators, "ProtocolAt", &answered));
-    };
+    let active = validators_role::in_force(ctx, height)?;
     Ok(active.map_or(abi::began::FIRST, |active| active.version))
 }
 
@@ -2419,7 +2531,7 @@ pub(crate) fn scheduled_page(
     })
 }
 
-fn pending(ctx: &QueryCtx, (at, change): (At, Change)) -> Result<Pending, Error> {
+pub(crate) fn pending(ctx: &QueryCtx, (at, change): (At, Change)) -> Result<Pending, Error> {
     Ok(Pending {
         height: at.0,
         by: BY.get(ctx, &at)?,
@@ -2427,7 +2539,10 @@ fn pending(ctx: &QueryCtx, (at, change): (At, Change)) -> Result<Pending, Error>
     })
 }
 
-fn to_land(ctx: &QueryCtx, page: &PageRequest) -> Result<PageResponse<(At, Change)>, Error> {
+pub(crate) fn to_land(
+    ctx: &QueryCtx,
+    page: &PageRequest,
+) -> Result<PageResponse<(At, Change)>, Error> {
     let table = SCHEDULE.key(&());
     let listing = page.listing(ctx, table.clone())?;
     let untold = Untold::by(ctx, ctx.env().height)?;
@@ -2524,16 +2639,8 @@ pub(crate) fn sources(ctx: &QueryCtx, height: u64) -> Result<Vec<Built>, Error> 
 }
 
 pub(crate) fn provenance(codes: &Codes, program: &str, code: BlobId) -> Result<Provenance, Error> {
-    use ::program::source::SECTION;
-    let section = match codes.section(program, code, SECTION)? {
-        Section::Read(section) => section,
-        Section::Absent => return Ok(Provenance::Unstamped),
-        Section::Unread(why) => return Ok(Provenance::Unread(why)),
-    };
-    Ok(match abi::decode::<Source>(&section) {
-        Ok(source) => Provenance::Commit(source),
-        Err(_) => Provenance::Unread(format!("its {SECTION} section is no repository and commit")),
-    })
+    let section = codes.section(program, code, ::program::source::SECTION)?;
+    Ok(Provenance::from(section))
 }
 
 pub(crate) fn sections(
@@ -2980,7 +3087,7 @@ pub(crate) fn standing(
         .collect()
 }
 
-fn standing_under(
+pub(crate) fn standing_under(
     ctx: &QueryCtx,
     name: ProgramId,
     by_then: &Untold,
@@ -3033,7 +3140,11 @@ pub(crate) fn program_at(
     entry_of(&runs_as(ctx, &untold, asked)?)
 }
 
-fn named_at(ctx: &QueryCtx, untold: &Untold, asked: ProgramId) -> Result<ProgramId, Error> {
+pub(crate) fn named_at(
+    ctx: &QueryCtx,
+    untold: &Untold,
+    asked: ProgramId,
+) -> Result<ProgramId, Error> {
     match runs(ctx, &asked, untold)? {
         true => Ok(asked),
         false => runs_as(ctx, untold, asked),

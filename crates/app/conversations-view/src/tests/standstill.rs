@@ -8,6 +8,7 @@ use super::linked::{NOW, Works, says};
 use super::working::beside;
 use super::*;
 use agents_trait::ActivityState;
+use agents_trait::mock::Mark;
 use harness_provider_trait::{BackBy, LimitReached, NAME, OutOfUse, Standstill};
 use view::methods::LinkPlace;
 
@@ -32,8 +33,6 @@ fn signed_out(owner: u64) -> OutOfUse {
 
 pub(super) fn still(limited: Option<LimitReached>, out: Vec<OutOfUse>) -> Standstill {
     Standstill {
-        provider: "anthropic".into(),
-        provider_name: "Anthropic".into(),
         adds_at: vec!["anthropic".into()],
         limited,
         out,
@@ -42,12 +41,10 @@ pub(super) fn still(limited: Option<LimitReached>, out: Vec<OutOfUse>) -> Stands
 
 pub(super) fn waiting(roots: &[u64], still: Standstill) -> Works {
     let works = Works::default();
-    let marks = (41..)
-        .zip(roots)
-        .map(|(conversation, root)| agents_trait::Mark {
-            at: Address::of(a_page()).threaded(Some(*root)),
-            ..work(conversation, ActivityState::Preparing)
-        });
+    let marks = (41..).zip(roots).map(|(conversation, root)| Mark {
+        at: Address::of(a_page()).threaded(Some(*root)),
+        ..work(conversation, ActivityState::Preparing)
+    });
     works.marks.replace(marks.collect());
     works.still.replace(Some(still));
     works

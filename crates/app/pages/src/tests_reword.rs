@@ -1,8 +1,8 @@
 //! reword over `program::MockHost`: the words found once in a block give way to the ones asked,
 //! what stands beside them stays, and the block is answered as it then reads.
 use ::program::{Env, Error, MockHost, Program, QueryCtx};
-use identity_contract::mock::{HostIdentity as _, Roster};
-use identity_contract::{Kind as Whose, Profile};
+use identity_role::mock::{HostIdentity as _, Roster};
+use identity_role::{Kind as Whose, Profile};
 
 use crate::*;
 

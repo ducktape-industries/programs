@@ -12,6 +12,6 @@ both-edits = { path = "../../lib/both-edits" }
 describe = { path = "../../sdk/describe" }
 ducklink = { workspace = true }
 hierarchy-trait = { path = "../../traits/hierarchy" }
-identity-contract = { path = "../../system/identity/contract" }
+identity-role = { path = "../../roles/identity" }
 program = { path = "../../sdk/program" }
 store = { path = "../../sdk/store" }

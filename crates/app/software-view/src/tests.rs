@@ -1,8 +1,8 @@
 //! The page and its rules, over a fake host.
 use abi::open::Open;
-use programs::{Op, Step};
-use valset::{Motion, Part, Valset};
-use view::methods::Submit;
+use programs_role::{Came, Course, Op, Step};
+use validators_role::{Contract as Valset, Motion, Part, Request, VoteStands};
+use view::methods::{Description, ProgramDescribe, Submit};
 use view::prelude::Query;
 use view::testing::TestAppContext;
 use vote_view::open;
@@ -44,7 +44,7 @@ fn has_none(cx: &TestAppContext, ids: &[&str]) {
 fn started(cx: &TestAppContext) -> Vec<(Motion, String)> {
     let sent = cx.host().requests::<Submit<Valset>>().into_iter();
     let sent = sent.map(|op| match op {
-        valset::Op::Ask { motion, note } => (motion, note),
+        validators_role::Op::Propose { motion, note, .. } => (motion, note),
         op => panic!("the page starts votes and casts none: {op:?}"),
     });
     sent.collect()
@@ -65,24 +65,28 @@ fn steps(motion: &Motion) -> Vec<Step> {
         _ => None,
     });
     let changes = ops.flat_map(|op| match abi::decode(&op).unwrap() {
-        Op::ScheduleTogether { changes, .. } => changes,
+        Op::Schedule { changes, .. } => changes,
         Op::Own { .. } => Vec::new(),
         other => panic!("unexpected op: {other:?}"),
     });
     changes.collect()
 }
 
+/// The program that takes the network's votes.
+const VALSET: &str = "valset";
 const REQUEST: u64 = 41;
 
-fn approvals_answers(cx: &TestAppContext, asked: impl Fn() -> Vec<valset::Asked> + 'static) {
+fn approvals_answers(cx: &TestAppContext, asked: impl Fn() -> Vec<VoteStands> + 'static) {
     cx.host()
         .handle::<Query<approvals_trait::Asked>>(move |query| {
             let approvals_trait::Query::Open { program, key } = query;
-            assert_eq!(program, valset::PROGRAM);
+            assert_eq!(program, VALSET);
             let (id, who) = key.split_once('/').expect("a motion and whom it asks");
             let who: u64 = who.parse().expect("an account");
-            let waits = |asked: &valset::Asked| {
-                open::id(asked.motion.bytes()) == id && asked.waits_on.contains(&who)
+            let waits = |vote: &VoteStands| {
+                let request = vote.asked.as_ref();
+                let is_waited_on = request.is_some_and(|asked| asked.waits_on.contains(&who));
+                abi::hex(&vote.id) == id && is_waited_on
             };
             let is_asked = asked().iter().any(waits);
             let number = || abi::decode(&abi::encode(&REQUEST)).unwrap();
@@ -90,12 +94,60 @@ fn approvals_answers(cx: &TestAppContext, asked: impl Fn() -> Vec<valset::Asked>
         });
 }
 
-fn request(motion: &Motion, note: String, waits_on: Vec<u64>) -> valset::Asked {
-    valset::Asked {
-        motion: Open::of(motion),
+/// A vote for `motion` that nobody cast yet and nobody was asked for.
+fn vote_on(motion: &Motion) -> VoteStands {
+    let motion = Open::of(motion);
+    VoteStands {
+        id: abi::unhex(&open::id(motion.bytes())).expect("a vote's id is hex"),
+        motion: Some(motion),
+        voters: Vec::new(),
+        from: None,
+        asked: None,
+        passed: None,
+    }
+}
+
+fn request(motion: &Motion, note: String, waits_on: Vec<u64>) -> VoteStands {
+    let asked = Request {
         by: READER,
         note,
         waits_on,
         declined: Vec::new(),
+    };
+    VoteStands {
+        asked: Some(asked),
+        ..vote_on(motion)
     }
+}
+
+fn what_it_does(vote: &VoteStands) -> Motion {
+    let motion = vote.motion.as_ref().and_then(|motion| motion.read());
+    motion.expect("a vote the test made")
+}
+
+/// The change `step` makes at block `height`.
+fn due(height: u64, step: Step, by: Option<u64>) -> Course {
+    Course {
+        height,
+        change: step.change,
+        by,
+        asked: None,
+        source: None,
+        came: Came::Waits { after: step.after },
+    }
+}
+
+/// Each program of the network reads the ops of the role it fills, those of its links among them.
+fn programs_describe(cx: &TestAppContext) {
+    cx.host().handle::<ProgramDescribe>(|(program, op)| {
+        let is_read = match program.as_str() {
+            abi::role::HALO => abi::decode::<halo_role::Op>(&op).is_ok(),
+            abi::role::PROGRAMS => abi::decode::<Op>(&op).is_ok(),
+            _ => abi::decode::<crosspond_role::Op>(&op).is_ok(),
+        };
+        Ok(is_read.then(|| Description {
+            title: String::new(),
+            fields: Vec::new(),
+        }))
+    });
 }

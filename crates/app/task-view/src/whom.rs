@@ -1,7 +1,7 @@
 //! Who does a task, picked among the people and agents found by name: a picker on the new task's
 //! page and one among the opened task's details, one list open at a time. Who was picked as it
 //! opened leads it and picking them changes nothing, so its rows stay put as the task changes hands.
-use identity_contract::{Category, Kind, Standing, name};
+use identity_role::{Category, Kind, Standing, name};
 use view::accounts::{Found, Principal};
 use view::design::{Ladder, PickerList};
 use view::prelude::*;

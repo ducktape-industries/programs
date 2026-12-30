@@ -30,15 +30,18 @@ fn a_rota(net: &Network, members: Vec<u64>) -> GroupId {
     abi::decode(&owned(net, ada, &kitchen)).expect("a group id")
 }
 
-fn shared_with(net: &Network, group: GroupId) {
+// The policy Ada's folder then lies under.
+fn shared_with(net: &Network, group: GroupId) -> u64 {
     let ada = net.person("ada");
     let kitchen = Writers::Listed(vec![Party::Group(group)]);
+    let policy = policy(net, ada, "Kitchen", kitchen);
     let relink = ownership::Op::Relink {
         program: files::PROGRAM.into(),
         key: files::guard_key(ROTA),
-        policy: policy(net, ada, "Kitchen", kitchen),
+        policy,
     };
     owned(net, ada, &relink);
+    policy
 }
 
 fn handed_to(net: &Network, group: GroupId) {
@@ -119,24 +122,19 @@ fn a_folder_a_group_owns_is_its_members_to_hand_over_and_nobody_elses() {
 }
 
 #[test]
-fn a_press_on_a_folder_the_policy_governs_opens_it_with_no_sheet_over_it() {
+fn what_else_lies_under_the_policy_is_opened_with_no_sheet_over_it() {
     let net = seeded();
     let group = a_rota(&net, vec![net.me()]);
-    shared_with(&net, group);
+    let kitchen = shared_with(&net, group);
     let mut cx = to_the_rota(linked(&net));
     press(&mut cx, "files-policy");
     assert!(cx.find("files-policy/sheet").is_some(), "{:?}", cx.texts());
-    let key: String = (files::guard_key(ROTA).iter())
-        .map(|byte| format!("{byte:02x}"))
-        .collect();
-    press(
-        &mut cx,
-        &format!("files-policy/item/{}/{key}", files::PROGRAM),
-    );
+    press(&mut cx, "files-policy/under");
     let opened = cx.host().visited(LinkPlace::Here);
     let [link] = opened.as_slice() else {
-        panic!("one press opens one folder: {opened:?}")
+        panic!("one press opens one page: {opened:?}")
     };
-    assert!(link.ends_with("/files/shared/rota"), "{link}");
+    let page = format!("/{}/policy/{kitchen}", ownership::PROGRAM);
+    assert!(link.ends_with(&page), "{link}");
     assert!(cx.find("files-policy/sheet").is_none(), "{:?}", cx.texts());
 }

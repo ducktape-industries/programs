@@ -3,10 +3,10 @@
 //! call of its own acts on it, undone where it is refused, with a run that says why. Being off stops
 //! what starts, never what ends.
 use ::program::{Cause, Ctx, Error, ExecCtx, QueryCtx, unauthorized, wrong_state};
-use awaits_contract::{Ending, Ends as _};
+use awaits_role::{Ending, Ends as _};
 use forge_ci_contract::{Event, Op};
 use forge_contract::{Verdict, Watched};
-use scheduler_contract::{RunRefused, Schedule as _, When};
+use scheduler_role::{RunRefused, Schedule as _, When};
 
 use crate::runs::Started;
 use crate::state::{BOOKED, CHANGE_LANDED_AS, ENROLLED};

@@ -7,7 +7,8 @@ use view::testing::TestAppContext;
 
 use super::many::wide;
 use super::{
-    Asks, Book, CHIEF, ORTHORY, archive, asked, builds, one, opened, press, rename, shows,
+    Asks, Book, CHIEF, Identities, ORTHORY, archive, asked, builds, one, opened, press, rename,
+    shows,
 };
 
 pub(super) const NEEDS_CHIEF: &str = "step 0: orthory may not rename builds. Ask chief (account 17) through ducktape-industries/approvals to sign this op";
@@ -111,7 +112,7 @@ fn what_landed_goes_on_until_the_card_that_tells_of_it_is_read() {
 #[test]
 fn whom_to_ask_is_named_before_the_network_says_who_they_are() {
     let mut cx = opened(&needs(builds(), 3, NEEDS_CHIEF), 3);
-    cx.host().never::<Asks<identity::Identity>>();
+    cx.host().never::<Identities>();
     press(&mut cx, "approval-verb-0");
     assert!(cx.has_text("Ask chief"), "{:?}", cx.texts());
 }

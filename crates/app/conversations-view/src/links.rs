@@ -7,6 +7,7 @@ use std::ops::Range;
 use conversations_contract::message::Attachment;
 use conversations_contract::{Address, Block, Mark, SealedFile, Span};
 
+use crate::Conversation;
 use crate::programs::Programs;
 
 /// The link to a message's file in Files. One a sealed message attaches is not there.
@@ -234,13 +235,16 @@ impl Rooms {
     }
 }
 
-/// A pressed mention (an account number) becomes `duck://<chain>/identity/<n>`,
-/// the link the app opens; any other link is already one and passes through.
-/// None when no link can be minted (no chain yet).
-pub fn pressed_link(link: String, chain: &str) -> Option<String> {
-    match link.parse::<u64>() {
-        Ok(account) => ducklink::mint(chain, identity_contract::PROGRAM, &[&account.to_string()]),
-        Err(_) => Some(link),
+impl Conversation {
+    /// A pressed mention, an account's number, becomes the link to the account at whichever program
+    /// keeps accounts here; any other link passes through. None before a chain or that program is known.
+    pub(crate) fn pressed_link(&self, link: String) -> Option<String> {
+        let Ok(account) = link.parse::<u64>() else {
+            return Some(link);
+        };
+        let way = identity_role::link::account(account);
+        let way: Vec<&str> = way.iter().map(String::as_str).collect();
+        self.accounts_kept.mint(&self.session.chain_id, &way)
     }
 }
 
@@ -383,11 +387,6 @@ mod tests {
 
     #[test]
     fn links_keep_their_shapes() {
-        assert_eq!(
-            pressed_link("7".into(), CHAIN).as_deref(),
-            Some("duck://testnet-0a1b2c3d/identity/7")
-        );
-        assert_eq!(pressed_link("7".into(), ""), None);
         let program_link = |program: &str, namespace: &str, room: &str| {
             let line = crate::message::system_line(program, namespace, "opened", room);
             program_link(CHAIN, &line)

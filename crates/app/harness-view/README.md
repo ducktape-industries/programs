@@ -27,7 +27,7 @@ it gives it, a direct room by its peer, any other resource as `resource_trait::c
 `page` where its id is a number nobody counted). A place's key and `Place::words`, which agents read,
 are never drawn.
 
-A link opens this view at a page of it (`src/links.rs`), and at `agents` (`harness_contract::AGENTS`)
+A link opens this view at a page of it (`src/links.rs`), and at `agents` (`agents_trait::link::AGENTS`)
 on the list, where an agent is made: whoever finds no agent to talk to leads there.
 
 `src/places.rs` answers where a place opens, for the Work page, a conversation and an agent's page
@@ -58,9 +58,9 @@ then a thing that waits on someone looks the same as one that is finished.
 
 What stopped and what waits on the reader stay until someone moves them, whatever day their
 conversation last moved. The first is harness's list (`AllFinalErrors`). The second is asked of the
-programs that keep such a list: the notifications role's `Panels` for the reader, whose rows marked
-`Due` name things by their links, and `working-view`'s `there`, which asks harness for the open
-conversations at each. A program that keeps none, and a network that answers no panels, is seen by the day alone. What
+programs that keep such a list: the `notifications` trait's `Asks` for the reader, whose rows name
+things by their links, and `working-view`'s `there`, which asks harness for the open conversations at each.
+A program that keeps none, and a network where nothing fills that role, is seen by the day alone. What
 waits on others or on something else is on no list this page may read, so it is told from the last day,
 and the page says so.
 
@@ -302,8 +302,9 @@ save goes round over it. A save that leaves the prompt as it was writes no file,
 file its form was not opened from: another one at the path is said, and stays. The rest of the form,
 its name and choices, starts from what stands.
 
-An edit of the people an agent answers sends identity one `AnswerParty` for each who came or went, or
-`NarrowTo` for each named in place of anyone, so a list changed elsewhere meanwhile keeps that change.
+An edit of the people an agent answers sends one `SetAccount`, which says of each who came or went that
+they did (`Answering::One`), or of each named in place of anyone (`NarrowedTo`), so a list changed
+elsewhere meanwhile keeps that change.
 
 ## A network with no agents
 
@@ -383,8 +384,9 @@ the numbers in it and one question for each row drawn:
   numbers, so every row shown is followed.
 - An open conversation asks its own parts (`read::parts`) and the reply forming from after the pieces
   it holds (`PartialSince`). It lists the first page of the input waiting behind the loop and counts
-  the rest. The model calls it waits on are those the program that asks the providers holds open for its own
-  deliveries (the `harness-provider` trait's `OpenRequests`), read once as it moves.
+  the rest. While it waits on its model, the page of what it uses says which one and the block it last moved
+  at, in the colour of a warning where no account of that provider has taken what it asked
+  (`Turns::unanswered`). How the call itself goes is on the screen of the program that asks the providers.
 - The words of the reply forming are heard as they are written, where harness says the reply is said
   (`working_view::Heard`), and adding them asks the chain nothing.
   They are shown while the chain is at the same reply and holds no more of it (`Forming::partial`):

@@ -117,7 +117,7 @@ async fn guard(host: &Host, path: &str, reader: Option<u64>) -> Result<Option<Gu
     let (at, owner) = read?;
     let admits = match &at {
         Some(at) => {
-            let reader = reader.map(ownership_contract::Party::Account);
+            let reader = reader.map(ownership_role::Party::Account);
             let standing = item::standing(host.clone(), guard_item(at), reader).await?;
             standing.admits
         }
@@ -430,9 +430,7 @@ pub(crate) async fn home(host: Host, account: u64) -> Result<Option<String>, Err
 
 pub(crate) async fn roots(host: Host) -> Result<files_contract::paths::Roots, Error> {
     let (_, entry) = host
-        .query(programs_contract::ask::Program(
-            files_contract::PROGRAM.into(),
-        ))
+        .query(programs_role::ask::Program(files_contract::PROGRAM.into()))
         .await?;
     let params = entry.map(|entry| entry.params).unwrap_or_default();
     files_contract::paths::Roots::of(&params)

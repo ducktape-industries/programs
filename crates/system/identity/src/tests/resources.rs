@@ -274,7 +274,7 @@ fn a_resources_account_is_told_as_neither_a_person_nor_an_agent() {
         Reply::Being(Some(Being::Program))
     );
     let account = get(&store, lab);
-    assert_eq!(account.being(), Some(Being::Program));
+    assert_eq!(account.nature(), standing(Standing::Suspended));
     assert_eq!(
         account.kind(),
         Kind::Program {

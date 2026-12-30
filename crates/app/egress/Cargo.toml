@@ -7,14 +7,15 @@ license.workspace = true
 [dependencies]
 egress-contract = { path = "contract" }
 egress-trait = { path = "../../traits/egress" }
-scheduler-contract = { path = "../../system/scheduler/contract" }
+placed-trait = { path = "../../traits/placed" }
+scheduler-role = { path = "../../roles/scheduler" }
 abi = { workspace = true }
 borsh = { workspace = true }
 describe = { path = "../../sdk/describe" }
-identity-contract = { path = "../../system/identity/contract" }
+identity-role = { path = "../../roles/identity" }
 # an upgrade brings the rows earlier builds kept to what this one reads
 moves = { path = "../../sdk/moves" }
-ownership-contract = { path = "../../system/ownership/contract" }
+ownership-role = { path = "../../roles/ownership" }
 pending-trait = { path = "../../traits/pending" }
 program = { path = "../../sdk/program" }
 # who may serve: a key's egress placement on halo, as the queue's placed_on reads it
@@ -23,7 +24,7 @@ halo-queue = { path = "../../lib/halo-queue" }
 store = { path = "../../sdk/store" }
 
 [dev-dependencies]
-programs-contract = { path = "../../system/programs/contract" }
+programs-role = { path = "../../roles/programs" }
 identity = { path = "../../system/identity" }
 ownership = { path = "../../system/ownership" }
 blob = { workspace = true }
@@ -33,4 +34,4 @@ access = { path = "../../system/access" }
 awaits = { path = "../../system/awaits" }
 scheduler = { path = "../../system/scheduler" }
 valset = { path = "../../system/valset" }
-valset-contract = { path = "../../system/valset/contract" }
+validators-role = { path = "../../roles/validators" }

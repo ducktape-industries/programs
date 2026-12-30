@@ -137,7 +137,7 @@ fn the_keys_go_into_a_group_and_out_of_it_and_open_an_apps_menu_under_it() {
 #[test]
 fn a_row_of_desk_filed_nowhere_is_added_to_workspace_from_its_menu() {
     let tree = Tree::default();
-    tree.put(Parent::Top, filed("chat/notes", Parent::Top));
+    tree.put(Parent::Top, filed("chat/notes"));
     tree.ungrouped.borrow_mut().push("chat/general".to_owned());
     let Workspace {
         mut cx, openings, ..
@@ -154,17 +154,14 @@ fn a_row_of_desk_filed_nowhere_is_added_to_workspace_from_its_menu() {
     right_press(&mut cx, &format!("row-{}", open_key("chat", "general")));
     press(&mut cx, &["sidebar-menu/file"]);
     let asked = cx.host().requests::<Submit<Hierarchy>>();
-    let [hierarchy::Op::File { filings }] = asked.as_slice() else {
-        panic!("one filing is asked: {asked:?}");
-    };
-    assert_eq!(filings[0].address, "chat/general");
-    assert_eq!(filings[0].parent, Parent::Top);
+    let last = hierarchy_trait::Spot::Last;
+    assert_eq!(asked, [files(entry("chat/general"), Parent::Top, last)]);
 }
 
 #[test]
 fn where_no_key_opens_the_desk_is_the_readers_and_the_workspace_is_only_read() {
     let tree = Tree::default();
-    tree.put(Parent::Top, filed("chat/notes", Parent::Top));
+    tree.put(Parent::Top, filed("chat/notes"));
     tree.ungrouped.borrow_mut().push("chat/general".to_owned());
     let Workspace {
         mut cx, openings, ..
@@ -249,9 +246,9 @@ fn an_app_on_desk_is_asked_of_no_program_previews_nothing_and_is_left_to_search_
 fn an_app_filed_in_workspace_has_the_rails_name_and_is_not_findable_or_asked_about() {
     let tree = Tree::default();
     let app = Parent::Entry("forge".to_owned());
-    tree.put(Parent::Top, filed("forge", Parent::Top));
-    tree.put(Parent::Top, filed("chat/general", Parent::Top));
-    tree.put(app.clone(), filed("chat/notes", app));
+    tree.put(Parent::Top, filed("forge"));
+    tree.put(Parent::Top, filed("chat/general"));
+    tree.put(app, filed("chat/notes"));
     let Workspace { mut cx, view, .. } = sharing(tree);
     let rail = cx.host().stream::<WatchSlotRail>();
     let shown = cx.host().stream::<WatchSlotWindows>();
@@ -294,7 +291,7 @@ fn now_opens_by_the_name_its_screen_shows_from_every_line_that_is_the_app_itself
     let named = ducklink::mint("testnet#0a1b2c3d", program, &["now"]).unwrap();
     let address = ducklink::path(program, &[]).unwrap();
     let tree = Tree::default();
-    tree.put(Parent::Top, filed(&address, Parent::Top));
+    tree.put(Parent::Top, filed(&address));
     let Workspace { mut cx, .. } = sharing(tree);
     cx.host().fills(subscriptions_trait::NAME, Some(program));
     cx.host().stream::<WatchSlotRail>().send(SlotRail {

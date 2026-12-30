@@ -1,18 +1,16 @@
 //! Account (the view `settings`, which `programs` carries): the seated key's account, its
 //! picture and keys, whom it blocks, the reports where it runs the network and its deletion
-//! (`trust`), what is done as it without its yes (`approvals`) and what takes its face (`guarding`), what rings it (`rings`), its agents, policies and invites, each a section a route opens (`agents`); `ui/` draws for a pointer, `ui/phone/` for a finger.
+//! (`trust`), and its agents, each a section a route opens. What is done as it without its yes, its
+//! invites and its policies stand on the screens of the programs that keep them, and lead there.
+//! `ui/` draws for a pointer, `ui/phone/` for a finger.
 
-#[macro_use(as_is, say)]
+#[macro_use(say)]
 extern crate view as _;
 
 mod actions;
-mod approvals;
 mod avatar;
-mod guarding;
 mod photo;
-mod policies;
 mod queries;
-mod rings;
 mod state;
 mod trust;
 mod ui;
@@ -34,7 +32,6 @@ impl View for Settings {
     const CAPABILITIES: &'static [Capability] = &[
         Capability::Program,
         Capability::Op,
-        Capability::Invite,
         Capability::Host,
         Capability::Clipboard,
         Capability::File,
@@ -45,22 +42,26 @@ impl View for Settings {
     const MIN_WINDOW_WIDTH: view::Rems = view::design::rem(560.);
     const PLACES: &'static [view::Place] = state::PLACES;
     const MENUS: &'static [view::MenuRow] = state::MENUS;
-    const HELP: &'static [view::HelpSection] = words::HELP;
 
     fn attach(&mut self, _: &mut Window, cx: &mut Context<Self>) {
         self.accounts = Accounts::follow(cx, |view| &mut view.accounts);
-        cx.observe_self(|view, _, cx| view.look_for_whom_to_add(cx))
-            .detach();
         cx.follow::<view::methods::HostRoute>((), |view, route, cx| match route {
             Ok(route) => view.route_to(&route, cx),
             Err(refusal) => cx.log_refused("the route", &refusal),
         })
         .detach();
         self.ask_hosted(cx);
-        cx.follow_guard(|view| &mut view.guarding.here);
         self.watch(cx);
         let agents = agents_trait::NAME;
         cx.follow_seat(self, agents, |view| &mut view.runs_agents, |_, _| {});
+        let shares = abi::role::OWNERSHIP;
+        cx.follow_seat(self, shares, |view| &mut view.shares, Self::lead_on);
+        let knows = abi::role::IDENTITY;
+        cx.follow_seat(self, knows, |view| &mut view.knows, Self::lead_on);
+        let talk = messaging_trait::NAME;
+        cx.follow_seat(self, talk, |view| &mut view.keeps_talk, |_, _| {});
+        let tells = notifications_trait::NAME;
+        cx.follow_seat(self, tells, |view| &mut view.tells, |_, _| {});
     }
 }
 

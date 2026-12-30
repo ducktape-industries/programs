@@ -1,5 +1,5 @@
 use abi::Refusal;
-use crosspond_contract::{
+use crosspond::{
     Acked, Beginning, CertificateKind, Door, Greeting, Header, Holder, LinkId, Op, Opened, Packet,
     Proven, ProvenAck, ProvenLow, Query, Relay, Reply, Settled, StateProof, Status, commitment_key,
     halos_key, low_key, opened_key, relays_key, settled_key,
@@ -150,7 +150,7 @@ fn a_settled_row_binds_its_packet_and_reads_back_in_an_answer() {
 
 #[test]
 fn no_rows_and_no_header_are_exactly_the_rows_head_and_a_packets_row_at_most_its_fields_more() {
-    use crosspond_contract::{ROW_FIELDS, ROWS_HEAD, Row, Rows};
+    use crosspond::{ROW_FIELDS, ROWS_HEAD, Row, Rows};
     let head = Op::Rows {
         link: u64::MAX,
         rows: Rows {
@@ -168,7 +168,7 @@ fn no_rows_and_no_header_are_exactly_the_rows_head_and_a_packets_row_at_most_its
             proof: Vec::new(),
         },
     };
-    let longest = row(crosspond_contract::people_key(1, 2));
+    let longest = row(crosspond::people_key(1, 2));
     assert_eq!(abi::encode(&longest).len(), ROW_FIELDS);
     assert!(abi::encode(&row(commitment_key(1, 2))).len() < ROW_FIELDS);
 }
@@ -511,7 +511,7 @@ fn the_crosspond_role_asks_and_answers_at_its_tags() {
 #[test]
 fn a_packet_to_a_longer_named_network_has_that_much_less_room() {
     use abi::BLOCK_BYTES;
-    use crosspond_contract::{RELAY_FRAME_ROOM, max_packet};
+    use crosspond::{RELAY_FRAME_ROOM, max_packet};
     assert_eq!(max_packet(""), BLOCK_BYTES - RELAY_FRAME_ROOM);
     assert_eq!(max_packet("sealpond"), max_packet("") - "sealpond".len());
     assert_eq!(max_packet(&"n".repeat(BLOCK_BYTES)), 0);
@@ -519,7 +519,7 @@ fn a_packet_to_a_longer_named_network_has_that_much_less_room() {
 
 #[test]
 fn a_relay_frame_makes_room_for_its_envelopes_target_deliver_fields_and_longest_proof() {
-    use crosspond_contract::{
+    use crosspond::{
         BLOCK_ENVELOPE, DELIVER_FIELDS, FRAME_ENVELOPE, LONGEST_OP_PROOF, RELAY_FRAME_ROOM,
     };
     let terms = [
@@ -534,7 +534,7 @@ fn a_relay_frame_makes_room_for_its_envelopes_target_deliver_fields_and_longest_
 
 #[test]
 fn a_linked_networks_user_is_a_foreign_identity_account_named_by_its_link() {
-    use identity_contract::{FOREIGN, Kind, Op as Identity, Query as Ask};
+    use identity::{FOREIGN, Kind, Op as Identity, Query as Ask};
     assert_eq!(FOREIGN, 1 << 63);
     let kind = Kind::Foreign {
         link: 4,

@@ -1,6 +1,6 @@
 //! The network's context as a notice for a conversation: whole, with the entries the agent has
 //! not written yet, or what changed since it was told.
-use identity_contract::AccountNumber;
+use identity_role::AccountNumber;
 
 use super::{ContextPiece as Piece, ContextTold as Told};
 use crate::{HarnessNotice, MissingEntry};

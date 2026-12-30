@@ -27,7 +27,7 @@ fn seated(validators: &[u8]) -> MockHost {
             })
             .collect(),
         member_cap: 16,
-        queries: valset_contract::QueryPolicy::Signed,
+        queries: validators_role::QueryPolicy::Signed,
     };
     Valset::init(
         &valset.exec(MockHost::env(valset::PROGRAM).root()),

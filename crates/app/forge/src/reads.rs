@@ -5,7 +5,8 @@ use crate::objects::{ObjectStore, object_not_held};
 use crate::ops::{cap, refusal_of};
 use crate::spine::{Reads, Shortened};
 use crate::state::{
-    ACTIVITY, REFS, STATUSES, load_repo, parse_oid, ref_key, repo_hash, resolve, storage,
+    ACTIVITY, REFS, REPOS, STATUSES, load_bounds, load_repo, parse_oid, ref_key, repo_hash,
+    resolve, storage,
 };
 use crate::*;
 use ::program::Error;
@@ -571,7 +572,7 @@ pub fn repo_cards(
 pub fn owned_repos(
     ctx: &QueryCtx,
     bounds: &Bounds,
-    owner: &ownership_contract::Party,
+    owner: &ownership_role::Party,
     listing: &Listing,
 ) -> Result<PageResponse<RepoCard>, Error> {
     crate::listing::owned(ctx, owner, listing)?.try_map(|name| repo_card(ctx, bounds, name))
@@ -632,9 +633,25 @@ fn required_checks(ctx: &QueryCtx, name: &str, oid: &str) -> Result<Checks, Erro
     Ok(checks)
 }
 
+/// The commit of that full id, or none where the repository holds no such commit.
+pub(crate) fn commit_held(ctx: &QueryCtx, name: &str, oid: &str) -> Result<Option<Commit>, Error> {
+    let Some(repo) = REPOS.get(ctx, &name.to_owned())? else {
+        return Ok(None);
+    };
+    let Ok(id) = parse_oid(repo_hash(&repo), oid) else {
+        return Ok(None);
+    };
+    let bounds = load_bounds(ctx)?;
+    match reading(ctx, name, &bounds, 1)?.commit(&id) {
+        Ok(commit) => Ok(Some(commit)),
+        Err(refused) if refused.code == code::NOT_FOUND => Ok(None),
+        Err(refused) => Err(refused),
+    }
+}
+
 const ONE_LINE: usize = 350;
 
-fn one_line(text: &str) -> String {
+pub(crate) fn one_line(text: &str) -> String {
     text.chars().take(ONE_LINE).collect()
 }
 

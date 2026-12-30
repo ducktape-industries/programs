@@ -241,7 +241,7 @@ impl View for Email {
 
 export_view!(Email);
 view::export_notifier!(notifier::OlderKeys);
-view::export_answers!(encryption_contract::Answering<answers::ContentKeys>);
+view::export_answers!(encryption_role::Answering<answers::ContentKeys>);
 
 impl Email {
     fn seated(&mut self, session: Session, cx: &mut Context<Self>) {

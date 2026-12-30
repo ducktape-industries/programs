@@ -1,8 +1,8 @@
 //! pages natively over `program::MockHost`: two people typing in one block both land, positions
 //! keep their order, and the log and feed keep only what an anchor window can still name.
 use ::program::{Env, Error, MockHost, Program, QueryCtx, code};
-use identity_contract::mock::{HostIdentity as _, Roster};
-use identity_contract::{Kind as Whose, Profile};
+use identity_role::mock::{HostIdentity as _, Roster};
+use identity_role::{Kind as Whose, Profile};
 
 use crate::state::PLACED_NEWEST_FIRST;
 use crate::text::{apply, transform};

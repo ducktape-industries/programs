@@ -289,6 +289,14 @@ pub(crate) const MOVES: &[Move] = &[
         Ok(moves::clear(ctx, tables, after, 64))
     })
     .out_of(crate::retired::OF_CALLS_GONE_ON_WITHOUT),
+    Move::new(
+        "openings made before they named who keeps the rooms let go",
+        |ctx, after| {
+            let tables = crate::retired::OF_OPENINGS_BEFORE_ROOMS;
+            Ok(moves::clear(ctx, tables, after, 64))
+        },
+    )
+    .out_of(crate::retired::OF_OPENINGS_BEFORE_ROOMS),
 ];
 
 pub(crate) fn upgraded(ctx: &ExecCtx) -> Result<(), Error> {

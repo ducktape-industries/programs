@@ -9,11 +9,11 @@ use ::program::{
     wrong_state,
 };
 use abi::open::Open;
-use awaits_contract::WorkWent;
+use awaits_role::WorkWent;
 use gitcore::Oid;
 use gitcore::walk::{Verdict, is_ancestor, merge_bases};
-use identity_contract::CallsAccount as _;
-use scheduler_contract::{RunRefused, When};
+use identity_role::CallsAccount as _;
+use scheduler_role::{RunRefused, When};
 use store::Listing;
 
 use crate::made_from::ThroughSquashes;
@@ -235,15 +235,15 @@ fn book_step(ctx: &ExecCtx, line: &Line) -> Result<(), Error> {
     let env = ctx.env();
     let scheduler = env.role(abi::role::SCHEDULER)?.clone();
     let (repo, into) = line.clone();
-    let step = scheduler_contract::Op::ScheduleTold {
+    let step = scheduler_role::Op::Book {
         when: When::Height(env.height.saturating_add(1)),
         target: env.program.clone(),
         payload: abi::encode(&stage_of(line)),
-        told: RunRefused::told_as(|refused| Op::MergeStageRefused {
+        told: Some(RunRefused::told_as(|refused| Op::MergeStageRefused {
             repo,
             into,
             refused,
-        }),
+        })),
     };
     ctx.emit(scheduler, &step, Reply::None);
     Ok(())

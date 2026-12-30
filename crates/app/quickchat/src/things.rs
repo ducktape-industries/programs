@@ -1,7 +1,7 @@
 //! What a list says of quickchats: the one a link leads into and those the reader is a peer of, each
 //! by its title.
 use ::program::{Error, QueryCtx};
-use identity_contract::ReadingAccount as _;
+use identity_role::ReadingAccount as _;
 use store::things::{LISTED, Thing};
 
 use crate::rules::{mine, quickchat};

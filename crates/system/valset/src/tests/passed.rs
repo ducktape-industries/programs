@@ -105,6 +105,9 @@ fn all_passed(chain: &MockChain) -> Vec<Option<Motion>> {
         .unwrap()
     {
         Reply::AllPassed(page) => {
+            let votes = whole::votes(&whole::on_the(chain), WhichVotes::Passed).1;
+            let as_passed = votes.iter().map(|vote| vote.as_passed().unwrap());
+            assert_eq!(as_passed.collect::<Vec<_>>(), page.items);
             let passed = page.items.iter();
             passed.map(|passed| passed.motion.read()).collect()
         }

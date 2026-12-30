@@ -135,7 +135,7 @@ fn world() -> World {
     for account in [ADA, BO, CY] {
         chain.hold(vec![account as u8], account);
     }
-    identity_contract::mock::answer_identity(&chain);
+    identity_role::mock::answer_identity(&chain);
     chain.at(2, 2_000);
     World { chain }
 }

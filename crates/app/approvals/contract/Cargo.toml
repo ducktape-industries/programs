@@ -6,9 +6,11 @@ license.workspace = true
 
 [dependencies]
 abi = { workspace = true }
-awaits-contract = { path = "../../../system/awaits/contract" }
+awaits-role = { path = "../../../roles/awaits" }
 borsh = { workspace = true }
+# the op the example of a request asks for
+identity-role = { path = "../../../roles/identity" }
 notifier-trait = { path = "../../../traits/notifier" }
 program = { path = "../../../sdk/program" }
 store = { path = "../../../sdk/store" }
-valset-contract = { path = "../../../system/valset/contract" }
+validators-role = { path = "../../../roles/validators" }

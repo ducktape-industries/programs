@@ -3,11 +3,10 @@
 //! vote (README).
 use std::collections::BTreeMap;
 
-use programs_contract::{Change, NOTICE, Step};
+use programs_role::{Change, NOTICE, Step, act};
 use schedule_view::{Offered, Way, Whose};
 use updating::Update;
 use view::host::needs_press;
-use view::methods::Submit;
 use view::prelude::*;
 use vote_view::Undone;
 
@@ -67,11 +66,14 @@ pub fn is_the_readers(adds: &[(String, Whose)]) -> bool {
     adds.all(|(_, whose)| *whose == Whose::By(Way::Held))
 }
 
-pub fn op(change: Change) -> programs_contract::Op {
-    programs_contract::Op::ScheduleOverIn {
+pub fn op(change: Change) -> act::Schedule {
+    act::Schedule {
         blocks: NOTICE,
-        change,
-        expected: None,
+        changes: vec![Step {
+            change,
+            expected: None,
+            after: Vec::new(),
+        }],
     }
 }
 
@@ -86,9 +88,7 @@ fn change(pack: &Pack, app: &Offered, whose: Whose) -> Result<Change, String> {
 
 async fn schedules(host: &Host, changes: Vec<Change>) -> Went {
     for change in changes {
-        let sent = host
-            .ask::<Submit<programs_contract::Contract>>(op(change))
-            .await;
+        let sent = host.send(op(change)).await;
         if let Some(undone) = Undone::of(&sent) {
             return vec![undone].into();
         }
@@ -130,8 +130,9 @@ pub(crate) async fn add(
     let programs = apps.iter().filter(|(app, _)| !app.view);
     let codes = programs.map(|(app, _)| (app.id.clone(), app.code.clone()));
     let unvoted = nodes::unvoted(&host, codes.collect()).await?;
-    let powers = unvoted.into_iter().map(|(app, row)| (app, row.votes()));
-    let powers: BTreeMap<_, _> = powers.filter(|(_, votes)| !votes.is_empty()).collect();
+    let powers = unvoted.into_iter();
+    let powers = powers.filter_map(|(app, row)| Some((app, row.vote()?.clone())));
+    let powers: BTreeMap<_, _> = powers.collect();
     let asks_nobody = is_the_readers(&adds) && powers.is_empty();
     if asks_nobody {
         return Ok(Prepared::Ends(schedules(&host, changes).await));

@@ -32,7 +32,7 @@ file-reads = { path = "../../lib/file-reads" }
 # whether an embed names a canvas, which a page opens at first
 canvas-files = { path = "../../lib/canvas-files" }
 abi.workspace = true
-identity-contract = { path = "../../system/identity/contract" }
+identity-role = { path = "../../roles/identity" }
 # a page's and a comment's `duck://` link
 ducklink = { workspace = true }
 # a search's terms and where they stand in a found block's text, as pages cuts them
@@ -57,16 +57,14 @@ sentences = { path = "../../sdk/sentences" }
 [dev-dependencies]
 chat = { path = "../chat" }
 pages = { path = "../pages" }
-identity = { path = "../../system/identity" }
 # the secret in a link, the web page the network names to open it, and the votes that open one on a closed
 # network
 base64.workspace = true
 ed25519-dalek.workspace = true
-# whether the network chose to be found by its link
-halo-contract = { path = "../../system/halo/contract" }
 profile-trait = { path = "../../traits/profile" }
-valset-contract = { path = "../../system/valset/contract" }
-programs-contract = { path = "../../system/programs/contract" }
+ownership-role = { path = "../../roles/ownership" }
+validators-role = { path = "../../roles/validators" }
+programs-role = { path = "../../roles/programs" }
 
 [package.metadata.ducktape]
 ships = true

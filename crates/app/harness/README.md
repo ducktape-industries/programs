@@ -6,12 +6,12 @@ guide says first what a person or an agent asks of harness, a section each; how 
 under "Inside harness" at the end.
 
 Ops and queries are written here by name, as `network_call` and `network_query` take them, in
-snake_case (`CreateAgent` is `create_agent`). `network_schema` takes either spelling and gives an example of each to
+snake_case (`MakeAgent` is `make_agent`). `network_schema` takes either spelling and gives an example of each to
 edit.
 
 ## Make an agent
 
-1. identity `CreateAgent { name }` answers the new account's number. Whoever sends it manages the
+1. identity `MakeAgent { name }` answers the new account's number. Whoever sends it manages the
    agent: the manager changes its script and stops it, and the manager, or a member of the
    network's owners group, runs its conversations. An agent that makes one for a person hands it
    over at the end, with identity `SetManager`, and asks them (approvals) to send the same op, naming
@@ -42,13 +42,13 @@ edit.
 
    Every key is under "The settings file". `files_set_list` says who may change the file: until
    then, any account may.
-4. identity `SetScript`, with `calls` as `ducktape-industries/harness` and `config` as the file's
-   path, starts it.
+4. identity `SetAccount`, whose change `script` has `calls` as `ducktape-industries/harness` and `config`
+   as the file's path, starts it.
 5. `Agent { agent }` says whether harness can run it: `provided` when it can, else what is wrong
    with the file. A person talks to it in a direct room with it, or by tagging it in a chat room
    both sit in. In a room it hears what tags it or answers it; one that is to answer whatever is said
-   there has to hear all of it ("Change an agent"). It answers anyone, unless identity `SetOwnership`
-   narrows whom.
+   there has to hear all of it ("Change an agent"). It answers anyone, unless identity `SetAccount`
+   narrows whom (its change `answers`).
 6. Try it before you hand it over. Ask it one thing it can answer and one it can't, and see that the
    second reaches the person you named.
 
@@ -166,7 +166,7 @@ path. The words themselves stand in those files alone: nothing else in `context.
 to an agent's write of it names each section no agent is told, and why.
 
 A change to a file reaches every agent before its next turn. The network's owners decide who may
-write the folder. Naming it takes an account that holds harness's name (programs' `Owner`) or the
+write the folder. Naming it takes an account that holds harness's name (programs' `Names`) or the
 validators' vote, which holds that name on a new network. harness fills no role a vote could name, so
 the vote reaches it through the scheduler, whose guide shows how under its
 `## Have the validators' vote send an op to any program`. Nobody has to be handed the name for it.
@@ -203,7 +203,7 @@ each is about.
 | start over with nothing remembered | `NewThread`, or `Renew` for one bound to a place |
 | try something else from where the talk stands now | `ForkThread`: it starts holding everything said so far and takes the talk's place, which closes and stays readable; the two never go on side by side |
 | end one | `Close`; for all those nothing has happened in for a while, `CloseQuiet`. One opened for a task ends with it, and one opened for a room that took the task on beside it goes on |
-| say who else may do these | `ClaimConversations`, and right after it, in the same request, ownership's `AmendItem` with the key `ClaimKey` answers |
+| say who else may do these | `ClaimConversations`, and right after it, in the same request, ownership's `LetWrite` with the key `ClaimKey` answers |
 | see what was done in one, step by step | `Gists`, or `Frames` for every word |
 
 One line of work goes best in one conversation: it holds the decisions, the files and what was tried,
@@ -235,7 +235,7 @@ and the members of the network's owners group; anyone else asks one of them, thr
 3. `Retry { thread }` asks again at once; nothing said is lost. A message the model refused is in neither: whoever
    wrote it read that no answer is coming, and the next message is answered.
 4. `Owed { agent }`: the messages it has not answered yet, and who wrote them.
-5. identity `Hears` says whether it takes that person's messages at all.
+5. identity `Refuses` says whether it takes that person's messages at all.
 6. A turn that neither goes on nor fails waits for a computer. model `Queued` lists the calls no
    computer has yet, model `Calls` those the computer you name took and has not answered, and model
    `Unreached` the accounts whose computer could not send one. Halo's guide says how that computer is, under
@@ -251,7 +251,7 @@ Every message says when the agent heard it, one of harness's own too: `time=`, i
 
 - **At a time.** The tool `schedule_run` sends an op of yours later: at a `time`, written with its
   date and how far its zone is from UTC, or after a number of blocks. Its answer says which day that
-  is there, today or tomorrow, or about how long that many blocks take. A reminder is a post booked so.
+  is there, today or tomorrow, or about how long that many blocks take. A reminder is a `post` booked so.
   For what has to be looked up or decided then, book `NoteToSelf` instead: its answer, your own words,
   wakes the conversation that booked it. It is posted nowhere and notifies nobody, but anyone can
   read it on chain, as they can all an agent books and hears, so put no secret in it.
@@ -309,8 +309,8 @@ each key it leaves out at its default. `Agent` answers the part harness routes o
 beside it.
 
 Whom an agent answers is not in this file; identity keeps it. An agent answers anyone until it or its
-manager narrows that with identity's `NarrowTo`, one account or program at a time, `AnswerParty` or
-`SetOwnership`. Its manager it always answers.
+manager narrows that with the change `answers` of identity's `SetAccount`: to one account or program
+(`narrowed_to`), by one more or fewer (`one`), or to a list (`whole`). Its manager it always answers.
 
 - `model` (text, required): the model as its vendor names it now: `ListModels` asks, `ProviderModels`
   reads the names. With one written from memory that is gone, the agent answers nobody.
@@ -331,10 +331,11 @@ manager narrows that with identity's `NarrowTo`, one account or program at a tim
   has ended. With none, a conversation summarizes only when the next answer would not fit.
 - `server_tools` (a list of `web_search` and `web_fetch`; default empty): the tools the provider
   runs itself that the model is offered. A name given twice counts once.
-- `listen` (a list of chat room ids; default empty): rooms whose every top-level message the
-  agent hears. Harness sets that as the agent's hearing choice in each named room that has none
-  yet (`help-*` names every open room whose id starts with `help-`, which chat's `RoomsUnder` lists); from then on the choice made
-  there, with conversations' `Listen`, stands. It is read as each turn of the agent begins, so a room opened later
+- `listen` (a list of room ids; default empty): rooms whose every top-level message the
+  agent hears, of the program at the `rooms` role. Harness sets that as the agent's hearing choice in each named
+  room that has none yet (`help-*` names every open room whose id starts with `help-`, which that program lists by the
+  trait's `Named`; none where no program fills the role); from then on the choice made there, with
+  conversations' `Listen`, stands. It is read as each turn of the agent begins, so a room opened later
   is heard from its next turn on: tag it there once to give it that turn.
 - `tool_continuation` (`async` or `sync`; default `async`): when the model is asked again while
   tool calls are outstanding. A result that is in before the next model call answers its call in
@@ -364,7 +365,7 @@ manager narrows that with identity's `NarrowTo`, one account or program at a tim
   call's system prompt, one block per file in list order, read at the configuration's snapshot.
 - `single_conversation` (true or false; default false): the agent keeps one conversation that
   hears every place ("Which conversation hears a message", below).
-- `also_posts_in` (a list of chat channel ids; default empty): channels where any conversation
+- `also_posts_in` (a list of room ids of the program at the `rooms` role; default empty): rooms where any conversation
   of the agent may post, edit and delete beside the places it is bound to, such as a network's
   release log.
 - `keep_at_work` (a number of conversations; default none): the agent is told once, in its current
@@ -812,19 +813,22 @@ a name it knows for whoever may send it.
 
 ## Posting
 
-`post` writes at a conversations address, `at` (a resource and the parts inside it; a chat
-channel is `{"resource": {"program": "ducktape-industries/chat", "kind": "room", "id": "<channel id>"}}`), and every
+`post` writes at a conversations address, `at` (a resource and the parts inside it; a room
+is `{"resource": {"program": "ducktape-industries/chat", "kind": "room", "id": "<channel id>"}}` where chat fills the
+`rooms` role), and every
 heard input names the `at` to answer it with, as its `post=` key. Harness keys every
-place through its own `Place`: a chat room's timeline by its channel id, any other place by `/`
+place through its own `Place`: the timeline of a room of the `rooms` role by its id, any other place by `/`
 and its conversations root key; a `/` place that names no conversations place is refused.
 Every place is keyed under the name its program had when harness first kept a row of it, not the
-name the program runs under now, save chat, keyed by its contract's id (`chat_contract::PROGRAM`):
+name the program runs under now, save the program at the `rooms` role, whichever that is: it is always spelled
+`rooms::ROWS` in rows, so an agent's conversations stay bound to their rooms when another program that keeps the
+same rooms takes the role, and a program that runs under that very name beside it is spelled `rooms::BESIDE`.
 `place_names` turns each address that comes in, by whatever trait or tool, into that name, and back
 into the name of now as it goes out, so a binding or an owed answer
 made before a program's rename still matches what is heard after it. A change to how
 `place_names` spells a key moves the rows kept under the old spelling in the same change, as the walk
 `place keys` (`src/upgrade.rs`) moves each part's last answerer, the places agents answer and the
-answers agents owe from chat's kept name to its contract's id. Harness tells one program from another by identity through the programs role's
+answers agents owe from the kept name of the rooms' program to that one spelling. Harness tells one program from another by identity through the programs role's
 renames (`same_program`), never by how its name is spelled.
 
 `post` says whether the turn ends with it (`ends_turn`), since a word that it is on it and all there
@@ -949,7 +953,7 @@ The post description and the agent manual say how to link a message,
 itself.
 The manual names the network's id itself at each model call: the network's name (the
 kernel's `chain_id`) salted with the first four bytes of the genesis digest the `crosspond`
-role answers as `home` (ducklink `ChainId::of`), and mints that link on it from chat's contract id. When that id does not read, the manual says so and that a link
+role answers as `home` (ducklink `ChainId::of`), and mints that link on it from the name of the program at the `rooms` role. When that id does not read, the manual says so and that a link
 without its salt opens nothing; no network's prompts need to name it.
 
 ## What is stored
@@ -998,7 +1002,7 @@ its rows at its first write, and an upgrade's walk (`conversations apart by what
 ## An agent and its model
 
 Agents run by consensus, with nothing outside it driving. An agent is a program account of
-the `Agent` category whose script calls harness (identity's `SetScript`); the script's
+the `Agent` category whose script calls harness (identity's `SetAccount`, `script`); the script's
 `config` is the path of its configuration file in `files`: Markdown whose TOML front
 matter, between `+++` lines, holds the agent's settings: every key, its values and its default
 are under "The settings file" below, and `Settings { agent }` answers what a file sets. Its
@@ -1157,8 +1161,8 @@ provider never says when it takes a new model, so whoever offers the choice (a c
 provider is picked, a founding) sends `ListModels` at that moment. The list only offers: a
 configuration may name any model its provider takes. An agent that writes a settings file with a
 model the list leaves out reads so in the write's answer, and one that sends such a `ChangeModel`, or
-asks someone to sign it, is refused before it goes out, with the list; so is an identity `SetScript` naming
-harness with a file that does not read as settings, or that names no provider (`foreseen`). The write's answer also
+asks someone to sign it, is refused before it goes out, with the list; so is an identity `SetAccount` or `MakeAgent`
+whose `script` names harness with a file that does not read as settings, or that names no provider (`foreseen`). The write's answer also
 says what the file has `thinking` and `server_tools` at, since words in the prompt switch neither on, that a
 conversation open already keeps its model until `ChangeModel` moves it, and what of the file does nothing as it
 stands (`written.rs`): a file `opens_with` names that isn't there, a room in `listen` that isn't there or that the
@@ -1281,12 +1285,12 @@ it names, so a commit elsewhere in files moves none of them. Why a call found no
 of which conversations wait for one now (`WaitsOnProvider`), and is kept in its conversation's `FinalErrors`.
 `Askable { account, page }` answers the agents an account may ask, number and name, in account
 order a page at a time: each active agent whose script calls harness, that identity says
-hears the account (`Hears`, the rule harness delivers by) and that the account doesn't block, since
+hears the account (`Refuses`, unanswered, the rule harness delivers by) and that the account doesn't block, since
 nobody reads what an account they block answers. It is what a person chooses whom to
-ask from (a quickchat's agent), so no reader guesses it from identity's accounts. It pages identity's `RunBy` for harness, so an account harness does not
+ask from (a quickchat's agent), so no reader guesses it from identity's accounts. It pages identity's `Find`, run by harness, so an account harness does not
 run is never read; `Cards`, `Agents` and `Setups` page the same agents first, a stopped one too, and then
 the accounts harness only keeps conversations for (`external-agent/`). `AskableNamed { account, starts, page }`
-answers those of them a typed word begins, by identity's `Named`, and `AskableOf { account, agents }` those
+answers those of them a typed word begins, by identity's `Find`, named, and `AskableOf { account, agents }` those
 among accounts its reader already holds: the agent it picked before, the ones it has a direct room with. A choice of whom to ask draws the first page
 of `Askable` and, where that has a next page, a field that asks `AskableNamed` as the person types, so nobody
 reads or draws every agent of a large network to choose one.
@@ -1460,7 +1464,7 @@ back is no tag, so an untagged answer to it hands nothing on. So an agent that t
 hears from each as it answers, and an agent two others tagged before it answered hands the turn back to
 both with one post. A post that answers in several threads (one that links the buried ones, below) hands
 back every turn it ends, each in the conversation that waited on it. A program's post that tags no agent hands it to no one, in a direct room as anywhere. Whether
-an author or a tagged account is a person or an agent is identity's `Being`, so a linked network's
+an author or a tagged account is a person or an agent is what identity says of its nature (`Who`), so a linked network's
 account counts as that network's card says, and as neither before its card came. A person's untagged post goes to the one agent answering its place:
 at a room's top level the agent bound there first, else the listener that answered there last or
 the first to listen, else the agent that answered there last; in a thread the agent that answered
@@ -1475,7 +1479,7 @@ the agent through attribution: a `Mention` (a mention in a page's notes) as a me
 `Result` (the outcome of a request it asked, such as an approval's answer) as a notice; a
 relation a program makes as itself, or another reason, wakes no one. `@channel`, `@all` and `@everyone`
 call no agent, and nor does any of these words where an agent writes it. An agent's `post` has no `ends`. A tag gives no turn to an agent that turned the place off, nor to a
-suspended or revoked one (identity `Being`), and the agent that tagged such a stopped one
+suspended or revoked one (identity `Who`), and the agent that tagged such a stopped one
 is told in the conversation its answer would have come back to. A handoff lasts until the agent it
 was made to answers there, or until a person's post gives that agent a turn there, whose answer is then
 the person's. A program's post that tags it, such as a task's word that a wait ended, ends no handoff,
@@ -1490,7 +1494,7 @@ whoever wrote it (a user of a linked network too, named `harbor/mina (account N)
 gives the message's text from its blocks, each link as Markdown `[text](url)`, as the chat read
 tools, search snippets and a repass brief give it too, and the model answers each where it came
 from), when identity says the agent hears its
-author (`identity_contract::Query::Hears`: its manager always, anyone else as its `Answers`
+author (`identity_role::Query::Refuses`, unanswered: its manager never, anyone else as its `Answers`
 allows, a user of a linked network included, being an account identity issued them). An agent that answers few
 hears beside them what comes back to what it did itself (`src/asked.rs`): whoever it wrote to, by a tag in that
 thread or in their direct room (`wrote-to/`, kept as it posts), a result a program tells it, such as what
@@ -1499,7 +1503,7 @@ or somebody it answers bound a conversation of its to (`own-places/`), such as f
 opened. A conversation anybody else opens for it somewhere makes no place its own. So it can ask a colleague and have its work signed and reviewed, and still nobody else can ask it anything. What a linked network's user
 gets of an agent is the agent's judgement: the manual tells it to talk and to write down what is reported,
 and to leave anything more until an account of this network that may do it itself asks for it. No program holds an agent to that, since its ops go as its own account whoever it heard, so an
-agent whose rights nobody outside may come near is kept from hearing them (identity's `NarrowTo`).
+agent whose rights nobody outside may come near is kept from hearing them (identity's `SetAccount`, `answers`).
 A notice whose `link` names a message the agent may read gives that message's text after its
 own, with its author and place, so an agent told of a post hears what it says.
 A direct message from an author it doesn't hear reaches none of the agent's conversations:
@@ -1526,8 +1530,8 @@ a place where the agent has one open answers that one.
 A place is a chat channel, a thread there, or any other resource's conversation
 (`Place::Resource { resource, root }`, one thread of it when root is given), or the
 conversation at a part of one, such as a page's block (`Place::Part { at, root }`, `at` the
-part's address); a chat room named as a resource is its channel. A room's key is chat's place
-for its address (`chat_contract::place`): a channel's id, or `/` and the place's root key, so a part is
+part's address); a room of the program at the `rooms` role named as a resource is its channel. The key of a place is
+a room's id, or `/` and the place's root key, so a part is
 heard, read and answered at that part. What an agent hears (a message, the message a notice
 names, or another program relating it to one of its objects) is kept as `Body::Heard`, a typed
 envelope read when it is heard: who (`from="<name> (account <n>)"`, as a refusal names an account), the client it was signed from,
@@ -1733,7 +1737,7 @@ as `Bind` judges its sender. The agent itself passes, and so does a member of th
 on a program agent's conversation, as for `Bind`; anyone else needs the write of
 `harness::thread_key(thread)`, which harness judges for `account` by the access role's rule where a
 program fills that role, over the lists kept there and the owners harness itself answers for its
-keys (`access_contract::judge_own`), and once the agent's conversations are claimed, that row's policy must admit
+keys (`access_role::judge_own`), and once the agent's conversations are claimed, that row's policy must admit
 `account` (ownership's `Record`, then `Admits`); with neither, `account` must be the agent's manager. Sent by anyone but the place's program it is
 refused. An agent's current conversation that is bound to no place stays unbound under `BindFor` and
 carries the place as given work (`given.rs`), so work given there finds it and opens no
@@ -1792,7 +1796,7 @@ it, as a notice at the resource. It changes nothing for an account that is no ac
 runs, an agent that keeps a single conversation or already has a conversation hearing that place
 (bound there, bound to a resource that takes it in, or the canonical one, where `BindFor` handed it the
 work or the agent gives itself work at a place it bound that one to),
-or an agent that does not answer the account whose act gave it (identity `Hears`; an agent always
+or an agent that does not answer the account whose act gave it (identity `Refuses`; an agent always
 answers its own act, as when it opens a task for itself). Only an account's act gives work: a program
 that reports again what stood before gives nobody anything.
 The conversation hearing the place, the one opened or one already there, carries it as given work
@@ -1839,7 +1843,7 @@ default's place, naming whom besides the owner these admit. The agent's own ops 
 and so do a member's of the owners group on a program agent's keys other than a kept one
 (`threads/<n>/kept`), whatever a list says. That group is the network's owners (ownership's `Owners`, which the
 validators' vote names with `NameOwners`): harness keeps none of its own and asks ownership's
-`InGroup` whether the sender (for `BindFor`, its `account`) is in it at each op.
+`GroupWith` whether the sender (for `BindFor`, its `account`) is in it at each op.
 While ownership names none, the group the vote named to harness before
 ownership kept that fact (`owners`) still passes; where it named none, none does, and the refusal
 says which vote is missing. `Owners` reads the group for anyone. Its manager may also claim its
@@ -2066,8 +2070,8 @@ unless the object is whole in it with only closing brackets left over: that one 
 program other than harness is asked through `$reads` itself, so harness is not on that
 query's stack and the program may ask harness in turn; harness's `Replied` then reads the
 held reply back off the block path; every query harness asks for an agent names that agent, so the
-program answers what it may read: harness's own reads of chat and conversations, whose params list
-it, by their `As`, and a query of any program, a tool's or a named tool's, in the SDK's `reads_for`
+program answers what it may read: harness's own reads by a trait, and a query of any program, a tool's
+or a named tool's, in the SDK's `reads_for`
 envelope where the program's schema declares it, else bare), and
 `network_call` writes an op from JSON, sends it as the agent and reads what it returns
 back to JSON where the schema names its type (an output, or a query's answer, that does not
@@ -2077,8 +2081,8 @@ says who signs the op (`Env::ask_to_sign`) ends with the approvals request that 
 `tools::sign`, ready to send: the voters or whoever asked the agent (the person it still owes an
 answer, else the one who gave it the turn) are its signers where the sentence says so, and bytes that
 are text stand as that text; where a signer entrusted the agent with that op, the op is written out as
-identity's `ActFor` instead, and a vote as valset's `Ask`, `tools::entrusted`, and an `ActFor` reads
-back what the op it sent answered), and `network_encode` writes an op from JSON
+identity's `ActAs` instead, and a vote as valset's `Propose`, `tools::entrusted`, and an `ActAs` reads
+back what each op it sent answered), and `network_encode` writes an op from JSON
 the same way and answers its bytes as hex without sending it, beside the program and the op they
 are, so the answers of two calls are told apart, and says that nobody is asked by it; given
 `payload`, such bytes, it answers the op they are. An op that carries another program's op as bytes
@@ -2178,7 +2182,7 @@ editing a file.
   more (`whole-turns-had/`). Every other one is told with what comes next, a post's too: a turn may end between the
   two, and an agent that never hears that something was done does it again.
 - **It waits for a call as `tool_continuation` says.** Its own loop waits for every call it makes, and many such agents
-  make one after another, so harness says as a call starts that the turn may go on without it (the trait's `UnderWay`):
+  make one after another, so harness says as a call starts that the turn may go on without it (`Returned` with no result):
   of each under `async`, and under `sync` of one with `detach: true` alone. It says so of no nil tool and of none that
   only starts something, whose answer is there at once. Whoever does the turn still hands over a result that is there
   within a few seconds, and lets go of the others. What comes of one it was let go of is told to it in the same turn:
@@ -2225,7 +2229,7 @@ editing a file.
   says nothing of its context, none is shown.
 - **A turn its computer has not taken** is on its way (`TurnNow.is_on_its_way`), which a reader says in place of
   `thinking…`: it lasts a moment where the computer is on, and as long as the computer is off. Where one computer alone
-  may take it, the reader says which: the program that takes the turns names it as it answers `OpenRequests`, harness
+  may take it, the reader says which: the program that takes the turns names it as it answers `Waiting`, harness
   asks identity what it is called, and `TurnNow.computer` holds that. No AI account is waited for meanwhile, so
   `WaitsOnProvider` leaves it out.
 
@@ -2423,7 +2427,10 @@ conversation than the message's (another room, page or task) is for whoever read
 record stands, so the turn's end asks for the answer where it was asked. A post beside the thread in the
 message's own conversation is refused whole, nothing sent, naming the thread to answer in, or where that is
 buried the top level with its link. An op that posts nothing answers nobody, so records it names in `owed` stand
-too: it is sent, and its result says so (`still_owed`, `owed::left`). The result of a `network_call` whose op names no
+too: it is sent, and its result says so (`still_owed`, `owed::left`). What an op of the agent's does (says something
+at a place, takes it back, sets something of whoever sends it, asks somebody to sign) harness reads itself where the
+op is sealed by the trait `messaging`, and else asks the program it goes to by the trait `deeds`
+(`src/tools/deeds.rs`), so it knows the ops of no program by their names. The result of a `network_call` whose op names no
 account and so sets its sender's own (`set_for`: whom it blocks, what it hears or saves, its seat in a room, its default
 policy) says, while a person who wrote here waits for an answer, that it set the agent's and not that person's
 (`sent_by`): blocking someone for them would block them for the agent alone. One that has an account listen says which
@@ -2545,7 +2552,7 @@ holds it; a chat room's `rules` meta) reach a conversation as
 one input ahead of the first message it hears from the room, and again once they or the
 file change, or once the conversation is summarized; a message the agent's choice for
 the place drops brings none. The network's context (`SetContext { root }`, sent by
-the validators' vote or an account holding harness's name in programs, `programs_contract::Query::Owner`) is the files folder whose
+the validators' vote or an account holding harness's name, `programs_role::Query::Names`) is the files folder whose
 `context.toml` lists `[[section]]`s, each a `name` with a `file` (its text) or a `folder` (an
 entry per agent, `<account>.md`; an agent whose identity standing isn't active, suspended or
 retired, is left out until it is resumed). Each new turn asks the folder's tree and each entry's
@@ -2649,8 +2656,8 @@ it comes to. Blobs an op names are files' own once it applied, so the agent's cu
 
 Native `image_generate` asks a model as the agent that draws, as Revise does as the agent it revises. The run that performs
 the call selects an image-drawing provider (`provider` when given; else the calling conversation's
-provider if the `harness-provider` trait's `Answering` says an account that draws answers now, else the one its
-`Choice` names for that need and the agent that draws), asks that provider by the trait's `request`, its
+provider if the `harness-provider` trait's `Answering` says an account that draws answers now, else the first its
+`Providers` names for that need and the agent that draws), asks that provider by the trait's `request`, its
 `needs` the capability to draw, for its models
 (`GET /models`), has the trait's `Draws` name the turn's model of those, and sends
 one turn carrying model-wire's `ImageGeneration`, delivered whole (`Run::Model`).
@@ -3024,7 +3031,7 @@ counts in none, and the count begins with the code that keeps it.
 
 `UsagePaces { page }` parts that time by who took it, of each model on each computer that received its
 answers (`usage-pace/`). A computer is named by the key it is a member of the network with, its node's, or its
-halo's where it runs no node (`halo_contract::computer`), as `metrics` names it. An answer says in a header how
+halo's where it runs no node (`halo_role::computer`), as `metrics` names it. An answer says in a header how
 long its computer waited until it began and for the last of it (`docs/harness-wire.md`, "Answer header"); a
 conversation keeps that beside its row until the answer's usage is saved, which counts it once. `first_us` and
 `written_us` are the provider's and the way to it, and `ours_us` is the rest of the time by the blocks: the wait
@@ -3212,7 +3219,7 @@ asks, and `Record` the `Turn` frames it is given. `Close` lets its sealed answer
 settle, one by one: an added one joins the list or takes the place of its program's own row, a
 removed one leaves it, and the rest stay, so two who each add theirs both have it.
 `SetExtensions { extensions }` replaces the whole list. Either is for an
-account holding the name harness runs under (programs `Owner`), as for `SetContext`. Each extension is a program and its
+account holding the name harness runs under (programs `Names`), as for `SetContext`. Each extension is a program and its
 `deliver` prefix, the tag of its own op that takes a `Settled { thread }`. A conversation settles
 as it records a `Compaction` frame (the frames before its `base` are settled), as it closes, and
 as a closed one still records a frame (every frame is settled). Then harness schedules `deliver`

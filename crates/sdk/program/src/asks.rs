@@ -3,8 +3,8 @@
 //! kept, so what is left is what this view can send and no list says it. Pack reads it ([`of`],
 //! [`by_trait`]) and writes it into the code the view is packed as ([`SECTION`]), as
 //! [`crate::schema::Calls`] beside those the program itself calls: each program with the part of its
-//! interface the view needs ([`crate::schema::part`]), and each role asked by its trait with the ops and
-//! queries of it that the view sends.
+//! interface the view needs ([`crate::schema::part`]), a role by the part of its own crate's, and each role
+//! asked by its trait with the ops and queries of it that the view sends.
 use std::collections::{BTreeMap, BTreeSet};
 use std::marker::PhantomData;
 
@@ -22,18 +22,19 @@ pub(crate) const OP: &str = "op";
 pub(crate) const QUERY: &str = "query";
 const OP_BY_TRAIT: &str = "trait-op";
 const QUERY_BY_TRAIT: &str = "trait-query";
-const EVERY: &str = "*";
+/// The name of an [`Act`] that may be any of its enum's.
+pub const EVERY: &str = "*";
 const NO_ROLE: &str = "-";
 const END: u8 = b'\n';
 
 /// What a view, or a program that keeps a question somebody gave it, asks of one program.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Asked {
-    /// The program, by the name its contract says.
+    /// The program, by the name its contract says; a role's own crate says the crate's.
     pub program: String,
     pub callee: Callee,
-    /// Whether it sends the program ops: which of them, a view's code does not say.
-    pub ops: bool,
+    /// The ops it sends; none where it may send any.
+    pub ops: Option<BTreeSet<String>>,
     /// The queries it asks, each with the replies that answer it; none where it may ask any.
     pub queries: Option<Routes>,
 }
@@ -54,7 +55,14 @@ impl<A: Ask> One<A> {
 struct Does<A>(PhantomData<A>);
 
 impl<A: Act> Does<A> {
-    const OP: [u8; MARKED] = marked::<A::Program>(Kind::Op, A::NAME);
+    const OP: [u8; MARKED] = {
+        let names_one = !matches!(A::NAME.as_bytes(), b"*");
+        assert!(
+            names_one || A::Program::TRAIT.is_none(),
+            "a trait's op is sent as its own type, act::.., so that the view's code says which it is"
+        );
+        marked::<A::Program>(Kind::Op, A::NAME)
+    };
 }
 
 /// This code sends `P` ops.
@@ -72,7 +80,7 @@ pub fn query<A: Ask>() {
     leave(const { &One::<A>::QUERY });
 }
 
-/// This code sends the op `A` of a trait.
+/// This code sends the op `A` of a trait or a role.
 pub fn act<A: Act>() {
     leave(const { &Does::<A>::OP });
 }
@@ -178,11 +186,16 @@ fn noted(mark: &Mark<'_>, asked: &mut BTreeMap<String, Asked>) -> Option<()> {
             None => Callee::Program(mark.of.to_owned()),
             Some(role) => Callee::Role(role.to_owned()),
         },
-        ops: false,
+        ops: Some(BTreeSet::new()),
         queries: Some(Routes::new()),
     });
     match (mark.kind, mark.request) {
-        (OP, EVERY) => of_it.ops = true,
+        (OP, EVERY) => of_it.ops = None,
+        (OP, name) => {
+            if let Some(ops) = &mut of_it.ops {
+                ops.insert(name.to_owned());
+            }
+        }
         (QUERY, EVERY) => of_it.queries = None,
         (QUERY, route) => {
             let route = answers::read(route.as_bytes()).ok()?;
@@ -288,16 +301,63 @@ mod tests {
         let shop = Asked {
             program: "acme/shop".to_owned(),
             callee: Callee::Program("acme/shop".to_owned()),
-            ops: false,
+            ops: Some(BTreeSet::new()),
             queries: Some(routes("Price Price\nStock Stock Gone\n")),
         };
         let clock = Asked {
             program: "clock".to_owned(),
             callee: Callee::Role("scheduler".to_owned()),
-            ops: true,
+            ops: None,
             queries: None,
         };
         assert_eq!(of(&code.concat()), Ok(vec![shop, clock]));
+    }
+
+    struct Votes;
+
+    impl Interface for Votes {
+        const NAME: &'static str = "council-role";
+        const ROLE: Option<&'static str> = Some("council");
+        const BY_ROLE: bool = true;
+        type Op = ();
+        type Query = ();
+        type Reply = ();
+    }
+
+    macro_rules! acts {
+        ($($name:ident, $said:literal;)*) => {$(
+            struct $name;
+
+            impl From<$name> for () {
+                fn from(_: $name) {}
+            }
+
+            impl Act for $name {
+                type Program = Votes;
+                const NAME: &'static str = $said;
+            }
+        )*};
+    }
+
+    acts! {
+        Propose, "Propose";
+        Vote, "Vote";
+        AnyOfThem, "*";
+    }
+
+    #[test]
+    fn a_view_says_which_ops_of_a_role_it_sends_unless_it_may_send_any() {
+        let council = |ops: Option<&[&str]>| Asked {
+            program: "council-role".to_owned(),
+            callee: Callee::Role("council".to_owned()),
+            ops: ops.map(|ops| ops.iter().map(|op| (*op).to_owned()).collect()),
+            queries: Some(Routes::new()),
+        };
+        let named = [Does::<Propose>::OP, Does::<Vote>::OP, Does::<Propose>::OP];
+        let asked = of(&named.concat()).unwrap();
+        assert_eq!(asked, [council(Some(&["Propose", "Vote"]))]);
+        let any = [Does::<Vote>::OP, Does::<AnyOfThem>::OP, Does::<Propose>::OP];
+        assert_eq!(of(&any.concat()).unwrap(), [council(None)]);
     }
 
     struct Keeps;

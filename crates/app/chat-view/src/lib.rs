@@ -101,6 +101,18 @@ impl View for Chat {
         self.watch(cx);
         self.follow_list_drawn(cx);
         self.follow_huddle(cx);
+        cx.follow_seat(
+            self,
+            messaging_trait::NAME,
+            |chat| &mut chat.talks,
+            |_, _| {},
+        );
+        cx.follow_seat(
+            self,
+            abi::role::IDENTITY,
+            |chat| &mut chat.accounts_kept,
+            |_, _| {},
+        );
         cx.follow::<view::methods::WatchCreateAsks>((), |chat, ask, cx| match ask {
             Ok(ask) => chat.create_asked(ask, cx),
             Err(refused) if refused.code == view::methods::refusal::UNKNOWN_REQUEST => {}

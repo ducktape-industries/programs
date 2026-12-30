@@ -1,17 +1,23 @@
-use ::program::{Env, MockHost, Work};
+use ::program::{Env, MockHost, Work, invalid};
 use abi::session::{
     Committed, Declared, Event, Failure, Input, Log, Row, Sent, Session, Standing, Tick, Tip, unled,
 };
 use abi::{BlobId, Root, Scheme};
-use identity_contract as identity;
+use identity_role::Ground;
 use sessions_contract::{Op, Query, Reply};
-use valset_contract as validators;
+use validators_role::mock::Network;
 
 use crate::{BARRED, CHECKED, COMMITS, PROGRAM, SESSIONS};
 
 const NODE: [u8; 32] = [7; 32];
 const OTHER: [u8; 32] = [8; 32];
 const CODE: BlobId = BlobId::Sha256([3; 32]);
+
+#[test]
+fn an_app_is_answered_what_it_asks_of_the_role() {
+    conformance::answers::<sessions_role::Contract, crate::Sessions>();
+}
+
 fn declaration() -> Declared {
     Declared {
         tick_micros: 1000,
@@ -19,10 +25,23 @@ fn declaration() -> Declared {
     }
 }
 
-fn acts(host: &MockHost, acting: identity::Acting) {
+/// It never was the key of the account.
+const NEVER: u64 = 0;
+const STILL: u64 = u64::MAX;
+
+fn its_key_until(host: &MockHost, left: u64) {
     host.borrow_mut().siblings.insert(
         MockHost::role(abi::role::IDENTITY),
-        Box::new(move |_, _| Ok(abi::encode(&identity::Reply::Acts(acting)))),
+        Box::new(move |_, asked| match abi::decode(asked) {
+            Ok(identity_role::Query::ActsAs {
+                among,
+                on: Ground::Key { since, .. },
+            }) => {
+                let acts = if left > since { among } else { Vec::new() };
+                Ok(abi::encode(&identity_role::Reply::MayActFor(acts)))
+            }
+            other => Err(invalid(format!("{other:?}"))),
+        }),
     );
 }
 
@@ -42,7 +61,7 @@ fn host() -> MockHost {
     <crate::Sessions as ::program::Program>::init(&host.exec(at(0)), &[]).expect("founded");
     members_are(&host, &[NODE, OTHER]);
     town_runs(&host, true);
-    acts(&host, identity::Acting::Now);
+    its_key_until(&host, STILL);
     let code = abi::Blob {
         kind: "program".into(),
         body: b"town".to_vec(),
@@ -52,7 +71,7 @@ fn host() -> MockHost {
 }
 
 fn town_runs(host: &MockHost, runs: bool) {
-    let entry = runs.then(|| programs_contract::Entry {
+    let entry = runs.then(|| programs_role::Entry {
         program: "town".into(),
         code: CODE,
         params: Vec::new(),
@@ -356,24 +375,23 @@ fn gone(account: u64) -> Input {
 
 #[test]
 fn a_key_that_left_its_account_undoes_nothing_it_signed_before() {
-    use identity::Acting;
     let host = host();
     declared(&host);
     claimed(&host, NODE, 5).expect("a member claims");
-    acts(&host, Acting::Never);
+    its_key_until(&host, NEVER);
     commits(&host, 8, first_log(&host)).expect_err("it never was the account's key");
-    acts(&host, Acting::Until(1));
+    its_key_until(&host, 1);
     commits(&host, 8, first_log(&host)).expect_err("it left before anyone led the session");
-    acts(&host, Acting::Until(6));
+    its_key_until(&host, 6);
     commits(&host, 8, first_log(&host)).expect("it left after the input was taken");
     let second = |tick| played(&host, 19, vec![(tick, moved(5, tick))]);
-    acts(&host, Acting::Until(5));
+    its_key_until(&host, 5);
     commits(&host, 18, second(12)).expect_err("it left by the claim, before the first commit");
-    acts(&host, Acting::Until(7));
+    its_key_until(&host, 7);
     commits(&host, 18, second(12)).expect("it left as the first commit was on its way");
     let third = played(&host, 29, vec![(22, moved(5, 22))]);
     commits(&host, 28, third.clone()).expect_err("it left before the first commit landed");
-    acts(&host, Acting::Until(9));
+    its_key_until(&host, 9);
     commits(&host, 28, third).expect("it left after the first commit landed");
 }
 
@@ -554,7 +572,7 @@ fn an_unsigned_input_voids_its_commit_which_is_committed_again_with_only_who_cam
     let host = host();
     two_commits(&host);
     proofs_hold(&host, false);
-    acts(&host, identity::Acting::Never);
+    its_key_until(&host, NEVER);
     unsigned(&host, 0, 1).expect("the proof is not its key's");
     assert_eq!(
         committed(&host, 0).standing,
@@ -763,23 +781,7 @@ fn only_the_validators_vote_lets_a_barred_node_lead_again() {
 }
 
 fn members_are(host: &MockHost, keys: &[[u8; 32]]) {
-    let keys: Vec<Vec<u8>> = keys.iter().map(|key| key.to_vec()).collect();
-    let answer = move |request: &[u8]| match abi::decode(request) {
-        Ok(validators::Query::Validators) => validators::Reply::Validators(keys.clone()),
-        _ => validators::Reply::Members(
-            keys.iter()
-                .map(|key| validators::Member {
-                    key: key.clone(),
-                    address: None,
-                    halo: String::new(),
-                })
-                .collect(),
-        ),
-    };
-    host.borrow_mut().siblings.insert(
-        MockHost::role(abi::role::VALIDATORS),
-        Box::new(move |_, request| Ok(abi::encode(&answer(request)))),
-    );
+    Network::of(keys.iter().map(|key| key.to_vec())).sits_in(host);
 }
 
 #[test]
@@ -1034,7 +1036,7 @@ fn a_failure_is_dropped_when_its_room_ends_and_by_new_code() {
     claimed(&host, NODE, 8).expect("a member claims");
     failed(&host, NODE, 8).expect("the leader cannot run the room");
     assert!(failure(&host).is_some());
-    let entry = programs_contract::Entry {
+    let entry = programs_role::Entry {
         program: "town".into(),
         code: BlobId::Sha256([4; 32]),
         params: Vec::new(),

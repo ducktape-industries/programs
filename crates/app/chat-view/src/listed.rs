@@ -1,5 +1,5 @@
 //! A room as chat answers it for the reader, and the rooms the screen names by id beside the list:
-//! the open one, which keeps its name as it leaves the list, and the inbox's the list leaves out.
+//! the open one, which keeps its name as it leaves the list.
 use std::collections::{BTreeMap, BTreeSet};
 
 use chat_contract::{Principal, ask};
@@ -86,14 +86,8 @@ impl Chat {
     }
 
     pub(crate) fn settle_named(&mut self, cx: &mut Context<Self>) {
-        let list = self.channels.ready().map(Vec::as_slice);
-        let shown = self.inbox.as_ref().filter(|_| self.inbox_open);
-        let saved = shown.map(|inbox| inbox.read(|inbox| inbox.saved_rooms()));
         let open = (self.room.iter()).map(|room| room.id.clone());
-        let mut ids: BTreeSet<String> = open.filter(|id| crate::place::is_room(id)).collect();
-        if let Some(list) = list {
-            ids.extend(unlisted(list, saved.into_iter().flatten()));
-        }
+        let ids: BTreeSet<String> = open.filter(|id| crate::place::is_room(id)).collect();
         let reader = self.me();
         let asked = self.named.ids == ids && self.named.reader == reader;
         if asked {

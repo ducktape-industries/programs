@@ -13,7 +13,7 @@ use ::program::schema::SECTION;
 use ::program::{BlobId, Ctx, Error, ExecCtx, QueryCtx, code, is_id, section, tools};
 pub(crate) use borsh_json::Interface;
 use borsh_json::tools::{Described, Told};
-use programs_contract as role;
+use programs_role as role;
 use serde::Deserialize;
 use serde_json::value::RawValue;
 
@@ -213,22 +213,14 @@ pub(crate) fn code_of(ctx: &QueryCtx, program: &str) -> Result<BlobId, Error> {
     if !is_id(program) {
         return Err(unknown());
     }
-    let programs = ctx.env().role(abi::role::PROGRAMS)?.clone();
-    let asked = role::Query::Program(program.to_owned());
-    match ctx.query(programs.clone(), &asked)? {
-        role::Reply::Program { entry, .. } => entry.map(|entry| entry.code).ok_or_else(unknown),
-        other => Err(::program::unexpected_reply(&programs, "Program", &other)),
-    }
+    let (_, entry) = ctx.ask_role(role::ask::Program(program.to_owned()))?;
+    entry.map(|entry| entry.code).ok_or_else(unknown)
 }
 
 // Each program that runs at this height, with the code it runs.
 pub(crate) fn running(ctx: &QueryCtx) -> Result<Vec<role::Entry>, Error> {
-    let programs = ctx.env().role(abi::role::PROGRAMS)?.clone();
-    let asked = role::Query::At(ctx.env().height);
-    match ctx.query(programs.clone(), &asked)? {
-        role::Reply::Programs(entries) => Ok(entries),
-        other => Err(::program::unexpected_reply(&programs, "At", &other)),
-    }
+    let (_, programs, _) = ctx.ask_role(role::ask::Roster)?;
+    Ok(programs)
 }
 
 // The same, as what a reading kept at the code it was made from is held against.

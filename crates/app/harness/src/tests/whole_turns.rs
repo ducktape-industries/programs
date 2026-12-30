@@ -117,8 +117,10 @@ fn brought_to(world: World, tools: &[&str]) -> World {
     world
 }
 
-/// Scout's settings name `provider`, and nothing is approved on Ada's computer yet.
+/// Scout's settings name `provider`, and nothing is approved on Ada's computer yet. The adapters answer
+/// whoever fills the role `acp`.
 fn named(mut world: World, provider: &str, tools: &[&str]) -> World {
+    world.chain.give_role("acp", acp::PROGRAM);
     world.chain.seat_awaiting::<acp::Acp>(acp::PROGRAM);
     let register = abi::kernel::identity::Ask::RegisterProgram {
         program: acp::PROGRAM.into(),
@@ -911,8 +913,8 @@ fn gets_an_account(chain: &MockChain, node: &[u8]) -> String {
     let given = chain.submit(by_halo, identity::PROGRAM, &gets_one).unwrap();
     let account: Option<u64> = abi::decode(&given).unwrap();
     let ctx = chain.host(PROGRAM).query(chain.env(PROGRAM));
-    let face = identity_contract::face_of(&ctx, account.expect("it has an account")).unwrap();
-    face.expect("an account has a face").called()
+    let known = identity_role::known(&ctx, account.expect("it has an account")).unwrap();
+    known.expect("identity knows it").called()
 }
 
 fn waits_for_an_account(chain: &MockChain, thread: u64) -> bool {
@@ -1737,7 +1739,7 @@ fn an_agent_whose_provider_names_no_films_is_told_so_and_offered_none() {
     put(chain, RECORDING, &recording(4096));
     mentions(&world, "m1", "what happens in the recording?");
     let turn = turn(chain);
-    let offered = crate::tools::infos();
+    let offered = crate::tools::infos(chat::PROGRAM);
     let view = offered.iter().find(|tool| tool.name == IMAGE_VIEW).unwrap();
     assert_eq!(view_as_offered(&turn), view.description);
     let shown = opens(chain, &turn);

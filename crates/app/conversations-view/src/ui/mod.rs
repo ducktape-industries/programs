@@ -31,6 +31,7 @@ pub(crate) mod remark;
 pub(crate) mod reply_mark;
 pub(crate) mod reports;
 pub mod room;
+pub(crate) mod saved;
 pub(crate) mod snippet;
 pub(crate) mod standstill;
 pub(crate) mod story;
@@ -98,7 +99,8 @@ impl Conversation {
     // With nothing to show and its frame not heard yet it takes no room, since a frame is as tall as
     // it may be for a view that fills it.
     pub(crate) fn fits_frame(&self) -> bool {
-        let shows_nothing = self.room.is_none() & !self.reports.opened;
+        let shows_a_page = self.reports.opened | self.saved_page.opened;
+        let shows_nothing = self.room.is_none() & !shows_a_page;
         let waits_for_its_frame = self.framing.is_none() & shows_nothing;
         waits_for_its_frame || self.laid_out_as() != FrameLayout::Fill
     }
@@ -285,7 +287,8 @@ fn no_room(
     theme: &Theme,
     ladder: &Ladder,
 ) -> AnyElement {
-    let is_at_no_place = chat.knows_its_place & !chat.is_out_of_sight();
+    let stands_empty = !(chat.is_out_of_sight() | chat.is_reporting());
+    let is_at_no_place = chat.knows_its_place & stands_empty;
     let nowhere = chat.nowhere.as_deref().map(design::nothing_opened);
     let says = nowhere.unwrap_or_else(|| words::OPEN_A_CONVERSATION.said().to_owned());
     let said = match is_at_no_place {

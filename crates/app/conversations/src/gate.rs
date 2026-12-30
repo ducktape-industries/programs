@@ -2,7 +2,6 @@
 //! (`<root key>/<seq>`) by its author, a user of another network too; only the author writes it
 //! unless the author lists others.
 use ::program::{Error, Need, Ownership, Party, Principal, QueryCtx, Resource};
-use identity_contract::Moderation as _;
 
 use crate::Op;
 use crate::state::stored;
@@ -17,7 +16,7 @@ pub(crate) fn moderates(ctx: &QueryCtx, resource: &crate::Resource) -> Result<bo
     }
     let sender = ctx.env().sender.as_ref().and_then(|by| by.account());
     match sender {
-        Some(sender) => ctx.operates_the_network(sender),
+        Some(sender) => ownership_role::operates(ctx, sender),
         None => Ok(false),
     }
 }

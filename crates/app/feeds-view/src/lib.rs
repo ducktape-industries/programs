@@ -12,6 +12,8 @@ mod when;
 mod words;
 
 use feeds_contract::{Feed, PROGRAM, PageRequest, ask};
+use ownership_role::ask::GroupWith;
+use ownership_role::{WhichGroup, lists_any};
 use serde::{Deserialize, Serialize};
 use view::Paged;
 use view::accounts::Accounts;
@@ -103,9 +105,7 @@ pub struct Feeds {
     stand: design::Stand,
     #[serde(skip)]
     open: Open,
-    /// The group whose members own this network, where it named one.
-    #[serde(skip)]
-    owners: Reread<Option<u64>>,
+    /// Whether the reader is one of those who own this network.
     #[serde(skip)]
     owns: Reread<bool>,
     #[serde(skip)]
@@ -148,13 +148,6 @@ impl View for Feeds {
             Err(refused) => cx.log_refused("the chain's heads", &refused),
         })
         .detach();
-        cx.stand(
-            self,
-            |view| &mut view.owners,
-            ownership_contract::ask::Owners,
-            |owners| owners,
-            |_, _| {},
-        );
         cx.observe_self(|view, _, cx| view.read_whether_it_owns(cx))
             .detach();
         self.feeds = Some(Self::feeds_under(None, |view| view.feeds.as_mut(), cx));
@@ -188,10 +181,9 @@ impl Feeds {
     }
 
     fn read_whether_it_owns(&mut self, cx: &mut Context<Self>) {
-        let group = self.owners.ready().copied().flatten();
-        if let Some((group, account)) = group.zip(self.account) {
-            let owns = ownership_contract::ask::InGroup { group, account };
-            cx.stand(self, |view| &mut view.owns, owns, |owns| owns, |_, _| {});
+        if let Some(account) = self.account {
+            let owns = GroupWith::listing(WhichGroup::Owners, account);
+            cx.stand(self, |view| &mut view.owns, owns, lists_any, |_, _| {});
         }
     }
 

@@ -61,7 +61,7 @@ fn on_named_chain(cx: &TestAppContext, account: u64, signer: [u8; 32]) {
 
 fn keeps_rooms(cx: &mut TestAppContext, program: Option<&str>) {
     programs_hooking(cx, Vec::new(), Vec::new(), Vec::new(), Vec::new(), program);
-    cx.host().stream::<Changes<Programs>>().send(None);
+    cx.host().stand::<Programs>().moved();
     cx.run_until_parked();
 }
 
@@ -665,10 +665,10 @@ fn an_account_the_reader_blocks_says_so_and_is_offered_no_dm() {
     for blocks in [false, true] {
         let mut cx = opened_over("account/5", |cx| {
             cx.host().handle::<Query<Identity>>(move |query| {
-                if matches!(query, identity::Query::Blocks { .. }) {
-                    return Ok(identity::Reply::Blocks(vec![blocks]));
+                if matches!(query, identity_role::Query::Refuses { .. }) {
+                    return Ok(identity_role::Reply::Refuses(vec![blocks]));
                 }
-                let answer = identity_contract::mock::held(&[ada(), scout()], &query);
+                let answer = identity_role::mock::held(&[ada(), scout()], &query);
                 Ok(answer.unwrap_or_else(|| panic!("unexpected identity query: {query:?}")))
             });
         });
@@ -1031,11 +1031,11 @@ fn a_reader_with_voices_proposes_a_cancel_of_the_votes_change_to_the_vote() {
     phone(&mut cx);
     shows(&cx, "Propose cancellation");
     click(&mut cx, "explorer-cancel-120-forge");
-    let cancel = programs::Op::Cancel {
+    let cancel = programs_role::Op::Cancel {
         height: 120,
         program: "forge".into(),
     };
-    let motion = valset::Op::Vote(valset::Motion::Role {
+    let motion = validators_role::Op::Vote(valset::Motion::Role {
         role: abi::role::PROGRAMS.into(),
         op: abi::encode(&cancel),
     });
@@ -1188,7 +1188,7 @@ fn the_add_form_asks_what_it_adds_and_lands_its_schedule() {
     cx.simulate_input("explorer-form-code", CHAT_CODE);
     cx.simulate_input("explorer-form-params", "0x0102");
     click(&mut cx, "explorer-form-submit");
-    let added = programs::Op::ScheduleOver {
+    let added = programs_role::Op::ScheduleOver {
         scheduled: programs::Scheduled {
             height: 12 + programs::NOTICE + 30,
             change: programs::Change::Set(programs::Entry {

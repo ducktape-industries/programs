@@ -202,7 +202,9 @@ async fn run(ctx: &Ctx, row: Call, offer: Option<Offer>) -> Result<(), Error> {
         }
     };
     let read = Job::read(&run.body).and_then(Workload::read);
-    let asked = read.and_then(|read| steps::steps(named(&row), &read, run.account, &offer));
+    let env = ctx.env();
+    let forge = env.role(forge_trait::NAME).ok().map(String::as_str);
+    let asked = read.and_then(|read| steps::steps(named(&row), &read, run.account, &offer, forge));
     let asked = match asked {
         Ok(asked) => asked,
         Err(why) => return said.refused(ctx, why).await,

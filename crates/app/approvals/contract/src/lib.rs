@@ -7,7 +7,7 @@ use ::abi::bulk;
 use ::abi::open::{Later, Open};
 pub use ::program::preview::{LinkAction, LinkOp, LinkStatus, Preview, Tone};
 pub use ::program::{AccountNumber, ProgramId};
-use awaits_contract::AwaitedCall;
+use awaits_role::AwaitedCall;
 use borsh::{BorshDeserialize, BorshSchema, BorshSerialize};
 pub use guards::counts;
 pub use store::{PageRequest, PageResponse, PageRows};
@@ -82,8 +82,8 @@ impl Target {
             } => Ok((program.clone(), approve.clone())),
             Target::Ops(ops) => Ok(as_one(ops.iter().cloned())),
             Target::Vote { role, op } => {
-                let vote = valset_contract::Op::VoteSince {
-                    motion: valset_contract::Motion::Role {
+                let vote = validators_role::Op::VoteSince {
+                    motion: validators_role::Motion::Role {
                         role: role.clone(),
                         op: op.clone(),
                     },

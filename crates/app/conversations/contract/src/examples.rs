@@ -587,13 +587,6 @@ pub(crate) fn switches() -> Query {
     }
 }
 
-pub(crate) fn move_history() -> Op {
-    Op::Move {
-        program: "ducktape-industries/chat".into(),
-        limit: 200,
-    }
-}
-
 pub(crate) fn retell() -> Op {
     Op::Retell {
         kind: "room".into(),

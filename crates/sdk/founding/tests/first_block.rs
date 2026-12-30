@@ -399,10 +399,14 @@ fn an_upgrade_tells_the_other_programs_all_that_its_founding_told_them() {
 
 /// The walks whose one page moves in the block their code lands in, by any rules
 /// (`Move::part_of_landing`): the new code can't answer a frame right before it.
-const PART_OF_LANDING: [(&str, &str); 4] = [
+const PART_OF_LANDING: [(&str, &str); 5] = [
     (acp::PROGRAM, "talks and open turns by command"),
     (compute::PROGRAM, "the block from which no offer is needed"),
     (harness::PROGRAM, "calls shown before their input was whole"),
+    (
+        identity::PROGRAM,
+        "keys gone counted from the departures before",
+    ),
     (
         model::PROGRAM,
         "what each window says apart from how it became known",

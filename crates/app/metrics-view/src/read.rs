@@ -2,11 +2,13 @@
 //! as it stands, and what the open page shows.
 use std::collections::{BTreeMap, BTreeSet};
 
-use identity_contract::Reference;
+use identity_role::Reference;
 use metrics_contract::{
     Compared, Dashboard, EVERY, Figure, FigureId, Line, Moved, Of, PageRequest, SLOWEST, Series,
     Standing, UNREAD, ask, figure_and_percentile, is_a_computer, on_a_computer, program_in,
 };
+use ownership_role::ask::GroupWith;
+use ownership_role::{WhichGroup, lists_any};
 use view::Paged;
 use view::prelude::*;
 
@@ -27,7 +29,6 @@ pub(crate) struct Kept {
     pub(crate) compared: Reread<Option<Compared>>,
     pub(crate) dashboards: Option<Paged<Dashboard, Metrics>>,
     pub(crate) owns: Reread<bool>,
-    owners: Reread<Option<u64>>,
     unlisted: BTreeMap<FigureId, Reread<Option<Figure>>>,
     computers: Reread<Vec<(String, Option<u64>)>>,
 }
@@ -283,21 +284,11 @@ impl Metrics {
         };
         cx.stand(
             self,
-            |view| &mut view.kept.owners,
-            ownership_contract::ask::Owners,
-            |owners| owners,
+            |view| &mut view.kept.owns,
+            GroupWith::listing(WhichGroup::Owners, account),
+            lists_any,
             |_, _| {},
         );
-        if let Some(Some(group)) = self.kept.owners.ready().copied() {
-            let owns = ownership_contract::ask::InGroup { group, account };
-            cx.stand(
-                self,
-                |view| &mut view.kept.owns,
-                owns,
-                |owns| owns,
-                |_, _| {},
-            );
-        }
     }
 
     fn things_of_the_open(&self, cx: &mut Context<Self>) -> Option<Paged<Standing, Metrics>> {
@@ -409,12 +400,17 @@ impl Metrics {
             return;
         }
         let keys = computers.iter().filter_map(|computer| abi::unhex(computer));
-        let references = keys.map(Reference::Key).collect();
+        let are = keys.map(Reference::Key).collect();
         cx.stand(
             self,
             |view| &mut view.kept.computers,
-            identity_contract::ask::Resolve { references },
-            move |accounts| computers.iter().cloned().zip(accounts).collect(),
+            identity_role::ask::Who { are },
+            move |accounts| {
+                let numbers = accounts
+                    .iter()
+                    .map(|known| Some(known.as_ref()?.read()?.number));
+                computers.iter().cloned().zip(numbers).collect()
+            },
             |_, _| {},
         );
     }

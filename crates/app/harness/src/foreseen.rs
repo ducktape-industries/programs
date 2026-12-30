@@ -1,9 +1,9 @@
 //! What is known of an op before it is sent. One that would leave an agent answering nobody, on a
 //! model its provider does not list or on settings that do not read, is refused to the agent that
 //! writes it, sent or put before someone to sign: it would show only once a person had signed it.
+use ::program::within::filled_by;
 use ::program::{Error, ProgramId, QueryCtx, invalid};
-use approvals_contract::{Op as Ask, Target};
-use identity_contract::{Op as Identity, Script};
+use identity_role::{Change, Op as Identity, Script};
 
 use crate::Op;
 use crate::config::PromptConfig;
@@ -19,7 +19,7 @@ pub(crate) fn checked(
     sent: Run,
 ) -> Result<Run, Error> {
     let mut starts_on = Vec::new();
-    for (program, payload) in ops_of(ctx, program, payload) {
+    for (program, payload) in ops_of(ctx, program, payload)? {
         if *program == *ctx.env().program {
             on_a_listed_model(ctx, &payload)?;
         } else if **ctx.env().role(abi::role::IDENTITY)? == *program {
@@ -49,21 +49,15 @@ pub(crate) fn checked(
 }
 
 // the op itself, or those it asks someone to sign
-fn ops_of(ctx: &QueryCtx, program: &str, payload: &[u8]) -> Vec<(ProgramId, Vec<u8>)> {
-    let env = ctx.env();
-    let asks = env.role(abi::role::APPROVALS);
-    if !asks.is_ok_and(|asks| **asks == *program) {
-        return vec![(program.into(), payload.to_vec())];
-    }
-    let Ok(Ask::Ask { target, .. } | Ask::AskFrom { target, .. }) = abi::decode(payload) else {
-        return Vec::new();
-    };
-    match target {
-        Target::Op { program, payload } => vec![(program, payload)],
-        Target::Ops(ops) => (ops.into_iter())
-            .map(|op| (op.program, op.payload))
-            .collect(),
-        _ => Vec::new(),
+fn ops_of(
+    ctx: &QueryCtx,
+    program: &str,
+    payload: &[u8],
+) -> Result<Vec<(ProgramId, Vec<u8>)>, Error> {
+    let asks = filled_by::<approvals_trait::Op>(ctx).is_some_and(|asks| asks == program);
+    match asks {
+        true => crate::tools::deeds::asks_to_sign(ctx, program, payload),
+        false => Ok(vec![(program.into(), payload.to_vec())]),
     }
 }
 
@@ -81,13 +75,14 @@ fn on_a_listed_model(ctx: &QueryCtx, payload: &[u8]) -> Result<(), Error> {
 
 // a file not written yet is no reason to refuse: it may come after the script
 fn settings_it_starts_on(ctx: &QueryCtx, payload: &[u8]) -> Option<String> {
-    let Ok(Identity::SetScript {
-        script: Some(Script { calls, config }),
-        ..
-    }) = abi::decode(payload)
-    else {
-        return None;
+    let changes = match abi::decode(payload).ok()? {
+        Identity::SetAccount { changes, .. } | Identity::MakeAgent { changes, .. } => changes,
+        _ => return None,
     };
+    let Script { calls, config } = changes.into_iter().find_map(|change| match change {
+        Change::Script(script) => script,
+        _ => None,
+    })?;
     let stands = || files_trait::file_at(ctx, &config, None);
     let runs_here = *calls == *ctx.env().program && stands().ok()?.is_some();
     runs_here.then_some(config)

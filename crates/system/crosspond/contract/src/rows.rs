@@ -4,11 +4,11 @@
 use abi::AccountNumber;
 use abi::open::Open;
 use borsh::{BorshDeserialize, BorshSchema, BorshSerialize};
-use identity_contract::Crossing;
+use identity_role::Crossing;
 
 use crate::{
-    BORSH_LENGTH, BORSH_TAG, BORSH_U64, Cards, Header, Letters, LinkId, PROVEN_FIELDS, StateProof,
-    Version,
+    BORSH_LENGTH, BORSH_TAG, BORSH_U64, Cards, Header, HomeCard, Letters, LinkId, PROVEN_FIELDS,
+    StateProof, Version,
 };
 
 /// One row of the writer's: its key, its bytes as they stand there and their proof.
@@ -67,7 +67,7 @@ impl Letters {
 
 pub fn cards(people: People) -> Cards {
     let card = |(account, card): (AccountNumber, Open<Crossing>)| {
-        Some((account, card.read()?.home_card()?))
+        Some((account, HomeCard::of(card.read()?)?))
     };
     people.into_iter().filter_map(card).collect()
 }

@@ -30,10 +30,16 @@ impl Conversation {
                 let opens_the_pane = !chat.knows_its_place;
                 chat.nowhere = None;
                 chat.learns_its_place(cx);
+                chat.leave_reporting(cx);
                 if let Some(picked) = crate::reports::routed(&route) {
                     chat.open_reports(picked, cx);
+                } else if let Some(account) = crate::reporting::routed(&route) {
+                    chat.begin_reporting(account, cx);
+                } else if crate::saved_page::routed(&route) {
+                    chat.open_saved_page(cx);
                 } else if let Some((place, seq)) = links::route_target(&route) {
                     chat.reports = Default::default();
+                    chat.saved_page = Default::default();
                     let thread = links::route_thread(&route);
                     if opens_the_pane && chat.stands_where_it_is_opened(&place, seq, thread) {
                         chat.routed = Some((place, seq));

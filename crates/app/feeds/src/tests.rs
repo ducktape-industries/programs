@@ -10,7 +10,7 @@ use ::program::{
 use abi::role::halo::http::Response;
 use awaits::{AwaitedCall, CallBrought, CallCame, Ends as _, Resolve as _, WorkEnd};
 use borsh::{BorshDeserialize, BorshSchema, BorshSerialize};
-use ownership_contract::{Op as Owning, Party};
+use ownership::{Op as Owning, Party};
 use pending_trait::Delivery;
 use store::Item;
 use store::ends::{LinkEnds, WaitEnd};

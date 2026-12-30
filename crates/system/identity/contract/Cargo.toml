@@ -5,10 +5,9 @@ edition.workspace = true
 license.workspace = true
 
 [dependencies]
+identity-role = { path = "../../../roles/identity" }
 store = { path = "../../../sdk/store" }
 program = { path = "../../../sdk/program" }
 abi = { workspace = true }
 borsh = { workspace = true }
 describe = { path = "../../../sdk/describe" }
-# how a name is cut into the words it is found by, as every search cuts a text
-words = { path = "../../../lib/words" }

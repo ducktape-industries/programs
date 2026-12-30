@@ -5,7 +5,7 @@ use std::cmp::Reverse;
 use std::collections::{BTreeSet, BinaryHeap};
 
 use ::program::{AccountNumber, Error, ExecCtx, QueryCtx, Range, corrupt, invalid};
-use identity_contract::ReadingAccount as _;
+use identity_role::ReadingAccount as _;
 use json_render_spec::is_fence;
 use store::found::{FoundBy, FoundLink};
 use store::{KeyCodec, PageRequest, PageResponse, starting};

@@ -255,10 +255,10 @@ fn a_row_keeps_its_owners_face_while_the_picture_of_what_they_are_at_is_decoded(
             _ => node.children().iter().flat_map(stands).collect(),
         }
     }
-    let shown_at = |touch, looks: &[identity::Look]| {
+    let shown_at = |touch, looks: &[identity_role::Look]| {
         let mut cx = hosted(false);
         let picture = |byte| abi::BlobId::Sha256([byte; 32]);
-        let looks = (2..).zip(looks).map(|(byte, look)| identity::Shown {
+        let looks = (2..).zip(looks).map(|(byte, look)| identity_role::Shown {
             look: *look,
             picture: picture(byte),
         });
@@ -275,7 +275,7 @@ fn a_row_keeps_its_owners_face_while_the_picture_of_what_they_are_at_is_decoded(
         let [(avatar, None)] = shown_at(touch, &[])[..] else {
             panic!("the owner's picture, touch {touch}");
         };
-        let at_work = shown_at(touch, &[identity::Look::Working]);
+        let at_work = shown_at(touch, &[identity_role::Look::Working]);
         let [(working, stands)] = at_work[..] else {
             panic!("one picture, touch {touch}: {at_work:?}");
         };

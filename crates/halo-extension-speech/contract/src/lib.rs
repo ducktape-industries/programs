@@ -1,5 +1,7 @@
 //! The `speech` program's contract: the ops it takes, the questions it answers and the rows
 //! it keeps, for whoever speaks to it without its code.
+#![allow(deprecated)]
+
 mod examples;
 pub mod told;
 
@@ -67,9 +69,12 @@ pub enum Op {
     Answer { id: u64, answer: halo_queue::Answer },
     #[tool_op(ends = at_once, description = "From this program's own booked run alone: ends an ask from before asks had no wait.", example = crate::examples::lapse)]
     Lapse { id: u64 },
-    #[tool_op(ends = at_once, description = "From halo, as a computer stops running speech: the calls it was connecting end. Anyone may send it once that computer is gone.", returns = bool, example = crate::examples::lost)]
+    #[tool_op(ends = at_once, description = "Sent by itself, once a computer stopped running this program: the calls it was connecting end. Anyone may send it once that computer is gone.", returns = bool, example = crate::examples::lost)]
     Lost { node: Vec<u8>, limit: u64 } = 14,
-    #[tool_op(ends = at_once, description = "From this program's own part on a computer, as it loads: be told when a computer stops running it.", example = crate::examples::hear)]
+    #[deprecated(
+        note = "send nothing: halo tells speech by itself of a computer that runs it no more or takes less of its work"
+    )]
+    #[tool_op(ends = at_once, description = "Does nothing. Code of speech on a computer from before halo told it of its computers sent this as it loaded.")]
     Hear,
     #[tool_op(ends = at_once, description = "Replace the whole setup of the voice, a JSON object with model, instructions, voice and delegation. `over` is the setup you read it from, whole: refused as stale where another owner wrote one since. {agent} in any text becomes the name of the agent called; of the functions it declares, `hang_up` ends the call and any other hands the agent what was asked. From speech's owners. For a sentence or two RewordSetup is safer.", example = crate::examples::write_setup)]
     WriteSetup { setup: String, over: String },

@@ -1,8 +1,8 @@
 //! One file as somebody with no account reads it by a link: its name and its bytes as they are now,
 //! and none for a folder, a symlink, a path written otherwise and a file that is gone.
 use ::program::implements::Called;
-use identity_contract::ResourceAddress;
-use identity_contract::mock::Roster;
+use identity_role::ResourceAddress;
+use identity_role::mock::Roster;
 use shareable_trait::{File, Part, Shown};
 
 use super::*;

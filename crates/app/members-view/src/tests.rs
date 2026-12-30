@@ -2,21 +2,27 @@ use super::*;
 use abi::Scheme;
 use activity_trait::Sent;
 use identity::Identity;
-use valset::Valset;
+use identity::{Reference, Refusal, Which};
+use validators_role::Role as Seat;
 use view::methods::Query;
 use view::methods::{
     Block, BlockList, BlockPage, ChainBlock, ChainBlocks, ChainTx, Located, ProgramDescribe,
     Session, Tx, TxAsk, TxRef,
 };
-use view::testing::TestAppContext;
+use view::testing::{FakeHost, TestAppContext};
 use view::wire::{ContainerNode, Node};
 use view::{Hsla, StyleRefinement, Styled, Theme};
 
+mod approvals;
 mod faces;
+mod guarding;
 mod heard;
+mod invites;
 mod lines;
 mod linked;
+mod meeting;
 mod opening;
+mod own;
 mod owned;
 mod phone;
 mod screens;
@@ -97,8 +103,8 @@ fn agent(number: u64, name: &str, manager: u64, life: identity::Life) -> identit
     )
 }
 
-fn page<T>(items: Vec<T>) -> programs::PageResponse<T> {
-    programs::PageResponse {
+fn page<T>(items: Vec<T>) -> store::PageResponse<T> {
+    store::PageResponse {
         height: 1,
         items,
         next: None,
@@ -210,45 +216,108 @@ fn everyone() -> Vec<identity::Account> {
     ]
 }
 
+/// What the role is asked reaches identity at the role's own tags, so its mock answers that.
+fn by_the_role(accounts: &[identity::Account], asked: &identity::Query) -> Option<identity::Reply> {
+    use program::abi::{decode, encode};
+    let asked = decode(&encode(asked)).ok()?;
+    let reply = identity::mock::held(accounts, &asked)?;
+    Some(decode(&encode(&reply)).expect("a reply of the role"))
+}
+
 fn knows(
     accounts: Vec<identity::Account>,
 ) -> impl Fn(identity::Query) -> Result<identity::Reply, Error> {
     move |query| {
-        let answer = unmoderated(&query).or_else(|| identity::mock::held(&accounts, &query));
+        let answer = unmoderated(&query).or_else(|| by_the_role(&accounts, &query));
         Ok(answer.unwrap_or_else(|| panic!("a question about some accounts: {query:?}")))
     }
 }
 
-fn seats(role: Option<valset::Role>) -> impl Fn(valset::Query) -> Result<valset::Reply, Error> {
+type Validators = validators_role::Contract;
+
+fn seats(
+    role: Option<Seat>,
+) -> impl Fn(validators_role::Query) -> Result<validators_role::Reply, Error> {
+    use validators_role::{Computer, Query, Reply, WhichComputers};
     move |query| {
-        let valset::Query::Membership { key } = query else {
-            panic!("one key's membership: {query:?}");
+        let Query::Computers {
+            of: WhichComputers::These(keys),
+            ..
+        } = query
+        else {
+            panic!("the computers of some keys: {query:?}");
         };
-        let role = role.filter(|_| key == EDDY);
-        Ok(valset::Reply::Membership(role.map(|role| {
-            valset::Membership {
-                key,
+        let is_eddys = keys.iter().any(|key| key == EDDY);
+        let seated = role.filter(|_| is_eddys).map(|role| {
+            abi::open::Open::of(&Computer {
+                key: EDDY.into(),
+                role: Some(role),
                 address: Some("10.0.0.1:4000".into()),
                 halo: "10.0.0.1:9100".into(),
-                role,
-            }
-        })))
+                signs: true,
+                speaks: Vec::new(),
+                runs: None,
+                seating: None,
+            })
+        });
+        Ok(Reply::Computers(page(seated.into_iter().collect()).into()))
     }
 }
 
-// What identity says of an account nobody blocked or suspended, to a reader who runs nothing.
-fn unmoderated(query: &identity::Query) -> Option<identity::Reply> {
-    use identity::{Query, Reply};
-    match query {
-        Query::Blocks { pairs } => Some(Reply::Blocks(vec![false; pairs.len()])),
-        Query::Operates { .. } => Some(Reply::Operates(false)),
-        Query::Standings { accounts } => {
-            Some(Reply::Standings(vec![
-                Some(identity::Standing::Active);
-                accounts.len()
-            ]))
+/// Whether a question asks who `account` is.
+fn asks_who(query: &identity::Query, account: u64) -> bool {
+    let account = Reference::Account(account);
+    matches!(query, identity::Query::Who { are } if are.contains(&account))
+}
+
+/// What identity answers where each account's status is what `status` says.
+fn with_status(
+    status: impl Fn(u64) -> Option<identity::Status>,
+) -> impl Fn(identity::Query) -> Result<identity::Reply, Error> {
+    told(knows(everyone()), move |known| {
+        known.status = status(known.number);
+    })
+}
+
+/// What `answers` says, each account in it as `tells` has it.
+fn told(
+    answers: impl Fn(identity::Query) -> Result<identity::Reply, Error>,
+    tells: impl Fn(&mut identity::Known),
+) -> impl Fn(identity::Query) -> Result<identity::Reply, Error> {
+    let anew = move |known: &abi::open::Open<identity::Known>| {
+        let mut known = known.read().expect("an account of this suite");
+        tells(&mut known);
+        abi::open::Open::of(&known)
+    };
+    move |query| {
+        let mut reply = answers(query)?;
+        match &mut reply {
+            identity::Reply::Known(found) => {
+                found
+                    .iter_mut()
+                    .flatten()
+                    .for_each(|known| *known = anew(known));
+            }
+            identity::Reply::Listed(listed) => {
+                let listed = listed.accounts.items.iter_mut();
+                listed.for_each(|known| *known = anew(known));
+            }
+            _ => {}
         }
-        Query::Status { .. } => Some(Reply::Status(None)),
+        Ok(reply)
+    }
+}
+
+// What identity says of an account nobody blocked, none of whose keys another agreed to remove.
+fn unmoderated(query: &identity::Query) -> Option<identity::Reply> {
+    match query {
+        identity::Query::Refuses {
+            pairs,
+            why: Refusal::Blocked,
+        } => Some(identity::Reply::Refuses(vec![false; pairs.len()])),
+        identity::Query::RemovalAgreements { .. } => {
+            Some(identity::Reply::RemovalAgreements(Vec::new()))
+        }
         _ => None,
     }
 }
@@ -258,7 +327,7 @@ fn respond(cx: &mut TestAppContext) {
     cx.host().fills(rooms_trait::NAME, Some(ROOMS));
     cx.host().handle::<Query<Identity>>(knows(everyone()));
     cx.host()
-        .handle::<Query<Valset>>(seats(Some(valset::Role::Validator)));
+        .handle::<Query<Validators>>(seats(Some(Seat::Validator)));
     owned::owned(cx);
     cx.host()
         .handle::<ProgramDescribe>(|(target, payload): (String, Vec<u8>)| {
@@ -403,11 +472,19 @@ fn the_agents_an_account_manages_are_read_on_past_a_page_that_holds_none() {
     let of_one_each = [vec![validator()], vec![gone], vec![everyone()[2].clone()]];
     cx.host()
         .handle::<Query<Identity>>(move |query| match query {
-            identity::Query::Managed { page: asked, .. } => {
+            identity::Query::Find {
+                which: Which::ManagedBy(_),
+                page: asked,
+            } => {
                 let at = asked.after.map_or(0, |after| usize::from(after[0]));
-                Ok(identity::Reply::Accounts(programs::PageResponse {
-                    next: Some(vec![at as u8 + 1]),
-                    ..page(of_one_each[at].clone())
+                let found = of_one_each[at].iter().map(identity::Known::of);
+                let found = found.map(|known| abi::open::Open::of(&known));
+                Ok(identity::Reply::Listed(identity::KnownPage {
+                    accounts: store::PageRows {
+                        items: found.collect(),
+                        next: Some(vec![at as u8 + 1]),
+                    },
+                    all: None,
                 }))
             }
             query => known(query),
@@ -520,12 +597,8 @@ fn unnamed(touch: bool) -> TestAppContext {
     let mut cx = TestAppContext::new();
     respond(&mut cx);
     let known = knows(everyone());
-    let managers_name = |query: &identity::Query| match query {
-        identity::Query::Faces { accounts } => accounts.contains(&7),
-        _ => false,
-    };
     cx.host().handle_or_hold::<Query<Identity>>(move |query| {
-        (!managers_name(&query)).then(|| known(query))
+        (!asks_who(&query, 7)).then(|| known(query))
     });
     cx.host().handle::<ProgramDescribe>(|_| Ok(None));
     cx.open::<Members>();
@@ -645,7 +718,7 @@ fn loading_waits_for_the_host() {
 fn a_roster_with_nobody_in_it_says_so() {
     let mut cx = TestAppContext::new();
     cx.host().handle::<Query<Identity>>(knows(vec![]));
-    cx.host().handle::<Query<Valset>>(seats(None));
+    cx.host().handle::<Query<Validators>>(seats(None));
     cx.host().runs(&[]);
     cx.open::<Members>();
     cx.run_until_parked();
@@ -712,11 +785,13 @@ fn a_live_bump_re_reads_and_a_snapshot_restores_the_choice() {
     let bytes = cx.snapshot().unwrap();
     let mut restored = TestAppContext::new();
     restored.host().never::<Query<Identity>>();
-    restored.host().never::<Query<Valset>>();
+    restored.host().never::<Query<Validators>>();
     restored.host().never::<ChainBlocks>();
-    restored.host().never::<Query<ownership::Ownership>>();
+    restored.host().never::<Query<ownership_role::Contract>>();
     restored.host().never::<Query<activity_trait::Asked>>();
     restored.host().fills(rooms_trait::NAME, Some(ROOMS));
+    let sharing = Some(owned::SHARING);
+    restored.host().fills(abi::role::OWNERSHIP, sharing);
     let view = restored.restore::<Members>(&bytes).unwrap();
     restored.run_until_parked();
     assert!(restored.has_text("scout's bio"));
@@ -743,14 +818,14 @@ fn a_live_bump_that_lands_the_same_roster_draws_nothing() {
 }
 
 #[test]
-fn a_valset_block_reaches_the_standing_without_an_identity_bump() {
+fn a_vote_that_moves_a_computers_seat_reaches_the_badge_of_whose_it_is() {
     let (mut cx, _) = ready();
-    let standing = cx.host().stand::<Valset>();
+    let standing = cx.host().stand::<Validators>();
     cx.simulate_click("members-row-7");
     cx.run_until_parked();
     assert!(cx.has_text("Validator"), "{:?}", cx.texts());
     cx.host()
-        .handle::<Query<Valset>>(seats(Some(valset::Role::Resident)));
+        .handle::<Query<Validators>>(seats(Some(Seat::Resident)));
     standing.moved();
     cx.run_until_parked();
     assert!(
@@ -1069,7 +1144,7 @@ fn a_kind_with_no_one_in_it_says_so_apart_from_a_filter_that_leaves_no_one() {
     let mut cx = TestAppContext::new();
     let eddy = person(7, "eddy", vec![key(EDDY, "laptop")]);
     cx.host().handle::<Query<Identity>>(knows(vec![eddy]));
-    cx.host().handle::<Query<Valset>>(seats(None));
+    cx.host().handle::<Query<Validators>>(seats(None));
     cx.host().runs(&[]);
     cx.open::<Members>();
     cx.run_until_parked();
@@ -1152,7 +1227,7 @@ fn no_count_is_said_before_it_is_read() {
         respond(&mut cx);
         let known = knows(everyone());
         cx.host().handle_or_hold::<Query<Identity>>(move |query| {
-            let counts = matches!(query, identity::Query::Count { .. });
+            let counts = matches!(&query, identity::Query::Find { which: Which::Of(_), page } if page.limit == Some(1));
             (!counts).then(|| known(query))
         });
         cx.open::<Members>();

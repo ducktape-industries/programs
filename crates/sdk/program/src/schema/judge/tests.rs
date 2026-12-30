@@ -319,6 +319,29 @@ fn a_callee_from_before_what_code_was_built_against_comes_first_and_one_from_aft
     );
 }
 
+#[test]
+fn a_callee_that_lacks_a_trait_comes_first_unless_it_is_another_program() {
+    let taking = |interface: Vec<u8>, traits: &[&str]| {
+        let interface = borsh::from_slice(&interface).unwrap();
+        borsh::to_vec(&crate::schema::taking(interface, traits)).unwrap()
+    };
+    let met = |built: Vec<u8>, running: Vec<u8>| {
+        let runs = Runs::of("identity", Ok(Some(running)), Ok(None));
+        meets("identity", &built, Some(&runs))
+    };
+    let first = speaks::<first::Op, Answers>;
+    let grown = || taking(speaks::<grown::Op, Answers>(), &["bells"]);
+    for older in [first(), taking(first(), &["horns"])] {
+        let unmet = met(grown(), older).unwrap();
+        assert!(matches!(unmet, Unmet::Older(_)), "{unmet:?}");
+    }
+    let lacks_that_alone = met(taking(first(), &["bells"]), first()).unwrap();
+    assert!(matches!(lacks_that_alone, Unmet::Older(_)));
+    let another = taking(speaks::<apart::Op, Answers>(), &["horns"]);
+    let unlike = met(taking(first(), &["bells"]), another).unwrap();
+    assert!(matches!(unlike, Unmet::Unlike(_)), "{unlike:?}");
+}
+
 #[allow(dead_code)]
 mod lending {
     #[derive(borsh::BorshSchema)]

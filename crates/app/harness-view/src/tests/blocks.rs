@@ -458,10 +458,10 @@ fn a_model_that_refuses_an_empty_list_is_left_until_a_reader_asks_again() {
     });
     let asked = |cx: &TestAppContext| {
         let asked = cx.host().requests::<Query<harness_provider_trait::Asked>>();
-        let of_accounts = |query: &&harness_provider_trait::Query| {
-            matches!(query, harness_provider_trait::Query::Accounts { .. })
+        let of_them_all = |query: &&harness_provider_trait::Query| {
+            matches!(query, harness_provider_trait::Query::Providers { .. })
         };
-        asked.iter().filter(of_accounts).count()
+        asked.iter().filter(of_them_all).count()
     };
     let refused = asked(&cx);
     block(&mut cx);

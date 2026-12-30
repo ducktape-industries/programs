@@ -213,22 +213,22 @@ matters to a place you can read.
 ## Let people talk about what your program keeps
 
 A program that keeps things worth talking about, such as invoices or recipes, gets a conversation at each of them
-without storing a message. In its `init` it tells conversations how to ask it, each time as itself:
+without storing a message and without registering anywhere. It implements the trait `resource`
+(the crate `resource-trait`), by which whoever keeps the conversations asks it:
 
-1. `Register` with the query that answers a thing's `Access`: who reads it and who posts there, or nothing for a thing
-   that isn't there. That one hook is enough to begin. `label`, beside it, gives the thing's title and link, which is
-   what notices and lists call it.
-2. `RegisterHearing` where one account should hear everything said there, such as an invoice's owner.
-3. `RegisterMembers` and `may_post` where only some take part.
-4. `RegisterWritten` where the program itself has something to do with each message.
-5. `Switch` with `threads` off where one discussion a thing is right, as on a task.
+1. `Access` answers who reads a thing and who posts there, or nothing for a thing that isn't there. That one answer is
+   enough to begin. It also says who hears everything said there unless they choose otherwise, such as an invoice's
+   owner, and whether replies stand in threads, which are off where one discussion a thing is right, as on a task.
+2. `Admits` answers for each person where only some may post, take part or be mentioned.
+3. `Describe` answers a thing's title and link, which is what notices and lists call it, and which thing a link of the
+   program's names.
 
-What else it can say (which part of a thing a link means, who may be named, what links a message) each has an op of its
-own that begins with "From a program, as itself". When who may read or post changes, the program sends `Retell`; as an
-account comes and goes it sends `Follow`.
+A program that has something to do with each message subscribes to them at the `subscriptions` role, which conversations
+tells of every post. When who may read or post at a thing changes, the program says so by the trait `messaging`
+(`Changed`), and as an account comes to a thing or goes from it.
 
 It works once a post at one of its things lands and `Label` answers its title. A post refused with "has registered no
-discussable resources" says that step 1 never ran.
+discussable resources" says that the program's code implements no `resource`.
 
 ## Links
 
@@ -262,6 +262,17 @@ query, with what it does and who may send it.
 
 ## What a program registers
 
+conversations asks a program about its things by the trait `resource`, and by what it registered only where it
+implements no such trait. So the registrations below are for programs from before the trait, but for what chat shares
+with conversations and no trait holds: a sealed place's group, and whether old messages are still moving
+(`src/asked.rs`, `shares_the_keeping`).
+
+A program that wants to know what is written at its things implements the trait `written`. conversations asks it which of
+them it hears (`Hears`), keeps the answer with who reads there, asks again as the program says that this changed, and
+tells it each post, edit, deletion and reaction in the act that writes it, so what the program refuses is not written
+(`opened::tell_program`). What somebody did in a conversation that goes on elsewhere too, on a linked network or in a
+service, its thing's own program brings by `messaging`'s `Bring`, and that program is told of it as of any write.
+
 Each registration is sent by the program as itself and replaces its whole earlier one. A hook is the tags of a query
 the program answers and of its reply, or the tag of an op it takes; conversations calls it with the resource's kind
 and id, and knows the program by nothing else.
@@ -269,8 +280,8 @@ and id, and knows the program by nothing else.
 - `Register { hooks }`: `discussable` answers a resource's `Access` as its conversation opens and at each `Retell`;
   `may_post` answers one sender where `Access` says to ask; `link` reads the tail of the program's own link as the
   resource it names and, for a message, its seq (`Linked { kind, id, seq }`); `label` answers a title and a link path;
-  `hand` names the query and op old messages come over by (Moving a program's old messages). `told` hears each write
-  with its blocks bare, for a program built before `RegisterWritten`, whose `Written` holds each block in an `Open`, so
+  `hand` stays null, since no program keeps messages of its own any more. `told` hears each write
+  with its blocks bare, for a program built before the trait `written` and before `RegisterWritten`, whose `Written` holds each block in an `Open`, so
   a block or a kind of write added here never makes an older program refuse the post. For this program's own `message`
   kind (the object attribution's changes name, by message id) conversations' own `label` answers the title of the
   message's conversation and `link::path` of its place and seq.
@@ -307,22 +318,12 @@ that announcement it says where a message is and never what it says, so anyone m
 listeners from the place's own followers alone, so its cost doesn't grow with who follows the place, and a reader that
 wants the listeners stops at the first that isn't listening.
 
-## Moving a program's old messages
+## A program's older messages
 
-A program that kept its own messages before conversations hands them over in one resumable
-stream: `Move { program, limit }` (anyone) asks the program's `held` query for a page of rows
-and the derived indexes to rebuild, writes them, and sends the program's `handed { through }`
-op so it deletes what it handed. `Move` answers whether the stream ended: once the program holds
-nothing it is sent an empty `through` and `Move` answers true. chat and pages send `Move` for
-themselves as their code is upgraded, a page a run, and register again without a `hand` hook once they hold nothing. Message ids and custom emoji are
-written unclaimed, and their ownership records come with them: the handing program offers them
-as itself (ownership `Offer`), and conversations takes each from the program's key of the same
-bytes onto its own (ownership `Take`), owner and policy kept. A handed emoji is taken only where
-ownership records the account the program says added it, and while any program still hands its
-history, `AddEmoji` is refused, so each name has one owner through the stream (a program hands
-its emoji first). Until a program's stream ends, its `holds` query keeps every message id it still holds from any new post, and a moved id
-conversations already holds is refused rather than overwritten. A key package is taken only when
-it verifies against its device's identity entry for the handing program.
+A program that kept its own messages before conversations did handed them over in the builds before
+this one. `Move`, by which it did, is refused now, and so is a `Register` whose `hand` names something
+to give over. This code doesn't land on a network where a program is still handing its messages over:
+there the version before it goes on taking them in, so none is lost.
 While a resource's program says it is moving, conversations refuses every write and read of it
 (`wrong_state`); it opens the moment its program retells it moved. A resource its program has
 not told yet reads as the program's `discussable` answers it now, so a room still waiting its
@@ -463,8 +464,8 @@ Quoting never makes a thread.
 
 A place can hold any number of people and messages, so what a screen shows of them is asked a few at a time
 (`SomeReactors`, `ReactorsOf`, `Writers`, `RepliesBetween`, `RepliesFrom`). `Writers` reads one row a writer (`WROTE`, a row for
-every message that stands) and `Repliers` one a person (`REPLIED`, noted as a reply is kept, `src/repliers.rs`), which
-the `messaging` trait's `Repliers` answers a page at a time without the replies; until the
+every message that stands) and `Repliers` one a person (`REPLIED`, noted as a reply is kept, `src/repliers.rs`). The
+`messaging` trait's `Speakers` answers both a page at a time, for a place and for a thread; until the
 messages kept before those tables are noted in them, they read the messages instead. `Reactors` answers everyone at once
 and stays for clients built before these.
 
@@ -479,7 +480,7 @@ A direct room (`dm-<a>-<b>`) reads only for its two peers: a query that names su
 of it, is refused `unauthorized` for anyone else, and `TextSearch` and `TagSearch` leave out every room their reader can't read
 (naming one is refused). conversations judges the query's origin, never a field the caller
 fills: a signed key reads as the account the identity role says it acts as, or, for a reader key,
-reads as (`identity_contract::Query::ReadsAs`; a key on no account reads no direct room), a program as its own account, and
+reads as (`identity_role::Query::ReadsAs`; a key on no account reads no direct room), a program as its own account, and
 the kernel every room.
 
 This is conversations' query gate, not secrecy. A plain message's text travels in its signed frame
@@ -488,7 +489,7 @@ conversations.
 
 `As` is honoured only from a program conversations' params list: a borsh `Vec` of program ids, set with
 conversations' Set by whoever holds the name. A program that asks for an account it runs
-(identity's `Runs`) needs no such list: the SDK's `reads_for` envelope carries the account and
+(identity's `ReadFor`) needs no such list: the SDK's `reads_for` envelope carries the account and
 identity judges it (`docs/roles.md`, A query for an account), which is how harness asks for an agent.
 
 `Label` and `PlaceLabel` answer a conversation's title, and `PlaceOf` the place of an object in one,
@@ -733,10 +734,10 @@ and settles nothing. A program that let someone in because a resource let them p
 held in a room) subscribes to that resource and asks its program again when told, so nobody keeps a
 place they no longer have. A watch
 kept from before subscriptions, under its program's stored name (Program renames, below), is told each event as it always
-was (`deliver ++ borsh(event)`) until its program drops it with `DropWatches`, once it is subscribed: no
-walk of an upgrade drops one, since its program may be updated later than this one. A conversations that
-tells watches alone has no `DropWatches`, so a program that sends it is updated after this one and never
-stops the only telling there is.
+was (`deliver ++ borsh(event)`) until its program hears all of conversations at the subscriptions role: the
+next event finds it subscribed there and takes the watch off. So an updated program only subscribes and names
+conversations nowhere, and no walk of an upgrade drops a watch, since its program may be updated later than this
+one. `DropWatches` is what programs sent for that before.
 
 ## Program renames
 
@@ -816,8 +817,9 @@ level the resource's program states for its owner, else Mentions. `Listen` with 
 conversation is kept to its peers (a direct room, a quickchat), the agent its program states as its owner hears it whole
 whatever it chose, since what is written there is meant for it; its choice is kept and `ChosenBy` shows it. A post is
 reported to the listeners it names. Listening in a room open to every poster joins it, and leaving a room clears the choice.
-chat-view's room details offer the reader's own choice, then a row for each active agent the reader manages
-(and one for all of them), read with `ChosenBy` and written with `ChooseForMany`.
+The trait `messaging` answers it to other programs (`Hearers`) and takes the choice from them for one account or
+many (`Hear`, which runs as `ChooseForMany`): chat-view's room details offer the reader's own choice by it, then a row
+for each active agent the reader manages, and one for all of them.
 
 ## Whose turn a message is
 
@@ -1051,8 +1053,8 @@ and for one kept to its members those of its followers its program counts as mem
   accounts seated in it, so an owner who left reads it no more; chat says so to conversations by
   `Follow` for each seat, and again for all of them as an open room goes members-only. It also
   reads as Behind from the block a key or a device entry of an account holding a leaf stops acting
-  for it. conversations keeps identity's `Departed` count of every such account at each commit and reads
-  the counts again, in one `Departures` read, at each post and each `Group` answer: a count that
+  for it. conversations keeps identity's count of the departures of every such account at each commit and reads
+  the counts again, in one `Who`, at each post and each `Group` answer: a count that
   moved holds the room until its next commit, which checks every staying leaf live against
   identity. It goes Behind too when identity keeps another account key than an account leaf's, and when a device whose
   Welcome doesn't open sends `Rejoin`: the next commit must take its leaf out and may add it again.
@@ -1219,7 +1221,7 @@ under Every form, below.
 
 A notice of a sealed post says who wrote and why it came, for the program that words it cannot read the
 post. Beside that it carries the post's MLS message and the name of the form it holds
-(`notifications_contract::Sealed`; conversations' is `SealedPost::FORM`), which the network shows the
+(`push_role::Sealed`; conversations' is `SealedPost::FORM`), which the network shows the
 same readers in `MlsSealed`. The device opens it:
 
 - A device lends a reader of a room (mls-keys' `Lend`, `Member::reader`) once it has read the room on to

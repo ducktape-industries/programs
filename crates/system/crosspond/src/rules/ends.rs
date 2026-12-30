@@ -1,10 +1,10 @@
 //! How what crosspond was asked ends, and a packet whose op goes on after its answer: this network
 //! says so to the sender's crosspond, then answers the packet, and brings the end in a packet of its
 //! own. Only a program whose code says when its ops end is called; any other's packet is a message.
-use ::program::{Ctx, Error, ExecCtx, QueryCtx, not_found, unexpected_reply};
+use ::program::{Ctx, Error, ExecCtx, QueryCtx, not_found};
 use abi::Refusal;
 use abi::open::Open;
-use awaits_contract::{
+use awaits_role::{
     AwaitedCall, CallBrought, CallCame, Ending, Ends as _, Ticket, Unhindered, WorkEnd,
 };
 use borsh::BorshSerialize;
@@ -262,15 +262,6 @@ fn network(ctx: &QueryCtx) -> Result<String, Error> {
 }
 
 pub(super) fn own_account(ctx: &QueryCtx) -> Result<AccountNumber, Error> {
-    use identity_contract::{Query, Reply};
-    let env = ctx.env();
-    let identity = env.role(abi::role::IDENTITY)?.clone();
-    let asked = Query::OfProgram {
-        program: env.program.clone(),
-    };
-    match ctx.query::<Query, Reply>(&identity, &asked)? {
-        Reply::Number(Some(account)) => Ok(account),
-        Reply::Number(None) => Err(not_found("crosspond holds no account of its own")),
-        other => Err(unexpected_reply(&identity, "OfProgram", &other)),
-    }
+    identity_role::account_of(ctx, &ctx.env().program)?
+        .ok_or_else(|| not_found("crosspond holds no account of its own"))
 }

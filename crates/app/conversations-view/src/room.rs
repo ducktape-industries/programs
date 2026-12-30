@@ -2,6 +2,7 @@
 //! what the reader has read.
 use conversations_contract::MsgRow;
 use conversations_contract::reread::RowsHeld;
+use identity_role::Kind;
 use serde::{Deserialize, Serialize};
 use std::collections::BTreeSet;
 use view::prelude::*;
@@ -1693,8 +1694,7 @@ impl Conversation {
     fn afar_asked(&self) -> Option<conversations_contract::ask::Nameable> {
         let room = self.room.as_ref()?;
         let known = self.names().known();
-        let afar =
-            known.filter(|face| matches!(face.kind, identity_contract::Kind::Foreign { .. }));
+        let afar = known.filter(|known| matches!(known.kind(), Some(Kind::Foreign { .. })));
         let accounts: Vec<u64> = afar.map(|face| face.number).collect();
         if accounts.is_empty() {
             return None;
@@ -1832,9 +1832,10 @@ impl Conversation {
     /// for a channel, the peer for a direct room; empty while the name is
     /// still out, never the room's id. Sent when it changes.
     pub(crate) fn settle_title(&mut self, cx: &mut Context<Self>) {
-        let title = match self.reports.opened {
-            true => crate::words::REPORTS.to_owned(),
-            false => (self.room.as_ref())
+        let title = match (self.reports.opened, self.saved_page.opened) {
+            (true, _) => crate::words::REPORTS.to_owned(),
+            (false, true) => crate::words::SAVED_MESSAGES.to_owned(),
+            (false, false) => (self.room.as_ref())
                 .and_then(|room| self.named(&room.id).map(str::to_owned))
                 .unwrap_or_default(),
         };

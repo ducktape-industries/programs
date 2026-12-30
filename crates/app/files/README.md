@@ -328,7 +328,7 @@ record names, else to the only such account with its name.
 ## What a commit does and tells
 
 `Put`, `Mkdir` and `Symlink` write their path, `Remove` deletes it, and `Move` writes both ends and moves the
-lists at and below the old path to the new one (`access_contract::Op::Move`). All but `Remove` make the
+lists at and below the old path to the new one (`access_role::Op::Move`). All but `Remove` make the
 folders above their path that are not there, as the account that commits. Each commit is announced at the
 subscriptions role once, at the own duck:// path of every path it names, those that are there to open after it
 first (kind `changed`, settling, by its author, event `borsh(SnapshotRow)`); a subscriber's refusal never
@@ -350,8 +350,12 @@ of an upgrade drops one, since its program may be updated later. A files that te
 A write is allowed by the ownership policy of the nearest guard at or above the path (a `files.path` row,
 which the path's owner makes with `Guard` and which starts on their default policy, "Only me" where they set
 none), and with none by any account. A guard asked for again, or dropped again, is as it was: a second device
-may ask for what the first did. `GuardKey { path }` names the guard that decides a path and its key in
-ownership, `guarded/<path>` and two zero bytes: `Effective` with that key answers who writes there, and
+may ask for what the first did. A program or a screen that knows files by its trait alone guards a path in
+its commit (`files_trait::Change::Keep`), makes no snapshot where that is all the commit holds, and finds the
+key by `files_trait::item`, which is this one on whatever program keeps the tree. A screen that holds the key
+alone, as a policy's page does, asks by the trait `resource` what it is (`Describe` of `What::Item`) and is told the path and the link
+that opens it. `GuardKey { path }` names the guard that decides a path and its key in
+ownership, `guarded/<path>` and two zero bytes: `Rule` of that item answers who writes there, and
 `Relink` with it puts the path under another policy of its owner's. A guard on a folder does not reach the
 paths beneath it that keep one of their own, which `GuardedBeneath { path, page }` names. On a network whose
 files keep a root for a program (`Root`, as a founding gives chat and pages), what an account puts beneath it,
@@ -361,11 +365,11 @@ where it stands.
 
 A file is put there for a message that may go again without its creator, so its meta may name the program that
 takes it out (`TAKEN_OUT_BY`, `source.taken-out-by`): that program writes it too, by one policy of the
-creator's for all they put so, which files has ownership record as it writes the guard (`Adopt`), in place of
+creator's for all they put so, which files has ownership record as it writes the guard (`Record`), in place of
 the creator's default policy. A name no program can have, and one on a file elsewhere, lets nobody in. The
 folders a put makes on the way are kept to no one, since others' files go beneath them. Where a program fills
 the access role, the nearest list there must admit the writer too: the path's owner sets one with
-`access_contract::Op::Set` (`program::Ownership`: `Owner`, its creator alone; `Listed`, its creator and the
+`access_role::Op::SetList` (`program::Ownership`: `Owner`, its creator alone; `Listed`, its creator and the
 parties listed, each a `Party::Account` by number or a `Party::Program` by id; `Anyone`), none admits anyone
 but on what an account put beneath a program's root, its creator's and the program's its meta names to take it
 out, and the owner of a folder above a path may also remove it.
@@ -378,9 +382,9 @@ controls writing: every member holds every file.
 
 `Tool(SetList)`, which `files_set_list` sends and `files_write` with `write` runs beside its commit, sets both in
 one act (`src/tool_answer/lists.rs`): it guards the path, has ownership keep the list as a policy of the path's owner's
-(`SetItem`), and where the access role is filled sends its program the same list whole (`Set`), the owner named
+(`LetWrite`), and where the access role is filled sends its program the same list whole (`SetList`), the owner named
 in it. A change (`add`, `remove`) is worked out from the policy as it stands, so both always hold one list. Only
-the path's owner sets it or takes it away: the owner of its policy where it keeps a guard, else whoever `Owner`
+the path's owner sets it or takes it away: whose its guard is by ownership where it keeps one, else whoever `Owner`
 answers, and nobody where nothing is there, since the access role's program may still hold a list for it. ownership
 and the access program see files as the sender, so files says so itself before it sends either anything. Both
 hear it once files' own run ends, since the guard it made is on record only then, and a refusal of either
@@ -711,8 +715,8 @@ page of hits sealed to the reader's device, or Failed with why when a step fails
 search lands on the chain.
 
 A folder is Behind, and takes no write, while its group is marked (a reader seated, or
-`Rejoin`), while its read or recover policy's ownership `Revision` is past the one it last
-committed at, or while identity's `Departed` count of an account holding a leaf is not the
+`Rejoin`), while its read or recover policy's revision (ownership `Rule`) is past the one it last
+committed at, or while identity's count of the departures of an account holding a leaf is not the
 one the group kept at its last commit (a key or a device entry of it left); a commit whose leaves are
 exactly its readers' live devices clears it. Below a sealed folder files never sees a name
 or a byte in clear: `SealedCommit { folder, epoch, …, changes }` is files' commit for it,
@@ -753,8 +757,8 @@ opened only with the corresponding secret. Publication, not a later read, counts
 key. The network, account, device registration, receiving key, path and epoch bind the envelope.
 
 The signing registration that established the epoch or received its grant writes with
-`SealedCommit` or `PublishPersonal`. Files records that founder and the identity role's `Departed`
-count at establishment. It checks the count in the frame, not a client notice or a sweep. Any
+`SealedCommit` or `PublishPersonal`. Files records that founder and the identity role's count
+of the account's departures at establishment. It checks the count in the frame, not a client notice or a sweep. Any
 account departure, even without an MLS entry, closes the epoch to edits, deletes, pending lists
 and deliveries. Re-adding the same signing key does not inherit its grant. Any registration of the
 account that still has the current folder key replaces it with `RotateFolderKey`, signed with both
@@ -795,7 +799,7 @@ into every envelope and into a group's id: at another path the old one would ope
   and guards `to`, seals it under the same read, recover and audit policies and layout, and
   `FolderBeside { path }` answers it, one at a time, while it is sealed as it was started. `to` is
   its maker's, on their default policy, until whoever writes the old one is let in there too: the Files view
-  links it to the old one's writers in the same frame (ownership `Relink`).
+  links it to the old one's writers in the same frame (ownership `LetWrite`).
 - *A personal folder's.* `PersonalOf` or `ProgramPersonalOf` answers the new one from then on, and
   `PersonalBefore { account, program, page }` those kept before it, by account, so a client knows
   a path as its own without asking files about it. A folder that was started in another's place is set

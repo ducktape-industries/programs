@@ -133,22 +133,22 @@ fn mail_from_before_opens_and_a_device_let_in_since_opens_it_too() {
 }
 
 fn makes_a_key_that_opens_nowhere(net: &Network, by: u64) {
-    let copy = encryption_contract::KeyCopy {
+    let copy = encryption::KeyCopy {
         account: by,
         under: 1,
-        sealed: vec![0; encryption_contract::COPY],
+        sealed: vec![0; encryption::COPY],
     };
-    let made = encryption_contract::Op::NewKey {
+    let made = encryption::Op::NewKey {
         thing: email_sealed::thing(1),
         over: None,
-        public: encryption_contract::Public {
-            scheme: encryption_contract::SCHEME.to_owned(),
-            key: vec![7; encryption_contract::PUBLIC],
+        public: encryption::Public {
+            scheme: encryption::SCHEME.to_owned(),
+            key: vec![7; encryption::PUBLIC],
         },
         copies: vec![copy],
         back: None,
     };
-    net.submit(by, encryption_contract::PROGRAM, &made).unwrap();
+    net.submit(by, encryption::PROGRAM, &made).unwrap();
 }
 
 #[test]

@@ -8,7 +8,7 @@ use forge::tables::CUSTODY;
 use messaging_trait::{Address, News, Post, Said, Status};
 use ownership::Party;
 use program::within::Sealed;
-use resource_trait::{Access, To, What};
+use resource_trait::{Access, Described, Part, To, What};
 use store::standings::{LinkStandings, On, Stage};
 
 const REPO: &str = "project";
@@ -281,6 +281,50 @@ fn a_review_is_told_to_the_author_with_its_words_and_its_reviewer_takes_part() {
     );
     assert_eq!(review.by, Some(12));
     assert_eq!(review.text.as_deref(), Some("Reads right."));
+}
+
+#[test]
+fn a_commit_and_a_review_are_called_by_the_first_line_somebody_wrote() {
+    let sandbox = talked();
+    let feature = opened(&sandbox, vec![person(WRITER)]);
+    let review = Op::ReviewSubmit {
+        repo: REPO.into(),
+        n: 1,
+        review: forge::ReviewDraft {
+            commit_oid: feature.to_hex(),
+            base_oid: None,
+            verdict: forge::Verdict::Comment,
+            body: "\n## Reads right.\nNothing else.".into(),
+            comments: Vec::new(),
+        },
+    };
+    act(&sandbox, WRITER, &review).unwrap();
+    let described = |kind: &str, id: String, part: Vec<Part>| {
+        let kind = kind.to_owned();
+        let what = What::Object { kind, id, part };
+        match asked(&sandbox, resource_trait::Query::Describe { what }) {
+            resource_trait::Reply::Described(described) => described,
+            other => panic!("{other:?}"),
+        }
+    };
+    let title = |described: Option<Described>| described?.label.map(|label| label.title);
+    let review = |id: &str| {
+        let part = Part {
+            kind: forge_trait::REVIEW_KIND.into(),
+            id: id.into(),
+        };
+        described(forge::CHANGE_KIND, forge::change_id(REPO, 1), vec![part])
+    };
+    let commit = |oid: &str| {
+        let id = forge_trait::commit_id(REPO, oid);
+        described(forge_trait::COMMIT_KIND, id, Vec::new())
+    };
+    assert_eq!(title(review("1")).as_deref(), Some("Reads right."));
+    assert_eq!(review("1").map(|review| review.at), Some(change_one()));
+    assert_eq!(review("2"), None);
+    assert_eq!(title(commit(&feature.to_hex())).as_deref(), Some("step"));
+    assert_eq!(commit(&"0123456789".repeat(4)), None);
+    assert_eq!(commit("0123456"), None, "a commit is named by its whole id");
 }
 
 #[test]
@@ -590,4 +634,39 @@ fn a_change_link_with_a_number_after_it_is_called_by_what_was_said_of_the_change
     assert!(said.starts_with("project #1: Feature · "), "{said}");
     assert!(said.ends_with(": ship it"), "{said}");
     assert_eq!((unsaid, elsewhere), (&None, &None));
+}
+
+#[test]
+fn whatever_of_forges_has_an_owner_is_called_by_its_key_and_opens_at_its_repository_or_change() {
+    let sandbox = talked();
+    let called = |key: Vec<u8>| {
+        let what = What::Item { key };
+        let named = asked(&sandbox, resource_trait::Query::Describe { what });
+        let resource_trait::Reply::Described(named) = named else {
+            panic!("Describe answers what a thing is called")
+        };
+        named.map(|named| named.label.expect("forge names what it keeps"))
+    };
+    let review = forge::tables::REVIEWS.key(&(REPO.to_owned(), 1_u64, 3_u64));
+    for (key, title, path) in [
+        (forge::owned_repo_key(REPO), "project", vec!["project"]),
+        (forge::owned_settings_key(REPO), "project", vec!["project"]),
+        (
+            forge::owned_change_key(REPO, 1),
+            "project #1",
+            vec!["project", "change", "1"],
+        ),
+        (
+            review,
+            "project #1, review 3",
+            vec!["project", "change", "1"],
+        ),
+    ] {
+        let label = called(key).expect(title);
+        assert_eq!(
+            (label.title.as_str(), label.path),
+            (title, path.into_iter().map(str::to_owned).collect())
+        );
+    }
+    assert_eq!(called(b"else/project".to_vec()), None);
 }

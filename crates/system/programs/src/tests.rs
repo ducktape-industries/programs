@@ -4,6 +4,7 @@
 mod access;
 mod as_one;
 mod confirming;
+mod followed;
 mod held;
 mod labels;
 mod laid;
@@ -50,7 +51,7 @@ fn blobs_role(store: &MockHost) -> MockHost {
             halo: "validator.example.org:9100".into(),
         }],
         member_cap: 4,
-        queries: valset_contract::QueryPolicy::Signed,
+        queries: valset::QueryPolicy::Signed,
     };
     valset::Valset::init(
         &valset.exec(MockHost::env(valset::PROGRAM).root()),

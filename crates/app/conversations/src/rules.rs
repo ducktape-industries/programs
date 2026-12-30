@@ -1,7 +1,7 @@
 //! The checks an op passes before it writes. Each refuses with the reason a
 //! view can act on (`program::refuse`); none writes.
 use ::program::{Error, Origin, QueryCtx, invalid, unauthorized, wrong_state};
-use identity_contract::RequireAccount as _;
+use identity_role::RequireAccount as _;
 
 use crate::{Block, MsgRow, Notice, Principal};
 

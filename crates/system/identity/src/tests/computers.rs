@@ -1,7 +1,9 @@
 //! Which program accounts are told as computers': whoever made one, in whichever order its keys came,
 //! and those an identity from before kept as agents.
+use abi::open::{Later, Open};
 use identity_contract::Sort;
-use programs_contract::mock::Renamer;
+use programs_role::mock::Renamer;
+use validators_role::mock::Network;
 
 use super::finding::{among, founded, links};
 use super::nodes::{NODE, told_by_halo};
@@ -10,46 +12,46 @@ use super::*;
 const SEAT: [u8; 32] = [0x41; 32];
 const LISTED: [u8; 32] = [0x42; 32];
 
-/// The computers this network has: `members` as valset keeps them, `nodes` as halo lists them.
-pub(super) fn has_computers(store: &MockHost, members: &[[u8; 32]], nodes: &[[u8; 32]]) {
-    use halo_contract as halo;
-    use valset_contract as valset;
-    let (members, nodes) = (members.to_vec(), nodes.to_vec());
-    let seated = move |_: Env, asked: &[u8]| match abi::decode(asked).unwrap() {
-        valset::Query::Membership { key } => {
-            let is_one = members.iter().any(|member| member == key.as_slice());
-            let membership = is_one.then(|| valset::Membership {
-                key,
-                address: None,
-                halo: String::new(),
-                role: valset::Role::Resident,
-            });
-            Ok(abi::encode(&valset::Reply::Membership(membership)))
-        }
-        valset::Query::QueryPolicy => {
-            let policy = valset::QueryPolicy::Signed;
-            Ok(abi::encode(&valset::Reply::QueryPolicy(policy)))
-        }
-        other => panic!("identity asks whether a key is a member's, and no {other:?}"),
+fn on_the_list(key: Vec<u8>) -> Open<halo_role::Computer> {
+    let lent = halo_role::Lent {
+        share: Open::of(&halo_role::Share::default()),
+        most: None,
+        anyone: Later(false),
     };
+    Open::of(&halo_role::Computer {
+        key,
+        owner: None,
+        since: 1,
+        beside: None,
+        runs: None,
+        lent: Open::of(&lent),
+    })
+}
+
+/// The computers this network has: `members` of it, and `nodes` that listed themselves.
+pub(super) fn has_computers(store: &MockHost, members: &[[u8; 32]], nodes: &[[u8; 32]]) {
+    use halo_role as halo;
+    let network = Network::of(members.iter().map(|key| key.to_vec()));
+    network.sits_in(store);
+    let nodes = nodes.to_vec();
     let listed = move |_: Env, asked: &[u8]| match abi::decode(asked).unwrap() {
-        halo::Query::Node { key } => {
-            let is_one = nodes.iter().any(|node| node == key.as_slice());
-            let node = is_one.then_some(halo::Node {
-                key,
-                owner: None,
-                asks: None,
-                since: 1,
-            });
-            Ok(abi::encode(&halo::Reply::Node(node)))
+        halo::Query::Computers {
+            which: halo::Which::Keys(keys),
+            ..
+        } => {
+            let theirs = keys
+                .into_iter()
+                .filter(|key| nodes.iter().any(|node| node == key.as_slice()));
+            Ok(abi::encode(&halo::Reply::Computers {
+                computers: theirs.map(on_the_list).collect(),
+                next: None,
+            }))
         }
         other => panic!("identity asks whether a key is a node's, and no {other:?}"),
     };
-    let role = MockHost::role;
     let mut state = store.borrow_mut();
-    let siblings = &mut state.siblings;
-    siblings.insert(role(abi::role::VALIDATORS), Box::new(seated));
-    siblings.insert(role(abi::role::HALO), Box::new(listed));
+    let halo = MockHost::role(abi::role::HALO);
+    state.siblings.insert(halo, Box::new(listed));
 }
 
 fn category(store: &MockHost, number: u64) -> Category {

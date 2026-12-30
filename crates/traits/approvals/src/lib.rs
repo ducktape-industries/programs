@@ -3,8 +3,8 @@
 //! it; or an op of another program that only the person's own key may send.
 use std::fmt;
 
+use abi::AccountNumber;
 use borsh::{BorshDeserialize, BorshSchema, BorshSerialize};
-use identity_contract::AccountNumber;
 use program::within::wait;
 use program::{Ctx, Error, ExecCtx, ProgramId, QueryCtx};
 
@@ -44,12 +44,24 @@ pub struct Choice {
     pub from: Option<String>,
 }
 
-/// An op of another program that a person has to send themselves, put before them to sign. What came of
-/// it is that program's to say.
+/// What a person is asked to sign, whichever programs it goes to.
+#[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
+#[borsh(use_discriminant = true)]
+#[repr(u8)]
+pub enum Target {
+    /// One op, which a signer sends themself.
+    Op { program: ProgramId, op: Vec<u8> } = 0,
+    /// Several, which a signer sends themself as one: run in order, kept all or none.
+    Ops(Vec<(ProgramId, Vec<u8>)>) = 1,
+    /// An op of the program that fills a role, through the validators' vote.
+    Vote { role: String, op: Vec<u8> } = 2,
+}
+
+/// What only a person's own key may send, put before them to sign. What came of it is for the programs
+/// it goes to to say.
 #[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
 pub struct ToSign {
-    pub program: ProgramId,
-    pub op: Vec<u8>,
+    pub target: Target,
     /// For whoever signs, as a choice's is.
     pub why: String,
     /// Any one of them signs it.

@@ -186,7 +186,7 @@ fn a_range_of_everyones_that_is_refused_says_why_where_the_last_one_stood() {
 #[test]
 fn the_models_of_a_provider_that_are_refused_over_anothers_say_why() {
     let mut net = Net::default();
-    net.models.push(model_account("openai"));
+    net.models.push("openai".into());
     let (mut cx, net) = seated(net, EDDY);
     presses(&mut cx, &["agents-create", "create-provider-anthropic"]);
     assert!(cx.find("create-model-claude-listed").is_some());
@@ -482,10 +482,10 @@ fn the_form_of_a_new_agent_opens_with_the_providers_it_offers() {
     cx.host()
         .handle::<Query<harness_provider_trait::Asked>>(|query| {
             Ok(match query {
-                harness_provider_trait::Query::Accounts { .. } => {
-                    harness_provider_trait::Reply::Accounts(open_rows([].iter()))
+                harness_provider_trait::Query::Providers { .. } => {
+                    harness_provider_trait::Reply::Providers(Vec::new())
                 }
-                _ => harness_provider_trait::Reply::Ready(0),
+                _ => harness_provider_trait::Reply::Provider(None),
             })
         });
     cx.host()

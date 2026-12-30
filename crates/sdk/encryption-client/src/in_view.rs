@@ -5,11 +5,12 @@ use std::cell::RefCell;
 use std::collections::BTreeSet;
 use std::pin::pin;
 
-use encryption_contract::{Op, PROGRAM, Resource, Until};
+use encryption_contract::{Op, PROGRAM, Resource};
+use encryption_role::Until;
 use error::Error;
 use futures::future::{Either, select, select_all};
-use mls_contract::{AccountNumber, Answer, Ask, ROLE};
 use mls_keys::{Asked, Hosted, Keys as _, is_unknown};
+use mls_role::{AccountNumber, Answer, Ask, ROLE};
 use view::host::{Ended, unanswered};
 use view::methods::{AskDevice, DeviceAsk, SignForProgram, WaitDevice, decode, encode, refusal};
 use view::{AskAgain, Host};

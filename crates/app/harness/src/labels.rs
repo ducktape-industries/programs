@@ -2,7 +2,7 @@
 //! as its account's name, and an agent's conversation, at a place or by its number, as its topic,
 //! else its title.
 use ::program::{Error, QueryCtx};
-use identity_contract::face_of;
+use identity_role::known;
 use store::labels::{Labels, LinkPreviews};
 
 use crate::sight::Sight;
@@ -53,5 +53,5 @@ fn titled(
             return Ok(Some(titled));
         }
     }
-    Ok(face_of(ctx, agent)?.map(|face| face.called()))
+    Ok(known(ctx, agent)?.map(|agent| agent.called()))
 }

@@ -3,7 +3,8 @@
 //! rolls up out of the way of the next.
 use std::collections::{BTreeMap, BTreeSet};
 
-use identity_contract::AccountNumber;
+use abi::open::Open;
+use identity_role::{AccountNumber, Known, Reference};
 use view::prelude::*;
 use view::{Div, Standing, Stateful};
 
@@ -23,6 +24,11 @@ pub(crate) struct Statuses {
 pub(crate) struct Status {
     now: Option<String>,
     moved: Option<design::Moved<Option<String>>>,
+}
+
+fn status_of(known: Vec<Option<Open<Known>>>) -> Option<String> {
+    let known: Known = known.into_iter().flatten().next()?.read()?;
+    Some(known.status?.text)
 }
 
 impl Statuses {
@@ -50,10 +56,12 @@ impl Conversation {
             if self.statuses.asked.contains_key(&account) {
                 continue;
             }
-            let asked = identity_contract::ask::Status { account };
-            let standing = cx.watch(asked, move |chat, status, cx| {
-                let says = match status {
-                    Ok(status) => status.map(|status| status.text),
+            let asked = identity_role::ask::Who {
+                are: vec![Reference::Account(account)],
+            };
+            let standing = cx.watch(asked, move |chat, known, cx| {
+                let says = match known {
+                    Ok(known) => status_of(known),
                     Err(refusal) => return cx.log_refused("what an account is up to", &refusal),
                 };
                 let was = chat.statuses.says.insert(account, says.clone());

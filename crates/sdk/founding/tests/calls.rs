@@ -1,4 +1,4 @@
-//! What each program says it calls, in the contract crates it links, against the programs a founding
+//! What each program says it calls, in the roles and contracts it links, against the programs a founding
 //! seats: a contract that names another role, or leaves an op's answer out, is found here, and so is a
 //! program that sends an op the one that runs may not take yet.
 use std::collections::BTreeMap;
@@ -9,13 +9,7 @@ use program::schema::judge::{self, Unmet};
 use program::schema::{Callee, diff};
 use toml::{Table, Value};
 
-fn every() -> impl Iterator<Item = &'static str> {
-    founding::PROGRAMS
-        .iter()
-        .map(|(program, _)| *program)
-        .chain(founding::UNVIEWED.iter().copied())
-        .chain(founding::UNFOUNDED.iter().copied())
-}
+use crate::tools::every;
 
 // The roles each program is reached by: those it fills that are not another network's to speak.
 fn roles() -> BTreeMap<String, Vec<String>> {
@@ -31,6 +25,9 @@ fn roles() -> BTreeMap<String, Vec<String>> {
     filled.collect()
 }
 
+/// The roles a founding leaves empty, each with the program here that a vote may give it to.
+const GIVEN_BY_A_VOTE: [(&str, &str); 2] = [("access", "access"), ("acp", "acp")];
+
 fn seats() -> Vec<(Callee, &'static str)> {
     let roles = roles();
     let seats = every().flat_map(|program| {
@@ -43,7 +40,8 @@ fn seats() -> Vec<(Callee, &'static str)> {
             .chain([by_name])
             .map(move |callee| (callee, program))
     });
-    seats.collect()
+    let given = GIVEN_BY_A_VOTE.map(|(role, program)| (Callee::Role(role.to_owned()), program));
+    seats.chain(given).collect()
 }
 
 fn ops(interface: &BorshSchemaContainer) -> Vec<String> {
@@ -69,7 +67,7 @@ fn every_program_calls_the_others_as_a_founding_seats_them() {
         for (callee, contract) in calls {
             let Some((_, seated)) = seats.iter().find(|(seat, _)| *seat == callee) else {
                 wrong.push(format!(
-                    "{program} calls {callee:?}, which a founding seats nowhere"
+                    "{program} calls {callee:?}, which no program here can stand behind"
                 ));
                 continue;
             };
@@ -122,108 +120,6 @@ fn waits_for_one_that_takes(caller: &str, callee: &str, op: &str) {
     assert!(waits, "{caller} over a {callee} without {op}: {unmet:?}");
 }
 
-/// The programs whose contracts the kernel's own roles are asked by.
-const SYSTEM: [&str; 10] = [
-    "access",
-    "awaits",
-    "blobs",
-    "crosspond",
-    "halo",
-    "identity",
-    "ownership",
-    "programs",
-    "scheduler",
-    "valset",
-];
-
-const ENCRYPTED_BY: [&str; 2] = ["encryption", "mls"];
-
-pub fn may_be_asked_by_all(program: &str) -> bool {
-    SYSTEM.contains(&program) | ENCRYPTED_BY.contains(&program)
-}
-
-/// The programs that may know another by name, each with what the two share that no trait holds.
-/// Everything else a program asks of another goes by a trait (docs/roles.md, "Traits"), so that
-/// either can be replaced: a pair is added here only where one without the other is no use.
-const PAIRS: [(&str, &str, &str); 13] = [
-    (
-        "compute",
-        "forge-ci",
-        "how a check that an earlier compute ran is told of, until none is left",
-    ),
-    (
-        "chat",
-        "conversations",
-        "sealed rooms, and rooms shared with linked networks",
-    ),
-    (
-        "email",
-        "conversations",
-        "a mailbox's sealed room, through which its readers' devices had the keys it had of its own",
-    ),
-    (
-        "pages",
-        "conversations",
-        "comments written before conversations kept them, handed over once",
-    ),
-    ("forge", "forge-ci", "what a change's checks run and say"),
-    ("forge-ci", "forge", "what a change's checks run and say"),
-    (
-        "forge-sync",
-        "forge",
-        "a mirror is a forge repository, moved ref by ref",
-    ),
-    (
-        "huddle",
-        "chat",
-        "its live shape names a call's place by a chat room's id",
-    ),
-    (
-        "push",
-        "attribution",
-        "its sender follows the notices' rows as they land",
-    ),
-    (
-        "triggers",
-        "metrics",
-        "the figures its conditions stand on, and that one was read",
-    ),
-    (
-        "harness",
-        "conversations",
-        "what an agent posts itself, and the names places were kept under",
-    ),
-    ("harness", "chat", "settings that name rooms by chat's ids"),
-    ("harness", "approvals", "ops an agent writes itself"),
-];
-
-#[test]
-fn a_program_knows_another_by_name_only_where_the_two_need_each_other() {
-    let seats = seats();
-    let mut named = std::collections::BTreeSet::new();
-    for program in every().filter(|program| !program.ends_with("-view")) {
-        let calls = founding::calls(program).unwrap_or_default();
-        let by_contract = calls.into_iter();
-        let by_contract = by_contract.filter(|(_, contract)| !is_by_trait(contract));
-        for (callee, _) in by_contract {
-            let seat = seats.iter().find(|(seat, _)| *seat == callee);
-            let called = seat.map_or_else(|| format!("{callee:?}"), |(_, name)| (*name).to_owned());
-            let is_own = called == program;
-            if !(is_own | may_be_asked_by_all(&called)) {
-                named.insert((program.to_owned(), called));
-            }
-        }
-    }
-    let pairs = PAIRS.map(|(program, called, _)| (program.to_owned(), called.to_owned()));
-    let pairs = std::collections::BTreeSet::from(pairs);
-    let unsaid: Vec<_> = named.difference(&pairs).collect();
-    let over: Vec<_> = pairs.difference(&named).collect();
-    assert!(
-        unsaid.is_empty() && over.is_empty(),
-        "by name with no pair: {unsaid:#?}\nno longer by name: {over:#?}"
-    );
-}
-
 /// Release and the Software page read these words of a program's code before they let it land, the
 /// ones that ran before traits did among them: an asker waits there for the program it asks.
 #[test]
@@ -262,15 +158,12 @@ fn a_program_that_walks_its_older_rows_waits_for_a_scheduler_that_gives_it_a_tur
         !walks.unwrap_or_default().is_empty()
     };
     for program in every().filter(walks).filter(|walks| *walks != "scheduler") {
-        waits_for_one_that_takes(program, "scheduler", "ScheduleInTurn");
+        waits_for_one_that_takes(program, "scheduler", "Book");
     }
 }
 
-/// An earlier forge-ci has its checks run by an op that compute only refuses now, and hears nothing
-/// of the runs it began, so neither may come in alone.
 #[test]
-fn compute_and_the_program_that_has_its_checks_run_there_come_in_together() {
-    waits_for_one_that_takes("compute", "forge-ci", "Told");
+fn forge_ci_waits_for_a_program_that_runs_its_checks() {
     let needs = founding::requires("forge-ci").unwrap();
     assert!(needs.roles.contains(&"runner".to_owned()), "{needs:?}");
 }

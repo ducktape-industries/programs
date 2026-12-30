@@ -167,11 +167,11 @@ pub(super) fn note(view: &Entity<Conversation>, target: &Target) -> String {
 
 fn changes(cx: &TestAppContext) -> Vec<Change> {
     let ops = cx.host().requests::<Submit<files_trait::Asked>>();
-    let changes = ops.into_iter().map(|op| match op {
-        files_trait::Op::Commit(files_trait::Commit { changes, .. }) => changes,
-        op => panic!("only commits are asked of files: {op:?}"),
+    let changes = ops.into_iter().flat_map(|op| {
+        let files_trait::Op::Commit(commit) = op;
+        commit.changes
     });
-    changes.flatten().collect()
+    changes.collect()
 }
 
 fn put(cx: &TestAppContext) -> BTreeMap<String, Vec<BlobId>> {

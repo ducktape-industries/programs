@@ -65,12 +65,12 @@ pub(super) fn says(words: &str, mark: GlanceMark, who: &[u64]) -> Glance {
     }
 }
 
-fn runs(program: String, said: &[(&'static str, Glance)]) -> programs::Entry {
+fn runs(program: String, said: &[(&'static str, Glance)]) -> programs_role::Entry {
     let code = match said.iter().any(|(one, _)| *one == program) {
         true => SAYS,
         false => QUIET,
     };
-    programs::Entry {
+    programs_role::Entry {
         program,
         code: BlobId::Sha256(code),
         params: Vec::new(),
@@ -112,17 +112,17 @@ fn told(cx: &TestAppContext, said: &[(&'static str, Glance)]) {
     let running = said.to_vec();
     cx.host().handle::<Asked<Programs>>(move |query| {
         Ok(match query {
-            programs::Query::Program(program) => programs::Reply::Program {
+            programs_role::Query::Program(program) => programs_role::Reply::Program {
                 height: 1,
                 entry: Some(runs(program, &running)),
             },
-            programs::Query::Roster => programs::Reply::Roster {
+            programs_role::Query::Roster => programs_role::Reply::Roster {
                 height: 1,
                 programs: Vec::new(),
                 views: Vec::new(),
             },
-            programs::Query::Renames(_) => programs::Reply::Renames(Vec::new()),
-            programs::Query::Views { .. } => view::testing::no_view_alone(),
+            programs_role::Query::Renames(_) => programs_role::Reply::Renames(Vec::new()),
+            programs_role::Query::Names { names, .. } => programs_role::mock::held(names, None),
             other => panic!("unexpected query: {other:?}"),
         })
     });

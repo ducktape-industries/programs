@@ -5,12 +5,11 @@
 extern crate view as _;
 
 use serde::{Deserialize, Serialize};
-use valset_contract::protocol::Upgrade;
-use valset_contract::{Motion, Op, Reply, Voted};
+use sha2::{Digest, Sha256};
+use validators_role::protocol::Upgrade;
+use validators_role::{Decision, Motion, Op, PageRequest, Voted, WhichVotes, ask};
 use view::host::{Ended, is_declined, needs_press};
-use view::methods::{
-    Call, ChainTx, Located, NamedQuery, Outcome, ProgramDescribe, Receipt, Submitted, TxAsk, TxRef,
-};
+use view::methods::{ChainTx, Located, Outcome, ProgramDescribe, Receipt, Submitted, TxAsk, TxRef};
 use view::prelude::{Error, Host, design};
 
 pub mod open;
@@ -21,6 +20,7 @@ pub mod who;
 #[cfg(test)]
 mod tests;
 
+/// Whether the code that runs as `program` reads `op`.
 pub async fn reads(host: &Host, program: &str, op: Vec<u8>) -> bool {
     let described = host.ask::<ProgramDescribe>((program.to_owned(), op));
     matches!(described.await, Ok(Some(_)))
@@ -104,20 +104,13 @@ pub struct Waits {
 }
 
 impl Waits {
-    /// None where the valset that runs is older than a vote that names a block: each is then voted
-    /// without one, since the vote that updates that valset is among them.
-    pub async fn read(host: &Host, read_at: u64, motions: Vec<Motion>) -> Self {
-        let waits = Self {
+    pub fn new(read_at: u64, motions: impl IntoIterator<Item = Motion>) -> Self {
+        Self {
             read_at,
-            motions: motions.iter().map(abi::encode).collect(),
-        };
-        let Some(motion) = motions.into_iter().next() else {
-            return waits;
-        };
-        let vote = abi::encode(&waits.vote(motion));
-        match reads(host, valset_contract::PROGRAM, vote).await {
-            true => waits,
-            false => Self::default(),
+            motions: motions
+                .into_iter()
+                .map(|motion| abi::encode(&motion))
+                .collect(),
         }
     }
 
@@ -163,11 +156,10 @@ impl Cast {
     }
 }
 
-pub fn is_role_vote(target: &str, bytes: &[u8]) -> bool {
-    let cast = abi::decode(bytes).ok().and_then(Cast::of);
-    let sends_an_op = |cast: Cast| matches!(cast.motion, Motion::Role { .. } | Motion::Together(_));
-    let is_for_a_role = cast.is_some_and(sends_an_op);
-    target == valset_contract::PROGRAM && is_for_a_role
+/// Whether a vote is for an op of a role's program, which that program may still refuse.
+pub fn is_for_a_role(vote: Op) -> bool {
+    let cast = Cast::of(vote);
+    cast.is_some_and(|cast| matches!(cast.motion, Motion::Role { .. } | Motion::Together(_)))
 }
 
 pub async fn submitted(
@@ -180,7 +172,7 @@ pub async fn submitted(
     else {
         return Err(Undone::of(&answer).unwrap_or_else(|| RoleVote::Unknown.into()));
     };
-    let vote = cast(host, valset_contract::PROGRAM, vote, frame, until).await;
+    let vote = counted(host, vote, frame, until).await;
     match vote {
         RoleVote::Counted { .. } | RoleVote::Applied => Ok(vote),
         other => Err(other.into()),
@@ -195,11 +187,17 @@ pub async fn taken(
     answer: Result<Submitted, Error>,
 ) -> Result<RoleVote, Undone> {
     match answer {
-        Ok(Submitted::Applied { frame, until, .. }) => {
-            Ok(cast(host, valset_contract::PROGRAM, vote, frame, until).await)
-        }
+        Ok(Submitted::Applied { frame, until, .. }) => Ok(counted(host, vote, frame, until).await),
         Ok(Submitted::InDoubt { .. }) => Ok(RoleVote::Unknown),
         answer => Err(Undone::of(&answer).unwrap_or_else(|| RoleVote::Unknown.into())),
+    }
+}
+
+/// What the program that fills the validators role made of a vote.
+async fn counted(host: &Host, vote: Op, frame: [u8; 32], until: u64) -> RoleVote {
+    match host.seat(abi::role::VALIDATORS).await {
+        Ok(voter) => cast(host, &voter, vote, frame, until).await,
+        Err(_) => RoleVote::Unknown,
     }
 }
 
@@ -228,7 +226,7 @@ async fn cast(host: &Host, voter: &str, vote: Op, frame: [u8; 32], until: u64) -
         .receipt
         .and_then(|receipt| of_the_vote(receipt, voter));
     let vote = match receipt {
-        Some(receipt) => outcome(host, voter, cast, found.height, &receipt).await,
+        Some(receipt) => outcome(host, cast, found.height, &receipt).await,
         None => RoleVote::Unknown,
     };
     if matches!(vote, RoleVote::ChangeRefused(_) | RoleVote::VoteRefused(_)) {
@@ -255,17 +253,20 @@ async fn landed(host: &Host, wrote: &str, frame: [u8; 32], until: u64) -> Option
     found.filter(|found| found.tx.hash == frame)
 }
 
-async fn outcome(host: &Host, voter: &str, cast: Cast, height: u64, receipt: &Receipt) -> RoleVote {
+async fn outcome(host: &Host, cast: Cast, height: u64, receipt: &Receipt) -> RoleVote {
     if let Some(vote) = not_passed(receipt) {
         return vote;
     }
-    let from = cast.answered_from(height);
-    let motion = cast.motion;
-    let asked = Call::query(voter, valset_contract::ask::Decision { motion });
-    match host.ask::<NamedQuery>(asked).await {
-        Ok(answer) => decided(&answer, from),
-        Err(_) => RoleVote::Unknown,
-    }
+    let asked = ask::Votes {
+        of: WhichVotes::These(vec![Sha256::digest(abi::encode(&cast.motion)).to_vec()]),
+        page: PageRequest::first(1),
+    };
+    let Ok((_, found)) = host.query(asked).await else {
+        return RoleVote::Unknown;
+    };
+    let stands = found.items.first().and_then(|stands| stands.read());
+    let decision = stands.and_then(|stands| Some(stands.passed?.decision));
+    decided(decision, cast.answered_from(height))
 }
 
 fn not_passed(receipt: &Receipt) -> Option<RoleVote> {
@@ -280,19 +281,16 @@ fn not_passed(receipt: &Receipt) -> Option<RoleVote> {
     }
 }
 
-fn decided(answer: &[u8], from: u64) -> RoleVote {
-    let Ok(Reply::Decision(Some(decision))) = abi::decode::<Reply>(answer) else {
-        return RoleVote::Unknown;
-    };
-    if decision.height < from {
-        return RoleVote::Unknown;
+fn decided(decision: Option<Decision>, from: u64) -> RoleVote {
+    match decision.filter(|decision| decision.height >= from) {
+        Some(decision) => became(decision.outcome),
+        None => RoleVote::Unknown,
     }
-    became(decision.outcome)
 }
 
 /// Of several at once the first left out speaks for the vote, once none is still on its way.
-fn became(outcome: valset_contract::Outcome) -> RoleVote {
-    use valset_contract::Outcome as Became;
+fn became(outcome: validators_role::Outcome) -> RoleVote {
+    use validators_role::Outcome as Became;
     match outcome {
         Became::Sent => RoleVote::Unknown,
         Became::Applied => RoleVote::Applied,

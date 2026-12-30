@@ -9,7 +9,7 @@ use confirming_trait::{
     Confirming, Fact, Said, Sending, Words, in_blocks, in_each, in_language, listed, takes_effect,
     takes_effect_by, words_of,
 };
-use identity_contract::CallsAccount as _;
+use identity_role::CallsAccount as _;
 use sentence::kit::spoken;
 
 use crate::notices::{computer, first_digits, seconds, voters_of};
@@ -29,9 +29,9 @@ impl Confirming for Valset {
             return Ok(Vec::new());
         };
         let (motion, note, votes) = match &op {
-            Op::Ask { motion, note } | Op::AskFrom { motion, note, .. } => {
-                (motion, note.trim(), false)
-            }
+            Op::Ask { motion, note }
+            | Op::AskFrom { motion, note, .. }
+            | Op::Propose { motion, note, .. } => (motion, note.trim(), false),
             Op::Vote(motion) | Op::VoteSince { motion, .. } => (motion, "", true),
             _ => return Ok(Vec::new()),
         };

@@ -88,9 +88,9 @@ same, read so:
   names the call by its `id`. A step the agent takes by itself is a `server_tool_use`, and what came of it a
   `server_tool_result` whose `sealed` names the step (`tool_use_id`); harness runs neither.
 - **`under_way` says that the agent goes on without a call**: `{"under_way": {"call": "<id>"}}`, once the agent was told
-  that the call is not done yet. harness allows that by the trait's `UnderWay`, as the call starts, and a result that is
-  there soon goes before it. Whoever does the turn may do it unasked where an agent waits no longer. The result is handed
-  over by `Returned` all the same.
+  that the call is not done yet. harness allows that by the trait's `Returned` with no result, as the call starts, and a
+  result that is there soon goes before it. Whoever does the turn may do it unasked where an agent waits no longer. The
+  result is handed over by a second `Returned` all the same.
 - **A turn stays open for such a result.** An agent that has nothing left to say while calls it goes on without still run
   is told each result as it comes, and says more then. Before that the turn ends only where its asker has had enough
   (the `asker` trait's `Enough`), with an `over` as ever: nothing it said is withdrawn.

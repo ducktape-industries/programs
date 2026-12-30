@@ -54,7 +54,9 @@ says "tell me when anybody answers in my threads" wants this op, sent as themsel
 {"alert_me_of": {"program": "ducktape-industries/conversations", "reasons": [{"defined": "thread"}]}}
 ```
 
-Ask them to sign it, through approvals: sent by you it changes what wakes you. The reasons conversations has are
+They pick it themselves on this program's own screen, which Settings shows under Notifications and
+`duck://example-0a1b2c3d/@ducktape-industries/attribution` opens: called, answers or everything. Or ask them to
+sign the op, through approvals: sent by you it changes what wakes you. The reasons conversations has are
 `thread` (answers in discussions they are in), `listen` (messages of rooms they listen to) and `here` (an
 `@here`); all three together are "everything". Each `AlertMeOf` replaces the program's whole list, so give all
 they want, and `[]` for "only what is to me again".
@@ -114,7 +116,9 @@ phone, and each opens what it is about.
 What only somebody who changes this program, or writes another reader of it, needs. A program that reports speaks
 the trait of the `notifications` role, whatever program the role names, and names attribution nowhere. A reader
 that follows an account's notices speaks this program's own interface, the `notifications-contract` crate
-(`crates/app/attribution/contract`), which also holds the ops a program built before the trait reports by.
+(`crates/app/attribution/contract`), which also holds the ops a program built before the trait reports by. What an
+installed app asks here is the `notifications-role` crate (`crates/roles/notifications`), which any program in the
+role answers.
 
 An object's kind and id hold no `/`: the contract's `Object::new` refuses such a one, so a program that names its
 objects badly fails its own tests, and attribution holds what it decodes to the same `well_named`. What a report
@@ -163,14 +167,14 @@ followed the account reads `Head` before what stands and goes on after it, so it
 In `ToldSince` a notice taken back since is answered without words, so it never rings, and one that takes a notice
 back with the number of the notice it ends. `through` is the last the page went through, quiet ones among them. A
 page that told something is let go for the one after it, or what it holds is worded again each time the account is
-told something more. Notices keep the numbers of the changes they are. Something off the network follows the rows
-themselves, `seq`, `change/<seq>`, `notice/<recipient>/<seq>`, `live-notice/<recipient>/<seq counted down>`,
-`received/<account>` and `received-on/<account>`, which the contract's `tables` name.
+told something more. Notices keep the numbers of the changes they are. No other program reads the rows they lie
+in: something that runs on a computer and has to hear of each notice follows a question of the trait by `followed`,
+as push's sender does, and learns from the answer which rows to listen at.
 
 What an account has received and what it has read are two facts, and neither moves the other. `Received` moves
 `received/<account>` forward and keeps the key that moved it in `received-on/<account>` (no key where a program
-sent it). The push role's program reads both rows to give an alert a moment to be seen on that device before it
-wakes the phone.
+sent it). The push role's program reads both in `Told`, to give an alert a moment to be seen on that device before
+it wakes the phone.
 
 How far it has read is one record its devices share, a row a name, and what a row says is theirs alone. Each row
 takes the next of the account's read numbers (`KeptRead::at`) and the place of the row kept under its name, so the
@@ -272,8 +276,9 @@ are kept under and moves none of them: they are read, and reported on, under the
 What one account was told is that account's alone, on every query that can say it. Its reader is a key identity says
 acts as the recipient or reads as it, the program whose own account the recipient is, a program asking for an
 account it runs (`Query::Runs`, how harness asks for an agent), or the chain (`Reading`,
-`crates/system/identity/contract/src/lib.rs`). The gate is `src/reader.rs`. `Notice`, `Told` and `Worded` answer
-the program at the `push` role too: it puts what a notice says in the letter that wakes the recipient's phone.
+`crates/system/identity/contract/src/lib.rs`). The gate is `src/reader.rs`. `Notice`, `Told` and `Worded`,
+and the trait's `Told`, answer the program at the `push` role too: it puts what a notice says in the letter that
+wakes the recipient's phone. The trait's `ToCarry`, the rings and alerts of everybody, answers that program alone.
 
 That gate is over what a node answers a query. A node's own state and its blocks still show which account was told
 of which object and when, as they show who posted where; only sealing hides what was said, and a notice carries none

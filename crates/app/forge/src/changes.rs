@@ -1,8 +1,8 @@
 //! The change ops: open, edit, close, review and merge. Acceptance reads
 //! refs and records, and the commit a merge lands or a rebase rewrites.
 
-use awaits_contract::WorkWent;
-use identity_contract::{CallsAccount as _, RequireAccount as _};
+use awaits_role::WorkWent;
+use identity_role::{CallsAccount as _, RequireAccount as _};
 use std::collections::BTreeSet;
 
 use ::program::Env;
@@ -231,7 +231,9 @@ pub(crate) fn close(
     let mut change = load_change(ctx, repo, n)?;
     require_open(ctx, &change)?;
     let heads = crate::change_heads::load(ctx, repo, &change)?;
-    crate::state::CLOSED_HEADS.put(ctx, &(repo.to_owned(), n), &heads);
+    let place = (repo.to_owned(), n);
+    crate::state::CLOSED_HEADS.put(ctx, &place, &heads);
+    crate::state::CLOSED_AT.put(ctx, &place, &env.height);
     change.state = ChangeState::Closed;
     change.closed_by = Some(actor.clone());
     touched(&mut change, &env);
@@ -1063,7 +1065,7 @@ pub(crate) fn retarget(
             after: next.clone(),
             limit,
         };
-        scheduler_contract::again_next_block(ctx, &again)?;
+        scheduler_role::again_next_block(ctx, &again)?;
     }
     Ok(next)
 }

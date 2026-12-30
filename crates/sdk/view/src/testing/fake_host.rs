@@ -5,7 +5,7 @@ use crate::{
 };
 use std::{
     cell::RefCell,
-    collections::{BTreeMap, HashMap, VecDeque},
+    collections::{BTreeMap, BTreeSet, HashMap, VecDeque},
     marker::PhantomData,
     rc::{Rc, Weak},
 };
@@ -36,6 +36,8 @@ struct State {
     press_is_spent: bool,
     fills: BTreeMap<String, Option<String>>,
     answers_who_fills: bool,
+    /// What the code of each program holds in a section, by the section's name.
+    carried: BTreeMap<String, BTreeMap<String, Vec<u8>>>,
 }
 
 /// The program's store on this device, which hosts sharing it read and write as one.
@@ -85,10 +87,12 @@ enum Opens {
 ///   [`stream`](Self::stream), before or after the view subscribes, but for what a host says to
 ///   every view that asks: one a test has not taken the feed of before the view opens hears that it
 ///   stands in a pane, and that its window holds a visit before the one it shows;
-/// - what a view asks by a role's trait comes to the handler of the trait. The role is filled by a
-///   program of its own name until a test says who [`fills`](Self::fills) it, or that its own handler of
-///   `programs` answers that ([`answers_who_fills`](Self::answers_who_fills));
-/// - no program was renamed, unless a handler of `programs` says so;
+/// - what a view asks of a role, by its own crate or its trait, comes to the handler of that, each to one
+///   of its own where both are called the same. The role is filled by a program of its own name until a
+///   test says who [`fills`](Self::fills) it, or that its own handler of `programs` answers that
+///   ([`answers_who_fills`](Self::answers_who_fills));
+/// - no program was renamed, unless a handler of `programs` says so, and the code of none carries what
+///   a view asks of every one, until a test says what it [`carries`](Self::carries);
 /// - a notify waits for nothing.
 ///
 /// Every request is recorded: [`requests`](Self::requests).
@@ -102,7 +106,19 @@ impl WeakHost {
 }
 
 fn key<C: Method>() -> Key {
-    (C::KIND.to_owned(), C::TARGET.map(str::to_owned))
+    let target = C::TARGET.map(|target| match C::BY_TRAIT {
+        true => by_the_trait(target),
+        false => target.to_owned(),
+    });
+    (C::KIND.to_owned(), target)
+}
+
+const BY_ITS_TRAIT: &str = " by its trait";
+
+/// Where a test handles what is asked by the trait `of`, apart from what a role called the same is
+/// asked by its own crate.
+fn by_the_trait(of: &str) -> String {
+    format!("{of}{BY_ITS_TRAIT}")
 }
 
 fn find<'a, T>(
@@ -170,11 +186,11 @@ impl FakeHost {
         let (kind, target) = key::<C>();
         let (asked, kept): (Vec<Request>, Vec<Request>) = std::mem::take(&mut state.held)
             .into_iter()
-            .partition(|request| matches::<C>(request));
+            .partition(|request| matches::<C>(state, request));
         state.held = kept;
         for request in asked {
             if request.kind == WATCH {
-                let target = target_of(&request);
+                let target = target_of(state, &request);
                 let answer = stood(state, &request, target.as_deref()).flatten();
                 state.events.extend(answer);
                 continue;
@@ -274,21 +290,23 @@ impl FakeHost {
 
     pub fn runs(&self, programs: &[&str]) {
         let runs: Vec<String> = programs.iter().map(|&program| program.to_owned()).collect();
-        self.handle::<methods::Query<programs_contract::Contract>>(move |asked| {
+        self.handle::<methods::Query<programs_role::Contract>>(move |asked| {
             let program = match asked {
-                programs_contract::Query::Program(program) => program,
-                programs_contract::Query::Views { .. } => return Ok(super::no_view_alone()),
+                programs_role::Query::Program(program) => program,
+                programs_role::Query::Names { names, .. } => {
+                    return Ok(programs_role::mock::held(names, None));
+                }
                 _ => panic!("only whether a program runs is known here: {asked:?}"),
             };
-            let entry = runs.contains(&program).then(|| programs_contract::Entry {
+            let entry = runs.contains(&program).then(|| programs_role::Entry {
                 program,
                 code: abi::BlobId::Sha256([1; 32]),
                 params: Vec::new(),
             });
-            Ok(programs_contract::Reply::Program { height: 1, entry })
+            Ok(programs_role::Reply::Program { height: 1, entry })
         });
         moved(&mut self.0.borrow_mut(), |program| {
-            program == programs_contract::PROGRAM
+            program == abi::role::PROGRAMS
         });
     }
 
@@ -302,6 +320,14 @@ impl FakeHost {
         let program = program.map(str::to_owned);
         state.fills.insert(role.to_owned(), program);
         tells_who_fills(&mut state);
+    }
+
+    /// What the code of each program carries in `section`, by the program's name.
+    pub fn carries(&self, section: &str, by: &[(&str, &[u8])]) {
+        let carried = by.iter();
+        let carried = carried.map(|(program, bytes)| ((*program).to_owned(), bytes.to_vec()));
+        let mut state = self.0.borrow_mut();
+        state.carried.insert(section.to_owned(), carried.collect());
     }
 
     /// The feed of `C`'s subscriptions: every one the view opens, before or
@@ -348,11 +374,9 @@ impl FakeHost {
 
     /// Every `C` the view asked, subscribed to or notified, in order.
     pub fn requests<C: Method>(&self) -> Vec<C::Request> {
-        self.0
-            .borrow()
-            .requests
-            .iter()
-            .filter(|r| matches::<C>(r))
+        let state = self.0.borrow();
+        (state.requests.iter())
+            .filter(|request| matches::<C>(&state, request))
             .map(|r| C::decode_request(&r.payload).expect("valid capability request"))
             .collect()
     }
@@ -614,6 +638,14 @@ impl FakeHost {
                 request.kind,
                 unread.unwrap_or_default(),
             );
+            let by_role = opened_link(request).filter(|link| names_a_role(&state, link));
+            assert!(
+                by_role.is_none(),
+                "the view hands `{}` a link by a role's name: {}. `Seat::mint` writes one at the \
+                 program that fills the role",
+                request.kind,
+                by_role.unwrap_or_default(),
+            );
             if let (Some(declared), Some((capability, _)), false) = (
                 &state.declared,
                 methods::Capability::of_kind(&request.kind),
@@ -628,7 +660,7 @@ impl FakeHost {
                     capability.as_str()
                 );
             }
-            let target = target_of(request);
+            let target = target_of(&state, request);
             let (kind, target) = (request.kind.as_str(), target.as_deref());
             let shown = || {
                 host.diagnostic(request.id)
@@ -805,6 +837,15 @@ pub(super) fn the_app_reads(link: &str) -> bool {
     opens_a_view || ducklink::Link::parse(link).is_ok()
 }
 
+/// Whether a link names as its program a role that a test says a program of another name fills.
+fn names_a_role(state: &State, link: &str) -> bool {
+    let Ok(link) = ducklink::Link::parse(link) else {
+        return false;
+    };
+    let filled = state.fills.get(link.program.as_str());
+    filled.is_some_and(|program| program.as_ref() != Some(&link.program))
+}
+
 fn answer<C: Method>(
     mut reply: impl FnMut(C::Request) -> Option<Result<C::Reply, Error>> + 'static,
 ) -> Handler {
@@ -859,7 +900,8 @@ fn bulk(state: &mut State, request: &Request) -> Option<Event> {
             payload: crate::wire::encode(&call),
         };
         state.requests.push(sent.clone());
-        let answer = find(&mut state.asks, "op.submit", Some(&step.target)).unwrap_or_else(|| {
+        let target = target_of(state, &sent);
+        let answer = find(&mut state.asks, "op.submit", target.as_deref()).unwrap_or_else(|| {
             panic!(
                 "unhandled step {index} of `op.bulk` to `{}`: say what its `op.submit` answers \
                  with `handle` or `refuse`",
@@ -1023,23 +1065,39 @@ fn writes(kind: &str) -> bool {
 }
 
 /// Whom a request is for: the trait it is asked by, whichever program fills that trait's role, or the
-/// program it names.
-fn target_of(request: &Request) -> Option<String> {
+/// program it names, or the role a test says that program fills.
+fn target_of(state: &State, request: &Request) -> Option<String> {
     match request.kind.as_str() {
         "program.changes" => crate::wire::decode_asked::<String>(&request.payload).ok(),
         "program.query" | "op.submit" | "chain.ask" | WATCH => {
             let call = crate::wire::decode_asked::<methods::Call>(&request.payload).ok()?;
             let by_trait = program::implements::Called::read(&call.body);
-            Some(by_trait.map_or(call.target, |called| called.of))
+            Some(match by_trait {
+                Some(called) => by_the_trait(&called.of),
+                None => asked_at(state, call.target),
+            })
         }
         _ => None,
     }
 }
 
-fn matches<C: Method>(request: &Request) -> bool {
+/// Where a test handles what `program` is asked: under its own name, or else under a role it fills.
+fn asked_at(state: &State, program: String) -> String {
+    let is_handled =
+        |name: &str| (state.asks.keys()).any(|(_, target)| target.as_deref() == Some(name));
+    if is_handled(&program) {
+        return program;
+    }
+    let fills = state.fills.iter();
+    let its = fills.filter(|(_, filled)| filled.as_ref() == Some(&program));
+    let mut its = its.map(|(role, _)| role).filter(|role| is_handled(role));
+    its.next().cloned().unwrap_or(program)
+}
+
+fn matches<C: Method>(state: &State, request: &Request) -> bool {
     let stands = request.kind == WATCH && C::KIND == "program.query";
-    (stands || request.kind == C::KIND)
-        && C::TARGET.is_none_or(|target| target_of(request).as_deref() == Some(target))
+    let (_, target) = key::<C>();
+    (stands || request.kind == C::KIND) && (target.is_none() || target_of(state, request) == target)
 }
 
 const WATCH: &str = "program.watch";
@@ -1209,12 +1267,12 @@ fn asks_for_its_networks_words(state: &State, target: Option<&str>, request: &Re
     }
     let is_question = matches!(request.kind.as_str(), "program.query" | WATCH);
     let asked = || methods::Query::<Asked>::decode_request(&request.payload);
-    is_question && matches!(asked(), Ok(Query::Spoken { .. }))
+    is_question && matches!(asked(), Ok(Query::Said { .. }))
 }
 
 fn asks_who_fills_a_role(state: &State, target: Option<&str>, request: &Request) -> bool {
-    use programs_contract::{Contract, PROGRAM, Query};
-    if target != Some(PROGRAM) || state.answers_who_fills {
+    use programs_role::{Contract, Query};
+    if target != Some(abi::role::PROGRAMS) || state.answers_who_fills {
         return false;
     }
     let is_question = matches!(request.kind.as_str(), "program.query" | WATCH);
@@ -1222,18 +1280,54 @@ fn asks_who_fills_a_role(state: &State, target: Option<&str>, request: &Request)
     is_question && matches!(asked(), Ok(Query::Filled))
 }
 
-/// What `programs` is asked that a test need not answer: who fills the roles, and which programs were
-/// renamed.
+/// What `programs` is asked that a test need not answer: who fills the roles, what the code of each
+/// program carries, and which programs were renamed.
 fn said_of_programs(state: &State, target: Option<&str>, request: &Request) -> Option<Vec<u8>> {
     match asks_who_fills_a_role(state, target, request) {
         true => Some(filled(state)),
-        false => no_program_was_renamed(state, target, request),
+        false => carried_by_each(state, target, request)
+            .or_else(|| no_program_was_renamed(state, target, request)),
     }
+}
+
+fn carried_by_each(state: &State, target: Option<&str>, request: &Request) -> Option<Vec<u8>> {
+    use programs_role::{CarriedSections, Contract, PageRows, Query, Reply, Section};
+    let is_question = matches!(request.kind.as_str(), "program.query" | WATCH);
+    let asked = (is_question & (target == Some(abi::role::PROGRAMS)))
+        .then(|| methods::Query::<Contract>::decode_request(&request.payload));
+    let Query::Carries {
+        programs, sections, ..
+    } = asked?.ok()?
+    else {
+        return None;
+    };
+    let every = state.carried.values().flat_map(BTreeMap::keys);
+    let asked_of = every.filter(|program| programs.is_empty() | programs.contains(program));
+    let held = |program: &String, section: &String| {
+        let bytes = state.carried.get(section)?.get(program)?;
+        Some(Section::Read(bytes.clone()))
+    };
+    let carried = asked_of
+        .collect::<BTreeSet<_>>()
+        .into_iter()
+        .map(|program| {
+            let sections = sections.iter();
+            CarriedSections {
+                program: program.clone(),
+                sections: sections
+                    .map(|section| held(program, section).unwrap_or(Section::Absent))
+                    .collect(),
+            }
+        });
+    Some(methods::encode(&Reply::Carries(PageRows {
+        items: carried.collect(),
+        next: None,
+    })))
 }
 
 /// Tells each read that asked who fills the roles, where a test changed that.
 fn tells_who_fills(state: &mut State) {
-    let of = programs_contract::PROGRAM;
+    let of = abi::role::PROGRAMS;
     let mut watchers = state.standing.remove(of).unwrap_or_default();
     let answer = filled(state);
     for watcher in &mut watchers {
@@ -1257,7 +1351,8 @@ fn no_program_was_renamed(
     target: Option<&str>,
     request: &Request,
 ) -> Option<Vec<u8>> {
-    use programs_contract::{Contract, PROGRAM, Query, Reply};
+    use programs_role::{Contract, Query, Reply};
+    const PROGRAM: &str = abi::role::PROGRAMS;
     let given = ("program.query".to_owned(), Some(PROGRAM.to_owned()));
     let is_question = matches!(request.kind.as_str(), "program.query" | WATCH);
     let is_unanswered = is_question & (target == Some(PROGRAM)) & !state.asks.contains_key(&given);
@@ -1274,21 +1369,26 @@ fn no_program_was_renamed(
 }
 
 /// Each role a test says a program fills, and each name it handles, as a role filled by the program so
-/// called: no namespaced name is a role's.
+/// called: no namespaced name is a role's. The one that says who fills them fills a role itself.
 fn filled(state: &State) -> Vec<u8> {
-    let named = state.asks.keys().filter_map(|(_, target)| target.clone());
+    let named = state
+        .asks
+        .keys()
+        .filter_map(|(_, target)| target.as_deref());
+    let named = named.map(|name| name.strip_suffix(BY_ITS_TRAIT).unwrap_or(name).to_owned());
+    let named = named.chain([abi::role::PROGRAMS.to_owned()]);
     let named = named.filter(|name| !name.contains('/'));
     let mut fills: BTreeMap<String, Option<String>> =
         named.map(|name| (name.clone(), Some(name))).collect();
     fills.extend(state.fills.clone());
     let filled = fills.into_iter().filter_map(|(role, program)| {
-        Some(programs_contract::Filled {
+        Some(programs_role::Filled {
             role,
             program: program?,
             office: false,
         })
     });
-    methods::encode(&programs_contract::Reply::Filled(filled.collect()))
+    methods::encode(&programs_role::Reply::Filled(filled.collect()))
 }
 
 /// A network that puts no line of its own.
@@ -1354,16 +1454,23 @@ pub struct Standings<P> {
 }
 
 impl<P: methods::Interface> Standings<P> {
+    fn asked() -> Option<String> {
+        key::<methods::Query<P>>().1
+    }
+
     /// What the program was asked moves, and what was asked by a trait whose role a test says it
     /// [`fills`](FakeHost::fills).
     pub fn moved(&self) -> Vec<<methods::Query<P> as Method>::Request> {
         let mut state = self.host.0.borrow_mut();
-        let said = moved(&mut state, |program| program == P::NAME);
+        let its = Self::asked();
+        let said = moved(&mut state, |asked| Some(asked) == its.as_deref());
         let roles = state.fills.clone().into_iter();
-        let its = roles.filter(|(_, program)| program.as_deref() == Some(P::NAME));
-        let its: Vec<String> = its.map(|(role, _)| role).collect();
+        let its = roles.filter(|(_, program)| *program == its);
+        let its = its.flat_map(|(role, _)| [by_the_trait(&role), role]);
+        let its: Vec<String> = its.collect();
         moved(&mut state, |asked| its.iter().any(|role| role == asked));
-        let blocks = find(&mut state.streams, "program.changes", Some(P::NAME)).cloned();
+        let named = <methods::Query<P> as Method>::TARGET;
+        let blocks = find(&mut state.streams, "program.changes", named).cloned();
         let ids = blocks.map_or(Vec::new(), |stream| stream.borrow().ids.clone());
         let nothing_named = methods::Changes::<P>::encode_reply(&None);
         state
@@ -1381,7 +1488,8 @@ impl<P: methods::Interface> Standings<P> {
     pub fn could_not_answer(&self) {
         let mut state = self.host.0.borrow_mut();
         let state = &mut *state;
-        let watchers = state.standing.get(P::NAME).into_iter().flatten();
+        let watchers = Self::asked().and_then(|asked| state.standing.get(&asked));
+        let watchers = watchers.into_iter().flatten();
         let moved = watchers.map(|watcher| Event::Response {
             id: watcher.id,
             result: Ok(crate::wire::encode(&methods::Pushed(None))),
@@ -1391,12 +1499,9 @@ impl<P: methods::Interface> Standings<P> {
     }
 
     pub fn standing(&self) -> usize {
-        self.host
-            .0
-            .borrow()
-            .standing
-            .get(P::NAME)
-            .map_or(0, Vec::len)
+        let state = self.host.0.borrow();
+        let standing = Self::asked().and_then(|asked| state.standing.get(&asked));
+        standing.map_or(0, Vec::len)
     }
 }
 
@@ -1598,6 +1703,42 @@ mod tests {
         );
         assert!(
             matches!(&events[1], Event::Response { id: 2, result: Ok(bytes), done: true } if Query::<Second>::decode_reply(bytes).unwrap() == "second:two")
+        );
+    }
+
+    struct ByTheTrait;
+    impl methods::Interface for ByTheTrait {
+        const NAME: &'static str = "first";
+        const TRAIT: Option<&'static str> = Some("first");
+        type Op = ();
+        type Query = u64;
+        type Reply = u64;
+    }
+
+    #[test]
+    fn what_is_asked_by_a_trait_has_a_handler_beside_that_of_a_role_called_the_same() {
+        let host = FakeHost::default();
+        host.handle::<Query<First>>(|query| Ok(format!("first:{query}")));
+        host.handle::<Query<ByTheTrait>>(|query| Ok(query + 1));
+        host.accept(
+            &Frame {
+                requests: vec![
+                    request::<Query<ByTheTrait>>(1, 6),
+                    request::<Query<First>>(2, "one".into()),
+                ],
+                ..Frame::default()
+            },
+            &crate::host::Host::default(),
+            None,
+        );
+        assert_eq!(host.requests::<Query<ByTheTrait>>(), [6]);
+        assert_eq!(host.requests::<Query<First>>(), ["one"]);
+        let events = host.take_events();
+        assert!(
+            matches!(&events[0], Event::Response { id: 1, result: Ok(bytes), done: true } if Query::<ByTheTrait>::decode_reply(bytes).unwrap() == 7)
+        );
+        assert!(
+            matches!(&events[1], Event::Response { id: 2, result: Ok(bytes), done: true } if Query::<First>::decode_reply(bytes).unwrap() == "first:one")
         );
     }
 

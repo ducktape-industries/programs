@@ -1,7 +1,7 @@
 //! A working value of each op and query, as `#[tool_op]` and `#[tool_query]` name them: what an
 //! agent edits rather than build one from the schema. Each works as it stands where `forge` runs.
 use abi::open::Open;
-use scheduler_contract::RunRefused;
+use scheduler_role::RunRefused;
 use store::PageRequest;
 use store::labels::LinkPreviews;
 

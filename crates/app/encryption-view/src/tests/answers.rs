@@ -1,6 +1,6 @@
 //! What the code of encryption answers other programs' code on a device of the sitting account.
 use encryption_client::testing::{Device, KEEPER, Own, owns};
-use encryption_contract::{Ask, NO_KEY, NOT_ALLOWED, Sealed, Until};
+use encryption_role::{Ask, NO_KEY, NOT_ALLOWED, Sealed, Until};
 use program::abi;
 use view::methods::{HostRandom, WaitDevice};
 use view::testing::TestAnswers;

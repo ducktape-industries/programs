@@ -34,7 +34,7 @@ fn run() -> Result<(), String> {
     let mut founded = derive::founded(&founding)?;
     founded.retain(|name| !outside.contains(&name.as_str()));
     for (seat, optional, each) in [
-        ("founding", false, "each program"),
+        ("founding", false, "each program and role"),
         ("program-parts", true, "each program with `optional = true`"),
     ] {
         let manifest = crates.join("sdk").join(seat).join("Cargo.toml");
@@ -42,7 +42,7 @@ fn run() -> Result<(), String> {
             .map_err(|why| format!("{}: {why}", manifest.display()))?;
         if !unlinked.is_empty() {
             return Err(format!(
-                "{seat} reads a program's schema from its crate, so crates/sdk/{seat}/Cargo.toml links {each}; it lacks {}",
+                "{seat} reads a schema from its crate, so crates/sdk/{seat}/Cargo.toml links {each}; it lacks {}",
                 unlinked.join(", ")
             ));
         }
@@ -52,7 +52,7 @@ fn run() -> Result<(), String> {
     let coupled = derive::coupled(&[&crates, &examples], &[&workspace, &examples])?;
     if !coupled.is_empty() {
         return Err(format!(
-            "a program is spoken to by its contract crate, its folder's contract/, which any program that honours it can stand behind; its code is linked by its own crates, by {} and by tests' [dev-dependencies]: {}",
+            "a program is asked by its role's crate, by a trait or by its contract crate, its folder's contract/, which any program that honours it can stand behind; its code is linked by its own crates, by {} and by tests' [dev-dependencies]: {}",
             derive::SEATS.join(", "),
             coupled.join(", ")
         ));
@@ -86,7 +86,9 @@ fn run() -> Result<(), String> {
     if let Some(why) = derive::reads_the_absent(&found, &reads, &founded, &views) {
         return Err(why);
     }
-    let interfaces = derive::interfaces(&programs) + &derive::guides(&found.guides);
+    let interfaces = derive::interfaces(&programs)
+        + &derive::roles_interfaces(&found.roles)
+        + &derive::guides(&found.guides);
     fs::write(out.join("interfaces.rs"), interfaces)
         .map_err(|why| format!("interfaces.rs: {why}"))?;
     fs::write(out.join("seats.rs"), derive::seats(&found)?)

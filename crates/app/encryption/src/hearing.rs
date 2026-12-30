@@ -1,7 +1,7 @@
 //! What encryption hears: the program at the role `mls` says that an account's own key moved, and each
 //! thing that account opens is looked at again. It carries no fact, since each look asks the owner.
 use ::program::{Error, ExecCtx, invalid};
-use mls_contract::{ACCOUNT_KEY_KIND, AccountKeyMoved, ROLE};
+use mls_role::{ACCOUNT_KEY_KIND, AccountKeyMoved, ROLE};
 use subscriber_trait::Announcement;
 use subscriptions_trait::{Hears, Place, seated};
 

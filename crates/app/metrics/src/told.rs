@@ -3,9 +3,10 @@
 //! computer tells those at a time, and another takes over once it missed a round.
 use std::collections::{BTreeMap, BTreeSet};
 
-use ::program::{Error, ExecCtx, ProgramId, QueryCtx, invalid, unauthorized, wrong_state};
-use halo_contract::{Query as Halo, Reply as FromHalo, beside};
-use valset_contract::{Query as Valset, Reply as FromValset};
+use ::program::{Error, ExecCtx, ProgramId, QueryCtx, code, invalid, unauthorized};
+use halo_queue::{computer_of, placed_on};
+use halo_role::ask;
+use validators_role::Computer as Known;
 
 use crate::shelf::{self, Reading, Shelf, Teller, ToldOn, read_as, slot_at};
 use crate::spread::Buckets;
@@ -15,53 +16,36 @@ use crate::{
     telling, work,
 };
 
-/// A computer by the key [`halo_contract::computer`] names it by.
+/// A computer by the key [`halo_role::computer`] names it by.
 pub(crate) struct Computer(pub(crate) Vec<u8>);
 
 impl Computer {
-    pub(crate) fn of(halo: &[u8], node: Option<Vec<u8>>) -> Self {
-        Self(halo_contract::computer(halo, node))
-    }
-}
-
-pub(crate) fn beside_asked(key: &[u8]) -> Halo {
-    Halo::Beside { key: key.to_vec() }
-}
-
-pub(crate) fn beside_told(answer: FromHalo) -> Result<Option<Vec<u8>>, Error> {
-    match answer {
-        FromHalo::Beside(other) => Ok(other),
-        _ => Err(wrong_state(
-            "the halo role answered Beside with another reply",
-        )),
-    }
-}
-
-pub(crate) fn member_asked(Computer(key): &Computer) -> Valset {
-    Valset::Membership { key: key.clone() }
-}
-
-pub(crate) fn member_told(answer: FromValset) -> Result<bool, Error> {
-    match answer {
-        FromValset::Membership(held) => Ok(held.is_some()),
-        _ => Err(wrong_state(
-            "the validators role answered Membership with another reply",
-        )),
+    /// None for one that is no member of the network.
+    pub(crate) fn of(key: Vec<u8>, known: Option<Known>) -> Option<Self> {
+        let is_a_member = known.is_some_and(|known| known.is_a_member());
+        is_a_member.then_some(Self(key))
     }
 }
 
 fn computer(ctx: &QueryCtx, halo: &[u8]) -> Result<Option<Computer>, Error> {
-    if halo_queue::placed_on(ctx, halo)?.is_none() {
+    if placed_on(ctx, halo)?.is_none() {
         return Ok(None);
     }
-    let computer = Computer::of(halo, beside(ctx, halo)?);
-    let validators = ctx.env().role(abi::role::VALIDATORS)?.clone();
-    let is_member = member_told(ctx.query(validators, &member_asked(&computer))?)?;
-    Ok(is_member.then_some(computer))
+    let key = computer_of(ctx, halo)?;
+    let known = validators_role::computer(ctx, &key)?;
+    Ok(Computer::of(key, known))
+}
+
+/// The halo of a computer known by its node's key, none too where the halo role keeps no such pairs.
+fn halo_beside(ctx: &QueryCtx, key: &[u8]) -> Result<Option<Vec<u8>>, Error> {
+    match ctx.ask_role(ask::Beside { key: key.to_vec() }) {
+        Err(refused) if refused.code == code::UNSUPPORTED => Ok(None),
+        answer => answer,
+    }
 }
 
 pub(crate) fn tells(ctx: &QueryCtx, key: &[u8]) -> Result<bool, Error> {
-    let halo = beside(ctx, key)?.unwrap_or_else(|| key.to_vec());
+    let halo = halo_beside(ctx, key)?.unwrap_or_else(|| key.to_vec());
     Ok(computer(ctx, &halo)?.is_some())
 }
 

@@ -70,15 +70,10 @@ pub(crate) fn set(ctx: &ExecCtx, key: SealingKey) -> Result<(), Error> {
 /// Whether devices of the account can come to share a key: a person's can, and an agent's once it
 /// has a signing key of its own.
 pub(crate) fn may_come(ctx: &QueryCtx, account: AccountNumber) -> Result<bool, Error> {
-    let asked = Identity::Get { number: account };
-    match ctx.query(identity_contract::PROGRAM, &asked)? {
-        Identitys::Account(found) => Ok(found.is_some_and(|found| {
-            let signs_itself = !found.keys().is_empty();
-            let has_devices = found.being().is_some_and(|being| being.has_devices());
-            signs_itself & has_devices
-        })),
-        _ => Err(invalid("identity answered Get with another reply")),
-    }
+    Ok(identity_role::known(ctx, account)?.is_some_and(|known| {
+        let has_devices = known.nature().is_some_and(|nature| nature.has_devices());
+        has_devices & (known.keys > 0)
+    }))
 }
 
 /// The keys of those of `accounts` that a value may be sealed to now.

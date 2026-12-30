@@ -8,10 +8,11 @@ use ::program::{Error, section};
 use abi::version::Version;
 
 use super::landed::{all_landed, runs, tell, unlanded};
+use super::over::by;
 use super::protocols::{BELLS, asking, speaking_in};
 use super::since::upgrading;
 use super::*;
-use crate::{Pending, Step};
+use crate::{NOTICE, Pending, Step};
 
 const PROGRAMS_OF_A_NETWORK: usize = 60;
 const NOW: u64 = 6;
@@ -271,4 +272,90 @@ fn a_trait_goes_in_one_op_with_the_last_that_asks_by_it_and_not_before() {
     assert_eq!(run, [Some(bells.silent), Some(bells.speaks)]);
     tell(&store, LANDS + 1, all_landed());
     assert_eq!(runs(&store, LANDS + 1, FILLER), Some(bells.silent));
+}
+
+fn schedules(store: &MockHost, now: u64, changes: Vec<Step>) -> Result<Vec<String>, Error> {
+    let set = Op::Schedule { blocks: 1, changes };
+    store.attempt(|| Programs::execute(&store.exec(authority(now)), set))?;
+    Ok(abi::decode(&store.borrow().output).unwrap())
+}
+
+#[test]
+fn a_change_somebody_made_meanwhile_is_done_asked_for_alone_or_among_others() {
+    let (store, _, bells) = bells(filled_by_the_silent);
+    let made = becomes(&store, FILLER, bells.speaks);
+    set_together(&store, NOW, vec![made.clone()]).unwrap();
+    tell(&store, LANDS, all_landed());
+    let nobody = Vec::<String>::new();
+    let now = LANDS + 1;
+    assert_eq!(
+        schedules(&store, now, vec![made.clone()]),
+        Ok(nobody.clone())
+    );
+    assert_eq!(waiting(&store, now), []);
+    let other = becomes(&store, OTHER, bells.silent);
+    assert_eq!(schedules(&store, now, vec![made, other]), Ok(nobody));
+    let still: Vec<String> = waiting(&store, now)
+        .into_iter()
+        .map(|one| one.change.program().to_owned())
+        .collect();
+    assert_eq!(still, [OTHER]);
+    assert_eq!(unlanded(&store, now), []);
+}
+
+#[test]
+fn one_change_alone_that_cannot_be_made_is_refused_and_not_left_out() {
+    let (store, _, bells) = bells(|bells| {
+        vec![
+            publish(FILLER, bells.speaks, &[BELLS]),
+            Change::Set(entry(ASKER, bells.asks)),
+        ]
+    });
+    fold_to(&store, NOW);
+    let gives_up = becomes(&store, FILLER, bells.silent);
+    let refused = schedules(&store, NOW, vec![gives_up]).unwrap_err();
+    let why = refused.message;
+    assert!(why.contains("acme/asker asks bells by a trait"), "{why}");
+    assert_eq!(unlanded(&store, NOW), []);
+    let nothing = schedules(&store, NOW, Vec::new()).unwrap_err();
+    assert_eq!(nothing.code, code::INVALID_INPUT);
+}
+
+#[test]
+fn several_of_which_none_can_be_made_are_refused_with_nothing_kept_of_them() {
+    let (store, _, bells) = bells(filled_by_the_silent);
+    fold_to(&store, NOW);
+    let mut moved = becomes(&store, FILLER, bells.speaks);
+    moved.expected = Some(bells.asks);
+    let mut needs_it = becomes(&store, OTHER, bells.silent);
+    needs_it.after = vec![FILLER.to_owned()];
+    let refused = schedules(&store, NOW, vec![moved, needs_it]).unwrap_err();
+    assert_eq!(refused.code, code::WRONG_STATE);
+    assert_eq!(unlanded(&store, NOW), []);
+}
+
+#[test]
+fn an_account_that_sends_anothers_program_beside_its_own_is_refused_and_lists_nothing() {
+    let (store, _, bells) = bells(filled_by_the_silent);
+    fold_to(&store, NOW);
+    let its_own = Step {
+        change: Change::Set(entry("ada/new", bells.silent)),
+        expected: None,
+        after: Vec::new(),
+    };
+    let anothers = becomes(&store, FILLER, bells.speaks);
+    for expected in [anothers.expected, Some(bells.asks)] {
+        let anothers = Step {
+            expected,
+            ..anothers.clone()
+        };
+        let set = Op::Schedule {
+            blocks: NOTICE,
+            changes: vec![its_own.clone(), anothers],
+        };
+        let refused = store.refused(|| Programs::execute(&store.exec(by(7, NOW)), set));
+        assert_eq!(refused.code, code::UNAUTHORIZED, "{}", refused.message);
+        assert_eq!(unlanded(&store, NOW), []);
+        assert_eq!(waiting(&store, NOW), []);
+    }
 }

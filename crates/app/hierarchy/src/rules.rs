@@ -954,9 +954,14 @@ fn trail(ctx: &QueryCtx, filed: &str) -> Result<Option<Vec<Step>>, Error> {
 }
 
 fn above(ctx: &QueryCtx, filed: &str) -> Result<Option<Vec<Above>>, Error> {
-    let Some(mut parent) = filed_under(ctx, filed)? else {
-        return Ok(None);
-    };
+    match filed_under(ctx, filed)? {
+        Some(parent) => what_it_is_in(ctx, parent).map(Some),
+        None => Ok(None),
+    }
+}
+
+/// `parent` and all it is within, from the top down.
+fn what_it_is_in(ctx: &QueryCtx, mut parent: Parent) -> Result<Vec<Above>, Error> {
     let mut within = Vec::new();
     loop {
         parent = match parent {
@@ -978,7 +983,7 @@ fn above(ctx: &QueryCtx, filed: &str) -> Result<Option<Vec<Above>>, Error> {
         };
     }
     within.reverse();
-    Ok(Some(within))
+    Ok(within)
 }
 
 type Trails = Vec<(String, Option<Vec<Step>>)>;
@@ -998,16 +1003,23 @@ pub(crate) fn trails(ctx: &QueryCtx, addresses: &[String]) -> Result<Trails, Err
 /// What something sits within, from the top down, and its position there.
 pub(crate) type Located = (Vec<Above>, Vec<u8>);
 
-pub(crate) fn located(ctx: &QueryCtx, filed: &str) -> Result<Option<Located>, Error> {
-    let child = Child::Entry(filed.to_owned());
-    if !Reader::of(ctx).sees_child(&child)? {
+pub(crate) fn located(ctx: &QueryCtx, child: &Child) -> Result<Option<Located>, Error> {
+    if !Reader::of(ctx).sees_child(child)? {
         return Ok(None);
     }
-    let Some(within) = above(ctx, filed)? else {
-        return Ok(None);
-    };
-    let entry = stored_entry(ctx, &address::read(filed)?.key())?;
-    Ok(entry.map(|entry| (within, entry.position)))
+    Ok(match child {
+        Child::Folder(folder) => match standing_folder(ctx, *folder)? {
+            Some(row) => Some((what_it_is_in(ctx, under(row.parent))?, row.position)),
+            None => None,
+        },
+        Child::Entry(filed) => match above(ctx, filed)? {
+            Some(within) => {
+                let entry = stored_entry(ctx, &address::read(filed)?.key())?;
+                entry.map(|entry| (within, entry.position))
+            }
+            None => None,
+        },
+    })
 }
 
 fn holds_what_goes_on(ctx: &QueryCtx, address: &str) -> Result<bool, Error> {

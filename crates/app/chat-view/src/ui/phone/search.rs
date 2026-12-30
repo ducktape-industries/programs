@@ -8,7 +8,7 @@ use view::{FontWeight, HighlightStyle};
 use crate::ui::Sides;
 use crate::words;
 use crate::{Chat, Hits};
-use conversations_contract::MsgRow;
+use messaging_trait::Message;
 use view::design::Ladder;
 
 const CHIP: Pixels = px(32.);
@@ -202,7 +202,7 @@ fn list(chat: &Chat, hits: &Hits, cx: &mut Context<Chat>, theme: &Theme, ladder:
 
 fn hit(
     chat: &Chat,
-    row: &MsgRow,
+    row: &Message,
     cx: &mut Context<Chat>,
     theme: &Theme,
     ladder: &Ladder,
@@ -211,11 +211,17 @@ fn hit(
     let author = names.author(&row.author);
     let (id, seq) = (crate::place::of(row), row.seq);
     let key = format!("chat-search-hit-{id}-{seq}");
+    let room = match crate::place::is_room(&id) {
+        true => chat.room_name(&id),
+        false => {
+            let said_in = crate::search::said_in(row);
+            said_in.unwrap_or(words::UNNAMED_PLACE.said()).to_owned()
+        }
+    };
     let open = cx.listener(move |chat, _: &ClickEvent, _window, cx| {
         cx.notify();
         chat.open_at(id.clone(), seq, cx)
     });
-    let room = chat.room_name(&crate::place::of(row));
     let day = design::day(row.time);
     let said = chat.hit_words(row);
     let named = say!(author_in_room_day, author, room, day);

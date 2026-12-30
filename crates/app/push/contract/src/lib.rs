@@ -1,9 +1,7 @@
-//! The push wire between a network's sender, the app publisher's relay (pushd) and a device: the
-//! batch the sender signs and the receipt the relay answers, what a device and the sender seal to
-//! each other (`device`), what its person saw (`seen`), the cards it shows (`cards`), and what it
-//! asks of the push role (`interface`).
+//! The push program's interface, and the wire between a network's sender and the app publisher's relay
+//! (pushd): the batch the sender signs and the receipt the relay answers. What a device asks, and what
+//! it and the sender seal to each other, is the role's (`push-role`), whichever program fills it.
 pub mod cards;
-mod device;
 pub mod devices;
 mod interface;
 mod seen;
@@ -18,9 +16,14 @@ use base64::engine::general_purpose::URL_SAFE_NO_PAD as URL;
 use borsh::{BorshDeserialize, BorshSchema, BorshSerialize};
 use cards::{Card, Shown};
 use crosspond_trait::Delivery;
-pub use device::*;
 use devices::{Device, Retired};
 pub use interface::*;
+use notifications_trait::ToCarry;
+pub use push_role::{
+    Address, Authority, CARRIED, End, Enrolled, EnrolledCard, Enrollment, Holder, Key, LEAST,
+    Letter, Opened, Path, ROLE, Reads, Registration, RelayAt, Routed, SaidBy, Saw, Says, Sealed,
+    Token, Told, What, carried, uncarried, words,
+};
 pub use seen::*;
 use store::progress::ProgressAsk;
 use store::{PageRequest, PageResponse};
@@ -35,42 +38,6 @@ const SENDER_QUERY: u8 = 1;
 const AUTHORITY_REPLY: u8 = 1;
 const ADDRESS: &str = "@ducktape-industries/task/12";
 
-pub type Key = [u8; 32];
-
-#[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
-pub struct End {
-    pub network: NetworkId,
-    pub link: LinkId,
-}
-
-#[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
-pub enum Path {
-    Local { network: Vec<u8> },
-    Linked { source: End, relay: End },
-}
-
-impl Path {
-    pub fn received_on(&self) -> Option<LinkId> {
-        match self {
-            Self::Local { .. } => None,
-            Self::Linked { relay, .. } => Some(relay.link),
-        }
-    }
-
-    pub fn sending_network(&self) -> &[u8] {
-        match self {
-            Self::Local { network } => network,
-            Self::Linked { source, .. } => &source.network,
-        }
-    }
-}
-
-#[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
-pub struct Authority {
-    pub path: Path,
-    pub key: Key,
-}
-
 /// What the relay asks a provider to wake a device for, since it cannot open the letter.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize)]
 pub enum Class {
@@ -82,54 +49,6 @@ pub enum Class {
     RingOver,
     /// A card the device shows moves on; its letter is a `Progress`, sealed to the card.
     Card(Shown),
-}
-
-#[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
-pub enum Address {
-    Apple {
-        token: String,
-        sandbox: bool,
-        voip: Option<String>,
-    },
-    Android {
-        token: String,
-    },
-    Web {
-        endpoint: String,
-        p256dh: Vec<u8>,
-        auth: Vec<u8>,
-    },
-    /// One Live Activity of an Apple device.
-    AppleCard {
-        token: String,
-        sandbox: bool,
-    },
-}
-
-#[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
-pub struct Token {
-    pub network: Vec<u8>,
-    pub address: Address,
-}
-
-impl Token {
-    pub fn seal(
-        &self,
-        relay: &Key,
-        random: &delivery::Seeds,
-    ) -> Result<Sealed<Open<Token>>, delivery::Refused> {
-        let recipient = delivery::node_recipient(relay)?;
-        delivery::seal(recipient, random, &abi::encode(&Open::of(self))).map(Sealed::new)
-    }
-
-    pub fn open(seed: &[u8; 32], network: &[u8], sealed: &[u8]) -> Option<Address> {
-        let plain = delivery::open_as_node(seed, sealed).ok()?;
-        let token: Self = match abi::decode::<Open<Self>>(&plain) {
-            Ok(token) => token.read()?,
-            Err(_) => abi::decode(&plain).ok()?,
-        };
-        (token.network == network).then_some(token.address)
-    }
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize)]
@@ -309,6 +228,12 @@ pub enum Query {
     #[ask(Reply::Handed(Option<Open<Handed>>))]
     #[tool_query(description = "The batch of notices this network handed to the relay last, by the sending key and its number there, the block of its newest try in at, and how it stands: out while the relay has not answered, over once it took it or said that it never will, failed with why where the relay was down, answered with a fault or was cut off. A failed one is handed again at once and as often as it fails, and no later notice goes before it, so nothing that was to ring is lost while the relay is away. Null before the first. What to read when phones stay quiet though Waking answers a key.", example = handed_example)]
     Handed,
+    #[ask(Reply::ToCarry(ToCarry))]
+    #[tool_query(description = "To the sending computer alone: of the limit notices after number after, whomever they are to, those that phones are woken for, as the program at the notifications role answers push by its trait. A limit of 0 answers the newest number alone, which the sending computer follows, so that each notice wakes it. Anyone else reads their own notices with that program's ToldSince.", example = to_carry_example)]
+    ToCarry { after: u64, limit: u64 },
+    #[ask(Reply::Received(Option<Received>))]
+    #[tool_query(description = "To the sending computer alone: through which notice a device of the account's showed them last, and which one, so that an alert first gives the person a moment to see it there. Null where none did.", example = received_example)]
+    Received { account: u64 },
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
@@ -326,6 +251,8 @@ pub enum Reply {
     RouteAsked(Option<Open<RouteAsked>>),
     Waking(Option<Open<Waking>>),
     Handed(Option<Open<Handed>>),
+    ToCarry(ToCarry),
+    Received(Option<Received>),
 }
 
 fn route_through_example() -> Op {
@@ -359,6 +286,17 @@ fn waking_example() -> Query {
 
 fn handed_example() -> Query {
     Query::Handed
+}
+
+fn to_carry_example() -> Query {
+    Query::ToCarry {
+        after: 41,
+        limit: 100,
+    }
+}
+
+fn received_example() -> Query {
+    Query::Received { account: 15 }
 }
 
 fn set_route_example() -> Op {

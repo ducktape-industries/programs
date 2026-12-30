@@ -2,6 +2,7 @@
 //! and as it closes, each is sent `Settled` under its deliver prefix the block after, through the
 //! scheduler, so nothing an extension does runs in, waits on or refuses a harness frame.
 use ::program::{Error, ExecCtx, QueryCtx, Reply as Wanted};
+use scheduler_role::When;
 
 use crate::state::EXTENSIONS;
 use crate::{Body, Extension, Frame, Settled, ThreadRow};
@@ -57,10 +58,11 @@ pub(crate) fn settled(ctx: &ExecCtx, thread: u64) -> Result<(), Error> {
     let settled = abi::encode(&Settled { thread });
     let height = ctx.env().height + 1;
     for extension in extensions {
-        let schedule = scheduler_contract::Op::Schedule {
-            height,
+        let schedule = scheduler_role::Op::Book {
+            when: When::Height(height),
             target: extension.program,
             payload: [extension.deliver, settled.clone()].concat(),
+            told: None,
         };
         ctx.emit(scheduler.clone(), &schedule, Wanted::None);
     }

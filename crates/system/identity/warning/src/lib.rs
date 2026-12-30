@@ -9,12 +9,11 @@ mod tests;
 use std::collections::BTreeSet;
 
 use describe::{DRAWN, Description, Value, around};
-use identity_contract::{AccountNumber, Holder, NamedOp, Op, Rights};
+use identity_contract::{AccountNumber, Change, Holder, NamedOp, Op, Opening, Rights};
+
+use validators_role::VOTE;
 
 use crate::sentences::PACK;
-
-/// The op that casts a validator's vote, as a person entrusts it.
-const VOTE: (&str, &str) = (valset_contract::PROGRAM, "vote");
 
 describe::export!(Op, warning, counts = identity_contract::counts);
 
@@ -34,7 +33,11 @@ pub fn warning(op: &Op) -> Description {
         }),
         Op::Revoke { account } => revoked(std::slice::from_ref(account)),
         Op::RevokeMany { accounts } => revoked(accounts),
-        Op::Suspend { account } => said(|| {
+        Op::Pause {
+            account,
+            paused: true,
+        }
+        | Op::Suspend { account } => said(|| {
             [
                 around(
                     say!(who_stops_until_resumed, who = DRAWN),
@@ -46,16 +49,15 @@ pub fn warning(op: &Op) -> Description {
         Op::SetScript {
             account,
             script: None,
-        } => said(|| {
-            [
-                around(
-                    say!(who_stops_running, who = DRAWN),
-                    &[Value::Account(*account)],
-                ),
-                vec![Value::text(say!(no_program_acts_for_it))],
-            ]
-        }),
-        Op::AddEphemeralKey { rights, .. } => said(|| {
+        } => runs_no_more(*account),
+        Op::SetAccount { account, changes } if ends_without_a_script(changes) => {
+            runs_no_more(*account)
+        }
+        Op::SetEphemeralKey {
+            opens: Some(Opening { rights, .. }),
+            ..
+        }
+        | Op::AddEphemeralKey { rights, .. } => said(|| {
             let does = match rights {
                 Rights::Read => say!(link_lets_anyone_read),
                 Rights::Other(_) => say!(link_lets_anyone_do_more),
@@ -95,11 +97,14 @@ pub fn warning(op: &Op) -> Description {
             script: Some(_), ..
         }
         | Op::Create { .. }
+        | Op::MakeAgent { .. }
         | Op::CreateAgent { .. }
         | Op::AddKey { .. }
         | Op::SetName { .. }
+        | Op::SetAccount { .. }
         | Op::SetProfile { .. }
         | Op::SetAvatar { .. }
+        | Op::Pause { paused: false, .. }
         | Op::Resume { .. }
         | Op::SetOwnership { .. }
         | Op::AnswerParty { .. }
@@ -125,10 +130,12 @@ pub fn warning(op: &Op) -> Description {
         | Op::SealToRecoveryKey { .. }
         | Op::NodeAccount { .. }
         | Op::ResourceAccount { .. }
+        | Op::SetComputer { .. }
         | Op::NodeInvited { .. }
         | Op::Invite { .. }
         | Op::InviteNode { .. }
         | Op::WithdrawInvite { .. }
+        | Op::SetEphemeralKey { opens: None, .. }
         | Op::RemoveEphemeralKey { .. }
         | Op::CreateInvited { .. }
         | Op::AddKeyInvited { .. }
@@ -138,6 +145,7 @@ pub fn warning(op: &Op) -> Description {
         | Op::CarryOn
         | Op::TakeBack { .. }
         | Op::GiveBack { .. }
+        | Op::ActAs { .. }
         | Op::ActFor { .. }
         | Op::UseEntrusted { .. }
         | Op::AgreeAhead { .. }
@@ -155,6 +163,27 @@ fn guards(keys: Vec<&Vec<u8>>) -> Description {
             around(say!(keys_can_approve_as_you, count, keys = DRAWN), &keys),
             vec![Value::text(say!(only_keys_like_this_do_from_now_on))],
             vec![Value::text(say!(losing_them_all_is_for_good))],
+        ]
+    })
+}
+
+/// Whether the last word these changes say of a script is that there is none.
+fn ends_without_a_script(changes: &[Change]) -> bool {
+    let mut scripts = changes.iter().filter_map(|change| match change {
+        Change::Script(script) => Some(script),
+        _ => None,
+    });
+    scripts.next_back() == Some(&None)
+}
+
+fn runs_no_more(account: AccountNumber) -> Description {
+    said(|| {
+        [
+            around(
+                say!(who_stops_running, who = DRAWN),
+                &[Value::Account(account)],
+            ),
+            vec![Value::text(say!(no_program_acts_for_it))],
         ]
     })
 }
@@ -202,9 +231,7 @@ fn agreed_ahead(others: &[AccountNumber], whose_not: fn() -> &'static str) -> De
 }
 
 fn entrusted(to: Holder, managed_by: Option<AccountNumber>, ops: &[NamedOp]) -> Description {
-    let (program, vote) = VOTE;
-    let is_a_vote = |named: &NamedOp| named.program == program && named.op == vote;
-    let votes = ops.iter().any(is_a_vote);
+    let votes = ops.iter().any(|named| named.op == VOTE);
     let programs: BTreeSet<String> = ops.iter().map(|named| named.program.clone()).collect();
     said(|| {
         let (head, decides) = match to {

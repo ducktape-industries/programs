@@ -1,6 +1,6 @@
 //! Expo `app/account/index.tsx`: the Account screen. Its title row with the
-//! network under it, the strip of panes (Account; Approvals, for a person; Notifications, Agents
-//! and Policies, for an account; Invites), and the Account pane: who the seated key is and
+//! network under it, the strip of panes (Account; Notifications and Agents, for an account) with
+//! the ways to what other screens show after them, and the Account pane: who the seated key is and
 //! its keys, what it runs, blocks and ends (`ui/trust.rs`), or what stands in for them.
 //!
 //! Reads the seat (`view.account`), the session (the network's name, this
@@ -25,28 +25,6 @@ use crate::words;
 const PAGE: &str = "settings/page";
 const THIS_DEVICE: Words = crate::sentences::phone;
 
-fn invites(
-    view: &Settings,
-    cx: &mut Context<Settings>,
-    ladder: &Ladder,
-    theme: &Theme,
-) -> AnyElement {
-    let inset = || div().px(design::space::BLOCK);
-    let device = crate::ui::device_invite(view, cx, theme, ladder);
-    let page = column("settings/invites").child(inset().child(device));
-    if view.session.account.is_none() {
-        return page.into_any_element();
-    }
-    let title = say!(add_computer);
-    let head = design::section_head("settings/computer/head", title, ladder, theme);
-    let computer = crate::ui::add_computer(cx, theme, ladder);
-    let unused = crate::ui::unused_invites(view, cx, theme, ladder);
-    page.child(head)
-        .child(inset().child(computer))
-        .children(unused.map(|unused| inset().child(unused)))
-        .into_any_element()
-}
-
 pub(super) fn screen(
     view: &Settings,
     cx: &mut Context<Settings>,
@@ -55,12 +33,11 @@ pub(super) fn screen(
 ) -> impl IntoElement {
     let section = view.shown();
     let pane = match section {
-        Section::Account => account_pane(view, cx, ladder, theme),
-        Section::Approvals => crate::ui::approvals::pane(view, cx, ladder, theme),
-        Section::Notifications => crate::ui::rings::pane(view, cx, ladder, theme),
+        Section::Account | Section::Approvals | Section::Policies | Section::Invites => {
+            account_pane(view, cx, ladder, theme)
+        }
+        Section::Notifications => crate::ui::rings::pane(view, ladder, theme),
         Section::Agents => agents::pane(view, cx, ladder, theme),
-        Section::Policies => crate::ui::policies::pane(view, cx, ladder, theme),
-        Section::Invites => invites(view, cx, ladder, theme),
     };
     let page = design::page(PAGE, say!(account), Nav::Child, ladder, theme);
     let page = match words::network(&view.session) {
@@ -111,6 +88,14 @@ fn strip(
             Role::Tab,
         )
     });
+    let ways = view.ways().into_iter().map(|(section, link)| {
+        let id = format!("settings/strip/{}", section.slug());
+        design::link(id, section.label(), link, ladder, theme)
+            .flex_none()
+            .h(ladder.strip)
+            .px(design::space::MD)
+            .text_type(ladder.small)
+    });
     design::wraps(strip.build(), ladder)
         .flex_none()
         .flex()
@@ -120,6 +105,7 @@ fn strip(
         .border_color(theme.border)
         .when(!ladder.narrow, |strip| strip.overflow_x_scroll())
         .children(tabs)
+        .children(ways)
 }
 
 pub(super) fn account_pane(

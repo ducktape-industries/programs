@@ -45,7 +45,7 @@ impl Registry for Legacy {
         program: &ProgramId,
         accounts: &[AccountNumber],
         device: &[u8],
-    ) -> Result<Vec<Option<::identity_contract::AccountLeaf>>, Error> {
+    ) -> Result<Vec<Option<mls_groups::AccountLeaf>>, Error> {
         let answered = Asked::account_leaves(ctx, program, accounts, device)?;
         let unmoved: Vec<AccountNumber> = (accounts.iter().zip(&answered))
             .filter(|(_, moved)| moved.is_none())
@@ -79,7 +79,7 @@ fn leaf(
     account: AccountNumber,
     device: &[u8],
     departed: u64,
-) -> Result<Option<::identity_contract::AccountLeaf>, Error> {
+) -> Result<Option<mls_groups::AccountLeaf>, Error> {
     let Some((generation, kept)) = device_group(ctx, program, account)? else {
         return Ok(None);
     };
@@ -89,7 +89,7 @@ fn leaf(
     let live = kept_live.filter(|_| departed == 0);
     let acts = (kept.leaves.iter().flatten())
         .any(|leaf| leaf.device == device && leaf.account == account && !leaf.rejoining);
-    Ok(Some(::identity_contract::AccountLeaf {
+    Ok(Some(mls_groups::AccountLeaf {
         generation,
         epoch: kept.epoch,
         behind: kept.behind,

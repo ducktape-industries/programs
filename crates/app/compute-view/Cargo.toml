@@ -19,7 +19,7 @@ error = { path = "../../sdk/error" }
 files-trait = { path = "../../traits/files" }
 compute-contract = { package = "halo-extension-compute-contract", path = "../../halo-extension-compute/contract" }
 # how much of a computer its owner lets the network use
-halo-contract = { path = "../../system/halo/contract" }
+halo-role = { path = "../../roles/halo" }
 # how the use of a computer went
 metrics-trait = { path = "../../traits/metrics" }
 ducklink = { workspace = true }
@@ -31,7 +31,7 @@ sentences = { path = "../../sdk/sentences" }
 
 [dev-dependencies]
 compute = { path = "../../halo-extension-compute/chain" }
-identity = { path = "../../system/identity" }
+identity-role = { path = "../../roles/identity" }
 profile-trait = { path = "../../traits/profile" }
 serde_json.workspace = true
 

@@ -23,7 +23,7 @@ pub(crate) struct OpenPage {
     /// Asks, once the page is gone, whether its reader deleted it.
     pub(crate) went: Option<Task<()>>,
     pub(crate) present: present::Present,
-    pub(crate) working: Reread<Vec<agents_trait::Mark>>,
+    pub(crate) working: Reread<Vec<agents_trait::Work>>,
     pub(crate) turns: working_view::Turns,
     pub(crate) talk: discussion::Talk,
     pub(crate) fresh: fresh::Fresh,

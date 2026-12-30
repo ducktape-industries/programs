@@ -135,7 +135,7 @@ fn alone(
     let asked = Asked {
         program: program.to_owned(),
         callee: Callee::Program(program.to_owned()),
-        ops: false,
+        ops: Some(BTreeSet::new()),
         queries: query_and_reply.map(only),
     };
     let part = part::asked(&whole, &asked).map_err(wrong_state)?;

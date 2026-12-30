@@ -2,8 +2,11 @@
 //! `PageResponse`; `next` is the cursor of the page after it.
 use crate::ChannelInfo;
 use crate::delivered::Outcome;
+use abi::open::Open;
 use chat_contract::{LinkId, PageRequest, Principal, ask};
-use conversations_contract::MsgRow;
+use identity_role::ask::Find;
+use identity_role::{Known, Nature, Standing, Which};
+use messaging_trait::{Head, Message, PageResponse, Within};
 use std::collections::{BTreeMap, BTreeSet};
 use view::accounts::Names;
 use view::prelude::*;
@@ -33,9 +36,9 @@ pub(crate) async fn link_names(
 ) -> Result<BTreeMap<LinkId, String>, Error> {
     let mut named = BTreeMap::new();
     for link in links {
-        if let Some(called) = host.query(crosspond_contract::ask::Called { link }).await? {
-            named.insert(link, called);
-        }
+        let asked = crosspond_trait::ask::Link { link, role: None };
+        let linked = host.query(asked).await?;
+        named.extend(linked.and_then(|linked| Some((link, linked.called?))));
     }
     Ok(named)
 }
@@ -69,7 +72,7 @@ impl Peers {
         let mut peers = self.here;
         let mut issued = Vec::new();
         for (link, account) in self.afar {
-            let asked = identity_contract::ask::OfForeign { link, account };
+            let asked = identity_role::ask::OfForeign { link, account };
             let here = host.query(asked).await?;
             peers.extend(here);
             issued.push(((link, account), here));
@@ -83,28 +86,28 @@ impl Peers {
 }
 
 pub(crate) async fn managed(host: Host, by: u64) -> Result<Vec<u64>, Error> {
-    let managed = host.query_all(|page| identity_contract::ask::Managed { by, page });
-    let acts = |account: &identity_contract::Account| {
-        matches!(
-            account.kind(),
-            identity_contract::Kind::Program {
-                category: identity_contract::Category::Agent,
-                standing: identity_contract::Standing::Active,
-                ..
-            }
-        )
+    let managed = host.query_all(|page| Find {
+        which: Which::ManagedBy(by),
+        page,
+    });
+    let acts = |account: &Known| {
+        let standing = Standing::Active;
+        account.nature() == Some(Nature::Agent { standing })
     };
-    let managed = managed.await?.into_iter().filter(acts);
-    Ok(managed.map(|account| account.number).collect())
+    let managed = managed.await?.into_iter().filter_map(|known| known.read());
+    let agents = managed.filter(acts).map(|account| account.number);
+    Ok(agents.collect())
 }
 
-pub(crate) fn spoken_by_room(
-    spoken: Vec<(conversations_contract::Resource, u64)>,
-) -> BTreeMap<String, u64> {
-    let rooms = spoken.into_iter();
-    rooms
-        .filter_map(|(room, time)| Some((chat_contract::room_of(&room.key())?, time)))
+pub(crate) fn spoken_by_room(spoken: PageResponse<Open<Head>>) -> BTreeMap<String, u64> {
+    let heads = spoken.items.iter().filter_map(Open::read);
+    heads
+        .filter_map(|head| Some((room_of(&head)?, head.said_at?)))
         .collect()
+}
+
+pub(crate) fn room_of(head: &Head) -> Option<String> {
+    chat_contract::room_of(&head.at.resource.key())
 }
 
 pub(crate) async fn deliveries(
@@ -136,36 +139,16 @@ pub(crate) async fn deliveries(
 pub(crate) async fn search_hits(
     host: Host,
     text: String,
-    channel_id: Option<String>,
-    viewer: Vec<Principal>,
     mut after: Option<Vec<u8>>,
     screenful: usize,
-) -> Result<(Vec<MsgRow>, Option<Vec<u8>>), Error> {
-    let resource = channel_id.as_deref().map(chat_contract::room);
-    let tag = text.strip_prefix('#').filter(|tag| !tag.is_empty());
+) -> Result<(Vec<Message>, Option<Vec<u8>>), Error> {
     loop {
-        let (viewer, resource) = (viewer.clone(), resource.clone());
-        let asked = page(after, screenful);
-        let found = match tag {
-            Some(tag) => {
-                host.query(conversations_contract::ask::TagSearch {
-                    tag: tag.to_owned(),
-                    viewer,
-                    resource,
-                    page: asked,
-                })
-                .await?
-            }
-            None => {
-                host.query(conversations_contract::ask::TextSearch {
-                    text: text.clone(),
-                    viewer,
-                    resource,
-                    page: asked,
-                })
-                .await?
-            }
+        let asked = messaging_trait::ask::Find {
+            text: text.clone(),
+            within: Within::Everywhere,
+            page: page(after, screenful),
         };
+        let found = host.query(asked).await?;
         let is_shown = !found.items.is_empty() || found.next.is_none();
         if is_shown {
             return Ok((found.items, found.next));

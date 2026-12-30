@@ -257,7 +257,7 @@ fn a_file_the_host_refuses_to_colour_is_asked_for_once_and_reads_plain() {
 
 #[test]
 fn a_link_in_a_changes_words_is_asked_for_once_by_the_page_that_draws_it() {
-    type Programs = ProgramQuery<programs::Programs>;
+    type Programs = ProgramQuery<programs_role::Contract>;
     let (mut cx, view) = opened("default");
     cx.host().handle::<Ask>(|query| {
         let mut said = answer(&query, "default");
@@ -269,7 +269,7 @@ fn a_link_in_a_changes_words_is_asked_for_once_by_the_page_that_draws_it() {
     cx.host().never::<Programs>();
     let asked = |cx: &TestAppContext| {
         let asked = cx.host().requests::<Programs>().into_iter();
-        let of_notes = programs::Query::Program("notes".into());
+        let of_notes = programs_role::Query::Program("notes".into());
         asked.filter(|query| *query == of_notes).count()
     };
     cx.simulate_click("forge-tab-changes");

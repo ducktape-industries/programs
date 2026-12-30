@@ -3,14 +3,14 @@
 //! refused to whoever asked; a program whose code says no schema has its bytes kept as they came.
 use std::cell::RefCell;
 
-use ::program::roster::{Read, Reply as Row};
+use ::program::roster::{Carried, Read, Reply as Row};
 use ::program::schema::{SECTION, interface};
 use ::program::section::{CUSTOM, MODULE};
 use ::program::{BlobId, Error, MockChain, MockHost, Program, QueryCtx, carried_in, code};
 use abi::kernel::programs::Entry;
-use identity_contract::mock::Profiles as _;
-use identity_contract::{Category, Kind, Profile, Standing};
-use valset_contract::Motion;
+use identity_role::mock::Profiles as _;
+use identity_role::{Category, Kind, Profile, Standing};
+use validators_role::Motion;
 
 use super::{
     ASKER, COMPUTER, ORTHORY, PROBE, PROGRAM, TASK, chain, choice, from_probe, key, signed,
@@ -47,10 +47,20 @@ impl Program for Roster {
                     params: Vec::new(),
                 }),
             },
-            Read::CarriedBy { program, sections } => {
-                let code = runs(&program).and_then(|(_, code)| ctx.blob_get(code));
-                Row::CarriedBy(code.map(|code| carried_in(&code.body, &sections)))
+            Read::Carries {
+                programs, sections, ..
+            } => {
+                let items = programs.into_iter().filter_map(|program| {
+                    let (_, code) = runs(&program)?;
+                    let sections = carried_in(&ctx.blob_get(code)?.body, &sections);
+                    Some(Carried { program, sections })
+                });
+                Row::Carries {
+                    items: items.collect(),
+                    next: None,
+                }
             }
+            Read::Renames(_) => Row::Renames(Vec::new()),
         })
     }
 }
@@ -156,7 +166,7 @@ fn a_votes_op_reads_as_one_of_the_program_that_fills_its_role() {
         said.contains("egress by ducktape-industries/egress"),
         "{said}"
     );
-    let own = "is no role's op: ask it with valset's own Ask, which asks everyone who casts a vote at once. \
+    let own = "is no role's op: ask it with valset's own Propose, which asks everyone who casts a vote at once. \
                The validators' votes are cast here by account 15";
     assert!(said.contains(own), "{said}");
     let said = refused(&chain, vote("egress", vec![250]), ORTHORY);
@@ -173,7 +183,7 @@ fn a_vote_around_a_vote_is_refused_saying_what_to_ask() {
         role: "egress".into(),
         op: withdraw(),
     };
-    let around = abi::encode(&valset_contract::Op::Vote(motion));
+    let around = abi::encode(&validators_role::Op::Vote(motion));
     let said = refused(&chain, vote(abi::role::VALIDATORS, around), ORTHORY);
     let inner =
         "role is the one that program fills and op is its op as it stands, with no Vote around it";
@@ -182,7 +192,7 @@ fn a_vote_around_a_vote_is_refused_saying_what_to_ask() {
         said.contains("egress by ducktape-industries/egress"),
         "{said}"
     );
-    assert!(said.contains("ask it with valset's own Ask"), "{said}");
+    assert!(said.contains("ask it with valset's own Propose"), "{said}");
 }
 
 #[test]
@@ -193,7 +203,7 @@ fn a_vote_asked_as_valsets_own_op_holds_an_op_of_the_program_its_role_names() {
             role: role.into(),
             op,
         };
-        op_of(VALSET, abi::encode(&valset_contract::Op::Vote(motion)))
+        op_of(VALSET, abi::encode(&validators_role::Op::Vote(motion)))
     };
     let said = refused(&chain, asked(abi::role::VALIDATORS, withdraw()), ORTHORY);
     assert!(said.starts_with("a vote is no role's op"), "{said}");
@@ -261,21 +271,47 @@ fn whom_a_program_asks_its_own_choice_is_its_to_say_with_a_link_or_without() {
     assert_eq!(waiting_for(&chain, PROBE).len(), 2);
 }
 
+struct NobodyVotes;
+
+impl Program for NobodyVotes {
+    const NAME: &'static str = "council";
+    type Op = ();
+    type Query = validators_role::Query;
+    type Reply = validators_role::Reply;
+
+    fn query(_: &QueryCtx, _: Self::Query) -> Result<Self::Reply, Error> {
+        Err(Error::new(code::UNSUPPORTED, "nobody votes here"))
+    }
+}
+
+fn has_a_computer(chain: &MockChain, category: Category) {
+    chain.hold(key(COMPUTER), COMPUTER);
+    chain.profile(Profile {
+        number: COMPUTER,
+        name: "validator".into(),
+        kind: Kind::Program {
+            manager: ORTHORY,
+            category,
+            standing: Standing::Active,
+            script: None,
+        },
+    });
+}
+
+#[test]
+fn where_nobody_votes_for_a_validator_a_program_account_is_asked_as_any_other() {
+    let mut chain = network();
+    chain.seat::<NobodyVotes>(&MockHost::role(abi::role::VALIDATORS));
+    has_a_computer(&chain, Category::Agent);
+    let asked = asked_of(&chain, op_of("probe", withdraw()), COMPUTER);
+    assert!(!asked.is_err_and(|refused| refused.code == code::UNSUPPORTED));
+}
+
 #[test]
 fn a_validators_computer_is_asked_nothing_and_who_manages_it_is_named() {
     for category in [Category::Computer, Category::Agent] {
         let chain = network();
-        chain.hold(key(COMPUTER), COMPUTER);
-        chain.profile(Profile {
-            number: COMPUTER,
-            name: "validator".into(),
-            kind: Kind::Program {
-                manager: ORTHORY,
-                category,
-                standing: Standing::Active,
-                script: None,
-            },
-        });
+        has_a_computer(&chain, category);
         let said = refused(&chain, op_of("probe", withdraw()), COMPUTER);
         let named = "validator (account 35) is a validator's computer and no person signs as it";
         assert!(said.starts_with(named), "{said}");
@@ -283,23 +319,4 @@ fn a_validators_computer_is_asked_nothing_and_who_manages_it_is_named() {
         assert!(said.contains(instead), "{said}");
         asked_of(&chain, op_of("probe", withdraw()), ORTHORY).unwrap();
     }
-}
-
-#[test]
-fn the_example_of_a_request_carries_an_op_its_program_reads() {
-    let said = identity_contract::Op::SetBio {
-        account: ORTHORY,
-        bio: Some("Runs the harbor office".into()),
-    };
-    let Op::AskFrom {
-        target: Target::Op { program, payload },
-        signers,
-        ..
-    } = approvals_contract::examples::ask_from()
-    else {
-        panic!("ask_from's example asks one op")
-    };
-    assert_eq!(program, identity_contract::PROGRAM);
-    assert_eq!(payload, abi::encode(&said));
-    assert_eq!(signers, [ORTHORY]);
 }

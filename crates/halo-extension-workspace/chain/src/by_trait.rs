@@ -1,16 +1,18 @@
 //! What workspace does for the other programs of its network: the `workspace` trait, by which one asks
-//! a tool of it for an agent, and the `pending` trait, by which one that did waits for the answer again
-//! or stops the call.
+//! a tool of it for an agent, the `pending` trait, by which one that did waits for the answer again or
+//! stops the call, and the `placed` trait, by which halo tells it of a computer that takes less of its work.
 use std::future::Future;
 
 use ::program::kernel::error_from;
 use ::program::{Ctx, Error, QueryCtx, invalid};
+use abi::role::halo::MAX_PAGE;
 use pending_trait::Pending;
+use placed_trait::Placed;
 use workspace_trait::{AsAgent, Call, Command, Does};
 
 use crate::{
-    Calling, Delivery, Routing, ToolCall, Want, Workspace, expiring, routed, runs_a_command, said,
-    tools, withdrawn,
+    Calling, Delivery, Routing, ToolCall, Want, Workspace, expiring, lost, routed, runs_a_command,
+    said, tools, withdrawn,
 };
 
 impl workspace_trait::Workspace for Workspace {
@@ -107,6 +109,13 @@ impl Pending for Workspace {
     ) -> impl Future<Output = Result<(), Error>> + 'static {
         let ctx = ctx.clone();
         async move { withdrawn(&ctx, delivery).await }
+    }
+}
+
+impl Placed for Workspace {
+    fn takes_less(ctx: &Ctx, node: Vec<u8>) -> impl Future<Output = Result<(), Error>> + 'static {
+        let ctx = ctx.clone();
+        async move { lost(&ctx, node, u64::from(MAX_PAGE)).await }
     }
 }
 

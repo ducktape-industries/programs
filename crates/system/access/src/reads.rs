@@ -2,7 +2,8 @@
 //! validators' vote sets them; a node judges every read it answers by `Readable`.
 
 use ::program::{AccountNumber, Error, ExecCtx, ProgramId, QueryCtx};
-use identity_contract::ReadingAccount as _;
+use identity_role::ReadingAccount as _;
+use ownership_role::{Of, lets};
 use store::{Map, PageRequest, PageResponse};
 
 use crate::rules::NAMES;
@@ -36,7 +37,7 @@ pub(crate) fn readable(ctx: &QueryCtx, reader: &Reader) -> Result<Readable, Erro
     let mut unread = Vec::new();
     for (program, policy) in listed {
         let reads = match account {
-            Some(account) => admits(ctx, policy, account)?,
+            Some(account) => lets(ctx, Of::Policy(policy), account)?,
             None => false,
         };
         if !reads {
@@ -66,14 +67,5 @@ fn account_of(ctx: &QueryCtx, reader: &Reader) -> Result<Option<AccountNumber>, 
     match reader {
         Reader::Account(account) => Ok(Some(*account)),
         Reader::Key(key) => ctx.key_reads_as(key),
-    }
-}
-
-fn admits(ctx: &QueryCtx, policy: PolicyId, account: AccountNumber) -> Result<bool, Error> {
-    let ownership = ctx.env().role(abi::role::OWNERSHIP)?.clone();
-    let asked = ownership_contract::Query::Admits { policy, account };
-    match ctx.query::<ownership_contract::Query, ownership_contract::Reply>(&ownership, &asked)? {
-        ownership_contract::Reply::Admits(admits) => Ok(admits),
-        other => Err(::program::unexpected_reply(&ownership, "Admits", &other)),
     }
 }

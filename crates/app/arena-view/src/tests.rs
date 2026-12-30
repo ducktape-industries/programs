@@ -486,13 +486,13 @@ fn another_player_is_called_by_name() {
     let mut cx = TestAppContext::new();
     let _court = cx.host().stand::<Arena>();
     answers(&mut cx, Court::Ready, None);
-    cx.host().handle::<Query<identity::Identity>>(|query| {
-        let ada = identity::Profile {
+    cx.host().handle::<Query<identity_role::Contract>>(|query| {
+        let ada = identity_role::Profile {
             number: 24,
             name: "Ada".into(),
-            kind: identity::Kind::User,
+            kind: identity_role::Kind::User,
         };
-        let answer = identity::mock::found(&[ada.into()], &query);
+        let answer = identity_role::mock::found(&[ada.into()], &query);
         Ok(answer.unwrap_or_else(|| panic!("unexpected identity query: {query:?}")))
     });
     cx.host().handle::<SessionSendInput>(|_| {

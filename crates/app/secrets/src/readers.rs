@@ -1,6 +1,7 @@
 //! Who may read a secret: its owner and each account the owner picked. A pick lets an account have a
 //! copy of the value, which a device of the owner's seals it; to take one off takes its copy.
-use ::program::{AccountNumber, Error, ExecCtx, QueryCtx, invalid, not_found};
+use ::program::{AccountNumber, Error, ExecCtx, QueryCtx, not_found};
+use identity_role::RequireAccount as _;
 
 use crate::copies::taken_off;
 use crate::following::PAGE;
@@ -40,13 +41,11 @@ pub(crate) fn reads_of(
 }
 
 fn is_an_account(ctx: &QueryCtx, number: AccountNumber) -> Result<(), Error> {
-    let asked = identity_contract::Query::Profile { number };
-    match ctx.query(identity_contract::PROGRAM, &asked)? {
-        identity_contract::Reply::Profile(Some(_)) => Ok(()),
-        identity_contract::Reply::Profile(None) => Err(not_found(format!(
+    match ctx.holds_account(number)? {
+        true => Ok(()),
+        false => Err(not_found(format!(
             "there is no account {number} to let read a secret"
         ))),
-        _ => Err(invalid("identity answered Profile with another reply")),
     }
 }
 

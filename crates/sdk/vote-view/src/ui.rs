@@ -1,7 +1,6 @@
 //! What a page says of voting where it offers something to vote on: whom a press asks and that it
 //! changes nothing yet, and how the open vote for what it shows stands (README).
-use valset_contract::Few;
-use valset_contract::candidates::LOSES_TWO_AND_SPARES_ONE;
+use validators_role::{Few, LOSES_TWO_AND_SPARES_ONE};
 use view::design::{Kind, Ladder};
 use view::prelude::*;
 use view::{Div, FontWeight, Stateful};
@@ -9,7 +8,8 @@ use view::{Div, FontWeight, Stateful};
 use crate::open::Vote;
 use crate::voters::{Voters, named};
 
-/// Before a computer's key in hex, the path of its own page in Nodes, which rides the halo program.
+/// Before a computer's key in hex, the path of its own page in Nodes, which rides the program that fills
+/// the halo role.
 pub const COMPUTER: &str = "node";
 
 pub const YOURS: Words = crate::sentences::this_waits_for_your_approval;
@@ -135,10 +135,8 @@ pub fn unasked(vote: &Vote, shown: Shown) -> Option<Div> {
         ..
     } = shown;
     let words = whom_nobody_asks(&vote.unasked)?;
-    let link = match vote.unasked.as_slice() {
-        [one] => ducklink::mint(chain, halo_contract::PROGRAM, &[COMPUTER, &abi::hex(one)]),
-        _ => ducklink::mint(chain, halo_contract::PROGRAM, &[]),
-    };
+    let nodes = vote.nodes.as_ref();
+    let link = nodes.and_then(|nodes| ducklink::on_chain(chain, nodes));
     let opens = link.map(|link| {
         let id = ElementId::Name(format!("vote-unasked-{}", vote.id).into());
         let open = design::open_button(id, say!(open_nodes), link, ladder, theme);

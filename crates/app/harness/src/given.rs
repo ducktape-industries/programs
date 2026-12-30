@@ -4,7 +4,7 @@
 //! to wake it is told so once, unless the program says the work is held by something else, and again
 //! only after the conversation hears something new.
 use ::program::{Error, ExecCtx, QueryCtx};
-use identity_contract::AccountNumber;
+use identity_role::AccountNumber;
 use messaging_trait::Resource;
 use notifier_trait::{Actor, Change, Kind, Reason, Source};
 use resource_trait::Posting;
@@ -311,7 +311,8 @@ fn held_by(ctx: &QueryCtx, agent: AccountNumber, place: &str) -> Option<Stage> {
     };
     let path: Vec<&str> = resource.id.split('/').collect();
     let asked = json!({ QUERY: { "paths": [path], "page": { "limit": 1 } } });
-    let answer = crate::tools::interface::asked_as(ctx, agent, &resource.program, &asked).ok()?;
+    let program = crate::place_names::program_now(ctx, &resource.program).ok()?;
+    let answer = crate::tools::interface::asked_as(ctx, agent, &program, &asked).ok()?;
     let (_, standings) = answer.split_first()?;
     let page: Standings = abi::decode(standings).ok()?;
     let (_, standing) = page.items.into_iter().next()?;

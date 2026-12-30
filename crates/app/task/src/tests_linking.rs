@@ -27,7 +27,7 @@ enum Talks {
 
 fn chain(talks: Talks) -> MockChain {
     let mut chain = MockChain::founded(MockHost::roles_with(abi::role::CROSSPOND, CROSSPOND));
-    identity_contract::mock::answer_identity(&chain);
+    identity_role::mock::answer_identity(&chain);
     chain.seat::<access::Access>(access::PROGRAM);
     chain.seat::<scheduler::Scheduler>(scheduler::PROGRAM);
     chain.seat::<chat::Chat>(chat::PROGRAM);

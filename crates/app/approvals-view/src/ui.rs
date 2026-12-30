@@ -588,7 +588,7 @@ fn answer(
 fn from_now_on(view: &Requests, by: u64, ladder: &Ladder, theme: &Theme) -> Div {
     let said = words::asks_no_more(&called(view.names(), by));
     let said = quiet("approval-agreed", said, ladder, theme);
-    let settings = view.settings_link().map(|link| {
+    let settings = view.agreements_link().map(|link| {
         let label = say!(turn_it_off_in_settings);
         design::link("approval-agreed-settings", label, link, ladder, theme)
             .text_color(theme.foreground)

@@ -1,11 +1,11 @@
 //! Every table the program keeps, named in its interface with the row it holds.
 
 use crate::state::{
-    ADDED, ALERTS, ASKS, FOLLOWS, LIVE_NOTICES, NOTICE_WALK, NOTICES_SINCE, NOTIFIERS, OBJECTS, OF,
-    PANELS, READ_AT, READ_LAST, READS, REGISTERED, TIMES, UNTAKEN, WORDS,
+    ADDED, ALERTS, ASKS, CHANGES, ENDS, FOLLOWS, LIVE_NOTICES, NOTICE_WALK, NOTICES, NOTICES_SINCE,
+    NOTIFIERS, OBJECTS, OF, PANELS, READ_AT, READ_LAST, READS, RECEIVED, RECEIVED_ON, REGISTERED,
+    SEQ, TIMES, UNTAKEN, WORDS,
 };
 use ::program::schema::Table;
-use notifications_contract::tables::{CHANGES, ENDS, NOTICES, RECEIVED, RECEIVED_ON, SEQ};
 
 pub(crate) const TABLES: &[Table] = &[
     SEQ.table(),

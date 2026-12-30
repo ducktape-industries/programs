@@ -1,7 +1,7 @@
 //! What a page nobody has written in offers, from the line pressed to the comment heard on the page,
 //! and how a page just made has its title in hand and is anyone's to write in.
 use conversation::frame::{self, Given};
-use messaging_trait::{Head, PageRows, Said};
+use messaging_trait::{Block, Head, Message, Notice, PageRows, Principal, Said, Status};
 use resource_trait::before::Access;
 use resource_trait::{Posting, Readers};
 use view::methods::{CreateAsk, HostTitle, WatchCreateAsks};
@@ -27,21 +27,48 @@ fn unasked<T>() -> Result<T, view::host::Error> {
     Err(view::host::malformed("not asked in this test".to_owned()))
 }
 
-fn conversations_hold(cx: &TestAppContext, started: &'static [u64]) {
+/// That the page was edited, as its own conversation tells it of everyone who edits.
+fn edited(at: messaging_trait::Address) -> Message {
+    let notice = Notice {
+        kind: "edit".into(),
+        group: String::new(),
+        subject: String::new(),
+        link: None,
+        status: Status::Note,
+        detail: String::new(),
+        concerns: Vec::new(),
+    };
+    Message {
+        at,
+        seq: 1,
+        blocks: vec![Block::Notice(notice)],
+        ..Message::by(Principal::Account(ME))
+    }
+}
+
+fn conversations_hold(cx: &TestAppContext, comments: &'static [u64]) {
     let host = cx.host();
     host.handle::<Asked<messaging_trait::Asked>>(move |query| match query {
         messaging_trait::Query::Heads { .. } => {
             Ok(messaging_trait::Reply::Heads(answered(Vec::new())))
         }
-        messaging_trait::Query::Begun { at, .. } if at.anchor.is_empty() => {
-            Ok(messaging_trait::Reply::Begun(started.to_vec()))
+        messaging_trait::Query::Messages {
+            at, around: None, ..
+        } if at.anchor.is_empty() => {
+            let comment = |seq: &u64| Message {
+                at: at.clone(),
+                seq: *seq,
+                ..Message::by(Principal::Account(ME))
+            };
+            let said = comments.iter().map(comment).chain([edited(at.clone())]);
+            Ok(messaging_trait::Reply::Messages(answered(said.collect())))
         }
         _ => unasked(),
     });
 }
 
 fn a_comment_stands_on_the_page(cx: &mut TestAppContext) {
-    conversations_hold(cx, &[1]);
+    conversations_hold(cx, &[2]);
     cx.host().stand::<messaging_trait::Asked>().moved();
     cx.run_until_parked();
 }
@@ -269,9 +296,9 @@ fn the_offer_goes_with_the_first_word_or_comment_and_empty_lines_leave_it() {
     assert!(cx.find(OFFER).is_some());
     cx.update(&pages, |view, _, cx| {
         let comment = Head {
-            at: pages::discussed::block_address(PAGE, 5),
-            newest: 1,
+            newest: Some(1),
             shown: Some(1),
+            ..Head::at(pages::discussed::block_address(PAGE, 5))
         };
         *view.open_page.talk.parts = Loadable::Ready(vec![comment]);
         cx.notify();

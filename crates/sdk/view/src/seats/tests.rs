@@ -1,5 +1,5 @@
-//! What a view asks and sends by a trait, or asks of a contract that is asked by its role, goes to whichever
-//! program fills the role, and a read made of it runs again once the role changes hands.
+//! What a view asks of a role and sends it, by its trait or its own crate, goes to whichever program
+//! fills the role, and a read made of it runs again once the role changes hands.
 use std::cell::RefCell;
 use std::rc::Rc;
 
@@ -9,7 +9,7 @@ use program::within::{ByTrait, Within};
 use serde::{Deserialize, Serialize};
 
 use super::Seat;
-use crate::methods::{Capability, NamedQuery, NamedSubmit, Submitted, encode};
+use crate::methods::{Capability, NamedQuery, NamedSubmit, Query, Submit, Submitted, encode};
 use crate::testing::TestAppContext;
 use crate::{Context, Ended, IntoElement, ParentElement, Render, Reread, View, Window};
 
@@ -52,29 +52,37 @@ impl Within for Send {
     }
 }
 
-mod depot {
+/// What a role is asked by its own crate.
+mod council {
     use super::*;
-
-    pub const ROLE: &str = "depot";
-
-    #[derive(Debug, PartialEq, BorshSerialize, BorshDeserialize, BorshSchema, program::Ask)]
-    #[ask(Contract)]
-    #[borsh(use_discriminant = true)]
-    #[repr(u8)]
-    pub enum Question {
-        #[ask(Told::Letters(u64))]
-        Parcels { of: u64 } = 0,
-    }
 
     pub struct Contract;
 
     impl program::Interface for Contract {
-        const NAME: &'static str = "duck/depot";
-        type Op = ();
-        type Query = Question;
-        type Reply = Told;
-        const ROLE: Option<&'static str> = Some(ROLE);
-        const IS_ASKED_BY_ROLE: bool = true;
+        const NAME: &'static str = "council-role";
+        const ROLE: Option<&'static str> = Some("council");
+        const BY_ROLE: bool = true;
+        type Op = Hand;
+        type Query = Asked;
+        type Reply = Answer;
+    }
+
+    #[derive(Debug, PartialEq, BorshSerialize, BorshDeserialize, BorshSchema, program::Act)]
+    #[act(Contract)]
+    pub enum Hand {
+        Raise { on: u64 },
+    }
+
+    #[derive(Debug, PartialEq, BorshSerialize, BorshDeserialize, BorshSchema, program::Ask)]
+    #[ask(Contract)]
+    pub enum Asked {
+        #[ask(Answer::Seats(u64))]
+        Seats,
+    }
+
+    #[derive(Debug, PartialEq, BorshSerialize, BorshDeserialize, BorshSchema)]
+    pub enum Answer {
+        Seats(u64),
     }
 }
 
@@ -155,29 +163,6 @@ fn a_question_by_a_trait_goes_to_whichever_program_fills_the_role() {
 }
 
 #[test]
-fn a_question_of_a_contract_asked_by_its_role_goes_to_whichever_program_fills_it() {
-    let mut cx = TestAppContext::new();
-    cx.host().handle::<NamedQuery>(|call| {
-        assert_eq!(call.target, "acme/depot");
-        assert_eq!(call.body, encode(&depot::Question::Parcels { of: 7 }));
-        Ok(encode(&Told::Letters(2)))
-    });
-    cx.host().fills(depot::ROLE, Some("acme/depot"));
-    let desk = cx.open::<Desk>();
-    let told: Rc<RefCell<Option<u64>>> = Rc::default();
-    let tells = told.clone();
-    cx.update(&desk, |_, _, cx| {
-        let parcels = cx.host().query(depot::ask::Parcels { of: 7 });
-        cx.spawn(async move |_, _| {
-            *tells.borrow_mut() = parcels.await.ok();
-        })
-        .detach();
-    });
-    cx.run_until_parked();
-    assert_eq!(*told.borrow(), Some(2));
-}
-
-#[test]
 fn an_op_of_a_trait_goes_to_the_program_at_the_role_and_nowhere_where_none_is() {
     let mut cx = network();
     cx.host().handle::<NamedSubmit>(|_| {
@@ -219,6 +204,44 @@ fn an_op_of_a_trait_goes_to_the_program_at_the_role_and_nowhere_where_none_is() 
     };
     let sealed = program::implements::Called::sealed(POSTS, &hello);
     assert_eq!(sent.body, sealed);
+}
+
+#[test]
+fn what_a_role_is_asked_by_its_own_crate_goes_to_the_program_that_fills_it_as_that_reads_it() {
+    let mut cx = TestAppContext::new();
+    cx.host()
+        .handle::<Query<council::Contract>>(|_| Ok(council::Answer::Seats(7)));
+    cx.host().handle::<Submit<council::Contract>>(|_| {
+        Ok(Submitted::Applied {
+            frame: [0; 32],
+            until: 9,
+            output: Vec::new(),
+        })
+    });
+    cx.host().fills("council", Some("acme/elders"));
+    let desk = cx.open::<Desk>();
+    let ended: Rc<RefCell<Vec<(u64, Ended)>>> = Rc::default();
+    let told = ended.clone();
+    cx.update(&desk, |_, _, cx| {
+        let asked = cx.host().query(council::ask::Seats);
+        let sent = cx.host().act(council::act::Raise { on: 3 });
+        cx.spawn(async move |_, _| {
+            let seats = asked.await.expect("the program at the role answers");
+            let ended = sent.await;
+            told.borrow_mut().push((seats, ended));
+        })
+        .detach();
+    });
+    cx.run_until_parked();
+    assert_eq!(*ended.borrow(), [(7, Ended::Applied(Vec::new()))]);
+    let raised = council::Hand::Raise { on: 3 };
+    let calls = cx.host().requests::<NamedSubmit>();
+    let calls: Vec<_> = (calls.into_iter())
+        .map(|call| (call.target, call.body))
+        .collect();
+    assert_eq!(calls, [("acme/elders".to_owned(), encode(&raised))]);
+    let sent = cx.host().requests::<Submit<council::Contract>>();
+    assert_eq!(sent, [raised]);
 }
 
 #[test]

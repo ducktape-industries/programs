@@ -155,7 +155,7 @@ impl crate::Chat {
 #[cfg(test)]
 mod tests {
     use chat::{Category, Kind, Principal, Profile, Standing};
-    use identity_contract::Face;
+    use identity_role::Known;
 
     use super::*;
 
@@ -208,8 +208,10 @@ mod tests {
             link: 1,
             account: 18,
         };
-        let mut chief = Face::from(profile(number, "chief", afar));
-        chief.home.0 = Some("there".into());
+        let chief = Known {
+            home: Some("there".into()),
+            ..Known::from(profile(number, "chief", afar))
+        };
         let names = Names::of([profile(1, "ada", Kind::User).into(), chief]);
         let chief = Principal::Account(number);
         assert_eq!(names.name(&chief), Some("there/chief"));

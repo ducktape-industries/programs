@@ -11,7 +11,7 @@ doctest = false
 [dependencies]
 view = { path = "../view" }
 serde.workspace = true
-identity-contract = { path = "../../system/identity/contract" }
+identity-role = { path = "../../roles/identity" }
 
 [build-dependencies]
 sentences = { path = "../sentences" }

@@ -1,12 +1,12 @@
 //! Turns and tool calls a node restart or a harness update cut off. Nothing here ends on a count of
 //! blocks: new code wakes each turn under way before it (`cut_off.rs`), and harness records what
 //! streamed whole, waits again on a call or stream still held, and reruns, fails or asks again.
+use ::program::wrong_state;
 use ::program::{BlobId, Ctx, EntryId, Error, ExecCtx, Principal, QueryCtx, all, code};
-use ::program::{unexpected_reply, wrong_state};
 use abi::role::halo::http;
-use identity_contract::AccountNumber;
+use identity_role::AccountNumber;
 use pending_trait::{Delivery, NODE_LOST, WITHDRAWN};
-use scheduler_contract::When;
+use scheduler_role::When;
 use store::LISTED;
 
 use crate::agents::{configured, harnessed_agent, running, thread};
@@ -711,7 +711,7 @@ pub(crate) fn dropped(
         let turn = last.map_or(0, |((_, _, turn), _)| turn + 1);
         let message = (manager, agent, turn);
         DROPPED.put(ctx, &message, &line);
-        DROPPED_AT.put(ctx, &message, &crate::rooms::address(said).resource);
+        DROPPED_AT.put(ctx, &message, &crate::timelines::address(said).resource);
         return Ok(());
     }
     let told = Told {
@@ -924,14 +924,6 @@ fn told_of(
 }
 
 pub(crate) fn own_account(ctx: &QueryCtx) -> Result<Principal, Error> {
-    use identity_contract::{Query, Reply};
-    let identity = &ctx.env().role(abi::role::IDENTITY)?.clone();
-    let asked = Query::OfProgram {
-        program: ctx.env().program.clone(),
-    };
-    match ctx.query::<Query, Reply>(identity, &asked)? {
-        Reply::Number(Some(number)) => Ok(Principal::Account(number)),
-        Reply::Number(None) => Ok(Principal::Root),
-        other => Err(unexpected_reply(identity, "OfProgram", &other)),
-    }
+    let own = identity_role::account_of(ctx, &ctx.env().program)?;
+    Ok(own.map_or(Principal::Root, Principal::Account))
 }

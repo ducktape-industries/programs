@@ -12,12 +12,12 @@ crosspond-trait = { path = "../../traits/crosspond" }
 describe = { path = "../../sdk/describe" }
 ducklink = { workspace = true }
 # whether a taker acts, is suspended or is revoked
-identity-contract = { path = "../../system/identity/contract" }
+identity-role = { path = "../../roles/identity" }
 # the network's owners, who agree
-ownership-contract = { path = "../../system/ownership/contract" }
+ownership-role = { path = "../../roles/ownership" }
 program = { path = "../../sdk/program" }
 resource-trait = { path = "../../traits/resource" }
-scheduler-contract = { path = "../../system/scheduler/contract" }
+scheduler-role = { path = "../../roles/scheduler" }
 store = { path = "../../sdk/store" }
 subscriber-trait = { path = "../../traits/subscriber" }
 subscriptions-trait = { path = "../../traits/subscriptions" }

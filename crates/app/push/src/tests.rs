@@ -15,6 +15,11 @@ const MESSAGE: u64 = 81;
 const OWNER: u64 = 15;
 const GUEST: u64 = 18;
 
+#[test]
+fn a_device_is_answered_what_it_asks_of_the_role() {
+    conformance::answers::<push_role::Contract, Push>();
+}
+
 fn relay() -> RelayAt {
     RelayAt {
         at: "https://push.example.org".into(),
@@ -65,25 +70,22 @@ struct Roster;
 impl Program for Roster {
     const NAME: &'static str = "programs";
     type Op = ();
-    type Query = programs::Query;
-    type Reply = programs::Reply;
+    type Query = programs_role::Query;
+    type Reply = programs_role::Reply;
 
     fn query(_: &QueryCtx, query: Self::Query) -> Result<Self::Reply, Error> {
-        let name = match query {
-            programs::Query::Owner(name) => name,
-            programs::Query::Renames(_) => return Ok(programs::Reply::Renames(Vec::new())),
-            programs::Query::Program(_) => {
-                return Ok(programs::Reply::Program {
-                    height: 1,
-                    entry: None,
-                });
+        use programs_role::{Holder, Query, Reply};
+        Ok(match query {
+            Query::Names { names, .. } => {
+                assert_eq!(names, ["renamed"]);
+                programs_role::mock::held(names, Some(Holder::Account(OWNER)))
             }
+            Query::Renames(_) => Reply::Renames(Vec::new()),
+            Query::Program(_) => Reply::Program {
+                height: 1,
+                entry: None,
+            },
             other => panic!("{other:?}"),
-        };
-        assert_eq!(name, "renamed");
-        Ok(programs::Reply::Owner {
-            height: 1,
-            holder: Some(programs::Holder::Account(OWNER)),
         })
     }
 }

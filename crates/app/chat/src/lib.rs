@@ -1,16 +1,16 @@
-//! The `chat` program: rooms, direct rooms, their seats and the names the sidebar shows. Each
-//! room's messages are a conversation of the conversations program, which asks chat who reads
-//! and posts in it.
+//! The `chat` program: rooms, direct rooms, their seats and the names the sidebar shows. What is said
+//! in a room is kept by whichever program keeps the network's conversations (`messaging`), which asks
+//! chat who reads and posts there and tells it each write.
 mod arrivals;
 mod arriving;
 mod by_trait;
+mod deeds;
 mod delivery;
 mod description;
 mod discussed;
 mod finding;
 mod gate;
 mod hearing;
-mod held;
 mod linked;
 mod newcomers;
 mod opened;
@@ -37,10 +37,8 @@ pub use chat_contract::*;
 pub use description::describe;
 pub use program::Chat;
 
-pub const OWNED: [&str; 1] = [<ChannelRow as store::Kind>::KIND];
-
 pub fn embedded_path(at: &conversations_contract::Address, seq: u64) -> Vec<String> {
-    conversations_contract::link::chat_path(conversations_contract::link::CHAT_EMBEDDED, at, seq)
+    conversations_contract::link::chat_path(chat_contract::CHAT_EMBEDDED, at, seq)
 }
 
 pub const ROLE: &str = "chat";

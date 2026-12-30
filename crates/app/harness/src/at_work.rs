@@ -3,7 +3,7 @@
 //! conversation of the agent opened: one opens where there was work to start, and an agent told of
 //! room that opens none has none.
 use ::program::{Error, ExecCtx, QueryCtx};
-use identity_contract::AccountNumber;
+use identity_role::AccountNumber;
 use store::Map;
 
 use crate::agents::{keep_at_work, running, thread};

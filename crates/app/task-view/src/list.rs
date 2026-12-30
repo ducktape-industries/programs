@@ -11,6 +11,7 @@ use view::design::{Arrivals, Press};
 use view::faces::{Faces, Worn};
 use view::labels::Labels;
 use view::prelude::*;
+use working_view::Kinds;
 
 use crate::find::Finding;
 use crate::finished::Finished;
@@ -31,6 +32,7 @@ pub(crate) struct Around {
     pub(crate) panes: Panes,
     pub(crate) opened: Option<u32>,
     pub(crate) nowhere: Option<String>,
+    pub(crate) kinds: Kinds,
 }
 
 /// The row of this task pressed: it opens beside the list.

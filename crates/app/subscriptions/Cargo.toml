@@ -15,7 +15,7 @@ ducklink = { workspace = true }
 # how much is asked of each program, and how it goes
 figures-trait = { path = "../../traits/figures" }
 # whom a query is read for: `Newest` tells a reader what only some may read
-identity-contract = { path = "../../system/identity/contract" }
+identity-role = { path = "../../roles/identity" }
 program = { path = "../../sdk/program" }
 sentence = { path = "../../sdk/sentence" }
 store = { path = "../../sdk/store" }

@@ -24,7 +24,7 @@ pub(crate) fn changed(
     let Some(crosspond) = env.roles.get(abi::role::CROSSPOND) else {
         return;
     };
-    let bring = crosspond_contract::Op::BringCard {
+    let bring = crosspond_role::Op::BringCard {
         account,
         after: None,
     };

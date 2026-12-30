@@ -34,9 +34,9 @@ fn main() {
                 &access::Op::Set {
                     program: forge::PROGRAM.into(),
                     key: forge::repo_key(repo),
-                    list: Some(identity::Ownership::Listed(vec![identity::Party::Account(
-                        net.me(),
-                    )])),
+                    list: Some(identity_role::Ownership::Listed(vec![
+                        identity_role::Party::Account(net.me()),
+                    ])),
                 },
             )?;
         }

@@ -2,19 +2,22 @@
 //! the validators' vote's where the reader has a voice, or neither), what the node offers to add, and
 //! the votes that wait (README).
 
-#[macro_use(say)]
+#[macro_use(as_is, say)]
 extern crate view as _;
 
+use identity_role::Reference;
 use node_wire::{CatalogAsk, tells};
-use programs_contract::{Change, Holder, Why};
+use ownership_role::{WhichGroup, WhichMembers};
+use programs_role::{Change, Holder, UnderName, Why};
 use serde::{Deserialize, Serialize};
-use valset_contract::protocol::{Activation, Adoption, Founding, Start};
-use valset_contract::{Contract as Valset, Waiting};
+use validators_role::protocol::{Activation, Founding, Start};
+use validators_role::{Settings, Voter, Waiting};
 use view::block_clock::BlockClock;
-use view::methods::{Session, Submit, Tells};
+use view::methods::{Session, Tells};
 use view::prelude::*;
 use vote_view::RoleVote;
 use vote_view::open::{self, Counted};
+use vote_view::voters;
 pub use vote_view::{Undone, Waits};
 
 #[cfg(test)]
@@ -129,14 +132,10 @@ pub async fn offered(host: &Host) -> Result<Vec<Offered>, Error> {
     }
 }
 
-/// Each role the network has given, with the program that fills it. The Software page is where a network
-/// takes a newer `programs` too, so it reads one from before `Filled`, whose `Roles` is every role.
+/// Each role the network has given, with the program that fills it.
 pub async fn roles(host: &Host) -> Result<Vec<(String, String)>, Error> {
-    let filled = host.query_where_known(programs_contract::ask::Filled);
-    let roles = match filled.await? {
-        Some(filled) => programs_contract::every_role(filled),
-        None => host.query(programs_contract::ask::Roles).await?,
-    };
+    let filled = host.query(programs_role::ask::Filled).await?;
+    let roles = programs_role::every_role(filled);
     let roles = roles.iter();
     Ok(roles
         .map(|(role, program)| (role.to_owned(), program.clone()))
@@ -160,13 +159,13 @@ pub fn lacks(need: &Offered, runs: bool, roles: &[(String, String)]) -> bool {
 pub fn adds(app: &Offered, roles: &[(String, String)]) -> Option<Change> {
     let code = code_of(&app.code)?;
     if app.view {
-        let view = programs_contract::View {
+        let view = programs_role::View {
             name: app.id.clone(),
             view: code,
         };
         return Some(Change::SetView(view));
     }
-    let entry = programs_contract::Entry {
+    let entry = programs_role::Entry {
         program: app.id.clone(),
         code,
         params: app.params.clone(),
@@ -178,14 +177,20 @@ pub fn adds(app: &Offered, roles: &[(String, String)]) -> Option<Change> {
     })
 }
 
+/// The validators the reader votes for: those whose person their account is, and the one whose own key
+/// they sign with.
 pub async fn voices(host: &Host, reader: &Reader) -> Result<Vec<Vec<u8>>, Error> {
-    if reader.signer.is_empty() {
-        return Ok(Vec::new());
-    }
-    let asked = valset_contract::ask::Voices {
-        key: reader.signer.clone(),
+    let voters = voters::each(host).await?.unwrap_or_default();
+    Ok(voices_of(reader, voters))
+}
+
+pub fn voices_of(reader: &Reader, voters: Vec<Voter>) -> Vec<Vec<u8>> {
+    let is_the_readers = |voter: &Voter| {
+        let is_their_person = voter.votes.is_some() && voter.votes == reader.account;
+        is_their_person || voter.key == reader.signer
     };
-    host.query(asked).await
+    let voices = voters.into_iter().filter(is_the_readers);
+    voices.map(|voter| voter.key).collect()
 }
 
 /// The motions open for votes, how many votes pass one, and what a vote is cast beside.
@@ -202,13 +207,8 @@ pub async fn motions(host: &Host) -> Result<Motions, Error> {
         waiting,
         read_at,
     } = open::counted(host).await?;
-    let waits = match read_at {
-        Some(read_at) => {
-            let motions = waiting.iter().filter_map(|row| row.motion.read());
-            Waits::read(host, read_at, motions.collect()).await
-        }
-        None => Waits::default(),
-    };
+    let motions = waiting.iter().filter_map(|row| row.motion.read());
+    let waits = Waits::new(read_at, motions);
     Ok(Motions {
         needed,
         waiting,
@@ -227,12 +227,39 @@ pub struct Held {
     pub changer: Option<Holder>,
 }
 
+async fn all_of(host: &Host, name: &str) -> Result<Option<UnderName>, Error> {
+    let found = all_of_each(host, &[name.to_owned()]).await?;
+    Ok(found.into_iter().flatten().next())
+}
+
+/// All there is of each of `names`, in their order.
+pub async fn all_of_each(host: &Host, names: &[String]) -> Result<Vec<Option<UnderName>>, Error> {
+    let mut found = Vec::with_capacity(names.len());
+    for names in names.chunks(PAGE as usize) {
+        let asked = programs_role::ask::Names {
+            names: names.to_vec(),
+            at_height: None,
+        };
+        let told = host.query(asked).await?;
+        found.extend(told.iter().map(|name| name.read()));
+    }
+    Ok(found)
+}
+
 pub async fn held(host: &Host, roles: &abi::Roles, name: &str) -> Result<Held, Error> {
-    let (_, holder) = host
-        .query(programs_contract::ask::Owner(name.to_owned()))
-        .await?;
+    let holder = all_of(host, name).await?.and_then(|name| name.holder);
+    held_by(host, roles, name, holder).await
+}
+
+/// The same of a name whose holder was read.
+pub async fn held_by(
+    host: &Host,
+    roles: &abi::Roles,
+    name: &str,
+    holder: Option<Holder>,
+) -> Result<Held, Error> {
     let is_the_votes = match &holder {
-        _ if programs_contract::the_votes_alone(roles, name) => true,
+        _ if programs_role::the_votes_alone(roles, name) => true,
         Some(Holder::Vote | Holder::Key(_)) => true,
         _ => updates_every_name(host, name).await?,
     };
@@ -251,9 +278,10 @@ pub async fn whose(
     name: &str,
     publishes: bool,
 ) -> Result<Whose, Error> {
-    let Held { changer, .. } = held(host, roles, name).await?;
-    let namespace = name.split_once('/').map(|(namespace, _)| namespace);
-    if changer.is_none() && namespace.is_none() {
+    let all = all_of(host, name).await?;
+    let (holder, makes_names) = all.map_or((None, None), |name| (name.holder, name.makes_names));
+    let Held { changer, .. } = held_by(host, roles, name, holder).await?;
+    if changer.is_none() && !name.contains('/') {
         return Ok(Whose::AtFounding);
     }
     let vote = match voice {
@@ -263,15 +291,7 @@ pub async fn whose(
     if publishes {
         return Ok(vote);
     }
-    let changer = match (changer, namespace) {
-        (Some(changer), _) => Some(changer),
-        (None, Some(namespace)) => {
-            let asked = programs_contract::ask::Namespace(namespace.to_owned());
-            host.query(asked).await?.1
-        }
-        (None, None) => None,
-    };
-    let is_the_readers = match changer {
+    let is_the_readers = match changer.or(makes_names) {
         Some(changer) => holds(host, reader, &changer).await?,
         None => reader.account.is_some(),
     };
@@ -282,22 +302,26 @@ pub async fn whose(
 }
 
 pub async fn holds_name(host: &Host, reader: &Reader, name: &str) -> Result<bool, Error> {
-    let (_, holder) = host
-        .query(programs_contract::ask::Owner(name.to_owned()))
-        .await?;
-    match holder {
+    match all_of(host, name).await?.and_then(|name| name.holder) {
         Some(holder) => holds(host, reader, &holder).await,
         None => Ok(false),
     }
 }
 
+/// The account `program` acts as, none for one that has none.
+pub async fn account_of(host: &Host, program: &str) -> Result<Option<u64>, Error> {
+    let are = vec![Reference::Program(program.to_owned())];
+    let known = host.query(identity_role::ask::Who { are }).await?;
+    let known = known.into_iter().flatten().next();
+    let known = known.and_then(|known| known.read());
+    Ok(known.map(|known| known.number))
+}
+
 pub async fn updates_every_name(host: &Host, name: &str) -> Result<bool, Error> {
-    let program = name.to_owned();
-    let asked = identity_contract::ask::OfProgram { program };
-    let Some(account) = host.query(asked).await? else {
+    let Some(account) = account_of(host, name).await? else {
         return Ok(false);
     };
-    let may = host.query_where_known(programs_contract::ask::MayUpdate { account });
+    let may = host.query_where_offered(programs_role::ask::MayUpdate { account });
     Ok(may.await?.flatten() == Some(true))
 }
 
@@ -309,23 +333,26 @@ async fn holds(host: &Host, reader: &Reader, holder: &Holder) -> Result<bool, Er
         Holder::Account(held) => *held == account,
         Holder::Accounts(held) => held.contains(&account),
         Holder::Group(group) => {
-            let asked = ownership_contract::ask::InGroup {
-                group: *group,
-                account,
+            let asked = ownership_role::ask::GroupWith {
+                of: WhichGroup::Number(*group),
+                members: WhichMembers::These(vec![account]),
             };
-            host.query(asked).await?
+            let grouped = host.query(asked).await?;
+            let grouped = grouped.and_then(|grouped| grouped.read());
+            grouped.is_some_and(|grouped| grouped.members.items.contains(&account))
         }
         Holder::Key(_) | Holder::Vote => false,
     })
 }
 
-/// The protocol versions a network recorded, its first and each its validators took since, as they
-/// stand at the tip its node gave right before.
+/// The protocol version a network runs at the tip its node gave right before, and each it is to run
+/// after that.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Rules {
     clock: BlockClock,
-    start: Option<Start>,
-    adopted: Vec<Adoption>,
+    settings: Settings,
+    /// The last one first.
+    begins: Vec<Activation>,
 }
 
 /// The protocol version a network runs, which only [`Rules::in_force`] says.
@@ -338,13 +365,31 @@ pub struct ByThen(u64);
 
 pub async fn rules(host: &Host) -> Result<Rules, Error> {
     let clock = BlockClock::read(host).await?;
-    let start = host.query(valset_contract::ask::ProtocolStart);
-    let adopted = host.query_all(|page| valset_contract::ask::Upgrades { page });
-    let (start, adopted) = futures::try_join!(start, adopted)?;
+    let as_of = async |at_height: u64| {
+        let asked = validators_role::ask::Settings {
+            at_height: Some(at_height),
+        };
+        let settings = host.query(asked).await?;
+        settings.read().ok_or_else(|| {
+            Error::new(
+                abi::reason::INVALID_INPUT,
+                as_is!("this network's settings read in no shape this page knows"),
+            )
+        })
+    };
+    let settings = as_of(u64::MAX).await?;
+    let mut begins = Vec::from_iter(settings.protocol);
+    while let Some(to_come) = begins.last().filter(|begins| begins.from > clock.height) {
+        let before = as_of(to_come.from - 1).await?.protocol;
+        match before {
+            Some(before) => begins.push(before),
+            None => break,
+        }
+    }
     Ok(Rules {
         clock,
-        start,
-        adopted,
+        settings,
+        begins,
     })
 }
 
@@ -361,25 +406,23 @@ impl ByThen {
 }
 
 impl Rules {
-    fn begins(&self) -> impl Iterator<Item = Activation> {
-        let first = self.start.as_ref().and_then(Start::first);
-        let adopted = self.adopted.iter().map(|adoption| adoption.upgrade.next);
-        first.into_iter().chain(adopted)
-    }
-
     fn at(&self, block: u64) -> u64 {
-        self.begins()
-            .filter(|activation| activation.from <= block)
-            .max_by_key(|activation| activation.from)
-            .map_or(abi::began::FIRST, |activation| activation.version)
+        let mut begins = self.begins.iter();
+        let begun = begins.find(|activation| activation.from <= block);
+        begun.map_or(abi::began::FIRST, |activation| activation.version)
     }
 
     pub fn clock(&self) -> BlockClock {
         self.clock
     }
 
+    /// The network's settings, as the last version decided leaves them.
+    pub fn settings(&self) -> &Settings {
+        &self.settings
+    }
+
     pub fn founding(&self) -> Option<&Founding> {
-        self.start.as_ref().map(Start::founding)
+        self.settings.start.as_ref().map(Start::founding)
     }
 
     pub fn in_force(&self) -> InForce {
@@ -391,7 +434,7 @@ impl Rules {
     }
 
     pub fn decided(&self) -> Option<Activation> {
-        self.begins().max_by_key(|activation| activation.from)
+        self.begins.first().copied()
     }
 
     pub fn next_begin(&self) -> Option<u64> {
@@ -400,8 +443,8 @@ impl Rules {
     }
 }
 
-pub async fn cast(host: &Host, vote: valset_contract::Op) -> Result<RoleVote, Undone> {
-    let sent = host.ask::<Submit<Valset>>(vote.clone()).await;
+pub async fn cast(host: &Host, vote: validators_role::Op) -> Result<RoleVote, Undone> {
+    let sent = host.send(vote.clone()).await;
     vote_view::submitted(host, vote, sent).await
 }
 

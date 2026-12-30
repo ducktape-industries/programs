@@ -3,7 +3,7 @@
 //! ops that answer it. It takes the room's place on the screen.
 use conversations_contract::Principal;
 use conversations_contract::{Address, MsgRow, Op, PageRequest, ReportRow, ask, link};
-use identity_contract::Standing;
+use identity_role::{Known, Reference, Standing};
 use serde::{Deserialize, Serialize};
 use trust_view::{Asking, Someone};
 use view::prelude::*;
@@ -102,13 +102,6 @@ impl Reports {
     }
 }
 
-// Whom a report is about: who wrote the message, or the account itself.
-pub(crate) fn accused(row: &ReportRow) -> Option<u64> {
-    let itself = trust_view::account_of(&row.resource);
-    let author = row.author.as_ref().and_then(|author| author.account());
-    author.or(itself)
-}
-
 pub(crate) fn place(row: &ReportRow) -> String {
     crate::place::of_address(&Address::of(row.resource.clone()))
 }
@@ -119,9 +112,16 @@ pub(crate) fn routed(route: &str) -> Option<Option<u64>> {
 }
 
 impl Conversation {
+    /// Whom a report is about: who wrote the message, or the account itself.
+    pub(crate) fn accused(&self, row: &ReportRow) -> Option<u64> {
+        let author = row.author.as_ref().and_then(|author| author.account());
+        author.or_else(|| trust_view::account_of(self.accounts_kept.program()?, &row.resource))
+    }
+
     pub(crate) fn open_reports(&mut self, picked: Option<u64>, cx: &mut Context<Self>) {
         self.unfollow_room();
         self.room = None;
+        self.saved_page = Default::default();
         self.reports.opened = true;
         if picked.is_some() {
             self.reports.pick(picked);
@@ -185,10 +185,14 @@ impl Conversation {
             return;
         }
         let first = pages.rows().first().map(|row| row.number);
-        self.reports.pick(first.filter(|_| !touch));
+        let first = first.filter(|_| !touch);
+        if self.reports.picked != first {
+            self.reports.pick(first);
+            cx.notify();
+        }
     }
 
-    fn follow_the_picked(&mut self, cx: &mut Context<Self>) {
+    pub(crate) fn follow_the_picked(&mut self, cx: &mut Context<Self>) {
         let Some(row) = self.reports.shown().cloned() else {
             return;
         };
@@ -206,15 +210,18 @@ impl Conversation {
                 |_, _| {},
             );
         }
-        if let Some(account) = accused(&row) {
-            let question = identity_contract::ask::Standings {
-                accounts: vec![account],
+        if let Some(account) = self.accused(&row) {
+            let question = identity_role::ask::Who {
+                are: vec![Reference::Account(account)],
             };
             cx.stand(
                 self,
                 |chat| &mut chat.reports.about.account,
                 question,
-                |standings| standings.into_iter().next().flatten(),
+                |known| {
+                    let known: Known = known.into_iter().flatten().next()?.read()?;
+                    Some(known.standing)
+                },
                 |_, _| {},
             );
         }
@@ -256,7 +263,8 @@ impl Conversation {
     }
 
     pub(crate) fn suspend_reported(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        let Some(account) = self.reports.shown().and_then(accused) else {
+        let accused = self.reports.shown().and_then(|row| self.accused(row));
+        let Some(account) = accused else {
             return;
         };
         let name = self.called(account);
@@ -266,7 +274,8 @@ impl Conversation {
     }
 
     pub(crate) fn resume_reported(&mut self, cx: &mut Context<Self>) {
-        if let Some(account) = self.reports.shown().and_then(accused) {
+        let accused = self.reports.shown().and_then(|row| self.accused(row));
+        if let Some(account) = accused {
             self.trust_held()
                 .update(cx, |trust, cx| trust.resume(account, cx));
         }

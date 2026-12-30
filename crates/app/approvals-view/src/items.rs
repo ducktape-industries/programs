@@ -47,7 +47,7 @@ fn things(value: &Value, names: &Names) -> Vec<Called> {
             name: said.clone(),
         }],
         Value::Account(number) => vec![Called {
-            program: identity_contract::PROGRAM.to_owned(),
+            program: abi::role::IDENTITY.to_owned(),
             path: vec![number.to_string()],
             name: names.member(&Principal::Account(*number)),
         }],
@@ -61,7 +61,7 @@ fn things(value: &Value, names: &Names) -> Vec<Called> {
 fn called(value: &Value, names: &ItemNames) -> Value {
     match value {
         Value::Account(number) => {
-            let kept = names.get(identity_contract::PROGRAM);
+            let kept = names.get(abi::role::IDENTITY);
             let name = kept.and_then(|kept| kept.get([number.to_string()].as_slice()));
             name.map_or_else(|| value.clone(), |name| Value::Text(name.clone()))
         }

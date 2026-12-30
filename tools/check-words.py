@@ -26,7 +26,7 @@ OPENS = re.compile(r"duck://[a-z0-9-]+(?:/@?(?:[A-Za-z0-9._~-]|%[0-9A-F]{2})+)*"
 NAMED = re.compile(r"(?<![#\n])(?<!^)#{2,3} (?=[A-Z0-9])")
 SDK = "duck://duckpond-725bcad1/forge/"
 HEADING = re.compile(r"^#{2,3} (.+?)\s*$", re.M)
-SCREENS = {"halo": "node", "identity": "members", "valset": "network", "updates": "software"}
+SCREENS = {"blobs": "storage", "halo": "node", "identity": "members", "valset": "network", "updates": "software"}
 
 
 def main():

@@ -5,14 +5,11 @@
 mod examples;
 pub mod pointing;
 pub mod told;
-pub mod words;
 
 use borsh::{BorshDeserialize, BorshSchema, BorshSerialize};
-use serde::{Deserialize, Serialize};
 use store::{PageRequest, PageResponse, PageRows};
 
 pub const PROGRAM: &str = "ducktape-industries/huddle";
-pub const VOICE: &str = "ducktape-industries/speech";
 
 pub const MICROPHONES: &str = "mic/";
 const SCREEN_SOUNDS: &str = "sound/";
@@ -26,48 +23,12 @@ pub fn heard_tracks(account: u64) -> [String; 3] {
     HEARD.map(|start| format!("{start}{account}"))
 }
 
-const LENT: &str = "huddle";
-
-pub const VOICE_LEFT: &str = "huddle.voice.left";
-
 pub fn microphone_track(account: u64) -> String {
     format!("{MICROPHONES}{account}")
 }
 
 pub fn voice_track(account: u64) -> String {
     format!("{AGENT_VOICES}{account}")
-}
-
-pub fn words_track(account: u64) -> String {
-    format!("words/{account}")
-}
-
-/// The call whose room is lent and the thread it is held in, as the route the voice opens at.
-#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
-pub struct Lent {
-    pub call: String,
-    pub channel: String,
-    pub thread: Option<u64>,
-}
-
-impl Lent {
-    pub fn route(&self) -> Vec<String> {
-        let mut route = vec![LENT.to_owned(), self.call.clone(), self.channel.clone()];
-        route.extend(self.thread.map(|thread| thread.to_string()));
-        route
-    }
-
-    pub fn read(route: &str) -> Option<Lent> {
-        let mut parts = route.split('/').filter(|part| !part.is_empty());
-        if parts.next() != Some(LENT) {
-            return None;
-        }
-        Some(Lent {
-            call: parts.next()?.to_owned(),
-            channel: parts.next()?.to_owned(),
-            thread: parts.next().and_then(|thread| thread.parse().ok()),
-        })
-    }
 }
 
 /// The track `account`'s camera publishes into in a call.
@@ -205,8 +166,8 @@ pub struct PublicRoom {
     pub participants: u64,
 }
 
-/// Where a call is held: a chat channel, or the thread under one of its
-/// messages, by its root's seq.
+/// Where a call is held: a room, by its id with whichever program keeps the rooms (the role `rooms`), or
+/// the thread under one of its messages, by its root's seq.
 #[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
 pub struct Place {
     pub channel: String,
@@ -459,25 +420,4 @@ impl ::program::Interface for Contract {
     type Reply = Reply;
     const RETURNS: &'static [::program::schema::Return] =
         <Op as ::program::tools::Described>::RETURNS;
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn a_lent_room_reads_back_from_its_route_whatever_a_later_huddle_adds() {
-        for thread in [None, Some(40)] {
-            let lent = Lent {
-                call: "call-1".into(),
-                channel: "team".into(),
-                thread,
-            };
-            let route = lent.route().join("/");
-            assert_eq!(Lent::read(&route), Some(lent.clone()));
-            assert_eq!(Lent::read(&format!("{route}/lang=ko")), Some(lent));
-        }
-        assert_eq!(Lent::read("huddle/call-1"), None);
-        assert_eq!(Lent::read("dm-7-18"), None);
-    }
 }

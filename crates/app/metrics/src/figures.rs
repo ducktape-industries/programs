@@ -3,7 +3,7 @@
 use std::collections::BTreeMap;
 
 use ::program::{AccountNumber, Error, ExecCtx, ProgramId, not_found, unauthorized, wrong_state};
-use ownership_contract::Party;
+use ownership_role::{network_owners, operates};
 
 use crate::asked::{self, Amount, Answered, Found};
 use crate::shelf::{self, Fell, Reading, Shelf, Teller, read_as, slot_at};
@@ -21,15 +21,8 @@ fn made(ctx: &ExecCtx, figure: &FigureId) -> Result<Made, Error> {
     })
 }
 
-pub(crate) fn is_an_owner(ctx: &ExecCtx, sender: AccountNumber) -> Result<bool, Error> {
-    match ownership_contract::network_owners(ctx)? {
-        Some(group) => ownership_contract::acts_for(ctx, &Party::Group(group), sender),
-        None => Ok(false),
-    }
-}
-
 pub(crate) fn an_owner(ctx: &ExecCtx) -> Result<String, Error> {
-    Ok(match ownership_contract::network_owners(ctx)? {
+    Ok(match network_owners(ctx)? {
         Some(group) => format!("a member of the network's owners, group {group}"),
         None => {
             "a member of the network's owners, once ownership's NameOwners names them".to_owned()
@@ -48,7 +41,7 @@ fn may_change(ctx: &ExecCtx, figure: &str, made: &Made) -> Result<AccountNumber,
     if by == sender {
         return Ok(sender);
     }
-    if is_an_owner(ctx, sender)? {
+    if operates(ctx, sender)? {
         return Ok(sender);
     }
     Err(unauthorized(format!(
@@ -176,7 +169,7 @@ pub(crate) fn end(ctx: &ExecCtx, figure: &FigureId) -> Result<(), Error> {
         may_change(ctx, figure, &made)?;
         return take_out(ctx, figure, program);
     }
-    if !is_an_owner(ctx, ctx.sender_account()?)? {
+    if !operates(ctx, ctx.sender_account()?)? {
         return Err(unauthorized(format!(
             "{program} says figure {figure} of itself in its own code, so only {} ends it",
             an_owner(ctx)?

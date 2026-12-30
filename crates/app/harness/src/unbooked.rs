@@ -2,7 +2,7 @@
 //! cap, or a report made while its conversation goes on to a turn: kept in the frame it came up in,
 //! and booked by the next op harness runs.
 use ::program::{Ctx, Error};
-use identity_contract::AccountNumber;
+use identity_role::AccountNumber;
 use store::Set;
 
 use crate::OwnRun;

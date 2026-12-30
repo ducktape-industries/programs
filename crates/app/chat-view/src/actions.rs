@@ -5,7 +5,7 @@ use view::methods::Submitted;
 use view::prelude::*;
 
 use crate::channel_meta::Text;
-use crate::choices::Choice;
+use crate::choices::{self, Choice};
 use crate::choosing::Whose;
 use crate::{Chat, Press, words};
 use std::collections::BTreeMap;
@@ -73,16 +73,17 @@ impl Chat {
 
     pub(crate) fn choose_notices(&mut self, choice: Choice, cx: &mut Context<Self>) {
         let channel_id = self.room_id();
-        if channel_id.is_empty() {
+        let Some(me) = self.my_account().filter(|_| !channel_id.is_empty()) else {
             return;
-        }
+        };
         if let Some(details) = &mut self.details {
             details.notices_at = None;
         }
         cx.notify();
         let is_direct = chat_contract::is_direct(&channel_id);
         let done = words::chosen(&words::NOTIFICATIONS, words::choice(choice, is_direct).0);
-        self.send_choice(&[Whose::Reader], choice, choice.op(channel_id), done, cx);
+        let op = choices::hear(vec![me], &channel_id, choice);
+        self.send_choice(&[Whose::Reader], choice, op, done, cx);
     }
 
     pub(crate) fn step_notices(&mut self, index: usize, cx: &mut Context<Self>) {
@@ -96,7 +97,7 @@ impl Chat {
         &mut self,
         whose: &[Whose],
         choice: Choice,
-        op: conversations_contract::Op,
+        op: messaging_trait::act::Hear,
         done: String,
         cx: &mut Context<Self>,
     ) {
@@ -108,9 +109,9 @@ impl Chat {
     }
 
     pub(crate) fn choice(&self, room: &str) -> Option<Choice> {
-        let choices = self.choices.ready()?;
-        let read = || choices.get(room).copied().unwrap_or_default();
-        Some(self.choosing.of(room, Whose::Reader).unwrap_or_else(read))
+        let (_, read) = self.choices.ready().filter(|(of, _)| of == room)?;
+        let (_, read) = *read.first()?;
+        Some(self.choosing.of(room, Whose::Reader).unwrap_or(read))
     }
 
     pub(crate) fn agents_choice(&self, whose: Option<u64>) -> Option<Choice> {
@@ -145,7 +146,7 @@ impl Chat {
         let heard = crate::ui::notices::heard(self, whose);
         let done = words::chosen(&heard, words::managed_choice(choice).0);
         let whose: Vec<Whose> = accounts.iter().copied().map(Whose::Agent).collect();
-        let op = choice.op_for(accounts, channel_id);
+        let op = choices::hear(accounts, &channel_id, choice);
         self.send_choice(&whose, choice, op, done, cx);
     }
 
@@ -309,7 +310,7 @@ impl Chat {
 
     pub(crate) fn open_link(&mut self, link: String, cx: &mut Context<Self>) {
         self.create = None;
-        match crate::links::pressed_link(link, &self.session.chain_id) {
+        match self.pressed_link(link) {
             Some(url) => cx.host().open_link(&url),
             None => cx.host().log("no link to open: the session names no chain"),
         }
@@ -369,7 +370,7 @@ impl Chat {
         let done = done.into();
         self.notice.clear();
         self.pressed.extend(from.clone());
-        let submit = cx.host().ask::<Submit<O::To>>(op);
+        let submit = op.sent(cx.host());
         cx.land(submit, move |chat, result, cx| {
             chat.pressed.retain(|press| Some(press) != from.as_ref());
             cx.notify();
@@ -479,13 +480,17 @@ fn new_channel(
 }
 
 pub(crate) trait Write {
-    type To: view::methods::Interface<Op = Self>;
+    fn sent(self, host: Host) -> impl Future<Output = Result<Submitted, Error>> + 'static;
 }
 
 impl Write for Op {
-    type To = ::chat_contract::Contract;
+    fn sent(self, host: Host) -> impl Future<Output = Result<Submitted, Error>> + 'static {
+        host.ask::<Submit<::chat_contract::Contract>>(self)
+    }
 }
 
-impl Write for conversations_contract::Op {
-    type To = ::conversations_contract::Contract;
+impl Write for messaging_trait::act::Hear {
+    fn sent(self, host: Host) -> impl Future<Output = Result<Submitted, Error>> + 'static {
+        host.send(self)
+    }
 }

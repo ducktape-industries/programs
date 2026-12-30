@@ -1,0 +1,10 @@
+{
+  "a_network_may_word": {
+    "reading_setting": "Reading this setting",
+    "this_could_not_be_read": "This could not be read: {refusal}"
+  },
+  "no_network_may_word": {
+    "asked_for_approval_does": "Asked for approval: {does}",
+    "sent_does": "Sent: {does}"
+  }
+}

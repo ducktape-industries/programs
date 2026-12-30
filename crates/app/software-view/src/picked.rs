@@ -1,7 +1,7 @@
 //! What only the picked app's pane shows, read once it is picked: whose each name is that adding it
 //! would add, the part of it that runs on a node, whether its update can be undone, which roles it
 //! comes to take from every linked network, and the checksums its codes came with (README).
-use hosting_view::Hosted;
+use program::requires::StatedHalo;
 use program::schema::judge::NoWayBack;
 use releaser::Checksums;
 use schedule_view::{Reader, Whose};
@@ -22,11 +22,19 @@ pub struct Picked {
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Shown {
     pub adds: Vec<(String, Whose)>,
-    pub hosted: Option<Hosted>,
+    pub on_a_computer: Option<OnAComputer>,
     pub undo: Option<Undo>,
     pub for_good: Option<NoWayBack>,
     pub every_link: EveryLink,
     pub checksums: Option<Checksums>,
+}
+
+/// The part of an app that runs on a computer: what its code states of itself there, and whether the vote
+/// that lets it asks the reader too, whose own computer runs it with no yes to that yet.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct OnAComputer {
+    pub states: StatedHalo,
+    pub asks_the_reader: bool,
 }
 
 pub async fn read(host: Host, reader: Reader, shelf: Shelf, app: String) -> Result<Picked, Error> {
@@ -50,10 +58,8 @@ async fn shown(host: &Host, reader: &Reader, shelf: &Shelf, app: &str) -> Result
     let runs = pack.runs.get(app).map(|runs| runs.code.clone());
     let program = pack.offer(app).filter(|offer| !offer.view);
     let code = runs.or_else(|| program.map(|offer| offer.code.clone()));
-    let hosted = match code {
-        Some(code) => {
-            hosting_view::read(host.clone(), reader.clone(), app.to_owned(), code).await?
-        }
+    let on_a_computer = match code {
+        Some(code) => on_a_computer(host, reader, app, &code).await?,
         None => None,
     };
     let mut codes = Codes::of(host);
@@ -66,12 +72,33 @@ async fn shown(host: &Host, reader: &Reader, shelf: &Shelf, app: &str) -> Result
     let every_link = every_link.unwrap_or_default();
     Ok(Shown {
         adds,
-        hosted,
+        on_a_computer,
         undo: undo::shown(host, pack, app).await,
         for_good,
         every_link,
         checksums: checksums(host, shelf, app).await,
     })
+}
+
+async fn on_a_computer(
+    host: &Host,
+    reader: &Reader,
+    app: &str,
+    code: &str,
+) -> Result<Option<OnAComputer>, Error> {
+    let stated = computers_view::statement(host, code).await?;
+    let Some(states) = stated.and_then(|stated| stated.halo) else {
+        return Ok(None);
+    };
+    let row = computers_view::beside(host, app, Some(states.clone())).await?;
+    let yes = match row.vote() {
+        Some(permit) => computers_view::yes_where_it_runs(host, reader.account, permit).await?,
+        None => Vec::new(),
+    };
+    Ok(Some(OnAComputer {
+        states,
+        asks_the_reader: !yes.is_empty(),
+    }))
 }
 
 async fn checksums(host: &Host, shelf: &Shelf, app: &str) -> Option<Checksums> {

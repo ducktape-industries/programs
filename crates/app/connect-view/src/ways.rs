@@ -1,13 +1,13 @@
 //! What can connect from here, and at which address: decided once for the whole page from the doors
-//! this app is told of and the reader's own halos.
+//! this app is told of and the reader's own computers.
 use std::net::Ipv4Addr;
 
+use computers_view::Door;
 use ducklink::ChainId;
-use halo_contract::{Capability, Op};
-use hosting_view::{Door, Hosted, Mine};
+use halo_role::Op;
 use schedule_view::Waits;
 use view::Words;
-use view::methods::HaloDoor;
+use view::methods::{BulkStep, HaloDoor};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum Product {
@@ -37,11 +37,19 @@ pub(crate) enum Reach {
     Plain,
 }
 
-/// One of the reader's halos that answers this app, at the address a product is given.
+/// A computer of the reader's here.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub(crate) struct Mine {
+    pub key: Vec<u8>,
+    /// Whether connect runs on it now.
+    pub runs: bool,
+}
+
+/// One of the reader's computers whose halo answers this app, at the address a product is given.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub(crate) struct Way {
     pub address: String,
-    pub node: Mine,
+    pub runs: bool,
     pub while_open: bool,
     pub reach: Reach,
 }
@@ -52,19 +60,19 @@ pub(crate) enum Part {
     /// connect does not run here.
     Absent,
     Unallowed(Why),
-    Allowed(Hosted),
+    Allowed(Vec<Mine>),
 }
 
 impl Part {
     pub fn mine(&self) -> &[Mine] {
         match self {
-            Part::Allowed(hosted) => &hosted.mine,
+            Part::Allowed(mine) => mine,
             Part::Absent | Part::Unallowed(_) => &[],
         }
     }
 
     pub fn stands(&self) -> bool {
-        self.mine().iter().any(|node| node.slot.is_some())
+        self.mine().iter().any(|node| node.runs)
     }
 
     /// Whether what connects from here follows from where the reader's halos answer, now or as soon
@@ -74,19 +82,27 @@ impl Part {
     }
 }
 
+/// What the reader's vote would allow, their yes to it on their own computers, and the motions it was
+/// read beside.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub(crate) struct Vote {
+    pub lets: Op,
+    pub yes: Vec<BulkStep>,
+    pub waits: Waits,
+}
+
 /// Why nothing connects from here.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub(crate) enum Why {
     /// The validators' vote has not allowed connect what its code needs on a computer here, and the
     /// reader has none.
     Unvoted,
-    /// The same, with what the reader's vote would allow and the motions it was read beside.
-    Votes(Vec<Op>, Waits),
+    /// The same, with the reader's vote still to come.
+    Votes(Box<Vote>),
     /// The same, with the reader's vote in.
     Voted,
     NoComputer,
     Elsewhere,
-    Barred(Vec<Capability>),
     OldApp,
     OldNode,
 }
@@ -122,8 +138,8 @@ pub(crate) enum Here {
 /// Where the address a person types has to lead.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum Leads<'a> {
-    /// connect stands on none of the reader's computers: Allow puts it here before any address helps.
-    First(&'a Way),
+    /// connect runs on none of the reader's computers: it is put on this one before any address helps.
+    First,
     Here(&'a Way),
     /// To a computer this page knows no address of.
     Home,
@@ -164,7 +180,7 @@ fn way(door: &HaloDoor, when_untold: bool, mine: &[Mine]) -> Option<Way> {
     let reach = reach(address);
     (reach != Reach::Plain).then(|| Way {
         address: address.clone(),
-        node: node.clone(),
+        runs: node.runs,
         while_open: door.ends_with_app.unwrap_or(when_untold),
         reach,
     })
@@ -189,17 +205,14 @@ pub(crate) fn here(part: &Part, node: Option<&Door>, computer: Option<&Door>) ->
             _ => None,
         })
         .collect();
-    let (open, shut): (Vec<Way>, Vec<Way>) = (ways.into_iter())
-        .partition(|way| way.node.slot.is_some() || way.node.computer_lacks.is_empty());
-    if !open.is_empty() {
-        return Here::Ways(open);
+    if !ways.is_empty() {
+        return Here::Ways(ways);
     }
-    let why = match (shut.first(), node, computer) {
-        (Some(way), _, _) => Why::Barred(way.node.computer_lacks.clone()),
-        (None, _, Door::Untold) => Why::OldApp,
-        (None, None, _) => return Here::Reading,
-        (None, Some(Door::At(HaloDoor { halo: None, .. })), _) => Why::OldNode,
-        (None, Some(_), _) => Why::Elsewhere,
+    let why = match (node, computer) {
+        (_, Door::Untold) => Why::OldApp,
+        (None, _) => return Here::Reading,
+        (Some(Door::At(HaloDoor { halo: None, .. })), _) => Why::OldNode,
+        (Some(_), _) => Why::Elsewhere,
     };
     match part.stands() {
         true => Here::Unled(why),
@@ -210,13 +223,7 @@ pub(crate) fn here(part: &Part, node: Option<&Door>, computer: Option<&Door>) ->
 fn best(ways: &[Way], reaches: impl Fn(Reach) -> bool) -> Option<&Way> {
     ways.iter()
         .filter(|way| reaches(way.reach))
-        .min_by_key(|way| {
-            (
-                way.node.slot.is_none(),
-                way.reach != Reach::Loopback,
-                way.while_open,
-            )
-        })
+        .min_by_key(|way| (!way.runs, way.reach != Reach::Loopback, way.while_open))
 }
 
 pub(crate) fn offer(ways: &[Way], stands: bool, touch: bool) -> Offer<'_> {
@@ -237,8 +244,8 @@ pub(crate) fn offer(ways: &[Way], stands: bool, touch: bool) -> Offer<'_> {
         .filter(|product| way_of(product).is_none())
         .collect();
     let leads = match best(ways, |_| true) {
-        Some(way) if way.node.slot.is_some() => Leads::Here(way),
-        Some(way) if !stands => Leads::First(way),
+        Some(way) if way.runs => Leads::Here(way),
+        Some(_) if !stands => Leads::First,
         _ => Leads::Home,
     };
     Offer { able, asks, leads }
@@ -322,31 +329,11 @@ mod tests {
     const APPS: [u8; 32] = [0xa2; 32];
     const THEIRS: [u8; 32] = [0xb1; 32];
 
-    fn mine(key: [u8; 32], placed: bool) -> Mine {
+    fn mine(key: [u8; 32], runs: bool) -> Mine {
         Mine {
             key: key.to_vec(),
-            slot: placed.then_some(4),
-            answers: None,
-            placing: Vec::new(),
-            refuses: Vec::new(),
-            works_for: hosting_view::WorksFor::Unasked,
-            is_open: false,
-            says: hosting_view::Says::Nobody,
-            computer_lacks: Vec::new(),
-            cannot: Vec::new(),
+            runs,
         }
-    }
-
-    fn on(mine: Vec<Mine>) -> Part {
-        Part::Allowed(Hosted {
-            asks: Vec::new(),
-            targets: Vec::new(),
-            optional: Vec::new(),
-            allowed: true,
-            runs_on: Vec::new(),
-            more: false,
-            mine,
-        })
     }
 
     fn at(address: &str, halo: Option<[u8; 32]>) -> Door {
@@ -372,7 +359,7 @@ mod tests {
     }
 
     fn ways(node: Door, computer: Door) -> Vec<Way> {
-        let both = on(vec![mine(OWN, false), mine(APPS, false)]);
+        let both = Part::Allowed(vec![mine(OWN, false), mine(APPS, false)]);
         match here(&both, Some(&node), Some(&computer)) {
             Here::Ways(ways) => ways,
             other => panic!("no way from here: {other:?}"),
@@ -407,13 +394,13 @@ mod tests {
             [Product::ClaudeCode, Product::Codex, Product::Other]
         );
         assert_eq!(offer.asks, [Product::Claude, Product::ChatGpt]);
-        assert_eq!(offer.leads, Leads::First(&ways[0]));
+        assert_eq!(offer.leads, Leads::First);
     }
 
     #[test]
-    fn a_typed_address_leads_where_connect_stands_and_allow_comes_first_where_it_stands_nowhere() {
+    fn a_typed_address_leads_where_connect_runs_and_it_is_put_here_first_where_it_runs_nowhere() {
         let near = || at("http://127.0.0.1:8844", Some(OWN));
-        let on_both = |own: bool, apps: bool| on(vec![mine(OWN, own), mine(APPS, apps)]);
+        let on_both = |own: bool, apps: bool| Part::Allowed(vec![mine(OWN, own), mine(APPS, apps)]);
         let cases = [
             (on_both(true, false), "here"),
             (on_both(false, true), "home"),
@@ -424,7 +411,7 @@ mod tests {
                 panic!("the reader's own node answers here");
             };
             let leads = match offer(&ways, part.stands(), false).leads {
-                Leads::First(_) => "first",
+                Leads::First => "first",
                 Leads::Here(_) => "here",
                 Leads::Home => "home",
             };
@@ -559,7 +546,7 @@ mod tests {
         let ways = ways(node, computer);
         assert!(!offer(&ways, false, false).able[0].1.while_open);
         let (node, computer) = doors();
-        let placed = on(vec![mine(OWN, false), mine(APPS, true)]);
+        let placed = Part::Allowed(vec![mine(OWN, false), mine(APPS, true)]);
         let Here::Ways(ways) = here(&placed, Some(&node), Some(&computer)) else {
             panic!("no way from here");
         };
@@ -568,8 +555,8 @@ mod tests {
 
     #[test]
     fn where_nothing_connects_the_reason_is_the_first_thing_in_the_way() {
-        let own = on(vec![mine(OWN, false)]);
-        let none = on(Vec::new());
+        let own = Part::Allowed(vec![mine(OWN, false)]);
+        let none = Part::Allowed(Vec::new());
         let nowhere = |part: &Part, node: Option<Door>, computer: Door| match here(
             part,
             node.as_ref(),
@@ -603,37 +590,27 @@ mod tests {
         let old = Some(at("http://127.0.0.1:8844", None));
         assert_eq!(nowhere(&own, old, Door::Nowhere), Some(Why::OldNode));
         assert_eq!(nowhere(&own, None, Door::Nowhere), None);
-        let standing = on(vec![mine(OWN, true)]);
+        let standing = Part::Allowed(vec![mine(OWN, true)]);
         let unled = here(&standing, friend().as_ref(), Some(&Door::Nowhere));
         assert_eq!(unled, Here::Unled(Why::Elsewhere));
         let absent = here(&Part::Absent, None, None);
         assert_eq!(absent, Here::Nowhere(Why::NoComputer));
         assert_eq!(here(&own, None, None), Here::Reading);
-        let barring = on(vec![Mine {
-            refuses: vec![Capability::Http],
-            computer_lacks: vec![Capability::Http],
-            ..mine(OWN, false)
-        }]);
-        let near = Some(at("http://127.0.0.1:8844", Some(OWN)));
-        let lacks = vec![Capability::Http];
-        assert_eq!(
-            nowhere(&barring, near, Door::Nowhere),
-            Some(Why::Barred(lacks))
-        );
     }
 
     #[test]
     fn what_the_vote_has_yet_to_allow_stands_in_place_of_each_way() {
-        let grants = Op::ChangeGrants {
+        let permit = Op::Permit {
             program: connect_contract::PROGRAM.into(),
-            add: halo_contract::Grants::default(),
-            remove: halo_contract::Grants::default(),
+            add: halo_role::Grants::default(),
+            optional: Vec::new(),
         };
-        for why in [
-            Why::Unvoted,
-            Why::Votes(vec![grants], Waits::default()),
-            Why::Voted,
-        ] {
+        let vote = Vote {
+            lets: permit,
+            yes: Vec::new(),
+            waits: Waits::default(),
+        };
+        for why in [Why::Unvoted, Why::Votes(Box::new(vote)), Why::Voted] {
             let says = here(&Part::Unallowed(why.clone()), None, None);
             assert_eq!(says, Here::Nowhere(why));
         }

@@ -3,7 +3,7 @@
 //! compaction; an answered turn, a summary after a compaction that gave up, or a close clears them.
 //! What the model refused is never asked again, so it is reported and leaves nothing to pick up.
 use ::program::{Error, ExecCtx, QueryCtx, Range};
-use identity_contract::AccountNumber;
+use identity_role::AccountNumber;
 use store::{PageRequest, PageResponse};
 
 use crate::state::{COMPACTION_GAVE_UP, FINAL_ERRORS, FRAMES, MODEL_FAILURES, RETRY_SINCE};

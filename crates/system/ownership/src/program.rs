@@ -4,29 +4,32 @@
 use ::program::tools::Tools;
 use ::program::{Error, ExecCtx, MessageId, Outcome, Program, QueryCtx};
 use abi::kernel;
+use abi::open::Open;
 
 use crate::rules::{
-    self, OWNERS, adopted_now, create, edit, id_now, parties_now, party_now, relink, retire,
-    scope_now, set_default, switch, transfer, writers_now,
+    self, adopted_now, create, edit, id_now, parties_now, party_now, relink, retire, scope_now,
+    set_default, switch, transfer, writers_now,
 };
-use crate::{Op, PROGRAM, Query, Reply};
+use crate::tables::{OWNERS, TABLES};
+use crate::{Amended, Letting, Op, PROGRAM, Query, Reply};
 
 pub struct Ownership;
 
 impl Program for Ownership {
     const NAME: &'static str = PROGRAM;
     const FILLS: &'static [&'static str] = &[::program::abi::role::OWNERSHIP];
-    const IMPLEMENTS: Option<::program::implements::Implements> =
-        Some(::program::implements!(Ownership: confirming_trait));
     const ASKS: ::program::implements::Traits = ::program::asks!();
     type Op = Op;
     type Query = Query;
     type Reply = Reply;
     const ENDS: &'static str = Op::ENDS;
     const ANSWERS: Option<::program::answers::Answers<Query, Reply>> = Some(Query::ANSWERS);
-    const TABLES: &'static [::program::schema::Table] = crate::kept::TABLES;
+    const TABLES: &'static [::program::schema::Table] = TABLES;
     const WALKS: &'static [&'static str] =
         &moves::names::<{ crate::upgrade::MOVES.len() }>(crate::upgrade::MOVES);
+
+    const IMPLEMENTS: Option<::program::implements::Implements> =
+        Some(::program::implements!(Ownership: confirming_trait, deeds_trait));
 
     fn calls() -> Option<::program::schema::Calls> {
         ::program::calls!()
@@ -97,6 +100,30 @@ impl Program for Ownership {
                 let at = (id_now(ctx, &program)?, key);
                 rules::set_item(ctx, at, name, writers_now(ctx, write)?, like)
             }
+            Op::LetWrite {
+                program,
+                key,
+                name,
+                to: Letting::Amended { add, remove },
+                like,
+            } => {
+                let at = (id_now(ctx, &program)?, key);
+                let (add, remove) = (parties_now(ctx, add)?, parties_now(ctx, remove)?);
+                rules::amend_item(ctx, at, name, &add, &remove, like)
+            }
+            Op::LetWrite {
+                program,
+                key,
+                name,
+                to: Letting::Whole(write),
+                like,
+            } => {
+                let at = (id_now(ctx, &program)?, key);
+                rules::set_item(ctx, at, name, writers_now(ctx, write)?, like)?;
+                let not_listed = Vec::new();
+                ctx.set_return_data(abi::encode(&Amended { not_listed }));
+                Ok(())
+            }
             Op::Retire { policy } => retire(ctx, policy),
             Op::Switch { from, to } => switch(ctx, from, to),
             Op::Relink {
@@ -110,6 +137,7 @@ impl Program for Ownership {
             Op::SetDefault { scope, policy } => set_default(ctx, scope_now(ctx, scope)?, policy),
             Op::Adopt { items } => rules::adopt(ctx, adopted_now(ctx, items)?),
             Op::Moved { from_key, to_key } => rules::moved(ctx, from_key, to_key),
+            Op::Record { items } => rules::record_whose(ctx, items),
             Op::CarryOn => crate::upgrade::carry_on(ctx),
             Op::CreateGroup {
                 name,
@@ -200,6 +228,12 @@ impl Program for Ownership {
                 Reply::LinkPreviews(::store::labels::answer(ctx, ask, |path| {
                     crate::links::label(ctx, path)
                 })?)
+            }
+            Query::Rule { of, lets } => {
+                Reply::Rule(rules::rule(ctx, of, lets)?.as_ref().map(Open::of))
+            }
+            Query::GroupWith { of, members } => {
+                Reply::GroupWith(rules::group_with(ctx, of, members)?.as_ref().map(Open::of))
             }
         })
     }

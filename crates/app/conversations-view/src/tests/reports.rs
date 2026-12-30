@@ -45,33 +45,27 @@ pub(super) fn operating(
 ) -> (TestAppContext, Entity<Conversation>, Talk) {
     let talk = Talk::new();
     let answering = talk.clone();
-    let (mut cx, view, talk) =
-        open_on(talk, move |cx| {
-            cx.host()
-                .handle::<Ask<::conversations::Conversations>>(move |query| {
-                    Ok(match query {
-                        conversations::Query::Reports { page: asked } => {
-                            let from = asked.after.map_or(0, |after| usize::from(after[0]));
-                            let to = reports.len().min(from + A_PAGE);
-                            conversations::Reply::Reports(::chat::PageResponse {
-                                next: (to < reports.len()).then(|| vec![to as u8]),
-                                ..page(reports[from..to].to_vec())
-                            })
-                        }
-                        query => answering.answer(query),
-                    })
-                });
-            let accounts = [person(7, "eddy"), person(8, "ada")];
-            cx.host().handle::<Ask<Identity>>(move |query| match query {
-                identity::Query::Standings { accounts } => Ok(identity::Reply::Standings(vec![
-                Some(identity::Standing::Active);
-                accounts.len()
-            ])),
-                query => in_the_roster(&accounts, query),
+    let (mut cx, view, talk) = open_on(talk, move |cx| {
+        cx.host()
+            .handle::<Ask<::conversations::Conversations>>(move |query| {
+                Ok(match query {
+                    conversations::Query::Reports { page: asked } => {
+                        let from = asked.after.map_or(0, |after| usize::from(after[0]));
+                        let to = reports.len().min(from + A_PAGE);
+                        conversations::Reply::Reports(::chat::PageResponse {
+                            next: (to < reports.len()).then(|| vec![to as u8]),
+                            ..page(reports[from..to].to_vec())
+                        })
+                    }
+                    query => answering.answer(query),
+                })
             });
-            cx.host()
-                .handle::<Submit<Identity>>(|_| Ok(view::testing::applied(Vec::new())));
-        });
+        let accounts = [person(7, "eddy"), person(8, "ada")];
+        cx.host()
+            .handle::<Ask<Identity>>(move |query| in_the_roster(&accounts, query));
+        cx.host()
+            .handle::<Submit<Identity>>(|_| Ok(view::testing::applied(Vec::new())));
+    });
     if touch {
         cx.simulate_touch(true);
         cx.simulate_resize(390., 844.);
@@ -193,9 +187,37 @@ fn its_author_is_suspended_once_confirmed() {
     cx.run_until_parked();
     let sent = cx.host().requests::<Submit<Identity>>();
     assert!(
-        matches!(sent.as_slice(), [identity::Op::Suspend { account: 8 }]),
+        matches!(
+            sent.as_slice(),
+            [identity::Op::Pause {
+                account: 8,
+                paused: true
+            }]
+        ),
         "{sent:?}"
     );
+}
+
+#[test]
+fn a_reported_account_is_judged_once_the_view_knows_who_keeps_the_accounts() {
+    let people = "acme/people";
+    let profile = ReportRow {
+        resource: trust_view::account(people, 8),
+        seq: None,
+        author: None,
+        text: None,
+        ..reported(2, 2)
+    };
+    let (mut cx, _view, _) = operating("reports", false, vec![profile]);
+    assert!(cx.find("report-suspend").is_none(), "{:?}", cx.texts());
+    let accounts = [person(7, "eddy"), person(8, "ada")];
+    cx.host()
+        .handle::<Ask<identity_role::Contract>>(move |asked| {
+            Ok(identity_role::mock::held(&accounts, &asked).expect("the role is asked"))
+        });
+    cx.host().fills(abi::role::IDENTITY, Some(people));
+    cx.run_until_parked();
+    assert!(cx.find("report-suspend").is_some(), "{:?}", cx.texts());
 }
 
 #[test]

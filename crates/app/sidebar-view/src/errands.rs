@@ -22,7 +22,6 @@ use view::talk;
 use crate::notifier::{SidebarNotices, log_refused};
 
 /// The network's profile entry that names where its reports go.
-const REPORTS: &str = "reports";
 const QA: &str = "qa";
 
 #[derive(Default)]
@@ -194,20 +193,13 @@ async fn ask(host: Host, chain: String, question: SlotQuestion) -> SlotDone {
 }
 
 async fn asked(host: Host, key: &str, question: &Question) -> Asked {
-    let sent = if question.text.is_empty() {
-        let agent = question.agent;
-        let opens = host.addressed(questions_trait::act::Open { agent });
-        send(&host, key, opens).await
-    } else {
-        match question_view::put(&host, question.message_id.clone()).await {
-            Ok(Some(opened)) => return Asked::Opened(opened),
-            Ok(None) => {}
-            Err(_) => return Asked::InDoubt,
-        }
-        let asks = host.addressed(question_view::act_of(question, Talk::Going));
-        send(&host, key, asks).await
-    };
-    match sent {
+    match question_view::put(&host, question.message_id.clone()).await {
+        Ok(Some(opened)) => return Asked::Opened(opened),
+        Ok(None) => {}
+        Err(_) => return Asked::InDoubt,
+    }
+    let asks = host.addressed(question_view::act_of(question, Talk::Going));
+    match send(&host, key, asks).await {
         Some(sent) => question_view::settled(host, question, sent).await,
         None => Asked::InDoubt,
     }
@@ -282,7 +274,7 @@ async fn reported(host: &Host, resource: Resource) -> SlotEnd {
 /// Where this network reads reports: the conversation its profile's `reports` links to, or without one
 /// its room called qa.
 async fn where_reports_go(host: &Host, chain: &str) -> Result<Resource, Error> {
-    let names = vec![REPORTS.to_owned()];
+    let names = vec![profile_trait::REPORTS.to_owned()];
     let entries = host.query(profile_trait::ask::Entries { names }).await?;
     match entries.into_iter().next().flatten() {
         None => the_qa_room(host).await,
@@ -301,6 +293,7 @@ async fn the_linked(host: &Host, chain: &str, link: &str) -> Result<Resource, Er
 async fn the_qa_room(host: &Host) -> Result<Resource, Error> {
     let rooms = host.query_all(|page| rooms_trait::ask::Named {
         starts: QA.to_owned(),
+        by: rooms_trait::By::Name,
         page,
     });
     let is_qa = |room: &RoomName| room.name.rsplit('/').next() == Some(QA);

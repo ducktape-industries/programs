@@ -137,7 +137,7 @@ pub(crate) fn stopped(ctx: &ExecCtx, program: ProgramId) -> Result<(), Error> {
     }
     more |= held::stopped(ctx, &program)?;
     match more {
-        true => refuse_the_rest(ctx, program),
+        true => scheduler_role::again_next_block(ctx, &Op::Stopped { program }),
         false => Ok(()),
     }
 }
@@ -147,26 +147,9 @@ pub(crate) fn never_answered(program: &ProgramId) -> Answer {
     Err(refusal_from(refusal))
 }
 
-fn refuse_the_rest(ctx: &ExecCtx, program: ProgramId) -> Result<(), Error> {
-    let scheduler = ctx.env().role(abi::role::SCHEDULER)?.clone();
-    let next = scheduler_contract::Op::Schedule {
-        height: ctx.env().height.saturating_add(1),
-        target: ctx.env().program.clone(),
-        payload: abi::encode(&Op::Stopped { program }),
-    };
-    ctx.emit(scheduler, &next, program::Reply::None);
-    Ok(())
-}
-
 pub(crate) fn runs(ctx: &QueryCtx, program: &ProgramId) -> Result<bool, Error> {
-    let programs = ctx.env().role(abi::role::PROGRAMS)?.clone();
-    let asked = programs_contract::Query::Program(program.clone());
-    match ctx.query(programs, &asked)? {
-        programs_contract::Reply::Program { entry, .. } => Ok(entry.is_some()),
-        _ => Err(wrong_state(
-            "the programs role answered Program with another reply",
-        )),
-    }
+    let (_, entry) = ctx.ask_role(programs_role::ask::Program(program.clone()))?;
+    Ok(entry.is_some())
 }
 
 pub(crate) fn close(ctx: &ExecCtx, frame: FrameId) -> Result<(), Error> {

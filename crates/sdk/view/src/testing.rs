@@ -725,13 +725,6 @@ pub fn refused(code: &str, message: &str) -> crate::methods::Submitted {
         refusal: crate::host::Error::new(code, message),
     }
 }
-/// What the network says of the views listed with no program behind them, where none is.
-pub fn no_view_alone() -> programs_contract::Reply {
-    programs_contract::Reply::ListedViews(programs_contract::PageRows {
-        items: Vec::new(),
-        next: None,
-    })
-}
 /// The manifest section of a view of this name that offers these screens, each a route and its name.
 pub fn manifest_naming(name: &str, screens: &[(&str, &str)]) -> Vec<u8> {
     let screens = screens.iter();

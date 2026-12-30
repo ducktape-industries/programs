@@ -12,7 +12,7 @@ fn boot(touch: bool) -> (TestAppContext, Entity<Chat>) {
 
 fn booted(cx: &mut TestAppContext, touch: bool) -> Entity<Chat> {
     configure(cx);
-    threaded(cx, 300, |seq| (11..=200).contains(&seq).then_some(10));
+    general_alone(cx, 300);
     if touch {
         let below = super::folds::chosen("threads-below", true);
         cx.host().keep("files-settings/values", &below);
@@ -78,7 +78,7 @@ fn told_hidden(cx: &TestAppContext, key: &str) -> Option<bool> {
     let wire::Node::Embed { given, .. } = cx.find(key)? else {
         return None;
     };
-    conversations::frame::decode::<conversations::frame::Given>(given).map(|given| given.hidden)
+    conversation::frame::decode::<conversation::frame::Given>(given).map(|given| given.hidden)
 }
 
 fn top(cx: &mut TestAppContext, view: &Entity<Chat>) -> Page {
@@ -707,21 +707,21 @@ fn a_frame_kept_out_of_sight_lies_past_what_its_box_shows_and_is_as_wide_as_it_w
 }
 
 fn tell_landed(cx: &mut TestAppContext, room: &str, seq: u64) {
-    let landed = conversations::frame::encode(&conversations::frame::Landed {
+    let landed = conversation::frame::encode(&conversation::frame::Landed {
         at: crate::place::in_thread(room, None),
         seq,
     });
-    let kind = conversations::frame::LANDED;
+    let kind = conversation::frame::LANDED;
     cx.simulate_frame_ask("chat-room-frame", None, kind, landed);
     cx.run_until_parked();
 }
 
 fn tell_thread_landed(cx: &mut TestAppContext, root: u64, seq: u64) {
-    let landed = conversations::frame::encode(&conversations::frame::Landed {
+    let landed = conversation::frame::encode(&conversation::frame::Landed {
         at: crate::place::in_thread("general", Some(root)),
         seq,
     });
-    let kind = conversations::frame::LANDED;
+    let kind = conversation::frame::LANDED;
     cx.simulate_frame_ask("chat-thread-frame", None, kind, landed);
     cx.run_until_parked();
 }

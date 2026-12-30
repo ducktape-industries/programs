@@ -316,6 +316,35 @@ fn a_sealed_post_counts_as_sent_while_the_network_holds_it_though_nothing_lists_
 }
 
 #[test]
+fn a_post_its_embedder_has_nothing_to_seal_in_goes_out_from_here() {
+    let given = Given {
+        posts: true,
+        ..Given::default()
+    };
+    let framing = Framing {
+        given: borsh::to_vec(&given).expect("a given encodes"),
+        ..embedded_at(0)
+    };
+    let (mut cx, view, _) = open_on(Talk::new(), |cx| {
+        cx.host().stream::<FramingGiven>().hold(framing);
+        cx.host()
+            .handle::<FrameAsk>(|asking| match asking.kind.as_str() {
+                POST => Ok(borsh::to_vec(&Posted::Yours).expect("an answer encodes")),
+                _ => Err(view::host::Error::new("unsupported", "not asked here")),
+            });
+    });
+    let id = own_sent(&mut cx, &view);
+    let sent = cx
+        .host()
+        .requests::<Submit<::conversations::Conversations>>();
+    let went_out = sent.iter().any(|op| {
+        matches!(op, conversations::Op::Post { message_id, at: there, .. }
+            if *message_id == id && *there == at())
+    });
+    assert!(went_out, "{sent:?}");
+}
+
+#[test]
 fn a_post_to_an_open_conversation_wears_no_lock() {
     let (mut cx, view, _) = opened();
     let id = own_sent(&mut cx, &view);
@@ -324,23 +353,26 @@ fn a_post_to_an_open_conversation_wears_no_lock() {
     assert!(!cx.has_text(&words::SENT_ENCRYPTED));
 }
 
-fn holds(message: Option<Vec<u8>>) -> impl FnOnce(&mut TestAppContext) + use<> {
-    move |cx: &mut TestAppContext| {
-        opens(cx);
-        cx.host()
-            .handle::<Ask<messaging_trait::Asked>>(move |query| match query {
-                messaging_trait::Query::Sealed { .. } => {
-                    let keys = [7u8, 8].map(|account| (account.into(), vec![account; 32]));
-                    Ok(messaging_trait::Reply::Sealed(Some(
-                        messaging_trait::Sealed {
-                            keys: keys.to_vec(),
-                            message: message.clone(),
-                        },
-                    )))
-                }
-                query => panic!("not asked here: {query:?}"),
-            });
-    }
+/// The network's own of the talk: `eddy` and `ada` in its group, and the bytes of the messages it holds.
+fn holds(talk: &Talk, message: Option<Vec<u8>>) {
+    let leaf = |account: u8| conversations::Leaf {
+        device: vec![account],
+        account: account.into(),
+        mls_signature_key: [account; 32],
+        added: 1,
+        rejoining: false,
+    };
+    *talk.leaves.borrow_mut() = [7, 8].map(leaf).to_vec();
+    let row = |seq| {
+        Some(conversations::MlsRow {
+            seq,
+            message_id: format!("m{seq}"),
+            author: conversations::Principal::Account(7),
+            epoch: 1,
+            message: message.clone()?,
+        })
+    };
+    *talk.held_sealed.borrow_mut() = [2, 3].into_iter().filter_map(row).collect();
 }
 
 fn shows_the_encrypted_message(cx: &mut TestAppContext, whose: &str, said: &str) {
@@ -379,8 +411,8 @@ fn shows_the_encrypted_message(cx: &mut TestAppContext, whose: &str, said: &str)
 fn any_sealed_messages_menu_shows_its_encrypted_message() {
     for touch in [false, true] {
         let talk = sealed_talk();
-        let holds = holds(Some(vec![0xab; 100]));
-        let (mut cx, _, _) = on_a(touch, talk, holds);
+        holds(&talk, Some(vec![0xab; 100]));
+        let (mut cx, _, _) = on_a(touch, talk, opens);
         match touch {
             true => {
                 lifted::held(&mut cx, "m2");
@@ -406,8 +438,8 @@ fn the_lock_by_the_readers_newest_message_shows_its_encrypted_message() {
     for touch in [false, true] {
         let talk = sealed_talk();
         talk.rows.borrow_mut().push(sealed(3, 7));
-        let holds = holds(Some(vec![0xab; 100]));
-        let (mut cx, _, _) = on_a(touch, talk, holds);
+        holds(&talk, Some(vec![0xab; 100]));
+        let (mut cx, _, _) = on_a(touch, talk, opens);
         cx.simulate_click("chat-message-m3-lock");
         cx.run_until_parked();
         shows_the_encrypted_message(&mut cx, words::YOU_WROTE.said(), &words_of(3));
@@ -419,8 +451,8 @@ fn the_card_says_so_where_the_encrypted_message_is_not_found() {
     for touch in [false, true] {
         let talk = sealed_talk();
         talk.rows.borrow_mut().push(sealed(3, 7));
-        let holds = holds(None);
-        let (mut cx, _, _) = on_a(touch, talk, holds);
+        holds(&talk, None);
+        let (mut cx, _, _) = on_a(touch, talk, opens);
         cx.simulate_click("chat-message-m3-lock");
         cx.run_until_parked();
         assert!(cx.has_text(&words::ENCRYPTED_NOT_FOUND), "{:?}", cx.texts());

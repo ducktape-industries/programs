@@ -6,14 +6,14 @@ use ::program::{
     QueryCtx, Reply as Wait, Resource, Roles, Work, code,
 };
 
-use programs_contract::mock::Renamer;
+use programs_role::mock::Renamer;
 
-use access_contract::Writers;
 use borsh::{BorshDeserialize, BorshSerialize};
 
-use crate::{Access, Listed, Op, PROGRAM, PageRequest, Query, Reply};
+use crate::{Access, Listed, Op, PROGRAM, PageRequest, Query, Reply, Writers};
 
 mod reads;
+mod role;
 mod two_writers;
 
 fn renamed(chain: &mut MockChain, renames: &[(&str, &str)]) {
@@ -125,7 +125,7 @@ impl Program for Notes {
     }
 
     fn query(ctx: &QueryCtx, (account, key): (u64, String)) -> Result<Option<String>, Error> {
-        access_contract::judge_own(ctx, account, key, |at| Notes::resource(ctx, at))
+        access_role::judge_own(ctx, account, key, |at| Notes::resource(ctx, at))
     }
 }
 
@@ -151,7 +151,7 @@ fn unbound() -> Roles {
 
 fn chain_with(roles: Roles) -> MockChain {
     let mut chain = MockChain::founded(roles);
-    identity_contract::mock::answer_identity(&chain);
+    identity_role::mock::answer_identity(&chain);
     chain.seat::<Renamer>("programs");
     chain.seat::<Access>(PROGRAM);
     chain.seat::<Notes>("notes");
@@ -317,7 +317,7 @@ fn where_no_program_fills_the_role_a_list_is_neither_set_nor_answered_from() {
     ];
     for refusal in refusals {
         assert_eq!(refusal.code, code::WRONG_STATE);
-        assert!(refusal.message.contains("ownership Effective"), "{refusal}");
+        assert!(refusal.message.contains("ownership Rule"), "{refusal}");
     }
     let no_item = set(&chain, ADA, "link", Some(Ownership::Anyone)).unwrap_err();
     assert_eq!(no_item.code, code::WRONG_STATE);
@@ -326,7 +326,7 @@ fn where_no_program_fills_the_role_a_list_is_neither_set_nor_answered_from() {
         said.contains("ownership holds no item of notes at the key link"),
         "{said}"
     );
-    assert!(!said.contains("Effective"), "{said}");
+    assert!(!said.contains("Rule"), "{said}");
 }
 
 #[test]

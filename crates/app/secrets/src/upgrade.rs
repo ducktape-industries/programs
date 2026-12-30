@@ -71,11 +71,6 @@ fn tell_owners(ctx: &ExecCtx, page: &PageRequest) -> Result<Option<Vec<u8>>, Err
 
 pub(crate) fn begins(ctx: &ExecCtx) -> Result<(), Error> {
     ctx.blob_unread(crate::COPY_KIND);
-    let lost = Op::Lost {
-        node: Vec::new(),
-        limit: 0,
-    };
-    halo_queue::hear_lost(ctx, &lost)?;
     moves::land(ctx, ASKS, &Op::CarryOn, work)
 }
 

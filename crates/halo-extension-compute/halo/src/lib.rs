@@ -30,9 +30,9 @@ impl Program for ComputeHalo {
     }
 }
 
-fn offer(ctx: &Ctx, node: &Vec<u8>, since: u64) -> Result<Option<Offer>, Error> {
+async fn offer(ctx: &Ctx, node: &Vec<u8>, since: u64) -> Result<Option<Offer>, Error> {
     let compute = &ctx.env().program;
-    let Some(owner) = halo_queue::placed_owner(ctx, node)? else {
+    let Some(owner) = halo_queue::placed_owner(ctx, node).await? else {
         return Ok(None);
     };
     let made = compute::OFFERS.row_of(ctx, compute, node)?;
@@ -101,24 +101,20 @@ impl Placed for ComputeHalo {
 
 impl Awaiting for ComputeHalo {
     async fn execute(ctx: Ctx, event: Event) -> Result<(), Error> {
-        let Placement {
-            id, node, since, ..
-        } = placement(&ctx).await?;
+        let Placement { node, since, .. } = placement(&ctx).await?;
         match event {
             Event::Placed { .. } | Event::Unfinished { .. } => {
                 halo_queue::placed_follow_assigned(&ctx, &node).await?;
-                halo_queue::placed_follow_terms(&ctx, id).await?;
+                halo_queue::placed_follow_terms(&ctx, &node).await?;
                 let stops = ran::stops_followed(&ctx.env().program, &node);
                 halo_queue::placed_follow(&ctx, &stops).await?;
                 let used = used::followed(&ctx.env().program, &node);
-                halo_queue::placed_follow(&ctx, &used).await?;
-                let lost = Op::Lost {
-                    node: Vec::new(),
-                    limit: 0,
-                };
-                halo_queue::placed_hears(&ctx, &lost, &Op::Hear).await
+                halo_queue::placed_follow(&ctx, &used).await
             }
-            event if halo_queue::terms_read(&event) => submit(&ctx, &Op::Fill { node }).await,
+            event if halo_queue::terms_read(&event) => {
+                halo_queue::placed_follow_terms(&ctx, &node).await?;
+                submit(&ctx, &Op::Fill { node }).await
+            }
             event if used::moved(&event) => used::goes_on(&ctx, node).await,
             Event::Head { .. } | Event::Lane { .. } => Ok(()),
             event => {
@@ -131,7 +127,7 @@ impl Awaiting for ComputeHalo {
                 let Some(assigned) = assigned else {
                     return Ok(());
                 };
-                let offer = offer(&ctx, &node, since)?;
+                let offer = offer(&ctx, &node, since).await?;
                 let mut work: Vec<Work<'_>> = Vec::new();
                 for (row, come) in assigned.each() {
                     let offer = offer.clone();

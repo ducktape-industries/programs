@@ -16,7 +16,7 @@ sentences = { path = "../../sdk/sentences" }
 [dependencies]
 abi = { workspace = true }
 # how the work an op started ended
-awaits-contract = { path = "../../system/awaits/contract" }
+awaits-role = { path = "../../roles/awaits" }
 borsh = { workspace = true }
 # the network tools MCP serves, in the words every harness uses
 borsh-json = { workspace = true }
@@ -26,12 +26,12 @@ halo-http = { path = "../../lib/halo-http" }
 # the colours and sizes of its two pages, the app's own
 design = { path = "../../sdk/design" }
 # whom the door's own reader key reads as
-identity-contract = { path = "../../system/identity/contract" }
+identity-role = { path = "../../roles/identity" }
 # who owns the node the door is on, and whether halo lists the door's lane
-halo-contract = { path = "../../system/halo/contract" }
+halo-role = { path = "../../roles/halo" }
 program = { path = "../../sdk/program" }
 # the code each program runs, whose sections network_schema reads
-programs-contract = { path = "../../system/programs/contract" }
+programs-role = { path = "../../roles/programs" }
 serde = { workspace = true }
 serde_json = { workspace = true }
 sha2 = { workspace = true }

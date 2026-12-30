@@ -7,6 +7,7 @@ use std::rc::Rc;
 use chat_sealed::{Direct, Ended, RoomSeal};
 pub(crate) use conversations_sealed::Entering;
 use conversations_sealed::Lost;
+use identity_role::{Known, Nature};
 use mls_view::ready;
 use view::prelude::*;
 
@@ -126,9 +127,9 @@ pub(crate) fn header_line(chat: &Chat) -> Option<String> {
     let peer = crate::names::direct_peer_of(names, me, &room.id)?;
     let direct = chat.seals.direct.get(&room.id);
     if direct.is_some_and(|direct| !direct.sealed_only) {
-        let being = names.face(&peer).and_then(|face| face.being);
-        return Some(match being {
-            Some(identity_contract::Being::Agent { .. }) => words::not_sealed(&names.member(&peer)),
+        let nature = names.face(&peer).and_then(Known::nature);
+        return Some(match nature {
+            Some(Nature::Agent { .. }) => words::not_sealed(&names.member(&peer)),
             _ => words::NOT_ENCRYPTED.to_owned(),
         });
     }

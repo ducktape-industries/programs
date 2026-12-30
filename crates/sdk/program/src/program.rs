@@ -10,7 +10,8 @@ use borsh::{BorshDeserialize, BorshSerialize};
 
 use crate::implements::{Called, Implements, Traits};
 use crate::{
-    Cause, Error, ExecCtx, MessageId, Need, Outcome, QueryCtx, Resource, Upgrade, code, decoded,
+    Cause, Error, ExecCtx, Feature, LeftOut, MessageId, Need, Outcome, QueryCtx, Resource, Upgrade,
+    code, features,
 };
 
 /// A program: its name on the node, the types it speaks and what it does
@@ -51,6 +52,9 @@ pub trait Program {
 
     const ENDS: &'static str = "";
 
+    // Its tables of owned rows (store's `Map::owned`), each with what a person calls them.
+    const OWNS: &'static [crate::owns::Owns] = &[];
+
     const FLUSHES: &'static [&'static str] = &[];
 
     fn anyone() -> crate::schema::Anyone {
@@ -69,6 +73,9 @@ pub trait Program {
     const REQUIRES: crate::requires::Requires = crate::requires::Requires::NONE;
 
     const FILLS: &'static [&'static str] = &[];
+
+    // What it leaves out of the roles it fills: `LeftOut::of::<identity_role::Contract>("invites")`.
+    const LEAVES_OUT: &'static [LeftOut] = &[];
 
     // The programs that do since this code what the program did itself before. An update from older
     // code lands after them, and brings each that does not run, with no params, held as this one is.
@@ -204,9 +211,10 @@ pub trait Ask: Into<<Self::Program as Interface>::Query> {
     fn says_the_same(before: &Self::Reply, now: &Self::Reply) -> bool;
 }
 
-/// One op of a trait, as its own type: `#[derive(Act)]` on a trait's `Op`, with `#[act(Asked)]` as
-/// [`Ask`] has it, writes `act::Commit` for its variant `Commit`. The type names the op, so the code of
-/// a view that sends it says which one it is ([`asks`](crate::asks)).
+/// One op of a trait or of a role, as its own type: `#[derive(Act)]` on its `Op`, with `#[act(Asked)]`
+/// as [`Ask`] has it, writes `act::Commit` for its variant `Commit`. The type names the op, so the code
+/// of a view that sends it says which one it is ([`asks`](crate::asks)). A view that holds a role's op
+/// and not its type sends it as the `Op`, and its code then says that it may send any.
 pub trait Act: Into<<Self::Program as Interface>::Op> {
     type Program: Interface;
     const NAME: &'static str;
@@ -220,18 +228,22 @@ pub trait Interface {
     type Op: BorshSerialize + BorshDeserialize + Debug;
     type Query: BorshSerialize + BorshDeserialize + Debug;
     type Reply: BorshSerialize + BorshDeserialize;
-    // The role a caller reaches it by, one a founding fills; `None` for a program called by its name,
-    // and for one whose role a founding leaves empty: a call to a role no program fills is judged
-    // against no code, and holds a release that lacks a program it needs (`schema::judge::Call::stops`).
+    // The role a caller reaches it by; `None` for a program called by its name. A call to a role that no
+    // program fills is judged against no code, and holds back only code that needs the role
+    // (`schema::judge::stops`).
     const ROLE: Option<&'static str> = None;
+    // Whether it is asked of whichever program fills `ROLE`, and not of a program called `NAME`: so of a
+    // role's own crate (`crates/roles`), whose `NAME` is the crate's.
+    const BY_ROLE: bool = false;
     // The trait this speaks, for whichever program implements it ([`within::ByTrait`]); `None` for a
     // program's own ops and queries.
     const TRAIT: Option<&'static str> = None;
-    // Whether what a view asks goes to whichever program fills `ROLE` in place of the one named `NAME`: as
-    // it does for each trait, and for a contract several programs may answer.
-    const IS_ASKED_BY_ROLE: bool = Self::TRAIT.is_some();
     // What its ops return, as the program's own `Tools::returns`.
     const RETURNS: &'static [crate::schema::Return] = &[];
+    // Which replies answer each of its queries, as their `#[ask]`s say it: `Query::ANSWERS.routes`.
+    const ROUTES: &'static [u8] = &[];
+    // Of a role: what a program that fills it may leave out. It has all else that the role is asked.
+    const OPTIONAL: &'static [Feature] = &[];
 }
 
 impl<P: Program> Interface for P {
@@ -239,6 +251,7 @@ impl<P: Program> Interface for P {
     type Op = <P as Program>::Op;
     type Query = <P as Program>::Query;
     type Reply = <P as Program>::Reply;
+    const ROUTES: &'static [u8] = crate::answers::routes::<P>();
 }
 
 pub fn slug(id: &str) -> String {
@@ -256,7 +269,7 @@ pub fn execute<M: Program>(ctx: &ExecCtx, payload: &[u8]) -> Result<(), Error> {
     if let Some(called) = Called::read(payload) {
         return crate::awaiting::at_once::<M>(ctx, &called);
     }
-    match decoded::<M::Op>(&env.program, "Op", payload) {
+    match features::op::<M>(&env.program, payload) {
         Ok(op) => run::<M>(ctx, op),
         Err(error) => match crate::system::ask(&env, payload)? {
             Some(ask) => M::kernel(ctx, ask),
@@ -275,6 +288,7 @@ fn run<M: Program>(ctx: &ExecCtx, op: M::Op) -> Result<(), Error> {
     let named = crate::ends::variant(&op);
     M::execute(ctx, op)?;
     crate::ends::hold::<M>(&named, ctx.frame());
+    crate::owns::hold::<M>(ctx.frame());
     Ok(())
 }
 
@@ -289,6 +303,11 @@ pub fn hooks<M: Program>(ctx: &ExecCtx, records: Vec<Record>) -> Result<(), Erro
 }
 
 pub fn query<M: Program>(ctx: &QueryCtx, request: &[u8]) -> Result<(), Error> {
+    ctx.respond(answered::<M>(ctx, request)?);
+    Ok(())
+}
+
+pub(crate) fn answered<M: Program>(ctx: &QueryCtx, request: &[u8]) -> Result<Vec<u8>, Error> {
     let env = ctx.env();
     let asked_for = crate::reading::opened(&env, request)?;
     if let Some((account, _)) = &asked_for {
@@ -296,17 +315,14 @@ pub fn query<M: Program>(ctx: &QueryCtx, request: &[u8]) -> Result<(), Error> {
     }
     let asked = asked_for.as_ref().map_or(request, |(_, asked)| asked);
     if let Some(answered) = crate::implements::answered::<M>(ctx, asked) {
-        ctx.respond(answered?);
-        return Ok(());
+        return answered;
     }
-    let query = decoded::<M::Query>(&env.program, "Query", asked)?;
+    let query = features::query::<M>(&env.program, asked)?;
     let said = M::ANSWERS.and_then(|answers| (answers.said)(&query));
-    let bytes = match said {
-        Some(said) => abi::encode(&said.hold(M::query(ctx, query)?)?),
-        None => M::answer(ctx, query)?,
-    };
-    ctx.respond(bytes);
-    Ok(())
+    match said {
+        Some(said) => Ok(abi::encode(&said.hold(M::query(ctx, query)?)?)),
+        None => M::answer(ctx, query),
+    }
 }
 
 pub fn access<M: Program>(ctx: &QueryCtx, payload: &[u8]) -> Result<(), Error> {
@@ -319,7 +335,7 @@ pub fn access<M: Program>(ctx: &QueryCtx, payload: &[u8]) -> Result<(), Error> {
         ctx.respond(abi::encode(&M::access_by_trait(ctx, &called)?));
         return Ok(());
     }
-    let op = decoded::<M::Op>(&ctx.env().program, "Op", payload)?;
+    let op = features::op::<M>(&ctx.env().program, payload)?;
     ctx.respond(abi::encode(&M::access(ctx, &op)?));
     Ok(())
 }
@@ -461,6 +477,7 @@ macro_rules! export {
 
         $crate::export_answers!($program);
         $crate::export_ends!($program);
+        $crate::export_owns!($program);
 
         #[cfg(target_arch = "wasm32")]
         #[unsafe(no_mangle)]

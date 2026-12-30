@@ -1,7 +1,9 @@
 //! What a link into forge names. `Named` is every kind of place one leads to, read off its path here
 //! alone: forge announces at, labels and ends a wait at these, and its view opens these, each by a
 //! match over all of them.
-const COMMIT_KIND: &str = "commit";
+use forge_trait::COMMIT_KIND;
+use forge_trait::links::change_below;
+
 const CHECK: &str = "check";
 const REF: &str = "ref";
 const REFS: &str = "refs";
@@ -41,15 +43,14 @@ impl Named {
 
     /// What the part of a link's path after the repository names.
     pub fn below(path: &[String]) -> Named {
+        match change_below(path) {
+            Some((n, None)) => return Named::Change { n },
+            Some((n, Some(seq))) => return Named::Message { n, seq },
+            None => {}
+        }
         let words: Vec<&str> = path.iter().map(String::as_str).collect();
         let read = match words.as_slice() {
             [] => Some(Named::Repository),
-            [n] | [crate::CHANGE_KIND, n] if number(n).is_some() => {
-                number(n).map(|n| Named::Change { n })
-            }
-            [crate::CHANGE_KIND, n, seq] => number(n)
-                .zip(number(seq))
-                .map(|(n, seq)| Named::Message { n, seq }),
             [COMMIT_KIND, commit, on @ ..] if names_a_commit(commit) => on_a_commit(commit, on),
             [REF] | [REF, REFS] => Some(Named::Refs { of: None }),
             [REF, REFS, ..] => Some(a_ref(words[1..].join("/"))),
@@ -90,10 +91,6 @@ impl Named {
             Named::Path { path } => path.clone(),
         }
     }
-}
-
-fn number(segment: &str) -> Option<u64> {
-    segment.parse().ok()
 }
 
 fn on_a_commit(commit: &str, on: &[&str]) -> Option<Named> {

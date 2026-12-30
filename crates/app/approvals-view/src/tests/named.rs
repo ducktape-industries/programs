@@ -2,17 +2,17 @@
 //! names are read, whoever asked is read as the lists are, before the tab that shows it is pressed, and
 //! a name that can't be read is a number.
 use approvals::Answered;
+use identity_role::Reference;
 use view::methods::HostRoute;
-use view::prelude::Query as Asks;
 use view::testing::TestAppContext;
 
 use super::many::{three, wide};
 use super::passed_on::PASS_ON;
 use super::titled::is_told_of_the_card;
 use super::{
-    Book, CHIEF, Description, EDDY, ORTHORY, ProgramDescribe, TECH, Target, Value, account,
-    answered, archive, asked, builds, field, hosting, in_another_view, one, opened, page, press,
-    rename, seen_in, seen_under, shows, sign_in,
+    Book, CHIEF, Description, EDDY, Identities, ORTHORY, ProgramDescribe, TECH, Target, Value,
+    answered, archive, asked, builds, everyone, field, hosting, in_another_view, one, opened,
+    press, rename, seen_in, seen_under, shows, sign_in, who_is_who,
 };
 use crate::Requests;
 
@@ -37,7 +37,7 @@ fn listed(cx: &mut TestAppContext) {
 }
 
 fn opened_unnamed(mut cx: TestAppContext) -> TestAppContext {
-    cx.host().never::<Asks<identity::Identity>>();
+    cx.host().never::<Identities>();
     cx.open::<Requests>();
     sign_in(&cx, ORTHORY);
     cx.host().stream::<HostRoute>().send("3".to_owned());
@@ -47,8 +47,8 @@ fn opened_unnamed(mut cx: TestAppContext) -> TestAppContext {
 
 fn names_are_refused(cx: &mut TestAppContext) {
     cx.host()
-        .refuse::<Asks<identity::Identity>>("unavailable", "identity is away");
-    cx.host().answer_held::<Asks<identity::Identity>>();
+        .refuse::<Identities>("unavailable", "identity is away");
+    cx.host().answer_held::<Identities>();
     cx.run_until_parked();
 }
 
@@ -67,12 +67,16 @@ fn about_a_member(op: &[u8]) -> Option<Description> {
 }
 
 fn faces_asked(cx: &TestAppContext) -> Vec<u64> {
-    let asked = cx.host().requests::<Asks<identity::Identity>>().into_iter();
-    let accounts = asked.filter_map(|asked| match asked {
-        identity::Query::Faces { accounts } => Some(accounts),
+    let asked = cx.host().requests::<Identities>().into_iter();
+    let asked = asked.flat_map(|asked| match asked {
+        identity_role::Query::Who { are } => are,
+        _ => Vec::new(),
+    });
+    let accounts = asked.filter_map(|named| match named {
+        Reference::Account(number) => Some(number),
         _ => None,
     });
-    accounts.flatten().collect()
+    accounts.collect()
 }
 
 fn says(seen: &[String], said: &str) -> bool {
@@ -87,7 +91,7 @@ fn whoever_asked_for_what_was_answered_is_read_before_history_is_pressed() {
     listed(&mut cx);
     let asked = faces_asked(&cx);
     assert!(asked.contains(&TECH), "{asked:?}");
-    cx.host().never::<Asks<identity::Identity>>();
+    cx.host().never::<Identities>();
     press(&mut cx, "approval-tab-history");
     let seen = seen_in(&cx, ANSWERED);
     assert!(says(&seen, "Asked by tech · "), "{seen:?}");
@@ -100,7 +104,7 @@ fn a_row_says_who_asked_once_that_is_read_or_cannot_be() {
         ("approval-tab-history", ANSWERED),
     ] {
         let mut cx = hosting(&book());
-        cx.host().never::<Asks<identity::Identity>>();
+        cx.host().never::<Identities>();
         listed(&mut cx);
         press(&mut cx, tab);
         let seen = seen_in(&cx, row);
@@ -117,7 +121,8 @@ fn a_row_says_who_asked_once_that_is_read_or_cannot_be() {
 fn a_card_says_who_asked_and_who_signed_once_they_are_named() {
     let request = builds().requests.borrow()[0].clone();
     let request = answered(request, EDDY, 43, Answered::Ran);
-    let mut cx = opened_unnamed(in_another_view(&Book::of(vec![request])));
+    let book = Book::of(vec![request]);
+    let mut cx = opened_unnamed(in_another_view(&book));
     let is_told = |cx: &TestAppContext| {
         let seen = seen_under(cx, cx.root());
         assert!(says(&seen, "Archive the old build room"), "{seen:?}");
@@ -125,17 +130,8 @@ fn a_card_says_who_asked_and_who_signed_once_they_are_named() {
         (says(&seen, "Asked by"), signed)
     };
     assert_eq!(is_told(&cx), (false, false));
-    cx.host()
-        .handle::<Asks<identity::Identity>>(|query| match query {
-            identity::Query::Guards { .. } => Ok(identity::Reply::Guards(page(Vec::new()))),
-            identity::Query::Faces { accounts } => {
-                let accounts = accounts.into_iter().map(account);
-                let faces = accounts.map(|account| account.map(|account| account.face().into()));
-                Ok(identity::Reply::Faces(faces.collect()))
-            }
-            other => panic!("unexpected identity query: {other:?}"),
-        });
-    cx.host().answer_held::<Asks<identity::Identity>>();
+    who_is_who(&cx, &book, everyone("eddy"));
+    cx.host().answer_held::<Identities>();
     cx.run_until_parked();
     assert_eq!(is_told(&cx), (true, true));
     assert!(cx.has_text("Asked by tech") & cx.has_text("eddy · 15 Jan 2027"));
@@ -195,7 +191,7 @@ fn whom_to_ask_is_seen_once_they_are_named_or_cannot_be() {
         (on_a_card, &["approval-verb-0"][..], PASS_ON),
         (of_many, &ticked[..], "approval-pass-on-5"),
     ] {
-        cx.host().never::<Asks<identity::Identity>>();
+        cx.host().never::<Identities>();
         for one in presses {
             press(&mut cx, one);
         }

@@ -7,23 +7,29 @@ use std::rc::Rc;
 
 use abi::open::Open;
 use borsh::schema::BorshSchemaContainer;
-use crosspond::Crosspond;
-use halo::{Capability, Contract as Halo, Grants};
+use crosspond_trait::Asked as Crosspond;
+use crosspond_trait::mock::{confirmed, linked};
+use halo_role::{self as halo, Capability, Contract as Halo, Grants};
 use node_wire::{CatalogPage, Offered, PackPage, Packed, tells};
 use program::answers;
 use program::asks;
 use program::requires::{self, Stated, StatedEveryLink, StatedHalo};
 use program::schema::{CALLS_SECTION, Callee, Calls, Table, part, table};
 use program::since;
-use programs::{Change, Holder, NOTICE, Op, PageResponse, Pending, Programs, Step};
+use programs_role::{
+    self as programs, Came, Change, Contract as Programs, Course, Holder, NOTICE, Op, PageResponse,
+    PageRows, Step, UnderName,
+};
 use release::Release;
 use updating::{Update, motion_of};
-use valset::protocol::{Activation, Adoption, Core, Founding, Start, Upgrade};
-use valset::{Motion, Part, Valset, WebUpdate};
+use validators_role::protocol::{Activation, Core};
+use validators_role::{
+    self as valset, Contract as Valset, Motion, Part, VoteStands, WebUpdate, WhichVotes,
+};
 use view::methods::{
-    BlobBody, BlobSection, ChainDoor, ChainHeads, ClipboardWrite, Head, HostSession, HostVisible,
-    LinkPlace, NamedQuery, NamedSubmit, NodeStatus, OpPut, ProgramDescribe, PutBlobs, Putting,
-    Sectioned, Session, Submit, refusal,
+    BlobBody, BlobSection, ChainHeads, ClipboardWrite, Head, HostSession, HostVisible, LinkPlace,
+    NamedQuery, NamedSubmit, NodeStatus, OpPut, ProgramDescribe, PutBlobs, Putting, Sectioned,
+    Session, Submit, refusal,
 };
 use view::prelude::Query as Asked;
 use view::prelude::*;
@@ -31,7 +37,8 @@ use view::testing::TestAppContext;
 
 use super::computers::{self, Computers, READER, RUNNING, blob, code};
 use super::{
-    approvals_answers, asked, has_none, is_busy, press, reads, request, says, started, steps,
+    VALSET, approvals_answers, asked, due, has_none, is_busy, press, programs_describe, reads,
+    request, says, started, steps, vote_on, what_it_does,
 };
 use crate::{Software, Went};
 
@@ -44,7 +51,6 @@ mod linked;
 mod moved;
 mod named;
 mod old_page;
-mod older;
 mod parts;
 mod releases;
 mod routed;
@@ -60,6 +66,7 @@ const CROSSPOND_SAYS: &str = "links to other networks";
 const ACCOUNTS_SAYS: &str = "accounts, keys and agents";
 const OLD_PAGE: &str = "ducktape-industries/apps";
 const SHELF: &str = "x/shelf";
+const BOARD: &str = "ducktape-industries/board";
 /// An app that is not here yet, whose name the reader holds.
 const OWN: &str = "ducktape-industries/own";
 const HEIGHT: u64 = NOTICE;
@@ -153,7 +160,7 @@ fn every_op_of(program: &str) -> Vec<u8> {
     let sends = program::asks::Asked {
         program: program.to_owned(),
         callee: Callee::Program(program.to_owned()),
-        ops: true,
+        ops: None,
         queries: Some(Default::default()),
     };
     let asked = part::asked(&keeping::<new::Op>(&[]), &sends);
@@ -364,19 +371,17 @@ struct Network {
     protocol: u64,
     needed: u64,
     /// The votes its validators cast already.
-    motions: Vec<valset::Waiting>,
-    asked: Vec<valset::Asked>,
+    motions: Vec<VoteStands>,
+    asked: Vec<VoteStands>,
     /// The votes that passed here before, the last one first.
-    passed: Vec<valset::Passed>,
+    passed: Vec<VoteStands>,
     computers: Computers,
-    /// Those whose code that runs is from before a vote could be asked for or carry several changes.
-    older: Vec<&'static str>,
-    waiting: Vec<Pending>,
+    waiting: Vec<Course>,
     /// The codes it refused, each with why.
     refused: Vec<(&'static str, u8, &'static str)>,
     runs: Vec<(&'static str, u8)>,
     ran: Vec<(&'static str, u8, u8)>,
-    renames: Option<Vec<(&'static str, &'static str)>>,
+    renames: Vec<(&'static str, &'static str)>,
     lists_the_old_page: bool,
     /// The screens with no program behind them that it runs, each by its old code.
     screens: Vec<&'static str>,
@@ -454,12 +459,11 @@ impl Default for Network {
             asked: Vec::new(),
             passed: Vec::new(),
             computers: Computers::default(),
-            older: Vec::new(),
             waiting: Vec::new(),
             refused: Vec::new(),
             runs: vec![("identity", 5), (CROSSPOND, 6), ("files", 7)],
             ran: Vec::new(),
-            renames: Some(Vec::new()),
+            renames: Vec::new(),
             lists_the_old_page: false,
             screens: Vec::new(),
             programs_offered: NEW_PROGRAMS,
@@ -484,21 +488,19 @@ impl Default for Network {
 struct Chain {
     height: u64,
     protocol: u64,
-    /// The newer rules its validators took, each with the block it begins at.
-    adopted: Vec<Adoption>,
+    /// Its rules, the first ones first, each with the block it begins at.
+    begins: Vec<Activation>,
     needed: u64,
-    motions: Vec<valset::Waiting>,
-    asked: Vec<valset::Asked>,
-    passed: Vec<valset::Passed>,
+    motions: Vec<VoteStands>,
+    asked: Vec<VoteStands>,
+    passed: Vec<VoteStands>,
     computers: Computers,
-    older: Vec<&'static str>,
     runs: Vec<programs::Entry>,
     before: Vec<programs::Before>,
-    renames: Option<Vec<(&'static str, &'static str)>>,
+    renames: Vec<(&'static str, &'static str)>,
     views: Vec<programs::View>,
-    waiting: Vec<Pending>,
+    waiting: Vec<Course>,
     refused: Vec<(&'static str, u8, &'static str)>,
-    needs: Vec<programs::Needs>,
     fills: Vec<(&'static str, &'static str)>,
     serves: Serves,
     rows: Rows,
@@ -510,22 +512,18 @@ struct Chain {
 
 type Held = Rc<RefCell<Chain>>;
 
-fn took(protocol: u64) -> Vec<Adoption> {
+fn began(protocol: u64) -> Vec<Activation> {
     let first = Activation {
         version: abi::began::FIRST,
         from: 0,
     };
-    let next = Activation {
+    let newer = Activation {
         version: protocol,
         from: RULES_BEGAN,
     };
-    let upgrade = Upgrade {
-        previous: first,
-        next,
-    };
     let took_newer = protocol > first.version;
-    let adoption = took_newer.then_some(Adoption { at: 1, upgrade });
-    adoption.into_iter().collect()
+    let newer = took_newer.then_some(newer);
+    [first].into_iter().chain(newer).collect()
 }
 
 impl Chain {
@@ -569,50 +567,19 @@ impl Chain {
         });
     }
 
-    fn is_older(&self, program: &str) -> bool {
-        let mut runs = self.runs.iter();
-        let runs_the_old = runs.any(|runs| runs.program == program && runs.code == blob(LIVE));
-        runs_the_old && self.older.contains(&program)
-    }
-
-    fn schedules(&mut self, blocks: u64, step: Step, by: Option<u64>) {
-        let Step { change, after, .. } = step;
-        let (program, height) = (change.program().to_owned(), self.height + blocks);
-        self.waiting
-            .retain(|pending| pending.change.program() != program);
-        self.needs.retain(|needs| needs.program != program);
-        if !after.is_empty() {
-            self.needs.push(programs::Needs {
-                program,
-                height,
-                after,
-            });
-        }
-        self.waiting.push(Pending { height, change, by });
-    }
-
     fn takes(&mut self, op: Op, by: Option<u64>) {
         match op {
-            Op::ScheduleTogether { blocks, changes } => {
-                assert!(!self.is_older(programs::PROGRAM), "an op it has not got");
+            Op::Schedule { blocks, changes } => {
                 for step in changes {
-                    self.schedules(blocks, step, by);
+                    let course = due(self.height + blocks, step, by);
+                    let program = course.change.program();
+                    self.waiting
+                        .retain(|waits| waits.change.program() != program);
+                    self.waiting.push(course);
                 }
             }
-            Op::ScheduleOverIn {
-                blocks,
-                change,
-                expected,
-            } => {
-                let step = Step {
-                    change,
-                    expected,
-                    after: Vec::new(),
-                };
-                self.schedules(blocks, step, by);
-            }
-            Op::Cancel { height, program } => self.waiting.retain(|pending| {
-                (pending.height, pending.change.program()) != (height, program.as_str())
+            Op::Cancel { height, program } => self.waiting.retain(|waits| {
+                (waits.height, waits.change.program()) != (height, program.as_str())
             }),
             other => panic!("unexpected op: {other:?}"),
         }
@@ -620,8 +587,37 @@ impl Chain {
 
     fn asks(&mut self, motion: &Motion, note: String) {
         let asked = request(motion, note, self.computers.people());
-        self.asked.retain(|other| other.motion != asked.motion);
+        self.asked.retain(|other| other.id != asked.id);
         self.asked.push(asked);
+    }
+
+    /// Every open vote once: those cast, with whom each still waits on, and those nobody cast yet.
+    fn votes(&self) -> Vec<VoteStands> {
+        let of = |id: &[u8]| self.asked.iter().find(|asked| asked.id == id);
+        let cast = self.motions.iter().map(|cast| VoteStands {
+            asked: of(&cast.id).and_then(|asked| asked.asked.clone()),
+            ..cast.clone()
+        });
+        let is_cast = |asked: &&VoteStands| {
+            let mut cast = self.motions.iter();
+            !cast.any(|cast| cast.id == asked.id)
+        };
+        let uncast = self.asked.iter().filter(is_cast).cloned();
+        cast.chain(uncast).collect()
+    }
+
+    fn named(&self, name: String) -> UnderName {
+        let mut kept = self.before.iter();
+        let before = kept.find(|before| before.program == name).cloned();
+        let holder = match name.as_str() {
+            CROSSPOND | OWN => Holder::Account(READER),
+            _ => Holder::Vote,
+        };
+        UnderName {
+            before,
+            holder: Some(holder),
+            ..UnderName::unheld(name)
+        }
     }
 
     /// What its validators agreed to comes about: a change of its programs once its block has come, and
@@ -651,26 +647,29 @@ impl Chain {
     }
 
     fn allows(&mut self, op: halo::Op) {
-        if let halo::Op::ChangeOptional { program, add, .. } = op {
-            self.offered.push((program, add));
-            return;
-        }
-        let row = |program: &str| self.row(program).expect("a row the test gave");
-        let (program, whole) = match op {
-            halo::Op::Grants {
-                program,
-                grants: Some(whole),
-            } => (program, whole),
-            halo::Op::ChangeGrants { program, add, .. } => {
-                let mut whole = row(&program);
-                whole.grants.extend(add.grants);
-                whole.targets.extend(add.targets);
-                (program, whole)
-            }
-            other => panic!("unexpected op: {other:?}"),
+        let halo::Op::Permit {
+            program,
+            add,
+            optional,
+        } = op
+        else {
+            panic!("unexpected op: {op:?}");
         };
         let held = self.rows.iter_mut().find(|(id, _)| *id == program);
-        held.expect("a row the test gave").1 = whole;
+        let (_, held) = held.expect("a row the test gave");
+        held.grants.extend(add.grants);
+        held.targets.extend(add.targets);
+        self.offered.push((program, optional));
+    }
+
+    fn permitted(&self, program: &str) -> Option<halo::Permitted> {
+        let offered = self.offered.iter().filter(|(id, _)| id == program);
+        let optional = offered.flat_map(|(_, add)| add.clone());
+        Some(halo::Permitted {
+            grants: self.row(program)?,
+            optional: optional.collect(),
+            ..halo::Permitted::default()
+        })
     }
 
     fn row(&self, program: &str) -> Option<Grants> {
@@ -688,11 +687,11 @@ impl Chain {
         let waiting = std::mem::take(&mut self.waiting);
         let (lands, waits) = waiting
             .into_iter()
-            .partition(|pending| pending.height <= self.height);
+            .partition(|waits| waits.height <= self.height);
         self.waiting = waits;
-        let lands: Vec<Pending> = lands;
-        for pending in lands {
-            match pending.change {
+        let lands: Vec<Course> = lands;
+        for course in lands {
+            match course.change {
                 Change::Set(entry) | Change::Publish { entry, .. } => self.becomes(entry),
                 Change::Remove(name) => self.runs.retain(|runs| runs.program != name),
                 Change::RemoveView(name) => self.views.retain(|view| view.name != name),
@@ -808,111 +807,95 @@ fn entry(program: &str, params: u8) -> programs::Entry {
     }
 }
 
-fn filled(chain: &Chain) -> Vec<programs::Filled> {
-    let filled = [
-        ("identity", "identity"),
-        ("chat", CHAT),
-        (abi::role::VALIDATORS, valset::PROGRAM),
-        (approvals_trait::NAME, "acme/approvals"),
-    ];
-    let filled = filled.into_iter().chain(chain.fills.iter().copied());
-    let releases = chain.releases.as_ref();
-    let releases = releases.map(|releases| (release::ROLE, releases.program));
-    let filled = filled
-        .chain(releases)
-        .map(|(role, program)| programs::Filled {
-            role: role.to_owned(),
-            program: program.to_owned(),
-            office: true,
-        });
-    filled.collect()
+/// Who fills the roles every test gives, and those this one adds.
+fn fills_the_roles(cx: &TestAppContext, chain: &Chain) {
+    let host = cx.host();
+    host.fills("chat", Some(CHAT));
+    host.fills(abi::role::VALIDATORS, Some(VALSET));
+    host.fills(approvals_trait::NAME, Some("acme/approvals"));
+    let release = chain.releases.as_ref().map(|releases| releases.program);
+    host.fills(release::ROLE, release);
+    host.fills(abi::role::CROSSPOND, release.map(|_| CROSSPOND));
+    for (role, program) in chain.fills.iter().copied() {
+        host.fills(role, Some(program));
+    }
+}
+
+fn courses<'a>(chain: &Chain, each: impl IntoIterator<Item = &'a Course>) -> programs::Reply {
+    programs::Reply::Changes {
+        as_one: chain.protocol >= abi::version::Version::AsOne as u64,
+        page: PageRows {
+            items: each.into_iter().map(Open::of).collect(),
+            next: None,
+        },
+    }
 }
 
 fn programs_answer(cx: &TestAppContext, chain: Held) {
-    cx.host().answers_who_fills();
+    fills_the_roles(cx, &chain.borrow());
     cx.host().handle::<Asked<Programs>>(move |query| {
+        use programs::{Query, Reply, Which};
         let chain = chain.borrow();
-        let is_known_to_all = matches!(
-            query,
-            programs::Query::Roster
-                | programs::Query::Scheduled { .. }
-                | programs::Query::Roles
-                | programs::Query::Owner(_)
-        );
-        let is_new_to_it = chain.is_older(programs::PROGRAM) && !is_known_to_all;
-        if is_new_to_it {
-            return Err(is_older_than_that(programs::PROGRAM));
-        }
         Ok(match query {
-            programs::Query::Roster => programs::Reply::Roster {
+            Query::Roster => Reply::Roster {
                 height: chain.height,
                 programs: chain.runs.clone(),
                 views: chain.views.clone(),
             },
-            programs::Query::Scheduled { .. } => {
-                programs::Reply::Scheduled(one_page(chain.waiting.clone()))
+            Query::Names { names, .. } => {
+                let each = names.into_iter().map(|name| chain.named(name));
+                Reply::Names(each.map(|name| Open::of(&name)).collect())
             }
-            programs::Query::Needs { .. } => programs::Reply::Needs(one_page(chain.needs.clone())),
-            programs::Query::LandAsOne => {
-                let as_one = abi::version::Version::AsOne as u64;
-                programs::Reply::LandAsOne(chain.protocol >= as_one)
+            Query::Changes {
+                of: Which::Waiting, ..
+            } => courses(&chain, &chain.waiting),
+            Query::Changes {
+                of: Which::Unlanded,
+                ..
+            } => {
+                let refused: Vec<Course> = chain.refused.iter().copied().map(unlanded).collect();
+                courses(&chain, &refused)
             }
-            programs::Query::Unlanded { .. } => {
-                let refused = chain.refused.iter().copied().map(unlanded);
-                programs::Reply::Unlanded(one_page(refused.collect()))
+            Query::Renames(_) => {
+                let held = |(from, to): &(&str, &str)| ((*from).to_owned(), (*to).to_owned());
+                Reply::Renames(chain.renames.iter().map(held).collect())
             }
-            programs::Query::Before { names } => {
-                let of = |name: String| {
-                    let mut kept = chain.before.iter();
-                    kept.find(|before| before.program == name).cloned()
-                };
-                programs::Reply::Before(names.into_iter().map(of).collect())
-            }
-            programs::Query::Renames(_) => {
-                let too_old = Error::new(abi::reason::INVALID_INPUT, "the query does not decode");
-                let renames = chain.renames.clone().ok_or(too_old)?;
-                let held = |(from, to): (&str, &str)| (from.to_owned(), to.to_owned());
-                programs::Reply::Renames(renames.into_iter().map(held).collect())
-            }
-            programs::Query::Roles => programs::Reply::Roles(programs::every_role(filled(&chain))),
-            programs::Query::Filled => programs::Reply::Filled(filled(&chain)),
-            programs::Query::Owner(name) => programs::Reply::Owner {
-                height: chain.height,
-                holder: Some(match name.as_str() {
-                    CROSSPOND | OWN => Holder::Account(READER),
-                    _ => Holder::Vote,
-                }),
-            },
-            programs::Query::MayUpdate { .. } => {
+            Query::MayUpdate { .. } => {
                 let mut releases = chain.releases.iter();
                 let may = releases.any(|releases| releases.may_update);
-                programs::Reply::MayUpdate(may.then_some(true))
+                Reply::MayUpdate(may.then_some(true))
             }
             other => panic!("unexpected query: {other:?}"),
         })
     });
 }
 
-fn unlanded((program, code, why): (&str, u8, &str)) -> programs::Unlanded {
-    programs::Unlanded {
+fn unlanded((program, code, why): (&str, u8, &str)) -> Course {
+    let ended = programs::Asked {
         height: HEIGHT - 1,
-        ended: programs::Asked {
-            height: HEIGHT - 1,
-            time: NOW_AT_3_40_PM - 60_000,
+        time: NOW_AT_3_40_PM - 60_000,
+    };
+    Course {
+        came: Came::Unlanded {
+            ended,
+            stays: Some(blob(LIVE)),
+            why: programs::Why::Refused(abi::Refusal::new(abi::reason::WRONG_STATE, why)),
         },
-        program: program.into(),
-        change: to(program, code, 5).change,
-        stays: Some(blob(LIVE)),
-        by: None,
-        asked: None,
-        source: None,
-        why: programs::Why::Refused(abi::Refusal::new(abi::reason::WRONG_STATE, why)),
+        ..due(HEIGHT - 1, to(program, code, 5), None)
     }
 }
 
 fn is_older_than_that(program: &str) -> Error {
     let why = format!("{program}: Query did not decode");
     Error::new(abi::reason::INVALID_INPUT, why)
+}
+
+/// Whoever fills a role leaves out what the page would have it do beside the new code.
+fn takes_no_such_op(cx: &TestAppContext) {
+    cx.host().handle::<ProgramDescribe>(|(program, _)| {
+        let why = format!("{program} leaves this out");
+        Err(Error::new(abi::reason::UNSUPPORTED, why))
+    });
 }
 
 fn one_page<T>(items: Vec<T>) -> PageResponse<T> {
@@ -957,11 +940,12 @@ fn release_answer(releases: &Releases, query: release::Query) -> Result<release:
 }
 
 fn release_answers(cx: &TestAppContext, chain: Held) {
-    cx.host().handle::<Asked<Crosspond>>(|query| match query {
-        crosspond::Query::Called { link: SEALPOND } => {
-            Ok(crosspond::Reply::Called(Some("sealpond".into())))
-        }
-        other => panic!("unexpected query: {other:?}"),
+    cx.host().handle::<Asked<Crosspond>>(|query| {
+        let crosspond_trait::Query::Link { link: SEALPOND, .. } = query else {
+            panic!("unexpected query: {query:?}");
+        };
+        let link = confirmed([SEALPOND as u8; 32], "sealpond", SEALPOND);
+        Ok(crosspond_trait::Reply::Link(Some(linked(link, None))))
     });
     let held = chain.clone();
     cx.host()
@@ -980,82 +964,33 @@ fn valset_answers(cx: &TestAppContext, chain: Held) {
     let held = chain.clone();
     approvals_answers(cx, move || held.borrow().asked.clone());
     cx.host().handle::<Asked<Valset>>(move |query| {
+        use valset::{Query, Reply, Settings};
         let chain = chain.borrow();
-        let is_known_to_all = matches!(
-            query,
-            valset::Query::Validators
-                | valset::Query::Members
-                | valset::Query::Voices { .. }
-                | valset::Query::Ballots { .. }
-                | valset::Query::Core { .. }
-                | valset::Query::ProtocolStart
-                | valset::Query::Upgrades { .. }
-        );
-        let is_new_to_it = chain.is_older(valset::PROGRAM) && !is_known_to_all;
-        if is_new_to_it {
-            return Err(is_older_than_that(valset::PROGRAM));
-        }
         if let Some(reply) = chain.computers.answers(&query) {
             return Ok(reply);
         }
         Ok(match query {
-            valset::Query::AllPassed { .. } => {
-                valset::Reply::AllPassed(one_page(chain.passed.clone()))
+            Query::Settings { at_height } => {
+                let at = at_height.expect("a block the page names");
+                Reply::Settings(Open::of(&Settings {
+                    web: chain.serves.web(),
+                    ..chain.computers.settings(&chain.begins, at)
+                }))
             }
-            valset::Query::Web => valset::Reply::Web(chain.serves.web()),
-            valset::Query::Waiting { .. } => valset::Reply::Waiting {
-                needed: chain.needed,
-                page: one_page(chain.motions.iter().map(Open::of).collect()),
-            },
-            valset::Query::Ballots { .. } => valset::Reply::Motions {
-                needed: chain.needed,
-                page: one_page(chain.motions.iter().map(older::ballot).collect()),
-            },
-            valset::Query::Asked { .. } => {
-                valset::Reply::Asked(one_page(chain.asked.iter().map(Open::of).collect()))
-            }
-            valset::Query::ProtocolStart => {
-                valset::Reply::ProtocolStart(Some(Start::Created(Founding {
-                    genesis: [0; 32],
-                    epoch_length: 64,
-                    version: abi::began::FIRST,
-                })))
-            }
-            valset::Query::Upgrades { .. } => {
-                let adopted = chain.adopted.clone();
-                let wrote_last = adopted.iter().map(|adoption| adoption.at).max();
-                valset::Reply::Upgrades(PageResponse {
-                    height: wrote_last.unwrap_or_default(),
-                    ..one_page(adopted)
-                })
+            Query::Votes { of, .. } => {
+                let votes = match of {
+                    WhichVotes::Open => chain.votes(),
+                    WhichVotes::Passed => chain.passed.clone(),
+                    WhichVotes::These(ids) => panic!("the page casts no vote: {ids:?}"),
+                };
+                Reply::Votes {
+                    needed: chain.needed,
+                    page: one_page(votes.iter().map(Open::of).collect()),
+                }
             }
             other => panic!("unexpected query: {other:?}"),
         })
     });
-}
-
-fn kept((program, grants): &(&'static str, Grants)) -> halo::ProgramGrants {
-    halo::ProgramGrants {
-        program: (*program).into(),
-        grants: grants.clone(),
-    }
-}
-
-fn on_someones_node(program: &str) -> halo::Placement {
-    halo::Placement {
-        id: 4,
-        node: vec![7; 32],
-        program: program.into(),
-        code: blob(LIVE),
-        grants: Vec::new(),
-        folder: None,
-        by: 15,
-        since: 2,
-    }
-}
-
-fn unread_by_halo() -> Error {
-    Error::new(abi::reason::INVALID_INPUT, "halo: Query did not decode")
 }
 
 fn halo_answers(
@@ -1064,7 +999,6 @@ fn halo_answers(
     takes_connections: Vec<u8>,
     (does, works_without): (Vec<Capability>, Vec<Capability>),
 ) {
-    let keeps_optional = !works_without.is_empty();
     let rules = chain.borrow().protocol;
     cx.host().handle::<BlobSection>(move |ask| {
         Ok(Some(Sectioned {
@@ -1078,35 +1012,28 @@ fn halo_answers(
             ),
         }))
     });
-    cx.host().handle::<ProgramDescribe>(|(program, op)| {
-        assert_eq!(program, halo::PROGRAM);
-        Ok(Some(halo::describe(&abi::decode(&op).unwrap())))
-    });
     cx.host().handle::<Asked<Halo>>(move |query| {
+        use halo::{Query, Reply, Which};
+        let chain = chain.borrow();
         Ok(match query {
-            halo::Query::Running { .. } => chain.borrow().computers.their_halos(),
-            halo::Query::Grants { program } => halo::Reply::Grants(chain.borrow().row(&program)),
-            halo::Query::GrantsOf { .. } => halo::Reply::GrantsOf {
-                height: HEIGHT,
-                grants: chain.borrow().rows.iter().map(kept).collect(),
+            Query::Computers {
+                which: Which::All, ..
+            } => chain.computers.their_halos(),
+            Query::Computers {
+                which: Which::Of(READER),
+                ..
+            } => Reply::Computers {
+                computers: Vec::new(),
                 next: None,
             },
-            halo::Query::SlotsOf { program, .. } => halo::Reply::SlotsOf {
-                height: HEIGHT,
-                placements: vec![on_someones_node(&program)],
-                next: None,
-            },
-            halo::Query::NodesOf { .. } => halo::Reply::Nodes {
-                height: HEIGHT,
-                nodes: Vec::new(),
-                next: None,
-            },
-            halo::Query::Optional { program } if keeps_optional => {
-                let chain = chain.borrow();
-                let offered = chain.offered.iter().filter(|(id, _)| *id == program);
-                halo::Reply::Optional(offered.flat_map(|(_, add)| add.clone()).collect())
+            Query::Permits {
+                programs,
+                node: None,
+            } => {
+                let each = programs.iter().map(|program| chain.permitted(program));
+                Reply::Permits(each.map(|row| row.as_ref().map(Open::of)).collect())
             }
-            halo::Query::Optional { .. } => return Err(unread_by_halo()),
+            Query::Slots { program, .. } => computers::runs_on(vec![7; 32], &program),
             other => panic!("unexpected query: {other:?}"),
         })
     });
@@ -1134,7 +1061,6 @@ fn stands_at(cx: &TestAppContext, chain: &Held, at: u64) {
 }
 
 fn opened(cx: &mut TestAppContext, chain: &Held, account: Option<u64>, touch: bool) {
-    cx.host().handle::<ChainDoor>(|_| Ok(None));
     stands_at(cx, chain, RULES_BEGAN - 1);
     let session = cx.host().stream::<HostSession>();
     cx.open::<Software>();
@@ -1164,20 +1090,18 @@ fn open_in(network: Network, mut cx: TestAppContext) -> (TestAppContext, Held) {
     let mut chain = Chain {
         height: HEIGHT,
         protocol: network.protocol,
-        adopted: took(network.protocol),
+        begins: began(network.protocol),
         needed: network.needed,
         motions: network.motions,
         asked: network.asked,
         passed: network.passed,
         computers: network.computers,
-        older: network.older,
         runs: runs.map(|(id, params)| entry(id, *params)).collect(),
         before: Vec::new(),
         renames: network.renames,
         views: views.collect(),
         waiting: network.waiting,
         refused: network.refused,
-        needs: Vec::new(),
         fills: network.fills,
         serves: network.serves,
         rows: network.rows,
@@ -1213,6 +1137,7 @@ fn open_in(network: Network, mut cx: TestAppContext) -> (TestAppContext, Held) {
         network.takes_connections,
         (network.does, network.works_without),
     );
+    programs_describe(&cx);
     release_answers(&cx, chain.clone());
     takes_submits(&cx, &chain);
     (network.otherwise)(&cx);
@@ -1225,7 +1150,7 @@ fn takes_submits(cx: &TestAppContext, chain: &Held) {
     cx.host().handle::<Submit<Programs>>(move |op| {
         let mut chain = held.borrow_mut();
         chain.takes(op, Some(READER));
-        chain.sent.push(receipt(programs::PROGRAM, Vec::new()));
+        chain.sent.push(receipt(abi::role::PROGRAMS, Vec::new()));
         Ok(view::testing::applied(Vec::new()))
     });
     let held = chain.clone();
@@ -1243,7 +1168,7 @@ fn takes_submits(cx: &TestAppContext, chain: &Held) {
     });
     let held = chain.clone();
     cx.host().handle::<Submit<Valset>>(move |op| {
-        let valset::Op::Ask { motion, note } = op else {
+        let valset::Op::Propose { motion, note, .. } = op else {
             panic!("the page starts votes and casts none: {op:?}");
         };
         held.borrow_mut().asks(&motion, note);
@@ -1289,7 +1214,7 @@ fn agreed(cx: &mut TestAppContext, chain: &Held) {
     let asked = std::mem::take(&mut held.asked);
     assert!(!asked.is_empty(), "nobody was asked: {:?}", cx.texts());
     for asked in asked {
-        held.carries_out(&asked.motion.read().unwrap());
+        held.carries_out(&what_it_does(&asked));
     }
     drop(held);
     cx.host().landed();
@@ -1386,19 +1311,19 @@ fn id(motion: &Motion) -> String {
 }
 
 /// A vote for `motion` that the validators of `voters` cast.
-fn cast(motion: &Motion, voters: &[usize]) -> valset::Waiting {
+fn cast(motion: &Motion, voters: &[usize]) -> VoteStands {
     let voters = voters.iter().map(|at| computers::node_key(*at));
-    valset::Waiting {
-        motion: Open::of(motion),
+    VoteStands {
         voters: voters.collect(),
-        from: valset::Later(None),
+        ..vote_on(motion)
     }
 }
 
-fn to_come(change: Change, by: Option<u64>) -> Pending {
-    Pending {
-        height: LANDS,
+fn to_come(change: Change, by: Option<u64>) -> Course {
+    let step = Step {
         change,
-        by,
-    }
+        expected: None,
+        after: Vec::new(),
+    };
+    due(LANDS, step, by)
 }

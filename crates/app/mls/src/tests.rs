@@ -8,7 +8,7 @@ use ::program::{
 };
 use mls_groups::place_at;
 use mls_groups::testing::{Handset, MlsKeyPackage, Shared, bytes, handset};
-use programs_contract::mock::{ROSTERED, Rostered};
+use programs_role::mock::{ROSTERED, Rostered};
 
 use crate::*;
 
@@ -19,6 +19,11 @@ mod kept;
 mod lost;
 mod sent;
 mod told;
+
+#[test]
+fn answers_what_the_mls_role_is_asked() {
+    conformance::answers::<mls_role::Contract, Mls>();
+}
 
 const LAPTOP: &[u8] = b"alice-laptop";
 const PHONE: &[u8] = b"alice-phone";

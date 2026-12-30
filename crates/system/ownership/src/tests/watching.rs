@@ -1,5 +1,6 @@
-//! A program that watches its own keys is told of each one handed over, by a message opening with
-//! the bytes it named, and what it does with the message never undoes the hand-over.
+//! A program built before the trait `resource` told it is told of each key of its own that is handed over
+//! by a message opening with the bytes its `Watch` named. What it does with the message never undoes the
+//! hand-over.
 use ::program::{
     AccountNumber, Error, ExecCtx, MockChain, Program, QueryCtx, Reply as Wanted, code, invalid,
 };
@@ -26,6 +27,11 @@ struct Shelf;
 
 impl Program for Shelf {
     const NAME: &'static str = "shelf";
+    const OWNS: &'static [::program::owns::Owns] = &[::program::owns::Owns {
+        kind: "test.kept",
+        table: "",
+        called: &[],
+    }];
     type Op = Shelving;
     type Query = ();
     type Reply = Vec<KeyEvent>;

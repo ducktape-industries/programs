@@ -4,7 +4,7 @@
 //! is to read goes in there first, or a change of it would reach no model.
 use std::collections::BTreeSet;
 
-use ::program::{BlobId, Error, ExecCtx, HashKind, QueryCtx};
+use ::program::{BlobId, Error, ExecCtx, HashKind, ProgramId, QueryCtx};
 use borsh::{BorshDeserialize, BorshSchema, BorshSerialize};
 use harness_provider_trait::Reads;
 use store::Map;
@@ -23,7 +23,7 @@ use crate::whole_turns::{self, Known};
 use crate::wire::{self, Header};
 use crate::{Frame, PART, Place, Thinking, ThreadRow, kept_system, kept_tools};
 
-pub(crate) const PREPARED: Map<u64, Prepared> = Map::new("prepared/");
+pub(crate) const PREPARED: Map<u64, Prepared> = Map::new("prepared-opening/");
 /// What the provider's models read beside images, which `image_view` was offered with in those parts; no row
 /// where it says nothing. It stands beside `Prepared` because a harness that is put back reads that row whole.
 pub(crate) const PREPARED_READS: Map<u64, Reads> = Map::new("prepared-reads/");
@@ -48,6 +48,8 @@ pub(crate) struct Sources {
     bound: Option<Place>,
     also: Vec<Place>,
     network: Result<String, String>,
+    /// The program that keeps the rooms, as the words and the tools name it.
+    rooms: ProgramId,
 }
 
 type Stood = Result<Option<BlobId>, String>;
@@ -136,6 +138,7 @@ impl Sources {
             bound: crate::conversations::binding(ctx, thread)?,
             also: crate::conversations::also(ctx, thread.id)?,
             network: or_why(crate::agents::network(ctx)),
+            rooms: crate::place_names::keeps_rooms(ctx)?,
             folders,
         })
     }
@@ -202,7 +205,7 @@ pub(crate) fn opening(
     system.extend(programs);
     system.extend(file::left_out(&written.problems));
     let system = kept_system::planned(ctx, thread, system)?;
-    let mut offers = crate::tools::offers(&written.tools);
+    let mut offers = crate::tools::offers(&sources.rooms, &written.tools);
     offers.retain(|offer| crate::light::has(named.as_deref(), &offer.name));
     if whole.is_some() {
         offers.iter_mut().for_each(within_a_whole_turn);
@@ -251,6 +254,7 @@ fn system(ctx: &ExecCtx, sources: &Sources, pin: &Pin, answers: Answers) -> Vec<
         bound,
         &sources.also,
         &sources.network,
+        &sources.rooms,
         answers,
     ));
     system

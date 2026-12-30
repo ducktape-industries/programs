@@ -25,7 +25,7 @@ impl Making {
         let mut cx = TestAppContext::new();
         let tree = Rc::new(Tree::default());
         tree.put(Parent::Top, folder(1, "releases"));
-        tree.put(Parent::Folder(1), filed("chat/first", Parent::Folder(1)));
+        tree.put(Parent::Folder(1), filed("chat/first"));
         shared(&cx, &tree);
         cx.simulate_touch(phone);
         if phone {
@@ -38,7 +38,7 @@ impl Making {
         cx.run_until_parked();
         let fits = cx.update(&view, |_, _, cx| crate::fits(cx));
         for at in 0..3 * fits {
-            tree.put(Parent::Top, filed(&format!("chat/{at}"), Parent::Top));
+            tree.put(Parent::Top, filed(&format!("chat/{at}")));
         }
         creatables.send(Creatables {
             rows: vec![Creatable {
@@ -75,12 +75,7 @@ impl Making {
     fn files(&self) {
         let tree = self.tree.clone();
         self.cx.host().handle::<Submit<Hierarchy>>(move |op| {
-            let hierarchy::Op::File { filings } = op else {
-                panic!("making a room sent {op:?}");
-            };
-            for filing in filings {
-                tree.refile(&filing.address, filing.parent);
-            }
+            tree.takes(op);
             Ok(view::testing::applied(Vec::new()))
         });
     }

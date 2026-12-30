@@ -34,18 +34,21 @@ pub struct Work {
 pub enum Op {
     /// Answers the `TaskId`.
     Open(Work) = 0,
-    /// It is about this too.
-    Link { task: TaskId, link: String } = 1,
-    /// Nobody finishes it before what this link names is over, which the link's own program is asked
-    /// (`store::ends`) as somebody tries. It takes the place of the link that kept it open before.
-    KeepOpen { task: TaskId, until: String } = 2,
+    /// It is about this too. With `until_over` the link keeps it open instead: nobody finishes it before
+    /// what the link names is over, which the link's own program is asked (`store::ends`) as somebody
+    /// tries, and the link that kept it open before no longer does.
+    Link {
+        task: TaskId,
+        link: String,
+        until_over: bool,
+    } = 1,
     /// It is this account's to do from now on, or nobody's.
     Assign {
         task: TaskId,
         owner: Option<AccountNumber>,
-    } = 3,
+    } = 2,
     /// It is done.
-    Finish { task: TaskId } = 4,
+    Finish { task: TaskId } = 3,
 }
 
 #[derive(
@@ -88,9 +91,7 @@ pub struct Stands {
 pub trait Tasks {
     fn open(ctx: &ExecCtx, work: Work) -> Result<TaskId, Error>;
 
-    fn link(ctx: &ExecCtx, task: TaskId, link: String) -> Result<(), Error>;
-
-    fn keep_open(ctx: &ExecCtx, task: TaskId, until: String) -> Result<(), Error>;
+    fn link(ctx: &ExecCtx, task: TaskId, link: String, until_over: bool) -> Result<(), Error>;
 
     fn assign(ctx: &ExecCtx, task: TaskId, owner: Option<AccountNumber>) -> Result<(), Error>;
 
@@ -106,8 +107,11 @@ pub fn take<T: Tasks>(ctx: &ExecCtx, op: Op) -> Result<(), Error> {
             ctx.set_return_data(abi::encode(&task));
             Ok(())
         }
-        Op::Link { task, link } => T::link(ctx, task, link),
-        Op::KeepOpen { task, until } => T::keep_open(ctx, task, until),
+        Op::Link {
+            task,
+            link,
+            until_over,
+        } => T::link(ctx, task, link, until_over),
         Op::Assign { task, owner } => T::assign(ctx, task, owner),
         Op::Finish { task } => T::finish(ctx, task),
     }
@@ -146,13 +150,19 @@ impl Task {
     }
 
     pub async fn link(&self, ctx: &Ctx, link: String) -> Result<(), Error> {
-        let task = self.id;
-        self.act(ctx, Op::Link { task, link }).await
+        self.act(ctx, self.linked(link, false)).await
     }
 
     pub async fn keep_open(&self, ctx: &Ctx, until: String) -> Result<(), Error> {
-        let task = self.id;
-        self.act(ctx, Op::KeepOpen { task, until }).await
+        self.act(ctx, self.linked(until, true)).await
+    }
+
+    fn linked(&self, link: String, until_over: bool) -> Op {
+        Op::Link {
+            task: self.id,
+            link,
+            until_over,
+        }
     }
 
     pub async fn assign(&self, ctx: &Ctx, owner: Option<AccountNumber>) -> Result<(), Error> {

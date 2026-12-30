@@ -69,7 +69,7 @@ fn drawn(state: &str) -> TestAppContext {
         _ => every_kind(),
     };
     let (mut cx, _) = seated(accounts.clone());
-    cx.host().handle::<Query<identity::Identity>>(|query| {
+    cx.host().handle::<Query<identity_role::Contract>>(|query| {
         let names = [
             (15, "orthory"),
             (17, "chief"),
@@ -81,13 +81,13 @@ fn drawn(state: &str) -> TestAppContext {
             let mut named = names.iter().filter(|(one, _)| *one == number);
             named.next().map_or("grace", |(_, name)| name).to_owned()
         };
-        identity::mock::people(name, &query).ok_or_else(|| panic!("unexpected {query:?}"))
+        identity_role::mock::people(name, &query).ok_or_else(|| panic!("unexpected {query:?}"))
     });
-    cx.host().stand::<identity::Identity>().moved();
+    cx.host().stand::<identity_role::Contract>().moved();
     cx.simulate_touch(touch);
     cx.simulate_resize(if touch { 390. } else { 960. }, 844.);
     in_the_owners_group(&cx, true);
-    cx.host().stand::<ownership_contract::Contract>().moved();
+    cx.host().stand::<ownership_role::Contract>().moved();
     let calls: Vec<_> = [21, 56, 66, 17, 39, 21, 21, 56]
         .map(|asker| ("claude-18-5", asker))
         .into();

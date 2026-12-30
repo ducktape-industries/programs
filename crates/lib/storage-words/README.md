@@ -4,8 +4,8 @@ What a program speaks to be a kind of storage: a place that has the contents of 
 that validators need not. Two kinds ship, `storage-folder` (a folder on a node) and `storage-bucket`
 (a bucket of a server that speaks S3 at a public address, since a halo's `http` asks no private one,
 nor its own computer or home network by a public one; a store on the halo's own machine is a folder).
-Any other program that honours what follows is a third, and shows in Nodes, under Storage, with no
-change to the view, to blobs or to a node.
+Any other program that honours what follows is a third, and shows on the screen Storage
+(crates/app/storage-view) with no change to the view, to blobs or to a node.
 
 A kind has two sides, as every halo extension: a program on chain, whose ops and queries are this
 crate's, and the code its placements run, which answers nodes on a lane of the program's own.
@@ -18,7 +18,7 @@ at its end, and a reader takes those it knows. A reason a place does not work is
 (`blob::contract::storage`), and a longer one is refused.
 
 - `Query::Form` says how a person adds a place of this kind: a title, a note, and the fields to fill in.
-  Nodes draws the form from it, seals each `secret` field to the node the place is to run on, as the
+  Storage draws the form from it, seals each `secret` field to the node the place is to run on, as the
   program's id and the value encoded together (`delivery` seals), and sends them as `Op::Set`. The node
   opens one for the placement of the program it names alone, and answers the value without the id.
 - `Query::Place` says what one node's place is and whether it works. `set_at` is the block its settings
@@ -32,7 +32,7 @@ at its end, and a reader takes those it knows. A reason a place does not work is
 - `Op::Set` answers at once and ends later (awaits' README): done or failed as the node's `Tried` of those
   settings says, or withdrawn where newer settings or a `Drop` came first.
 - At `init`, as it is upgraded, and on `Op::Offer`, it opens its lane on halo (`Class::Client`) and sends blobs its own
-  `Offer { title }`, which is how Nodes finds the kinds there are. It sends blobs a `Stand` for a
+  `Offer { title }`, which is how Storage finds the kinds there are. It sends blobs a `Stand` for a
   storage listed on the node that spoke, and blobs takes that from the listed program alone.
 
 ## The place

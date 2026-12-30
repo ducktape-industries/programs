@@ -23,7 +23,7 @@ use ::program::{Awaiting, Ctx, Error, ExecCtx, MessageId, Outcome, Program, Quer
 use abi::BlobId;
 use abi::open::Open;
 use abi::role::halo::Capability;
-pub use adapters::{FAMILY, chosen_rows, running_rows};
+pub use adapters::{FAMILY, chosen_rows};
 use borsh::{BorshDeserialize, BorshSchema, BorshSerialize};
 pub use commands::{Fits, fits};
 pub use contract::*;
@@ -134,13 +134,16 @@ impl Program for Acp {
     type Query = Query;
     type Reply = Reply;
     const ENDS: &'static str = Op::ENDS;
-    /// It is asked by its own name, which each adapter answers and an agent's settings may name too, so it
-    /// fills no role: that is for who answers a provider that is no program.
+    /// Each adapter says that whoever fills it takes the turns.
+    const FILLS: &'static [&'static str] = &[acp_trait::NAME];
+    /// An agent's settings may name it as the provider too, but the role `harness-provider` is for who
+    /// answers a provider that is no program.
     const IMPLEMENTS: Option<Implements> = Some(Implements {
         roles: Vec::new,
-        ..::program::implements!(Acp: ahead_trait, harness_provider_trait, pending_trait)
+        ..::program::implements!(Acp: acp_trait, ahead_trait, harness_provider_trait, pending_trait, placed_trait)
     });
     const ASKS: ::program::implements::Traits = ::program::asks!();
+    const LANDS_AFTER: &'static [&'static str] = &["halo"];
     const ANSWERS: Option<::program::answers::Answers<Query, Reply>> = Some(Query::ANSWERS);
 
     const REQUIRES: Requires = Requires {
@@ -235,7 +238,8 @@ impl Awaiting for Acp {
             Op::Changed { id, sha256 } => commands::changed(&ctx, id, sha256),
             Op::Stopped { id } => turns::stopped(&ctx, id),
             Op::Lost { node, limit } => turns::lost(&ctx, node, limit).await,
-            Op::Hear => turns::hear(&ctx),
+            #[allow(deprecated)]
+            Op::Hear => Ok(()),
             Op::Adapt { adapter, choice } => adapters::adapt(&ctx, &adapter, choice),
             Op::AllowQuestions {
                 agent,
@@ -293,8 +297,9 @@ pub fn describe(op: &Op) -> describe::Description {
                 field("limit", Value::count(*limit)),
             ],
         ),
+        #[allow(deprecated)]
         Op::Hear => (
-            "Hear from halo each computer that stops running acp",
+            "Do nothing: halo tells acp of its computers by itself",
             Vec::new(),
         ),
         Op::Adapt { adapter, choice } => {

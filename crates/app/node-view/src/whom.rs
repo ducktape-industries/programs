@@ -1,12 +1,12 @@
 //! Whom one program on a computer of the reader's answers, being changed: everyone in the network, or the
 //! accounts ticked, of whom any other is found by name.
-use hosting_view::{Answers, Does};
 use view::TextField;
 use view::accounts::Found;
 use view::prelude::*;
 
-use crate::Nodes;
 use crate::computers::{Asked, Named};
+use crate::hosting::{Answers, Does};
+use crate::{Nodes, Pick};
 
 pub(crate) const PICK: &str = "nodes-let-in";
 
@@ -64,10 +64,14 @@ impl Nodes {
         cx.notify();
     }
 
-    pub(crate) fn ask_who(&mut self, does: &Does, cx: &mut Context<Self>) {
+    /// Whom `does` is to answer on the computer `key` is of, asked on that computer's page.
+    pub(crate) fn ask_who(&mut self, key: &[u8], does: &Does, cx: &mut Context<Self>) {
         let Some(slot) = does.slot() else {
             return;
         };
+        if let Pick::Running(_) = self.pick {
+            self.choose(Pick::Computer(key.to_vec()), cx);
+        }
         self.owned.refused = None;
         self.owned.people = Found::who_answer();
         self.owned.asked = Some(Asked::Who {
@@ -110,7 +114,7 @@ impl Nodes {
         };
         let on = self.does_on(&key, &program);
         let on = on.filter(|(_, does, _)| does.is_on());
-        let Some(((_, does, says), owner)) = on.zip(self.storages.reader) else {
+        let Some(((_, does, says), owner)) = on.zip(self.reader.account) else {
             self.owned.leaves_the_question();
             return cx.notify();
         };
@@ -122,7 +126,7 @@ impl Nodes {
             },
         };
         let node = key.clone();
-        let answers = move |host| hosting_view::answer(host, owner, node, does, then, says);
+        let answers = move |host| crate::hosting::answer(host, owner, node, does, then, says);
         self.sends(key, None, answers, cx);
     }
 

@@ -7,6 +7,7 @@ use ::program::{AccountNumber, Error, ExecCtx, QueryCtx, code, invalid};
 use abi::role::halo::http;
 use borsh_json::discover::{self, Ask, Refusal, Side};
 use borsh_json::{spelled, unread};
+use identity_role::{Acted, WholeOp};
 use serde::Deserialize;
 use serde_json::{Value, json};
 
@@ -546,7 +547,7 @@ impl ReadTool for Encode {
 fn asks_nobody(ctx: &QueryCtx) -> String {
     let asked = match ctx.env().role(abi::role::APPROVALS) {
         Ok(approvals) => {
-            format!("where someone else must sign it, ask them through {approvals} (ask_from)")
+            format!("where someone else must sign it, ask them through {approvals}")
         }
         Err(_) => "where someone else must sign it, tell them what it does".to_owned(),
     };
@@ -555,14 +556,29 @@ fn asks_nobody(ctx: &QueryCtx) -> String {
     )
 }
 
+fn read_as_somebody(ctx: &dyn Keeps, sent: Vec<WholeOp>) -> Result<Reading, Error> {
+    let each = sent
+        .iter()
+        .map(|sent| reading(ctx, &sent.program, &sent.op));
+    let each: Vec<Reading> = each.collect::<Result<_, Error>>()?;
+    Ok(Box::new(move |ctx, output| {
+        let acted: Acted = abi::decode(output)
+            .map_err(|_| invalid("ActAs answers what each op it sent answered, as bytes"))?;
+        let each = each.into_iter().zip(&acted.answers);
+        let mut said = each
+            .map(|(read, answer)| read(ctx, answer.as_slice()))
+            .collect::<Result<Vec<Value>, Error>>()?;
+        Ok(match said.len() {
+            1 => said.remove(0),
+            _ => json!({ "answers": said }),
+        })
+    }))
+}
+
 pub(crate) fn reading(ctx: &dyn Keeps, program: &str, payload: &[u8]) -> Result<Reading, Error> {
-    if let Some((program, op)) = super::entrusted::sends(ctx.query_ctx(), program, payload) {
-        let answered = reading(ctx, &program, &op)?;
-        return Ok(Box::new(move |ctx, output| {
-            let answer: Vec<u8> = abi::decode(output)
-                .map_err(|_| invalid("ActFor answers what the op it sent answered, as bytes"))?;
-            answered(ctx, &answer)
-        }));
+    let as_somebody = super::entrusted::sends(ctx.query_ctx(), program, payload);
+    if !as_somebody.is_empty() {
+        return read_as_somebody(ctx, as_somebody);
     }
     let interface = schema_of(ctx, program)?;
     let (program, payload) = (program.to_owned(), payload.to_vec());

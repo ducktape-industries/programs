@@ -16,10 +16,10 @@ use crate::ephemeral::EPHEMERAL;
 use crate::finding::keep;
 use crate::refusals::{called, no_account, not_its_steward, sent_by, voted};
 use crate::{
-    Account, AccountNumber, Admission, CONSENT_NAMESPACE, Card, Category, Consent, Control,
-    Crossing, FOREIGN, Founder, Genesis, Key, Kind, Life, LinkId, Look, Op, PageRequest,
-    PageResponse, ReaderKey, Reference, RemovalAgreement, Reply, ResourceAddress, Script, Shown,
-    Standing, Status,
+    Account, AccountNumber, Admission, Answering, Asker, CONSENT_NAMESPACE, Card, Category, Change,
+    Computer, Consent, Control, Crossing, FOREIGN, Founder, Genesis, Key, Kind, Life, LinkId, Look,
+    Op, PageRequest, PageResponse, ReaderKey, ReadsFor, Reference, RemovalAgreement, Reply,
+    ResourceAddress, Script, Shown, Standing, Status,
 };
 
 pub(crate) use identity_contract::tables::{ACCOUNTS, ANSWERS, CROSSINGS, DEPARTED, OF_KEY};
@@ -187,21 +187,37 @@ pub(crate) fn acts_for(
     number: AccountNumber,
     any_of: &[AccountNumber],
 ) -> Result<bool, Error> {
+    let acted_for = acted_for(ctx, number)?;
+    Ok(acted_for.iter().any(|at| any_of.contains(at)))
+}
+
+/// Those of `among` that an account is or is an agent under (`acts_for`).
+pub(crate) fn acts_as(
+    ctx: &QueryCtx,
+    number: AccountNumber,
+    mut among: Vec<AccountNumber>,
+) -> Result<Vec<AccountNumber>, Error> {
+    let acted_for = acted_for(ctx, number)?;
+    among.retain(|account| acted_for.contains(account));
+    Ok(among)
+}
+
+/// An account and each one up from it that it acts for (`acts_for`), nearest first.
+fn acted_for(ctx: &QueryCtx, number: AccountNumber) -> Result<Vec<AccountNumber>, Error> {
     let Some(held) = kept(ctx, number)? else {
-        return Ok(false);
+        return Ok(Vec::new());
     };
+    let mut up = Vec::new();
     for (at, _) in and_its_managers(ctx, &held)? {
         if !may_act(ctx, at)? {
-            return Ok(false);
+            break;
         }
-        if any_of.contains(&at) {
-            return Ok(true);
-        }
+        up.push(at);
         if WANTED.get(ctx, &at)? == Some(false) {
-            return Ok(false);
+            break;
         }
     }
-    Ok(false)
+    Ok(up)
 }
 
 /// The agents under `whose`, through however many managers, that act for them (`acts_for`).
@@ -299,17 +315,20 @@ pub(crate) fn shown(ctx: &QueryCtx, number: AccountNumber) -> Result<Option<Acco
 }
 
 pub(crate) fn standing(ctx: &QueryCtx, number: AccountNumber) -> Result<Option<Standing>, Error> {
-    let Some(account) = shown(ctx, number)? else {
-        return Ok(None);
-    };
+    let account = shown(ctx, number)?;
+    Ok(account.map(|account| standing_of(ctx, &account)))
+}
+
+/// How an account stands, as `shown` tells it.
+pub(crate) fn standing_of(ctx: &QueryCtx, account: &Account) -> Standing {
     if account.revoked() {
-        return Ok(Some(Standing::Revoked));
+        return Standing::Revoked;
     }
-    Ok(Some(match &account.control {
+    match &account.control {
         Control::Program { life, .. } => life.standing(),
-        Control::User { .. } if SUSPENDED.has(ctx, &number) => Standing::Suspended,
+        Control::User { .. } if SUSPENDED.has(ctx, &account.number) => Standing::Suspended,
         Control::User { .. } | Control::System { .. } | Control::Foreign { .. } => Standing::Active,
-    }))
+    }
 }
 
 pub(crate) fn may_act(ctx: &QueryCtx, number: AccountNumber) -> Result<bool, Error> {
@@ -325,6 +344,8 @@ pub(crate) fn resolve(
         Reference::Account(number) => Ok(ACCOUNTS.has(ctx, number).then_some(*number)),
         Reference::Key(key) => OF_KEY.get(ctx, key),
         Reference::Name(name) => crate::finding::holder(ctx, name),
+        Reference::Program(program) => OF_PROGRAM.get(ctx, program),
+        Reference::Linked { link, account } => OF_FOREIGN.get(ctx, &(*link, *account)),
     }
 }
 
@@ -807,7 +828,8 @@ pub(crate) fn home_card(
     ctx: &QueryCtx,
     number: AccountNumber,
 ) -> Result<Option<crate::HomeCard>, Error> {
-    Ok(shown(ctx, number)?.and_then(|account| account.crossing()?.home_card()))
+    let card = shown(ctx, number)?.and_then(|account| account.crossing());
+    Ok(card.as_ref().and_then(crate::HomeCard::of))
 }
 
 pub(crate) fn halo_account(ctx: &QueryCtx) -> Result<Option<AccountNumber>, Error> {
@@ -893,35 +915,56 @@ fn halo_as_itself(ctx: &ExecCtx) -> Result<AccountNumber, Error> {
     })
 }
 
-pub(crate) fn node_account(ctx: &ExecCtx, key: Vec<u8>, active: bool) -> Result<(), Error> {
-    let halo = halo_as_itself(ctx)?;
-    let managed = match OF_KEY.get(ctx, &key)? {
-        Some(number) => node_account_standing(ctx, halo, number, active)?,
-        None => first_node_account(ctx, halo, key, active, None)?,
-    };
-    ctx.set_return_data(abi::encode(&managed));
-    Ok(())
-}
-
-pub(crate) fn node_invited(
+/// What a computer's key is told to be, by halo alone. Answers the account halo manages for the key.
+pub(crate) fn set_computer(
     ctx: &ExecCtx,
     key: Vec<u8>,
-    name: String,
-    invite: Vec<u8>,
-    proof: Vec<u8>,
-) -> Result<(), Error> {
+    to: Computer,
+) -> Result<Option<AccountNumber>, Error> {
     let halo = halo_as_itself(ctx)?;
-    let name = named(name)?;
-    crate::invites::used_by_node(ctx, key.clone(), invite, proof)?;
+    match to {
+        Computer::Acts => node_account(ctx, halo, key, true),
+        Computer::Stopped => node_account(ctx, halo, key, false),
+        Computer::Invited {
+            name,
+            invite,
+            proof,
+        } => {
+            let name = named(name)?;
+            crate::invites::used_by_node(ctx, key.clone(), invite, proof)?;
+            node_account_named(ctx, halo, key, name)
+        }
+    }
+}
+
+fn node_account(
+    ctx: &ExecCtx,
+    halo: AccountNumber,
+    key: Vec<u8>,
+    active: bool,
+) -> Result<Option<AccountNumber>, Error> {
+    match OF_KEY.get(ctx, &key)? {
+        Some(number) => node_account_standing(ctx, halo, number, active),
+        None => first_node_account(ctx, halo, key, active, None),
+    }
+}
+
+fn node_account_named(
+    ctx: &ExecCtx,
+    halo: AccountNumber,
+    key: Vec<u8>,
+    name: String,
+) -> Result<Option<AccountNumber>, Error> {
     let Some(number) = OF_KEY.get(ctx, &key)? else {
-        return first_node_account(ctx, halo, key, true, Some(name)).map(drop);
+        return first_node_account(ctx, halo, key, true, Some(name));
     };
-    if node_account_standing(ctx, halo, number, true)?.is_some() {
+    let managed = node_account_standing(ctx, halo, number, true)?;
+    if managed.is_some() {
         let mut account = account(ctx, number)?;
         account.card.name = name;
         save(ctx, account)?;
     }
-    Ok(())
+    Ok(managed)
 }
 
 fn first_node_account(
@@ -1041,11 +1084,22 @@ fn keep_managed(
     Ok(())
 }
 
-pub(crate) fn create_agent(ctx: &ExecCtx, name: String) -> Result<(), Error> {
-    let manager = acting(ctx)?;
+/// Made under the sender, changed as told, and handed over last, since the sender changes only what it
+/// manages.
+pub(crate) fn make_agent(
+    ctx: &ExecCtx,
+    name: String,
+    manager: Option<AccountNumber>,
+    changes: Vec<Change>,
+) -> Result<(), Error> {
+    let maker = acting(ctx)?;
     let card = fresh_named_card(ctx, name)?;
     let number = next_number(ctx)?;
-    keep_managed(ctx, number, card, manager, Category::Agent, Vec::new())?;
+    keep_managed(ctx, number, card, maker, Category::Agent, Vec::new())?;
+    set_account(ctx, number, changes)?;
+    if let Some(manager) = manager {
+        set_manager(ctx, number, manager)?;
+    }
     ctx.set_return_data(abi::encode(&number));
     Ok(())
 }
@@ -1314,7 +1368,8 @@ pub(crate) fn add_key(
     });
     keys.sort_by(|a, b| a.key.cmp(&b.key));
     crate::computers::settle(ctx, &mut account)?;
-    save(ctx, account)
+    save(ctx, account)?;
+    crate::announced::key_came(ctx, number)
 }
 
 /// Whether `consent` lets `key` on its account now: signed by the key it names, for this network, this
@@ -1391,6 +1446,7 @@ pub(crate) fn add_guard(
         keys.sort_by(|a, b| a.key.cmp(&b.key));
         crate::computers::settle(ctx, &mut account)?;
         save(ctx, account)?;
+        crate::announced::key_came(ctx, number)?;
     }
     let guards = std::iter::once(key).chain(beside).collect();
     crate::guards::mark(ctx, number, guards, true);
@@ -1715,6 +1771,8 @@ pub fn account_key(number: AccountNumber) -> String {
 pub(crate) fn needs(op: &Op) -> Vec<Need> {
     match op {
         Op::SetName { account, .. }
+        | Op::SetAccount { account, .. }
+        | Op::Pause { account, .. }
         | Op::SetProfile { account, .. }
         | Op::SetAvatar { account, .. }
         | Op::SetStatus { account, .. }
@@ -1735,6 +1793,10 @@ pub(crate) fn needs(op: &Op) -> Vec<Need> {
         | Op::SetManager { .. }
         | Op::Create { .. }
         | Op::CreateAgent { .. }
+        | Op::MakeAgent { .. }
+        | Op::ActAs { .. }
+        | Op::SetComputer { .. }
+        | Op::SetEphemeralKey { .. }
         | Op::ResourceAccount { .. }
         | Op::AddKey { .. }
         | Op::AddReaderKey { .. }
@@ -1872,14 +1934,42 @@ fn card_editable(ctx: &ExecCtx, number: AccountNumber) -> Result<Account, Error>
     Ok(account)
 }
 
-fn set_card(
+/// Every change in the order it stands: those of the card at once, so that a linked network hears of them
+/// once, then what stands beside it. Each is allowed or refused by its own rule.
+pub(crate) fn set_account(
     ctx: &ExecCtx,
     number: AccountNumber,
-    set: impl FnOnce(&mut Account) -> Result<(), Error>,
+    changes: Vec<Change>,
 ) -> Result<(), Error> {
+    let of_the_card =
+        |change: &Change| matches!(change, Change::Name(_) | Change::Avatar(_) | Change::Bio(_));
+    let (card, beside): (Vec<Change>, Vec<Change>) = changes.into_iter().partition(of_the_card);
+    if !card.is_empty() {
+        change_card(ctx, number, card)?;
+    }
+    for change in beside {
+        match change {
+            Change::Status(text) => set_status(ctx, number, text)?,
+            Change::Look { look, picture } => set_look(ctx, number, look, picture)?,
+            Change::Script(script) => set_script(ctx, number, script)?,
+            Change::Answers(answering) => set_answers(ctx, number, answering)?,
+            Change::Name(_) | Change::Avatar(_) | Change::Bio(_) => {}
+        }
+    }
+    Ok(())
+}
+
+fn change_card(ctx: &ExecCtx, number: AccountNumber, changes: Vec<Change>) -> Result<(), Error> {
     let was = card_editable(ctx, number)?;
     let mut account = was.clone();
-    set(&mut account)?;
+    for change in changes {
+        match change {
+            Change::Name(name) => account.card.name = named(name)?,
+            Change::Avatar(avatar) => set_picture(ctx, &mut account, avatar)?,
+            Change::Bio(bio) => account.card.bio = written(bio),
+            Change::Status(_) | Change::Look { .. } | Change::Script(_) | Change::Answers(_) => {}
+        }
+    }
     match account.card == was.card {
         true => Ok(()),
         false => save(ctx, account),
@@ -1889,45 +1979,6 @@ fn set_card(
 fn written(text: Option<String>) -> Option<String> {
     text.map(|text| text.trim().to_owned())
         .filter(|text| !text.is_empty())
-}
-
-pub(crate) fn set_name(ctx: &ExecCtx, number: AccountNumber, name: String) -> Result<(), Error> {
-    set_card(ctx, number, |account| {
-        account.card.name = named(name)?;
-        Ok(())
-    })
-}
-
-pub(crate) fn set_profile(
-    ctx: &ExecCtx,
-    number: AccountNumber,
-    avatar: Option<abi::BlobId>,
-    bio: Option<String>,
-) -> Result<(), Error> {
-    set_card(ctx, number, |account| {
-        set_picture(ctx, account, avatar)?;
-        account.card.bio = written(bio);
-        Ok(())
-    })
-}
-
-pub(crate) fn set_bio(
-    ctx: &ExecCtx,
-    number: AccountNumber,
-    bio: Option<String>,
-) -> Result<(), Error> {
-    set_card(ctx, number, |account| {
-        account.card.bio = written(bio);
-        Ok(())
-    })
-}
-
-pub(crate) fn set_avatar(
-    ctx: &ExecCtx,
-    number: AccountNumber,
-    avatar: Option<BlobId>,
-) -> Result<(), Error> {
-    set_card(ctx, number, |account| set_picture(ctx, account, avatar))
 }
 
 fn set_picture(ctx: &ExecCtx, account: &mut Account, avatar: Option<BlobId>) -> Result<(), Error> {
@@ -1941,7 +1992,7 @@ fn set_picture(ctx: &ExecCtx, account: &mut Account, avatar: Option<BlobId>) -> 
     Ok(())
 }
 
-pub(crate) fn set_look(
+fn set_look(
     ctx: &ExecCtx,
     number: AccountNumber,
     look: Look,
@@ -2047,10 +2098,6 @@ pub(crate) fn resume(ctx: &ExecCtx, number: AccountNumber) -> Result<(), Error> 
     Ok(())
 }
 
-pub(crate) fn revoke(ctx: &ExecCtx, number: AccountNumber) -> Result<(), Error> {
-    revoke_many(ctx, vec![number])
-}
-
 pub(crate) fn revoke_many(ctx: &ExecCtx, accounts: Vec<AccountNumber>) -> Result<(), Error> {
     let numbers: std::collections::BTreeSet<AccountNumber> = accounts.into_iter().collect();
     let revocations = numbers
@@ -2096,11 +2143,7 @@ fn revocation(ctx: &QueryCtx, number: AccountNumber) -> Result<Option<(Account, 
     Ok(Some((account, keys)))
 }
 
-pub(crate) fn set_script(
-    ctx: &ExecCtx,
-    number: AccountNumber,
-    script: Option<Script>,
-) -> Result<(), Error> {
+fn set_script(ctx: &ExecCtx, number: AccountNumber, script: Option<Script>) -> Result<(), Error> {
     let mut account = account(ctx, number)?;
     stewarded(ctx, &account)?;
     no_resources_account(&account)?;
@@ -2125,6 +2168,38 @@ pub(crate) fn set_script(
     *current = script;
     crate::computers::settle(ctx, &mut account)?;
     save(ctx, account)
+}
+
+/// Whom a program that asks reads a query for, by who asked it. Whoever does not act reads as nobody.
+pub(crate) fn read_for(ctx: &QueryCtx, asker: Asker) -> Result<ReadsFor, Error> {
+    let account = match &asker {
+        Asker::Key(key) => reads_as(ctx, key),
+        Asker::Program {
+            program,
+            account: Some(account),
+        } => runs(ctx, program, *account),
+        Asker::Program {
+            program,
+            account: None,
+        } => OF_PROGRAM.get(ctx, program),
+    };
+    let account = match account {
+        Err(refused) if is_of_nobody(&refused) => None,
+        account => account?,
+    };
+    if let Some(account) = account {
+        return Ok(ReadsFor::Account(account));
+    }
+    let opens = match asker {
+        Asker::Key(key) => crate::ephemeral::key(ctx, key)?,
+        Asker::Program { .. } => None,
+    };
+    Ok(opens.map_or(ReadsFor::Nobody, ReadsFor::Ephemeral))
+}
+
+fn is_of_nobody(refused: &Error) -> bool {
+    let stopped_or_none = [code::UNAUTHORIZED, code::NOT_FOUND];
+    stopped_or_none.contains(&refused.code.as_str())
 }
 
 pub(crate) fn runs(
@@ -2160,43 +2235,30 @@ pub(crate) fn runs(
     }
 }
 
-// whom a program account answers, settled against its manager, whom it always answers; anyone
-// keeps no row
-pub(crate) fn set_ownership(
-    ctx: &ExecCtx,
-    number: AccountNumber,
-    ownership: Ownership,
-) -> Result<(), Error> {
+/// Settled against its manager, whom a program account always answers. Anyone keeps no row.
+fn set_answers(ctx: &ExecCtx, number: AccountNumber, answering: Answering) -> Result<(), Error> {
     let Control::Program { manager, .. } = editable(ctx, number)?.control else {
         return Err(not_managed(number));
     };
-    answer(
-        ctx,
-        number,
-        ownership.settled(Some(&Party::Account(manager))),
-    );
-    Ok(())
-}
-
-pub(crate) fn answer_party(
-    ctx: &ExecCtx,
-    number: AccountNumber,
-    party: Party,
-    answered: bool,
-) -> Result<(), Error> {
-    let Control::Program { manager, .. } = editable(ctx, number)?.control else {
-        return Err(not_managed(number));
+    let stood = narrowed_to(ctx, number)?.and_then(listing);
+    let answers = match (answering, stood) {
+        (Answering::Whole(ownership), _) => ownership,
+        (Answering::One { .. }, None) => return Ok(()),
+        (Answering::One { party, answered }, Some(mut listed)) => {
+            let party = NAMES.party_now(ctx, party)?;
+            listed.retain(|held| *held != party);
+            if answered {
+                listed.push(party);
+            }
+            Ownership::Listed(listed)
+        }
+        (Answering::NarrowedTo(party), stood) => {
+            let mut listed = stood.unwrap_or_default();
+            listed.push(NAMES.party_now(ctx, party)?);
+            Ownership::Listed(listed)
+        }
     };
-    let Some(mut listed) = narrowed_to(ctx, number)?.and_then(listing) else {
-        return Ok(());
-    };
-    let party = NAMES.party_now(ctx, party)?;
-    listed.retain(|held| *held != party);
-    if answered {
-        listed.push(party);
-    }
-    let settled = Ownership::Listed(listed).settled(Some(&Party::Account(manager)));
-    answer(ctx, number, settled);
+    answer(ctx, number, answers.settled(Some(&Party::Account(manager))));
     Ok(())
 }
 
@@ -2206,19 +2268,6 @@ fn listing(answers: Ownership) -> Option<Vec<Party>> {
         Ownership::Owner => Some(Vec::new()),
         Ownership::Listed(parties) => Some(parties),
     }
-}
-
-pub(crate) fn narrow_to(ctx: &ExecCtx, number: AccountNumber, party: Party) -> Result<(), Error> {
-    let Control::Program { manager, .. } = editable(ctx, number)?.control else {
-        return Err(not_managed(number));
-    };
-    let mut listed = narrowed_to(ctx, number)?
-        .and_then(listing)
-        .unwrap_or_default();
-    listed.push(NAMES.party_now(ctx, party)?);
-    let settled = Ownership::Listed(listed).settled(Some(&Party::Account(manager)));
-    answer(ctx, number, settled);
-    Ok(())
 }
 
 pub(crate) fn answers(ctx: &QueryCtx, number: AccountNumber) -> Result<Option<Ownership>, Error> {
@@ -2237,10 +2286,30 @@ pub(crate) fn hears(
     number: AccountNumber,
     from: AccountNumber,
 ) -> Result<bool, Error> {
-    let Control::Program { manager, .. } = account(ctx, number)?.control else {
-        return Err(not_managed(number));
+    let held = account(ctx, number)?;
+    answered(ctx, &held, from)?.ok_or_else(|| not_managed(number))
+}
+
+/// For each pair, whether the first is a program account that answers others and not the second.
+pub(crate) fn unanswered(
+    ctx: &QueryCtx,
+    pairs: &[(AccountNumber, AccountNumber)],
+) -> Result<Vec<bool>, Error> {
+    let refuses = |(number, from): &(AccountNumber, AccountNumber)| {
+        let Some(held) = ACCOUNTS.get(ctx, number)? else {
+            return Ok(false);
+        };
+        Ok(answered(ctx, &held, *from)? == Some(false))
     };
-    let answers = narrowed_to(ctx, number)?.unwrap_or(Ownership::Anyone);
+    pairs.iter().map(refuses).collect()
+}
+
+/// Whether a program account answers another; none for any other account.
+fn answered(ctx: &QueryCtx, held: &Account, from: AccountNumber) -> Result<Option<bool>, Error> {
+    let Control::Program { manager, .. } = held.control else {
+        return Ok(None);
+    };
+    let answers = narrowed_to(ctx, held.number)?.unwrap_or(Ownership::Anyone);
     let program = ACCOUNTS
         .get(ctx, &from)?
         .and_then(|sender| match sender.control {
@@ -2250,7 +2319,9 @@ pub(crate) fn hears(
     let sender: Vec<Party> = std::iter::once(Party::Account(from))
         .chain(program)
         .collect();
-    Ok(answers.allows(Some(&Party::Account(manager)), &sender))
+    Ok(Some(
+        answers.allows(Some(&Party::Account(manager)), &sender),
+    ))
 }
 
 pub(crate) fn set_manager(
@@ -2310,10 +2381,10 @@ pub(crate) fn set_manager(
         answer(ctx, number, answers.settled(Some(&Party::Account(manager))));
     }
     if let Some(checker) = ::program::access_checker(&ctx.env().roles).cloned() {
-        let cleared = access_contract::Op::Set {
+        let cleared = access_role::Op::SetList {
             program: ctx.env().program.clone(),
             key: account_key(number),
-            list: None,
+            to: access_role::Letting::Whole(None),
         };
         ctx.emit(checker, &cleared, ::program::Reply::None);
     }
@@ -2330,11 +2401,7 @@ fn speaks_for(ctx: &ExecCtx, manager: AccountNumber) -> Result<bool, Error> {
     Ok(by_a_program || acts_for(ctx, manager, &[sender])?)
 }
 
-pub(crate) fn set_status(
-    ctx: &ExecCtx,
-    number: AccountNumber,
-    text: Option<String>,
-) -> Result<(), Error> {
+fn set_status(ctx: &ExecCtx, number: AccountNumber, text: Option<String>) -> Result<(), Error> {
     editable(ctx, number)?;
     let text = written(text);
     let stands = STATUSES.get(ctx, &number)?.map(|status| status.text);

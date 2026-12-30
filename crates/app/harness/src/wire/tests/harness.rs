@@ -199,7 +199,7 @@ fn a_header_is_the_text_one_map_writes_with_what_conversations_share_in_parts_of
         long.clone(),
         "after".to_owned(),
     ];
-    let tools = crate::tools::offers(&[]);
+    let tools = crate::tools::offers(chat::PROGRAM, &[]);
     for thinking in [None, Some(Thinking::High)] {
         let parts = |cache_key: &str| {
             let header = Header {
@@ -236,7 +236,7 @@ fn a_failed_result_with_a_picture_answers_in_words_and_shows_the_picture_after_t
         thinking: None,
         server_tools: &[],
         system: &system,
-        tools: &crate::tools::offers(&[]),
+        tools: &crate::tools::offers(chat::PROGRAM, &[]),
         cache_key: "7",
     };
     let (groups, looks) = failed_with_a_picture();
@@ -281,7 +281,7 @@ fn a_blank_text_reaches_anthropic_as_no_block() {
             thinking: None,
             server_tools: &[],
             system: &system,
-            tools: &crate::tools::offers(&[]),
+            tools: &crate::tools::offers(chat::PROGRAM, &[]),
             cache_key: "7",
         };
         let turn = |said: Vec<Said>| Body::Turn {

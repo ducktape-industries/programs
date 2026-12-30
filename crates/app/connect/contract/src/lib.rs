@@ -6,7 +6,7 @@ mod guards;
 
 pub use ::program::AccountNumber;
 use abi::open::Open;
-use awaits_contract::{Answer, CallBrought, WorkEnd};
+use awaits_role::{Answer, CallBrought, WorkEnd};
 use base64::Engine;
 use base64::engine::general_purpose::URL_SAFE_NO_PAD;
 use borsh::{BorshDeserialize, BorshSchema, BorshSerialize};
@@ -226,7 +226,7 @@ pub enum Op {
         target: String,
         payload: Vec<u8>,
     } = 5,
-    #[tool_op(ends = at_once, description = "The agent account's manager alone, so ask them through approvals: end what every outside product may do as that account, at once. It voids each token and unused code issued for it, and takes away every reader key identity holds for it, whoever added it. The account and all it wrote stay, and connecting under its name again goes on with it. A suspended account that holds a reader key is refused until its manager resumes it.", example = crate::examples::disconnect)]
+    #[tool_op(ends = at_once, description = "The agent account's manager alone, so ask them through approvals: end what every outside product may do as that account, at once. It voids each token and unused code issued for it, and takes away every reader key its connections gave it. The account and all it wrote stay, and connecting under its name again goes on with it. A suspended account that holds a reader key is refused until its manager resumes it.", example = crate::examples::disconnect)]
     Disconnect { account: AccountNumber } = 6,
     #[tool_op(ends = at_once, description = "From the node that took the connection's request only: revoke a token by its hash, with the other token of its pair; a token no longer held is revoked already.", example = crate::examples::revoke)]
     Revoke { token: Vec<u8> } = 7,
@@ -254,6 +254,8 @@ pub enum Op {
     Brought { brought: CallBrought } = 13,
     #[tool_op(ends = at_once, description = "connect sends it to itself right behind each op it sends on. It does nothing: its answer reaches connect first only where the op before it has none yet.", example = crate::examples::beside)]
     Beside = 14,
+    #[tool_op(ends = at_once, description = "For connect itself after an upgrade: the next page of taking older rows over. Nobody has to send it.")]
+    CarryOn = 15,
 }
 
 #[derive(

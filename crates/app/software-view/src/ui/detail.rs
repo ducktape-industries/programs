@@ -1,6 +1,8 @@
 //! The picked app's pane: the one act it takes under its name, which on a page of its own the head
 //! says, what the network has yet to allow it, what it is, its part on a node, and its code behind a
 //! closed row.
+use computers_view::{asked, if_allowed, unnamed, writes_to};
+use halo_role::asks_to;
 use view::design::{Kind, Tone};
 use view::prelude::*;
 use view::{Div, FontWeight, Stateful};
@@ -8,7 +10,9 @@ use view::{Div, FontWeight, Stateful};
 use super::list::word;
 use super::unread::Part;
 use super::words::state;
-use super::{On, adding, codes, group, heading, released, undo, unread, update, vote, went};
+use super::{
+    On, adding, at_the_computers, codes, group, heading, released, undo, unread, update, vote, went,
+};
 use crate::pack::{Checked, Stands};
 use crate::{Busy, Place, Software, old_page};
 
@@ -28,7 +32,7 @@ fn waits(on: On, app: &str, cx: &mut Context<Software>) -> Option<Div> {
             on,
         ))
         .child(design::quiet(lead, theme))
-        .children(asks.map(|words| hosting_view::asked(words, ladder)));
+        .children(asks.map(|words| asked(words, ladder)));
     if let Some(why) = row.unnamed() {
         return Some(waits.child(design::quiet(why, theme)));
     }
@@ -54,9 +58,8 @@ fn waits(on: On, app: &str, cx: &mut Context<Software>) -> Option<Div> {
 
 /// That the vote's press asks the reader too, whose own computer runs the app with no yes to that yet.
 fn asks_the_reader(on: On, app: &str) -> Option<Div> {
-    let hosted = on.view.hosted(app);
-    let mut mine = hosted.into_iter().flat_map(|hosted| &hosted.mine);
-    let is_asked = mine.any(|node| node.slot.is_some() && !node.refuses.is_empty());
+    let part = on.view.on_a_computer(app);
+    let is_asked = part.is_some_and(|part| part.asks_the_reader);
     is_asked.then(|| design::quiet(say!(it_runs_on_your_computer_so), on.theme))
 }
 
@@ -69,7 +72,7 @@ fn offers(on: On, app: &str, cx: &mut Context<Software>) -> Option<Div> {
             say!(on_peoples_computers),
             on,
         ))
-        .children((row.offers()).map(|words| hosting_view::asked(words, on.ladder)));
+        .children((row.offers()).map(|words| asked(words, on.ladder)));
     if let Some(why) = row.unnamed() {
         return Some(offers.child(design::quiet(why, on.theme)));
     }
@@ -89,6 +92,8 @@ fn offers(on: On, app: &str, cx: &mut Context<Software>) -> Option<Div> {
     Some(offers.children(went(on, &[Busy::Allowing])))
 }
 
+/// The part of the app that runs on a computer: what it asks to do there, and the way to where whoever
+/// has one chooses whether theirs runs it.
 fn on_a_node(on: On, app: &str, cx: &mut Context<Software>) -> Option<Div> {
     let view = on.view;
     let is_running = on.shelf.runs(app);
@@ -102,28 +107,36 @@ fn on_a_node(on: On, app: &str, cx: &mut Context<Software>) -> Option<Div> {
         let line = is_running.then(|| unread::again(on, part, cx));
         return line.map(|line| design::section(on.theme).child(line));
     }
-    let hosted = view.hosted(app)?;
-    let is_waiting = view.unvoted(app).is_some_and(|row| row.lacks_a_need());
-    let is_all_asked_above = is_running && !hosted.allowed && is_waiting;
+    let part = &view.on_a_computer(app)?.states;
+    let waits = view.unvoted(app).filter(|row| row.lacks_a_need());
+    let is_all_asked_above = is_running && waits.is_some_and(|row| row.stands.is_none());
     if is_all_asked_above {
         return None;
     }
-    let shown = hosting_view::Shown {
-        title: on.shelf.title(app),
-        running: is_running,
-        busy: view.busy.is_some(),
-        pressed: view.hosting(app),
-        problem: view.said(&[Busy::Hosting]).first().map(String::as_str),
-        here: view.here.ready().and_then(hosting_view::Door::halo),
+    let grants = part.grants.iter().map(|grant| asks_to(*grant).to_owned());
+    let targets = part.targets.iter().map(|target| writes_to(target));
+    let optional = part.optional.iter().map(|grant| if_allowed(*grant));
+    let asks = grants.chain(targets).chain(optional);
+    let section = design::section(on.theme)
+        .child(heading("apps-head-on-a-node", say!(on_node), on))
+        .child(design::quiet(say!(part_of_this_app_runs), on.theme))
+        .children(asks.map(|words| asked(words, on.ladder)));
+    if is_running {
+        let chooses = at_the_computers(on, app).map(|link| {
+            let id = "apps-on-a-node";
+            let label = say!(choose_where_it_runs);
+            div()
+                .flex()
+                .child(design::open_button(id, label, link, on.ladder, on.theme))
+        });
+        return Some(section.children(chooses));
+    }
+    let never_runs = unnamed(&part.grants).or_else(|| unnamed(&part.optional));
+    let later = match never_runs {
+        Some(why) => why.to_owned(),
+        None => say!(once_title_runs_here_you, title = on.shelf.title(app)),
     };
-    Some(hosting_view::section(
-        hosted,
-        &shown,
-        on.ladder,
-        on.theme,
-        cx,
-        Software::press,
-    ))
+    Some(section.child(design::quiet(later, on.theme)))
 }
 
 fn settled(on: On, app: &str) -> Option<Div> {

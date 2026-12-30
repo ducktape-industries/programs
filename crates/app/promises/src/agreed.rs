@@ -2,7 +2,8 @@
 //! for everybody or ends it, and one agreed to in place of another ends that one and goes on with the
 //! work it had open.
 use ::program::{Error, ExecCtx, Range, unauthorized, wrong_state};
-use ownership_contract::Party;
+use ownership_role::{asked_of_a_member, network_owners, operates};
+use scheduler_role::again_in_turn;
 
 use crate::state::{
     CASES, ENDED, JOINED, PROMISES, Path, STANDING, WAITING, promise, proposed as next_number,
@@ -24,17 +25,17 @@ fn stamp(ctx: &ExecCtx) -> Result<Stamp, Error> {
 }
 
 fn for_the_network(ctx: &ExecCtx, what: &str) -> Result<(), Error> {
-    let Some(group) = ownership_contract::network_owners(ctx)? else {
+    let Some(group) = network_owners(ctx)? else {
         return Err(wrong_state(
             "no owners group is named: ownership's NameOwners names the network's, whose members agree to what it keeps",
         ));
     };
     let sender = ctx.sender_account()?;
-    match ownership_contract::acts_for(ctx, &Party::Group(group), sender)? {
+    match operates(ctx, sender)? {
         true => Ok(()),
         false => Err(unauthorized(format!(
             "{what} is for a member of owners group {group}. {}",
-            ownership_contract::signer::asked_of_a_member(ctx, group, "this op")?
+            asked_of_a_member(ctx, group, "this op")?
         ))),
     }
 }
@@ -199,7 +200,7 @@ fn ends(
 fn sweep_in_turn(ctx: &ExecCtx, id: PromiseId, after: Option<Path>) -> Result<(), Error> {
     let is_any_left = !CASES.scan(ctx, begun(id, &after).limit(1))?.is_empty();
     if is_any_left {
-        scheduler_contract::again_in_turn(ctx, &Op::Sweep { promise: id, after });
+        again_in_turn(ctx, &Op::Sweep { promise: id, after });
     }
     Ok(())
 }

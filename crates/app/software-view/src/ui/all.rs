@@ -37,11 +37,6 @@ fn ticked(on: On, place: &Place) -> Tick {
     }
 }
 
-fn goes_after(on: On, first: &str) -> Tick {
-    let first = on.shelf.title(first);
-    Tick::Stays(say!(it_goes_once_first_has, first))
-}
-
 fn tick(on: On, checked: Option<&Checked>, app: &str) -> Tick {
     let place = Place::App(app.to_owned());
     let Some(checked) = checked else {
@@ -51,7 +46,8 @@ fn tick(on: On, checked: Option<&Checked>, app: &str) -> Tick {
         return Tick::Stays(why.says.clone());
     }
     if let Some(first) = checked.later.get(app) {
-        return goes_after(on, first);
+        let first = on.shelf.title(first);
+        return Tick::Stays(say!(it_goes_once_first_has, first));
     }
     let goes = checked.apps.iter().any(|id| id == app);
     match (ticked(on, &place), goes) {
@@ -76,8 +72,6 @@ fn app(on: On, checked: Option<&Checked>, id: &str) -> Item {
 }
 
 fn items(on: On, core: Option<&Core>, checked: Option<&Checked>) -> Vec<Item> {
-    let here = on.shelf.pack.voting.here();
-    let first = here.and_then(|here| here.first.first());
     let core = core.filter(|core| core.update().is_some()).map(|core| {
         let brings = core.what_it_brings();
         Item {
@@ -87,7 +81,7 @@ fn items(on: On, core: Option<&Core>, checked: Option<&Checked>) -> Vec<Item> {
                 true => say!(node_and_what_runs_apps).to_owned(),
                 false => brings,
             },
-            tick: first.map_or_else(|| ticked(on, &Place::Core), |first| goes_after(on, first)),
+            tick: ticked(on, &Place::Core),
         }
     });
     let outdated = on.shelf.outdated();
@@ -194,9 +188,6 @@ impl<'a> Told<'a> {
     }
 
     fn adds(&mut self, told: Self) {
-        if told.vote.voters.len() < self.vote.voters.len() {
-            self.vote = told.vote;
-        }
         self.is_offered |= told.is_offered;
         self.others.extend(told.others);
     }
@@ -215,8 +206,7 @@ impl<'a> Told<'a> {
     }
 }
 
-/// The votes already open for something new here, each once, however many things it brings. Those a
-/// press here cast apart pass only together, so the one of them with the fewest votes speaks for them.
+/// The votes already open for something new here, each once, however many things it brings.
 fn votes<'a>(on: On<'a>, core: Option<&'a Core>) -> Vec<Told<'a>> {
     let (shelf, pack) = (on.shelf, &on.shelf.pack);
     let rows = shelf.rows();
@@ -233,12 +223,7 @@ fn votes<'a>(on: On<'a>, core: Option<&'a Core>) -> Vec<Told<'a>> {
     let others = others.map(|(vote, named)| Told::new(vote, Some(named)));
     let mut votes: Vec<Told> = Vec::new();
     for told in offered.chain(others) {
-        let is_cast_here = pack.voting.is_cast_here(told.vote);
-        let is_the_same = |seen: &&mut Told| {
-            let is_one_set = is_cast_here && pack.voting.is_cast_here(seen.vote);
-            seen.vote.id == told.vote.id || (is_one_set && seen.is_offered == told.is_offered)
-        };
-        match votes.iter_mut().find(is_the_same) {
+        match votes.iter_mut().find(|seen| seen.vote.id == told.vote.id) {
             Some(seen) => seen.adds(told),
             None => votes.push(told),
         }
@@ -336,9 +321,8 @@ pub fn pane(on: On, by: Named, cx: &mut Context<Software>) -> Stateful<Div> {
             false => again(on, cx),
         },
     };
-    let is_read = on.shelf.pack.voting.here().is_none();
-    let says = is_read.then(|| says(on, cx));
-    page.child(design::section(on.theme).child(decides).children(says))
+    let says = says(on, cx);
+    page.child(design::section(on.theme).child(decides).child(says))
         .children(asks)
         .children(not_in_it)
         .child(design::section(on.theme).child(last))

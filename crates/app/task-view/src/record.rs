@@ -1,5 +1,5 @@
 //! The record kept of the opened task: every step of it, read a page at a time once a person opens it,
-//! with what forge says of its changes. Its lines are items of the details' list, laid again only as
+//! with what was written with its changes. Its lines are items of the details' list, laid again only as
 //! what they are made of moves.
 use std::cell::RefCell;
 use std::rc::Rc;
@@ -31,7 +31,7 @@ enum Key {
 }
 
 /// What the lines were laid from: whether the record is open, how many steps are read, the newest and
-/// the oldest, and how often forge's words were kept.
+/// the oldest, and how often what was written with its changes was kept.
 type LaidFrom = (bool, usize, Option<u32>, Option<u32>, u32);
 
 pub(crate) struct Record {

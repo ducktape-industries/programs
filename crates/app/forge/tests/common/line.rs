@@ -57,13 +57,13 @@ pub fn staged(rig: &Rig) -> StagedMerge {
 pub fn settle(rig: &mut Rig) {
     loop {
         rig.advance();
-        let due = scheduler_contract::Query::Due {
+        let due = scheduler::Query::Due {
             height: rig.height,
             after: None,
             limit: None,
         };
         let booked = rig.sandbox.chain.query(scheduler::PROGRAM, &due);
-        let scheduler_contract::Reply::Due { entries, .. } = booked.unwrap() else {
+        let scheduler::Reply::Due { entries, .. } = booked.unwrap() else {
             panic!("Due answers Due");
         };
         if entries.is_empty() {
@@ -100,6 +100,17 @@ pub fn merge_asked_at(rig: &Rig, n: u64) -> Option<u64> {
     };
     match abi::decode::<Reply>(&rig.query(&query).unwrap()).unwrap() {
         Reply::MergeAskedAt(height) => height,
+        other => panic!("{other:?}"),
+    }
+}
+
+pub fn closed_at(rig: &Rig, n: u64) -> Option<u64> {
+    let query = Query::ClosedAt {
+        repo: REPO.into(),
+        n,
+    };
+    match abi::decode::<Reply>(&rig.query(&query).unwrap()).unwrap() {
+        Reply::ClosedAt(height) => height,
         other => panic!("{other:?}"),
     }
 }
@@ -250,7 +261,7 @@ pub fn step_out_of_fuel() -> Op {
     Op::MergeStageRefused {
         repo: REPO.into(),
         into: MAIN.to_vec(),
-        refused: scheduler_contract::RunRefused {
+        refused: scheduler_role::RunRefused {
             entry: 1,
             refusal: abi::Refusal::new("exhausted", "the run ran out of fuel"),
         },

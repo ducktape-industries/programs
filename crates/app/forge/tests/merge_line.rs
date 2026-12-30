@@ -66,6 +66,24 @@ fn a_change_keeps_the_height_its_merge_was_asked_at_however_long_the_line_takes(
 }
 
 #[test]
+fn a_change_keeps_the_height_it_was_closed_at() {
+    let mut rig = Rig::start(bounds(), HashKind::Sha1);
+    let story = Story::pushed(&mut rig);
+    rig.execute(&story.open("Line")).unwrap();
+    assert_eq!(closed_at(&rig, 1), None);
+    let close = Op::ChangeClose {
+        repo: REPO.into(),
+        n: 1,
+    };
+    let answer = abi::decode(&run(&mut rig, &close)).unwrap();
+    let OpReply::Change { height, n: 1 } = answer else {
+        panic!("{answer:?}")
+    };
+    rig.height += 40;
+    assert_eq!(closed_at(&rig, 1), Some(height));
+}
+
+#[test]
 fn a_merge_that_waits_in_no_line_was_asked_at_the_height_it_landed_at() {
     let mut rig = Rig::start(bounds(), HashKind::Sha1);
     let story = Story::pushed(&mut rig);

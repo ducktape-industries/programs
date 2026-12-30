@@ -51,7 +51,6 @@ fn a_node_that_left_answers_nothing_and_its_requests_end_lost_a_page_at_a_time()
 #[test]
 fn halo_tells_egress_of_a_node_that_stopped_running_it_with_no_node_left_to_say_so() {
     let chain = chain();
-    submit(&chain, OTHER, &Op::Hear).unwrap();
     runs_egress(&chain, ADA);
     ask(&chain, relay(b""));
     unplace(&chain, 0);

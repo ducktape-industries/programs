@@ -1,6 +1,8 @@
 //! A file's bytes as a view reads them: files says which blobs hold the file (`files` trait, `Held`), and
-//! the node hands those blobs over (`blob.get`). The way up, of a file a person picked, is `picked`.
+//! the node hands those blobs over (`blob.get`). The way up, of a file a person picked, is `picked`, and who
+//! writes a path is `writers`.
 pub mod picked;
+pub mod writers;
 
 use files_trait::{BlobId, EntryInfo, Held, Node, ask};
 use view::Host;

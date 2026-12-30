@@ -13,17 +13,22 @@ borsh = { workspace = true }
 describe = { path = "../../sdk/describe" }
 program = { path = "../../sdk/program" }
 store = { path = "../../sdk/store" }
+# an upgrade takes over the reader keys earlier builds left to identity to name
+moves = { path = "../../sdk/moves" }
+identity-contract = { path = "../../system/identity/contract" }
+# moves asks it for each page of an upgrade's walk
+scheduler-role = { path = "../../roles/scheduler" }
 approvals-trait = { path = "../../traits/approvals" }
 # what a tool used on a computer answered, which its door asks for
 workspace-trait = { path = "../../traits/workspace" }
 # whether an op a product wrote is answered whole in a later run, and how it is sent on then
 pending-trait = { path = "../../traits/pending" }
 # the answer, and the end, of a call that outlasts the run that sent it
-awaits-contract = { path = "../../system/awaits/contract" }
+awaits-role = { path = "../../roles/awaits" }
 # the agent account a connection acts as, and who manages it
-identity-contract = { path = "../../system/identity/contract" }
+identity-role = { path = "../../roles/identity" }
 # the lane its door serves, and which nodes place it
-halo-contract = { path = "../../system/halo/contract" }
+halo-role = { path = "../../roles/halo" }
 
 [dev-dependencies]
 approvals = { path = "../approvals" }
@@ -31,5 +36,5 @@ access = { path = "../../system/access" }
 awaits = { path = "../../system/awaits" }
 identity = { path = "../../system/identity" }
 # the roster the code asks which program an address runs as
-programs-contract = { path = "../../system/programs/contract" }
+programs-role = { path = "../../roles/programs" }
 scheduler = { path = "../../system/scheduler" }

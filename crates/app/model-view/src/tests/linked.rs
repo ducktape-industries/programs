@@ -84,14 +84,14 @@ fn a_link_to_a_provider_or_an_account_there_is_none_of_opens_no_form_and_says_so
 #[test]
 fn a_link_is_said_to_open_nothing_only_once_the_providers_are_known() {
     let (mut cx, _) = opened(Vec::new());
-    cx.host().never::<Query<halo_contract::Contract>>();
+    cx.host().never::<Query<halo_role::Contract>>();
     cx.open::<Models>();
     seat(&mut cx);
     led_to(&mut cx, "nowhere");
     assert!(cx.find(design::OPENS_NOTHING).is_none(), "{:?}", cx.texts());
     assert!(!shows(&cx, ADD), "{:?}", cx.texts());
     with_model_on(&cx, &[1]);
-    cx.host().answer_held::<Query<halo_contract::Contract>>();
+    cx.host().answer_held::<Query<halo_role::Contract>>();
     cx.run_until_parked();
     assert!(cx.find(design::OPENS_NOTHING).is_some(), "{:?}", cx.texts());
     assert!(!shows(&cx, ADD), "{:?}", cx.texts());

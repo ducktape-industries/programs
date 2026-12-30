@@ -65,12 +65,11 @@ impl KeepsWork for Errands {
         Ok(errands.len() as TaskId)
     }
 
-    fn link(ctx: &ExecCtx, task: TaskId, link: String) -> Result<(), Error> {
-        change(ctx, task, |errand| errand.work.links.push(link))
-    }
-
-    fn keep_open(ctx: &ExecCtx, task: TaskId, until: String) -> Result<(), Error> {
-        change(ctx, task, |errand| errand.kept_open_until.push(until))
+    fn link(ctx: &ExecCtx, task: TaskId, link: String, until_over: bool) -> Result<(), Error> {
+        change(ctx, task, |errand| match until_over {
+            true => errand.kept_open_until.push(link),
+            false => errand.work.links.push(link),
+        })
     }
 
     fn assign(ctx: &ExecCtx, task: TaskId, owner: Option<AccountNumber>) -> Result<(), Error> {

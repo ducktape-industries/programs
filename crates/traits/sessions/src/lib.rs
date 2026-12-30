@@ -8,7 +8,7 @@ pub use abi::session::{Declared, Failure};
 use abi::session::{INPUT_TRACKS, STATE_TRACK};
 use borsh::{BorshDeserialize, BorshSchema, BorshSerialize};
 use program::within::{ask, call};
-use program::{Error, ExecCtx, ProgramId, QueryCtx, live, not_found, unexpected_reply};
+use program::{Error, ExecCtx, ProgramId, QueryCtx, live, not_found};
 
 program::within!("sessions");
 
@@ -111,18 +111,8 @@ pub fn declare(
 }
 
 pub fn own_account(ctx: &QueryCtx) -> Result<u64, Error> {
-    use identity_contract::{Query, Reply};
-    let role = ctx.env().role(abi::role::IDENTITY)?.clone();
-    let asked = Query::OfProgram {
-        program: ctx.env().program.clone(),
-    };
-    match ctx.query::<Query, Reply>(role.clone(), &asked)? {
-        Reply::Number(Some(account)) => Ok(account),
-        Reply::Number(None) => Err(not_found(
-            "this program holds no account to lead its sessions as",
-        )),
-        other => Err(unexpected_reply(&role, "Account", &other)),
-    }
+    let own = identity_role::account_of(ctx, &ctx.env().program)?;
+    own.ok_or_else(|| not_found("this program holds no account to lead its sessions as"))
 }
 
 #[cfg(all(test, not(target_arch = "wasm32")))]

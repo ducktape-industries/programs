@@ -34,7 +34,7 @@ Saying either where nobody waits is right and costs nothing, so do it always. An
 An op that may end its work within itself says `later` first.
 
 A program that wants the end of a call it makes sends `hold` just before the call, naming the op of its own that is to
-hear it. One that tells its caller another way as well asks `waited` first, so that each end is said once.
+hear it. One that tells its caller another way as well asks `waiting` first, so that each end is said once.
 
 # Inside awaits
 
@@ -86,8 +86,10 @@ A program that a network mends itself with (valset, programs, blobs, scheduler, 
 says all this through `Unhindered(&ctx)`: awaits' refusal then comes back to its own `reply`, so no
 fault here undoes a vote, a landing or a delivery. The others spare the frame each wanted reply costs.
 
-A program that also tells its caller another way, as approvals does by notice, asks `Waited` first,
-so each end is said once.
+`Waiting` answers one call that is not over, by its ticket or by the work it goes on as: who called whom
+and when, whether its caller is parked on it, and the work and address once `Later` was said. A program
+that also tells its caller another way, as approvals does by notice, asks it first (`Ends::awaited`), so
+each end is said once.
 
 Every type here that another program's op can hold (`WorkEnd`, `WorkWent`, `CallBrought`, `CallCame`,
 `AwaitedCall`) has a name no program would give a type of its own, because a program's schema names

@@ -1,17 +1,17 @@
-//! The room drawn by conversations-view in an embed: what chat hands it (`conversations_contract::frame::Given`)
+//! The room drawn in an embed by whoever keeps the conversations: what chat hands it (`conversation::frame::Given`)
 //! and its answers to the frame's asks, each read from the room fact chat owns.
 use std::cmp::Reverse;
 use std::collections::{BTreeMap, BTreeSet};
 
 use abi::open::Later;
 use chat_sealed::{Awaits, Shown};
-use conversations_contract::Address;
-use conversations_contract::frame::{
+use conversation::frame::{
     self, ACCESSORIES, ACCESSORY_ACT, Accessories, AccessoriesAsk, Accessory, AccessoryAct,
     FilesHere, Given, LANDED, Landed, NamedRoom, NamedRooms, POST, Piece, PostAsk, Posted, ROOMS,
     ROOMS_OFFERED, RoomsAsk, SEALED_OPEN, SealedOpen, SealedOpened, Slot, THREAD_FOLLOWED,
     THREAD_OPEN, ThreadFollowed, ThreadOpen, ThreadOpened,
 };
+use messaging_trait::Address;
 use view::methods::{FrameAnswer, FrameAnswering};
 use view::prelude::*;
 use view::{Div, Stateful, relative};
@@ -181,13 +181,7 @@ impl Chat {
         seq: Option<u64>,
     ) -> Option<String> {
         let at = crate::place::in_thread(id, root);
-        let path = conversations_contract::link::path(&at, seq);
-        let path: Vec<&str> = path.iter().map(String::as_str).collect();
-        ducklink::mint(
-            &self.session.chain_id,
-            conversations_contract::PROGRAM,
-            &path,
-        )
+        view::talk::link_to(&self.session.chain_id, self.talks.program()?, &at, seq)
     }
 
     pub(crate) fn given(&self, id: &str, root: Option<u64>, cx: &App) -> Given {
@@ -694,6 +688,7 @@ impl Chat {
                     return chat.hold_post(Waits { asks, post, awaits }, (pressed, read_at), cx);
                 }
                 Ok(Sent::Refused(said)) => Posted::Refused(said),
+                Ok(Sent::InTheClear) => Posted::Yours,
                 Err(refusal) => Posted::Refused(design::sentence(&refusal)),
             };
             if may_wait {

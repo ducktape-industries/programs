@@ -1,5 +1,5 @@
-use crate::CHANGE_KIND;
 use crate::valid_repo_name;
+use crate::{CHANGE_KIND, change_id};
 use resource_trait::Resource;
 
 pub const NOTICE: &str = "change";
@@ -18,8 +18,4 @@ pub fn change_named(kind: &str, id: &str) -> Option<(String, u64)> {
         return None;
     }
     Some((repo.to_owned(), n.parse().ok()?))
-}
-
-pub fn change_id(repo: &str, n: u64) -> String {
-    format!("{repo}:{n}")
 }

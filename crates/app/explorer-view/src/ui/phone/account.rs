@@ -38,9 +38,10 @@ pub(super) fn account(view: &Explorer, number: u64, cx: Cx, k: &Look) -> AnyElem
         .child(missing(opened, number, cx, k))
         .into_any_element();
     };
-    let kind = view.kind_of(account);
+    let known = identity_role::Known::of(account);
+    let kind = view.kind_of(&known);
     let copy = copy_link(view, &Route::Account(number), cx, k);
-    let page = over("explorer-account", view.called(account), view, cx, k)
+    let page = over("explorer-account", view.called(&known), view, cx, k)
         .caption(say!(account_number_in_text, number));
     let page = match view.dm_link(opened) {
         Some(link) => page.trailing(open_dm(link, k)),
@@ -52,7 +53,7 @@ pub(super) fn account(view: &Explorer, number: u64, cx: Cx, k: &Look) -> AnyElem
     };
     page.child(
         scroller("explorer-page")
-            .child(head(opened, account, view.wearer(account), &kind, k))
+            .child(head(opened, account, view.wearer(account.number), &kind, k))
             .child(facts("explorer-account-facts", opened.facts(account), k))
             .children(devices(view, opened, account, cx, k))
             .children(programs_used(opened, cx, k))
@@ -96,7 +97,7 @@ fn missing(page: Option<&OpenAccount>, number: u64, cx: Cx, k: &Look) -> AnyElem
 
 fn head(
     page: &OpenAccount,
-    account: &identity_contract::Account,
+    account: &identity_role::Account,
     wearer: Wearer,
     kind: &str,
     k: &Look,
@@ -122,7 +123,7 @@ fn head(
 fn devices(
     view: &Explorer,
     page: &OpenAccount,
-    account: &identity_contract::Account,
+    account: &identity_role::Account,
     cx: Cx,
     k: &Look,
 ) -> Vec<AnyElement> {

@@ -7,10 +7,12 @@ where they do not (`design::one_page`), the list as the root page and the one pi
 with Back (the phone's own Back too), which takes the keys and gives them back to its row. The page
 header names the view, how many validators are in sync, the residents and the block.
 
-The view rides halo, the program of a network's computers, and is about computers alone. What the whole
-network agrees on is in Network settings, a screen of Operations (crates/app/network-view), which valset
-carries and which shows the votes that are open, and the network's pane says so. What the computers run
-and what is new for them is in Software (crates/app/software-view).
+The view rides halo, the program of a network's computers, and is about computers alone. It asks halo by its
+whole contract and everybody else by the role they fill (crates/roles). What the whole network agrees on is in
+Network settings, a screen of Operations (crates/app/network-view) that also shows the votes that are open, and
+the network's pane says so; where a device meets the network from elsewhere is here, since halo keeps it. What
+the computers run and what is new for them is in Software (crates/app/software-view), and where the contents of
+the network's files are is in Storage (crates/app/storage-view).
 
 What the connected node tells of itself and its network is asked by the names of `node_wire::tells`,
 over the app's `chain.ask` (view-wire's README, "The network"), so a thing a node learns to tell needs
@@ -48,7 +50,7 @@ beside the list: a block of a pane comes once the ones above it are answered.
 ### Your computers
 
 Above the members stand the reader's own computers (halo's `NodesOf`) and those that ask to be theirs
-(`Asking`), read by hosting-view's `computers`. A row says the name the computer's account has, or the
+(`Asking`), with what stands on each (`src/hosting/computer.rs`). A row says the name the computer's account has, or the
 short form of its key while it has none, which one is this computer, and how many things run on it. It
 does not say whether the computer is reachable, since nothing on chain does. A computer set up anew
 comes with a new key under its old name, so where two of the rows share a name each says its key and
@@ -82,7 +84,7 @@ inside a computer) is not asked for here: whatever needs it asks for it.
 
 A program whose work only the network gives, or that nobody calls, has no switch to put it there. Those are one
 folded row under the switches, which opens in place: each with its name, its sentence and how many computers run it
-now, and a press opens it in Software, whose page of an app says where it runs and runs it on one of the reader's.
+now, and a press opens its own page here (One program, below).
 Once one stands on the computer it has a row like the others, whose switch takes it off. That row stays where it
 was pressed until the page is left or opened again (`Owned::keeps_the_row_of`), and its switch puts the program
 back: a row that left at the press would bring the next one's switch under the same finger. A program whose code
@@ -90,12 +92,13 @@ says nothing yet goes by its id, and one whose code has no part on a node any mo
 still keeps for it.
 Where the computer told halo why it cannot do something a program needs, its words stand in place of
 the switch. A computer tells which grants it takes before it tells why not the others, so a page opened
-in between, as the one of a computer that has just arrived is, says that it has not said why.
+in between, as the one of a computer that has just arrived is, says that it has not said why. Nor does one whose
+owner left a power out of `accepts` in its `halo-node.toml`, so the same line names what to add there.
 
 A press takes every press of the page out of reach until what it changed is read (`cx.once_read_anew`), so
 none is offered on what no longer stands. A vote waits so too. The switch pressed moves only once its
 reader has nothing left to approve (`Host::under_way`): while the app asks them, and where they decline, it
-stands as it stood. Nothing here says that they declined, whether it was a switch, a vote or a storage
+stands as it stood. Nothing here says that they declined, whether it was a switch or a vote
 (`Undone::is_declined`). Why the network refused a press stands under the switch or the button it was
 (`Refused::switch`), so it says of itself what was refused.
 
@@ -118,7 +121,7 @@ asked for is said under that line.
 Remove takes the computer out of the network whole (halo's `TakeOut`), from any device its owner signs on,
 and its question says what goes with it (`Seat`): the vote of one that votes, and that a copy of the
 network stays on one that keeps it. The only validator has a sentence in the place of the press, since
-valset refuses to lose it. A computer that asks is taken (`Claim`) or turned away (`Unlist`). A name is
+no network can lose it. A computer that asks is taken (`Claim`) or turned away (`Unlist`). A name is
 whatever a computer calls itself, so its row and its page show its key in the short form its own terminal
 prints, and the page asks to compare the two. The computer the reader is at asks with no key to compare,
 since no terminal stands beside it. Neither that press nor the line
@@ -141,7 +144,7 @@ computer will ask, and opens the one that does. The line holds the
 invite's secret, so it stays in this view's memory alone: reopened, the page shows the same line, and a
 restart forgets it, though the invite stands among the reader's invites until it is used or withdrawn.
 On a network whose halo names no server that leads a computer to it, the line brings one in only from the same
-Wi-Fi or a private network, which the page says beside it, with the vote that names a server below (meeting-view).
+Wi-Fi or a private network, which the page says beside it, with the way to where one is named below (meeting-view).
 Only an app knows where a computer of the network is, so in a browser the page says there to make the line in one,
 and makes it itself once a server is named. An app or a node from before invites said that makes one that leads nobody:
 it is not submitted, and the page says what to update. A full node joins by no such line, so the page then says what
@@ -155,6 +158,37 @@ either, so the page then says where to add the full node, with the app's own rea
 again. Any other refusal does. An older app says that code of a failure that may pass too: its reason, which
 stands there, names the failure, and the same way in asks anew.
 
+### What a press sends
+
+`src/hosting` holds what halo tells of computers and the acts of their owners. What a program does once it is
+switched on is halo's to say (`Does.placing`), so the page tells it beside the switch, and the words its code states
+decide how it is put on a computer (`WorksFor`, `Put`):
+
+- one that works for `Named` accounts answers its owner alone at first;
+- one that works for the `Network` is placed for everyone, and the network is asked for its work;
+- one that is `Unasked` reads no terms, so nothing here says whom it answers.
+
+Two things are the network's to agree to, and go in one act with what the owner does, so that both are asked with one
+card and neither stands without the other (`in_one_act`):
+
+- whether a computer gets the work that names none (halo's `SendWork`). It is asked for as a computer, or a program
+  there, is opened to everyone. Until the network agreed, `Computer::unsent` holds the programs that answer everyone
+  there and get no such work, with the vote on it where one is open;
+- whether a program may ask for a power its new code needs and halo's row of it lacks. halo hands that to nobody, so
+  it is read off the code, asked of the owner with the rest (`Does::asks`), and held as `waits` once they said yes.
+  halo takes that vote only when the owner of every computer that runs the program said yes (`Asks::for_the_vote`).
+
+`Says` is how the reader has the network agree: their votes pass a motion alone, the voters are asked (`Propose` of the
+validators role), or nobody can be, as where every validator votes with its node's own key. A vote for powers goes
+along only in the first case, since Software asks for it with the rest of an update.
+
+A program that gains an account is placed anew with that account named, since that card says what the account may have
+done there; one that loses an account has its terms changed, which asks nothing. No press reads anything first: it lets
+the app ask its person for a few seconds only, and what a slow computer reads in between would spend them.
+
+halo's `lacks` says what a computer cannot do and also what it does in part, without which a program runs. So it is held
+against what the computer can do (`Machine`): `Able::No` is the first, `Able::Partly` the second.
+
 ### Other computers
 
 Under the members stands every computer that halo lists and that is neither one of them nor the reader's
@@ -167,7 +201,7 @@ be, or that it is nobody's yet, and its key, since a computer calls itself what 
 
 The page of a computer that is not the reader's says the same, with its key to copy, and what it runs: each
 program that halo has standing there (`Does`), with its name and its sentence as its code states them, whom it
-answers there, and why it does not run where it does not (hosting-view's `seen`). Where only a program of the
+answers there, and why it does not run where it does not (`src/hosting/seen.rs`). Where only a program of the
 network or the computer's own account may call it there, it says that it is for the network itself; a person
 or an agent whose account the computer's key is on is named like any other. A press opens the program in
 Software. Nothing on it can be changed, since only its owner may. What a member runs stands under its page the
@@ -205,9 +239,8 @@ Missing facts or an unknown interval are not zero throughput and are shaded on t
 measured empty block can have zero throughput.
 
 Finalized-head events refresh node status, validator observations, every member's path, storage, the
-latest history window, while this node's pane is open its traffic, and while the network lists a
-storage what this node let go of. A window that follows the tip asks for the blocks it does not hold,
-since those it holds are final. Historical windows stay put.
+latest history window and, while this node's pane is open, its traffic. A window that follows the tip asks
+for the blocks it does not hold, since those it holds are final. Historical windows stay put.
 All of it is read for the page alone: hidden, it follows no head and asks its node nothing, and drawn
 again it reads everything anew (`Nodes::drawn`). What each head reads is asked on `Host::at_heads`, so a
 refusal that stands is asked once a visit, and again once heads come after a silence, since the node may be
@@ -240,64 +273,37 @@ each value beside it, the columns a phone leaves out among them. A vote that ask
 top of the page: the keys go to its Not now and back to what was pressed once it is answered, and
 what it did is said.
 
-### Storage
+### Where a device meets it
 
-Between Height and History, where the network's `blobs` takes storages (an older one refuses
-`Storages`, and there is no block): where the contents of its files are. The rows come from
-`Storages` and are read again as they change; the amounts come from `Stowage`, which is the
-connected node's own word, so it is asked again at each new head while the network lists a storage,
-and never recorded as a read. Another node may have let go of more or less, so what one said goes as
-the app connects to the next.
+The network's pane leads to the page of the servers that introduce a device to one of its computers, and of
+its short link (`src/meet.rs`, `src/ui/meet.rs`), since halo keeps both. Whoever makes an invite elsewhere is sent
+here (`meeting_view::MEET`). Each is a setting of the whole network: setting-view reads the votes that are open, and
+a press here has each validator's person asked, whoever presses it.
 
-- With no storage it says what one is. Add storage is for whoever can bring one about: a reader whose key
-  votes, who votes for it, and one with a computer of their own, who has those who vote asked (`cannot_add`).
-  One with neither reads that a computer comes first, and where nobody can be asked, since each validator
-  votes with its node's own key, that it takes a vote. While blocks of a program still read what a storage
-  would take (`Readers`), Add storage waits and the program to update first is named.
-- With storages: In storage (what this node let go of) and Not moved yet (what it still has), then a
-  row for each: Taking files, Has every file, Stopped with its reason, or Giving files back after the
-  rule went back to Never. A storage has every file once this node was told so of each one and the
-  pass over the files from before the first storage ended (`Stowing::Done`). One storage alone says
-  that losing it loses the files.
-- A storage the network has yet to list stands under them for everybody, with how its vote does and whom it
-  waits for in vote-view's words (`Asking`, `ui::stands`). One that everybody declined is shown to whoever
-  set its place alone, for that still stands: Ask again asks for it once more, in words that say how things
-  are by then, and Don't add it drops the place and stops its program. A computer whose place is asked for
-  is not offered for another storage, and its name is taken (`has_storage_named`): `List` puts a storage in
-  the place of the one of its name, so where another got the name of a declined one, Ask again is gone and
-  it says why.
-- A storage's computer goes by the name the list of the reader's computers has for it, and by its key
-  where it has none there or two go by one, so the rows wait for that list.
-- When validators delete a file is Never, or once a number of storages have it, up to those listed. It is
-  the voters' to change, and any other reader reads how it is. Never asks first, with what this node fetches
-  and the room it has.
+- Servers the network names stand alone. Where it names none, the page says what one would do and offers those
+  each linked network proved that its own devices use (`Links` and `Meets` of the crosspond role), once where
+  several use the same; where none does, it says how one is put to the validators. What an open vote would name
+  stands first, whoever asked for it.
+- The short link is on once a vote chose the servers it leads through (`OpenByLink`), and works once a validator
+  says that one of them took the network (`FOUND_BY_LINK`). What those servers keep then, until when and who can
+  look it up is said beside the press (`design::agreed_to_with_a_short_link`).
 
-Each press of the block opens a page in its place or closes one, so what was pressed is drawn no more
-and the keys follow (`keys_follow`): to the Back of a storage's page, to the first field of the form,
-to Cancel of a question, and back to what opened it. A question is said as its page opens. Its amounts
-move with every block, so what is drawn of them is never live. A field that keeps the form from being
-sent takes the keys, and why is said under it.
+All of it is read whole as the page opens, since nothing else here shows it.
 
-Add storage asks any program that offers itself to `blobs` (`Offers`) for its form (`storage_words`), so a
-kind someone publishes later shows here with no change to this view. It opens on the first of the reader's
-nodes that can run it, and on the first of all where none can, with why. One press brings the reader's yes
-to what the program asks for on the picked node of theirs, which the form says over it, runs it there where
-it does not run yet, sets its place, waits until the node wrote, read and deleted a file there, and only
-then votes `List`, and `Copies` where the rule changes. For a reader with no vote it has the voters asked
-instead (valset's `Ask`): the form says whom before the press, the ask says what it brings and who runs it
-(`words::asks_to_add`), and `Copies` is not among it, so nothing leaves a validator by it. An app whose code
-asks for more than the network has let it is updated in Software first, since only a vote lets it. A place
-that fails, or a `List` or an ask that is refused, says why in the form; leaving the form then drops every
-place it had set and stops what it had started. Once `List` is cast or asked for the form is over: the place
-stays while the votes gather or where no answer tells what became of it, places tried on another node or
-kind before it are taken back, and a `Copies` that fails shows as what the vote did. A place the chain
-keeps, as the network lists it, is never stopped. A secret field is sealed to that node's key and never read
-back: left empty, it stays as it was. A node has one place of each kind.
+## One program
 
-A row opens its storage: what it has and lacks, its settings, Change settings and Try again for the
-account that set it, and Take out for a voter. Taking one out says how much only it may have (what
-this node let go of and no other listed storage was said to have), and lowers the rule where fewer
-storages are left, after `Unlist`, so no file is deleted on the word of the one that leaves.
+`run/<a program's name>` is the page of one program of the network (`src/running.rs`), and the one place where a
+person runs something on a computer that another screen offers: each of those leads here
+(`computers_view::runs_at`), as the folded row above does. It says what the program asks for on a computer, as it
+is once the vote on the rest of that passed, and which computers run it. Under that stands each computer of the
+reader's, by its name, with the very row the program has on that computer's page: its switch, whom it answers there,
+and what is in its way. A program that works for the network has its switch here too, and Change opens the question on
+the computer's page.
+
+Where the network has yet to let the program do its work on a computer, the page leads to Software, whose update
+brings that vote. A program that asks for something this build has no word for can be switched off here and not on:
+nobody agrees to what is not said to them. A program with no part on a computer, and a name that nothing runs by here,
+say so.
 
 ## This node
 
@@ -305,7 +311,8 @@ A `host.route` of `here` opens this pane, as soon as the node's status has lande
 shows this node's own page (`Screen::Here`), which says why where the status is refused. `node/<a key in hex>`
 opens the page of the computer that key is of, its node's key or its halo's, as a press on its row does
 (vote-view's `ui::unasked` links there): the reader's own with its switches, a member's, any other's, or, where
-halo lists no such key and valset seats none, that no computer here has it. `add` opens Add a computer, once an account
+halo lists no such key and the network seats none, that no computer here has it. `meet` and `run/` open the two
+pages above. `add` opens Add a computer, once an account
 reads; Account links there.
 
 `this-computer` opens the page of the computer the app runs on, where its programs are switched and what
@@ -319,7 +326,7 @@ list and is said over it (`Visits::follow_links`).
 
 The page opened is one visit of the window's history (`Nodes::name_the_page`), a route that waits
 included: on a phone Back from a page a link opened leaves for where the link was pressed, and the list is
-the button beside its title. A question over the page, or a page of the storages, is the view's own to
+the button beside its title. A question over the page is the view's own to
 leave (`Nodes::pops`). Beside the list a pick only renames the visit that stands.
 
 Disk, Blob store, Program state and Growth, then the votes on it, Network, what the computer runs unless it is
@@ -355,45 +362,47 @@ path to it, and the payload out and in across its lanes, with a note that
 a node reports its disk and history only to a client connected to it. It ends with what the
 computer runs (Other computers, above), unless it is the reader's, whose own page says it.
 
-A reader whose key votes for a validator (valset `Voices`) has Promote, or Demote and Remove, on each
-member's page, this node's too. The only validator has neither, since valset refuses to leave a network with
-none, and says so in their place. A press joins the vote already open for the same thing (valset `Waiting`)
+A reader who votes for a validator (schedule-view `voices`) has Promote, or Demote and Remove, on each
+member's page, this node's too. The only validator has neither, since a network has to have
+one, and says so in their place. A press joins the vote already open for the same thing (schedule-view `motions`)
 and names the block it was read at (vote-view `Waits`), so where others passed it meanwhile the page says so
 and nothing opens anew. One that brings the last vote it needs asks first, and so does one that leaves
 two to five validators: it says in vote-view's words (`stops_with`) when a network of so few stops. The
 outcome shows on the page it was pressed on. No press is offered before the votes are read and it is known
 whether anybody is asked for this computer's, since what is said of that stands above the presses. Where
-valset refuses to read the votes the page says why. A vote whose answer never came is in doubt until the last
+the votes can't be read the page says why. A vote whose answer never came is in doubt until the last
 block that could carry it has passed, and is then told as that block leaves it
-(`Host::ended`). A role vote, as a storage's are, shows the operation's own result, a refusal included even
-when the vote passed. Remove is one too: halo's `TakeOut`, which takes the computer out of the network whole,
-off halo's list with what ran on it as well as out of valset's members. One that valset keeps for the next
+(`Host::ended`). A role vote shows the operation's own result, a refusal included even
+when the vote passed. Remove is one: halo's `TakeOut`, which takes the computer out of the network whole,
+off halo's list with what ran on it as well as out of its members. One that is kept for the next
 epoch, since validators changed a moment before, says that the change follows by itself.
 
 ### A computer that needs no vote
 
 A computer that follows the network keeps a full copy of it, and that is all it has to do: a second or third
-validator makes the network stop more often, not less. So Promote is not the next step on its page while
-valset's `Candidates` counts fewer computers than are enough. The page says that nothing more is needed of the
+validator makes the network stop more often, not less. So Promote is not the next step on its page while fewer
+computers could validate than it takes to lose two and spare one (`src/candidates.rs`). The page says that nothing more is needed of the
 computer, how many could validate together and how many it takes. Promote anyway is there for whoever wants
 it, and asks first what a vote that leaves two to five validators always asks; where no vote for the computer
 can pass now, the reason stands in its place. Once somebody has voted for the computer the page is as below.
-The view counts nothing itself, and where valset is from before `Candidates` it offers every resident as it
-always did.
+The count is of the members read: the validators, and each resident the network says a vote could seat. A reason
+it gives for every one of several residents, as that no memory limit is voted, is the network's own, so those that
+caught up count all the same. Where it doesn't tell how each resident stands nothing is counted, and every
+resident is offered.
 
 Once there are enough, the network's own pane says so to a reader who votes (`ui/together.rs`): why, and that
-all that are to be validators have to be on before the first vote. valset counts every computer that caught up
-once, those that have been off for months too, so beside its count the pane says how many of them the connected
+all that are to be validators have to be on before the first vote. A computer that caught up once is
+counted though it has been off for months, so beside the count the pane says how many of them the connected
 node reaches now, and nothing where that node can't tell of each. Where the network can have no more validators
 yet, since no memory limit is voted, that stands in place of both, with the way to Network settings.
 
 ### A computer voted in
 
-valset gives no computer a seat on votes alone: that computer's own node has to say, after the votes, that it
+No computer gets a seat on votes alone: its own node has to say, after the votes, that it
 is on and has caught up (the [valset guide](../../system/valset/README.md)). So before the vote its page says
-what valset tells of it (`Seating`, read for the member shown): the block at which it last said so, whether
-it answered the vote that is open, or why no vote for it can pass now, and then Promote is not offered. A
-valset from before `Seating` says nothing and takes the vote as it always did.
+what the network tells of it (`Seating`, which comes with each resident): the block at which it last said so,
+whether it answered the vote that is open, or why no vote for it can pass now, and then Promote is not offered.
+Where nothing is told of it the page says nothing and offers the vote.
 
 Once the votes are in, Promote gives way to a line that the computer is waited for, for as long as that takes,
 with the network running on as before. Take back my approval (`Unvote`) is there for whoever cast one of the
@@ -401,21 +410,21 @@ votes, and ends the wait.
 
 ### Whose votes nobody is asked for
 
-valset asks for a vote at the person who manages the account a validator's key is on. A computer that joined
+A vote is asked for at the person who manages the account a validator's key is on. A computer that joined
 by invite has its key on none, so nobody is asked, and a vote that needs it stands still. Its page says so
 to everyone and gives a reader with an account the steps to take its votes on (`taking.rs`), whoever they
 are: what proves that the computer is theirs is what its own key signs there.
 
 1. Approve for it from now on makes a program account the reader manages, named after the computer (identity
-   `CreateAgent`), which identity tells as a computer's once the key is on it. One they made for it
+   `MakeAgent`), which identity tells as a computer's once the key is on it. One they made for it
    before is taken up again, so a page left halfway goes on.
 2. The page shows the command to run on that computer (`ducktape wallet consent --node-key --account N`)
    and a field for what it prints: the node's consent to come onto that account. Text around it and broken
    lines are read past. What another computer signed, or for another account, is told on the field and
    sent nowhere.
-3. The second press puts the key on the account (identity `AddKey`), then has valset ask for the votes that
-   are open already (`TellAsked`), as an op of its own: a valset from before a voter could send it refuses
-   it, the votes are taken on all the same, and the page says that they are asked from the next vote on.
+3. The second press puts the key on the account (identity `AddKey`). Identity announces that a key came to it, and
+   valset, which hears that, asks the reader for the votes that are open already, as it does whoever takes a
+   computer's votes on without this page.
 
 For a resident a reader who votes is told beside Promote that nobody will be asked for its votes until
 someone takes them on, unless it needs no vote. A computer whose key is on an account already has no such
@@ -438,9 +447,8 @@ so an answer draws those parts and one that moves nothing they show draws none:
 | Which window is shown, what is picked in it | `History` | the charts |
 | Every member's path and payload, each head | `Peers` | the list, a member's pane, the table's Out and In |
 | The table's page, each head while its pane is open | `Traffic` | the table |
-| Disk and state, each head | `Storage` | this node's pane, a storage's page by the room left, and this node's row by the whole percent or that it is refused |
-| What this node let go of, each head while the network lists a storage | `Stowed` | the Storage block and its pages |
-| Members, names, the votes open, the other computers and the one shown, and the storages, when their programs write | the root | every part |
+| Disk and state, each head | `Storage` | this node's pane, and this node's row by the whole percent or that it is refused |
+| Members, names, the votes open, the other computers and the one shown, and what the two pages above say while one is open, when their programs write | the root | every part |
 
 In the list a row is drawn again only when its own words move. An older window of blocks reads nothing
 at a head, and the charts that show it rest. The page's header, which says

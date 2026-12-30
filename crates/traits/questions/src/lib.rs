@@ -3,7 +3,8 @@
 pub use abi::AccountNumber;
 use borsh::{BorshDeserialize, BorshSchema, BorshSerialize};
 pub use messaging_trait::Block;
-use program::{Error, ExecCtx, QueryCtx};
+use program::within::Nothing;
+use program::{Error, ExecCtx, QueryCtx, invalid};
 pub use resource_trait::Resource;
 use serde::{Deserialize, Serialize};
 
@@ -12,7 +13,8 @@ program::within!("questions");
 /// The trait as a view asks it.
 pub type Asked = program::within::ByTrait<Op>;
 
-/// The conversation a question stands in.
+/// The conversation a question stands in: `messaging` keeps what is said there, and finds it again by the
+/// question's message id.
 #[derive(
     Clone,
     Debug,
@@ -25,16 +27,13 @@ pub type Asked = program::within::ByTrait<Op>;
     BorshSchema,
 )]
 pub struct Opened {
-    /// What is said in it is `messaging`'s.
+    /// Its id alone is the rest of the link that opens it on the screen of the program that keeps it.
     pub at: Resource,
-    /// The rest of the link that opens it on the screen of the program that keeps it.
-    pub path: Vec<String>,
 }
 
 impl Opened {
     pub fn link(&self, chain: &str) -> Option<String> {
-        let path: Vec<&str> = self.path.iter().map(String::as_str).collect();
-        ducklink::mint(chain, &self.at.program, &path)
+        ducklink::mint(chain, &self.at.program, &[&self.at.id])
     }
 }
 
@@ -73,36 +72,18 @@ pub enum Talk {
 #[repr(u8)]
 pub enum Op {
     /// Asks an agent, in the sender's own name. The message id is one no message has, so a question sent
-    /// twice is asked once and refused the second time.
+    /// twice is asked once and refused the second time. With no blocks nothing is said, and the conversation
+    /// is opened for what the sender writes there next.
     Ask {
         agent: AccountNumber,
         message_id: String,
         blocks: Vec<Block>,
         talk: Talk,
     } = 0,
-    /// The conversation the sender has going with an agent, with nothing said in it; opened where none is
-    /// going.
-    Open { agent: AccountNumber } = 1,
 }
 
-#[derive(
-    Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema, program::Ask,
-)]
-#[ask(Asked)]
-#[borsh(use_discriminant = true)]
-#[repr(u8)]
-pub enum Query {
-    /// The conversation a question stands in, by its message id; none where none was asked under it.
-    #[ask(Reply::Put(Option<Opened>))]
-    Put { message_id: String } = 0,
-}
-
-#[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
-#[borsh(use_discriminant = true)]
-#[repr(u8)]
-pub enum Reply {
-    Put(Option<Opened>) = 0,
-}
+pub type Query = Nothing;
+pub type Reply = Nothing;
 
 pub trait Questions {
     fn ask(
@@ -112,29 +93,25 @@ pub trait Questions {
         blocks: Vec<Block>,
         talk: Talk,
     ) -> Result<Opened, Error>;
-
-    fn open(ctx: &ExecCtx, agent: AccountNumber) -> Result<Opened, Error>;
-
-    fn put(ctx: &QueryCtx, message_id: String) -> Result<Option<Opened>, Error>;
 }
 
 pub fn take<Q: Questions>(ctx: &ExecCtx, op: Op) -> Result<(), Error> {
-    let opened = match op {
-        Op::Ask {
-            agent,
-            message_id,
-            blocks,
-            talk,
-        } => Q::ask(ctx, agent, message_id, blocks, talk)?,
-        Op::Open { agent } => Q::open(ctx, agent)?,
-    };
+    let Op::Ask {
+        agent,
+        message_id,
+        blocks,
+        talk,
+    } = op;
+    if (talk == Talk::Aside) & blocks.is_empty() {
+        return Err(invalid("a question asked aside says something"));
+    }
+    let opened = Q::ask(ctx, agent, message_id, blocks, talk)?;
     ctx.set_return_data(abi::encode(&opened));
     Ok(())
 }
 
-pub fn answer<Q: Questions>(ctx: &QueryCtx, query: Query) -> Result<Reply, Error> {
-    let Query::Put { message_id } = query;
-    Q::put(ctx, message_id).map(Reply::Put)
+pub fn answer<Q: Questions>(_: &QueryCtx, query: Query) -> Result<Reply, Error> {
+    match query {}
 }
 
 /// What an op answered.

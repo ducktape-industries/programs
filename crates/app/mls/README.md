@@ -159,7 +159,7 @@ versions after it, so it still offers itself and waits to be added.
 
 ## How a version stands
 
-identity counts the keys that an account had and has no more (`KeysGone`): a signing key that left it, and a sealing key that
+identity counts the keys that an account had and has no more (`departures` of `Who`): a signing key that left it, and a sealing key that
 recovery words replaced. The count rises in the very op that takes the key off. Each version notes the count it was made at, so
 every answer is one comparison with the count of that moment:
 
@@ -206,7 +206,7 @@ XChaCha20-Poly1305 of the 32 bytes, 72 bytes in all.
   byte 0, `u64 generation` and `u64 epoch`, or the byte 1 and `u32` the later version. `version` is the one whose secret this is.
 
 **A copy for recovery words** is HPKE as below, to the `sealing_key` that `WordsToSeal` answers. The plaintext is `32 bytes secret`
-and then a list of the network's validators, valset's `EpochValidators`: a u32 count and each key as `bytes`. By them whoever
+and then the computers whose signatures the network's blocks carry then, `Computers` of `Epoch` in the validators role: a u32 count and each key as `bytes`. By them whoever
 types the words tells this network from a copy of it. The info is `text "ducktape/mls/words/v1", bytes net, u64 account, u32
 version`.
 

@@ -80,11 +80,14 @@ fn main() {
         )?;
         vote(&at(900, set("trade"), None))?;
         if unprivileged {
-            let validators: valset::Reply =
-                net.query(valset::PROGRAM, &valset::Query::Validators)?;
+            let validators = valset::Query::Computers {
+                of: valset::WhichComputers::Validators,
+                page: valset::PageRequest::every(),
+            };
+            let validators: valset::Reply = net.query(valset::PROGRAM, &validators)?;
             net.handle::<Query<Valset>>(move |query| {
                 Ok(match query {
-                    valset::Query::Voices { .. } => valset::Reply::Voices(Vec::new()),
+                    valset::Query::Voters => valset::Reply::Voters(Vec::new()),
                     _ => validators.clone(),
                 })
             });

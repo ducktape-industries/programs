@@ -45,17 +45,13 @@ fn agreements_read_by(store: &MockHost, key: &[u8]) -> Vec<crate::RemovalAgreeme
     }
 }
 
-pub(super) fn a_press_does(
-    store: &MockHost,
-    signer: &[u8],
-    removed: &[u8],
-) -> crate::view::Removal {
+pub(super) fn a_press_does(store: &MockHost, signer: &[u8], removed: &[u8]) -> crate::Removal {
     let account = get(store, 1);
     let keys = account.keys();
     let removed = keys.iter().find(|held| held.key == removed).unwrap();
     let guards = super::guards::of(store, 1);
     let agreements = agreements_read_by(store, signer);
-    crate::view::removal(keys, &guards, &agreements, signer, removed)
+    crate::removal(keys, &guards, &agreements, signer, removed)
 }
 
 fn lets_in(store: &MockHost, consenting: &[u8], key: &[u8], generation: u64, time: u64) {
@@ -108,7 +104,7 @@ fn alice_with_words() -> MockHost {
 
 #[test]
 fn a_device_the_recovery_words_let_in_takes_the_lost_one_off_with_one_press() {
-    use crate::view::Removal;
+    use crate::Removal;
     let store = alice_with_words();
     lets_in(&store, PAPER, SECOND, 0, 160);
     assert_eq!(a_press_does(&store, SECOND, ALICE), Removal::Now);
@@ -120,7 +116,7 @@ fn a_device_the_recovery_words_let_in_takes_the_lost_one_off_with_one_press() {
 
 #[test]
 fn a_device_a_passkey_let_in_takes_the_lost_one_off_with_one_press() {
-    use crate::view::Removal;
+    use crate::Removal;
     let store = memory();
     create(&store, ALICE, "Alice");
     puts_a_passkey_on(&store, 150);
@@ -135,7 +131,7 @@ fn a_device_a_passkey_let_in_takes_the_lost_one_off_with_one_press() {
 
 #[test]
 fn the_key_of_an_older_phones_chip_agrees_to_nothing_by_itself() {
-    use crate::view::Removal;
+    use crate::Removal;
     let store = memory();
     create(&store, ALICE, "Alice");
     puts_a_p256_key_on(&store, "Alice's iPhone (Face ID)", 150);
@@ -149,7 +145,7 @@ fn the_key_of_an_older_phones_chip_agrees_to_nothing_by_itself() {
 
 #[test]
 fn the_words_agree_with_no_device_that_another_key_let_in() {
-    use crate::view::Removal;
+    use crate::Removal;
     let store = alice_with_words();
     lets_in(&store, PAPER, SECOND, 0, 160);
     lets_in(&store, SECOND, THIRD, 0, 161);
@@ -172,7 +168,7 @@ fn a_device_takes_off_the_words_that_let_it_in_as_it_does_any_older_key() {
 
 #[test]
 fn words_that_left_the_account_agree_no_more_also_once_they_are_back() {
-    use crate::view::Removal;
+    use crate::Removal;
     let store = alice_with_words();
     lets_in(&store, PAPER, SECOND, 0, 160);
     lets_in(&store, ALICE, THIRD, 0, 161);
@@ -261,7 +257,7 @@ fn an_agreement_goes_with_the_key_that_gave_it() {
 
 #[test]
 fn a_view_reads_what_each_keys_remove_does() {
-    use crate::view::{Removal, removal};
+    use crate::{Removal, removal};
     let key = |key: &[u8], added_at: u64| crate::Key {
         scheme: Scheme::Ed25519,
         key: key.to_vec(),

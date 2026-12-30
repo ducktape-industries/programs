@@ -16,14 +16,12 @@ use std::fs;
 use std::path::{Path, PathBuf};
 
 use borsh::BorshDeserialize;
-use halo_contract::{Capability, Genesis, Grants};
+use halo_role::{Capability, Genesis, Grants};
 use program::requires::{self, Stated};
-use program::schema::judge::{self, BuiltAgainst, Runs};
-use program::schema::{CALLS_SECTION, SECTION as SCHEMA_SECTION};
-use program::{answers, asks};
 use toml::{Table, Value};
 
 use crate::catalog::{self, Offer, Said};
+use crate::together::{self, Running, Says, Why};
 use crate::{Result, SOURCE_SECTION, section, validate};
 
 pub const FOUNDING: &str = "founding.toml";
@@ -136,37 +134,25 @@ fn met_as_it_is(
     stated: &[(String, Stated)],
     channel: &Path,
 ) -> Result<()> {
-    let read = |id: &str, name: &str| -> judge::Read {
-        section(&held[id].1, name).map_err(|why| why.to_string())
+    let fills = |id: &str| {
+        let stated = stated.iter().find(|(stated, _)| stated == id);
+        stated.map_or_else(Vec::new, |(_, stated)| stated.fills.clone())
     };
-    let filled_by = |role: &str| {
-        let mut stated = stated.iter();
-        let program = stated.find(|(_, stated)| stated.fills.iter().any(|fills| fills == role));
-        program.map(|(id, _)| id.clone())
-    };
-    let unreleased = held
-        .keys()
-        .filter(|id| !channel.join(format!("{id}.wasm")).is_file());
-    let mut unmet = Vec::new();
-    for id in unreleased {
-        let mut sent = judge::asks(read(id, asks::SECTION), id)?;
-        let is_program = read(id, SCHEMA_SECTION)?.is_some();
-        if is_program {
-            sent.extend(judge::calls(read(id, CALLS_SECTION), id)?);
-        }
-        for call in sent {
-            let callee = judge::callee(&call.callee, filled_by).ok();
-            let Some(callee) = callee.filter(|callee| held.contains_key(callee)) else {
-                continue;
-            };
-            let schema = read(&callee, SCHEMA_SECTION);
-            let runs = Runs::of(&callee, schema, read(&callee, answers::SECTION));
-            let built_against = BuiltAgainst::read(&call.built_against);
-            if let Some(why) = judge::meets(&callee, &built_against, Some(&runs)) {
-                unmet.push(format!("{id}: {}", why.reason(&callee)));
-            }
-        }
-    }
+    let beside = held.iter().map(|(id, (_, code))| {
+        Ok(Running {
+            name: id.clone(),
+            before: Vec::new(),
+            fills: fills(id),
+            says: Says::read(id, code)?,
+        })
+    });
+    let beside = beside.collect::<Result<Vec<Running>>>()?;
+    let unmet = together::unmet(&beside).into_iter().filter(|unmet| {
+        let is_released = channel.join(format!("{}.wasm", unmet.asker)).is_file();
+        let is_offered = !matches!(unmet.why, Why::Absent(_));
+        !is_released & is_offered
+    });
+    let unmet: Vec<String> = unmet.map(|unmet| unmet.to_string()).collect();
     if unmet.is_empty() {
         return Ok(());
     }

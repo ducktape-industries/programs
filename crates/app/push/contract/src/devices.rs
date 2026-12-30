@@ -1,3 +1,4 @@
+use crate::cards::Card;
 use crate::{Holder, Registration};
 use borsh::{BorshDeserialize, BorshSchema, BorshSerialize};
 use program::{AccountNumber, QueryCtx};
@@ -13,6 +14,15 @@ pub struct Retired {
     pub account: AccountNumber,
     pub key: Vec<u8>,
     pub sealed: [u8; 32],
+}
+
+impl From<&Card> for Device {
+    fn from(card: &Card) -> Device {
+        Device {
+            key: card.key.clone(),
+            registration: card.registration.clone(),
+        }
+    }
 }
 
 impl Device {

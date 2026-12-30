@@ -2,12 +2,12 @@
 //! answer, said before the reader writes; and the card an author's face or
 //! name opens, which sends them a message.
 use super::*;
-use identity::Ownership;
+use identity::{Known, Ownership};
 
 fn agent(number: u64, name: &str, calls: Option<&str>) -> chat::Profile {
     chat::Profile {
         kind: chat::Kind::Program {
-            script: calls.map(|calls| identity_contract::Script {
+            script: calls.map(|calls| identity::Script {
                 calls: calls.into(),
                 config: String::new(),
             }),
@@ -30,42 +30,24 @@ fn agents() -> (TestAppContext, Entity<Chat>) {
                 channel("dm-7-12", "dm", 0),
                 channel("dm-7-13", "dm", 0),
             ])),
-            Asked::Talk(conversations::Query::Roots {
-                at:
-                    conversations::Address {
-                        resource: conversations::Resource { id: channel_id, .. },
-                        ..
-                    },
-                ..
-            }) if channel_id == "general" => Answer::Talk(conversations::Reply::Roots(page(vec![
-                row(1, 7, "hello"),
-                row(2, 11, "on it"),
-                row(3, 12, "done"),
-                row(4, 13, "idle"),
-                row(5, 14, "hi"),
-            ]))),
             query => chat_reply(query),
         })
     });
     cx.host().handle::<Ask<Identity>>(|query| {
-        let answering = |face: identity::Face, answers: Ownership| identity::Face {
+        let answering = |number, name, answers: Ownership| Known {
             answers: Some(answers),
-            ..face
+            ..Known::from(agent(number, name, Some("harness")))
         };
-        let face = identity::Face::from;
         let bo = Ownership::Listed(vec![identity::Party::Account(14)]);
-        let faces = [
-            face(person(7, "eddy")),
-            face(person(10, "ada")),
-            answering(face(agent(11, "scout", Some("harness"))), Ownership::Owner),
-            answering(face(agent(12, "atlas", Some("harness"))), bo),
-            face(agent(13, "sage", None)),
-            face(person(14, "bo")),
+        let accounts = [
+            Known::from(person(7, "eddy")),
+            Known::from(person(10, "ada")),
+            answering(11, "scout", Ownership::Owner),
+            answering(12, "atlas", bo),
+            Known::from(agent(13, "sage", None)),
+            Known::from(person(14, "bo")),
         ];
-        match identity::mock::found(&faces, &query) {
-            Some(reply) => Ok(reply),
-            None => known(&[], query),
-        }
+        identity_saying(query, |asked| identity_role::mock::found(&accounts, asked))
     });
     let view = cx.open::<Chat>();
     cx.run_until_parked();

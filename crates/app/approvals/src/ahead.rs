@@ -1,14 +1,14 @@
 //! A request whose signer agreed ahead to whatever its asker asks (identity's `AgreeAhead`): nobody is
-//! asked. identity does it as them (`DoAgreed`), and what came of it is their answer here, so the request
+//! asked. identity does it as them (`ActAs`), and what came of it is their answer here, so the request
 //! says afterwards what was done, as whom and who asked. What still wants their own signature comes back
 //! as unauthorized, and then it waits for the signers as any other. So does one whose asker has a guard
 //! and asked with another key, to whomever it is passed on: a yes given ahead is to that person's word.
 //!
 //! A signer who agreed to nothing yet may do so from a request that waits (`to_agree`), so that whoever
 //! approves the same agent every day meets it there.
-use ::program::{Error, ExecCtx, MessageId, Outcome, QueryCtx, code, unexpected_reply};
-use identity_contract::{Query as Asks, Reply, Sort, WholeOp, agreed_to, face_of};
-use ownership_contract::{Party, accounts_of, network_owners};
+use ::program::{Error, ExecCtx, MessageId, Outcome, QueryCtx, code};
+use identity_role::{Doing, Sort, WholeOp, agreed_to, known, under};
+use ownership_role::{Party, accounts_of, network_owners};
 
 use crate::rules::{answer, ask_again, found, sent_op};
 use crate::state::{AHEAD, WAITING, WITHOUT_GUARD};
@@ -50,10 +50,10 @@ pub(crate) fn have_it_done(
     ahead: Vec<AccountNumber>,
 ) -> Result<(), Error> {
     for account in ahead {
-        let done = identity_contract::Op::DoAgreed {
+        let done = identity_role::Op::ActAs {
             account,
-            by: approval.asker,
-            ops: whole_ops(ctx, approval)?,
+            by: Some(approval.asker),
+            what: Doing::Ops(whole_ops(ctx, approval)?),
         };
         let identity = ctx.env().role(abi::role::IDENTITY)?.clone();
         let sent = ctx.emit(identity, &done, ::program::Reply::Wanted);
@@ -89,7 +89,7 @@ pub(crate) fn to_agree(
         }
     }
     let identity = ctx.env().role(abi::role::IDENTITY)?.clone();
-    let agrees = abi::encode(&identity_contract::Op::AgreeAheadTo { by });
+    let agrees = abi::encode(&identity_role::Op::AgreeAheadTo { by });
     // one from before the op doesn't say that it waits for the person
     let takes_it = ahead_trait::in_person(ctx, &identity, reader, agrees.clone())?;
     Ok(takes_it.then_some(ProgramOp {
@@ -99,8 +99,8 @@ pub(crate) fn to_agree(
 }
 
 fn is_a(ctx: &QueryCtx, account: AccountNumber, sort: Sort) -> Result<bool, Error> {
-    let face = face_of(ctx, account)?;
-    Ok(face.is_some_and(|face| Sort::of(&face.kind) == sort))
+    let kind = known(ctx, account)?.and_then(|known| known.kind());
+    Ok(kind.is_some_and(|kind| Sort::of(&kind) == sort))
 }
 
 fn acts_for_one_of_us(
@@ -112,12 +112,7 @@ fn acts_for_one_of_us(
     if let Some(owners) = network_owners(ctx)? {
         any_of.extend(accounts_of(ctx, &Party::Group(owners))?);
     }
-    let identity = ctx.env().role(abi::role::IDENTITY)?.clone();
-    let account = agent;
-    match ctx.query::<Asks, Reply>(&identity, &Asks::ActsFor { account, any_of })? {
-        Reply::ActsFor(acts) => Ok(acts),
-        other => Err(unexpected_reply(&identity, "ActsFor", &other)),
-    }
+    Ok(!under(ctx, &any_of, agent)?.is_empty())
 }
 
 fn whole_ops(ctx: &QueryCtx, approval: &Approval) -> Result<Vec<WholeOp>, Error> {

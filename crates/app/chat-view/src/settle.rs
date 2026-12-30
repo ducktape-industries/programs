@@ -8,7 +8,6 @@ use view::sentence;
 impl Chat {
     pub(crate) fn settle(&mut self, _: &mut Window, cx: &mut Context<Self>) {
         self.settle_spoken(cx);
-        self.settle_inbox(cx);
         self.settle_newcomer(cx);
         self.settle_named(cx);
         self.settle_filter(cx);

@@ -50,26 +50,26 @@ impl program::Program for Finds {
 type Held = Vec<(&'static str, Vec<Vec<FoundLink>>)>;
 
 pub(super) fn network_finds(host: &FakeHost, held: Held) {
-    let entry = |program: &str, code| programs::Entry {
+    let entry = |program: &str, code| programs_role::Entry {
         program: program.to_owned(),
         code: BlobId::Sha256(code),
         params: Vec::new(),
     };
     let finders = held.iter().map(|(program, _)| entry(program, FINDS));
-    let running: Vec<programs::Entry> = finders.chain([entry("guild/still", STILL)]).collect();
+    let running: Vec<programs_role::Entry> = finders.chain([entry("guild/still", STILL)]).collect();
     host.handle::<Asked<Programs>>(move |query| {
         Ok(match query {
-            programs::Query::Roster => programs::Reply::Roster {
+            programs_role::Query::Roster => programs_role::Reply::Roster {
                 height: 1,
                 programs: running.clone(),
                 views: Vec::new(),
             },
-            programs::Query::Renames(_) => programs::Reply::Renames(Vec::new()),
-            programs::Query::Program(program) => programs::Reply::Program {
+            programs_role::Query::Renames(_) => programs_role::Reply::Renames(Vec::new()),
+            programs_role::Query::Program(program) => programs_role::Reply::Program {
                 height: 1,
                 entry: running.iter().find(|one| one.program == program).cloned(),
             },
-            programs::Query::Views { .. } => view::testing::no_view_alone(),
+            programs_role::Query::Names { names, .. } => programs_role::mock::held(names, None),
             other => panic!("unexpected query: {other:?}"),
         })
     });

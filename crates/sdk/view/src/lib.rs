@@ -43,10 +43,8 @@ pub use behavior::{
 mod embed;
 pub mod explorer;
 mod media;
-mod revised;
-mod running;
-pub use running::Running;
 mod published;
+mod revised;
 pub use published::Published;
 mod seats;
 pub use seats::Seat;

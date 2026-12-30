@@ -226,7 +226,7 @@ impl Awaiting for FilesHalo {
         match event {
             Event::Placed { .. } => {
                 let opens = &files_contract::Op::OpenLanes;
-                let opened = halo_contract::placed_opens(&node.ctx, &[asking::LANE], opens).await;
+                let opened = halo_role::placed_opens(&node.ctx, &[asking::LANE], opens).await;
                 opened.and(followed(&node).await)
             }
             Event::Unfinished { .. } => followed(&node).await,

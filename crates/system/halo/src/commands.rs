@@ -2,16 +2,16 @@
 //! words after it, its folder and its ports each. The computer reads the row itself at each start (core's
 //! `Approved`), so the program says no more than which one. An approval is the yes to `command` spelled out
 //! and stands only beside it: `may` writes every yes, and ends here what a yes no longer covers.
-use ::program::{Error, ExecCtx, QueryCtx, invalid, unauthorized, unexpected_reply};
+use crate::tables::APPROVED;
+use ::program::{Error, ExecCtx, QueryCtx, unauthorized, unexpected_reply};
 use abi::open::Open;
 use abi::role::halo::Approved;
-use halo_contract::tables::APPROVED;
-use identity_contract::{AccountNumber, AsksAccount as _, Kind};
+use identity_role::{AccountNumber, AsksAccount as _, Kind};
 use store::Map;
 
 use crate::may;
 use crate::placements::{FOLLOWING, ask_its_owner, cut_page, listed_node, page_size};
-use crate::{ApprovedCommand, Capability, Command, MAX_NAME, Node};
+use crate::{ApprovedCommand, Capability, Command, Node};
 
 type Named = (Vec<u8>, String, String);
 
@@ -29,8 +29,8 @@ pub(crate) fn approve(
     may::settled(ctx)?;
     let listed = listed_node(ctx, &node)?;
     let by = the_person(ctx, &listed)?;
-    identity_contract::in_person_or_agreed(ctx)?;
-    shows_whole(&name, &command)?;
+    identity_role::in_person_or_agreed(ctx)?;
+    command.shows_whole(&name)?;
     let mut now = may::may(ctx, &node, &program)?;
     if !now.contains(&Capability::Command) {
         now.push(Capability::Command);
@@ -130,55 +130,11 @@ fn person_behind(ctx: &QueryCtx, account: AccountNumber) -> Result<Option<Accoun
 
 fn kind(ctx: &QueryCtx, number: AccountNumber) -> Result<Option<Kind>, Error> {
     let identity = ctx.env().role(abi::role::IDENTITY)?.clone();
-    let asked = identity_contract::Query::Profile { number };
+    let asked = identity_role::Query::Profile { number };
     match ctx.query(identity.clone(), &asked)? {
-        identity_contract::Reply::Profile(profile) => Ok(profile.map(|profile| profile.kind)),
+        identity_role::Reply::Profile(profile) => Ok(profile.map(|profile| profile.kind)),
         other => Err(unexpected_reply(&identity, "Profile", &other)),
     }
-}
-
-/// A person agrees to what their card shows, so a command names nothing that would not show there, or that
-/// is another place than it reads as.
-fn shows_whole(name: &str, command: &Command) -> Result<(), Error> {
-    if !(1..=MAX_NAME).contains(&name.len()) {
-        return Err(invalid(format!(
-            "a command is approved under a name of 1 to {MAX_NAME} bytes, which the program calls it by"
-        )));
-    }
-    let paths = [
-        Some(&command.file),
-        command.parts.as_ref(),
-        Some(&command.folder),
-    ];
-    let paths: Vec<&str> = paths.into_iter().flatten().map(String::as_str).collect();
-    let words = command.words.iter().map(String::as_str);
-    let mut said = paths.iter().copied().chain(words).chain([name]);
-    if let Some(hiding) = said.find(|said| !shows(said)) {
-        return Err(invalid(format!(
-            "{hiding:?} holds a character that would not show on the card a person approves it by"
-        )));
-    }
-    if let Some(path) = paths.iter().find(|path| !is_whole(path)) {
-        return Err(invalid(format!(
-            "{path:?} is no whole path: it starts with / and goes down folder by folder, with no . or .. and nothing empty on the way"
-        )));
-    }
-    match command.connect.contains(&0) {
-        true => Err(invalid(
-            "no server answers at port 0: connect names each port from 1 to 65535",
-        )),
-        false => Ok(()),
-    }
-}
-
-fn shows(said: &str) -> bool {
-    let bare = said.replace(['"', '\'', '\\'], "");
-    bare.escape_debug().eq(bare.chars())
-}
-
-fn is_whole(path: &str) -> bool {
-    let down = path.strip_prefix('/').map(|down| down.split('/'));
-    down.is_some_and(|mut down| down.all(|part| !["", ".", ".."].contains(&part)))
 }
 
 type Row = (Named, Approved);

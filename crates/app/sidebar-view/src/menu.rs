@@ -1,7 +1,7 @@
 //! What is over the lines, one at a time: the menu a line, a head or a button opened, the name
 //! being written, what Tidy asks or what is asked before a folder is deleted, and what each offer
 //! of a menu does.
-use hierarchy_contract::{Filing, Folder, Op, Parent, Spot as Place};
+use hierarchy_trait::{Child, Folder, Stands, Step, Which, act, ask};
 use view::design::{self, Way};
 use view::methods::{Created, SlotCreate};
 use view::prelude::*;
@@ -230,15 +230,20 @@ impl Naming {
 pub(crate) struct Writing {
     pub(crate) naming: Naming,
     pub(crate) field: TextField,
-    about: Option<Folder>,
+    about: Option<About>,
     looked_up: Option<Task<()>>,
+}
+
+struct About {
+    folder: Folder,
+    level: Holder,
 }
 
 impl Writing {
     fn opened_with(&self) -> Option<&str> {
         match &self.naming {
-            Naming::Rename(_) => Some(&self.about.as_ref()?.name),
-            Naming::Describe(_) => Some(&self.about.as_ref()?.description),
+            Naming::Rename(_) => Some(&self.about.as_ref()?.folder.name),
+            Naming::Describe(_) => Some(&self.about.as_ref()?.folder.description),
             Naming::Group(group) => Some(group),
             Naming::NewFolder(_) | Naming::NewKept | Naming::NewGroup(_) => None,
         }
@@ -539,12 +544,7 @@ impl Sidebar {
             (Offer::File, Target::Item(item) | Target::Row(item)) => {
                 self.show_workspace(cx);
                 if let Some(address) = workspace::address(&item.program, &item.item) {
-                    let filing = Filing {
-                        address: address.clone(),
-                        parent: Parent::Top,
-                        spot: Place::Last,
-                    };
-                    self.file(vec![filing], cx);
+                    self.file_last(address.clone(), None, cx);
                     self.follow_made(address, None, cx);
                 }
                 self.focus_list(list, window);
@@ -597,13 +597,8 @@ impl Sidebar {
         let Some(address) = workspace::address(program, item) else {
             return;
         };
-        if let Some(folder) = folder {
-            let filing = Filing {
-                address: address.clone(),
-                parent: Parent::Folder(folder),
-                spot: Place::Last,
-            };
-            self.file(vec![filing], cx);
+        if folder.is_some() {
+            self.file_last(address.clone(), folder, cx);
         }
         self.follow_made(address, folder, cx);
     }
@@ -616,8 +611,8 @@ impl Sidebar {
         cx: &mut Context<Self>,
     ) {
         let folder = naming.folder();
-        let about = folder.map(|folder| self.folder_row(folder).cloned());
-        if about == Some(None) {
+        let about = folder.and_then(|folder| self.about(folder));
+        if folder.is_some() & about.is_none() {
             let why = say!(that_folder_isnt_there_any);
             self.workspace.refuses(why.to_owned());
             self.focus_list(LIST, window);
@@ -633,7 +628,7 @@ impl Sidebar {
         self.over = Over::Naming(Writing {
             naming,
             field: TextField::new(text),
-            about: about.flatten(),
+            about,
             looked_up: None,
         });
         window.focus(NAMING);
@@ -650,7 +645,7 @@ impl Sidebar {
             cx.notify();
             return;
         }
-        let op = match writing.naming.clone() {
+        let (folder, name, description) = match writing.naming.clone() {
             Naming::Group(group) => {
                 self.name_group(&text, |rows, name| rows.regrouped(&group, Some(name)), cx);
                 return;
@@ -659,24 +654,29 @@ impl Sidebar {
                 self.name_group(&text, |rows, name| rows.put_in(&row, Some(name)), cx);
                 return;
             }
-            Naming::NewFolder(parent) => Op::CreateFolder {
-                name: text,
-                description: String::new(),
-                parent,
-                spot: Place::Last,
-            },
-            Naming::NewKept => Op::CreateKept {
-                name: text,
-                description: String::new(),
-                spot: Place::Last,
-            },
-            Naming::Rename(folder) => Op::RenameFolder { folder, name: text },
-            Naming::Describe(folder) => Op::DescribeFolder {
-                folder,
-                description: text,
-            },
+            Naming::NewFolder(within) => {
+                let made = Which::New {
+                    within,
+                    kept: false,
+                };
+                (made, Some(text), None)
+            }
+            Naming::NewKept => {
+                let made = Which::New {
+                    within: None,
+                    kept: true,
+                };
+                (made, Some(text), None)
+            }
+            Naming::Rename(folder) => (Which::Folder(folder), Some(text), None),
+            Naming::Describe(folder) => (Which::Folder(folder), None, Some(text)),
         };
-        self.send(op, SentFrom::Name(writing), cx);
+        let sending = cx.host().send(act::Word {
+            folder,
+            name,
+            description,
+        });
+        self.send(sending, SentFrom::Name(writing), cx);
         cx.notify();
     }
 
@@ -731,13 +731,20 @@ impl Sidebar {
         }
     }
 
+    fn about(&self, folder: u64) -> Option<About> {
+        Some(About {
+            level: self.level_over(&Holder::Folder(folder))?,
+            folder: self.folder_row(folder)?.clone(),
+        })
+    }
+
     fn settle_folder_named(&mut self, cx: &mut Context<Self>) {
-        let about = self.over.naming().and_then(|writing| writing.about.clone());
-        let Some(about) = about else {
+        let writing = self.over.naming();
+        let Some(about) = writing.and_then(|writing| writing.about.as_ref()) else {
             return;
         };
-        let left_its_level =
-            self.reads(&level_of(about.parent)) & !self.draws(&Holder::Folder(about.id));
+        let folder = about.folder.folder;
+        let left_its_level = self.reads(&about.level) & !self.draws(&Holder::Folder(folder));
         let Some(writing) = self.over.naming_mut() else {
             return;
         };
@@ -748,27 +755,35 @@ impl Sidebar {
         if writing.looked_up.is_some() {
             return;
         }
-        let asked = (cx.host()).query(hierarchy_contract::ask::Folder { folder: about.id });
+        let asked = cx.host().query(ask::Located {
+            children: vec![Child::Folder(folder)],
+        });
         writing.looked_up = Some(cx.land(asked, Self::folder_looked_up));
     }
 
-    fn folder_looked_up(&mut self, now: Result<Option<Folder>, Error>, cx: &mut Context<Self>) {
-        let why = match now {
-            Ok(None) => say!(that_folder_was_deleted),
-            Ok(Some(now)) if self.reads(&level_of(now.parent)) => {
-                let about = self
-                    .over
-                    .naming_mut()
-                    .and_then(|writing| writing.about.as_mut());
-                if let Some(about) = about {
-                    about.parent = now.parent;
-                }
-                return;
-            }
-            Ok(Some(_)) => say!(that_folder_was_moved),
+    fn folder_looked_up(&mut self, now: Result<Vec<Stands>, Error>, cx: &mut Context<Self>) {
+        let stands = match now {
+            Ok(stands) => stands.into_iter().next(),
             Err(refusal) => {
                 cx.log_refused("the folder being named", &refusal);
                 return;
+            }
+        };
+        let why = match stands.and_then(Stands::sits) {
+            None => say!(that_folder_was_deleted),
+            Some(sits) => {
+                let level = match sits.within.last() {
+                    Some(Step::Folder { folder, .. }) => Holder::Folder(*folder),
+                    Some(Step::Resource(_)) | None => Holder::Top,
+                };
+                if self.reads(&level) {
+                    let writing = self.over.naming_mut();
+                    if let Some(about) = writing.and_then(|writing| writing.about.as_mut()) {
+                        about.level = level;
+                    }
+                    return;
+                }
+                say!(that_folder_was_moved)
             }
         };
         if let Some(writing) = self.over.close_naming() {
@@ -805,10 +820,6 @@ impl Sidebar {
             self.say_the_words(why, &writing);
         }
     }
-}
-
-fn level_of(parent: Option<u64>) -> Holder {
-    parent.map_or(Holder::Top, Holder::Folder)
 }
 
 fn with_the_words(why: &str, words: &str) -> Refused {

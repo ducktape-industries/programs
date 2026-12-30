@@ -1,6 +1,6 @@
 use ::program::ProgramId;
 use files_contract::tool::{ListArgs, ReadArgs, ToolQuery};
-use identity_contract::mock::Profiles as _;
+use identity_role::mock::Profiles as _;
 
 use super::*;
 

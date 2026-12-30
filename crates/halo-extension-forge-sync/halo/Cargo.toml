@@ -17,6 +17,7 @@ borsh = { workspace = true }
 forge-contract = { path = "../../app/forge/contract" }
 forge-sync = { path = "../../app/forge-sync" }
 gitcore = { workspace = true }
-halo-contract = { path = "../../system/halo/contract" }
+followed-trait = { path = "../../traits/followed" }
 halo-queue = { path = "../../lib/halo-queue" }
+halo-role = { path = "../../roles/halo" }
 program = { path = "../../sdk/program" }

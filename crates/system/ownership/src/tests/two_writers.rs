@@ -301,11 +301,11 @@ fn an_item_links_to_the_policy_that_says_the_same_only_while_it_still_does() {
         now
     };
     assert_eq!(made_for("n/a", both).id, both);
-    let another_owners = made_for("n/b", bobs);
-    assert_ne!(another_owners.id, bobs);
-    assert_eq!(another_owners.name, "n/b");
+    assert_eq!(made_for("n/b", bobs).id, both, "bobs is another owner's");
     done(&chain, &amend(both, None, vec![], vec![CY]));
-    assert_ne!(made_for("n/c", both).id, both, "it says something else now");
+    let its_own = made_for("n/c", both);
+    assert_ne!(its_own.id, both, "it says something else now");
+    assert_eq!(its_own.name, "n/c", "none of hers says so");
     done(&chain, &amend(both, None, vec![CY], vec![]));
     done(&chain, &Op::Retire { policy: both });
     assert_ne!(made_for("n/d", both).id, both, "it is retired");

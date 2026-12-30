@@ -6,7 +6,7 @@ use borsh_json::tools::{check, read, section};
 use borsh_json::{Interface, decode, encode, spelled, variants};
 use serde_json::Value;
 
-fn every() -> impl Iterator<Item = &'static str> {
+pub(crate) fn every() -> impl Iterator<Item = &'static str> {
     founding::PROGRAMS
         .iter()
         .map(|(program, _)| *program)

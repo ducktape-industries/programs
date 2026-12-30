@@ -189,7 +189,7 @@ async fn called(ctx: &Ctx, row: &halo_queue::Call) -> Result<Called, Refused> {
 
 async fn takes(ctx: &Ctx, slot: &Placement, want: &Want, calling: &Calling) -> Result<bool, Error> {
     match workspace::grants(slot) {
-        true => halo_queue::placed_takes(ctx, slot.id, &want.labels, calling.agent).await,
+        true => halo_queue::placed_takes(ctx, &slot.node, &want.labels, calling.agent).await,
         false => Ok(false),
     }
 }
@@ -295,11 +295,14 @@ fn claimable(ctx: &Ctx, event: &Event) -> Result<Vec<Queued>, Error> {
 }
 
 async fn claims(ctx: &Ctx, event: &Event) -> Result<(), Error> {
+    let slot = hosted::placement(ctx).await?;
+    if halo_queue::terms_read(event) {
+        halo_queue::placed_follow_terms(ctx, &slot.node).await?;
+    }
     let queued = claimable(ctx, event)?;
     if queued.is_empty() {
         return Ok(());
     }
-    let slot = hosted::placement(ctx).await?;
     let mut taken = Vec::new();
     for queued in queued {
         let Some(want) = workspace::ROUTED.row_of(ctx, &ctx.env().program, &queued.id)? else {
@@ -334,17 +337,12 @@ pub(crate) fn claims_followed(program: &str) -> FollowAsk {
 }
 
 async fn followed(ctx: &Ctx) -> Result<(), Error> {
-    let Placement { id, node, .. } = hosted::placement(ctx).await?;
+    let Placement { node, .. } = hosted::placement(ctx).await?;
     let program = &ctx.env().program;
     halo_queue::placed_follow_assigned(ctx, &node).await?;
     halo_queue::placed_follow(ctx, &runs::followed(program, &node)).await?;
-    halo_queue::placed_follow_terms(ctx, id).await?;
-    halo_queue::placed_follow(ctx, &claims_followed(program)).await?;
-    let lost = Op::Lost {
-        node: Vec::new(),
-        limit: 0,
-    };
-    halo_queue::placed_hears(ctx, &lost, &Op::Hear).await
+    halo_queue::placed_follow_terms(ctx, &node).await?;
+    halo_queue::placed_follow(ctx, &claims_followed(program)).await
 }
 
 fn claims_moved(event: &Event) -> bool {

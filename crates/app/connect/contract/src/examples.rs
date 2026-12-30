@@ -1,6 +1,6 @@
 //! A working value of each connect op and query, as `#[tool_op]` and `#[tool_query]` name them:
 //! what an agent edits rather than build one from the schema.
-use awaits_contract::{AwaitedCall, CallBrought, CallCame, WorkEnd};
+use awaits_role::{AwaitedCall, CallBrought, CallCame, WorkEnd};
 
 use crate::{Agent, Asking, Client, Issuing, Op, PageRequest, Query};
 

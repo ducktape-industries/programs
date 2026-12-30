@@ -8,7 +8,9 @@ license.workspace = true
 abi = { workspace = true }
 borsh = { workspace = true }
 notifier-trait = { path = "../../../traits/notifier" }
-conversations-contract = { path = "../../conversations/contract" }
+# the words in the rows the deprecated `Held` answered, whose shape stands on other networks
+messaging-trait = { path = "../../../traits/messaging" }
+resource-trait = { path = "../../../traits/resource" }
 ducklink = { workspace = true }
 typed-link = { path = "../../../lib/typed-link" }
 program = { path = "../../../sdk/program" }

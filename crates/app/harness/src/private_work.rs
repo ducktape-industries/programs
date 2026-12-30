@@ -517,7 +517,7 @@ fn channels_named(text: &str) -> Vec<Resource> {
     let said_in = first.and_then(|line| {
         let (_, rest) = line.split_once(CHAT_CHANNEL)?;
         let named = rest.split([',', ' ']).next()?;
-        Some(chat_contract::room(named.trim_end_matches(':')))
+        Some(harness_contract::rooms::room(named.trim_end_matches(':')))
     });
     let reports = text.lines().filter(|line| line.starts_with(DROPPED));
     let dropped_in = reports.filter_map(|line| {

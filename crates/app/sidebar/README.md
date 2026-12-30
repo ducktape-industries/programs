@@ -104,9 +104,10 @@ The app seats the view of the program in the `sidebar` role in its sidebar slot.
 - `slot.unread` (level 65): the items of this network with notices that show as new, which leaves out
   one of a message its conversation is read past, each with its program, its title, how many there are
   and when the newest was posted.
-  The sidebar's notifier reads the reader's notices in the notifications record (on a first run `Head`
-  and then what stands by it, `LiveNotices`, each finished by `Told`, so it reads none of the account's
-  past; `ToldSince` after the last it read, a page of them finished in one ask) and files each under the place its object sits at, by the item that place's label names. A
+  The sidebar's notifier reads the reader's notices by the `notifications` trait's `Told` (on a first run what
+  stands and the newest number there is, so it reads none of the account's past; from then on what came after
+  the last it read, a page of them finished in one ask) and files each under the place its object sits at, by
+  the item that place's label names. A
   notice is filed only where its strength tells the person (`model::tells`, the rule Desk's rows
   follow too): `ring` and `alert` always; `present` while it is followed as it happens, passed
   over when caught up on; `quiet` never, so no notification row,
@@ -116,7 +117,7 @@ The app seats the view of the program in the `sidebar` role in its sidebar slot.
   attention. A ring that still stands is raised however late this device reads it and whatever
   another device received, since someone waits now. Any other notice made while this device was away is
   new, a banner, only past the change through which the account's devices received their notices
-  (`Received`). One already received on another device
+  (`received`, which each page says). One already received on another device
   raises no banner and stays unread, since that a device showed it says nothing of whether the
   person looked; one taken back meanwhile comes without words and is never filed. A notice is
   followed as it happens when the answer that brings it is of the block that made it, so one made while
@@ -143,10 +144,10 @@ The app seats the view of the program in the `sidebar` role in its sidebar slot.
   any route to the place, so a place, its notices and its panes are one row.
   The view dots each row whose item is here, and each row whose place the reader is involved in
   holds something new, tagged or not (`involved.rs`): for every place the centre keeps a read
-  position of (`host.read_places`, per rail program), it asks `messaging`'s `Unread` as that
+  position of (`host.read_places`, per rail program), it asks `messaging`'s `Heads` (`Places::Unread`) as that
   position moves or the place's head does, and files a lit place under the item its `Label` names.
   A page first asks `host.read_parts` where this device began showing activity, and follows any
-  starts not yet given. For `Unread` alone, `since` is the later of that start (`display_after`)
+  starts not yet given. For that question alone, `since` is the later of that start (`display_after`)
   and the reader's `since`. Without a start the read position alone counts. An old reply thus
   stays old on a first visit, without passing a single post or hiding a notice. A new position
   replaces the question for that page without waiting for an answer at the old position. The
@@ -207,7 +208,7 @@ The app seats the view of the program in the `sidebar` role in its sidebar slot.
   them muted after the item's title in the title strip of a pane that shows it
   (`Pages  Title  Specs / Workspace`): a folder by its name, an entry as Workspace calls it (below)
   and an app itself by the rail's name for it. A trail is handed once every name in it is read,
-  and one of an item on Desk before any pane shows it, so a pane that turns to it changes its folders and its title at once. The view reads them from hierarchy's `trails` for
+  and one of an item on Desk before any pane shows it, so a pane that turns to it changes its folders and its title at once. The view reads them, by the `hierarchy` trait's `Located`, for
   every item Desk or a pane shows, in one live read. A Desk row is too narrow for the whole trail, so it draws only the nearest folder's name, muted,
   ahead of the title. Where the two do not fit, the shorter of them keeps its width up to half the row
   and the other is cut, so a folder with a long name leaves the title to read, and a long title its
@@ -322,7 +323,7 @@ on Desk.
 
 A Desk no row has ever stood on begins with the places whose conversations its person already
 follows (`begins.rs`), so a newcomer finds the rooms the network seated them in on the first Desk
-they see. The copy that files notices asks `messaging`'s `Heard`, as many as its window shows, and
+they see. The copy that files notices asks `messaging`'s `Heads` of what they hear (`HeardBy`), as many as its window shows, and
 each one's program what it is called, and puts them on Desk in one write, as rows like any other. It asks once the shared
 settings have settled and the renames are heard, and only while no device of the account ever kept a row
 (`Shared::has_ever_kept`): a Desk its person emptied, or one in use, gets none. The question stands while
@@ -365,11 +366,11 @@ earlier build shared none, so what came while the device it served was closed is
 to take in: a device goes on from its own point until it has caught up once (`noticed-shared`),
 whatever another device shared meanwhile, and shares its own where none is.
 
-Desk also tells attribution, as the account, how far this device has
+Desk also tells the notifications role, as the account, how far this device has
 shown the account's notices: the sidebar's notifier keeps that number (`stream/<account>/shown`) as
 it hands each page of notices to the host, apart from its place in them (`stream/<account>`), since a
 device that never read starts at the newest with nothing shown. While that number is past what
-attribution holds (`Received`, a standing read), as it moves or as Desk opens, the copy that files
+that role holds (`received` of the page Desk follows), as it moves or as Desk opens, the copy that files
 notices sends `Received { through }`, so another device catching up raises no banner for it, and the push
 sender knows that a device is up here: it gives an alert a minute to be seen before it wakes the phone,
 and wakes no phone for one that was. While no sidebar is open nothing is told, a notifier sending no op,
@@ -545,7 +546,7 @@ so one applying after another writes
 the same rows and names the same `ask`. An agent that never answers leaves the record until Stop is pressed.
 
 While the ask is open the line says how it stands by the same facts the agent's own page shows:
-`agents`' `Marks` name the agent's turn in the ask's talk, and `working-view`'s `Turns` follow what it is
+`agents`' `At` names the agent's turn in the ask's talk, and `working-view`'s `Turns` follow what it is
 at and whether an AI account answers it. It says that the agent tidies, waits for an AI account, is reaching
 its computer or stopped on an error. Until a turn is named there, and where none is because the
 agent is paused or gone, it says only whom was asked. Stop and See chat stand in each case, since the ask
@@ -687,12 +688,12 @@ Ungrouped (filed last at the top, and Workspace shows), and Star or Unstar. A li
 has Move up and Move down there too, each while there is a place that way: they are for whoever has no
 drag, and go past a folded head, not into it (`design::moves_beside`). An app's line in Resources opens its
 own the same ways: Open, Put on Desk while Desk holds no row of it, and Star or Unstar. A row of Desk
-offers Add to Workspace too: which of its rows are Ungrouped is one standing question of the hierarchy
-(`is_ungrouped`), and one older than that question has it offered on no row. A room's name, a
+offers Add to Workspace too: what `Located` answers of it says as well whether it is Ungrouped (`Stands::Loose`). A room's name, a
 page's or a task's is its program's own, renamed in that item's view. What the hierarchy refuses
 shows as one line at the top:
 
-- Workspace (the default): the hierarchy's top level as everyone sees it, its folders (folding
+- Workspace (the default): the top level, as everyone sees it, of whatever program fills the role
+  `hierarchy` (all of it is asked and sent by the `hierarchy` trait), its folders (folding
   heads) and entries in the one order the hierarchy keeps; pressing a head unfolds that folder's level one step in, in place,
   every line above and below staying. An entry shows its program's icon and the title its program
   tells. Until that is told here it goes by the one told last on this device (`shape/known`). Where the
@@ -703,16 +704,16 @@ shows as one line at the top:
   names come. One that leaves lists and is not named to who asks is not drawn. What is over, an
   archived room or a finished task, has no row here, and neither has anything filed under it: hierarchy lists none of
   it (hierarchy's README, What is over), and all of it is back once the room is unarchived. A press opens its item for a look (a `link.visit` with a number, which the host names back
-  on `slot.showing_from`), which leaves Desk alone, and a double click puts it on Desk, which holds what has left every list only while it is starred; an entry that something is filed under (the hierarchy's
-  `Holds`, so a chevron shows only there) unfolds the same way. Each level shown is one standing
-  `Level` read for as many lines as the column fits, that many more each time it is scrolled near
+  on `slot.showing_from`), which leaves Desk alone, and a double click puts it on Desk, which holds what has left every list only while it is starred; an entry that something is filed under (the first
+  page of one of the level under it, so a chevron shows only there) unfolds the same way. Each level shown is one standing
+  `Beneath` read for as many lines as the column fits, that many more each time it is scrolled near
   where it goes on, and a row two shown levels both hold is drawn only under the one hierarchy
   read at the later block. The folders at the top, a Personal Workspace among them, start unfolded, and all
   else, a page or a room at the top too, starts folded, until the user
   folds or unfolds it: their last word on each folder or entry is kept in the store, per device, network
   and account, and holds wherever it is moved. Once shown, its levels stay read while Resources
   is, so it stands as it was left when the reader comes back. Direct Messages follows: the reader's own
-  direct rooms, one standing `Personal` read for the seated account, newest first, shown at once and never filed in the shared tree.
+  direct rooms, one standing read of the level `Few` for the seated account, newest first, shown at once and never filed in the shared tree.
   Its head shows for every seated account, with no room under it as with many, and a read that
   fails says so under it as any level does. Workspace
   holds no Ungrouped and reads no program's own list; what is filed nowhere is found in its program's own
@@ -722,9 +723,10 @@ shows as one line at the top:
   quarter right after it (first inside it when it is unfolded, as the line under it is its first),
   and in between last inside it; on an entry, its top half right before it and its bottom half right
   after it, in the level it sits in; the quarters are every tree's
-  (`Lands::on_a_holder` in `crates/sdk/view/src/design/carried.rs`). Let go where it stands, nothing is sent. An entry is filed there (`File`) and a folder moved there
-  (`MoveFolder`); while a filed line is carried a Move to Ungrouped line shows last, and the line
-  let go on it is taken out (`Unfile`). Nothing lands in itself or in what it holds, a folder never
+  (`Lands::on_a_holder` in `crates/sdk/view/src/design/carried.rs`). Let go where it stands, nothing is sent. An entry and a folder are filed there by one op
+  (`File`); while a filed line is carried a Move to Ungrouped line shows last, and the line
+  let go on it is taken out (`Place::Out`). What leaves a Personal Workspace is asked about first, and only then does the
+  op say that others may read it (`shown`), without which it is refused. Nothing lands in itself or in what it holds, a folder never
   lands under an entry, and a direct room is not carried. A line let go is drawn there at once,
   whatever else is read meanwhile, until its op is answered and each level it left or went into has
   been read again after that; from then on, or once it is refused or in doubt, it is drawn where
@@ -735,7 +737,7 @@ shows as one line at the top:
   New for each creatable, made and filed there (by two ops, so what is made stands last at the top until the second lands), then Rename, Describe and Delete; a new or renamed
   folder is named in place, in a field that says what is named and keeps a Personal Workspace's lock beside it,
   and Escape there drops the name. Delete (`deleting.rs`) first reads what is in the folder from the
-  hierarchy's `emptying`. Where a person would see nothing in it, it goes at once. Otherwise a
+  hierarchy (`Emptying`). Where a person would see nothing in it, it goes at once. Otherwise a
   popover under its line, or a sheet under a finger, says what is deleted, cancelled or closed, what
   stays and where that goes, and offers two ways: with everything in it, or the folder alone. Either
   sends the ops the hierarchy named for it, a page of things to an act, and stops at the first refused.
@@ -959,7 +961,7 @@ app's dock.
   order. It is read for as many things as the screen fits, and that many more each time it is scrolled
   near where it goes on, always from its start, since a list whose order moves would else repeat or miss
   some, and Search offers its rows while it is shown. Above it stands Ungrouped, folded, while the
-  hierarchy's `Ungrouped` holds any of the program's resources: what it registered that is filed nowhere,
+  hierarchy's level `Loose` holds any of the program's resources: what it registered that is filed nowhere,
   read the same way, each unfolding what is filed under it. A list that fails says so at its end, and with
   neither a row nor Ungrouped it says `Nothing here`. A long press on an app opens its menu on a sheet at
   any time.

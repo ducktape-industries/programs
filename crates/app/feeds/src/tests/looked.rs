@@ -3,7 +3,7 @@ use std::io::Write as _;
 
 use flate2::Compression;
 use flate2::write::GzEncoder;
-use scheduler_contract::RunRefused;
+use scheduler_role::RunRefused;
 
 use super::*;
 

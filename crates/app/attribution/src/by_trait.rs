@@ -4,13 +4,13 @@
 use ::program::implements::Called;
 use ::program::{Error, ExecCtx, Program as _, ProgramId, QueryCtx};
 use abi::open::Open;
-use notifications_trait::{AlertOf, KeptRead, PageRequest, PageRows, Relation, Report, ToldPage};
-use notifier_trait::{Object, Panel, PanelRow, PanelsFor, Reason, Source};
+use notifications_trait::{KeptRead, PageRequest, PageRows, Relation, Report, ToCarry, ToldPage};
+use notifier_trait::{Object, PanelRow, PanelsFor, Source};
 
 use crate::Op;
 use crate::program::Attribution;
 use crate::rules::{self, Reported};
-use crate::state::{ASKS, NOTIFIERS, PANELS, WORDS};
+use crate::state::{ASKS, NOTIFIERS, PANELS, RECEIVED_ON, WORDS};
 use crate::words;
 
 /// An op somebody sent by a trait, in the words of the one of this program's own that does the same.
@@ -18,7 +18,6 @@ pub fn describe_by_trait(op: &[u8]) -> Option<describe::Description> {
     use notifications_trait::Op as Asked;
     let op = match Called::opened::<Asked, Asked>(op)? {
         Asked::Received { through } => Op::Received { through },
-        Asked::AlertMeOf { program, reasons } => Op::AlertMeOf { program, reasons },
         report @ Asked::Report { .. } => return Some(describe::of(&report)),
     };
     Some(crate::describe(&op))
@@ -34,10 +33,6 @@ impl notifications_trait::Notifications for Attribution {
         Attribution::execute(ctx, Op::Received { through })
     }
 
-    fn alert_me_of(ctx: &ExecCtx, program: ProgramId, reasons: Vec<Reason>) -> Result<(), Error> {
-        Attribution::execute(ctx, Op::AlertMeOf { program, reasons })
-    }
-
     fn concerned(ctx: &QueryCtx, object: Object) -> Result<Vec<Relation>, Error> {
         let program = ctx.env().sending_program()?;
         let held = rules::relations(ctx, &Source { program, object })?;
@@ -50,26 +45,24 @@ impl notifications_trait::Notifications for Attribution {
         after: Option<u64>,
         limit: Option<u64>,
     ) -> Result<ToldPage, Error> {
-        match after {
-            Some(after) => words::told_since(ctx, account, after, limit),
-            None => words::standing(ctx, account, limit),
-        }
-    }
-
-    fn received_by(ctx: &QueryCtx, account: u64) -> Result<Option<u64>, Error> {
-        rules::received_by(ctx, account)
-    }
-
-    fn alerts(
-        ctx: &QueryCtx,
-        account: u64,
-        page: &PageRequest,
-    ) -> Result<PageRows<AlertOf>, Error> {
-        Ok(crate::alerts::alerts(ctx, account, page)?.into())
-    }
-
-    fn panels(ctx: &QueryCtx, of: PanelsFor) -> Result<Vec<(ProgramId, Open<Panel>)>, Error> {
-        crate::panels::panels(ctx, of)
+        let page = match after {
+            Some(after) => words::told_since(ctx, account, after, limit)?,
+            None => words::standing(ctx, account, limit)?,
+        };
+        let crate::ToldPage {
+            height,
+            items,
+            through,
+            more,
+        } = page;
+        Ok(ToldPage {
+            height,
+            items,
+            through,
+            more,
+            received: rules::received_by(ctx, account)?,
+            received_on: RECEIVED_ON.get(ctx, &account)?,
+        })
     }
 
     fn asks(ctx: &QueryCtx, of: PanelsFor) -> Result<Vec<(ProgramId, Open<PanelRow>)>, Error> {
@@ -83,6 +76,10 @@ impl notifications_trait::Notifications for Attribution {
         page: &PageRequest,
     ) -> Result<PageRows<KeptRead>, Error> {
         Ok(rules::reads(ctx, account, after, page)?.into())
+    }
+
+    fn to_carry(ctx: &QueryCtx, after: u64, limit: u64) -> Result<ToCarry, Error> {
+        crate::carried::to_carry(ctx, after, limit)
     }
 }
 

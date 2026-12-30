@@ -493,8 +493,8 @@ fn work_no_agent_waits_in_is_named_by_the_newest_at_it() {
 fn work_held_by_several_accounts_waits_on_a_person_when_one_of_them_is() {
     use ::store::standings::{On, Stage, Standing};
     let accounts = Net::default().accounts;
-    let faces = accounts.iter().map(|account| account.face());
-    let names = view::accounts::Names::of(faces);
+    let accounts = accounts.iter().map(identity_role::Known::of);
+    let names = view::accounts::Names::of(accounts);
     let shelved = |accounts: &[u64]| {
         let on = On::Accounts(accounts.to_vec());
         let owner = Standing {
@@ -542,12 +542,12 @@ fn what_one_look_kept_another_opens() {
 
 /// Every account of `net` in a face with a picture for each look, as its network lends one.
 pub(super) fn in_lent_faces(mut net: Net) -> Net {
-    use identity::Look::{Asking, Asleep, Glad, Stuck, Working, WorkingOn};
+    use identity_role::Look::{Asking, Asleep, Glad, Stuck, Working, WorkingOn};
     let picture = |byte| BlobId::Sha256([byte; 32]);
     for account in &mut net.accounts {
         account.card.avatar = Some(picture(1));
         let looks = [Asleep, Working, WorkingOn, Asking, Glad, Stuck];
-        let shown = (2..).zip(looks).map(|(byte, look)| identity::Shown {
+        let shown = (2..).zip(looks).map(|(byte, look)| identity_role::Shown {
             look,
             picture: picture(byte),
         });

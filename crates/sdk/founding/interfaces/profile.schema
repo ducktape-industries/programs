@@ -1559,38 +1559,13 @@
               "()"
             ],
             [
-              3474249844223478279,
-              "profile/op/Set",
-              "()"
-            ],
-            [
-              8584195604369917031,
-              "profile/op/Clear",
-              "()"
-            ],
-            [
               4969193154830544745,
               "profile/query/Entries",
               "()"
             ],
             [
-              6880208787676729526,
-              "profile/query/Kinds",
-              "()"
-            ],
-            [
-              2872098489648411417,
-              "profile/query/Owners",
-              "()"
-            ],
-            [
               2733373832153251026,
               "profile/query/LinkedLogos",
-              "()"
-            ],
-            [
-              5785611635352126186,
-              "profile/query/Spoken",
               "()"
             ],
             [

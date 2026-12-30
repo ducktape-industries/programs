@@ -1,7 +1,7 @@
 //! What stands in task for whoever reads it, in the few words beside its name: how many tasks wait on
 //! them, as `AwaitedBy` lists them.
 use ::program::{Error, QueryCtx};
-use identity_contract::{Reading, ReadingAccount as _};
+use identity_role::{Reading, ReadingAccount as _};
 use store::glance::{Glance, GlanceMark};
 
 use crate::state::AWAITED;

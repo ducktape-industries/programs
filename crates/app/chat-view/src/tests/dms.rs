@@ -17,15 +17,10 @@ fn answer(cx: &TestAppContext, rooms: Vec<ChannelInfo>, newest: Vec<(u64, u64)>)
     answer_both(&cx.host(), move |query| {
         Ok(match query {
             Asked::Chat(Query::Rooms { .. }) => Answer::Rooms(page(rooms.clone())),
-            Asked::Talk(conversations::Query::SpokenAt { resources }) => {
-                let said = |room: &conversations::Resource| {
-                    let of = |(peer, _): &&(u64, u64)| dm_id(*peer) == room.id;
-                    newest.iter().find(of).map(|(_, time)| *time)
-                };
-                let spoken =
-                    (resources.into_iter()).filter_map(|room| said(&room).map(|time| (room, time)));
-                Answer::Talk(conversations::Reply::SpokenAt(spoken.collect()))
-            }
+            Asked::Talk(messaging_trait::Query::Heads { of, .. }) => spoken(of, |room| {
+                let with = |(peer, _): &&(u64, u64)| dm_id(*peer) == room.id;
+                newest.iter().find(with).map(|(_, time)| (1, *time))
+            }),
             query => chat_reply(query),
         })
     });
@@ -123,11 +118,11 @@ fn direct_messages_go_newest_first() {
 fn a_new_message_moves_its_room_to_the_top() {
     let (mut cx, view) = desk(three_dms(), vec![(8, 300), (11, 900)]);
     let drawn = cx.renders();
-    cx.host().stand::<::conversations::Conversations>().moved();
+    cx.host().stand::<messaging_trait::Asked>().moved();
     cx.run_until_parked();
     assert_eq!(cx.renders(), drawn, "nothing was said in a direct room");
     answer(&cx, three_dms(), vec![(8, 1_000), (11, 900)]);
-    cx.host().stand::<::conversations::Conversations>().moved();
+    cx.host().stand::<messaging_trait::Asked>().moved();
     cx.run_until_parked();
     assert_eq!(
         listed(&view),
@@ -209,8 +204,8 @@ fn new_message_stays_as_tall_once_show_more_is_gone_from_under_its_people() {
     cx.simulate_click("chat-dm-pick-cancel");
     cx.host().handle::<Ask<Identity>>(|query| {
         let mut reply = known(&roster(), query)?;
-        if let identity::Reply::Found(found) = &mut reply {
-            found.next = Some(b"two".to_vec());
+        if let identity::Reply::Listed(found) = &mut reply {
+            found.accounts.next = Some(b"two".to_vec());
         }
         Ok(reply)
     });
@@ -333,8 +328,8 @@ fn choosing_someone_opens_their_room() {
 fn finds_more_than_it_lists(cx: &TestAppContext) {
     cx.host().handle::<Ask<Identity>>(|query| {
         let mut found = known(&roster(), query)?;
-        if let identity::Reply::Found(listed) = &mut found {
-            listed.next = Some(vec![1]);
+        if let identity::Reply::Listed(listed) = &mut found {
+            listed.accounts.next = Some(vec![1]);
         }
         Ok(found)
     });
@@ -428,7 +423,7 @@ fn a_phone_lists_direct_messages_newest_first_and_a_new_message_moves_its_room_u
     let (mut cx, view) = hand(three_dms(), vec![(8, 300), (11, 900)]);
     assert_eq!(drawn_dms(&cx), rows([11, 10, 8]));
     answer(&cx, three_dms(), vec![(8, 1_000), (11, 900)]);
-    cx.host().stand::<::conversations::Conversations>().moved();
+    cx.host().stand::<messaging_trait::Asked>().moved();
     cx.run_until_parked();
     assert_eq!(drawn_dms(&cx), rows([8, 11, 10]));
     assert_eq!(

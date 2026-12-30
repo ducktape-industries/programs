@@ -876,7 +876,7 @@ fn close_bound_closes_every_conversation_bound_to_a_resource_or_a_thread_in_it_a
     };
     let within = bind(&world, ADA, within).unwrap();
     let other = bind(&world, ADA, in_room("j-b")).unwrap();
-    let resource = crate::rooms::address_of("j-a").unwrap().resource;
+    let resource = crate::timelines::address_of("j-a").unwrap().resource;
     let close = Op::CloseBound {
         resource: resource.clone(),
     };
@@ -954,7 +954,7 @@ fn the_program_a_resource_names_closes_what_is_bound_there_whatever_the_agents_l
     chain
         .submit(signed(ADA), PROGRAM, &Op::ClaimConversations { agent })
         .unwrap();
-    let resource = crate::rooms::address_of("j-a").unwrap().resource;
+    let resource = crate::timelines::address_of("j-a").unwrap().resource;
     let close = Op::CloseBound {
         resource: resource.clone(),
     };
@@ -1809,7 +1809,7 @@ fn work_handed_to_the_canonical_conversation_stays_there_and_opens_no_other() {
     let agent = world.agent;
     let canonical = answered(&world, "m1", "hello");
     room(&world, "j-a");
-    let resource = crate::rooms::address_of("j-a").unwrap().resource;
+    let resource = crate::timelines::address_of("j-a").unwrap().resource;
     let from_its_program = |op: &Op| {
         let its_own = Origin::Program(resource.program.as_str().into());
         chain.submit(its_own, PROGRAM, op)
@@ -1916,7 +1916,7 @@ fn a_place_the_canonical_conversation_was_bound_to_is_given_anew_once_its_work_w
         panic!("what somebody else gives it starts in a conversation of its own")
     };
 
-    let resource = crate::rooms::address_of("j-a").unwrap().resource;
+    let resource = crate::timelines::address_of("j-a").unwrap().resource;
     let its_own = Origin::Program(resource.program.as_str().into());
     let close = Op::CloseBound { resource };
     chain.submit(its_own, PROGRAM, &close).unwrap();
@@ -2058,13 +2058,13 @@ fn a_place_is_a_chat_room_or_a_resource_and_reads_back_from_its_key() {
         seq: 9,
         ..::conversations::MsgRow::by(::program::Principal::Account(15))
     };
-    assert_eq!(crate::rooms::address(&message_of(&row)), at_block);
-    assert!(crate::rooms::address_of("/no place").is_err());
+    assert_eq!(crate::timelines::address(&message_of(&row)), at_block);
+    assert!(crate::timelines::address_of("/no place").is_err());
     assert_eq!(
-        crate::rooms::address_of("j-a").unwrap(),
+        crate::timelines::address_of("j-a").unwrap(),
         ::conversations::Address::of(chat::room("j-a"))
     );
-    assert_eq!(crate::rooms::room(&message_of(&row)), places[5].room());
+    assert_eq!(crate::timelines::room(&message_of(&row)), places[5].room());
     assert_eq!(
         places[5].thread_address(Some(4)).root_key(),
         at_block.root_key()

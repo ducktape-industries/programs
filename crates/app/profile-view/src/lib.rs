@@ -1,18 +1,23 @@
-//! Network profile: the network's own picture, and its owners' actions to replace or remove it.
+//! Network profile: the network's own picture, and its owners' actions to replace or remove it. A screen that
+//! frames it, such as Network settings, gets the picture and the actions alone, at their own height.
 
 #[macro_use(as_is, say)]
 extern crate view as _;
 
 mod headless;
+mod logo;
+mod logo_drawn;
 mod mark;
 mod render;
 #[cfg(test)]
 mod tests;
 mod words;
 
-use logo_view::Logo;
 use serde::{Deserialize, Serialize};
+use view::methods::FrameLayout;
 use view::prelude::*;
+
+use crate::logo::Logo;
 
 pub use headless::Headless;
 export_notifier!(Headless);
@@ -21,6 +26,8 @@ export_notifier!(Headless);
 pub struct Editor {
     #[serde(skip)]
     logo: Option<Entity<Logo>>,
+    #[serde(skip)]
+    is_framed: bool,
 }
 
 impl View for Editor {
@@ -45,6 +52,14 @@ impl View for Editor {
                 cx.notify();
             }
             Err(refusal) => cx.log_refused("the session", &refusal),
+        })
+        .detach();
+        cx.follow_framing(|view, framing, cx| match framing {
+            Ok(framing) => {
+                view.is_framed = framing.layout != FrameLayout::Fill;
+                cx.notify();
+            }
+            Err(refusal) => cx.log_refused("the frame", &refusal),
         })
         .detach();
     }

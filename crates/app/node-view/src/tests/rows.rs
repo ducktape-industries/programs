@@ -1,55 +1,40 @@
-//! The row words, one state each: the fold of valset's answers and every Height, Behind and
+//! The row words, one state each: the members as the network answers them, and every Height, Behind and
 //! Status a row can read.
 use node_wire::{Network, PeerStatus};
+use validators_role::Role;
 
-use crate::queries::{Node, fold};
+use super::computer;
+use crate::queries::{Node, members};
 use crate::row::{Row, Status, synced};
-
-fn member(key: u8, role: valset::Role) -> valset::Membership {
-    valset::Membership {
-        key: vec![key],
-        address: Some(format!("10.0.0.{key}:4000")),
-        halo: format!("10.0.0.{key}:9100"),
-        role,
-    }
-}
 
 fn node(key: u8, validator: bool) -> Node {
     Node {
-        key: vec![key],
-        address: None,
         validator,
-        seat: None,
-        listed: Vec::new(),
+        ..Node::outside(vec![key])
     }
 }
 
 #[test]
-fn the_fold_seats_validators_first_and_keeps_each_key_once() {
-    use valset::Role::{Resident, Validator};
-    let nodes = fold(
-        &[vec![3], vec![1], vec![9]],
-        vec![
-            member(1, Validator),
-            member(2, Resident),
-            member(3, Validator),
-            member(3, Validator),
-            member(4, Resident),
-        ],
-    );
-    let keys: Vec<(u8, Option<u32>)> = nodes.iter().map(|n| (n.key[0], n.seat)).collect();
-    assert_eq!(
-        keys,
-        [
-            (3, Some(0)),
-            (1, Some(1)),
-            (9, Some(2)),
-            (2, None),
-            (4, None)
-        ]
-    );
-    assert!(nodes[2].validator && nodes[2].address.is_none());
-    assert!(!nodes[3].validator);
+fn the_validators_stand_first_as_the_network_orders_them_and_one_that_left_is_no_member() {
+    let mut left = computer(&[8], None, Role::Validator);
+    left.role = None;
+    let nodes = members(vec![
+        computer(&[2], Some("10.0.0.2:4000"), Role::Resident),
+        computer(&[3], Some("10.0.0.3:4000"), Role::Validator),
+        left,
+        computer(&[1], Some("10.0.0.1:4000"), Role::Validator),
+        computer(&[9], None, Role::Validator),
+        computer(&[4], Some("10.0.0.4:4000"), Role::Resident),
+    ]);
+    let rows: Vec<(u8, bool)> = nodes
+        .iter()
+        .map(|node| (node.key[0], node.validator))
+        .collect();
+    let validators = [(3, true), (1, true), (9, true)];
+    let residents = [(2, false), (4, false)];
+    assert_eq!(rows, [&validators[..], &residents[..]].concat());
+    assert_eq!(nodes[0].address.as_deref(), Some("10.0.0.3:4000"));
+    assert_eq!(nodes[2].address, None);
 }
 
 #[test]

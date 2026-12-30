@@ -338,6 +338,7 @@ pub fn landable(op: &Op, link: LinkId) -> bool {
         | Op::Stands { link: to, .. }
         | Op::Closed { link: to, .. } => *to == link,
         Op::Open { .. }
+        | Op::OpenLike { .. }
         | Op::ServeRows { .. }
         | Op::Repin { .. }
         | Op::Close { .. }

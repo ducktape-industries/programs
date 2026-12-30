@@ -1,7 +1,10 @@
 //! What the other programs of the network ask secrets by a trait: the words of the notices it reports,
-//! and to hear what identity announces.
-use ::program::{Error, ExecCtx, QueryCtx};
+//! and to hear what identity announces and which computer stopped running it.
+use std::future::{Future, ready};
+
+use ::program::{Ctx, Error, ExecCtx, QueryCtx};
 use notifier_trait::{Change, Drawn, Notifier};
+use placed_trait::Placed;
 use subscriber_trait::{Announcement, Subscriber};
 
 use crate::program::Secrets;
@@ -9,6 +12,12 @@ use crate::program::Secrets;
 impl Notifier for Secrets {
     fn words(ctx: &QueryCtx, change: &Change) -> Result<Option<Drawn>, Error> {
         Ok(crate::noticed::words(ctx, change)?.map(Drawn::from))
+    }
+}
+
+impl Placed for Secrets {
+    fn takes_less(ctx: &Ctx, node: Vec<u8>) -> impl Future<Output = Result<(), Error>> + 'static {
+        ready(crate::vault::left(ctx, node))
     }
 }
 

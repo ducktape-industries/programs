@@ -264,26 +264,6 @@ fn a_run_sent_on_is_stopped_by_its_name_and_one_that_hands_events_takes_no_name(
     assert_eq!(unnamed.code, code::INVALID_INPUT);
 }
 
-#[test]
-fn a_check_an_earlier_build_ran_is_told_of_as_a_run_from_the_upgrade_on() {
-    use crate::migrate::{CHECK_OF, RUN_OF, UNCLAIMED, told_as_runs};
-    let chain = with_asker();
-    asks(&chain, 7, json!({ "command": ["make"] }));
-    let ctx = chain.host(PROGRAM).exec(chain.env(PROGRAM));
-    let untold = Vec::new();
-    halo_queue::redeliver(&ctx, 1, Delivery::Events { deliver: untold }).unwrap();
-    CHECK_OF.put(&ctx, &1, &42);
-    RUN_OF.put(&ctx, &(5, 42), &1);
-    UNCLAIMED.insert(&ctx, &1);
-
-    assert!(!told_as_runs(&ctx, 8).unwrap());
-    let call = halo_queue::call_of(&ctx, 1).unwrap().unwrap();
-    let deliver = [vec![16], abi::encode(&42u64)].concat();
-    assert_eq!(call.delivery, Delivery::Events { deliver });
-    assert!(CHECK_OF.all(&ctx).unwrap().is_empty());
-    assert!(RUN_OF.all(&ctx).unwrap().is_empty());
-}
-
 fn waits_for(chain: &MockChain, n: u64) -> String {
     asks(chain, n, json!({ "command": ["make"] }));
     let words = said(chain).0;
@@ -296,14 +276,9 @@ fn waits_for(chain: &MockChain, n: u64) -> String {
 }
 
 fn once_the_vote_sends(node: [u8; 32]) -> String {
-    let sends = json!({ "send_work": {
-        "node": abi::hex(&node),
-        "program": PROGRAM,
-        "sends": true,
-    } });
     let label = halo::node_label(&node);
     format!(
-        "either the run names its label {label} or the validators' vote sends it the runs that name no computer with halo's op {sends}."
+        "either the run names its label {label} or the validators' vote sends it the runs that name no computer too (the guide of halo "
     )
 }
 

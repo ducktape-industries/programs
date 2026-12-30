@@ -9,7 +9,7 @@ It works between two networks that crosspond links. Code from anywhere else come
 People here build on `menu-tools`, which the linked network harbor keeps in its forge.
 
 1. **Find the link.** crosspond's `links` answers its number here, 3 say. Where there is none, two networks have to link first (crosspond's guide, `## Link with another network`). Where `link` says no `peer` for it, the other one has yet to link back, and until it does nothing can be asked of it.
-2. **See that both sides are ready.** Each network opens the role `crosspond/forge-sync` to the other with crosspond's `decide`: `{"decide": {"network": "<their id>", "decision": {"take": {"role": "crosspond/forge-sync", "welcome": null}}}}`. Open yours first, since their code comes in through it: until then `mirror` is refused and answers this very op. Tell whoever is to approve it that it also lets them copy every repository of this forge. The other one also runs forge-sync on at least one computer, or nobody packs the code there. Their half is theirs to do: ask their people, in the room you share if there is one, and name both things.
+2. **See that both sides are ready.** Each network opens the role `crosspond/forge-sync` to the other, as crosspond's guide shows (`## Link with another network`, step 4). Open yours first, since their code comes in through it: until then `mirror` is refused and says so. Tell whoever is to approve it that it also lets them copy every repository of this forge. The other one also runs forge-sync on at least one computer, or nobody packs the code there. Their half is theirs to do: ask their people, in the room you share if there is one, and name both things.
 3. **Have the mirror made.** This is for the validators' vote or the holder of forge-sync's name. Sent without that right it changes nothing, and the refusal says whom to ask.
 
    ```json
@@ -45,7 +45,7 @@ A sync that stays at one step for long waits on the other network, and nothing e
 
 ## Let a linked network mirror yours
 
-Open the role to it (crosspond's `decide`) and have a computer's owner put forge-sync to work on it (halo's `place`). The rest is done there. The role is one for all: that network can then copy every repository of this forge, not one you choose.
+Open the role to it (crosspond's guide, `## Link with another network`, step 4) and have a computer's owner put forge-sync to work on it (halo's `place`). The rest is done there. The role is one for all: that network can then copy every repository of this forge, not one you choose.
 
 ## Stop mirroring
 
@@ -108,7 +108,7 @@ A pack's `state` is `Open`, then `Begun { node, parts }`, then `Built { parts }`
 - `Built { n }` offers every part to that link alone with crosspond `Offer`, and tells `Parts` under the asker's number. If the link closed by now, the pack is let go instead.
 - `Unpackable { n, why }` tells the asker and lets the pack go. A node sends it when a step fails, and for a pack it began that no run of it builds any more: it restarted, or the run ended refused.
 
-Rows start the halo code, never each block. It follows the open packs, and halo's rows of the nodes forge-sync is placed on, so a pack a node began and left behind is begun again once that node's placement goes.
+Rows start the halo code, never each block. It follows the open packs, and the question to halo where else forge-sync is placed, so a pack a node began and left behind is begun again once that node's placement goes.
 
 The halo builds from forge's declared queries only. `Closure` lists the objects the wants reach less those the haves reach. `Reaches` says what each one names and its delta base, for the first of the objects asked where one question reads no more, and the halo asks again for the rest; that gives an order where each object comes after all it needs; forge admits an object only when everything it names is held, so the parts are filled in that order, each up to 16 MiB as git-remote-duck's are. Two objects need each other when one names the other and is its delta base, as a commit stored on a newer one does; there the delta gives way. `Entries` says how forge stores each object: an entry goes out as stored when the base of its delta went out before it, and otherwise whole, so a part never rests on an object the asker may lack. A loose object is read from the node's blob.
 

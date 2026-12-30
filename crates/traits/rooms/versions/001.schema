@@ -20,6 +20,42 @@
       }
     ],
     [
+      "By",
+      {
+        "enum": {
+          "tag_width": 1,
+          "variants": [
+            [
+              0,
+              "Name",
+              "By__Name"
+            ],
+            [
+              1,
+              "Id",
+              "By__Id"
+            ]
+          ]
+        }
+      }
+    ],
+    [
+      "By__Id",
+      {
+        "struct": {
+          "fields": "empty"
+        }
+      }
+    ],
+    [
+      "By__Name",
+      {
+        "struct": {
+          "fields": "empty"
+        }
+      }
+    ],
+    [
       "Op",
       {
         "enum": {
@@ -27,30 +63,22 @@
           "variants": [
             [
               0,
-              "Hear",
-              "Op__Hear"
+              "OpenDirect",
+              "Op__OpenDirect"
             ]
           ]
         }
       }
     ],
     [
-      "Op__Hear",
+      "Op__OpenDirect",
       {
         "struct": {
           "fields": {
             "named_fields": [
               [
-                "room",
-                "String"
-              ],
-              [
-                "address",
-                "String"
-              ],
-              [
-                "on",
-                "bool"
+                "with",
+                "u64"
               ]
             ]
           }
@@ -169,11 +197,6 @@
               1,
               "Named",
               "Query__Named"
-            ],
-            [
-              2,
-              "HeardIn",
-              "Query__HeardIn"
             ]
           ]
         }
@@ -199,25 +222,6 @@
       }
     ],
     [
-      "Query__HeardIn",
-      {
-        "struct": {
-          "fields": {
-            "named_fields": [
-              [
-                "address",
-                "String"
-              ],
-              [
-                "page",
-                "PageRequest"
-              ]
-            ]
-          }
-        }
-      }
-    ],
-    [
       "Query__Named",
       {
         "struct": {
@@ -226,6 +230,10 @@
               [
                 "starts",
                 "String"
+              ],
+              [
+                "by",
+                "By"
               ],
               [
                 "page",
@@ -349,12 +357,6 @@
           },
           "length_width": 4
         }
-      }
-    ],
-    [
-      "bool",
-      {
-        "primitive": 1
       }
     ],
     [

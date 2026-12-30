@@ -6,7 +6,7 @@ use std::rc::Rc;
 
 use agents_trait::AskableAgent;
 use messaging_trait::Message;
-use programs::Programs;
+use programs_role::Contract as Programs;
 use questions_trait::Opened;
 use resource_trait::{Described, Label, What};
 use rooms_trait::PageRows;
@@ -59,9 +59,9 @@ impl Net {
         host.fills(questions_trait::NAME, self.takes_questions);
         host.fills(rooms_trait::NAME, Some(ROOMS));
         host.handle::<Asked<Programs>>(|query| match query {
-            programs::Query::Program(program) => Ok(programs::Reply::Program {
+            programs_role::Query::Program(program) => Ok(programs_role::Reply::Program {
                 height: 1,
-                entry: Some(programs::Entry {
+                entry: Some(programs_role::Entry {
                     program,
                     code: abi::BlobId::Sha256([1; 32]),
                     params: Vec::new(),
@@ -106,13 +106,6 @@ impl Net {
             other => panic!("unexpected query: {other:?}"),
         });
         let posted = self.posted.clone();
-        host.handle::<Asked<questions_trait::Asked>>(move |query| {
-            let questions_trait::Query::Put { message_id } = query;
-            let posted = posted.borrow();
-            let at = posted.get(&message_id).cloned();
-            Ok(questions_trait::Reply::Put(at.map(opened_at)))
-        });
-        let posted = self.posted.clone();
         host.handle::<Asked<messaging_trait::Asked>>(move |query| match query {
             messaging_trait::Query::Message { message_id, .. } => {
                 let posted = posted.borrow();
@@ -137,6 +130,7 @@ impl Net {
                     let title = if id == QA_ROOM { "qa" } else { "Bugs" };
                     (Resource::new("", &kind, &id), title)
                 }
+                What::Item { .. } => return Ok(resource_trait::Reply::Described(None)),
             };
             Ok(resource_trait::Reply::Described(Some(Described {
                 at: Address::of(at),
@@ -233,15 +227,9 @@ fn there(place: &str) -> SlotEnd {
     }
 }
 
-fn opened_at(at: Resource) -> Opened {
-    Opened {
-        path: vec![at.id.clone()],
-        at,
-    }
-}
-
 fn opened(talk: u64) -> Submitted {
-    applied(abi::encode(&opened_at(asked_in(talk))))
+    let at = asked_in(talk);
+    applied(abi::encode(&Opened { at }))
 }
 
 fn sent_by<P: Interface>(op: &SlotOp) -> P::Op {
@@ -330,7 +318,12 @@ fn a_question_is_asked_once_and_answered_with_what_it_opened() {
 fn a_question_with_no_words_goes_on_in_the_conversation_with_that_agent() {
     let mut seat = Net::default().seat(|_| Some(Ok(opened(4))));
     seat.asks(&[question("")]);
-    let opens = questions_trait::Op::Open { agent: 17 };
+    let opens = questions_trait::Op::Ask {
+        agent: 17,
+        message_id: "ask-k1".into(),
+        blocks: Vec::new(),
+        talk: questions_trait::Talk::Going,
+    };
     assert_eq!(sent_by::<questions_trait::Asked>(&seat.sent()[0]), opens);
 }
 
@@ -373,7 +366,6 @@ fn a_question_that_lands_as_it_is_sent_again_is_found_by_its_key() {
 #[test]
 fn what_cannot_be_looked_for_is_in_doubt_and_nothing_is_sent() {
     let mut seat = Net::default().seat(|_| None);
-    (seat.host).refuse::<Asked<questions_trait::Asked>>("not_connected", "the node is away");
     (seat.host).refuse::<Asked<messaging_trait::Asked>>("not_connected", "the node is away");
     seat.asks(&[question("where is the spec?")]);
     seat.reports(&[report()]);

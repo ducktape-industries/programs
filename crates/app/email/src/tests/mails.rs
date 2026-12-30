@@ -39,7 +39,7 @@ fn the_door_learns_whether_a_mail_is_wanted_before_it_carries_its_body() {
     };
     assert_eq!(wanted(signed(came(1))), Ok(Reply::Wanted(true)));
     let behind = wanted(signed(came(2))).unwrap_err();
-    assert_eq!(behind.code, encryption_contract::KEY_BEHIND);
+    assert_eq!(behind.code, encryption_role::KEY_BEHIND);
     let forged = Signed {
         signature: vec![1],
         ..signed(came(1))

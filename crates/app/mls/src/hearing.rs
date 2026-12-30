@@ -1,8 +1,8 @@
 //! What `mls` hears and says: identity's word that a key is gone wakes it, and it wakes whoever seals to
 //! that account. Neither carries a fact anybody rests on, since each asks the owner again.
 use ::program::{AccountNumber, Error, ExecCtx, invalid};
-use identity_contract::{KEY_GONE_KIND, KeyGone};
-use scheduler_contract::run_apart;
+use identity_role::{KEY_GONE_KIND, KeyGone};
+use scheduler_role::run_apart;
 use subscriber_trait::Announcement;
 use subscriptions_trait::{Announced, Hears, Place, announcement, seated};
 

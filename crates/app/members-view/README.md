@@ -1,22 +1,23 @@
 # members-view
 
-the system views, which link the system programs' contract crates
+a system view: it rides identity, and asks who people are, who owns what and which computers vote by the roles
+`identity`, `ownership` and `validators`, whichever program fills each
 
-People, Agents and Programs are three lists, each identity's `Among` of its sort, a page
-at a time as Show more asks, with its count from `Count`. The field finds accounts by the
-start of any word of their name (`Named`) or by number, the three sorts in one answer. So
+People, Agents and Programs are three lists, each identity's `Find` of its sort, a page
+at a time as Show more asks, with the count that page says. The field finds accounts by the
+start of any word of their name (`Which::Named`) or by number, the three sorts in one answer. So
 while a search has found nobody of the sort the chip shows, it reads its next page by
 itself, until it finds one or no account is left; from then on Show more reads the rest. A
 search that its program cuts short before that says more accounts are left, never that
-nobody matches. Only the account shown is read whole (`Get`), and a revoked one is in none
+nobody matches. Only the account shown is read whole (`Get` for its devices, `Who` for everything else that is known of
+it, its status too), and a revoked one is in none
 of the lists. Nor is a computer's, which Nodes and Explorer show: a search finds it beside the
 programs, and its page calls it a computer. What a page says its account manages is its agents, by
 the same two rules (`managed` in `member.rs`), so the number over them is the number of rows.
 
 The accounts listed stay while a search is read, and on a desk the page beside them stays
 while the next one chosen is: each is a `cx.until_read`. A page has what it opens with once
-its account, status, agents and policies are read or refused, a group's once its manager,
-members and policies are; what the account signed lately comes after. Where no page stood,
+its account, agents and policies are read or refused; what the account signed lately comes after. Where no page stood,
 and on a phone, an account opens at once with the name and the picture its row or a name
 already told, and the rest as it is read. Who it is stands in one place on the page from that
 first drawing on, so the face does not fly there anew once the rest is read. An account that is
@@ -41,17 +42,17 @@ comes as the field goes. A write belongs
 to the account it is about: one still under way when another account is chosen
 ends on its own account's page, where its draft and its refusal stand when that
 account is chosen again. A draft is gone once another account reads, and waits while
-none is told. Status reads follow selection and identity changes, not a timer or a query for each row
-listed.
+none is told. The status is read with the account shown, never for each row listed.
 Custom status is a declaration, not online/offline or observed work activity.
 
 A profile reports the account to whoever runs the network, blocks or unblocks
 it, and lets whoever runs the network suspend or resume it, through
-`trust-view`'s dialogs. Report shows where a program keeps what is said, Suspend only to an
-operator (identity's `Operates`). The reader's own profile and a program's offer none of them.
+`trust-view`'s dialogs. Report shows where a program keeps what is said and leads to its screen that takes
+one (`messaging_trait::link::report_account`), Suspend only to an operator (one that ownership's
+`GroupWith` finds among the network's owners). The reader's own profile and a program's offer none of them.
 Open DM is for other people and agents, except revoked accounts and those the reader blocks
 (`rooms_trait::direct::offers`, `Members::dm_link`). They come together, once
-identity has answered all that decides which of them are offered, and beside Open DM
+all that decides which of them are offered is answered, and beside Open DM
 and Explorer, never between them, so nothing moves under a press.
 
 An account of a linked network is in none of the lists, which count this network's own, and
@@ -62,13 +63,67 @@ Suspend, since only its own network suspends it, and no devices, status, policie
 activity, which that network keeps. Until its network is named the page says neither its
 bare name nor its number here, since either would read as an account of this network.
 
-Each profile lists the policies its account owns, and Members opens two pages of
-the ownership program: a group's (its manager, its members and its policies) and
-a policy's (`policy-view`'s page), at `duck://<chain>/identity/group/<id>` and
-`duck://<chain>/identity/policy/<id>`; a profile stays at
-`duck://<chain>/identity/<n>`. Every listing there reads a page at a time as Show more
-asks, and an ownership block re-reads the page on top. They are read-only:
-policies are made and edited in Settings.
+Each profile lists the policies its account owns, a page at a time as Show more asks. A policy and
+a team are shown by whichever program fills the `ownership` role, on its own screen (policies-view, where ownership
+does), so a row there is a link. Before that screen stood they had pages here, at `duck://<chain>/identity/group/<id>`
+and `duck://<chain>/identity/policy/<id>`, which messages still hold: such a link goes on to the same place there
+(`Members::lead_on`). A profile stays at `duck://<chain>/identity/<n>`.
+
+## A person's own pages
+
+What only identity's own ops do for a person stands here and not in Settings, since another program at the role has other
+ops for it, or none: Approvals at `duck://<chain>/identity/approvals` and Invites at `duck://<chain>/identity/invites`
+(`Page` in `lib.rs`, `identity_role::link`). Each puts its row in the app's account menu, the reader's own profile leads
+to both, and Settings links to them. They are the reader's alone, and each says so to somebody it isn't for: an agent's
+key has no approvals, and a key on no account makes no invite.
+
+Invites makes a device's invite (the host's `invite.device`, stood on chain by identity's `Invite`). It
+is a link: it is shown as a QR code (`design::Qr`) for a phone's camera and copied for a message, until
+identity's `Invite` query names no maker, which is a device having come in with it or a withdraw
+elsewhere. A host whose text is no link shows the text alone.
+Where the network names no server that leads a device in, an invite brings in only one on the same Wi-Fi
+or a private network with a computer of it (meeting-view): the row that makes one says so, and below it
+stands what brings in one from anywhere else, with the way to Nodes, where the network names a server
+(`duck://<chain>/halo/meet`). An invite that stands from before one was named says it on its own card, since it
+still brings in no other. An invite made on such a network that says nowhere where a computer is, as an app or a node from before makes it, would bring nobody:
+it is not kept, and the page says what to update. Which of the unused invites are such ones from before
+cannot be told, since identity keeps no more of an invite than its key.
+A computer that runs with no app on it joins by a line of its own, which Nodes makes for whoever has an
+account: Invites links there (`duck://<chain>/halo/add`).
+
+Unused invites, below, are the device invites that still stand, read while the page is open and drawn last,
+since they come after the page stands. The one shown as a code is no row of theirs. One write is out
+at a time: the button that sent it turns, the others wait, and a refusal is said where it was pressed.
+
+Approvals is what a person's yes takes, and what is done as them without one, so an agent's account has none. Its first
+part (`guarding.rs`) has each approval ask for the person: the switch makes this device's key a guard (identity's
+`AddGuard`, for which the app makes a key that signs only once the device checked its person), and with it, in the same op,
+every passkey of the account and the recovery words that published themselves (`RecoveryKeys`), since from the first guard
+on no other key names one. It waits until the account has one of those, or losing the device would end their approving for
+good, and offers to make recovery words meanwhile. Off, it takes every guard off (`SetGuards`). Below stand the keys that
+approve as the person. A device that could and isn't one of them asks to be, by a request that one of them signs
+(`AskToSign`), or takes the recovery words, where they are a guard, on the app's own page (`Place::APPROVE_HERE`); one
+that can't check anybody says so. Nothing of it stands where the app or the network's identity knows no
+guards.
+
+Auto approvals is identity's `AgreeAheadTo`: whatever those on its list ask of the person is done at once, as them. The
+person adds people and agents one at a time, found by name, and each counts by itself, their own agents too: an agent under
+somebody listed is covered only once it is added. Adding one names that account alone, which the app says by name before
+they sign; whoever is listed stays as they are, so that no press for another brings back one that stopped counting. A
+request of an agent the person knows offers the same (approvals-view). The switch says whether anybody is listed. Off, it
+opens the list to add from; on, it sends `AskMeAgain`. "Ask me again" beside one sends `TakeBack` with no ops: they are off
+the list, and what was entrusted to them ends too. Either is one press and asks nothing.
+
+Under "Always allowed" stands whom they entrusted single ops to (`Entrusted`): an account a row, with the ops it
+may send as them and one press that takes them all back, sent with no question asked, since taking back
+harms nothing. Nobody is entrusted here: an agent asked to do something as its person from now on sends them a
+request for identity's `Entrust`, and the app says what it allows before they sign. What was done without asking
+them comes last, newest first (`DoneFor`), entrusted or agreed ahead.
+
+A key that others of its account asked to remove, and that waits for one more, says how many agreed on the account's
+page (`Leaving` in `member.rs`), so that the person sees on their other device what waits for it. A passkey and
+recovery words agree with whatever a device they let in removes, so neither is counted: they say of no removal that
+anybody asked for it. On an account with guards only what those agree to counts, and as many as they are.
 
 ## Who holds what
 
@@ -85,8 +140,6 @@ itself and shows what it holds:
   Explorer by the account that sent it, whose record outlasts the block, and never by the block alone.
   What the account sent is asked by the trait `activity`, so a network that counts none of it says that
   it has no activity recorded.
-- `OpenGroup` and `policy-view`'s `PolicyPage` (`owned.rs`): one group and one policy,
-  made anew as they come on top.
 
 A draw only reads. What follows from the filter and the pointer is asked for in
 `settle`, after the update that moved them, and the lines are laid there too.

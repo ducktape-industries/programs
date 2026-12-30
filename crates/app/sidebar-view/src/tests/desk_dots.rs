@@ -2,7 +2,7 @@
 //! through a new reply while the reader was away. A notice has a light of its own.
 use std::cell::Cell;
 
-use messaging_trait::{Address, Query, Reply, Resource};
+use messaging_trait::{Address, Places, Query, Resource};
 use view::methods::{
     HostVisible, PartRead, ReadPart, ReadPlace, ReadPlaces, TellShown, Unseen, WatchReadParts,
     WatchReadPlaces, WatchSlotUnread, refusal,
@@ -61,8 +61,11 @@ fn opening_a_room_never_lights_an_old_reply_and_one_press_reads_a_new_one() {
         cx.host().handle::<TellShown>(|_| Ok(()));
         (cx.host()).handle_or_hold::<Asked<messaging_trait::Asked>>(move |query| {
             let answer = match query {
-                Query::Unread { read } => {
-                    let [(_, position)] = read.as_slice() else {
+                Query::Heads {
+                    of: Places::Unread(read),
+                    ..
+                } => {
+                    let [(at, position)] = read.as_slice() else {
                         panic!("expected just the room on Desk");
                     };
                     if (position.timeline, position.since) == (12, 8) {
@@ -70,9 +73,12 @@ fn opening_a_room_never_lights_an_old_reply_and_one_press_reads_a_new_one() {
                     }
                     let new_root = post.get() > position.timeline.max(position.since);
                     let new_reply = thread.get() > position.since;
-                    Reply::Unread(vec![new_root | new_reply])
+                    are_at((new_root | new_reply).then(|| at.clone()).into_iter())
                 }
-                Query::Heard { .. } => hears(&[]),
+                Query::Heads {
+                    of: Places::HeardBy(_),
+                    ..
+                } => hears(&[]),
                 other if has_head.get() => newest_is(other, thread.get().max(post.get())),
                 _ => return None,
             };
@@ -136,7 +142,10 @@ fn opening_a_room_never_lights_an_old_reply_and_one_press_reads_a_new_one() {
         cx.run_until_parked();
         let queries = cx.host().requests::<Asked<messaging_trait::Asked>>();
         let still_out = queries.iter().any(|query| match query {
-            Query::Unread { read } => read.iter().any(|(_, p)| (p.timeline, p.since) == (12, 8)),
+            Query::Heads {
+                of: Places::Unread(read),
+                ..
+            } => read.iter().any(|(_, p)| (p.timeline, p.since) == (12, 8)),
             _ => false,
         });
         assert!(still_out, "reading a root does not pass the reply");

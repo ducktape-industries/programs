@@ -25,8 +25,9 @@ connect onto it, and tell them the line to paste. Signing in and approving are t
    connect `stands` on it. For a product on the same computer, such as Claude Code, it is that very one. Where
    several would do, ask them which, by name. One that is off opens no door, and where the app itself runs the node,
    the product works while that app is open.
-3. **Put connect on it** where it stands on none. They press Allow on the page of the link below, which also says
-   what is missing, such as a vote of the network's validators, and asks for it. Or have them approve one op of halo:
+3. **Put connect on it** where it stands on none. The page of the link below says what is missing, such as a vote of
+   the network's validators, and asks for it; under each product there, Open Nodes leads to where they put connect on
+   that computer. Or have them approve one op of halo:
    `{"place": {"node": "<key>", "program": "ducktape-industries/connect", "does": ["http", "secrets"], "callers": {"named": []}}}`.
    The door opens some seconds later, for them alone: somebody else connects at a computer of their own.
 4. **Give them the line.** The address is the one they open that computer's network at, with a path after it. Guess no
@@ -156,7 +157,8 @@ Who sends each and what it does stands with the op. What its code reads beside t
 - `u/` (account, request id): the requests approved for the account and not yet traded.
 - `s/` awaits ticket → `CallRow { program, op, since, stands }`: an op sent on of which more came, or comes, than its own run answered. `op` is the op's tag alone, by which the program's schema names what it returns. `stands` is `Open`, `GoesOn` with the first answer, or `Over` with the answer and, where it came after that, the end.
 - `o/` (access token hash, call number) → the ticket: the connection that sent it. A row stands in both tables or in neither.
-- `a/`, `d/` and `k`: the sign-ins, reader keys and client numbers earlier code kept, read by nothing. They stay declared, so no table takes those prefixes.
+- `d/` (account, reader key): each reader key a connection gave the account, the door's own (`Reader`) and those the product added by an op it sent. Earlier builds kept none, so an upgrade takes over every key identity holds for the accounts connect runs (`upgrade.rs`). `Disconnect` takes away those that still read as the account.
+- `a/` and `k`: the sign-ins and client numbers earlier code kept, read by nothing. They stay declared, so no table takes those prefixes.
 
 ## The door
 

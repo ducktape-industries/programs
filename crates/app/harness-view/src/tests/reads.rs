@@ -22,7 +22,7 @@ fn roster_reads(cx: &TestAppContext) -> [usize; 3] {
         .filter(|query| matches!(query, harness::Query::Setups { .. }));
     let accounts = identity
         .iter()
-        .filter(|query| matches!(query, identity::Query::Faces { .. }));
+        .filter(|query| matches!(query, identity_role::Query::Who { .. }));
     [agents.count(), accounts.count(), things.len()]
 }
 
@@ -349,7 +349,7 @@ fn the_list_asks_once_whether_each_agent_would_be_answered_and_a_conversation_as
     assert_eq!(whose(&cx), each);
     let of_model = cx.host().requests::<Query<harness_provider_trait::Asked>>();
     let counts = |one: &harness_provider_trait::Query| {
-        matches!(one, harness_provider_trait::Query::Ready { .. })
+        matches!(one, harness_provider_trait::Query::Of { asker: None, .. })
     };
     assert!(!of_model.iter().any(counts), "{of_model:?}");
     opens_the_conversation(&mut cx);
@@ -419,10 +419,13 @@ fn no_screen_reads_every_account_or_every_room() {
     opens_the_conversation(&mut cx);
     let accounts = cx.host().requests::<Query<Identity>>();
     let rooms = cx.host().requests::<Query<rooms_trait::Asked>>();
-    let everyone = |query: &&identity::Query| {
+    let everyone = |query: &&identity_role::Query| {
         matches!(
             query,
-            identity::Query::List { .. } | identity::Query::Profiles { .. }
+            identity_role::Query::Find {
+                which: identity_role::Which::Every,
+                ..
+            }
         )
     };
     assert_eq!(accounts.iter().filter(everyone).count(), 0, "{accounts:?}");

@@ -8,7 +8,7 @@ use std::collections::BTreeSet;
 use store::{Item, Map};
 
 use crate::refusals::voted;
-use crate::{AccountNumber, Being, Face, Look, PageRequest, PageResponse, Shown, StandIn};
+use crate::{AccountNumber, Known, Look, Nature, PageRequest, PageResponse, Shown, StandIn};
 
 /// The custom section of the program's code that holds the faces it brings (`program/faces.rs`).
 pub(crate) const FACES: &str = "ducktape.faces";
@@ -107,22 +107,23 @@ pub(crate) fn listed(ctx: &QueryCtx, page: &PageRequest) -> Result<PageResponse<
     Ok(STAND_INS.range(ctx, page)?.map(|(_, face)| face))
 }
 
-/// `face` as it is shown: with the picture, and the looks, it is lent for those it has none of.
-pub(crate) fn worn(ctx: &QueryCtx, mut face: Face) -> Result<Face, Error> {
-    let is_lent_one = matches!(face.being, Some(Being::Person | Being::Agent { .. }));
-    if face.avatar.is_some() || !is_lent_one {
-        return Ok(face);
+/// `known` as it is shown: with the picture, and the looks, it is lent for those it has none of.
+pub(crate) fn worn(ctx: &QueryCtx, mut known: Known) -> Result<Known, Error> {
+    let is_lent_one = matches!(known.nature(), Some(Nature::Person | Nature::Agent { .. }));
+    let wears_its_own = known.avatar.is_some() | !is_lent_one;
+    if wears_its_own {
+        return Ok(known);
     }
-    let Some(at) = lent_to(face.number, COUNT.get(ctx)?.unwrap_or_default()) else {
-        return Ok(face);
+    let Some(at) = lent_to(known.number, COUNT.get(ctx)?.unwrap_or_default()) else {
+        return Ok(known);
     };
     if let Some(lent) = STAND_INS.get(ctx, &at)? {
-        face.avatar = Some(lent.avatar);
-        if face.looks.0.is_empty() {
-            face.looks.0 = lent.looks.iter().map(Open::of).collect();
+        known.avatar = Some(lent.avatar);
+        if known.looks.is_empty() {
+            known.looks = lent.looks.iter().map(Open::of).collect();
         }
     }
-    Ok(face)
+    Ok(known)
 }
 
 /// Which of `count` faces account `number` is lent. Faces added after the last one go to accounts

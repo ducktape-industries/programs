@@ -18,6 +18,7 @@ use crate::own_runs;
 use crate::public_activity::Does;
 use crate::state::{AWAITED, CALL_POSITIONS, CALLS, FRAMES, LIVE, Live, SHOWN, THREADS};
 use crate::threads::{note_call, open_calls};
+use crate::tools::deeds::Deeds;
 use crate::tools::left::Leaves;
 use crate::tools::sign::Sent;
 use crate::tools::turn_end;
@@ -300,7 +301,7 @@ pub(crate) async fn sent_for(
         }
         None => ctx.carry_raw_as(agent, target.clone(), payload),
     };
-    let call = awaits_contract::AwaitedCall {
+    let call = awaits_role::AwaitedCall {
         program: target,
         ticket: sent.ticket()?,
     };
@@ -325,6 +326,18 @@ pub(crate) fn said_by(payload: &[u8]) -> Vec<u8> {
         }
         None => payload.iter().copied().take(1).collect(),
     }
+}
+
+/// What a call's ops do, once each may go out from the conversation that sends them.
+fn may_go_out(ctx: &QueryCtx, writer: &ThreadRow, writes: &[Write]) -> Result<Vec<Deeds>, Error> {
+    let each = Deeds::of_each(ctx, writes)?;
+    crate::conversations::in_place(ctx, writer, &each)?;
+    for (write, does) in writes.iter().zip(&each) {
+        let (agent, id) = (writer.agent, writer.id);
+        crate::speaks::taking_refused(ctx, agent, id, &write.target, &write.payload)?;
+        crate::buried::refused(ctx, writer.agent, does)?;
+    }
+    Ok(each)
 }
 
 pub(crate) fn relayable(
@@ -1249,17 +1262,10 @@ async fn performed(
             Ok(Run::Step { step, writes, then }) => (writes, After::Then(then), step),
             Err(error) => return Ok(Performed::failed(refusal(&error))),
         };
-        if let Err(error) = crate::conversations::in_place(ctx, &owner, &writes) {
-            return Ok(Performed::failed(refusal(&error)));
-        }
-        let mut said = writes.iter();
-        let refused = said.try_for_each(|write| {
-            crate::speaks::taking_refused(ctx, owner.agent, id, &write.target, &write.payload)?;
-            crate::buried::refused(ctx, owner.agent, &write.target, &write.payload)
-        });
-        if let Err(error) = refused {
-            return Ok(Performed::failed(refusal(&error)));
-        }
+        let does = match may_go_out(ctx, &owner, &writes) {
+            Ok(does) => does,
+            Err(error) => return Ok(Performed::failed(refusal(&error))),
+        };
         let left = match Leaves::of(ctx, &writes) {
             Ok(left) => left,
             Err(error) => return Ok(Performed::failed(refusal(&error))),
@@ -1276,13 +1282,13 @@ async fn performed(
             Ok(note) => beside.say("note", note),
             Err(error) => return Ok(Performed::failed(refusal(&error))),
         }
-        let answering = match crate::owed::answering(ctx, &owner, owed.take(), &writes) {
+        let answering = match crate::owed::answering(ctx, &owner, owed.take(), &writes, &does) {
             Ok(answering) => answering,
             Err(error) => return Ok(Performed::failed(refusal(&error))),
         };
         let post_call = crate::gather::origin(ctx, id, call)?;
-        let posts = crate::tools::saying::posts_in(ctx, &writes)?;
-        let set_for = crate::tools::set_for::SetFor::of(ctx, &writes);
+        let posts = crate::tools::deeds::posts_in(&does);
+        let set_for = crate::tools::set_for::SetFor::of(&does);
         let sending = crate::speaks::Sending::begun(ctx, owner.agent, id, &post_call, posts);
         let wrote = written(ctx, owner.agent, id, call, OWN, writes).await;
         if wrote.is_ok() {

@@ -7,6 +7,7 @@
 use std::collections::BTreeMap;
 
 use ::program::{AccountNumber, Error, QueryCtx, Range};
+use resource_trait::Leaves;
 use store::{PageRequest, PageResponse, PageRows};
 
 use crate::keep::keeper;
@@ -29,7 +30,7 @@ enum Outside {
 
 struct Removed {
     sends: Sends,
-    is_gone: bool,
+    leaves: Leaves,
 }
 
 pub(crate) fn emptying(
@@ -73,9 +74,10 @@ fn entry_leaving(
 ) -> Result<Leaving, Error> {
     let is_right_in_a_folder = matches!(filed_under(ctx, &filed)?, Some(Parent::Folder(_)));
     let is_over = OVER.has(ctx, &address::read(&filed)?.key());
-    let fate = match &removed {
-        Some(removed) if removed.is_gone => Fate::Gone,
-        Some(_) => Fate::Ended,
+    let fate = match removed.as_ref().map(|removed| removed.leaves) {
+        Some(Leaves::Nothing) => Fate::Gone,
+        Some(Leaves::AWayBack) => Fate::Recoverable,
+        Some(Leaves::Itself) => Fate::Ended,
         None if is_over => Fate::OverAlready,
         None => Fate::Stays,
     };
@@ -96,7 +98,7 @@ fn entry_leaving(
         Outside::InItsPersonalWorkspace | Outside::Nowhere => comes_out,
     };
     let then = match fate {
-        Fate::Gone => Some(Vec::new()),
+        Fate::Gone | Fate::Recoverable => Some(Vec::new()),
         Fate::Ended | Fate::OverAlready | Fate::Stays => still_stands,
     };
     let taken_away = removed.map(|removed| removed.sends);
@@ -185,8 +187,8 @@ fn removals(
                     program,
                     payload: removal.op,
                 };
-                let is_gone = removal.is_gone;
-                (filed, Removed { sends, is_gone })
+                let leaves = removal.leaves;
+                (filed, Removed { sends, leaves })
             }));
         }
     }

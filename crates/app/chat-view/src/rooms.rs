@@ -5,6 +5,8 @@ use std::cmp::Reverse;
 use std::collections::BTreeMap;
 
 use chat_contract::Principal;
+use messaging_trait::ask::Heads;
+use messaging_trait::{PageRequest, Places, Resource};
 use view::accounts::Names;
 
 use crate::ChannelInfo;
@@ -70,10 +72,18 @@ pub(crate) fn last_spoken(info: &ChannelInfo, spoken: Option<&BTreeMap<String, u
 pub(crate) fn spoken_ask<'a>(
     mine: u64,
     rooms: impl IntoIterator<Item = &'a ChannelInfo>,
-) -> Option<conversations_contract::ask::SpokenAt> {
+) -> Option<Heads> {
     let resources: Vec<_> = (rooms.into_iter())
         .filter(|info| direct_of_mine(mine, &info.channel.id))
         .map(|info| crate::place::resource(&info.channel.id))
         .collect();
-    (!resources.is_empty()).then_some(conversations_contract::ask::SpokenAt { resources })
+    (!resources.is_empty()).then(|| spoken_in(resources))
+}
+
+/// When each of these places was last spoken in, those where nobody spoke left out.
+pub(crate) fn spoken_in(resources: Vec<Resource>) -> Heads {
+    Heads {
+        of: Places::Spoken(resources),
+        page: PageRequest::every(),
+    }
 }

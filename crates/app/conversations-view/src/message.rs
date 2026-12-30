@@ -71,7 +71,7 @@ pub struct ChatMessage {
     // code block
     pub system: Option<SystemLine>,
     pub origin: Option<Origin>,
-    pub(crate) post: Option<std::rc::Rc<agents_trait::Origin>>,
+    pub(crate) post: Option<std::rc::Rc<crate::origins::Post>>,
     pub joined: bool,
     pub failed: bool,
     /// It goes out once its network is back, and says so under its words.
@@ -1235,10 +1235,10 @@ mod tests {
     #[test]
     fn a_line_chat_heard_is_shown_as_from_the_program_whose_news_it_tells() {
         let system = |number, name: &str, program: &str| {
-            identity_contract::Face::from(identity_contract::Profile {
+            identity_role::Known::from(identity_role::Profile {
                 number,
                 name: name.into(),
-                kind: identity_contract::Kind::System(program.into()),
+                kind: identity_role::Kind::System(program.into()),
             })
         };
         let names = Names::of([

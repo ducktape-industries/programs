@@ -1,7 +1,7 @@
 // The rules: who enrolls and leaves, who votes for which validator, what a validators' vote
 // enacts, the last validator kept seated, and no more members than the cap: what founding set,
 // until the vote moves it.
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 
 use ::program::kernel::error_from;
 use ::program::{
@@ -13,10 +13,10 @@ use abi::kernel::validators::{
 };
 use abi::open::{Later, Open};
 use abi::version::Version;
-use awaits_contract::{AwaitedCall, BringTo, Ending, Ends as _, Unhindered, WorkEnd};
+use awaits_role::{AwaitedCall, BringTo, Ending, Ends as _, Unhindered, WorkEnd};
 use borsh::{BorshDeserialize, BorshSchema, BorshSerialize};
-use identity_contract::{agreed_to, by_guard, guarded, had_it_sent, may_count};
-use scheduler_contract::run_apart;
+use identity_role::{agreed_to, by_guard, guarded, had_it_sent, may_count};
+use scheduler_role::run_apart;
 use store::{Item, Map, PageRequest, PageResponse, Set};
 use valset_contract::{VoteCame, counts, may_be_away};
 
@@ -24,14 +24,14 @@ use crate::askers::Came;
 use crate::schedule::next_epoch;
 use crate::stands::{admissible, can_pass};
 use crate::together::{changed, is_covered, not_taken, sends_on, takes_the_place_of};
-use crate::voters::{voter_for, voters_among};
+use crate::voters::{Seat, seat_of, voted_for};
 use crate::{
     Ballot, Decision, Genesis, INVITE_NAMESPACE, Invite, Membership, Motion, Op, Outcome, PROGRAM,
     Passed, Pending, QueryPolicy, Role, Runs, Setting, Voted, Waiting, WebUpdate, followed, ready,
     seating, turns,
 };
 
-pub(crate) const MEMBERS: Map<Vec<u8>, Membership> = Map::new("m/");
+pub(crate) const MEMBERS: Map<Vec<u8>, Membership> = Map::new(validators_role::COMPUTERS);
 pub(crate) const CAP: Item<u32> = Item::new("cap");
 pub(crate) const SPENDING: Item<Moving<Option<Limits>>> = Item::new("limits");
 pub(crate) const BLOCK_TIME: Item<Moving<Option<u64>>> = Item::new("block_time");
@@ -174,6 +174,10 @@ pub(crate) fn execute(ctx: &ExecCtx, op: Op) -> Result<(), Error> {
             let from = crate::askers::place_of(ctx, &from)?;
             crate::asked::ask(ctx, motion, note, Some(from))
         }
+        Op::Propose { motion, note, from } => {
+            let from = from.map(|from| crate::askers::place_of(ctx, &from));
+            crate::asked::ask(ctx, motion, note, from.transpose()?)
+        }
         Op::Decline(motion) => crate::asked::decline(ctx, &motion),
         Op::TellAsked { after: None } => votes_for_someone(ctx, signer?),
         Op::CarryOn => crate::upgrade::carry_on(ctx),
@@ -229,7 +233,7 @@ fn word(ctx: &ExecCtx, signer: Result<Vec<u8>, Error>) -> Result<Word, Error> {
     }
 }
 
-const ASK_FOR_IT: &str = "The people who manage the validators' computers vote: ask them all at once by sending valset {\"ask\":{\"motion\":<the motion you sent>,\"note\":\"<what it brings, in plain words>\"}}";
+const ASK_FOR_IT: &str = "The people who manage the validators' computers vote: ask them all at once by sending valset {\"propose\":{\"motion\":<the motion you sent>,\"note\":\"<what it brings, in plain words>\"}}";
 
 fn asked_of_the_voters(ctx: &QueryCtx, op: &Op, refused: Error) -> Error {
     let ask = match op {
@@ -248,9 +252,10 @@ fn ask_for_the_vote(ctx: &QueryCtx) -> String {
 }
 
 fn ask_each_voter(ctx: &QueryCtx) -> String {
-    let voters = validators(ctx).and_then(|keys| voters_among(ctx, &keys));
-    let voters = voters.unwrap_or_default().into_iter();
-    let voters: Vec<String> = voters.map(|account| account.to_string()).collect();
+    let voted_for = validators(ctx).and_then(|keys| voted_for(ctx, keys));
+    let voters = voted_for.unwrap_or_default().into_iter();
+    let voters: BTreeSet<AccountNumber> = voters.map(|(_, voter)| voter).collect();
+    let voters: Vec<String> = voters.iter().map(u64::to_string).collect();
     let what = "this op";
     let env = ctx.env();
     let ask = match voters.as_slice() {
@@ -485,7 +490,7 @@ fn taken_out(ctx: &ExecCtx, key: Vec<u8>) -> Result<(), Error> {
     let node = key.clone();
     let to_take_it_out = Motion::Role {
         role: abi::role::HALO.to_owned(),
-        op: abi::encode(&halo_contract::Op::TakeOut { node }),
+        op: abi::encode(&halo_role::Op::TakeOut { node }),
     };
     let gone = WorkEnd::withdrawn("the computer it takes out of the network is gone");
     dropped(ctx, &to_take_it_out, gone.clone())?;
@@ -683,7 +688,11 @@ pub(crate) fn not_by_the_nodes_key_alone(
     if !validators(ctx)?.contains(key) {
         return Ok(());
     }
-    let Ok(Some(person)) = voter_for(ctx, key) else {
+    let Ok(Some(Seat {
+        voter: Some(person),
+        ..
+    })) = seat_of(ctx, key)
+    else {
         return Ok(());
     };
     match may_count(ctx, person, key) {
@@ -995,13 +1004,9 @@ pub(crate) fn voices(
     let Some(me) = me()? else {
         return Ok(Vec::new());
     };
-    let mut voices = Vec::new();
-    for validator in validators {
-        if voter_for(ctx, validator)? == Some(me) {
-            voices.push(validator.clone());
-        }
-    }
-    Ok(voices)
+    let voted_for = voted_for(ctx, validators.to_vec())?.into_iter();
+    let mine = voted_for.filter_map(|(validator, voter)| (voter == me).then_some(validator));
+    Ok(mine.collect())
 }
 
 pub(crate) fn motions(record: &[u8], voters: Vec<Vec<u8>>) -> Option<Pending> {
@@ -1038,6 +1043,22 @@ pub(crate) fn waits(
     }))
 }
 
+/// Of the votes cast for a motion those of validators still seated, and the block it is carried out from
+/// where they are enough and it waits for an epoch.
+pub(crate) fn still_counted(
+    ctx: &QueryCtx,
+    validators: &[Vec<u8>],
+    record: &Vec<u8>,
+    mut cast: Vec<Vec<u8>>,
+) -> Result<(Vec<Vec<u8>>, Option<u64>), Error> {
+    cast.retain(|voter| validators.contains(voter));
+    let from = match cast.len() >= quorum(validators.len()) {
+        true => followed::PUT_OFF.get(ctx, record)?,
+        false => None,
+    };
+    Ok((cast, from))
+}
+
 pub(crate) fn waiting<T>(
     ctx: &QueryCtx,
     page: &PageRequest,
@@ -1050,13 +1071,9 @@ pub(crate) fn waiting<T>(
     let listing = page.listing(ctx, prefix.clone())?;
     let scan = listing.scan_ahead(&prefix);
     let mut rows = Vec::new();
-    for (record, mut voters) in VOTES.scan(ctx, scan)? {
+    for (record, cast) in VOTES.scan(ctx, scan)? {
         let motion = motion_of(&record)?;
-        voters.retain(|voter| validators.contains(voter));
-        let from = match voters.len() >= needed {
-            true => followed::PUT_OFF.get(ctx, &record)?,
-            false => None,
-        };
+        let (voters, from) = still_counted(ctx, &validators, &record, cast)?;
         let row = match can_pass(ctx, &schedule, &motion) {
             Ok(()) => told(&record, voters, from),
             Err(_) => None,

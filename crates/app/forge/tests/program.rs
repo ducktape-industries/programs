@@ -1,7 +1,7 @@
 use crate::common;
 use common::*;
 use forge::Content;
-use identity_contract::Standing;
+use identity_role::Standing;
 
 fn owner_of(sandbox: &MemorySandbox, repo: &str) -> Principal {
     let asked = Query::Repo { repo: repo.into() };

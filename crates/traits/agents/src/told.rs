@@ -64,11 +64,12 @@ pub struct Stretch {
 }
 
 /// Where a stretch begins: at an earlier post, by its message id (its frame where the same
-/// conversation made it, else the time it was made), or at a time in ms.
+/// conversation made it, else the time it was made), at a time in ms, or at a frame.
 #[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
 #[borsh(use_discriminant = true)]
 #[repr(u8)]
 pub enum Since {
     Post(String) = 0,
     Time(u64) = 1,
+    Frame(u64) = 2,
 }

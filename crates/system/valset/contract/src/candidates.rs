@@ -1,11 +1,6 @@
-//! Whether more computers should validate ([`Candidates`]) and what a vote that leaves few validators risks
-//! ([`Few`]). One is enough until [`LOSES_TWO_AND_SPARES_ONE`] could validate: two or three stop whenever
-//! one is off, and four that lose one for good, or five that lose two, are three.
+//! Whether more computers should validate.
 use borsh::{BorshDeserialize, BorshSchema, BorshSerialize};
-
-use crate::GOES_ON_WITH_ONE_AWAY;
-
-pub const LOSES_TWO_AND_SPARES_ONE: usize = GOES_ON_WITH_ONE_AWAY + 2;
+pub use validators_role::{Few, LOSES_TWO_AND_SPARES_ONE};
 
 /// Whether more of a network's computers should validate it. `caught_up` counts the residents a vote could
 /// seat: the node of each said once that it had caught up, and may be off by now. `refused` is why nobody
@@ -29,28 +24,6 @@ impl Candidates {
 
     pub fn could_grow(&self) -> bool {
         self.validators < self.enough && !self.need_no_vote()
-    }
-}
-
-/// More than one validator, and fewer than are enough. The network goes on with one of them off until
-/// `spare` are lost for good and voted out: those left all have to be on.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub struct Few {
-    pub validators: usize,
-    pub spare: usize,
-}
-
-impl Few {
-    pub fn of(validators: usize) -> Option<Self> {
-        let is_few = (2..LOSES_TWO_AND_SPARES_ONE).contains(&validators);
-        is_few.then(|| Self {
-            validators,
-            spare: validators.saturating_sub(GOES_ON_WITH_ONE_AWAY - 1),
-        })
-    }
-
-    pub fn left(&self) -> usize {
-        self.validators - self.spare
     }
 }
 

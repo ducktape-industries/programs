@@ -5,13 +5,14 @@ use std::cell::RefCell;
 use std::rc::Rc;
 
 use abi::open::{Later, Open};
-use crosspond_contract::{Contract as Crosspond, Reply as Linked};
 use ducklink::{Brings, Lets, NetworkLink};
 use halo_contract as contract;
 use halo_contract::{Asking, Callers, Capability, Contract as Halo, Coordinator, Op, Share};
-use hosting_view::WorksFor;
 use program::requires::{self, Stated, StatedHalo, StatedOnAComputer};
-use programs::{Entry, Programs};
+use programs_role::{Contract as Programs, Entry, UnderName};
+use validators_role::{
+    Decision, Motion, Outcome as Went, PassedVote, VoteStands, Voted, Voter, WhichVotes,
+};
 use view::methods::{
     BlobSection, ChainDoor, DeviceInvite, HaloAt, HaloDoor, HostNavigate, HostRoute, HostSession,
     InviteCreate, InviteDevice, LinkPlace, OpBulk, OpOut, ProgramDescribe, Sectioned, Session,
@@ -20,9 +21,11 @@ use view::methods::{
 use view::testing::laid::laid;
 
 use super::*;
+use crate::hosting::WorksFor;
 
 mod limits;
 mod others;
+mod runs;
 
 const READER: u64 = 1;
 const SHELL: &str = "example/shell";
@@ -30,6 +33,8 @@ const TESTS: &str = "example/tests";
 const SILENT: &str = "example/silent";
 const LETTERS: &str = "example/letters";
 const GONE: &str = "example/gone";
+/// Nothing of it runs on a computer.
+const LEDGER: &str = "example/ledger";
 const SHED: [u8; 32] = [0x47; 32];
 const STUDIO: [u8; 32] = [0x7b; 32];
 const TEXT: &str = "duck://#ABCDEFGHJKMNPQRSTUVWXYZ23456789";
@@ -105,7 +110,11 @@ struct World {
     /// How many votes pass a motion.
     needed: u64,
     /// The votes that are open.
-    waiting: Vec<valset::Waiting>,
+    open: Vec<VoteStands>,
+    /// Which person votes for a validator, where one does.
+    people: Vec<(Vec<u8>, u64)>,
+    /// A program the network has yet to let on a computer.
+    yet_to_let: Option<&'static str>,
     /// Why halo did not take what the vote that passed last carries.
     left_out: Option<&'static str>,
 }
@@ -205,7 +214,8 @@ const PROGRAMS: [&str; 5] = [SHELL, TESTS, SILENT, LETTERS, GONE];
 
 impl World {
     fn code(&self, program: &str) -> abi::BlobId {
-        let at = PROGRAMS.iter().position(|each| *each == program).unwrap();
+        let at = PROGRAMS.iter().position(|each| *each == program);
+        let at = at.unwrap_or(0x99);
         let updates = self.since_its_update(program).count();
         abi::BlobId::Sha256([(at + updates * PROGRAMS.len()) as u8; 32])
     }
@@ -235,6 +245,26 @@ fn network_lets(world: &World, program: &str) -> contract::Grants {
         grants: world.lets(program),
         targets: Vec::new(),
     }
+}
+
+/// What the network lets a program do on computers, and what an `Op::Place` on `machine` would name of it.
+fn permitted(
+    world: &World,
+    machine: Option<&Machine>,
+    program: &str,
+) -> Option<Open<contract::Permitted>> {
+    let is_let = PROGRAMS.contains(&program) & (world.yet_to_let != Some(program));
+    let does = machine
+        .map(|machine| contract::placed_with(&world.lets(program), &[], &machine.may(program)));
+    let runs = |machine: &Machine| machine.slots.iter().any(|slot| slot.program == program);
+    is_let.then(|| {
+        Open::of(&contract::Permitted {
+            grants: network_lets(world, program),
+            optional: Vec::new(),
+            does: does.unwrap_or_default(),
+            placed: machine.is_some_and(runs),
+        })
+    })
 }
 
 fn does(world: &World, machine: &Machine, program: &str) -> contract::Does {
@@ -339,6 +369,15 @@ fn halo_answers(world: &World, query: contract::Query) -> contract::Reply {
         },
         Query::Grants { program } => Reply::Grants(Some(network_lets(world, &program))),
         Query::Optional { .. } => Reply::Optional(Vec::new()),
+        Query::Permits { programs, node } => {
+            let on = node.as_deref().and_then(machine);
+            let programs = programs.iter();
+            Reply::Permits(
+                programs
+                    .map(|program| permitted(world, on.as_ref(), program))
+                    .collect(),
+            )
+        }
         Query::Machine { key } => Reply::Machine(machine(&key).map(|machine| {
             let all = [
                 Capability::Submit,
@@ -502,57 +541,80 @@ fn applied(output: Vec<u8>) -> Submitted {
     view::testing::applied(output)
 }
 
-fn valset_answers(world: &World, query: valset::Query) -> valset::Reply {
+fn validators_answer(world: &World, query: validators_role::Query) -> validators_role::Reply {
+    use validators_role::{Query, Reply};
     match query {
-        valset::Query::Validators => valset::Reply::Validators(world.validators.clone()),
-        valset::Query::Memberships { .. } => {
-            let member = |role| move |key: &Vec<u8>| membership(key, "10.0.0.1:4000", role);
-            let validators = world.validators.iter().map(member(valset::Role::Validator));
-            let residents = world.residents.iter().map(member(valset::Role::Resident));
-            valset::Reply::Memberships(page(validators.chain(residents).collect()))
+        Query::Computers { .. } => {
+            let validators = world.validators.iter().map(|key| (key, Role::Validator));
+            let residents = world.residents.iter().map(|key| (key, Role::Resident));
+            let members = validators.chain(residents);
+            let members = members.map(|(key, role)| computer(key, Some("10.0.0.1:4000"), role));
+            computers_of(&members.collect::<Vec<_>>())
         }
-        valset::Query::Voices { key } => valset::Reply::Voices(match key == THIS {
-            true => vec![THIS.to_vec()],
-            false => Vec::new(),
-        }),
-        valset::Query::Waiting { .. } => valset::Reply::Waiting {
-            needed: world.needed,
-            page: page(world.waiting.iter().map(Open::of).collect()),
-        },
-        valset::Query::Asked { .. } => valset::Reply::Asked(page(Vec::new())),
-        valset::Query::Seating { .. } => valset::Reply::Seating(None),
-        valset::Query::Candidates => {
-            let has_enough = valset::Candidates {
-                enough: 1,
-                validators: world.validators.len() as u64,
-                caught_up: 0,
-                refused: None,
+        Query::Voters => {
+            let voters = world.validators.iter().map(|key| {
+                let person = world.people.iter().find(|(validator, _)| validator == key);
+                let person = person.map(|(_, person)| *person);
+                Open::of(&Voter {
+                    key: key.clone(),
+                    computer: person,
+                    votes: person,
+                })
+            });
+            Reply::Voters(voters.collect())
+        }
+        Query::Votes { of, .. } => {
+            let votes = match of {
+                WhichVotes::Open => world.open.iter().map(Open::of).collect(),
+                WhichVotes::These(ids) => ids.into_iter().map(|id| came(world, id)).collect(),
+                WhichVotes::Passed => panic!("the page asks for no vote it doesn't name"),
             };
-            valset::Reply::Candidates(Open::of(&has_enough))
+            Reply::Votes {
+                needed: world.needed,
+                page: page(votes),
+            }
         }
-        valset::Query::Decision { .. } => valset::Reply::Decision(Some(valset::Decision {
-            height: 4200,
-            outcome: match world.left_out {
-                Some(why) => valset::Outcome::Refused {
-                    code: "wrong_state".into(),
-                    why: why.into(),
-                },
-                None => valset::Outcome::Applied,
-            },
-        })),
         other => panic!("unexpected query: {other:?}"),
     }
 }
 
-pub(super) fn agent(number: u64, name: &str, manager: u64, acts: bool) -> identity::Profile {
-    identity::Profile {
+/// A vote that passed, and what halo made of what it carries.
+fn came(world: &World, id: Vec<u8>) -> Open<VoteStands> {
+    let outcome = match world.left_out {
+        Some(why) => Went::Refused {
+            code: "wrong_state".into(),
+            why: why.into(),
+        },
+        None => Went::Applied,
+    };
+    Open::of(&VoteStands {
+        id,
+        motion: None,
+        voters: Vec::new(),
+        from: None,
+        asked: None,
+        passed: Some(PassedVote {
+            asked_by: None,
+            at: None,
+            decision: Decision {
+                height: 4200,
+                outcome,
+            },
+            answered: 4200,
+            left_out: Vec::new(),
+        }),
+    })
+}
+
+pub(super) fn agent(number: u64, name: &str, manager: u64, acts: bool) -> identity_role::Profile {
+    identity_role::Profile {
         number,
         name: name.into(),
-        kind: identity::Kind::Program {
+        kind: identity_role::Kind::Program {
             manager,
-            category: identity::Category::Agent,
-            standing: identity::Standing::Active,
-            script: acts.then(|| identity::Script {
+            category: identity_role::Category::Agent,
+            standing: identity_role::Standing::Active,
+            script: acts.then(|| identity_role::Script {
                 calls: "example/agents".into(),
                 config: format!("/{name}"),
             }),
@@ -560,7 +622,7 @@ pub(super) fn agent(number: u64, name: &str, manager: u64, acts: bool) -> identi
     }
 }
 
-fn the_readers_agents() -> Vec<identity::Profile> {
+fn the_readers_agents() -> Vec<identity_role::Profile> {
     vec![
         agent(20, "scout", READER, true),
         agent(21, "builder", READER, true),
@@ -572,7 +634,7 @@ fn opens(signer: &[u8], machines: Vec<Machine>) -> (TestAppContext, Shared) {
 }
 
 fn opens_with(
-    agents: Vec<identity::Profile>,
+    agents: Vec<identity_role::Profile>,
     signer: &[u8],
     machines: Vec<Machine>,
 ) -> (TestAppContext, Shared) {
@@ -581,7 +643,10 @@ fn opens_with(
     (cx, world)
 }
 
-fn a_network(agents: Vec<identity::Profile>, machines: Vec<Machine>) -> (TestAppContext, Shared) {
+fn a_network(
+    agents: Vec<identity_role::Profile>,
+    machines: Vec<Machine>,
+) -> (TestAppContext, Shared) {
     let mut cx = TestAppContext::new();
     node(&mut cx);
     let world = Rc::new(RefCell::new(World {
@@ -609,7 +674,7 @@ fn a_network(agents: Vec<identity::Profile>, machines: Vec<Machine>) -> (TestApp
     cx.host()
         .handle::<Query<Halo>>(move |query| Ok(halo_answers(&halos.borrow(), query)));
     cx.host()
-        .handle::<Query<Valset>>(move |query| Ok(valset_answers(&votes.borrow(), query)));
+        .handle::<Query<Validators>>(move |query| Ok(validators_answer(&votes.borrow(), query)));
     let halos = world.clone();
     cx.host()
         .handle::<Submit<Halo>>(move |op| Ok(halo_applies(&mut halos.borrow_mut(), op)));
@@ -622,8 +687,10 @@ fn a_network(agents: Vec<identity::Profile>, machines: Vec<Machine>) -> (TestApp
     says_what_runs(&cx, &world);
     let here = world.clone();
     cx.host().handle::<ChainDoor>(move |at| {
-        assert_eq!(at, HaloAt::Computer);
-        let halo = here.borrow().here.clone();
+        let halo = match at {
+            HaloAt::Computer => here.borrow().here.clone(),
+            HaloAt::Node => None,
+        };
         Ok(halo.map(|key| HaloDoor {
             address: None,
             halo: Some(key),
@@ -634,7 +701,10 @@ fn a_network(agents: Vec<identity::Profile>, machines: Vec<Machine>) -> (TestApp
     cx.host().handle::<BlobSection>(move |ask| {
         let world = codes.borrow();
         let is_its_code = |program: &&str| schedule_view::code_id(&world.code(program)) == ask.id;
-        let program = PROGRAMS.into_iter().find(is_its_code).unwrap();
+        let Some(program) = PROGRAMS.into_iter().find(is_its_code) else {
+            let section = Some(requires::write(&Stated::default()));
+            return Ok(Some(Sectioned { section }));
+        };
         let more = world.since_its_update(program);
         let stated = Stated {
             on_a_computer: says(program),
@@ -655,11 +725,11 @@ fn a_network(agents: Vec<identity::Profile>, machines: Vec<Machine>) -> (TestApp
             text: TEXT.into(),
         })
     });
-    cx.host().handle::<Submit<identity::Identity>>(|op| {
-        let identity::Op::InviteNode { key: Some(key), .. } = op else {
+    cx.host().handle::<Submit<identity_role::Contract>>(|op| {
+        let identity_role::Op::InviteNode { key: Some(key), .. } = op else {
             panic!("not an op of the page: {op:?}");
         };
-        let made = identity::ComputerInvite {
+        let made = identity_role::ComputerInvite {
             key,
             join: JOIN.into(),
             line: None,
@@ -671,21 +741,33 @@ fn a_network(agents: Vec<identity::Profile>, machines: Vec<Machine>) -> (TestApp
 }
 
 fn says_what_runs(cx: &TestAppContext, world: &Shared) {
+    use programs_role::{Query as Asked, Reply};
     let codes = world.clone();
     cx.host().handle::<Query<Programs>>(move |query| {
-        let programs::Query::Roster = query else {
-            panic!("unexpected query: {query:?}");
-        };
         let world = codes.borrow();
-        let runs = PROGRAMS.map(|program| Entry {
+        let runs = |program: &str| Entry {
             program: program.into(),
             code: world.code(program),
             params: Vec::new(),
-        });
-        Ok(programs::Reply::Roster {
-            height: 4200,
-            programs: runs.to_vec(),
-            views: Vec::new(),
+        };
+        Ok(match query {
+            Asked::Roster => Reply::Roster {
+                height: 4200,
+                programs: PROGRAMS.map(runs).to_vec(),
+                views: Vec::new(),
+            },
+            Asked::Names { names, .. } => {
+                let names = names.into_iter().map(|name| {
+                    let is_run = PROGRAMS.contains(&name.as_str()) | (name == LEDGER);
+                    let program = is_run.then(|| runs(&name));
+                    Open::of(&UnderName {
+                        program,
+                        ..UnderName::unheld(name)
+                    })
+                });
+                Reply::Names(names.collect())
+            }
+            other => panic!("unexpected query: {other:?}"),
         })
     });
 }
@@ -843,8 +925,8 @@ fn the_line_is_made_once_copied_whole_and_shown_with_its_secret_cut() {
         1,
         "a line nobody used stands"
     );
-    let invites = cx.host().requests::<Submit<identity::Identity>>();
-    let mine = identity::Op::InviteNode {
+    let invites = cx.host().requests::<Submit<identity_role::Contract>>();
+    let mine = identity_role::Op::InviteNode {
         key: Some(vec![5; 32]),
         owner: None,
     };
@@ -876,13 +958,13 @@ const BROWSER: &str = "A browser can't make an invite.";
 fn the_network_makes_the_line(cx: &TestAppContext) {
     cx.host()
         .refuse::<InviteDevice>(view::methods::refusal::INVITE_UNSUPPORTED, BROWSER);
-    cx.host().handle::<Submit<identity::Identity>>(|op| {
-        let whole = identity::Op::InviteNode {
+    cx.host().handle::<Submit<identity_role::Contract>>(|op| {
+        let whole = identity_role::Op::InviteNode {
             key: None,
             owner: None,
         };
         assert_eq!(op, whole);
-        let made = identity::ComputerInvite {
+        let made = identity_role::ComputerInvite {
             key: vec![6; 32],
             join: JOIN.into(),
             line: Some(LINE.into()),
@@ -970,12 +1052,6 @@ const FULL_NEEDS_A_SERVER: &str =
 fn opens_with_no_server() -> (TestAppContext, Shared) {
     let (cx, world) = opens(&THIS, Vec::new());
     world.borrow_mut().servers.clear();
-    cx.host().handle::<Query<Crosspond>>(|_| {
-        Ok(Linked::Links {
-            links: Vec::new(),
-            next: None,
-        })
-    });
     (cx, world)
 }
 
@@ -1029,8 +1105,11 @@ fn where_no_server_leads_a_computer_here_a_line_that_says_nowhere_is_not_shown()
     let update = "Update Ducktape here and on that computer, then make another one.";
     assert!(shows(&cx, update), "{:?}", cx.texts());
     assert!(shows(&cx, ELSEWHERE));
+    click(&mut cx, "meeting/name");
+    let meets = "duck://workshop-0a1b2c3d/halo/meet";
+    assert_eq!(cx.host().visited(LinkPlace::Here), [meets]);
     assert!(cx.find("nodes-line-copy").is_none());
-    let kept = cx.host().requests::<Submit<identity::Identity>>();
+    let kept = cx.host().requests::<Submit<identity_role::Contract>>();
     assert!(kept.is_empty(), "{kept:?}");
     names_a_server(&mut cx, &world);
     click(&mut cx, "nodes-line-retry");
@@ -1046,7 +1125,7 @@ fn where_no_server_leads_a_computer_here_a_browser_makes_the_line_once_one_does(
     let in_the_app = "Workshop names no server yet, so a browser can't make this line. Make it in the Ducktape app.";
     assert!(shows(&cx, in_the_app), "{:?}", cx.texts());
     assert!(shows(&cx, ELSEWHERE));
-    let sent = cx.host().requests::<Submit<identity::Identity>>();
+    let sent = cx.host().requests::<Submit<identity_role::Contract>>();
     assert!(sent.is_empty(), "{sent:?}");
     names_a_server(&mut cx, &world);
     assert!(cx.find("nodes-line-copy").is_some(), "{:?}", cx.texts());
@@ -1098,14 +1177,20 @@ fn a_full_node_whose_line_this_app_cannot_make_says_where_to_add_it_and_not_to_p
     let here = "Only the machine running this node can mint its invites.";
     cx.host().refuse::<InviteCreate>("invite_unsupported", here);
     click(&mut cx, "nodes-add-computer");
-    let kept = cx.host().requests::<Submit<identity::Identity>>().len();
+    let kept = cx
+        .host()
+        .requests::<Submit<identity_role::Contract>>()
+        .len();
     assert!(shows(&cx, &words::full_node_keeps("Workshop")));
     click(&mut cx, "nodes-full");
     assert!(shows(&cx, say!(this_app_cant_make_its_line)));
     assert!(shows(&cx, here), "{:?}", cx.texts());
     assert!(says_nothing_of_a_line(&cx), "{:?}", cx.texts());
     assert!(cx.find("nodes-line-retry").is_none(), "it can't succeed");
-    let after = cx.host().requests::<Submit<identity::Identity>>().len();
+    let after = cx
+        .host()
+        .requests::<Submit<identity_role::Contract>>()
+        .len();
     assert_eq!(after, kept, "an invite nobody will use is not made");
 }
 
@@ -1192,7 +1277,7 @@ fn one_press_puts_a_program_there_for_its_owner_alone() {
     click(&mut cx, "nodes-may-0");
     let puts = placed(SHELL, &[Capability::Shell], named(&[]));
     assert_eq!(sent(&cx), [puts], "no yes beside it");
-    assert!(cx.host().requests::<Submit<Valset>>().is_empty());
+    assert!(cx.host().requests::<Submit<Validators>>().is_empty());
     assert!(is_on(&cx, "nodes-may-0"));
     let can = "It can run any command as you.";
     let alone = "Answers only you so far. An agent that needs it asks you once.";
@@ -1299,8 +1384,8 @@ fn one_program_answers_everyone_and_the_named_again() {
     assert!(cx.has_text("Answers you and scout"), "{:?}", cx.texts());
 }
 
-fn sends_work(program: &str) -> valset::Motion {
-    hosting_view::motion(&Op::SendWork {
+fn sends_work(program: &str) -> Motion {
+    crate::hosting::motion(&Op::SendWork {
         node: SHED.to_vec(),
         program: program.into(),
         sends: true,
@@ -1308,10 +1393,10 @@ fn sends_work(program: &str) -> valset::Motion {
 }
 
 /// What the reader voted for, each part of a vote by itself.
-fn voted_for(cx: &TestAppContext) -> Vec<valset::Motion> {
-    let votes = cx.host().requests::<Submit<Valset>>().into_iter();
+fn voted_for(cx: &TestAppContext) -> Vec<Motion> {
+    let votes = cx.host().requests::<Submit<Validators>>().into_iter();
     let motions = votes.flat_map(|op| {
-        let valset::Op::Vote(motion) = op else {
+        let validators_role::Op::Vote(motion) = op else {
             panic!("not a vote: {op:?}");
         };
         vote_view::open::motions(&motion)
@@ -1369,12 +1454,9 @@ fn work_that_names_no_computer_waits_until_the_network_agrees() {
     click(&mut cx, &row(SHED));
     assert_eq!(texts_of(&cx, "nodes-work-waits"), [COMES_LATER]);
     assert!(cx.find("nodes-work-ask").is_none(), "nobody can be asked");
-    world.borrow_mut().waiting = vec![valset::Waiting {
-        motion: Open::of(&sends_work(SHELL)),
-        voters: vec![OTHER.to_vec()],
-        from: valset::Later(None),
-    }];
-    cx.host().stand::<Valset>().moved();
+    let vote = voting::open_vote(Open::of(&sends_work(SHELL)), &[OTHER]);
+    world.borrow_mut().open = vec![vote];
+    cx.host().stand::<Validators>().moved();
     cx.run_until_parked();
     let so_far = format!("{COMES_LATER} 1 of 2 approved");
     assert_eq!(texts_of(&cx, "nodes-work-waits"), [so_far]);
@@ -1392,15 +1474,16 @@ fn whoever_votes_here_is_asked_for_that_work_by_a_press() {
     cx.host().fills("approvals", Some("example/approvals"));
     let guest = agent(30, "guest", 7, true);
     serve_identity(&cx, vec![(OTHER.to_vec(), 30)], vec![guest]);
+    world.borrow_mut().people = vec![(OTHER.to_vec(), 30)];
     world.borrow_mut().machines.push(open_to_everyone());
     cx.host().stand::<Halo>().moved();
     cx.run_until_parked();
     cx.host()
-        .handle::<Submit<Valset>>(|_| Ok(applied(Vec::new())));
+        .handle::<Submit<Validators>>(|_| Ok(applied(Vec::new())));
     click(&mut cx, &row(SHED));
     click(&mut cx, "nodes-work-ask");
-    let asked = cx.host().requests::<Submit<Valset>>();
-    let [valset::Op::Ask { motion, note }] = &asked[..] else {
+    let asked = cx.host().requests::<Submit<Validators>>();
+    let [validators_role::Op::Propose { motion, note, .. }] = &asked[..] else {
         panic!("one question: {asked:?}");
     };
     assert_eq!(vote_view::open::motions(motion), [sends_work(SHELL)]);
@@ -1430,8 +1513,13 @@ fn a_computer_that_has_not_said_why_it_cannot_is_given_no_reason() {
     silent.says_why = false;
     let (mut cx, _) = opens(&THIS, vec![silent]);
     click(&mut cx, &row(SHED));
-    let told = texts_of(&cx, "nodes-may-0-why");
-    assert_eq!(told, ["shed cannot do this yet, and has not said why."]);
+    let told = texts_of(&cx, "nodes-may-0-why").join("");
+    assert!(
+        told.starts_with("shed cannot do this yet, and has not said why. "),
+        "{told}"
+    );
+    let its_file = format!("add {} to it", Capability::Shell.as_str());
+    assert!(told.contains(&its_file), "{told}");
     assert_eq!(cx.interactivity("nodes-may-0").aria.disabled, Some(true));
 }
 
@@ -1477,7 +1565,7 @@ fn what_is_on_and_lost_what_it_needs_stays_on_and_names_what_is_missing() {
 }
 
 #[test]
-fn what_gets_there_from_software_is_said_in_a_fold_and_has_a_switch_once_it_stands_there() {
+fn what_has_a_page_of_its_own_is_said_in_a_fold_and_has_a_switch_once_it_stands_there() {
     let mut works = shed();
     works.lets(LETTERS);
     works.slots = vec![sent_its_work(slot(4, LETTERS, None))];
@@ -1519,8 +1607,8 @@ fn what_gets_there_from_software_is_said_in_a_fold_and_has_a_switch_once_it_stan
     );
     click(&mut cx, &app(LETTERS));
     let opened = cx.host().visited(LinkPlace::Here);
-    let software = "duck://workshop-0a1b2c3d/@ducktape-industries/updates/example/letters";
-    assert_eq!(opened, [software]);
+    let where_it_runs = "duck://workshop-0a1b2c3d/halo/run/example/letters";
+    assert_eq!(opened, [where_it_runs]);
     click(&mut cx, "nodes-more-apps");
     assert!(cx.find(&app(LETTERS)).is_none());
 }
@@ -1660,11 +1748,11 @@ fn a_press_on_a_switch_sends_what_the_page_has_read_and_reads_nothing_first() {
         let (mut cx, world) = opens(&THIS, vec![open_to_everyone()]);
         votes_on(&cx, &world);
         world.borrow_mut().needed = needed;
-        cx.host().stand::<Valset>().moved();
+        cx.host().stand::<Validators>().moved();
         updated(&mut cx, &world, TESTS);
         click(&mut cx, &row(SHED));
         cx.host().never::<Query<Halo>>();
-        cx.host().never::<Query<Valset>>();
+        cx.host().never::<Query<Validators>>();
         cx.host().never::<ProgramDescribe>();
         click(&mut cx, "nodes-may-1");
         assert_eq!(sent(&cx).len(), 1, "{needed} votes");
@@ -1735,7 +1823,7 @@ fn updated(cx: &mut TestAppContext, world: &Shared, program: &'static str) {
 
 fn passed(world: &mut World, op: Op) {
     match op {
-        Op::ChangeGrants { program, add, .. } => {
+        Op::Permit { program, add, .. } => {
             let runs =
                 |machine: &&Machine| machine.slots.iter().any(|slot| slot.program == program);
             let is_let = |machine: &Machine| {
@@ -1764,17 +1852,17 @@ fn passed(world: &mut World, op: Op) {
 
 fn votes_on(cx: &TestAppContext, world: &Shared) {
     let halos = world.clone();
-    cx.host().handle::<Submit<Valset>>(move |op| {
-        let valset::Op::Vote(motion) = op else {
+    cx.host().handle::<Submit<Validators>>(move |op| {
+        let validators_role::Op::Vote(motion) = op else {
             panic!("not a vote of the page: {op:?}");
         };
         for motion in vote_view::open::motions(&motion) {
-            let valset::Motion::Role { op, .. } = motion else {
+            let Motion::Role { op, .. } = motion else {
                 panic!("not a vote of the page: {motion:?}");
             };
             passed(&mut halos.borrow_mut(), abi::decode(&op).unwrap());
         }
-        Ok(applied(abi::encode(&valset::Voted::Enacted)))
+        Ok(applied(abi::encode(&Voted::Enacted)))
     });
     cx.host().handle::<ChainTx>(|_| {
         let took = |program: &str, output, nested| Receipt {
@@ -1783,11 +1871,7 @@ fn votes_on(cx: &TestAppContext, world: &Shared) {
             events: Vec::new(),
             nested,
         };
-        let vote = took(
-            valset::PROGRAM,
-            abi::encode(&valset::Voted::Enacted),
-            Vec::new(),
-        );
+        let vote = took(VALSET, abi::encode(&Voted::Enacted), Vec::new());
         let act = took(abi::bulk::PROGRAM, Vec::new(), vec![vote]);
         Ok(Some(Located {
             tx: Tx {
@@ -1803,18 +1887,18 @@ fn votes_on(cx: &TestAppContext, world: &Shared) {
 fn the_readers_vote_passes_alone(cx: &mut TestAppContext, world: &Shared) {
     world.borrow_mut().needed = 1;
     votes_on(cx, world);
-    cx.host().stand::<Valset>().moved();
+    cx.host().stand::<Validators>().moved();
     cx.run_until_parked();
 }
 
-fn lets_ask_for_keys() -> valset::Motion {
-    hosting_view::motion(&Op::ChangeGrants {
+fn lets_ask_for_keys() -> Motion {
+    crate::hosting::motion(&Op::Permit {
         program: SHELL.into(),
         add: contract::Grants {
             grants: vec![Capability::Secrets],
             targets: Vec::new(),
         },
-        remove: contract::Grants::default(),
+        optional: Vec::new(),
     })
 }
 
@@ -1852,7 +1936,7 @@ fn a_yes_the_network_has_yet_to_follow_says_what_it_waits_for() {
     updated(&mut cx, &world, SHELL);
     click(&mut cx, &format!("nodes-more-{SHELL}"));
     assert_eq!(sent(&cx), [lets_keep_keys()]);
-    assert!(cx.host().requests::<Submit<Valset>>().is_empty());
+    assert!(cx.host().requests::<Submit<Validators>>().is_empty());
     assert!(!cx.has_text(ASKS_FOR_KEYS), "{:?}", cx.texts());
     assert!(shows(&cx, KEYS_LATER), "{:?}", cx.texts());
     assert!(shows(&cx, "It can run any command as you."));
@@ -1870,7 +1954,7 @@ fn the_last_of_the_readers_computers_to_be_let_brings_the_vote() {
     click(&mut cx, &row(SHED));
     updated(&mut cx, &world, SHELL);
     click(&mut cx, &format!("nodes-more-{SHELL}"));
-    assert!(cx.host().requests::<Submit<Valset>>().is_empty());
+    assert!(cx.host().requests::<Submit<Validators>>().is_empty());
     assert!(shows(&cx, KEYS_LATER), "{:?}", cx.texts());
     click(&mut cx, &row(STUDIO));
     click(&mut cx, &format!("nodes-more-{SHELL}"));
@@ -1952,7 +2036,7 @@ fn removing_one_that_keeps_the_network_says_what_goes_and_what_stays() {
         };
         let (mut cx, world) = opens(&THIS, vec![keeps]);
         world.borrow_mut().residents = vec![RESIDENT.to_vec()];
-        cx.host().stand::<Valset>().moved();
+        cx.host().stand::<Validators>().moved();
         click(&mut cx, &row(SHED));
         click(&mut cx, "nodes-computer-remove");
         assert_eq!(cx.has_text(ends), votes, "{:?}", cx.texts());
@@ -1976,7 +2060,7 @@ fn the_only_validator_says_why_it_stays_in_place_of_the_press() {
     click(&mut cx, &row(SHED));
     assert!(cx.find("nodes-computer-remove").is_some());
     world.borrow_mut().validators = vec![OTHER.to_vec()];
-    cx.host().stand::<Valset>().moved();
+    cx.host().stand::<Validators>().moved();
     cx.run_until_parked();
     assert!(cx.find("nodes-computer-remove").is_none());
     assert!(cx.has_text(&words::STAYS), "{:?}", cx.texts());

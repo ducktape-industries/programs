@@ -361,7 +361,7 @@ fn whoever_votes_hears_what_one_computer_off_does_to_so_few_validators() {
 fn a_vote_that_takes_a_computer_out_whole_says_so_alone_and_among_others() {
     let store = network();
     let role = abi::role::HALO.to_owned();
-    let op = abi::encode(&halo_contract::Op::TakeOut { node: key(4) });
+    let op = abi::encode(&halo_role::Op::TakeOut { node: key(4) });
     let among_others = Part::Role {
         role: role.clone(),
         op: op.clone(),

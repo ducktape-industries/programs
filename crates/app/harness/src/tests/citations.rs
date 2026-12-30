@@ -61,7 +61,7 @@ fn agent_posts_and_edits_go_up_whatever_their_citation_form_or_code_length() {
     assert!(bare.text.contains("msg 224"), "{}", bare.text);
     let code = posted(&world, thread, "code");
     assert_eq!(code.text.matches("let x = 1;").count(), 11, "{}", code.text);
-    let edit = json!({"edit": {"resource": {"program": chat::PROGRAM, "kind": "room", "id": crate::rooms::room(&message_of(&bare))}, "seq": bare.seq,
+    let edit = json!({"edit": {"resource": {"program": chat::PROGRAM, "kind": "room", "id": crate::timelines::room(&message_of(&bare))}, "seq": bare.seq,
         "blocks": ::conversations::parse_message("now message 224"), "base_rev": null}});
     schedule::turn(
         &world,
@@ -115,7 +115,7 @@ fn a_post_carries_explicit_source_data_into_the_message_block() {
         (9, "remove-source", "No reference now.", Vec::new()),
     ] {
         let edit = json!({"edit": {
-            "resource": {"program": chat::PROGRAM, "kind": "room", "id": crate::rooms::room(&message_of(&row))}, "seq": row.seq,
+            "resource": {"program": chat::PROGRAM, "kind": "room", "id": crate::timelines::room(&message_of(&row))}, "seq": row.seq,
             "blocks": ::conversations::parse_message(text), "base_rev": null
         }});
         schedule::turn(

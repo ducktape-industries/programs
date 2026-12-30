@@ -11,7 +11,7 @@ const LONG: &str = "Everything we decided about the winter release and why";
 fn drawn(folder_name: &str, title: &str) -> [(f32, f32); 2] {
     let tree = Rc::new(Tree::default());
     tree.put(Parent::Top, folder(1, folder_name));
-    tree.put(Parent::Folder(1), filed("chat/notes", Parent::Folder(1)));
+    tree.put(Parent::Folder(1), filed("chat/notes"));
     let mut cx = TestAppContext::new();
     workspace_host(&cx, &tree);
     seated(&mut cx).send(opened(0, "chat", "notes", title));

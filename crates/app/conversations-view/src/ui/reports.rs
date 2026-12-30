@@ -1,13 +1,13 @@
 //! What was reported to whoever runs the network: the reports beside the picked one under a
 //! pointer, one page over the other under a finger, and the dialogs over both.
 use conversations_contract::ReportRow;
-use identity_contract::Standing;
+use identity_role::Standing;
 use view::design::{Kind, Ladder, Nav, rem, space};
 use view::prelude::*;
 use view::{Div, FontWeight, Rems, Stateful, relative};
 
 use super::Back;
-use crate::reports::{Message, accused, place};
+use crate::reports::{Message, place};
 use crate::{Conversation, words};
 
 const LIST: Rems = rem(272.);
@@ -247,7 +247,7 @@ fn line(
 fn title(chat: &Conversation, row: &ReportRow) -> String {
     let sealed = row.text.as_deref() == Some(conversations_contract::SEALED);
     let author = row.author.as_ref();
-    match (row.seq, accused(row), author) {
+    match (row.seq, chat.accused(row), author) {
         (Some(_), _, _) if sealed => say!(message_in_sealed_conversation).to_owned(),
         (Some(_), Some(account), _) => say!(message_by_account, account = chat.called(account)),
         (Some(_), None, Some(author)) => {
@@ -310,7 +310,7 @@ fn detail(
     let deleted = (chat.reports.message() == Message::Deleted && row.seq.is_some())
         .then(|| caption(words::REPORTED_DELETED.to_owned()));
     let trust = chat.trust_held().get();
-    let refused = accused(row).and_then(|account| trust.problem(account));
+    let refused = chat.accused(row).and_then(|account| trust.problem(account));
     let problem = refused.or_else(|| {
         let undialogued = !chat.reports.deleting;
         chat.reports.problem.as_deref().filter(|_| undialogued)
@@ -359,7 +359,9 @@ fn acts(
     theme: &Theme,
 ) -> Option<Div> {
     let message = row.seq.map(|_| chat.reports.message());
-    let someone = accused(row).filter(|account| chat.my_account() != Some(*account));
+    let someone = chat
+        .accused(row)
+        .filter(|account| chat.my_account() != Some(*account));
     let mut offered: Vec<AnyElement> = Vec::new();
     if message == Some(Message::Stands) {
         let open = cx.listener(|chat, _: &ClickEvent, _, cx| chat.open_reported(cx));
@@ -470,7 +472,7 @@ fn with_delete(
     let row = chat.reports.shown().filter(|_| chat.reports.deleting);
     let sending = chat.reports.sending;
     let dialog = row.map(|row| {
-        let name = match (accused(row), row.author.as_ref()) {
+        let name = match (chat.accused(row), row.author.as_ref()) {
             (Some(account), _) => chat.called(account),
             (None, Some(author)) => chat.names().author(author),
             (None, None) => String::new(),

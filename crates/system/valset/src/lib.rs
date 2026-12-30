@@ -12,6 +12,7 @@ mod by_trait;
 mod confirming;
 mod entrusted;
 mod followed;
+mod hearing;
 mod kept;
 mod links;
 mod notices;
@@ -28,6 +29,8 @@ mod tests;
 mod together;
 mod turns;
 mod upgrade;
+mod voters;
+mod whole;
 
 pub use program::Valset;
 pub use valset_contract::*;
@@ -98,6 +101,12 @@ pub fn describe(op: &Op) -> describe::Description {
             let (title, mut fields) = voted("Ask for approval", motion);
             fields.push(field("note", Value::text(note)));
             fields.push(field("from", Value::text(from)));
+            (title, fields)
+        }
+        Op::Propose { motion, note, from } => {
+            let (title, mut fields) = voted("Ask for approval", motion);
+            fields.push(field("note", Value::text(note)));
+            fields.extend(from.as_ref().map(|from| field("from", Value::text(from))));
             (title, fields)
         }
         Op::Decline(motion) => voted("Decline", motion),

@@ -1,11 +1,28 @@
 //! The one line of work nobody waits for, such as the older rows an upgrade moves: a run a block for
 //! the whole network, the programs taking turns, so that it costs a block the same however many of
 //! them have such work. The first in the line has its turn as an ordinary entry due the next block.
-use program::{Error, ExecCtx, ProgramId, QueryCtx};
+use program::{Error, ExecCtx, ProgramId, QueryCtx, invalid};
 
 use crate::EntryId;
 use crate::rules::{entry, numbered, sweep};
 use crate::state::{DUE, InTurn, LINE, TURN};
+
+/// The line keeps a program and an op of its own, and says nothing of how a run went.
+pub(crate) fn of_its_own(ctx: &ExecCtx, target: &str, hears: bool) -> Result<(), Error> {
+    let program = ctx.env().sending_program()?;
+    let another = target != program;
+    if another {
+        return Err(invalid(format!(
+            "a run in turn is an op of the asker's own, {program}'s, not {target}'s"
+        )));
+    }
+    if hears {
+        return Err(invalid(
+            "a run in turn tells nobody how it went: book it with told null",
+        ));
+    }
+    Ok(())
+}
 
 /// A program that stands in the line keeps its place there, and its last ask counts.
 pub(crate) fn schedule(ctx: &ExecCtx, payload: Vec<u8>) -> Result<(), Error> {

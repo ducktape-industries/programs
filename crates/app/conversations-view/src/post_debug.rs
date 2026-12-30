@@ -42,7 +42,7 @@ impl Conversation {
             return None;
         }
         let post = message.post.as_ref()?;
-        let mut parts = vec![format!("C{}", post.conversation)];
+        let mut parts = vec![format!("C{}", post.work.conversation)];
         if let Some(made) = &post.made {
             parts.push(made.model.clone());
             let effort = made.effort.as_ref();

@@ -6,7 +6,7 @@ use std::collections::BTreeMap;
 
 use ::program::{AccountNumber, Error, ProgramId, QueryCtx};
 use abi::open::Open;
-use identity_contract::CallsAccount as _;
+use identity_role::CallsAccount as _;
 use personal_trait::keeping::Keeper;
 use shareable_trait::{File, PART, Part, Shareable, Shown};
 

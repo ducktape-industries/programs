@@ -7,19 +7,19 @@ use view::wire::Node;
 
 // Ada (1), Rae (2), Tal (4) and Wren (9), each with a picture.
 fn pictured(cx: &mut TestAppContext) {
-    let account = |number: u64| identity::Account {
+    let account = |number: u64| identity_role::Account {
         number,
-        card: identity::Card {
+        card: identity_role::Card {
             name: String::new(),
             avatar: Some(abi::BlobId::Sha256([number as u8; 32])),
             bio: None,
             updated_at: 0,
         },
-        control: identity::mock::user(number),
+        control: identity_role::mock::user(number),
     };
     let faces = [1, 2, 4, 9].map(account);
     cx.host().handle::<ProgramQuery<Identity>>(move |query| {
-        let answered = identity::mock::held(&faces, &query);
+        let answered = identity_role::mock::held(&faces, &query);
         Ok(answered.unwrap_or_else(|| panic!("unexpected identity query: {query:?}")))
     });
     cx.host()

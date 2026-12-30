@@ -83,12 +83,7 @@ impl Awaiting for SpeechHalo {
     async fn execute(ctx: Ctx, event: Event) -> Result<(), Error> {
         if let Event::Placed { .. } | Event::Unfinished { .. } = event {
             let placement: Placement = hosted::placement(&ctx).await?;
-            halo_queue::placed_follow_assigned(&ctx, &placement.node).await?;
-            let lost = Op::Lost {
-                node: Vec::new(),
-                limit: 0,
-            };
-            return halo_queue::placed_hears(&ctx, &lost, &Op::Hear).await;
+            return halo_queue::placed_follow_assigned(&ctx, &placement.node).await;
         }
         let assigned = halo_queue::placed_assigned(&ctx, event)?;
         let Some(mut assigned) = assigned else {

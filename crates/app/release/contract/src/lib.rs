@@ -279,7 +279,7 @@ pub mod op {
             delivery: Delivery,
         } = 13,
         #[deprecated(
-            note = "release schedules with programs' ScheduleAfter and hears at the subscriptions role how each Set ends"
+            note = "release schedules with programs' Schedule and hears at the subscriptions role how each Set ends"
         )]
         #[tool_op(
             ends = at_once,
@@ -287,7 +287,7 @@ pub mod op {
         )]
         SetEnded {
             arrival: u64,
-            ended: programs_contract::ChangeEnded,
+            ended: programs_role::ChangeEnded,
         } = 14,
         #[tool_op(
             ends = at_once,
@@ -307,7 +307,7 @@ pub mod op {
         )]
         JudgeRefused {
             arrival: u64,
-            refused: scheduler_contract::RunRefused,
+            refused: scheduler_role::RunRefused,
         } = 17,
         #[tool_op(
             ends = at_once,
@@ -356,7 +356,7 @@ pub mod op {
         NotAsked {
             link: LinkId,
             channel: String,
-            refused: scheduler_contract::RunRefused,
+            refused: scheduler_role::RunRefused,
         } = 24,
         #[tool_op(ends = at_once, description = "Change auto or ring of a followed channel and leave the other: one left out or null stays as it is, and who may is as in settings. auto false over the link follows answers turns automatic updates off.", example = crate::examples::settings_edit)]
         SettingsEdit {

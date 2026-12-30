@@ -97,7 +97,7 @@ pub(super) fn seen(share: Share, used: ComputerUse, touch: bool) -> TestAppConte
     lent(&cx, Some(share), Some(MOST));
     answers(&cx, Some(used), vec![out_of_memory(40), passed(39)]);
     cx.host().stand::<compute::Compute>().moved();
-    cx.host().stand::<halo_contract::Contract>().moved();
+    cx.host().stand::<halo_role::Contract>().moved();
     if !touch {
         cx.simulate_resize(1100., 700.);
     }
@@ -186,7 +186,7 @@ fn a_computer_without_a_limit_shows_what_is_used_and_the_most_it_is_set_up_to_gi
         ],
     );
     lent(&cx, Some(Share::default()), None);
-    cx.host().stand::<halo_contract::Contract>().moved();
+    cx.host().stand::<halo_role::Contract>().moved();
     cx.run_until_parked();
     let measured = format!(
         "What garage uses. Its owner set no limit. Measured at {}.",

@@ -25,8 +25,8 @@ pub(crate) const MOVES: &[Move] = &[
     Move::new("cancelled runs that waited for their node", |ctx, _| {
         Ok(moves::more(crate::migrate::still_stopping(ctx)?))
     }),
-    Move::new("checks told of as runs", |ctx, _| {
-        Ok(moves::more(crate::migrate::told_as_runs(ctx, PAGE)?))
+    Move::new("checks run in words nobody hears ended", |ctx, _| {
+        Ok(moves::more(crate::migrate::unheard_checks(ctx, PAGE)?))
     }),
     Move::new("offers by toolchain", |ctx, _| {
         let whole = crate::note_offerings(ctx, u64::from(PAGE))?;

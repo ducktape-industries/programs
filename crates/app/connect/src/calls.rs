@@ -13,9 +13,9 @@ use ::program::{
     AccountNumber, Ctx, Error, ExecCtx, QueryCtx, already_exists, corrupt, wrong_state,
 };
 use abi::open::Open;
-use awaits_contract::{Answer, AwaitedCall, CallBrought, CallCame, Ends, Ticket, WorkEnd};
+use awaits_role::{Answer, AwaitedCall, CallBrought, CallCame, Ends, Ticket, WorkEnd};
 
-use crate::rules::{of_this_node, own};
+use crate::rules::{notes_a_reader_key, of_this_node, own};
 use crate::state::{CALLS, CALLS_OF};
 use crate::{CallGlance, CallRow, Op, PageRequest, PageRows, Stands};
 
@@ -26,7 +26,9 @@ pub(crate) fn sent_on(
     target: &str,
     payload: Vec<u8>,
 ) -> Result<Call, Error> {
-    let asked_by_connect = pending_trait::sent_on(ctx, &ctx.runs_as(target)?, name, &payload);
+    let runs = ctx.runs_as(target)?;
+    notes_a_reader_key(ctx, &runs, &payload)?;
+    let asked_by_connect = pending_trait::sent_on(ctx, &runs, name, &payload);
     Ok(match asked_by_connect {
         Some(sent_on) => ctx.call_raw_as(account, target, sent_on.bytes()),
         None => ctx.carry_raw_as(account, target, payload),

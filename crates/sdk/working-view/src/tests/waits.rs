@@ -54,16 +54,16 @@ impl Render for Reader {
 fn a_node() -> TestAppContext {
     let cx = TestAppContext::new();
     cx.host()
-        .handle::<Query<programs_contract::Contract>>(|query| match query {
-            programs_contract::Query::Program(name) => Ok(programs_contract::Reply::Program {
+        .handle::<Query<programs_role::Contract>>(|query| match query {
+            programs_role::Query::Program(name) => Ok(programs_role::Reply::Program {
                 height: 1,
-                entry: (name == forge::PROGRAM).then(|| programs_contract::Entry {
+                entry: (name == forge::PROGRAM).then(|| programs_role::Entry {
                     code: abi::BlobId::Sha256([1; 32]),
                     program: name,
                     params: Vec::new(),
                 }),
             }),
-            programs_contract::Query::Views { .. } => Ok(view::testing::no_view_alone()),
+            programs_role::Query::Names { names, .. } => Ok(programs_role::mock::held(names, None)),
             query => panic!("unexpected programs query: {query:?}"),
         });
     cx.host().handle::<BlobSection>(|_| {

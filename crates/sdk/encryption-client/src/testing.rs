@@ -6,112 +6,22 @@ use std::collections::BTreeSet;
 use std::rc::Rc;
 
 use ::program::{ExecCtx, Interface, Program, QueryCtx};
-use borsh::{BorshDeserialize, BorshSchema, BorshSerialize};
-use encryption_contract::{Ask, KEY_BEHIND, NO_KEY, Op, PROGRAM, Resource, Sealed, Until};
+use encryption_contract::{Op, PROGRAM};
+use encryption_role::{Ask, KEY_BEHIND, NO_KEY, Resource, Sealed, Until};
 use error::Error;
 use futures::FutureExt;
-use mls_contract::{ACCOUNT_KEY_KIND, AccountKey, AccountKeyMoved, AccountNumber, Answer, Stand};
+use mls_role::{AccountNumber, Answer};
+use other_mls::Keyring;
+pub use other_mls::Op as Own;
 use program::abi;
 use rig::Network;
-use seal::account::{At, Opening, SCHEME};
-use store::Map;
-use subscriptions_trait::Announced;
+use seal::account::{At, Opening};
 use view::methods::{AskDevice, WaitDevice, decode, encode};
 use view::testing::FakeHost;
 
 use crate::{Client, Opener, Usable};
 
-pub const KEYRING: &str = "a-keyring";
-
-/// What becomes of an account's own key.
-#[derive(Clone, Copy, Debug, BorshSerialize, BorshDeserialize, BorshSchema)]
-pub enum Own {
-    /// A device of the account makes the next version.
-    Makes(AccountNumber),
-    /// A device leaves the account, which had every version until now.
-    LosesADevice(AccountNumber),
-}
-
-const KEYS: Map<AccountNumber, (u32, u32)> = Map::new("own/");
-
-struct Keyring;
-
-fn secret(account: AccountNumber, version: u32) -> [u8; 32] {
-    let mut secret = [version as u8; 32];
-    secret[..8].copy_from_slice(&account.to_le_bytes());
-    secret
-}
-
-impl Program for Keyring {
-    const NAME: &'static str = KEYRING;
-    type Op = Own;
-    type Query = mls_contract::Query;
-    type Reply = mls_contract::Reply;
-
-    fn execute(ctx: &ExecCtx, op: Own) -> Result<(), Error> {
-        let (Own::Makes(account) | Own::LosesADevice(account)) = op;
-        let (newest, left) = KEYS.get(ctx, &account)?.unwrap_or_default();
-        let now = match op {
-            Own::Makes(_) => (newest + 1, left),
-            Own::LosesADevice(_) => (newest, newest),
-        };
-        KEYS.put(ctx, &account, &now);
-        let moved = AccountKeyMoved {
-            account,
-            version: (now.0 > now.1).then_some(now.0),
-            left: (now.1 > 0).then_some(now.1),
-        };
-        let address = ducklink::path(KEYRING, &[&account.to_string()]);
-        let announced = Announced {
-            addresses: address.into_iter().collect(),
-            kind: ACCOUNT_KEY_KIND.to_owned(),
-            by: None,
-            text: "a key moved".to_owned(),
-            settles: false,
-            asks: false,
-            closed: false,
-            related: Vec::new(),
-            event: abi::encode(&moved),
-        };
-        subscriptions_trait::announce(ctx, announced, None);
-        Ok(())
-    }
-
-    fn query(ctx: &QueryCtx, asked: Self::Query) -> Result<Self::Reply, Error> {
-        use mls_contract::{Query as Q, Reply as R};
-        let own = |account: AccountNumber| -> Result<(u32, u32), Error> {
-            Ok(KEYS.get(ctx, &account)?.unwrap_or_default())
-        };
-        Ok(match asked {
-            Q::Keys { accounts } => {
-                let key = |account: &AccountNumber| {
-                    let (newest, left) = own(*account)?;
-                    Ok((newest > left).then(|| AccountKey {
-                        version: newest,
-                        scheme: SCHEME.to_owned(),
-                        public: Opening::of(&secret(*account, newest)).sealing_key(),
-                    }))
-                };
-                let keys: Result<_, Error> = accounts.iter().map(key).collect();
-                R::Keys(keys?)
-            }
-            Q::Stand { keys } => {
-                let stand = |(account, version): &(AccountNumber, u32)| {
-                    let (newest, left) = own(*account)?;
-                    Ok(match *version {
-                        version if version <= left => Stand::Left,
-                        version if version == newest => Stand::Live,
-                        version if version < newest => Stand::Replaced,
-                        _ => Stand::Left,
-                    })
-                };
-                let stand: Result<_, Error> = keys.iter().map(stand).collect();
-                R::Stand(stand?)
-            }
-            other => panic!("nobody asks this keyring {other:?}"),
-        })
-    }
-}
+pub const KEYRING: &str = <Keyring as Program>::NAME;
 
 pub const KEEPER: &str = "a-keeper";
 
@@ -144,9 +54,9 @@ pub fn founds<Scheduler: Program, Subscriptions: Program, Encryption: Program>(n
     seats::<Subscriptions>(net);
     net.give_role(subscriptions_trait::NAME, Subscriptions::NAME);
     net.seat::<Keyring>(KEYRING);
-    net.give_role(mls_contract::ROLE, KEYRING);
+    net.give_role(mls_role::ROLE, KEYRING);
     net.seat::<Encryption>(PROGRAM);
-    net.give_role(encryption_contract::ROLE, PROGRAM);
+    net.give_role(encryption_role::ROLE, PROGRAM);
     net.init(PROGRAM, &()).expect("encryption begins");
     net.seat::<Keeper>(KEEPER);
 }
@@ -184,7 +94,7 @@ pub struct OnNet {
 
 impl Client for OnNet {
     async fn query<A: program::Ask + 'static>(&self, ask: A) -> Result<A::Reply, Error> {
-        let program = match A::Program::ROLE == Some(mls_contract::ROLE) {
+        let program = match A::Program::ROLE == Some(mls_role::ROLE) {
             true => KEYRING,
             false => A::Program::NAME,
         };
@@ -209,7 +119,7 @@ impl Client for OnNet {
             version,
             label: &label,
         };
-        let opening = Opening::of(&secret(self.account, version));
+        let opening = Opening::of(&other_mls::secret(self.account, version));
         let opened = opening.open(&sealed, &at);
         Ok(opened.map_or(Answer::Broken, Answer::Plain))
     }
@@ -300,7 +210,7 @@ impl Device {
     pub fn answers(&self, host: &FakeHost, program: &str) {
         let (device, asker) = (self.clone(), program.to_owned());
         host.handle::<AskDevice>(move |asked| {
-            assert_eq!(asked.to, encryption_contract::ROLE);
+            assert_eq!(asked.to, encryption_role::ROLE);
             let ask = decode(&asked.body).map_err(view::host::malformed)?;
             device.answer(&asker, ask)
         });
@@ -317,9 +227,9 @@ impl Device {
     pub fn opens(&self, host: &FakeHost) {
         let device = self.clone();
         host.handle::<AskDevice>(move |asked| {
-            assert_eq!(asked.to, mls_contract::ROLE);
+            assert_eq!(asked.to, mls_role::ROLE);
             let ask = decode(&asked.body).map_err(view::host::malformed)?;
-            let mls_contract::Ask::Open {
+            let mls_role::Ask::Open {
                 version,
                 label,
                 sealed,
@@ -333,7 +243,7 @@ impl Device {
         let device = self.clone();
         host.handle_or_hold::<WaitDevice>(move |asked| {
             let ask = decode(&asked.body);
-            let Ok(mls_contract::Ask::Wait { version }) = ask else {
+            let Ok(mls_role::Ask::Wait { version }) = ask else {
                 panic!("only a wait is waited for: {ask:?}")
             };
             let is_here = !device.opener.client().lacks.borrow().contains(&version);

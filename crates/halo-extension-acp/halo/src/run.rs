@@ -12,7 +12,6 @@ use abi::BlobId;
 use abi::role::halo::http::Response;
 use abi::role::halo::{ApprovedAsk, ApprovedSaid, ApprovedStart, MAX_PAGE};
 use acp::{FIRST_WORDS, Handed, ITS_OWN_CHOICE, Op, PROGRAM, SESSIONS, Stage, UNDER_WAY};
-use halo_contract::tables::APPROVED;
 use halo_queue::Call;
 use model_wire::{Class, Failure, Message, Request, Shown, Stop, Tool, Usage, UserBlock};
 use program::{Ctx, Error, decoded};
@@ -248,10 +247,9 @@ impl Turn {
         pictures.map_err(|why| Failure::new(Class::Wire, why))?;
         let name = request.cache_key.clone().unwrap_or_default();
         let program = ctx.env().program.clone();
-        let halo = ctx.env().role(abi::role::HALO).map_err(unread)?.clone();
-        let of_this_command = (node.to_vec(), program.clone(), handed.command.clone());
-        let approved = APPROVED.row_of(ctx, &halo, &of_this_command);
-        let Some(approved) = approved.map_err(unread)? else {
+        let commands = halo_role::placed_commands_of(ctx, &program, node).await;
+        let mut commands = commands.map_err(unread)?.into_iter();
+        let Some(approved) = commands.find(|command| command.name == handed.command) else {
             return Err(unapproved(&handed.command));
         };
         let remembered = SESSIONS.row_of(ctx, &program, &(handed.agent, name.clone()));
@@ -259,7 +257,7 @@ impl Turn {
         let session = remembered
             .filter(|talk| (talk.node.as_slice(), &talk.command) == (node, &handed.command));
         let adapters = adapting::every(ctx).await.map_err(unread)?;
-        let adapter = adapting::who_knows(ctx, &handed, &approved.file, &adapters)
+        let adapter = adapting::who_knows(ctx, &handed, &approved.command.file, &adapters)
             .map_err(|why| Failure::new(Class::Provider, why))?;
         let started = hosted::start(ctx, call.id, handed.command.clone()).await;
         let command = match started.map_err(unread)? {
@@ -271,14 +269,14 @@ impl Turn {
                     sha256,
                 };
                 let _ = hosted::land(ctx, &changed).await;
-                let had_a_file = approved.sha256.is_some();
+                let had_a_file = approved.command.sha256.is_some();
                 return Err(another(&handed.command, had_a_file, &sha256));
             }
         };
         let tools = request.tools.clone();
         let talk = Talk::of(Asked {
             request,
-            folder: approved.folder,
+            folder: approved.command.folder,
             session: session.map(|talk| talk.session),
             questions_allowed: handed.questions_allowed,
             sign_ins: adapting::sign_ins(&adapters),

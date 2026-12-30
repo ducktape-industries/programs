@@ -1,27 +1,23 @@
-//! Acting as a person who let one do so. A person entrusts ops, each by its name in the program that
-//! has it, to an account or to whoever owns the network. That account then has identity send such an
-//! op as the person (`ActFor`), and a program that does an op of its own for the person asks first
-//! (`UseEntrusted`). Either is written down, as is what somebody asked who needn't ask (`agreed`), so the
-//! program an op reaches (`SentBy`) and a screen that shows it later (`HadSent`) learn here who had it
-//! sent. No op of identity's own is ever entrusted, so
-//! what an account is, its keys and these rights stay the person's.
+//! What a person entrusts. Ops, each by its name in the program that has it, to an account or to whoever
+//! owns the network; and what was done as somebody by anyone they let (`acting`), so that the program an
+//! op reaches and a screen that shows it later learn here who had it done (`DoneBy`). No op of identity's
+//! own is ever entrusted, so what an account is, its keys and these rights stay the person's.
 use ::program::schema::Types as _;
-use ::program::{
-    Call, Ctx, Error, ExecCtx, QueryCtx, invalid, not_found, schema, unauthorized, wrong_state,
-};
+use ::program::{Error, ExecCtx, QueryCtx, invalid, not_found, schema, unauthorized, wrong_state};
 use abi::ProgramId;
 use abi::open::Open;
-use awaits_contract::{AwaitedCall, BringTo, Ends as _};
 use borsh::{BorshDeserialize, BorshSchema, BorshSerialize};
 use borsh_json::{Interface, spelled, variant};
-use ownership_contract::network_owners;
+use ownership_role::network_owners;
 use store::{Item, Map, Set};
 
-use crate::agreed::{AGREED, agreed};
+use crate::acting::Named;
+use crate::agreed::AGREED;
 use crate::refusals::{called, sent_by};
 use crate::rules::{NAMES, account, acting, last_manager_of, may_act};
 use crate::{
-    AccountNumber, Being, DoneFor, Entrusted, Holder, NamedOp, PageRequest, PageResponse, SentAt,
+    AccountNumber, DoneFor, Entrusted, Holder, NamedOp, Nature, PageRequest, PageResponse, Ran,
+    SentAt, WholeOp,
 };
 
 /// What a person entrusts: whose it is, to whom (nobody named for whoever owns the network), and the
@@ -40,7 +36,7 @@ pub(crate) const ENTRUSTED: Map<Right, Kept> = Map::new("entrusted/");
 pub(crate) const ENTRUSTED_TO: Set<(Option<AccountNumber>, AccountNumber, ProgramId, String)> =
     Set::new("entrusted-to/");
 /// An act by the person it was done as and a number that goes down, so the newest comes first.
-type Act = (AccountNumber, u64);
+pub(crate) type Act = (AccountNumber, u64);
 
 pub(crate) const DONE: Map<Act, DoneFor> = Map::new("done-for/");
 pub(crate) const DONE_AT: Set<(AccountNumber, ProgramId, u64, u64)> = Set::new("done-for-at/");
@@ -140,8 +136,7 @@ pub(crate) fn whoever_manages(
 }
 
 fn is_a_person(ctx: &QueryCtx, number: AccountNumber) -> Result<bool, Error> {
-    let being = account(ctx, number)?.kind().being();
-    Ok(matches!(being, Some(Being::Person)))
+    Ok(account(ctx, number)?.nature() == Some(Nature::Person))
 }
 
 /// Who decides what an agent does: the last one up, manager by manager, which is the agent itself where
@@ -150,8 +145,8 @@ pub(crate) fn manager_of(
     ctx: &QueryCtx,
     number: AccountNumber,
 ) -> Result<Option<AccountNumber>, Error> {
-    match account(ctx, number)?.kind().being() {
-        Some(Being::Agent { .. }) => last_manager_of(ctx, number).map(Some),
+    match account(ctx, number)?.nature() {
+        Some(Nature::Agent { .. }) => last_manager_of(ctx, number).map(Some),
         _ => Ok(None),
     }
 }
@@ -250,73 +245,35 @@ pub(crate) fn named_op(ctx: &QueryCtx, program: &str, op: &[u8]) -> Result<Named
     })
 }
 
-/// Sends an op as a person, written down under who had it sent. The program it goes to sees the person,
-/// by no key of theirs, so what wants one it refuses by itself.
-pub(crate) fn send_as(
-    ctx: &Ctx,
+/// The ops by their names, once it stands that `person` entrusted `by` with each.
+pub(crate) fn entrusted_with(
+    ctx: &QueryCtx,
     person: AccountNumber,
     by: AccountNumber,
-    named: NamedOp,
-    op: Vec<u8>,
-) -> Result<Call, Error> {
-    let program = named.program.clone();
-    let act = write_down(ctx, person, by, named)?;
-    let mut sent = ctx.carry_raw_as(person, program, op);
-    CARRIED.put(ctx, &sent.ticket()?, &act);
-    Ok(sent)
-}
-
-/// Sends one op as the person who entrusted the sender with it.
-pub(crate) async fn act_for(
-    ctx: &Ctx,
-    person: AccountNumber,
-    program: ProgramId,
-    op: Vec<u8>,
-) -> Result<(), Error> {
-    let by = acting(ctx)?;
-    not_identitys(ctx, &program)?;
-    let named = named_op(ctx, &program, &op)?;
-    if !may(ctx, by, &named, person)? {
-        let NamedOp { program, op } = &named;
-        return Err(sent_by(
-            ctx,
-            person,
-            format!(
-                "{} has not entrusted {} with {op} of {program}",
-                called(ctx, person)?,
-                called(ctx, by)?
-            ),
-        ));
+    ops: Vec<WholeOp>,
+) -> Result<Vec<Named>, Error> {
+    let mut entrusted = Vec::new();
+    for WholeOp { program, op } in ops {
+        not_identitys(ctx, &program)?;
+        let named = named_op(ctx, &program, &op)?;
+        if !may(ctx, by, &named, person)? {
+            let NamedOp { program, op } = &named;
+            return Err(sent_by(
+                ctx,
+                person,
+                format!(
+                    "{} has not entrusted {} with {op} of {program}",
+                    called(ctx, person)?,
+                    called(ctx, by)?
+                ),
+            ));
+        }
+        entrusted.push((named, op));
     }
-    let mut sent = send_as(ctx, person, by, named, op)?;
-    let ticket = sent.ticket()?;
-    let call = AwaitedCall { program, ticket };
-    ctx.hold(call, BringTo::Work(abi::encode(&ticket)))?;
-    let answer = sent.await?;
-    ctx.ending_with(ticket, &ticket)?;
-    ctx.set_return_data(abi::encode(&answer));
-    Ok(())
+    Ok(entrusted)
 }
 
-/// Whether `by` may do an op of the sending program as `person`, who entrusted them with it or agreed
-/// ahead to whatever they ask; written down where it may.
-pub(crate) fn use_entrusted(
-    ctx: &ExecCtx,
-    person: AccountNumber,
-    by: AccountNumber,
-    op: String,
-) -> Result<(), Error> {
-    let program = ctx.env().sending_program()?;
-    let named = NamedOp { program, op };
-    let may = may(ctx, by, &named, person)? || agreed(ctx, person, by)?;
-    if may {
-        write_down(ctx, person, by, named)?;
-    }
-    ctx.set_return_data(abi::encode(&may));
-    Ok(())
-}
-
-fn write_down(
+pub(crate) fn write_down(
     ctx: &ExecCtx,
     person: AccountNumber,
     by: AccountNumber,
@@ -354,7 +311,7 @@ pub(crate) fn may_act_for(
     Ok(may_for)
 }
 
-fn may(
+pub(crate) fn may(
     ctx: &QueryCtx,
     by: AccountNumber,
     op: &NamedOp,
@@ -390,7 +347,7 @@ fn stands(ctx: &QueryCtx, person: AccountNumber, to: Holder, kept: &Kept) -> Res
 }
 
 /// Whether the kernel lets `program` send as a person: identity alone, for one who entrusted something
-/// or agreed to something ahead. Which op it is and who has it sent, `act_for` and `do_agreed` judge.
+/// or agreed to something ahead. Which op it is and who has it sent, `acting` judges.
 pub(crate) fn sends_as(
     ctx: &QueryCtx,
     program: &ProgramId,
@@ -452,11 +409,26 @@ pub(crate) fn done_for(
         .try_map(|(_, done)| told_done(ctx, done))
 }
 
-pub(crate) fn had_it_sent(ctx: &QueryCtx, ticket: u64) -> Result<Option<AccountNumber>, Error> {
-    let Some(act) = CARRIED.get(ctx, &ticket)? else {
-        return Ok(None);
-    };
-    Ok(DONE.get(ctx, &act)?.map(|done| done.by))
+/// What a call was done as, where somebody let another do it.
+pub(crate) fn carried_by(ctx: &QueryCtx, ticket: u64) -> Result<Option<DoneFor>, Error> {
+    match CARRIED.get(ctx, &ticket)? {
+        Some(act) => DONE.get(ctx, &act),
+        None => Ok(None),
+    }
+}
+
+pub(crate) fn done_by(ctx: &QueryCtx, ops: Vec<Ran>) -> Result<Vec<Open<DoneFor>>, Error> {
+    let mut found = Vec::new();
+    for ran in ops {
+        match ran {
+            Ran::Now(ticket) => {
+                let done = carried_by(ctx, ticket)?;
+                found.extend(done.map(|done| told_done(ctx, done)).transpose()?);
+            }
+            Ran::At(sent) => found.extend(had_sent(ctx, vec![sent])?),
+        }
+    }
+    Ok(found)
 }
 
 pub(crate) fn had_sent(ctx: &QueryCtx, ops: Vec<SentAt>) -> Result<Vec<Open<DoneFor>>, Error> {

@@ -1,7 +1,7 @@
 //! Who stands in the village and where each may be found, read from public queries alone.
 use abi::open::Open;
-use agents_trait::{PageRequest, Whose, Work};
-use identity_contract::{Face, Sort};
+use agents_trait::{PageRequest, Which, Work};
+use identity_role::{Known, Sort};
 use messaging_trait::Address;
 use view::Host;
 use view::prelude::Error;
@@ -19,15 +19,15 @@ pub type Bound = (u64, Address);
 
 pub async fn agents(host: Host) -> Result<Vec<Agent>, Error> {
     let agents = host
-        .query_all(|page| identity_contract::ask::Among {
-            sort: Sort::Agent,
+        .query_all(|page| identity_role::ask::Find {
+            which: identity_role::Which::Of(Sort::Agent),
             page,
         })
         .await?;
-    let agents = agents.iter().filter_map(Open::<Face>::read);
-    let agents = agents.map(|face| Agent {
-        account: face.number,
-        name: face.name,
+    let agents = agents.iter().filter_map(Open::<Known>::read);
+    let agents = agents.map(|known| Agent {
+        account: known.number,
+        name: known.name,
     });
     Ok(agents.collect())
 }
@@ -38,13 +38,13 @@ pub async fn bound(host: Host, agent: u64, me: u64, most: usize) -> Result<Vec<B
     let mut found = Vec::new();
     let mut after = None;
     loop {
-        let works = agents_trait::ask::Works {
-            of: Whose::Agents(agent),
+        let works = agents_trait::ask::At {
+            which: Which::Of(agent),
             page: PageRequest::resume(after, store::LISTED),
         };
         let works = host.query(works).await?;
         let open = works.items.iter().filter_map(Open::<Work>::read);
-        let open = open.filter_map(|work| Some((work.conversation, work.at?.at)));
+        let open = open.filter_map(|work| Some((work.conversation, work.held_for?.at)));
         found.extend(open.filter(|(_, at)| opens_to(at, me, &rooms)));
         found.truncate(most);
         after = works.next.filter(|_| found.len() < most);

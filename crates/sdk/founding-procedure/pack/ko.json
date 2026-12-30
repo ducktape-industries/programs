@@ -488,16 +488,16 @@
     "Ducktape 앱을 닫아 두어도 휴대폰으로 알림 받기"
   ],
   "phone_notices_start_again": [
-    "To get them when it is closed too, open Phone notices in Software. Find the computer that ran it before and press Run it on your node.",
-    "앱을 닫아 두어도 알림을 받으려면 ‘소프트웨어’에서 ‘Phone notices’를 여세요. 전에 이 앱을 실행하던 컴퓨터를 찾아 ‘내 노드에서 실행’을 누르세요."
+    "To get them when it is closed too, open Phone notices in Software and press Choose where it runs. Then switch it on for the computer that ran it before.",
+    "앱을 닫아 두어도 알림을 받으려면 ‘소프트웨어’에서 ‘Phone notices’를 열고 ‘어디서 돌릴지 고르기’를 누르세요. 그런 다음 전에 이 앱을 실행하던 컴퓨터의 스위치를 켜세요."
   ],
   "phone_notices_stopped": [
     "Notifications now reach your phone only while Ducktape is open.",
     "지금은 Ducktape 앱을 열어 둔 동안에만 휴대폰에 알림이 옵니다."
   ],
   "phone_notices_taken_back": [
-    "To take it back: open Phone notices in Software, find the computer that runs it and press Stop running it on your node, or ask chief in #founders.",
-    "되돌리려면: ‘소프트웨어’에서 ‘Phone notices’를 열어 이 앱을 실행하는 컴퓨터를 찾고 ‘내 노드에서 그만 실행’을 누르세요. #founders 채널에서 chief에게 말해도 됩니다."
+    "To take it back: open Phone notices in Software, press Choose where it runs and switch it off for the computer that runs it, or ask chief in #founders.",
+    "되돌리려면: ‘소프트웨어’에서 ‘Phone notices’를 열고 ‘어디서 돌릴지 고르기’를 누른 다음, 이 앱을 실행하는 컴퓨터의 스위치를 끄세요. #founders 채널에서 chief에게 말해도 됩니다."
   ],
   "phone_notices_there": [
     "What {linked} does: it passes the locked notifications on to the phones. It picks the service that delivers them and can change to another one later. Neither {linked} nor that service can read what a notification says.",

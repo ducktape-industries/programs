@@ -17,13 +17,13 @@ forge-contract = { path = "contract" }
 forge-trait = { path = "../../traits/forge" }
 # the role a required status that names forge itself stands for
 forge-ci-contract = { path = "../forge-ci/contract" }
-programs-contract = { path = "../../system/programs/contract" }
-identity-contract = { path = "../../system/identity/contract" }
+programs-role = { path = "../../roles/programs" }
+identity-role = { path = "../../roles/identity" }
 # when the work an op started is over
-awaits-contract = { path = "../../system/awaits/contract" }
-ownership-contract = { path = "../../system/ownership/contract" }
+awaits-role = { path = "../../roles/awaits" }
+ownership-role = { path = "../../roles/ownership" }
 # what the network lets one run spend, which bounds what one commit brings
-valset-contract = { path = "../../system/valset/contract" }
+validators-role = { path = "../../roles/validators" }
 abi = { workspace = true }
 describe = { path = "../../sdk/describe" }
 # an upgrade brings the rows earlier builds kept to what this one reads
@@ -42,7 +42,7 @@ gitcore = { workspace = true }
 # two edits of a change's body put into one
 both-edits = { path = "../../lib/both-edits" }
 # a long op's next page, booked for the block after
-scheduler-contract = { path = "../../system/scheduler/contract" }
+scheduler-role = { path = "../../roles/scheduler" }
 # each change's own conversation
 messaging-trait = { path = "../../traits/messaging" }
 # whose release a person who clones downloads git-remote-duck from
@@ -50,7 +50,7 @@ profile-trait = { path = "../../traits/profile" }
 resource-trait = { path = "../../traits/resource" }
 # what forge's own queries of a change's conversation answer in, from before the traits
 # whom a repository admits, where a program fills the access role
-access-contract = { path = "../../system/access/contract" }
+access-role = { path = "../../roles/access" }
 # the notifications role's interface: the reviewers a change still asks are reported there
 ducklink = { workspace = true }
 # the subscriptions role's interface: each event announced at its own duck:// path

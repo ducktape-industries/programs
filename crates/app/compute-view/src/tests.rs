@@ -1,6 +1,7 @@
 use abi::open::{Later, Open};
 use abi::role::halo::Share;
 use compute::{Call, Delivery, Offer as Offered, PageResponse, Query, Queued, Reply, State, Want};
+use identity_role::{Known, Reference};
 use metrics_trait::Asked as Metrics;
 use view::methods::{ClipboardWrite, Head, HostSession, LinkPlace, NodeStatus, Session};
 use view::prelude::Query as Asked;
@@ -121,22 +122,24 @@ fn answer(query: Query, more: bool, offers: bool) -> Result<Reply, Error> {
 }
 
 fn named(cx: &TestAppContext) {
-    cx.host().handle::<Asked<identity::Identity>>(|query| {
-        if let identity::Query::Resolve { references } = &query {
-            let attic = identity::Reference::Key(NODE.to_vec());
-            let held = references.iter();
-            let held = held.map(|one| (*one == attic).then_some(ATTIC));
-            return Ok(identity::Reply::Resolved(held.collect()));
-        }
-        let named = |number: u64, name: &str| identity::Profile {
-            number,
-            name: name.into(),
-            kind: identity::Kind::User,
-        };
-        let known = [named(21, "tech").into(), named(ATTIC, "attic").into()];
-        let answer = identity::mock::found(&known, &query);
-        Ok(answer.unwrap_or_else(|| panic!("unexpected identity query: {query:?}")))
-    });
+    cx.host()
+        .handle::<Asked<identity_role::Contract>>(|mut query| {
+            let named = |number: u64, name: &str| {
+                Known::from(identity_role::Profile {
+                    number,
+                    name: name.into(),
+                    kind: identity_role::Kind::User,
+                })
+            };
+            let known = [named(21, "tech"), named(ATTIC, "attic")];
+            if let identity_role::Query::Who { are } = &mut query {
+                let attic = Reference::Key(NODE.to_vec());
+                let its_key = are.iter_mut().filter(|named| **named == attic);
+                its_key.for_each(|named| *named = Reference::Account(ATTIC));
+            }
+            let answer = identity_role::mock::found(&known, &query);
+            Ok(answer.unwrap_or_else(|| panic!("unexpected identity query: {query:?}")))
+        });
     cx.host().fills(metrics_trait::NAME, None);
     cx.host()
         .fills(files_trait::NAME, Some("ducktape-industries/files"));
@@ -151,17 +154,25 @@ fn named(cx: &TestAppContext) {
 
 /// How much of each computer its owner lets the network use.
 fn lent(cx: &TestAppContext, share: Option<Share>, most: Option<Share>) {
-    use halo_contract::{Contract, Lent, Query, Reply};
-    let lent = share.map(|share| {
-        Open::of(&Lent {
+    use halo_role::{Computer, Contract, Lent, Query, Reply};
+    let computer = share.map(|share| Computer {
+        key: NODE.to_vec(),
+        owner: None,
+        since: 1,
+        beside: None,
+        runs: None,
+        lent: Open::of(&Lent {
             share: Open::of(&share),
             most: most.as_ref().map(Open::of),
             anyone: Later(false),
-        })
+        }),
     });
     cx.host()
         .handle::<Asked<Contract>>(move |query| match query {
-            Query::Lent { .. } => Ok(Reply::Lent(lent.clone())),
+            Query::Computers { .. } => Ok(Reply::Computers {
+                computers: computer.iter().map(Open::of).collect(),
+                next: None,
+            }),
             other => panic!("unexpected halo query: {other:?}"),
         });
 }

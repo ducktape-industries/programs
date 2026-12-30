@@ -69,9 +69,9 @@ person in the call they left. A public huddle they are in stands among their own
 
 ## Calls held at a place
 
-huddle asks chat's `Channel` and `Seated` whether an account may post at a place, so the place is chat's to say.
-Who may post there is the room's to say, so huddle does not keep the answer
-it had at Join. From the first call held in a room to the end of the last it
+A place is a room, by its id with whichever program fills the role `rooms`, or a thread in one. Who may post there is
+the room's to say: huddle asks its program by the `resource` trait (`Admits`) and does not keep the answer
+it had at Join. Where no program fills the role a call is held at no place, and the others go on. From the first call held in a room to the end of the last it
 subscribes at the subscriptions role to the room's conversation
 (`heard.rs`), where whatever fills the `messaging` role announces (kind `access`) when
 the room lets an account go, is archived or changes who may post; the role
@@ -96,11 +96,10 @@ shows a call hears it move and a task that links it gains no step. Each seat als
 voice its holder called in, and `words/{account}`, that voice's transcript,
 which everyone seated reads, and `point/{account}`, what its holder points at.
 
-`contract/` holds what a call and its voice say to each other, so neither view
-carries a copy: the program the room is lent to (`VOICE`, asked of programs for
-the id it runs as), the place it is lent at (`Lent`, one writer and one reader
-of the route), the tracks, and the transcript (`words`). It holds what people
-point at too (`pointing`). Each only grows: a
+`crates/traits/voice-agents` holds what a call and the agent that comes into it by voice say to each other, so neither view
+carries a copy and either program can be replaced: the role `voice-agents`, whose program the room is lent to, the place it
+is lent at (`Lent`, one writer and one reader of the route), the track it writes on, and the transcript (`words`). `contract/`
+holds what people point at (`pointing`). Each only grows: a
 field goes last on a `Fragment` or a `Pointed`, a part last on the route, and a reader built
 earlier passes over it; a new kind of message gets a track of its own.
 
@@ -124,7 +123,7 @@ leaves as they are taken out is out all the same, whichever lands first.
 
 ## What is asked, and how it runs out
 
-Whether an account can be rung is identity's `Faces`, one read for all of them. An agent is rung, and so is a linked
+Whether an account can be rung is read off what identity's `Who` says of it, one read for all of them. An agent is rung, and so is a linked
 network's guest, who may be in a call as anyone is.
 
 A ring (Start, StartIn, Invite), a knock (Knock) and a let in (Admit) each

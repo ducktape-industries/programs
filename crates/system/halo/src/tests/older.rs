@@ -2,15 +2,15 @@
 //! release before still sends, and the rows it kept, which an upgrade writes out or lets go.
 
 use ::program::{Error, MockChain, MockHost, code};
-use identity_contract::mock::Profiles as _;
-use identity_contract::{Category, Kind, Profile, Standing};
+use identity_role::mock::Profiles as _;
+use identity_role::{Category, Kind, Profile, Standing};
 
 use super::may::{beside, owned, row, said};
 use super::slots::{
     DEPLOYER, OPERATOR, OPERATOR_KEY, OUTSIDER, all_of, granting, hosting, nobody_new,
     owners_terms, placement, places, terms, took,
 };
-use super::{PLACER, STRANGER, Scheduler, as_key, enacted, key};
+use super::{PLACER, STRANGER, as_key, enacted, key};
 use crate::older::{FOR_OWNERS, LENT, NODES_SEEDED, OWNERS_SLOTS, SET_ASIDE};
 use crate::{
     Callers, Capability, Does, Op, PROGRAM, PlacementId, Query, Reply, TERMS, Terms, node_label,
@@ -255,8 +255,7 @@ fn once_the_network_places_there_no_longer_what_everyone_used_answers_its_owner_
 
 #[test]
 fn a_slot_kept_as_its_owners_answers_as_it_did_until_an_upgrade_has_written_its_list_out() {
-    let mut chain = with_agents();
-    chain.seat::<Scheduler>(scheduler_contract::PROGRAM);
+    let chain = with_agents();
     kept_as_its_owners(&chain);
     assert_eq!(lent_by_its_owner(&chain), [CHIEF], "its slot stands so");
     agent(&chain, LATER, SCOUT);

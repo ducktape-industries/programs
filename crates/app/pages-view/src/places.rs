@@ -4,7 +4,7 @@
 use std::collections::{BTreeMap, BTreeSet};
 use std::future::Future;
 
-use hierarchy_trait::Step;
+use hierarchy_trait::{Child, Level as Asked, Listed as Filed, Stands, Step};
 use pages_contract::{PageId, PageRequest, Place};
 use view::Paged;
 use view::host::Page;
@@ -156,8 +156,16 @@ async fn holding(host: &Host, pages: &[PageId]) -> Result<BTreeSet<PageId>, Erro
     if addresses.is_empty() {
         return Ok(BTreeSet::new());
     }
-    let asked = hierarchy_trait::ask::Holds { addresses };
-    Ok(those(pages, filed(host.query(asked)).await?))
+    let under = addresses.into_iter().map(Child::Resource);
+    let asked = hierarchy_trait::ask::Beneath {
+        levels: under.map(Asked::Under).collect(),
+        page: PageRequest::first(1),
+    };
+    let levels = filed(host.query(asked)).await?;
+    Ok(those(
+        pages,
+        levels.iter().map(|level| !level.items.is_empty()),
+    ))
 }
 
 pub(crate) async fn kept(host: &Host, pages: &[PageId]) -> Result<BTreeSet<PageId>, Error> {
@@ -192,19 +200,23 @@ async fn top(host: Host, place: Place, after: Option<Vec<u8>>) -> Result<Page<En
     };
     let titled = host.query(asked).await?;
     let (pages, addresses) = addressed(titled.items.iter().map(|titled| titled.page));
-    let sits = match addresses.is_empty() {
+    let stands = match addresses.is_empty() {
         true => Vec::new(),
         false => {
-            let asked = hierarchy_trait::ask::Located { addresses };
+            let children = addresses.into_iter().map(Child::Resource).collect();
+            let asked = hierarchy_trait::ask::Located { children };
             filed(host.query(asked)).await?
         }
     };
-    let is_under_a_page = |within: &[Step]| match within.last() {
-        Some(Step::Resource(above)) => page_of(above).is_some(),
-        _ => false,
+    let is_under_a_page = |stands: &Stands| match stands {
+        Stands::At(sits) => match sits.within.last() {
+            Some(Step::Resource(above)) => page_of(above).is_some(),
+            _ => false,
+        },
+        Stands::Loose | Stands::Nowhere => false,
     };
-    let under_a_page: BTreeSet<PageId> = (pages.into_iter().zip(sits))
-        .filter(|(_, sits)| (sits.as_ref()).is_some_and(|sits| is_under_a_page(&sits.within)))
+    let under_a_page: BTreeSet<PageId> = (pages.into_iter().zip(stands))
+        .filter(|(_, stands)| is_under_a_page(stands))
         .map(|(page, _)| page)
         .collect();
     let mut top = titled.items;
@@ -220,21 +232,26 @@ async fn under(host: Host, above: PageId, after: Option<Vec<u8>>) -> Result<Page
         return Ok((Vec::new(), None));
     };
     let asked = hierarchy_trait::ask::Beneath {
-        address: above,
+        levels: vec![Asked::Under(Child::Resource(above))],
         page: PageRequest::resume(after, ROWS),
     };
-    let level = host.query(asked).await?;
-    let pages: Vec<PageId> = (level.items.iter())
+    let Some(level) = host.query(asked).await?.into_iter().next() else {
+        return Ok((Vec::new(), None));
+    };
+    let filed = level.items.into_iter().filter_map(|filed| match filed {
+        Filed::Resource(address) => Some(address),
+        Filed::Folder(_) => None,
+    });
+    let filed: Vec<String> = filed.collect();
+    let pages: Vec<PageId> = filed
+        .iter()
         .filter_map(|address| page_of(address))
         .collect();
     let (mut titles, page) = futures::try_join!(titles(&host, &pages), page_rows(&host, &pages))?;
-    let rows = level
-        .items
-        .into_iter()
-        .map(|address| match page_of(&address) {
-            Some(id) => page(id, titles.remove(&id).unwrap_or_default()),
-            None => Entry::Link(address),
-        });
+    let rows = filed.into_iter().map(|address| match page_of(&address) {
+        Some(id) => page(id, titles.remove(&id).unwrap_or_default()),
+        None => Entry::Link(address),
+    });
     Ok((rows.collect(), level.next))
 }
 

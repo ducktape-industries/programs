@@ -1,8 +1,8 @@
 //! Accounts of linked networks as this one numbers them: whether one is, whose it is there, and
 //! what it is called here.
-use ::program::{AccountNumber, Error, QueryCtx, unexpected_reply};
+use ::program::{AccountNumber, Error, QueryCtx};
 use crosspond_trait::LinkId;
-use identity_contract::{Being, FOREIGN, Kind};
+use identity_role::{FOREIGN, Kind, Nature, ask, known};
 
 pub fn is_foreign(number: AccountNumber) -> bool {
     number & FOREIGN != 0
@@ -17,13 +17,11 @@ pub fn network_named(ctx: &QueryCtx, link: LinkId) -> Result<Option<String>, Err
 }
 
 pub fn is_a_person(ctx: &QueryCtx, number: AccountNumber) -> Result<bool, Error> {
-    use identity_contract::{Query, Reply};
-    let identity = ctx.env().role(abi::role::IDENTITY)?.clone();
-    match ctx.query::<Query, Reply>(&identity, &Query::Being { number })? {
-        Reply::Being(Some(being)) => Ok(being == Being::Person),
-        Reply::Being(None) => Ok(is_foreign(number)),
-        other => Err(unexpected_reply(&identity, "Being", &other)),
-    }
+    let nature = known(ctx, number)?.and_then(|known| known.nature());
+    Ok(match nature {
+        Some(nature) => nature == Nature::Person,
+        None => is_foreign(number),
+    })
 }
 
 pub fn foreign_of(
@@ -33,16 +31,11 @@ pub fn foreign_of(
     if !is_foreign(number) {
         return Ok(None);
     }
-    let identity = ctx.env().role(abi::role::IDENTITY)?.clone();
-    let asked = identity_contract::Query::Profile { number };
-    match ctx.query::<identity_contract::Query, identity_contract::Reply>(&identity, &asked)? {
-        identity_contract::Reply::Profile(Some(profile)) => Ok(match profile.kind {
-            Kind::Foreign { link, account } => Some((link, account)),
-            _ => None,
-        }),
-        identity_contract::Reply::Profile(None) => Ok(None),
-        other => Err(unexpected_reply(&identity, "Profile", &other)),
-    }
+    let kind = known(ctx, number)?.and_then(|known| known.kind());
+    Ok(match kind {
+        Some(Kind::Foreign { link, account }) => Some((link, account)),
+        Some(Kind::User | Kind::Program { .. } | Kind::System(_)) | None => None,
+    })
 }
 
 pub fn issued(
@@ -50,10 +43,5 @@ pub fn issued(
     link: LinkId,
     account: AccountNumber,
 ) -> Result<Option<AccountNumber>, Error> {
-    use identity_contract::{Query, Reply};
-    let identity = ctx.env().role(abi::role::IDENTITY)?.clone();
-    match ctx.query::<Query, Reply>(&identity, &Query::OfForeign { link, account })? {
-        Reply::Number(number) => Ok(number),
-        other => Err(unexpected_reply(&identity, "OfForeign", &other)),
-    }
+    ctx.ask_role(ask::OfForeign { link, account })
 }

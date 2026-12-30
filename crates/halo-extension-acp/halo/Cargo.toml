@@ -15,11 +15,13 @@ abi = { workspace = true }
 acp = { path = "../chain" }
 acp-adapter-trait = { path = "../../traits/acp-adapter" }
 borsh = { workspace = true }
-halo-contract = { path = "../../system/halo/contract" }
+followed-trait = { path = "../../traits/followed" }
 halo-queue = { path = "../../lib/halo-queue" }
-identity-contract = { path = "../../system/identity/contract" }
+halo-role = { path = "../../roles/halo" }
+identity-role = { path = "../../roles/identity" }
 model-wire = { path = "../../lib/model-wire" }
 program = { path = "../../sdk/program" }
+programs-role = { path = "../../roles/programs" }
 serde = { workspace = true }
 serde_json = { workspace = true }
 store = { path = "../../sdk/store" }

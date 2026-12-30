@@ -7,7 +7,7 @@ use ::program::{
 };
 use abi::role::halo::http;
 use files_trait::{Change, Commit, Snapshot, read_all};
-use identity_contract::AccountNumber;
+use identity_role::AccountNumber;
 use pending_trait::Delivery;
 
 use crate::agents::{Agent, harnessed_agent};
@@ -41,9 +41,9 @@ fn source_message(
     by: AccountNumber,
     source: &PromptSource,
 ) -> Result<messaging_trait::Message, Error> {
-    let at = crate::rooms::address_of(&source.channel)?;
+    let at = crate::timelines::address_of(&source.channel)?;
     let found = crate::messages::said_at(ctx, by, &at.resource, source.seq)
-        .filter(|said| !said.deleted && crate::rooms::address(said) == at);
+        .filter(|said| !said.deleted && crate::timelines::address(said) == at);
     found.ok_or_else(|| {
         not_found(format!(
             "source: no message {} in {} that {by} reads",
@@ -138,7 +138,7 @@ async fn repass(
             thinking: config.thinking,
             server_tools: &[],
             system: &system,
-            tools: &crate::tools::offers(&[]),
+            tools: &crate::tools::offers(&crate::place_names::keeps_rooms(ctx)?, &[]),
             cache_key: "revise",
         })
         .concat();

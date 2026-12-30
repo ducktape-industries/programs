@@ -3,7 +3,7 @@
 //! ([`Names`]), or holds every rename at once for the links it draws ([`Renames`]).
 use std::collections::BTreeMap;
 
-use programs_contract::ask;
+use programs_role::ask;
 
 use crate::host::{Error, Host};
 
@@ -38,7 +38,7 @@ pub struct Renames(BTreeMap<String, String>);
 
 impl Renames {
     pub async fn read(host: Host) -> Result<Renames, Error> {
-        let asked = ask::Program(programs_contract::PROGRAM.to_owned());
+        let asked = ask::Program(abi::role::PROGRAMS.to_owned());
         let (height, _) = host.query(asked).await?;
         let renames = host.query(ask::Renames(height)).await?;
         Ok(renames.into_iter().collect())

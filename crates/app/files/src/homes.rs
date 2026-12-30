@@ -3,11 +3,10 @@
 //! or `<name>-<number>` where that folder is there already or could be read as another's.
 use std::collections::BTreeMap;
 
-use ::program::{AccountNumber, Error, ExecCtx, QueryCtx, unexpected_reply};
+use ::program::{AccountNumber, Error, ExecCtx, QueryCtx};
 use abi::open::Open;
-use identity_contract::{
-    Face, Kind, Profile, Query as Identity, Reply as Known, Standing, name as found_by,
-};
+use identity_role::{Kind, Known, Standing, Which, ask, name as found_by};
+use ownership_role::Party;
 use store::PageRequest;
 use unicode_normalization::UnicodeNormalization;
 
@@ -96,38 +95,32 @@ fn numbered(segment: &str) -> Option<AccountNumber> {
 }
 
 fn name_of(ctx: &QueryCtx, account: AccountNumber) -> Result<Option<String>, Error> {
-    let identity = ctx.env().role(abi::role::IDENTITY)?.clone();
-    let asked = Identity::Profile { number: account };
-    match ctx.query::<Identity, Known>(&identity, &asked)? {
-        Known::Profile(profile) => Ok(profile.map(|profile| profile.name)),
-        other => Err(unexpected_reply(&identity, "Profile", &other)),
-    }
+    Ok(identity_role::known(ctx, account)?.map(|known| known.name))
 }
 
 fn the_only_one_named(ctx: &QueryCtx, name: &str) -> Result<Option<AccountNumber>, Error> {
-    let identity = ctx.env().role(abi::role::IDENTITY)?.clone();
     let sought = found_by::key(name);
     let mut theirs = Vec::new();
     let mut page = PageRequest::every();
     loop {
-        let asked = Identity::Named {
+        let which = Which::Named {
             starts: name.to_owned(),
             programs: true,
+        };
+        let asked = ask::Find {
+            which,
             page: page.clone(),
         };
-        let found = match ctx.query::<Identity, Known>(&identity, &asked)? {
-            Known::Found(found) => found,
-            other => return Err(unexpected_reply(&identity, "Named", &other)),
-        };
-        let faces: Vec<Face> = found.items.iter().filter_map(Open::read).collect();
-        let longer_names_began = faces.last().is_none_or(|last| {
+        let found = ctx.ask_role(asked)?.accounts;
+        let every: Vec<Known> = found.items.iter().filter_map(Open::read).collect();
+        let longer_names_began = every.last().is_some_and(|last| {
             let last = found_by::key(&last.name);
             !found_by::words(&last).any(|word| word == sought)
         });
-        let here = faces
+        let here = every
             .into_iter()
-            .filter(|face| !matches!(face.kind, Kind::Foreign { .. }));
-        theirs.extend(here.filter(|face| face.name == name));
+            .filter(|known| !matches!(known.kind(), Some(Kind::Foreign { .. })));
+        theirs.extend(here.filter(|known| known.name == name));
         let every_one_was_seen = longer_names_began || found.next.is_none();
         if every_one_was_seen {
             return Ok(match theirs.as_slice() {
@@ -140,31 +133,30 @@ fn the_only_one_named(ctx: &QueryCtx, name: &str) -> Result<Option<AccountNumber
 }
 
 fn each_by_name(ctx: &QueryCtx) -> Result<BTreeMap<String, Vec<AccountNumber>>, Error> {
-    let identity = ctx.env().role(abi::role::IDENTITY)?.clone();
-    let limit = PageRequest::every().limit() as u32;
     let mut named: BTreeMap<String, Vec<AccountNumber>> = BTreeMap::new();
-    let mut after = None;
+    let mut page = PageRequest::every();
     loop {
-        let asked = Identity::Profiles { after, limit };
-        let (profiles, next) = match ctx.query::<Identity, Known>(&identity, &asked)? {
-            Known::Profiles { profiles, next } => (profiles, next),
-            other => return Err(unexpected_reply(&identity, "Profiles", &other)),
+        let asked = ask::Find {
+            which: Which::Every,
+            page: page.clone(),
         };
-        for profile in profiles.into_iter().filter(lives_here) {
-            named.entry(profile.name).or_default().push(profile.number);
+        let found = ctx.ask_role(asked)?.accounts;
+        let every = found.items.iter().filter_map(Open::read);
+        for known in every.filter(lives_here) {
+            named.entry(known.name).or_default().push(known.number);
         }
-        if next.is_none() {
+        if found.next.is_none() {
             return Ok(named);
         }
-        after = next;
+        page.after = found.next;
     }
 }
 
-fn lives_here(profile: &Profile) -> bool {
-    match profile.kind {
-        Kind::Foreign { .. } => false,
-        Kind::Program { standing, .. } => standing != Standing::Revoked,
-        Kind::User | Kind::System(_) => true,
+fn lives_here(known: &Known) -> bool {
+    match known.kind() {
+        Some(Kind::Foreign { .. }) => false,
+        Some(Kind::Program { standing, .. }) => standing != Standing::Revoked,
+        _ => true,
     }
 }
 
@@ -271,23 +263,12 @@ fn homes_in(ctx: &QueryCtx, folder: &str) -> Result<Vec<String>, Error> {
 
 fn guards_owner(ctx: &QueryCtx, path: &str) -> Result<Option<AccountNumber>, Error> {
     let path = path.to_owned();
-    let Ok(ownership) = ctx.env().role(abi::role::OWNERSHIP).cloned() else {
-        return Ok(None);
-    };
     if !GUARDED.has(ctx, &path) {
         return Ok(None);
     }
-    let asked = ownership_contract::Query::Record {
-        program: ctx.env().program.clone(),
-        key: GUARDED.key(&path),
-    };
-    match ctx.query::<ownership_contract::Query, ownership_contract::Reply>(&ownership, &asked)? {
-        ownership_contract::Reply::Record(record) => {
-            Ok(record.and_then(|record| match record.owner {
-                ownership_contract::Party::Account(account) => Some(account),
-                _ => None,
-            }))
-        }
-        other => Err(unexpected_reply(&ownership, "Record", &other)),
-    }
+    let owner = ownership_role::recorded_owner(ctx, GUARDED.key(&path))?;
+    Ok(match owner {
+        Some(Party::Account(account)) => Some(account),
+        _ => None,
+    })
 }

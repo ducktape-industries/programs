@@ -2,7 +2,7 @@
 //! over: the new owner changes them, the old one no longer does, and forge lists the repository as
 //! the new owner's.
 use borsh::BorshSerialize;
-use identity_contract::mock::answer_identity;
+use identity_role::mock::answer_identity;
 use ownership::Party;
 use program::{Blob, BlobId, MockChain, Origin, Roles, code, interface_code};
 

@@ -4,12 +4,11 @@
 
 use ::program::schema::{Table, joined, table_at};
 use ::program::{
-    Error, ExecCtx, QueryCtx, Range, already_exists, invalid, not_found, unauthorized,
-    unexpected_reply, wrong_state,
+    Error, ExecCtx, QueryCtx, Range, already_exists, invalid, not_found, unauthorized, wrong_state,
 };
 use abi::stowed::HeldAs;
 use abi::{AccountNumber, BlobId};
-use awaits_contract::{Ending, Ends as _, Unhindered, WorkEnd};
+use awaits_role::{Ending, Ends as _, Unhindered, WorkEnd};
 use blob::contract::storage::{
     COPIES, SAID, STANDINGS, STORAGES, STOWING, Standing, Storage, Stowing,
 };
@@ -18,7 +17,7 @@ use blob::contract::{
     indexed_bundle, quorum,
 };
 use store::{Indexed, Map};
-use valset_contract as validators;
+use validators_role::validators;
 
 use crate::Released;
 use crate::storages::OFFERS;
@@ -417,12 +416,4 @@ pub(crate) fn by_a_validator(ctx: &QueryCtx) -> Result<(Vec<u8>, Vec<Vec<u8>>), 
         return Ok((key, seated));
     }
     Err(unauthorized("only a current validator's key may do this"))
-}
-
-fn validators(ctx: &QueryCtx) -> Result<Vec<Vec<u8>>, Error> {
-    let role = ctx.env().role(abi::role::VALIDATORS)?.clone();
-    match ctx.query(role.clone(), &validators::Query::Validators)? {
-        validators::Reply::Validators(seated) => Ok(seated),
-        other => Err(unexpected_reply(&role, "Validators", &other)),
-    }
 }

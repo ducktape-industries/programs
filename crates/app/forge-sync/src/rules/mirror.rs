@@ -7,7 +7,7 @@ use ::program::{
     Error, ExecCtx, MessageId, Outcome, QueryCtx, Reply as Wanted, already_exists, code, not_found,
     unexpected_reply, wrong_state,
 };
-use awaits_contract::{Ending, Ends as _, WorkEnd};
+use awaits_role::{Ending, Ends as _, WorkEnd};
 use crosspond_trait::{Carried, Carrying, Delivery, LinkId, needs_role_open};
 use forge_contract::{PackFrom, Received, RefMove, Repo, hash_of};
 use forge_sync_protocol::{Answer, Code, PAGE, Ref};
@@ -15,11 +15,10 @@ use gitcore::server::valid_ref_name;
 use gitcore::wire::pktline;
 use gitcore::wire::receive::parse_request;
 use protocol::Peer;
+use scheduler_role::again_next_block;
 use store::{PageRequest, PageResponse};
 
-use super::{
-    PORT, book, exhausted, hears_it_close, notice, own_account, refs_after, repo_of, role,
-};
+use super::{PORT, exhausted, hears_it_close, notice, own_account, refs_after, repo_of, role};
 use crate::state::{
     COMMANDS, MIRRORS, NEXT_ASK, PENDING, PROVEN, Pending, TAKING, Taking, UNSTAGING, WAITING,
 };
@@ -84,10 +83,7 @@ pub(crate) fn mirror(
     repo: String,
 ) -> Result<(), Error> {
     needs_role_open(ctx, link, PORT)?;
-    programs_contract::by_the_vote_or_the_names_holder(
-        ctx,
-        "mirrors another network's repository",
-    )?;
+    programs_role::by_the_vote_or_the_names_holder(ctx, "mirrors another network's repository")?;
     if MIRRORS.has(ctx, &local) {
         return Err(already_exists(format!(
             "mirror {local} exists already: Sync brings it in step, and Repoint has it follow another repository"
@@ -111,10 +107,7 @@ pub(crate) fn repoint(
     repo: String,
 ) -> Result<(), Error> {
     needs_role_open(ctx, link, PORT)?;
-    programs_contract::by_the_vote_or_the_names_holder(
-        ctx,
-        "points a mirror at another repository",
-    )?;
+    programs_role::by_the_vote_or_the_names_holder(ctx, "points a mirror at another repository")?;
     let mut row = mirror_of(ctx, &local)?;
     stopped(ctx, &row)?;
     row.link = link;
@@ -123,7 +116,7 @@ pub(crate) fn repoint(
 }
 
 pub(crate) fn end(ctx: &ExecCtx, local: String) -> Result<(), Error> {
-    programs_contract::by_the_vote_or_the_names_holder(ctx, "ends a mirror")?;
+    programs_role::by_the_vote_or_the_names_holder(ctx, "ends a mirror")?;
     let row = mirror_of(ctx, &local)?;
     stopped(ctx, &row)?;
     sync_ended(
@@ -153,11 +146,8 @@ pub(crate) fn sync(ctx: &ExecCtx, local: String) -> Result<(), Error> {
     needs_role_open(ctx, row.link, PORT)?;
     let ended = matches!(row.state, Syncing::Idle | Syncing::Failed { .. });
     if !ended {
-        programs_contract::by_the_vote_or_the_names_holder(
-            ctx,
-            "restarts a sync that has not ended",
-        )
-        .map_err(|refused| ends_by_itself(&local, refused))?;
+        programs_role::by_the_vote_or_the_names_holder(ctx, "restarts a sync that has not ended")
+            .map_err(|refused| ends_by_itself(&local, refused))?;
     }
     stopped(ctx, &row)?;
     start(ctx, row)
@@ -219,7 +209,7 @@ fn stages_given_up(ctx: &ExecCtx, row: &Mirror) -> Result<(), Error> {
 fn earlier_stages_given_up(ctx: &ExecCtx, local: &str) -> Result<(), Error> {
     let local = local.to_owned();
     match UNSTAGING.has(ctx, &local) {
-        true => book(ctx, &Op::Unstage { local }),
+        true => again_next_block(ctx, &Op::Unstage { local }),
         false => Ok(()),
     }
 }
@@ -241,7 +231,7 @@ fn unstaged(ctx: &ExecCtx, local: String, outcome: &Outcome) -> Result<(), Error
         return Ok(());
     }
     UNSTAGING.insert(ctx, &local);
-    book(ctx, &Op::Unstage { local })
+    again_next_block(ctx, &Op::Unstage { local })
 }
 
 pub(crate) fn unstage(ctx: &ExecCtx, local: String) -> Result<(), Error> {
@@ -591,7 +581,7 @@ fn read(
     for proven in refs {
         PROVEN.put(ctx, &(row.local.clone(), proven.name), &proven.oid);
     }
-    book(
+    again_next_block(
         ctx,
         &Op::Compare {
             local: row.local.clone(),
@@ -760,7 +750,7 @@ fn walked(ctx: &ExecCtx, row: Mirror, ahead: Ahead) -> Result<(), Error> {
     if bound.as_deref() == Some(to.as_str()) {
         return ask_refs(ctx, row, Some(to));
     }
-    book(
+    again_next_block(
         ctx,
         &Op::Compare {
             local: row.local.clone(),
@@ -939,7 +929,7 @@ fn to_take(ctx: &ExecCtx, local: &str, pack: Option<BlobId>, from: u64) -> Resul
         asked: false,
     };
     TAKING.put(ctx, &local.to_owned(), &taking);
-    book(
+    again_next_block(
         ctx,
         &Op::Take {
             local: local.to_owned(),

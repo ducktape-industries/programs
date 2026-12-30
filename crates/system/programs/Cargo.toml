@@ -3,22 +3,32 @@ name = "programs"
 version.workspace = true
 edition.workspace = true
 license.workspace = true
+autotests = false
+
+[[test]]
+name = "programs-tests"
+path = "tests/main.rs"
 
 [dependencies]
-awaits-contract = { path = "../awaits/contract" }
-scheduler-contract = { path = "../scheduler/contract" }
+awaits-role = { path = "../../roles/awaits" }
+scheduler-role = { path = "../../roles/scheduler" }
 programs-contract = { path = "contract" }
+# `FirstAccountOf`, asked once, of a name a founder's key still holds
 identity-contract = { path = "../identity/contract" }
-valset-contract = { path = "../valset/contract" }
+identity-role = { path = "../../roles/identity" }
+# what everybody asks of the role this program fills
+programs-role = { path = "../../roles/programs" }
+validators-role = { path = "../../roles/validators" }
 abi = { workspace = true }
 blob = { workspace = true }
+ownership-role = { path = "../../roles/ownership" }
 # what the card says of an op of this program before somebody sends it
 confirming-trait = { path = "../../traits/confirming" }
 sentence = { path = "../../sdk/sentence" }
 ducklink = { workspace = true }
-ownership-contract = { path = "../ownership/contract" }
-access-contract = { path = "../access/contract" }
 borsh = { workspace = true }
+# what an answer is read from, for code on a computer that follows it
+followed-trait = { path = "../../traits/followed" }
 program = { path = "../../sdk/program", features = ["titles"] }
 store = { path = "../../sdk/store" }
 subscriptions-trait = { path = "../../traits/subscriptions" }
@@ -27,11 +37,10 @@ subscriptions-trait = { path = "../../traits/subscriptions" }
 sentences = { path = "../../sdk/sentences" }
 
 [dev-dependencies]
-# `conformance::labels`: link_previews read as a view reads it
+# `conformance::labels`: link_previews read as a view reads it, `conformance::answers`: what the role is asked
 conformance = { path = "../../sdk/conformance" }
-ownership = { path = "../ownership" }
+access-role = { path = "../../roles/access" }
 identity = { path = "../identity" }
-access = { path = "../access" }
 activity = { path = "../../app/activity" }
 halo = { path = "../halo" }
 scheduler = { path = "../scheduler" }

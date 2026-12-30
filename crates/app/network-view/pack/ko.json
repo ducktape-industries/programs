@@ -11,18 +11,6 @@
     "Added",
     "추가함"
   ],
-  "agents_here_can_open_public": [
-    "Agents here can open public web pages.",
-    "이곳의 에이전트는 공개 웹 페이지를 열 수 있습니다."
-  ],
-  "agents_here_cannot_open_public": [
-    "Agents here cannot open public web pages.",
-    "이곳의 에이전트는 공개 웹 페이지를 열 수 없습니다."
-  ],
-  "agents_own_web_search_is": [
-    "An agent’s own web search is separate: open the agent in Agents, then Setup, Server tools.",
-    "에이전트가 스스로 하는 웹 검색은 따로 정합니다. ‘에이전트’에서 에이전트를 열고 ‘설정’의 ‘서버 도구’를 보세요."
-  ],
   "agreed": [
     "Agreed",
     "동의함"
@@ -59,17 +47,9 @@
     "Asked for approval: {about}",
     "승인을 요청했습니다: {about}"
   ],
-  "asked_for_approval_does": [
-    "Asked for approval: {does}",
-    "승인을 요청했습니다: {does}"
-  ],
   "at_block_at_this_cannot": [
     "Around {at}. This cannot be undone.",
     "{at}쯤 시작합니다. 되돌릴 수 없습니다."
-  ],
-  "automatic": [
-    "Automatic",
-    "자동"
   ],
   "before_new_code_of_app": [
     "Before new code of an app starts here, the validators’ computers prepare it. This is the most memory one may take for that. Code that needs more never starts, and the app stays as it is.",
@@ -83,10 +63,6 @@
     "Built from {repository} at {commit}",
     "{repository}의 {commit}에서 빌드"
   ],
-  "by_hand": [
-    "By hand",
-    "직접"
-  ],
   "by_invite": [
     "By invite",
     "초대로만"
@@ -94,10 +70,6 @@
   "by_invite_each_new_computer": [
     "By invite, each new computer needs one from a validator. Open to anyone, any computer joins without asking. A new computer approves nothing until the validators make it one of them.",
     "‘초대로만’이면 새 컴퓨터마다 검증인의 초대가 필요합니다. ‘누구에게나 열림’이면 어떤 컴퓨터든 묻지 않고 들어옵니다. 새 컴퓨터는 검증인들이 검증인으로 받아들일 때까지 아무것도 승인하지 못합니다."
-  ],
-  "by_itself_once_programs_and": [
-    "By itself once programs and release are updated in Software",
-    "‘소프트웨어’에서 programs와 release를 업데이트하면 저절로"
   ],
   "bytes_mb": [
     "{bytes, number} MB",
@@ -118,10 +90,6 @@
   "code_code": [
     "Code {code}",
     "코드 {code}"
-  ],
-  "commands_agent_runs_on_computer": [
-    "Commands an agent runs on a computer still reach the web through that computer.",
-    "에이전트가 컴퓨터에서 실행하는 명령은 그 컴퓨터를 통해 여전히 웹에 닿습니다."
   ],
   "computer_limit": [
     "Computer limit",
@@ -147,18 +115,6 @@
     "Each new computer needs an invite from a validator, because only people here read this network. A new computer approves nothing until the validators make it one of them.",
     "여기 있는 사람만 이 네트워크를 읽으므로, 새 컴퓨터마다 검증인의 초대가 필요합니다. 새 컴퓨터는 검증인들이 검증인으로 받아들일 때까지 아무것도 승인하지 못합니다."
   ],
-  "egress_asks_for_something_this": [
-    "Egress asks for something this page is too old to name, so web access cannot be turned on from here. Update Operations in Software first.",
-    "egress가 이 화면이 모르는 것을 요구해, 여기서 웹 접근을 켤 수 없습니다. 먼저 ‘소프트웨어’에서 ‘운영’을 업데이트하세요."
-  ],
-  "egress_which_opens_web_pages": [
-    "Egress, which opens web pages for agents here, is too old for this. Update it in Software first.",
-    "여기서 에이전트에게 웹 페이지를 열어 주는 egress가 오래되어 이 일을 할 수 없습니다. 먼저 ‘소프트웨어’에서 업데이트하세요."
-  ],
-  "egress_which_opens_web_pages_for": [
-    "Egress, which opens web pages for agents, does not run here.",
-    "에이전트에게 웹 페이지를 열어 주는 egress가 여기서 돌지 않습니다."
-  ],
   "enter_time_in_seconds_like": [
     "Enter a time in seconds, like 2 or 0.5.",
     "시간을 초로 입력하세요. 예: 2, 0.5"
@@ -166,18 +122,6 @@
   "enter_whole_number_of_computers": [
     "Enter a whole number of computers.",
     "컴퓨터 수를 정수로 입력하세요."
-  ],
-  "follow": [
-    "Follow",
-    "따라가기"
-  ],
-  "follow_network": [
-    "Follow {network}",
-    "{network} 따라가기"
-  ],
-  "followed_as_soon_as_two": [
-    "Followed as soon as the two networks are linked",
-    "두 네트워크가 이어지는 대로 따라갑니다"
   ],
   "for_named": [
     "For {named}",
@@ -190,10 +134,6 @@
   "fuel_and_memory_bytes_run_block_fuel": [
     "{fuel} and {memory_bytes} a run, {block_fuel} a save",
     "실행당 {fuel}, {memory_bytes} · 저장당 {block_fuel}"
-  ],
-  "halo_which_keeps_this_choice": [
-    "Halo, which keeps this choice, is too old here. Update it in Software.",
-    "이 설정을 보관하는 Halo가 오래된 버전입니다. 소프트웨어에서 업데이트해 주세요."
   ],
   "how_it_looks": [
     "How it looks",
@@ -227,25 +167,9 @@
     "Waiting for approval",
     "승인을 기다리는 중"
   ],
-  "install_updates_from_network_automatically": [
-    "Install updates from {network} automatically",
-    "{network}의 업데이트를 자동으로 설치"
-  ],
-  "install_updates_from_network_by": [
-    "Install updates from {network} by hand",
-    "{network}의 업데이트를 직접 설치"
-  ],
   "it_changes_for_everyone_at": [
     "It changes for everyone at once, {at} at the earliest.",
     "빨라도 {at}에 모두에게 한꺼번에 바뀝니다."
-  ],
-  "it_does_not_send_its": [
-    "It does not send its updates here: {why}",
-    "업데이트를 여기로 보내지 않습니다: {why}"
-  ],
-  "it_is_on_but_no": [
-    "It is on, but no server has this network yet. That takes a server below that finds networks by their links, and validators with the newest Core and Halo. If it has both and still does not work, the command ducktape link on a validator says what is missing.",
-    "켜져 있지만 아직 이 네트워크를 받은 서버가 없습니다. 아래 서버가 네트워크를 링크로 찾아 주어야 하고, 검증인 컴퓨터에 최신 Core와 Halo가 있어야 합니다. 둘 다 갖췄는데도 작동하지 않으면 검증인 컴퓨터에서 ducktape link 명령을 실행해 보세요. 무엇이 빠졌는지 나옵니다."
   ],
   "it_keeps_what_it_runs": [
     "It keeps what it runs now.",
@@ -282,26 +206,6 @@
   "let_only_people_here_read": [
     "Let only people here read",
     "여기 있는 사람만 읽게 하기"
-  ],
-  "link_link": [
-    "link {link}",
-    "링크 {link}"
-  ],
-  "link_opens_it_only_for": [
-    "{link} opens this network only on a device that has been here before.",
-    "{link} 링크는 전에 들어온 적이 있는 기기에서만 이 네트워크를 엽니다."
-  ],
-  "link_opens_it_to_anyone": [
-    "{link} opens this network from anywhere. Members get in at once, a new phone is added from another device, and anyone new can make an account.",
-    "{link} 링크로 어디서나 이 네트워크를 엽니다. 멤버는 바로 들어오고, 새 폰은 다른 기기에서 추가하고, 처음 오는 사람은 누구나 계정을 만들 수 있습니다."
-  ],
-  "link_opens_this_network_from": [
-    "{link} opens this network from anywhere. Members get in at once, a new phone is added from another device, and newcomers need an invite.",
-    "{link} 링크로 어디서나 이 네트워크를 엽니다. 멤버는 바로 들어오고, 새 폰은 다른 기기에서 추가하고, 처음 오는 사람은 초대가 필요합니다."
-  ],
-  "link_with_network": [
-    "Link with {network}",
-    "{network, particle, 과/와} 잇기"
   ],
   "logo": [
     "Logo",
@@ -399,18 +303,6 @@
     "{needed, number} of the {validators, number} validators agree",
     "검증인 {validators, number}명 중 {needed, number}명이 동의할 때"
   ],
-  "needs_node": [
-    "Needs a node",
-    "노드 필요"
-  ],
-  "needs_server": [
-    "Needs a server",
-    "서버 필요"
-  ],
-  "network_network": [
-    "network {network}",
-    "네트워크 {network}"
-  ],
   "network_settings": [
     "Network settings",
     "네트워크 설정"
@@ -443,18 +335,6 @@
     "New versions",
     "새 버전"
   ],
-  "new_versions_of_this_networks": [
-    "New versions of this network’s software and apps come from the networks it follows, and wait for approval in Software. An automatic one installs new versions of apps that fit by itself.",
-    "이 네트워크의 소프트웨어와 앱의 새 버전은 따라가는 네트워크에서 오며, ‘소프트웨어’에서 승인을 기다립니다. ‘자동’으로 둔 곳은 여기에 맞는 앱의 새 버전을 스스로 설치합니다."
-  ],
-  "no_longer_linked_so_nothing": [
-    "No longer linked, so nothing comes from here",
-    "더는 연결되어 있지 않아 여기로 오는 것이 없습니다"
-  ],
-  "no_network_yet": [
-    "No network yet",
-    "아직 네트워크 없음"
-  ],
   "no_reason_was_given": [
     "No reason was given",
     "이유는 적혀 있지 않습니다"
@@ -471,6 +351,10 @@
     "Nobody to ask",
     "물을 사람 없음"
   ],
+  "nodes_turns_this_link": [
+    "Nodes says whether this network’s link opens it from anywhere, and what a server keeps for that. You ask there to turn it on or off.",
+    "이 네트워크의 링크가 어디서나 열리는지, 그러려고 서버가 무엇을 보관하는지는 ‘노드’에 있습니다. 켜거나 끄자는 요청도 거기서 합니다."
+  ],
   "none": [
     "None",
     "없음"
@@ -479,25 +363,9 @@
     "Not asked",
     "묻지 않음"
   ],
-  "not_followed": [
-    "Not followed",
-    "따라가지 않음"
-  ],
   "not_known": [
     "Not known",
     "알 수 없음"
-  ],
-  "not_linked_yet_no_egress": [
-    "Not linked yet: no computer here runs Egress for this network, which reaches the other one over the internet. Run it on yours from its page in Software, then try again.",
-    "아직 이어지지 않았습니다. 상대 네트워크에는 Egress가 인터넷으로 닿는데, 이 네트워크를 위해 Egress를 돌리는 컴퓨터가 여기 없습니다. ‘소프트웨어’의 Egress 화면에서 내 노드에 실행한 다음 다시 시도하세요."
-  ],
-  "not_linked_yet_why": [
-    "Not linked yet. The last try failed: {why}",
-    "아직 이어지지 않았습니다. 지난번 시도가 실패한 까닭: {why}"
-  ],
-  "not_working_yet": [
-    "Not working yet",
-    "아직 안 됨"
   ],
   "nothing_changes_until_until_leaving": [
     "Nothing changes until {until}. Leaving it alone keeps the network as it is.",
@@ -515,25 +383,13 @@
     "Now: {now}",
     "지금: {now}"
   ],
-  "off": [
-    "Off",
-    "꺼짐"
-  ],
-  "on": [
-    "On",
-    "켜짐"
-  ],
   "only_people_here": [
     "Only people here",
     "여기 있는 사람만"
   ],
-  "open_egress_in_software": [
-    "Open Egress in Software",
-    "소프트웨어에서 Egress 열기"
-  ],
-  "open_invites": [
-    "Open Invites",
-    "초대 열기"
+  "open_nodes": [
+    "Open Nodes",
+    "‘노드’ 열기"
   ],
   "open_software": [
     "Open Software",
@@ -611,21 +467,9 @@
     "Sent: {does}",
     "보냄: {does}"
   ],
-  "services_someone_registered_still_reach": [
-    "Services someone registered still reach the web. Taking a computer’s web permission away on the Nodes page stops them there.",
-    "누군가 등록한 서비스는 여전히 웹에 닿습니다. ‘노드’ 화면에서 컴퓨터의 웹 권한을 거두면 그곳에서는 멈춥니다."
-  ],
   "short_link": [
     "Short link",
     "짧은 링크"
-  ],
-  "short_link_off": [
-    "Short link: Off",
-    "짧은 링크: 꺼짐"
-  ],
-  "short_link_on": [
-    "Short link: On",
-    "짧은 링크: 켜짐"
   ],
   "someone_with_account_can_still": [
     "Someone with an account can still read a private room or a personal page by asking this network’s computers directly. Only what is sealed stays hidden from them.",
@@ -655,14 +499,6 @@
     "Ask to let only people here read",
     "여기 있는 사람만 읽게 요청"
   ],
-  "start_vote_to_turn_it": [
-    "Ask to turn it off",
-    "끄기 요청"
-  ],
-  "start_vote_to_turn_it_on": [
-    "Ask to turn it on",
-    "켜기 요청"
-  ],
   "started_by": [
     "Started by",
     "시작한 사람"
@@ -675,10 +511,6 @@
     "Take back my approval",
     "내 승인 취소"
   ],
-  "they_go_through_every_computer": [
-    "They go through every computer that runs egress with the web permission, and not for its owner alone, other people’s among them.",
-    "웹 권한을 가지고 egress를 돌리며 소유자만의 것이 아닌 모든 컴퓨터를 거칩니다. 다른 사람의 컴퓨터도 포함됩니다."
-  ],
   "this_cannot_be_undone": [
     "This cannot be undone.",
     "되돌릴 수 없습니다."
@@ -690,18 +522,6 @@
   "this_computer_in_nodes": [
     "This computer in Nodes",
     "‘노드’에서 이 컴퓨터 보기"
-  ],
-  "this_could_not_be_read": [
-    "This could not be read: {refusal}",
-    "읽을 수 없습니다: {refusal}"
-  ],
-  "this_network_can_take_no": [
-    "This network can take no updates from another yet.",
-    "이 네트워크는 아직 다른 네트워크의 업데이트를 받을 수 없습니다."
-  ],
-  "this_network_names_no_server": [
-    "A link is looked up at a server that introduces devices to each other, and this network names none. Ask for one in Invites.",
-    "링크는 기기들을 서로 소개하는 서버에서 찾습니다. 이 네트워크에는 정해진 서버가 없습니다. 초대 화면에서 요청하세요."
   ],
   "this_page_cannot_say_what": [
     "This page cannot say what it is.",
@@ -719,25 +539,9 @@
     "{title}, with {more}",
     "{title}, 그리고 {more}"
   ],
-  "try_again": [
-    "Try again",
-    "다시 시도"
-  ],
-  "turning_automatic_on_starts_vote": [
-    "Turning Automatic on has to be approved, since what waits now and what comes later is then installed with nobody here looking.",
-    "‘자동’을 켜려면 승인을 받아야 합니다. 켜면 지금 기다리는 업데이트와 앞으로 오는 업데이트가 여기 있는 사람이 보지 않아도 설치되기 때문입니다."
-  ],
   "under_way": [
     "Under way",
     "진행 중"
-  ],
-  "unfollow": [
-    "Unfollow",
-    "따라가기 그만두기"
-  ],
-  "unfollow_network": [
-    "Unfollow {network}",
-    "{network} 따라가기 그만두기"
   ],
   "update_updated": [
     "update {updated}",
@@ -783,18 +587,6 @@
     "Web access",
     "웹 접근"
   ],
-  "web_access_is_on_but": [
-    "Web access is on, but no computer here answers for it yet. One that runs egress with the web permission, and not for its owner alone, does.",
-    "웹 접근은 켜져 있지만 아직 응답하는 컴퓨터가 없습니다. 웹 권한을 가지고 egress를 돌리며 소유자만의 것이 아닌 컴퓨터가 응답합니다."
-  ],
-  "web_access_off": [
-    "Web access: Off",
-    "웹 접근: 꺼짐"
-  ],
-  "web_access_on": [
-    "Web access: On",
-    "웹 접근: 켜짐"
-  ],
   "web_app": [
     "the web app",
     "웹 앱"
@@ -810,14 +602,6 @@
   "what_it_was_for": [
     "What it was for",
     "무엇을 위한 요청이었는지"
-  ],
-  "what_others_can_learn": [
-    "What others can learn",
-    "다른 사람이 알 수 있는 것"
-  ],
-  "what_this_does_not_reach": [
-    "What this does not reach",
-    "이것이 닿지 않는 곳"
   ],
   "what_this_network_runs_and": [
     "What this network runs, and how it is set, changes once its validators approve it. Anyone here can ask: for new versions in Software, for the rest in Network settings.",

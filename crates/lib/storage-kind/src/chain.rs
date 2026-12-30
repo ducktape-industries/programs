@@ -1,22 +1,25 @@
 //! The chain side: a place for each node, set by the node's owner and said of by the node's own
 //! key, and how that node's storage does carried to blobs, which hears it from this program alone.
+use std::future::Future;
 use std::marker::PhantomData;
 
 use abi::open::Open;
 use abi::role::halo::{Capability, Class};
-use awaits_contract::{Ending, Ends as _, WorkEnd};
+use awaits_role::{Ending, Ends as _, WorkEnd};
 use blob::contract::storage::{Label, REASON, Storage};
 use blob::contract::{Op as Blobs, Query as BlobsQuery, Reply as BlobsReply};
 use borsh::{BorshDeserialize, BorshSchema, BorshSerialize};
-use identity_contract::AsksAccount as _;
+use identity_role::AsksAccount as _;
+use placed_trait::Placed;
 use program::answers::Answers;
+use program::implements::{Implements, Traits};
 use program::requires::{Halo, Requires};
 pub use program::requires::{OnAComputer, WorksFor};
 use program::schema::{Calls, Table};
 use program::tools::Tools;
 use program::{
-    Error, ExecCtx, Program, QueryCtx, Reply as Answered, invalid, not_found, stale, unauthorized,
-    unexpected_reply, wrong_state,
+    Ctx, Error, ExecCtx, Program, QueryCtx, Reply as Answered, invalid, not_found, stale,
+    unauthorized, unexpected_reply, wrong_state,
 };
 use storage_words::{Form, Op, Place, Query, Reply, Setting, State};
 use store::Map;
@@ -51,6 +54,9 @@ impl<K: Kind> Program for Keeps<K> {
             optional: &[],
         }),
     };
+    const IMPLEMENTS: Option<Implements> = Some(program::implements!(AnyKind: placed_trait));
+    const ASKS: Traits = program::asks!();
+    const LANDS_AFTER: &'static [&'static str] = &["halo"];
     const ON_A_COMPUTER: Option<OnAComputer> = Some(K::ON_A_COMPUTER);
 
     fn calls() -> Option<Calls> {
@@ -88,6 +94,15 @@ impl<K: Kind> Program for Keeps<K> {
     }
 }
 
+/// What halo tells is heard alike whatever a program keeps the bodies in.
+struct AnyKind;
+
+impl Placed for AnyKind {
+    fn takes_less(ctx: &Ctx, node: Vec<u8>) -> impl Future<Output = Result<(), Error>> + 'static {
+        std::future::ready(lost(ctx, node))
+    }
+}
+
 #[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
 pub struct Kept {
     pub by: u64,
@@ -109,18 +124,13 @@ const TABLES: &[Table] = &[PLACES.table()];
 
 fn offered<K: Kind>(ctx: &ExecCtx) -> Result<(), Error> {
     let form = K::form();
-    halo_contract::open_lane(ctx, &form.lane, Class::Client)?;
-    let lost = Op::Lost {
-        node: Vec::new(),
-        limit: 0,
-    };
-    halo_queue::hear_lost(ctx, &lost)?;
+    halo_role::open_lane(ctx, &form.lane, Class::Client)?;
     let title = Some(form.title);
     to_blobs(ctx, &Blobs::Offer { title })
 }
 
 fn executed<K: Kind>(ctx: &ExecCtx, op: Op) -> Result<(), Error> {
-    halo_contract::signed_by_an_account_or_node(ctx)?;
+    halo_role::signed_by_an_account_or_node(ctx)?;
     match op {
         Op::Set { node, settings } => set::<K>(ctx, node, settings),
         Op::Drop { node } => dropped(ctx, node),

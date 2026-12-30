@@ -5,7 +5,7 @@
 //! pointer, a popover under the folder's line.
 use std::collections::BTreeMap;
 
-use hierarchy_contract::{Child, Fate, Leaving, Op, Sends};
+use hierarchy_trait::{Child, Fate, Leaving, Sends, ask};
 use view::design::{self, Kind, Ladder, space};
 use view::host::{Error, Host};
 use view::methods::BulkStep;
@@ -69,7 +69,7 @@ impl Deleting {
         self.leaving
             .iter()
             .filter_map(|leaving| match &leaving.child {
-                Child::Entry(address) => Some((address.as_str(), leaving.fate)),
+                Child::Resource(address) => Some((address.as_str(), leaving.fate)),
                 Child::Folder(_) => None,
             })
     }
@@ -90,7 +90,7 @@ impl Deleting {
     }
 
     fn takes_something_away(&self) -> bool {
-        self.holds(&[Fate::Gone, Fate::Ended])
+        self.holds(&[Fate::Gone, Fate::Recoverable, Fate::Ended])
     }
 
     fn shows_nothing(&self) -> bool {
@@ -98,17 +98,12 @@ impl Deleting {
         !(is_seen | self.holds_folders() | self.held_back_by.is_some())
     }
 
-    /// How many things of each program are deleted, and how many ended.
-    fn counted(&self) -> BTreeMap<(String, bool), u64> {
+    /// How many things of each program meet each fate.
+    fn counted(&self) -> BTreeMap<(String, Fate), u64> {
         let mut counted = BTreeMap::new();
         for (address, fate) in self.things() {
-            let is_gone = match fate {
-                Fate::Gone => true,
-                Fate::Ended => false,
-                Fate::OverAlready | Fate::Stays => continue,
-            };
             if let Some((program, _)) = resource(address) {
-                *counted.entry((program, is_gone)).or_default() += 1;
+                *counted.entry((program, fate)).or_default() += 1;
             }
         }
         counted
@@ -121,11 +116,11 @@ async fn what_is_in(
     folder: u64,
     by: u64,
 ) -> Result<(Vec<Leaving>, Option<HeldBack>), Error> {
-    let emptying = |page| hierarchy_contract::ask::Emptying { folder, by, page };
+    let emptying = |page| ask::Emptying { folder, by, page };
     let leaving = host.query_all(emptying).await?;
     let holds_back = |leaving: &Leaving| match &leaving.child {
-        Child::Entry(address) if leaving.with_all.is_none() => resource(address),
-        Child::Entry(_) | Child::Folder(_) => None,
+        Child::Resource(address) if leaving.with_all.is_none() => resource(address),
+        Child::Resource(_) | Child::Folder(_) => None,
     };
     let Some((program, item)) = leaving.iter().find_map(holds_back) else {
         return Ok((leaving, None));
@@ -163,7 +158,7 @@ impl Sidebar {
 
     pub(crate) fn delete_folder(&mut self, folder: u64, cx: &mut Context<Self>) {
         let Some(by) = self.reader.account else {
-            return self.send_op(Op::DeleteFolder { folder }, cx);
+            return;
         };
         let line = self.carrying.drawn(&resources::folder_id(folder));
         let pressed = Pressed {
@@ -254,29 +249,31 @@ impl Sidebar {
         self.workspace.out.insert(begun, sending);
     }
 
-    /// What goes of the person's own, worded as each app words its things where it is one the
-    /// sidebar knows, else by the app's name.
+    /// What goes of the person's own: first what is deleted, then what only ends.
     fn what_goes(&self, deleting: &Deleting) -> Vec<String> {
-        let mut counted = deleting.counted();
-        let mut take = |program: &str, is_gone| counted.remove(&(program.to_owned(), is_gone));
-        let pages = take(&self.reader.pages_runs_as, true);
-        let pages = pages.map(|count| say!(deleted_pages, count));
-        let tasks = self.keeps_tasks.program();
-        let tasks = tasks.and_then(|program| take(program, false));
-        let tasks = tasks.map(|count| say!(cancelled_tasks, count));
-        let channels = self.keeps_rooms.program();
-        let channels = channels.and_then(|program| take(program, false));
-        let channels = channels.map(|count| say!(closed_channels, count));
-        let known = [pages, tasks, channels].into_iter().flatten();
-        let mut said: Vec<String> = known.collect();
-        said.extend(counted.into_iter().map(|((program, is_gone), count)| {
+        let (mut deleted, mut ended) = (Vec::new(), Vec::new());
+        for ((program, fate), count) in deleting.counted() {
             let app = self.rail_label(&program);
-            match is_gone {
-                true => say!(deleted_in_app, count, app),
-                false => say!(ended_in_app, count, app),
+            match fate {
+                Fate::Gone => deleted.push(say!(deleted_in_app, count, app)),
+                Fate::Recoverable => deleted.push(say!(deleted_in_app_with_a_way_back, count, app)),
+                Fate::Ended => ended.push(self.what_ends(&program, count)),
+                Fate::OverAlready | Fate::Stays => {}
             }
-        }));
-        said
+        }
+        deleted.extend(ended);
+        deleted
+    }
+
+    fn what_ends(&self, program: &str, count: u64) -> String {
+        if self.keeps_tasks.program() == Some(program) {
+            return say!(cancelled_tasks, count);
+        }
+        if self.keeps_rooms.program() == Some(program) {
+            return say!(closed_channels, count);
+        }
+        let app = self.rail_label(program);
+        say!(ended_in_app, count, app)
     }
 
     fn said_before_deleting(&self, deleting: &Deleting, ladder: &Ladder) -> Div {
@@ -309,7 +306,7 @@ impl Sidebar {
             list.child(first).children(lines)
         });
         let moves = deleting.may(Takes::TheFolderAlone)
-            & deleting.holds(&[Fate::Gone, Fate::Ended, Fate::Stays]);
+            & (deleting.takes_something_away() | deleting.holds(&[Fate::Stays]));
         let alone = moves.then(|| {
             says(match within {
                 Some(workspace) => say!(what_is_in_it_goes_to_the_top_of, workspace),

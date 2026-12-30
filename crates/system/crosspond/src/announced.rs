@@ -4,7 +4,7 @@
 //! next block, so nobody who hears of it can undo it.
 use ::program::ExecCtx;
 use crosspond_trait::{CLOSED_KIND, Known, LINKED_KIND, announced_at};
-use scheduler_contract::run_apart;
+use scheduler_role::run_apart;
 use subscriptions_trait::{Announced, Went, announcement};
 
 use crate::rules::ends::refused_there;

@@ -10,9 +10,9 @@ fn puts(cx: &TestAppContext) -> Vec<String> {
         .host()
         .requests::<Submit<files_trait::Asked>>()
         .into_iter();
-    let changes = ops.flat_map(|op| match op {
-        files_trait::Op::Commit(files_trait::Commit { changes, .. }) => changes,
-        other => panic!("a canvas only commits: {other:?}"),
+    let changes = ops.flat_map(|op| {
+        let files_trait::Op::Commit(commit) = op;
+        commit.changes
     });
     changes
         .map(|change| match change {

@@ -1,7 +1,7 @@
 //! State stored by the root view and its panes.
 use crate::ChannelInfo;
 use crate::channel_meta::MetaText;
-use conversations_contract::MsgRow;
+use messaging_trait::Message;
 use serde::{Deserialize, Serialize};
 use std::collections::{BTreeMap, BTreeSet};
 use view::prelude::*;
@@ -15,6 +15,12 @@ use view::design::{Pages, SidePane};
 pub struct Chat {
     #[serde(skip)]
     pub(crate) huddles: crate::huddles::Huddles,
+    /// The program that keeps the network's conversations, whose screen each room's frame opens.
+    #[serde(default)]
+    pub(crate) talks: view::Seat,
+    /// The program that keeps the network's accounts, whose screen shows who somebody is.
+    #[serde(default)]
+    pub(crate) accounts_kept: view::Seat,
     #[serde(default)]
     pub(crate) folds: crate::folds::Folds,
     #[serde(default)]
@@ -50,7 +56,7 @@ pub struct Chat {
     pub(crate) people: Found,
     pub(crate) channels: Reread<Vec<ChannelInfo>>,
     #[serde(skip)]
-    pub(crate) choices: Reread<BTreeMap<String, crate::choices::Choice>>,
+    pub(crate) choices: Reread<(String, Vec<(u64, crate::choices::Choice)>)>,
     #[serde(skip)]
     pub(crate) managed: Reread<Vec<u64>>,
     #[serde(skip)]
@@ -58,8 +64,6 @@ pub struct Chat {
     #[serde(skip)]
     pub(crate) choosing: crate::choosing::Choosing,
     pub(crate) room: Option<Room>,
-    #[serde(skip)]
-    pub(crate) inbox: Option<Entity<crate::inbox::Inbox>>,
     #[serde(default)]
     pub(crate) inbox_open: bool,
     #[serde(default)]
@@ -96,7 +100,7 @@ pub struct Chat {
     pub(crate) filed: Reread<crate::filed::Placings>,
     // the rooms `#` names, and what moves as they do: the frame's `Given::rooms`
     #[serde(skip)]
-    pub(crate) rooms_told: Vec<conversations_contract::frame::NamedRoom>,
+    pub(crate) rooms_told: Vec<conversation::frame::NamedRoom>,
     #[serde(skip)]
     pub(crate) rooms_named: u64,
     #[serde(skip)]
@@ -193,7 +197,7 @@ pub struct Room {
     pub(crate) thread_named: Option<u64>,
     /// where the reader last pressed to write in this room: the frame there gives its composer the keys
     #[serde(skip)]
-    pub(crate) to_write: Option<conversations_contract::frame::ToWrite>,
+    pub(crate) to_write: Option<conversation::frame::ToWrite>,
     #[serde(skip)]
     pub(crate) accessories: u64,
     #[serde(skip)]
@@ -350,8 +354,9 @@ pub struct Search {
     pub(crate) draft: TextField,
     /// the query the hits answer; "" while no search stands
     pub(crate) query: String,
-    /// While a new query's read runs, `Reloading` holds the last query's hits.
-    #[serde(serialize_with = "answered")]
+    /// While a new query's read runs, `Reloading` holds the last query's hits. A view that takes this one's
+    /// place reads them again.
+    #[serde(skip)]
     pub(crate) hits: Loadable<Hits>,
     #[serde(skip)]
     pub(crate) paging: Option<view::Task<()>>,
@@ -367,17 +372,9 @@ impl Search {
     }
 }
 
-// Another query's hits are not kept: the restored view reads its own query again.
-fn answered<S: serde::Serializer>(hits: &Loadable<Hits>, to: S) -> Result<S::Ok, S::Error> {
-    match hits {
-        Loadable::Reloading(..) => Loadable::<Hits>::Idle.serialize(to),
-        hits => hits.serialize(to),
-    }
-}
-
-#[derive(Serialize, Deserialize, Default, Clone, PartialEq)]
+#[derive(Default, Clone, PartialEq)]
 pub struct Hits {
-    pub(crate) rows: Vec<MsgRow>,
+    pub(crate) rows: Vec<Message>,
     pub(crate) has_more: bool,
     pub(crate) next_after: Option<Vec<u8>>,
 }

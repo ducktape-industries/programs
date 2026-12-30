@@ -1,5 +1,7 @@
-//! The crosspond program's interface: packets, their proofs and settlement, links, relays and doors,
-//! the ops and queries, and the room a relay frame keeps for its envelopes.
+//! The crosspond program's interface: what the crosspond role is asked (`crosspond_role`), at the role's
+//! tags, and beside it packets, their proofs and settlement, relays and doors, and the room a relay frame
+//! keeps for its envelopes.
+mod card;
 pub mod older;
 pub mod rows;
 pub mod tools;
@@ -15,10 +17,12 @@ pub use abi::protocol::Beginning;
 pub use abi::prove::{CertificateKind, Header, LONGEST_OP_PROOF, StateProof};
 pub use abi::role::halo::{Coordinator, Coordinators};
 use abi::{BLOCK_BYTES, BlobId, Refusal};
-use awaits_contract::{CallBrought, WorkEnd};
+use awaits_role::{CallBrought, WorkEnd};
 use borsh::{BorshDeserialize, BorshSchema, BorshSerialize};
-pub use crosspond_trait::{Carried, Carrying, Delivery, Holder, MAX_PAGE, OpenedBy};
-pub use identity_contract::{AccountNumber, Crossing, HomeCard};
+pub use card::{Being, HomeCard};
+pub use crosspond_role::{Holder, Listed, Status, Tried, Unlinked};
+pub use crosspond_trait::{Carried, Carrying, Delivery, MAX_PAGE, OpenedBy};
+pub use identity_role::{AccountNumber, Crossing};
 pub use rows::{BEFORE_ROWS, People, Place, ROW_FIELDS, ROWS_HEAD, Row, Rows, people_key};
 use std::collections::BTreeMap;
 
@@ -207,16 +211,6 @@ pub struct Acked {
 pub struct ProvenLow {
     pub n: u64,
     pub proof: StateProof,
-}
-
-#[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
-#[borsh(use_discriminant = true)]
-#[repr(u8)]
-pub enum Status {
-    Pending = 0,
-    Refused { reason: String } = 1,
-    Done(Result<Vec<u8>, Refusal>) = 2,
-    Closed = 3,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
@@ -644,6 +638,10 @@ pub enum Op {
         roles: Vec<String>,
         greeting: Option<Greeting>,
     } = 70,
+    OpenLike {
+        role: String,
+        like: Vec<String>,
+    } = 71,
 }
 
 /// What a network decides about another by its id, whether a link to it is open or not yet.
@@ -724,15 +722,6 @@ pub struct Reaching {
     pub origin: String,
     pub attempt: u64,
     pub why: Option<String>,
-}
-
-/// What a `Seek` came to: the link it opened, or why it opened none.
-#[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
-#[borsh(use_discriminant = true)]
-#[repr(u8)]
-pub enum Tried {
-    Linked(LinkId) = 0,
-    Failed { why: String } = 1,
 }
 
 /// Announced at a packet that waits because every computer of the other network is away.
@@ -912,6 +901,8 @@ pub enum Query {
     RoleFrom { network: NetworkId, role: String } = 48,
     #[ask(Reply::LinkedWith(Option<Tie>))]
     LinkedWith { network: NetworkId } = 49,
+    #[ask(Reply::Unlinked(Option<Open<Unlinked>>))]
+    Unlinked { network: NetworkId } = 50,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
@@ -992,6 +983,7 @@ pub enum Reply {
     OpenedBy(Option<OpenedBy>) = 43,
     RoleFrom(RoleFrom) = 44,
     LinkedWith(Option<Tie>) = 45,
+    Unlinked(Option<Open<Unlinked>>) = 46,
 }
 
 /// A protocol role that `program`, which fills it, takes from every linked network by its own code
@@ -1000,19 +992,6 @@ pub enum Reply {
 pub struct EveryLink {
     pub program: program::ProgramId,
     pub told: Vec<u8>,
-}
-
-/// A link as a list of links names it: `roles` are those this network takes packets for over it,
-/// whether a port names the link, it joined while the door named the role, or the role's program takes
-/// it from every link.
-#[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
-pub struct Listed {
-    pub link: LinkId,
-    pub network: NetworkId,
-    pub name: String,
-    pub closed: bool,
-    pub refused: Option<String>,
-    pub roles: Vec<String>,
 }
 
 /// A halo that is named in `Halos`, that runs crosspond, or both: with both it speaks for this

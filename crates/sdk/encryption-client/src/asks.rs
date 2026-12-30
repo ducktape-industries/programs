@@ -2,9 +2,9 @@
 use std::collections::BTreeSet;
 
 use borsh::to_vec;
-use encryption_contract::{
-    Ask, Brought, DAMAGED, KEY_BEHIND, Key, NO_KEY, NOT_ALLOWED, Op, Resource, SCHEME, Sealed,
-    Until, ask,
+use encryption_contract::{Op, SCHEME, ask};
+use encryption_role::{
+    Ask, Brought, DAMAGED, KEY_BEHIND, Key, NO_KEY, NOT_ALLOWED, Resource, Sealed, Until,
 };
 use error::Error;
 use thing_keys::{NONCE, RANDOM, ThingKey, seal_to};

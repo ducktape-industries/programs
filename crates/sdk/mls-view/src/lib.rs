@@ -9,6 +9,7 @@ use futures::lock::Mutex;
 pub use mls_groups::{Group, Leaf};
 use mls_keys::{Ending, Heard, Keys};
 use mls_member::Refused;
+use validators_role::{PageRequest, WhichComputers};
 
 pub use mls_keys::{self, Agreement, Store, mls_member, network, recovery};
 
@@ -34,6 +35,32 @@ pub trait Device: Store {
     }
     fn seals_to_recovery_keys(&self) -> impl Future<Output = bool> {
         futures::future::ready(false)
+    }
+    /// The computers whose signatures the blocks of this epoch carry, by key: what a device leaves beside
+    /// what recovery words open.
+    fn computers(&self) -> impl Future<Output = Result<Vec<Vec<u8>>, Error>> {
+        signing(self)
+    }
+}
+
+/// `Device::computers`, as the program that keeps the validators answers it.
+pub async fn signing<D: Device + ?Sized>(host: &D) -> Result<Vec<Vec<u8>>, Error> {
+    let mut keys = Vec::new();
+    let mut after = None;
+    loop {
+        let asked = validators_role::ask::Computers {
+            of: WhichComputers::Epoch,
+            page: PageRequest::resume(after, PAGE.into()),
+        };
+        let page = host.query(asked).await?;
+        for computer in page.items {
+            let unread = || fault("a computer of the network does not read");
+            keys.push(computer.read().ok_or_else(unread)?.key);
+        }
+        match page.next {
+            Some(next) => after = Some(next),
+            None => return Ok(keys),
+        }
     }
 }
 

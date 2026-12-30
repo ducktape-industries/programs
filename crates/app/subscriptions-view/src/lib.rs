@@ -11,12 +11,12 @@ use futures::future::join_all;
 use newest_view::{Did, Place};
 use serde::{Deserialize, Serialize};
 use subscriptions_contract::NOW;
-use view::Paged;
 use view::accounts::Accounts;
 use view::host::Page;
 use view::methods::{BlobManifest, ChainHeads, HostSession, HostShowing, Session};
 use view::pictures::blob_get_id;
 use view::prelude::*;
+use view::{Paged, Seat};
 use working_view::AtWork;
 
 mod hands;
@@ -38,6 +38,9 @@ struct Line {
 #[derive(Default, Serialize, Deserialize)]
 pub struct Now {
     reader: Option<(String, Option<u64>)>,
+    /// Whose screen an agent's page is on.
+    #[serde(default)]
+    people: Seat,
     #[serde(skip)]
     at_work: Option<Entity<AtWork>>,
     #[serde(skip)]
@@ -89,6 +92,12 @@ impl View for Now {
 
     fn attach(&mut self, _: &mut Window, cx: &mut Context<Self>) {
         self.accounts = Accounts::follow(cx, |view| &mut view.accounts);
+        cx.follow_seat(
+            self,
+            abi::role::IDENTITY,
+            |view| &mut view.people,
+            |_, _| {},
+        );
         let at_work = cx.new(|_| AtWork::default());
         cx.observe(&at_work, |view, _, cx| view.work_moved(cx))
             .detach();
@@ -190,7 +199,7 @@ async fn placed(host: &Host, did: Did) -> Line {
 
 async fn named(host: &Host, program: &str) -> Option<String> {
     let program = program.to_owned();
-    let asked = host.query(programs_contract::ask::Program(program)).await;
+    let asked = host.query(programs_role::ask::Program(program)).await;
     let (_, entry) = asked.ok()?;
     let code = blob_get_id(&entry?.code);
     let carried = host.ask::<BlobManifest>(code).await.ok()??.view?;

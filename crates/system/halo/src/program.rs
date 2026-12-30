@@ -19,6 +19,7 @@ use crate::placements::{
     set_optional, set_placers_of, slot_of, slots, slots_of, start_again, take_out, tell_unrunnable,
     told_lacks, told_runs, unlist, unrunnable, writes,
 };
+use crate::read;
 use crate::rules::{admit_lane_writer, close, init, lane, lanes, open, set};
 use crate::share;
 use crate::{Coordinators, Genesis, Op, PROGRAM, Query, Reply, TERMS};
@@ -36,6 +37,10 @@ impl Program for Halo {
     const TABLES: &'static [::program::schema::Table] = crate::kept::TABLES;
     const WALKS: &'static [&'static str] =
         &moves::names::<{ crate::upgrade::MOVES.len() }>(crate::upgrade::MOVES);
+
+    const ASKS: ::program::implements::Traits = ::program::asks!();
+    const IMPLEMENTS: Option<::program::implements::Implements> =
+        Some(::program::implements!(Halo: followed_trait));
 
     fn calls() -> Option<::program::schema::Calls> {
         ::program::calls!()
@@ -194,6 +199,11 @@ impl Program for Halo {
                 add,
                 remove,
             } => changed::optional(ctx, program, add, remove),
+            Op::Permit {
+                program,
+                add,
+                optional,
+            } => changed::permit(ctx, program, add, optional),
             Op::ChangeCoordinators { add, remove } => crate::coordinators::change(ctx, add, remove),
             Op::OpenByLink { through } => open_by_link(ctx, through),
             Op::StartAgain { node } => start_again(ctx, node),
@@ -389,6 +399,27 @@ impl Program for Halo {
                     slots,
                     next,
                 }
+            }
+            Query::Slots {
+                program,
+                node,
+                taking,
+                after,
+                limit,
+            } => {
+                let (slots, next) = read::slots(ctx, program, node, taking, after, limit)?;
+                Reply::Slots { slots, next }
+            }
+            Query::Permits { programs, node } => {
+                Reply::Permits(read::permits(ctx, programs, node)?)
+            }
+            Query::Computers {
+                which,
+                after,
+                limit,
+            } => {
+                let (computers, next) = read::computers(ctx, which, after, limit)?;
+                Reply::Computers { computers, next }
             }
             Query::Running { after, limit } => {
                 let (running, next) = running(ctx, after, limit)?;

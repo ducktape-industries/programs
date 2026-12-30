@@ -18,14 +18,15 @@ use std::sync::Arc;
 
 use ::secrets::Secrets;
 use abi::bulk::Step;
+use abi::{Roles, role};
 use error::Error;
 use files::paths::{Owner, Root};
 use files_contract::BlobId;
 use futures::executor::block_on;
 use keyscheme::{KeyScheme, Signer};
 use keystore::kind::Kind;
-use program::{ExecCtx, MockChain, MockHost, Origin, Program, QueryCtx, Scheme};
-use programs_contract as programs;
+use program::{ExecCtx, MockChain, MockHost, Origin, Program, ProgramId, QueryCtx, Scheme};
+use programs_role as programs;
 use tempfile::TempDir;
 
 use crate::hand::Source;
@@ -37,6 +38,7 @@ use crate::stop::Stop;
 
 const NETWORK: &str = "net";
 const CHAT_BEFORE: &str = "chat";
+const RENAMES: &str = "renames";
 const NOW: u64 = 1_800_000_000_000;
 const HELD: &str = "no other command runs, so a process started here holds a copy of the lock";
 
@@ -83,6 +85,7 @@ struct Near {
     chain: Rc<MockChain>,
     signer: Arc<dyn Signer>,
     loses: Loses,
+    is_updated: bool,
 }
 
 fn sends(program: &str, op: &[u8]) -> Option<Sends> {
@@ -121,13 +124,39 @@ fn sends(program: &str, op: &[u8]) -> Option<Sends> {
     None
 }
 
+/// Whether the question came with a role, so that a program from before it doesn't read it: this command
+/// meets one on a network that updated its nodes and not yet its programs.
+fn came_with_a_role(program: &str, query: &[u8]) -> bool {
+    let first = match program {
+        identity::PROGRAM => abi::encode(&identity::Query::Who { are: Vec::new() }),
+        valset::PROGRAM => abi::encode(&valset::Query::Computers {
+            of: valset::WhichComputers::All,
+            page: valset::PageRequest::every(),
+        }),
+        _ => return false,
+    };
+    query.first() >= first.first()
+}
+
 impl Net for Near {
     fn signer(&self) -> &dyn Signer {
         &*self.signer
     }
 
     async fn ask(&self, program: &str, query: Vec<u8>) -> Result<Vec<u8>, Error> {
+        if !self.is_updated & came_with_a_role(program, &query) {
+            let why = format!("an older {program} doesn't read {query:?}");
+            return Err(program::invalid(why));
+        }
         (self.chain).query_bytes_as(signed_by(&*self.signer), program, &query)
+    }
+
+    async fn roles(&self) -> Result<Roles, Error> {
+        let roles = programs::Query::Roles;
+        match (self.chain).query_as(signed_by(&*self.signer), role::PROGRAMS, &roles)? {
+            programs::Reply::Roles(roles) => Ok(roles),
+            other => panic!("{other:?}"),
+        }
     }
 
     async fn send_as(&self, signer: &dyn Signer, program: &str, op: Vec<u8>) -> Landed {
@@ -196,6 +225,8 @@ struct Computer {
     home: TempDir,
     again: bool,
     loses: Loses,
+    /// Whether the network's programs know every question of their roles.
+    is_updated: bool,
 }
 
 impl Computer {
@@ -206,6 +237,7 @@ impl Computer {
             home: tempfile::tempdir().unwrap(),
             again: false,
             loses: Loses::Nothing,
+            is_updated: false,
         }
     }
 
@@ -214,6 +246,7 @@ impl Computer {
             chain: self.chain.clone(),
             signer,
             loses: self.loses,
+            is_updated: self.is_updated,
         }
     }
 
@@ -297,14 +330,14 @@ impl Computer {
     }
 }
 
-/// The network's roster: which folders the chain alone writes, which program fills each role, and whether
-/// Email runs here. One from before `encryption` was a role answers `Roles` and no `Filled`.
+/// The network's roster: which folders the chain alone writes, which program fills each role, what was
+/// renamed, and whether Email runs here. One from before `encryption` was a role names nobody at it.
 struct Roster<const RUNS_EMAIL: bool, const NAMES_ENCRYPTION: bool>;
 
 impl<const RUNS_EMAIL: bool, const NAMES_ENCRYPTION: bool> Program
     for Roster<RUNS_EMAIL, NAMES_ENCRYPTION>
 {
-    const NAME: &'static str = programs::PROGRAM;
+    const NAME: &'static str = role::PROGRAMS;
     type Op = programs::Op;
     type Query = programs::Query;
     type Reply = programs::Reply;
@@ -313,34 +346,39 @@ impl<const RUNS_EMAIL: bool, const NAMES_ENCRYPTION: bool> Program
         Err(program::invalid("the roster stand-in takes no op"))
     }
 
+    fn renamed(ctx: &ExecCtx, from: &str, to: &str) -> Result<(), Error> {
+        ctx.put(RENAMES, &vec![(from.to_owned(), to.to_owned())]);
+        Ok(())
+    }
+
     fn query(ctx: &QueryCtx, query: programs::Query) -> Result<programs::Reply, Error> {
         let env = ctx.env();
+        let is_named = |role: &str| NAMES_ENCRYPTION | (role != encryption::ROLE);
+        let roles = env.roles.iter().filter(|(role, _)| is_named(role));
+        let renames: Vec<(ProgramId, ProgramId)> = ctx.record(RENAMES)?.unwrap_or_default();
         let asked = match query {
             programs::Query::Program(asked) => asked,
-            programs::Query::Filled if NAMES_ENCRYPTION => {
-                let filled = env.roles.iter().map(|(role, program)| programs::Filled {
+            programs::Query::Renames(_) => return Ok(programs::Reply::Renames(renames)),
+            programs::Query::Roles => {
+                let roles = roles.map(|(role, program)| (role.to_owned(), program.clone()));
+                return Ok(programs::Reply::Roles(roles.collect()));
+            }
+            programs::Query::Filled => {
+                let filled = roles.map(|(role, program)| programs::Filled {
                     role: role.to_owned(),
                     program: program.clone(),
                     office: false,
                 });
                 return Ok(programs::Reply::Filled(filled.collect()));
             }
-            programs::Query::Roles => {
-                let before = |role: &str| role != encryption::ROLE;
-                let roles = env.roles.iter().filter(|(role, _)| before(role));
-                let roles = roles.map(|(role, program)| (role.to_owned(), program.clone()));
-                return Ok(programs::Reply::Roles(roles.collect()));
-            }
             _ => {
                 return Err(program::invalid(
-                    "the roster stand-in answers Program, Filled and Roles",
+                    "the roster stand-in answers Program, Renames, Roles and Filled",
                 ));
             }
         };
-        let program = match asked == CHAT_BEFORE {
-            true => chat::PROGRAM.into(),
-            false => asked,
-        };
+        let now = renames.into_iter().find(|(from, _)| *from == asked);
+        let program = now.map_or(asked, |(_, now)| now);
         let params = match program == files::PROGRAM {
             true => abi::encode(&roots()),
             false => Vec::new(),
@@ -423,9 +461,9 @@ fn network_founded(how: Founded) -> Rc<MockChain> {
     }
     let mut chain = MockChain::founded(roles);
     match (runs_all, names_encryption) {
-        (true, true) => chain.seat::<Roster<true, true>>(programs::PROGRAM),
-        (true, false) => chain.seat::<Roster<true, false>>(programs::PROGRAM),
-        (false, _) => chain.seat::<Roster<false, true>>(programs::PROGRAM),
+        (true, true) => chain.seat::<Roster<true, true>>(role::PROGRAMS),
+        (true, false) => chain.seat::<Roster<true, false>>(role::PROGRAMS),
+        (false, _) => chain.seat::<Roster<false, true>>(role::PROGRAMS),
     };
     chain.seat::<identity::Identity>(identity::PROGRAM);
     chain.seat::<valset::Valset>(valset::PROGRAM);
@@ -507,6 +545,7 @@ fn joins(chain: &Rc<MockChain>, (account, by): (u64, &[u8]), key: &[u8]) {
         chain: chain.clone(),
         signer: wallet(by),
         loses: Loses::Nothing,
+        is_updated: false,
     };
     let place = (NETWORK, account);
     block_on(crate::paper::puts_on_account(

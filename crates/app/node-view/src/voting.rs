@@ -1,38 +1,29 @@
-//! The validators' vote on one computer, for a reader whose seated key votes for a validator
-//! (valset's `Voices`): what may be voted about the member picked, how many already voted so, and
-//! the press. A storage's votes (`storages.rs`)
-//! are cast here too; what else the whole network agrees on is voted in Network settings, which
-//! valset carries.
+//! The validators' vote on one computer, for a reader who votes for a validator (schedule-view `voices`): what may be
+//! voted about the member picked, how many already voted so, and the press. What the whole network agrees on is voted
+//! where it is set.
 //! A press the reader's uncast voices would carry to the quorum, or that leaves the network few
 //! validators, waits for a yes first ([`Voting::confirming`]).
 //! A promotion with its votes in waits for the computer's own word, and can be taken back until it
-//! comes. What the computer said of itself is valset's `Seating`, read for the member shown ([`Seat`]).
+//! comes. What the computer said of itself came with the members ([`Node::seating`]).
 use abi::hex;
-use valset_contract::{Candidates, Contract as Valset, Motion, Op, Seating, Voted};
+use schedule_view::{Motions, Reader};
+use setting_view::{Keeps, Setting};
+use validators_role::{Motion, Op, Voted, Waiting};
 use view::Ended;
 use view::prelude::*;
 use vote_view::{Undone, Waits};
 
 use crate::Nodes;
+use crate::candidates::Candidates;
 use crate::computers::Owned;
-use crate::queries::{self, Motions, Node};
-
-/// What valset tells of the member shown, before a vote that would seat it.
-#[derive(Default)]
-pub(crate) struct Seat {
-    of: Option<Vec<u8>>,
-    reading: Reread<Option<Seating>>,
-}
+use crate::queries::Node;
 
 #[derive(Default)]
 pub(crate) struct Voting {
-    pub(crate) signer: Option<Vec<u8>>,
-    /// The validators the reader's key votes for, none until it is known.
+    /// The validators the reader votes for, none until it is known.
     voices: Option<Vec<Vec<u8>>>,
     pub(crate) hearing: Option<Task<()>>,
     pub(crate) motions: Reread<Motions>,
-    pub(crate) candidates: Reread<Option<Candidates>>,
-    pub(crate) seat: Seat,
     pub(crate) confirming: Vec<Asked>,
     // the motions that waited as the press was made
     pub(crate) waits: Waits,
@@ -92,7 +83,7 @@ impl Act {
                 say!(demote_named_to_resident, named),
             ),
             Self::Remove => (
-                hosting_view::motion(&halo_contract::Op::TakeOut { node: key }),
+                crate::hosting::motion(&halo_contract::Op::TakeOut { node: key }),
                 say!(remove_named_from_network, named),
             ),
         };
@@ -100,14 +91,20 @@ impl Act {
     }
 }
 
+fn voters<'a>(motions: &'a Motions, motion: &Motion) -> &'a [Vec<u8>] {
+    let is_it = |row: &&Waiting| row.motion.read().as_ref() == Some(motion);
+    let row = motions.waiting.iter().find(is_it);
+    row.map_or(&[], |row| row.voters.as_slice())
+}
+
 impl Voting {
     pub(crate) fn votes(&self) -> bool {
         !self.voices().is_empty()
     }
 
-    /// Whether it is still being read whom the reader's key votes for.
+    /// Whether it is still being read whom the reader votes for.
     pub(crate) fn is_unheard(&self) -> bool {
-        self.signer.is_some() & self.voices.is_none()
+        self.hearing.is_some() & self.voices.is_none()
     }
 
     fn voices(&self) -> &[Vec<u8>] {
@@ -128,46 +125,16 @@ impl Voting {
         motions.map_or_else(Waits::default, |motions| motions.waits.clone())
     }
 
-    /// What valset tells of `node`, none until it answered.
-    pub(crate) fn seating(&self, node: &Node) -> Option<&Seating> {
-        let is_shown = self.seat.of.as_ref() == Some(&node.key);
-        let told = self.seat.reading.ready().filter(|_| is_shown)?;
-        told.as_ref()
-    }
-
     /// The motion that seats `node` where the votes for it are in, so its computer alone is waited for.
     pub(crate) fn waits_for(&self, node: &Node) -> Option<Motion> {
         let motion = Act::Promote.asked(node).motion;
         let motions = self.motions.ready().filter(|_| !node.validator)?;
-        motions.has_its_votes(&motion).then_some(motion)
-    }
-
-    pub(crate) fn is_still_weighed(&self, node: &Node) -> bool {
-        let is_weighed = match &*self.candidates {
-            Loadable::Idle | Loadable::Loading(_) => false,
-            Loadable::Ready(Some(stands)) | Loadable::Reloading(Some(stands), _) => {
-                let votes_unread = matches!(&*self.motions, Loadable::Idle | Loadable::Loading(_));
-                !(stands.need_no_vote() && votes_unread)
-            }
-            _ => true,
-        };
-        !(is_weighed || node.validator)
-    }
-
-    pub(crate) fn needs_no_vote(&self, node: &Node) -> Option<&Candidates> {
-        let stands = self.candidates.ready()?.as_ref()?;
-        let motions = self.motions.ready().filter(|_| !node.validator)?;
-        let has_a_vote = !motions.voters(&Act::Promote.asked(node).motion).is_empty();
-        (stands.need_no_vote() && !has_a_vote).then_some(stands)
-    }
-
-    pub(crate) fn suggests(&self) -> Option<&Candidates> {
-        let stands = self.candidates.ready()?.as_ref()?;
-        (self.votes() && stands.could_grow()).then_some(stands)
+        let has_its_votes = voters(motions, &motion).len() as u64 >= motions.needed;
+        has_its_votes.then_some(motion)
     }
 
     pub(crate) fn voted_for(&self, motion: &Motion) -> bool {
-        let voters = self.motions.ready().map(|motions| motions.voters(motion));
+        let voters = self.motions.ready().map(|motions| voters(motions, motion));
         let mut voices = self.voices().iter();
         voices.any(|voice| voters.is_some_and(|voters| voters.contains(voice)))
     }
@@ -177,7 +144,7 @@ impl Voting {
         let Some(motions) = self.motions.ready() else {
             return true;
         };
-        let voters = motions.voters(motion);
+        let voters = voters(motions, motion);
         let voices = self.voices().iter();
         let uncast = voices.filter(|voice| !voters.contains(voice)).count();
         (voters.len() + uncast) as u64 >= motions.needed
@@ -186,54 +153,55 @@ impl Voting {
 
 impl Nodes {
     pub(crate) fn session_changed(&mut self, session: Session, cx: &mut Context<Self>) {
+        let reader = Reader::of(&session);
         let chain = Some(session.chain_id).filter(|chain| !chain.is_empty());
-        if self.chain != chain {
+        let is_another_network = self.chain != chain;
+        if is_another_network {
             self.chain = chain;
             self.network_changed(cx);
         }
-        let signer = design::unhex(&session.signer).filter(|key| !key.is_empty());
-        let is_another_reader = self.storages.reader != session.account;
-        let signs_with_another = self.voting.signer != signer;
-        if is_another_reader {
-            self.storages.reader = session.account;
-            cx.host().ask_refused_anew();
-            self.taking = None;
-            self.owned = Owned::default();
-        }
-        if signs_with_another {
-            self.voting.voices = None;
-            self.voting.confirming.clear();
-            self.voting.signer = signer;
-            self.read_voices(cx);
-        }
-        if is_another_reader {
-            self.read_asking(cx);
-        }
-        if is_another_reader | signs_with_another {
-            self.read_computers(cx);
-            cx.notify();
+        let is_another_reader = self.reader != reader;
+        if is_another_network | is_another_reader {
+            self.read_as(reader, cx);
         }
         self.opens_as_led(cx);
     }
 
+    fn read_as(&mut self, reader: Reader, cx: &mut Context<Self>) {
+        if self.reader.account != reader.account {
+            cx.host().ask_refused_anew();
+            self.taking = None;
+            self.owned = Owned::default();
+            Keeps::forget(self);
+        }
+        self.reader = reader;
+        self.setting = Setting::of(self.chain.clone().unwrap_or_default(), self.reader.clone());
+        self.voting.voices = None;
+        self.voting.confirming.clear();
+        self.read_voices(cx);
+        self.read_computers(cx);
+        self.pane_moved(cx);
+        cx.notify();
+    }
+
     pub(crate) fn read_voices(&mut self, cx: &mut Context<Self>) {
-        let Some(key) = self.voting.signer.clone() else {
-            self.voting.hearing = None;
+        self.voting.hearing = None;
+        if self.reader == Reader::default() {
             return;
+        }
+        let voices = |view: &mut Nodes, reading: &Reading| {
+            let (host, reader) = (reading.host(), view.reader.clone());
+            async move { schedule_view::voices(&host, &reader).await }
         };
-        let voices =
-            move |_: &mut Nodes, reading: &Reading| queries::voices(reading.host(), key.clone());
         let hearing = cx.keep(voices, |view, answer, cx| {
             match answer {
                 Ok(voices) => {
                     view.voting.voices = Some(voices);
                     view.read_motions(cx);
-                    view.read_candidates(cx);
-                    view.show_seat(cx);
                 }
                 Err(refusal) => {
                     view.voting.voices.get_or_insert_default();
-                    cx.log_refused("whom this key votes for", &refusal);
+                    cx.log_refused("whom the reader votes for", &refusal);
                 }
             }
             cx.notify();
@@ -248,59 +216,50 @@ impl Nodes {
         cx.reread(
             self,
             |view| &mut view.voting.motions,
-            |_, reading| queries::motions(reading.host()),
+            |_, reading| {
+                let host = reading.host();
+                async move { schedule_view::motions(&host).await }
+            },
             Self::read_motions,
         );
     }
 
     /// Whether the votes on a member, and whose they are, are still being read.
     pub(crate) fn reads_the_votes_on(&self, node: &Node) -> bool {
-        let voting = &self.voting;
-        let is_weighed = voting.votes() & voting.is_still_weighed(node);
-        voting.is_unheard() | is_weighed | self.reads_whose_it_is(node)
+        let is_weighed = self.voting.votes() & self.is_still_weighed(node);
+        self.voting.is_unheard() | is_weighed | self.reads_whose_it_is(node)
     }
 
-    fn read_candidates(&mut self, cx: &mut Context<Self>) {
-        if !self.voting.votes() {
-            return;
-        }
-        cx.reread(
-            self,
-            |view| &mut view.voting.candidates,
-            |_, reading| queries::candidates(reading.host()),
-            Self::read_candidates,
-        );
+    fn candidates(&self) -> Option<Candidates> {
+        Candidates::of(self.nodes.ready()?)
     }
 
-    /// Reads how the member shown stands for a seat, for a reader who votes.
-    pub(crate) fn show_seat(&mut self, cx: &mut Context<Self>) {
-        let shown = self.member_shown(cx).filter(|_| self.voting.votes());
-        if shown != self.voting.seat.of {
-            self.voting.seat = Seat {
-                of: shown,
-                ..Seat::default()
-            };
-            self.read_seat(cx);
-        }
+    /// Whether a vote for `node` would say that it needs none, once the votes are read.
+    pub(crate) fn is_still_weighed(&self, node: &Node) -> bool {
+        let votes_unread = matches!(&*self.voting.motions, Loadable::Idle | Loadable::Loading(_));
+        let need_none = self
+            .candidates()
+            .is_some_and(|stands| stands.need_no_vote());
+        votes_unread & need_none & !node.validator
     }
 
-    fn read_seat(&mut self, cx: &mut Context<Self>) {
-        let Some(key) = self.voting.seat.of.clone() else {
-            return;
-        };
-        cx.reread(
-            self,
-            |view| &mut view.voting.seat.reading,
-            move |_, reading| queries::seating(reading.host(), key),
-            Self::read_seat,
-        );
+    pub(crate) fn needs_no_vote(&self, node: &Node) -> Option<Candidates> {
+        let motions = self.voting.motions.ready().filter(|_| !node.validator)?;
+        let has_a_vote = !voters(motions, &Act::Promote.asked(node).motion).is_empty();
+        let stands = self.candidates().filter(Candidates::need_no_vote)?;
+        (!has_a_vote).then_some(stands)
+    }
+
+    pub(crate) fn suggests(&self) -> Option<Candidates> {
+        let stands = self.candidates().filter(Candidates::could_grow)?;
+        self.voting.votes().then_some(stands)
     }
 
     pub(crate) fn stops_after(&self, motion: &Motion) -> Option<String> {
         let nodes = self.nodes.ready()?.iter();
         let validators = nodes.filter(|node| node.validator);
         let validators: Vec<Vec<u8>> = validators.map(|node| node.key.clone()).collect();
-        valset_contract::stops_after(&validators, motion).map(vote_view::ui::stops_with)
+        validators_role::stops_after(&validators, motion).map(vote_view::ui::stops_with)
     }
 
     pub(crate) fn press_asked(&mut self, asked: Vec<Asked>, cx: &mut Context<Self>) {
@@ -398,16 +357,13 @@ impl Nodes {
     }
 }
 
-pub(crate) async fn cast(host: &Host, vote: Op) -> Result<String, Undone> {
-    let is_for_a_role = vote_view::is_role_vote(valset_contract::PROGRAM, &abi::encode(&vote));
-    let answer = host.ask::<Submit<Valset>>(vote.clone()).await;
-    match is_for_a_role {
-        true => {
-            let vote = vote_view::submitted(host, vote, answer).await;
-            vote.map(|vote| vote.message())
-        }
-        false => said(&vote, host.ended(valset_contract::PROGRAM, answer).await),
+async fn cast(host: &Host, vote: Op) -> Result<String, Undone> {
+    if vote_view::is_for_a_role(vote.clone()) {
+        let vote = schedule_view::cast(host, vote).await;
+        return vote.map(|vote| vote.message());
     }
+    let ended = host.act(vote.clone()).await;
+    said(&vote, ended)
 }
 
 pub(crate) fn said(vote: &Op, ended: Ended) -> Result<String, Undone> {

@@ -77,8 +77,10 @@ fn what_an_app_asks_may_come_from_a_programs_first_screen() {
     let screen = "duck://example-0a1b2c3d/@ducktape-industries/connect";
     let asked_by_app = |from: &str| {
         let to_sign = approvals_trait::Op::AskToSign(approvals_trait::ToSign {
-            program: "probe".into(),
-            op: vec![7],
+            target: approvals_trait::Target::Op {
+                program: "probe".into(),
+                op: vec![7],
+            },
             why: WHY.into(),
             signers: vec![ORTHORY],
             from: from.into(),

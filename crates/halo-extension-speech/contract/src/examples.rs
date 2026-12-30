@@ -191,10 +191,6 @@ pub(crate) fn setup() -> Query {
     Query::Setup
 }
 
-pub(crate) fn hear() -> Op {
-    Op::Hear
-}
-
 pub(crate) fn lost() -> Op {
     Op::Lost {
         node: vec![0; 32],

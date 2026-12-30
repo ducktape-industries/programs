@@ -1,6 +1,6 @@
 //! What a setting's pane says of voting: the votes open for it, and the presses that start one, as
 //! every page tells of them (crates/sdk/vote-view).
-use valset_contract::Motion;
+use validators_role::Motion;
 use view::Div;
 use view::design::Kind;
 use view::prelude::*;
@@ -28,8 +28,8 @@ pub fn open_for<'a>(on: On<'a>, setting: Setting) -> impl Iterator<Item = &'a Vo
 /// An open vote, with the way to its own page.
 pub fn open(on: On, vote: &Vote) -> Div {
     let title = words::title(&words::lines(on.network, vote));
-    let path = ["vote", vote.open.id.as_str()];
-    let page = ducklink::mint(&on.view.chain, valset_contract::PROGRAM, &path);
+    let page = vote.open.page.as_ref();
+    let page = page.and_then(|page| ducklink::on_chain(&on.view.chain, page));
     vote_view::ui::open(title, &vote.open, on.network.needed, page, shown(on))
 }
 

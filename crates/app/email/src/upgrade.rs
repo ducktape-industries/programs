@@ -18,7 +18,7 @@ const NOTED_BEFORE: &str = "n/";
 /// The mailboxes somebody had left whose notices were still being told over.
 const LEFT_BEFORE: &str = "f/";
 
-pub(crate) const ASKS: &[&str] = &[encryption_contract::ROLE, notifications_trait::NAME];
+pub(crate) const ASKS: &[&str] = &[encryption_role::ROLE, notifications_trait::NAME];
 pub(crate) const MOVES: &[Move] = &[
     Move::new("addresses told to ownership", tell_ownership_page),
     Move::new(

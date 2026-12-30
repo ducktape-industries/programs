@@ -4,7 +4,7 @@ use ::program::{BlobId, Error, ExecCtx, QueryCtx, Range, corrupt};
 use abi::NetworkId;
 use abi::role::halo::http::Head;
 use borsh::{BorshDeserialize, BorshSchema, BorshSerialize};
-use identity_contract::AccountNumber;
+use identity_role::AccountNumber;
 use store::Map;
 
 use crate::state::{Requested, Streamed, ToolAsked, Watching};

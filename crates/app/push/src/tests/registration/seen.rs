@@ -54,13 +54,14 @@ fn a_wait_is_booked_by_the_sender_and_ends_in_the_programs_own_scheduled_run_alo
     let [booking] = &booked[..] else {
         panic!("one booking for every account of a page")
     };
-    let booked: scheduler_contract::Op = abi::decode(&booking.payload).unwrap();
-    let expected = scheduler_contract::Op::ScheduleAt {
-        time: env().time + WAIT_MS,
+    let booked: scheduler_role::Op = abi::decode(&booking.payload).unwrap();
+    let expected = scheduler_role::Op::Book {
+        when: scheduler_role::When::Time(env().time + WAIT_MS),
         target: "renamed".into(),
         payload: abi::encode(&Op::Waited {
             waits: waits.clone(),
         }),
+        told: None,
     };
     assert_eq!(booked, expected);
 

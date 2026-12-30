@@ -3,7 +3,7 @@
 //! arrows are on.
 use std::ops::Range;
 
-use identity_contract::Face;
+use identity_role::Known;
 use view::accounts::{Found, Principal, Read};
 use view::prelude::*;
 
@@ -52,7 +52,7 @@ fn closeness(name: &str, text: &str) -> Option<Closeness> {
     name.contains(text).then_some(Closeness::Holds)
 }
 
-fn account(face: &Face) -> Suggestion {
+fn account(face: &Known) -> Suggestion {
     Suggestion {
         kind: Kind::Account,
         name: face.called(),

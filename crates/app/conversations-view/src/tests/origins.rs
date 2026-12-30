@@ -2,8 +2,7 @@
 //! address its conversation is kept under, on a wide window and on a phone; and a press on them opens
 //! that place.
 use super::*;
-use abi::open::Open;
-use agents_trait::{Origin, Stood};
+use agents_trait::{Stood, Work, Wrote};
 use view::methods::LinkPlace;
 use view::testing::drawn_px;
 use view::wire::gpui::{Display, FlexWrap};
@@ -15,19 +14,19 @@ const TASK: &str = "ducktape-industries/task task 1952";
 const BLOCK: &str = "ducktape-industries/pages page 1796724416\0block:5";
 const TITLE: &str = "The build passes again";
 
-fn written_from(place: &str) -> Open<Origin> {
+fn written_from(place: &str) -> Work {
     let at = Address::of_root_key(place).expect("a place");
-    Open::of(&Origin {
-        message: "m2".into(),
-        conversation: 12,
-        at: Some(Stood {
+    Work {
+        held_for: Some(Stood {
             is_a_room: at.resource.kind == ::chat::ROOM,
             at,
         }),
-        is_inbox: false,
-        topic: None,
-        made: None,
-    })
+        wrote: vec![Wrote {
+            message: "m2".into(),
+            made: None,
+        }],
+        ..Work::of(8, 12)
+    }
 }
 
 fn opened_under(place: &'static str, room: Option<&'static str>, phone: bool) -> TestAppContext {
@@ -35,15 +34,10 @@ fn opened_under(place: &'static str, room: Option<&'static str>, phone: bool) ->
     let answering = talk.clone();
     let (mut cx, _view, _) = open_on(talk, move |cx| {
         debug::with_agent(cx);
-        cx.host()
-            .handle::<Ask<agents_trait::Asked>>(move |asked| match asked {
-                agents_trait::Query::Origins { .. } => Ok(agents_trait::Reply::Origins(listed(
-                    vec![written_from(place)],
-                ))),
-                agents_trait::Query::Marks { .. } => Ok(agents_trait::Reply::Marks(empty())),
-                agents_trait::Query::Standing { .. } => Ok(agents_trait::Reply::Standing(empty())),
-                _ => panic!("unexpected question of agents"),
-            });
+        agents_are_at(cx, move || Agents {
+            works: vec![written_from(place)],
+            ..Agents::default()
+        });
         cx.host()
             .handle::<Ask<::conversations::Conversations>>(move |query| match query {
                 conversations::Query::Label { resource } => {

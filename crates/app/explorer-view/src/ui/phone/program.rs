@@ -68,7 +68,7 @@ fn detail(
     let page = view.program_page(name).map(Entity::get);
     let page = page.as_deref();
     scroller("explorer-page")
-        .children(standing(network, name, k))
+        .children(standing(view, network, name, k))
         .child(section("explorer-about-header", say!(about), None, k))
         .children(about(view, name, code, cx, k))
         .children(scheduled(view, network, name, k))
@@ -82,8 +82,8 @@ fn detail(
         .into_any_element()
 }
 
-fn standing(network: &Network, name: &str, k: &Look) -> Option<Div> {
-    let hook = network.is_hook(name);
+fn standing(view: &Explorer, network: &Network, name: &str, k: &Look) -> Option<Div> {
+    let hook = view.is_hook(name);
     let role = network.role_of(name);
     if !hook && role.is_none() {
         return None;

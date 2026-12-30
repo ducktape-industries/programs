@@ -8,8 +8,8 @@ pub(super) fn revoke_in(mut net: Net, number: u64) -> Net {
     }
     let accounts = net.accounts.iter_mut();
     for account in accounts.filter(|account| account.number == number) {
-        if let identity::Control::Program { life, .. } = &mut account.control {
-            *life = identity::Life::Revoked;
+        if let identity_role::Control::Program { life, .. } = &mut account.control {
+            *life = identity_role::Life::Revoked;
         }
     }
     net

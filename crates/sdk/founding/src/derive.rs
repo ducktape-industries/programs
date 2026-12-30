@@ -2,6 +2,7 @@
 //! or an extension's chain (crates/halo-extension-<name>/chain, named <name>) whose folder holds its
 //! program/ and describe/ crates is a program, and one with a warning/ crate marks what its ops
 //! take away; a view that ships says so (`ships`, `rides`), and a program several ride names its `view`.
+//! A crate under crates/roles is what a role is asked, by whichever program fills it.
 //! Whatever speaks to a program links its contract crate, never the program (`coupled`).
 
 use std::collections::{BTreeMap, BTreeSet};
@@ -11,11 +12,13 @@ use std::path::{Path, PathBuf};
 use toml::{Table, Value};
 
 pub const GROUPS: [&str; 2] = ["system", "app"];
+const ROLES: &str = "roles";
 pub const EXTENSION: &str = "halo-extension-";
 
 #[derive(Debug, Default)]
 pub struct Crates {
     pub programs: BTreeSet<String>,
+    pub roles: BTreeSet<String>,
     pub warned: BTreeSet<String>,
     pub rides: BTreeMap<String, String>,
     pub packs: BTreeMap<String, String>,
@@ -59,7 +62,23 @@ pub fn read(crates: &Path) -> Result<Crates, String> {
         let why = "an extension's chain crate is named by its extension";
         found.add(&extension, &chain.join("Cargo.toml"), why)?;
     }
+    found.roles = roles(&crates.join(ROLES))?;
     Ok(found)
+}
+
+/// The crates of the roles, each by its package: `validators-role`, in the folder `validators`.
+fn roles(folder: &Path) -> Result<BTreeSet<String>, String> {
+    if !folder.is_dir() {
+        return Ok(BTreeSet::new());
+    }
+    let entries = fs::read_dir(folder).map_err(|why| format!("{}: {why}", folder.display()))?;
+    let folders = entries.filter_map(|entry| Some(entry.ok()?.path()));
+    let folders = folders.filter(|folder| folder.join("Cargo.toml").is_file());
+    let named = folders.filter_map(|folder| {
+        let role = folder.file_name()?.to_str()?;
+        Some(format!("{role}-role"))
+    });
+    Ok(named.collect())
 }
 
 pub fn extensions(crates: &Path) -> Result<Vec<(String, PathBuf)>, String> {
@@ -545,6 +564,7 @@ pub fn lists(crates: &Crates, founded: &[String]) -> Result<Lists, String> {
     Ok(lists)
 }
 
+/// The programs `manifest` does not link, and where it links each of them whole, the roles too.
 pub fn unlinked(crates: &Crates, manifest: &str, optional: bool) -> Result<Vec<String>, String> {
     let table: Table = toml::from_str(manifest).map_err(|why| why.to_string())?;
     let links = table.get("dependencies").and_then(Value::as_table);
@@ -554,12 +574,9 @@ pub fn unlinked(crates: &Crates, manifest: &str, optional: bool) -> Result<Vec<S
             link.get("optional").and_then(Value::as_bool) == optional.then_some(true)
         })
     };
-    Ok(crates
-        .programs
-        .iter()
-        .filter(|program| !linked(program))
-        .cloned()
-        .collect())
+    let roles = crates.roles.iter().filter(|_| !optional);
+    let each = crates.programs.iter().chain(roles);
+    Ok(each.filter(|name| !linked(name)).cloned().collect())
 }
 
 pub fn rust(lists: &Lists) -> String {
@@ -615,6 +632,22 @@ pub fn interfaces(programs: &[String]) -> String {
         .collect();
     format!(
         "fn interface(program: &str) -> Option<Interface> {{\n    let interface = match program {{\n{arms}        _ => return None,\n    }};\n    Some(interface)\n}}\n"
+    )
+}
+
+pub fn roles_interfaces(roles: &BTreeSet<String>) -> String {
+    let arms: String = roles
+        .iter()
+        .map(|role| {
+            let contract = format!("{}::Contract", module(role));
+            format!("        {role:?} => program::schema::contract::<{contract}>(),\n")
+        })
+        .collect();
+    let names: String = roles.iter().map(|role| format!("{role:?}, ")).collect();
+    format!(
+        "pub const ROLES: &[&str] = &[{names}];\n\n\
+         /// What a role is asked, by the name of its own crate.\n\
+         pub fn role(name: &str) -> Option<BorshSchemaContainer> {{\n    let asked = match name {{\n{arms}        _ => return None,\n    }};\n    Some(asked)\n}}\n"
     )
 }
 
@@ -757,6 +790,22 @@ mod tests {
         let seats = seats(&read(root.path()).unwrap()).unwrap();
         assert!(seats.contains("\"chat\" => chain.seat_awaiting::<chat::Chat>(id),"));
         assert!(seats.contains("\"base\" => chain.seat::<base::Base>(id),"));
+    }
+
+    #[test]
+    fn a_role_is_recorded_by_its_own_crate() {
+        let root = tree();
+        assert!(read(root.path()).unwrap().roles.is_empty());
+        write(root.path(), "roles/bells", "bells-role", "");
+        let found = read(root.path()).unwrap();
+        let recorded = roles_interfaces(&found.roles);
+        assert!(recorded.contains("pub const ROLES: &[&str] = &[\"bells-role\", ];"));
+        let arm = "\"bells-role\" => program::schema::contract::<bells_role::Contract>(),";
+        assert!(recorded.contains(arm), "{recorded}");
+        let links = "[dependencies]\nbase = { path = \"\" }\nchat = { path = \"\" }\nlone = { path = \"\" }\n";
+        assert_eq!(unlinked(&found, links, false).unwrap(), ["bells-role"]);
+        let parts = links.replace("path = \"\"", "path = \"\", optional = true");
+        assert!(unlinked(&found, &parts, true).unwrap().is_empty());
     }
 
     #[test]

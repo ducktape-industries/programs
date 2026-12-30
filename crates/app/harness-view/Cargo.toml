@@ -21,12 +21,12 @@ store = { path = "../../sdk/store" }
 harness-contract = { path = "../harness/contract" }
 harness-provider-trait = { path = "../../traits/harness-provider" }
 abi.workspace = true
-identity-contract = { path = "../../system/identity/contract" }
+identity-role = { path = "../../roles/identity" }
 files-trait = { path = "../../traits/files" }
 file-reads = { path = "../../lib/file-reads" }
 # two edits of a prompt put into one
 both-edits = { path = "../../lib/both-edits" }
-ownership-contract = { path = "../../system/ownership/contract" }
+ownership-role = { path = "../../roles/ownership" }
 policy-view = { path = "../../sdk/policy-view" }
 program = { path = "../../sdk/program" }
 resource-trait = { path = "../../traits/resource" }
@@ -57,11 +57,12 @@ sentences = { path = "../../sdk/sentences" }
 [dev-dependencies]
 borsh.workspace = true
 harness = { path = "../harness" }
+# what the starting team asks of each
 halo-contract = { path = "../../system/halo/contract" }
-identity = { path = "../../system/identity" }
-access = { path = "../../system/access" }
-ownership = { path = "../../system/ownership" }
-programs = { path = "../../system/programs" }
+identity-contract = { path = "../../system/identity/contract" }
+ownership-contract = { path = "../../system/ownership/contract" }
+access-role = { path = "../../roles/access" }
+programs-role = { path = "../../roles/programs" }
 # the rooms the first team is set up in, which starting-team opens there
 chat-contract = { path = "../chat/contract" }
 # and the files it works from, which starting-team writes in the same bulk

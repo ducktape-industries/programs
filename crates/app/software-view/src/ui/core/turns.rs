@@ -1,6 +1,6 @@
 //! What a pane of the core says of where the network is with it: up to date, on its way and who goes
 //! first, or waiting for the rules it brings (README).
-use valset_contract::protocol::Upgrade;
+use validators_role::protocol::Upgrade;
 use view::Div;
 use view::design::Kind;
 use view::prelude::*;
@@ -29,14 +29,10 @@ fn stands_words(on: On, core: &Core) -> Option<String> {
             });
         }
         Stands::Elsewhere => say!(this_network_is_from_before),
-        Stands::AfterTheValidators => {
-            let validators = on.shelf.title(valset_contract::PROGRAM);
-            return Some(say!(validators_app_that_runs_here, validators));
-        }
         Stands::Unrecorded => say!(this_network_has_not_recorded),
         Stands::Unread(Unread::TooOld) => say!(whether_this_is_newest_version),
         Stands::Unread(Unread::Untold) => say!(this_node_does_not_say_whether_newest),
-        Stands::Unread(Unread::Refused(_)) | Stands::Waits => return None,
+        Stands::Unread(Unread::Refused(_)) | Stands::Waits | Stands::ByEachOwner => return None,
     };
     Some(words.to_owned())
 }

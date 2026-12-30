@@ -1,7 +1,7 @@
 //! The room conversations-view draws in chat's frame: what chat hands it and how chat answers
 //! each ask from the room facts it owns.
 use super::*;
-use conversations::frame::{
+use conversation::frame::{
     self as talk, Given, NamedRooms, POST, PostAsk, Posted, ROOMS, ROOMS_OFFERED, RoomsAsk,
     SEALED_OPEN, SHOWN, SealedOpen, SealedOpened, Shown, THREAD_FOLLOWED, THREAD_OPEN,
     ThreadFollowed, ThreadOpen, ThreadOpened,
@@ -12,7 +12,7 @@ const ROOM: &str = "chat-room-frame";
 const THREAD: &str = "chat-thread-frame";
 const PANE: &str = "chat-thread-pane";
 
-fn at(channel: &str, root: Option<u64>) -> conversations::Address {
+fn at(channel: &str, root: Option<u64>) -> Address {
     crate::place::in_thread(channel, root)
 }
 
@@ -112,9 +112,9 @@ fn the_room_is_conversations_view_at_the_room_and_hands_it_the_room_facts() {
     let wire::Node::Embed { link, .. } = cx.node(ROOM) else {
         panic!("the room is no embed");
     };
-    let path = conversations::link::path(&at("general", None), None);
+    let path = messaging_trait::link::path(&at("general", None), None);
     let path: Vec<&str> = path.iter().map(String::as_str).collect();
-    let minted = ducklink::mint("testnet#0a1b2c3d", conversations::PROGRAM, &path);
+    let minted = ducklink::mint("testnet#0a1b2c3d", TALKS, &path);
     assert_eq!(Some(link.clone()), minted);
     let given = given(&cx);
     let fold = view.read(|chat| chat.folds.on);
@@ -125,6 +125,21 @@ fn the_room_is_conversations_view_at_the_room_and_hands_it_the_room_facts() {
         "an open room posts through conversations-view itself"
     );
     assert!(!given.inline);
+}
+
+#[test]
+fn a_room_is_framed_at_the_program_that_keeps_the_conversations_now() {
+    let (mut cx, _view) = opened();
+    let framed_at = |cx: &TestAppContext| {
+        let wire::Node::Embed { link, .. } = cx.node(ROOM) else {
+            panic!("the room is no embed");
+        };
+        ducklink::Link::parse(link).expect("a link").program
+    };
+    assert_eq!(framed_at(&cx), TALKS);
+    cx.host().fills(messaging_trait::NAME, Some("beta/words"));
+    cx.run_until_parked();
+    assert_eq!(framed_at(&cx), "beta/words");
 }
 
 #[test]
@@ -152,13 +167,7 @@ fn the_rooms_hash_names_are_chats_channels_with_their_links_and_no_direct_room()
 #[test]
 fn what_a_hash_offers_is_read_as_each_is_typed() {
     let (mut cx, _view) = opened();
-    let spoken = |cx: &TestAppContext| {
-        let asked = cx.host().requests::<Ask<::conversations::Conversations>>();
-        let asked = asked.into_iter();
-        let asked = asked.filter(|query| matches!(query, conversations::Query::SpokenAt { .. }));
-        asked.count()
-    };
-    let before = spoken(&cx);
+    let before = spoken_asked(&cx).len();
     for hash in 1..=2 {
         let ask = talk::encode(&RoomsAsk {
             at: at("general", None),
@@ -166,7 +175,7 @@ fn what_a_hash_offers_is_read_as_each_is_typed() {
         let body = asked(&mut cx, 80 + hash, ROOMS_OFFERED, ask).expect("chat answers the rooms");
         let named = talk::decode::<NamedRooms>(&body).expect("the rooms decode");
         assert!(named.rooms.iter().any(|room| room.offered), "{named:?}");
-        assert_eq!(spoken(&cx), before + hash as usize);
+        assert_eq!(spoken_asked(&cx).len(), before + hash as usize);
     }
 }
 
@@ -406,7 +415,7 @@ fn posts_this_device_opened_before_are_answered_before_the_rooms_seal_is_read() 
     use mls_view::mls_keys::{self, Call};
     use view::methods::KeyMls;
     let (mut cx, view) = opened();
-    let blocks = vec![conversations::Block::paragraph("Lunch at noon?")];
+    let blocks = vec![Block::paragraph("Lunch at noon?")];
     let kept = borsh::to_vec(&blocks).unwrap();
     cx.host().keep("mls/post/general/1", &kept);
     cx.host()
@@ -435,7 +444,7 @@ fn a_page_opened_with_one_readers_keys_is_never_answered_to_the_next() {
     use mls_view::mls_keys::{self, Call};
     use view::methods::KeyMls;
     let (mut cx, _view) = opened();
-    let lunch = vec![conversations::Block::paragraph("Lunch at noon?")];
+    let lunch = vec![Block::paragraph("Lunch at noon?")];
     let kept = borsh::to_vec(&lunch).unwrap();
     cx.host().keep("mls/post/general/1", &kept);
     cx.host().never::<KeyMls>();
@@ -451,7 +460,7 @@ fn a_page_opened_with_one_readers_keys_is_never_answered_to_the_next() {
         ..session()
     });
     cx.run_until_parked();
-    let theirs = vec![conversations::Block::paragraph("What the next one opened")];
+    let theirs = vec![Block::paragraph("What the next one opened")];
     let kept = borsh::to_vec(&theirs).unwrap();
     cx.host().keep("mls/post/general/1", &kept);
     cx.host()
@@ -467,9 +476,9 @@ fn a_page_opened_with_one_readers_keys_is_never_answered_to_the_next() {
 }
 
 #[test]
-fn a_post_handed_to_chat_lands_through_conversations() {
+fn a_post_handed_to_chat_with_nothing_to_seal_is_the_frames_own_to_send() {
     let (mut cx, _view) = opened();
-    let blocks = vec![conversations::Block::paragraph("hello")];
+    let blocks = vec![Block::paragraph("hello")];
     let post = talk::encode(&PostAsk {
         at: at("general", None),
         message_id: "m2".into(),
@@ -478,32 +487,9 @@ fn a_post_handed_to_chat_lands_through_conversations() {
         files: Default::default(),
     });
     let answer = asked(&mut cx, 7, POST, post).expect("answered");
-    assert_eq!(talk::decode::<Posted>(&answer), Some(Posted::Taken));
-    let sent = cx
-        .host()
-        .requests::<Submit<::conversations::Conversations>>();
-    let posted = sent.iter().any(|op| {
-        matches!(op, conversations::Op::Post { message_id, blocks: sent, .. }
-            if message_id == "m2" && *sent == blocks)
-    });
-    assert!(posted, "{sent:?}");
-}
-
-#[test]
-fn a_refused_post_answers_why() {
-    let (mut cx, _view) = opened();
-    cx.host()
-        .refuse::<Submit<::conversations::Conversations>>("refused", "No seat");
-    let post = talk::encode(&PostAsk {
-        at: at("general", None),
-        message_id: "m3".into(),
-        blocks: vec![conversations::Block::paragraph("hello")],
-        in_timeline: true,
-        files: Default::default(),
-    });
-    let answer = asked(&mut cx, 8, POST, post).expect("answered");
-    let refused = matches!(talk::decode::<Posted>(&answer), Some(Posted::Refused(_)));
-    assert!(refused);
+    assert_eq!(talk::decode::<Posted>(&answer), Some(Posted::Yours));
+    let sent = cx.host().requests::<Submit<messaging_trait::Asked>>();
+    assert_eq!(sent, [], "chat posts nothing in the clear");
 }
 
 #[test]
@@ -555,7 +541,7 @@ fn a_send_in_a_sealed_room_waits_for_this_device_to_enter_its_account() {
     let post = talk::encode(&PostAsk {
         at: at("general", None),
         message_id: "m3".into(),
-        blocks: vec![conversations::Block::paragraph("hello")],
+        blocks: vec![Block::paragraph("hello")],
         in_timeline: true,
         files: Default::default(),
     });
@@ -578,7 +564,7 @@ fn held(ask: u64, room: &str) -> crate::frame::Waits {
     let post = PostAsk {
         at: at(room, None),
         message_id: "m4".into(),
-        blocks: vec![conversations::Block::paragraph("hello")],
+        blocks: vec![Block::paragraph("hello")],
         in_timeline: true,
         files: Default::default(),
     };

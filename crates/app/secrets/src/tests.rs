@@ -9,10 +9,11 @@ use ::program::{
     Book, Env, Error, ExecCtx, IdentityAnswers, MockChain, MockHost, Origin, Program, ProgramId,
     QueryCtx, code,
 };
-use identity_contract::mock::Profiles as _;
-use identity_contract::{
-    Account, AccountLeaf, AccountMlsKey, Card, Category, Control, DeviceGroup, Kind, Life, Profile,
-};
+use abi::open::{Later, Open};
+use halo_role::{Computer, Lent, Share, Which};
+use identity_contract::{AccountLeaf, AccountMlsKey, DeviceGroup};
+use identity_role::mock::Profiles as _;
+use identity_role::{Account, Card, Category, Control, Kind, Known, Life, Profile, Reference};
 use subscriptions_trait::{Announced, Hears, Place};
 
 use crate::*;
@@ -29,6 +30,7 @@ const CAROL: u64 = 33;
 const STRANGER: u64 = 34;
 /// An agent that signs with no key of its own.
 const AGENT: u64 = 35;
+const PEOPLE: [u64; 5] = [ALICE, BOB, CAROL, STRANGER, AGENT];
 const NOTICES: &str = "notices";
 const HEARS: &str = "hears";
 const APPROVALS: &str = "asks";
@@ -94,11 +96,17 @@ impl Devices {
                     life: Life::Active { keys: Vec::new() },
                     script: None,
                 },
-                _ => identity_contract::mock::user(number),
+                _ => identity_role::mock::user(number),
             },
         };
         match asked {
-            Q::Get { number } => Some(R::Account(Some(account(number)))),
+            Q::Who { are } => match are.as_slice() {
+                [Reference::Account(number)] if PEOPLE.contains(number) => {
+                    let known = Known::of(&account(*number));
+                    Some(R::Known(vec![Some(Open::of(&known))]))
+                }
+                _ => None,
+            },
             Q::DeviceGroup { program, account } => {
                 of_ours(&program);
                 Some(R::DeviceGroup(group(&account)))
@@ -143,7 +151,23 @@ thread_local! {
 #[derive(Clone, Debug, PartialEq)]
 enum Sent {
     Subscribed(Place, Hears),
-    Awaits(awaits_contract::Op),
+    Awaits(awaits_role::Op),
+}
+
+/// A computer that Alice claimed.
+fn alices(key: Vec<u8>) -> Open<Computer> {
+    Open::of(&Computer {
+        key,
+        owner: Some(ALICE),
+        since: 0,
+        beside: None,
+        runs: None,
+        lent: Open::of(&Lent {
+            share: Open::of(&Share::default()),
+            most: None,
+            anyone: Later(false),
+        }),
+    })
 }
 
 struct FakeHalo;
@@ -175,12 +199,13 @@ impl Program for FakeHalo {
                     since: 0,
                 })))
             }
-            Q::Node { key } => Ok(R::Node(Some(halo_contract::Node {
-                key,
-                owner: Some(ALICE),
-                asks: None,
-                since: 0,
-            }))),
+            Q::Computers {
+                which: Which::Keys(keys),
+                ..
+            } => Ok(R::Computers {
+                computers: keys.into_iter().map(alices).collect(),
+                next: None,
+            }),
             other => panic!("{other:?}"),
         }
     }
@@ -191,11 +216,11 @@ struct Awaits;
 
 impl Program for Awaits {
     const NAME: &'static str = "awaits";
-    type Op = awaits_contract::Op;
+    type Op = awaits_role::Op;
     type Query = ();
     type Reply = ();
 
-    fn execute(_: &ExecCtx, op: awaits_contract::Op) -> Result<(), Error> {
+    fn execute(_: &ExecCtx, op: awaits_role::Op) -> Result<(), Error> {
         SENT.with_borrow_mut(|sent| sent.push(Sent::Awaits(op)));
         Ok(())
     }
@@ -291,7 +316,7 @@ impl World {
         for (at, program) in programs.into_iter().enumerate() {
             chain.register(program, 900 + at as u64);
         }
-        identity_contract::mock::answer_identity(&chain);
+        identity_role::mock::answer_identity(&chain);
         for account in [ALICE, BOB, CAROL] {
             chain.profile(Profile {
                 number: account,
@@ -299,7 +324,7 @@ impl World {
                 kind: Kind::User,
             });
         }
-        for account in [ALICE, BOB, CAROL, STRANGER, AGENT] {
+        for account in PEOPLE {
             chain.hold(account.to_be_bytes(), account);
         }
         let devices = Rc::new(Devices {

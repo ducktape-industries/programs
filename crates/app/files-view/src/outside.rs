@@ -1,7 +1,7 @@
 //! The file shown as somebody with no account may be let at it by a link (shareable-view). Files shows
 //! outside no folder, no link, no file that a sealed folder holds and none out of a zip.
 use files_contract::{NodeRow, PROGRAM};
-use identity_contract::ResourceAddress;
+use identity_role::ResourceAddress;
 use shareable_view::{OpenLinks, Shares, Thing, ui};
 use view::prelude::*;
 

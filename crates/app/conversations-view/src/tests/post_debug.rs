@@ -1,28 +1,20 @@
 //! A parent notice and the original comment read the same answer, without trading identities.
 use super::*;
-use abi::open::Open;
-use agents_trait::{Made, Origin};
+use agents_trait::{Made, Which, Work, Wrote};
 use conversations::{Block, PROGRAM, namespace};
 
-fn answer(effort: Option<&str>) -> Origin {
-    Origin {
-        message: "comment".into(),
-        conversation: 12,
-        at: None,
-        is_inbox: false,
-        topic: None,
-        made: Some(Made {
-            model: "test-model".into(),
-            effort: effort.map(str::to_owned),
-            read: 15,
-            cached: 3,
-            wrote: 5,
-            filled: Some(20),
-        }),
+fn made(effort: Option<&str>) -> Made {
+    Made {
+        model: "test-model".into(),
+        effort: effort.map(str::to_owned),
+        read: 15,
+        cached: 3,
+        wrote: 5,
+        filled: Some(20),
     }
 }
 
-fn answers(cx: &mut TestAppContext, record: Rc<RefCell<Origin>>) {
+fn answers(cx: &mut TestAppContext, record: Rc<RefCell<Option<Made>>>) {
     debug::with_agent(cx);
     let _ = cx.host().stand::<conversations::Conversations>();
     let _ = cx.host().stand::<files::Files>();
@@ -30,23 +22,37 @@ fn answers(cx: &mut TestAppContext, record: Rc<RefCell<Origin>>) {
         files::Query::ProgramPersonalOf { .. } => Ok(files::Reply::PersonalFolder(None)),
         _ => panic!("unexpected files question"),
     });
-    cx.host()
-        .handle::<Ask<agents_trait::Asked>>(move |asked| match asked {
-            agents_trait::Query::Marks { .. } => Ok(agents_trait::Reply::Marks(empty())),
-            agents_trait::Query::Origins { messages, .. } => {
-                let record = record.borrow().clone();
-                assert_eq!(messages, std::slice::from_ref(&record.message));
-                Ok(agents_trait::Reply::Origins(listed(vec![Open::of(
-                    &record,
-                )])))
-            }
-            _ => panic!("unexpected question of agents"),
-        });
+    agents_are_at(cx, move || Agents {
+        works: vec![Work {
+            wrote: vec![Wrote {
+                message: "comment".into(),
+                made: record.borrow().clone(),
+            }],
+            ..Work::of(8, 12)
+        }],
+        ..Agents::default()
+    });
+}
+
+/// How often it was asked who wrote the posts shown, and which posts that was asked of last.
+fn asked_of(cx: &TestAppContext) -> (usize, Vec<String>) {
+    let asked = cx.host().requests::<Ask<agents_trait::Asked>>().into_iter();
+    let asked = asked.filter_map(|asked| match asked {
+        agents_trait::Query::At {
+            which: Which::Wrote(messages),
+            ..
+        } => Some(messages),
+        _ => None,
+    });
+    let asked: Vec<Vec<String>> = asked.collect();
+    (asked.len(), asked.last().cloned().unwrap_or_default())
 }
 
 #[test]
-fn discussion_uses_the_answer_once_and_tracks_it_as_the_turn_records() {
-    for (phone, paired) in [(false, false), (true, false), (false, true), (true, true)] {
+fn discussion_uses_the_answer_once_and_takes_it_up_as_the_turn_records() {
+    let shown = [(false, false), (true, false), (false, true), (true, true)];
+    let levels = [None, Some("high"), Some("off"), Some("low")];
+    for ((phone, paired), level) in shown.into_iter().zip(levels) {
         let talk = cards::with_an_activity_notice_linking(&cards::comment_link("9"));
         let notice = namespace::id(PROGRAM, "parent.comment");
         {
@@ -57,9 +63,7 @@ fn discussion_uses_the_answer_once_and_tracks_it_as_the_turn_records() {
                 rows.remove(1);
             }
         }
-        let mut streaming = answer(None);
-        streaming.made = None;
-        let post = Rc::new(RefCell::new(streaming));
+        let post = Rc::new(RefCell::new(None));
         let record = post.clone();
         let (mut cx, _view, _) = open_on(talk, move |cx| answers(cx, record));
         if phone {
@@ -73,27 +77,28 @@ fn discussion_uses_the_answer_once_and_tracks_it_as_the_turn_records() {
         assert!(cx.find(&id).is_some());
         assert!(cx.has_text("C12"));
         assert!(!cx.has_text("test-model"));
-        for level in [None, Some("high"), Some("off")] {
-            *post.borrow_mut() = answer(level);
-            cx.host().stand::<agents_trait::Asked>().moved();
-            cx.run_until_parked();
-            let effort = level
-                .map(|level| format!(" · Effort {level}"))
-                .unwrap_or_default();
-            let line = format!("C12 · test-model{effort} · In 15 / Out 5 · Cached 3 · Context 20%");
-            assert_eq!(
-                cx.texts()
-                    .iter()
-                    .filter(|text| text.as_str() == line)
-                    .count(),
-                1 + usize::from(paired),
-                "expected {line} in {:?}",
-                cx.texts()
-            );
-            assert!(cx.find(&id).is_some());
-            assert_eq!(cx.find("chat-message-comment-debug").is_some(), paired);
-            assert!(cx.find("chat-message-m1-debug").is_none());
-        }
+        assert_eq!(asked_of(&cx).1, ["comment"]);
+        post.replace(Some(made(level)));
+        cx.host().stand::<agents_trait::Asked>().moved();
+        cx.run_until_parked();
+        let effort = level
+            .map(|level| format!(" · Effort {level}"))
+            .unwrap_or_default();
+        let line = format!("C12 · test-model{effort} · In 15 / Out 5 · Cached 3 · Context 20%");
+        let texts = cx.texts();
+        let said = texts.iter().filter(|text| **text == line).count();
+        assert_eq!(said, 1 + usize::from(paired), "{line}: {texts:?}");
+        assert!(cx.find(&id).is_some());
+        assert_eq!(cx.find("chat-message-comment-debug").is_some(), paired);
+        assert!(cx.find("chat-message-m1-debug").is_none());
+        let before = asked_of(&cx).0;
+        cx.host().stand::<agents_trait::Asked>().moved();
+        cx.run_until_parked();
+        assert_eq!(
+            asked_of(&cx).0,
+            before,
+            "a post told whole is asked of no more"
+        );
         debug::debug(&mut cx, false);
         assert!(cx.find(&id).is_none());
         assert!(cx.find("chat-message-comment-debug").is_none());

@@ -3,7 +3,7 @@
 //! there again. An agent owner is told of each by a notice, and the last one over makes the task active.
 use ::program::{AccountNumber, Error, ExecCtx, QueryCtx, stale, wrong_state};
 use abi::open::Open;
-use identity_contract::Standing;
+use identity_role::Standing;
 use subscriber_trait::Announcement;
 
 use crate::discussed::{agent, is_agent};

@@ -25,7 +25,7 @@ use borsh::{BorshDeserialize, BorshSchema, BorshSerialize};
 pub use contract::*;
 use files_trait::{Change, Commit};
 use halo_queue::claimed_owner;
-use identity_contract::{self as identity, AccountNumber, AsksAccount as _};
+use identity_role::{self as identity, AccountNumber, AsksAccount as _};
 use serde_json::json;
 use std::collections::BTreeMap;
 use std::future::Future;
@@ -114,9 +114,11 @@ impl Program for Compute {
         }),
     };
 
-    const IMPLEMENTS: Option<::program::implements::Implements> =
-        Some(::program::implements!(Compute: runner_trait, pending_trait, figures_trait));
+    const IMPLEMENTS: Option<::program::implements::Implements> = Some(
+        ::program::implements!(Compute: runner_trait, pending_trait, placed_trait, figures_trait),
+    );
     const ASKS: ::program::implements::Traits = ::program::asks!();
+    const LANDS_AFTER: &'static [&'static str] = &["halo"];
 
     const ON_A_COMPUTER: Option<OnAComputer> = Some(OnAComputer {
         title: "Compute",
@@ -152,8 +154,9 @@ impl Program for Compute {
                 let (placed, next) = halo_queue::slots(ctx, page.after, limit)?;
                 let mut items = Vec::with_capacity(placed.len());
                 for slot in placed {
-                    if let Some(taker) = Taker::of(ctx, &slot.node)? {
-                        items.push((slot.node, taker.offer));
+                    let node = slot.placement.node.clone();
+                    if let Some(taker) = Taker::there(ctx, slot)? {
+                        items.push((node, taker.offer));
                     }
                 }
                 Ok(Reply::Offers(PageResponse {
@@ -277,20 +280,9 @@ async fn executed(ctx: &Ctx, op: Op) -> Result<(), Error> {
         }
         Op::Expire { id } => expired(ctx, id),
         Op::Requeue { id, why } => requeue(ctx, id, why).await,
-        Op::Lost { node, limit } => {
-            let lost = lost(ctx, node.clone(), limit).await?;
-            let left = lost == LostRuns::Back { left: true };
-            halo_queue::lost_on(ctx, left, &Op::Lost { node, limit }).await?;
-            ctx.set_return_data(abi::encode(&lost));
-            Ok(())
-        }
-        Op::Hear => {
-            let lost = Op::Lost {
-                node: Vec::new(),
-                limit: 0,
-            };
-            halo_queue::hear_lost(ctx, &lost)
-        }
+        Op::Lost { node, limit } => lost(ctx, node, limit).await,
+        #[allow(deprecated)]
+        Op::Hear => Ok(()),
         Op::CarryOn => crate::upgrade::carried_on(ctx).await,
         Op::AtOnce { node, runs } => {
             said_at_once(ctx, &node, runs)?;
@@ -568,14 +560,18 @@ struct Taker {
 
 impl Taker {
     fn of(ctx: &QueryCtx, node: &[u8]) -> Result<Option<Taker>, Error> {
-        let Some(slot) = halo_queue::placed_on(ctx, node)? else {
-            return Ok(None);
-        };
-        let Some(offer) = offer_of(ctx, &slot)? else {
-            return Ok(None);
-        };
-        let terms = halo_queue::terms_of(ctx, slot.id)?;
-        Ok(Some(Taker { offer, terms }))
+        match halo_queue::slot_on(ctx, node)? {
+            Some(slot) => Taker::there(ctx, slot),
+            None => Ok(None),
+        }
+    }
+
+    fn there(ctx: &QueryCtx, slot: halo_queue::Working) -> Result<Option<Taker>, Error> {
+        let offer = offer_of(ctx, &slot.placement)?;
+        Ok(offer.map(|offer| Taker {
+            offer,
+            terms: slot.terms,
+        }))
     }
 
     fn takes(&self, kind: &Kind) -> bool {
@@ -627,14 +623,10 @@ impl Kept {
             ));
         }
         if self.is_sent_nothing {
-            let sends = json!({ "send_work": {
-                "node": abi::hex(node),
-                "program": &ctx.env().program,
-                "sends": true,
-            } });
             once.push(format!(
-                "either the run names its label {} or the validators' vote sends it the runs that name no computer with halo's op {sends}",
-                halo_queue::node_label(node)
+                "either the run names its label {} or the validators' vote sends it the runs that name no computer too ({})",
+                halo_queue::node_label(node),
+                halo_queue::guide(ctx)?
             ));
         }
         Ok(format!(
@@ -864,14 +856,15 @@ fn why_untaken(ctx: &QueryCtx, kind: &Kind) -> Result<Option<String>, Error> {
     loop {
         let (placed, next) = halo_queue::slots(ctx, after, MAX_PAGE)?;
         for slot in placed {
-            let Some(taker) = Taker::of(ctx, &slot.node)? else {
+            let placement = slot.placement.clone();
+            let Some(taker) = Taker::there(ctx, slot)? else {
                 continue;
             };
             if taker.takes(kind) {
                 return Ok(None);
             }
             anybody_offers = true;
-            let could = taker.could_take(slot, kind);
+            let could = taker.could_take(placement, kind);
             kept = kept.into_iter().chain(could).min_by_key(|kept| {
                 let steps = [kept.keeps_it_out, kept.is_sent_nothing];
                 steps.into_iter().filter(|step| *step).count()
@@ -932,29 +925,37 @@ async fn requeue(ctx: &Ctx, id: u64, why: String) -> Result<(), Error> {
     hand_again(ctx, id).await
 }
 
-async fn lost(ctx: &Ctx, node: Vec<u8>, limit: u64) -> Result<LostRuns, Error> {
-    if halo_queue::placed_on(ctx, &node)?.is_some() {
+async fn lost(ctx: &Ctx, node: Vec<u8>, limit: u64) -> Result<(), Error> {
+    let given = given_back(ctx, &node, limit).await?;
+    let left = given == LostRuns::Back { left: true };
+    halo_queue::lost_on(ctx, left, &Op::Lost { node, limit }).await?;
+    ctx.set_return_data(abi::encode(&given));
+    Ok(())
+}
+
+async fn given_back(ctx: &Ctx, node: &Vec<u8>, limit: u64) -> Result<LostRuns, Error> {
+    if halo_queue::placed_on(ctx, node)?.is_some() {
         return Ok(LostRuns::Placed);
     }
-    let hex = abi::hex(&node);
+    let hex = abi::hex(node);
     let page = PageRequest {
         after: None,
         limit: Some(limit.clamp(1, u64::from(MAX_PAGE))),
     };
-    let handed = halo_queue::pending_calls(ctx, &node, &page)?;
+    let handed = halo_queue::pending_calls(ctx, node, &page)?;
     let why = format!("node {hex} holds compute's placement no more");
     for Call { id, .. } in handed.items {
         halo_queue::untimed(ctx, id).await?;
         halo_queue::put_back(ctx, id, requeued(ctx, id, &hex, &why)).await?;
         hand_again(ctx, id).await?;
     }
-    if halo_queue::off_the_list(ctx, &node)? {
-        keep_offer(ctx, &node, None)?;
-        AT_ONCE_SAID.remove(ctx, &node);
+    if halo_queue::off_the_list(ctx, node)? {
+        keep_offer(ctx, node, None)?;
+        AT_ONCE_SAID.remove(ctx, node);
     }
-    used::forget(ctx, &node);
-    seat(ctx, &node)?;
-    let stops = STOPS.range_of(ctx, &node, &page)?;
+    used::forget(ctx, node);
+    seat(ctx, node)?;
+    let stops = STOPS.range_of(ctx, node, &page)?;
     for stop in &stops.items {
         STOPS.remove(ctx, stop);
     }
@@ -1008,19 +1009,27 @@ fn theirs(ctx: &ExecCtx, id: u64, ask: &[u8], requester: &ProgramId) -> Result<(
 
 async fn cancel(ctx: &Ctx, id: u64) -> Result<(), Error> {
     match state(ctx, id)? {
-        None => Err(not_found(format!(
-            "no open run {id}: it ended, or never was"
-        ))),
+        None => {
+            return Err(not_found(format!(
+                "no open run {id}: it ended, or never was"
+            )));
+        }
+        Some(State::Queued(queued)) => theirs(ctx, id, &queued.ask, &queued.requester)?,
+        Some(State::Handed { call, .. }) => theirs(ctx, id, &call.ask, &call.requester)?,
+    }
+    is_over(ctx, id).await
+}
+
+/// Ends a run that is still open, waiting or handed to a node, as one cancelled.
+pub(crate) async fn is_over(ctx: &Ctx, id: u64) -> Result<(), Error> {
+    match state(ctx, id)? {
+        None => Ok(()),
         Some(State::Queued(queued)) => {
-            theirs(ctx, id, &queued.ask, &queued.requester)?;
             let run = run_of(&queued.ask)?;
             waiting_line(turn(&run)).remove(ctx, &(Kind::of(&run).key(), id));
             halo_queue::withdraw_saying(ctx, id, was_cancelled(id), cancelled_word).await
         }
-        Some(State::Handed { call, .. }) => {
-            theirs(ctx, id, &call.ask, &call.requester)?;
-            cancelled(ctx, id).await
-        }
+        Some(State::Handed { .. }) => cancelled(ctx, id).await,
     }
 }
 
@@ -1028,7 +1037,7 @@ fn was_cancelled(id: u64) -> String {
     format!("run {id} was cancelled")
 }
 
-pub(crate) async fn cancelled(ctx: &Ctx, id: u64) -> Result<(), Error> {
+async fn cancelled(ctx: &Ctx, id: u64) -> Result<(), Error> {
     if let Some(call) = halo_queue::call_of(ctx, id)? {
         STOPS.insert(ctx, &(call.node, id, call.assigned));
     }
@@ -1461,8 +1470,9 @@ pub fn describe(op: &Op) -> describe::Description {
             ),
             Vec::new(),
         ),
+        #[allow(deprecated)]
         Op::Hear => (
-            "Hear from halo each node that stops running compute".to_owned(),
+            "Do nothing: halo tells compute of its nodes by itself".to_owned(),
             Vec::new(),
         ),
         Op::Stopped { id, .. } => run(format!("Say run {id} is stopped on its node"), *id),

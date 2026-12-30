@@ -1,8 +1,6 @@
 //! The sessions role's rules: a room program declares its rooms' sessions, a member node claims
 //! one and commits its periods or says why it cannot, anyone shows the kernel a forged tick, which
 //! voids it and what came after, and the validators' word settles a commit for good.
-use std::collections::BTreeSet;
-
 use ::program::kernel::error_from;
 use ::program::{
     Error, ExecCtx, HashKind, QueryCtx, invalid, not_found, unauthorized, unexpected_reply,
@@ -19,11 +17,12 @@ use abi::{BlobId, Root};
 
 use borsh::{BorshDeserialize, BorshSchema, BorshSerialize};
 
-use identity_contract as identity;
-use programs_contract as roster;
+use identity_role::Ground;
+use identity_role::ask::ActsAs;
+use programs_role as roster;
 use store::{Map, MoveReached, REACHED, Set};
 
-use valset_contract as validators;
+use validators_role::WhichComputers;
 
 pub const LOG_KIND: &str = "session-log";
 
@@ -97,31 +96,17 @@ pub fn row(ctx: &QueryCtx, session: &Session) -> Result<Row, Error> {
 }
 
 fn members(ctx: &QueryCtx) -> Result<Vec<Vec<u8>>, Error> {
-    let role = ctx.env().role(abi::role::VALIDATORS)?.clone();
-    match ctx.query::<validators::Query, validators::Reply>(&role, &validators::Query::Members)? {
-        validators::Reply::Members(members) => {
-            Ok(members.into_iter().map(|member| member.key).collect())
-        }
-        other => Err(unexpected_reply(&role, "Members", &other)),
-    }
-}
-
-fn validators(ctx: &QueryCtx) -> Result<BTreeSet<Vec<u8>>, Error> {
-    let role = ctx.env().role(abi::role::VALIDATORS)?.clone();
-    let asked = validators::Query::Validators;
-    match ctx.query::<validators::Query, validators::Reply>(&role, &asked)? {
-        validators::Reply::Validators(keys) => Ok(keys.into_iter().collect()),
-        other => Err(unexpected_reply(&role, "Validators", &other)),
-    }
+    let all = validators_role::computers(ctx, WhichComputers::All)?;
+    Ok(all.into_iter().map(|computer| computer.key).collect())
 }
 
 fn running_code(ctx: &QueryCtx, program: &str) -> Result<Option<abi::BlobId>, Error> {
     let role = ctx.env().role(abi::role::PROGRAMS)?.clone();
     match ctx.query(
         role.clone(),
-        &programs_contract::Query::Program(program.to_owned()),
+        &programs_role::Query::Program(program.to_owned()),
     )? {
-        programs_contract::Reply::Program { entry, .. } => {
+        programs_role::Reply::Program { entry, .. } => {
             Ok(entry.map(|entry: roster::Entry| entry.code))
         }
         other => Err(unexpected_reply(&role, "Program", &other)),
@@ -495,16 +480,10 @@ fn keys_acted(ctx: &QueryCtx, log: &Log, since: u64) -> Result<(), Error> {
     if signers.is_empty() {
         return Ok(());
     }
-    let role = ctx.env().role(abi::role::IDENTITY)?.clone();
     for (account, key) in signers {
-        let asked = identity::Query::Acts { account, key };
-        let acted = match ctx.query::<identity::Query, identity::Reply>(role.clone(), &asked)? {
-            identity::Reply::Acts(identity::Acting::Now) => true,
-            identity::Reply::Acts(identity::Acting::Until(height)) => height > since,
-            identity::Reply::Acts(identity::Acting::Never) => false,
-            other => return Err(unexpected_reply(&role, "Acts", &other)),
-        };
-        if !acted {
+        let on = Ground::Key { key, since };
+        let among = vec![account];
+        if ctx.ask_role(ActsAs { among, on })?.is_empty() {
             return Err(invalid(format!(
                 "a key that signed an input of account {account} was not its key as the input was taken"
             )));
@@ -812,7 +791,7 @@ pub fn checked(ctx: &ExecCtx, session: Session, commits: u64) -> Result<(), Erro
     let node = ctx.env().signer()?;
     let key = key_of(&session);
     let row = row(ctx, &session)?;
-    let validators = validators(ctx)?;
+    let validators = validators_role::validators(ctx)?;
     if !validators.contains(&node) {
         return Err(unauthorized(
             "only a validator says how far it checked a session's commits",

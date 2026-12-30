@@ -89,10 +89,9 @@ fn steps(
 }
 
 fn of_a_resident(view: &Nodes, node: &Node, theme: &Theme) -> Option<Div> {
-    let voting = &view.voting;
-    let is_next = !voting.is_still_weighed(node) && voting.needs_no_vote(node).is_none();
+    let is_next = !view.is_still_weighed(node) && view.needs_no_vote(node).is_none();
     let hint = design::quiet(words::NOBODY_ASKED_ONCE_SEATED, theme);
-    (voting.votes() && is_next).then(|| div().child(hint))
+    (view.voting.votes() && is_next).then(|| div().child(hint))
 }
 
 pub(super) fn block(
@@ -115,7 +114,7 @@ pub(super) fn block(
         .pt(design::space::SM)
         .child(head(ladder))
         .child(design::quiet(say!(this_computer_votes_for_network), theme));
-    if view.storages.reader.is_none() {
+    if view.reader.account.is_none() {
         return Some(block);
     }
     let taking = view.taking(&node.key);

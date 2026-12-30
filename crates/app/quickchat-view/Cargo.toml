@@ -40,7 +40,7 @@ sentences = { path = "../../sdk/sentences" }
 # its own `laid`: where the parts of a drawn screen stand
 view = { path = "../../sdk/view", features = ["laid"] }
 quickchat = { path = "../quickchat" }
-identity = { path = "../../system/identity" }
+identity-role = { path = "../../roles/identity" }
 # what a question opened, as the fake host answers it
 questions-trait = { path = "../../traits/questions" }
 abi = { workspace = true }

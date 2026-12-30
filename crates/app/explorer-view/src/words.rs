@@ -1,7 +1,7 @@
 //! The explorer's sentences, once: every sentence both designs show (the phone's are Expo's,
 //! `src/network/words.ts`, mobile dev 266633c). A form's words live in `acting.rs`, and why a
 //! program page lists no capability in `state.rs` (`Unlisted::sentence`).
-use ::programs_contract::{Change, NOTICE, Pending};
+use ::programs_role::{Change, NOTICE, Pending};
 use view::design;
 use view::methods::{Manifested, TxPlace};
 use view::wire::manifest::Manifest;
@@ -22,8 +22,8 @@ pub(crate) fn suggested(kind: Kind) -> &'static str {
 pub(crate) const NO_VALUE: &str = "—";
 pub(crate) const NO_COUNT: &str = "–";
 
-pub(crate) fn built_from(source: &::programs_contract::Provenance) -> String {
-    use ::programs_contract::Provenance;
+pub(crate) fn built_from(source: &::programs_role::Provenance) -> String {
+    use ::programs_role::Provenance;
     match source {
         Provenance::Commit(source) => {
             let commit = source.commit.get(..7).unwrap_or(&source.commit);
@@ -302,7 +302,7 @@ pub(crate) fn validator_key(key: &[u8]) -> String {
 
 pub(crate) fn key_line(
     number: u64,
-    account: Option<&identity_contract::Account>,
+    account: Option<&identity_role::Account>,
     signer: &[u8],
 ) -> String {
     let mut keys = account

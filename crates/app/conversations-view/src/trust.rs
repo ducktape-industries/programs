@@ -1,16 +1,43 @@
 //! Reporting a message and blocking who wrote it, through `trust_view`: what a message's menu may
 //! offer of them, and the one part that asks and sends.
-use conversations_contract::MsgRow;
-use conversations_contract::Principal;
+use std::pin::Pin;
+
+use conversations_contract::{Contract, MsgRow, Op, PROGRAM, Principal, Resource};
 use trust_view::{About, Asking, Message, Someone, Trust};
 use view::design::Ladder;
+use view::host::Ended;
+use view::methods::Submit;
 use view::prelude::*;
 
 use crate::{Conversation, Pane};
 
+fn sends_report(
+    host: Host,
+    resource: Resource,
+    seq: Option<u64>,
+    note: Option<String>,
+) -> Pin<Box<dyn Future<Output = Ended>>> {
+    Box::pin(async move {
+        let report = Op::Report {
+            resource,
+            seq,
+            note,
+        };
+        let answer = host.ask::<Submit<Contract>>(report).await;
+        host.ended(PROGRAM, answer).await
+    })
+}
+
 impl Conversation {
     pub(crate) fn hold_trust(&mut self, cx: &mut Context<Self>) {
-        self.trust = Some(cx.new(|_| Trust::default()));
+        let trust = cx.new(|_| Trust::reporting_by(sends_report));
+        let settles = |chat: &mut Conversation, _, cx: &mut Context<Self>| {
+            if chat.is_reporting() {
+                cx.notify();
+            }
+        };
+        cx.observe(&trust, settles).detach();
+        self.trust = Some(trust);
     }
 
     pub(crate) fn trust_held(&self) -> &Entity<Trust> {

@@ -6,7 +6,6 @@
 use abi::role::halo::{ApprovedSaid, ApprovedStart};
 use acp::{LONGEST_NAME, LastRead, Limit, MOST_LIMITS, Op, PLANS, Said, Told};
 use acp_adapter_trait::{Lasts, unix_ms};
-use halo_contract::tables::APPROVED;
 use program::Ctx;
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
@@ -151,18 +150,16 @@ pub(crate) async fn tells(
     talk: &Talk,
     adapter: Option<&Knows>,
 ) {
-    let env = ctx.env();
-    let program = &env.program;
-    let Ok(halo) = env.role(abi::role::HALO) else {
+    let program = &ctx.env().program;
+    let commands = halo_role::placed_commands_of(ctx, program, node).await;
+    let mut commands = commands.unwrap_or_default().into_iter();
+    let Some(approved) = commands.find(|approved| approved.name == command) else {
         return;
     };
-    let of_this = (node.to_vec(), program.clone(), command.to_owned());
-    let Ok(Some(approved)) = APPROVED.row_of(ctx, halo, &of_this) else {
-        return;
-    };
+    let (by, approved) = (approved.by, approved.command);
     let last = PLANS.row_of(ctx, program, &(node.to_vec(), command.to_owned()));
     let last = last.ok().flatten();
-    let last = last.filter(|last| last.is_of(approved.by, &approved.file, &approved.folder));
+    let last = last.filter(|last| last.is_of(by, &approved.file, &approved.folder));
     let is_unsaid = last.as_ref().is_some_and(|last| last.said == Said::Unsaid);
     let sign_ins = &talk.answer.sign_ins;
     let (session, left) = match &talk.tells {

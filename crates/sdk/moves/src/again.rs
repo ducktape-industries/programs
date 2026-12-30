@@ -6,10 +6,10 @@ use std::collections::BTreeSet;
 use borsh::schema::BorshSchemaContainer;
 use program::schema::{self, SECTION};
 use program::{BlobId, Error, ExecCtx, QueryCtx};
-use programs_contract::{Change, Query, Reply as Programs};
-use store::{Item, Map, MoveReached, PageRequest, REACHED, Set};
+use store::{Item, Map, MoveReached, REACHED, Set};
 
 use crate::Move;
+use crate::changes::landed_since;
 
 pub(crate) const AGAIN: Set<String> = Set::new("moves_again/");
 /// The last row a walk that begins again has cleared of the tables it clears first.
@@ -129,55 +129,6 @@ pub(crate) fn after_each_landing(ctx: &ExecCtx, moves: &[Move]) -> Result<(), Er
         CONSIDERED.put(ctx, &newest);
     }
     Ok(())
-}
-
-/// The time of the newest landing of any program, and the code each landing of this one replaced.
-#[derive(Default)]
-struct Since {
-    newest: Option<u64>,
-    ran_before: Vec<BlobId>,
-}
-
-// A program that never asked before takes its own newest landing alone.
-fn landed_since(ctx: &ExecCtx, considered: Option<u64>) -> Since {
-    let mut since = Since::default();
-    let env = ctx.env();
-    let Some(programs) = env.roles.get(abi::role::PROGRAMS) else {
-        return since;
-    };
-    let mut after = None;
-    loop {
-        let page = PageRequest { after, limit: None };
-        let answer = ctx.query(programs.clone(), &Query::Landed { page });
-        let Ok(Programs::Landed(landed)) = answer else {
-            return since;
-        };
-        for landed in landed.items {
-            let was_considered = considered.is_some_and(|time| landed.time <= time);
-            if was_considered {
-                return since;
-            }
-            since.newest = since.newest.max(Some(landed.time));
-            if !brings(&landed.change, &env.program) {
-                continue;
-            }
-            since.ran_before.extend(landed.before);
-            if considered.is_none() {
-                return since;
-            }
-        }
-        match landed.next {
-            Some(next) => after = Some(next),
-            None => return since,
-        }
-    }
-}
-
-fn brings(change: &Change, program: &str) -> bool {
-    match change {
-        Change::Set(entry) | Change::Publish { entry, .. } => entry.program == program,
-        _ => false,
-    }
 }
 
 pub(crate) fn clears(ctx: &ExecCtx, each: &Move) -> Result<bool, Error> {

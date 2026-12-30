@@ -9,7 +9,7 @@ use ::program::within::filled_by;
 use ::program::{Error, ExecCtx, QueryCtx, Reply};
 use abi::open::Open;
 use forge_ci_contract::{Event, Listener, ListensAt, Op, PageRequest, PageResponse, State};
-use scheduler_contract::{Op as Booking, RunRefused, When};
+use scheduler_role::{Op as Booking, RunRefused, When};
 use store::ends::{Said, WaitEnd, asked};
 use subscriber_trait::{Announcement, canonical, lineage, program_of, under};
 use subscriptions_trait::{Hears, seated, subscribe, unsubscribe};
@@ -268,11 +268,11 @@ fn book(ctx: &ExecCtx, repo: String, address: String) -> Result<(), Error> {
         address: address.clone(),
         refused,
     });
-    let booking = Booking::ScheduleTold {
+    let booking = Booking::Book {
         when: When::Height(next_block),
         target: ctx.env().program.clone(),
         payload: abi::encode(&Op::StartAnnounced { repo, address }),
-        told,
+        told: Some(told),
     };
     let scheduler = ctx.env().role(abi::role::SCHEDULER)?.clone();
     ctx.emit(scheduler, &booking, Reply::None);

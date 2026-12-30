@@ -1,12 +1,9 @@
 //! What pages answers of its pages to whoever talks about them (who reads and posts on each, its
-//! title and its blocks' names, where its objects sit), what it tells whoever keeps the
-//! conversations (who reads a page now, who follows it, each run of edits), and the hand-over of
-//! the comments it kept before conversations did, which pages and conversations alone know.
+//! title and its blocks' names, where its objects sit) and what it tells whoever keeps the
+//! conversations: who reads a page now, who follows it, each run of edits.
 use ::program::{AccountNumber, Error, ExecCtx, Principal, QueryCtx};
 pub use pages_contract::discussed::*;
 
-use borsh::BorshSerialize;
-use conversations_contract::{Hand, Held, Hooks, Tags};
 use messaging_trait::{News, Notice, Post, Said, Status};
 use resource_trait::{
     Access, Address, Described, Hearing, Label, Level, Part, Posting, Readers, Resource, What,
@@ -16,62 +13,10 @@ use notifier_trait::{Change, Words};
 
 use crate::state::{BLOCKS, PAGES};
 
-use crate::{Op, PageId, Place, Query, Reply, rules};
+use crate::{PageId, Place, rules};
 
 const EDIT: &str = "edit";
 const EDITED: &str = "Edited";
-const CONVERSATIONS: &str = conversations_contract::PROGRAM;
-
-fn tag(value: &impl BorshSerialize) -> u8 {
-    abi::encode(value)[0]
-}
-
-fn tags(query: &Query, reply: &Reply) -> Tags {
-    Tags {
-        query: tag(query),
-        reply: tag(reply),
-    }
-}
-
-fn hooks(handing: bool) -> Hooks {
-    let (kind, id) = (String::new(), String::new());
-    Hooks {
-        discussable: tags(
-            &Query::Discussable {
-                kind: kind.clone(),
-                id: id.clone(),
-            },
-            &Reply::Discussable(None),
-        ),
-        may_post: Some(tags(
-            &Query::MayPost {
-                kind: kind.clone(),
-                id: id.clone(),
-                sender: Principal::Account(0),
-            },
-            &Reply::MayPost(false),
-        )),
-        told: None,
-        link: Some(tags(&Query::Link { tail: vec![] }, &Reply::Link(None))),
-        hand: handing.then(|| Hand {
-            held: tags(
-                &Query::Held { limit: 0 },
-                &Reply::Held(Held {
-                    rows: vec![],
-                    through: vec![],
-                }),
-            ),
-            handed: tag(&Op::Handed { through: vec![] }),
-            holds: tags(
-                &Query::Holds {
-                    message_id: String::new(),
-                },
-                &Reply::Holds(false),
-            ),
-        }),
-        label: Some(tags(&Query::Label { kind, id }, &Reply::Label(None))),
-    }
-}
 
 pub(crate) fn link_place(tail: &[String]) -> Option<Address> {
     let (page, block) = match tail {
@@ -85,17 +30,6 @@ pub(crate) fn link_place(tail: &[String]) -> Option<Address> {
         Some(block) => Some(block_address(page, block.parse().ok()?)),
         None => Some(Address::of(resource(page))),
     }
-}
-
-fn send(ctx: &ExecCtx, op: &conversations_contract::Op) {
-    ctx.emit(CONVERSATIONS, op, ::program::Reply::None);
-}
-
-/// Asks conversations for the older comments pages still holds, page by page, for as long as it does.
-fn register(ctx: &ExecCtx) -> Result<(), Error> {
-    let hooks = hooks(crate::held::holds_history(ctx)?);
-    send(ctx, &conversations_contract::Op::Register { hooks });
-    Ok(())
 }
 
 pub(crate) fn tell_edited(ctx: &ExecCtx, page: PageId, by: AccountNumber, run: u64) {
@@ -121,36 +55,6 @@ pub(crate) fn tell_edited(ctx: &ExecCtx, page: PageId, by: AccountNumber, run: u
         author: Some(Principal::Account(by)),
     };
     messaging_trait::post(ctx, post);
-}
-
-pub(crate) fn offer_history(ctx: &ExecCtx) -> Result<(), Error> {
-    if crate::held::holds_history(ctx)? {
-        register(ctx)?;
-        let offer = ownership_contract::Op::Offer {
-            to: CONVERSATIONS.into(),
-        };
-        crate::held::tell_ownership(ctx, &offer)?;
-    }
-    Ok(())
-}
-
-pub(crate) fn hand_over(ctx: &ExecCtx, after: Option<Vec<u8>>) -> Result<bool, Error> {
-    let left = crate::held::holds_history(ctx)?;
-    match (left, after) {
-        (true, _) => {
-            let take = conversations_contract::Op::Move {
-                program: ctx.env().program.to_string(),
-                limit: 50,
-            };
-            send(ctx, &take);
-        }
-        (false, Some(_)) => {
-            crate::held::all_handed(ctx)?;
-            register(ctx)?;
-        }
-        (false, None) => {}
-    }
-    Ok(left)
 }
 
 pub(crate) fn retell(ctx: &ExecCtx, page: PageId) {
@@ -197,20 +101,6 @@ pub(crate) fn access(ctx: &QueryCtx, kind: &str, id: &str) -> Result<Option<Acce
         threads: false,
         tells_around: true,
         rules: None,
-    }))
-}
-
-pub(crate) fn discussable(
-    ctx: &QueryCtx,
-    kind: &str,
-    id: &str,
-) -> Result<Option<conversations_contract::Access>, Error> {
-    let (Some(page), Some(access)) = (page_of(kind, id), access(ctx, kind, id)?) else {
-        return Ok(None);
-    };
-    Ok(Some(conversations_contract::Access {
-        moving: crate::held::moving(ctx, page)?,
-        ..access.into()
     }))
 }
 
@@ -349,6 +239,7 @@ pub(crate) fn describe(ctx: &QueryCtx, what: What) -> Result<Option<Described>, 
     let env = ctx.env();
     let program = env.program.as_str();
     let (at, label) = match what {
+        What::Item { .. } => return Ok(None),
         What::Object { kind, id, part } if part.is_empty() => {
             let at = place_of(ctx, &kind, &id)?;
             let itself = Address::of(Resource::new(program, &kind, &id));

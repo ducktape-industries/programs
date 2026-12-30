@@ -17,10 +17,10 @@ view = { path = "../../sdk/view" }
 approvals-contract = { path = "../approvals/contract" }
 # the code the kernel refuses an op with that cannot be one step of several
 error = { path = "../../sdk/error" }
-identity-contract = { path = "../../system/identity/contract" }
+identity-role = { path = "../../roles/identity" }
 # whom a refusal for want of a signature asks for it
 program = { path = "../../sdk/program" }
-programs-contract = { path = "../../system/programs/contract" }
+programs-role = { path = "../../roles/programs" }
 # how many requests one question names
 store = { path = "../../sdk/store" }
 abi.workspace = true
@@ -34,8 +34,6 @@ sentences = { path = "../../sdk/sentences" }
 
 [dev-dependencies]
 approvals = { path = "../approvals" }
-identity = { path = "../../system/identity" }
-programs = { path = "../../system/programs" }
 # the program a test request's op names
 chat = { path = "../chat" }
 # a vote a test request came from

@@ -12,6 +12,8 @@ license.workspace = true
 ahead-trait = { path = "../../traits/ahead" }
 abi = { workspace = true }
 acp-adapter-trait = { path = "../../traits/acp-adapter" }
+# the role by which every adapter knows who speaks the protocol
+acp-trait = { path = "../../traits/acp" }
 adapter-rule = { path = "../../lib/adapter-rule" }
 approvals-trait = { path = "../../traits/approvals" }
 asker-trait = { path = "../../traits/asker" }
@@ -19,18 +21,19 @@ borsh = { workspace = true }
 contract = { package = "halo-extension-acp-contract", path = "../contract" }
 describe = { path = "../../sdk/describe" }
 ducklink = { workspace = true }
-halo-contract = { path = "../../system/halo/contract" }
+halo-role = { path = "../../roles/halo" }
 halo-queue = { path = "../../lib/halo-queue" }
 harness-provider-trait = { path = "../../traits/harness-provider" }
-identity-contract = { path = "../../system/identity/contract" }
+identity-role = { path = "../../roles/identity" }
 messaging-trait = { path = "../../traits/messaging" }
 model-wire = { path = "../../lib/model-wire" }
 moves = { path = "../../sdk/moves" }
-ownership-contract = { path = "../../system/ownership/contract" }
+ownership-role = { path = "../../roles/ownership" }
 pending-trait = { path = "../../traits/pending" }
+placed-trait = { path = "../../traits/placed" }
 program = { path = "../../sdk/program" }
-programs-contract = { path = "../../system/programs/contract" }
-scheduler-contract = { path = "../../system/scheduler/contract" }
+programs-role = { path = "../../roles/programs" }
+scheduler-role = { path = "../../roles/scheduler" }
 serde = { workspace = true }
 serde_json = { workspace = true }
 store = { path = "../../sdk/store" }

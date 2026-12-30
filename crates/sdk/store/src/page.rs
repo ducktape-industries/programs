@@ -378,6 +378,14 @@ impl<T> Page for PageRows<T> {
     }
 }
 
+/// A page beside what holds of the whole list, which whoever gathers its rows does without.
+impl<B, P: Page> Page for (B, P) {
+    type Row = P::Row;
+    fn into_parts(self) -> (Vec<P::Row>, Option<Vec<u8>>) {
+        self.1.into_parts()
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

@@ -7,10 +7,10 @@ use ::program::{Ctx, Error, ExecCtx, QueryCtx, not_found, wrong_state};
 use abi::HashKind;
 use abi::prove::{Asked, Found, Prove, Proved};
 use abi::role::halo::http;
-use awaits_contract::WorkEnd;
+use awaits_role::WorkEnd;
 use egress_trait::{Request, WEB};
 use pending_trait::Delivery;
-use scheduler_contract::run_apart;
+use scheduler_role::run_apart;
 
 use super::ends::{Work, ends, starts};
 use super::{keep_anchored, offered_link, proven, standing, steward, unopened_offer};

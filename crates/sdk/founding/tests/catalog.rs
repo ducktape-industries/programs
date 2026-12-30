@@ -3,15 +3,11 @@ use std::collections::BTreeMap;
 
 use program::requires::WorksFor;
 
+use crate::tools::every;
+
 fn programs() -> Vec<toml::Value> {
     let catalog: toml::Table = founding::offered().unwrap().parse().unwrap();
     catalog["programs"].as_array().unwrap().clone()
-}
-
-fn every() -> impl Iterator<Item = &'static str> {
-    (founding::PROGRAMS.iter().map(|(program, _)| *program))
-        .chain(founding::UNVIEWED.iter().copied())
-        .chain(founding::UNFOUNDED.iter().copied())
 }
 
 #[test]

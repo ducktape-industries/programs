@@ -5,10 +5,9 @@ use abi::open::Open;
 use store::{Item, Map};
 
 use crate::rules::may_come_on_an_account;
-use crate::{
-    ANSWERS_A_REQUEST_TAKES, ASKING_PLACES, Asked, Asking, AskingAnswer, HELLO_BYTES,
-    LONGEST_SEALED_CONSENT,
-};
+use crate::{ASKING_PLACES, Asked, Asking, AskingAnswer, HELLO_BYTES, LONGEST_SEALED_CONSENT};
+
+pub(crate) const ANSWERS_A_REQUEST_TAKES: u32 = 1024;
 
 pub(crate) const ASKING: Map<u64, Asking> = Map::new("asking/");
 pub(crate) const ASKING_AT: Map<Vec<u8>, u64> = Map::new("asking-at/");

@@ -306,7 +306,6 @@ fn copy_puts_the_code_id_on_the_clipboard() {
 fn a_page_opened_before_the_roster_asks_when_it_lands() {
     let mut cx = TestAppContext::new();
     let routes = cx.host().stream::<HostRoute>();
-    let heads = cx.host().stream::<Changes<Programs>>();
     node(&mut cx, Rc::new(RefCell::new(12)));
     cx.host().never::<Query<Programs>>();
     cx.open::<Explorer>();
@@ -321,10 +320,7 @@ fn a_page_opened_before_the_roster_asks_when_it_lands() {
     assert!(cx.host().requests::<BlobManifest>().is_empty());
     respond(&mut cx);
     cx.host().answer_held::<Query<Programs>>();
-    heads.send(Some(view::methods::Change {
-        height: 13,
-        keys: Vec::new(),
-    }));
+    cx.host().stand::<Programs>().moved();
     cx.run_until_parked();
     assert!(
         cx.has_text("reads and writes the clipboard"),
@@ -358,7 +354,13 @@ fn where_the_programs_were_built_from_is_asked_only_where_it_is_shown() {
     let (mut cx, _) = ready();
     let asked = |cx: &TestAppContext| {
         let asked = cx.host().requests::<Query<Programs>>();
-        let sources = |query: &&programs::Query| matches!(query, programs::Query::Sources);
+        let sources = |query: &&programs_role::Query| {
+            matches!(
+                query,
+                programs_role::Query::Carries { sections, .. }
+                    if *sections == [::program::source::SECTION]
+            )
+        };
         asked.iter().filter(sources).count()
     };
     for tab in ["blocks", "transactions", "accounts"] {

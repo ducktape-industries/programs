@@ -2,7 +2,7 @@
 
 /// Makes `$adapter`, an `Adapter`, the whole program of the name `$program`: it takes no op, answers no
 /// query of its own and keeps nothing. `$about` is what it tells the network it is for. An agent's settings
-/// name it as the provider, and it says then that acp takes the turns.
+/// name it as the provider, and it says then that whoever fills the role `acp` takes the turns.
 #[macro_export]
 macro_rules! program {
     ($adapter:ty, $program:expr, $about:literal) => {
@@ -27,6 +27,11 @@ macro_rules! program {
                 })
             };
             const ASKS: ::program::implements::Traits = ::program::asks!();
+            const REQUIRES: ::program::requires::Requires = ::program::requires::Requires {
+                programs: &[],
+                roles: &[$crate::SPOKEN_BY],
+                halo: ::core::option::Option::None,
+            };
             const TABLES: &'static [::program::schema::Table] = &[];
             type Op = ::program::within::Nothing;
             type Query = ();

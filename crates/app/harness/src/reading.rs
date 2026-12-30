@@ -113,7 +113,8 @@ pub(crate) fn text(ctx: &QueryCtx, body: &Body) -> String {
         ..
     } = body
     else {
-        return body.text();
+        let named_now = crate::timelines::body_now(ctx, body);
+        return named_now.as_ref().unwrap_or(body).text();
     };
     match held(ctx, blob) {
         Some(text) => Body::arrived(call, tool, "", &format!("read at h{at}: {text}"), false),

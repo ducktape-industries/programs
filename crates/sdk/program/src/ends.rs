@@ -59,7 +59,6 @@ pub const fn section<P: crate::Program, const N: usize>() -> [u8; N] {
     bytes
 }
 
-#[cfg(not(target_arch = "wasm32"))]
 pub(crate) fn variant(op: &impl std::fmt::Debug) -> String {
     let named = format!("{op:?}");
     let is_of_a_name = |c: &char| c.is_alphanumeric() || *c == '_';

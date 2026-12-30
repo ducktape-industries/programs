@@ -1,6 +1,8 @@
 //! The rank extension's words: a question over items, one pool of rankers any account adds to a node rank
 //! runs on, the ask a node is handed and the items it scores. rank's params, where a network states
 //! any, are its Config: the labels a slot carries to be asked, and every url a ranker may call.
+#![allow(deprecated)]
+
 use abi::open::Open;
 use borsh::{BorshDeserialize, BorshSchema, BorshSerialize};
 
@@ -131,9 +133,12 @@ pub enum Op {
     },
     #[tool_op(ends = at_once, description = "The node an ask was given to alone, by its key: the ranker's service refused the ranker's key, in the service's words. The ranker fails, and the ask goes to the next ready ranker's node whose terms take the account that asked, or fails where none is ready; one that named its ranker fails, since no other scores it.", example = crate::examples::refused)]
     Refused { id: u64, why: String } = 9,
-    #[tool_op(ends = at_once, description = "Sent by itself: halo has the scheduler run it on rank when a node stops running it or takes less of its work (rank named it with Hear). Any account, or a node an account claimed, may send it once a node holds rank's placement no more: at most limit of the asks named to it go to the next ready ranker's node whose terms take the account that asked, or end refused queue_node_lost where none is ready or the ask named its ranker. Of a computer off halo's list the rankers sealed to it go too, which no other can open. Answers whether more are left, which a scheduled run books itself again for in the next block; a node that still holds the placement loses nothing.", returns = bool, example = crate::examples::lost)]
+    #[tool_op(ends = at_once, description = "Sent by itself: once a node stopped running rank or took less of its work, rank goes through what it had been handed, a page a block. Any account, or a node an account claimed, may send it once a node holds rank's placement no more: at most limit of the asks named to it go to the next ready ranker's node whose terms take the account that asked, or end refused queue_node_lost where none is ready or the ask named its ranker. Of a computer off halo's list the rankers sealed to it go too, which no other can open. Answers whether more are left, which a scheduled run books itself again for in the next block; a node that still holds the placement loses nothing.", returns = bool, example = crate::examples::lost)]
     Lost { node: Vec<u8>, limit: u64 },
-    #[tool_op(ends = at_once, description = "Sent by itself: rank names Lost to halo as the op it hears each node that stops running it by. Its placed code sends it when it loads and halo names no such op for rank yet. Any account, or a node an account claimed, may.", example = crate::examples::hear)]
+    #[deprecated(
+        note = "send nothing: halo tells rank by itself of a computer that runs it no more or takes less of its work"
+    )]
+    #[tool_op(ends = at_once, description = "Does nothing. Code of rank on a computer from before halo told it of its computers sent this as it loaded.")]
     Hear,
     #[tool_op(ends = at_once, description = "For the program that asked with Find under a name alone: end that ask, whether or not its node still answers. The run that waits on it is answered queue_withdrawn, and what its node sends later is refused. An agent ends one of its own with harness's LetGo. Refused where no open ask of that program, or more than one, has the name.", example = crate::examples::withdraw)]
     Withdraw { name: Vec<u8> } = 13,

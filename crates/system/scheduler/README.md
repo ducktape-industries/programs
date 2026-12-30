@@ -20,11 +20,11 @@ is booked, for the validators' vote, and for a program you write.
 
 A vote sends an op to a program that fills a role. To one that fills none, such as harness on a new network, it goes
 through here, as a vote for an op of the role `scheduler` that books yours at once (valset's guide, `## Have the
-validators decide something`). The motion of its `Ask`:
+validators decide something`). The motion of its `Propose`:
 
 ```json
-{"role": {"role": "scheduler", "op": {"schedule_at": {
-  "time": 0,
+{"role": {"role": "scheduler", "op": {"book": {
+  "when": {"time": 0},
   "target": "ducktape-industries/harness",
   "payload": {"set_context": {"root": "/shared/house-rules"}}
 }}}}
@@ -34,11 +34,11 @@ The op then comes from the validators' vote, and holds what only the vote may do
 
 ## Do something later in a program of your own
 
-- `schedule_told` with a height, a time or `this_block` is the one to begin with, since your program hears when the
-  run was refused. A program that waits in some state for its own run, and books it so nobody tells it, stays there for
-  good when the run fails.
+- `book` takes `when` the run comes: a height, a time, `this_block` or `in_turn`. Begin with `told` filled in, the start
+  of an op of your own, since your program then hears when the run was refused. A program that waits in some state for
+  its own run, and books it so nobody tells it, stays there for good when the run fails.
 - A length a person feels, such as how long a ring lasts, is a time. How many blocks it takes is each network's own.
-- `schedule_in_turn` is for much small work nobody waits for: one run of about a hundred rows, which asks for the next.
+- `in_turn` is for much small work nobody waits for: one run of about a hundred rows, which asks for the next.
 - What your op tells others should not decide what it did: book that for `this_block`, where it has a run and fuel of
   its own.
 
@@ -46,11 +46,11 @@ Nothing repeats by itself: a run that should come again books the next one.
 
 # Inside scheduler
 
-scheduler keeps the runs programs schedule for later heights (`Schedule { height,
-target, payload }`), for a moment of the block clock (`ScheduleAt { time, target,
-payload }`, ms since the epoch, run in the first block at or past it) or for the end of the
-block they ask in (`ScheduleTold` with `When::ThisBlock`, below), each answered with
-the entry id, and those that wait for their turn (`ScheduleInTurn`, below). Only the program
+scheduler keeps the runs programs book (`Book { when, target, payload, told }`) for a later height
+(`When::Height`), for a moment of the block clock (`Time`, ms since the epoch, run in the first block
+at or past it) or for the end of the block they ask in (`ThisBlock`, below), each answered with
+the entry id, and those that wait for their turn (`InTurn`, below), which have none. `Schedule`, `ScheduleAt`,
+`ScheduleTold` and `ScheduleInTurn` are what code built before `Book` sends, each one case of it. Only the program
 that scheduled an entry cancels it, and only before it runs. A length a person feels, such as how long a ring lasts, is a moment: how many
 blocks it takes is each network's own. The kernel asks what is due (`Due`) at the end of each
 block, runs each entry as the program that scheduled it (`Cause::Scheduled`) and hands back
@@ -66,7 +66,7 @@ not run, the soonest height first and then the soonest time, so whether a progra
 booked is read without knowing for when.
 
 Work in many small pieces that nobody waits for, such as the older rows an upgrade moves, does not pick
-its block. A program asks for its next run with `ScheduleInTurn { payload }`, an op of its own, and the
+its block. A program books its next run `InTurn`, an op of its own, and the
 whole network has one line for such runs: a block takes one of them, and a program that has more to do
 asks again from its run and stands last. So such work costs a block one run however many programs have
 some, and each takes as long as all of it together. It says nothing of how full a block is: a quiet block
@@ -83,7 +83,7 @@ network that ran an older scheduler still holds its applied entries, and entries
 missed: each entry scheduled looks through a few of them, the applied ones go, and the missed ones,
 too old to run now, end as refused, told to whoever asked to hear.
 
-With `ScheduleTold { when, target, payload, told }` the program that scheduled a run hears that it
+Where it gave `told`, the program that scheduled a run hears that it
 was refused: `told`, the start of an op of its own, followed by `RunRefused { entry, refusal }`. It hears it
 from the scheduler in an entry of its own as that block ends, on fuel of its own. What ran out over a run
 often runs out over its end too, and an entry whose end the scheduler could not keep stays due, so the kernel
@@ -110,6 +110,6 @@ work whether one entry waits or many. An entry that ran keeps the ids it ran wit
 Every message of an op spends that op's own fuel, so `Reply::Wanted` takes a refusal but not a
 program that spends all there is: then the op is refused with it. What a program tells others must
 not decide what it did, so a program that has to stand whoever listens tells them with
-`scheduler_contract::run_apart`: the message runs in the next block, in a run and with fuel of its
+`scheduler_role::run_apart`: the message runs in the next block, in a run and with fuel of its
 own, and neither its refusal nor the scheduler's reaches the op. Runs booked in one block for the
 same height run in the order they were booked.

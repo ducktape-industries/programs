@@ -10,8 +10,9 @@ crate-type = ["cdylib", "rlib"]
 doctest = false
 
 [dependencies]
-# the logo, and its owners' acts on it
-logo-view = { path = "../../sdk/logo-view" }
+abi.workspace = true
+# who may change the logo: the members of the owners group
+ownership-role = { path = "../../roles/ownership" }
 profile-contract = { path = "../profile/contract" }
 profile-trait = { path = "../../traits/profile" }
 serde.workspace = true
@@ -25,5 +26,4 @@ ships = true
 rides = "profile"
 
 [dev-dependencies]
-ownership = { path = "../../system/ownership" }
 store = { path = "../../sdk/store" }

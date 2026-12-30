@@ -11,7 +11,7 @@ ducklink = { workspace = true }
 program = { path = "../../../sdk/program" }
 resource-trait = { path = "../../../traits/resource" }
 # why a booked judging was refused, as the scheduler tells it
-scheduler-contract = { path = "../../../system/scheduler/contract" }
+scheduler-role = { path = "../../../roles/scheduler" }
 store = { path = "../../../sdk/store" }
 
 [dev-dependencies]

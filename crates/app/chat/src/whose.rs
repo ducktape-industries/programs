@@ -1,23 +1,15 @@
 //! Whose a room is now. Its row names who opened it and takes its owner's writes alone, so when the
-//! ownership program hands the room to another, chat hears of it and keeps that owner here until
+//! ownership program hands the room to another, chat hears of it (the trait
+//! `resource`) and keeps that owner here until
 //! the row is written again. A direct room stays its two people's.
 use ::program::{Error, ExecCtx, Principal, QueryCtx};
-use ownership_contract::{KeyEvent, acting_account, owner_of, recorded_owner};
+use ownership_role::{acting_account, owner_of, recorded_owner};
 use store::Map;
 
 use crate::state::{CHANNELS, ChannelId};
-use crate::{ChannelRow, Op, is_direct};
+use crate::{ChannelRow, is_direct};
 
 pub(crate) const HANDED_TO: Map<ChannelId, Principal> = Map::new("handed-to/");
-
-fn deliver() -> Vec<u8> {
-    let event = KeyEvent::Transferred { key: Vec::new() };
-    abi::encode(&Op::Transferred { event })[..1].to_vec()
-}
-
-pub(crate) fn has_hand_overs_told(ctx: &ExecCtx) -> Result<bool, Error> {
-    ownership_contract::watch(ctx, deliver())
-}
 
 pub(crate) fn as_owned(ctx: &QueryCtx, row: ChannelRow) -> Result<ChannelRow, Error> {
     Ok(match HANDED_TO.get(ctx, &row.id)? {
@@ -48,12 +40,11 @@ fn read_again(ctx: &ExecCtx, row: &ChannelRow) -> Result<(), Error> {
     Ok(())
 }
 
-pub(crate) fn heard(ctx: &ExecCtx, event: KeyEvent) -> Result<(), Error> {
-    let KeyEvent::Transferred { key } = event;
-    if !CHANNELS.owns(&key) {
+pub(crate) fn changed_hands(ctx: &ExecCtx, key: &[u8]) -> Result<(), Error> {
+    if !CHANNELS.owns(key) {
         return Ok(());
     }
-    let Some(row) = CHANNELS.get(ctx, &CHANNELS.key_of(&key)?)? else {
+    let Some(row) = CHANNELS.get(ctx, &CHANNELS.key_of(key)?)? else {
         return Ok(());
     };
     read_again(ctx, &row)?;

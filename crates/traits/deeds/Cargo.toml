@@ -1,0 +1,17 @@
+[package]
+name = "deeds-trait"
+edition.workspace = true
+version.workspace = true
+license.workspace = true
+
+[dependencies]
+borsh = { workspace = true }
+program = { path = "../../sdk/program" }
+# where an op does what it does
+resource-trait = { path = "../resource" }
+
+[build-dependencies]
+records = { path = "../../sdk/records" }
+
+[dev-dependencies]
+pack = { path = "../../sdk/pack" }

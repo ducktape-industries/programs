@@ -3,8 +3,9 @@
 use std::cell::{Cell, RefCell};
 use std::rc::Rc;
 
-use abi::open::Open;
-use agents_trait::{Asked, AskedIn, PageRows, ProviderWait, Stood, Work};
+use abi::open::{Later, Open};
+use agents_trait::{Asked, AskedIn, PageRows, Stood, Which, Work};
+use harness_provider_trait::{Provider, Standstill};
 use messaging_trait::{Message, PageResponse, Principal};
 use newest_view::testing::{InWords, OfAMessage, Talks};
 use program::preview::{Preview, PreviewBody};
@@ -30,8 +31,12 @@ struct Reader {
 
 impl View for Reader {
     const NAME: &'static str = "Reader";
-    const CAPABILITIES: &'static [Capability] =
-        &[Capability::Program, Capability::Blob, Capability::Store];
+    const CAPABILITIES: &'static [Capability] = &[
+        Capability::Host,
+        Capability::Program,
+        Capability::Blob,
+        Capability::Store,
+    ];
 
     fn attach(&mut self, _: &mut Window, cx: &mut Context<Self>) {
         let at_work = cx.new(|_| AtWork::default());
@@ -71,9 +76,8 @@ impl Render for Reader {
 #[derive(Clone, Default)]
 struct Net {
     works: Rc<RefCell<Vec<Work>>>,
-    turns: Rc<RefCell<Vec<TurnNow>>>,
-    waits: Rc<RefCell<Vec<ProviderWait>>>,
-    refuses_who_waits: Rc<Cell<bool>>,
+    now: Rc<RefCell<Vec<Now>>>,
+    refuses_who_answers: Rc<Cell<bool>>,
 }
 
 fn a_node(net: &Net) -> TestAppContext {
@@ -83,38 +87,36 @@ fn a_node(net: &Net) -> TestAppContext {
     let told = net.clone();
     cx.host().handle::<Query<Asked>>(move |asked| {
         Ok(match asked {
-            agents_trait::Query::Works {
-                of: agents_trait::Whose::AtWork,
+            agents_trait::Query::At {
+                which: Which::AtWork,
                 ..
-            } => agents_trait::Reply::Works(PageRows {
+            } => agents_trait::Reply::At(PageRows {
                 items: told.works.borrow().iter().map(Open::of).collect(),
                 next: None,
             }),
-            agents_trait::Query::Turns { conversations } => {
-                let turns = told.turns.borrow();
-                let asked = turns.iter();
-                let asked = asked.filter(|turn| conversations.contains(&turn.conversation));
-                agents_trait::Reply::Turns(asked.map(Open::of).collect())
-            }
-            agents_trait::Query::Unanswered { .. } if told.refuses_who_waits.get() => {
-                let unread = "it does not know who waits";
-                return Err(view::host::Error::new("unsupported", unread));
-            }
-            agents_trait::Query::Unanswered { conversations } => {
-                let waits = told.waits.borrow();
-                let asked = waits.iter();
-                let asked = asked.filter(|wait| conversations.contains(&wait.conversation));
-                agents_trait::Reply::Unanswered(asked.map(Open::of).collect())
+            agents_trait::Query::Now { of } => {
+                let known = told.now.borrow();
+                let now = of.iter().map(|asked| {
+                    let known = known.iter();
+                    let mut known = known.filter(|now| now.conversation == asked.conversation);
+                    let asks = Now::of(asked.conversation, ActivityState::Preparing);
+                    Open::of(known.next().unwrap_or(&asks))
+                });
+                agents_trait::Reply::Now(now.collect())
             }
             other => panic!("who works asked the agents {other:?}"),
         })
     });
+    let refuses = net.refuses_who_answers.clone();
     cx.host()
-        .handle::<Query<harness_provider_trait::Asked>>(|asked| match asked {
-            harness_provider_trait::Query::Standstill { provider } => {
-                let is_out = provider == "anthropic";
-                let still = is_out.then(|| Open::of(&nobody_answers(&provider)));
-                Ok(harness_provider_trait::Reply::Standstill(still))
+        .handle::<Query<harness_provider_trait::Asked>>(move |asked| match asked {
+            harness_provider_trait::Query::Of { .. } if refuses.get() => {
+                let unread = "it does not know who answers";
+                Err(view::host::Error::new("unsupported", unread))
+            }
+            harness_provider_trait::Query::Of { provider, .. } => {
+                let known = Open::of(&answered_by(&provider));
+                Ok(harness_provider_trait::Reply::Provider(Some(known)))
             }
             other => panic!("who works asked model {other:?}"),
         });
@@ -127,13 +129,24 @@ fn a_node(net: &Net) -> TestAppContext {
     cx
 }
 
-fn nobody_answers(provider: &str) -> Standstill {
-    Standstill {
-        provider: provider.to_owned(),
-        provider_name: "Anthropic".into(),
+/// A provider, of which one alone has no account that answers.
+fn answered_by(provider: &str) -> Provider {
+    let is_at_a_stand = provider == "anthropic";
+    let standstill = is_at_a_stand.then(|| Standstill {
         adds_at: vec![provider.to_owned()],
         limited: None,
         out: Vec::new(),
+    });
+    Provider {
+        word: provider.to_owned(),
+        remembers: None,
+        name: Later(None),
+        naming: Later(None),
+        adapter: Later(None),
+        plans: Later::default(),
+        reads: Later(None),
+        accounts: Later(None),
+        standstill: Later(standstill),
     }
 }
 
@@ -213,13 +226,11 @@ fn in_a_room(room: &str, thread: Option<u64>) -> Stood {
     }
 }
 
-fn work_on(conversation: u64, agent: u64, at: Option<Stood>, topic: Option<&str>) -> Work {
+fn work_on(conversation: u64, agent: u64, held_for: Option<Stood>, topic: Option<&str>) -> Work {
     Work {
-        conversation,
-        agent,
-        at,
+        held_for,
         topic: topic.map(str::to_owned),
-        asked: None,
+        ..Work::of(agent, conversation)
     }
 }
 
@@ -231,10 +242,17 @@ fn asked_in(room: &str, by: u64, seq: u64, thread: Option<u64>) -> Option<AskedI
     })
 }
 
-fn runs(conversation: u64, latest: &str) -> TurnNow {
-    TurnNow {
-        conversation,
-        ..turn(3, latest, Some(ToolKind::Runs))
+fn runs(conversation: u64, latest: &str) -> Now {
+    Now {
+        turn: Some(turn(3, latest, Some(ToolKind::Runs))),
+        ..Now::of(conversation, ActivityState::Tools)
+    }
+}
+
+fn asks_in_vain(conversation: u64, provider: &str) -> Now {
+    Now {
+        unanswered: Some(provider.into()),
+        ..Now::of(conversation, ActivityState::Preparing)
     }
 }
 
@@ -252,7 +270,7 @@ fn work_on_a_thing_is_called_as_that_thing_and_any_other_by_its_topic_or_its_roo
         work_on(7, TECH, None, None),
         work_on(6, GRACE, Some(in_a_room("ops", None)), Some(" ")),
     ];
-    *net.turns.borrow_mut() = vec![runs(9, "running a build")];
+    *net.now.borrow_mut() = vec![runs(9, "running a build")];
     let mut cx = a_node(&net);
     cx.open::<Reader>();
     cx.run_until_parked();
@@ -330,7 +348,7 @@ fn work_asked_for_on_a_thing_is_called_as_that_thing_and_never_by_what_was_said_
         },
         Work {
             conversation: 2,
-            at: Some(in_a_room("ops", None)),
+            held_for: Some(in_a_room("ops", None)),
             ..asked_on("12")
         },
         Work {
@@ -376,7 +394,7 @@ fn work_that_joins_stands_last_whatever_its_number_and_nothing_changes_places() 
 fn a_turn_that_goes_on_moves_only_what_is_done_and_work_that_ends_goes() {
     let net = Net::default();
     *net.works.borrow_mut() = vec![work_on(9, TECH, Some(at_a_task("12")), None)];
-    *net.turns.borrow_mut() = vec![runs(9, "running a build")];
+    *net.now.borrow_mut() = vec![runs(9, "running a build")];
     let mut cx = a_node(&net);
     cx.open::<Reader>();
     cx.run_until_parked();
@@ -388,7 +406,7 @@ fn a_turn_that_goes_on_moves_only_what_is_done_and_work_that_ends_goes() {
         drawn,
         "a block that says the same draws nothing"
     );
-    *net.turns.borrow_mut() = vec![runs(9, "reading a file")];
+    *net.now.borrow_mut() = vec![runs(9, "reading a file")];
     cx.host().stand::<Asked>().moved();
     cx.run_until_parked();
     assert_eq!(cx.texts(), ["21: Ship the film | reading a file | task/12"]);
@@ -412,12 +430,8 @@ fn a_network_that_does_not_say_who_works_has_nobody_to_show() {
 fn work_whose_provider_no_account_answers_says_what_it_waits_for_until_one_does() {
     let net = Net::default();
     let on_nothing = |conversation| work_on(conversation, TECH, None, None);
-    let waits_on = |conversation, provider: &str| ProviderWait {
-        conversation,
-        provider: provider.into(),
-    };
     *net.works.borrow_mut() = vec![on_nothing(9), on_nothing(8), on_nothing(7)];
-    *net.waits.borrow_mut() = vec![waits_on(9, "anthropic"), waits_on(8, "openai")];
+    *net.now.borrow_mut() = vec![asks_in_vain(9, "anthropic"), asks_in_vain(8, "openai")];
     let mut cx = a_node(&net);
     cx.open::<Reader>();
     cx.run_until_parked();
@@ -426,18 +440,21 @@ fn work_whose_provider_no_account_answers_says_what_it_waits_for_until_one_does(
             .map(|(doing, at)| format!("21: untitled | {doing} | harness/21/~{at}"))
     };
     assert_eq!(cx.texts(), says("waiting for an AI account"));
-    net.waits.borrow_mut().clear();
+    net.now.borrow_mut().clear();
     cx.host().stand::<Asked>().moved();
     cx.run_until_parked();
     assert_eq!(cx.texts(), says("thinking"));
 }
 
 #[test]
-fn who_waits_for_an_account_left_unsaid_leaves_the_words_that_stood() {
+fn why_no_account_answers_left_unsaid_leaves_the_words_that_stood() {
     let net = Net::default();
-    net.refuses_who_waits.set(true);
+    net.refuses_who_answers.set(true);
     *net.works.borrow_mut() = vec![work_on(9, TECH, Some(at_a_task("12")), None)];
-    *net.turns.borrow_mut() = vec![runs(9, "running a build")];
+    *net.now.borrow_mut() = vec![Now {
+        unanswered: Some("anthropic".into()),
+        ..runs(9, "running a build")
+    }];
     let mut cx = a_node(&net);
     cx.open::<Reader>();
     cx.run_until_parked();

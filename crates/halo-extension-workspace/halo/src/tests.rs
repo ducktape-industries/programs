@@ -1,10 +1,11 @@
 //! The workspace extension's placed code without a halo: each tool's reading and printing, what it
 //! follows, and a background command, a stop and a search against a fake host.
 use abi::BlobId;
+use abi::open::Open;
 use abi::role::halo::{
     self, BlobsAsk, BlobsPut, Capability, Contents, Ended, Event, FOLLOW, FollowAsk, Found, Heads,
-    Lock, LockAsk, PLACEMENT, Placement, ProcessAsk, QueryAsk, Rows, SUBMIT, Started, Waited,
-    Walked, WorkdirAsk,
+    Lock, LockAsk, PLACEMENT, Placement, ProcessAsk, QUERY, QueryAsk, Started, Waited, Walked,
+    WorkdirAsk,
 };
 use blob::contract::{Op as Blobs, Released};
 use contract::{Answer, Calling, Delivery, Op, PICTURE, Picture, Told, Tool, Want, stream};
@@ -522,10 +523,6 @@ fn chunk_id(kind: &str, body: &[u8]) -> BlobId {
     blob::id_of(abi::HashKind::Sha256, &blob::frame(kind, body).unwrap()).unwrap()
 }
 
-fn in_the_blobs_role() -> programs_contract::Reply {
-    programs_contract::Reply::Roles(abi::Roles::from_iter([(abi::role::BLOBS, BLOBS)]))
-}
-
 fn goes_to(asked: &Called, program: &str) -> bool {
     let (to, _): (String, Vec<u8>) = abi::decode(&asked.payload).unwrap();
     to == program
@@ -722,19 +719,25 @@ impl Computer {
             }
             halo::QUERY => {
                 let ask: QueryAsk = abi::decode(&asked.payload).unwrap();
-                if ask.program == programs_contract::PROGRAM {
-                    return Ok(abi::encode(&in_the_blobs_role()));
-                }
                 if ask.program == abi::role::HALO {
-                    let asked: halo_contract::Query = abi::decode(&ask.query).unwrap();
-                    let whose = halo_contract::Query::Takes {
-                        id: placement().id,
+                    let asked: halo_role::Query = abi::decode(&ask.query).unwrap();
+                    let call = halo_role::Call {
                         labels: vec!["host=a".into()],
                         caller: Some(AGENT),
                     };
+                    let whose =
+                        halo_role::slot_asked(contract::PROGRAM, &placement().node, Some(call));
                     assert_eq!(asked, whose);
-                    let takes = halo_contract::Reply::Takes(self.its_slot_takes);
-                    return Ok(abi::encode(&takes));
+                    let taking = self.its_slot_takes.then(|| {
+                        Open::of(&halo_role::Working {
+                            placement: placement(),
+                            terms: halo_role::Terms::default(),
+                        })
+                    });
+                    return Ok(abi::encode(&halo_role::Reply::Slots {
+                        slots: taking.into_iter().collect(),
+                        next: None,
+                    }));
                 }
                 self.read.push(ask);
                 abi::encode(&contract::CarriedAnswer::Answered("7".into()))
@@ -1145,14 +1148,6 @@ fn placement() -> Placement {
 fn a_placement_takes_no_heads_and_follows_the_queue_and_its_terms_to_claim() {
     assert_eq!(WorkspaceHalo::HEADS, Heads::None);
     let host = MockHost::placed();
-    let no_program_hears = abi::encode(&Rows {
-        rows: Vec::new(),
-        next: None,
-    });
-    host.borrow_mut().siblings.insert(
-        "halo".into(),
-        Box::new(move |_, _| Ok(no_program_hears.clone())),
-    );
     let env = || MockHost::env(contract::PROGRAM);
     let left = Event::Unfinished {
         since: 3,
@@ -1161,7 +1156,7 @@ fn a_placement_takes_no_heads_and_follows_the_queue_and_its_terms_to_claim() {
     };
     let mut step = start::<WorkspaceHalo>(host.exec(env()), &abi::encode(&left));
     let mut follows: Vec<FollowAsk> = Vec::new();
-    let mut submitted: Vec<(String, Vec<u8>)> = Vec::new();
+    let its_slot = halo_role::slot_asked(contract::PROGRAM, &placement().node, None);
     while let Step::Parked(parked) = step {
         let calls = host.take_calls();
         assert_eq!(calls.len(), 1);
@@ -1171,9 +1166,21 @@ fn a_placement_takes_no_heads_and_follows_the_queue_and_its_terms_to_claim() {
                 follows.push(abi::decode(&calls[0].payload).unwrap());
                 Vec::new()
             }
-            SUBMIT => {
-                submitted.push(abi::decode(&calls[0].payload).unwrap());
-                Vec::new()
+            QUERY => {
+                let QueryAsk { program, query } = abi::decode(&calls[0].payload).unwrap();
+                let answered = match program.as_str() {
+                    abi::role::PROGRAMS => {
+                        followed_trait::mock::roster(&program, &query, &env().roles)
+                    }
+                    _ => followed_trait::mock::answered(&program, &query, |asked| {
+                        assert_eq!(asked, abi::encode(&its_slot));
+                        Ok(abi::encode(&halo_role::Reply::Slots {
+                            slots: Vec::new(),
+                            next: None,
+                        }))
+                    }),
+                };
+                answered.unwrap()
             }
             other => panic!("a placement that opens its follows asks no {other}"),
         };
@@ -1181,15 +1188,13 @@ fn a_placement_takes_no_heads_and_follows_the_queue_and_its_terms_to_claim() {
     }
     assert!(matches!(step, Step::Done(Ok(()))));
     let queue = claims_followed(contract::PROGRAM);
-    let terms = halo_queue::terms_followed("halo", 4);
     assert!(follows.contains(&queue));
-    assert!(follows.contains(&terms));
+    let of_its_slot = |follow: &&FollowAsk| follow.prefixes.contains(&abi::encode(&its_slot));
+    assert_eq!(follows.iter().filter(of_its_slot).count(), 1);
     let stopping = runs::followed(contract::PROGRAM, &[7; 32]);
     assert!(follows.contains(&stopping));
     let ids: std::collections::BTreeSet<u32> = follows.iter().map(|follow| follow.id).collect();
-    assert_eq!((follows.len(), ids.len()), (4, 4));
-    let hear = abi::encode(&contract::Op::Hear);
-    assert_eq!(submitted, [(contract::PROGRAM.to_owned(), hear)]);
+    assert_eq!(ids.len(), follows.len());
     let changed = |id| Event::Changed {
         id,
         since: 5,
@@ -1197,7 +1202,8 @@ fn a_placement_takes_no_heads_and_follows_the_queue_and_its_terms_to_claim() {
         writes: Vec::new(),
     };
     assert!(claims_moved(&changed(queue.id)));
-    assert!(claims_moved(&changed(terms.id)));
+    let its_slot_moved = followed_trait::mock::moved(halo_queue::TERMS_FOLLOWED);
+    assert!(claims_moved(&its_slot_moved));
     assert!(!claims_moved(&changed(halo_queue::FOLLOWED)));
 }
 
@@ -1350,12 +1356,12 @@ fn reading_a_file_of(text: &str) -> Computer {
 
 #[test]
 fn a_picture_a_call_reads_is_put_as_files_chunks_and_named_in_its_answer_and_let_go_after() {
-    let chunk = usize::try_from(files_contract::CHUNK_SIZE).unwrap();
+    let chunk = usize::try_from(blob::parts::SIZE).unwrap();
     let picture = gif(chunk + 3);
     let mut computer = reading_a_file_of(&picture);
     computer.is_handed(4);
     let (first, rest) = picture.as_bytes().split_at(chunk);
-    let kind = files_contract::CHUNK;
+    let kind = blob::parts::KIND;
     assert_eq!(
         computer.put,
         [
@@ -1398,7 +1404,7 @@ fn a_picture_a_call_reads_is_put_as_files_chunks_and_named_in_its_answer_and_let
     let once_put: Vec<&str> = asked
         .skip_while(|target| *target != halo::BLOBS_PUT)
         .collect();
-    let answered_then_let_go = [halo::BLOBS_PUT, halo::LAND, halo::QUERY, halo::LAND];
+    let answered_then_let_go = [halo::BLOBS_PUT, halo::LAND, halo::LAND];
     assert_eq!(once_put, answered_then_let_go);
 }
 

@@ -6,7 +6,7 @@
 //! `TERMS` always holds whom a slot answers now, since every program that hands out work reads it there. On
 //! an open computer that is everyone, so the owner's own list waits in `LISTED` until it is open no longer.
 use ::program::{Error, ExecCtx, QueryCtx, invalid, wrong_state};
-use identity_contract::{AccountNumber, RequireAccount as _, in_person_or_agreed};
+use identity_role::{AccountNumber, RequireAccount as _, in_person_or_agreed};
 use store::{Map, Set};
 
 use crate::placements::{

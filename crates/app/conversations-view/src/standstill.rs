@@ -1,8 +1,9 @@
 //! Why no AI account answers what is asked here, in one sentence, and the one step that ends it: the
 //! reader's own account to put back in use first, for nobody else can, then the limit that ends by
 //! itself, then whose account it is, then that there is none.
-use harness_provider_trait::{BackBy, OutOfUse, Standstill};
+use harness_provider_trait::{BackBy, OutOfUse};
 use view::prelude::*;
+use working_view::Unanswered;
 
 use crate::{Conversation, Pane};
 
@@ -17,7 +18,7 @@ pub(crate) struct Told {
 /// What the pane says of it, once a provider however many questions wait.
 pub(crate) fn told(chat: &Conversation, pane: Pane, cx: &App) -> Vec<Told> {
     let standstills = crate::working::standstills(chat, pane).into_iter();
-    standstills.map(|still| Told::of(chat, still, cx)).collect()
+    standstills.map(|one| Told::of(chat, one, cx)).collect()
 }
 
 /// An account whose owner alone puts it back in use, by the login or key it takes.
@@ -26,12 +27,16 @@ fn is_put_back(out: &&OutOfUse) -> bool {
 }
 
 impl Told {
-    fn of(chat: &Conversation, still: Standstill, cx: &App) -> Told {
+    fn of(chat: &Conversation, unanswered: Unanswered, cx: &App) -> Told {
+        let Unanswered {
+            provider,
+            called: named,
+            standstill: still,
+        } = &unanswered;
         let me = chat.my_account();
         let mut out = still.out.iter().filter(is_put_back);
         let mine = out.clone().find(|out| Some(out.owner) == me);
-        let named = &still.provider_name;
-        let (said, mends) = match (mine, still.limited, out.next()) {
+        let (said, mends) = match (mine, &still.limited, out.next()) {
             (Some(mine), ..) => (yours(named, mine), Some(mine)),
             (None, Some(limit), _) => (limited(named, limit.until, cx), None),
             (None, None, Some(theirs)) => {
@@ -51,7 +56,7 @@ impl Told {
         let models = chat.models.program();
         Told {
             link: models.and_then(|models| ducklink::mint(&chat.session.chain_id, models, &path)),
-            provider: still.provider.clone(),
+            provider: provider.clone(),
             step: step.to_owned(),
             said,
         }

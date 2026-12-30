@@ -193,6 +193,25 @@
       }
     ],
     [
+      "Call",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "labels",
+                "Vec<String>"
+              ],
+              [
+                "caller",
+                "Option<u64>"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
       "Callers",
       {
         "enum": {
@@ -499,6 +518,41 @@
               [
                 "connect",
                 "Vec<u16>"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Computer",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "key",
+                "Vec<u8>"
+              ],
+              [
+                "owner",
+                "Option<u64>"
+              ],
+              [
+                "since",
+                "u64"
+              ],
+              [
+                "beside",
+                "Option<Vec<u8>>"
+              ],
+              [
+                "runs",
+                "Option<Open<Runs>>"
+              ],
+              [
+                "lent",
+                "Open<Lent>"
               ]
             ]
           }
@@ -1044,6 +1098,16 @@
               47,
               "SendWork",
               "Op__SendWork"
+            ],
+            [
+              48,
+              "Permit",
+              "Op__Permit"
+            ],
+            [
+              255,
+              "ByTrait",
+              "TraitsByName"
             ]
           ]
         }
@@ -1549,6 +1613,29 @@
       }
     ],
     [
+      "Op__Permit",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "program",
+                "String"
+              ],
+              [
+                "add",
+                "Grants"
+              ],
+              [
+                "optional",
+                "Vec<Capability>"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
       "Op__Place",
       {
         "struct": {
@@ -1853,6 +1940,19 @@
       }
     ],
     [
+      "Open<Computer>",
+      {
+        "sequence": {
+          "elements": "u8",
+          "length_range": {
+            "end": 4294967295,
+            "start": 0
+          },
+          "length_width": 4
+        }
+      }
+    ],
+    [
       "Open<Does>",
       {
         "sequence": {
@@ -1879,6 +1979,19 @@
       }
     ],
     [
+      "Open<Permitted>",
+      {
+        "sequence": {
+          "elements": "u8",
+          "length_range": {
+            "end": 4294967295,
+            "start": 0
+          },
+          "length_width": 4
+        }
+      }
+    ],
+    [
       "Open<Runs>",
       {
         "sequence": {
@@ -1893,6 +2006,19 @@
     ],
     [
       "Open<Share>",
+      {
+        "sequence": {
+          "elements": "u8",
+          "length_range": {
+            "end": 4294967295,
+            "start": 0
+          },
+          "length_width": 4
+        }
+      }
+    ],
+    [
+      "Open<Working>",
       {
         "sequence": {
           "elements": "u8",
@@ -1939,6 +2065,26 @@
               1,
               "Some",
               "BlobId"
+            ]
+          ]
+        }
+      }
+    ],
+    [
+      "Option<Call>",
+      {
+        "enum": {
+          "tag_width": 1,
+          "variants": [
+            [
+              0,
+              "None",
+              "()"
+            ],
+            [
+              1,
+              "Some",
+              "Call"
             ]
           ]
         }
@@ -2059,6 +2205,46 @@
               1,
               "Some",
               "Open<Lent>"
+            ]
+          ]
+        }
+      }
+    ],
+    [
+      "Option<Open<Permitted>>",
+      {
+        "enum": {
+          "tag_width": 1,
+          "variants": [
+            [
+              0,
+              "None",
+              "()"
+            ],
+            [
+              1,
+              "Some",
+              "Open<Permitted>"
+            ]
+          ]
+        }
+      }
+    ],
+    [
+      "Option<Open<Runs>>",
+      {
+        "enum": {
+          "tag_width": 1,
+          "variants": [
+            [
+              0,
+              "None",
+              "()"
+            ],
+            [
+              1,
+              "Some",
+              "Open<Runs>"
             ]
           ]
         }
@@ -2365,6 +2551,33 @@
       }
     ],
     [
+      "Permitted",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "grants",
+                "Grants"
+              ],
+              [
+                "optional",
+                "Vec<Capability>"
+              ],
+              [
+                "does",
+                "Vec<Capability>"
+              ],
+              [
+                "placed",
+                "bool"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
       "Placed",
       {
         "struct": {
@@ -2658,6 +2871,21 @@
               41,
               "DoesThere",
               "Query__DoesThere"
+            ],
+            [
+              42,
+              "Slots",
+              "Query__Slots"
+            ],
+            [
+              43,
+              "Permits",
+              "Query__Permits"
+            ],
+            [
+              44,
+              "Computers",
+              "Query__Computers"
             ]
           ]
         }
@@ -2714,6 +2942,29 @@
               [
                 "after",
                 "Option<(String, String)>"
+              ],
+              [
+                "limit",
+                "Option<u32>"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Query__Computers",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "which",
+                "Which"
+              ],
+              [
+                "after",
+                "Option<Vec<u8>>"
               ],
               [
                 "limit",
@@ -3048,6 +3299,25 @@
       }
     ],
     [
+      "Query__Permits",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "programs",
+                "Vec<String>"
+              ],
+              [
+                "node",
+                "Option<Vec<u8>>"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
       "Query__PlacedSlot",
       {
         "struct": {
@@ -3155,6 +3425,37 @@
               [
                 "node",
                 "Vec<u8>"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Query__Slots",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "program",
+                "String"
+              ],
+              [
+                "node",
+                "Option<Vec<u8>>"
+              ],
+              [
+                "taking",
+                "Option<Call>"
+              ],
+              [
+                "after",
+                "Option<Vec<u8>>"
+              ],
+              [
+                "limit",
+                "Option<u32>"
               ]
             ]
           }
@@ -3473,6 +3774,21 @@
               41,
               "DoesThere",
               "Reply__DoesThere"
+            ],
+            [
+              42,
+              "Slots",
+              "Reply__Slots"
+            ],
+            [
+              43,
+              "Permits",
+              "Reply__Permits"
+            ],
+            [
+              44,
+              "Computers",
+              "Reply__Computers"
             ]
           ]
         }
@@ -3530,6 +3846,25 @@
               [
                 "next",
                 "Option<(String, String)>"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Reply__Computers",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "computers",
+                "Vec<Open<Computer>>"
+              ],
+              [
+                "next",
+                "Option<Vec<u8>>"
               ]
             ]
           }
@@ -3820,6 +4155,18 @@
       }
     ],
     [
+      "Reply__Permits",
+      {
+        "struct": {
+          "fields": {
+            "unnamed_fields": [
+              "Vec<Option<Open<Permitted>>>"
+            ]
+          }
+        }
+      }
+    ],
+    [
       "Reply__PlacedSlot",
       {
         "struct": {
@@ -3919,6 +4266,25 @@
           "fields": {
             "unnamed_fields": [
               "Option<Placement>"
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Reply__Slots",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "slots",
+                "Vec<Open<Working>>"
+              ],
+              [
+                "next",
+                "Option<Vec<u8>>"
+              ]
             ]
           }
         }
@@ -4503,6 +4869,26 @@
       }
     ],
     [
+      "TraitsByName",
+      {
+        "enum": {
+          "tag_width": 8,
+          "variants": [
+            [
+              5301771535658750024,
+              "followed",
+              "()"
+            ],
+            [
+              4062546616331707850,
+              "followed/query/Ask",
+              "()"
+            ]
+          ]
+        }
+      }
+    ],
+    [
       "Unrunnable",
       {
         "struct": {
@@ -4634,10 +5020,49 @@
       }
     ],
     [
+      "Vec<Open<Computer>>",
+      {
+        "sequence": {
+          "elements": "Open<Computer>",
+          "length_range": {
+            "end": 4294967295,
+            "start": 0
+          },
+          "length_width": 4
+        }
+      }
+    ],
+    [
       "Vec<Open<Does>>",
       {
         "sequence": {
           "elements": "Open<Does>",
+          "length_range": {
+            "end": 4294967295,
+            "start": 0
+          },
+          "length_width": 4
+        }
+      }
+    ],
+    [
+      "Vec<Open<Working>>",
+      {
+        "sequence": {
+          "elements": "Open<Working>",
+          "length_range": {
+            "end": 4294967295,
+            "start": 0
+          },
+          "length_width": 4
+        }
+      }
+    ],
+    [
+      "Vec<Option<Open<Permitted>>>",
+      {
+        "sequence": {
+          "elements": "Option<Open<Permitted>>",
           "length_range": {
             "end": 4294967295,
             "start": 0
@@ -4853,6 +5278,82 @@
               [
                 "why",
                 "String"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Which",
+      {
+        "enum": {
+          "tag_width": 1,
+          "variants": [
+            [
+              0,
+              "Keys",
+              "Which__Keys"
+            ],
+            [
+              1,
+              "Of",
+              "Which__Of"
+            ],
+            [
+              2,
+              "All",
+              "Which__All"
+            ]
+          ]
+        }
+      }
+    ],
+    [
+      "Which__All",
+      {
+        "struct": {
+          "fields": "empty"
+        }
+      }
+    ],
+    [
+      "Which__Keys",
+      {
+        "struct": {
+          "fields": {
+            "unnamed_fields": [
+              "Vec<Vec<u8>>"
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Which__Of",
+      {
+        "struct": {
+          "fields": {
+            "unnamed_fields": [
+              "u64"
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Working",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "placement",
+                "Placement"
+              ],
+              [
+                "terms",
+                "Terms"
               ]
             ]
           }

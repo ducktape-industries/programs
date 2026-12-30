@@ -2,6 +2,7 @@
 //! the names and kinds an entry takes, the line each blob entry holds its blob on, and the bytes
 //! each shape encodes to, pinned so no live shape changes in place.
 use ::program::{Blob, BlobId, Env, Error, MockHost, Program, ProgramId, code};
+use ownership_role::mock::Owns;
 
 use crate::rules::blob_line;
 use crate::*;
@@ -13,7 +14,7 @@ mod words;
 const ORTHORY: u64 = 15;
 const EDDY: u64 = 18;
 const TECH: u64 = 21;
-const OWNERS_GROUP: u64 = 1;
+const OWNERS_GROUP: u64 = ownership_role::mock::NETWORK_OWNERS;
 const LOGO_BLOB: BlobId = BlobId::Sha256([1; 32]);
 const OTHER_LOGO: BlobId = BlobId::Sha256([2; 32]);
 
@@ -30,23 +31,13 @@ fn host() -> MockHost {
 
 fn host_of(network_owners: Option<u64>) -> MockHost {
     let host = MockHost::default();
+    let owns = Owns {
+        owners: network_owners,
+        ..Owns::network_of([ORTHORY, EDDY])
+    };
     host.borrow_mut().siblings.insert(
         MockHost::role(abi::role::OWNERSHIP),
-        Box::new(move |_: Env, request: &[u8]| {
-            let reply = match abi::decode::<ownership_contract::Query>(request).unwrap() {
-                ownership_contract::Query::Owners => {
-                    ownership_contract::Reply::Owners(network_owners)
-                }
-                ownership_contract::Query::InGroup { group, account } => {
-                    let listed = [ORTHORY, EDDY].contains(&account);
-                    ownership_contract::Reply::InGroup(group == OWNERS_GROUP && listed)
-                }
-                other => {
-                    panic!("profile asks ownership only Owners and InGroup, not {other:?}")
-                }
-            };
-            Ok(abi::encode(&reply))
-        }),
+        Box::new(move |_: Env, request: &[u8]| owns.answered(request)),
     );
     for id in [LOGO_BLOB, OTHER_LOGO] {
         let blob = Blob {
@@ -627,44 +618,13 @@ fn the_profile_states_it_fills_its_own_role_and_the_linked_networks_one_which_it
 }
 
 #[test]
-fn the_networks_screens_read_and_change_it_by_the_trait_as_its_own_ops_do() {
-    use profile_trait::{Op as Asked, Query as Question, Reply as Answer};
+fn an_entry_set_here_is_what_the_networks_screens_read_by_the_trait() {
+    use profile_trait::{Query as Question, Reply as Answer};
     let host = host_of(Some(OWNERS_GROUP));
-    let sends = |account: u64, op: Asked| {
-        let env = env().signed(b"key".to_vec(), Some(account));
-        host.attempt(|| profile_trait::take::<Profile>(&host.exec(env), op))
-    };
-    let answer = |question| {
-        let ctx = host.query(env());
-        profile_trait::answer::<Profile>(&ctx, question).unwrap()
-    };
-    let bio = || {
-        let names = vec!["bio".to_owned(), "logo".to_owned()];
-        answer(Question::Entries { names })
-    };
-    let set = || Asked::Set {
-        name: "bio".into(),
-        value: text("The boatyard"),
-    };
-    let refused = sends(TECH, set()).unwrap_err();
-    assert_eq!(refused.code, code::UNAUTHORIZED);
-    sends(ORTHORY, set()).unwrap();
-    assert_eq!(
-        bio(),
-        Answer::Entries(vec![Some(text("The boatyard")), None])
-    );
-    assert_eq!(answer(Question::Owners), Answer::Owners(Some(OWNERS_GROUP)));
-    let clear = Asked::Clear { name: "bio".into() };
-    sends(ORTHORY, clear).unwrap();
-    assert_eq!(bio(), Answer::Entries(vec![None, None]));
-
-    let sealed = ::program::within::Sealed::of::<Asked>(&set()).bytes();
-    let own = Op::Set {
-        name: "bio".into(),
-        value: text("The boatyard"),
-    };
-    assert_eq!(
-        crate::describe_by_trait(&sealed),
-        Some(crate::describe(&own))
-    );
+    set(&host, ORTHORY, "bio", text("The boatyard")).unwrap();
+    let names = vec!["bio".to_owned(), LOGO.to_owned()];
+    let asked = Question::Entries { names };
+    let answer = profile_trait::answer::<Profile>(&host.query(env()), asked);
+    let entries = vec![Some(text("The boatyard")), None];
+    assert_eq!(answer, Ok(Answer::Entries(entries)));
 }

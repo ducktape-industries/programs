@@ -3,7 +3,7 @@
 use ::program::within::Sealed;
 use ::program::{Awaiting, Ctx, Error, ExecCtx, MockChain, Origin, Program, QueryCtx, Scheme};
 use borsh::{BorshDeserialize, BorshSerialize};
-use identity_contract::AccountNumber;
+use identity_role::AccountNumber;
 use store::Item;
 
 use ::identity;

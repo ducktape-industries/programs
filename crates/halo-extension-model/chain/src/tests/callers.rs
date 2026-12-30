@@ -252,13 +252,8 @@ fn a_computer_answers_an_agent_of_somebody_else_only_once_the_network_chose_it()
     let answered = answered_at_rival(&world, &[named, theirs]);
     assert_eq!(answered, [false, true], "its owner would steer the first");
 
-    let env = world.chain.env(PROGRAM);
-    let ctx = world.chain.host(PROGRAM).query(env);
-    let the_network_chooses_it = the_networks_work_for_rival();
-    let ask =
-        (ctx.env()).ask_to_vote_instead(abi::role::HALO, &abi::encode(&the_network_chooses_it));
     let why = format!(
-        "unauthorized: no computer that holds an account of anthropic takes the calls of named (account {named}): computer {} lets them in, but whoever answers an agent steers it, so model takes the answers of an agent only from a computer of whoever manages it or from one the network sends its work to. The validators' vote makes it one of those, with halo's SendWork. {ask}",
+        "unauthorized: no computer that holds an account of anthropic takes the calls of named (account {named}): computer {} lets them in, but whoever answers an agent steers it, so model takes the answers of an agent only from a computer of whoever manages it or from one the network sends its work to. The validators' vote makes it one of those: the guide of halo (network_schema with guide) says how, under ## Put a program to work on a computer",
         abi::hex(&RIVAL)
     );
     assert_eq!(world.refused(), [why]);

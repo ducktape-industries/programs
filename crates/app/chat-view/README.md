@@ -2,9 +2,12 @@
 
 The Chat view: the rooms of the `chat` program, direct rooms, search, the inbox, huddles and
 widgets, on the desktop (`ui/`) and the phone (`ui/phone/`). A room's conversation (its timeline,
-threads, composer, reactions, menus, find and the rest) is not drawn here: chat embeds
-conversations-view at the room's conversations address (`frame.rs`, `ui/room.rs`) and keeps only
-the room around it, the facts chat owns and the answers to what the frame asks. `lib.rs` picks the
+threads, composer, reactions, menus, find and the rest) is not drawn here: chat embeds the screen of
+whichever program keeps the network's conversations (the role `messaging`; conversations-view, where
+that is conversations) at the room's address (`frame.rs`, `ui/room.rs`) and keeps only
+the room around it, the facts chat owns and the answers to what the frame asks. What chat's own panes ask of
+what was said, a search, who hears a room and when it was last spoken in, goes by the trait `messaging` too, so
+chat links nothing of conversations but the sealed rooms' crates. `lib.rs` picks the
 design once per frame by `window.touch()`; what an event changes lands in `room`, `actions`,
 `search`, `joining` and `policies`, which call `cx.notify()` and name nothing else. What follows from
 chat's state as a whole (the window's title, the place it shows, what it stands on the node for, the
@@ -17,8 +20,8 @@ Chat's NOTIFIER (`notifier.rs`) is exported from the same module.
 - A room, its name, meta, owner, post policy, seats and archive: the `chat` program, read by
   `queries.rs` and kept in `Chat::channels` and the open `Room` (`state.rs`); who sits in it, by the
   open details alone (`members.rs`).
-- A room's messages, threads, drafts, reactions and the reader's own posts: the conversations
-  program, read and drawn by conversations-view inside chat's frame. chat reads no rows.
+- A room's messages, threads, drafts, reactions and the reader's own posts, and what its reader saved:
+  whoever fills `messaging`, read and drawn by its own screen inside chat's frame. chat reads no rows.
 - Whether a room is sealed and the plaintext of its sealed posts: chat (`sealing.rs`,
   `member.rs`), under the member the app host holds for chat (`key.mls`). conversations-view
   holds no key and asks chat over the frame.
@@ -94,8 +97,7 @@ which is English whoever reads.
   its conversation (`ui/join.rs`), the one place it is offered: the first post joins the room, and a
   strip that leaves from above moves neither that post nor the message box. `listed.rs` holds a room as chat answers it for the reader, its
   seat with it: the list is chat's `Rooms`, and beside it `RoomsOf` answers the rooms the screen
-  names by id, the open one always, so it keeps its name as it is archived, and the inbox's where
-  the list leaves them out. Both stand on the node, so what is drawn stays while they are answered
+  names by id, the open one, so it keeps its name as it is archived. Both stand on the node, so what is drawn stays while they are answered
   again. `Chat::lines` shows listed top-level rooms and folders together
   in Workspace order. A folder appears only for the listed rooms filed directly in it, by name.
   Nested folders follow the top level in their existing position order. Rooms under entries and
@@ -214,10 +216,10 @@ which is English whoever reads.
   is on its way on the control it came from until the network answers (`Chat::pressed`, `Press`). People
   found and search results that go on past a page end in `design::show_more`, which says it reads and
   why the page did not come. A search hit says its words with each account it mentions by name
-  (`Chat::hit_words`) and the room, page or task it is from (`titles.rs`). Search (`search.rs`), the inbox (`inbox/`: an entity one reader's saved messages live in, read while it is
-  open, another's once the reader changes, which reads names, faces, rooms and the chain's time from
-  chat as it is drawn),
-  huddles (`huddles.rs`) and widgets (`widget/`, `ui/widget.rs`) are chat's panes; a text widget reads its
+  (`Chat::hit_words`) and the room, page or task it is from, which the hit itself says (`search::said_in`). Search
+  (`search.rs`), huddles (`huddles.rs`) and widgets (`widget/`, `ui/widget.rs`) are chat's panes, and the inbox
+  (`inbox.rs`) is chat's head over a frame: the page of saved messages is that of whoever keeps what is said
+  (`messaging_trait::link::SAVED`), told that chat says its title (`Given::titled`). A text widget reads its
   file as chat reads a message (`conversation::document`) and draws it with the markdown crate.
 
 ## By ear, by the keys and in a narrow pane
@@ -241,7 +243,7 @@ which is English whoever reads.
   a laptop's screen, Send and a dialog's Close with it. A pane told to need more is cut at the window's edge.
 
 ## The conversation in chat's frame
-`Chat::frame` (`frame.rs`) embeds conversations-view at
+`Chat::frame` (`frame.rs`) embeds the screen of whoever fills `messaging`, called conversations-view here, at
 `messaging_trait::link::path(place::in_thread(room, root), landing)` and hands it
 `conversation::frame::Given`: the read entry, `fold`, the picked filter `tag`, the
 `accessories` revision of a linked room, `inline` when chat itself is embedded inline, the room's `intro`,
@@ -276,7 +278,7 @@ frame sends:
   no author, while it is on its way and once the other network took it, and a line under a post
   it refused. Beside the time a post the other network took names that network (`↗ tls`): chat's
   `DeliveredOver` answers the link each post's result came over, never the room's link now, and
-  crosspond's `Link` its name, read once a link; a post told of before chat kept links wears the
+  crosspond's `Link` what that network is called here, read once a link; a post told of before chat kept links wears the
   mark alone.
   Chat keeps what it read of each post until a block writes the room's link or its deliveries
   (`SentOn`), so a press and the room's other screen read nothing again, and the batch each
@@ -376,7 +378,8 @@ A direct room between two people, or a members-only channel of people, can be se
   that a message opens it here. The protocol:
   [Starting again](../conversations/README.md#starting-again).
 - **Posting.** conversations-view hands chat each post of a room it posts in (`Given::posts`,
-  `POST`), and refuses an edit in a sealed room itself. chat commits when the room is Behind (a key
+  `POST`), and refuses an edit in a sealed room itself. A post with nothing to seal, in a direct room with an agent,
+  chat hands back once the room stands (`Posted::Yours`), and the frame sends it as any other. chat commits when the room is Behind (a key
   or a device entry of one of its readers left in identity, counted there in the block it left)
   or owes its first commit, and sends `PostMls`, or `PostMlsFiles` where the post attaches files: an application
   message whose plaintext is conversations' `SealedPost { message_id, said }`, which says what opens each file.
@@ -426,8 +429,8 @@ before that import, so a late common lower bound is not hidden by a newer displa
 readers cancels the import.
 The former visible-room head is not a read and is not imported.
 
-Chat's manifest takes `chat/room` (`View::TAKES`), so the app opens a conversations link to a chat
-room here rather than in conversations' view. It arrives as `manifest::Taken`'s route, which
+Chat's manifest takes `chat/room` (`View::TAKES`), so the app opens a link to what is said in a chat
+room here rather than in the screen of the program that keeps it. It arrives as `manifest::Taken`'s route, which
 `links::route_target` reads (`Taken::of_taken`): from a level-71 app the kind `room:`, then the
 room's id, then any anchor parts as `kind:id`, then the message's seq. A room opens at that
 message, and a reply's seq opens the thread it is in, on it.
@@ -446,7 +449,7 @@ node and opens its frame. The conversation itself is tested in conversations-vie
 `notifier.rs` is chat's NOTIFIER, which the host runs once per network whether or not a chat pane
 is open. It posts no notices. A notice about a message meant for the reader (a direct message, a
 mention, a reply in a thread they are in, or a room set to All) is sidebar's: it comes from the
-reader's attribution changes, which conversations writes as each message is posted
+reader's notifications, which whoever keeps the conversations tells of as each message is posted
 (`crates/app/sidebar-view`, `notifier.rs`), and names the sender and the message's first line; a
 message with no readable text (a sealed one) shows the sender and why it reached the reader. The
 notifier keeps the rooms as their standing questions answer them, and the names of those its direct
@@ -462,8 +465,8 @@ answered, or was refused, is told neither untitled nor going on: its ask waits f
 a room this device never read begins (Read places, above), and keeps this device among its account's others, so
 that a new one reads the sealed rooms with Chat closed on the older one (Device group, above).
 
-The level the reader chooses for a room in its details (All, Mentions or Off) is conversations'
-listening and notices rows (`choices.rs`); conversations reads it when it relates a message to the
-reader. A level picked there, and what the reader's agents hear, shows from the press until a read begun after it
+The level the reader chooses for a room in its details (All, Mentions or Off) is kept by whoever keeps the
+conversations: `choices.rs` reads it as the trait's `Hearers` and sets it as its `Hear`, and whom a message reaches
+follows it there. A level picked there, and what the reader's agents hear, shows from the press until a read begun after it
 landed has answered, and goes back at once where it was refused (`choosing.rs`).
 

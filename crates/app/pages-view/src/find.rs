@@ -236,7 +236,7 @@ mod tests {
         let mut cx = TestAppContext::new();
         let host = cx.host();
         host.never::<view::methods::Query<pages::Pages>>();
-        host.never::<view::methods::Query<identity::Identity>>();
+        host.never::<view::methods::Query<identity_role::Contract>>();
         host.never::<view::methods::Query<chat::Chat>>();
         host.never::<view::methods::Submit<pages::Pages>>();
         let pages = cx.open::<Pages>();

@@ -13,7 +13,7 @@ use crate::prelude::*;
 use crate::wire::{Curve, Timing};
 use crate::{Div, Image, Img, Stateful};
 use gpui::{StyleRefinement, relative};
-use identity_contract::Look;
+use identity_role::Look;
 
 /// What an agent's face shows of its work.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]

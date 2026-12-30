@@ -3,10 +3,8 @@
 //! reads all.
 use std::cell::OnceCell;
 
-use ::program::{
-    Error, Origin, Principal, ProgramId, QueryCtx, invalid, unauthorized, unexpected_reply,
-};
-use identity_contract::ReadingAccount as _;
+use ::program::{Error, Origin, Principal, ProgramId, QueryCtx, invalid, unauthorized};
+use identity_role::ReadingAccount as _;
 
 use crate::state::{CHANNELS, MEMBERS};
 use crate::{ChannelRow, is_direct};
@@ -123,14 +121,10 @@ fn proxied_by(ctx: &QueryCtx, program: &str) -> Result<bool, Error> {
 }
 
 fn proxies(ctx: &QueryCtx) -> Result<Vec<ProgramId>, Error> {
-    let role = ctx.env().role(abi::role::PROGRAMS)?.clone();
-    let asked = programs_contract::Query::Program(ctx.env().program.clone());
-    match ctx.query::<programs_contract::Query, programs_contract::Reply>(&role, &asked)? {
-        programs_contract::Reply::Program { entry, .. } => match entry {
-            Some(entry) => proxied(&entry.params),
-            None => Ok(Vec::new()),
-        },
-        other => Err(unexpected_reply(&role, "Program", &other)),
+    let own = programs_role::ask::Program(ctx.env().program.clone());
+    match ctx.ask_role(own)? {
+        (_, Some(entry)) => proxied(&entry.params),
+        (_, None) => Ok(Vec::new()),
     }
 }
 

@@ -1,7 +1,7 @@
 //! What one computer does, one program after another, and what is in the way of each.
+use crate::tables::{GRANTS, UNRUNNABLE};
 use ::program::{Error, QueryCtx, Range};
 use abi::open::Open;
-use halo_contract::tables::{GRANTS, UNRUNNABLE};
 
 use crate::older::{OWNERS_SLOTS, answered_by_name};
 use crate::place::{answers, ruled};

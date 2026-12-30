@@ -66,7 +66,7 @@ fn wrapped_for_the_carrier(to_carrier: &[u8]) -> Result<(), Error> {
 
 fn wake_next(ctx: &ExecCtx, mail: MailId, attempt: u32) -> Result<(), Error> {
     let wake = Op::Wake { mail, attempt };
-    scheduler_contract::next_block(ctx, &ctx.env().program, &wake)
+    scheduler_role::next_block(ctx, &ctx.env().program, &wake)
 }
 
 pub(crate) fn send(

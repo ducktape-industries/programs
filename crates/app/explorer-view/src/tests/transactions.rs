@@ -44,8 +44,12 @@ fn a_signer_is_not_called_by_its_key_while_its_account_is_read() {
         node(&mut cx, Rc::new(RefCell::new(12)));
         cx.host()
             .handle_or_hold::<Query<Identity>>(|query| match query {
-                identity::Query::Resolve { .. } => None,
-                query => identity_contract::mock::held(&[ada()], &query).map(Ok),
+                identity_role::Query::Who { are }
+                    if are.iter().any(|who| matches!(who, Reference::Key(_))) =>
+                {
+                    None
+                }
+                query => identity_role::mock::held(&[ada()], &query).map(Ok),
             });
         cx.open::<Explorer>();
         cx.run_until_parked();

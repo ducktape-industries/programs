@@ -91,7 +91,7 @@ fn a_link_preview_is_a_page_for_html_the_first_lines_of_text_and_null_where_noth
 fn a_link_is_called_by_what_stands_there_and_what_stood_there_and_is_gone_leaves_lists() {
     let host = host();
     let people = vec![profile(1, "ada"), profile(2, "bo")];
-    host.identity(identity_contract::mock::Roster {
+    host.identity(identity_role::mock::Roster {
         keys: [(vec![2; 32], 2)].into(),
         ..people.into()
     });

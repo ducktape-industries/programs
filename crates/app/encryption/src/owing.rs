@@ -92,7 +92,7 @@ fn made_as_theirs_failed(
 
 pub(crate) fn look_at_all_of(ctx: &ExecCtx, account: AccountNumber) -> Result<(), Error> {
     LOOKED.put(ctx, &account, &Looked { after: None });
-    scheduler_contract::again_next_block(ctx, &Op::CarryOn)
+    scheduler_role::again_next_block(ctx, &Op::CarryOn)
 }
 
 fn first_to_look_at(ctx: &QueryCtx) -> Result<Option<(AccountNumber, Looked)>, Error> {
@@ -115,7 +115,7 @@ pub(crate) fn go_on(ctx: &ExecCtx) -> Result<(), Error> {
     let is_left = first_to_look_at(ctx)?.is_some();
     let is_booked = matches!(ctx.env().cause, Cause::Scheduled { .. });
     match is_left & is_booked {
-        true => scheduler_contract::again_next_block(ctx, &Op::CarryOn),
+        true => scheduler_role::again_next_block(ctx, &Op::CarryOn),
         false => Ok(()),
     }
 }

@@ -5,7 +5,7 @@ version = 4
 [[package]]
 name = "abi"
 version = "0.1.0"
-source = "git+duck://duckpond-725bcad1/forge/core?rev=0a4fb67b55798723eecad35f5426a0784a422f4f#0a4fb67b55798723eecad35f5426a0784a422f4f"
+source = "git+duck://duckpond-725bcad1/forge/core?rev=52c4a47cc1c4610340d149fffcce8cd2773b02c9#52c4a47cc1c4610340d149fffcce8cd2773b02c9"
 dependencies = [
  "borsh",
  "sha2",
@@ -55,7 +55,7 @@ checksum = "f2032f911046de80f0a198e0901378627c33f59ea0ac00e363d481118bd70a53"
 [[package]]
 name = "blob"
 version = "0.1.0"
-source = "git+duck://duckpond-725bcad1/forge/core?rev=0a4fb67b55798723eecad35f5426a0784a422f4f#0a4fb67b55798723eecad35f5426a0784a422f4f"
+source = "git+duck://duckpond-725bcad1/forge/core?rev=52c4a47cc1c4610340d149fffcce8cd2773b02c9#52c4a47cc1c4610340d149fffcce8cd2773b02c9"
 dependencies = [
  "abi",
  "borsh",
@@ -100,7 +100,7 @@ dependencies = [
 [[package]]
 name = "borsh-json"
 version = "0.1.0"
-source = "git+duck://duckpond-725bcad1/forge/core?rev=0a4fb67b55798723eecad35f5426a0784a422f4f#0a4fb67b55798723eecad35f5426a0784a422f4f"
+source = "git+duck://duckpond-725bcad1/forge/core?rev=52c4a47cc1c4610340d149fffcce8cd2773b02c9#52c4a47cc1c4610340d149fffcce8cd2773b02c9"
 dependencies = [
  "abi",
  "borsh",
@@ -231,7 +231,7 @@ name = "design"
 version = "0.1.0"
 dependencies = [
  "abi",
- "identity-contract",
+ "identity-role",
  "program",
  "sentence",
  "sentences",
@@ -262,7 +262,7 @@ dependencies = [
 [[package]]
 name = "ducklink"
 version = "0.1.0"
-source = "git+duck://duckpond-725bcad1/forge/core?rev=0a4fb67b55798723eecad35f5426a0784a422f4f#0a4fb67b55798723eecad35f5426a0784a422f4f"
+source = "git+duck://duckpond-725bcad1/forge/core?rev=52c4a47cc1c4610340d149fffcce8cd2773b02c9#52c4a47cc1c4610340d149fffcce8cd2773b02c9"
 dependencies = [
  "abi",
  "borsh",
@@ -362,7 +362,7 @@ dependencies = [
 [[package]]
 name = "gitcore"
 version = "0.1.0"
-source = "git+duck://duckpond-725bcad1/forge/core?rev=0a4fb67b55798723eecad35f5426a0784a422f4f#0a4fb67b55798723eecad35f5426a0784a422f4f"
+source = "git+duck://duckpond-725bcad1/forge/core?rev=52c4a47cc1c4610340d149fffcce8cd2773b02c9#52c4a47cc1c4610340d149fffcce8cd2773b02c9"
 dependencies = [
  "miniz_oxide",
  "sha1-checked",
@@ -518,12 +518,11 @@ dependencies = [
 ]
 
 [[package]]
-name = "identity-contract"
+name = "identity-role"
 version = "0.1.0"
 dependencies = [
  "abi",
  "borsh",
- "describe",
  "program",
  "store",
  "words",
@@ -691,7 +690,7 @@ dependencies = [
 [[package]]
 name = "node-wire"
 version = "0.1.0"
-source = "git+duck://duckpond-725bcad1/forge/core?rev=0a4fb67b55798723eecad35f5426a0784a422f4f#0a4fb67b55798723eecad35f5426a0784a422f4f"
+source = "git+duck://duckpond-725bcad1/forge/core?rev=52c4a47cc1c4610340d149fffcce8cd2773b02c9#52c4a47cc1c4610340d149fffcce8cd2773b02c9"
 dependencies = [
  "abi",
  "borsh",
@@ -799,7 +798,7 @@ dependencies = [
  "borsh",
  "borsh-json",
  "crosspond-trait",
- "identity-contract",
+ "identity-role",
  "program",
  "records",
 ]

@@ -339,8 +339,6 @@ fn only_the_node_a_sound_is_on_says_what_became_of_it_and_only_once_it_is_over()
 #[test]
 fn a_node_that_leaves_hands_its_sounds_on_or_their_askers_hear_that_it_is_off() {
     let chain = founded(&[NODE, SPARE]);
-    let hear = chain.submit(Origin::Signed(NODE.to_vec()), PROGRAM, &Op::Hear);
-    hear.unwrap();
     is_told(&chain, 1);
     is_told(&chain, 2);
     assert_eq!((on(&chain, NODE), on(&chain, SPARE)), (1, 1));
@@ -372,8 +370,6 @@ fn once_the_last_computer_left_what_was_written_stands_and_what_failed_is_off_un
 #[test]
 fn a_computers_kind_is_said_by_its_node_and_kept_while_the_program_is_placed_there() {
     let chain = founded(&[NODE]);
-    let hear = chain.submit(Origin::Signed(NODE.to_vec()), PROGRAM, &Op::Hear);
-    hear.unwrap();
     let says = |node: [u8; 32]| {
         let system = "Darwin arm64".into();
         let signed = Origin::Signed(node.to_vec());

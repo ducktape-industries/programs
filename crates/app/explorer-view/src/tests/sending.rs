@@ -2,6 +2,7 @@
 //! program's own schema and words, and submitted to it as exactly those bytes.
 use super::*;
 use crate::sending::{Spelled, spelled};
+use identity::Identity;
 use view::methods::{BlobGet, Submit};
 
 pub(super) const SET_MANAGER: &str = r#"{"set_manager":{"account":21,"manager":17}}"#;

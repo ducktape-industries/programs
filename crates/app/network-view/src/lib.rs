@@ -4,39 +4,32 @@
 #[macro_use(say)]
 extern crate view as _;
 
-use crosspond_contract::Contract as Crosspond;
-use logo_view::Logo;
 use schedule_view::Reader;
 use serde::{Deserialize, Serialize};
-use valset_contract::{Contract as Valset, Motion, Op};
-use view::host::{Ended, is_declined};
+use setting_view::sends;
+use validators_role::{Motion, Op};
+use view::host::is_declined;
 use view::methods::{
-    AnswerItem, ChainHeads, Head, HostSession, ItemIs, NamedSubmit, Session, Submit, WatchItemAsks,
-    refusal,
+    AnswerItem, ChainHeads, Head, HostSession, ItemIs, Session, WatchItemAsks, refusal,
 };
 use view::prelude::*;
 
-mod following;
-mod link;
+mod logo;
 mod network;
 mod passed;
 mod setting;
 mod ui;
 mod values;
 mod votes;
-mod web;
 mod words;
 
 #[cfg(test)]
 mod tests;
 
-use following::{Act, Following, Press, Whom};
-use link::Link;
 use network::Network;
 use setting::Setting;
 use values::{Entries, Wrong};
 use votes::Vote;
-use web::Web;
 
 const VOTE_ROUTE: &str = "vote/";
 const SETTINGS_ROUTE: &str = "settings";
@@ -62,10 +55,6 @@ enum Busy {
     /// The press that asks, by its id.
     Asking(String),
     TakingBack,
-    Following {
-        whom: Whom,
-        act: Act,
-    },
 }
 
 struct Said {
@@ -84,18 +73,11 @@ pub struct Operations {
     visits: view::Visits,
     #[serde(skip)]
     network: Reread<Network>,
+    /// The program that fills each role, by which a page and a setting another program keeps are found.
     #[serde(skip)]
-    following: Reread<Option<Following>>,
+    roles: Reread<abi::Roles>,
     #[serde(skip)]
-    link: Reread<Option<Link>>,
-    #[serde(skip)]
-    web: Reread<Option<Web>>,
-    #[serde(skip)]
-    has_a_logo: Reread<bool>,
-    #[serde(skip)]
-    logo: Option<Entity<Logo>>,
-    #[serde(skip)]
-    sees_the_logo: Option<Subscription>,
+    has_a_logo: Reread<Option<bool>>,
     #[serde(skip)]
     whose: view::Whose,
     #[serde(skip)]
@@ -157,7 +139,6 @@ impl View for Operations {
         Capability::Op,
         Capability::Host,
         Capability::Blob,
-        Capability::File,
         Capability::Link,
         Capability::Clipboard,
     ];
@@ -167,9 +148,6 @@ impl View for Operations {
         if !self.opened {
             self.vote = None;
         }
-        let logo = cx.new(|_| Logo::default());
-        self.sees_the_logo = Some(cx.observe(&logo, |_, _, cx| cx.notify()));
-        self.logo = Some(logo);
         cx.follow::<HostSession>((), |view, session, cx| match session {
             Ok(session) => view.session_changed(session, cx),
             Err(refusal) => cx.log_refused("the session", &refusal),
@@ -213,17 +191,10 @@ impl View for Operations {
 impl Operations {
     fn read_again(&mut self, cx: &mut Context<Self>) {
         self.read_network(cx);
+        self.read_roles(cx);
         if self.screen == Screen::Settings {
-            self.read_the_settings_of_others(cx);
+            self.read_logo(cx);
         }
-    }
-
-    /// What release, halo, egress and profile keep, which only the settings show.
-    fn read_the_settings_of_others(&mut self, cx: &mut Context<Self>) {
-        self.read_following(cx);
-        self.read_link(cx);
-        self.read_web(cx);
-        self.read_whether_it_has_a_logo(cx);
     }
 
     fn read_network(&mut self, cx: &mut Context<Self>) {
@@ -235,39 +206,24 @@ impl Operations {
         );
     }
 
-    fn read_following(&mut self, cx: &mut Context<Self>) {
+    fn read_roles(&mut self, cx: &mut Context<Self>) {
         cx.reread(
             self,
-            |view| &mut view.following,
-            |view, reading| following::read(reading.host(), view.reader.clone()),
-            Self::read_following,
+            |view| &mut view.roles,
+            |_, reading| {
+                let host = reading.host();
+                async move { votes::filled(&host).await }
+            },
+            Self::read_roles,
         );
     }
 
-    fn read_link(&mut self, cx: &mut Context<Self>) {
-        cx.reread(
-            self,
-            |view| &mut view.link,
-            |_, reading| link::read(reading.host()),
-            Self::read_link,
-        );
-    }
-
-    fn read_web(&mut self, cx: &mut Context<Self>) {
-        cx.reread(
-            self,
-            |view| &mut view.web,
-            |_, reading| web::read(reading.host()),
-            Self::read_web,
-        );
-    }
-
-    fn read_whether_it_has_a_logo(&mut self, cx: &mut Context<Self>) {
+    fn read_logo(&mut self, cx: &mut Context<Self>) {
         cx.reread(
             self,
             |view| &mut view.has_a_logo,
-            |_, reading| has_a_logo(reading.host()),
-            Self::read_whether_it_has_a_logo,
+            |_, reading| logo::read(reading.host()),
+            Self::read_logo,
         );
     }
 
@@ -298,8 +254,6 @@ impl Operations {
                 opened: self.opened,
                 visits: std::mem::take(&mut self.visits),
                 offers_nodes: self.offers_nodes,
-                logo: self.logo.take(),
-                sees_the_logo: self.sees_the_logo.take(),
                 whose: std::mem::take(&mut self.whose),
                 ..Self::default()
             };
@@ -307,9 +261,6 @@ impl Operations {
         }
         let reader = Reader::of(&session);
         self.chain.clone_from(&session.chain_id);
-        if let Some(logo) = &self.logo {
-            logo.update(cx, |logo, cx| logo.seated(session, cx));
-        }
         let another_reads = somebody_else || reader != self.reader;
         if another_reads {
             self.reader = reader;
@@ -377,13 +328,19 @@ impl Operations {
         self.screen = screen;
         self.opened = false;
         if comes_to_the_settings {
-            self.read_the_settings_of_others(cx);
+            self.read_logo(cx);
         }
         cx.notify();
     }
 
+    /// A link to what the program that fills `role` shows at `tail`, none until it is known.
+    fn link_to(&self, role: &str, tail: &[&str]) -> Option<String> {
+        let program = self.roles.ready()?.get(role)?;
+        ducklink::mint(&self.chain, program, tail)
+    }
+
     fn nodes_link(&self) -> Option<String> {
-        ducklink::mint(&self.chain, halo_contract::PROGRAM, &[NODES_ROUTE])
+        self.link_to(abi::role::HALO, &[NODES_ROUTE])
     }
 
     fn go_to_nodes(&mut self, cx: &mut Context<Self>) {
@@ -395,25 +352,22 @@ impl Operations {
         cx.notify();
     }
 
-    /// Whether this network has the setting, `None` until the program that keeps it has answered.
-    fn has(&self, setting: Setting) -> Option<bool> {
-        match setting {
-            Setting::Following => answered(&self.following, Option::is_some),
-            Setting::Link => answered(&self.link, Option::is_some),
-            Setting::Web => answered(&self.web, Option::is_some),
-            Setting::Logo => answered(&self.has_a_logo, |has| *has),
-            _ => Some(true),
-        }
+    /// Whether this network has the setting: one another program keeps only where a program fills its role.
+    fn has(&self, setting: Setting) -> bool {
+        let is_filled = |role| {
+            let roles = self.roles.ready();
+            roles.is_some_and(|roles| roles.get(role).is_some())
+        };
+        setting.role().is_none_or(is_filled)
     }
 
-    /// The settings to list: a row stands only once those before it do, so none pushes another down.
+    /// The settings to list. The role of each is known by then, since the votes themselves are asked by role.
     fn listed(&self) -> Vec<Setting> {
         let settings = setting::GROUPS
             .iter()
             .flat_map(|(_, _, settings)| *settings);
-        let known = settings.map_while(|setting| Some((*setting, self.has(*setting)?)));
-        let listed = known.filter(|(_, has)| *has);
-        listed.map(|(setting, _)| setting).collect()
+        let listed = settings.filter(|setting| self.has(**setting));
+        listed.copied().collect()
     }
 
     /// The picked row's, else the first one's; none where no vote is open and none was picked.
@@ -426,9 +380,7 @@ impl Operations {
                 self.vote.clone().or(first).map(Place::Vote)
             }
             Screen::Settings => {
-                let picked = self
-                    .setting
-                    .filter(|setting| self.has(*setting) != Some(false));
+                let picked = self.setting.filter(|setting| self.has(*setting));
                 Some(Place::Setting(picked.unwrap_or(Setting::Door)))
             }
         }
@@ -544,50 +496,22 @@ impl Operations {
         cx.notify();
     }
 
-    /// Has valset ask each validator's person: no press of this page is a vote.
+    /// Has each validator's person asked: no press of this page is a vote.
     fn ask(&mut self, press: String, (motion, note): (Motion, String), cx: &mut Context<Self>) {
-        let work = submits(cx.host(), Op::Ask { motion, note });
+        let work = sends(
+            cx.host(),
+            Op::Propose {
+                motion,
+                note,
+                from: None,
+            },
+        );
         self.act(Busy::Asking(press), work, cx);
     }
 
     fn take_back(&mut self, motion: Motion, cx: &mut Context<Self>) {
-        let work = submits(cx.host(), Op::Unvote(motion));
+        let work = sends(cx.host(), Op::Unvote(motion));
         self.act(Busy::TakingBack, work, cx);
-    }
-
-    fn follow(&mut self, network: &following::Network, act: Act, cx: &mut Context<Self>) {
-        let Some(following) = self.following.ready().and_then(Option::as_ref) else {
-            return;
-        };
-        let whom = network.whom;
-        let busy = Busy::Following { whom, act };
-        match following.press(network, act) {
-            Press::Sends(op) => {
-                let (host, told) = (cx.host(), following.releaser.call(&op));
-                let work = async move {
-                    match host.ask::<NamedSubmit>(told).await {
-                        Err(refusal) if is_declined(&refusal) => Err(refusal),
-                        sent => Ok(design::failure(&sent).into_iter().collect()),
-                    }
-                };
-                self.act(busy, work, cx);
-            }
-            Press::Asks(motion) => {
-                let note = String::new();
-                let work = submits(cx.host(), Op::Ask { motion, note });
-                self.act(busy, work, cx);
-            }
-            Press::Seeks(network) => {
-                let host = cx.host();
-                let work = async move {
-                    let seek = crosspond_contract::Op::Seek { network };
-                    let sent = host.ask::<Submit<Crosspond>>(seek).await;
-                    problems_unless_declined(host.ended(crosspond_contract::PROGRAM, sent).await)
-                };
-                self.act(busy, work, cx);
-            }
-            Press::NotTheirs => {}
-        }
     }
 
     fn done(&self, act: &Busy) -> String {
@@ -599,23 +523,6 @@ impl Operations {
             Busy::Asking(_) if passes_at_once => say!(sent_does, does = about),
             Busy::Asking(_) => say!(asked_for_approval_about, about),
             Busy::TakingBack => say!(your_vote_is_taken_back, about),
-            Busy::Following { whom, act } => {
-                let following = self.following.ready().and_then(Option::as_ref);
-                let mut networks = following.into_iter().flat_map(|each| &each.networks);
-                let network = networks.find(|network| network.whom == *whom);
-                let name = network
-                    .map(following::Network::name_and_channel)
-                    .unwrap_or_default();
-                let does = following::words(*act, &name);
-                let is_asked = following.is_some_and(|following| {
-                    let press = network.map(|network| following.press(network, *act));
-                    matches!(press, Some(Press::Asks(_)))
-                });
-                match is_asked & !passes_at_once {
-                    true => say!(asked_for_approval_does, does),
-                    false => say!(sent_does, does),
-                }
-            }
         }
     }
 
@@ -678,29 +585,6 @@ impl Operations {
             None => {}
         }
     }
-}
-
-/// What a program's answer says, `None` until it has given one or refused to.
-fn answered<T>(read: &Reread<T>, says: impl Fn(&T) -> bool) -> Option<bool> {
-    let refused = read.failed().map(|_| false);
-    read.ready().map(says).or(refused)
-}
-
-async fn submits(host: Host, op: Op) -> Result<Vec<String>, Error> {
-    let sent = host.ask::<Submit<Valset>>(op).await;
-    problems_unless_declined(host.ended(valset_contract::PROGRAM, sent).await)
-}
-
-fn problems_unless_declined(ended: Ended) -> Result<Vec<String>, Error> {
-    match ended {
-        Ended::Unsent(refusal) if is_declined(&refusal) => Err(refusal),
-        ended => Ok(design::ended(&ended).into_iter().collect()),
-    }
-}
-
-async fn has_a_logo(host: Host) -> Result<bool, Error> {
-    let profile = host.seated(profile_trait::NAME).await?;
-    Ok(profile.is_some())
 }
 
 export_view!(Operations);

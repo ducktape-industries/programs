@@ -7,7 +7,7 @@ use store::{Map, PageRequest, PageRows};
 
 use ::program::{Error, ExecCtx, MockChain, Origin, Principal, Program, QueryCtx};
 
-use crate::{Access, Hand, Held, Hooks, Label, Moved, Posting, Tags, Told};
+use crate::{Access, Hooks, Label, Posting, Tags, Told};
 
 pub(super) const ROOMS: &str = "rooms";
 pub(super) const KIND: &str = "room";
@@ -22,7 +22,6 @@ pub(super) struct Row {
 
 const ROWS: Map<String, Row> = Map::new("rooms/");
 const HEARD: Map<u64, Told> = Map::new("heard/");
-const HELD: Map<u64, Moved> = Map::new("held/");
 const LINKED: Map<u64, (crate::Address, crate::Linking)> = Map::new("linked/");
 
 pub(super) struct Rooms;
@@ -52,12 +51,6 @@ pub(super) enum RoomsOp {
         id: String,
         posting: Posting,
     } = 5,
-    Hold {
-        rows: Vec<Moved>,
-    } = 6,
-    Handed {
-        through: Vec<u8>,
-    } = 7,
     Link(crate::Address, crate::Linking) = 8,
 }
 
@@ -78,16 +71,10 @@ pub(super) enum RoomsQuery {
     Link {
         tail: Vec<String>,
     } = 3,
-    Held {
-        limit: u32,
-    } = 4,
     Label {
         kind: String,
         id: String,
     } = 5,
-    Holds {
-        message_id: String,
-    } = 6,
     Hearing {
         kind: String,
         id: String,
@@ -124,9 +111,7 @@ pub(super) enum RoomsReply {
     MayPost(bool) = 1,
     Heard(Vec<Told>) = 2,
     Link(Option<crate::Linked>) = 3,
-    Held(Held) = 4,
     Label(Option<Label>) = 5,
-    Holds(bool) = 6,
     Hearing(Option<crate::Hearing>) = 7,
     Place(Option<crate::Address>) = 8,
     Members(Vec<u64>) = 9,
@@ -139,11 +124,7 @@ pub(super) fn hooks() -> Hooks {
         may_post: Some(Tags { query: 1, reply: 1 }),
         told: Some(2),
         link: Some(Tags { query: 3, reply: 3 }),
-        hand: Some(Hand {
-            held: Tags { query: 4, reply: 4 },
-            handed: 7,
-            holds: Tags { query: 6, reply: 6 },
-        }),
+        hand: None,
         label: Some(Tags { query: 5, reply: 5 }),
     }
 }
@@ -223,34 +204,6 @@ impl Program for Rooms {
             RoomsOp::Posting { id, posting } => {
                 change(ctx, &id, |row| row.access.posting = posting)?
             }
-            RoomsOp::Hold { rows } => {
-                let next = HELD.all(ctx)?.last().map_or(0, |(at, _)| at + 1);
-                for (at, row) in (next..).zip(rows) {
-                    HELD.put(ctx, &at, &row);
-                }
-            }
-            RoomsOp::Handed { through } => {
-                if through.is_empty() {
-                    return Ok(());
-                }
-                let through: u64 = abi::decode(&through)
-                    .map_err(|_| ::program::invalid("through names a held row"))?;
-                for (at, _) in HELD.all(ctx)? {
-                    if at <= through {
-                        HELD.remove(ctx, &at);
-                    }
-                }
-                if HELD.all(ctx)?.is_empty() {
-                    for (id, _) in ROWS.all(ctx)? {
-                        change(ctx, &id, |row| row.access.moving = false)?;
-                        let retell = crate::Op::Retell {
-                            kind: KIND.into(),
-                            id,
-                        };
-                        ctx.emit(crate::PROGRAM, &retell, ::program::Reply::None);
-                    }
-                }
-            }
         }
         Ok(())
     }
@@ -287,15 +240,6 @@ impl Program for Rooms {
                 }),
                 _ => None,
             }),
-            RoomsQuery::Held { limit } => {
-                let rows: Vec<_> = HELD.all(ctx)?.into_iter().take(limit as usize).collect();
-                let through = rows
-                    .last()
-                    .map(|(at, _)| abi::encode(at))
-                    .unwrap_or_default();
-                let rows = rows.into_iter().map(|(_, row)| row).collect();
-                RoomsReply::Held(Held { rows, through })
-            }
             RoomsQuery::Label { kind, id } => {
                 RoomsReply::Label((kind == KIND && ROWS.has(ctx, &id)).then(|| Label {
                     title: format!("Room {id}"),
@@ -313,22 +257,30 @@ impl Program for Rooms {
                     path: vec![id, line],
                 }))
             }
-            RoomsQuery::LinkPlace { tail } => RoomsReply::Place(match tail.as_slice() {
-                [room, kind, line] if kind == LINE => {
-                    let resource = crate::Resource::new(ROOMS, KIND, room);
-                    Some(crate::Address::at(resource, vec![crate::Part::new(LINE, line)]))
-                }
-                [kind, room] if kind == STRAY => Some(crate::Address::of(
-                    crate::Resource::new("elsewhere", KIND, room),
-                )),
-                _ => None,
-            }),
+            RoomsQuery::LinkPlace { tail } => {
+                RoomsReply::Place(match tail.as_slice() {
+                    [room, kind, line] if kind == LINE => {
+                        let resource = crate::Resource::new(ROOMS, KIND, room);
+                        Some(crate::Address::at(
+                            resource,
+                            vec![crate::Part::new(LINE, line)],
+                        ))
+                    }
+                    [kind, room] if kind == STRAY => Some(crate::Address::of(
+                        crate::Resource::new("elsewhere", KIND, room),
+                    )),
+                    _ => None,
+                })
+            }
             RoomsQuery::PlaceOf { kind, id } => {
                 let line = id.split_once('.');
                 let place = match (kind.as_str(), line) {
                     (LINE, Some((room, line))) if ROWS.has(ctx, &room.to_owned()) => {
                         let resource = crate::Resource::new(ROOMS, KIND, room);
-                        Some(crate::Address::at(resource, vec![crate::Part::new(LINE, line)]))
+                        Some(crate::Address::at(
+                            resource,
+                            vec![crate::Part::new(LINE, line)],
+                        ))
                     }
                     (STRAY, _) => Some(crate::Address::of(crate::Resource::new(
                         "elsewhere",
@@ -339,9 +291,6 @@ impl Program for Rooms {
                 };
                 RoomsReply::Place(place)
             }
-            RoomsQuery::Holds { message_id } => RoomsReply::Holds(HELD.all(ctx)?.into_iter().any(
-                |(_, row)| matches!(row, Moved::Message { row, .. } if row.message_id == message_id),
-            )),
             RoomsQuery::Hearing { kind, id } => {
                 let row = match kind == KIND {
                     true => ROWS.get(ctx, &id)?,

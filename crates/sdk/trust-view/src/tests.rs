@@ -1,6 +1,7 @@
 //! Each dialog from the press that opens it to the op it sends and how that ended, on a view that
 //! shows one account at a time.
-use identity_contract::Op as Moderate;
+use conversations_contract::{Contract as Talks, Op as Says};
+use identity_role::{Contract as Identity, Op as Moderate};
 use view::methods::{ChainHeads, ChainTx, Head, NamedChanges, Submit, Submitted, refusal};
 use view::testing::TestAppContext;
 use view::wire::Node;
@@ -25,9 +26,26 @@ impl View for Screen {
     ];
 
     fn attach(&mut self, _: &mut Window, cx: &mut Context<Self>) {
-        self.trust = Some(cx.new(|_| Trust::default()));
+        self.trust = Some(cx.new(|_| Trust::reporting_by(says)));
         self.shown = MINA;
     }
+}
+
+fn says(
+    host: Host,
+    resource: Resource,
+    seq: Option<u64>,
+    note: Option<String>,
+) -> Pin<Box<dyn Future<Output = Ended>>> {
+    Box::pin(async move {
+        let report = Says::Report {
+            resource,
+            seq,
+            note,
+        };
+        let answer = host.ask::<Submit<Talks>>(report).await;
+        host.ended(conversations_contract::PROGRAM, answer).await
+    })
 }
 
 const MINA: u64 = 41;
@@ -50,7 +68,7 @@ fn mina() -> Someone {
 
 fn message() -> About {
     About::Message(Message {
-        resource: account(9),
+        resource: account("identity", 9),
         seq: 3,
         author: "Mina".into(),
         text: "Followers for sale".into(),
@@ -115,8 +133,7 @@ fn opened(touch: bool) -> TestAppContext {
         until: 1,
         output: Vec::new(),
     };
-    cx.host()
-        .handle::<Submit<messaging_trait::Asked>>(move |_| Ok(applied()));
+    cx.host().handle::<Submit<Talks>>(move |_| Ok(applied()));
     cx.host().handle::<Submit<Identity>>(move |_| Ok(applied()));
     cx.open::<Screen>();
     cx.simulate_touch(touch);
@@ -139,12 +156,12 @@ fn a_reported_message_carries_the_note_and_then_offers_to_block_who_wrote_it() {
         assert!(cx.has_text(&words::who_sees_a_message("duckpond")));
         cx.simulate_input(NOTE, " Spam, third time today. ");
         press(&mut cx, CONFIRM);
-        let sent = cx.host().requests::<Submit<messaging_trait::Asked>>();
+        let sent = cx.host().requests::<Submit<Talks>>();
         let note = Some("Spam, third time today.".to_owned());
         assert_eq!(
             sent,
-            [messaging_trait::Op::Report {
-                resource: account(9),
+            [Says::Report {
+                resource: account("identity", 9),
                 seq: Some(3),
                 note,
             }]
@@ -189,9 +206,9 @@ fn an_account_is_reported_as_itself_and_with_no_note_when_none_is_typed() {
     press(&mut cx, "report-account");
     assert!(cx.has_text("Report Mina"));
     press(&mut cx, CONFIRM);
-    let sent = cx.host().requests::<Submit<messaging_trait::Asked>>();
-    let report = messaging_trait::Op::Report {
-        resource: account(MINA),
+    let sent = cx.host().requests::<Submit<Talks>>();
+    let report = Says::Report {
+        resource: account("identity", MINA),
         seq: None,
         note: None,
     };
@@ -204,7 +221,7 @@ fn an_account_is_reported_as_itself_and_with_no_note_when_none_is_typed() {
 fn a_refused_op_says_why_and_keeps_what_was_typed() {
     let mut cx = opened(false);
     cx.host()
-        .refuse::<Submit<messaging_trait::Asked>>("unauthorized", "one of its readers reports it");
+        .refuse::<Submit<Talks>>("unauthorized", "one of its readers reports it");
     press(&mut cx, "report");
     cx.simulate_input(NOTE, "Spam");
     press(&mut cx, CONFIRM);
@@ -217,7 +234,13 @@ fn a_refused_op_says_why_and_keeps_what_was_typed() {
     assert!(cx.find("trust-refused").is_none());
     press(&mut cx, CONFIRM);
     let sent = cx.host().requests::<Submit<Identity>>();
-    assert_eq!(sent, [Moderate::Suspend { account: MINA }]);
+    assert_eq!(
+        sent,
+        [Moderate::Pause {
+            account: MINA,
+            paused: true,
+        }]
+    );
 }
 
 #[test]
@@ -228,7 +251,7 @@ fn what_a_person_turns_down_on_the_apps_card_leaves_the_dialog_as_it_stood() {
         cx.host()
             .refuse::<Submit<Identity>>(refusal::CONSENT_REFUSED, no);
         cx.host()
-            .refuse::<Submit<messaging_trait::Asked>>(refusal::CONSENT_REFUSED, no);
+            .refuse::<Submit<Talks>>(refusal::CONSENT_REFUSED, no);
         press(&mut cx, asks);
         let stood = cx.texts();
         press(&mut cx, CONFIRM);
@@ -250,11 +273,7 @@ fn a_dismissed_dialog_sends_nothing() {
         cx.run_until_parked();
         assert!(cx.find("trust-dialog").is_none());
         assert!(cx.host().requests::<Submit<Identity>>().is_empty());
-        assert!(
-            cx.host()
-                .requests::<Submit<messaging_trait::Asked>>()
-                .is_empty()
-        );
+        assert!(cx.host().requests::<Submit<Talks>>().is_empty());
     }
 }
 

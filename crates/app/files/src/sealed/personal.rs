@@ -1,12 +1,9 @@
 //! Each personal epoch starts at one account departure count. A departure closes it to
 //! writes and key delivery. The founder and grants record custody by registration.
-use ::program::{
-    Error, ExecCtx, Party, QueryCtx, invalid, not_found, unauthorized, unexpected_reply,
-    wrong_state,
-};
+use ::program::{Error, ExecCtx, Party, QueryCtx, invalid, not_found, unauthorized, wrong_state};
 use abi::open::Open;
-use awaits_contract::{Ending, Ends as _, WorkEnd};
-use identity_contract::{Query, Reply};
+use awaits_role::{Ending, Ends as _, WorkEnd};
+use identity_role::ask;
 
 use crate::commit::ReadBy;
 use crate::delivery::{
@@ -19,31 +16,14 @@ use crate::state::{
 };
 use crate::{PageRequest, PageResponse, PageRows};
 
-fn identity(ctx: &QueryCtx, asked: Query) -> Result<Reply, Error> {
-    let identity = ctx.env().role(abi::role::IDENTITY)?.clone();
-    ctx.query::<Query, Reply>(&identity, &asked)
-}
-
 fn generation(ctx: &QueryCtx, signer: &[u8]) -> Result<u64, Error> {
-    match identity(ctx, Query::Generation { key: signer.into() })? {
-        Reply::Generation(generation) => Ok(generation),
-        other => Err(unexpected_reply(
-            ctx.env().role(abi::role::IDENTITY)?,
-            "Generation",
-            &other,
-        )),
-    }
+    let key = signer.to_vec();
+    ctx.ask_role(ask::Generation { key })
 }
 
 fn departed(ctx: &QueryCtx, account: u64) -> Result<u64, Error> {
-    match identity(ctx, Query::Departed { account })? {
-        Reply::Departed(count) => Ok(count),
-        other => Err(unexpected_reply(
-            ctx.env().role(abi::role::IDENTITY)?,
-            "Departed",
-            &other,
-        )),
-    }
+    let known = identity_role::known(ctx, account)?;
+    Ok(known.map_or(0, |known| known.departures))
 }
 
 pub(super) fn admitted(ctx: &ExecCtx, account: u64) -> Result<Admission, Error> {
@@ -51,13 +31,8 @@ pub(super) fn admitted(ctx: &ExecCtx, account: u64) -> Result<Admission, Error> 
         return Err(unauthorized("this folder belongs to a different account"));
     }
     let signer = ctx.env().signer()?;
-    let owner = identity(
-        ctx,
-        Query::OfKey {
-            key: signer.clone(),
-        },
-    )?;
-    if owner != Reply::Number(Some(account)) {
+    let key = signer.clone();
+    if ctx.ask_role(ask::OfKey { key })? != Some(account) {
         return Err(unauthorized(
             "this signing key does not act for the folder's account",
         ));
@@ -67,15 +42,12 @@ pub(super) fn admitted(ctx: &ExecCtx, account: u64) -> Result<Admission, Error> 
 }
 
 fn acts(ctx: &QueryCtx, account: u64, device: &Admission) -> Result<bool, Error> {
-    let asked = Query::OfKey {
-        key: device.signer.clone(),
-    };
-    let owner = match identity(ctx, asked) {
+    let key = device.signer.clone();
+    let owner = match ctx.ask_role(ask::OfKey { key }) {
         Err(refused) if refused.code == ::program::code::UNAUTHORIZED => return Ok(false),
         answered => answered?,
     };
-    Ok(owner == Reply::Number(Some(account))
-        && generation(ctx, &device.signer)? == device.generation)
+    Ok(owner == Some(account) && generation(ctx, &device.signer)? == device.generation)
 }
 
 pub(crate) fn holders(

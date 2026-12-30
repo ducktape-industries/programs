@@ -32,13 +32,8 @@ impl Program for Town {
     }
 
     const REQUIRES: Requires = Requires {
-        programs: &[
-            "ducktape-industries/chat",
-            "ducktape-industries/files",
-            "ducktape-industries/harness",
-            "ducktape-industries/compute",
-        ],
-        roles: &[::program::abi::role::SESSIONS],
+        programs: &[],
+        roles: &[::program::abi::role::SESSIONS, "rooms", "files", "agents"],
         halo: None,
     };
 

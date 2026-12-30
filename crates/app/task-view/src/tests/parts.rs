@@ -89,31 +89,11 @@ fn a_changed_age_draws_its_own_row_alone() {
 }
 
 fn at_1111_with_a_tool_in_hand(cx: &TestAppContext, does: Rc<Cell<&'static str>>) {
-    cx.host()
-        .handle::<Asked<agents_trait::Asked>>(move |query| match query {
-            agents_trait::Query::Works { .. } => {
-                Ok(agents_trait::Reply::Works(agents_trait::PageRows {
-                    items: vec![Open::of(&at_1111())],
-                    next: None,
-                }))
-            }
-            agents_trait::Query::Unanswered { .. } => {
-                Ok(agents_trait::Reply::Unanswered(Vec::new()))
-            }
-            agents_trait::Query::Turns { .. } => {
-                let turn = agents_trait::TurnNow {
-                    conversation: 41,
-                    tools: 3,
-                    latest: does.get().into(),
-                    kind: None,
-                    icon: Default::default(),
-                    is_on_its_way: Default::default(),
-                    computer: Default::default(),
-                };
-                Ok(agents_trait::Reply::Turns(vec![turn.into()]))
-            }
-            other => panic!("unexpected question of agents: {other:?}"),
-        });
+    agents_are_at(cx, move || Agents {
+        works: vec![at_1111()],
+        now: vec![turned(41, 3, does.get())],
+        ..Agents::default()
+    });
 }
 
 #[test]
@@ -312,10 +292,10 @@ fn a_linked_conversation_is_found_by_any_name_of_whoever_runs_agents_on_this_net
             }
             query => answer(query, false),
         });
-    cx.host().handle::<Asked<programs_contract::Contract>>(|_| {
-        Ok(programs_contract::Reply::Program {
+    cx.host().handle::<Asked<programs_role::Contract>>(|_| {
+        Ok(programs_role::Reply::Program {
             height: 1,
-            entry: Some(programs_contract::Entry {
+            entry: Some(programs_role::Entry {
                 program: CREW.to_owned(),
                 code: abi::BlobId::Sha256([1; 32]),
                 params: Vec::new(),
@@ -327,11 +307,9 @@ fn a_linked_conversation_is_found_by_any_name_of_whoever_runs_agents_on_this_net
     let asks = asked.clone();
     cx.host()
         .handle::<Asked<agents_trait::Asked>>(move |query| match query {
-            agents_trait::Query::Works { .. } => {
-                Ok(agents_trait::Reply::Works(page_of(Vec::new(), None)))
-            }
-            agents_trait::Query::Standing {
-                of: Which::These(conversations),
+            agents_trait::Query::Now { .. } => Ok(agents_trait::Reply::Now(Vec::new())),
+            agents_trait::Query::At {
+                which: Which::These(conversations),
                 page,
             } => {
                 asks.borrow_mut().push(conversations);
@@ -340,10 +318,10 @@ fn a_linked_conversation_is_found_by_any_name_of_whoever_runs_agents_on_this_net
                     Some(_) => (52, None),
                 };
                 let read = vec![Open::of(&session(read, 21))];
-                Ok(agents_trait::Reply::Standing(page_of(read, next)))
+                Ok(agents_trait::Reply::At(page_of(read, next)))
             }
-            agents_trait::Query::Standing { .. } => {
-                Ok(agents_trait::Reply::Standing(page_of(Vec::new(), None)))
+            agents_trait::Query::At { .. } => {
+                Ok(agents_trait::Reply::At(page_of(Vec::new(), None)))
             }
             other => panic!("unexpected question of agents: {other:?}"),
         });

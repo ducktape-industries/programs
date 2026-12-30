@@ -159,7 +159,7 @@ pub(crate) fn linked(route: &str) -> Option<(String, String)> {
 
 async fn interface(host: &Host, program: &str, schemas: &Schemas) -> Result<Rc<Interface>, String> {
     let unread = |refusal: Error| words::code_unread(program, &design::sentence(&refusal));
-    let asked = programs_contract::ask::Program(program.to_owned());
+    let asked = programs_role::ask::Program(program.to_owned());
     let (_, entry) = host.query(asked).await.map_err(unread)?;
     let entry = entry.ok_or_else(|| words::nothing_runs_as(program))?;
     if let Some(known) = schemas.borrow().get(&entry.code) {

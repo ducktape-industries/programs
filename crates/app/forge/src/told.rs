@@ -5,7 +5,7 @@
 use std::collections::BTreeSet;
 
 use ::program::{AccountNumber, Error, ExecCtx, Principal, QueryCtx};
-use identity_contract::CallsAccount as _;
+use identity_role::CallsAccount as _;
 use notifications_trait::{Noted, Report, Strength};
 use notifier_trait::{Actor, Change as Told, Object, Reason, Words};
 use store::PageRequest;

@@ -3,7 +3,7 @@
 //! and that a reader waits for a copy, until one comes.
 use ::program::{AccountNumber, Error, ExecCtx, QueryCtx};
 use borsh::BorshSerialize;
-use identity_contract::CallsAccount as _;
+use identity_role::CallsAccount as _;
 use notifications_trait::{Noted, Relation, Report, Strength};
 use notifier_trait::{Actor, Change, Object, Reason, Words};
 

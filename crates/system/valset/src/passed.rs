@@ -3,11 +3,11 @@
 use std::collections::BTreeSet;
 
 use ::program::{AccountNumber, Error, ExecCtx, ProgramId, QueryCtx};
-use awaits_contract::WorkEnd;
+use awaits_role::WorkEnd;
 use borsh::{BorshDeserialize, BorshSchema, BorshSerialize};
 use notifications_trait::Strength;
 use notifier_trait::{Actor, Reason, Words};
-use scheduler_contract::run_apart;
+use scheduler_role::run_apart;
 use store::{Map, PageRequest, PageResponse, Set};
 
 use crate::asked::ASKED;

@@ -9,13 +9,16 @@ license.workspace = true
 # place a `Bodies` reaches.
 [dependencies]
 abi = { workspace = true }
-awaits-contract = { path = "../../system/awaits/contract" }
+awaits-role = { path = "../../roles/awaits" }
 blob = { workspace = true }
 borsh = { workspace = true }
 describe = { path = "../../sdk/describe" }
-halo-contract = { path = "../../system/halo/contract" }
+halo-role = { path = "../../roles/halo" }
 halo-queue = { path = "../halo-queue" }
-identity-contract = { path = "../../system/identity/contract" }
+identity-role = { path = "../../roles/identity" }
+placed-trait = { path = "../../traits/placed" }
 program = { path = "../../sdk/program" }
 storage-words = { path = "../storage-words" }
 store = { path = "../../sdk/store" }
+# whether a computer is of the network, and whether the network answers others too
+validators-role = { path = "../../roles/validators" }

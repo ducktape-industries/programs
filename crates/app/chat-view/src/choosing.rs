@@ -11,19 +11,20 @@ pub(crate) enum Whose {
     Agent(u64),
 }
 
-/// The choices one read answers.
+/// The choices one read answers, of the room it asks of.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub(crate) enum ReadOf {
-    Reader,
+    ReaderIn(String),
     AgentsIn(String),
 }
 
 impl ReadOf {
     fn holds(&self, (room, whose): &(String, Whose)) -> bool {
         match (self, whose) {
-            (ReadOf::Reader, Whose::Reader) => true,
-            (ReadOf::AgentsIn(of), Whose::Agent(_)) => of == room,
-            (ReadOf::Reader, Whose::Agent(_)) | (ReadOf::AgentsIn(_), Whose::Reader) => false,
+            (ReadOf::ReaderIn(of), Whose::Reader) | (ReadOf::AgentsIn(of), Whose::Agent(_)) => {
+                of == room
+            }
+            (ReadOf::ReaderIn(_), Whose::Agent(_)) | (ReadOf::AgentsIn(_), Whose::Reader) => false,
         }
     }
 }
@@ -105,6 +106,10 @@ mod tests {
 
     const ROOM: &str = "general";
 
+    fn mine(room: &str) -> ReadOf {
+        ReadOf::ReaderIn(room.to_owned())
+    }
+
     fn shown(choosing: &Choosing) -> Option<Choice> {
         choosing.of(ROOM, Whose::Reader)
     }
@@ -113,20 +118,21 @@ mod tests {
     fn a_choice_stays_until_a_read_that_began_after_it_landed_has_answered() {
         let mut choosing = Choosing::default();
         let press = choosing.sends(ROOM, &[Whose::Reader], Choice::Off);
-        choosing.begins_a_read(&ReadOf::Reader);
-        choosing.is_read(&ReadOf::Reader);
+        choosing.begins_a_read(&mine(ROOM));
+        choosing.is_read(&mine(ROOM));
         assert_eq!(shown(&choosing), Some(Choice::Off), "not landed yet");
-        choosing.begins_a_read(&ReadOf::Reader);
+        choosing.begins_a_read(&mine(ROOM));
         choosing.answered(press, true);
-        assert!(choosing.awaits_a_read(&ReadOf::Reader));
-        choosing.is_read(&ReadOf::Reader);
+        assert!(choosing.awaits_a_read(&mine(ROOM)));
+        choosing.is_read(&mine(ROOM));
         assert_eq!(shown(&choosing), Some(Choice::Off), "read from before");
-        choosing.begins_a_read(&ReadOf::Reader);
-        assert!(!choosing.awaits_a_read(&ReadOf::Reader));
-        let of_another = ReadOf::AgentsIn(ROOM.to_owned());
-        choosing.is_read(&of_another);
+        choosing.begins_a_read(&mine(ROOM));
+        assert!(!choosing.awaits_a_read(&mine(ROOM)));
+        for of_another in [ReadOf::AgentsIn(ROOM.to_owned()), mine("design")] {
+            choosing.is_read(&of_another);
+        }
         assert_eq!(shown(&choosing), Some(Choice::Off), "another read");
-        choosing.is_read(&ReadOf::Reader);
+        choosing.is_read(&mine(ROOM));
         assert_eq!(shown(&choosing), None);
     }
 
@@ -138,7 +144,7 @@ mod tests {
             choosing.sends(ROOM, &[Whose::Reader], Choice::Off);
             choosing.answered(older, landed);
             assert_eq!(shown(&choosing), Some(Choice::Off));
-            assert!(!choosing.awaits_a_read(&ReadOf::Reader));
+            assert!(!choosing.awaits_a_read(&mine(ROOM)));
             let of_the_agent = choosing.of(ROOM, Whose::Agent(8));
             assert_eq!(of_the_agent, landed.then_some(Choice::All));
         }

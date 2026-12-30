@@ -47,7 +47,7 @@ fn next_page(ctx: &ExecCtx, name: &Name, behind: Behind) -> Result<(), Error> {
         Some(left) => {
             BEHIND.put(ctx, name, &left);
             let (owner, name) = name.clone();
-            scheduler_contract::again_next_block(ctx, &Op::Follow { owner, name })
+            scheduler_role::again_next_block(ctx, &Op::Follow { owner, name })
         }
         None => {
             BEHIND.remove(ctx, name);

@@ -58,12 +58,7 @@ async fn followed(ctx: &Ctx, node: &[u8]) -> Result<(), Error> {
         program: ctx.env().program.clone(),
         prefixes: vec![ON_NODE.pairs().key(&node.to_vec())],
     };
-    halo_queue::placed_follow(ctx, &ask).await?;
-    let lost = Op::Lost {
-        node: Vec::new(),
-        limit: 0,
-    };
-    halo_queue::placed_hears(ctx, &lost, &Op::Hear).await
+    halo_queue::placed_follow(ctx, &ask).await
 }
 
 fn first(ctx: &Ctx, node: &[u8]) -> Result<Option<(Key, Handed)>, Error> {

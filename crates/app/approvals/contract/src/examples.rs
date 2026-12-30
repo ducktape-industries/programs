@@ -1,5 +1,7 @@
 //! A working value of each approvals op and query, as `#[tool_op]` and `#[tool_query]` name
 //! them: what an agent edits rather than build one from the schema.
+use identity_role::Change;
+
 use crate::{Called, Op, PageRequest, Query, Target};
 
 pub(crate) fn ask() -> Op {
@@ -23,11 +25,14 @@ pub fn ask_from() -> Op {
         "You can change it back at any time in your profile.",
     ];
     let line = "Runs the harbor office";
-    let set_bio = (46u8, 15u64, Some(line.to_owned()));
+    let says_so = identity_role::Op::SetAccount {
+        account: 15,
+        changes: vec![Change::Bio(Some(line.to_owned()))],
+    };
     Op::AskFrom {
         target: Target::Op {
             program: abi::role::IDENTITY.into(),
-            payload: abi::encode(&set_bio),
+            payload: abi::encode(&says_so),
         },
         why: why.join("\n"),
         signers: vec![15],
@@ -188,7 +193,7 @@ pub(crate) fn voted() -> Op {
     Op::Voted {
         role: "programs".into(),
         op: vec![0],
-        came: crate::VoteCame::GoesOn(awaits_contract::AwaitedCall {
+        came: crate::VoteCame::GoesOn(awaits_role::AwaitedCall {
             program: "programs".into(),
             ticket: 81,
         }),

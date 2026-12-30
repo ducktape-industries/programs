@@ -301,7 +301,7 @@ fn entered(by: Option<&str>) -> Sealed {
         kind: "book".into(),
         id: "7".into(),
         item: "3".into(),
-        sealed: encryption_contract::Sealed {
+        sealed: encryption_role::Sealed {
             version: 2,
             bytes: bytes.unwrap(),
         },

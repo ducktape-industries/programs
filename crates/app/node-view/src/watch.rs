@@ -3,7 +3,6 @@
 use crate::health::{Blocks, History};
 use crate::peers::Peers;
 use crate::storage::Storage;
-use crate::stowed::Stowed;
 use crate::tip::Tip;
 use crate::traffic::Traffic;
 use crate::{Nodes, Pick, tell};
@@ -42,14 +41,23 @@ impl Nodes {
         self.traffic = Some(traffic);
         self.peers = Some(cx.new(|_| Peers::default()));
         self.storage = Some(cx.new(|_| Storage::default()));
-        self.stowed = Some(cx.new(|_| Stowed::default()));
-        cx.follow_seat(self, runner_trait::NAME, |view| &mut view.runner, |_, _| {});
+        self.follow_seats(cx);
         self.pane_moved(cx);
         self.read_the_members_and_the_disk(cx);
         self.watch_heads(cx);
         self.read(cx);
         self.list_the_others(cx);
-        self.read_storages(cx);
+    }
+
+    fn follow_seats(&mut self, cx: &mut Context<Self>) {
+        let runner = runner_trait::NAME;
+        cx.follow_seat(self, runner, |view| &mut view.seats.runner, |_, _| {});
+        let software = software_trait::NAME;
+        cx.follow_seat(self, software, |view| &mut view.seats.software, |_, _| {});
+        let votes = abi::role::VALIDATORS;
+        cx.follow_seat(self, votes, |view| &mut view.seats.votes, |_, _| {});
+        let blobs = abi::role::BLOBS;
+        cx.follow_seat(self, blobs, |view| &mut view.seats.blobs, |_, _| {});
     }
 
     pub(crate) fn network_changed(&mut self, cx: &mut Context<Self>) {
@@ -126,6 +134,5 @@ impl Nodes {
     fn read_the_members_and_the_disk(&mut self, cx: &mut Context<Self>) {
         tell(&self.peers, cx, Peers::read);
         tell(&self.storage, cx, Storage::read);
-        tell(&self.stowed, cx, Stowed::read);
     }
 }

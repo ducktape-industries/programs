@@ -4,8 +4,8 @@ use std::borrow::Cow;
 
 pub use crate::speech::{Lines, network_says};
 pub use design::sentence::{
-    Given, Line, Number, Pack, Sentence, Shown, Speech, Spoken, Written, in_english, said_with,
-    spoken,
+    Given, Line, Number, Pack, Sentence, Shown, Speech, Spoken, Written, carried, in_english,
+    said_with, spoken,
 };
 use gpui::SharedString;
 

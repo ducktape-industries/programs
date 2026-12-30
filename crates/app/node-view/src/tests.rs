@@ -1,15 +1,17 @@
 //! Nodes as a view: what it asks the host, and what the list and the picked pane draw from the
 //! answers. The row words themselves are `tests/rows.rs`.
 use super::*;
+use abi::open::Open;
 use node_wire::{Network, PeerStatus, tells};
 use std::collections::BTreeSet;
-use valset::Valset;
+use validators_role::{Computer, Contract as Validators, Role};
 use view::methods::{ChainHeads, ChainStatus, ClipboardWrite, Head, NodeStatus, Query, Tells};
 use view::testing::{StreamSender, TestAppContext};
 
 mod computers;
 mod health;
 mod heard;
+mod meet;
 mod network;
 mod parts;
 mod phone;
@@ -21,7 +23,6 @@ mod rows;
 mod screens;
 mod seat;
 mod sections;
-mod storages;
 mod taking;
 mod together;
 mod voting;
@@ -30,6 +31,10 @@ const THIS: [u8; 2] = [0xab, 0xcd];
 const OTHER: [u8; 2] = [0x9c, 0x1e];
 const UNLISTED: [u8; 2] = [0x5f, 0x0a];
 const RESIDENT: [u8; 2] = [0x01, 0x02];
+/// What brings programs in on the network of these tests.
+const SOFTWARE: &str = "example/software";
+/// Who counts the votes there.
+const VALSET: &str = "valset";
 
 fn status() -> NodeStatus {
     NodeStatus {
@@ -95,40 +100,34 @@ fn unreported(cx: &TestAppContext) {
     );
 }
 
-fn no_storages(cx: &TestAppContext) {
-    cx.host().refuse::<Query<blobs_contract::Contract>>(
-        abi::reason::INVALID_INPUT,
-        "blobs reads no such query",
-    );
+fn no_computers(cx: &TestAppContext) {
+    cx.host()
+        .handle::<Query<halo_contract::Contract>>(|query| Ok(none_of(query)));
 }
 
-fn no_computers(cx: &TestAppContext) {
-    use halo_contract::{Contract, Query as Asked, Reply};
-    cx.host().handle::<Query<Contract>>(|query| match query {
-        Asked::NodesOf { .. } => Ok(Reply::Nodes {
+/// What a network says of its computers where it has none.
+fn none_of(query: halo_contract::Query) -> halo_contract::Reply {
+    use halo_contract::{Query as Asked, Reply};
+    match query {
+        Asked::NodesOf { .. } | Asked::Nodes { .. } => Reply::Nodes {
             height: 4200,
             nodes: Vec::new(),
             next: None,
-        }),
-        Asked::Asking { .. } => Ok(Reply::Asking {
+        },
+        Asked::Asking { .. } => Reply::Asking {
             height: 4200,
             nodes: Vec::new(),
             next: None,
-        }),
-        Asked::LentTo { .. } => Ok(Reply::LentTo {
+        },
+        Asked::LentTo { .. } => Reply::LentTo {
             height: 4200,
             accounts: Vec::new(),
             next: None,
-        }),
-        Asked::Nodes { .. } => Ok(Reply::Nodes {
-            height: 4200,
-            nodes: Vec::new(),
-            next: None,
-        }),
-        Asked::Node { .. } => Ok(Reply::Node(None)),
-        Asked::Beside { .. } => Ok(Reply::Beside(None)),
+        },
+        Asked::Node { .. } => Reply::Node(None),
+        Asked::Beside { .. } => Reply::Beside(None),
         other => panic!("unexpected query: {other:?}"),
-    });
+    }
 }
 
 fn node(cx: &mut TestAppContext) {
@@ -138,31 +137,33 @@ fn node(cx: &mut TestAppContext) {
     unreported(cx);
     cx.host()
         .handle::<Tells<tells::Network>>(|()| Ok(seen(4200)));
-    no_storages(cx);
     no_computers(cx);
     serve_identity(cx, Vec::new(), Vec::new());
+    cx.host().fills(software_trait::NAME, Some(SOFTWARE));
+    cx.host().fills(abi::role::VALIDATORS, Some(VALSET));
 }
 
 fn serve_identity(
     cx: &TestAppContext,
     keys: Vec<(Vec<u8>, u64)>,
-    profiles: Vec<identity::Profile>,
+    profiles: Vec<identity_role::Profile>,
 ) {
-    let accounts: Vec<identity::Account> = profiles
+    let accounts: Vec<identity_role::Account> = profiles
         .iter()
         .map(|profile| account_of(profile, &keys))
         .collect();
-    cx.host().handle::<Query<identity::Identity>>(move |query| {
-        let answer = identity::mock::held(&accounts, &query);
-        Ok(answer.unwrap_or_else(|| panic!("unexpected query: {query:?}")))
-    });
+    cx.host()
+        .handle::<Query<identity_role::Contract>>(move |query| {
+            let answer = identity_role::mock::held(&accounts, &query);
+            Ok(answer.unwrap_or_else(|| panic!("unexpected query: {query:?}")))
+        });
 }
 
-fn account_of(profile: &identity::Profile, keys: &[(Vec<u8>, u64)]) -> identity::Account {
-    let held: Vec<identity::Key> = keys
+fn account_of(profile: &identity_role::Profile, keys: &[(Vec<u8>, u64)]) -> identity_role::Account {
+    let held: Vec<identity_role::Key> = keys
         .iter()
         .filter(|(_, number)| *number == profile.number)
-        .map(|(key, _)| identity::Key {
+        .map(|(key, _)| identity_role::Key {
             scheme: abi::Scheme::Ed25519,
             key: key.clone(),
             label: None,
@@ -170,34 +171,34 @@ fn account_of(profile: &identity::Profile, keys: &[(Vec<u8>, u64)]) -> identity:
         })
         .collect();
     let control = match &profile.kind {
-        identity::Kind::User if held.is_empty() => identity::mock::user(profile.number),
-        identity::Kind::User => identity::Control::User { keys: held },
-        identity::Kind::Program {
+        identity_role::Kind::User if held.is_empty() => identity_role::mock::user(profile.number),
+        identity_role::Kind::User => identity_role::Control::User { keys: held },
+        identity_role::Kind::Program {
             manager,
             category,
             standing,
             script,
-        } => identity::Control::Program {
+        } => identity_role::Control::Program {
             manager: *manager,
             category: *category,
             life: match standing {
-                identity::Standing::Active => identity::Life::Active { keys: held },
-                identity::Standing::Suspended => identity::Life::Suspended { keys: held },
-                identity::Standing::Revoked => identity::Life::Revoked,
+                identity_role::Standing::Active => identity_role::Life::Active { keys: held },
+                identity_role::Standing::Suspended => identity_role::Life::Suspended { keys: held },
+                identity_role::Standing::Revoked => identity_role::Life::Revoked,
             },
             script: script.clone(),
         },
-        identity::Kind::System(program) => identity::Control::System {
+        identity_role::Kind::System(program) => identity_role::Control::System {
             program: program.clone(),
         },
-        identity::Kind::Foreign { link, account } => identity::Control::Foreign {
+        identity_role::Kind::Foreign { link, account } => identity_role::Control::Foreign {
             link: *link,
             account: *account,
         },
     };
-    identity::Account {
+    identity_role::Account {
         number: profile.number,
-        card: identity::Card {
+        card: identity_role::Card {
             name: profile.name.clone(),
             avatar: None,
             bio: None,
@@ -207,43 +208,51 @@ fn account_of(profile: &identity::Profile, keys: &[(Vec<u8>, u64)]) -> identity:
     }
 }
 
-fn membership(key: &[u8], address: &str, role: valset::Role) -> valset::Membership {
-    valset::Membership {
+/// A computer as the network lists it, saying nothing of how it stands before a vote.
+fn computer(key: &[u8], address: Option<&str>, role: Role) -> Computer {
+    Computer {
         key: key.to_vec(),
-        address: Some(address.into()),
-        halo: "node.example.org:9100".into(),
-        role,
+        role: Some(role),
+        address: address.map(str::to_owned),
+        halo: String::new(),
+        signs: role == Role::Validator,
+        speaks: Vec::new(),
+        runs: None,
+        seating: None,
     }
 }
 
-fn page<T>(items: Vec<T>) -> valset::PageResponse<T> {
-    valset::PageResponse {
+fn computers_of(computers: &[Computer]) -> validators_role::Reply {
+    validators_role::Reply::Computers(validators_role::PageRows {
+        items: computers.iter().map(Open::of).collect(),
+        next: None,
+    })
+}
+
+fn page<T>(items: Vec<T>) -> validators_role::PageResponse<T> {
+    validators_role::PageResponse {
         height: 1,
         items,
         next: None,
     }
 }
 
-fn serve_set(cx: &TestAppContext, validators: Vec<Vec<u8>>, members: Vec<valset::Membership>) {
-    cx.host().handle::<Query<Valset>>(move |query| {
-        Ok(match query {
-            valset::Query::Validators => valset::Reply::Validators(validators.clone()),
-            valset::Query::Memberships { .. } => valset::Reply::Memberships(page(members.clone())),
+fn serve_set(cx: &TestAppContext, computers: Vec<Computer>) {
+    cx.host()
+        .handle::<Query<Validators>>(move |query| match query {
+            validators_role::Query::Computers { .. } => Ok(computers_of(&computers)),
             other => panic!("unexpected query: {other:?}"),
-        })
-    });
+        });
 }
 
 fn respond(cx: &mut TestAppContext) {
-    serve_set(
-        cx,
-        vec![THIS.to_vec(), OTHER.to_vec(), UNLISTED.to_vec()],
-        vec![
-            membership(&RESIDENT, "10.0.0.9:4000", valset::Role::Resident),
-            membership(&OTHER, "10.0.0.2:4000", valset::Role::Validator),
-            membership(&THIS, "10.0.0.1:4000", valset::Role::Validator),
-        ],
-    );
+    let computers = vec![
+        computer(&THIS, Some("10.0.0.1:4000"), Role::Validator),
+        computer(&OTHER, Some("10.0.0.2:4000"), Role::Validator),
+        computer(&UNLISTED, None, Role::Validator),
+        computer(&RESIDENT, Some("10.0.0.9:4000"), Role::Resident),
+    ];
+    serve_set(cx, computers);
 }
 
 fn head() -> Head {
@@ -423,8 +432,8 @@ fn a_node_that_is_no_member_shows_its_own_page_and_nothing_to_vote_on() {
     for touch in [false, true] {
         let mut cx = TestAppContext::new();
         node(&mut cx);
-        let other = membership(&OTHER, "10.0.0.2:4000", valset::Role::Validator);
-        serve_set(&cx, vec![OTHER.to_vec()], vec![other]);
+        let other = computer(&OTHER, Some("10.0.0.2:4000"), Role::Validator);
+        serve_set(&cx, vec![other]);
         let routes = cx.host().stream::<view::methods::HostRoute>();
         cx.open::<Nodes>();
         cx.simulate_touch(touch);
@@ -455,14 +464,14 @@ fn a_key_no_computer_has_is_said_so_once() {
 /// Nodes as it was kept, before anything answers it again.
 fn comes_back(kept: &[u8]) -> TestAppContext {
     let mut cx = TestAppContext::new();
+    cx.host().fills(abi::role::VALIDATORS, Some(VALSET));
     cx.host().never::<ChainStatus>();
     cx.host().never::<Tells<tells::Network>>();
     cx.host().never::<Tells<tells::Traffic>>();
     cx.host().never::<Tells<tells::Storage>>();
-    cx.host().never::<Query<Valset>>();
+    cx.host().never::<Query<Validators>>();
     cx.host().never::<Query<halo_contract::Contract>>();
-    cx.host().never::<Query<blobs_contract::Contract>>();
-    cx.host().never::<Query<identity::Identity>>();
+    cx.host().never::<Query<identity_role::Contract>>();
     cx.restore::<Nodes>(kept).unwrap();
     cx.run_until_parked();
     cx
@@ -534,7 +543,7 @@ fn a_status_refused_to_the_route_here_says_why_there_and_back_leads_to_the_list(
 fn loading_waits_for_the_host() {
     let mut cx = TestAppContext::new();
     node(&mut cx);
-    cx.host().never::<Query<Valset>>();
+    cx.host().never::<Query<Validators>>();
     cx.open::<Nodes>();
     cx.run_until_parked();
     assert!(cx.is_reading("Reading the members"));
@@ -544,7 +553,7 @@ fn loading_waits_for_the_host() {
 fn an_empty_set_says_so() {
     let mut cx = TestAppContext::new();
     node(&mut cx);
-    serve_set(&cx, Vec::new(), Vec::new());
+    serve_set(&cx, Vec::new());
     cx.open::<Nodes>();
     cx.run_until_parked();
     assert!(cx.has_text("No members"));
@@ -555,7 +564,7 @@ fn a_refusal_shows_its_sentence_and_retry_asks_again() {
     let mut cx = TestAppContext::new();
     node(&mut cx);
     cx.host()
-        .refuse::<Query<Valset>>("unavailable", "valset is not running here");
+        .refuse::<Query<Validators>>("unavailable", "valset is not running here");
     cx.open::<Nodes>();
     cx.run_until_parked();
     assert!(cx.has_text("valset is not running here"));
@@ -631,13 +640,13 @@ fn copied(cx: &TestAppContext) -> Option<String> {
 fn a_live_bump_re_reads_and_a_snapshot_restores_the_screen() {
     let mut cx = TestAppContext::new();
     node(&mut cx);
-    let feed = cx.host().stand::<Valset>();
+    let feed = cx.host().stand::<Validators>();
     respond(&mut cx);
     cx.open::<Nodes>();
     cx.run_until_parked();
     click(&mut cx, "nodes-row-0");
-    let moved = membership(&THIS, "10.9.9.9:4000", valset::Role::Validator);
-    serve_set(&cx, vec![THIS.to_vec()], vec![moved]);
+    let moved = computer(&THIS, Some("10.9.9.9:4000"), Role::Validator);
+    serve_set(&cx, vec![moved]);
     feed.moved();
     cx.run_until_parked();
     assert!(shows(&cx, "10.9.9.9:4000") && !shows(&cx, "10.0.0.1:4000"));
@@ -649,9 +658,9 @@ fn a_live_bump_re_reads_and_a_snapshot_restores_the_screen() {
         "the member picked stays picked"
     );
     assert_eq!(
-        restored.host().requests::<Query<Valset>>().len(),
-        2,
-        "the validators and the memberships are both read again, over what the view remembers"
+        restored.host().requests::<Query<Validators>>().len(),
+        1,
+        "the computers are read again, over what the view remembers"
     );
 }
 
@@ -659,15 +668,15 @@ fn a_live_bump_re_reads_and_a_snapshot_restores_the_screen() {
 fn the_set_lands_though_a_valset_head_comes_in_every_block() {
     let mut cx = TestAppContext::new();
     node(&mut cx);
-    let feed = cx.host().stand::<Valset>();
+    let feed = cx.host().stand::<Validators>();
     respond(&mut cx);
     cx.open::<Nodes>();
     cx.run_until_parked();
     feed.moved();
     cx.run_until_parked();
     let one_read = cx.reports().len();
-    let moved = membership(&THIS, "10.9.9.9:4000", valset::Role::Validator);
-    serve_set(&cx, vec![THIS.to_vec()], vec![moved]);
+    let moved = computer(&THIS, Some("10.9.9.9:4000"), Role::Validator);
+    serve_set(&cx, vec![moved]);
     for _ in 0..2 * one_read {
         feed.moved();
         cx.tick(Vec::new());
@@ -679,12 +688,12 @@ fn the_set_lands_though_a_valset_head_comes_in_every_block() {
 fn the_set_stays_when_its_answer_turns_into_a_refusal() {
     let mut cx = TestAppContext::new();
     node(&mut cx);
-    let feed = cx.host().stand::<Valset>();
+    let feed = cx.host().stand::<Validators>();
     respond(&mut cx);
     cx.open::<Nodes>();
     cx.run_until_parked();
     cx.host()
-        .refuse::<Query<Valset>>("unavailable", "valset is not running here");
+        .refuse::<Query<Validators>>("unavailable", "valset is not running here");
     feed.moved();
     cx.run_until_parked();
     assert!(shows(&cx, "10.0.0.1:4000"), "{:?}", cx.texts());

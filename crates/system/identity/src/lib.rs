@@ -13,6 +13,7 @@
 #[macro_use(say)]
 extern crate sentence as _;
 
+mod acting;
 mod agreed;
 mod ahead;
 mod announced;
@@ -21,6 +22,8 @@ mod blocks;
 mod card;
 mod computers;
 mod confirming;
+mod deeds;
+mod described;
 mod devices;
 mod entrusted;
 mod ephemeral;
@@ -47,28 +50,15 @@ pub use rules::account_key;
 
 use std::collections::BTreeSet;
 
-use ::program::BlobId;
+use described::{changed, done_as, node, used};
 
 /// An op as a person reads it: a title and its fields. The source of the
 /// `ducktape.describe` module this program ships (`make wasm-programs`).
 pub fn describe(op: &Op) -> describe::Description {
-    use describe::{To, Value, field};
+    use describe::{Value, field};
     let account = |number: &AccountNumber| field("account", Value::Account(*number));
     let key = |key: &Vec<u8>| field("key", Value::Key(key.clone()));
     let optional = |text: &Option<String>| Value::Text(text.clone().unwrap_or_else(|| "—".into()));
-    let party = |party: &Party| match party {
-        Party::Account(number) => Value::Account(*number),
-        Party::Program(program) => Value::Program(program.clone()),
-    };
-    let answers = |ownership: &Ownership| match ownership {
-        Ownership::Owner => Value::text("its manager"),
-        Ownership::Listed(parties) => Value::List(
-            std::iter::once(Value::text("its manager"))
-                .chain(parties.iter().map(party))
-                .collect(),
-        ),
-        Ownership::Anyone => Value::text("anyone"),
-    };
     let holder = |to: &Holder| match to {
         Holder::Account(number) => Value::Account(*number),
         Holder::Owners => Value::text("whoever owns the network"),
@@ -81,26 +71,29 @@ pub fn describe(op: &Op) -> describe::Description {
         });
         Value::List(ops.collect())
     };
-    let picture_shown = |picture: &Option<BlobId>| match picture {
-        Some(blob) => Value::Hash(blob.digest().to_vec()),
-        None => Value::text("—"),
-    };
     let scheme = |scheme: &abi::Scheme| field("scheme", Value::text(format!("{scheme:?}")));
     let (title, fields) = match op {
         Op::SetStatus {
             account: number,
             text,
-        } => (
-            match text.as_deref().map(str::trim) {
-                None | Some("") => "Clear custom status".into(),
-                Some(_) => "Set custom status".into(),
-            },
-            vec![account(number), field("status", optional(text))],
-        ),
+        } => changed(*number, &[Change::Status(text.clone())]),
         Op::Create { name, scheme: s } => (
             format!("Create · {name}"),
             vec![field("name", Value::text(name)), scheme(s)],
         ),
+        Op::MakeAgent {
+            name,
+            manager,
+            changes,
+        } => {
+            let named = field("name", Value::text(name));
+            let manager = manager.map(|manager| field("manager", Value::Account(manager)));
+            let changes = changes
+                .iter()
+                .flat_map(|change| described::change(change).1);
+            let fields = std::iter::once(named).chain(manager).chain(changes);
+            (format!("Create agent · {name}"), fields.collect())
+        }
         Op::CreateAgent { name } => (
             format!("Create agent · {name}"),
             vec![field("name", Value::text(name))],
@@ -126,40 +119,34 @@ pub fn describe(op: &Op) -> describe::Description {
             "Remove key".into(),
             vec![account(number), field("key", Value::Key(key.clone()))],
         ),
+        Op::SetAccount {
+            account: number,
+            changes,
+        } => changed(*number, changes),
         Op::SetName {
             account: number,
             name,
-        } => (
-            format!("Set name · {name}"),
-            vec![account(number), field("name", Value::text(name))],
-        ),
+        } => changed(*number, &[Change::Name(name.clone())]),
         Op::SetProfile {
             account: number,
-            avatar: picture,
+            avatar,
             bio,
-        } => (
-            "Set profile".into(),
-            vec![
-                account(number),
-                field("avatar", picture_shown(picture)),
-                field("bio", optional(bio)),
-            ],
-        ),
+        } => {
+            let changes = [Change::Avatar(*avatar), Change::Bio(bio.clone())];
+            ("Set profile".into(), changed(*number, &changes).1)
+        }
         Op::SetAvatar {
             account: number,
-            avatar: picture,
-        } => (
-            "Set picture".into(),
-            vec![account(number), field("avatar", picture_shown(picture))],
-        ),
+            avatar,
+        } => changed(*number, &[Change::Avatar(*avatar)]),
         Op::SetLook {
             account: number,
             look,
             picture,
-        } => (
-            format!("Set look · {look:?}"),
-            vec![account(number), field("picture", picture_shown(picture))],
-        ),
+        } => {
+            let (look, picture) = (*look, *picture);
+            changed(*number, &[Change::Look { look, picture }])
+        }
         Op::SetStandIns { faces } => (
             "Set the faces of accounts with no picture".into(),
             vec![field("faces", Value::text(faces.len().to_string()))],
@@ -167,15 +154,17 @@ pub fn describe(op: &Op) -> describe::Description {
         Op::SetBio {
             account: number,
             bio,
-        } => (
-            "Set bio".into(),
-            vec![
-                account(number),
-                field("bio", Value::text(bio.as_deref().unwrap_or("—"))),
-            ],
-        ),
-        Op::Suspend { account: number } => ("Suspend".into(), vec![account(number)]),
-        Op::Resume { account: number } => ("Resume".into(), vec![account(number)]),
+        } => changed(*number, &[Change::Bio(bio.clone())]),
+        Op::Pause {
+            account: number,
+            paused: true,
+        }
+        | Op::Suspend { account: number } => ("Suspend".into(), vec![account(number)]),
+        Op::Pause {
+            account: number,
+            paused: false,
+        }
+        | Op::Resume { account: number } => ("Resume".into(), vec![account(number)]),
         Op::Revoke { account: number } => ("Revoke".into(), vec![account(number)]),
         Op::RevokeMany { accounts } => (
             format!("Revoke {} accounts", accounts.len()),
@@ -187,42 +176,32 @@ pub fn describe(op: &Op) -> describe::Description {
         Op::SetOwnership {
             account: number,
             ownership,
-        } => (
-            "Set who it answers".into(),
-            vec![account(number), field("answers", answers(ownership))],
+        } => changed(
+            *number,
+            &[Change::Answers(Answering::Whole(ownership.clone()))],
         ),
         Op::AnswerParty {
             account: number,
-            party: asked,
+            party,
             answered,
-        } => (
-            match answered {
-                true => "Answer one more".into(),
-                false => "Stop answering".into(),
-            },
-            vec![account(number), field("party", party(asked))],
-        ),
+        } => {
+            let answers = Answering::One {
+                party: party.clone(),
+                answered: *answered,
+            };
+            changed(*number, &[Change::Answers(answers)])
+        }
         Op::NarrowTo {
             account: number,
-            party: asked,
-        } => (
-            "Answer only whom it is told".into(),
-            vec![account(number), field("party", party(asked))],
+            party,
+        } => changed(
+            *number,
+            &[Change::Answers(Answering::NarrowedTo(party.clone()))],
         ),
         Op::SetScript {
             account: number,
             script,
-        } => (
-            "Set script".into(),
-            match script {
-                Some(script) => vec![
-                    account(number),
-                    field("calls", Value::Program(script.calls.clone())),
-                    field("config", Value::text(&script.config)),
-                ],
-                None => vec![account(number), field("script", Value::text("—"))],
-            },
-        ),
+        } => changed(*number, &[Change::Script(script.clone())]),
         Op::SetManager {
             account: number,
             manager,
@@ -454,14 +433,21 @@ pub fn describe(op: &Op) -> describe::Description {
             },
             vec![account(number)],
         ),
-        Op::NodeAccount { key, active } => (
-            "Node account".into(),
-            vec![
-                field("key", Value::Key(key.clone())),
-                field("acts", Value::Text(active.to_string())),
-            ],
-        ),
-        Op::NodeInvited {
+        Op::SetComputer {
+            key,
+            to: Computer::Acts,
+        }
+        | Op::NodeAccount { key, active: true } => node(key, true),
+        Op::SetComputer {
+            key,
+            to: Computer::Stopped,
+        }
+        | Op::NodeAccount { key, active: false } => node(key, false),
+        Op::SetComputer {
+            key,
+            to: Computer::Invited { name, invite, .. },
+        }
+        | Op::NodeInvited {
             key, name, invite, ..
         } => (
             format!("Node by invite · {name}"),
@@ -470,7 +456,17 @@ pub fn describe(op: &Op) -> describe::Description {
                 field("invite", Value::Key(invite.clone())),
             ],
         ),
-        Op::AddEphemeralKey {
+        Op::SetEphemeralKey {
+            key,
+            opens:
+                Some(Opening {
+                    place,
+                    rights,
+                    until,
+                    proof: _,
+                }),
+        }
+        | Op::AddEphemeralKey {
             key,
             place,
             rights,
@@ -517,7 +513,7 @@ pub fn describe(op: &Op) -> describe::Description {
             },
             keys.iter().map(key).collect(),
         ),
-        Op::RemoveEphemeralKey { key } => (
+        Op::SetEphemeralKey { key, opens: None } | Op::RemoveEphemeralKey { key } => (
             "Close a link".into(),
             vec![field("link", Value::Key(key.clone()))],
         ),
@@ -575,35 +571,29 @@ pub fn describe(op: &Op) -> describe::Description {
                 ),
             ],
         ),
+        Op::ActAs {
+            account: person,
+            by,
+            what: Doing::Ops(ops),
+        } => done_as(*person, *by, ops),
         Op::ActFor {
             account: person,
             program,
             op,
-        } => (
-            "Act as someone who let you".into(),
-            vec![
-                field("as", Value::Account(*person)),
-                field(
-                    "op",
-                    Value::Op {
-                        to: To::Program(program.clone()),
-                        op: op.clone(),
-                    },
-                ),
-            ],
-        ),
+        } => {
+            let (program, op) = (program.clone(), op.clone());
+            done_as(*person, None, &[WholeOp { program, op }])
+        }
+        Op::ActAs {
+            account: person,
+            by,
+            what: Doing::Own(op),
+        } => used(*person, *by, op),
         Op::UseEntrusted {
             account: person,
             by,
             op,
-        } => (
-            "Use what someone was let do".into(),
-            vec![
-                field("as", Value::Account(*person)),
-                field("by", Value::Account(*by)),
-                field("op", Value::text(op)),
-            ],
-        ),
+        } => used(*person, Some(*by), op),
         Op::AgreeAhead { others } => {
             let others = others.iter().copied().map(Value::Account);
             (
@@ -620,20 +610,7 @@ pub fn describe(op: &Op) -> describe::Description {
             account: person,
             by,
             ops,
-        } => {
-            let ops = ops.iter().map(|WholeOp { program, op }| Value::Op {
-                to: To::Program(program.clone()),
-                op: op.clone(),
-            });
-            (
-                "Do what someone agreed to ahead".into(),
-                vec![
-                    field("as", Value::Account(*person)),
-                    field("asked by", Value::Account(*by)),
-                    field("ops", Value::List(ops.collect())),
-                ],
-            )
-        }
+        } => done_as(*person, Some(*by), ops),
         Op::AskToJoin { scheme: s, .. } => ("Ask to join an account".into(), vec![scheme(s)]),
         Op::StopAsking { request } => (
             "Stop asking to join an account".into(),

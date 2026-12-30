@@ -1,6 +1,6 @@
 //! What an upgrade does before anyone meets the new code: the rows earlier builds kept are brought to
 //! what this one reads, a page a run.
-use ::program::{Error, ExecCtx};
+use ::program::{Error, ExecCtx, Range, wrong_state};
 use moves::Move;
 
 use crate::finding::{ARCHIVED_BY_NAME, ARCHIVED_NOTED, BY_NAME, NOTED};
@@ -20,7 +20,59 @@ pub(crate) const ASKS: &[&str] = &[hierarchy_trait::NAME];
 /// How far the walks that seated everyone in the rooms from before seats, and took some back, got.
 const SEATING: &[&str] = &["joined-everyone", "unjoined-revoked", "unjoined-uninvolved"];
 
-const ROOMS_HANDED_ON: &str = "rooms handed to another owner";
+/// Where an early build kept what is said in rooms itself, and how far it had been handed over: the
+/// hand-over left none of these.
+const OLD_MESSAGES: [&[u8]; 27] = [
+    b"head/",
+    b"emoji/",
+    b"notices/",
+    b"saved/",
+    b"sealed-reader/",
+    b"mls-device-key-package/",
+    b"mls-device-room/",
+    b"room-word/",
+    b"mls-key-package/",
+    b"reply/",
+    b"answered/",
+    b"participant/",
+    b"posted/",
+    b"mentioned/",
+    b"lease/",
+    b"root/",
+    b"attached/",
+    b"posted-in/",
+    b"open-ask/",
+    b"ask-thread/",
+    b"waiting-since/",
+    b"answers/",
+    b"place-watcher/",
+    b"posted-in-filled",
+    b"index-built",
+    b"mls-swept",
+    b"handed-through",
+];
+
+/// What it kept there of each room, which was handed over with the room's messages: a row left is of a
+/// room where nothing had been said, and nobody reads it.
+const OF_SILENT_ROOMS: &[&str] = &[
+    "stored/",
+    "message-id/",
+    "client/",
+    "reaction/",
+    "listener/",
+    "listening/",
+    "watcher/",
+    "watching/",
+    "word/",
+    "saved-at/",
+    "room-epoch/",
+    "wrap/",
+    "sealed-body/",
+    "mls-body/",
+    "mls-group/",
+    "mls-commit/",
+    "mls-welcome/",
+];
 
 pub(crate) const NAME_ROWS_A_PAGE: usize = 100;
 
@@ -36,9 +88,6 @@ pub(crate) const MOVES: &[Move] = &[
         OPENED_NOTED.put(ctx, &JoinWalk::Done)
     })
     .refilling(&[OPENED.table()]),
-    Move::new("history handed to conversations", |ctx, after| {
-        Ok(moves::more(crate::discussed::hand_over(ctx, after)?))
-    }),
     Move::new("rooms by every part of their name", |ctx, _| {
         Ok(moves::more(!crate::finding::note_page(ctx, 50)?))
     })
@@ -60,8 +109,15 @@ pub(crate) const MOVES: &[Move] = &[
     })
     .whole_at(shown::NOTED.table(), |ctx| shown::NOTED.begun(ctx))
     .refilling(&[shown::SHOWN.table()]),
-    Move::new(ROOMS_HANDED_ON, |ctx, after| whose::page(ctx, after, 50))
-        .refilling(&[whose::HANDED_TO.table()]),
+    Move::new("rooms handed to another owner", |ctx, after| {
+        whose::page(ctx, after, 50)
+    })
+    .refilling(&[whose::HANDED_TO.table()]),
+    Move::new(
+        "what was kept of rooms nothing was said in let go",
+        |ctx, after| Ok(moves::clear(ctx, OF_SILENT_ROOMS, after, 50)),
+    )
+    .out_of(OF_SILENT_ROOMS),
     Move::new("seating walks let go", |ctx, after| {
         Ok(moves::clear(ctx, SEATING, after, 50))
     })
@@ -73,12 +129,24 @@ pub(crate) const MOVES: &[Move] = &[
     .out_of(&[crate::arriving::COPIES_ALL_SHARED.prefix()]),
 ];
 
-pub(crate) fn upgraded(ctx: &ExecCtx) -> Result<(), Error> {
-    crate::discussed::discuss(ctx)?;
-    let is_told_only_from_now = whose::has_hand_overs_told(ctx)?;
-    if is_told_only_from_now {
-        moves::begin_again(ctx, MOVES, ROOMS_HANDED_ON);
+/// Refuses this code on a network whose chat still keeps messages: the one it runs hands them over
+/// first, and none is lost.
+fn holds_no_messages(ctx: &ExecCtx) -> Result<(), Error> {
+    for prefix in OLD_MESSAGES {
+        let first = ctx.scan(Range::prefix(prefix).limit(1));
+        if !first.is_empty() {
+            return Err(wrong_state(
+                "Chat still keeps messages itself here. Take the version before this one first: it \
+                 hands them over, and none is lost.",
+            ));
+        }
     }
+    Ok(())
+}
+
+pub(crate) fn upgraded(ctx: &ExecCtx) -> Result<(), Error> {
+    holds_no_messages(ctx)?;
+    crate::sealing::register(ctx)?;
     moves::land(ctx, ASKS, &Op::CarryOn, work)
 }
 

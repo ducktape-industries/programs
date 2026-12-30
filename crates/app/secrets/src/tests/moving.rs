@@ -2,7 +2,7 @@
 //! file, its slot goes with the last, and its owner hears to change it.
 use ::program::implements::Called;
 use ::program::within::Sealed;
-use awaits_contract::{Op as Awaits, WorkEnd};
+use awaits_role::{Op as Awaits, WorkEnd};
 use moves::walked;
 use notifier_trait::Reason;
 

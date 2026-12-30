@@ -193,7 +193,7 @@ fn noted(ctx: &QueryCtx, mail: Mail) -> Result<Sealed, Error> {
     let (form, message) = match noted.sealed.is_earlier() {
         true => (Noted::FORM, abi::encode(&noted)),
         false => {
-            let by = ctx.env().role(encryption_contract::ROLE)?.to_string();
+            let by = ctx.env().role(encryption_role::ROLE)?.to_string();
             (NotedBy::FORM, abi::encode(&NotedBy { by, mail: noted }))
         }
     };

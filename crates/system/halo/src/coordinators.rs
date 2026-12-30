@@ -3,8 +3,8 @@
 //! by one, from where the founding left it. And those of them the network is found by its link
 //! through, which the vote chooses apart: such a one keeps the network, one listed keeps nothing.
 
+use crate::tables::{COORDINATORS, OPENS_BY_LINK};
 use ::program::{Error, ExecCtx, QueryCtx, invalid};
-use halo_contract::tables::{COORDINATORS, OPENS_BY_LINK};
 
 use crate::placements::voted;
 use crate::{Coordinator, Coordinators, MAX_PAGE};

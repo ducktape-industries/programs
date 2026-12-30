@@ -4,7 +4,7 @@
 use abi::AccountNumber;
 use abi::open::{Later, Open};
 use borsh::{BorshDeserialize, BorshSchema, BorshSerialize};
-use notifier_trait::{Actor, Change, Object, Panel, PanelRow, PanelsFor, Reason, Said, Words};
+use notifier_trait::{Actor, Change, Object, PanelRow, PanelsFor, Reason, Said, Words};
 use program::within::{Sealed, ask, call_of, filled_by, wanted_of};
 use program::{Error, ExecCtx, MessageId, ProgramId, QueryCtx};
 pub use store::{PageRequest, PageRows};
@@ -116,7 +116,7 @@ pub struct Told {
 }
 
 /// A page of what an account was told, oldest first, each notice finished and the quiet ones left out.
-#[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
+#[derive(Clone, Debug, Default, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
 pub struct ToldPage {
     pub height: u64,
     pub items: Vec<Open<Told>>,
@@ -125,13 +125,34 @@ pub struct ToldPage {
     pub through: u64,
     /// Whether the account has notices past `through`.
     pub more: bool,
+    /// Through which notice a device of the account's showed them (`Received`).
+    pub received: Option<u64>,
+    /// The key of the device that did, where one signed it.
+    pub received_on: Option<Vec<u8>>,
 }
 
-/// One reason an account asks to be alerted of a program's notices for, beside what it alerts of by itself.
+/// A notice that rings or alerts, or one that took such a one back, as whoever wakes the phones of the
+/// account it is to needs it: what it says is `Told`'s.
 #[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
-pub struct AlertOf {
-    pub program: ProgramId,
-    pub reason: Reason,
+pub struct Carried {
+    pub number: u64,
+    pub account: AccountNumber,
+    pub strength: Strength,
+    /// For what took a notice back, the number of the notice it ends.
+    pub ends: Option<u64>,
+    pub actor: Actor,
+    /// The block it was told in.
+    pub height: u64,
+}
+
+#[derive(Clone, Debug, Default, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
+pub struct ToCarry {
+    pub items: Vec<Open<Carried>>,
+    /// The last notice this went through, those no phone is woken for among them: what its reader goes on
+    /// after.
+    pub through: u64,
+    /// The newest notice there is, whomever it is to.
+    pub newest: u64,
 }
 
 /// How far an account has read one place, under a name and in bytes only its own devices make out.
@@ -160,12 +181,6 @@ pub enum Op {
     /// The sending account's device showed its notices through this number, so no other tells it of
     /// them as new.
     Received { through: u64 } = 1,
-    /// The sending account is alerted of `program`'s notices for these reasons too, and for no other it
-    /// asked of that program before.
-    AlertMeOf {
-        program: ProgramId,
-        reasons: Vec<Reason>,
-    } = 2,
 }
 
 #[derive(
@@ -179,34 +194,29 @@ pub enum Query {
     #[ask(Reply::Concerned(Vec<Relation>))]
     Concerned { object: Object } = 0,
     /// What an account was told after notice `after`; with none, the newest of what stands now, and
-    /// the number everything told later comes after.
+    /// the number everything told later comes after. Answered to the account, and to the program at the
+    /// role `push`, which puts it in the letter that wakes a phone.
     #[ask(Reply::Told(ToldPage))]
     Told {
         account: AccountNumber,
         after: Option<u64>,
         limit: Option<u64>,
     } = 1,
-    /// Through which notice a device of the account's showed them.
-    #[ask(Reply::Received(Option<u64>))]
-    Received { account: AccountNumber } = 2,
-    #[ask(Reply::Alerts(PageRows<AlertOf>))]
-    Alerts {
-        account: AccountNumber,
-        page: PageRequest,
-    } = 3,
-    /// What stands for an account at a glance, of each program that has something to show.
-    #[ask(Reply::Panels(Vec<(ProgramId, Open<Panel>)>))]
-    Panels { of: PanelsFor } = 4,
     /// What waits on an account's own answer, newest first, of each program that has some.
     #[ask(Reply::Asks(Vec<(ProgramId, Open<PanelRow>)>))]
-    Asks { of: PanelsFor } = 5,
+    Asks { of: PanelsFor } = 2,
     /// How far the account has read, a row a place, those kept after number `after`.
     #[ask(Reply::Reads(PageRows<KeptRead>))]
     Reads {
         account: AccountNumber,
         after: u64,
         page: PageRequest,
-    } = 6,
+    } = 3,
+    /// Of the `limit` notices after number `after`, whomever they are to, those that phones are woken for;
+    /// with a limit of 0 the newest number alone. Answered to the program at the role `push`, which follows
+    /// it (the trait `followed`) and so is woken by each notice.
+    #[ask(Reply::ToCarry(ToCarry))]
+    ToCarry { after: u64, limit: u64 } = 4,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
@@ -215,19 +225,15 @@ pub enum Query {
 pub enum Reply {
     Concerned(Vec<Relation>) = 0,
     Told(ToldPage) = 1,
-    Received(Option<u64>) = 2,
-    Alerts(PageRows<AlertOf>) = 3,
-    Panels(Vec<(ProgramId, Open<Panel>)>) = 4,
-    Asks(Vec<(ProgramId, Open<PanelRow>)>) = 5,
-    Reads(PageRows<KeptRead>) = 6,
+    Asks(Vec<(ProgramId, Open<PanelRow>)>) = 2,
+    Reads(PageRows<KeptRead>) = 3,
+    ToCarry(ToCarry) = 4,
 }
 
 pub trait Notifications {
     fn report(ctx: &ExecCtx, reports: Vec<Report>) -> Result<(), Error>;
 
     fn received(ctx: &ExecCtx, through: u64) -> Result<(), Error>;
-
-    fn alert_me_of(ctx: &ExecCtx, program: ProgramId, reasons: Vec<Reason>) -> Result<(), Error>;
 
     fn concerned(ctx: &QueryCtx, object: Object) -> Result<Vec<Relation>, Error>;
 
@@ -238,16 +244,6 @@ pub trait Notifications {
         limit: Option<u64>,
     ) -> Result<ToldPage, Error>;
 
-    fn received_by(ctx: &QueryCtx, account: AccountNumber) -> Result<Option<u64>, Error>;
-
-    fn alerts(
-        ctx: &QueryCtx,
-        account: AccountNumber,
-        page: &PageRequest,
-    ) -> Result<PageRows<AlertOf>, Error>;
-
-    fn panels(ctx: &QueryCtx, of: PanelsFor) -> Result<Vec<(ProgramId, Open<Panel>)>, Error>;
-
     fn asks(ctx: &QueryCtx, of: PanelsFor) -> Result<Vec<(ProgramId, Open<PanelRow>)>, Error>;
 
     fn reads(
@@ -256,13 +252,14 @@ pub trait Notifications {
         after: u64,
         page: &PageRequest,
     ) -> Result<PageRows<KeptRead>, Error>;
+
+    fn to_carry(ctx: &QueryCtx, after: u64, limit: u64) -> Result<ToCarry, Error>;
 }
 
 pub fn take<N: Notifications>(ctx: &ExecCtx, op: Op) -> Result<(), Error> {
     match op {
         Op::Report { reports } => N::report(ctx, reports),
         Op::Received { through } => N::received(ctx, through),
-        Op::AlertMeOf { program, reasons } => N::alert_me_of(ctx, program, reasons),
     }
 }
 
@@ -274,15 +271,13 @@ pub fn answer<N: Notifications>(ctx: &QueryCtx, query: Query) -> Result<Reply, E
             after,
             limit,
         } => Reply::Told(N::told(ctx, account, after, limit)?),
-        Query::Received { account } => Reply::Received(N::received_by(ctx, account)?),
-        Query::Alerts { account, page } => Reply::Alerts(N::alerts(ctx, account, &page)?),
-        Query::Panels { of } => Reply::Panels(N::panels(ctx, of)?),
         Query::Asks { of } => Reply::Asks(N::asks(ctx, of)?),
         Query::Reads {
             account,
             after,
             page,
         } => Reply::Reads(N::reads(ctx, account, after, &page)?),
+        Query::ToCarry { after, limit } => Reply::ToCarry(N::to_carry(ctx, after, limit)?),
     })
 }
 
@@ -332,7 +327,7 @@ pub fn reporting(ctx: &QueryCtx, reports: Vec<Report>) -> Option<(ProgramId, Vec
 pub mod answers {
     pub use abi::AccountNumber;
     pub use abi::open::Open;
-    pub use notifier_trait::{Object, Panel, PanelRow, PanelsFor, Reason};
+    pub use notifier_trait::{Object, PanelRow, PanelsFor};
     pub use program::{Error, ExecCtx, ProgramId, QueryCtx};
 }
 
@@ -342,7 +337,7 @@ impl Op {
     pub fn reported(self) -> Vec<Report> {
         match self {
             Self::Report { reports } => reports,
-            Self::Received { .. } | Self::AlertMeOf { .. } => Vec::new(),
+            Self::Received { .. } => Vec::new(),
         }
     }
 }
@@ -355,14 +350,6 @@ macro_rules! tells_no_one {
         fn received(
             _: &$crate::answers::ExecCtx,
             _: u64,
-        ) -> ::core::result::Result<(), $crate::answers::Error> {
-            Ok(())
-        }
-
-        fn alert_me_of(
-            _: &$crate::answers::ExecCtx,
-            _: $crate::answers::ProgramId,
-            _: Vec<$crate::answers::Reason>,
         ) -> ::core::result::Result<(), $crate::answers::Error> {
             Ok(())
         }
@@ -381,42 +368,9 @@ macro_rules! tells_no_one {
             _: Option<u64>,
         ) -> ::core::result::Result<$crate::ToldPage, $crate::answers::Error> {
             Ok($crate::ToldPage {
-                height: 0,
-                items: Vec::new(),
                 through: after.unwrap_or_default(),
-                more: false,
+                ..Default::default()
             })
-        }
-
-        fn received_by(
-            _: &$crate::answers::QueryCtx,
-            _: $crate::answers::AccountNumber,
-        ) -> ::core::result::Result<Option<u64>, $crate::answers::Error> {
-            Ok(None)
-        }
-
-        fn alerts(
-            _: &$crate::answers::QueryCtx,
-            _: $crate::answers::AccountNumber,
-            _: &$crate::PageRequest,
-        ) -> ::core::result::Result<$crate::PageRows<$crate::AlertOf>, $crate::answers::Error> {
-            Ok($crate::PageRows {
-                items: Vec::new(),
-                next: None,
-            })
-        }
-
-        fn panels(
-            _: &$crate::answers::QueryCtx,
-            _: $crate::answers::PanelsFor,
-        ) -> ::core::result::Result<
-            Vec<(
-                $crate::answers::ProgramId,
-                $crate::answers::Open<$crate::answers::Panel>,
-            )>,
-            $crate::answers::Error,
-        > {
-            Ok(Vec::new())
         }
 
         fn asks(
@@ -441,6 +395,17 @@ macro_rules! tells_no_one {
             Ok($crate::PageRows {
                 items: Vec::new(),
                 next: None,
+            })
+        }
+
+        fn to_carry(
+            _: &$crate::answers::QueryCtx,
+            after: u64,
+            _: u64,
+        ) -> ::core::result::Result<$crate::ToCarry, $crate::answers::Error> {
+            Ok($crate::ToCarry {
+                through: after,
+                ..Default::default()
             })
         }
     };

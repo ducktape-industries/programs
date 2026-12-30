@@ -3,7 +3,7 @@
 //! sweep at 360, 390 and 430.
 use super::voting::{joined, one_vote_for_the_resident, sheet, submitted};
 use super::*;
-use valset::{Motion, Voted};
+use validators_role::{Motion, Voted};
 use view::methods::{HostBefore, HostNavigate, HostReturn, HostRoute, Navigation, Submit};
 use view::testing;
 
@@ -93,7 +93,7 @@ fn a_vote_that_brings_the_last_one_asks_first_and_back_sends_nothing() {
 fn a_landed_vote_says_so_on_the_page_it_was_pressed_on_only() {
     let mut cx = voter();
     cx.host()
-        .handle::<Submit<Valset>>(|_| Ok(testing::applied(abi::encode(&Voted::Enacted))));
+        .handle::<Submit<Validators>>(|_| Ok(testing::applied(abi::encode(&Voted::Enacted))));
     click(&mut cx, "nodes-row-1");
     click(&mut cx, "nodes-demote");
     click(&mut cx, "nodes-confirm-yes");

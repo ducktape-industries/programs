@@ -12,7 +12,8 @@ mod told;
 pub mod tool;
 
 pub use contract::*;
-pub use conversation::{NOTICE, change_conversation, change_id, change_named};
+pub use conversation::{NOTICE, change_conversation, change_named};
+pub use forge_trait::{CHANGE_KIND, change_id};
 pub use links::{
     Named, RefKind, change_link, change_path, change_title, check_path, commit_path, line_range,
     names_a_commit,
@@ -23,8 +24,6 @@ pub use told::REVIEW;
 pub const PROGRAM: &str = "ducktape-industries/forge";
 
 pub const ROLE: &str = abi::role::FORGE;
-
-pub const CHANGE_KIND: &str = "change";
 
 pub fn repo_link(authority: &str, repo: &str) -> Option<String> {
     ducklink::path(PROGRAM, &[]).map(|forge| format!("duck://{authority}/{forge}/{repo}"))
@@ -127,28 +126,6 @@ fn op_variants_only_append() {
             "ChangeRetarget",
             "TellApproval",
             "LivesAt",
-        ]
-    );
-}
-
-#[test]
-fn watched_variants_only_append() {
-    assert_eq!(
-        describe::variants::<Watched>(),
-        [
-            "Moved",
-            "Opened",
-            "-",
-            "Closed",
-            "Merged",
-            "Reviewed",
-            "-",
-            "Dispatched",
-            "Status",
-            "Edited",
-            "Head",
-            "Staged",
-            "Left",
         ]
     );
 }

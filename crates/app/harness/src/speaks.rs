@@ -162,7 +162,8 @@ pub(crate) fn taking_refused(
     if !is_among_its_own {
         return Ok(());
     }
-    let at = crate::place_names::address(ctx, place.thread_address(place.root()))?;
+    let place = crate::place_names::place(ctx, place)?;
+    let at = place.thread_address(place.root());
     let has = match takes_from_whoever_is_bound {
         true => holding(ctx, agent, &at)?,
         false => having(ctx, agent, &at)?,

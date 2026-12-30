@@ -1,12 +1,13 @@
-//! Whichever program a role reaches: `programs` says who fills it, and what a view asks or sends by the
-//! role's trait, or asks of a contract that is asked by its role, goes there. The answer stands in a read,
-//! which runs again when the role changes hands; `cx.follow_seat` keeps the program for a link.
+//! Whichever program fills a role: `programs`, under that name, says who does, and what a view asks or
+//! sends by the role's own crate or its trait goes there. The answer stands in a read that asks by one, so
+//! the read runs again when the role changes hands; `cx.follow_seat` keeps the program at hand for a link
+//! a view draws, frames or copies ([`Seat::mint`]), since a link names a program and never a role.
 use std::future::Future;
 
-use programs_contract::ask;
+use programs_role::ask;
 use serde::{Deserialize, Serialize};
 
-use crate::asks::Alike;
+use crate::asks::{Alike, Memory};
 use crate::host::{Ended, Error, Host};
 use crate::methods::{BulkStep, Call, Method, NamedSubmit, Query, Submitted};
 use crate::standing::{answered, says_the_same};
@@ -31,10 +32,11 @@ impl Addressed {
     }
 }
 
-const fn seat_of<P: Interface>() -> Option<&'static str> {
-    match P::IS_ASKED_BY_ROLE {
-        true => P::ROLE,
-        false => None,
+/// The role whose program is asked what `P` is; none for a program asked by its own name.
+pub(crate) const fn seat_of<P: Interface>() -> Option<&'static str> {
+    match (P::TRAIT, P::BY_ROLE) {
+        (None, false) => None,
+        _ => P::ROLE,
     }
 }
 
@@ -45,6 +47,23 @@ fn to(call: &[u8], program: &str) -> Result<Vec<u8>, Error> {
         target: program.to_owned(),
         ..call
     }))
+}
+
+impl Memory {
+    /// What was last heard of a question such as `A`, from whichever program filled its role by then.
+    pub(crate) fn said_of<A: Ask>(&self) -> Vec<A::Reply> {
+        let filled = self.said_by(abi::role::PROGRAMS);
+        let mut filled = (filled.iter()).filter_map(|said| answered::<ask::Filled>(said).ok());
+        let seats = filled.next().unwrap_or_default();
+        let seat = seats
+            .into_iter()
+            .find(|filled| Some(filled.role.as_str()) == seat_of::<A::Program>());
+        let said = seat.map(|seat| self.said_by(&seat.program));
+        let said = said.unwrap_or_default();
+        (said.iter())
+            .filter_map(|said| answered::<A>(said).ok())
+            .collect()
+    }
 }
 
 impl Host {
@@ -115,7 +134,7 @@ impl Host {
         }
     }
 
-    /// Sends an op of a role's trait to the program that fills the role.
+    /// Sends an op of a role, by its own crate or its trait, to the program that fills the role.
     pub fn send<A: Act>(
         &self,
         act: A,
@@ -124,7 +143,7 @@ impl Host {
         async move { sent.await.1 }
     }
 
-    /// Sends an op of a role's trait, and says how it ended, as [`Self::ended`] does.
+    /// Sends an op of a role, and says how it ended, as [`Self::ended`] does.
     pub fn act<A: Act>(&self, act: A) -> impl Future<Output = Ended> + 'static + use<A> {
         let (host, sent) = (self.clone(), self.sent(act));
         async move {
@@ -133,8 +152,7 @@ impl Host {
         }
     }
 
-    /// Sends an op of a role's trait to `program`, which keeps what the op names whoever fills the role by
-    /// now.
+    /// Sends an op of a role to `program`, which keeps what the op names whoever fills the role by now.
     pub fn send_to<A: Act>(
         &self,
         program: &str,
@@ -142,10 +160,10 @@ impl Host {
     ) -> impl Future<Output = Result<Submitted, Error>> + 'static + use<A> {
         program::asks::act::<A>();
         let op: <A::Program as Interface>::Op = act.into();
-        self.ask::<NamedSubmit>(Call::op::<A::Program>(program, &op))
+        self.ask::<NamedSubmit>(Call::unmarked::<A::Program>(program, &op))
     }
 
-    /// An op of a role's trait as a step of one bulk ([`crate::bulk::send`]).
+    /// An op of a role as a step of one bulk ([`crate::bulk::send`]).
     pub fn step<A: Act>(
         &self,
         act: A,
@@ -154,8 +172,8 @@ impl Host {
         async move { addressed.await.map(BulkStep::from) }
     }
 
-    /// An op of a role's trait as the call of whichever program fills it, for a method of the host's that
-    /// sends one itself.
+    /// An op of a role as the call of whichever program fills it, for a method of the host's that sends
+    /// one itself.
     pub fn addressed<A: Act>(
         &self,
         act: A,
@@ -164,7 +182,7 @@ impl Host {
         program::asks::act::<A>();
         let role = seat_of::<A::Program>().unwrap_or_default();
         let op: <A::Program as Interface>::Op = act.into();
-        let call = Call::op::<A::Program>(role, &op);
+        let call = Call::unmarked::<A::Program>(role, &op);
         let seat = self.seat(role);
         async move {
             let target = seat.await?;
@@ -172,7 +190,7 @@ impl Host {
         }
     }
 
-    /// The program an op of a trait went to, and what became of it.
+    /// The program an op of a role went to, and what became of it.
     fn sent<A: Act>(
         &self,
         act: A,
@@ -200,6 +218,12 @@ pub struct Seat {
 impl Seat {
     pub fn program(&self) -> Option<&str> {
         self.program.ready()?.as_deref()
+    }
+
+    /// A link to what the program that fills the role shows at `tail`: none while that is unread, or where
+    /// none does.
+    pub fn mint(&self, chain: &str, tail: &[&str]) -> Option<String> {
+        ducklink::mint(chain, self.program()?, tail)
     }
 
     /// Whether it was read, and no program fills the role here.

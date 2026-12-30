@@ -232,10 +232,10 @@ fn issue(chain: &MockChain, account: u64, name: &str) -> u64 {
 }
 
 fn an_agent_there(chain: &MockChain, account: u64, name: &str) -> u64 {
-    let active = identity_contract::Nature::Agent {
-        standing: identity_contract::Standing::Active,
+    let active = identity_role::Nature::Agent {
+        standing: identity_role::Standing::Active,
     };
-    let card = identity_contract::Crossing {
+    let card = identity_role::Crossing {
         name: name.into(),
         avatar: None,
         updated_at: 1,

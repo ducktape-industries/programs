@@ -8,7 +8,7 @@ use std::collections::BTreeSet;
 
 use ::program::{Ctx, Error, ExecCtx, Principal, QueryCtx, all, invalid, unexpected_reply};
 use borsh::{BorshDeserialize, BorshSchema, BorshSerialize};
-use identity_contract::{AccountNumber, Nature, Standing};
+use identity_role::{AccountNumber, Nature, Standing};
 use messaging_trait::message::{RoomMention, Status, room_mentions};
 use messaging_trait::{
     ACCESS_KIND, AccessChanged, Address, Hears, Message, POSTED_KIND, Posted, Resource, Which,
@@ -35,16 +35,9 @@ pub(crate) type Part = (String, Option<u64>);
 type Stopped = (AccountNumber, Standing);
 pub type Handoff = (String, Option<u64>, AccountNumber);
 
-/// And lets go of the watch a harness from before the subscriptions role kept in conversations.
-#[allow(deprecated)]
 pub(crate) fn watch_posts(ctx: &ExecCtx) -> Result<(), Error> {
     let everywhere = subscriptions_trait::Place::at_role::<messaging_trait::Op>(Vec::new());
     subscriptions_trait::subscribe(ctx, everywhere, subscriptions_trait::Hears::All)?;
-    let conversations = ::conversations_contract::PROGRAM;
-    if ctx.code_of(conversations)?.is_some() {
-        let unwatch = ::conversations_contract::Op::DropWatches;
-        ctx.emit(conversations, &unwatch, ::program::Reply::None);
-    }
     Ok(())
 }
 
@@ -250,7 +243,7 @@ fn passed(ctx: &ExecCtx, posted: Posted) -> Result<Option<Passed>, Error> {
     Ok(Some(Passed {
         author,
         message_id: posted.message_id,
-        room: crate::rooms::room(&row),
+        room: crate::timelines::room(&row),
         takers,
         not_taken,
     }))
@@ -346,8 +339,9 @@ fn answered_in(
 }
 
 pub(crate) fn buried_threads(ctx: &QueryCtx, agent: AccountNumber, row: &Message) -> Vec<Address> {
-    let at = crate::rooms::thread_at(crate::rooms::address(row), row.thread());
-    crate::buried::spoken_for(ctx, agent, &at, &row.blocks, Some(row.seq))
+    let at = crate::timelines::thread_at(crate::timelines::address(row), row.thread());
+    let links = crate::messages::links_in(row);
+    crate::buried::spoken_for(ctx, agent, &at, &links, Some(row.seq))
 }
 
 fn stopped(place: &Gathered, tags: &[AccountNumber]) -> Result<Vec<Stopped>, Error> {
@@ -383,7 +377,10 @@ fn say_not_taken(
                 .map(|who| who.name)
                 .unwrap_or_default(),
             standing,
-            place: Some(crate::Place::at(&crate::rooms::room(row), row.thread())?),
+            place: Some(crate::Place::at(
+                &crate::timelines::room(row),
+                row.thread(),
+            )?),
             seq: row.seq,
         };
         say(ctx, &mut thread, Body::Harness { notice })?;
@@ -413,7 +410,7 @@ fn spoke_last(
 /// Where what is said beside `row` belongs: its thread, or the whole place where none are kept.
 pub(crate) fn beside(row: &Message) -> Address {
     let discussion = discussion(row, row.takes_threads());
-    crate::rooms::thread_at(crate::rooms::address(row), discussion)
+    crate::timelines::thread_at(crate::timelines::address(row), discussion)
 }
 
 pub(crate) fn discussed_at(row: &Message) -> String {
@@ -606,7 +603,7 @@ pub(crate) fn is_a_program(ctx: &QueryCtx, account: AccountNumber) -> Result<boo
 }
 
 fn nature(ctx: &QueryCtx, number: AccountNumber) -> Result<Option<Nature>, Error> {
-    use identity_contract::{Query, Reply};
+    use identity_role::{Query, Reply};
     let identity = &ctx.env().role(abi::role::IDENTITY)?.clone();
     match ctx.query::<Query, Reply>(identity, &Query::Crossing { number })? {
         Reply::Crossing(card) => Ok(card.and_then(|card| card.read()?.nature.read())),

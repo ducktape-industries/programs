@@ -273,7 +273,7 @@ fn one_program_packs_to_the_bytes_the_bundle_holds_for_it() {
     assert_eq!(founding::module("chat").unwrap(), Some("chat_view"));
     assert_eq!(founding::module("files").unwrap(), Some("files_view"));
     assert_eq!(founding::module("pages").unwrap(), Some("pages_view"));
-    assert_eq!(founding::module("egress").unwrap(), None);
+    assert_eq!(founding::module("awaits").unwrap(), None);
     assert_eq!(founding::module("compute").unwrap(), Some("compute_view"));
     for program in founding::UNFOUNDED {
         let view = founding::module(program).unwrap();

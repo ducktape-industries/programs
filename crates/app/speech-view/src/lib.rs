@@ -10,9 +10,8 @@ use std::fmt::Display;
 use std::rc::Rc;
 
 use agents_trait::Whom;
-use huddle_contract::Lent;
-use identity_contract::Sort;
-use messaging_trait::{PageRequest, Principal};
+use identity_role::Sort;
+use messaging_trait::{Address, PageRequest, Places, Principal};
 use resource_trait::{Resource, To};
 use rooms_trait::direct;
 use serde::{Deserialize, Serialize};
@@ -24,6 +23,7 @@ use view::methods::{
 use view::nobody::Nobody;
 use view::prelude::*;
 use view::{Ended, Paged};
+use voice_agents_trait::Lent;
 
 pub mod call;
 mod heard;
@@ -296,11 +296,12 @@ async fn huddles_room(
 ) -> Result<HuddlesRoom, Error> {
     let keeper = host.seat(rooms_trait::NAME).await?;
     let room = rooms_trait::room(&keeper, &channel);
-    let sealed = messaging_trait::ask::Sealed {
-        resource: room.clone(),
-        seq: None,
+    let head = messaging_trait::ask::Heads {
+        of: Places::one(Address::of(room.clone())),
+        page: PageRequest::first(1),
     };
-    let is_encrypted = host.query(sealed).await?.is_some();
+    let head = (host.query(head).await?.items.first()).and_then(|head| head.read());
+    let is_encrypted = head.and_then(|head| head.sealed).unwrap_or(false);
     let barred = match with {
         Some(agent) => barred(host, room, agent).await?,
         None => None,
@@ -401,10 +402,14 @@ impl Voice {
     }
 
     pub(crate) fn is_agent(&self, account: u64) -> Option<bool> {
-        match self.accounts.names().read(account) {
+        let names = self.accounts.names();
+        match names.read(account) {
             Read::Coming => None,
             Read::Nobody => Some(false),
-            Read::Is(face) => Some(Sort::of(&face.kind) == Sort::Agent),
+            Read::Is(_) => {
+                let kind = names.kind(&Principal::Account(account));
+                Some(kind.map(Sort::of) == Some(Sort::Agent))
+            }
         }
     }
 

@@ -6,7 +6,7 @@ use std::path::PathBuf;
 
 use ::program::section::MODULE;
 use ::program::{BlobId, HashKind};
-use programs_contract::{Entry, Query as Asked, Reply as Answered};
+use programs_role::{Entry, Query as Asked, Reply as Answered};
 use wasm_encoder::{CustomSection, Module};
 
 use super::stand_ins::{face, held, lent, looks, the_vote_sets};
@@ -77,7 +77,7 @@ fn code_that_brings_them() -> Vec<u8> {
     module.finish()
 }
 
-fn upgrading(store: &MockHost) -> ::program::ExecCtx {
+pub(super) fn upgrading(store: &MockHost) -> ::program::ExecCtx {
     store.exec(MockHost::env(crate::PROGRAM))
 }
 

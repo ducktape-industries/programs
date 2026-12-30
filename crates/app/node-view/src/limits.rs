@@ -139,7 +139,7 @@ impl Nodes {
             return;
         }
         let node = key.clone();
-        let sets = move |host| hosting_view::limit_use(host, node, share);
+        let sets = move |host| crate::hosting::limit_use(host, node, share);
         self.sends(key, None, sets, cx);
     }
 }

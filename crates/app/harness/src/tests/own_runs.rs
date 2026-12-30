@@ -2,6 +2,7 @@
 //! on the run ends, and says why.
 use super::final_errors::final_errors;
 use ::program::{ExecCtx, MessageId, Outcome, Program, QueryCtx};
+use scheduler_role::When;
 
 use super::*;
 
@@ -11,13 +12,13 @@ pub(super) fn runs_are_refused(chain: &MockChain) {
     let next = chain.env(harness()).height;
     let mut refused = 0;
     for height in [next, next + 1] {
-        let asked = scheduler_contract::Query::Due {
+        let asked = scheduler::Query::Due {
             height,
             after: None,
             limit: None,
         };
-        let answered = chain.query(scheduler_contract::PROGRAM, &asked).unwrap();
-        let scheduler_contract::Reply::Due { entries, .. } = answered else {
+        let answered = chain.query(scheduler::PROGRAM, &asked).unwrap();
+        let scheduler::Reply::Due { entries, .. } = answered else {
             panic!("the scheduler answers what is due")
         };
         for entry in entries {
@@ -32,7 +33,7 @@ pub(super) fn runs_are_refused(chain: &MockChain) {
                 receipt,
             };
             let told = abi::kernel::Ask::Scheduler(ran);
-            chain.kernel(scheduler_contract::PROGRAM, told).unwrap();
+            chain.kernel(scheduler::PROGRAM, told).unwrap();
             refused += 1;
         }
     }
@@ -41,9 +42,11 @@ pub(super) fn runs_are_refused(chain: &MockChain) {
     chain.at(next + 1, time);
 }
 
-struct OlderScheduler;
+/// The scheduler of a network whose block has no room left: what is booked for its end runs as the next
+/// one's.
+struct NoRoomLeft;
 
-impl Program for OlderScheduler {
+impl Program for NoRoomLeft {
     const NAME: &'static str = scheduler::PROGRAM;
     type Op = scheduler::Op;
     type Query = scheduler::Query;
@@ -51,17 +54,21 @@ impl Program for OlderScheduler {
     const TABLES: &'static [::program::schema::Table] = scheduler::Scheduler::TABLES;
 
     fn execute(ctx: &ExecCtx, op: scheduler::Op) -> Result<(), Error> {
-        let here = matches!(
-            op,
-            scheduler::Op::ScheduleTold {
-                when: scheduler_contract::When::ThisBlock,
-                ..
-            }
-        );
-        match here {
-            true => Err(::program::invalid("a scheduler from before ThisBlock")),
-            false => scheduler::Scheduler::execute(ctx, op),
-        }
+        let op = match op {
+            scheduler::Op::Book {
+                when: When::ThisBlock,
+                target,
+                payload,
+                told,
+            } => scheduler::Op::Book {
+                when: When::Height(ctx.env().height + 1),
+                target,
+                payload,
+                told,
+            },
+            op => op,
+        };
+        scheduler::Scheduler::execute(ctx, op)
     }
 
     fn reply(ctx: &ExecCtx, id: &MessageId, told: &Outcome) -> Result<(), Error> {
@@ -83,8 +90,8 @@ impl Program for OlderScheduler {
 
 pub(super) fn runs_come_a_block_later(world: &mut World) {
     let booked = world.chain.host(scheduler::PROGRAM).borrow().state.clone();
-    let older = world.chain.seat::<OlderScheduler>(scheduler::PROGRAM);
-    older.borrow_mut().state = booked;
+    let full = world.chain.seat::<NoRoomLeft>(scheduler::PROGRAM);
+    full.borrow_mut().state = booked;
 }
 
 fn posts(chain: &MockChain) {
@@ -105,7 +112,7 @@ fn a_call_runs_as_the_block_that_wrote_it_ends() {
 }
 
 #[test]
-fn beside_a_scheduler_that_books_only_later_blocks_a_call_runs_a_block_later() {
+fn in_a_block_with_no_room_left_a_call_runs_a_block_later() {
     let mut world = world();
     let thread = world.opened("m1", "say hello", Some(WINDOW));
     runs_come_a_block_later(&mut world);
@@ -169,7 +176,7 @@ fn only_the_scheduler_says_a_run_was_refused() {
     let thread = world.opened("m1", "hello", Some(WINDOW));
     let refused = Op::Unran {
         run: OwnRun::Wake { thread },
-        refused: scheduler_contract::RunRefused {
+        refused: scheduler_role::RunRefused {
             entry: 1,
             refusal: abi::Refusal::new(abi::reason::EXHAUSTED, WHY),
         },

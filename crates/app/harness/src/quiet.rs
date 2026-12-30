@@ -5,8 +5,8 @@
 //! that knows nothing of what its person still reads there.
 use ::program::{Cause, Ctx, EntryId, Error, ExecCtx, QueryCtx, invalid, wrong_state};
 use borsh::{BorshDeserialize, BorshSchema, BorshSerialize};
-use identity_contract::AccountNumber;
-use scheduler_contract::Schedule as _;
+use identity_role::AccountNumber;
+use scheduler_role::Schedule as _;
 use store::Map;
 
 use crate::state::OPEN_BY_AGENT;

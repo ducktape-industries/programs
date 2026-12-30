@@ -1,8 +1,9 @@
-//! What a resource's program is asked: by the `resource` trait, and by the tags it registered where
-//! it was built before the trait. A program that keeps a conversation's sealed groups with this one,
-//! or still hands it its own history, says who reads there by those tags too (`shares_the_keeping`).
+//! What a resource's program is asked: by the traits `resource` and `written`, and by the tags it
+//! registered where it was built before them. A program that keeps a conversation's sealed groups with
+//! this one says who reads there by those tags too (`shares_the_keeping`).
 use ::program::{
-    AccountNumber, Error, ExecCtx, Principal, ProgramId, QueryCtx, invalid, not_found, unauthorized,
+    AccountNumber, Error, ExecCtx, Principal, ProgramId, QueryCtx, invalid, not_found,
+    unauthorized, wrong_state,
 };
 use abi::open::Open;
 use borsh::{BorshDeserialize, BorshSchema, BorshSerialize};
@@ -11,8 +12,8 @@ use store::{Map, PageRequest, PageRows};
 
 use crate::linking::{KEEPERS, LINKING};
 use crate::state::{
-    HANDING, HEARING, HOOKS, LINK_PLACES, MANNERS, MEMBERSHIP, NAMING, PART_LABELS, PLACES_OF,
-    SEALINGS, SWITCHES, Sealing, WRITTEN,
+    HEARING, HOOKS, LINK_PLACES, MANNERS, MEMBERSHIP, NAMING, PART_LABELS, PLACES_OF, SEALINGS,
+    SWITCHES, Sealing, WRITTEN,
 };
 use crate::{
     Access, Address, Between, Hearing, Hooks, Label, Linked, Linking, Op, Part, Resource, Switch,
@@ -31,6 +32,12 @@ pub(crate) struct Answered {
     pub manner: Option<Manner>,
 }
 
+pub(crate) fn hands_none_over(program: &str) -> Error {
+    wrong_state(format!(
+        "{program} hands over messages it kept itself, and conversations takes none over any more: it keeps those of every program as they are written, so leave `hand` null"
+    ))
+}
+
 pub(crate) fn register(ctx: &ExecCtx, op: Op) -> Result<(), Error> {
     let Some(program) = crate::opened::program_of(ctx)? else {
         return Err(unauthorized(
@@ -40,9 +47,11 @@ pub(crate) fn register(ctx: &ExecCtx, op: Op) -> Result<(), Error> {
     let program = program.to_string();
     match op {
         Op::Register { hooks } => {
-            match hooks.hand {
-                Some(_) => HANDING.insert(ctx, &program),
-                None => HANDING.remove(ctx, &program),
+            if hooks.hand.is_some() {
+                return Err(hands_none_over(&program));
+            }
+            if hooks.told.is_none() {
+                WRITTEN.remove(ctx, &program);
             }
             HOOKS.put(ctx, &program, &hooks);
         }
@@ -79,8 +88,42 @@ fn hooks(ctx: &QueryCtx, program: &str) -> Result<Option<Hooks>, Error> {
     HOOKS.get(ctx, &program.to_owned())
 }
 
-fn shares_the_keeping(hooks: &Hooks) -> bool {
-    hooks.told.is_some() || hooks.hand.is_some()
+fn shares_the_keeping(ctx: &QueryCtx, program: &str) -> Result<bool, Error> {
+    let shares = hooks(ctx, program)?.map(|hooks| hooks.told.is_some());
+    Ok(match shares {
+        Some(false) => SEALINGS.has(ctx, &program.to_owned()),
+        Some(true) => true,
+        None => false,
+    })
+}
+
+/// The op a program built before the trait `written` is told of a write by, and in which words.
+pub(crate) enum Told {
+    ByWritten(u8),
+    ByTold(u8),
+}
+
+pub(crate) fn told_by(ctx: &QueryCtx, program: &str) -> Result<Option<Told>, Error> {
+    if let Some(tag) = WRITTEN.get(ctx, &program.to_owned())? {
+        return Ok(Some(Told::ByWritten(tag)));
+    }
+    let told = hooks(ctx, program)?.and_then(|hooks| hooks.told);
+    Ok(told.map(Told::ByTold))
+}
+
+/// As [`discussable`], with whether the program is to be told of the writes there: what is kept of a
+/// resource until its program says that it changed.
+pub(crate) fn kept(ctx: &QueryCtx, resource: &Resource) -> Result<Option<Answered>, Error> {
+    let Some(mut said) = discussable(ctx, resource)? else {
+        return Ok(None);
+    };
+    if told_by(ctx, &resource.program)?.is_none() {
+        said.access.hears_posts = match elsewhere(ctx, resource)? {
+            Some(resource) => written_trait::hears(ctx, &resource)?,
+            None => false,
+        };
+    }
+    Ok(Some(said))
 }
 
 pub(crate) fn by_tags<T: BorshDeserialize>(
@@ -138,8 +181,8 @@ fn admits(
 }
 
 pub(crate) fn discussable(ctx: &QueryCtx, resource: &Resource) -> Result<Option<Answered>, Error> {
-    let hooks = hooks(ctx, &resource.program)?;
-    if !hooks.as_ref().is_some_and(shares_the_keeping)
+    let program = &resource.program;
+    if !shares_the_keeping(ctx, program)?
         && let Some(said) = access(ctx, resource)?
     {
         return Ok(said.map(|said| Answered {
@@ -150,8 +193,7 @@ pub(crate) fn discussable(ctx: &QueryCtx, resource: &Resource) -> Result<Option<
             access: said.into(),
         }));
     }
-    let program = &resource.program;
-    let Some(hooks) = hooks else {
+    let Some(hooks) = hooks(ctx, program)? else {
         return Err(not_found(format!(
             "{program} answers for no resources of its own, so nothing is said at one: a post there is refused"
         )));

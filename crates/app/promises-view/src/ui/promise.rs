@@ -209,11 +209,10 @@ fn in_place_of(
 
 /// What agreeing does, or whose it is to agree.
 fn agrees(view: &Promises, look: Look) -> Option<impl IntoElement + use<>> {
-    let said = match (view.owners.ready()?, view.may_agree()) {
-        (_, true) => say!(opens_work_once_agreed).to_owned(),
-        (None, false) => say!(nobody_can_agree_yet).to_owned(),
-        (Some(_), false) => {
-            let owners = view.members.ready()?.iter();
+    let said = match view.may_agree() {
+        true => say!(opens_work_once_agreed).to_owned(),
+        false => {
+            let owners = view.owners.ready()?.iter();
             let owners: Vec<String> = owners.map(|owner| view.named(*owner)).collect();
             words::who_agrees(&owners)
         }

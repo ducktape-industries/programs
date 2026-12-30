@@ -128,7 +128,7 @@ fn seat(me: u64, relay: &Relay, says: &Says) -> Seat {
     let mut cx = TestAppContext::new();
     relay.link(&cx);
     let host = cx.host();
-    host.never::<view::methods::Query<identity::Identity>>();
+    host.never::<view::methods::Query<identity_role::Contract>>();
     host.never::<view::methods::Query<chat::Chat>>();
     host.never::<view::methods::Query<messaging_trait::Asked>>();
     host.never::<view::methods::Query<agents_trait::Asked>>();

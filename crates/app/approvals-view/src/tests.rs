@@ -14,6 +14,7 @@ use approvals::{
     OpenRequest, PageRequest, PageResponse, PassedOn, ProgramOp, Query, Reply, State, Suggestion,
     Target, Tone,
 };
+use identity_role::{Category, Ground, Kind, Known, Profile, Query as Asked, Standing};
 use view::methods::{
     BlobSection, BulkStep, Bulked, Call, ChainFacts, ClipboardWrite, Description, Facts, FactsPage,
     Field, FrameLayout, Framing, FramingGiven, Haptic, HostHaptic, HostRoute, HostSession,
@@ -24,6 +25,8 @@ use view::testing::TestAppContext;
 use view::wire::Node;
 
 use super::*;
+
+type Identities = Asks<identity_role::Contract>;
 
 mod always;
 mod grown;
@@ -44,6 +47,8 @@ mod unseen;
 
 const CHAIN: &str = "example#0a1b2c3d";
 const REQUEST_3: &str = "duck://example-0a1b2c3d/@ducktape-industries/approvals/3";
+/// The program that fills the identity role on the reader's network.
+const PEOPLE: &str = "people";
 const TECH: u64 = 21;
 const CHIEF: u64 = 17;
 const ORTHORY: u64 = 15;
@@ -63,7 +68,7 @@ struct Book {
     passed: Rc<RefCell<BTreeMap<u64, Vec<PassedOn>>>>,
     // the program whose choices are asked runs no more, and only declining one is left
     is_stopped: Rc<Cell<bool>>,
-    guards: Rc<RefCell<Vec<identity::Key>>>,
+    guards: Rc<RefCell<Vec<identity_role::Key>>>,
     // the asker is an agent the reader may agree ahead to
     offers_always: Rc<Cell<bool>>,
     agreed: Rc<RefCell<Vec<u64>>>,
@@ -433,9 +438,7 @@ impl Book {
             self.record(op);
             return;
         }
-        if target == identity::PROGRAM
-            && let Ok(identity::Op::AgreeAheadTo { by }) = abi::decode(op)
-        {
+        if let Some(by) = agreed_ahead_to(target, op) {
             self.agreed.borrow_mut().push(by);
             return;
         }
@@ -447,6 +450,14 @@ impl Book {
     fn runs_alone(&self, call: &Call) -> Submitted {
         self.runs(&call.target, &call.body);
         view::testing::applied(Vec::new())
+    }
+}
+
+/// Whom an op of whoever fills the identity role has its sender agree ahead to.
+fn agreed_ahead_to(target: &str, op: &[u8]) -> Option<u64> {
+    match abi::decode(op).ok().filter(|_| target == PEOPLE)? {
+        identity_role::Op::AgreeAheadTo { by } => Some(by),
+        _ => None,
     }
 }
 
@@ -478,39 +489,50 @@ fn described(bytes: &[u8]) -> Option<Description> {
     })
 }
 
-fn account(number: u64) -> Option<identity::Account> {
-    let agent = identity::Control::Program {
+/// Everyone on the network, with somebody else's name for eddy where a test gives one.
+fn everyone(eddy: &str) -> Vec<Known> {
+    let agent = || Kind::Program {
         script: None,
         manager: ORTHORY,
-        category: identity::Category::Agent,
-        life: identity::Life::Active { keys: Vec::new() },
+        category: Category::Agent,
+        standing: Standing::Active,
     };
-    let person = identity::Control::User {
-        keys: vec![identity::Key {
-            scheme: abi::Scheme::Ed25519,
-            key: number.to_be_bytes().to_vec(),
-            label: None,
-            added_at: 0,
-        }],
-    };
-    let (name, control) = match number {
-        TECH => ("tech", agent),
-        CHIEF => ("chief", agent),
-        ORTHORY => ("orthory", person),
-        EDDY => ("eddy", person),
-        _ => return None,
-    };
-    let card = identity::Card {
-        name: name.into(),
-        avatar: None,
-        bio: None,
-        updated_at: 0,
-    };
-    Some(identity::Account {
-        number,
-        card,
-        control,
-    })
+    let everyone = [
+        (TECH, "tech", agent()),
+        (CHIEF, "chief", agent()),
+        (ORTHORY, "orthory", Kind::User),
+        (EDDY, eddy, Kind::User),
+    ];
+    let known = everyone.into_iter().map(|(number, name, kind)| {
+        Known::from(Profile {
+            number,
+            name: name.into(),
+            kind,
+        })
+    });
+    known.collect()
+}
+
+fn who_is_who(cx: &TestAppContext, book: &Book, everyone: Vec<Known>) {
+    let read = book.clone();
+    cx.host().handle::<Identities>(move |query| {
+        let found = match &query {
+            Asked::Guards { .. } => {
+                let guards = read.guards.borrow().clone();
+                Some(identity_role::Reply::Guards(page(guards)))
+            }
+            Asked::ActsAs {
+                among,
+                on: Ground::Agreed(by),
+            } => {
+                let has_agreed = read.agreed.borrow().contains(by);
+                let agreed = among.iter().copied().filter(|_| has_agreed);
+                Some(identity_role::Reply::MayActFor(agreed.collect()))
+            }
+            _ => identity_role::mock::found(&everyone, &query),
+        };
+        Ok(found.unwrap_or_else(|| panic!("unexpected identity query: {query:?}")))
+    });
 }
 
 fn hosting(book: &Book) -> TestAppContext {
@@ -518,24 +540,8 @@ fn hosting(book: &Book) -> TestAppContext {
     let read = book.clone();
     cx.host()
         .handle::<Asks<approvals::Approvals>>(move |query| read.answer(query));
-    let read = book.clone();
-    cx.host()
-        .handle::<Asks<identity::Identity>>(move |query| match query {
-            identity::Query::Guards { .. } => {
-                Ok(identity::Reply::Guards(page(read.guards.borrow().clone())))
-            }
-            identity::Query::AgreedTo { by, accounts } => {
-                let has_agreed = read.agreed.borrow().contains(&by);
-                let agreed = accounts.into_iter().filter(|_| has_agreed);
-                Ok(identity::Reply::MayActFor(agreed.collect()))
-            }
-            identity::Query::Faces { accounts } => Ok(identity::Reply::Faces(
-                (accounts.into_iter())
-                    .map(|number| account(number).map(|account| account.face().into()))
-                    .collect(),
-            )),
-            other => panic!("unexpected identity query: {other:?}"),
-        });
+    who_is_who(&cx, book, everyone("eddy"));
+    cx.host().fills(abi::role::IDENTITY, Some(PEOPLE));
     cx.host().handle::<Asks<::chat::Chat>>(|query| match query {
         ::chat::Query::LinkPreviews(asked) => {
             let named = |path: Vec<String>| (path.clone(), Some(format!("#{}", path.join(" "))));
@@ -545,10 +551,10 @@ fn hosting(book: &Book) -> TestAppContext {
         other => panic!("unexpected chat query: {other:?}"),
     });
     cx.host()
-        .handle::<Asks<programs::Programs>>(|query| match query {
-            programs::Query::Program(name) => Ok(programs::Reply::Program {
+        .handle::<Asks<programs_role::Contract>>(|query| match query {
+            programs_role::Query::Program(name) => Ok(programs_role::Reply::Program {
                 height: 1,
-                entry: Some(programs::Entry {
+                entry: Some(programs_role::Entry {
                     program: name,
                     code: BlobId::Sha256(CODE),
                     params: Vec::new(),

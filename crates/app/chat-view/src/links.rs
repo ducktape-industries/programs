@@ -1,5 +1,9 @@
 //! Chat's `duck://` links: a room or a message to open, and the route the app hands back when one
 //! is opened.
+use chat_contract::{CHAT_AT, CHAT_EMBEDDED, of_chat};
+use messaging_trait::{Address, Part};
+
+use crate::Chat;
 
 /// `duck://<chain>/chat/<channel>[/<seq>]`: chat's own tail, the channel
 /// percent-encoded by `ducklink` like any segment (`forge:web:3` →
@@ -24,9 +28,7 @@ fn in_chat(route: &str) -> Option<Opened> {
         framed: false,
     };
     let path: Vec<&str> = route.split('/').collect();
-    if let Some((at, seq)) =
-        conversations_contract::link::of_chat(conversations_contract::link::CHAT_AT, &path)
-    {
+    if let Some((at, seq)) = of_chat(CHAT_AT, &path) {
         let place = crate::place::of_root_key(&at.root_key());
         return Some(opens(place, at.thread(), seq));
     }
@@ -36,9 +38,9 @@ fn in_chat(route: &str) -> Option<Opened> {
         return Some(opens(taken.id, None, seq));
     }
     let anchor = (taken.anchor.iter())
-        .map(|(kind, id)| conversations_contract::Part::new(kind, id))
+        .map(|(kind, id)| Part::new(kind, id))
         .collect();
-    let at = conversations_contract::Address::at(::chat_contract::room(&taken.id), anchor);
+    let at = Address::at(::chat_contract::room(&taken.id), anchor);
     Some(opens(::chat_contract::place(&at), at.thread(), seq))
 }
 
@@ -53,9 +55,7 @@ pub struct Opened {
 
 pub fn opened(route: &str) -> Option<Opened> {
     let path: Vec<&str> = route.split('/').collect();
-    let embedded =
-        conversations_contract::link::of_chat(conversations_contract::link::CHAT_EMBEDDED, &path);
-    if let Some((at, seq)) = embedded {
+    if let Some((at, seq)) = of_chat(CHAT_EMBEDDED, &path) {
         let place = crate::place::of_root_key(&at.root_key());
         return Some(Opened {
             place,
@@ -67,13 +67,16 @@ pub fn opened(route: &str) -> Option<Opened> {
     in_chat(route)
 }
 
-/// A pressed mention (an account number) becomes `duck://<chain>/identity/<n>`,
-/// the link the app opens; any other link is already one and passes through.
-/// None when no link can be minted (no chain yet).
-pub fn pressed_link(link: String, chain: &str) -> Option<String> {
-    match link.parse::<u64>() {
-        Ok(account) => ducklink::mint(chain, identity_contract::PROGRAM, &[&account.to_string()]),
-        Err(_) => Some(link),
+impl Chat {
+    /// A pressed mention, an account's number, becomes the link to the account at whichever program
+    /// keeps accounts here; any other link passes through. None before a chain or that program is known.
+    pub(crate) fn pressed_link(&self, link: String) -> Option<String> {
+        let Ok(account) = link.parse::<u64>() else {
+            return Some(link);
+        };
+        let way = identity_role::link::account(account);
+        let way: Vec<&str> = way.iter().map(String::as_str).collect();
+        self.accounts_kept.mint(&self.session.chain_id, &way)
     }
 }
 
@@ -84,7 +87,7 @@ mod tests {
     #[test]
     fn an_embedded_route_opens_its_place_framed_and_its_chat_link_unframed() {
         let key = "ducktape-industries/pages page 7\0block:5";
-        let at = conversations::Address::of_root_key(key).unwrap();
+        let at = Address::of_root_key(key).unwrap();
         let embedded = ::chat::embedded_path(&at, 3).join("/");
         let in_chat = ::chat::conversation_path(&at, 3).join("/");
         assert_eq!(
@@ -103,7 +106,7 @@ mod tests {
             ("embed", 12, false)
         );
         let embedded: Vec<&str> = embedded.split('/').collect();
-        assert!(conversations::link::of_chat(conversations::link::CHAT_AT, &embedded).is_none());
+        assert!(of_chat(CHAT_AT, &embedded).is_none());
     }
 
     #[test]
@@ -147,10 +150,7 @@ mod tests {
         );
         assert_eq!(route_target(&route(Vec::new(), None)), Some((room, 0)));
         let message = conversations::address::MESSAGE;
-        let at = conversations::Address::at(
-            ::chat::room("forge:web:3"),
-            vec![conversations::Part::new(message, "7")],
-        );
+        let at = Address::at(::chat::room("forge:web:3"), vec![Part::new(message, "7")]);
         let thread = vec![(message.to_owned(), "7".to_owned())];
         assert_eq!(
             route_target(&route(thread, Some(9))),

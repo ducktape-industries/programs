@@ -16,6 +16,7 @@ conversations-sealed = { path = "../conversations-sealed" }
 error = { path = "../error" }
 futures.workspace = true
 identity-contract = { path = "../../system/identity/contract" }
+identity-role = { path = "../../roles/identity" }
 mls-keys = { path = "../mls-keys" }
 mls-view = { path = "../mls-view" }
 seal = { path = "../../lib/seal" }

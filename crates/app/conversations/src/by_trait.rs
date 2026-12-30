@@ -1,27 +1,31 @@
 //! What the other programs of the network ask conversations by a trait: `messaging`, each act of it
 //! run as the op of this program's own that does the same and what stands read as it answers it;
 //! `resource`, of its messages; `notifier`, the words of the notices it reports; and `ahead`, which ops
-//! are its author's own words.
+//! are its author's own words. And what it says to a resource's program of a write there (`written`).
 use ::program::implements::Called;
 use ::program::{
     AccountNumber, Error, ExecCtx, Need, Principal, Program, QueryCtx, invalid, not_found,
     unexpected_reply,
 };
+use abi::open::Open;
 use ahead_trait::Ahead;
 use messaging_trait::{
-    Head, Hears, Message, Messaging, News, Place, Places, Post, ReadTo, Reported, Said, Sealed,
-    Speaker, Which,
+    Brought, Head, Hears, Level, Message, Messaging, News, Place, Places, Post, ReadTo, Said,
+    Speaker, Which, Within,
 };
 use notifier_trait::{Change, Drawn};
-use resource_trait::{Described, Resources, What};
+use resource_trait::{Described, Label, Resources, What};
+use written_trait::Did;
 
 use crate::names::Names;
 use crate::reader::Reader;
-use crate::state::{CLIENTS, MESSAGE_IDS, seq_key};
+use crate::state::{CLIENTS, EMOJIS, MESSAGE_IDS, seq_key};
 use crate::{
-    Address, BlobId, Carried, Conversations, MsgRow, Op, PageRequest, PageResponse, PageRows,
-    PartHead, Query, ReadPosition, Reply, Resource, Writer,
+    Address, BlobId, Carried, Conversations, MsgRow, Notices, Op, PageRequest, PageResponse,
+    PageRows, PartHead, Query, ReadPosition, Reply, Resource, Writer, Writing, Written,
 };
+
+const EMOJI: &str = "emoji";
 
 fn own(post: Post) -> Op {
     let Post {
@@ -53,30 +57,58 @@ impl Ahead for Conversations {
     }
 }
 
-/// An op somebody sent by a trait, in the words of the one of this program's own that does the same.
-pub fn describe_by_trait(op: &[u8]) -> Option<describe::Description> {
+fn choice(accounts: Vec<AccountNumber>, resource: Resource, level: Level) -> Op {
+    let notices = match level {
+        Level::All => None,
+        Level::Mentions => Some(Notices::Mentions),
+        Level::Off => Some(Notices::Off),
+    };
+    Op::ChooseForMany {
+        accounts,
+        resource,
+        listening: notices.is_none(),
+        notices,
+    }
+}
+
+/// The op of this program's own that does what somebody asks by a trait, where one reads the same with no
+/// row at hand.
+fn the_same(asked: &messaging_trait::Op) -> Option<Op> {
     use messaging_trait::Op as Asked;
-    let op = match Called::opened::<Asked, Asked>(op)? {
-        Asked::Post(post) => own(post),
+    match asked.clone() {
+        Asked::Post(post) => Some(own(post)),
         Asked::Listen {
             resource,
             listening,
-        } => Op::Listen {
+        } => Some(Op::Listen {
             resource,
             listening,
-        },
-        Asked::Report {
+        }),
+        Asked::Hear {
+            accounts,
             resource,
-            seq,
-            note,
-        } => Op::Report {
-            resource,
-            seq,
-            note,
-        },
-        asked => return Some(describe::of(&asked)),
-    };
-    Some(crate::describe(&op))
+            level,
+        } => Some(choice(accounts, resource, level)),
+        _ => None,
+    }
+}
+
+/// An op somebody sent by a trait, in the words of the one of this program's own that does the same.
+pub fn describe_by_trait(op: &[u8]) -> Option<describe::Description> {
+    let asked = Called::opened::<messaging_trait::Op, messaging_trait::Op>(op)?;
+    Some(match the_same(&asked) {
+        Some(op) => crate::describe(&op),
+        None => describe::of(&asked),
+    })
+}
+
+/// The op of this program's own that does what somebody asks by the trait `messaging`: none for a
+/// message that stands nowhere, or for what only a program tells it.
+pub(crate) fn own_of(ctx: &QueryCtx, asked: messaging_trait::Op) -> Option<Op> {
+    match asked {
+        messaging_trait::Op::Delete { message_id } => deletion(ctx, &message_id).ok(),
+        asked => the_same(&asked),
+    }
 }
 
 impl notifier_trait::Notifier for Conversations {
@@ -130,23 +162,81 @@ fn as_its_author(ctx: &ExecCtx, post: Post, author: Principal) -> Result<Op, Err
         }
         None => None,
     };
-    let write = match said {
-        Said::Blocks(blocks) => Carried::Post {
+    let post = Brought::Post {
+        thread,
+        message_id,
+        said,
+    };
+    Ok(Op::Relay {
+        resource: at.resource,
+        author,
+        write: carried(post),
+    })
+}
+
+fn carried(brought: Brought) -> Carried {
+    match brought {
+        Brought::Post {
+            thread,
+            message_id,
+            said: Said::Blocks(blocks),
+        } => Carried::Post {
             thread,
             message_id,
             blocks,
         },
-        Said::Notice { notice, text, .. } => Carried::Notify {
+        Brought::Post {
+            thread,
+            message_id,
+            said: Said::Notice { notice, text, .. },
+        } => Carried::Notify {
             thread,
             message_id,
             notice,
             text,
         },
+        Brought::Edit { message_id, blocks } => Carried::Edit {
+            message_id,
+            blocks,
+            base_rev: None,
+        },
+        Brought::Delete { message_id } => Carried::Delete { message_id },
+        Brought::React {
+            message_id,
+            emoji,
+            on,
+        } => Carried::React {
+            message_id,
+            emoji,
+            on,
+        },
+    }
+}
+
+/// A write as the program of the resource it stands at is told it.
+pub(crate) fn written(resource: Resource, written: Written) -> Option<written_trait::Written> {
+    let did = match written.writing.read()? {
+        Writing::Posted {
+            thread,
+            blocks,
+            notice,
+            mentions,
+        } => Did::Posted {
+            thread,
+            blocks,
+            notice,
+            mentions,
+        },
+        Writing::Edited { blocks, .. } => Did::Edited { blocks },
+        Writing::Deleted => Did::Deleted,
+        Writing::Reacted { emoji, on } => Did::Reacted { emoji, on },
     };
-    Ok(Op::Relay {
-        resource: at.resource,
-        author,
-        write,
+    Some(written_trait::Written {
+        resource,
+        seq: written.seq,
+        message_id: written.message_id,
+        author: written.author,
+        did: did.into(),
     })
 }
 
@@ -210,11 +300,26 @@ fn as_reader(ctx: &QueryCtx, reader: Option<AccountNumber>) -> Result<Reader, Er
     }
 }
 
+fn as_reader_at(
+    ctx: &QueryCtx,
+    reader: Option<AccountNumber>,
+    resource: &Resource,
+) -> Result<Reader, Error> {
+    match reader {
+        Some(account) if ctx.sent_by_program(&resource.program)? => {
+            Reader::told(ctx, Principal::Account(account))
+        }
+        _ => as_reader(ctx, reader),
+    }
+}
+
 fn read(ctx: &QueryCtx, reader: Option<AccountNumber>, query: Query) -> Result<Reply, Error> {
-    let reader = as_reader(ctx, reader)?;
-    let mut query = query;
+    read_as(ctx, &as_reader(ctx, reader)?, query)
+}
+
+fn read_as(ctx: &QueryCtx, reader: &Reader, mut query: Query) -> Result<Reply, Error> {
     crate::names::query_in(ctx, &mut query)?;
-    crate::program::answer(ctx, &reader, query)
+    crate::program::answer(ctx, reader, query)
 }
 
 /// Where the messages at an address are kept, for whoever may read them.
@@ -228,21 +333,20 @@ fn kept_at(ctx: &QueryCtx, reader: &Reader, mut at: Address) -> Result<String, E
 
 fn replies(
     ctx: &QueryCtx,
-    reader: Option<AccountNumber>,
+    reader: &Reader,
     at: Address,
     root: u64,
     page: &PageRequest,
 ) -> Result<Reply, Error> {
-    let reader = as_reader(ctx, reader)?;
-    let root_key = kept_at(ctx, &reader, at)?;
-    crate::queries::replies_between(ctx, &reader, root_key, root, (0, None), page)
+    let root_key = kept_at(ctx, reader, at)?;
+    crate::queries::replies_between(ctx, reader, root_key, root, (0, None), page)
 }
 
-fn spoke(writers: impl Into<PageRows<Writer>>) -> PageRows<Speaker> {
+fn spoke(writers: impl Into<PageRows<Writer>>) -> PageRows<Open<Speaker>> {
     let PageRows { items, next } = writers.into();
     PageRows {
         items: (items.into_iter())
-            .map(|Writer { who, first }| Speaker { who, first })
+            .map(|Writer { who, first }| Speaker { who, first }.into())
             .collect(),
         next,
     }
@@ -295,18 +399,28 @@ impl Messaging for Conversations {
         )
     }
 
-    fn report(
+    fn bring(
         ctx: &ExecCtx,
         resource: Resource,
-        seq: Option<u64>,
-        note: Option<String>,
+        author: Principal,
+        brought: Brought,
     ) -> Result<(), Error> {
-        let report = Op::Report {
+        let write = carried(brought);
+        let relay = Op::Relay {
             resource,
-            seq,
-            note,
+            author,
+            write,
         };
-        Conversations::execute(ctx, report)
+        Conversations::execute(ctx, relay)
+    }
+
+    fn hear(
+        ctx: &ExecCtx,
+        accounts: Vec<AccountNumber>,
+        resource: Resource,
+        level: Level,
+    ) -> Result<(), Error> {
+        Conversations::execute(ctx, choice(accounts, resource, level))
     }
 
     fn message(
@@ -332,6 +446,7 @@ impl Messaging for Conversations {
         page: PageRequest,
     ) -> Result<PageResponse<Message>, Error> {
         let viewer = Vec::new();
+        let asking = as_reader_at(ctx, reader, &at.resource)?;
         let answered = match (around, at.thread()) {
             (Some(seq), _) => {
                 let around = Query::MessagesAroundAt {
@@ -340,10 +455,10 @@ impl Messaging for Conversations {
                     viewer,
                     page,
                 };
-                read(ctx, reader, around)?
+                read_as(ctx, &asking, around)?
             }
-            (None, Some(root)) => replies(ctx, reader, at, root, &page)?,
-            (None, None) => read(ctx, reader, Query::Roots { at, viewer, page })?,
+            (None, Some(root)) => replies(ctx, &asking, at, root, &page)?,
+            (None, None) => read_as(ctx, &asking, Query::Roots { at, viewer, page })?,
         };
         let rows = match answered {
             Reply::Roots(rows) | Reply::Thread { replies: rows, .. } => rows,
@@ -387,91 +502,106 @@ impl Messaging for Conversations {
         crate::hearing::hears_each(ctx, &root_key, &accounts)
     }
 
-    fn posted_in(ctx: &QueryCtx, message_ids: Vec<String>) -> Result<Vec<Option<u64>>, Error> {
-        let block_of = |message_id| match read(ctx, None, Query::MessageById { message_id })? {
-            Reply::Message(row) => Ok(row.map(|row| row.height)),
-            other => Err(unasked("MessageById", &other)),
-        };
-        message_ids.into_iter().map(block_of).collect()
-    }
-
-    fn heads(ctx: &QueryCtx, of: Places, page: PageRequest) -> Result<PageResponse<Head>, Error> {
+    fn heads(
+        ctx: &QueryCtx,
+        of: Places,
+        page: PageRequest,
+    ) -> Result<PageResponse<Open<Head>>, Error> {
         match of {
             Places::These(places) => {
-                let scope = PageRequest::scope_of(&places);
-                let asked = page.listing(ctx, scope)?.slice(&places)?;
-                let heads = asked.try_map(|at| head(ctx, at))?;
-                Ok(PageResponse {
-                    height: heads.height,
-                    items: heads.items.into_iter().flatten().collect(),
-                    next: heads.next,
-                })
+                let asked = page.listing(ctx, PageRequest::scope_of(&places))?;
+                asked
+                    .slice(&places)?
+                    .try_map(|at| Ok(head(ctx, at)?.into()))
             }
             Places::PartsOf(resource) => {
+                let sealed = Some(is_sealed(ctx, &resource)?);
                 let parts = Query::Parts {
                     resource: resource.clone(),
                     page,
                 };
                 match read(ctx, None, parts)? {
-                    Reply::Parts(parts) => Ok(parts.map(|part| of_part(resource.clone(), part))),
+                    Reply::Parts(parts) => Ok(parts.map(|part| {
+                        Head {
+                            at: Address::at(resource.clone(), part.anchor),
+                            newest: Some(part.head),
+                            said_at: None,
+                            shown: Some(part.count),
+                            sealed,
+                        }
+                        .into()
+                    })),
                     other => Err(unasked("Parts", &other)),
                 }
+            }
+            Places::HeardBy(account) => {
+                match read(ctx, None, Query::Following { account, page })? {
+                    Reply::Following(heard) => heard.try_map(|mut resource| {
+                        Names::current(ctx).resource(&mut resource)?;
+                        Ok(Head::at(Address::of(resource)).into())
+                    }),
+                    other => Err(unasked("Following", &other)),
+                }
+            }
+            Places::Unread(places) => {
+                let asked = page.listing(ctx, PageRequest::scope_of(&places))?;
+                let asked = asked.slice(&places)?;
+                let mut lit = unread(ctx, &asked.items)?.into_iter();
+                Ok(asked.filter_map(|(at, _)| lit.next()?.then(|| Head::at(at).into())))
+            }
+            Places::Spoken(places) => {
+                let asked = page.listing(ctx, PageRequest::scope_of(&places))?;
+                let spoken = asked.slice(&places)?.try_map(|resource| {
+                    let spoke = newest_of(ctx, &resource)?;
+                    Ok(spoke.map(|(newest, said_at)| Head {
+                        newest: Some(newest),
+                        said_at: Some(said_at),
+                        ..Head::at(Address::of(resource))
+                    }))
+                })?;
+                Ok(spoken.filter_map(|head| head.map(Into::into)))
             }
         }
     }
 
-    fn unread(ctx: &QueryCtx, places: Vec<(Address, ReadTo)>) -> Result<Vec<bool>, Error> {
-        let position = |ReadTo {
-                            since,
-                            timeline,
-                            threads,
-                        }| ReadPosition {
-            since,
-            timeline,
-            threads,
-        };
-        let places = (places.into_iter())
-            .map(|(at, read)| (at, position(read)))
-            .collect();
-        match read(ctx, None, Query::Unread { places })? {
-            Reply::Unread(unread) => Ok(unread),
-            other => Err(unasked("Unread", &other)),
-        }
-    }
-
-    fn heard(
+    fn speakers(
         ctx: &QueryCtx,
-        account: AccountNumber,
+        at: Address,
         page: PageRequest,
-    ) -> Result<PageResponse<Resource>, Error> {
-        match read(ctx, None, Query::Following { account, page })? {
-            Reply::Following(heard) => heard.try_map(|mut resource| {
-                Names::current(ctx).resource(&mut resource)?;
-                Ok(resource)
-            }),
-            other => Err(unasked("Following", &other)),
+    ) -> Result<PageRows<Open<Speaker>>, Error> {
+        if let Some(root) = at.thread() {
+            let root_key = kept_at(ctx, &Reader::of(ctx), at)?;
+            return crate::repliers::page(ctx, &root_key, root, &page).map(spoke);
+        }
+        match read(ctx, None, Query::Writers { at, page })? {
+            Reply::Writers(writers) => Ok(spoke(writers)),
+            other => Err(unasked("Writers", &other)),
         }
     }
 
     fn find(
         ctx: &QueryCtx,
         text: String,
-        (program, kind): (String, String),
+        within: Within,
         page: PageRequest,
     ) -> Result<PageResponse<Message>, Error> {
-        let among = Query::TextSearchAmong {
-            text,
-            program,
-            kind,
-            page,
+        let within = match within {
+            Within::Everywhere => crate::index::Within::Everywhere,
+            Within::Kind { program, kind } => {
+                let mut of_the_kind = Resource::new(&program, &kind, "");
+                Names::stored(ctx).resource(&mut of_the_kind)?;
+                crate::index::Within::Under(of_the_kind.key())
+            }
         };
-        match read(ctx, None, among)? {
-            Reply::TextHits(found) => found.try_map(|row| {
-                let place = place(ctx, None, &seq_key(&row.root_key))?;
-                message(ctx, row, place)
-            }),
-            other => Err(unasked("TextSearchAmong", &other)),
-        }
+        let reader = Reader::of(ctx);
+        let found = match tag_alone(&text) {
+            Some(tag) => crate::queries::tagged(ctx, &reader, tag, within, &page)?,
+            None => crate::queries::text_search(ctx, &reader, &text, within, &page)?,
+        };
+        found.try_map(|row| {
+            let place = place(ctx, None, &seq_key(&row.root_key))?;
+            message(ctx, row, place)
+        })
     }
 
     fn attached(ctx: &QueryCtx, path: String, snapshot: [u8; 32]) -> Result<Option<BlobId>, Error> {
@@ -480,139 +610,90 @@ impl Messaging for Conversations {
             other => Err(unasked("Attached", &other)),
         }
     }
+}
 
-    fn speakers(
-        ctx: &QueryCtx,
-        at: Address,
-        page: PageRequest,
-    ) -> Result<PageRows<Speaker>, Error> {
-        match read(ctx, None, Query::Writers { at, page })? {
-            Reply::Writers(writers) => Ok(spoke(writers)),
-            other => Err(unasked("Writers", &other)),
-        }
-    }
-
-    fn begun(
-        ctx: &QueryCtx,
-        at: Address,
-        before: Option<u64>,
-        limit: u64,
-    ) -> Result<Vec<u64>, Error> {
-        let started = Query::Started {
-            at,
-            after: 0,
-            before,
-            limit,
-        };
-        match read(ctx, None, started)? {
-            Reply::Started(begun) => Ok(begun),
-            other => Err(unasked("Started", &other)),
-        }
-    }
-
-    fn reported(ctx: &QueryCtx) -> Result<Reported, Error> {
-        match read(ctx, None, Query::NewReports)? {
-            Reply::NewReports(waiting) => Ok(Reported {
-                waiting,
-                path: vec![crate::link::REPORTS.to_owned()],
-            }),
-            other => Err(unasked("NewReports", &other)),
-        }
-    }
-
-    fn told_above(ctx: &QueryCtx, at: Address, seq: u64) -> Result<Option<u64>, Error> {
-        let around = Self::messages(ctx, at, Some(seq), None, PageRequest::first(1))?;
-        let said = around.items.into_iter().find(|said| said.seq == seq);
-        let Some(said) = said else { return Ok(None) };
-        let mut above = said.at.threaded(None);
-        if above.anchor.pop().is_none() {
-            return Ok(None);
-        }
-        let told_as = crate::parent::activity_id(ctx.env().program.as_str(), &said.message_id);
-        let told = Self::message(ctx, told_as, None)?;
-        let is_there = |told: &Message| (told.at == above) & !told.deleted;
-        Ok(told.filter(is_there).map(|told| told.seq))
-    }
-
-    fn sealed(
-        ctx: &QueryCtx,
-        resource: Resource,
-        seq: Option<u64>,
-    ) -> Result<Option<Sealed>, Error> {
-        let of = Query::Group {
-            resource: resource.clone(),
-        };
-        let group = match read(ctx, None, of)? {
-            Reply::Group(Some(group)) => group,
-            Reply::Group(None) => return Ok(None),
-            other => return Err(unasked("Group", &other)),
-        };
-        let mut keys: Vec<_> = (group.leaves.into_iter().flatten())
-            .map(|leaf| (leaf.account, leaf.mls_signature_key.to_vec()))
-            .collect();
-        keys.sort();
-        let Some(seq) = seq else {
-            let message = None;
-            return Ok(Some(Sealed { keys, message }));
-        };
-        let posted = Query::MlsSealed {
-            resource,
-            after: seq.saturating_sub(1),
-            limit: 1,
-        };
-        let posted = match read(ctx, None, posted)? {
-            Reply::MlsSealed(posted) => posted,
-            other => return Err(unasked("MlsSealed", &other)),
-        };
-        let message = (posted.into_iter()).find(|row| row.seq == seq);
-        let message = message.map(|row| row.message);
-        Ok(Some(Sealed { keys, message }))
-    }
-
-    fn repliers(
-        ctx: &QueryCtx,
-        (at, root): (Address, u64),
-        page: PageRequest,
-    ) -> Result<PageRows<Speaker>, Error> {
-        let root_key = kept_at(ctx, &Reader::of(ctx), at)?;
-        crate::repliers::page(ctx, &root_key, root, &page).map(spoke)
-    }
+/// The tag a search names, where it is nothing else.
+fn tag_alone(text: &str) -> Option<&str> {
+    let tag = text.trim().strip_prefix('#')?;
+    let is_one = !tag.is_empty() && !tag.contains(char::is_whitespace);
+    is_one.then_some(tag)
 }
 
 fn unasked(asked: &str, reply: &Reply) -> Error {
     unexpected_reply(crate::PROGRAM, asked, reply)
 }
 
-fn of_part(resource: Resource, part: PartHead) -> Head {
-    Head {
-        at: Address::at(resource, part.anchor),
-        newest: part.head,
-        shown: Some(part.count),
+/// Whether each place holds more for the asker than they have read of it.
+fn unread(ctx: &QueryCtx, places: &[(Address, ReadTo)]) -> Result<Vec<bool>, Error> {
+    let position = |read: &ReadTo| ReadPosition {
+        since: read.since,
+        timeline: read.timeline,
+        threads: read.threads.clone(),
+    };
+    let places = (places.iter()).map(|(at, read)| (at.clone(), position(read)));
+    let told = Query::Unread {
+        places: places.collect(),
+    };
+    match read(ctx, None, told)? {
+        Reply::Unread(lit) => Ok(lit),
+        other => Err(unasked("Unread", &other)),
     }
 }
 
-fn head(ctx: &QueryCtx, at: Address) -> Result<Option<Head>, Error> {
-    if at.anchor.is_empty() {
-        let resources = vec![at.resource.clone()];
-        return match read(ctx, None, Query::Newest { resources })? {
-            Reply::Newest(newest) => Ok((newest.into_iter().next()).map(|(_, newest, _)| Head {
-                at,
-                newest,
-                shown: None,
-            })),
-            other => Err(unasked("Newest", &other)),
-        };
+/// Whether a place takes only what its readers seal. Its own program says itself where that is so
+/// from the start, and may be answering a query as it asks: it is told whether they sealed it.
+fn is_sealed(ctx: &QueryCtx, resource: &Resource) -> Result<bool, Error> {
+    let mut kept = resource.clone();
+    Names::stored(ctx).resource(&mut kept)?;
+    match ctx.sent_by_program(&resource.program)? {
+        true => Ok(crate::sealed::is_sealed(ctx, &kept.key())),
+        false => crate::sealed::takes_sealed_alone(ctx, &kept.key()),
     }
+}
+
+fn head(ctx: &QueryCtx, at: Address) -> Result<Head, Error> {
+    let sealed = Some(is_sealed(ctx, &at.resource)?);
+    if at.anchor.is_empty() {
+        let (newest, said_at) = newest_of(ctx, &at.resource)?.unzip();
+        return Ok(Head {
+            at,
+            newest,
+            said_at,
+            shown: None,
+            sealed,
+        });
+    }
+    let part = part_of(ctx, &at)?;
+    Ok(Head {
+        at,
+        newest: part.as_ref().map(|part| part.head),
+        said_at: None,
+        shown: Some(part.map_or(0, |part| part.count)),
+        sealed,
+    })
+}
+
+/// The newest message of a resource and when it was said.
+fn newest_of(ctx: &QueryCtx, resource: &Resource) -> Result<Option<(u64, u64)>, Error> {
+    resource.check()?;
+    let mut kept = resource.clone();
+    Names::stored(ctx).resource(&mut kept)?;
+    let root_key = kept.key();
+    let Some(newest) = crate::carried::head(ctx, &root_key)? else {
+        return Ok(None);
+    };
+    let said = crate::state::stored(ctx, &(root_key, newest))?;
+    Ok(Some((newest, said.map_or(0, |said| said.time))))
+}
+
+fn part_of(ctx: &QueryCtx, at: &Address) -> Result<Option<PartHead>, Error> {
     let part = Query::PartHeads {
         resource: at.resource.clone(),
-        parts: vec![at.anchor],
+        parts: vec![at.anchor.clone()],
         page: PageRequest::first(1),
     };
     match read(ctx, None, part)? {
-        Reply::Parts(parts) => {
-            let part = parts.items.into_iter().next();
-            Ok(part.map(|part| of_part(at.resource, part)))
-        }
+        Reply::Parts(parts) => Ok(parts.items.into_iter().next()),
         other => Err(unasked("PartHeads", &other)),
     }
 }
@@ -663,6 +744,28 @@ impl Resources for Conversations {
                 Ok(Some(Described {
                     at,
                     seq,
+                    label: None,
+                }))
+            }
+            What::Item { key } => {
+                if let Ok(name) = EMOJIS.key_of(&key) {
+                    let title = format!(":{name}:");
+                    return Ok(Some(Described {
+                        at: Address::of(Resource::new(program, EMOJI, &name)),
+                        seq: None,
+                        label: Some(Label {
+                            title,
+                            path: Vec::new(),
+                        }),
+                    }));
+                }
+                let Ok(message_id) = MESSAGE_IDS.key_of(&key) else {
+                    return Ok(None);
+                };
+                let said = <Self as Messaging>::message(ctx, message_id, None)?;
+                Ok(said.map(|said| Described {
+                    at: said.at,
+                    seq: Some(said.seq),
                     label: None,
                 }))
             }

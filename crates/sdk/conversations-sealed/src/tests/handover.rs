@@ -222,7 +222,11 @@ impl Device for Machine {
         }
         let query: <A::Program as Interface>::Query = ask.into();
         let origin = signed(self.key);
-        let reply = (self.chain).query_as(origin, <A::Program as Interface>::NAME, &query)?;
+        let roles = self.chain.env(identity::PROGRAM).roles;
+        let filled = <A::Program as Interface>::ROLE.filter(|_| <A::Program as Interface>::BY_ROLE);
+        let filled = filled.and_then(|role| roles.get(role));
+        let program = filled.map_or(<A::Program as Interface>::NAME, |program| program.as_ref());
+        let reply = (self.chain).query_as(origin, program, &query)?;
         A::answer(reply).ok_or_else(|| fault("another question was answered"))
     }
 
@@ -697,7 +701,7 @@ fn run_by_one_computer() -> valset::Genesis {
     valset::Genesis {
         validators: vec![computer],
         member_cap: 8,
-        queries: valset_contract::QueryPolicy::Signed,
+        queries: valset::QueryPolicy::Signed,
     }
 }
 

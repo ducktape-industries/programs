@@ -1,7 +1,7 @@
 //! The circle that stands over every screen: called, pressed, folded, dragged and hidden, asked in and of
 //! which agent, and holding the talks whose agents go on, with what it keeps for the next window.
-use abi::open::Open;
-use agents_trait::Where;
+use agents_trait::Which;
+use agents_trait::mock::{Agents, Mark};
 use conversation::frame::{Given, Ground, decode};
 use view::methods::{PartRead, StoreChanges, StoreGet, WatchReadParts};
 use view::testing::drawn_px;
@@ -77,13 +77,13 @@ impl Talks {
         self.said.borrow_mut().insert(0, (quickchat, seq, text));
     }
 
-    fn marks(&self, at: messaging_trait::Address) -> Vec<agents_trait::Mark> {
+    fn marks(&self, at: &messaging_trait::Address) -> Vec<Mark> {
         let at_work = self.at_work.borrow();
         let quickchat = at_work.iter().find(|id| id.to_string() == at.resource.id);
-        let mark = quickchat.map(|quickchat| agents_trait::Mark {
+        let mark = quickchat.map(|quickchat| Mark {
             conversation: 100 + quickchat,
             agent: TECH,
-            at,
+            at: at.clone(),
             state: agents_trait::ActivityState::Preparing,
         });
         mark.into_iter().collect()
@@ -115,22 +115,22 @@ fn knows(cx: &TestAppContext, talks: &Rc<Talks>) {
     let read = talks.clone();
     cx.host()
         .handle::<Asked<agents_trait::Asked>>(move |query| {
-            Ok(match query {
+            let marks = match &query {
                 agents_trait::Query::Askable { .. } => {
-                    agents_trait::Reply::Askable(askable(&read.askable))
+                    return Ok(agents_trait::Reply::Askable(askable(&read.askable)));
                 }
-                agents_trait::Query::Marks {
-                    of: Where::At(at), ..
-                } => agents_trait::Reply::Marks(agents_trait::PageRows {
-                    items: read.marks(at).iter().map(Open::of).collect(),
-                    next: None,
-                }),
-                agents_trait::Query::Turns { .. } => agents_trait::Reply::Turns(Vec::new()),
-                agents_trait::Query::Unanswered { .. } => {
-                    agents_trait::Reply::Unanswered(Vec::new())
-                }
-                other => panic!("unexpected question of agents: {other:?}"),
-            })
+                agents_trait::Query::At {
+                    which: Which::At(at),
+                    ..
+                } => read.marks(at),
+                _ => Vec::new(),
+            };
+            let agents = Agents {
+                marks,
+                ..Agents::default()
+            };
+            let answer = agents.answer(&query);
+            Ok(answer.unwrap_or_else(|| panic!("unexpected question of agents: {query:?}")))
         });
     let read = talks.clone();
     cx.host()
@@ -143,6 +143,7 @@ fn knows(cx: &TestAppContext, talks: &Rc<Talks>) {
                         next: None,
                     })
                 }
+                messaging_trait::Query::Message { .. } => messaging_trait::Reply::Message(None),
                 other => panic!("unexpected conversations query: {other:?}"),
             })
         });

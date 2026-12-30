@@ -1,0 +1,38 @@
+{
+  "a_network_may_word": {
+    "automatic": "Automatic",
+    "by_hand": "By hand",
+    "followed_as_soon_as_two": "Followed as soon as the two networks are linked",
+    "in_vote": "Waiting for approval",
+    "it_does_not_send_its": "It does not send its updates here: {why}",
+    "new_versions_of_this_networks": "New versions of this network’s software and apps come from the networks it follows, and wait for approval in Software. An automatic one installs new versions of apps that fit by itself.",
+    "no_longer_linked_so_nothing": "No longer linked, so nothing comes from here",
+    "not_followed": "Not followed",
+    "not_linked_yet_no_egress": "Not linked yet: no computer here runs Egress for this network, which reaches the other one over the internet. Run it on yours from its page in Software, then try again.",
+    "not_linked_yet_why": "Not linked yet. The last try failed: {why}",
+    "open_egress_in_software": "Open Egress in Software",
+    "this_network_can_take_no": "This network can take no updates from another yet.",
+    "try_again": "Try again"
+  },
+  "no_network_may_word": {
+    "follow": "Follow",
+    "follow_network": "Follow {network}",
+    "install_updates_from_network_automatically": "Install updates from {network} automatically",
+    "install_updates_from_network_by": "Install updates from {network} by hand",
+    "link_link": "link {link}",
+    "link_with_network": "Link with {network}",
+    "network_network": "network {network}",
+    "other_changes": "{more, plural, one {# other change} other {# other changes}}",
+    "sent_does": "Sent: {does}",
+    "title_with_more": "{title}, with {more}",
+    "turning_automatic_on_starts_vote": "Turning Automatic on has to be approved, since what waits now and what comes later is then installed with nobody here looking.",
+    "unfollow": "Unfollow",
+    "unfollow_network": "Unfollow {network}",
+    "updates_may_install_by_themselves": "New versions may install here by themselves",
+    "updates_may_no_longer_install": "New versions may no longer install here by themselves"
+  },
+  "the_manifest_says": {
+    "updates_from": "Updates from",
+    "what_it_is": "Choose whose new versions this network takes, and whether they install by themselves."
+  }
+}

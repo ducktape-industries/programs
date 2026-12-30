@@ -1,4 +1,4 @@
-use awaits_contract::Resolve as _;
+use awaits_role::Resolve as _;
 use program::Ticket;
 
 use super::*;

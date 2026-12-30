@@ -4,6 +4,7 @@
 use std::marker::PhantomData;
 
 use borsh::{BorshDeserialize, BorshSchema, BorshSerialize};
+use program::owns::Owns;
 use program::{Entry, Error, ExecCtx, QueryCtx, Range, corrupt};
 
 use crate::key::KeyCodec;
@@ -61,6 +62,20 @@ impl<R: Row> Row for Shrunk<R> {
     const READS_A_LONGER_ROW: bool = true;
 }
 
+const fn owned<V: Row>(
+    table: &'static str,
+    called: &'static [(&'static str, &'static str)],
+) -> Owns {
+    match V::KIND {
+        Some(kind) => Owns {
+            kind,
+            table,
+            called,
+        },
+        None => panic!("a table whose rows no account owns"),
+    }
+}
+
 impl<K: KeyCodec, V: Row> Map<K, V> {
     pub const fn new(prefix: &'static str) -> Self {
         Map {
@@ -105,6 +120,11 @@ impl<K: KeyCodec, V: Row> Map<K, V> {
             }) => walk,
             _ => panic!("no walk brings this table's rows"),
         }
+    }
+
+    /// This table as its program's `Program::OWNS` states it: with what a person calls many of its rows, by the language.
+    pub const fn owned(&self, called: &'static [(&'static str, &'static str)]) -> Owns {
+        owned::<V>(self.prefix, called)
     }
 
     // The kind each put claims its row as: `Owned<T>`'s, none for a plain value.
@@ -551,6 +571,11 @@ impl<T: Row> Item<T> {
             key,
             _type: PhantomData,
         }
+    }
+
+    /// As [`Map::owned`].
+    pub const fn owned(&self, called: &'static [(&'static str, &'static str)]) -> Owns {
+        owned::<T>(self.key, called)
     }
 
     pub const fn table(&self) -> program::schema::Table

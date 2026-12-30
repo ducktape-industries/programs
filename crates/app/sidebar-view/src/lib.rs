@@ -160,8 +160,6 @@ pub struct Sidebar {
     learning_who_lists: Option<Task<()>>,
     #[serde(skip)]
     trails: trails::Trails,
-    #[serde(skip)]
-    ungrouped_on_desk: view::Each<String, bool>,
     #[serde(default)]
     now: now::Now,
     #[serde(default)]
@@ -217,13 +215,11 @@ struct Reader {
     chain: String,
     signer: Option<String>,
     account: Option<u64>,
-    pages_runs_as: String,
 }
 
 impl Reader {
     fn of(session: Session) -> Reader {
         Reader {
-            pages_runs_as: session.runs_as(pages_contract::PROGRAM).to_owned(),
             chain: session.chain_id,
             signer: Some(session.signer),
             account: session.account,
@@ -472,7 +468,6 @@ impl Sidebar {
         self.once_moved(Step::Workspace, Self::follow_workspace, cx);
         self.once_moved(Step::Made, Self::settle_made, cx);
         self.once_moved(Step::Trails, Self::follow_trails, cx);
-        self.once_moved(Step::Ungrouped, Self::follow_ungrouped, cx);
         self.once_moved(Step::ReadPlaces, Self::follow_read_places, cx);
         self.once_moved(Step::Things, Self::ask_of_things, cx);
         self.once_moved(Step::Labels, Self::ask_labels_of_what_no_program_titles, cx);
@@ -629,8 +624,8 @@ impl Sidebar {
             |_, reading| {
                 let host = reading.host();
                 async move {
-                    let (height, _, _) = host.query(programs_contract::ask::Roster).await?;
-                    let renames = host.query(programs_contract::ask::Renames(height)).await?;
+                    let (height, _, _) = host.query(programs_role::ask::Roster).await?;
+                    let renames = host.query(programs_role::ask::Renames(height)).await?;
                     Ok(renames.into_iter().collect())
                 }
             },

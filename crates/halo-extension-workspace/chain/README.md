@@ -103,7 +103,7 @@ No computer shows an agent its screen or takes a click or a key from one, and no
 ## Take it back
 
 - **One folder**: `change_reach` with it in `close`. A command that is reading there then ends.
-- **One agent off a computer**: closing its folders leaves it its own. halo's `change_terms` of workspace's slot there, with the agent in `remove_callers`, takes it off. On a computer open to everyone there is no list to take it off: close the computer first (halo's `open_machine`).
+- **One agent off a computer**: closing its folders leaves it its own. Taking it off is halo's, whose guide says how for a computer that answers named accounts and for one open to everyone (`## Take it back`).
 - **All of it**: halo's `unplace` of workspace's slot there. Commands still running stop, and what agents made in their folders stays on the disk. Remove the tool files that name the computer too, or the agents go on calling it.
 
 ## When a call is refused or stays silent
@@ -157,7 +157,7 @@ A halo that stops between the two leaves that one bundle held.
 
 `Reach` is kept per node and agent. A path opened again takes the new `writable`; opening what a reach covers already changes nothing, and a path or port is not taken back alone from a reach that lists none of its kind. A path the agent would still reach through another that stays open is refused, naming that one. Paths compare by their parts as written: `/data/` is `/data`, and a link on the computer is not followed.
 
-Whoever is refused closing paths is told so with halo's `ChangeTerms` written out, and the request at the refusal's end is for the op that was sent: a person may have meant either, and this program cannot tell which.
+Whoever is refused closing paths is told that the agent goes on running there and whose guide says how it comes off, and the request at the refusal's end is for the op that was sent: a person may have meant either, and this program cannot tell which.
 
 A reach counts while the account that set it owns the node, so a node's next owner starts with nothing given. An open call runs with the reach it was claimed with; once its agent has less, it ends and its node stops it.
 

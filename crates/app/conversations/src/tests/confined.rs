@@ -1,6 +1,6 @@
 //! The fence around users of another network: they write here only in the Relay a resource's
 //! program sends as them, never with an op of their own.
-use identity_contract::FOREIGN;
+use identity_role::FOREIGN;
 
 use super::*;
 

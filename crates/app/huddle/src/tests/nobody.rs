@@ -1,6 +1,6 @@
 //! Ops sent to an account nobody is at, or by one who took them for another: what is refused, and
 //! what the sender is told.
-use identity_contract::{Kind, Profile};
+use identity_role::{Kind, Profile};
 
 use super::*;
 
@@ -54,7 +54,7 @@ fn a_ring_nobody_would_hear_is_refused_by_name_and_rings_no_one_else() {
     assert_eq!(
         refused.message,
         format!(
-            "nobody was rung: valset (account 60) is no person's and no agent's account, so nobody answers a call there, and there is no account 62. Look up whom you mean by name with {identity}'s query Named, and send this again with the number it answers"
+            "nobody was rung: valset (account 60) is no person's and no agent's account, so nobody answers a call there, and there is no account 62. Look up whom you mean by name with {identity}'s query Find, and send this again with the number it answers"
         )
     );
     assert_eq!(line.state(), before);

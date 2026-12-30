@@ -1,74 +1,32 @@
-//! What a reader chose to hear of each room (all of it, mentions or nothing), read from
-//! conversations' listening and notices tables, and the op that sets it for one or many.
-use conversations_contract::Notices;
-use std::collections::BTreeMap;
-use view::prelude::*;
+//! How much of a room its reader, or an agent of theirs, hears: read and set as the `messaging` trait
+//! has it, whichever program keeps what is said there.
+pub(crate) use messaging_trait::Level as Choice;
+use messaging_trait::{Hears, Which, act, ask};
 
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
-pub(crate) enum Choice {
-    All,
-    #[default]
-    Mentions,
-    Off,
-}
-
-impl Choice {
-    pub(crate) fn listening_and_cut(self) -> (bool, Option<Notices>) {
-        match self {
-            Choice::All => (true, None),
-            Choice::Mentions => (false, Some(Notices::Mentions)),
-            Choice::Off => (false, Some(Notices::Off)),
-        }
-    }
-
-    pub(crate) fn op(self, channel_id: String) -> conversations_contract::Op {
-        match self.listening_and_cut() {
-            (true, _) => conversations_contract::Op::Listen {
-                resource: crate::place::resource(&channel_id),
-                listening: true,
-            },
-            (false, notices) => conversations_contract::Op::SetNotices {
-                resource: crate::place::resource(&channel_id),
-                notices,
-            },
-        }
-    }
-
-    pub(crate) fn op_for(
-        self,
-        accounts: Vec<u64>,
-        channel_id: String,
-    ) -> conversations_contract::Op {
-        let (listening, notices) = self.listening_and_cut();
-        conversations_contract::Op::ChooseForMany {
-            accounts,
-            resource: crate::place::resource(&channel_id),
-            listening,
-            notices,
-        }
-    }
-
-    pub(crate) fn of(listening: bool, notices: Option<Notices>) -> Choice {
-        match (listening, notices) {
-            (true, _) => Choice::All,
-            (false, Some(Notices::Off)) => Choice::Off,
-            (false, Some(Notices::Mentions) | None) => Choice::Mentions,
-        }
+pub(crate) fn asked(room: &str, accounts: Vec<u64>) -> ask::Hearers {
+    ask::Hearers {
+        resource: crate::place::resource(room),
+        which: Which::These(accounts),
     }
 }
 
-pub(crate) async fn choices(host: Host, me: u64) -> Result<BTreeMap<String, Choice>, Error> {
-    let every = host
-        .query_all(|page| conversations_contract::ask::Listening { account: me, page })
-        .await?;
-    let cut = host
-        .query_all(|page| conversations_contract::ask::Notices { account: me, page })
-        .await?;
-    let room =
-        |resource: &conversations_contract::Resource| chat_contract::room_of(&resource.key());
-    let every = (every.iter()).filter_map(|resource| Some((room(resource)?, Choice::All)));
-    let cut = (cut.iter()).filter_map(|(resource, notices)| {
-        Some((room(resource)?, Choice::of(false, Some(*notices))))
-    });
-    Ok(every.chain(cut).collect())
+pub(crate) fn read(heard: Vec<(u64, Hears)>) -> Vec<(u64, Choice)> {
+    let heard = heard.into_iter();
+    heard.map(|(account, hears)| (account, of(hears))).collect()
+}
+
+fn of(hears: Hears) -> Choice {
+    match hears {
+        Hears::Listens | Hears::Whole => Choice::All,
+        Hears::Unchosen | Hears::Mentions => Choice::Mentions,
+        Hears::Off => Choice::Off,
+    }
+}
+
+pub(crate) fn hear(accounts: Vec<u64>, room: &str, level: Choice) -> act::Hear {
+    act::Hear {
+        accounts,
+        resource: crate::place::resource(room),
+        level,
+    }
 }

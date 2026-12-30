@@ -263,17 +263,17 @@ fn a_name_read_after_the_history_moves_no_words_of_its_rows() {
         commit(&net, net.me(), &format!("Tick {tick}"), vec![file]);
     }
     let mut cx = desktop(&net);
-    cx.host().never::<Ask<identity_contract::Contract>>();
+    cx.host().never::<Ask<identity_role::Contract>>();
     cx.simulate_click("files/tab/history");
     cx.run_until_parked();
     let unnamed = by(&cx, "files/snapshot/4");
     assert_eq!(unnamed.1, "", "{:?}", cx.texts());
     let chain = net.clone();
     cx.host()
-        .handle::<Ask<identity_contract::Contract>>(move |query| {
-            chain.query(identity_contract::PROGRAM, &query)
+        .handle::<Ask<identity_role::Contract>>(move |query| {
+            chain.query(identity::PROGRAM, &query)
         });
-    cx.host().answer_held::<Ask<identity_contract::Contract>>();
+    cx.host().answer_held::<Ask<identity_role::Contract>>();
     cx.run_until_parked();
     let named = by(&cx, "files/snapshot/4");
     assert_eq!(named.1, "zoe·");
@@ -552,32 +552,19 @@ fn a_guard_that_landed_is_seen_to_go_until_its_page_was_read_with_it() {
 }
 
 #[test]
-fn who_can_edit_opens_whole_and_its_row_shows_that_it_comes() {
+fn who_can_edit_opens_whole_at_the_press_from_what_its_row_had_read() {
     let net = seeded();
     let mut cx = desktop(&net);
     open_notes(&mut cx);
     cx.simulate_click("files/guard");
     cx.run_until_parked();
-    cx.host().never::<Ask<ownership::Ownership>>();
+    cx.host().never::<Ask<ownership_role::Contract>>();
     cx.simulate_click("files-policy");
+    let pressed = cx.texts();
+    assert!(cx.find("files-policy/sheet").is_some(), "{pressed:?}");
+    assert!(shows(&cx, "Transfer…"), "{pressed:?}");
     cx.run_until_parked();
-    assert!(cx.find("files-policy/sheet").is_none(), "{:?}", cx.texts());
-    assert!(cx.interactivity("files-policy").aria.busy);
-    let chain = net.clone();
-    let answers = move |payload: &[u8]| chain.answer(ASK, Some(ownership::PROGRAM), payload);
-    cx.host()
-        .answer_with(ASK, Some(ownership::PROGRAM), answers);
-    cx.host().answer_held::<Ask<ownership::Ownership>>();
-    let mut sheets = Vec::new();
-    for _ in 0..200 {
-        cx.tick(Vec::new());
-        if cx.find("files-policy/sheet").is_some() {
-            sheets.push(cx.texts());
-        }
-    }
-    let whole = sheets.last().expect("the sheet stands");
-    assert!(sheets.iter().all(|sheet| sheet == whole), "{sheets:?}");
-    assert!(shows(&cx, "Transfer…"), "{:?}", cx.texts());
+    assert_eq!(cx.texts(), pressed);
 }
 
 #[test]

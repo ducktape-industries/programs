@@ -1,6 +1,8 @@
 //! Which accounts of this network each link was given a card of: noted as a packet carries it, with
 //! when the newest one the other end took changed here once that packet's ack says it was taken; and
 //! the packets to crosspond itself that bring a link the cards that changed since.
+use std::collections::BTreeSet;
+
 use ::program::{Ctx, Error, ExecCtx, QueryCtx, Reply as Wanted};
 use abi::{AccountNumber, role};
 
@@ -101,16 +103,19 @@ pub(super) fn takes_changes_now(ctx: &ExecCtx, link: LinkId) -> Result<(), Error
     book(ctx, &Op::BringCards { link, after: None })
 }
 
-pub(super) fn refresh(ctx: &ExecCtx, link: LinkId, people: People) -> Result<(), Error> {
-    let identity = ctx.env().role(role::IDENTITY)?.clone();
+/// `came` are those whom earlier packets of the same letter bring: identity makes their accounts after this run.
+pub(super) fn refresh(
+    ctx: &ExecCtx,
+    link: LinkId,
+    people: People,
+    came: &BTreeSet<AccountNumber>,
+) -> Result<(), Error> {
     for (account, card) in people {
-        let again = identity_contract::Op::Recrossed {
-            link,
-            account,
-            pictured: pictured(ctx, link, account, &card)?,
-            card,
-        };
-        ctx.emit_raw(identity.clone(), abi::encode(&again), Wanted::Wanted);
+        let pictured = pictured(ctx, link, account, &card)?;
+        let is_known = came.contains(&account) || super::came_over(ctx, link, account)?;
+        if is_known {
+            super::show_again(ctx, link, account, card, pictured, Wanted::Wanted)?;
+        }
     }
     Ok(())
 }
@@ -171,17 +176,17 @@ fn behind(
 }
 
 pub(super) fn book(ctx: &ExecCtx, op: &Op) -> Result<(), Error> {
-    book_at(ctx, ctx.env().height + 1, op)
+    scheduler_role::again_next_block(ctx, op)
 }
 
 pub(super) fn book_at(ctx: &ExecCtx, height: u64, op: &Op) -> Result<(), Error> {
     let env = ctx.env();
-    let scheduler = env.role(role::SCHEDULER)?.clone();
-    let booked = scheduler_contract::Op::Schedule {
-        height,
+    let booked = scheduler_role::Op::Book {
+        when: scheduler_role::When::Height(height),
         target: env.program.clone(),
         payload: abi::encode(op),
+        told: None,
     };
-    ctx.emit(scheduler, &booked, Wanted::None);
+    ctx.emit(env.role(role::SCHEDULER)?.clone(), &booked, Wanted::None);
     Ok(())
 }

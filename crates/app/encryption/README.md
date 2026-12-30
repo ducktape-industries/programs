@@ -40,7 +40,7 @@ older key has not run since: somebody who was there before opens the app once.
 ## Keep something encrypted in a program of your own
 
 Your program says who opens a thing and keeps bytes it cannot read. No line of encryption, of the app or of any other
-program changes for it. All of it is the trait `Encryption` of the crate `encryption-contract`, one half for the chain and one
+program changes for it. All of it is the trait `Encryption` of the crate `encryption-role`, one half for the chain and one
 for the screen.
 
 1. **Name the thing** by a kind and an id of your own: `book` and `7`, with no slash in the id. It is as large as what one
@@ -49,7 +49,7 @@ for the screen.
 2. **Say who opens it, in the op that changes it.** The trait comes written, so one line implements it:
 
    ```rust
-   impl encryption_contract::chain::Encryption for Ledger {}
+   impl encryption_role::chain::Encryption for Ledger {}
 
    // in the op that makes a book
    Ledger.create_key(ctx, &book, vec![me, partner])?;
@@ -61,14 +61,14 @@ for the screen.
    again under an old name starts over: nothing of its old key goes to anybody. Where who opens a thing is changed in
    another program, as with a team, keep the version of the list that you told last, refuse to save while there is a newer
    one, and tell this program first, in an op of its own.
-3. **Take a text only under the current key.** It comes as `encryption_contract::Sealed { version, bytes }`. In the op that keeps
-   it, before anything else: `encryption_contract::chain::check(ctx, &in_thing(&book, "entry/12"), &text)?`. It refuses as `no_key`
+3. **Take a text only under the current key.** It comes as `encryption_role::Sealed { version, bytes }`. In the op that keeps
+   it, before anything else: `encryption_role::chain::check(ctx, &in_thing(&book, "entry/12"), &text)?`. It refuses as `no_key`
    while no device made the first key, and as `key_behind` where somebody was let out while the text was on its way. Never
    take one under an older key: they could open it.
 4. **Encrypt and decrypt on the screen**, by the other half of the trait, in the part of your view that answers other code:
 
    ```rust
-   impl encryption_contract::device::Encryption for Books {
+   impl encryption_role::device::Encryption for Books {
        const PROGRAM: &'static str = "acme/ledger";
 
        async fn encrypt(&self, thing: Resource, plain: Vec<u8>) -> Result<Sealed, Error> {
@@ -80,10 +80,10 @@ for the screen.
        }
    }
 
-   view::export_answers!(encryption_contract::Answering<Books>);
+   view::export_answers!(encryption_role::Answering<Books>);
    ```
 
-   `keys` is `encryption_contract::device::Keys(host)`, and your screen uses the same. It hands a text over and gets it back: no
+   `keys` is `encryption_role::device::Keys(host)`, and your screen uses the same. It hands a text over and gets it back: no
    key comes to your code. The app says which program asks, and encryption answers about that program's things alone. Whoever
    writes a text draws its name first, since a text that somebody moves to another name doesn't open there.
 
@@ -93,13 +93,13 @@ for the screen.
    notices nothing. Where `decrypt` says `NoKey`, that text's version is not on this device: show that the text is encrypted,
    hold `keys.wait_to_open(&book, text.version)`, one for each version that is missing, and read again as each ends, since a
    key can come with no row changing. An older one can be missing while the newest is here.
-5. **Say what others may have.** Another program's screen gets a text of yours by `encryption_contract::decrypt(&host, thing,
+5. **Say what others may have.** Another program's screen gets a text of yours by `encryption_role::decrypt(&host, thing,
    sealed)`, and only once its reader pressed Open on a card that says who asks and what for. `called` words what for: "an
    entry in Accounts 2027". A program that is to have it without a card, because it has no screen, you name in `lets`. That
    gives it every text of the things you say yes to, so name it for as few as can be.
 6. **Say it in a notice**, where people are to hear of a text while their app is closed. The device that writes the text
    encrypts the notice's words too, `thing_keys::Words { by, text }`, by the name `thing_keys::notice_of(item)`, and your program
-   keeps them and hands them on: `encryption_contract::chain::noted(ctx, &named, words)?` is what your `Notifier` answers as
+   keeps them and hands them on: `encryption_role::chain::noted(ctx, &named, words)?` is what your `Notifier` answers as
    `sealed`. Their phone opens it, and one that can't shows what your program says to anybody.
 7. **Name the role** `encryption` among those your program works with (`Requires`). What is encrypted is hidden, and that it is
    there, when it came and how long it is are not.
@@ -109,7 +109,7 @@ the public half that `Key` answers anybody (`thing_keys::seal_to`; The bytes, A 
 that must not read anything back can call it as well.
 
 A program that kept its things under keys of its own before moves over a thing at a time, with nothing encrypted anew.
-`encryption_contract::chain::bring_over(&Ledger, ctx, &book, readers)?` makes the key or tells who changed, in an upgrade's walk
+`encryption_role::chain::bring_over(&Ledger, ctx, &book, readers)?` makes the key or tells who changed, in an upgrade's walk
 as in the op that changes readers. New texts go under the new key from the first version on. A device that has an old key
 hands it over with `keys.bring(&book, "key/3", old)`, by a name you choose, and whoever opens the book finds it with
 `keys.brought(&book, "key/3")`.
@@ -140,7 +140,7 @@ no moment in which a text goes under a key that somebody gone could have, and no
 Two clients are here, and neither needs the other: the screen's own parts (`crates/app/encryption-view`), which the app
 runs whether or not that screen is open, and `ducktape-sealed` (`crates/sdk/ducktape-sealed`). Both go over one library,
 `crates/sdk/encryption-client`. In the app one part does what is owed (`notifier.rs`), and one answers other programs' code
-(`answers.rs`, the contract's `Ask`).
+(`answers.rs`, the role's `Ask`).
 
 ## A client of your own
 

@@ -4,7 +4,7 @@ use std::future::{Future, ready};
 use std::io::{Read, Write};
 
 use ::program::{Ctx, ProgramId};
-use awaits_contract::{Resolve as _, Ticket};
+use awaits_role::{Resolve as _, Ticket};
 use borsh::BorshSerialize;
 use pending_trait::{Delivery, Pending};
 

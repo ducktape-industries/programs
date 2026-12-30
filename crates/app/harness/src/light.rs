@@ -8,6 +8,7 @@
 use ::program::{AccountNumber, Error, ExecCtx, QueryCtx};
 use borsh::{BorshDeserialize, BorshSchema, BorshSerialize};
 use messaging_trait::Address;
+use rooms_trait::direct;
 use serde_json::json;
 use store::Map;
 
@@ -188,7 +189,7 @@ impl Destination {
     /// Where a message is answered.
     fn of(ctx: &QueryCtx, record: &Record) -> Result<Destination, Error> {
         Ok(Destination {
-            at: crate::rooms::address_of(&record.channel)?,
+            at: crate::timelines::address_of(&record.channel)?,
             thread: goes_in(ctx, record)?,
         })
     }
@@ -237,7 +238,8 @@ impl Destination {
             if was_refused(ctx, thread.id, id)? {
                 continue;
             }
-            if is_said_in(ctx, thread, &place, &Place::from(at), &text)? {
+            let at = crate::place_names::place_named(ctx, at)?;
+            if is_said_in(ctx, thread, &place, &at, &text)? {
                 return Ok(None);
             }
         }
@@ -258,9 +260,9 @@ fn is_said_in(
     if at == place {
         return Ok(true);
     }
-    let blocks = messaging_trait::parse_message(text);
+    let links = crate::messages::links_said(text);
     let at = at.thread_address(at.root());
-    let spoken_for = crate::buried::spoken_for(ctx, thread.agent, &at, &blocks, None);
+    let spoken_for = crate::buried::spoken_for(ctx, thread.agent, &at, &links, None);
     let mut spoken_for = spoken_for.into_iter();
     Ok(spoken_for.any(|thread| Place::of(thread.clone(), thread.thread()) == *place))
 }
@@ -273,7 +275,7 @@ fn was_refused(ctx: &QueryCtx, thread: u64, call: &str) -> Result<bool, Error> {
 // a person's message in their direct room is answered as the talk goes on, at its top level, and any
 // other in its own discussion, where an agent that handed the turn over has it back
 fn goes_in(ctx: &QueryCtx, record: &Record) -> Result<Option<u64>, Error> {
-    let between_two = record.in_room && chat_contract::dm_peers(&record.channel).is_some();
+    let between_two = record.in_room && direct::peers(&record.channel).is_some();
     let in_a_talk = match record.envelope.author.account() {
         Some(author) if between_two => crate::posted::is_person(ctx, author)?,
         _ => false,
@@ -322,7 +324,7 @@ fn goes(ctx: &QueryCtx, thread: &ThreadRow, to: Destination) -> Result<Goes, Err
         at,
         thread: reply_to,
     } = to;
-    let its_thread = crate::rooms::thread_at(at.clone(), reply_to);
+    let its_thread = crate::timelines::thread_at(at.clone(), reply_to);
     let is_buried = crate::buried::is_buried(ctx, thread.agent, &its_thread, None);
     if !is_buried.unwrap_or(false) {
         return Ok(Goes {

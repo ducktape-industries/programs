@@ -38,7 +38,8 @@ pub use in_view::{Source, keep_sealed, kept_sealed};
 pub use protection::{Below, Personal, Protection, Reader, Ready, Stands, Unwritten, up_to_date};
 pub use seal::segments::{self, SEGMENT};
 pub use writing::{
-    Plain, WriteHost, beside, close, commit, lost, next_free, put_sealed, seal, sealed_by, waiting,
+    Plain, WriteHost, beside, close, commit, lost, next_free, node_of, put_sealed, seal, sealed_by,
+    waiting,
 };
 
 const _: () = assert!(segments::SEALED == files_contract::CHUNK_SIZE);

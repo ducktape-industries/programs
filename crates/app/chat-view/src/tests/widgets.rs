@@ -138,17 +138,17 @@ fn serve(cx: &TestAppContext, rooms: Rooms, held: Held) {
             query => chat_reply(query),
         })
     });
-    cx.host().handle::<Ask<programs::Programs>>(|query| {
+    cx.host().handle::<Ask<programs_role::Contract>>(|query| {
         Ok(match query {
-            programs::Query::Program(name) => programs::Reply::Program {
+            programs_role::Query::Program(name) => programs_role::Reply::Program {
                 height: 1,
-                entry: (name == chat::PROGRAM).then(|| programs::Entry {
+                entry: (name == chat::PROGRAM).then(|| programs_role::Entry {
                     program: name.clone(),
                     code: BlobId::Sha256(CODE),
                     params: Vec::new(),
                 }),
             },
-            programs::Query::Views { .. } => view::testing::no_view_alone(),
+            programs_role::Query::Names { names, .. } => programs_role::mock::held(names, None),
             query => panic!("unexpected programs query: {query:?}"),
         })
     });

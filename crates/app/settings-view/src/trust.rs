@@ -1,14 +1,14 @@
-//! What the account may do about others and itself: whom it blocks, what was reported where it
-//! runs the network, and ending the account with the agents it manages.
-use identity_contract::{AccountNumber, Card, Op, PageRequest, Standing, ask};
-use messaging_trait::ask::Reported;
+//! What the account may do about others and itself: whom it blocks, the way to what was reported where
+//! it runs the network, and ending the account with the agents it manages.
+use identity_role::{AccountNumber, Known, Standing, Which, act, ask};
+use ownership_role::{WhichGroup, WhichMembers};
 use std::collections::BTreeMap;
+use store::PageRequest;
 use trust_view::{Landed, Trust};
 use view::prelude::*;
 use view::{Paged, Task};
 
 use crate::Settings;
-use crate::actions::ended;
 use crate::queries::{Account, Agent, Seat};
 
 const BLOCKED: u64 = 20;
@@ -18,17 +18,10 @@ pub(crate) struct Governed {
     pub(crate) trust: Option<Entity<Trust>>,
     /// Whom an act about landed, until the page has read what it did.
     landed: BTreeMap<AccountNumber, Task<()>>,
-    operators: Reread<Vec<AccountNumber>>,
-    reports: Reread<Reports>,
-    blocked: Option<Paged<(AccountNumber, Card), Settings>>,
+    /// How many others own the network beside the reader, none where they don't.
+    beside: Reread<Option<usize>>,
+    blocked: Option<Paged<Known, Settings>>,
     pub(crate) deleting: Option<Deleting>,
-}
-
-/// What was reported and nobody settled, and the page that lists it.
-#[derive(PartialEq)]
-struct Reports {
-    waiting: u64,
-    link: Option<String>,
 }
 
 #[derive(Default)]
@@ -46,7 +39,7 @@ impl Deleting {
 
 impl Account {
     fn is_a_person(&self) -> bool {
-        self.kind == identity_contract::Kind::User
+        self.kind == identity_role::Kind::User
     }
 
     pub(crate) fn ends_with_it(&self) -> Vec<AccountNumber> {
@@ -59,6 +52,27 @@ impl Account {
     }
 }
 
+/// How many own the network beside `me`, none where `me` doesn't.
+async fn owners_beside(host: Host, me: AccountNumber) -> Result<Option<usize>, Error> {
+    let mut owners = Vec::new();
+    let mut after = None;
+    loop {
+        let listed = host.query(ownership_role::ask::GroupWith {
+            of: WhichGroup::Owners,
+            members: WhichMembers::All(PageRequest { after, limit: None }),
+        });
+        let Some(listed) = listed.await?.and_then(|listed| listed.read()) else {
+            return Ok(None);
+        };
+        owners.extend(listed.members.items);
+        after = listed.members.next;
+        if after.is_none() {
+            break;
+        }
+    }
+    Ok(owners.contains(&me).then(|| owners.len() - 1))
+}
+
 impl Settings {
     pub(crate) fn person(&self) -> Option<&Account> {
         match self.account.ready()? {
@@ -67,16 +81,13 @@ impl Settings {
         }
     }
 
-    pub(crate) fn blocked(&self) -> Option<&Paged<(AccountNumber, Card), Settings>> {
+    pub(crate) fn blocked(&self) -> Option<&Paged<Known, Settings>> {
         self.governed.blocked.as_ref()
     }
 
-    // How many others run the network beside the reader, and how many reports nobody settled:
-    // nothing to whoever does not run it, or where nothing is reported.
-    pub(crate) fn runs(&self) -> Option<(usize, u64)> {
-        let new = self.governed.reports.ready()?.waiting;
-        let operators = self.governed.operators.ready()?;
-        Some((operators.len().saturating_sub(1), new))
+    /// How many others run the network beside the reader: nothing to whoever does not run it.
+    pub(crate) fn runs_beside(&self) -> Option<usize> {
+        *self.governed.beside.ready()?
     }
 
     pub(crate) fn read_governed(&mut self, cx: &mut Context<Self>) {
@@ -101,64 +112,38 @@ impl Settings {
                 };
                 let host = reading.host();
                 async move {
-                    let blocked = host.query(ask::Blocked { by, page }).await?;
-                    Ok((blocked.items, blocked.next))
+                    let which = Which::BlockedBy(by);
+                    let blocked = host.query(ask::Find { which, page }).await?.accounts;
+                    let accounts = blocked.items.iter().filter_map(|blocked| blocked.read());
+                    Ok((accounts.collect(), blocked.next))
                 }
             },
             |view: &mut Settings| view.governed.blocked.as_mut(),
             cx,
         ));
-        self.read_operators(cx);
+        self.read_owners(cx);
     }
 
-    fn read_operators(&mut self, cx: &mut Context<Self>) {
-        cx.reread_then(
-            self,
-            |view| &mut view.governed.operators,
-            |_, reading| {
-                let host = reading.host();
-                async move { host.query_all(|page| ask::Operators { page }).await }
-            },
-            Self::read_operators,
-            Self::read_reports,
-        );
-    }
-
-    fn read_reports(&mut self, cx: &mut Context<Self>) {
-        let operators = self.governed.operators.ready();
-        let operates = (operators.zip(self.session.account))
-            .is_some_and(|(operators, account)| operators.contains(&account));
-        if !operates {
-            self.governed.reports = Reread::default();
-            return cx.notify();
-        }
+    fn read_owners(&mut self, cx: &mut Context<Self>) {
+        let Some(me) = self.session.account else {
+            return;
+        };
         cx.reread(
             self,
-            |view| &mut view.governed.reports,
-            |view, reading| {
-                let (host, chain) = (reading.host(), view.session.chain_id.clone());
-                async move {
-                    let keeper = host.seat(messaging_trait::NAME);
-                    let (keeper, reported) = futures::try_join!(keeper, host.query(Reported))?;
-                    let path: Vec<&str> = reported.path.iter().map(String::as_str).collect();
-                    Ok(Reports {
-                        waiting: reported.waiting,
-                        link: ducklink::mint(&chain, &keeper, &path),
-                    })
-                }
-            },
-            Self::read_reports,
+            |view| &mut view.governed.beside,
+            move |_, reading| owners_beside(reading.host(), me),
+            Self::read_owners,
         );
     }
 
+    /// The screen of what was reported, where a program keeps what is said.
     pub(crate) fn reports_link(&self) -> Option<String> {
-        self.governed.reports.ready()?.link.clone()
-    }
-
-    pub(crate) fn open_reports(&mut self, cx: &mut Context<Self>) {
-        if let Some(link) = self.reports_link() {
-            cx.host().open_link(&link);
-        }
+        let keeper = self.keeps_talk.program()?;
+        ducklink::mint(
+            &self.session.chain_id,
+            keeper,
+            &[messaging_trait::link::REPORTS],
+        )
     }
 
     fn shows_what_landed(
@@ -224,7 +209,7 @@ impl Settings {
         let Some(deleting) = self.governed.deleting.as_mut().filter(|held| !held.busy()) else {
             return;
         };
-        let sent = ended(cx.host(), Op::RevokeMany { accounts });
+        let sent = cx.host().act(act::RevokeMany { accounts });
         deleting.problem = None;
         deleting.sending = Some(cx.hear(sent, |view, ended, cx| {
             match (&mut view.governed.deleting, design::ended(&ended)) {

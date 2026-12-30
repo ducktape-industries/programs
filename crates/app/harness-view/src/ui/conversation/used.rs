@@ -5,6 +5,7 @@ use harness_contract::{Body, ThreadRow};
 use view::design::{Face, rem, space};
 use view::prelude::*;
 use view::{Div, FontWeight, Memo, Stateful};
+use working_view::Doing;
 
 use super::about::asker;
 use super::{Look, payload_beside};
@@ -313,10 +314,11 @@ fn stands(view: &Agents, shown: &Transcript, look: &Look) -> Stateful<Div> {
         theme,
         ladder,
     );
-    let wait = waiting_words(shown).map(|(words, is_lost)| {
+    let is_taken = does != Some(Doing::Unanswered);
+    let wait = waiting_words(shown).map(|words| {
         small(words, look)
             .id("thread-wait")
-            .when(is_lost, |words| words.text_color(theme.warning))
+            .when(!is_taken, |words| words.text_color(theme.warning))
     });
     let under_way = under_way_words(shown, view.called(), &view.waits());
     let under_way = under_way.map(|words| small(words, look).id("thread-under-way"));

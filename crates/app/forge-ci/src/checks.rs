@@ -371,6 +371,22 @@ pub(crate) fn rerun(ctx: &ExecCtx, id: u64) -> Result<(), Error> {
     asks::begin_with(ctx, &run.repo, &run.commit, &run.event, &[run.id])
 }
 
+/// Runs again each check its runner has in words this code hears nothing by, as one handed over before the
+/// `runner` trait: however it ended, nobody here would be told.
+pub(crate) fn unheard_run_again(ctx: &ExecCtx) -> Result<(), Error> {
+    for (_, id) in CHECKS_GOING.all(ctx)? {
+        let check = load_check(ctx, id)?;
+        if offers::is_heard(&check) {
+            continue;
+        }
+        let run = load_run(ctx, check.run)?;
+        let checks = of_run(ctx, run.id)?;
+        again(ctx, &run, &checks, &check)?;
+        asks::run_moved(ctx, run.id)?;
+    }
+    Ok(())
+}
+
 fn again(ctx: &ExecCtx, run: &RunRow, checks: &[CheckRow], check: &CheckRow) -> Result<(), Error> {
     let attempts = || checks.iter().filter(|other| other.job == check.job);
     let attempt = attempts()

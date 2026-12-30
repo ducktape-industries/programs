@@ -6,7 +6,7 @@ use crate::faces::{Known, Picture, Wearer};
 use crate::prelude::*;
 use crate::{Div, FontWeight, Image, Img, Rems, Stateful};
 use gpui::Rgba;
-use identity_contract::{Being, Standing};
+use identity_role::{Nature, Standing};
 use std::sync::Arc;
 
 const DISC: f32 = 0.5;
@@ -22,7 +22,9 @@ pub const NAME_TAG_H: Rems = rem(12.);
 pub fn face(wearer: Wearer, size: impl Into<Face>, theme: &Theme) -> Div {
     let size = size.into();
     let size = match (wearer.being, size.corner) {
-        (Known::Is(Being::Program), None) => size.boxed(Rems(0.)),
+        (Known::Is(Nature::Program | Nature::Node { .. } | Nature::Resource { .. }), None) => {
+            size.boxed(Rems(0.))
+        }
         _ => size,
     };
     let face = match &wearer.picture {
@@ -74,8 +76,10 @@ fn stand_in(being: Known, name: &str, size: Face, theme: &Theme) -> Div {
     match being {
         Known::Coming => ground(size, theme.surface_raised),
         Known::Unsaid => initialed(name, size, theme),
-        Known::Is(Being::Person | Being::Agent { .. }) => patterned(name, size),
-        Known::Is(Being::Program) => initialed(name, size, theme).font_family(fonts::FAMILY_MONO),
+        Known::Is(Nature::Person | Nature::Agent { .. }) => patterned(name, size),
+        Known::Is(Nature::Program | Nature::Node { .. } | Nature::Resource { .. }) => {
+            initialed(name, size, theme).font_family(fonts::FAMILY_MONO)
+        }
     }
 }
 
@@ -92,7 +96,7 @@ fn patterned(name: &str, size: Face) -> Div {
 
 pub(super) fn acts(being: Known) -> bool {
     match being {
-        Known::Is(Being::Agent { standing }) => standing == Standing::Active,
+        Known::Is(Nature::Agent { standing }) => standing == Standing::Active,
         _ => true,
     }
 }
@@ -132,11 +136,11 @@ mod tests {
     use crate::design::TOUCH;
     use crate::wire::{Node, SvgSource};
 
-    const AGENT: Being = Being::Agent {
+    const AGENT: Nature = Nature::Agent {
         standing: Standing::Active,
     };
 
-    fn drawn(being: Being, name: &str, picture: Picture) -> Node {
+    fn drawn(being: Nature, name: &str, picture: Picture) -> Node {
         lowered(Wearer::new(being, name.to_owned(), picture))
     }
 
@@ -183,7 +187,7 @@ mod tests {
 
     #[test]
     fn a_person_or_an_agent_with_no_picture_wears_the_pattern_of_its_name() {
-        for being in [Being::Person, AGENT] {
+        for being in [Nature::Person, AGENT] {
             let ada = drawn(being, "Ada", Picture::Unset);
             let bea = drawn(being, "Bea", Picture::Unset);
             assert!(words(&ada).is_empty());
@@ -194,7 +198,7 @@ mod tests {
 
     #[test]
     fn a_program_keeps_its_letter() {
-        let program = drawn(Being::Program, "tech", Picture::Unset);
+        let program = drawn(Nature::Program, "tech", Picture::Unset);
         assert_eq!(words(&program), ["T"]);
         assert_eq!(pattern_of(&program), None);
     }
@@ -210,8 +214,8 @@ mod tests {
 
     #[test]
     fn nothing_stands_in_while_a_face_is_on_its_way() {
-        let coming = drawn(Being::Person, "Ada", Picture::Coming);
-        let unnamed = drawn(Being::Person, " ", Picture::Unset);
+        let coming = drawn(Nature::Person, "Ada", Picture::Coming);
+        let unnamed = drawn(Nature::Person, " ", Picture::Unset);
         let not_read = drawn_as(Known::Coming);
         for node in [coming, unnamed, not_read] {
             assert!(node.children().is_empty(), "{node:?}");
@@ -229,7 +233,7 @@ mod tests {
     fn an_agent_that_no_longer_acts_wears_its_own_face_faded() {
         let theme = Theme::light();
         let opacity = |standing, picture| {
-            let wearer = Wearer::new(Being::Agent { standing }, "tech", picture);
+            let wearer = Wearer::new(Nature::Agent { standing }, "tech", picture);
             let (node, styles, _) =
                 crate::testing::lower(|_: &mut Context<()>| face(wearer, TOUCH.avatar, &theme));
             styles[node.style().expect("a styled face")].opacity
@@ -243,7 +247,7 @@ mod tests {
 
     #[test]
     fn a_picture_is_drawn_in_place_of_the_pattern() {
-        let node = drawn(Being::Person, "Ada", photo());
+        let node = drawn(Nature::Person, "Ada", photo());
         assert_eq!(pattern_of(&node), None);
         assert!(matches!(node.children(), [Node::Image { .. }]), "{node:?}");
     }

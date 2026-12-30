@@ -3,7 +3,7 @@
 use ::program::within::{call_of, filled_by};
 use ::program::{Error, ExecCtx};
 use approvals_trait::{Op as Approvals, Settled};
-use awaits_contract::{Ends as _, WorkEnd};
+use awaits_role::{Ends as _, WorkEnd};
 use store::{Map, Set};
 
 use crate::ends::Work;

@@ -35,20 +35,8 @@ fn an_app_that_runs_without_its_owner_in_its_name_is_not_offered_as_a_new_one() 
 }
 
 #[test]
-fn a_programs_too_old_to_say_what_was_renamed_leaves_the_page_as_it_is() {
-    let cx = network(Network {
-        renames: None,
-        ..runs_chat_as("chat")
-    });
-    reads(&cx, &["2 new versions"]);
-    assert!(cx.find("app-chat").is_some(), "{:?}", cx.texts());
-    chat_is_no_new_app(&cx);
-}
-
-#[test]
 fn new_code_that_calls_an_app_by_a_name_the_network_does_not_run_it_by_waits() {
-    let renames = Some(vec![(CHAT, RENAMED)]);
-    for (name, renames) in [("chat", Some(Vec::new())), (RENAMED, renames)] {
+    for (name, renames) in [("chat", Vec::new()), (RENAMED, vec![(CHAT, RENAMED)])] {
         let mut cx = network(Network {
             accounts_offered: CALLS_CHAT,
             renames,

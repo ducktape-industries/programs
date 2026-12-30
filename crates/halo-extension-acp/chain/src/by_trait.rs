@@ -1,32 +1,41 @@
 //! What acp does for harness, or whoever else asks for an agent's turn: the `harness-provider` trait, whose
-//! turns are whole here, since the command keeps the talk and does the work itself, and the `pending`
-//! trait, by which a turn is taken back. And for whoever offers a person to agree ahead, the `ahead` trait:
-//! which agent a step asked about is of.
+//! turns are whole here, since the command keeps the talk and does the work itself, the `pending` trait,
+//! by which a turn is taken back, and the `placed` trait, by which halo tells it of a computer that takes
+//! less of its work. And for whoever offers a person to agree ahead, the `ahead` trait: which agent a step
+//! asked about is of.
 use std::future::Future;
 
 use ::program::{AccountNumber, Ctx, Error, ProgramId, QueryCtx, code, invalid};
 use abi::open::{Later, Open};
+use abi::role::halo::MAX_PAGE;
 use abi::role::halo::http::{Method, Response};
 use ahead_trait::Ahead;
 use halo_queue::Delivery;
 use harness_provider_trait::{
-    Account, Answering, Capability, Feed, HarnessProvider, OpenRequest, Provider, Request,
-    Returned, Standstill, Turns, UnderWay,
+    Answering, Capability, Feed, HarnessProvider, Provider, Request, Returned, Turns, Waits,
 };
 use model_wire::{LISTED, MODELS, Offered, TURN};
 use pending_trait::Pending;
-use store::{PageRequest, PageRows};
+use placed_trait::Placed;
+use store::PageRequest;
 
 use crate::commands::{Stands, stands};
 use crate::{Acp, ITS_OWN_CHOICE, adapters, plans, questions, turns};
 
-fn waits(ctx: &QueryCtx, asker: &ProgramId, delivery: &Delivery) -> Result<bool, Error> {
+fn waits(ctx: &QueryCtx, asker: &ProgramId, delivery: Delivery) -> Result<Option<Waits>, Error> {
     let one = PageRequest::first(1);
-    let open = halo_queue::open_calls(ctx, asker, delivery, &one)?;
-    match open.items.first() {
-        Some(call) => turns::has_begun(ctx, call.id).map(|has_begun| !has_begun),
-        None => Ok(false),
+    let open = halo_queue::open_calls(ctx, asker, &delivery, &one)?;
+    let Some(call) = open.items.into_iter().next() else {
+        return Ok(None);
+    };
+    if turns::has_begun(ctx, call.id)? {
+        return Ok(None);
     }
+    let on = match call.node {
+        Some(node) => Some(node),
+        None => turns::waits_for(ctx, call.id)?,
+    };
+    Ok(Some(Waits { delivery, on }))
 }
 
 impl HarnessProvider for Acp {
@@ -44,15 +53,10 @@ impl HarnessProvider for Acp {
             call,
             result,
         } = returned;
-        std::future::ready(turns::returned(ctx, &delivery, call, result))
-    }
-
-    fn under_way(
-        ctx: &Ctx,
-        under_way: UnderWay,
-    ) -> impl Future<Output = Result<(), Error>> + 'static {
-        let UnderWay { delivery, calls } = under_way;
-        std::future::ready(turns::goes_on_without(ctx, &delivery, calls))
+        std::future::ready(match result {
+            Some(result) => turns::returned(ctx, &delivery, call, result),
+            None => turns::goes_on_without(ctx, &delivery, call),
+        })
     }
 
     /// A computer that sleeps is waited for here, so it says no word of that.
@@ -91,12 +95,10 @@ impl HarnessProvider for Acp {
         ctx: &QueryCtx,
         asker: ProgramId,
         deliveries: Vec<Delivery>,
-    ) -> Result<Vec<Delivery>, Error> {
+    ) -> Result<Vec<Waits>, Error> {
         let mut waiting = Vec::new();
         for delivery in deliveries {
-            if waits(ctx, &asker, &delivery)? {
-                waiting.push(delivery);
-            }
+            waiting.extend(waits(ctx, &asker, delivery)?);
         }
         Ok(waiting)
     }
@@ -123,54 +125,9 @@ impl HarnessProvider for Acp {
             adapter: Later(None),
             plans: Later(plans.iter().map(Open::of).collect()),
             reads: Later(reads),
+            accounts: Later(None),
+            standstill: Later(None),
         }))
-    }
-
-    fn standstill(_: &QueryCtx, _: String) -> Result<Option<Standstill>, Error> {
-        Ok(None)
-    }
-
-    fn ready(_: &QueryCtx, _: String) -> Result<u64, Error> {
-        Ok(1)
-    }
-
-    /// None: a command signs in by itself, on the computer it runs on.
-    fn accounts(_: &QueryCtx, _: PageRequest) -> Result<PageRows<Open<Account>>, Error> {
-        Ok(PageRows {
-            items: Vec::new(),
-            next: None,
-        })
-    }
-
-    fn open_requests(
-        ctx: &QueryCtx,
-        asker: ProgramId,
-        delivery: Delivery,
-        page: PageRequest,
-    ) -> Result<PageRows<Open<OpenRequest>>, Error> {
-        let open = halo_queue::open_calls(ctx, &asker, &delivery, &page)?;
-        let open = open.try_map(|call| {
-            let waits_for = match call.node {
-                Some(_) => None,
-                None => turns::waits_for(ctx, call.id)?,
-            };
-            Ok(Open::of(&OpenRequest {
-                number: call.id,
-                node: call.node,
-                since: call.since,
-                waits_for: Later(waits_for),
-            }))
-        })?;
-        Ok(PageRows::from(open))
-    }
-
-    /// None: an agent works through acp only where its settings name it.
-    fn choice(
-        _: &QueryCtx,
-        _: Option<Capability>,
-        _: Option<AccountNumber>,
-    ) -> Result<Option<String>, Error> {
-        Ok(None)
     }
 
     fn draws(
@@ -200,6 +157,13 @@ impl Pending for Acp {
     ) -> impl Future<Output = Result<(), Error>> + 'static {
         let ctx = ctx.clone();
         async move { turns::withdrawn(&ctx, delivery).await }
+    }
+}
+
+impl Placed for Acp {
+    fn takes_less(ctx: &Ctx, node: Vec<u8>) -> impl Future<Output = Result<(), Error>> + 'static {
+        let ctx = ctx.clone();
+        async move { turns::lost(&ctx, node, u64::from(MAX_PAGE)).await }
     }
 }
 

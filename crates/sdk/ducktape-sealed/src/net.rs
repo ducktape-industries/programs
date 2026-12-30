@@ -5,7 +5,7 @@ use std::sync::Arc;
 
 use abi::bulk::{self, Bulk, Step};
 use abi::chain::Layer;
-use abi::{Outcome, Receipt, Refusal, role};
+use abi::{Outcome, Receipt, Refusal, Roles, role};
 use blob::contract::{Entry, Op, Query, Reply};
 use chain_frame::frame::{Frame, Signing as _};
 use ducklink::ChainId;
@@ -57,6 +57,8 @@ pub fn as_one(mut steps: Vec<Step>) -> (String, Vec<u8>) {
 pub trait Net: 'static {
     fn signer(&self) -> &dyn Signer;
     fn ask(&self, program: &str, query: Vec<u8>) -> impl Future<Output = Result<Vec<u8>, Error>>;
+    /// Which program fills each role.
+    fn roles(&self) -> impl Future<Output = Result<Roles, Error>>;
     fn send_as(
         &self,
         signer: &dyn Signer,
@@ -196,6 +198,10 @@ fn ended(landed: Result<(u64, Receipt), node_client::Error>) -> Landed {
 }
 
 impl Net for Node {
+    async fn roles(&self) -> Result<Roles, Error> {
+        Ok(self.client.status().await.map_err(failed)?.roles)
+    }
+
     fn signer(&self) -> &dyn Signer {
         &*self.key
     }

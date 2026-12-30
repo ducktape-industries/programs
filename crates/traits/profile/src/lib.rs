@@ -2,9 +2,9 @@
 //! network linked with it, and the words its screens say.
 use borsh::{BorshDeserialize, BorshSchema, BorshSerialize};
 pub use crosspond_trait::LinkId;
-pub use ownership_contract::GroupId;
 pub use profile_protocol::Blob as Picture;
 pub use program::BlobId;
+use program::within::Nothing;
 use program::{Error, ExecCtx, QueryCtx};
 use store::{PageRequest, PageRows};
 
@@ -16,13 +16,15 @@ pub use publisher::{PUBLISHER, Publisher, UNLESS_NAMED, is_a_publishers_site, pu
 /// The trait as a view asks it.
 pub type Asked = program::within::ByTrait<Op>;
 
+/// The entry that holds the network's picture, as a blob.
+pub const LOGO: &str = "logo";
+
+/// The entry that holds the link of the conversation problems with this network are reported in.
+pub const REPORTS: &str = "reports";
+
 /// The entry that names the web page which opens this network's links for whoever has no account here:
 /// all of a link stands after that address and a `#`.
 pub const LINKS: &str = "links";
-
-/// The most bytes a logo holds, set here or told by a linked network, whose picture each network
-/// keeps for every one that links with it.
-pub const LARGEST_LOGO: u64 = 1024 * 1024;
 
 /// What an entry holds: a text, or a blob the profile holds with its media type.
 #[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
@@ -31,27 +33,6 @@ pub enum Value {
     Text(String),
     /// A blob the network holds and its media type, such as `image/png`.
     Blob { id: BlobId, media: String },
-}
-
-/// The kind of value a name takes.
-#[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
-pub enum Kind {
-    /// A text.
-    Text,
-    /// A blob whose media type starts with `media`.
-    Blob { media: String },
-}
-
-impl Kind {
-    pub fn admits(&self, value: &Value) -> bool {
-        match (self, value) {
-            (Kind::Text, Value::Text(_)) => true,
-            (Kind::Blob { media: wanted }, Value::Blob { media, .. }) => {
-                media.starts_with(wanted.as_str())
-            }
-            (Kind::Text, Value::Blob { .. }) | (Kind::Blob { .. }, Value::Text(_)) => false,
-        }
-    }
 }
 
 /// The network's own line for one sentence: the crate whose pack has it, its name there, the English
@@ -91,19 +72,34 @@ pub struct Spoken {
     pub worded: Vec<(String, u64)>,
 }
 
-#[derive(
-    Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema, program::Act,
-)]
-#[act(Asked)]
-#[borsh(use_discriminant = true)]
-#[repr(u8)]
-pub enum Op {
-    /// Sets one entry, in place of what stood there: a name and a kind of value the profile takes
-    /// ([`Query::Kinds`]).
-    Set { name: String, value: Value } = 0,
-    /// Takes one entry away. One with no value changes nothing.
-    Clear { name: String } = 1,
+/// Whom a screen speaks to, and whose sentences it says.
+#[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
+pub struct Screen {
+    /// The languages its reader reads, the most wanted first.
+    pub languages: Vec<String>,
+    /// Those the screen brings itself beside English.
+    pub own: Vec<String>,
+    /// The crates whose sentences it says, its own first.
+    pub of: Vec<String>,
 }
+
+/// What an asker keeps of an earlier answer: its language, and the revision it has each crate's lines at.
+#[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
+pub struct Has {
+    pub language: String,
+    pub worded: Vec<(String, u64)>,
+}
+
+/// The language a screen speaks and a page of the lines this network says there, crate by crate.
+#[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
+pub struct Said {
+    pub spoken: Spoken,
+    pub lines: PageRows<Wording>,
+}
+
+/// Nothing is done by this trait: a profile is written on the screen of the program that keeps it.
+#[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
+pub struct Op(pub Nothing);
 
 #[derive(
     Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema, program::Ask,
@@ -115,30 +111,18 @@ pub enum Query {
     /// What stands under each name asked, in that order: none for one with no value.
     #[ask(Reply::Entries(Vec<Option<Value>>))]
     Entries { names: Vec<String> } = 0,
-    /// Every name the profile takes, and the kind of value it takes there.
-    #[ask(Reply::Kinds(Vec<(String, Kind)>))]
-    Kinds = 1,
-    /// The group whose members write the profile: none while the network names no owners.
-    #[ask(Reply::Owners(Option<GroupId>))]
-    Owners = 2,
     /// The logo to draw of the network over each link asked, in that order, whose bytes are held here.
     #[ask(Reply::LinkedLogos(Vec<Option<Picture>>))]
-    LinkedLogos { links: Vec<LinkId> } = 3,
-    /// The language a screen speaks to its reader: the first of `languages` that the screen brings
-    /// (`own`) or this network has lines in for the first of the crates in `of`, else English.
-    #[ask(Reply::Spoken(crate::Spoken))]
-    Spoken {
-        languages: Vec<String>,
-        own: Vec<String>,
-        of: Vec<String>,
-    } = 4,
-    /// The network's own lines for one crate's sentences in one language.
-    #[ask(Reply::Said(PageRows<Wording>))]
+    LinkedLogos { links: Vec<LinkId> } = 1,
+    /// The language a screen speaks to its reader, the first of theirs that it brings or this network has
+    /// lines in for its own crate, else English, and the lines in it for the crates whose sentences it says.
+    /// A crate the asker has as it stands is left out of the lines.
+    #[ask(Reply::Said(crate::Said))]
     Said {
-        language: String,
-        of: String,
+        screen: Screen,
+        has: Option<Has>,
         page: PageRequest,
-    } = 5,
+    } = 2,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
@@ -146,58 +130,32 @@ pub enum Query {
 #[repr(u8)]
 pub enum Reply {
     Entries(Vec<Option<Value>>) = 0,
-    Kinds(Vec<(String, Kind)>) = 1,
-    Owners(Option<GroupId>) = 2,
-    LinkedLogos(Vec<Option<Picture>>) = 3,
-    Spoken(crate::Spoken) = 4,
-    Said(PageRows<Wording>) = 5,
+    LinkedLogos(Vec<Option<Picture>>) = 1,
+    Said(crate::Said) = 2,
 }
 
 pub trait Profile {
-    fn set(ctx: &ExecCtx, name: String, value: Value) -> Result<(), Error>;
-
-    fn clear(ctx: &ExecCtx, name: String) -> Result<(), Error>;
-
     fn entries(ctx: &QueryCtx, names: Vec<String>) -> Result<Vec<Option<Value>>, Error>;
-
-    fn kinds(ctx: &QueryCtx) -> Result<Vec<(String, Kind)>, Error>;
-
-    fn owners(ctx: &QueryCtx) -> Result<Option<GroupId>, Error>;
 
     fn linked_logos(ctx: &QueryCtx, links: Vec<LinkId>) -> Result<Vec<Option<Picture>>, Error>;
 
-    fn spoken(
-        ctx: &QueryCtx,
-        languages: Vec<String>,
-        own: Vec<String>,
-        of: Vec<String>,
-    ) -> Result<Spoken, Error>;
-
     fn said(
         ctx: &QueryCtx,
-        language: String,
-        of: String,
+        screen: Screen,
+        has: Option<Has>,
         page: PageRequest,
-    ) -> Result<PageRows<Wording>, Error>;
+    ) -> Result<Said, Error>;
 }
 
-pub fn take<P: Profile>(ctx: &ExecCtx, op: Op) -> Result<(), Error> {
-    match op {
-        Op::Set { name, value } => P::set(ctx, name, value),
-        Op::Clear { name } => P::clear(ctx, name),
-    }
+pub fn take<P: Profile>(_: &ExecCtx, op: Op) -> Result<(), Error> {
+    match op.0 {}
 }
 
 pub fn answer<P: Profile>(ctx: &QueryCtx, query: Query) -> Result<Reply, Error> {
     match query {
         Query::Entries { names } => P::entries(ctx, names).map(Reply::Entries),
-        Query::Kinds => P::kinds(ctx).map(Reply::Kinds),
-        Query::Owners => P::owners(ctx).map(Reply::Owners),
         Query::LinkedLogos { links } => P::linked_logos(ctx, links).map(Reply::LinkedLogos),
-        Query::Spoken { languages, own, of } => {
-            P::spoken(ctx, languages, own, of).map(Reply::Spoken)
-        }
-        Query::Said { language, of, page } => P::said(ctx, language, of, page).map(Reply::Said),
+        Query::Said { screen, has, page } => P::said(ctx, screen, has, page).map(Reply::Said),
     }
 }
 

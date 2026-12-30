@@ -5,9 +5,9 @@ use ::program::{Awaiting, Ctx, Error, ExecCtx, Program, QueryCtx, decoded};
 use abi::role::halo::Capability;
 
 use crate::rules::{
-    self, OPENERS, Opening, RINGS, SESSIONS, answered, bill, close, decline, expire, hear, lost,
-    manages, open, relay, reword_setup, ring, ringing, serve, serving, set_budget, set_opener,
-    set_openers, set_setup, spending, spent, write_setup,
+    self, OPENERS, Opening, RINGS, SESSIONS, answered, bill, close, decline, expire, lost, manages,
+    open, relay, reword_setup, ring, ringing, serve, serving, set_budget, set_opener, set_openers,
+    set_setup, spending, spent, write_setup,
 };
 use crate::{Config, Op, PROGRAM, Query, Reply};
 
@@ -15,9 +15,11 @@ pub struct Speech;
 
 impl Program for Speech {
     const NAME: &'static str = PROGRAM;
-    const IMPLEMENTS: Option<::program::implements::Implements> =
-        Some(::program::implements!(Speech: notifier_trait, resource_trait));
+    const IMPLEMENTS: Option<::program::implements::Implements> = Some(::program::implements!(
+        Speech: notifier_trait, placed_trait, resource_trait, voice_agents_trait
+    ));
     const ASKS: ::program::implements::Traits = ::program::asks!();
+    const LANDS_AFTER: &'static [&'static str] = &["halo"];
     type Op = Op;
     type Query = Query;
     type Reply = Reply;
@@ -144,7 +146,8 @@ impl Awaiting for Speech {
             Op::Answer { id, answer } => answered(&ctx, id, answer).await,
             Op::Lapse { id } => halo_queue::expire(&ctx, id),
             Op::Lost { node, limit } => lost(&ctx, node, limit).await,
-            Op::Hear => hear(&ctx),
+            #[allow(deprecated)]
+            Op::Hear => Ok(()),
         }
     }
 }

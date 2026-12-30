@@ -67,6 +67,21 @@ fn a_person_lists_their_encrypted_conversations_and_not_the_open_ones() {
 }
 
 #[test]
+fn a_command_works_the_same_before_the_network_updates_its_programs_and_after() {
+    for is_updated in [false, true] {
+        let (_chain, ada, bo) = talking();
+        let ada = Computer { is_updated, ..ada };
+        let bo = Computer { is_updated, ..bo };
+        ada.post("2", "Bring the map").unwrap();
+        let said = words(["See you at 9", "On my way", "Bring the map"]);
+        assert_eq!(bo.read("1").unwrap(), said, "updated: {is_updated}");
+        let listed = block_on(ada.person().unwrap().conversations()).unwrap();
+        let names: Vec<String> = listed.into_iter().map(|one| one.name).collect();
+        assert_eq!(names, ["Bo"], "updated: {is_updated}");
+    }
+}
+
+#[test]
 fn a_conversation_nobody_spoke_in_yet_is_listed_as_encrypted_from_its_first_message_on() {
     let chain = network();
     let open = chat::Op::CreateDmChannel {

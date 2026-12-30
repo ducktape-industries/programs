@@ -2,7 +2,8 @@
 //! closing it. ownership says who decides, so what changes an address stands for them alone; one that
 //! appeared under an ending has the ending's people, and can only be closed by itself.
 use email_contract::{Mailbox, Op, PROGRAM, address_key, ending};
-use ownership_contract::{Op as Ownership, Party, Writers};
+use ownership_role::act::Transfer;
+use ownership_role::{Party, Writers};
 use policy_view::item::standing;
 use policy_view::{Item, Label, Standing};
 use view::design::{self, placeholder::Lead};
@@ -62,15 +63,15 @@ impl Deciding {
     }
 
     fn owner(&self) -> Option<&Party> {
-        let record = self.standing.ready()?.record.as_ref()?;
-        Some(&record.owner)
+        let owned = self.standing.ready()?.owned.as_ref()?;
+        Some(&owned.owner)
     }
 
     /// Whom its policy lets decide too, beside the one who does.
     fn others(&self) -> Others<'_> {
         let standing = self.standing.ready();
-        let policy = standing.and_then(|standing| standing.policy.as_ref());
-        match policy.map(|policy| &policy.write) {
+        let owned = standing.and_then(|standing| standing.owned.as_ref());
+        match owned.map(|owned| &owned.write) {
             None | Some(Writers::Owner) => Others::Named(Vec::new()),
             Some(Writers::Anyone) => Others::Anyone,
             Some(Writers::Listed(parties)) => {
@@ -151,12 +152,12 @@ impl Email {
         let Some(key) = self.detailed().map(|at| address_key(decided_of(at))) else {
             return;
         };
-        let op = Ownership::Transfer {
+        let handed = cx.host().act(Transfer {
             program: PROGRAM.to_owned(),
             key,
             to: Party::Account(to),
-        };
-        let sent = send::pressed_to::<ownership_contract::Contract>(cx.host(), op);
+        });
+        let sent = async move { send::output(handed.await) };
         self.act(sent, |view, _, _| view.asking = None, cx);
     }
 

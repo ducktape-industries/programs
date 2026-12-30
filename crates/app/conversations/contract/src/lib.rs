@@ -46,7 +46,7 @@ pub use conversation::{KeptFile, PostedFile, SealedFile, SealedPost, Unsealed, f
 pub use crosspond_trait::LinkId;
 pub use drafts::{DraftWrite, KeptDraft};
 pub use hearing::{Hearer, Hearing, Hears, Level};
-pub use identity_contract::{Category, FOREIGN, Kind, Profile, Standing};
+pub use identity_role::{Category, FOREIGN, Kind, Profile, Standing};
 pub use index::{Place, SearchAt};
 pub use legacy::AccountKey;
 pub use live::{typing_part, typing_room};
@@ -143,7 +143,7 @@ pub enum Op {
         blocks: Vec<Block>,
         base_rev: Option<u32>,
     } = 3,
-    #[tool_op(ends = at_once, description = "Take a message back: a line saying it was deleted stays in its place, with whatever was answered to it, and the files put for it go. From its author, even one who may no longer post there; from whoever operates the network (identity's Operators), any message; from a room's owner, through chat's DeleteMessage. Its words stay in the blocks of the chain that carried them, so a password or key that was posted is changed where it is used.", example = examples::delete)]
+    #[tool_op(ends = at_once, description = "Take a message back: a line saying it was deleted stays in its place, with whatever was answered to it, and the files put for it go. From its author, even one who may no longer post there; from whoever operates the network (ownership's Owners names their group), any message; from a room's owner, through chat's DeleteMessage. Its words stay in the blocks of the chain that carried them, so a password or key that was posted is changed where it is used.", example = examples::delete)]
     Delete { resource: Resource, seq: u64 } = 4,
     #[tool_op(ends = at_once, description = "React to a message as yourself with one emoji, or take your reaction back (on false): a fully-qualified Unicode emoji, like 👍, or a custom emoji the network holds (Emojis lists them), written :name:. A sealed conversation takes only Unicode's. From whoever may post there. A reaction gives no agent a turn: what needs an answer is a post.", example = examples::react)]
     React {
@@ -224,17 +224,18 @@ pub enum Op {
     Rejoin { resource: Resource } = 22,
     #[tool_op(ends = at_once, description = "Sent by a screen that shows a conversation: open the live session its typing rides on. An agent has no use for it.", example = examples::prepare_live)]
     PrepareLive { resource: Resource } = 24,
-    #[tool_op(ends = at_once, description = "From a program, as itself: make its resources discussable, naming the variant tags conversations asks it by. discussable answers a resource's Access, who reads and who posts, and none for one that isn't there: that alone is enough. may_post answers one sender where Access says to ask; label a title and link path; link reads a link of the program's own as the resource and seq it names; told hears each write (RegisterWritten is its newer form); hand gives over messages the program kept itself (Move). Until a program registers, a post at its resources is refused.", example = examples::register)]
+    #[tool_op(ends = at_once, description = "From a program, as itself: make its resources discussable, naming the variant tags conversations asks it by. discussable answers a resource's Access, who reads and who posts, and none for one that isn't there: that alone is enough. may_post answers one sender where Access says to ask; label a title and link path; link reads a link of the program's own as the resource and seq it names; told hears each write (RegisterWritten is its newer form, and registering with told null takes back what it named); hand stays null: it named how a program gave over messages it had kept itself, which none does now. A program that implements the traits resource and written needs none of this: conversations asks it by them. Of one that implements neither and has not registered, a post at its resources is refused.", example = examples::register)]
     Register { hooks: Hooks } = 25,
     #[tool_op(ends = at_once, description = "From a resource's own program: its access changed (archived, its posting rule), so conversations asks discussable again. Refused, and the op that sent it with it, where it would open a sealed conversation to everyone.", example = examples::retell)]
     Retell { kind: String, id: String } = 26,
-    #[tool_op(ends = at_once, description = "From a resource's own program, as an author it carries writes for (a user of another network over a link, or someone a line of its own is about): post, a notice placed without telling anyone, an edit, a delete, a reaction, or a sealed post of a user of another network, each message named by its id. A conversation that takes sealed posts alone takes no other post, notice or edit by it. Words that the program's own op brought in its sender's name are relayed only where the sender sent that op in person: ask identity_contract's in_person first.", example = examples::relay)]
+    #[tool_op(ends = at_once, description = "From a resource's own program, as an author it carries writes for (a user of another network over a link, or someone a line of its own is about): post, a notice placed without telling anyone, an edit, a delete, a reaction, or a sealed post of a user of another network, each message named by its id. A conversation that takes sealed posts alone takes no other post, notice or edit by it. Words that the program's own op brought in its sender's name are relayed only where the sender sent that op in person: ask identity's in_person first.", example = examples::relay)]
     Relay {
         resource: Resource,
         author: Principal,
         write: Carried,
     } = 27,
-    #[tool_op(ends = at_once, description = "Sent by a program as its code is upgraded, though anyone may: take over up to limit rows of the older history it still holds for its resources, as its hand hook gives them, with the ownership records of their message ids and emoji (ownership Take, from what the program offered), and have it let them go. Returns whether the stream ended: send it again until it answers true. Its resources take posts and reads once it says they moved.", returns = bool, example = examples::move_history)]
+    #[deprecated(note = "conversations keeps every program's messages and takes none over")]
+    #[tool_op(ends = at_once, description = "Refused: it took over the messages a program had kept itself before conversations did, and no program keeps any now.", returns = bool)]
     Move { program: String, limit: u32 } = 29,
     #[tool_op(ends = at_once, description = "From a program, as itself: name the tags of the query its resources' hearing is asked by and of the reply it answers (Hearing: an owner and a default level). The owner of one of its resources then hears it at that level unless it chose otherwise there, and, an agent hearing it whole, gets the turn of what a person says there untagged. A program that registers none states no default: its resources are heard by choice and mentions alone.", example = examples::register_hearing)]
     RegisterHearing { hearing: Tags } = 30,
@@ -271,7 +272,7 @@ pub enum Op {
     RegisterMembers { members: Tags } = 49,
     #[tool_op(ends = at_once, description = "From a program, as itself: name the tags of the query that says which accounts may be named in one of its resources and of the reply it answers (those of the accounts asked that a message there may mention), asked with the resource's kind and id and the accounts. As a message is posted or edited there, a typed name that resolves to an account it does not answer stays text and a marked mention of one becomes plain text, so the message lands. A program that registers none lets every account be named.", example = examples::register_naming)]
     RegisterNaming { naming: Tags } = 50,
-    #[tool_op(ends = at_once, description = "From a program, as itself: the tag of its op that hears each write at its resources as a Written. It hears that in place of the Told it registered with Register, and goes on hearing writes that hold a block or are of a kind it was not built for.", example = examples::register_written)]
+    #[tool_op(ends = at_once, description = "From a program, as itself: the tag of its op that hears each write at its resources as a Written. It hears that in place of the Told it registered with Register, and goes on hearing writes that hold a block or are of a kind it was not built for. A program that implements the trait written is told by it and needs no tag.", example = examples::register_written)]
     RegisterWritten { written: u8 } = 55,
     #[tool_op(ends = at_once, description = "Start a sealed conversation's group again, as the generation after its current one, from a device of a person who reads it: the group so far ends, its commits and posts stay readable to whoever holds their keys, and your device becomes the first leaf of the new one, to which the next commit adds every other reader. For a group no device can follow any more. generation names the one you start, so of two devices that start it at once one does.", example = examples::restart_group)]
     RestartGroup { resource: Resource, generation: u64 } = 56,
@@ -297,7 +298,7 @@ pub enum Op {
         seq: Option<u64>,
         note: Option<String>,
     } = 60,
-    #[tool_op(ends = at_once, description = "Mark a report dealt with, which takes its notice off every operator; what it is about stays as it is. Whoever operates the network (identity's Operates), who reads the reports and settles each on the screen duck://<network>/@ducktape-industries/conversations/reports: give them that link when it is theirs to do.", example = examples::settle_report)]
+    #[tool_op(ends = at_once, description = "Mark a report dealt with, which takes its notice off every operator; what it is about stays as it is. Whoever operates the network (ownership's Owners names their group), who reads the reports and settles each on the screen duck://<network>/@ducktape-industries/conversations/reports: give them that link when it is theirs to do.", example = examples::settle_report)]
     SettleReport { number: u64 } = 61,
     #[tool_op(ends = at_once, description = "From a person's app, for their own account: what they have begun to write somewhere and not sent yet, so that every device of theirs goes on with the same words. Each draft is a place under a name, and bytes, that only their own devices make out (sealed null takes the kept one away), and over, the number KeptDrafts answers for the one it replaces, null where none is kept. Where another stands by then the whole op is refused as stale, so what another device kept since is taken in first and nothing is written over unseen.", example = examples::keep_drafts)]
     KeepDrafts { drafts: Vec<DraftWrite> } = 62,
@@ -831,7 +832,7 @@ pub enum Query {
         change: Box<notifier_trait::Reported>,
     } = 93,
     #[ask(Reply::Reports(PageResponse<ReportRow>))]
-    #[tool_query(description = "What was reported to whoever operates the network, newest first, a page at a time: what each is about with its author and text as it stood, the note, who reported it and when, and who settled it. Refused to anyone who does not operate the network (identity's Operators lists who does): they read them and settle each on the screen duck://<network>/@ducktape-industries/conversations/reports, so a refused reader gives one of them that link.", example = examples::reports)]
+    #[tool_query(description = "What was reported to whoever operates the network, newest first, a page at a time: what each is about with its author and text as it stood, the note, who reported it and when, and who settled it. Refused to anyone who does not operate the network (ownership's Owners names the group of those who do): they read them and settle each on the screen duck://<network>/@ducktape-industries/conversations/reports, so a refused reader gives one of them that link.", example = examples::reports)]
     Reports { page: PageRequest } = 94,
     #[ask(Reply::NewReports(u64))]
     #[tool_query(description = "How many reports nobody has settled yet. Refused to anyone who does not operate the network.", example = examples::new_reports)]

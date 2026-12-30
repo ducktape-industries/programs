@@ -1,0 +1,11 @@
+[package]
+name = "blobs-role"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[dependencies]
+program = { path = "../../sdk/program" }
+abi = { workspace = true }
+blob = { workspace = true }
+borsh = { workspace = true }

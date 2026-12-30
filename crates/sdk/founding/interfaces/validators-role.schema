@@ -1,0 +1,3496 @@
+{
+  "declaration": "Interface<Op, Query, Reply, Returns<Op>>",
+  "definitions": [
+    [
+      "()",
+      {
+        "primitive": 0
+      }
+    ],
+    [
+      "Activation",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "version",
+                "u64"
+              ],
+              [
+                "from",
+                "u64"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Assignment",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "from",
+                "u64"
+              ],
+              [
+                "key",
+                "[u8; 32]"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Away",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "key",
+                "Vec<u8>"
+              ],
+              [
+                "decision",
+                "u64"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Begin",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "previous",
+                "Activation"
+              ],
+              [
+                "version",
+                "u64"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Binary",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "blob",
+                "BlobId"
+              ],
+              [
+                "len",
+                "u64"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "BlobId",
+      {
+        "enum": {
+          "tag_width": 1,
+          "variants": [
+            [
+              0,
+              "Sha256",
+              "BlobId__Sha256"
+            ],
+            [
+              1,
+              "Sha1",
+              "BlobId__Sha1"
+            ]
+          ]
+        }
+      }
+    ],
+    [
+      "BlobId__Sha1",
+      {
+        "struct": {
+          "fields": {
+            "unnamed_fields": [
+              "[u8; 20]"
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "BlobId__Sha256",
+      {
+        "struct": {
+          "fields": {
+            "unnamed_fields": [
+              "[u8; 32]"
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Computer",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "key",
+                "Vec<u8>"
+              ],
+              [
+                "role",
+                "Option<Role>"
+              ],
+              [
+                "address",
+                "Option<String>"
+              ],
+              [
+                "halo",
+                "String"
+              ],
+              [
+                "signs",
+                "bool"
+              ],
+              [
+                "speaks",
+                "Vec<String>"
+              ],
+              [
+                "runs",
+                "Option<Open<Runs>>"
+              ],
+              [
+                "seating",
+                "Option<Open<Seating>>"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Core",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "version",
+                "u64"
+              ],
+              [
+                "platforms",
+                "Vec<Platform>"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "CoreUpdate",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "previous",
+                "u64"
+              ],
+              [
+                "platforms",
+                "Vec<Platform>"
+              ],
+              [
+                "source",
+                "Later<Option<Open<Source>>>"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Decision",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "height",
+                "u64"
+              ],
+              [
+                "outcome",
+                "Outcome"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Failed",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "key",
+                "Vec<u8>"
+              ],
+              [
+                "why",
+                "String"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Feature<validators/addresses>",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "op SetHalo",
+                "()"
+              ],
+              [
+                "op ClearHalo",
+                "()"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Feature<validators/core-updates>",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "query Decisions",
+                "()"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Feature<validators/invites>",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "op WithdrawInvite",
+                "()"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Feature<validators/leaving>",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "op Leave",
+                "()"
+              ],
+              [
+                "op TakenOut",
+                "()"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Feature<validators/older-questions>",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "query Core",
+                "()"
+              ],
+              [
+                "query ProtocolAt",
+                "()"
+              ],
+              [
+                "query Decision",
+                "()"
+              ],
+              [
+                "query Waiting",
+                "()"
+              ],
+              [
+                "query Turns",
+                "()"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Feature<validators/votes>",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "op Vote",
+                "()"
+              ],
+              [
+                "op VoteSince",
+                "()"
+              ],
+              [
+                "op Unvote",
+                "()"
+              ],
+              [
+                "op Propose",
+                "()"
+              ],
+              [
+                "query Votes",
+                "()"
+              ],
+              [
+                "query Voters",
+                "()"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Features<validators>",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "validators/votes",
+                "Feature<validators/votes>"
+              ],
+              [
+                "validators/core-updates",
+                "Feature<validators/core-updates>"
+              ],
+              [
+                "validators/leaving",
+                "Feature<validators/leaving>"
+              ],
+              [
+                "validators/addresses",
+                "Feature<validators/addresses>"
+              ],
+              [
+                "validators/invites",
+                "Feature<validators/invites>"
+              ],
+              [
+                "validators/older-questions",
+                "Feature<validators/older-questions>"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Founding",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "genesis",
+                "[u8; 32]"
+              ],
+              [
+                "epoch_length",
+                "u64"
+              ],
+              [
+                "version",
+                "u64"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "History",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "layout",
+                "Option<u64>"
+              ],
+              [
+                "reads",
+                "Option<u64>"
+              ],
+              [
+                "measured_depth",
+                "Option<u64>"
+              ],
+              [
+                "counted_depth",
+                "Option<u64>"
+              ],
+              [
+                "renamed",
+                "Option<u64>"
+              ],
+              [
+                "carrier",
+                "Option<u64>"
+              ],
+              [
+                "kernel",
+                "Option<u64>"
+              ],
+              [
+                "follows",
+                "Option<u64>"
+              ],
+              [
+                "calls_follow",
+                "Option<u64>"
+              ],
+              [
+                "preparation_responder",
+                "Option<Assignment>"
+              ],
+              [
+                "read_responder",
+                "Option<Assignment>"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Import",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "network",
+                "Vec<u8>"
+              ],
+              [
+                "founding",
+                "Founding"
+              ],
+              [
+                "history",
+                "History"
+              ],
+              [
+                "requested",
+                "u64"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Input",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "name",
+                "String"
+              ],
+              [
+                "value",
+                "String"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Interface<Op, Query, Reply, Returns<Op>>",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "op",
+                "Op"
+              ],
+              [
+                "query",
+                "Query"
+              ],
+              [
+                "reply",
+                "Reply"
+              ],
+              [
+                "returns",
+                "Returns<Op>"
+              ],
+              [
+                "reads_for",
+                "u64"
+              ],
+              [
+                "features",
+                "Features<validators>"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Later<Option<Open<Source>>>",
+      {
+        "tuple": {
+          "elements": [
+            "Option<Open<Source>>"
+          ]
+        }
+      }
+    ],
+    [
+      "Later<Option<WentBack>>",
+      {
+        "tuple": {
+          "elements": [
+            "Option<WentBack>"
+          ]
+        }
+      }
+    ],
+    [
+      "Later<Option<u64>>",
+      {
+        "tuple": {
+          "elements": [
+            "Option<u64>"
+          ]
+        }
+      }
+    ],
+    [
+      "Later<bool>",
+      {
+        "tuple": {
+          "elements": [
+            "bool"
+          ]
+        }
+      }
+    ],
+    [
+      "Limits",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "fuel",
+                "u64"
+              ],
+              [
+                "memory_bytes",
+                "u64"
+              ],
+              [
+                "block_fuel",
+                "u64"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Motion",
+      {
+        "enum": {
+          "tag_width": 1,
+          "variants": [
+            [
+              0,
+              "Promote",
+              "Motion__Promote"
+            ],
+            [
+              1,
+              "Demote",
+              "Motion__Demote"
+            ],
+            [
+              2,
+              "Remove",
+              "Motion__Remove"
+            ],
+            [
+              3,
+              "Door",
+              "Motion__Door"
+            ],
+            [
+              4,
+              "Role",
+              "Motion__Role"
+            ],
+            [
+              5,
+              "Queries",
+              "Motion__Queries"
+            ],
+            [
+              6,
+              "ImportProtocol",
+              "Motion__ImportProtocol"
+            ],
+            [
+              7,
+              "Upgrade",
+              "Motion__Upgrade"
+            ],
+            [
+              8,
+              "Core",
+              "Motion__Core"
+            ],
+            [
+              9,
+              "Web",
+              "Motion__Web"
+            ],
+            [
+              10,
+              "Setting",
+              "Motion__Setting"
+            ],
+            [
+              11,
+              "CoreUpdate",
+              "Motion__CoreUpdate"
+            ],
+            [
+              12,
+              "UpgradeVouched",
+              "Motion__UpgradeVouched"
+            ],
+            [
+              13,
+              "Begin",
+              "Motion__Begin"
+            ],
+            [
+              14,
+              "WebUpdate",
+              "Motion__WebUpdate"
+            ],
+            [
+              15,
+              "Together",
+              "Motion__Together"
+            ]
+          ]
+        }
+      }
+    ],
+    [
+      "Motion__Begin",
+      {
+        "struct": {
+          "fields": {
+            "unnamed_fields": [
+              "Begin"
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Motion__Core",
+      {
+        "struct": {
+          "fields": {
+            "unnamed_fields": [
+              "Core"
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Motion__CoreUpdate",
+      {
+        "struct": {
+          "fields": {
+            "unnamed_fields": [
+              "Open<CoreUpdate>"
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Motion__Demote",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "key",
+                "Vec<u8>"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Motion__Door",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "open",
+                "bool"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Motion__ImportProtocol",
+      {
+        "struct": {
+          "fields": {
+            "unnamed_fields": [
+              "Import"
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Motion__Promote",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "key",
+                "Vec<u8>"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Motion__Queries",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "policy",
+                "QueryPolicy"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Motion__Remove",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "key",
+                "Vec<u8>"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Motion__Role",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "role",
+                "String"
+              ],
+              [
+                "op",
+                "Vec<u8>"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Motion__Setting",
+      {
+        "struct": {
+          "fields": {
+            "unnamed_fields": [
+              "Setting"
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Motion__Together",
+      {
+        "struct": {
+          "fields": {
+            "unnamed_fields": [
+              "Vec<Part>"
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Motion__Upgrade",
+      {
+        "struct": {
+          "fields": {
+            "unnamed_fields": [
+              "Upgrade"
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Motion__UpgradeVouched",
+      {
+        "struct": {
+          "fields": {
+            "unnamed_fields": [
+              "Upgrade"
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Motion__Web",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "archive",
+                "BlobId"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Motion__WebUpdate",
+      {
+        "struct": {
+          "fields": {
+            "unnamed_fields": [
+              "WebUpdate"
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "NextBlockTime",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "millis",
+                "u64"
+              ],
+              [
+                "from",
+                "u64"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "NextLimits",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "limits",
+                "Option<Limits>"
+              ],
+              [
+                "from",
+                "u64"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Op",
+      {
+        "enum": {
+          "tag_width": 1,
+          "variants": [
+            [
+              1,
+              "Leave",
+              "Op__Leave"
+            ],
+            [
+              2,
+              "Vote",
+              "Op__Vote"
+            ],
+            [
+              3,
+              "SetHalo",
+              "Op__SetHalo"
+            ],
+            [
+              4,
+              "ClearHalo",
+              "Op__ClearHalo"
+            ],
+            [
+              6,
+              "WithdrawInvite",
+              "Op__WithdrawInvite"
+            ],
+            [
+              7,
+              "Unvote",
+              "Op__Unvote"
+            ],
+            [
+              11,
+              "VoteSince",
+              "Op__VoteSince"
+            ],
+            [
+              20,
+              "TakenOut",
+              "Op__TakenOut"
+            ],
+            [
+              26,
+              "Propose",
+              "Op__Propose"
+            ]
+          ]
+        }
+      }
+    ],
+    [
+      "Op__ClearHalo",
+      {
+        "struct": {
+          "fields": "empty"
+        }
+      }
+    ],
+    [
+      "Op__Leave",
+      {
+        "struct": {
+          "fields": "empty"
+        }
+      }
+    ],
+    [
+      "Op__Propose",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "motion",
+                "Motion"
+              ],
+              [
+                "note",
+                "String"
+              ],
+              [
+                "from",
+                "Option<String>"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Op__SetHalo",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "halo",
+                "String"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Op__TakenOut",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "key",
+                "Vec<u8>"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Op__Unvote",
+      {
+        "struct": {
+          "fields": {
+            "unnamed_fields": [
+              "Motion"
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Op__Vote",
+      {
+        "struct": {
+          "fields": {
+            "unnamed_fields": [
+              "Motion"
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Op__VoteSince",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "motion",
+                "Motion"
+              ],
+              [
+                "since",
+                "u64"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Op__WithdrawInvite",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "nonce",
+                "[u8; 16]"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Open<Computer>",
+      {
+        "sequence": {
+          "elements": "u8",
+          "length_range": {
+            "end": 4294967295,
+            "start": 0
+          },
+          "length_width": 4
+        }
+      }
+    ],
+    [
+      "Open<CoreUpdate>",
+      {
+        "sequence": {
+          "elements": "u8",
+          "length_range": {
+            "end": 4294967295,
+            "start": 0
+          },
+          "length_width": 4
+        }
+      }
+    ],
+    [
+      "Open<Motion>",
+      {
+        "sequence": {
+          "elements": "u8",
+          "length_range": {
+            "end": 4294967295,
+            "start": 0
+          },
+          "length_width": 4
+        }
+      }
+    ],
+    [
+      "Open<Runs>",
+      {
+        "sequence": {
+          "elements": "u8",
+          "length_range": {
+            "end": 4294967295,
+            "start": 0
+          },
+          "length_width": 4
+        }
+      }
+    ],
+    [
+      "Open<Seating>",
+      {
+        "sequence": {
+          "elements": "u8",
+          "length_range": {
+            "end": 4294967295,
+            "start": 0
+          },
+          "length_width": 4
+        }
+      }
+    ],
+    [
+      "Open<Settings>",
+      {
+        "sequence": {
+          "elements": "u8",
+          "length_range": {
+            "end": 4294967295,
+            "start": 0
+          },
+          "length_width": 4
+        }
+      }
+    ],
+    [
+      "Open<Source>",
+      {
+        "sequence": {
+          "elements": "u8",
+          "length_range": {
+            "end": 4294967295,
+            "start": 0
+          },
+          "length_width": 4
+        }
+      }
+    ],
+    [
+      "Open<Turns>",
+      {
+        "sequence": {
+          "elements": "u8",
+          "length_range": {
+            "end": 4294967295,
+            "start": 0
+          },
+          "length_width": 4
+        }
+      }
+    ],
+    [
+      "Open<VoteStands>",
+      {
+        "sequence": {
+          "elements": "u8",
+          "length_range": {
+            "end": 4294967295,
+            "start": 0
+          },
+          "length_width": 4
+        }
+      }
+    ],
+    [
+      "Open<Voter>",
+      {
+        "sequence": {
+          "elements": "u8",
+          "length_range": {
+            "end": 4294967295,
+            "start": 0
+          },
+          "length_width": 4
+        }
+      }
+    ],
+    [
+      "Open<Waiting>",
+      {
+        "sequence": {
+          "elements": "u8",
+          "length_range": {
+            "end": 4294967295,
+            "start": 0
+          },
+          "length_width": 4
+        }
+      }
+    ],
+    [
+      "Option<Activation>",
+      {
+        "enum": {
+          "tag_width": 1,
+          "variants": [
+            [
+              0,
+              "None",
+              "()"
+            ],
+            [
+              1,
+              "Some",
+              "Activation"
+            ]
+          ]
+        }
+      }
+    ],
+    [
+      "Option<Assignment>",
+      {
+        "enum": {
+          "tag_width": 1,
+          "variants": [
+            [
+              0,
+              "None",
+              "()"
+            ],
+            [
+              1,
+              "Some",
+              "Assignment"
+            ]
+          ]
+        }
+      }
+    ],
+    [
+      "Option<BlobId>",
+      {
+        "enum": {
+          "tag_width": 1,
+          "variants": [
+            [
+              0,
+              "None",
+              "()"
+            ],
+            [
+              1,
+              "Some",
+              "BlobId"
+            ]
+          ]
+        }
+      }
+    ],
+    [
+      "Option<Core>",
+      {
+        "enum": {
+          "tag_width": 1,
+          "variants": [
+            [
+              0,
+              "None",
+              "()"
+            ],
+            [
+              1,
+              "Some",
+              "Core"
+            ]
+          ]
+        }
+      }
+    ],
+    [
+      "Option<Decision>",
+      {
+        "enum": {
+          "tag_width": 1,
+          "variants": [
+            [
+              0,
+              "None",
+              "()"
+            ],
+            [
+              1,
+              "Some",
+              "Decision"
+            ]
+          ]
+        }
+      }
+    ],
+    [
+      "Option<Failed>",
+      {
+        "enum": {
+          "tag_width": 1,
+          "variants": [
+            [
+              0,
+              "None",
+              "()"
+            ],
+            [
+              1,
+              "Some",
+              "Failed"
+            ]
+          ]
+        }
+      }
+    ],
+    [
+      "Option<Limits>",
+      {
+        "enum": {
+          "tag_width": 1,
+          "variants": [
+            [
+              0,
+              "None",
+              "()"
+            ],
+            [
+              1,
+              "Some",
+              "Limits"
+            ]
+          ]
+        }
+      }
+    ],
+    [
+      "Option<NextBlockTime>",
+      {
+        "enum": {
+          "tag_width": 1,
+          "variants": [
+            [
+              0,
+              "None",
+              "()"
+            ],
+            [
+              1,
+              "Some",
+              "NextBlockTime"
+            ]
+          ]
+        }
+      }
+    ],
+    [
+      "Option<NextLimits>",
+      {
+        "enum": {
+          "tag_width": 1,
+          "variants": [
+            [
+              0,
+              "None",
+              "()"
+            ],
+            [
+              1,
+              "Some",
+              "NextLimits"
+            ]
+          ]
+        }
+      }
+    ],
+    [
+      "Option<Open<Motion>>",
+      {
+        "enum": {
+          "tag_width": 1,
+          "variants": [
+            [
+              0,
+              "None",
+              "()"
+            ],
+            [
+              1,
+              "Some",
+              "Open<Motion>"
+            ]
+          ]
+        }
+      }
+    ],
+    [
+      "Option<Open<Runs>>",
+      {
+        "enum": {
+          "tag_width": 1,
+          "variants": [
+            [
+              0,
+              "None",
+              "()"
+            ],
+            [
+              1,
+              "Some",
+              "Open<Runs>"
+            ]
+          ]
+        }
+      }
+    ],
+    [
+      "Option<Open<Seating>>",
+      {
+        "enum": {
+          "tag_width": 1,
+          "variants": [
+            [
+              0,
+              "None",
+              "()"
+            ],
+            [
+              1,
+              "Some",
+              "Open<Seating>"
+            ]
+          ]
+        }
+      }
+    ],
+    [
+      "Option<Open<Source>>",
+      {
+        "enum": {
+          "tag_width": 1,
+          "variants": [
+            [
+              0,
+              "None",
+              "()"
+            ],
+            [
+              1,
+              "Some",
+              "Open<Source>"
+            ]
+          ]
+        }
+      }
+    ],
+    [
+      "Option<Open<Turns>>",
+      {
+        "enum": {
+          "tag_width": 1,
+          "variants": [
+            [
+              0,
+              "None",
+              "()"
+            ],
+            [
+              1,
+              "Some",
+              "Open<Turns>"
+            ]
+          ]
+        }
+      }
+    ],
+    [
+      "Option<PassedVote>",
+      {
+        "enum": {
+          "tag_width": 1,
+          "variants": [
+            [
+              0,
+              "None",
+              "()"
+            ],
+            [
+              1,
+              "Some",
+              "PassedVote"
+            ]
+          ]
+        }
+      }
+    ],
+    [
+      "Option<Request>",
+      {
+        "enum": {
+          "tag_width": 1,
+          "variants": [
+            [
+              0,
+              "None",
+              "()"
+            ],
+            [
+              1,
+              "Some",
+              "Request"
+            ]
+          ]
+        }
+      }
+    ],
+    [
+      "Option<Role>",
+      {
+        "enum": {
+          "tag_width": 1,
+          "variants": [
+            [
+              0,
+              "None",
+              "()"
+            ],
+            [
+              1,
+              "Some",
+              "Role"
+            ]
+          ]
+        }
+      }
+    ],
+    [
+      "Option<Start>",
+      {
+        "enum": {
+          "tag_width": 1,
+          "variants": [
+            [
+              0,
+              "None",
+              "()"
+            ],
+            [
+              1,
+              "Some",
+              "Start"
+            ]
+          ]
+        }
+      }
+    ],
+    [
+      "Option<String>",
+      {
+        "enum": {
+          "tag_width": 1,
+          "variants": [
+            [
+              0,
+              "None",
+              "()"
+            ],
+            [
+              1,
+              "Some",
+              "String"
+            ]
+          ]
+        }
+      }
+    ],
+    [
+      "Option<Vec<u8>>",
+      {
+        "enum": {
+          "tag_width": 1,
+          "variants": [
+            [
+              0,
+              "None",
+              "()"
+            ],
+            [
+              1,
+              "Some",
+              "Vec<u8>"
+            ]
+          ]
+        }
+      }
+    ],
+    [
+      "Option<Web>",
+      {
+        "enum": {
+          "tag_width": 1,
+          "variants": [
+            [
+              0,
+              "None",
+              "()"
+            ],
+            [
+              1,
+              "Some",
+              "Web"
+            ]
+          ]
+        }
+      }
+    ],
+    [
+      "Option<WentBack>",
+      {
+        "enum": {
+          "tag_width": 1,
+          "variants": [
+            [
+              0,
+              "None",
+              "()"
+            ],
+            [
+              1,
+              "Some",
+              "WentBack"
+            ]
+          ]
+        }
+      }
+    ],
+    [
+      "Option<u64>",
+      {
+        "enum": {
+          "tag_width": 1,
+          "variants": [
+            [
+              0,
+              "None",
+              "()"
+            ],
+            [
+              1,
+              "Some",
+              "u64"
+            ]
+          ]
+        }
+      }
+    ],
+    [
+      "Outcome",
+      {
+        "enum": {
+          "tag_width": 1,
+          "variants": [
+            [
+              0,
+              "Sent",
+              "Outcome__Sent"
+            ],
+            [
+              1,
+              "Applied",
+              "Outcome__Applied"
+            ],
+            [
+              2,
+              "Refused",
+              "Outcome__Refused"
+            ],
+            [
+              3,
+              "Each",
+              "Outcome__Each"
+            ]
+          ]
+        }
+      }
+    ],
+    [
+      "Outcome__Applied",
+      {
+        "struct": {
+          "fields": "empty"
+        }
+      }
+    ],
+    [
+      "Outcome__Each",
+      {
+        "struct": {
+          "fields": {
+            "unnamed_fields": [
+              "Vec<Outcome>"
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Outcome__Refused",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "code",
+                "String"
+              ],
+              [
+                "why",
+                "String"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Outcome__Sent",
+      {
+        "struct": {
+          "fields": "empty"
+        }
+      }
+    ],
+    [
+      "PageRequest",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "after",
+                "Option<Vec<u8>>"
+              ],
+              [
+                "limit",
+                "Option<u64>"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "PageResponse<Open<VoteStands>>",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "height",
+                "u64"
+              ],
+              [
+                "items",
+                "Vec<Open<VoteStands>>"
+              ],
+              [
+                "next",
+                "Option<Vec<u8>>"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "PageResponse<Open<Waiting>>",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "height",
+                "u64"
+              ],
+              [
+                "items",
+                "Vec<Open<Waiting>>"
+              ],
+              [
+                "next",
+                "Option<Vec<u8>>"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "PageRows<Open<Computer>>",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "items",
+                "Vec<Open<Computer>>"
+              ],
+              [
+                "next",
+                "Option<Vec<u8>>"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Part",
+      {
+        "enum": {
+          "tag_width": 1,
+          "variants": [
+            [
+              0,
+              "Core",
+              "Part__Core"
+            ],
+            [
+              1,
+              "Web",
+              "Part__Web"
+            ],
+            [
+              2,
+              "Role",
+              "Part__Role"
+            ]
+          ]
+        }
+      }
+    ],
+    [
+      "Part__Core",
+      {
+        "struct": {
+          "fields": {
+            "unnamed_fields": [
+              "Open<CoreUpdate>"
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Part__Role",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "role",
+                "String"
+              ],
+              [
+                "op",
+                "Vec<u8>"
+              ],
+              [
+                "with",
+                "Vec<String>"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Part__Web",
+      {
+        "struct": {
+          "fields": {
+            "unnamed_fields": [
+              "WebUpdate"
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "PassedVote",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "asked_by",
+                "Option<u64>"
+              ],
+              [
+                "at",
+                "Option<u64>"
+              ],
+              [
+                "decision",
+                "Decision"
+              ],
+              [
+                "answered",
+                "u64"
+              ],
+              [
+                "left_out",
+                "Vec<String>"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Platform",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "name",
+                "String"
+              ],
+              [
+                "node",
+                "Binary"
+              ],
+              [
+                "halo",
+                "Binary"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Query",
+      {
+        "enum": {
+          "tag_width": 1,
+          "variants": [
+            [
+              12,
+              "Core",
+              "Query__Core"
+            ],
+            [
+              14,
+              "ProtocolAt",
+              "Query__ProtocolAt"
+            ],
+            [
+              15,
+              "Decision",
+              "Query__Decision"
+            ],
+            [
+              16,
+              "Waiting",
+              "Query__Waiting"
+            ],
+            [
+              19,
+              "Decisions",
+              "Query__Decisions"
+            ],
+            [
+              23,
+              "Turns",
+              "Query__Turns"
+            ],
+            [
+              36,
+              "Computers",
+              "Query__Computers"
+            ],
+            [
+              37,
+              "Voters",
+              "Query__Voters"
+            ],
+            [
+              38,
+              "Votes",
+              "Query__Votes"
+            ],
+            [
+              39,
+              "Settings",
+              "Query__Settings"
+            ]
+          ]
+        }
+      }
+    ],
+    [
+      "QueryPolicy",
+      {
+        "enum": {
+          "tag_width": 1,
+          "variants": [
+            [
+              0,
+              "Signed",
+              "QueryPolicy__Signed"
+            ],
+            [
+              1,
+              "Open",
+              "QueryPolicy__Open"
+            ],
+            [
+              2,
+              "Closed",
+              "QueryPolicy__Closed"
+            ]
+          ]
+        }
+      }
+    ],
+    [
+      "QueryPolicy__Closed",
+      {
+        "struct": {
+          "fields": "empty"
+        }
+      }
+    ],
+    [
+      "QueryPolicy__Open",
+      {
+        "struct": {
+          "fields": "empty"
+        }
+      }
+    ],
+    [
+      "QueryPolicy__Signed",
+      {
+        "struct": {
+          "fields": "empty"
+        }
+      }
+    ],
+    [
+      "Query__Computers",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "of",
+                "WhichComputers"
+              ],
+              [
+                "page",
+                "PageRequest"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Query__Core",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "version",
+                "u64"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Query__Decision",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "motion",
+                "Motion"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Query__Decisions",
+      {
+        "struct": {
+          "fields": "empty"
+        }
+      }
+    ],
+    [
+      "Query__ProtocolAt",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "height",
+                "u64"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Query__Settings",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "at_height",
+                "Option<u64>"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Query__Turns",
+      {
+        "struct": {
+          "fields": "empty"
+        }
+      }
+    ],
+    [
+      "Query__Voters",
+      {
+        "struct": {
+          "fields": "empty"
+        }
+      }
+    ],
+    [
+      "Query__Votes",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "of",
+                "WhichVotes"
+              ],
+              [
+                "page",
+                "PageRequest"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Query__Waiting",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "page",
+                "PageRequest"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Reply",
+      {
+        "enum": {
+          "tag_width": 1,
+          "variants": [
+            [
+              11,
+              "Core",
+              "Reply__Core"
+            ],
+            [
+              13,
+              "ProtocolAt",
+              "Reply__ProtocolAt"
+            ],
+            [
+              14,
+              "Decision",
+              "Reply__Decision"
+            ],
+            [
+              15,
+              "Waiting",
+              "Reply__Waiting"
+            ],
+            [
+              18,
+              "Decisions",
+              "Reply__Decisions"
+            ],
+            [
+              22,
+              "Turns",
+              "Reply__Turns"
+            ],
+            [
+              35,
+              "Computers",
+              "Reply__Computers"
+            ],
+            [
+              36,
+              "Voters",
+              "Reply__Voters"
+            ],
+            [
+              37,
+              "Votes",
+              "Reply__Votes"
+            ],
+            [
+              38,
+              "Settings",
+              "Reply__Settings"
+            ]
+          ]
+        }
+      }
+    ],
+    [
+      "Reply__Computers",
+      {
+        "struct": {
+          "fields": {
+            "unnamed_fields": [
+              "PageRows<Open<Computer>>"
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Reply__Core",
+      {
+        "struct": {
+          "fields": {
+            "unnamed_fields": [
+              "Option<Core>"
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Reply__Decision",
+      {
+        "struct": {
+          "fields": {
+            "unnamed_fields": [
+              "Option<Decision>"
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Reply__Decisions",
+      {
+        "struct": {
+          "fields": {
+            "unnamed_fields": [
+              "u64"
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Reply__ProtocolAt",
+      {
+        "struct": {
+          "fields": {
+            "unnamed_fields": [
+              "Option<Activation>"
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Reply__Settings",
+      {
+        "struct": {
+          "fields": {
+            "unnamed_fields": [
+              "Open<Settings>"
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Reply__Turns",
+      {
+        "struct": {
+          "fields": {
+            "unnamed_fields": [
+              "Option<Open<Turns>>"
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Reply__Voters",
+      {
+        "struct": {
+          "fields": {
+            "unnamed_fields": [
+              "Vec<Open<Voter>>"
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Reply__Votes",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "needed",
+                "u64"
+              ],
+              [
+                "page",
+                "PageResponse<Open<VoteStands>>"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Reply__Waiting",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "needed",
+                "u64"
+              ],
+              [
+                "page",
+                "PageResponse<Open<Waiting>>"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Request",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "by",
+                "u64"
+              ],
+              [
+                "note",
+                "String"
+              ],
+              [
+                "waits_on",
+                "Vec<u64>"
+              ],
+              [
+                "declined",
+                "Vec<u64>"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Returns<Op>",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "Vote",
+                "Voted"
+              ],
+              [
+                "Unvote",
+                "Voted"
+              ],
+              [
+                "VoteSince",
+                "Voted"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Role",
+      {
+        "enum": {
+          "tag_width": 1,
+          "variants": [
+            [
+              0,
+              "Validator",
+              "Role__Validator"
+            ],
+            [
+              1,
+              "Resident",
+              "Role__Resident"
+            ]
+          ]
+        }
+      }
+    ],
+    [
+      "Role__Resident",
+      {
+        "struct": {
+          "fields": "empty"
+        }
+      }
+    ],
+    [
+      "Role__Validator",
+      {
+        "struct": {
+          "fields": "empty"
+        }
+      }
+    ],
+    [
+      "Runs",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "commit",
+                "Option<BlobId>"
+              ],
+              [
+                "core",
+                "Option<BlobId>"
+              ],
+              [
+                "protocol",
+                "u64"
+              ],
+              [
+                "leaves",
+                "Later<Option<u64>>"
+              ],
+              [
+                "went_back",
+                "Later<Option<WentBack>>"
+              ],
+              [
+                "starts_again",
+                "Later<bool>"
+              ],
+              [
+                "caught_up",
+                "Later<Option<u64>>"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Seating",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "refused",
+                "Option<String>"
+              ],
+              [
+                "caught_up",
+                "Option<u64>"
+              ],
+              [
+                "awaited",
+                "Option<u64>"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Setting",
+      {
+        "enum": {
+          "tag_width": 1,
+          "variants": [
+            [
+              0,
+              "Limits",
+              "Setting__Limits"
+            ],
+            [
+              1,
+              "MemberCap",
+              "Setting__MemberCap"
+            ],
+            [
+              2,
+              "BlockTime",
+              "Setting__BlockTime"
+            ],
+            [
+              3,
+              "PreparationMemory",
+              "Setting__PreparationMemory"
+            ]
+          ]
+        }
+      }
+    ],
+    [
+      "Setting__BlockTime",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "millis",
+                "u64"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Setting__Limits",
+      {
+        "struct": {
+          "fields": {
+            "unnamed_fields": [
+              "Option<Limits>"
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Setting__MemberCap",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "members",
+                "u32"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Setting__PreparationMemory",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "bytes",
+                "u64"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Settings",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "queries",
+                "QueryPolicy"
+              ],
+              [
+                "limits",
+                "Option<Limits>"
+              ],
+              [
+                "next_limits",
+                "Option<NextLimits>"
+              ],
+              [
+                "block_time",
+                "Option<u64>"
+              ],
+              [
+                "next_block_time",
+                "Option<NextBlockTime>"
+              ],
+              [
+                "start",
+                "Option<Start>"
+              ],
+              [
+                "web",
+                "Option<Web>"
+              ],
+              [
+                "protocol",
+                "Option<Activation>"
+              ],
+              [
+                "core",
+                "Option<Core>"
+              ],
+              [
+                "turns",
+                "Option<Open<Turns>>"
+              ],
+              [
+                "decisions",
+                "Option<u64>"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Source",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "repository",
+                "String"
+              ],
+              [
+                "commit",
+                "BlobId"
+              ],
+              [
+                "inputs",
+                "Vec<Input>"
+              ],
+              [
+                "executes",
+                "u64"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Start",
+      {
+        "enum": {
+          "tag_width": 1,
+          "variants": [
+            [
+              0,
+              "Created",
+              "Start__Created"
+            ],
+            [
+              1,
+              "Imported",
+              "Start__Imported"
+            ]
+          ]
+        }
+      }
+    ],
+    [
+      "Start__Created",
+      {
+        "struct": {
+          "fields": {
+            "unnamed_fields": [
+              "Founding"
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Start__Imported",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "at",
+                "u64"
+              ],
+              [
+                "proposal",
+                "Import"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "String",
+      {
+        "sequence": {
+          "elements": "u8",
+          "length_range": {
+            "end": 4294967295,
+            "start": 0
+          },
+          "length_width": 4
+        }
+      }
+    ],
+    [
+      "Turns",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "decision",
+                "u64"
+              ],
+              [
+                "version",
+                "u64"
+              ],
+              [
+                "signed",
+                "bool"
+              ],
+              [
+                "failed",
+                "Option<Failed>"
+              ],
+              [
+                "away",
+                "Vec<Away>"
+              ],
+              [
+                "source",
+                "Option<Open<Source>>"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Upgrade",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "previous",
+                "Activation"
+              ],
+              [
+                "next",
+                "Activation"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Vec<Away>",
+      {
+        "sequence": {
+          "elements": "Away",
+          "length_range": {
+            "end": 4294967295,
+            "start": 0
+          },
+          "length_width": 4
+        }
+      }
+    ],
+    [
+      "Vec<Input>",
+      {
+        "sequence": {
+          "elements": "Input",
+          "length_range": {
+            "end": 4294967295,
+            "start": 0
+          },
+          "length_width": 4
+        }
+      }
+    ],
+    [
+      "Vec<Open<Computer>>",
+      {
+        "sequence": {
+          "elements": "Open<Computer>",
+          "length_range": {
+            "end": 4294967295,
+            "start": 0
+          },
+          "length_width": 4
+        }
+      }
+    ],
+    [
+      "Vec<Open<VoteStands>>",
+      {
+        "sequence": {
+          "elements": "Open<VoteStands>",
+          "length_range": {
+            "end": 4294967295,
+            "start": 0
+          },
+          "length_width": 4
+        }
+      }
+    ],
+    [
+      "Vec<Open<Voter>>",
+      {
+        "sequence": {
+          "elements": "Open<Voter>",
+          "length_range": {
+            "end": 4294967295,
+            "start": 0
+          },
+          "length_width": 4
+        }
+      }
+    ],
+    [
+      "Vec<Open<Waiting>>",
+      {
+        "sequence": {
+          "elements": "Open<Waiting>",
+          "length_range": {
+            "end": 4294967295,
+            "start": 0
+          },
+          "length_width": 4
+        }
+      }
+    ],
+    [
+      "Vec<Outcome>",
+      {
+        "sequence": {
+          "elements": "Outcome",
+          "length_range": {
+            "end": 4294967295,
+            "start": 0
+          },
+          "length_width": 4
+        }
+      }
+    ],
+    [
+      "Vec<Part>",
+      {
+        "sequence": {
+          "elements": "Part",
+          "length_range": {
+            "end": 4294967295,
+            "start": 0
+          },
+          "length_width": 4
+        }
+      }
+    ],
+    [
+      "Vec<Platform>",
+      {
+        "sequence": {
+          "elements": "Platform",
+          "length_range": {
+            "end": 4294967295,
+            "start": 0
+          },
+          "length_width": 4
+        }
+      }
+    ],
+    [
+      "Vec<String>",
+      {
+        "sequence": {
+          "elements": "String",
+          "length_range": {
+            "end": 4294967295,
+            "start": 0
+          },
+          "length_width": 4
+        }
+      }
+    ],
+    [
+      "Vec<Vec<u8>>",
+      {
+        "sequence": {
+          "elements": "Vec<u8>",
+          "length_range": {
+            "end": 4294967295,
+            "start": 0
+          },
+          "length_width": 4
+        }
+      }
+    ],
+    [
+      "Vec<u64>",
+      {
+        "sequence": {
+          "elements": "u64",
+          "length_range": {
+            "end": 4294967295,
+            "start": 0
+          },
+          "length_width": 4
+        }
+      }
+    ],
+    [
+      "Vec<u8>",
+      {
+        "sequence": {
+          "elements": "u8",
+          "length_range": {
+            "end": 4294967295,
+            "start": 0
+          },
+          "length_width": 4
+        }
+      }
+    ],
+    [
+      "VoteStands",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "id",
+                "Vec<u8>"
+              ],
+              [
+                "motion",
+                "Option<Open<Motion>>"
+              ],
+              [
+                "voters",
+                "Vec<Vec<u8>>"
+              ],
+              [
+                "from",
+                "Option<u64>"
+              ],
+              [
+                "asked",
+                "Option<Request>"
+              ],
+              [
+                "passed",
+                "Option<PassedVote>"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Voted",
+      {
+        "enum": {
+          "tag_width": 1,
+          "variants": [
+            [
+              0,
+              "Counted",
+              "Voted__Counted"
+            ],
+            [
+              1,
+              "Enacted",
+              "Voted__Enacted"
+            ]
+          ]
+        }
+      }
+    ],
+    [
+      "Voted__Counted",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "votes",
+                "u64"
+              ],
+              [
+                "needed",
+                "u64"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Voted__Enacted",
+      {
+        "struct": {
+          "fields": "empty"
+        }
+      }
+    ],
+    [
+      "Voter",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "key",
+                "Vec<u8>"
+              ],
+              [
+                "computer",
+                "Option<u64>"
+              ],
+              [
+                "votes",
+                "Option<u64>"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Waiting",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "motion",
+                "Open<Motion>"
+              ],
+              [
+                "voters",
+                "Vec<Vec<u8>>"
+              ],
+              [
+                "from",
+                "Later<Option<u64>>"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Web",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "archive",
+                "BlobId"
+              ],
+              [
+                "before",
+                "Option<BlobId>"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "WebUpdate",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "previous",
+                "Option<BlobId>"
+              ],
+              [
+                "archive",
+                "BlobId"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "WentBack",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "core",
+                "BlobId"
+              ],
+              [
+                "decision",
+                "Option<u64>"
+              ],
+              [
+                "why",
+                "String"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "WhichComputers",
+      {
+        "enum": {
+          "tag_width": 1,
+          "variants": [
+            [
+              0,
+              "All",
+              "WhichComputers__All"
+            ],
+            [
+              1,
+              "Validators",
+              "WhichComputers__Validators"
+            ],
+            [
+              2,
+              "Epoch",
+              "WhichComputers__Epoch"
+            ],
+            [
+              3,
+              "These",
+              "WhichComputers__These"
+            ]
+          ]
+        }
+      }
+    ],
+    [
+      "WhichComputers__All",
+      {
+        "struct": {
+          "fields": "empty"
+        }
+      }
+    ],
+    [
+      "WhichComputers__Epoch",
+      {
+        "struct": {
+          "fields": "empty"
+        }
+      }
+    ],
+    [
+      "WhichComputers__These",
+      {
+        "struct": {
+          "fields": {
+            "unnamed_fields": [
+              "Vec<Vec<u8>>"
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "WhichComputers__Validators",
+      {
+        "struct": {
+          "fields": "empty"
+        }
+      }
+    ],
+    [
+      "WhichVotes",
+      {
+        "enum": {
+          "tag_width": 1,
+          "variants": [
+            [
+              0,
+              "Open",
+              "WhichVotes__Open"
+            ],
+            [
+              1,
+              "Passed",
+              "WhichVotes__Passed"
+            ],
+            [
+              2,
+              "These",
+              "WhichVotes__These"
+            ]
+          ]
+        }
+      }
+    ],
+    [
+      "WhichVotes__Open",
+      {
+        "struct": {
+          "fields": "empty"
+        }
+      }
+    ],
+    [
+      "WhichVotes__Passed",
+      {
+        "struct": {
+          "fields": "empty"
+        }
+      }
+    ],
+    [
+      "WhichVotes__These",
+      {
+        "struct": {
+          "fields": {
+            "unnamed_fields": [
+              "Vec<Vec<u8>>"
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "[u8; 16]",
+      {
+        "sequence": {
+          "elements": "u8",
+          "length_range": {
+            "end": 16,
+            "start": 16
+          },
+          "length_width": 0
+        }
+      }
+    ],
+    [
+      "[u8; 20]",
+      {
+        "sequence": {
+          "elements": "u8",
+          "length_range": {
+            "end": 20,
+            "start": 20
+          },
+          "length_width": 0
+        }
+      }
+    ],
+    [
+      "[u8; 32]",
+      {
+        "sequence": {
+          "elements": "u8",
+          "length_range": {
+            "end": 32,
+            "start": 32
+          },
+          "length_width": 0
+        }
+      }
+    ],
+    [
+      "bool",
+      {
+        "primitive": 1
+      }
+    ],
+    [
+      "u32",
+      {
+        "primitive": 4
+      }
+    ],
+    [
+      "u64",
+      {
+        "primitive": 8
+      }
+    ],
+    [
+      "u8",
+      {
+        "primitive": 1
+      }
+    ]
+  ]
+}

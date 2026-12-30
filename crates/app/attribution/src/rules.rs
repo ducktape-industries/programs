@@ -4,19 +4,18 @@
 use std::collections::btree_map::Entry;
 use std::collections::{BTreeMap, BTreeSet};
 
-use ::program::{Error, ExecCtx, QueryCtx, Reply, invalid, stale, unexpected_reply};
+use ::program::{Error, ExecCtx, QueryCtx, Reply, invalid, stale};
 
-use identity_contract::{Kind as Account, Moderation as _, Profile, Standing};
+use identity_role::{Kind as Account, Moderation as _, Profile, Standing, ask};
 use notifications_trait::{HEARD_KIND, heard_at, hears_at};
 use subscriptions_trait::Announced;
-
-use notifications_contract::tables::{ENDS, NOTICES, RECEIVED, RECEIVED_ON};
 
 use crate::alerts::{Strengths, raise};
 use crate::reader::Reader;
 use crate::state::{
-    ADDED, CHANGES, FOLLOWS, LIVE_NOTICES, NOTICE_WALK, NOTICES_SINCE, NOTIFIERS, OBJECTS, OF,
-    ObjectKey, READ_AT, READ_LAST, READS, REGISTERED, SEQ, TIMES, UNTAKEN, Walk, newest_first,
+    ADDED, CHANGES, ENDS, FOLLOWS, LIVE_NOTICES, NOTICE_WALK, NOTICES, NOTICES_SINCE, NOTIFIERS,
+    OBJECTS, OF, ObjectKey, READ_AT, READ_LAST, READS, RECEIVED, RECEIVED_ON, REGISTERED, SEQ,
+    TIMES, UNTAKEN, Walk, newest_first,
 };
 use crate::{
     AccountNumber, Actor, Change, KeptRead, Kind, Noted, Notice, Object, PageRequest, PageResponse,
@@ -195,15 +194,6 @@ pub(crate) fn report(ctx: &ExecCtx, reports: Vec<Reported>) -> Result<(), Error>
     Ok(())
 }
 
-fn profile(ctx: &QueryCtx, number: AccountNumber) -> Result<Option<Profile>, Error> {
-    use identity_contract::{Query, Reply};
-    let identity = &ctx.env().role(abi::role::IDENTITY)?.clone();
-    match ctx.query::<Query, Reply>(identity, &Query::Profile { number })? {
-        Reply::Profile(profile) => Ok(profile),
-        other => Err(unexpected_reply(identity, "Profile", &other)),
-    }
-}
-
 fn scripted(profile: &Profile) -> Option<&ProgramId> {
     let Account::Program {
         standing: Standing::Active,
@@ -224,7 +214,8 @@ enum Hand {
 }
 
 fn handed_to(ctx: &ExecCtx, recipient: AccountNumber) -> Result<Option<Hand>, Error> {
-    let Some(profile) = profile(ctx, recipient)? else {
+    let number = recipient;
+    let Some(profile) = ctx.ask_role(ask::Profile { number })? else {
         return Ok(None);
     };
     let Some(calls) = scripted(&profile) else {
@@ -666,7 +657,7 @@ pub(crate) fn strengths_after(
     after: u64,
     page: &PageRequest,
 ) -> Result<StrengthsPage, Error> {
-    Reader::asking(ctx)?.reads(recipient)?;
+    Reader::asking(ctx)?.reads_told(ctx, recipient)?;
     let start = NOTICES.key(&(recipient, after));
     let resumed = from(page, NOTICES.key(&recipient), start);
     NOTICES.range_of(ctx, &recipient, &resumed)
@@ -677,7 +668,7 @@ pub(crate) fn live_notices(
     recipient: AccountNumber,
     page: &PageRequest,
 ) -> Result<PageResponse<Notice>, Error> {
-    Reader::asking(ctx)?.reads(recipient)?;
+    Reader::asking(ctx)?.reads_told(ctx, recipient)?;
     LIVE_NOTICES
         .range_of(ctx, &recipient, page)?
         .try_map(|(_, since)| {
@@ -726,7 +717,7 @@ pub(crate) fn received(ctx: &ExecCtx, through: u64) -> Result<(), Error> {
 }
 
 pub(crate) fn received_by(ctx: &QueryCtx, account: AccountNumber) -> Result<Option<u64>, Error> {
-    Reader::asking(ctx)?.reads(account)?;
+    Reader::asking(ctx)?.reads_told(ctx, account)?;
     RECEIVED.get(ctx, &account)
 }
 

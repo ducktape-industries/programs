@@ -1,8 +1,9 @@
 //! A folder deleted with what is in it, over a MockHost whose pages and tasks say whose each is: what
 //! the query names, in which order and in pages of any length, and what stands once those ops are sent.
-//! A page is gone by its own program's op, and a task only over.
+//! A page goes by its own program's op, which can bring it back, and a task is only over.
 use ::program::implements::Called;
 use ::program::{Error, MockHost, Program, Sibling, code};
+use resource_trait::Leaves;
 
 use crate::tests_by_trait::{made, tells_as};
 use crate::tests_kept::{
@@ -22,16 +23,16 @@ const A_TASK: &str = "@ducktape-industries/task/14";
 const ORTHORYS_TASK: &str = "@ducktape-industries/task/2";
 
 /// What is numbered from 1 on is tech's, and any other is orthory's.
-fn removal(tail: &[String], by: u64, is_gone: bool) -> Option<resource_trait::Removal> {
+fn removal(tail: &[String], by: u64, leaves: Leaves) -> Option<resource_trait::Removal> {
     let maker = match tail[0].starts_with('1') {
         true => TECH,
         false => ORTHORY,
     };
     let op = format!("remove {}", tail[0]).into_bytes();
-    (maker == by).then_some(resource_trait::Removal { op, is_gone })
+    (maker == by).then_some(resource_trait::Removal { op, leaves })
 }
 
-fn answering(is_gone: bool) -> Sibling {
+fn answering(leaves: Leaves) -> Sibling {
     Box::new(move |_, request| {
         if Called::opened::<personal_trait::Op, personal_trait::Query>(request).is_some() {
             return Ok(abi::encode(&personal_trait::Reply::Alone(true)));
@@ -40,7 +41,7 @@ fn answering(is_gone: bool) -> Sibling {
         let Some(resource_trait::Query::Removals { tails, by }) = asked else {
             panic!("a program is asked how each of its things is taken away");
         };
-        let removals = (tails.iter()).map(|tail| removal(tail, by, is_gone));
+        let removals = (tails.iter()).map(|tail| removal(tail, by, leaves));
         let removals = removals.collect();
         Ok(abi::encode(&resource_trait::Reply::Removals(removals)))
     })
@@ -50,8 +51,12 @@ fn network() -> MockHost {
     let host = host();
     let files: Sibling = Box::new(|_, _| Err(Error::new(code::UNSUPPORTED, "built before that")));
     let mut chain = host.borrow_mut();
-    chain.siblings.insert(PAGES.into(), answering(true));
-    chain.siblings.insert(TASKS.into(), answering(false));
+    chain
+        .siblings
+        .insert(PAGES.into(), answering(Leaves::AWayBack));
+    chain
+        .siblings
+        .insert(TASKS.into(), answering(Leaves::Itself));
     (chain.siblings).insert("ducktape-industries/files".into(), files);
     drop(chain);
     host
@@ -193,7 +198,7 @@ fn everything_in_a_folder_is_named_before_what_holds_it_with_the_ops_of_whoever_
     let expected: Vec<(&str, Fate, Vec<String>, Vec<String>)> = vec![
         (
             NOTES,
-            Fate::Gone,
+            Fate::Recoverable,
             vec!["remove 12".into()],
             vec![unfiles(NOTES)],
         ),
@@ -203,7 +208,12 @@ fn everything_in_a_folder_is_named_before_what_holds_it_with_the_ops_of_whoever_
             vec![deletes[0].clone()],
             vec![deletes[0].clone()],
         ),
-        (UNDER_GUIDE, Fate::Gone, vec!["remove 11".into()], vec![]),
+        (
+            UNDER_GUIDE,
+            Fate::Recoverable,
+            vec!["remove 11".into()],
+            vec![],
+        ),
         (
             TASK_UNDER_GUIDE,
             Fate::Ended,
@@ -212,11 +222,16 @@ fn everything_in_a_folder_is_named_before_what_holds_it_with_the_ops_of_whoever_
         ),
         (
             GUIDE,
-            Fate::Gone,
+            Fate::Recoverable,
             vec!["remove 1".into()],
             vec![unfiles(GUIDE)],
         ),
-        (UNDER_ORTHORYS, Fate::Gone, vec!["remove 13".into()], vec![]),
+        (
+            UNDER_ORTHORYS,
+            Fate::Recoverable,
+            vec!["remove 13".into()],
+            vec![],
+        ),
         (
             ORTHORYS,
             Fate::Stays,

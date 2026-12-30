@@ -200,7 +200,9 @@ impl Conversation {
             return;
         }
         let was_untold = self.framing.is_none();
-        self.a_cards_own = view::Given::of(&framing.given).inline;
+        let of_any_view = view::Given::of(&framing.given);
+        self.a_cards_own = of_any_view.inline;
+        self.titled = of_any_view.titled;
         let given = match self.a_cards_own {
             true => Given::a_cards_message(),
             false => conversations_contract::frame::decode(&framing.given).unwrap_or_default(),

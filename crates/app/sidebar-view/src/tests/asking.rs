@@ -197,7 +197,10 @@ fn answered_by(cx: &TestAppContext, count: u64) {
         .handle::<Asked<agents_trait::Asked>>(move |query| {
             let (of, page) = match query {
                 Query::Askable { of, page, .. } => (of, page),
-                Query::Marks { .. } => return Ok(marked(None)),
+                Query::At { .. } => {
+                    let (items, next) = (Vec::new(), None);
+                    return Ok(Reply::At(PageRows { items, next }));
+                }
                 other => panic!("Tidy asked of the agents {other:?}"),
             };
             let mut listed = match of {
@@ -225,7 +228,7 @@ fn who_tidies_is_one_question_however_many_agents_answer_and_a_typed_name_finds_
     let agents_asked = |cx: &TestAppContext| {
         let asked = cx.host().requests::<Asked<agents_trait::Asked>>();
         let of_the_turn =
-            |query: &&agents_trait::Query| matches!(query, agents_trait::Query::Marks { .. });
+            |query: &&agents_trait::Query| matches!(query, agents_trait::Query::At { .. });
         let turns = asked.iter().filter(of_the_turn).count();
         let standing = cx.host().stand::<agents_trait::Asked>().standing();
         (asked.len() - turns, standing - turns)
@@ -437,8 +440,8 @@ fn where_another_program_takes_questions_tidy_reads_its_answer_there() {
     assert_eq!(read.first(), Some(&talk));
     let asked = cx.host().requests::<Asked<agents_trait::Asked>>();
     let turn_in = asked.into_iter().find_map(|query| match query {
-        agents_trait::Query::Marks {
-            of: agents_trait::Where::At(at),
+        agents_trait::Query::At {
+            which: agents_trait::Which::At(at),
             ..
         } => Some(at.resource),
         _ => None,

@@ -31,7 +31,7 @@ fn whoever_has_the_key_is_asked_for_a_copy_to_one_let_in_once_that_one_has_a_key
         None,
         "nobody could copy it to them"
     );
-    world.keyed(STRANGER, 1);
+    world.keyed(STRANGER);
     assert_eq!(world.work(BOB, "mail"), Some(Work::Copies));
 }
 
@@ -88,7 +88,7 @@ fn an_account_with_more_things_than_a_run_looks_at_has_them_all_looked_at_and_it
         world.has(&id, &[ALICE, STRANGER]);
         world.first_key(&id, &[ALICE]);
     }
-    OWN.with_borrow_mut(|all| all.insert(STRANGER, Own { newest: 1, left: 0 }));
+    world.own(Own::Makes(STRANGER));
     world.announced(HEARS, KEYRING, STRANGER).unwrap();
     let asked = |world: &World| {
         let ctx = world.chain.host(PROGRAM).query(world.env());

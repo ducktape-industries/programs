@@ -1,25 +1,23 @@
-//! What a view shows of the ownership program's policies, once for every view that links it: the
-//! kinds a default names, policies and parties in words, one owner's side read whole, "Who can
-//! edit" on one item with its sheets (`item.rs`), and one policy's page (`page.rs`).
+//! What a view shows of who may change something, by the ownership role: "Who can edit" on one item with
+//! its sheets (`item.rs`), a policy's facts (`facts.rs`), policies and parties in words, an owner's
+//! policies read whole, and the steps that set who writes an item (`link.rs`).
 
 #[macro_use(say)]
 extern crate view as _;
 
-mod called;
+pub mod facts;
 pub mod item;
-mod kinds;
 pub mod link;
-pub mod page;
 mod reads;
+mod screens;
 mod words;
 
 #[cfg(test)]
 mod tests;
 
 pub use item::{Held, Item, Label, Standing};
-pub use kinds::{KINDS, Kind, PROGRAMS, kind};
-pub use page::PolicyPage;
-pub use reads::{Holdings, Items, holdings, items, with_scopes};
-pub use words::{party, policy_name, scope, writers};
+pub use reads::{Holdings, holdings, named};
+pub use screens::Screens;
+pub use words::{party, policy_name, writers};
 
 view::sentences!();

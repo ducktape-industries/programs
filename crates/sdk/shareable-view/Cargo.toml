@@ -18,18 +18,18 @@ ducklink.workspace = true
 ed25519-dalek.workspace = true
 error = { path = "../error" }
 futures.workspace = true
-# whether strangers are led to the computer the network runs on
-halo-contract = { path = "../../system/halo/contract" }
 # keeps each link's password for the reader's own devices
 files-sealed = { path = "../files-sealed", features = ["view", "personal"] }
 # the keys that open a thing to somebody with no account
-identity-contract = { path = "../../system/identity/contract" }
+identity-role = { path = "../../roles/identity" }
 # the network as a signature names it
 mls-view = { path = "../mls-view" }
 # which web page opens the network's links
 profile-trait = { path = "../../traits/profile" }
+# whether the reader is one of the network's owners, who end any link
+ownership-role = { path = "../../roles/ownership" }
 # whether a network answers its own alone, and its validators' vote
-valset-contract = { path = "../../system/valset/contract" }
+validators-role = { path = "../../roles/validators" }
 view = { path = "../view" }
 # how an open vote reads, and what a press that starts one says
 vote-view = { path = "../vote-view" }

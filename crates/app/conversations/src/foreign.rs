@@ -1,7 +1,9 @@
 //! Users of other networks crosspond links, as a message names them: an account identity issued
 //! a user over a link, its handle and profile, and a typed `@name@network` read as its mention.
-use ::program::{Error, QueryCtx, unexpected_reply};
+use ::program::{Error, QueryCtx};
 pub use conversations_contract::foreign::*;
+use identity_role::ask;
+use store::PageRequest;
 
 use crate::{AccountNumber, LinkId};
 use crosspond_trait::Which;
@@ -27,15 +29,15 @@ pub(crate) fn account_named(
     link: LinkId,
     name: &str,
 ) -> Result<Option<AccountNumber>, Error> {
-    let identity = ctx.env().role(abi::role::IDENTITY)?.clone();
-    let asked = identity_contract::Query::ForeignNamed {
+    let which = identity_role::Which::Linked {
         link,
-        name: name.into(),
-        after: None,
-        limit: 2,
+        name: Some(name.into()),
     };
-    match ctx.query::<identity_contract::Query, identity_contract::Reply>(&identity, &asked)? {
-        identity_contract::Reply::Numbers { numbers, .. } => Ok(only(&numbers)),
-        other => Err(unexpected_reply(&identity, "ForeignNamed", &other)),
-    }
+    let page = PageRequest::first(2);
+    let found = ctx.ask_role(ask::Find { which, page })?.accounts.items;
+    let numbers: Vec<_> = found
+        .into_iter()
+        .filter_map(|known| Some(known.read()?.number))
+        .collect();
+    Ok(only(&numbers))
 }

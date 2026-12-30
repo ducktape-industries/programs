@@ -1,38 +1,19 @@
-//! What the reader's presses do: reads again, each form's submit, and the
-//! device invite (the host's text, kept on identity until a device uses it or
-//! it is withdrawn). A refusal lands on the form it came from.
-use view::Paged;
+//! What the reader's presses do: reads again, each form's submit, and the ways to the sections that
+//! other programs show. A refusal lands on the form it came from.
+use identity_role::link::{APPROVALS, INVITES};
+use identity_role::{Change, Op, Ownership, Party, Standing, act};
 use view::host::Ended;
 use view::prelude::*;
 
-use crate::queries::Found;
-use crate::state::{
-    Answering, COPY_DEVICE_INVITE, Choice, DeviceInviting, Form, InviteRefused, InviteWrite,
-    MadeInvite, Problem, Section, Sheet,
-};
+use crate::queries::{Deed, Found};
+use crate::state::{Answering, Choice, Form, Problem, Section, Sheet};
 use crate::{Settings, queries, state, words};
-use identity_contract::{Contract as Identity, Op, Ownership, PageRequest, Party, ask};
 
-const ADD_COMPUTER: &str = "add";
+/// An op sent, and what to say once it landed.
+type Sent = (Ended, SharedString);
 
-pub(crate) async fn ended(host: Host, op: Op) -> Ended {
-    let answer = host.ask::<Submit<Identity>>(op).await;
-    host.ended(identity_contract::PROGRAM, answer).await
-}
-
-/// `stray` is what is said of an invite that says nowhere where a computer is, where no server leads here either: it
-/// would bring nobody in, so none is kept.
-async fn device_invite(host: Host, stray: Option<String>) -> Result<DeviceInvite, String> {
-    let made = host.ask::<InviteDevice>(()).await;
-    let made = made.map_err(|refusal| design::sentence(&refusal))?;
-    if let Some(why) = stray.filter(|_| !meeting_view::says_where(&made.text)) {
-        return Err(why);
-    }
-    let key = made.key.clone();
-    match design::ended(&ended(host, Op::Invite { key }).await) {
-        None => Ok(made),
-        Some(said) => Err(said),
-    }
+async fn saying(sent: impl Future<Output = Ended>, landed: impl Into<SharedString>) -> Sent {
+    (sent.await, landed.into())
 }
 
 impl Settings {
@@ -49,18 +30,13 @@ impl Settings {
             self.session.account,
         ) == (&session.chain_id, &session.signer, session.account);
         self.session = session;
+        self.lead_on(cx);
         let followed = same_reader && !self.account.rests();
         if followed {
             return cx.notify();
         }
-        self.policies_reseated(cx);
-        self.rings_reseated(cx);
         self.read_account(cx);
         self.read_governed(cx);
-        self.read_acting(cx);
-        self.read_guards(cx);
-        self.read_device_invites(cx);
-        meeting_view::read(self, cx);
     }
 
     /// What opens the page where the program that runs agents takes on `account`, and its words.
@@ -82,35 +58,81 @@ impl Settings {
             reads_files: self.reads_files,
             shows_add_device: self.shows_add_device,
             runs_agents: std::mem::take(&mut self.runs_agents),
+            shares: std::mem::take(&mut self.shares),
+            knows: std::mem::take(&mut self.knows),
+            leads_on: self.leads_on,
+            keeps_talk: std::mem::take(&mut self.keeps_talk),
+            tells: std::mem::take(&mut self.tells),
             results: std::mem::take(&mut self.results),
-            guarding: self.guarding.kept(),
             ..Self::default()
         };
     }
 
     pub(crate) fn select_section(&mut self, section: Section, cx: &mut Context<Self>) {
-        let left = std::mem::replace(&mut self.section, section);
+        self.section = section;
         self.nowhere = None;
         self.close_sheet(cx);
         self.close_key_sheet(cx);
-        if left == Section::Policies {
-            self.close_policy_sheet(cx);
-        }
-        if section == Section::Policies {
-            self.refresh_policies(cx);
-        }
-        if section == Section::Notifications {
-            self.read_rings(cx);
-        }
-        self.read_device_invites(cx);
     }
 
     pub(crate) fn route_to(&mut self, route: &str, cx: &mut Context<Self>) {
         match Section::of_slug(route) {
+            Some(section) if self.screen_of(section).is_some() => {
+                self.leads_on = Some(section);
+                self.lead_on(cx);
+            }
             Some(section) => self.select_section(section, cx),
             None => self.nowhere = Some(route.to_owned()).filter(|route| !route.is_empty()),
         }
         cx.notify();
+    }
+
+    /// Who shows `section` in place of this view, and the way to it there; none for one shown here.
+    pub(crate) fn screen_of(
+        &self,
+        section: Section,
+    ) -> Option<(&view::Seat, &'static [&'static str])> {
+        match section {
+            Section::Approvals => Some((&self.knows, &[APPROVALS])),
+            Section::Invites => Some((&self.knows, &[INVITES])),
+            Section::Policies => Some((&self.shares, &[])),
+            Section::Account | Section::Notifications | Section::Agents => None,
+        }
+    }
+
+    pub(crate) fn way_to(&self, section: Section) -> Option<String> {
+        let (shows, way) = self.screen_of(section)?;
+        shows.mint(&self.session.chain_id, way)
+    }
+
+    /// Goes on to the screen a way from before names, once that is known.
+    pub(crate) fn lead_on(&mut self, cx: &mut Context<Self>) {
+        let Some(section) = self.leads_on else {
+            return;
+        };
+        let screen = self.screen_of(section);
+        let is_shown_nowhere = screen.is_none_or(|(shows, _)| shows.stands_empty());
+        if let Some(link) = self.way_to(section) {
+            self.leads_on = None;
+            cx.host().open_link(&link);
+        } else if is_shown_nowhere {
+            self.leads_on = None;
+            self.nowhere = Some(section.slug().to_owned());
+            cx.notify();
+        }
+    }
+
+    pub(crate) fn back(&mut self, cx: &mut Context<Self>) {
+        if self.photo_shown().is_some() {
+            return self.cancel_photo(cx);
+        }
+        if let Some((number, _)) = self.name_shown() {
+            return self.cancel_rename(number, cx);
+        }
+        if self.key_sheet.is_some() {
+            return self.close_key_sheet(cx);
+        }
+        self.close_sheet(cx);
     }
 
     pub(crate) fn puts_nowhere_away(&mut self, cx: &mut Context<Self>) {
@@ -209,12 +231,12 @@ impl Settings {
             cx.notify();
             return;
         }
-        let op = Op::Create {
+        let created = cx.host().act(act::Create {
             name,
             scheme: abi::Scheme::Ed25519,
-        };
+        });
         // Once it lands the form stays under way until the session tells the account.
-        let creating = cx.hear(ended(cx.host(), op), |view: &mut Self, ended, cx| {
+        let creating = cx.hear(created, |view: &mut Self, ended, cx| {
             if let Some(said) = design::ended(&ended) {
                 view.create_account.sending = None;
                 view.create_account.stops(Problem::Refused(said));
@@ -229,17 +251,25 @@ impl Settings {
         let Some(account) = self.session.account else {
             return;
         };
-        let op = Op::RemoveKey {
-            account,
-            key: key.clone(),
+        let label = self.key_called(&key);
+        let host = cx.host();
+        let (asked, removed) = (key.clone(), key.clone());
+        let sent = async move {
+            let remove = act::RemoveKey {
+                account,
+                key: asked.clone(),
+            };
+            let ended = host.act(remove).await;
+            let stays = match &ended {
+                Ended::Applied(_) => queries::still_holds(&host, account, &asked).await,
+                _ => None,
+            };
+            (ended, words::removed(&label, stays).into())
         };
-        let removed = key.clone();
-        let landed = self.key_removed(&key);
         self.send(
-            op,
+            sent,
             move |v| v.remove_key.entry(key.clone()).or_default(),
             self.sheet,
-            landed,
             move |view, _| {
                 if view.key_sheet.as_ref() == Some(&removed) {
                     view.key_sheet = None;
@@ -249,17 +279,13 @@ impl Settings {
         );
     }
 
-    fn key_removed(&self, key: &[u8]) -> String {
+    fn key_called(&self, key: &[u8]) -> String {
         let Some(Some(queries::Seat::Account(account))) = self.account.ready() else {
             return String::new();
         };
         let held = (account.keys.iter().enumerate()).find(|(_, held)| held.key == key);
-        held.map_or_else(String::new, |(index, held)| {
-            words::removed(
-                self.removal_of(held),
-                &words::key_label(held.label.as_deref(), index),
-            )
-        })
+        held.map(|(index, held)| words::key_label(held.label.as_deref(), index))
+            .unwrap_or_default()
     }
 
     pub(crate) fn begin_rename(&mut self, number: u64, cx: &mut Context<Self>) {
@@ -281,15 +307,14 @@ impl Settings {
             return self.cancel_rename(number, cx);
         }
         let landed = words::renamed(&name);
-        let op = Op::SetName {
+        let sent = cx.host().act(act::SetName {
             account: number,
             name,
-        };
+        });
         self.send(
-            op,
+            saying(sent, landed),
             move |v| v.renames.entry(number).or_default(),
             self.sheet,
-            landed,
             move |view, _| {
                 view.renames.remove(&number);
             },
@@ -357,11 +382,14 @@ impl Settings {
             cx.notify();
             return;
         }
-        let op = Op::SetOwnership {
-            account: number,
-            ownership: ownership.clone(),
-        };
-        self.send_answers(state::Asked::Answers(ownership), op, number, self.sheet, cx);
+        let whole = identity_role::Answering::Whole(ownership.clone());
+        self.send_answers(
+            state::Asked::Answers(ownership),
+            whole,
+            number,
+            self.sheet,
+            cx,
+        );
     }
 
     pub(crate) fn submit_listed_person(&mut self, number: u64, cx: &mut Context<Self>) {
@@ -408,18 +436,14 @@ impl Settings {
         form.sending = None;
         let problem = match found {
             Ok(Found::Party(party)) => {
-                let op = match answers_anyone {
-                    true => Op::NarrowTo {
-                        account: number,
-                        party,
-                    },
-                    false => Op::AnswerParty {
-                        account: number,
+                let adds = match answers_anyone {
+                    true => identity_role::Answering::NarrowedTo(party),
+                    false => identity_role::Answering::One {
                         party,
                         answered: true,
                     },
                 };
-                return self.send_answers(state::Asked::Adds, op, number, from, cx);
+                return self.send_answers(state::Asked::Adds, adds, number, from, cx);
             }
             Ok(Found::Nobody) => Problem::NoSuchAccount,
             Ok(Found::Several) => Problem::SeveralAccounts,
@@ -435,14 +459,13 @@ impl Settings {
         party: &Party,
         cx: &mut Context<Self>,
     ) {
-        let op = Op::AnswerParty {
-            account: number,
+        let removes = identity_role::Answering::One {
             party: party.clone(),
             answered: false,
         };
         self.send_answers(
             state::Asked::Removes(party.clone()),
-            op,
+            removes,
             number,
             self.sheet,
             cx,
@@ -452,7 +475,7 @@ impl Settings {
     fn send_answers(
         &mut self,
         asked: state::Asked,
-        op: Op,
+        answers: identity_role::Answering,
         number: u64,
         from: Option<Sheet>,
         cx: &mut Context<Self>,
@@ -463,22 +486,25 @@ impl Settings {
         }
         answering.pick.drops_its_problem();
         answering.form.drops_its_problem();
-        let landed = match &op {
-            Op::AnswerParty {
-                party, answered, ..
-            } => words::answers_party(party, self.accounts.names(), *answered),
+        let landed = match &answers {
+            identity_role::Answering::One { party, answered } => {
+                words::answers_party(party, self.accounts.names(), *answered)
+            }
             _ => say!(saved).to_owned(),
         };
+        let sent = cx.host().act(act::SetAccount {
+            account: number,
+            changes: vec![Change::Answers(answers)],
+        });
         let which: fn(&mut Answering) -> &mut Form = match &asked {
             state::Asked::Adds => |answering| &mut answering.form,
             state::Asked::Answers(_) | state::Asked::Removes(_) => |answering| &mut answering.pick,
         };
         answering.asked = Some(asked.clone());
         self.send(
-            op,
+            saying(sent, landed),
             move |v| which(v.answering.entry(number).or_default()),
             from,
-            landed,
             move |v, _| v.answers_landed(number, asked),
             cx,
         );
@@ -507,11 +533,15 @@ impl Settings {
             return;
         }
         let landed = words::created(&name);
+        let sent = cx.host().act(act::MakeAgent {
+            name,
+            manager: None,
+            changes: Vec::new(),
+        });
         self.send(
-            Op::CreateAgent { name },
+            saying(sent, landed),
             |v| &mut v.create_agent,
             self.sheet,
-            landed,
             Self::created,
             cx,
         );
@@ -548,47 +578,75 @@ impl Settings {
         let mine = |account: u64| {
             matches!(self.account.ready(), Some(Some(queries::Seat::Account(a)))
             if a.agents.iter().any(|agent| {
-                agent.number == account && agent.standing() != identity_contract::Standing::Revoked
+                agent.number == account && agent.standing() != Standing::Revoked
             }))
         };
-        let op = design::unhex(self.agent_key.text.text().trim())
+        let request = design::unhex(self.agent_key.text.text().trim())
             .and_then(|bytes| abi::decode::<Op>(&bytes).ok())
-            .filter(|op| matches!(op, Op::AddKey { consent, .. } if mine(consent.account)));
-        let Some(op) = op else {
+            .and_then(|op| match op {
+                Op::AddKey {
+                    scheme,
+                    label,
+                    consent,
+                } if mine(consent.account) => Some(act::AddKey {
+                    scheme,
+                    label,
+                    consent,
+                }),
+                _ => None,
+            });
+        let Some(request) = request else {
             self.agent_key.stops(Problem::NotAKeyRequest);
             cx.notify();
             return;
         };
+        let sent = cx.host().act(request);
         self.send(
-            op,
+            saying(sent, say!(key_added)),
             |v| &mut v.agent_key,
             self.sheet,
-            say!(key_added),
             |v, _| v.key_for = None,
             cx,
         );
     }
 
-    pub(crate) fn set_standing(&mut self, op: Op, cx: &mut Context<Self>) {
+    /// Does to whether `account` acts what its manager pressed.
+    pub(crate) fn set_standing(&mut self, account: u64, deed: Deed, cx: &mut Context<Self>) {
         if self.agent_standing.busy() {
             return;
         }
-        let landed = words::standing_changed(&op);
-        let from = self.sheet;
-        self.standing_sent = Some(op.clone());
-        self.send(op, |v| &mut v.agent_standing, from, landed, |_, _| {}, cx);
+        let host = cx.host();
+        let sent = async move {
+            match deed {
+                Deed::Suspend | Deed::Resume => {
+                    let paused = deed == Deed::Suspend;
+                    host.act(act::Pause { account, paused }).await
+                }
+                Deed::Revoke => {
+                    let accounts = vec![account];
+                    host.act(act::RevokeMany { accounts }).await
+                }
+            }
+        };
+        self.standing_sent = Some((account, deed));
+        self.send(
+            saying(sent, words::done(deed)),
+            |v| &mut v.agent_standing,
+            self.sheet,
+            |_, _| {},
+            cx,
+        );
     }
 
-    pub(crate) fn is_setting(&self, op: &Op) -> bool {
-        self.agent_standing.busy() & (self.standing_sent.as_ref() == Some(op))
+    pub(crate) fn is_setting(&self, account: u64, deed: Deed) -> bool {
+        self.agent_standing.busy() & (self.standing_sent == Some((account, deed)))
     }
 
     fn send(
         &mut self,
-        op: Op,
+        sent: impl Future<Output = Sent> + 'static,
         form: impl Fn(&mut Settings) -> &mut Form + Clone + 'static,
         from: Option<Sheet>,
-        landed: impl Into<SharedString>,
         then: impl FnOnce(&mut Settings, &[u8]) + 'static,
         cx: &mut Context<Self>,
     ) {
@@ -596,8 +654,7 @@ impl Settings {
             return;
         }
         let of = form.clone();
-        let landed = landed.into();
-        let sending = cx.hear(ended(cx.host(), op), move |view: &mut Self, ended, cx| {
+        let sending = cx.hear(sent, move |view: &mut Self, (ended, landed), cx| {
             let sent = of(view);
             sent.sending = None;
             match design::ended(&ended) {
@@ -616,156 +673,5 @@ impl Settings {
         });
         form(self).sends(sending);
         cx.notify();
-    }
-
-    pub(crate) fn add_computer(&mut self, cx: &mut Context<Self>) {
-        let chain = &self.session.chain_id;
-        if let Some(link) = ducklink::mint(chain, halo_contract::PROGRAM, &[ADD_COMPUTER]) {
-            cx.host().open_link(&link);
-        }
-    }
-
-    pub(crate) fn make_device_invite(&mut self, cx: &mut Context<Self>) {
-        if self.device.out.is_some() {
-            return;
-        }
-        let network = words::network(&self.session);
-        let names_no_server = self.meeting.names_no_server();
-        let stray = names_no_server.then(|| meeting_view::ui::says_no_where(network));
-        let making = device_invite(cx.host(), stray);
-        let making = cx.hear(making, |view: &mut Self, made, cx| {
-            view.device.out = None;
-            match made {
-                Ok(made) => {
-                    view.device.made = Some(Self::made_invite(made, cx));
-                    view.results.say(say!(invite_made));
-                }
-                Err(said) => {
-                    view.device.problem = Some(InviteRefused {
-                        withdraws: None,
-                        said,
-                    })
-                }
-            }
-            cx.notify();
-        });
-        self.device = DeviceInviting {
-            standing: self.device.standing.take(),
-            makes_none: self.device.makes_none,
-            _asks: self.device._asks.take(),
-            out: Some(InviteWrite {
-                withdraws: None,
-                _sending: making,
-            }),
-            ..DeviceInviting::default()
-        };
-        cx.notify();
-    }
-
-    fn made_invite(invite: DeviceInvite, cx: &mut Context<Self>) -> MadeInvite {
-        let key = invite.key.clone();
-        let stands = cx.watch(ask::Invite { key }, |view: &mut Self, maker, cx| {
-            if let (Ok(None), Some(made)) = (maker, view.device.made.as_mut()) {
-                made.used = true;
-                cx.notify();
-            }
-        });
-        let is_link = invite.text.contains("://");
-        MadeInvite {
-            code: is_link.then(|| design::Qr::of(&invite.text)).flatten(),
-            nearby: meeting_view::says_where(&invite.text),
-            invite,
-            used: false,
-            _stands: stands,
-        }
-    }
-
-    fn read_device_invites(&mut self, cx: &mut Context<Self>) {
-        let maker = (self.session.account).filter(|_| self.section == Section::Invites);
-        self.device._asks = maker.map(|_| {
-            let made = cx.host().ask::<InviteDevice>(());
-            cx.hear(made, |view: &mut Self, made, cx| {
-                let refused = made.err().map(|refusal| refusal.code);
-                view.device.makes_none = refused.as_deref() == Some(refusal::INVITE_UNSUPPORTED);
-                cx.notify();
-            })
-        });
-        self.device.standing = maker.map(|maker| {
-            Paged::new(
-                move |reading, after| {
-                    let page = PageRequest { after, limit: None };
-                    let host = reading.host();
-                    async move {
-                        let invites = host.query(ask::Invites { maker, page }).await?;
-                        Ok((invites.items, invites.next))
-                    }
-                },
-                |view: &mut Settings| view.device.standing.as_mut(),
-                cx,
-            )
-        });
-    }
-
-    pub(crate) fn device_invites_again(&mut self, cx: &mut Context<Self>) {
-        if let Some(standing) = &mut self.device.standing {
-            standing.reread(cx);
-        }
-    }
-
-    pub(crate) fn more_device_invites(&mut self, cx: &mut Context<Self>) {
-        if let Some(standing) = &mut self.device.standing {
-            standing.more(cx);
-        }
-    }
-
-    pub(crate) fn withdraw_device_invite(&mut self, key: Vec<u8>, cx: &mut Context<Self>) {
-        if self.device.out.is_some() {
-            return;
-        }
-        let op = Op::WithdrawInvite { key: key.clone() };
-        let withdrawn = key.clone();
-        let sending = cx.hear(ended(cx.host(), op), move |view: &mut Self, ended, cx| {
-            view.device.out = None;
-            let refused = design::ended(&ended);
-            let is_gone = refused.is_none();
-            view.device.problem = refused.map(|said| InviteRefused {
-                withdraws: Some(withdrawn.clone()),
-                said,
-            });
-            if is_gone {
-                view.results.say(say!(invite_withdrawn));
-                view.device.withdrawn = Some(withdrawn.clone());
-            }
-            let was_made =
-                (view.device.made.as_ref()).is_some_and(|made| made.invite.key == withdrawn);
-            if is_gone && was_made {
-                view.device.made = None;
-                view.device.uncopied = None;
-                view.device.answers.rest();
-            }
-            cx.notify();
-        });
-        self.device.out = Some(InviteWrite {
-            withdraws: Some(key),
-            _sending: sending,
-        });
-        self.device.problem = None;
-        cx.notify();
-    }
-
-    pub(crate) fn copy_device_invite(&mut self, cx: &mut Context<Self>) {
-        let Some(made) = self.device.made.as_ref() else {
-            return;
-        };
-        let ask = cx.host().ask::<ClipboardWrite>(made.invite.text.clone());
-        self.device.uncopied = None;
-        let landed = cx.land(ask, |view, written, cx| {
-            match written {
-                Ok(()) => view.device.answers.give(COPY_DEVICE_INVITE, cx),
-                Err(refusal) => view.device.uncopied = Some(design::sentence(&refusal)),
-            }
-            cx.notify();
-        });
-        landed.detach();
     }
 }

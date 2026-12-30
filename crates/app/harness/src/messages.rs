@@ -3,7 +3,7 @@
 //! now and comes back as harness's rows spell it (place_names.rs).
 use ::program::{AccountNumber, Error, ExecCtx, Principal, ProgramId, QueryCtx, wrong_state};
 use messaging_trait::{
-    Address, Hears, Message, Notice, PageRequest, PageResponse, Post, Resource, Said, Which,
+    Address, Block, Hears, Message, Notice, PageRequest, PageResponse, Post, Resource, Said, Which,
 };
 use resource_trait::{Access, Described, To, What};
 
@@ -22,6 +22,21 @@ pub(crate) fn said_by(
 ) -> Result<Option<Message>, Error> {
     let said = messaging_trait::message(ctx, message_id.to_owned(), author.account())?;
     said.map(|said| place_names::message(ctx, said)).transpose()
+}
+
+pub(crate) fn links_in(said: &Message) -> Vec<String> {
+    links_of(&said.blocks)
+}
+
+/// Each duck:// link in a text about to be posted.
+pub(crate) fn links_said(text: &str) -> Vec<String> {
+    links_of(&messaging_trait::parse_message(text))
+}
+
+pub(crate) fn links_of(blocks: &[Block]) -> Vec<String> {
+    messaging_trait::duck_links(blocks)
+        .map(str::to_owned)
+        .collect()
 }
 
 pub(crate) fn said_to(
@@ -89,13 +104,32 @@ pub(crate) fn is_there(ctx: &QueryCtx, resource: &Resource) -> Result<bool, Erro
     }
 }
 
-/// The path of a link that opens a message: its room's own where that is one of chat's.
+/// The path of a link that opens a message.
 pub(crate) fn link(ctx: &QueryCtx, said: &Message) -> Option<String> {
-    let seq = said.seq.to_string();
-    if let Some(room) = chat_contract::room_of(&crate::rooms::address(said).root_key()) {
-        return ducklink::path(chat_contract::PROGRAM, &[&room, &seq]);
-    }
-    let path = messaging_trait::link::path(&now_at(ctx, &said.at).ok()?, Some(said.seq));
+    link_of(ctx, &said.at, said.seq)
+}
+
+/// The path of a link that opens message `seq` at a place, on a room's own screen where it stands in
+/// one, else on that of whoever keeps the network's conversations.
+pub(crate) fn link_of(ctx: &QueryCtx, at: &Address, seq: u64) -> Option<String> {
+    link_in_its_room(ctx, at, seq).or_else(|| kept_link(ctx, at, Some(seq)))
+}
+
+pub(crate) fn link_in_its_room(ctx: &QueryCtx, at: &Address, seq: u64) -> Option<String> {
+    let room = harness_contract::rooms::id_of(&at.resource);
+    let room = room.filter(|_| at.timeline().is_empty())?;
+    path_in(ctx, &at.resource, &rooms_trait::link_tail(room, Some(seq)))
+}
+
+/// A path as the program of a resource answered it, to its screen.
+pub(crate) fn path_in(ctx: &QueryCtx, resource: &Resource, tail: &[String]) -> Option<String> {
+    let program = now_named(ctx, resource).ok()?.program;
+    let tail: Vec<&str> = tail.iter().map(String::as_str).collect();
+    ducklink::path(&program, &tail)
+}
+
+pub(crate) fn kept_link(ctx: &QueryCtx, at: &Address, seq: Option<u64>) -> Option<String> {
+    let path = messaging_trait::link::path(&now_at(ctx, at).ok()?, seq);
     let path: Vec<&str> = path.iter().map(String::as_str).collect();
     ducklink::path(&messaging_trait::seated(ctx)?, &path)
 }

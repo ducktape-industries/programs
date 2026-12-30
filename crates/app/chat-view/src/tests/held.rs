@@ -18,11 +18,13 @@ fn link(cx: &mut TestAppContext, connected: bool) {
 fn a_link_that_drops_and_a_node_that_never_answers_leave_the_rooms_and_the_open_one_drawn() {
     let (mut cx, view) = opened();
     cx.host().never::<Ask<::chat::Chat>>();
+    cx.host().never::<Ask<messaging_trait::Asked>>();
     cx.host().never::<Ask<::conversations::Conversations>>();
     cx.host().never::<Ask<Identity>>();
     link(&mut cx, false);
     link(&mut cx, true);
     cx.host().stand::<::chat::Chat>().moved();
+    cx.host().stand::<messaging_trait::Asked>().moved();
     cx.host().stand::<::conversations::Conversations>().moved();
     cx.host().stand::<Identity>().moved();
     cx.run_until_parked();

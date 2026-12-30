@@ -113,7 +113,7 @@ fn network() -> MockChain {
     }
     chain.hold(key(SIGNER as u8), SIGNER);
     chain.hold(key(1), SIGNER);
-    identity_contract::mock::answer_identity(&chain);
+    identity_role::mock::answer_identity(&chain);
     let genesis = Genesis {
         validators: [1, 2].map(member).to_vec(),
         member_cap: 8,

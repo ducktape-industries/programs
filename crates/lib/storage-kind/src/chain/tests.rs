@@ -1,7 +1,8 @@
 //! What whoever set a node's place hears of it later: the trial of these settings, or that none
 //! will come.
-use awaits_contract::{Op as Awaits, WorkWent};
-use halo_contract::{Node, Query as Machines, Reply as Machine};
+use abi::open::{Later, Open};
+use awaits_role::{Op as Awaits, WorkWent};
+use halo_role::{Computer, Lent, Query as Machines, Reply as Machine, Share};
 use program::{Cause, Env, MockHost, Origin};
 
 use super::*;
@@ -41,15 +42,26 @@ impl Program for Halo {
     type Reply = Machine;
 
     fn query(_: &QueryCtx, asked: Machines) -> Result<Machine, Error> {
-        let Machines::Node { key } = asked else {
-            panic!("the program asks halo whose a node is and nothing else");
+        let Machines::Computers { .. } = asked else {
+            panic!("the program asks halo whose a computer is and nothing else");
         };
-        Ok(Machine::Node(Some(Node {
-            key,
+        let lent = Lent {
+            share: Open::of(&Share::default()),
+            most: None,
+            anyone: Later(false),
+        };
+        let computer = Computer {
+            key: NODE.to_vec(),
             owner: Some(1),
-            asks: None,
             since: 1,
-        })))
+            beside: None,
+            runs: None,
+            lent: Open::of(&lent),
+        };
+        Ok(Machine::Computers {
+            computers: vec![Open::of(&computer)],
+            next: None,
+        })
     }
 }
 

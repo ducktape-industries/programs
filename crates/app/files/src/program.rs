@@ -14,7 +14,7 @@ const RECORDED_AS_MADE: &str = "this recorded the owners of guarded paths from b
 pub struct Files;
 
 fn open_lanes(ctx: &ExecCtx) -> Result<(), Error> {
-    halo_contract::open_lane(ctx, crate::SEARCH_LANE, halo_contract::Class::Client)
+    halo_role::open_lane(ctx, crate::SEARCH_LANE, halo_role::Class::Client)
 }
 
 impl Program for Files {
@@ -23,14 +23,17 @@ impl Program for Files {
     type Query = Query;
     type Reply = Reply;
     const ENDS: &'static str = Op::ENDS;
+    const OWNS: &'static [::program::owns::Owns] =
+        &[crate::state::GUARDED.owned(&[("en", "Files and folders"), ("ko", "파일과 폴더")])];
     const ANSWERS: Option<::program::answers::Answers<Query, Reply>> = Some(Query::ANSWERS);
     const TABLES: &'static [::program::schema::Table] = crate::kept::TABLES;
     const TOOL_FILES: ::program::tools::ToolFiles = &crate::tool_answer::FILES;
     const WALKS: &'static [&'static str] =
         &moves::names::<{ crate::upgrade::MOVES.len() }>(crate::upgrade::MOVES);
 
-    const IMPLEMENTS: Option<::program::implements::Implements> =
-        Some(::program::implements!(Files: confirming_trait, files_trait, shareable_trait));
+    const IMPLEMENTS: Option<::program::implements::Implements> = Some(
+        ::program::implements!(Files: confirming_trait, files_trait, resource_trait, shareable_trait),
+    );
     const ASKS: ::program::implements::Traits = ::program::asks!();
 
     const REQUIRES: Requires = Requires {
@@ -66,7 +69,7 @@ impl Program for Files {
 
     #[allow(deprecated)]
     fn execute(ctx: &ExecCtx, op: Op) -> Result<(), Error> {
-        halo_contract::signed_by_an_account_or_node(ctx)?;
+        halo_role::signed_by_an_account_or_node(ctx)?;
         if let Op::DropWatch = op {
             return crate::watchers::drop_kept(ctx);
         }

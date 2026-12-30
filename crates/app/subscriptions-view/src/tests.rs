@@ -3,8 +3,8 @@
 use std::cell::RefCell;
 use std::rc::Rc;
 
-use abi::open::Open;
-use agents_trait::{Asked as Agents, AskedIn, PageRows, Stood, ToolKind, TurnNow, Work};
+use agents_trait::mock::{Agents, turned};
+use agents_trait::{AskedIn, Now as Does, Stood, ToolKind, Work};
 use messaging_trait::{Address, Principal, Resource};
 use newest_view::testing::{
     ADA, BEN, CLO, COMPUTE, DOV, DOVS_THREAD, DOVS_THREAD_ANSWERED, Kept, READER, TALKS,
@@ -31,7 +31,7 @@ const THE_FILM: &str = "duck://testnet-0a1b2c3d/@ducktape-industries/task/12";
 struct Net {
     kept: Kept,
     works: Rc<RefCell<Vec<Work>>>,
-    turns: Rc<RefCell<Vec<TurnNow>>>,
+    now: Rc<RefCell<Vec<Does>>>,
 }
 
 impl Net {
@@ -52,57 +52,42 @@ impl Net {
     }
 
     fn uses(&self, conversation: u64, latest: &str, kind: ToolKind, icon: Option<&str>) {
-        let mut turns = self.turns.borrow_mut();
-        turns.retain(|turn| turn.conversation != conversation);
-        turns.push(TurnNow {
-            conversation,
-            tools: 1,
-            latest: latest.into(),
-            kind: Some(kind),
-            icon: abi::open::Later(icon.map(str::to_owned)),
-            is_on_its_way: Default::default(),
-            computer: Default::default(),
-        });
+        let mut now = self.now.borrow_mut();
+        now.retain(|now| now.conversation != conversation);
+        let mut does = turned(conversation, 1, latest);
+        let turn = does.turn.as_mut().expect("a turn that called a tool");
+        turn.kind = Some(kind);
+        turn.icon = icon.map(str::to_owned);
+        now.push(does);
     }
 
     fn serve(&self, cx: &TestAppContext) {
         serve(cx, &self.kept);
         let net = self.clone();
-        cx.host().handle::<Asked<Agents>>(move |asked| {
-            Ok(match asked {
-                agents_trait::Query::Works { .. } => agents_trait::Reply::Works(PageRows {
-                    items: net.works.borrow().iter().map(Open::of).collect(),
-                    next: None,
-                }),
-                agents_trait::Query::Unanswered { .. } => {
-                    agents_trait::Reply::Unanswered(Vec::new())
-                }
-                agents_trait::Query::Turns { conversations } => {
-                    let turns = net.turns.borrow();
-                    let asked = turns.iter();
-                    let asked = asked.filter(|turn| conversations.contains(&turn.conversation));
-                    agents_trait::Reply::Turns(asked.map(Open::of).collect())
-                }
-                other => panic!("Now asked of the agents {other:?}"),
-            })
-        });
+        cx.host()
+            .handle::<Asked<agents_trait::Asked>>(move |asked| {
+                let agents = Agents {
+                    works: net.works.borrow().clone(),
+                    now: net.now.borrow().clone(),
+                    ..Agents::default()
+                };
+                let answer = agents.answer(&asked);
+                Ok(answer.unwrap_or_else(|| panic!("Now asked of the agents {asked:?}")))
+            });
     }
 }
 
 fn work(conversation: u64, agent: u64, topic: &str) -> Work {
     Work {
-        conversation,
-        agent,
-        at: None,
         topic: Some(topic.into()),
-        asked: None,
+        ..Work::of(agent, conversation)
     }
 }
 
 fn on_the_film(conversation: u64, agent: u64) -> Work {
     let task = Resource::new("ducktape-industries/task", "task", "12");
     Work {
-        at: Some(Stood {
+        held_for: Some(Stood {
             at: Address::of(task),
             is_a_room: false,
         }),
@@ -216,7 +201,7 @@ fn a_step_of_one_agents_work_and_a_hand_on_its_cards_draw_its_row_alone() {
     cx.drawn_until_parked();
     let of_ada = [format!("now-{ADA}")];
     net.uses(10, "reading code", ToolKind::Looks, None);
-    cx.host().stand::<Agents>().moved();
+    cx.host().stand::<agents_trait::Asked>().moved();
     let drawn: Vec<String> = cx.drawn_until_parked().into_iter().collect();
     assert_eq!(drawn, of_ada, "{:?}", cx.memos_lowered_for());
     cx.simulate_click("now-hand-11");
@@ -225,7 +210,7 @@ fn a_step_of_one_agents_work_and_a_hand_on_its_cards_draw_its_row_alone() {
 }
 
 fn work_moves(cx: &mut TestAppContext) {
-    cx.host().stand::<Agents>().moved();
+    cx.host().stand::<agents_trait::Asked>().moved();
     cx.run_until_parked();
 }
 
@@ -655,6 +640,18 @@ fn a_press_on_the_face_or_the_name_of_who_works_opens_the_agent() {
 }
 
 #[test]
+fn an_agent_opens_on_the_screen_of_whoever_keeps_the_accounts_here() {
+    let cx = TestAppContext::new();
+    ada_at_three_things().serve(&cx);
+    cx.host().fills(abi::role::IDENTITY, Some("acme/people"));
+    let cx = shown(cx);
+    let face = format!("now-face-{ADA}");
+    let there = format!("duck://testnet-0a1b2c3d/@acme/people/{ADA}");
+    let carried = cx.interactivity(&face).resource.as_deref();
+    assert_eq!(carried, Some(there.as_str()));
+}
+
+#[test]
 fn a_title_that_opens_its_thing_says_so_under_a_pointer_as_a_line_does() {
     let cx = opened(&ada_at_three_things());
     let title = format!("now-title-{ADA}");
@@ -884,14 +881,14 @@ fn nobody_at_work_shows_the_agents_asleep_in_a_row_and_people_under_it() {
     );
 }
 
-type Identity = identity_contract::Contract;
+type Identity = identity_role::Contract;
 
-/// Whose each act is stays answered, as a line asks it before it stands. The names and faces the
-/// screen draws are another question: held out, or refused with `refusal`.
+/// Whose an act is stays answered, as each line asks it of one account before it stands. The names and
+/// faces the screen draws are asked together: held out, or refused with `refusal`.
 fn names_wait(cx: &TestAppContext, refusal: Option<Error>) {
-    let answer = move |query| match query {
-        identity_contract::Query::Faces { .. } => refusal.clone().map(Err),
-        query => Some(Ok(who(&query))),
+    let answer = move |query| match &query {
+        identity_role::Query::Who { are } if are.len() > 1 => refusal.clone().map(Err),
+        query => Some(Ok(who(query))),
     };
     cx.host().handle_or_hold::<Asked<Identity>>(answer);
 }
@@ -958,7 +955,7 @@ fn a_program_that_does_not_say_who_works_leaves_the_list_and_calls_nobody_asleep
     let cx = TestAppContext::new();
     net.serve(&cx);
     cx.host()
-        .refuse::<Asked<Agents>>("unknown_query", "no such query");
+        .refuse::<Asked<agents_trait::Asked>>("unknown_query", "no such query");
     let cx = shown(cx);
     assert!(!cx.has_text("Everyone is asleep"));
     assert_eq!(at_rest(&cx), [READER, ADA, BEN, CLO]);
@@ -1257,9 +1254,9 @@ fn now_opened_again_holds_what_it_left_in_its_first_picture_before_anything_answ
     let state = left.snapshot().unwrap();
     let mut cx = TestAppContext::new();
     cx.host().never::<Asked<messaging_trait::Asked>>();
-    cx.host().never::<Asked<Agents>>();
-    cx.host().never::<Asked<identity_contract::Contract>>();
-    cx.host().never::<Asked<programs_contract::Contract>>();
+    cx.host().never::<Asked<agents_trait::Asked>>();
+    cx.host().never::<Asked<Identity>>();
+    cx.host().never::<Asked<programs_role::Contract>>();
     cx.host().never::<Asked<subscriptions_trait::Asked>>();
     cx.host().never::<NamedQuery>();
     cx.host().never::<BlobManifest>();

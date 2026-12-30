@@ -1,10 +1,8 @@
 //! An update offered again after its vote passed and left it out: its row and its pane say so, and why.
-use valset::{Decision, Passed};
-
 use super::*;
 
 fn schedules(step: Step) -> Motion {
-    let op = Op::ScheduleTogether {
+    let op = Op::Schedule {
         blocks: NOTICE,
         changes: vec![step],
     };
@@ -14,17 +12,20 @@ fn schedules(step: Step) -> Motion {
     }
 }
 
-fn passed(code: u8, outcome: valset::Outcome) -> Passed {
-    Passed {
-        motion: Open::of(&schedules(to("identity", code, 5))),
+fn passed(code: u8, outcome: valset::Outcome) -> VoteStands {
+    let came = valset::PassedVote {
         asked_by: Some(READER),
-        at: NOW_AT_3_40_PM - 86_400_000 / 2,
-        decision: Decision {
+        at: Some(NOW_AT_3_40_PM - 86_400_000 / 2),
+        decision: valset::Decision {
             height: HEIGHT - 60,
             outcome,
         },
         answered: HEIGHT - 60,
         left_out: Vec::new(),
+    };
+    VoteStands {
+        passed: Some(came),
+        ..vote_on(&schedules(to("identity", code, 5)))
     }
 }
 
@@ -35,10 +36,15 @@ fn refused() -> valset::Outcome {
     }
 }
 
-fn left_out() -> Passed {
-    Passed {
+fn left_out() -> VoteStands {
+    let applied = passed(IDENTITY, valset::Outcome::Applied);
+    let came = applied.passed.clone().map(|came| valset::PassedVote {
         left_out: vec!["identity".to_owned()],
-        ..passed(IDENTITY, valset::Outcome::Applied)
+        ..came
+    });
+    VoteStands {
+        passed: came,
+        ..applied
     }
 }
 

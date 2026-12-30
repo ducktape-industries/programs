@@ -2,17 +2,18 @@
 
 use ::program::implements::Called;
 use ::program::{Env, Error, MockHost, Origin, Principal, Program, code};
-use identity_contract::mock::HostIdentity as _;
+use identity_role::mock::HostIdentity as _;
 
 use abi::open::{Later, Open};
-use identity_contract::mock::Roster;
-use identity_contract::{AccountNumber, Category, Kind, Profile, Standing};
+use identity_role::mock::Roster;
+use identity_role::{AccountNumber, Category, Kind, Profile, Standing};
 use programs::{Change, Scheduled};
 use store::PageRequest;
 
 use crate::{
     Adopted, Genesis, Grant, INVITE_NAMESPACE, Invite, Member, Membership, Motion, Op, Outcome,
     Pending, Query, QueryPolicy, Reply, Role, Valset, VoteCame, VoteEnd, Voted, Waiting,
+    WhichComputers, WhichVotes,
 };
 
 mod asked;
@@ -31,6 +32,7 @@ mod settings;
 mod together;
 mod two_writers;
 mod web;
+mod whole;
 
 const NETWORK: &[u8] = b"net";
 const TIME: u64 = 1_000;
@@ -144,7 +146,7 @@ fn told_apart(store: &MockHost) -> Vec<(String, Vec<u8>)> {
         assert_eq!(message.target, MockHost::role(abi::role::SCHEDULER));
         assert!(message.reply, "the scheduler's refusal undoes no vote");
         match abi::decode(&message.payload).unwrap() {
-            scheduler_contract::Op::Schedule {
+            scheduler_role::Op::Book {
                 target, payload, ..
             } => (target, payload),
             other => panic!("{other:?}"),
@@ -157,14 +159,15 @@ fn announced(store: &MockHost) -> Vec<(String, Adopted)> {
     let told = told_apart(store).into_iter();
     let announced = told.filter(|(target, _)| target == LISTENER);
     let opened = |payload: &[u8]| Called::opened::<subscriptions_trait::Op, _>(payload);
-    let read = announced.map(|(_, payload)| match opened(&payload) {
+    let read = announced.filter_map(|(_, payload)| match opened(&payload) {
         Some(subscriptions_trait::Op::Announce {
             announced: mut said,
             ..
         }) => {
             let address = said.addresses.remove(0);
-            (address, abi::decode(&said.event).unwrap())
+            Some((address, abi::decode(&said.event).unwrap()))
         }
+        Some(subscriptions_trait::Op::Subscribe { .. }) => None,
         other => panic!("{other:?}"),
     });
     read.collect()
@@ -203,7 +206,11 @@ fn held(store: &MockHost, n: u8) -> Option<Membership> {
 
 fn validators(store: &MockHost) -> Vec<Vec<u8>> {
     match ask(store, Query::Validators) {
-        Reply::Validators(validators) => validators,
+        Reply::Validators(validators) => {
+            let named = whole::keys(&whole::now(store), WhichComputers::Validators);
+            assert_eq!(named, validators);
+            validators
+        }
         other => panic!("{other:?}"),
     }
 }
@@ -347,7 +354,7 @@ fn an_expired_foreign_forged_or_resident_issued_invite_is_refused() {
 }
 
 const ASK_THE_PEOPLE: &str = "Ask the person who manages each validator's computer";
-const ASK_THEM_ALL: &str = "ask them all at once by sending valset {\"ask\":{\"motion\":";
+const ASK_THEM_ALL: &str = "ask them all at once by sending valset {\"propose\":{\"motion\":";
 
 fn with_approvals(env: Env) -> Env {
     Env {
@@ -857,7 +864,13 @@ fn a_member_registers_a_halo_address_other_members_dial_and_moves_it_alone() {
 
 fn halo_cleared(store: &MockHost) -> Vec<Vec<u8>> {
     match ask(store, Query::HaloCleared) {
-        Reply::HaloCleared(cleared) => cleared,
+        Reply::HaloCleared(cleared) => {
+            let all = whole::computers(&whole::now(store), WhichComputers::All).into_iter();
+            let unreached = all.filter(|computer| computer.halo.is_empty());
+            let named: Vec<Vec<u8>> = unreached.map(|computer| computer.key).collect();
+            assert_eq!(named, cleared);
+            cleared
+        }
         other => panic!("{other:?}"),
     }
 }
@@ -1029,7 +1042,16 @@ fn motions(store: &MockHost, height: u64) -> (u64, Vec<Waiting>) {
     match Valset::query(&store.query(at), query).unwrap() {
         Reply::Waiting { needed, page } => {
             let rows = page.items.iter().map(|row| row.read().unwrap());
-            (needed, rows.collect())
+            let rows: Vec<Waiting> = rows.collect();
+            let open = whole::votes(&whole::on(store, height), WhichVotes::Open);
+            let voted = open.1.into_iter().map(|vote| Waiting {
+                motion: vote.motion.unwrap(),
+                voters: vote.voters,
+                from: Later(vote.from),
+            });
+            let voted: Vec<Waiting> = voted.take(rows.len()).collect();
+            assert_eq!((open.0, &voted), (needed, &rows));
+            (needed, rows)
         }
         other => panic!("{other:?}"),
     }
@@ -1077,15 +1099,16 @@ fn a_validators_key_votes_where_identity_says_whose_it_is_and_nothing_of_guards(
     store.borrow_mut().siblings.insert(
         MockHost::role(abi::role::IDENTITY),
         Box::new(move |_, request| match abi::decode(request) {
-            Ok(identity_contract::Query::MayCount { .. }) => {
-                Err(Error::new(code::UNSUPPORTED, "no guards here"))
-            }
-            _ => identity_contract::mock::identity_role(&people, request),
+            Ok(identity_role::Query::Guards { .. }) => Err(Error::new(
+                code::WRONG_STATE,
+                "its rows of guards don't read",
+            )),
+            _ => identity_role::mock::identity_role(&people, request),
         }),
     );
     let open = Motion::Door { open: true };
     let anothers = device(&store, 20, ADA, open.clone()).unwrap_err();
-    assert_eq!(anothers.code, code::UNSUPPORTED);
+    assert_eq!(anothers.code, code::WRONG_STATE);
     assert_eq!(device(&store, 1, 11, open).unwrap(), counted(1));
 }
 
@@ -1140,8 +1163,9 @@ fn whoever_manages_a_validators_active_agent_or_holds_its_key_is_asked_for_its_v
     store.sibling::<Valset>("third-party-valset", &store);
     let mut bound = env(Origin::Root);
     bound.roles = MockHost::roles_with(abi::role::VALIDATORS, "third-party-valset");
-    let voters = crate::voters::voters(&store.query(bound)).unwrap();
-    assert_eq!(voters, [ADA, BOB]);
+    let voters = validators_role::voters(&store.query(bound)).unwrap();
+    let votes: Vec<_> = voters.iter().map(|voter| voter.votes).collect();
+    assert_eq!(votes, [Some(ADA), None, Some(BOB), None]);
     assert_eq!(voices(&store, 20), [key(1)]);
     assert_eq!(voices(&store, 21), [key(3)]);
 }
@@ -1210,16 +1234,16 @@ fn a_role_motion_is_counted_unread_and_refused_only_for_an_unbound_role() {
 }
 
 #[test]
-fn an_identity_that_answers_the_account_but_refuses_its_profile_fails_the_vote() {
+fn an_identity_that_refuses_to_say_who_holds_a_key_fails_the_vote() {
     let store = found(&[1, 2, 3, 4], 8).unwrap();
     let roster = roster(&[(1, 11)], vec![agent(11, Standing::Active)]);
     store.borrow_mut().siblings.insert(
         MockHost::role(abi::role::IDENTITY),
         Box::new(move |_, request| match abi::decode(request) {
-            Ok(identity_contract::Query::Profile { .. }) => {
-                Err(Error::new(code::UNSUPPORTED, "no profiles here"))
+            Ok(identity_role::Query::Who { .. }) => {
+                Err(Error::new(code::UNSUPPORTED, "nobody is known here"))
             }
-            _ => identity_contract::mock::identity_role(&roster, request),
+            _ => identity_role::mock::identity_role(&roster, request),
         }),
     );
     let open = Motion::Door { open: true };

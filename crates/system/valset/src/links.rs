@@ -21,7 +21,7 @@ fn linked(path: &[String]) -> Option<Vec<u8>> {
 }
 
 /// The motion of an open vote, or of one people are asked for that nobody voted for yet.
-fn open(ctx: &QueryCtx, id: &Vec<u8>) -> Result<Option<Motion>, Error> {
+pub(crate) fn open(ctx: &QueryCtx, id: &Vec<u8>) -> Result<Option<Motion>, Error> {
     if let Some(asked) = ASKED.get(ctx, id)? {
         return motion_of(asked.motion.bytes()).map(Some);
     }

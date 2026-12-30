@@ -78,8 +78,8 @@ pub fn asked(ctx: &QueryCtx, program: &str, path: Vec<String>) -> Result<Said, E
 
 #[cfg(test)]
 mod tests {
-    use program::roster::{Read, Reply as Role};
-    use program::{Env, MockHost, Program, carried_in, code, interface_code};
+    use program::roster::{Carried, Read, Reply as Role};
+    use program::{Env, MockHost, Program, ProgramId, carried_in, code, interface_code};
 
     use super::*;
 
@@ -143,12 +143,28 @@ mod tests {
     fn running(body: Option<Vec<u8>>) -> MockHost {
         let host = MockHost::default();
         let role = move |_: Env, asked: &[u8]| {
-            let Read::CarriedBy { program, sections } = abi::decode(asked).unwrap() else {
+            let Read::Carries {
+                programs, sections, ..
+            } = abi::decode(asked).unwrap()
+            else {
                 panic!("an asker reads no code, so it has no use for its id")
             };
-            assert!([NOW, BEFORE].contains(&program.as_str()));
-            let carried = body.as_ref().map(|code| carried_in(code, &sections));
-            Ok(abi::encode(&Role::CarriedBy(carried)))
+            assert!(
+                programs
+                    .iter()
+                    .all(|program| [NOW, BEFORE].contains(&program.as_str()))
+            );
+            let carried = |code| {
+                let of = |program: &ProgramId| Carried {
+                    program: program.clone(),
+                    sections: carried_in(code, &sections),
+                };
+                programs.iter().map(of).collect::<Vec<_>>()
+            };
+            Ok(abi::encode(&Role::Carries {
+                items: body.as_deref().into_iter().flat_map(carried).collect(),
+                next: None,
+            }))
         };
         host.borrow_mut()
             .siblings

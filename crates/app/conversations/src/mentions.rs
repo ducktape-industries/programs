@@ -4,8 +4,8 @@
 use std::collections::{BTreeMap, BTreeSet};
 
 use ::program::{Error, QueryCtx};
-use identity_contract::CallsAccount as _;
-use identity_contract::name::key as name_key;
+use identity_role::CallsAccount as _;
+use identity_role::name::key as name_key;
 
 use crate::origin::holders;
 use crate::{AccountNumber, Block, Mark, Principal, RoomMention, Span};

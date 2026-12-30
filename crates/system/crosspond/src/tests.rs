@@ -17,7 +17,7 @@ use commonware_cryptography::{Hasher as _, Sha256};
 use commonware_runtime::{Runner as _, Supervisor as _, deterministic};
 pub(super) use crosspond_rig::seat_keys;
 use crosspond_rig::{Kept, certificate, halo as rig};
-use halo_contract as halo;
+use halo_role as halo;
 use node::{Block, Form, Settled as Sealed};
 use store::Item;
 use valset::{Genesis, Member, Valset};
@@ -257,8 +257,8 @@ const CODE: Item<abi::BlobId> = Item::new("code");
 impl Program for Roster {
     const NAME: &'static str = role::PROGRAMS;
     type Op = abi::BlobId;
-    type Query = programs_contract::Query;
-    type Reply = programs_contract::Reply;
+    type Query = programs_role::Query;
+    type Reply = programs_role::Reply;
 
     fn execute(ctx: &ExecCtx, code: abi::BlobId) -> Result<(), Error> {
         CODE.put(ctx, &code);
@@ -266,10 +266,10 @@ impl Program for Roster {
     }
 
     fn query(ctx: &QueryCtx, asked: Self::Query) -> Result<Self::Reply, Error> {
-        let programs_contract::Query::Program(program) = asked else {
+        let programs_role::Query::Program(program) = asked else {
             panic!("crosspond asks what a program runs: {asked:?}");
         };
-        let entry = CODE.get(ctx)?.map(|code| programs_contract::Entry {
+        let entry = CODE.get(ctx)?.map(|code| programs_role::Entry {
             program,
             code,
             params: Vec::new(),
@@ -328,7 +328,7 @@ pub(super) fn chain_with(roles: Roles) -> MockChain {
 
 pub(super) fn alone() -> MockHost {
     let host = MockHost::default();
-    host.sibling::<rig::Halo>(halo::PROGRAM, &MockHost::default());
+    host.sibling::<rig::Halo>(role::HALO, &MockHost::default());
     host
 }
 
@@ -341,7 +341,7 @@ fn members() -> Genesis {
     Genesis {
         validators: members.to_vec(),
         member_cap: 8,
-        queries: valset_contract::QueryPolicy::Signed,
+        queries: validators_role::QueryPolicy::Signed,
     }
 }
 
@@ -375,7 +375,7 @@ fn seated_by(roles: Roles, genesis: &impl BorshSerialize) -> MockChain {
     crosspond.borrow_mut().verifier = Some(Box::new(verify));
     chain.seat::<Board>(BOARD);
     chain.seat_awaiting::<Parker>(PARKER);
-    chain.seat::<rig::Halo>(halo::PROGRAM);
+    chain.seat::<rig::Halo>(role::HALO);
     chain.seat_awaiting::<Silent>(SILENT);
     chain.init(VALIDATORS, genesis).unwrap();
     for (program, number) in [(PROGRAM, CROSSPOND_ACCOUNT), (BOARD, BOARD_ACCOUNT)] {

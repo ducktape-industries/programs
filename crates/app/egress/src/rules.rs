@@ -7,9 +7,10 @@ use ::program::{
     BlobId, Cause, Ctx, Error, ExecCtx, Need, Ownership, Party, QueryCtx, Resource, invalid,
     not_found, unauthorized, wrong_state,
 };
-use abi::role::halo::{Capability, MAX_PAGE, Placement};
-use halo_queue::Terms;
-use identity_contract::AsksAccount as _;
+use abi::role::halo::{Capability, MAX_PAGE};
+use halo_queue::{Terms, Working};
+use identity_role::AsksAccount as _;
+use ownership_role::Of;
 use store::{PageRequest, PageResponse};
 
 use crate::state::{Asked, ELECTED, ENDPOINTS, RESERVED_NODES, RETIRED, SERVERS, SERVICES};
@@ -81,7 +82,7 @@ pub(crate) fn register(ctx: &ExecCtx, name: String) -> Result<(), Error> {
 pub(crate) fn unregister(ctx: &ExecCtx, name: String) -> Result<(), Error> {
     let row = registered(ctx, &name)?;
     let owner = owner_of(ctx, &row)?;
-    let Some(reserved_to) = ownership_contract::acting_account(ctx, &owner)? else {
+    let Some(reserved_to) = ownership_role::acting_account(ctx, &owner)? else {
         return Err(wrong_state(format!(
             "service {name} is {owner}'s, and an unregistered name stays reserved to one account: Transfer it to an account to unregister it"
         )));
@@ -140,16 +141,16 @@ pub(crate) fn resource(ctx: &QueryCtx, key: &str) -> Result<Resource, Error> {
     })
 }
 
-fn owner_of(ctx: &QueryCtx, row: &ServiceRow) -> Result<ownership_contract::Party, Error> {
-    let recorded = ownership_contract::recorded_owner(ctx, SERVICES.key(&row.name))?;
-    Ok(recorded.unwrap_or(ownership_contract::Party::Account(row.owner)))
+fn owner_of(ctx: &QueryCtx, row: &ServiceRow) -> Result<ownership_role::Party, Error> {
+    let recorded = ownership_role::recorded_owner(ctx, SERVICES.key(&row.name))?;
+    Ok(recorded.unwrap_or(ownership_role::Party::Account(row.owner)))
 }
 
-fn listed(owner: ownership_contract::Party) -> Option<Party> {
+fn listed(owner: ownership_role::Party) -> Option<Party> {
     match owner {
-        ownership_contract::Party::Account(number) => Some(Party::Account(number)),
-        ownership_contract::Party::Program(program) => Some(Party::Program(program)),
-        ownership_contract::Party::Group(_) | ownership_contract::Party::Vote => None,
+        ownership_role::Party::Account(number) => Some(Party::Account(number)),
+        ownership_role::Party::Program(program) => Some(Party::Program(program)),
+        ownership_role::Party::Group(_) | ownership_role::Party::Vote => None,
     }
 }
 
@@ -210,32 +211,19 @@ fn voted(ctx: &QueryCtx, name: &str) -> Result<(), Error> {
     Ok(())
 }
 
-fn live_policy(ctx: &QueryCtx, id: ownership_contract::PolicyId) -> Result<(), Error> {
-    let guardian = ctx.env().role(abi::role::OWNERSHIP)?.clone();
-    let asked = ownership_contract::Query::Policy { id };
-    match ctx.query::<ownership_contract::Query, ownership_contract::Reply>(guardian, &asked)? {
-        ownership_contract::Reply::Policy(Some(policy)) if !policy.retired => Ok(()),
-        _ => Err(not_found(format!("no live ownership policy {id}"))),
+fn live_policy(ctx: &QueryCtx, id: ownership_role::PolicyId) -> Result<(), Error> {
+    let policy = ownership_role::rule(ctx, Of::Policy(id))?;
+    match policy.is_some_and(|policy| !policy.retired) {
+        true => Ok(()),
+        false => Err(not_found(format!("no live ownership policy {id}"))),
     }
 }
 
-fn admitted(
-    ctx: &QueryCtx,
-    policy: ownership_contract::PolicyId,
-    key: &[u8],
-) -> Result<bool, Error> {
-    let identity = ctx.env().role(abi::role::IDENTITY)?.clone();
-    let asked = identity_contract::Query::OfKey { key: key.to_vec() };
-    let account =
-        match ctx.query::<identity_contract::Query, identity_contract::Reply>(identity, &asked) {
-            Ok(identity_contract::Reply::Number(Some(account))) => account,
-            _ => return Ok(false),
-        };
-    let guardian = ctx.env().role(abi::role::OWNERSHIP)?.clone();
-    let asked = ownership_contract::Query::Admits { policy, account };
-    match ctx.query::<ownership_contract::Query, ownership_contract::Reply>(guardian, &asked)? {
-        ownership_contract::Reply::Admits(admits) => Ok(admits),
-        _ => Err(invalid("ownership answers Admits with Admits")),
+fn admitted(ctx: &QueryCtx, policy: ownership_role::PolicyId, key: &[u8]) -> Result<bool, Error> {
+    let holder = ctx.ask_role(identity_role::ask::OfKey { key: key.to_vec() });
+    match holder {
+        Ok(Some(account)) => ownership_role::lets(ctx, Of::Policy(policy), account),
+        _ => Ok(false),
     }
 }
 
@@ -332,7 +320,7 @@ pub(crate) fn endpoint(ctx: &QueryCtx, name: &str) -> Result<Option<Endpoint>, E
 
 enum Answers {
     Never,
-    Refuses(Terms),
+    Refuses,
     Yes,
 }
 
@@ -376,14 +364,14 @@ impl Eligible {
         self.needs.is_none() | (self.servers == Some(Servers::Nobody))
     }
 
-    fn admits(&self, ctx: &QueryCtx, placed: &Placement) -> Result<bool, Error> {
+    fn admits(&self, ctx: &QueryCtx, slot: &Working) -> Result<bool, Error> {
         let mut needs = self.needs.iter().flatten();
-        let granted = needs.all(|need| placed.grants.contains(need));
+        let granted = needs.all(|need| slot.placement.grants.contains(need));
         if self.closed() | !granted {
             return Ok(false);
         }
         match &self.servers {
-            Some(Servers::Policy(policy)) => admitted(ctx, *policy, &placed.node),
+            Some(Servers::Policy(policy)) => admitted(ctx, *policy, &slot.placement.node),
             _ => Ok(true),
         }
     }
@@ -393,7 +381,7 @@ impl Eligible {
         ctx: &QueryCtx,
         after: Option<Vec<u8>>,
         limit: u32,
-    ) -> Result<(Vec<Placement>, Option<Vec<u8>>), Error> {
+    ) -> Result<(Vec<Working>, Option<Vec<u8>>), Error> {
         if self.closed() {
             return Ok((Vec::new(), None));
         }
@@ -404,13 +392,13 @@ impl Eligible {
         let to = listed.len().min(from + limit as usize);
         let mut placed = Vec::new();
         for node in &listed[from..to] {
-            placed.extend(halo_queue::placed_on(ctx, node)?);
+            placed.extend(halo_queue::slot_on(ctx, node)?);
         }
         let next = (to < listed.len()).then(|| listed[to - 1].clone());
         Ok((placed, next))
     }
 
-    fn next(&self, ctx: &QueryCtx, mut after: Option<Vec<u8>>) -> Result<Option<Placement>, Error> {
+    fn next(&self, ctx: &QueryCtx, mut after: Option<Vec<u8>>) -> Result<Option<Working>, Error> {
         loop {
             let (placed, next) = self.placed_after(ctx, after, 1)?;
             if let Some(placed) = placed.into_iter().next() {
@@ -423,11 +411,7 @@ impl Eligible {
         }
     }
 
-    fn turn_after(
-        &self,
-        ctx: &QueryCtx,
-        last: Option<Vec<u8>>,
-    ) -> Result<Option<Placement>, Error> {
+    fn turn_after(&self, ctx: &QueryCtx, last: Option<Vec<u8>>) -> Result<Option<Working>, Error> {
         match self.next(ctx, last)? {
             Some(next) => Ok(Some(next)),
             None => self.next(ctx, None),
@@ -443,29 +427,29 @@ impl Eligible {
         terms.takes(&self.wanted(terms, node), caller)
     }
 
-    fn answers_someone(&self, ctx: &QueryCtx, placed: &Placement) -> Result<bool, Error> {
-        if !self.admits(ctx, placed)? {
+    fn answers_someone(&self, ctx: &QueryCtx, slot: &Working) -> Result<bool, Error> {
+        if !self.admits(ctx, slot)? {
             return Ok(false);
         }
-        let terms = halo_queue::terms_of(ctx, placed.id)?;
-        let first_named = terms.callers.iter().flatten().next().copied();
-        Ok(self.takes(&terms, &placed.node, first_named))
+        let first_named = slot.terms.callers.iter().flatten().next().copied();
+        Ok(self.takes(&slot.terms, &slot.placement.node, first_named))
     }
 
     fn answers(
         &self,
         ctx: &QueryCtx,
-        placed: &Placement,
+        slot: &Working,
         caller: Option<AccountNumber>,
     ) -> Result<Answers, Error> {
-        if !self.admits(ctx, placed)? {
+        if !self.admits(ctx, slot)? {
             return Ok(Answers::Never);
         }
-        let terms = halo_queue::terms_of(ctx, placed.id)?;
-        Ok(match self.takes(&terms, &placed.node, caller) {
-            true => Answers::Yes,
-            false => Answers::Refuses(terms),
-        })
+        Ok(
+            match self.takes(&slot.terms, &slot.placement.node, caller) {
+                true => Answers::Yes,
+                false => Answers::Refuses,
+            },
+        )
     }
 
     fn least_busy(
@@ -475,25 +459,25 @@ impl Eligible {
         caller: Option<AccountNumber>,
     ) -> Result<Vec<u8>, Error> {
         let mut turn = self.turn_after(ctx, last)?;
-        let first = turn.as_ref().map(|placed| placed.node.clone());
+        let first = turn.as_ref().map(|slot| slot.placement.node.clone());
         let mut least: Option<(u64, Vec<u8>)> = None;
         let mut refusal: Option<Error> = None;
-        while let Some(placed) = turn {
+        while let Some(slot) = turn {
             let fewer_than = least
                 .as_ref()
                 .map_or(u64::from(MAX_PAGE), |(open, _)| *open);
-            match self.answers(ctx, &placed, caller)? {
+            match self.answers(ctx, &slot, caller)? {
                 Answers::Never => {}
-                Answers::Refuses(terms) => {
+                Answers::Refuses => {
                     if refusal.is_none() {
-                        refusal = Some(self.refused(ctx, &placed, &terms, caller)?);
+                        refusal = Some(self.refused(ctx, &slot, caller)?);
                     }
                 }
                 Answers::Yes => {
-                    let open = halo_queue::held(ctx, &placed.node, fewer_than)?;
+                    let open = halo_queue::held(ctx, &slot.placement.node, fewer_than)?;
                     let fewest = least.is_none() | (open < fewer_than);
                     if fewest {
-                        least = Some((open, placed.node.clone()));
+                        least = Some((open, slot.placement.node.clone()));
                     }
                     if open == 0 {
                         break;
@@ -501,31 +485,33 @@ impl Eligible {
                 }
             }
             turn = self
-                .turn_after(ctx, Some(placed.node))?
-                .filter(|next| Some(&next.node) != first.as_ref());
+                .turn_after(ctx, Some(slot.placement.node))?
+                .filter(|next| Some(&next.placement.node) != first.as_ref());
         }
-        match least {
-            Some((_, node)) => Ok(node),
-            None => Err(refusal.unwrap_or_else(|| self.unanswered())),
+        match (least, refusal) {
+            (Some((_, node)), _) => Ok(node),
+            (None, Some(refusal)) => Err(refusal),
+            (None, None) => Err(self.unanswered(ctx)?),
         }
     }
 
     fn refused(
         &self,
         ctx: &QueryCtx,
-        placed: &Placement,
-        terms: &Terms,
+        slot: &Working,
         caller: Option<AccountNumber>,
     ) -> Result<Error, Error> {
-        let unnamed = terms.reserved & self.wanted(terms, &placed.node).is_empty();
+        let Working { placement, terms } = slot;
+        let unnamed = terms.reserved & self.wanted(terms, &placement.node).is_empty();
         let why = match (unnamed, caller) {
             (true, _) => format!(
-                "is reserved to requests that name one of its labels ({}), and a request names one only where its service's Assign list names the node by key: the validators' vote sends this computer every other request too with halo's SendWork",
-                terms.labels.join(", ")
+                "is reserved to requests that name one of its labels ({}), and a request names one only where its service's Assign list names the node by key: the validators' vote sends this computer every other request too, and {}",
+                terms.labels.join(", "),
+                halo_queue::guide(ctx)?
             ),
             (false, Some(account)) => format!(
                 "takes calls only from the accounts its owner lets in, and account {account} is not one. {}",
-                asks_its_owner(ctx, &placed.node, account)?
+                asks_its_owner(ctx, &placement.node, account)?
             ),
             (false, None) => {
                 "takes calls only from the accounts its owner lets in, and this one was sent as none"
@@ -535,8 +521,8 @@ impl Eligible {
         Ok(unauthorized(format!(
             "no node that may answer {} takes this request: egress's slot {} on node {} {why}",
             self.service,
-            placed.id,
-            abi::hex(&placed.node)
+            placement.id,
+            abi::hex(&placement.node)
         )))
     }
 
@@ -544,12 +530,12 @@ impl Eligible {
         self.service == HTTP && self.servers == Some(Servers::Nobody)
     }
 
-    fn unanswered(&self) -> Error {
+    fn unanswered(&self, ctx: &QueryCtx) -> Result<Error, Error> {
         if self.web_is_off() {
-            return not_found(WEB_OFF);
+            return Ok(not_found(WEB_OFF));
         }
         let service = &self.service;
-        not_found(match (&self.needs, &self.servers) {
+        Ok(not_found(match (&self.needs, &self.servers) {
             (None, _) => format!(
                 "{service} has no endpoint, so no node can answer it: its owner sends Endpoint with its address as base"
             ),
@@ -564,11 +550,12 @@ impl Eligible {
             (Some(needs), _) => {
                 let needs: Vec<&str> = needs.iter().map(|need| need.as_str()).collect();
                 format!(
-                    "no node that may answer {service} runs egress with the grants it needs ({}): halo's guide says how one comes to, for everybody, under ## Put a program to work on a computer",
-                    needs.join(", ")
+                    "no node that may answer {service} runs egress with the grants it needs ({}): the owner of one puts it there, and {}",
+                    needs.join(", "),
+                    halo_queue::guide(ctx)?
                 )
             }
-        })
+        }))
     }
 }
 
@@ -590,9 +577,9 @@ pub(crate) fn serving(
     let after = listing.after().map(<[u8]>::to_vec);
     let (placed, next) = eligible.placed_after(ctx, after, listing.limit() as u32)?;
     let mut nodes = Vec::new();
-    for placed in placed {
-        if eligible.answers_someone(ctx, &placed)? {
-            nodes.push(placed.node);
+    for slot in placed {
+        if eligible.answers_someone(ctx, &slot)? {
+            nodes.push(slot.placement.node);
         }
     }
     Ok(listing.page(nodes, next))
@@ -660,7 +647,7 @@ pub(crate) async fn request(
         ));
     }
     let sender = ctx.env().sender.clone().and_then(|sender| sender.account());
-    let node = elect(ctx, request.service(), identity_contract::asker(ctx)?)?;
+    let node = elect(ctx, request.service(), identity_role::asker(ctx)?)?;
     let parts = request.parts().to_vec();
     let asked = halo_queue::Asked {
         ask: abi::encode(&Asked { request, sender }),
@@ -729,14 +716,6 @@ pub(crate) async fn lost(ctx: &Ctx, node: Vec<u8>, limit: u64) -> Result<(), Err
     Ok(())
 }
 
-pub(crate) fn hear(ctx: &ExecCtx) -> Result<(), Error> {
-    let lost = Op::Lost {
-        node: Vec::new(),
-        limit: 0,
-    };
-    halo_queue::hear_lost(ctx, &lost)
-}
-
 pub(crate) fn assigned(
     ctx: &QueryCtx,
     key: &[u8],
@@ -748,12 +727,7 @@ pub(crate) fn assigned(
 pub type Placed = (Vec<RequestRow>, Vec<(RequestRow, String)>);
 
 pub async fn placed_follow(ctx: &Ctx, key: &[u8]) -> Result<(), Error> {
-    halo_queue::placed_follow_assigned(ctx, key).await?;
-    let lost = Op::Lost {
-        node: Vec::new(),
-        limit: 0,
-    };
-    halo_queue::placed_hears(ctx, &lost, &Op::Hear).await
+    halo_queue::placed_follow_assigned(ctx, key).await
 }
 
 pub fn placed_assigned(

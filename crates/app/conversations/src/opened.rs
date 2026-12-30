@@ -6,10 +6,8 @@ use ::program::{
     invalid, not_found, unauthorized,
 };
 
-use crate::asked::{self, Answered, by_tags};
-use crate::state::{
-    ACCESS, FOLLOWED, FOLLOWING, HANDING, HOOKS, MESSAGE_IDS, POST_WATCHERS, SEALINGS, WRITTEN,
-};
+use crate::asked::{self, Answered, Told, by_tags};
+use crate::state::{ACCESS, FOLLOWED, FOLLOWING, MESSAGE_IDS, POST_WATCHERS, SEALINGS};
 use crate::{
     Access, AccountNumber, Address, NewsTold, Posted, Posting, Readers, Resource, Switch, Written,
 };
@@ -102,17 +100,6 @@ pub(crate) fn unclaimed(ctx: &QueryCtx, message_id: &str) -> Result<(), Error> {
             "message {message_id} stands already, so nothing was posted: if it is this very post, it landed before (MessageById reads it), and another takes a new message id"
         )));
     }
-    for program in HANDING.all(ctx)? {
-        let Some(hand) = HOOKS.get(ctx, &program)?.and_then(|hooks| hooks.hand) else {
-            continue;
-        };
-        let fields = abi::encode(&message_id.to_owned());
-        if by_tags::<bool>(ctx, &program, &hand.holds, fields, "holds")? {
-            return Err(already_exists(format!(
-                "message {message_id} is still {program}'s, which is handing its history over: choose a new message id"
-            )));
-        }
-    }
     Ok(())
 }
 
@@ -132,7 +119,7 @@ pub(crate) fn opened(ctx: &ExecCtx, root_key: &str) -> Result<Access, Error> {
     }
     let resource = Resource::of_key(root_key)
         .ok_or_else(|| invalid(format!("{root_key} names no resource")))?;
-    let Some(said) = asked::discussable(ctx, &resource)? else {
+    let Some(said) = asked::kept(ctx, &resource)? else {
         return Err(not_found(format!(
             "{} has no {} {}: LinkedAt answers the address a duck:// link names",
             resource.program, resource.kind, resource.id
@@ -215,7 +202,7 @@ pub(crate) fn retell(ctx: &ExecCtx, kind: String, id: String) -> Result<(), Erro
 pub(crate) fn access_told(ctx: &ExecCtx, resource: Resource) -> Result<(), Error> {
     resource.check()?;
     let root_key = resource.key();
-    match asked::discussable(ctx, &resource)? {
+    match asked::kept(ctx, &resource)? {
         Some(Answered { access, manner }) => {
             crate::sealed::stays_with_its_readers(ctx, &root_key, &access)?;
             ACCESS.put(ctx, &root_key, &access);
@@ -313,6 +300,9 @@ pub(crate) fn announce_post(
     crate::watchers::announce(ctx, said)
 }
 
+/// Tells the resource's program what was written there, where it wants to hear it: what it refuses is
+/// not written. What is kept may say so of a program that is told by no tag any more and knows no
+/// trait, so one without a tag is asked again.
 pub(crate) fn tell_program(ctx: &ExecCtx, root_key: &str, written: Written) -> Result<(), Error> {
     let Some(access) = ACCESS.get(ctx, &access_key(root_key))? else {
         return Ok(());
@@ -320,33 +310,28 @@ pub(crate) fn tell_program(ctx: &ExecCtx, root_key: &str, written: Written) -> R
     if !access.hears_posts {
         return Ok(());
     }
-    let Some(resource) = Resource::of_key(root_key) else {
+    let Some(mut resource) = Resource::of_key(root_key) else {
         return Ok(());
     };
-    let Some(payload) = heard_as(ctx, &resource.program, written)? else {
+    let by_tag = asked::told_by(ctx, &resource.program)?;
+    crate::names::Names::current(ctx).resource(&mut resource)?;
+    let Some(by_tag) = by_tag else {
+        let hears = written_trait::hears(ctx, &resource)?;
+        let written = crate::by_trait::written(resource, written).filter(|_| hears);
+        if let Some(written) = written {
+            written_trait::tell(ctx, written);
+        }
         return Ok(());
     };
-    ctx.emit_raw(
-        crate::names::current(ctx, &resource.program)?,
-        payload,
-        Answer::None,
-    );
+    let (tag, heard) = match by_tag {
+        Told::ByWritten(tag) => (tag, Some(abi::encode(&written))),
+        Told::ByTold(tag) => (tag, written.told().map(|told| abi::encode(&told))),
+    };
+    if let Some(heard) = heard {
+        let payload = [vec![tag], heard].concat();
+        ctx.emit_raw(resource.program, payload, Answer::None);
+    }
     Ok(())
-}
-
-fn heard_as(ctx: &QueryCtx, program: &str, written: Written) -> Result<Option<Vec<u8>>, Error> {
-    let (tag, heard) = match WRITTEN.get(ctx, &program.to_owned())? {
-        Some(tag) => (Some(tag), Some(abi::encode(&written))),
-        None => (
-            HOOKS
-                .get(ctx, &program.to_owned())?
-                .and_then(|hooks| hooks.told),
-            written.told().map(|told| abi::encode(&told)),
-        ),
-    };
-    Ok(tag
-        .zip(heard)
-        .map(|(tag, heard)| [vec![tag], heard].concat()))
 }
 
 pub(crate) fn follow(

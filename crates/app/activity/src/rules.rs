@@ -4,10 +4,8 @@
 use std::collections::{BTreeMap, BTreeSet};
 
 use ::program::abi::open::Open;
-use ::program::abi::role;
 use ::program::{
-    AccountNumber, Error, ExecCtx, ProgramId, QueryCtx, corrupt, hook, invalid, unexpected_reply,
-    wrong_state,
+    AccountNumber, Error, ExecCtx, ProgramId, QueryCtx, corrupt, hook, invalid, wrong_state,
 };
 use store::{Indexed, Item, Listing, Map, PageRequest, PageResponse, Renamed, Set};
 
@@ -149,13 +147,7 @@ pub(crate) fn count_under_first_ids_page(
 }
 
 fn follow_every_rename(ctx: &ExecCtx) -> Result<(), Error> {
-    let env = ctx.env();
-    let programs = env.role(role::PROGRAMS)?.clone();
-    let asked = programs_contract::Query::Renames(env.height);
-    let landed_in_order = match ctx.query(&programs, &asked)? {
-        programs_contract::Reply::Renames(renames) => renames,
-        other => return Err(unexpected_reply(&programs, "Renames", &other)),
-    };
+    let landed_in_order = ctx.ask_role(programs_role::ask::Renames(ctx.env().height))?;
     let mut newest_before: BTreeMap<ProgramId, ProgramId> = BTreeMap::new();
     for (before, now) in landed_in_order {
         if let Some(earlier) = newest_before.insert(now, before.clone()) {

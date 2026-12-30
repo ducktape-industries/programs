@@ -2,11 +2,8 @@
 // its request.
 
 use super::*;
-use crate::asking::NEXT_REQUEST;
-use crate::{
-    ANSWERS_A_REQUEST_TAKES, ASKING_PLACES, Asked, Asking, AskingAnswer, HELLO_BYTES,
-    LONGEST_SEALED_CONSENT,
-};
+use crate::asking::{ANSWERS_A_REQUEST_TAKES, NEXT_REQUEST};
+use crate::{ASKING_PLACES, Asked, Asking, AskingAnswer, HELLO_BYTES, LONGEST_SEALED_CONSENT};
 
 fn ask() -> Op {
     Op::AskToJoin {

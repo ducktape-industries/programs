@@ -1,63 +1,12 @@
 //! A working value of each programs op and query, as `#[tool_op]` and `#[tool_query]` name them:
 //! what an agent edits rather than build one from the schema.
-use crate::{Change, Entry, Holder, Op, PageRequest, Query, Scheduled};
+use crate::{Holder, Op, PageRequest, Query};
+use programs_role::examples as role;
 
 const AT: u64 = 300_000;
-// Gone by on every network in use: an op sent as the example stands is refused at once, naming
-// ScheduleOverIn, where a height to come would keep the change waiting for days.
-const GONE_BY: u64 = 60;
 
 fn chat() -> String {
     "ducktape-industries/chat".into()
-}
-
-fn set_chat() -> Change {
-    Change::Set(Entry {
-        program: chat(),
-        code: abi::BlobId::Sha256([0; 32]),
-        params: Vec::new(),
-    })
-}
-
-fn set_chat_at_a_height() -> Scheduled {
-    Scheduled {
-        height: GONE_BY,
-        change: set_chat(),
-    }
-}
-
-pub(crate) fn schedule_over() -> Op {
-    Op::ScheduleOver {
-        scheduled: set_chat_at_a_height(),
-        expected: Some(abi::BlobId::Sha256([1; 32])),
-    }
-}
-
-pub(crate) fn schedule_over_in() -> Op {
-    Op::ScheduleOverIn {
-        blocks: crate::NOTICE,
-        change: set_chat(),
-        expected: Some(abi::BlobId::Sha256([1; 32])),
-    }
-}
-
-pub(crate) fn schedule_after() -> Op {
-    Op::ScheduleAfter {
-        scheduled: set_chat_at_a_height(),
-        expected: Some(abi::BlobId::Sha256([1; 32])),
-        after: vec!["identity".to_owned()],
-    }
-}
-
-pub(crate) fn schedule_together() -> Op {
-    Op::ScheduleTogether {
-        blocks: crate::NOTICE,
-        changes: vec![crate::Step {
-            change: set_chat(),
-            expected: Some(abi::BlobId::Sha256([1; 32])),
-            after: vec!["identity".to_owned()],
-        }],
-    }
 }
 
 pub(crate) fn before() -> Query {
@@ -76,61 +25,12 @@ pub(crate) fn needs() -> Query {
     }
 }
 
-pub(crate) fn cancel() -> Op {
-    Op::Cancel {
-        height: AT,
-        program: chat(),
-    }
-}
-
-pub(crate) fn own() -> Op {
-    Op::Own {
-        program: chat(),
-        holder: Holder::Accounts(vec![17, 21]),
-    }
-}
-
 pub(crate) fn at() -> Query {
     Query::At(AT)
 }
 
-pub(crate) fn scheduled() -> Query {
-    Query::Scheduled {
-        page: PageRequest {
-            after: None,
-            limit: Some(20),
-        },
-    }
-}
-
-pub(crate) fn program() -> Query {
-    Query::Program(chat())
-}
-
-pub(crate) fn roles() -> Query {
-    Query::Roles
-}
-
-pub(crate) fn filled() -> Query {
-    Query::Filled
-}
-
 pub(crate) fn hooks() -> Query {
     Query::Hooks(AT)
-}
-
-pub(crate) fn roster() -> Query {
-    Query::Roster
-}
-
-pub(crate) fn sources() -> Query {
-    Query::Sources
-}
-
-pub(crate) fn sections() -> Query {
-    Query::Sections {
-        page: Default::default(),
-    }
 }
 
 pub(crate) fn owner() -> Query {
@@ -142,17 +42,6 @@ pub(crate) fn own_namespace() -> Op {
         namespace: "yourteam".to_owned(),
         holder: Holder::Accounts(vec![17, 21]),
     }
-}
-
-pub(crate) fn let_update() -> Op {
-    Op::LetUpdate {
-        account: 41,
-        may: true,
-    }
-}
-
-pub(crate) fn may_update() -> Query {
-    Query::MayUpdate { account: 41 }
 }
 
 pub(crate) fn standing() -> Query {
@@ -168,10 +57,6 @@ pub(crate) fn namespace() -> Query {
 
 pub(crate) fn views_at() -> Query {
     Query::ViewsAt { at_height: AT }
-}
-
-pub(crate) fn renames() -> Query {
-    Query::Renames(AT)
 }
 
 pub(crate) fn lands() -> Query {
@@ -218,6 +103,49 @@ pub(crate) fn carried_by() -> Query {
     Query::CarriedBy {
         program: chat(),
         sections: vec!["ducktape.guide".to_owned()],
+    }
+}
+
+fn one_change() -> (u64, crate::Step) {
+    match role::schedule() {
+        programs_role::Op::Schedule { blocks, changes } => (blocks, changes[0].clone()),
+        other => panic!("schedule's example is {other:?}"),
+    }
+}
+
+pub(crate) fn schedule_over_in() -> Op {
+    let (
+        blocks,
+        crate::Step {
+            change, expected, ..
+        },
+    ) = one_change();
+    Op::ScheduleOverIn {
+        blocks,
+        change,
+        expected,
+    }
+}
+
+pub(crate) fn schedule_after() -> Op {
+    let (
+        height,
+        crate::Step {
+            change, expected, ..
+        },
+    ) = one_change();
+    Op::ScheduleAfter {
+        scheduled: crate::Scheduled { height, change },
+        expected,
+        after: vec!["identity".to_owned()],
+    }
+}
+
+pub(crate) fn schedule_together() -> Op {
+    let (blocks, step) = one_change();
+    Op::ScheduleTogether {
+        blocks,
+        changes: vec![step],
     }
 }
 

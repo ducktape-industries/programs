@@ -4,7 +4,8 @@ use std::collections::BTreeSet;
 
 use super::*;
 use ::store::standings::{LinkStandings, On, Stage, Standing, Standings, Tone};
-use agents_trait::{Standing as Bound, Which, Work};
+use agents_trait::mock::{Mark as Working, turned};
+use agents_trait::{ActivityState, Now, Which, Work};
 use borsh::{BorshDeserialize, BorshSchema, BorshSerialize};
 use conversations::{Block, Mark, Span};
 use program::preview::LinkAction;
@@ -60,9 +61,10 @@ pub(super) struct Works {
     pub(super) standings: Rc<RefCell<Vec<(u64, Standing)>>>,
     pub(super) offers: Rc<RefCell<Vec<u64>>>,
     offers_refused: Rc<std::cell::Cell<bool>>,
-    pub(super) there: Rc<RefCell<Vec<(u64, Bound)>>>,
-    pub(super) turns: Rc<RefCell<Vec<agents_trait::TurnNow>>>,
-    pub(super) marks: Rc<RefCell<Vec<agents_trait::Mark>>>,
+    pub(super) there: Rc<RefCell<Vec<(u64, Work)>>>,
+    /// What each does now. One not named here last moved a minute ago.
+    pub(super) now: Rc<RefCell<Vec<Now>>>,
+    pub(super) marks: Rc<RefCell<Vec<Working>>>,
     /// What each conversation at work is on.
     pub(super) works: Rc<RefCell<Vec<Work>>>,
     /// What is said here, where the network runs what says the words of a linked message.
@@ -90,14 +92,12 @@ pub(super) fn done() -> Stage {
     }
 }
 
-pub(super) fn bound(is_at_work: bool, waits_on: Option<On>) -> Bound {
-    Bound {
-        conversation: 41,
-        agent: 8,
+pub(super) fn bound(is_at_work: bool, waits_on: Option<On>) -> Work {
+    Work {
         is_at_work,
-        moved: Some(NOW - MINUTE),
+        rests_since: (!is_at_work).then_some(NOW - MINUTE),
         waits_on,
-        model: None,
+        ..Work::of(8, 41)
     }
 }
 
@@ -113,6 +113,48 @@ pub(super) fn linking(row: MsgRow, link: &str) -> MsgRow {
 }
 
 impl Works {
+    fn agents(&self) -> Agents {
+        let there = self.there.borrow();
+        let marks = self.marks.borrow().clone();
+        let mut now = self.now.borrow().clone();
+        let at_work = there.iter().filter(|(_, work)| work.is_at_work);
+        let at_work = at_work.map(|(_, work)| work.conversation);
+        for conversation in at_work.chain(marks.iter().map(|mark| mark.conversation)) {
+            if now.iter().all(|now| now.conversation != conversation) {
+                now.push(Now::of(conversation, ActivityState::Preparing));
+            }
+        }
+        let is_answered = self.still.borrow().is_none();
+        for one in &mut now {
+            one.moved.get_or_insert(NOW - MINUTE);
+            one.unanswered = (!is_answered).then(|| PROVIDER.into());
+        }
+        let mut works = self.works.borrow().clone();
+        for (_, held) in there.iter() {
+            let is_told = |work: &&mut Work| work.conversation == held.conversation;
+            match works.iter_mut().find(is_told) {
+                Some(work) => {
+                    let on = work.clone();
+                    *work = Work {
+                        held_for: on.held_for,
+                        topic: on.topic,
+                        asked: on.asked,
+                        ..held.clone()
+                    };
+                }
+                None => works.push(held.clone()),
+            }
+        }
+        Agents {
+            marks,
+            works,
+            linked: (there.iter())
+                .map(|(n, work)| (task(*n), work.conversation))
+                .collect(),
+            now,
+        }
+    }
+
     fn answer(&self, asked: Asked) -> Answered {
         match asked {
             Asked::LinkPreviews(ask) => Answered::LinkPreviews(::store::labels::Labels {
@@ -158,21 +200,23 @@ impl Works {
         }
         cx.host().handle::<Ask<resource_trait::Asked>>(is_called);
         cx.host()
-            .handle::<Ask<::programs::Programs>>(move |query| match query {
-                ::programs::Query::Program(name) => {
+            .handle::<Ask<programs_role::Contract>>(move |query| match query {
+                programs_role::Query::Program(name) => {
                     let code = match name.as_str() {
                         TASK => Some(TASK_CODE),
                         conversations::PROGRAM if previews => Some(CONVERSATIONS_CODE),
                         _ => None,
                     };
-                    let entry = code.map(|code| ::programs::Entry {
+                    let entry = code.map(|code| programs_role::Entry {
                         code,
                         program: name,
                         params: Vec::new(),
                     });
-                    Ok(::programs::Reply::Program { height: 1, entry })
+                    Ok(programs_role::Reply::Program { height: 1, entry })
                 }
-                ::programs::Query::Views { .. } => Ok(view::testing::no_view_alone()),
+                programs_role::Query::Names { names, .. } => {
+                    Ok(programs_role::mock::held(names, None))
+                }
                 query => panic!("unexpected programs query: {query:?}"),
             });
         cx.host().handle::<BlobSection>(|asked: SectionAsk| {
@@ -198,76 +242,27 @@ impl Works {
             files::Query::ProgramPersonalOf { .. } => Ok(files::Reply::PersonalFolder(None)),
             query => panic!("unexpected files question: {query:?}"),
         });
-        let there = self.there.clone();
-        let turns = self.turns.clone();
-        let marks = self.marks.clone();
-        let works = self.works.clone();
-        let refuses = self.agents_refuse.clone();
         let still = self.still.clone();
         cx.host()
-            .handle::<Ask<harness_provider_trait::Asked>>(move |asked| match asked {
-                harness_provider_trait::Query::Standstill { .. } => {
-                    let still = still.borrow().as_ref().map(Open::of);
-                    Ok(harness_provider_trait::Reply::Standstill(still))
-                }
-                asked => panic!("unexpected model question: {asked:?}"),
+            .handle::<Ask<harness_provider_trait::Asked>>(move |asked| {
+                Ok(provider_said(asked, still.borrow().clone()))
             });
-        let still = self.still.clone();
+        let works = self.clone();
         cx.host()
             .handle::<Ask<agents_trait::Asked>>(move |asked| match asked {
-                agents_trait::Query::Origins { .. } => Ok(agents_trait::Reply::Origins(empty())),
-                agents_trait::Query::Marks { page, .. } => {
-                    let marks = marks.borrow();
-                    let limit = page.limit.map_or(marks.len(), |limit| limit as usize);
-                    Ok(agents_trait::Reply::Marks(agents_trait::PageRows {
-                        items: marks.iter().take(limit).map(Open::of).collect(),
-                        next: (marks.len() > limit).then(Vec::new),
-                    }))
-                }
-                agents_trait::Query::Drafts { .. } => Ok(agents_trait::Reply::Drafts(Vec::new())),
-                agents_trait::Query::Unanswered { conversations } => {
-                    let still = still.borrow();
-                    let waits = conversations.into_iter().filter_map(|conversation| {
-                        let provider = still.as_ref()?.provider.clone();
-                        Some(Open::of(&agents_trait::ProviderWait {
-                            conversation,
-                            provider,
-                        }))
-                    });
-                    Ok(agents_trait::Reply::Unanswered(waits.collect()))
-                }
-                agents_trait::Query::Feeds { .. } => Ok(agents_trait::Reply::Feeds(Vec::new())),
-                agents_trait::Query::Turns { .. } => {
-                    let turns = turns.borrow().iter().map(Open::of).collect();
-                    Ok(agents_trait::Reply::Turns(turns))
-                }
-                agents_trait::Query::Standing { .. } | agents_trait::Query::Works { .. }
-                    if refuses.get() =>
-                {
+                agents_trait::Query::At {
+                    which: Which::Link(_),
+                    ..
+                } if works.agents_refuse.get() => {
                     Err(view::host::Error::new("unsupported", "no such query here"))
                 }
-                agents_trait::Query::Works {
-                    of: agents_trait::Whose::These(conversations),
-                    ..
-                } => {
-                    let works = works.borrow();
-                    let asked = works.iter();
-                    let asked = asked.filter(|work| conversations.contains(&work.conversation));
-                    Ok(agents_trait::Reply::Works(agents_trait::PageRows {
-                        items: asked.map(Open::of).collect(),
-                        next: None,
-                    }))
+                asked => {
+                    let answer = works.agents().answer(&asked);
+                    Ok(
+                        answer
+                            .unwrap_or_else(|| panic!("unexpected question of agents: {asked:?}")),
+                    )
                 }
-                agents_trait::Query::Standing {
-                    of: Which::Link(link),
-                    ..
-                } => {
-                    let there = there.borrow();
-                    let there = there.iter().filter(|(n, _)| task(*n) == link);
-                    let there = there.map(|(_, row)| Open::of(row));
-                    Ok(agents_trait::Reply::Standing(listed(there.collect())))
-                }
-                query => panic!("unexpected question of agents: {query:?}"),
             });
     }
 }
@@ -426,18 +421,8 @@ fn a_count_the_foot_does_not_say_draws_nothing_and_the_next_tool_does() {
         .standings
         .replace(vec![(7, standing(Stage::UnderWay, 30))]);
     works.there.replace(vec![(7, bound(true, None))]);
-    let used = |tools, latest: &str| {
-        vec![agents_trait::TurnNow {
-            conversation: 41,
-            tools,
-            latest: latest.into(),
-            kind: None,
-            icon: Default::default(),
-            is_on_its_way: Default::default(),
-            computer: Default::default(),
-        }]
-    };
-    works.turns.replace(used(1, "reading code"));
+    let used = |tools, latest: &str| vec![turned(41, tools, latest)];
+    works.now.replace(used(1, "reading code"));
     let (mut cx, _view, _talk) = a_thread_linking(&[7], &works);
     assert_eq!(foot_says(&cx)[0], "ada · reading code");
     let node = cx.host().stand::<agents_trait::Asked>();
@@ -447,11 +432,11 @@ fn a_count_the_foot_does_not_say_draws_nothing_and_the_next_tool_does() {
     };
     let drawn = cx.renders();
     for tools in 2..5 {
-        works.turns.replace(used(tools, "reading code"));
+        works.now.replace(used(tools, "reading code"));
         block(&mut cx);
         assert_eq!(cx.renders(), drawn, "a count said nowhere drew");
     }
-    works.turns.replace(used(5, "committing code"));
+    works.now.replace(used(5, "committing code"));
     block(&mut cx);
     assert_eq!(foot_says(&cx)[0], "ada · committing code");
 }
@@ -477,15 +462,7 @@ fn a_card_washes_when_its_task_stands_another_way_and_at_no_tool_its_agent_takes
     let (mut cx, _view, _talk) = a_thread_linking(&[7], &works);
     assert_eq!(washes(&cx).len(), 0, "a card first shown stands still");
     let node = cx.host().stand::<agents_trait::Asked>();
-    works.turns.replace(vec![agents_trait::TurnNow {
-        conversation: 41,
-        tools: 1,
-        latest: "committing code".into(),
-        kind: None,
-        icon: Default::default(),
-        is_on_its_way: Default::default(),
-        computer: Default::default(),
-    }]);
+    works.now.replace(vec![turned(41, 1, "committing code")]);
     node.moved();
     cx.run_until_parked();
     assert!(cx.has_text("ada · committing code"));
@@ -498,7 +475,7 @@ fn a_card_washes_when_its_task_stands_another_way_and_at_no_tool_its_agent_takes
     assert!(cx.has_text("Waiting on"));
     let washed = washes(&cx);
     assert!(!washed.is_empty(), "the card turns to what holds the task");
-    works.turns.replace(Vec::new());
+    works.now.replace(Vec::new());
     node.moved();
     cx.run_until_parked();
     assert_eq!(washes(&cx), washed, "one turn washes once");
@@ -516,8 +493,8 @@ fn an_agent_that_moves_is_asked_about_again_at_its_own_link_alone() {
     works.there.replace(vec![(7, bound(false, Some(wait)))]);
     let asked: Vec<String> = (node.moved().into_iter())
         .filter_map(|asked| match asked {
-            agents_trait::Query::Standing {
-                of: Which::Link(link),
+            agents_trait::Query::At {
+                which: Which::Link(link),
                 ..
             } => Some(link),
             _ => None,
@@ -977,14 +954,14 @@ fn a_link_reads_as_where_it_leads_until_its_program_names_it_and_its_card_as_not
 
 /// The view of a program whose manifest names it and says what it is for.
 #[derive(Default, serde::Serialize, serde::Deserialize)]
-struct Now;
+struct NowsScreen;
 
-impl View for Now {
+impl View for NowsScreen {
     const NAME: &'static str = "Now";
     const DESCRIPTION: &'static str = "Who works here at this moment.";
 }
 
-impl Render for Now {
+impl Render for NowsScreen {
     fn render(&mut self, _: &mut Window, _: &mut Context<Self>) -> impl IntoElement {
         div()
     }
@@ -1002,16 +979,16 @@ fn a_room_that_says(message: MsgRow) -> TestAppContext {
     talk.rows.borrow_mut().push(message);
     let (mut cx, view, _talk) = open_on(talk, |cx| {
         Works::default().serve(cx);
-        cx.host().handle::<Ask<::programs::Programs>>(|query| {
-            let ::programs::Query::Program(program) = query else {
+        cx.host().handle::<Ask<programs_role::Contract>>(|query| {
+            let programs_role::Query::Program(program) = query else {
                 panic!("unexpected programs query: {query:?}")
             };
-            let entry = Some(::programs::Entry {
+            let entry = Some(programs_role::Entry {
                 code: TASK_CODE,
                 program,
                 params: Vec::new(),
             });
-            Ok(::programs::Reply::Program { height: 1, entry })
+            Ok(programs_role::Reply::Program { height: 1, entry })
         });
         cx.host().never::<BlobSection>();
     });
@@ -1025,9 +1002,9 @@ fn a_room_that_says(message: MsgRow) -> TestAppContext {
 }
 
 fn nows_code_is_read(cx: &mut TestAppContext) {
-    const LEN: usize = view::manifest_len::<Now>();
+    const LEN: usize = view::manifest_len::<NowsScreen>();
     cx.host().handle::<BlobSection>(|asked: SectionAsk| {
-        let manifest = view::manifest_bytes::<Now, LEN>().to_vec();
+        let manifest = view::manifest_bytes::<NowsScreen, LEN>().to_vec();
         let is_asked_for = asked.name == view::wire::manifest::MANIFEST_SECTION;
         let section = is_asked_for.then_some(manifest);
         Ok(Some(Sectioned { section }))

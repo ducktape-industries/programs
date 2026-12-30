@@ -1,10 +1,10 @@
 //! For each place the centre says was read, activity begins after both the device's start and
-//! what the reader passed. Only messaging's Unread sees that combined position. When it moves,
-//! its page stops listening for the answer at the old position.
+//! what the reader passed. Only messaging's `Heads` sees that combined position, a page of places
+//! at a time. When it moves, its page stops listening for the answer at the old position.
 use std::collections::{BTreeMap, BTreeSet};
 
 use futures::future::try_join_all;
-use messaging_trait::{Address, Label, ReadTo};
+use messaging_trait::{Address, Label, Places, ReadTo};
 use view::Task;
 use view::host::unanswered;
 use view::methods::{PartRead, ReadPart, ReadPlaces, WatchReadParts, WatchReadPlaces, refusal};
@@ -224,12 +224,13 @@ impl Sidebar {
 }
 
 async fn lit_of(host: Host, places: Vec<(Address, ReadTo)>) -> Result<Vec<Lit>, Error> {
-    let asked = messaging_trait::ask::Unread {
-        read: places.clone(),
-    };
-    let unread = host.query(asked).await?;
-    let unread = places.into_iter().zip(unread).filter(|(_, unread)| *unread);
-    let lit = try_join_all(unread.map(|((at, _), _)| filed(&host, at))).await?;
+    let unread = host.query_all(|page| messaging_trait::ask::Heads {
+        of: Places::Unread(places.clone()),
+        page,
+    });
+    let unread = unread.await?;
+    let unread = unread.iter().filter_map(|head| head.read());
+    let lit = try_join_all(unread.map(|head| filed(&host, head.at))).await?;
     Ok(lit.into_iter().flatten().collect())
 }
 

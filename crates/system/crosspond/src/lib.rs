@@ -92,6 +92,13 @@ pub fn describe(op: &Op) -> describe::Description {
             };
             (title, vec![field("from", Value::List(links))])
         }
+        Op::OpenLike { role, like } => {
+            let like = like.iter().cloned().map(Value::Text).collect();
+            (
+                format!("Let every network that uses a role here use {role} too"),
+                vec![field("each that uses", Value::List(like))],
+            )
+        }
         Op::Send {
             to,
             port,

@@ -19,7 +19,7 @@ use borsh::{BorshDeserialize, BorshSerialize};
 use crate::ctx::Frame;
 use crate::implements::Called;
 use crate::{
-    AccountNumber, Cause, Env, Error, ExecCtx, Program, ProgramId, Ticket, decoded, wrong_state,
+    AccountNumber, Cause, Env, Error, ExecCtx, Program, ProgramId, Ticket, features, wrong_state,
 };
 
 pub type Answer = Result<Vec<u8>, Error>;
@@ -251,7 +251,7 @@ pub fn start<A: Awaiting>(exec: ExecCtx, payload: &[u8]) -> Step {
     }
     let asked = match Called::read(payload) {
         Some(called) => Asked::ByTrait(called),
-        None => match decoded::<A::Op>(&env.program, "Op", payload) {
+        None => match features::op::<A>(&env.program, payload) {
             Ok(op) => Asked::Op(op),
             Err(refused) => return Step::Done(Err(refused)),
         },
@@ -285,6 +285,7 @@ fn root<A: Awaiting>(ctx: Ctx, op: A::Op) -> Root {
     Box::pin(async move {
         <A as Awaiting>::execute(ctx, op).await?;
         crate::ends::hold::<A>(&named, &frame);
+        crate::owns::hold::<A>(&frame);
         Ok(())
     })
 }
@@ -397,6 +398,7 @@ macro_rules! export_awaiting {
     ($program:ty) => {
         $crate::export_answers!($program);
         $crate::export_ends!($program);
+        $crate::export_owns!($program);
 
         #[cfg(target_arch = "wasm32")]
         #[unsafe(no_mangle)]

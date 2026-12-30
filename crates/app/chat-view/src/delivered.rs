@@ -1,9 +1,9 @@
 //! What chat draws beside a post it sent on to a linked network, in the slots conversations-view
-//! places (`conversations_contract::frame::Accessory`): a mark while it is on its way, the mark and the
+//! places (`conversation::frame::Accessory`): a mark while it is on its way, the mark and the
 //! network's name once it was taken there, a line under a refused post, and what a press opens.
 use std::collections::{BTreeMap, BTreeSet};
 
-use conversations_contract::frame::{Accessory, Piece, Slot, Tone};
+use conversation::frame::{Accessory, Piece, Slot, Tone};
 use view::prelude::*;
 
 use crate::{Chat, words};

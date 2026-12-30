@@ -2,6 +2,7 @@
 //! check a call's input passes, the run once its input is whole, how what it did is taken back, and
 //! what its stream says, for one that streams.
 mod blob;
+pub(crate) mod deeds;
 mod entrusted;
 pub(crate) mod file;
 pub(crate) mod files;
@@ -13,7 +14,6 @@ pub(crate) mod left;
 mod network;
 mod page;
 pub(crate) mod post;
-pub(crate) mod saying;
 mod schedule;
 pub(crate) mod search;
 mod service;
@@ -31,7 +31,8 @@ use ::program::{BlobId, Error, ExecCtx, ProgramId, QueryCtx, invalid, unexpected
 
 use crate::schema::Keeps;
 use abi::open::Open;
-use identity_contract::AccountNumber;
+use harness_contract::rooms::ROWS;
+use identity_role::AccountNumber;
 use serde::de::DeserializeOwned;
 use serde_json::{Value, json};
 
@@ -533,11 +534,17 @@ pub(crate) fn untyped_read(tool: &str, input: &mut Value) {
     }
 }
 
-pub(crate) fn offers(files: &[file::Offered]) -> Vec<crate::ToolOffer> {
+// harness's own tools teach a room's address under the name its rows have for whoever keeps the rooms
+fn taught(words: &str, rooms: &str) -> String {
+    words.replace(ROWS, rooms)
+}
+
+/// The tools a model is offered, `rooms` being the program that keeps the rooms.
+pub(crate) fn offers(rooms: &str, files: &[file::Offered]) -> Vec<crate::ToolOffer> {
     let native = CATALOG.iter().map(|entry| crate::ToolOffer {
         name: entry.name.into(),
-        description: entry.description.into(),
-        schema: offered((entry.schema)(), entry.answer).to_string(),
+        description: taught(entry.description, rooms),
+        schema: taught(&offered((entry.schema)(), entry.answer).to_string(), rooms),
     });
     let written = files.iter().map(|tool| crate::ToolOffer {
         name: tool.name.clone(),
@@ -547,13 +554,13 @@ pub(crate) fn offers(files: &[file::Offered]) -> Vec<crate::ToolOffer> {
     native.chain(written).collect()
 }
 
-pub(crate) fn infos() -> Vec<ToolInfo> {
+pub(crate) fn infos(rooms: &str) -> Vec<ToolInfo> {
     CATALOG
         .iter()
         .map(|entry| ToolInfo {
             name: entry.name.into(),
-            description: entry.description.into(),
-            schema: offered((entry.schema)(), entry.answer).to_string(),
+            description: taught(entry.description, rooms),
+            schema: taught(&offered((entry.schema)(), entry.answer).to_string(), rooms),
             writes: entry.writes,
         })
         .collect()

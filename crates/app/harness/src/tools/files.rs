@@ -5,7 +5,7 @@ use std::collections::BTreeMap;
 use ::program::within::{Sealed, filler};
 use ::program::{BlobId, Error, ExecCtx, QueryCtx, not_found, wrong_state};
 use files_trait::{BLOB_KIND, Change, Commit, EntryInfo, Node, Op, Snapshot};
-use identity_contract::AccountNumber;
+use identity_role::AccountNumber;
 use serde_json::{Value, json};
 
 use super::{Run, Write};

@@ -6,12 +6,14 @@ use std::rc::Rc;
 
 use ::program::{Ask as Question, Interface};
 use futures::FutureExt as _;
+use identity_role::Contract as Accounts;
 use mls_client::{Client, Holder, Slot, Stands, answer, enter};
 use mls_keys::{Kept, KeptAt, Names, Store};
-use programs_contract::{Contract as Programs, Filled, Reply as FromPrograms};
+use programs_role::{Contract as Programs, Filled, Reply as FromPrograms};
 use seal::account::{At, RANDOM, seal};
 use seal::recovery::{Opening, SCHEME};
-use valset_contract::{Contract as Valset, Reply as FromValset};
+use validators_role::Contract as Validators;
+use validators_role::mock::Network;
 
 use super::*;
 
@@ -117,18 +119,22 @@ impl mls_view::Device for App {
     }
 
     async fn query<A: Question + 'static>(&self, ask: A) -> Result<A::Reply, Error> {
-        let program = <A::Program as Interface>::NAME;
         let asked: <A::Program as Interface>::Query = ask.into();
-        let answered = match program {
-            <Valset as Interface>::NAME => {
-                abi::encode(&FromValset::EpochValidators(vec![COMPUTER.to_vec()]))
+        let asked = abi::encode(&asked);
+        let answered = match <A::Program as Interface>::NAME {
+            <Validators as Interface>::NAME => {
+                let network = Network::of([COMPUTER.to_vec()]);
+                abi::encode(&network.answer(abi::decode(&asked).unwrap())?)
             }
             <Programs as Interface>::NAME => abi::encode(&FromPrograms::Filled(vec![Filled {
                 role: OPENS_FOR.into(),
                 program: ENCRYPTION.into(),
                 office: false,
             }])),
-            _ => (self.world.chain).query_bytes(program, &abi::encode(&asked))?,
+            <Accounts as Interface>::NAME => {
+                (self.world.chain).query_bytes(identity::PROGRAM, &asked)?
+            }
+            program => self.world.chain.query_bytes(program, &asked)?,
         };
         Ok(A::answer(abi::decode(&answered).unwrap()).unwrap())
     }

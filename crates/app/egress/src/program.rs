@@ -5,7 +5,7 @@ use ::program::{Awaiting, Ctx, Error, ExecCtx, MessageId, Outcome, Program, Quer
 use abi::role::halo::Capability;
 
 use crate::rules::{
-    answer, assign, assigned, end_stream, endpoint, events, expire, hear, lost, open_web, register,
+    answer, assign, assigned, end_stream, endpoint, events, expire, lost, open_web, register,
     request, request_row, sender, servers, service, services, serving, set_endpoint, set_servers,
     unregister, withdraw,
 };
@@ -19,10 +19,13 @@ impl Program for Egress {
     type Query = Query;
     type Reply = Reply;
     const ENDS: &'static str = crate::tools::ENDS;
+    const OWNS: &'static [::program::owns::Owns] = &[egress_contract::state::SERVICES
+        .owned(&[("en", "External services"), ("ko", "외부 서비스")])];
     const ANSWERS: Option<::program::answers::Answers<Query, Reply>> = Some(Query::ANSWERS);
     const IMPLEMENTS: Option<::program::implements::Implements> =
-        Some(::program::implements!(Egress: egress_trait, pending_trait));
+        Some(::program::implements!(Egress: egress_trait, pending_trait, placed_trait));
     const ASKS: ::program::implements::Traits = ::program::asks!();
+    const LANDS_AFTER: &'static [&'static str] = &["halo"];
     const TABLES: &'static [::program::schema::Table] = crate::kept::TABLES;
     const WALKS: &'static [&'static str] =
         &moves::names::<{ crate::upgrade::MOVES.len() }>(crate::upgrade::MOVES);
@@ -131,7 +134,7 @@ impl Awaiting for Egress {
             Op::Rejoin { delivery } => halo_queue::rejoin(&ctx, &delivery).map(drop),
             Op::Withdraw { delivery } => withdraw(&ctx, delivery).await,
             Op::Lost { node, limit } => lost(&ctx, node, limit).await,
-            Op::Hear => hear(&ctx),
+            Op::Hear => Ok(()),
             Op::CarryOn => crate::upgrade::carry_on(&ctx),
         }
     }

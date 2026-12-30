@@ -1,6 +1,6 @@
 //! The id a program runs under now, whichever of its ids it is named by, and what its code says of its
 //! interface: the programs role answers one program's own row for each, so no rename but that program's
-//! is read, and no code.
+//! is read, and no code. And every id it has had.
 use borsh::{BorshDeserialize, BorshSchema, BorshSerialize};
 
 use abi::BlobId;
@@ -18,11 +18,14 @@ use crate::{
 pub enum Read {
     /// The program that runs under a name now, or that a rename moved away from it.
     Program(ProgramId) = 2,
-    /// Sections of the code it runs, each by its name.
-    CarriedBy {
-        program: ProgramId,
+    /// The renames that hold at a height, each as the id before and the id now, the oldest first.
+    Renames(u64) = 12,
+    /// What the code of some programs holds in its sections, each by its name.
+    Carries {
+        programs: Vec<ProgramId>,
         sections: Vec<String>,
-    } = 24,
+        page: Page,
+    } = 34,
 }
 
 /// The role's answer, byte for byte its own reply.
@@ -31,12 +34,33 @@ pub enum Read {
 #[repr(u8)]
 pub enum Reply {
     /// The program's row, or none where nothing runs under the name.
-    Program { height: u64, entry: Option<Entry> } = 2,
-    /// The sections in the order asked, or none where nothing runs under the name.
-    CarriedBy(Option<Vec<Section>>) = 21,
+    Program {
+        height: u64,
+        entry: Option<Entry>,
+    } = 2,
+    Renames(Vec<(ProgramId, ProgramId)>) = 9,
+    /// Those of the programs that run, in the order asked.
+    Carries {
+        items: Vec<Carried>,
+        next: Option<Vec<u8>>,
+    } = 31,
 }
 
-/// What one custom section of a code holds.
+/// Which page of a list, byte for byte the role's own.
+#[derive(Clone, Debug, Default, PartialEq, Eq, BorshSerialize, BorshDeserialize)]
+pub struct Page {
+    pub after: Option<Vec<u8>>,
+    pub limit: Option<u64>,
+}
+
+/// What some sections of one program's code hold, in the order they were asked for.
+#[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize)]
+pub struct Carried {
+    pub program: ProgramId,
+    pub sections: Vec<Section>,
+}
+
+/// What a section holds, or that the code has none, or why it did not read.
 #[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
 pub enum Section {
     Read(Vec<u8>),
@@ -59,27 +83,45 @@ impl QueryCtx {
         Ok(entry.map_or_else(|| program.to_owned(), |entry| entry.program))
     }
 
+    /// Every id the program has had, the one it came under first and the one it runs under now last.
+    /// It reads every rename of the network, so ask it once a name is there that may be one of them.
+    pub fn ids_of(&self, program: &str) -> Result<Vec<ProgramId>, Error> {
+        let now = self.runs_as(program)?;
+        let role = self.env().role(abi::role::PROGRAMS)?.clone();
+        let renames = match self.query(&role, &Read::Renames(self.env().height))? {
+            Reply::Renames(renames) => renames,
+            other => return Err(unexpected_reply(&role, "Renames", &other)),
+        };
+        let mut ids: Vec<ProgramId> = (renames.into_iter())
+            .filter(|(_, to)| *to == now)
+            .map(|(before, _)| before)
+            .collect();
+        ids.push(now);
+        Ok(ids)
+    }
+
     /// The code the program runs now, or none where nothing runs under the name.
     pub fn code_of(&self, program: &str) -> Result<Option<BlobId>, Error> {
         Ok(self.entry_of(program)?.map(|entry| entry.code))
     }
 
     /// The interface the program's code carries, or none where nothing runs under the name or its code
-    /// says none. The role keeps it from the block the code lands in, where reading it out of the code
-    /// would hold up a block for as long as the disk takes.
-    /// That the program asks this shows in no interface: one that links no programs contract names
+    /// says none. Today's programs role keeps it from the block the code lands in, where reading it out of
+    /// the code would hold up a block for as long as the disk takes.
+    /// That the program asks this shows in no interface: one that links no crate of the programs role names
     /// `programs` in `Program::LANDS_AFTER`.
     pub fn schema_of(&self, program: &str) -> Result<Option<Vec<u8>>, Error> {
         let role = self.env().role(abi::role::PROGRAMS)?.clone();
-        let asked = Read::CarriedBy {
-            program: program.to_owned(),
+        let asked = Read::Carries {
+            programs: vec![program.to_owned()],
             sections: vec![schema::SECTION.to_owned()],
+            page: Page::default(),
         };
         let carried = match self.query(&role, &asked)? {
-            Reply::CarriedBy(carried) => carried,
-            other => return Err(unexpected_reply(&role, "CarriedBy", &other)),
+            Reply::Carries { items, .. } => items.into_iter().next(),
+            other => return Err(unexpected_reply(&role, "Carries", &other)),
         };
-        match carried.and_then(|sections| sections.into_iter().next()) {
+        match carried.and_then(|carried| carried.sections.into_iter().next()) {
             Some(Section::Read(schema)) => Ok(Some(schema)),
             Some(Section::Unread(why)) => Err(not_found(why)),
             Some(Section::Absent) | None => Ok(None),
@@ -180,6 +222,7 @@ mod tests {
         let ctx = host.query(env(Origin::Program("p/gov".into())));
         for id in ["gov", "o/gov", "p/gov"] {
             assert_eq!(ctx.runs_as(id).unwrap(), "p/gov");
+            assert_eq!(ctx.ids_of(id).unwrap(), ["gov", "o/gov", "p/gov"]);
             assert!(ctx.sent_by(id).is_ok());
         }
     }

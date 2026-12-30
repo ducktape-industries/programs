@@ -2,7 +2,6 @@
 //! validators, three residents) on a desktop with the network, this node and a peer picked, and on
 //! a phone the list and each page.
 use super::*;
-use abi::open::Open;
 use node_wire::tells::{SlowBlock, SlowBlocksAsk, SlowBlocksPage};
 use node_wire::{storage, traffic};
 use view::testing::{Screen, export_screens};
@@ -33,17 +32,17 @@ fn sheet_status() -> NodeStatus {
     }
 }
 
-fn sheet_valset(cx: &TestAppContext) {
+fn sheet_members(cx: &TestAppContext) {
     let members = (0..MEMBERS)
         .map(|index| {
             let (port, role) = match index < VALIDATORS {
-                true => (44571 + index, valset::Role::Validator),
-                false => (44581 + index - VALIDATORS, valset::Role::Resident),
+                true => (44571 + index, Role::Validator),
+                false => (44581 + index - VALIDATORS, Role::Resident),
             };
-            membership(&key(index), &format!("127.0.0.1:{port}"), role)
+            computer(&key(index), Some(&format!("127.0.0.1:{port}")), role)
         })
         .collect();
-    serve_set(cx, (0..VALIDATORS).map(key).collect(), members);
+    serve_set(cx, members);
     serve_identity(cx, Vec::new(), Vec::new());
 }
 
@@ -233,9 +232,8 @@ fn sheet(touch: bool) -> TestAppContext {
     cx.host().handle::<Tells<tells::Storage>>(sheet_storage);
     cx.host()
         .handle::<Tells<tells::Network>>(|()| Ok(sheet_network()));
-    sheet_valset(&cx);
+    sheet_members(&cx);
     no_computers(&cx);
-    no_storages(&cx);
     cx.open::<Nodes>();
     cx.simulate_touch(touch);
     cx.run_until_parked();
@@ -273,9 +271,8 @@ fn open(state: &str) -> TestAppContext {
             cx.host().never::<Tells<tells::Network>>();
             cx.host().never::<Tells<tells::Traffic>>();
             cx.host().never::<Tells<tells::Storage>>();
-            cx.host().never::<Query<Valset>>();
+            cx.host().never::<Query<Validators>>();
             cx.host().never::<Query<halo_contract::Contract>>();
-            cx.host().never::<Query<blobs_contract::Contract>>();
             cx.open::<Nodes>();
             cx.run_until_parked();
             cx

@@ -12,8 +12,10 @@ mod open_slots;
 mod place;
 mod placements;
 mod program;
+mod read;
 mod rules;
 mod share;
+mod tables;
 #[cfg(test)]
 mod tests;
 mod tools;
@@ -23,6 +25,7 @@ mod waiting;
 use abi::role::halo::REMEMBERED_DAYS;
 pub use halo_contract::*;
 pub use program::Halo;
+pub(crate) use tables::{HEARS, NODES, PLACED_FOR, TERMS};
 
 fn policy_text(policy: &Option<u64>) -> describe::Value {
     describe::Value::text(match policy {
@@ -397,6 +400,21 @@ pub fn describe(op: &Op) -> describe::Description {
             ];
             (
                 format!("Change terms · placement {id}"),
+                fields.into_iter().flatten().collect(),
+            )
+        }
+        Op::Permit {
+            program,
+            add,
+            optional,
+        } => {
+            let fields = [
+                does_if_any("lets it", &add.grants),
+                named("writes to", add.targets.clone()),
+                does_if_any("lets it, where a node's owner also allows it", optional),
+            ];
+            (
+                format!("Let {program} do more on nodes"),
                 fields.into_iter().flatten().collect(),
             )
         }

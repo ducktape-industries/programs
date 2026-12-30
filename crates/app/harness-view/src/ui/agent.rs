@@ -273,7 +273,7 @@ fn actions(
     let edit_name = view.agent_name(agent);
     let edit =
         cx.listener(move |view: &mut Agents, _: &ClickEvent, _, cx| view.edit(&edit_name, cx));
-    let acts = setup.standing != identity_contract::Standing::Revoked;
+    let acts = setup.standing != identity_role::Standing::Revoked;
     let edits = view.offers_an_edit(setup);
     let rename = cx.listener(move |view: &mut Agents, _: &ClickEvent, window, cx| {
         view.arm(Arm::Rename(agent), window, cx)
@@ -613,7 +613,7 @@ fn popup(
     let setup = read.data.ready()?.setup.as_ref()?;
     let standing = setup.standing;
     let agent = menu.agent;
-    let acts = standing != identity_contract::Standing::Revoked;
+    let acts = standing != identity_role::Standing::Revoked;
     let mut items = Vec::new();
     if acts {
         let (slug, word, toggled) = standing_toggle(agent, standing);

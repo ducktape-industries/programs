@@ -9,13 +9,8 @@ abi = { workspace = true }
 base64 = { workspace = true }
 borsh = { workspace = true }
 crosspond-trait = { path = "../../../traits/crosspond" }
-delivery = { workspace = true }
-notifications-contract = { path = "../../attribution/contract" }
+notifications-trait = { path = "../../../traits/notifications" }
 program = { path = "../../../sdk/program" }
-sha2 = { workspace = true }
+push-role = { path = "../../../roles/push" }
 store = { path = "../../../sdk/store" }
 subscriber-trait = { path = "../../../traits/subscriber" }
-
-[dev-dependencies]
-ed25519-dalek = { workspace = true }
-mldsa = { workspace = true }

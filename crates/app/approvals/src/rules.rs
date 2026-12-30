@@ -9,15 +9,16 @@ use ::store::ends::WaitEnd;
 use ::store::glance::{Glance, GlanceMark};
 use ::store::standings::{On, Stage, Standing};
 use abi::open::Later;
-use awaits_contract::{BringTo, Ending, Ends as _, WorkEnd};
-use identity_contract::{
+use awaits_role::{BringTo, Ending, Ends as _, WorkEnd};
+use identity_role::{
     CallsAccount as _, Reading, ReadingAccount as _, account_of, in_person, is_by_guard,
 };
 use notifications_trait::{Relation, Report, Strength};
 use notifier_trait::{Actor, Change, Object, Reason, Words};
+use scheduler_role::again_next_block;
 use subscriber_trait::Announcement;
 use subscriptions_trait::{Hears, Place};
-use valset_contract::{VoteCame as Came, VoteEnd};
+use validators_role::{VoteCame as Came, VoteEnd};
 
 use crate::ahead::{have_it_done, put_to, to_agree};
 use crate::reads::{each_casts_a_vote, ops_read, somebody_signs};
@@ -386,7 +387,7 @@ pub(crate) fn hear_the_votes(ctx: &ExecCtx) -> Result<(), Error> {
     }
     let votes = Place::Role {
         role: abi::role::VALIDATORS.to_owned(),
-        tail: vec![valset_contract::OBJECT.to_owned()],
+        tail: vec![validators_role::OBJECT.to_owned()],
     };
     subscriptions_trait::subscribe(ctx, votes, Hears::All).map(drop)
 }
@@ -415,7 +416,7 @@ fn dropped(
         (Some(after), Target::Vote { role, op }) => {
             let after = Some(after);
             let came = VoteCame::Dropped { why, after };
-            decide_the_rest(ctx, Op::Voted { role, op, came })
+            again_next_block(ctx, &Op::Voted { role, op, came })
         }
         _ => Ok(()),
     }
@@ -426,7 +427,7 @@ fn came_of(
     actor: AccountNumber,
     target: Target,
     refused: Option<String>,
-    goes_on: Option<awaits_contract::AwaitedCall>,
+    goes_on: Option<awaits_role::AwaitedCall>,
 ) -> Result<(), Error> {
     let goes_on = match goes_on {
         Some(call) => ctx.ends_later(call.ticket)?.map(|_| call),
@@ -458,21 +459,10 @@ fn came_of(
                 },
                 None => Op::Decided { role, op, refused },
             };
-            decide_the_rest(ctx, rest)
+            again_next_block(ctx, &rest)
         }
         _ => Ok(()),
     }
-}
-
-fn decide_the_rest(ctx: &ExecCtx, rest: Op) -> Result<(), Error> {
-    let scheduler = ctx.env().role(abi::role::SCHEDULER)?.clone();
-    let next = scheduler_contract::Op::Schedule {
-        height: ctx.env().height.saturating_add(1),
-        target: ctx.env().program.clone(),
-        payload: abi::encode(&rest),
-    };
-    ctx.emit(scheduler, &next, ::program::Reply::None);
-    Ok(())
 }
 
 fn vote_key(ctx: &QueryCtx, target: &Target) -> Vec<u8> {

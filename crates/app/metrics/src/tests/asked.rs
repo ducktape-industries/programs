@@ -235,7 +235,7 @@ fn a_reading_that_broke_off_rests_and_holds_up_no_other() {
         figure: "1".into(),
     };
     let refusal = abi::Refusal::new("out_of_fuel", "the run used all the fuel it had");
-    let refused = scheduler_contract::RunRefused { entry: 1, refusal };
+    let refused = scheduler_role::RunRefused { entry: 1, refusal };
     let refused = Op::WorkRefused { work, refused };
     let by_anybody = world.submit(OTHER, &refused).unwrap_err();
     assert_eq!(by_anybody.code, code::UNAUTHORIZED);

@@ -1,7 +1,7 @@
 //! Reading a network context's folder: its tree, its context.toml's sections and their texts.
 use ::program::{BlobId, Error, Principal, QueryCtx, code};
 use files_trait::{Node, Which};
-use identity_contract::{AccountNumber, Kind, Profile, Standing};
+use identity_role::{AccountNumber, Kind, Profile, Standing};
 
 use serde::Deserialize;
 

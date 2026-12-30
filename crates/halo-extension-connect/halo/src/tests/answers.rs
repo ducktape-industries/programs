@@ -3,12 +3,12 @@
 //! that goes on past its answer.
 use abi::open::Open;
 use abi::role::halo::{QUERY_AT, QueryAt};
-use awaits_contract::WorkEnd;
+use awaits_role::WorkEnd;
 use connect::{CallGlance, CallRow, PageRows, Query, Reply, Stands, TokenView};
 use program::implements::Called;
 use program::kernel::refusal_from;
 use program::{Error, Program, QueryCtx, code, invalid, schema};
-use programs_contract::Section;
+use programs_role::Section;
 use workspace::{Answered, Response};
 
 use super::*;
@@ -74,7 +74,14 @@ fn answered_by(ask: &QueryAsk, resource: &str) -> Vec<u8> {
     if ask.program != connect::PROGRAM {
         let shapes = abi::encode(&schema::interface::<Machines>());
         let sections = vec![Section::Read(shapes), Section::Absent, Section::Absent];
-        return abi::encode(&programs_contract::Reply::CarriedBy(Some(sections)));
+        let carried = programs_role::CarriedSections {
+            program: ask.program.clone(),
+            sections,
+        };
+        return abi::encode(&programs_role::Reply::Carries(PageRows {
+            items: vec![carried],
+            next: None,
+        }));
     }
     let reply = match abi::decode(&ask.query).unwrap() {
         Query::Token { hash } => Reply::Token((hash == hashed(TOKEN)).then(|| TokenView {

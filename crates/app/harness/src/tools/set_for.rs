@@ -2,33 +2,23 @@
 //! sets something of whoever sends it was sent for a person and set the agent's own, and where it has
 //! an account listen, whom a message that tags nobody goes to there.
 use ::program::{AccountNumber, Error, Principal, QueryCtx};
-use conversations_contract::Op as Said;
-use identity_contract::Op as Identity;
 use messaging_trait::{Resource, Which};
-use ownership_contract::Op as Ownership;
 
-use super::Write;
+use super::deeds::Deeds;
 
-/// Read off the writes of a call before they are sent.
+/// Read off what the writes of a call do before they are sent.
 #[derive(Default)]
 pub(crate) struct SetFor {
-    its_senders: Option<&'static str>,
+    its_senders: Option<String>,
     now_heard: Option<Resource>,
 }
 
 impl SetFor {
-    pub(crate) fn of(ctx: &QueryCtx, writes: &[Write]) -> SetFor {
-        let mut set = SetFor::default();
-        for Write {
-            target, payload, ..
-        } in writes
-        {
-            set.its_senders = set
-                .its_senders
-                .or_else(|| its_senders(ctx, target, payload));
-            set.now_heard = set.now_heard.or_else(|| now_heard(target, payload));
+    pub(crate) fn of(does: &[Deeds]) -> SetFor {
+        SetFor {
+            its_senders: does.iter().find_map(Deeds::sets).map(str::to_owned),
+            now_heard: does.iter().find_map(Deeds::listens).cloned(),
         }
-        set
     }
 
     pub(crate) fn said(
@@ -38,40 +28,11 @@ impl SetFor {
         agent: AccountNumber,
     ) -> Result<Vec<(&'static str, Option<String>)>, Error> {
         let sent_by = match self.its_senders {
-            Some(what) => sent_by(ctx, thread, agent, what)?,
+            Some(what) => sent_by(ctx, thread, agent, &what)?,
             None => None,
         };
         let heard_by = self.now_heard.and_then(|place| heard_by(ctx, place));
         Ok(vec![("sent_by", sent_by), ("heard_by", heard_by)])
-    }
-}
-
-// An op of these names no account: what it sets is its sender's.
-fn its_senders(ctx: &QueryCtx, program: &str, payload: &[u8]) -> Option<&'static str> {
-    let env = ctx.env();
-    let fills = |role: &str| env.role(role).is_ok_and(|filled| **filled == *program);
-    if fills(abi::role::IDENTITY) {
-        let op = abi::decode(payload).ok()?;
-        return matches!(op, Identity::Block { .. }).then_some("whom an account blocks");
-    }
-    if fills(abi::role::OWNERSHIP) {
-        let op = abi::decode(payload).ok()?;
-        let default = "the policy an account's new things start on";
-        return matches!(op, Ownership::SetDefault { .. }).then_some(default);
-    }
-    match program {
-        conversations_contract::PROGRAM => match abi::decode(payload).ok()? {
-            Said::Listen { .. } | Said::SetNotices { .. } | Said::Watch { .. } => {
-                Some("what an account hears")
-            }
-            Said::Save { .. } => Some("what an account saves"),
-            _ => None,
-        },
-        chat_contract::PROGRAM => match abi::decode(payload).ok()? {
-            chat_contract::Op::Join { .. } => Some("an account's seat in a room"),
-            _ => None,
-        },
-        _ => None,
     }
 }
 
@@ -97,26 +58,7 @@ fn sent_by(
     )))
 }
 
-fn now_heard(program: &str, payload: &[u8]) -> Option<Resource> {
-    if program != conversations_contract::PROGRAM {
-        return None;
-    }
-    match abi::decode(payload).ok()? {
-        Said::Listen {
-            resource,
-            listening: true,
-        }
-        | Said::ChooseForMany {
-            resource,
-            listening: true,
-            ..
-        } => Some(resource),
-        _ => None,
-    }
-}
-
 fn heard_by(ctx: &QueryCtx, resource: Resource) -> Option<String> {
-    let resource = crate::place_names::resource(ctx, resource).ok()?;
     let listening = crate::messages::hearers(ctx, &resource, Which::Listening).ok()?;
     let agents = listening
         .into_iter()

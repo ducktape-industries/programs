@@ -105,7 +105,7 @@ fn a_streamed_event_reaches_its_requester_as_the_requesters_own_op() {
 
 #[test]
 fn the_programs_role_keeps_at_on_tag_zero_and_asks_hooks_on_tag_five() {
-    use programs_contract::{Query, Reply};
+    use ::programs::{Query, Reply};
     let at = Query::At(7);
     let hooks = Query::Hooks(7);
     assert_eq!(encode(&at), [&[0u8][..], &7u64.to_le_bytes()].concat());
@@ -120,50 +120,5 @@ fn the_programs_role_keeps_at_on_tag_zero_and_asks_hooks_on_tag_five() {
             .unwrap_err()
             .reason,
         reason::PROTOCOL
-    );
-}
-
-#[test]
-fn a_key_answers_to_the_nearest_list_on_it_or_above_it() {
-    use access_contract::{Ownership, Party, Resource, Writers, ancestors, writers};
-    assert_eq!(
-        ancestors("a/b/c").collect::<Vec<_>>(),
-        ["a/b/c", "a/b", "a"]
-    );
-    assert_eq!(
-        ancestors("/home/x").collect::<Vec<_>>(),
-        ["/home/x", "/home"]
-    );
-    let owner = Party::Account(1);
-    let resource = |at: &str| -> Result<Resource, ()> {
-        Ok(match at {
-            "a" => Resource::owned(owner.clone()),
-            "a/b/c" => Resource {
-                owner: Some(Party::Account(2)),
-                default: Some(Ownership::Owner),
-            },
-            _ => Resource::default(),
-        })
-    };
-    let set =
-        |at: &str| -> Result<Option<Ownership>, ()> { Ok((at == "a").then_some(Ownership::Owner)) };
-    let above = writers("a/b", set, resource).unwrap();
-    assert_eq!(
-        above,
-        Writers::Listed {
-            at: "a".into(),
-            owner: Some(owner.clone()),
-            list: Ownership::Owner
-        }
-    );
-    assert!(above.allows(std::slice::from_ref(&owner)));
-    assert!(!above.allows(&[Party::Program("x".into())]));
-    let defaulted = writers("a/b/c", set, resource).unwrap();
-    assert!(defaulted.allows(&[Party::Account(2)]));
-    assert!(!defaulted.allows(std::slice::from_ref(&owner)));
-    assert_eq!(
-        writers("z", set, resource).unwrap(),
-        Writers::Anyone,
-        "no list anywhere is anyone"
     );
 }

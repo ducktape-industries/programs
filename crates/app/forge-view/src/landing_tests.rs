@@ -1,12 +1,13 @@
 //! A link to something said on a change opens the change at those words, wherever in its conversation they
 //! stand, and a reply of the reader's is over once its line is read.
 use super::*;
+use identity_role::Reference;
 use messaging_trait::{Address, Message, plain_text};
 use view::methods::{HostNavigate, HostReturn, HostRoute, Navigation};
 
 type Talks = messaging_trait::Asked;
 type Identities = ProgramQuery<Identity>;
-type Programs = ProgramQuery<programs::Programs>;
+type Programs = ProgramQuery<programs_role::Contract>;
 
 const PHONE: (f32, f32) = (390., 844.);
 const WINDOW: (f32, f32) = (1440., 900.);
@@ -173,7 +174,7 @@ fn a_link_to_an_answer_unfolds_the_answers_it_is_among() {
 fn who_forge_is_comes_late(cx: &TestAppContext) {
     cx.host().handle_or_hold::<Identities>(|query| {
         let is_of_forge = match &query {
-            identity::Query::Faces { accounts } => accounts.contains(&FORGE),
+            identity_role::Query::Who { are } => are.contains(&Reference::Account(FORGE)),
             _ => false,
         };
         (!is_of_forge).then(|| Ok(known(&query)))
@@ -197,18 +198,15 @@ fn what_a_link_leads_to_comes_late(cx: &TestAppContext) {
         }
         Ok(answered)
     });
-    cx.host().handle_or_hold::<Programs>(|query| match query {
-        programs::Query::Roles => Some(Ok(programs::Reply::Roles(abi::Roles::default()))),
-        _ => None,
-    });
+    cx.host().never::<Programs>();
 }
 
 fn what_a_link_leads_to_comes(cx: &TestAppContext) {
     cx.host().handle::<Programs>(|query| {
         let (height, entry) = (1, None);
         Ok(match query {
-            programs::Query::Program(_) => programs::Reply::Program { height, entry },
-            programs::Query::Views { .. } => view::testing::no_view_alone(),
+            programs_role::Query::Program(_) => programs_role::Reply::Program { height, entry },
+            programs_role::Query::Names { names, .. } => programs_role::mock::held(names, None),
             query => panic!("unexpected programs query: {query:?}"),
         })
     });

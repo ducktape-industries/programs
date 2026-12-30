@@ -2,7 +2,11 @@
 //! hands back to its frame through the host's resume. [`run`] checks every rule below.
 
 use abi::Refusal;
-use awaits_contract::{Answer, Call, FrameId, Op, Query, Reply, Ticket, TicketRow};
+use abi::kernel::awaits::{Call, FrameId, Read, TicketRow};
+use abi::open::Open;
+use awaits_role::{
+    Answer, Awaited, AwaitedCall, BringTo, GoesOnAs, Op, OpenCall, Query, Reply, Ticket, WorkEnd,
+};
 use program::kernel::error_from;
 use program::{Env, Error, MockHost, Origin, Principal, Program, Resumed, code};
 
@@ -21,13 +25,14 @@ pub fn run(fixture: &impl Fixture) {
     a_resolve_hands_the_answer_to_the_frame(fixture);
     a_resolve_of_a_ticket_no_longer_open_does_nothing(fixture);
     a_close_drops_the_frames_tickets_alone(fixture);
-    owed_pages_a_targets_open_tickets(fixture);
+    a_work_is_waited_for_from_its_first_answer_to_its_end(fixture);
 }
 
 const CALLER: &str = "caller";
 const ASKED: &str = "oracle";
 const OTHER: &str = "other";
 const HEIGHT: u64 = 10;
+const ABOUT: &str = "@ducktape-industries/forge/programs/change/7";
 
 fn program() -> String {
     MockHost::role(abi::role::AWAITS)
@@ -92,34 +97,28 @@ fn resolve<F: Fixture>(
 }
 
 fn row<F: Fixture>(host: &MockHost, ticket: Ticket) -> Option<TicketRow> {
-    match ask::<F::Program, Reply>(host, &program(), HEIGHT, &Query::Ticket { ticket }) {
-        Ok(Reply::Ticket(row)) => row,
-        other => panic!("awaits: Ticket({ticket}) answers Ticket, not {other:?}"),
-    }
+    let read = abi::kernel::Read::Awaits(Read::Ticket { ticket });
+    let env = from(Origin::Root, HEIGHT);
+    let answer = <F::Program as Program>::kernel_read(&host.query(env), read)
+        .unwrap_or_else(|e| panic!("awaits: the kernel reads ticket {ticket}: {e:?}"));
+    let abi::kernel::awaits::Reply::Ticket(row) = abi::decode(&answer)
+        .unwrap_or_else(|e| panic!("awaits: the answer to the kernel is no reply of its own: {e}"));
+    assert_eq!(
+        waiting::<F>(host, Awaited::Call(ticket)).is_some_and(|call| call.parked),
+        row.is_some(),
+        "awaits: whoever asks reads of ticket {ticket} what the kernel does"
+    );
+    row
 }
 
-fn listed<F: Fixture>(host: &MockHost, query: Query) -> Vec<Ticket> {
-    match ask::<F::Program, Reply>(host, &program(), HEIGHT, &query) {
-        Ok(Reply::Tickets(rows)) => rows.into_iter().map(|row| row.ticket).collect(),
-        other => panic!("awaits: {query:?} answers Tickets, not {other:?}"),
+fn waiting<F: Fixture>(host: &MockHost, on: Awaited) -> Option<OpenCall> {
+    let asked = Query::Waiting { on };
+    match ask::<F::Program, Reply>(host, &program(), HEIGHT, &asked) {
+        Ok(Reply::Waiting(call)) => {
+            call.map(|call| call.read().expect("awaits: a call reads as an OpenCall"))
+        }
+        other => panic!("awaits: {asked:?} answers Waiting, not {other:?}"),
     }
-}
-
-fn owed<F: Fixture>(
-    host: &MockHost,
-    target: &str,
-    after: Option<Ticket>,
-    limit: u32,
-) -> Vec<Ticket> {
-    let target = target.into();
-    listed::<F>(
-        host,
-        Query::Owed {
-            target,
-            after,
-            limit,
-        },
-    )
 }
 
 fn resumed(frame: FrameId, ticket: Ticket, answer: Answer) -> Resumed {
@@ -155,27 +154,27 @@ pub fn the_role_is_the_first_variants<F: Fixture>(_: &F) {
         same_bytes::<<M<F> as Program>::Op>(&m, "Op", &op);
     }
     for query in [
-        Query::Ticket { ticket: 1 },
-        Query::Owed {
-            target: ASKED.into(),
-            after: Some(1),
-            limit: 5,
+        Query::Waiting {
+            on: Awaited::Call(1),
+        },
+        Query::Waiting {
+            on: Awaited::Work {
+                target: ASKED.into(),
+                work: vec![1],
+            },
         },
     ] {
         same_bytes::<<M<F> as Program>::Query>(&m, "Query", &query);
     }
-    let row = TicketRow {
+    let call = OpenCall {
         ticket: 1,
-        frame: 4,
         caller: CALLER.into(),
         target: ASKED.into(),
         opened: HEIGHT,
+        parked: true,
+        later: None,
     };
-    for reply in [
-        Reply::Ticket(Some(row.clone())),
-        Reply::Ticket(None),
-        Reply::Tickets(vec![row]),
-    ] {
+    for reply in [Reply::Waiting(Some(Open::of(&call))), Reply::Waiting(None)] {
         same_bytes::<<M<F> as Program>::Reply>(&m, "Reply", &reply);
     }
 }
@@ -289,37 +288,82 @@ pub fn a_close_drops_the_frames_tickets_alone<F: Fixture>(fixture: &F) {
         "awaits: Close keeps another frame's tickets"
     );
     assert_eq!(host.take_resumes(), [], "awaits: Close resumes nothing");
-    assert_eq!(owed::<F>(&host, ASKED, None, 10), [3]);
 }
 
-pub fn owed_pages_a_targets_open_tickets<F: Fixture>(fixture: &F) {
+fn waits_for<F: Fixture>(host: &MockHost, work: &[u8]) -> Option<Ticket> {
+    let on = Awaited::Work {
+        target: ASKED.into(),
+        work: work.to_vec(),
+    };
+    waiting::<F>(host, on).map(|call| call.ticket)
+}
+
+pub fn a_work_is_waited_for_from_its_first_answer_to_its_end<F: Fixture>(fixture: &F) {
     let host = fixture.host();
-    park::<F>(&host, HEIGHT, 4, &[(1, ASKED), (2, OTHER), (3, ASKED)]);
-    park::<F>(&host, HEIGHT, 5, &[(5, ASKED)]);
+    let work = b"merge 7".to_vec();
+    let later = |ticket| Op::Later {
+        ticket,
+        work: work.clone(),
+        about: Some(ABOUT.into()),
+    };
+    park::<F>(&host, HEIGHT, 4, &[(1, ASKED), (2, ASKED)]);
+    send::<F>(&host, by(ASKED), HEIGHT, &later(1))
+        .unwrap_or_else(|e| panic!("awaits: a call nobody asked the end of is let be: {e:?}"));
     assert_eq!(
-        owed::<F>(&host, ASKED, None, 2),
-        [1, 3],
-        "awaits: Owed pages by limit"
+        waits_for::<F>(&host, &work),
+        None,
+        "awaits: a work no call waits for is not waited for"
     );
+    let hold = Op::Hold {
+        call: AwaitedCall {
+            program: ASKED.into(),
+            ticket: 2,
+        },
+        to: BringTo::Me(vec![9]),
+    };
+    send::<F>(&host, by(CALLER), HEIGHT, &hold)
+        .unwrap_or_else(|e| panic!("awaits: a program asks for the end of a call: {e:?}"));
+    send::<F>(&host, by(ASKED), HEIGHT, &later(2)).unwrap();
     assert_eq!(
-        owed::<F>(&host, ASKED, Some(3), 2),
-        [5],
-        "awaits: Owed resumes after a ticket"
+        waits_for::<F>(&host, &work),
+        Some(2),
+        "awaits: a call waits for the work its answer goes on with"
     );
+    let goes_on = OpenCall {
+        ticket: 2,
+        caller: CALLER.into(),
+        target: ASKED.into(),
+        opened: HEIGHT,
+        parked: true,
+        later: Some(GoesOnAs {
+            work: work.clone(),
+            about: Some(ABOUT.into()),
+        }),
+    };
     assert_eq!(
-        owed::<F>(&host, ASKED, Some(5), 2),
-        Vec::<u64>::new(),
-        "awaits: Owed ends"
+        waiting::<F>(&host, Awaited::Call(2)),
+        Some(goes_on.clone()),
+        "awaits: a call says who called whom, when, and the work it goes on as"
     );
+    resolve::<F>(&host, by(ASKED), 2, Ok(vec![])).unwrap();
+    let answered = OpenCall {
+        parked: false,
+        ..goes_on
+    };
     assert_eq!(
-        owed::<F>(&host, OTHER, None, 10),
-        [2],
-        "awaits: Owed is the target's alone"
+        waiting::<F>(&host, Awaited::Call(2)),
+        Some(answered),
+        "awaits: once answered, it waits for its end alone"
     );
-    resolve::<F>(&host, by(ASKED), 3, Ok(vec![])).unwrap();
+    let end = Op::End {
+        work: work.clone(),
+        outcome: WorkEnd::done("merged"),
+    };
+    send::<F>(&host, by(ASKED), HEIGHT, &end)
+        .unwrap_or_else(|e| panic!("awaits: the program that said later ends its work: {e:?}"));
     assert_eq!(
-        owed::<F>(&host, ASKED, None, 10),
-        [1, 5],
-        "awaits: a resolved ticket is owed no longer"
+        waits_for::<F>(&host, &work),
+        None,
+        "awaits: a work that ended is waited for no longer"
     );
 }

@@ -1,9 +1,8 @@
 //! Each setting's value as the list shows it, the vote a press or an entry starts, and what comes of
 //! it once enough validators agree, or why none can be started.
-use egress_contract as egress;
 use valset::{Motion, NextBlockTime, Op, QueryPolicy, Setting as Voted, Valset};
-use view::methods::{Submit, refusal};
-use view::prelude::*;
+use view::methods::{Query, Submit, refusal};
+use view::wire;
 
 use super::host::*;
 
@@ -26,10 +25,7 @@ fn waiting(motion: &Motion, voters: &[usize]) -> Net {
 #[test]
 fn every_setting_stands_in_the_list_with_its_value() {
     let cx = settings(Net {
-        has_a_logo: true,
-        web: Some(Web::on()),
-        link: Some(Link::on()),
-        releases: Some(Releases::follows_sealpond()),
+        keepers: KEEPERS,
         ..Net::default()
     });
     reads(
@@ -52,9 +48,7 @@ fn every_setting_stands_in_the_list_with_its_value() {
             "Preparing updates",
             "1,024 MB",
             "Web access",
-            "On",
             "Updates from",
-            "sealpond",
             "Logo",
         ],
     );
@@ -62,27 +56,50 @@ fn every_setting_stands_in_the_list_with_its_value() {
 }
 
 #[test]
+fn a_setting_another_program_keeps_is_changed_on_the_screen_of_whichever_fills_its_role() {
+    let settings_of = ["web-access", "updates-from", "logo"]
+        .into_iter()
+        .zip(KEEPERS);
+    for (setting, (_, keeper)) in settings_of {
+        for touch in [false, true] {
+            let mut cx = settings(Net {
+                keepers: KEEPERS,
+                touch,
+                ..Net::default()
+            });
+            press(&mut cx, setting);
+            let framed = format!("network-{setting}");
+            let Some(wire::Node::Embed { link, .. }) = cx.find(&framed) else {
+                panic!("the pane of {setting} frames no screen: {:?}", cx.texts())
+            };
+            assert!(link.ends_with(&format!("/@{keeper}")), "{link}");
+        }
+    }
+}
+
+#[test]
 fn what_the_network_does_not_run_has_no_row() {
-    let cx = settings(Net::default());
+    let cx = settings(Net {
+        halo: false,
+        ..Net::default()
+    });
     has_none(&cx, &["short-link", "updates-from", "web-access", "logo"]);
     assert!(cx.find("block-time").is_some(), "{:?}", cx.texts());
 }
 
 #[test]
-fn a_setting_whose_program_answers_late_pushes_none_down() {
-    let (mut cx, held) = on_chain(Net {
-        has_a_logo: true,
-        web: Some(Web::on()),
-        ..Net::default()
-    });
-    cx.host().never::<Query<egress::Contract>>();
-    press(&mut cx, "network-to-settings");
-    assert!(cx.find("preparing-updates").is_some(), "{:?}", cx.texts());
-    has_none(&cx, &["web-access", "logo"]);
-    egress_reads(&cx, held);
-    cx.host().answer_held::<Query<egress::Contract>>();
-    cx.run_until_parked();
-    reads(&cx, &["Web access", "Logo"]);
+fn the_short_link_is_turned_in_nodes_one_press_away() {
+    for touch in [false, true] {
+        let mut cx = settings(Net {
+            touch,
+            ..Net::default()
+        });
+        press(&mut cx, "short-link");
+        reads(&cx, &["Open Nodes"]);
+        press(&mut cx, "network-to-meeting");
+        assert_eq!(visited(&cx), "duck://wasabi-725bcad1/halo/meet");
+        assert!(sent(&cx).is_empty());
+    }
 }
 
 #[test]
@@ -495,7 +512,7 @@ fn a_setting_whose_rules_have_not_begun_says_what_it_waits_for() {
         has_none(&cx, &[START]);
     }
     press(&mut cx, "network-to-software");
-    assert!(visited(&cx).ends_with("ducktape-industries/updates"));
+    assert!(visited(&cx).ends_with("/software"));
     press(&mut cx, "new-computers");
     assert!(cx.find("network-door-open").is_some(), "{:?}", cx.texts());
 }

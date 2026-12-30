@@ -24,6 +24,8 @@ mls-keys = { path = "../mls-keys" }
 mls-member = { path = "../../lib/mls-member" }
 mls-groups = { path = "../../lib/mls-groups" }
 futures.workspace = true
+# which computers run the network, left beside what recovery words open
+validators-role = { path = "../../roles/validators" }
 
 [dev-dependencies]
 identity = { path = "../../system/identity" }

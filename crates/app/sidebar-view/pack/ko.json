@@ -139,9 +139,9 @@
     "{count, plural, one {Deleted: # item} other {Deleted: # items}} in {app}.",
     "지워지는 것: {app} 앱에서 만든 것 {count}개."
   ],
-  "deleted_pages": [
-    "{count, plural, one {Deleted: # page. You can bring it back from Deleted pages.} other {Deleted: # pages. You can bring them back from Deleted pages.}}",
-    "지워지는 페이지: {count}개. ‘지운 페이지’에서 되살릴 수 있습니다."
+  "deleted_in_app_with_a_way_back": [
+    "{count, plural, one {Deleted: # item in {app}. You can bring it back there.} other {Deleted: # items in {app}. You can bring them back there.}}",
+    "지워지는 것: {app} 앱에서 만든 것 {count}개. 그 앱에서 되살릴 수 있습니다."
   ],
   "describe": [
     "Describe",

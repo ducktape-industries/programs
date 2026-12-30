@@ -1,6 +1,6 @@
 //! The open vote for the network's core names another source than this page was given for the same
 //! files: whom to ask before voting for it too, and both sources (README).
-use valset_contract::protocol::Source;
+use validators_role::protocol::Source;
 use view::Div;
 use view::prelude::*;
 

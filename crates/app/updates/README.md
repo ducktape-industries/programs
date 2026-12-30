@@ -70,10 +70,9 @@ The program that carries the Software page (crates/app/software-view): what a ne
 version of it, and the vote that brings what is new. A page needs a program to ride on, and this one's
 name is on every network that updates its apps from a page, so an update of it reaches them all.
 
-The page starts its votes with valset's `Ask` and has programs land what they bring, `ScheduleTogether`.
-Nothing holds a view to the programs it asks. This program therefore links both contracts, so an update of
-the page lands only where both know what it sends. Where the page is added as a new name nothing judges it, so it
-asks an older network in the words that one knows (software-view's README).
+The page starts its votes with `Propose`, and what one brings lands by `Schedule`. Both are ops of whoever fills
+the roles `validators` and `programs`. The page's code says which of their questions and ops it needs, so an
+update of it lands only where the programs that run know them (software-view's README).
 
 ## Whole and Scheduled
 
@@ -81,20 +80,19 @@ An older page sends a set of apps as one `$bulk`, which core keeps whole or not 
 `Whole`. A change the validators vote is a step that does not refuse: valset counts the vote and takes the
 refusal of the op it passed, so where programs refuses one change of the set, the others would stay
 scheduled without it. `Whole` names every change the frame schedules or cancels, by block, name and code,
-and reads programs `Scheduled` as those steps left it. It applies where all of them stand or none does, and
+and reads what waits at programs (`Changes`) as those steps left it. It applies where all of them stand or none does, and
 refuses where only some do, naming the smaller part, so core undoes the frame. A change that waits already
 with the same code for another block is named with who scheduled it and for which: programs takes the very
 same change sent again as done, so no step refused anything.
 
 `Scheduled` answers which of the changes asked stand.
 
-Both stay while a network can still run the page that sends them. Nothing here sends them now:
-`ScheduleTogether` is one op, and leaves out alone what cannot land. An agent asks the validators for it
-with valset's `Ask`.
+Both stay while a network can still run the page that sends them. Nothing here sends them now: `Schedule` is one
+op, and leaves out alone what cannot land. An agent asks the validators for it with `Propose`.
 
 ## WholeNow
 
-The page votes itself on a network whose valset or programs is from before those two ops, with a
+An older page votes itself on a network that knows neither of those two ops, with a
 `ScheduleOverIn` for each change. That one counts its blocks from the vote that passes it, so nobody can name the
 block, and `WholeNow` names the changes by name and code alone: it applies where all of them wait for one
 block, and refuses where only some do, so core undoes the frame.
@@ -109,8 +107,8 @@ Somebody who wants an app that is not here looks for what it does, and nothing o
 runs. So `LinksFound { text, page }`, which a search asks of every program (`store::found`), answers the apps of the
 founding's catalog (`crates/sdk/founding/catalog.toml`, read by `build.rs`) that neither run nor stand listed here, by
 their titles and then by their lines. `Offered { page }` answers all of them, for an agent that is asked what there is to add: a
-person sees them at the end of the page's list. `programs` says which are here, as it is asked (`Standing`), so nothing is
-kept.
+person sees them at the end of the page's list. The programs role says which are here, as it is asked (`Names`), so nothing
+is kept.
 
 The catalog a node offers is the node's, and only the page reads it. What this program knows is the catalog of the
 release it was built with. Where the two differ, the link opens Software at its list, which says that the node offers no

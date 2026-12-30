@@ -8,6 +8,7 @@ use borsh::{BorshDeserialize, BorshSchema, BorshSerialize};
 pub use crate::read_contract::*;
 pub use crate::review_contract::*;
 pub use ::program::Principal;
+pub use forge_trait::{CheckState, CommitStatus, Revision, Verdict, Watched};
 pub use store::{PageRequest, PageResponse, PageRows};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
@@ -185,7 +186,7 @@ pub enum Op {
     },
     #[tool_op(ends = at_once, description = "Let in only what was reviewed, in this repository from now on and for its owner too: a change merges once a reviewer it names, other than its author, approved its source head and sent no RequestChanges after (the target may have moved since), and pushes to the head and to the protected branches (Protect) are refused, so nothing gets there but by such a merge. A branch that isn't there yet takes its first push. required false ends it. Whoever may change the repository's settings.", example = crate::examples::require_review)]
     RequireReview { repo: String, required: bool } = 29,
-    #[tool_op(ends = at_once, description = "Merge only what passed this check, in this repository from now on: MergeAsk then lands a change once the commit it builds has a Passed status in context from reporter, and Merge, SquashMerge and pushes to a protected branch are refused. context is the check's name, which forge-ci makes of the workflow file and its job (tests.toml#unit); reporter is the account whose word counts, forge-ci's own (identity's OfProgram answers it), or forge's, which stands for whatever program fills the role ci. Require a check only once its workflow file is on the target branch, or no change could pass. Refused for a check of forge-ci's while forge-ci is not turned on for the repository. required false ends it: changes merge without it, and the check goes on running until forge-ci's Withdraw turns it off, as the answer's still_runs then says. Whoever may change the repository's settings.", returns = OpReply, example = crate::examples::require_status)]
+    #[tool_op(ends = at_once, description = "Merge only what passed this check, in this repository from now on: MergeAsk then lands a change once the commit it builds has a Passed status in context from reporter, and Merge, SquashMerge and pushes to a protected branch are refused. context is the check's name, which forge-ci makes of the workflow file and its job (tests.toml#unit); reporter is the account whose word counts, forge-ci's own (identity's Who, by its program, answers it), or forge's, which stands for whatever program fills the role ci. Require a check only once its workflow file is on the target branch, or no change could pass. Refused for a check of forge-ci's while forge-ci is not turned on for the repository. required false ends it: changes merge without it, and the check goes on running until forge-ci's Withdraw turns it off, as the answer's still_runs then says. Whoever may change the repository's settings.", returns = OpReply, example = crate::examples::require_status)]
     RequireStatus {
         repo: String,
         context: String,
@@ -219,9 +220,9 @@ pub enum Op {
         after: Option<Vec<u8>>,
         limit: u64,
     },
-    #[tool_op(ends = at_once, description = "Only the ownership program has a reason to send it: an item of forge's was handed over, so forge reads the repository's owner again from ownership's record and lists it under them. An event about any other item changes nothing. Any account may, since only the record says whose it is.", example = crate::examples::transferred)]
-    Transferred { event: ownership_contract::KeyEvent } = 53,
-    #[tool_op(ends = at_once, description = "Limit how many bytes a new file in git holds on this network, in every repository, or lift the limit with null; a founding sets none. From then on whatever would store a larger file (a push, a commit, a merge, a rebase) is refused whole, naming the file's path, its size and the limit. A file forge stores already stays: it reads, it clones and a push may bring it again. The validators' vote or an account holding forge's name (programs Owner). FileLimit answers it.", example = crate::examples::set_file_limit)]
+    #[tool_op(ends = at_once, description = "What an ownership program that was built before the trait `resource` told it (changed_hands) sends: an item of forge's was handed over, so forge reads the repository's owner again from ownership's record and lists it under them. An event about any other item changes nothing. Any account may, since only the record says whose it is.", example = crate::examples::transferred)]
+    Transferred { event: KeyEvent } = 53,
+    #[tool_op(ends = at_once, description = "Limit how many bytes a new file in git holds on this network, in every repository, or lift the limit with null; a founding sets none. From then on whatever would store a larger file (a push, a commit, a merge, a rebase) is refused whole, naming the file's path, its size and the limit. A file forge stores already stays: it reads, it clones and a push may bring it again. The validators' vote or an account holding forge's name (programs' Names). FileLimit answers it.", example = crate::examples::set_file_limit)]
     SetFileLimit { bytes: Option<u64> },
     #[tool_op(ends = at_once, description = "For a git client that breaks off an upload: give up what you staged in repo, every upload of yours there still under way. What nothing else names then goes over the next blocks. Returns whether more of yours is left there than one run dropped: send it again while it answers true.", returns = bool, example = crate::examples::unstage)]
     Unstage { repo: String },
@@ -245,7 +246,7 @@ pub enum Op {
     MergeStageRefused {
         repo: String,
         into: Vec<u8>,
-        refused: scheduler_contract::RunRefused,
+        refused: scheduler_role::RunRefused,
     },
     #[tool_op(ends = at_once, description = "Change what you changed of a change and leave the rest as it stands by now. title sets it. body names in over the whole body you wrote yours from, as forge_change showed it, and in text the whole new one: what you changed of it goes into the body that stands by now, so nothing someone else wrote since is lost, and where you both changed the same words both are there, theirs first. Given a piece of the body as over, it finds nothing to replace and adds text at the end. add asks more reviewers and remove takes some off; whoever else is asked stays. An op that changes nothing by then writes and tells nothing; one that asks for no change at all is refused. Its author, or whom they let in on it.", returns = OpReply, example = crate::examples::amend)]
     ChangeAmend {
@@ -385,13 +386,6 @@ pub fn owned_change_key(repo: &str, n: u64) -> Vec<u8> {
     crate::tables::AUTHORSHIP.key(&(repo.to_owned(), n))
 }
 
-pub const OWNED: [&str; 4] = [
-    <crate::Review as store::Kind>::KIND,
-    <crate::tables::Authorship as store::Kind>::KIND,
-    <crate::tables::Custody as store::Kind>::KIND,
-    <crate::tables::SettingsCustody as store::Kind>::KIND,
-];
-
 pub fn space_key(account: ::program::AccountNumber) -> String {
     format!("~{account}")
 }
@@ -413,17 +407,7 @@ pub fn repo_segments(repo: &str) -> Vec<&str> {
 }
 
 pub fn repo_in(tail: &[String]) -> Option<(String, &[String])> {
-    let [first, rest @ ..] = tail else {
-        return None;
-    };
-    if valid_repo_name(first) {
-        return Some((first.clone(), rest));
-    }
-    let [name, rest @ ..] = rest else {
-        return None;
-    };
-    let spaced = format!("{first}/{name}");
-    valid_repo_name(&spaced).then_some((spaced, rest))
+    forge_trait::links::repo_in(tail).filter(|(repo, _)| valid_repo_name(repo))
 }
 
 /// A key forge names in the access program.
@@ -724,7 +708,7 @@ pub enum Query {
     #[ask(Reply::OwnedRepos { height: u64, page: PageResponse<RepoCard> })]
     #[tool_query(description = "One owner's repositories but the archived ones, by latest activity, each as RepoCards shows it. The owner is whom the ownership role records now: an account, a program (read as the account it acts as), a group or the validators' vote; a repository handed over is listed under its new owner, though its record's owner stays the account that created it. Refused where the repositories made before forge kept this list are not all indexed yet (the walk an upgrade starts). Limits run 1 to the founded page size.", example = crate::examples::owned_repos)]
     OwnedRepos {
-        owner: ownership_contract::Party,
+        owner: ownership_role::Party,
         page: PageRequest,
     },
     #[ask(Reply::FileLimit { height: u64, bytes: Option<u64> })]
@@ -782,7 +766,7 @@ pub enum Query {
     #[tool_query(description = "Why change n of repo does not merge, or how it would now. way is Blocked, with why; Waiting, in its merge line; or the op that merges it where it stands, by its name and with the heads it expects: Merge (the target fast-forwards, its result the source's commit), SquashMerge, or MergeAsk where the repository requires statuses, which merges it in either other case too. Beside it, whether the repository merges only what a named reviewer approved, and why the change, still open, last left its merge line. It judges the change, not you: whether you may merge is Admits', and whether a squash conflicts is found by the op that builds it.", example = crate::examples::merge_standing)]
     MergeStanding { repo: String, n: u64 },
     #[ask(Reply::Access { height: u64, push: Guarded, settings: Guarded })]
-    #[tool_query(description = "Who owns repo and how its owner lets someone in: the key of the ownership program that a push answers to and the one a change of its settings does, each with its owner and the policy it is linked to, null where nothing guards it and anyone may. The owner lets an account push, or stops letting it, with ownership's AmendItem of the push key, program being this one, and hands the repository over with Transfer of every key it has. A repository from before settings had a key of their own answers the push key twice: whoever is let in there may change its settings too, and it is handed over once. Whether one account may is Admits'.", example = crate::examples::access)]
+    #[tool_query(description = "Who owns repo and how its owner lets someone in: the key of the ownership program that a push answers to and the one a change of its settings does, each with its owner and the policy it is linked to, null where nothing guards it and anyone may. The owner lets an account push, or stops letting it, with ownership's LetWrite of the push key, program being this one, and hands the repository over with Transfer of every key it has. A repository from before settings had a key of their own answers the push key twice: whoever is let in there may change its settings too, and it is handed over once. Whether one account may is Admits'.", example = crate::examples::access)]
     Access { repo: String },
     #[ask(Reply::LinkEnds(::store::ends::Endings))]
     #[tool_query(description = "What ends a wait at each of the link paths given, for whoever is about to wait there, a page at a time: <repo>/change/<n> Comes while the change is open and Came once it is merged or closed; <repo>/commit/<commit>/check/<context> Comes until that check has ended there, and <repo>/commit/<commit> until every check told of there has; <repo> and <repo>/ref/<ref> always Comes, at the next move of a ref. Null for a path where nothing ends a wait. An omitted limit answers one path.", example = crate::examples::link_ends)]
@@ -795,7 +779,7 @@ pub enum Query {
         page: PageRequest,
     },
     #[ask(Reply::MergeAskedAt(Option<u64>))]
-    #[tool_query(description = "The height at which the merge of change n was asked for: the MergeAsk, Merge or SquashMerge that landed it, or that waits in its merge line. A merge line lands a change long after that, so whoever wants to know whether the person who merged it sent that op themselves asks identity's HadSent with this height. Null while no merge was asked for, and for a change that landed before forge kept it.", example = crate::examples::merge_asked_at)]
+    #[tool_query(description = "The height at which the merge of change n was asked for: the MergeAsk, Merge or SquashMerge that landed it, or that waits in its merge line. A merge line lands a change long after that, so whoever wants to know whether the person who merged it sent that op themselves asks identity's DoneBy with this height. Null while no merge was asked for, and for a change that landed before forge kept it.", example = crate::examples::merge_asked_at)]
     MergeAskedAt { repo: String, n: u64 },
     #[ask(Reply::LinkThings(::store::things::Things))]
     #[tool_query(description = "The change or repository each link into forge is in, as a line of a list keeps it, a page at a time: a change and what is said on it answer the change, by its repository, number and title; any other place in a repository answers the repository by its name. Null for what forge has none of.", example = crate::examples::link_things)]
@@ -809,6 +793,9 @@ pub enum Query {
     #[ask(Reply::LivesAt(Option<String>))]
     #[tool_query(description = "The link of the repository that this one copies, such as a mirror's on the linked network; null where it lives here. No change is opened in a copy.", example = crate::examples::lives_at_asked)]
     LivesAt { repo: String },
+    #[ask(Reply::ClosedAt(Option<u64>))]
+    #[tool_query(description = "The height at which change n was closed without a merge, which with identity's DoneBy says whether the person it names as closing it sent that op themselves. Null for a change that isn't closed, and for one closed before forge kept it.", example = crate::examples::closed_at)]
+    ClosedAt { repo: String, n: u64 },
 }
 
 impl Query {
@@ -882,6 +869,7 @@ impl Query {
             | Query::Unreached
             | Query::MergeLeft { .. }
             | Query::MergeAskedAt { .. }
+            | Query::ClosedAt { .. }
             | Query::RepoCount
             | Query::FileLimit
             | Query::Words { .. }
@@ -953,6 +941,7 @@ impl Query {
             | Query::Unreached
             | Query::MergeLeft { .. }
             | Query::MergeAskedAt { .. }
+            | Query::ClosedAt { .. }
             | Query::RepoCount
             | Query::FileLimit
             | Query::Words { .. }
@@ -1217,6 +1206,7 @@ pub enum Reply {
     LinksFound(::store::found::Found),
     LinksInside(::store::found::Inside),
     LivesAt(Option<String>),
+    ClosedAt(Option<u64>),
 }
 
 #[derive(Clone, Debug, Default, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
@@ -1519,118 +1509,6 @@ pub enum OpReply {
         required: bool,
         still_runs: Option<String>,
     },
-}
-
-#[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
-#[repr(u8)]
-#[borsh(use_discriminant = true)]
-pub enum Watched {
-    Moved {
-        repo: String,
-        reference: Vec<u8>,
-        old: Option<String>,
-        new: Option<String>,
-        by: Option<Principal>,
-    },
-    Opened {
-        repo: String,
-        n: u64,
-        from: Revision,
-        into: Vec<u8>,
-        head: String,
-        by: Principal,
-    },
-    Closed {
-        repo: String,
-        n: u64,
-        by: Principal,
-    } = 3,
-    Merged {
-        repo: String,
-        n: u64,
-        oid: String,
-        by: Principal,
-    },
-    Reviewed {
-        repo: String,
-        n: u64,
-        id: u64,
-        verdict: Verdict,
-        by: Principal,
-    },
-    Dispatched {
-        repo: String,
-        event_type: String,
-        payload: Vec<u8>,
-        commit: String,
-        by: Principal,
-    } = 7,
-    Status {
-        repo: String,
-        commit: String,
-        status: CommitStatus,
-    },
-    Edited {
-        repo: String,
-        n: u64,
-        asked: Vec<Principal>,
-        by: Option<Principal>,
-    },
-    Head {
-        repo: String,
-        n: u64,
-        head: String,
-        by: Option<Principal>,
-    },
-    /// The squash of change n, front of into's merge line, built on into's head as commit.
-    Staged {
-        repo: String,
-        n: u64,
-        into: Vec<u8>,
-        commit: String,
-    },
-    /// Change n left into's merge line without landing, and why.
-    Left {
-        repo: String,
-        n: u64,
-        into: Vec<u8>,
-        reason: String,
-    },
-}
-
-// A commit's status in one context, as its reporter sees it; Errored means the checker or what
-// it runs on broke, Superseded that a newer run took its place before it ended.
-#[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
-pub enum CheckState {
-    Pending,
-    Passed,
-    Failed,
-    Errored,
-    /// A newer run took its place: `by` is the commit that run checks, none when nothing did.
-    Superseded {
-        by: Option<String>,
-    },
-}
-
-impl CheckState {
-    pub fn word(&self) -> &'static str {
-        match self {
-            CheckState::Pending => "pending",
-            CheckState::Passed => "passed",
-            CheckState::Failed => "failed",
-            CheckState::Errored => "errored",
-            CheckState::Superseded { .. } => "superseded",
-        }
-    }
-}
-
-#[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
-pub struct CommitStatus {
-    pub reporter: Principal,
-    pub context: String,
-    pub state: CheckState,
-    pub url: Option<String>,
-    pub height: u64,
 }
 
 /// A change waiting in a merge line: its number, the source head it was asked at, who asked.

@@ -45,7 +45,6 @@
     "note_shows": "They see it as it stands then, with what is changed later, and nothing else here.",
     "nothing_opened_ask_again": "Nothing was opened. You can ask again.",
     "nothing_opens_without_approval": "On {network} nothing opens to people outside without approval.",
-    "once_approved_copy_it_here": "Once it is approved, open this window again and copy the link here. Nothing opens before that.",
     "opened_by": "Opened by {name}",
     "opened_by_account": "Opened by account {account}",
     "opened_with_approval": "Opened with approval",

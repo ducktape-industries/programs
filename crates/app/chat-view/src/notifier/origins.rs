@@ -2,7 +2,8 @@
 //! the host keeps beside the positions. The positions an earlier build kept go to the host first.
 use std::collections::{BTreeMap, BTreeSet};
 
-use conversations_contract::ReadPosition;
+use abi::open::Open;
+use messaging_trait::ReadTo;
 use view::Task;
 use view::methods::{
     NotifySeenAll, PartRead, ReadPart, ReadPlace, ReadStart, StartReadDisplay, TellShown, Unseen,
@@ -21,7 +22,7 @@ pub(super) struct Origins {
 }
 
 type Kept = (
-    Option<BTreeMap<String, ReadPosition>>,
+    Option<BTreeMap<String, ReadTo>>,
     Option<BTreeMap<String, u64>>,
 );
 
@@ -46,7 +47,7 @@ impl ChatNotices {
     fn carry_kept(&mut self, cx: &mut Context<Self>) {
         let host = cx.host();
         let [places, reads] = kept_keys(&self.session.signer);
-        let places = view::store::get::<BTreeMap<String, ReadPosition>>(&host, &places);
+        let places = view::store::get::<BTreeMap<String, ReadTo>>(&host, &places);
         let reads = view::store::get::<BTreeMap<String, u64>>(&host, &reads);
         let kept = async move { Ok((places.await?, reads.await?)) };
         let carrying = cx.land(kept, |notices, kept: Result<Kept, Error>, cx| {
@@ -56,7 +57,7 @@ impl ChatNotices {
                     let mut positions = places.unwrap_or_default();
                     for (room, cursor) in reads.unwrap_or_default() {
                         let position = positions.entry(room).or_default();
-                        position.join(&ReadPosition::at(cursor));
+                        position.join(&ReadTo::at(cursor));
                     }
                     notices.hand_over(positions, cx);
                 }
@@ -69,7 +70,7 @@ impl ChatNotices {
         self.origins.reading = Some(carrying);
     }
 
-    fn hand_over(&self, positions: BTreeMap<String, ReadPosition>, cx: &mut Context<Self>) {
+    fn hand_over(&self, positions: BTreeMap<String, ReadTo>, cx: &mut Context<Self>) {
         let host = cx.host();
         host.notify::<NotifySeenAll>(());
         for (room, position) in positions {
@@ -121,14 +122,13 @@ impl ChatNotices {
             return;
         }
         let resources = unread.iter().map(|room| crate::place::resource(room));
-        let heads = cx.host().query(conversations_contract::ask::Heads {
-            resources: resources.collect(),
-        });
+        let asked = crate::rooms::spoken_in(resources.collect());
+        let heads = cx.host().query(asked);
         let beginning = cx.land(heads, move |notices, heads, cx| {
             notices.origins.reading = None;
             let heads: BTreeMap<String, u64> = match heads {
-                Ok(heads) => (heads.into_iter())
-                    .filter_map(|(room, head)| Some((chat_contract::room_of(&room.key())?, head)))
+                Ok(heads) => (heads.items.iter().filter_map(Open::read))
+                    .filter_map(|head| Some((crate::queries::room_of(&head)?, head.newest?)))
                     .collect(),
                 Err(refusal) => {
                     return log_refused(cx, "the listed rooms' newest messages", &refusal);

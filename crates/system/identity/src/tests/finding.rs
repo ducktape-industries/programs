@@ -1,7 +1,7 @@
 // Finding an account by its name, and showing a few of many: neither reads the accounts it does
 // not answer, and both answer the same on a network whose accounts are not listed by name yet.
 use abi::open::Open;
-use identity_contract::{Being, Face, Reference, Sort};
+use identity_contract::{Being, Face, Known, Reference, Sort};
 
 use super::renames::{follow, register};
 use super::*;
@@ -268,10 +268,13 @@ fn a_reader_that_narrows_those_found_lists_them_as_the_program_does() {
         let agents = ["The King", "king", "Lee Kimball", "king-kim"];
         let agents = agents.map(|name| create_agent(&store, ALICE, name));
         let numbers = [vec![ada, kim], agents.to_vec()].concat();
-        let every: Vec<Face> = faces(&store, &numbers).into_iter().flatten().collect();
+        let every = numbers
+            .iter()
+            .map(|number| Known::of(&get(&store, *number)));
+        let every: Vec<Known> = every.collect();
         for starts in ["k", "K", "ki", "kim", "king", "l", "lee k", "nobody"] {
             let narrowed = identity_contract::name::found(every.clone(), starts);
-            let narrowed: Vec<String> = narrowed.into_iter().map(|face| face.name).collect();
+            let narrowed: Vec<String> = narrowed.into_iter().map(|known| known.name).collect();
             assert_eq!(narrowed, found(&store, starts), "{starts}");
         }
     }

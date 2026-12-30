@@ -2,7 +2,7 @@
 //! while the op runs and told in calls at its end, before it answers. A refusal undoes nothing here:
 //! it is said on the commit it was about, and takes a staged change out of its merge line.
 use ::program::{Ctx, Error, ExecCtx, Ticket};
-use awaits_contract::{AwaitedCall, BringTo, Ends as _};
+use awaits_role::{AwaitedCall, BringTo, Ends as _};
 use forge_ci_contract::Op;
 
 use crate::ends::Work;

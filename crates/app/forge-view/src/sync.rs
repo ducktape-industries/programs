@@ -242,8 +242,7 @@ impl Forge {
             move |forge: &mut Forge| forge.messages.get_mut(&held),
             cx,
         );
-        self.messages
-            .insert(talk, lines.on_moved(Forge::settle_via));
+        self.messages.insert(talk, lines);
     }
 
     pub(crate) fn show_earlier_lines(&mut self, cx: &mut Context<Self>) {
@@ -466,6 +465,7 @@ impl Forge {
         }];
         wanted.extend(self.merge_query());
         wanted.extend(self.merge_asked_query());
+        wanted.extend(self.closed_at_query());
         let (Some(_), Some(_)) = (self.change(), self.endpoints()) else {
             return wanted;
         };

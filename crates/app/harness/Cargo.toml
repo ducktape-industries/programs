@@ -16,19 +16,19 @@ pending-trait = { path = "../../traits/pending" }
 asker-trait = { path = "../../traits/asker" }
 runner-trait = { path = "../../traits/runner" }
 crosspond-trait = { path = "../../traits/crosspond" }
-scheduler-contract = { path = "../../system/scheduler/contract" }
+scheduler-role = { path = "../../roles/scheduler" }
 sentence = { path = "../../sdk/sentence" }
 # the end of every op an agent sends is asked of awaits
-awaits-contract = { path = "../../system/awaits/contract" }
-programs-contract = { path = "../../system/programs/contract" }
-valset-contract = { path = "../../system/valset/contract" }
-identity-contract = { path = "../../system/identity/contract" }
+awaits-role = { path = "../../roles/awaits" }
+programs-role = { path = "../../roles/programs" }
+validators-role = { path = "../../roles/validators" }
+identity-role = { path = "../../roles/identity" }
 # a tool file's `workspace` step: a tool used on a computer
 workspace-trait = { path = "../../traits/workspace" }
 # what a program may do on computers, for the ops of an agent that does its turns whole
-halo-contract = { path = "../../system/halo/contract" }
-ownership-contract = { path = "../../system/ownership/contract" }
-access-contract = { path = "../../system/access/contract" }
+halo-role = { path = "../../roles/halo" }
+ownership-role = { path = "../../roles/ownership" }
+access-role = { path = "../../roles/access" }
 abi = { workspace = true }
 blob = { workspace = true }
 design = { path = "../../sdk/design" }
@@ -40,14 +40,14 @@ program = { path = "../../sdk/program" }
 # `#[derive(program::Ask)]`: each query asked alone, typed by its reply
 # with what programs find by a text, as `network_search` asks it over their schemas
 store = { path = "../../sdk/store", features = ["json"] }
-# the approvals role's interface: a refusal ends with the request that asks for the signature
-approvals-contract = { path = "../approvals/contract" }
-# the notifications role's interface: the changes its program hands harness about an agent
-chat-contract = { path = "../chat/contract" }
-conversations-contract = { path = "../conversations/contract" }
+# a refusal ends with the request that asks for the signature
+approvals-trait = { path = "../../traits/approvals" }
+# the rooms agents talk in, and what an op an agent sends does there, whoever keeps them
+rooms-trait = { path = "../../traits/rooms" }
+deeds-trait = { path = "../../traits/deeds" }
 # a voice's words, waited for before a request that shows them
 transcripts-trait = { path = "../../traits/transcripts" }
-# every post, as conversations announces it at its own address
+# every post, as whoever keeps the conversations announces it at its own address
 subscriber-trait = { path = "../../traits/subscriber" }
 messaging-trait = { path = "../../traits/messaging" }
 resource-trait = { path = "../../traits/resource" }
@@ -74,6 +74,8 @@ toml = { workspace = true }
 [dev-dependencies]
 # a second program in the `messaging` role, which knows nothing of the conversations program
 other-messaging = { path = "../../lib/other-messaging" }
+# and one in the `rooms` role, which knows nothing of chat
+other-rooms = { path = "../../lib/other-rooms" }
 # how long a text may be before a tool answers its outline
 text-reads = { path = "../../lib/text-reads" }
 # a picture's bytes in the body a provider is sent

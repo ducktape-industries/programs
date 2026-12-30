@@ -24,11 +24,11 @@ messaging-trait = { path = "../../traits/messaging" }
 ducklink = { workspace = true }
 files-trait = { path = "../../traits/files" }
 forge-contract = { path = "../forge/contract" }
-identity-contract = { path = "../../system/identity/contract" }
+identity-role = { path = "../../roles/identity" }
 # who runs a check whose job names no account, and how its run is stopped
 pending-trait = { path = "../../traits/pending" }
 runner-trait = { path = "../../traits/runner" }
-scheduler-contract = { path = "../../system/scheduler/contract" }
+scheduler-role = { path = "../../roles/scheduler" }
 # where a check's end is announced
 subscriptions-trait = { path = "../../traits/subscriptions" }
 # where a workflow file listens
@@ -38,14 +38,14 @@ figures-trait = { path = "../../traits/figures" }
 sentence = { path = "../../sdk/sentence" }
 
 # how whoever asked for checks hears of their end
-awaits-contract = { path = "../../system/awaits/contract" }
+awaits-role = { path = "../../roles/awaits" }
 
 [build-dependencies]
 sentences = { path = "../../sdk/sentences" }
 
 [dev-dependencies]
 other-messaging = { path = "../../lib/other-messaging" }
-programs-contract = { path = "../../system/programs/contract" }
+programs-role = { path = "../../roles/programs" }
 serde_json = { workspace = true }
 forge = { path = "../forge" }
 gitcore = { workspace = true }

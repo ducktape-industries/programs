@@ -1,6 +1,7 @@
 //! Chat names the room it shows, on screen or not, and follows the host. Only a legacy migration
 //! tells a cursor.
 use super::*;
+use messaging_trait::Level;
 
 #[test]
 fn the_room_stays_named_while_the_pane_is_off_screen() {
@@ -44,23 +45,7 @@ fn a_pane_names_its_room_without_posting_or_claiming_to_have_read_it() {
     );
     answer_both(&cx.host(), |query| {
         Ok(match query {
-            Asked::Talk(conversations::Query::Roots {
-                at:
-                    conversations::Address {
-                        resource: conversations::Resource { id: channel_id, .. },
-                        ..
-                    },
-                ..
-            }) => Answer::Talk(conversations::Reply::Roots(page(
-                (1..=2)
-                    .map(|seq| MsgRow {
-                        root_key: ::chat::room(&channel_id).key(),
-                        ..row(seq, 8, "a message")
-                    })
-                    .collect(),
-            ))),
             Asked::Chat(Query::Members { .. }) => Answer::Chat(Reply::Members(page(Vec::new()))),
-            query @ Asked::Talk(conversations::Query::MessagesAroundAt { .. }) => chat_reply(query),
             Asked::Chat(Query::Peer { .. }) => Answer::Chat(Reply::Peer(None)),
             Asked::Chat(Query::Rooms { .. }) => Answer::Rooms(page(vec![
                 channel("general", "General", 3),
@@ -100,7 +85,7 @@ fn the_hosts_read_place_is_the_panes_position() {
     let mut cx = TestAppContext::new();
     configure(&mut cx);
     super::seen::earlier_host(&mut cx);
-    let mut position = conversations::ReadPosition::at(1);
+    let mut position = messaging_trait::ReadTo::at(1);
     position.timeline = 3;
     position.threads.insert(2, 4);
     cx.host().stream::<WatchReadPlaces>().hold(ReadPlaces {
@@ -138,7 +123,7 @@ fn a_read_another_pane_told_the_host_joins_this_panes_position() {
     seat(&mut cx);
     places.hold(place(3, vec![(2, 4)]));
     cx.run_until_parked();
-    let mut joined = conversations::ReadPosition::at(1);
+    let mut joined = messaging_trait::ReadTo::at(1);
     joined.timeline = 3;
     joined.threads.insert(1, 2);
     joined.threads.insert(2, 4);
@@ -147,19 +132,7 @@ fn a_read_another_pane_told_the_host_joins_this_panes_position() {
 
 #[test]
 fn the_details_choose_a_rooms_notices() {
-    use view::methods::Submit;
     let (mut cx, _view) = opened();
-    answer_both(&cx.host(), |query| {
-        Ok(match query {
-            Asked::Talk(conversations::Query::Notices { .. }) => {
-                Answer::Talk(conversations::Reply::Notices(page(vec![(
-                    ::chat::room("general"),
-                    conversations::Notices::Mentions,
-                )])))
-            }
-            query => chat_reply(query),
-        })
-    });
     cx.simulate_click("chat-room-details");
     cx.run_until_parked();
     let group = cx.interactivity("chat-details-notices").role;
@@ -172,9 +145,11 @@ fn the_details_choose_a_rooms_notices() {
     assert_eq!(checked(&cx, "all"), Some(view::Toggled::False));
     assert!(cx.has_text("Every new message, in every thread too"));
 
-    let sent = |cx: &TestAppContext| {
-        cx.host()
-            .requests::<Submit<::conversations::Conversations>>()
+    let sent = |cx: &TestAppContext| cx.host().requests::<Submit<messaging_trait::Asked>>();
+    let hears = |level| messaging_trait::Op::Hear {
+        accounts: vec![7],
+        resource: chat::room("general"),
+        level,
     };
     let before = sent(&cx).len();
     cx.simulate_focus("chat-details-notices");
@@ -186,13 +161,7 @@ fn the_details_choose_a_rooms_notices() {
     assert_eq!(off.aria.toggled, Some(view::Toggled::False));
     cx.simulate_key_down("chat-details-notices", "enter");
     cx.run_until_parked();
-    assert_eq!(
-        sent(&cx).last(),
-        Some(&conversations::Op::SetNotices {
-            resource: chat::room("general"),
-            notices: Some(conversations::Notices::Off),
-        })
-    );
+    assert_eq!(sent(&cx).last(), Some(&hears(Level::Off)));
 
     cx.simulate_click("chat-details-notices-all");
     cx.simulate_click("chat-details-notices-off");
@@ -200,32 +169,22 @@ fn the_details_choose_a_rooms_notices() {
     let sent = sent(&cx);
     assert_eq!(
         sent[sent.len() - 2..],
-        [
-            conversations::Op::Listen {
-                resource: chat::room("general"),
-                listening: true,
-            },
-            conversations::Op::SetNotices {
-                resource: chat::room("general"),
-                notices: Some(conversations::Notices::Off),
-            },
-        ]
+        [hears(Level::All), hears(Level::Off)]
     );
 }
 
 #[test]
 fn a_choice_shows_from_its_press_and_goes_back_only_where_it_was_refused() {
-    use conversations::Notices;
-    type Sends = view::methods::Submit<::conversations::Conversations>;
+    type Sends = Submit<messaging_trait::Asked>;
     let (mut cx, _view) = opened();
-    let kept = Rc::new(std::cell::Cell::new(Notices::Mentions));
+    let kept = Rc::new(std::cell::Cell::new(Hears::Mentions));
     let read = kept.clone();
     answer_both(&cx.host(), move |query| {
         Ok(match query {
-            Asked::Talk(conversations::Query::Notices { .. }) => {
-                let chosen = vec![(::chat::room("general"), read.get())];
-                Answer::Talk(conversations::Reply::Notices(page(chosen)))
-            }
+            Asked::Talk(messaging_trait::Query::Hearers {
+                which: Which::These(accounts),
+                ..
+            }) => hearing(accounts, |_| read.get()),
             query => chat_reply(query),
         })
     });
@@ -252,14 +211,14 @@ fn a_choice_shows_from_its_press_and_goes_back_only_where_it_was_refused() {
 
     let keeps = kept.clone();
     cx.host().handle::<Sends>(move |_| {
-        keeps.set(Notices::Off);
+        keeps.set(Hears::Off);
         Ok(view::testing::applied(Vec::new()))
     });
     cx.simulate_click("chat-details-notices-off");
     cx.run_until_parked();
     assert_eq!(chosen(&cx), ["off"], "landed");
-    kept.set(Notices::Mentions);
-    cx.host().stand::<::conversations::Conversations>().moved();
+    kept.set(Hears::Mentions);
+    cx.host().stand::<messaging_trait::Asked>().moved();
     cx.run_until_parked();
     assert_eq!(chosen(&cx), ["mentions"], "as another device set it since");
 }
@@ -292,37 +251,24 @@ fn eddys_agents(cx: &TestAppContext) {
     knowing(cx, roster.into_iter().map(account));
     answer_both(&cx.host(), move |query| {
         Ok(match query {
-            Asked::Talk(conversations::Query::ChosenBy {
-                resource: conversations::Resource { id: channel_id, .. },
-                accounts,
-            }) => {
-                assert_eq!(channel_id, "general");
+            Asked::Talk(messaging_trait::Query::Hearers {
+                resource,
+                which: Which::These(accounts),
+            }) if accounts != [7] => {
+                assert_eq!(resource, chat::room("general"));
                 assert_eq!(accounts, [8, 11], "the agents that act, in one read");
-                Answer::Talk(conversations::Reply::ChosenBy(
-                    accounts
-                        .into_iter()
-                        .map(|account| conversations::AccountChoice {
-                            account,
-                            listening: false,
-                            notices: (account == 8).then_some(conversations::Notices::Off),
-                        })
-                        .collect(),
-                ))
+                hearing(accounts, |account| match account {
+                    8 => Hears::Off,
+                    _ => Hears::Unchosen,
+                })
             }
             query => chat_reply(query),
-        })
-    });
-    cx.host().handle::<Ask<access::Access>>(|query| {
-        Ok(match query {
-            access::Query::List { .. } => access::Reply::List(None),
-            query => panic!("unexpected access query: {query:?}"),
         })
     });
 }
 
 #[test]
 fn the_details_choose_what_the_readers_agents_hear() {
-    use view::methods::Submit;
     let mut cx = TestAppContext::new();
     configure(&mut cx);
     eddys_agents(&cx);
@@ -354,10 +300,7 @@ fn the_details_choose_what_the_readers_agents_hear() {
     let opens = cx.interactivity(&pick("agent-8")).aria.has_popup;
     assert_eq!(opens, Some(view::accesskit::HasPopup::Menu));
 
-    let sent = |cx: &TestAppContext| {
-        cx.host()
-            .requests::<Submit<::conversations::Conversations>>()
-    };
+    let sent = |cx: &TestAppContext| cx.host().requests::<Submit<messaging_trait::Asked>>();
     let before = sent(&cx).len();
     cx.simulate_click(&pick("agents-all"));
     cx.run_until_parked();
@@ -377,22 +320,16 @@ fn the_details_choose_what_the_readers_agents_hear() {
     cx.run_until_parked();
     cx.simulate_click("chat-notices-menu/all");
     cx.run_until_parked();
-    let general = || "general".to_owned();
+    let hear = |accounts, level| messaging_trait::Op::Hear {
+        accounts,
+        resource: chat::room("general"),
+        level,
+    };
     assert_eq!(
         sent(&cx)[before..],
         [
-            conversations::Op::ChooseForMany {
-                accounts: vec![8, 11],
-                resource: chat::room(&general()),
-                listening: false,
-                notices: Some(conversations::Notices::Mentions),
-            },
-            conversations::Op::ChooseForMany {
-                accounts: vec![11],
-                resource: chat::room(&general()),
-                listening: true,
-                notices: None,
-            },
+            hear(vec![8, 11], Level::Mentions),
+            hear(vec![11], Level::All)
         ]
     );
 
@@ -419,7 +356,12 @@ fn export_details_screens() {
         let mut cx = TestAppContext::new();
         configure(&mut cx);
         eddys_agents(&cx);
-        let only = a_policy(4, 7, ownership::ONLY_ME, ownership::Writers::Owner);
+        let only = a_policy(
+            4,
+            7,
+            ownership_role::ONLY_ME,
+            ownership_role::Writers::Owner,
+        );
         let general = chat::owned_key("general");
         owned(&cx, general, 7, only.clone(), vec![only]);
         cx.open::<Chat>();
@@ -472,12 +414,6 @@ fn opening_before_kept_reads_land_preserves_the_unopened_thread() {
         Ok(match query {
             Asked::Chat(Query::Rooms { .. }) => {
                 Answer::Rooms(page(vec![channel("general", "General", 4)]))
-            }
-            Asked::Talk(conversations::Query::Roots { .. }) => {
-                let mut root = row(3, 7, "a topic");
-                root.reply_count = 1;
-                root.last_reply_seq = Some(4);
-                Answer::Talk(conversations::Reply::Roots(page(vec![root])))
             }
             query => chat_reply(query),
         })

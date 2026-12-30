@@ -1,6 +1,6 @@
 //! What a connection hears of an op it sent, from a desk that answers at once, later or not at all,
 //! and whose work may go on past its answer.
-use awaits_contract::{CallCame, Ending, Ends as _, Op as Awaits, Resolve as _, Ticket, WorkEnd};
+use awaits_role::{CallCame, Ending, Ends as _, Op as Awaits, Resolve as _, Ticket, WorkEnd};
 use borsh::BorshSerialize;
 
 use super::*;

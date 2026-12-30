@@ -6,8 +6,8 @@ use common::story::*;
 use common::*;
 use forge::{OpReply, Verdict};
 use gitcore::{Hash, Oid};
-use identity_contract::Profile;
-use identity_contract::mock::Profiles as _;
+use identity_role::Profile;
+use identity_role::mock::Profiles as _;
 use notifications_trait::Strength;
 use notifier_trait::Reason;
 use program::{Error, ExecCtx, Program, QueryCtx, invalid};
@@ -52,7 +52,7 @@ fn seating<P: Program>() -> Rig {
     let reviewer = Profile {
         number: 2,
         name: "Reviewer".into(),
-        kind: identity_contract::Kind::User,
+        kind: identity_role::Kind::User,
     };
     sandbox.chain.profile(reviewer);
     Rig::start_on(sandbox, bounds(), HashKind::Sha1)

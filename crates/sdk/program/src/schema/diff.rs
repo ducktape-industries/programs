@@ -173,7 +173,7 @@ fn is_unread(change: Change, sending: bool) -> bool {
 }
 
 /// Whether `new` grew from `old` in what `asked` says of them, one interface or a part of it: whatever
-/// else either reads or answers with is no part of the question.
+/// else either reads or answers with is no part of the question, nor is which traits either implements.
 pub fn grew(
     old: &BorshSchemaContainer,
     new: &BorshSchemaContainer,
@@ -536,7 +536,13 @@ impl<'s> Walk<'s> {
     ) -> Result<(), &'static str> {
         let (old, new) = both(self.old, was, self.new, is)?;
         let asked = variants(asked, of).map_or(&[][..], |(_, asked)| asked);
-        let is_asked = |(tag, _, _): &&Variant| asked.iter().any(|(asked, _, _)| asked == tag);
+        let its_own = |asked: &&Variant| !is_by_trait(asked);
+        let its_own: BTreeSet<i64> = asked
+            .iter()
+            .filter(its_own)
+            .map(|(tag, _, _)| *tag)
+            .collect();
+        let is_asked = |(tag, _, _): &&Variant| its_own.contains(tag);
         // Which tags are taken is the whole enum's to say, whatever of it is asked.
         let (mut old, mut new) = (every(old), every(new));
         let lasts = (last(&old), last(&new));

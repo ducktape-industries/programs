@@ -8,7 +8,7 @@ use view::nobody::Nobody;
 use view::prelude::*;
 
 use crate::Chat;
-use crate::choices::{Choice, choices};
+use crate::choices;
 use crate::choosing::ReadOf;
 use crate::queries::managed;
 
@@ -128,15 +128,18 @@ impl Chat {
         let Some(me) = self.my_account() else {
             return;
         };
-        cx.reread_then(
+        let room = self.room_id();
+        let read = ReadOf::ReaderIn(room.clone());
+        if self.choosing.awaits_a_read(&read) {
+            self.choices.ask_anew();
+            self.choosing.begins_a_read(&read);
+        }
+        cx.stand(
             self,
             |chat| &mut chat.choices,
-            move |chat, reading| {
-                chat.choosing.begins_a_read(&ReadOf::Reader);
-                choices(reading.host(), me)
-            },
-            Self::read_choices,
-            |chat, _| chat.choosing.is_read(&ReadOf::Reader),
+            choices::asked(&room, vec![me]),
+            move |heard| (room.clone(), choices::read(heard)),
+            move |chat, _| chat.choosing.is_read(&read),
         );
     }
 
@@ -167,7 +170,7 @@ impl Chat {
             return;
         }
         self.names().want(accounts.iter().copied());
-        let resource = crate::place::resource(&room);
+        let asked = choices::asked(&room, accounts);
         let read = ReadOf::AgentsIn(room);
         if self.choosing.awaits_a_read(&read) {
             self.managed_choices.ask_anew();
@@ -176,35 +179,21 @@ impl Chat {
         cx.stand(
             self,
             |chat| &mut chat.managed_choices,
-            conversations_contract::ask::ChosenBy { resource, accounts },
-            |chosen| {
-                (chosen.into_iter())
-                    .map(|chosen| {
-                        let choice = Choice::of(chosen.listening, chosen.notices);
-                        (chosen.account, choice)
-                    })
-                    .collect()
-            },
+            asked,
+            choices::read,
             move |chat, _| chat.choosing.is_read(&read),
         );
     }
 
     pub(crate) fn settle_choices(&mut self, cx: &mut Context<Self>) {
-        let reads = self.my_account().is_some() && self.details.is_some();
+        let reads = self.my_account().is_some() && self.details.is_some() && self.room.is_some();
         if !reads {
             self.choices.rest();
             self.managed.rest();
             self.managed_choices.rest();
             return;
         }
-        let has_landed_one = self.choosing.awaits_a_read(&ReadOf::Reader);
-        if has_landed_one {
-            self.choices.ask_anew();
-        }
-        let reads_mine = has_landed_one | self.choices.rests();
-        if reads_mine {
-            self.read_choices(cx);
-        }
+        self.read_choices(cx);
         match self.managed.rests() {
             true => self.read_managed(cx),
             false => self.read_managed_choices(cx),
@@ -238,11 +227,6 @@ impl Chat {
         let me = self.me();
         me.and_then(|me| self.names().name(&me).map(str::to_owned))
             .unwrap_or_default()
-    }
-
-    /// The reader, as a query's `viewer`.
-    pub(crate) fn viewer(&self) -> Vec<Principal> {
-        self.me().into_iter().collect()
     }
 
     pub(crate) fn holds_account(&self) -> bool {

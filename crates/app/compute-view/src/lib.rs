@@ -5,7 +5,9 @@
 #[macro_use(say)]
 extern crate view as _;
 
+use abi::open::Open;
 use abi::role::halo::Share;
+use halo_role::Which;
 use serde::{Deserialize, Serialize};
 use view::accounts::{Accounts, Holder, Principal, unnamed};
 use view::block_clock::BlockClock;
@@ -522,7 +524,11 @@ async fn read_offer(
         page: first(1),
     });
     let ended = host.query(compute_contract::ask::EndedRuns { node: node.clone() });
-    let lent = host.query(halo_contract::ask::Lent { node: node.clone() });
+    let lent = host.query(halo_role::ask::Computers {
+        which: Which::Keys(vec![node.clone()]),
+        after: None,
+        limit: None,
+    });
     let (handed, terms, uses, ended, lent) = futures::try_join!(handed, terms, uses, ended, lent)?;
     let key = abi::hex(&node);
     let running_more = handed.next.is_some();
@@ -533,7 +539,9 @@ async fn read_offer(
     }
     let ended = ended.iter().filter_map(|ended| ended.read());
     let ended = ended.map(|ended| used::ended(&key, ended)).collect();
-    let lent = lent.and_then(|lent| lent.read());
+    let (computers, _) = lent;
+    let computer = computers.first().and_then(Open::read);
+    let lent = computer.and_then(|computer| computer.lent.read());
     let (share, most) = lent.map_or((None, None), |lent| (lent.share.read(), lent.most));
     let limits = |share: Option<Share>| share.map(Limits::from).unwrap_or_default();
     Ok(Offer {

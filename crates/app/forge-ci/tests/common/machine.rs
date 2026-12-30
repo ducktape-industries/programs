@@ -1,7 +1,7 @@
 //! The program that fills the network's `runner` role here, as any might that keeps the trait: it
 //! says a machine has what it is asked to run, but where the run wants a busy one, keeps the call
 //! open while it has it, and ends it when the test says so.
-use awaits_contract::Resolve as _;
+use awaits_role::Resolve as _;
 use borsh::{BorshDeserialize, BorshSchema, BorshSerialize};
 use pending_trait::{Delivery, Event, Pending};
 use program::{Awaiting, Ctx, Program, QueryCtx, Reply, Ticket, invalid, schema};

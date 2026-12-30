@@ -3,8 +3,8 @@
 use ::program::{ExecCtx, MockChain, NetworkId, Origin, Program, QueryCtx};
 use crosspond::Crosspond;
 use crosspond::{CertificateKind, Relay};
-use identity_contract::mock::Profiles as _;
-use programs::{Genesis, Holder, NOTICE, Programs};
+use identity_role::mock::Profiles as _;
+use programs::{Genesis, Holder, NOTICE, Programs, Step};
 use protocol::{Delivered, Envelope};
 
 use super::*;
@@ -45,17 +45,17 @@ impl notifications_trait::Notifications for Notices {
 }
 
 /// What the validators were asked since it was last taken, in order.
-const ASKED: store::Item<Vec<valset_contract::Op>> = store::Item::new("asked");
+const ASKED: store::Item<Vec<validators_role::Op>> = store::Item::new("asked");
 
 struct Validators;
 
 impl Program for Validators {
     const NAME: &'static str = "valset";
-    type Op = valset_contract::Op;
-    type Query = valset_contract::Query;
-    type Reply = valset_contract::Reply;
+    type Op = validators_role::Op;
+    type Query = validators_role::Query;
+    type Reply = validators_role::Reply;
 
-    fn execute(ctx: &ExecCtx, op: valset_contract::Op) -> Result<(), Error> {
+    fn execute(ctx: &ExecCtx, op: validators_role::Op) -> Result<(), Error> {
         let mut asked = ASKED.get(ctx)?.unwrap_or_default();
         asked.push(op);
         ASKED.put(ctx, &asked);
@@ -63,7 +63,7 @@ impl Program for Validators {
     }
 
     fn query(_: &QueryCtx, query: Self::Query) -> Result<Self::Reply, Error> {
-        validators_answer(&query)
+        validators_answer(query)
     }
 }
 
@@ -463,10 +463,13 @@ fn a_release_told_again_never_undoes_what_someone_set_since() {
             code: code(&chain, build).blob,
             params: vec![7],
         };
-        programs::Op::ScheduleOverIn {
+        programs::Op::Schedule {
             blocks: NOTICE,
-            change: Change::Set(entry),
-            expected: Some(chat_runs(&chain)),
+            changes: vec![Step {
+                change: Change::Set(entry),
+                expected: Some(chat_runs(&chain)),
+                after: Vec::new(),
+            }],
         }
     };
     let first = code(&chain, 1);
@@ -500,7 +503,7 @@ fn automatic(chain: &MockChain, auto: bool) {
     vote(chain, PROGRAM, &settings);
 }
 
-fn takes_what_was_asked(chain: &MockChain) -> Vec<valset_contract::Op> {
+fn takes_what_was_asked(chain: &MockChain) -> Vec<validators_role::Op> {
     let rows = chain.host("valset").exec(MockHost::env("valset"));
     let asked = ASKED.get(&rows).unwrap();
     ASKED.remove(&rows);
@@ -531,7 +534,7 @@ fn the_first_update_of_an_app_nobody_knows_the_order_of_is_asked_for_once_and_a_
         all_is_heard(&chain);
     }
     let asked = takes_what_was_asked(&chain);
-    let [valset_contract::Op::Ask { motion, note }] = asked.as_slice() else {
+    let [validators_role::Op::Propose { motion, note, .. }] = asked.as_slice() else {
         panic!("one ask: {asked:?}");
     };
     assert!(note.contains("never released what runs here"), "{note}");
@@ -600,14 +603,17 @@ fn an_update_a_person_sets_with_their_own_right_lands_as_theirs_and_one_taken_ba
     fetch_ends(&chain, 1);
     judged(&chain);
     assert_eq!(stands(&chain, 1), State::ReadyToSet);
-    let update = programs::Op::ScheduleOverIn {
+    let update = programs::Op::Schedule {
         blocks: NOTICE,
-        change: Change::Set(Entry {
-            program: CHAT.into(),
-            code: first.blob,
-            params: vec![7],
-        }),
-        expected: Some(chat_runs(&chain)),
+        changes: vec![Step {
+            change: Change::Set(Entry {
+                program: CHAT.into(),
+                code: first.blob,
+                params: vec![7],
+            }),
+            expected: Some(chat_runs(&chain)),
+            after: Vec::new(),
+        }],
     };
     let sets_it = || {
         let at = chain.env(PROGRAM).height + NOTICE;
@@ -778,17 +784,14 @@ fn a_channel_is_followed_only_once_its_network_may_send_releases_here_and_whoeve
         auto: false,
         ring: Some(RING),
     };
-    let opens = format!(
-        r#"{{"decide": {{"network": "{}", "decision": {{"take": {{"role": "crosspond/release", "welcome": null}}}}}}}}"#,
-        "33".repeat(32)
-    );
+    let opens = "the role crosspond/release is shut here to";
     let the_vote = || Origin::Program(MockHost::role(abi::role::VALIDATORS));
     let a_person = || Origin::Signed(RING_KEY.to_vec());
     for op in [&by_hand, &wants(FAR_NETWORK, STABLE)] {
         for sender in [the_vote(), a_person()] {
             let refused = chain.submit(sender, PROGRAM, op).unwrap_err();
             assert_eq!(refused.code, code::WRONG_STATE);
-            assert!(refused.message.contains(&opens), "{}", refused.message);
+            assert!(refused.message.contains(opens), "{}", refused.message);
         }
     }
     assert_eq!(followed_over(&chain, link), []);
@@ -803,7 +806,7 @@ fn a_channel_is_followed_only_once_its_network_may_send_releases_here_and_whoeve
     };
     let refused = chain.submit(a_person(), PROGRAM, &unanswered).unwrap_err();
     assert!(refused.message.contains("has yet to link back"));
-    assert!(!refused.message.contains(&opens));
+    assert!(!refused.message.contains(opens));
 }
 
 #[test]

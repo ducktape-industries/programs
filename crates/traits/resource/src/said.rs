@@ -131,7 +131,7 @@ pub enum To {
 }
 
 /// Something of a program's that is to be described: an object of its own, whole or a part of it,
-/// or whatever the rest of a link of the program's names.
+/// whatever the rest of a link of the program's names, or what a row that has an owner stands for.
 #[derive(BorshSerialize, BorshDeserialize, BorshSchema, Debug, Clone, PartialEq, Eq)]
 #[borsh(use_discriminant = true)]
 #[repr(u8)]
@@ -144,6 +144,10 @@ pub enum What {
     Link {
         tail: Vec<String>,
     } = 1,
+    /// By the row's key, which is all that whoever keeps its owner knows of it.
+    Item {
+        key: Vec<u8>,
+    } = 2,
 }
 
 #[derive(BorshSerialize, BorshDeserialize, BorshSchema, Debug, Clone, PartialEq, Eq)]
@@ -154,7 +158,7 @@ pub struct Described {
     pub label: Option<Label>,
 }
 
-/// What a person reads for something, and the rest of the link that opens it.
+/// What a person reads for something, and the rest of the link that opens it, empty where none does.
 #[derive(
     BorshSerialize,
     BorshDeserialize,

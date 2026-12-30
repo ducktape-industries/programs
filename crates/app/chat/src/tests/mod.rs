@@ -1,19 +1,22 @@
 //! Every op, once as meant and once as an attack: each refusal leaves the store exactly as it was.
-//! The harness is the [`crate::Chat`] program over a [`MockHost`] and what it sends conversations;
-//! `wired.rs`, `gate.rs`, `linked.rs` and `foreign.rs` run it beside conversations on a MockChain.
-use ::program::{Env, Origin, code};
+//! The harness is the [`crate::Chat`] program over a [`MockHost`] and what it asks of whoever keeps the
+//! conversations; `wired.rs`, `gate.rs`, `linked.rs` and `foreign.rs` run it beside conversations on a
+//! MockChain, `linked/other_messaging.rs` beside another program in its place.
+use ::program::implements::Called;
+use ::program::{Env, Origin, Sibling, code};
 use ::program::{ExecCtx, MockHost, Program, QueryCtx};
-use identity_contract::mock::HostIdentity as _;
+use identity_role::mock::HostIdentity as _;
+use messaging_trait::{Head, News, Op as Messaging, PageResponse, Places, Post, Said};
 
 use crate::{Op, PageRequest, PostPolicy, Principal, Query, Reply};
 
 mod channels;
+mod deeds;
 mod discussed;
 mod finding;
 mod foreign;
 mod gate;
 mod hearing;
-mod held;
 mod joined;
 mod labels;
 mod linked;
@@ -27,6 +30,7 @@ mod rooms;
 mod things;
 mod tools;
 mod two_writers;
+mod upgrade;
 mod wired;
 mod workspace;
 
@@ -184,25 +188,74 @@ impl Chat {
         }
     }
 
-    fn sent(&self) -> Vec<conversations::Op> {
-        let to = ::program::ProgramId::from(conversations::PROGRAM);
-        self.store
-            .take_emitted()
-            .into_iter()
+    fn sent(&self) -> Vec<Messaging> {
+        let to = MockHost::role(messaging_trait::NAME);
+        let emitted = self.store.take_emitted().into_iter();
+        emitted
             .filter(|emitted| emitted.message.target == to)
-            .map(|emitted| abi::decode(&emitted.message.payload).unwrap())
+            .filter_map(|emitted| Called::opened::<Messaging, _>(&emitted.message.payload))
             .collect()
+    }
+
+    /// The joined lines it had written: each by its room, whose it is, its kind and its words.
+    fn joined_lines(&self) -> Vec<(String, Principal, String, Option<String>)> {
+        self.sent()
+            .into_iter()
+            .filter_map(|op| match op {
+                Messaging::Post(Post {
+                    at,
+                    said: Said::Notice { notice, text, .. },
+                    author: Some(author),
+                    ..
+                }) => Some((at.resource.id, author, notice.kind, text)),
+                _ => None,
+            })
+            .collect()
+    }
+
+    /// Has whoever keeps the conversations say how each of these rooms stands: its newest message, and
+    /// when that was said.
+    fn standing(&self, rooms: &[(&str, u64, u64)]) {
+        let rooms: Vec<(String, u64, u64)> = (rooms.iter())
+            .map(|(room, newest, at)| (room.to_string(), *newest, *at))
+            .collect();
+        let answer: Sibling = Box::new(move |_, request| {
+            let asked = Called::opened::<Messaging, messaging_trait::Query>(request);
+            let Some(messaging_trait::Query::Heads { of, .. }) = asked else {
+                return Err(::program::invalid("only how rooms stand is asked here"));
+            };
+            let Places::These(places) = of else {
+                return Err(::program::invalid("chat names the rooms it asks about"));
+            };
+            let heads = places.into_iter().map(|at| {
+                let stands = rooms.iter().find(|(room, ..)| *room == at.resource.id);
+                let head = Head {
+                    newest: stands.map(|(_, newest, _)| *newest),
+                    said_at: stands.map(|(.., said_at)| *said_at),
+                    ..Head::at(at)
+                };
+                head.into()
+            });
+            let page = PageResponse {
+                height: 0,
+                items: heads.collect(),
+                next: None,
+            };
+            Ok(abi::encode(&messaging_trait::Reply::Heads(page)))
+        });
+        let keeper = MockHost::role(messaging_trait::NAME);
+        self.store.borrow_mut().siblings.insert(keeper, answer);
     }
 
     fn follows(&self) -> Vec<(String, u64, bool)> {
         self.sent()
             .into_iter()
             .filter_map(|op| match op {
-                conversations::Op::Follow {
-                    resource,
-                    account,
-                    following,
-                } => Some((resource.id, account, following)),
+                Messaging::Changed { resource, news } => match news {
+                    News::Joined(account) => Some((resource.id, account, true)),
+                    News::Left(account) => Some((resource.id, account, false)),
+                    _ => None,
+                },
                 _ => None,
             })
             .collect()
@@ -212,7 +265,10 @@ impl Chat {
         self.sent()
             .into_iter()
             .filter_map(|op| match op {
-                conversations::Op::Retell { id, .. } => Some(id),
+                Messaging::Changed {
+                    resource,
+                    news: News::Access,
+                } => Some(resource.id),
                 _ => None,
             })
             .collect()

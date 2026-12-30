@@ -4,7 +4,8 @@ use ::program::{Error, ExecCtx};
 use moves::Move;
 
 use crate::Op;
-use crate::rules::{SWITCHED, SWITCHES_NOTED, note_switches};
+use crate::rules::{note_switches, note_what_they_say};
+use crate::tables::{SAYS, SAYS_NOTED, SWITCHED, SWITCHES_NOTED};
 
 pub(crate) const MOVES: &[Move] = &[
     Move::new("policies by the one switched to", |ctx, _| {
@@ -28,6 +29,11 @@ pub(crate) const MOVES: &[Move] = &[
         Ok(moves::clear(ctx, &["named-default-walk"], after, 200))
     })
     .out_of(&["named-default-walk"]),
+    Move::new("policies by whom they let write", |ctx, _| {
+        Ok(moves::more(!note_what_they_say(ctx, 200)?))
+    })
+    .whole_at(SAYS_NOTED.table(), |ctx| SAYS_NOTED.begun(ctx))
+    .refilling(&[SAYS.table()]),
 ];
 
 pub(crate) fn carry_on(ctx: &ExecCtx) -> Result<(), Error> {

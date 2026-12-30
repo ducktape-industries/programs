@@ -101,7 +101,7 @@ screen and older programs ask of it.
   whatever word it has.
 - Each subscriber is handed an activity through the head it named, in a frame of its own in the announcer's
   block, whose refusal undoes only that frame. A program that no longer runs loses its subscription at the
-  first activity it would have been handed. `scheduler_contract::run_apart` is a run of its own.
+  first activity it would have been handed. `scheduler_role::run_apart` is a run of its own.
 - Of each account the newest activity it caused is kept, heard by a subscriber or not, and where only some
   may read one, the newest that anyone may beside it.
 - What was asked for is counted by its word as it is announced (`asks.rs`): `open/` holds the addresses where

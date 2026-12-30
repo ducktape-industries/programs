@@ -3,12 +3,16 @@
 //! channel, else the canonical one.
 use std::collections::BTreeSet;
 
+use ::program::within::filled_by;
 use ::program::{
     BlobId, Ctx, Error, ExecCtx, Principal, QueryCtx, all, code, not_found, unauthorized,
-    unexpected_reply, wrong_state,
+    wrong_state,
 };
 use borsh::{BorshDeserialize, BorshSchema, BorshSerialize};
-use identity_contract::{AccountNumber, Category, Face, Kind, Profile, Standing, name_and_number};
+use harness_contract::rooms::{named_in_rows, named_now};
+use identity_role::{
+    AccountNumber, Category, Kind, Known, Profile, Refusal, Standing, Which, ask, name_and_number,
+};
 use messaging_trait::foreign::is_foreign;
 use messaging_trait::message::Status;
 use messaging_trait::{Address, Message, Notice, Post, Resource};
@@ -38,12 +42,7 @@ pub(crate) struct Agent {
 }
 
 pub(crate) fn profile(ctx: &QueryCtx, number: AccountNumber) -> Result<Option<Profile>, Error> {
-    use identity_contract::{Query, Reply};
-    let identity = &ctx.env().role(abi::role::IDENTITY)?.clone();
-    match ctx.query::<Query, Reply>(identity, &Query::Profile { number })? {
-        Reply::Profile(profile) => Ok(profile),
-        other => Err(unexpected_reply(identity, "Profile", &other)),
-    }
+    ctx.ask_role(ask::Profile { number })
 }
 
 pub(crate) fn harnessed(profile: &Profile, me: &str) -> Option<(Agent, Standing)> {
@@ -85,11 +84,9 @@ fn scripted(number: AccountNumber, name: String, kind: Kind) -> Option<(Agent, S
 pub(crate) type Harnessed = (Vec<(Agent, Standing)>, Option<Vec<u8>>);
 
 pub(crate) fn every_harnessed(ctx: &QueryCtx, page: PageRequest) -> Result<Harnessed, Error> {
-    let program = ctx.env().program.clone();
-    let run_by = identity_contract::Query::RunBy { program, page };
-    let (faces, next) = found(ctx, "RunBy", &run_by)?;
-    let agents = faces.filter_map(|face| scripted(face.number, face.name, face.kind));
-    Ok((agents.collect(), next))
+    let run_by_harness = Which::RunBy(ctx.env().program.clone());
+    let (found, next) = found(ctx, run_by_harness, page)?;
+    Ok((found.into_iter().filter_map(known_agent).collect(), next))
 }
 
 pub(crate) fn harnessed_named(
@@ -97,39 +94,31 @@ pub(crate) fn harnessed_named(
     starts: &str,
     page: PageRequest,
 ) -> Result<Harnessed, Error> {
-    let named = identity_contract::Query::Named {
+    let named = Which::Named {
         starts: starts.to_owned(),
         programs: false,
-        page,
     };
-    let (faces, next) = found(ctx, "Named", &named)?;
+    let (found, next) = found(ctx, named, page)?;
     let me = &ctx.env().program;
-    let agents = faces.filter(|face| calls(&face.kind, me));
-    let agents = agents.filter_map(|face| scripted(face.number, face.name, face.kind));
-    Ok((agents.collect(), next))
+    let here = found
+        .into_iter()
+        .filter(|known| known.kind().is_some_and(|kind| calls(&kind, me)));
+    Ok((here.filter_map(known_agent).collect(), next))
 }
 
-/// The account that has a key.
-pub(crate) fn holder(ctx: &QueryCtx, key: Vec<u8>) -> Result<Option<AccountNumber>, Error> {
-    let identity = &ctx.env().role(abi::role::IDENTITY)?.clone();
-    match ctx.query(identity, &identity_contract::Query::OfKey { key })? {
-        identity_contract::Reply::Number(number) => Ok(number),
-        other => Err(unexpected_reply(identity, "OfKey", &other)),
-    }
+fn known_agent(known: Known) -> Option<(Agent, Standing)> {
+    let kind = known.kind()?;
+    scripted(known.number, known.name, kind)
 }
 
 fn found(
     ctx: &QueryCtx,
-    name: &str,
-    asked: &identity_contract::Query,
-) -> Result<(impl Iterator<Item = Face> + use<>, Option<Vec<u8>>), Error> {
-    let identity = &ctx.env().role(abi::role::IDENTITY)?.clone();
-    let found = match ctx.query(identity, asked)? {
-        identity_contract::Reply::Found(found) => found,
-        other => return Err(unexpected_reply(identity, name, &other)),
-    };
-    let faces = found.items.into_iter().filter_map(|face| face.read());
-    Ok((faces, found.next))
+    which: Which,
+    page: PageRequest,
+) -> Result<(Vec<Known>, Option<Vec<u8>>), Error> {
+    let found = ctx.ask_role(ask::Find { which, page })?.accounts;
+    let known = found.items.iter().filter_map(|known| known.read());
+    Ok((known.collect(), found.next))
 }
 
 pub(crate) fn runs_here(profile: &Profile, me: &str) -> Option<Agent> {
@@ -372,7 +361,7 @@ pub(crate) fn settings_of(
 pub(crate) fn agent_named(ctx: &QueryCtx, number: AccountNumber) -> Result<Agent, Error> {
     harnessed_agent(ctx, number)?.ok_or_else(|| {
         not_found(format!(
-            "account {number} is no agent harness runs: an agent is a program account whose script calls harness (identity SetScript) with its settings file"
+            "account {number} is no agent harness runs: an agent is a program account whose script calls harness (identity's SetAccount, `script`) with its settings file"
         ))
     })
 }
@@ -387,25 +376,21 @@ pub(crate) fn managed(ctx: &ExecCtx, number: AccountNumber) -> Result<Agent, Err
 }
 
 // whom an agent answers is identity's to say: its manager always, anyone else as it or its manager
-// set it (`SetOwnership`), asked as every runtime that delivers to an agent asks it (`Hears`)
+// set it (`Change::Answers`), asked as every runtime that delivers to an agent asks it (`Refuses`)
 pub(crate) fn answers(
     ctx: &QueryCtx,
     agent: AccountNumber,
     actor: &Principal,
 ) -> Result<bool, Error> {
-    let role = ctx.env().role(abi::role::IDENTITY)?.clone();
     let from = match actor {
         Principal::Account(from) => *from,
         Principal::Root => return Ok(false),
     };
-    let asked = identity_contract::Query::Hears {
-        account: agent,
-        from,
-    };
-    match ctx.query::<identity_contract::Query, identity_contract::Reply>(&role, &asked)? {
-        identity_contract::Reply::Hears(hears) => Ok(hears),
-        other => Err(unexpected_reply(&role, "Hears", &other)),
-    }
+    let refuses = ctx.ask_role(ask::Refuses {
+        pairs: vec![(agent, from)],
+        why: Refusal::Unanswered,
+    })?;
+    Ok(refuses == [false])
 }
 
 pub(crate) fn thread(ctx: &QueryCtx, id: u64) -> Result<ThreadRow, Error> {
@@ -583,6 +568,7 @@ fn conversation_words(
     title: &str,
     bound: Option<&Place>,
     also: &[Place],
+    rooms: &str,
     answers: Answers,
 ) -> String {
     let others: Vec<&Place> = also.iter().filter(|place| Some(*place) != bound).collect();
@@ -592,7 +578,7 @@ fn conversation_words(
              arrives here, from every person and every place (channels, direct messages, \
              threads), except from a place one of your other conversations is bound to. Each \
              names who wrote it and where. {}",
-            answers.at_several_places(),
+            answers.at_several_places(rooms),
         );
     };
     let several = !others.is_empty();
@@ -605,7 +591,7 @@ fn conversation_words(
              anywhere else go to your other conversations. Each names who wrote it and where. \
              {how}",
             places = listed(&every),
-            how = answers.at_several_places(),
+            how = answers.at_several_places(rooms),
         );
     }
     format!(
@@ -613,12 +599,14 @@ fn conversation_words(
          to {words}: only messages from there arrive here, and messages from anywhere else go \
          to your other conversations. Each names who wrote it. {how}",
         words = place.words(),
-        how = answers.at_one_place(place),
+        how = answers.at_one_place(place, rooms),
     )
 }
 
-pub(crate) fn chat_at() -> String {
-    let room = serde_json::to_string(&chat_contract::room("<channel id>")).unwrap_or_default();
+/// Where a post in a room goes, `rooms` being the program that keeps them.
+pub(crate) fn chat_at(rooms: &str) -> String {
+    let room = rooms_trait::room(rooms, "<channel id>");
+    let room = serde_json::to_string(&room).unwrap_or_default();
     format!("{{\"resource\": {room}}}")
 }
 
@@ -640,8 +628,8 @@ pub(crate) fn network(ctx: &QueryCtx) -> Result<String, Error> {
     }
 }
 
-fn links(network: &Result<String, String>) -> String {
-    let chat = |network: &str| link_to(network, chat_contract::PROGRAM, "<channel-id>/<seq>");
+fn links(network: &Result<String, String>, rooms: &str) -> String {
+    let chat = |network: &str| link_to(network, rooms, "<channel-id>/<seq>");
     match network {
         Ok(network) => format!(
             "This network's id is {network}: a duck:// link to anything here starts \
@@ -705,22 +693,24 @@ impl Answers {
         }
     }
 
-    fn at_one_place(self, place: &Place) -> String {
+    fn at_one_place(self, place: &Place, rooms: &str) -> String {
         match self {
             Answers::ByReplies => {
-                let post = post_text_at(&place.address(), place.root());
+                let mut at = place.address();
+                at.resource = named_now(at.resource, Some(rooms));
+                let post = post_text_at(&at, place.root());
                 format!("Answer there: {post}.")
             }
             Answers::InWholeTurns => "The text you end your turn on is posted there.".to_owned(),
         }
     }
 
-    fn at_several_places(self) -> String {
+    fn at_several_places(self, rooms: &str) -> String {
         let with_post = format!(
             "in its thread with post at the place it names (a chat channel's at is {}) and \
              reply_to its thread's root, the message itself when it was said at a top level that \
              keeps threads.",
-            chat_at()
+            chat_at(rooms)
         );
         match self {
             Answers::ByReplies => format!("Answer each {with_post}"),
@@ -784,6 +774,7 @@ pub(crate) fn manual(
     bound: Option<&Place>,
     also: &[Place],
     network: &Result<String, String>,
+    rooms: &str,
     answers: Answers,
 ) -> String {
     // the topic itself stays out: the system prompt opens every request, and a line in it that
@@ -900,8 +891,8 @@ pub(crate) fn manual(
         number = agent.number,
         manager = agent.manager,
         path = agent.path,
-        conversation = conversation_words(title, bound, also, answers),
-        links = links(network),
+        conversation = conversation_words(title, bound, also, rooms, answers),
+        links = links(network, rooms),
         words = answers.words(),
         tools = answers.tools(agent),
     )
@@ -991,6 +982,8 @@ pub(crate) fn places_of(room: &str, thread: Option<u64>) -> Result<Vec<String>, 
 fn designation(ctx: &QueryCtx, change: &Change, actor: &Principal, heard: Heard) -> Designation {
     let Source { program, object } = &change.source;
     let resource = Resource::new(program, object.kind(), object.id());
+    let rooms = filled_by::<rooms_trait::Op>(ctx);
+    let resource = named_in_rows(resource, rooms.as_deref());
     let named = Address::of(resource.clone());
     let described = crate::messages::described(ctx, &named).ok().flatten();
     let (post, label) = described.map_or((None, None), |it| (Some(it.at), it.label));
@@ -1032,7 +1025,7 @@ pub(crate) fn spot(ctx: &QueryCtx, resource: Resource, post: Option<Address>) ->
 }
 
 fn spot_of(said: &Message) -> Spot {
-    let address = crate::rooms::address(said);
+    let address = crate::timelines::address(said);
     Spot {
         resource: address.resource.clone(),
         post: Some(address),
@@ -1086,7 +1079,7 @@ fn said_in(
     actor: &Principal,
     heard: Heard,
 ) -> Result<Designation, Error> {
-    let room = crate::rooms::room(said);
+    let room = crate::timelines::room(said);
     let attached = heard_text::of(ctx, &said.blocks);
     let envelope = envelope_of(ctx, said, reader, actor, heard, &attached)?;
     let places = places_of(&room, said.thread())?;
@@ -1339,7 +1332,7 @@ fn heard_there(
 ) -> Result<Option<(ThreadRow, String, bool)>, Error> {
     let mut places = heard_first_at.to_vec();
     if let Some(said) = said {
-        places.extend(places_of(&crate::rooms::room(said), said.thread())?);
+        places.extend(places_of(&crate::timelines::room(said), said.thread())?);
     }
     bound_for(ctx, agent, &places)
 }
@@ -1468,7 +1461,7 @@ fn dropped(
     };
     let from = from_whom(ctx, actor);
     let mut text = format!(
-        "dropped {what} from {from} ({}): this agent doesn't answer it (identity: Hears)",
+        "dropped {what} from {from} ({}): this agent doesn't answer it (identity: Refuses)",
         told.source()
     );
     let addressed = match heard {
@@ -1483,9 +1476,9 @@ fn dropped(
     let mut reported = None;
     if let Some(said) = direct {
         let line = format!(
-            "agent {} dropped a direct message from {from} in chat channel {}, message {}, as it doesn't answer them (identity: Hears):\n{}",
+            "agent {} dropped a direct message from {from} in chat channel {}, message {}, as it doesn't answer them (identity: Refuses):\n{}",
             name_and_number(&agent.name, agent.number),
-            crate::rooms::room(said),
+            crate::timelines::room(said),
             said.seq,
             heard_text::text_read_alone(ctx, &said.blocks)
         );
@@ -1548,7 +1541,7 @@ fn not_delivered(
         link: crate::messages::link(ctx, said),
         status: Status::Failed,
         detail: format!(
-            "{} doesn't take messages from you (identity: Hears), so it never read this one",
+            "{} doesn't take messages from you (identity: Refuses), so it never read this one",
             name_and_number(&agent.name, agent.number)
         ),
         concerns: vec![author],

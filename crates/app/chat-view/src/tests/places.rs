@@ -9,7 +9,7 @@ fn opened_by(route: &str, touch: bool) -> (TestAppContext, Entity<Chat>) {
         true => (390., 844.),
         false => (1280., 800.),
     };
-    opened_with(route, touch, size, |cx| threaded(cx, 3, |_| None))
+    opened_with(route, touch, size, |cx| general_alone(cx, 3))
 }
 
 fn opened_with(
@@ -32,27 +32,23 @@ fn opened_with(
     (cx, view)
 }
 
-fn labels_asked(cx: &TestAppContext) -> Vec<conversations::Resource> {
-    cx.host()
-        .requests::<Ask<::conversations::Conversations>>()
-        .into_iter()
-        .filter_map(|query| match query {
-            conversations::Query::Label { resource } => Some(resource),
-            _ => None,
-        })
-        .collect()
+fn labels_asked(cx: &TestAppContext) -> Vec<(String, String)> {
+    let asked = cx.host().requests::<Ask<resource_trait::Asked>>();
+    let named = asked.into_iter().filter_map(|query| match query {
+        resource_trait::Query::Describe {
+            what: resource_trait::What::Object { kind, id, .. },
+        } => Some((kind, id)),
+        _ => None,
+    });
+    named.collect()
 }
 
 #[test]
 fn a_part_opened_by_its_chat_link_fills_chat_s_pane_under_its_resource_s_title_and_back() {
     for touch in [false, true] {
         let (cx, view) = opened_by(IN_CHAT, touch);
-        let page = conversations::Resource::new("ducktape-industries/pages", "page", "7");
-        assert_eq!(
-            labels_asked(&cx),
-            vec![page],
-            "its title is asked once, of its resource"
-        );
+        let page = ("page".to_owned(), "7".to_owned());
+        assert_eq!(labels_asked(&cx), [page], "its title is asked once");
         assert!(cx.has_text("Page 7"), "{:?}", cx.texts());
         match touch {
             true => assert!(cx.find("chat-room-page-back").is_some()),
@@ -76,18 +72,10 @@ fn a_part_opened_by_its_chat_link_fills_chat_s_pane_under_its_resource_s_title_a
 fn a_resource_titled_anew_shows_its_new_title_in_chat_s_pane() {
     let (mut cx, _view) = opened_by(IN_CHAT, false);
     assert!(cx.has_text("Page 7"), "{:?}", cx.texts());
-    answer_both(&cx.host(), |query| {
-        Ok(match query {
-            Asked::Talk(conversations::Query::Label { resource }) => {
-                Answer::Talk(conversations::Reply::Label(Some(conversations::Label {
-                    title: "Renamed page".into(),
-                    path: vec![resource.id],
-                })))
-            }
-            query => chat_reply(query),
-        })
+    cx.host().handle::<Ask<resource_trait::Asked>>(|asked| {
+        Ok(called(asked, |_| "Renamed page".to_owned()))
     });
-    cx.host().stand::<::conversations::Conversations>().moved();
+    cx.host().landed();
     cx.run_until_parked();
     assert!(cx.has_text("Renamed page"), "{:?}", cx.texts());
 }

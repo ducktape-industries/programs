@@ -1,6 +1,9 @@
-//! Tools over the network's people: accounts as the identity role profiles them.
-use ::program::{AccountNumber, Error, ExecCtx, QueryCtx, invalid};
-use identity_contract::{self as role, Category, Kind, Profile, Standing, name_and_number};
+//! Tools over the network's people: accounts as the identity role knows them.
+use ::program::{AccountNumber, Error, ExecCtx, QueryCtx};
+use abi::open::Open;
+use identity_role::{
+    self as role, Category, Kind, Known, Reference, Standing, Which, name_and_number,
+};
 use serde::Deserialize;
 use serde_json::{Value, json};
 use std::collections::BTreeMap;
@@ -55,18 +58,21 @@ fn is_the_agent(agent: AccountNumber, number: AccountNumber, said: &Value) -> Va
     }
 }
 
-fn accounts(ctx: &QueryCtx, agent: AccountNumber, found: &[Profile]) -> Result<Vec<Value>, Error> {
-    let managers = found.iter().filter_map(|profile| match profile.kind {
-        Kind::Program { manager, .. } => Some(manager),
-        Kind::User | Kind::System(_) | Kind::Foreign { .. } => None,
+fn accounts(ctx: &QueryCtx, agent: AccountNumber, found: &[Known]) -> Result<Vec<Value>, Error> {
+    let managers = found.iter().filter_map(|known| match known.kind() {
+        Some(Kind::Program { manager, .. }) => Some(manager),
+        _ => None,
     });
-    let named = found.iter().map(|profile| profile.number).chain(managers);
+    let named = found.iter().map(|known| known.number).chain(managers);
     let called = tool_answers::names_of(ctx, named.collect())?;
-    let said = |profile: &Profile| {
-        let kind = kind(&called, &profile.kind);
-        let name = called.get(&profile.number);
-        let kind = is_the_agent(agent, profile.number, &kind);
-        json!({ "number": profile.number, "name": name, "kind": kind })
+    let said = |known: &Known| {
+        let kind = match known.kind() {
+            Some(known) => kind(&called, &known),
+            None => json!("of a kind this build does not know"),
+        };
+        let name = called.get(&known.number);
+        let kind = is_the_agent(agent, known.number, &kind);
+        json!({ "number": known.number, "name": name, "kind": kind })
     };
     Ok(found.iter().map(said).collect())
 }
@@ -104,62 +110,28 @@ impl Tool for Accounts {
     }
 
     fn run(ctx: &ExecCtx, seat: &Seat, args: AccountsArgs) -> Result<Run, Error> {
-        if let Some(starts) = args.name {
-            let page = PageRequest {
-                limit: args.limit.map(u64::from),
-                ..page(&args.cursor)?
-            };
-            return named(ctx, seat.agent, starts, page);
-        }
-        let after = args
-            .cursor
-            .filter(|cursor| !cursor.is_empty())
-            .map(|cursor| cursor.parse::<u64>())
-            .transpose()
-            .map_err(|_| invalid("an accounts cursor is the account number to list after: use the next account number returned by the listing"))?;
-        let asked = role::Query::Profiles {
-            after,
-            limit: args.limit.unwrap_or(LISTED as u32),
+        let which = match args.name {
+            Some(starts) => Which::Named {
+                starts,
+                programs: true,
+            },
+            None => Which::Every,
         };
-        match ask(ctx, seat.agent, asked)? {
-            role::Reply::Profiles { profiles, next } => Ok(Run::Done(json!({
-                "accounts": accounts(ctx, seat.agent, &profiles)?,
-                "next": next.map(|number| number.to_string()),
-            }))),
-            other => Err(unexpected("identity", "Profiles", &other)),
-        }
+        let limit = args.limit.map_or(LISTED, u64::from);
+        let page = PageRequest {
+            limit: Some(limit),
+            ..page(&args.cursor)?
+        };
+        let found = match ask(ctx, seat.agent, role::Query::Find { which, page })? {
+            role::Reply::Listed(found) => found.accounts,
+            other => return Err(unexpected("identity", "Listed", &other)),
+        };
+        let known: Vec<Known> = found.items.iter().filter_map(Open::read).collect();
+        Ok(Run::Done(json!({
+            "accounts": accounts(ctx, seat.agent, &known)?,
+            "next": next(&found.next),
+        })))
     }
-}
-
-fn named(
-    ctx: &ExecCtx,
-    agent: AccountNumber,
-    starts: String,
-    page: PageRequest,
-) -> Result<Run, Error> {
-    let found = match ask(
-        ctx,
-        agent,
-        role::Query::Named {
-            starts,
-            programs: true,
-            page,
-        },
-    )? {
-        role::Reply::Found(found) => found,
-        other => return Err(unexpected("identity", "Named", &other)),
-    };
-    let faces = found.items.iter().filter_map(|face| face.read());
-    let profiles = faces.map(|face| Profile {
-        number: face.number,
-        name: face.name,
-        kind: face.kind,
-    });
-    let profiles: Vec<Profile> = profiles.collect();
-    Ok(Run::Done(json!({
-        "accounts": accounts(ctx, agent, &profiles)?,
-        "next": next(&found.next),
-    })))
 }
 
 #[derive(Deserialize)]
@@ -181,18 +153,13 @@ impl Tool for Account {
     }
 
     fn run(ctx: &ExecCtx, seat: &Seat, args: AccountArgs) -> Result<Run, Error> {
-        match ask(
-            ctx,
-            seat.agent,
-            role::Query::Profile {
-                number: args.number,
-            },
-        )? {
-            role::Reply::Profile(found) => {
-                let account = accounts(ctx, seat.agent, found.as_slice())?.pop();
-                Ok(Run::Done(json!({ "account": account })))
-            }
-            other => Err(unexpected("identity", "Profile", &other)),
-        }
+        let are = vec![Reference::Account(args.number)];
+        let found = match ask(ctx, seat.agent, role::Query::Who { are })? {
+            role::Reply::Known(found) => found.into_iter().flatten(),
+            other => return Err(unexpected("identity", "Known", &other)),
+        };
+        let known: Vec<Known> = found.filter_map(|known| known.read()).collect();
+        let account = accounts(ctx, seat.agent, &known)?.pop();
+        Ok(Run::Done(json!({ "account": account })))
     }
 }

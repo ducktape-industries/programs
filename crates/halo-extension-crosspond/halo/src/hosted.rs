@@ -132,34 +132,16 @@ pub(crate) async fn keep(
 }
 
 pub(crate) async fn coordinators(ctx: &Ctx) -> Result<Coordinators, Error> {
-    match of_halo(ctx, &halo_contract::Query::Coordinators).await? {
-        halo_contract::Reply::Coordinators(coordinators) => Ok(coordinators),
-        _ => Err(program::wrong_state(
-            "halo answered Coordinators with another reply",
-        )),
+    let halo = ctx.env().role(role::HALO)?.clone();
+    match asked(ctx, &halo, &halo_role::Query::Coordinators).await? {
+        halo_role::Reply::Coordinators(coordinators) => Ok(coordinators),
+        other => Err(program::unexpected_reply(&halo, "Coordinators", &other)),
     }
 }
 
 pub(crate) async fn runs(ctx: &Ctx, node: &[u8]) -> Result<bool, Error> {
-    let ask = halo_contract::Query::SlotOf {
-        program: crosspond(ctx)?,
-        node: node.to_vec(),
-    };
-    match of_halo(ctx, &ask).await? {
-        halo_contract::Reply::SlotOf(slot) => Ok(slot.is_some()),
-        _ => Err(program::wrong_state(
-            "halo answered SlotOf with another reply",
-        )),
-    }
-}
-
-async fn of_halo(ctx: &Ctx, ask: &halo_contract::Query) -> Result<halo_contract::Reply, Error> {
-    let env = ctx.env();
-    let halo = env
-        .roles
-        .bound(role::HALO)
-        .map_err(program::kernel::error_from)?;
-    asked(ctx, halo, ask).await
+    let slot = halo_role::placed_slot_of(ctx, &crosspond(ctx)?, node).await?;
+    Ok(slot.is_some())
 }
 
 pub(crate) async fn holds(ctx: &Ctx, carriage: &Carriage) -> Result<bool, Error> {

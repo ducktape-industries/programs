@@ -18,7 +18,7 @@ pub(crate) fn writes_words(op: &Op) -> bool {
 
 pub(crate) fn said(ctx: &QueryCtx, op: &Op) -> Result<(), Error> {
     match writes_words(op) {
-        true => identity_contract::in_person(ctx),
+        true => identity_role::in_person(ctx),
         false => Ok(()),
     }
 }

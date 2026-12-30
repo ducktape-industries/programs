@@ -13,7 +13,7 @@ fn chain() -> MockChain {
     chain.seat::<crate::Conversations>(crate::PROGRAM);
     chain.seat::<scheduler::Scheduler>(scheduler::PROGRAM);
     chain.register(crate::PROGRAM, 900);
-    identity_contract::mock::answer_identity(&chain);
+    identity_role::mock::answer_identity(&chain);
     chain.hold(ADA.to_vec(), 1);
     chain
 }

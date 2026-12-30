@@ -10,7 +10,7 @@
 //! through its submit (`submit_create_agent`, `submit_agent_key`,
 //! `submit_rename`, `set_standing`, `pick_ownership`,
 //! `submit_listed_person`, `remove_listed_person`).
-use identity_contract::{Ownership, Party, Standing};
+use identity_role::{Ownership, Party, Standing};
 use view::design::{Kind as ButtonKind, Ladder};
 use view::prelude::*;
 use view::{Div, Stateful};
@@ -19,7 +19,7 @@ use super::parts::{
     column, mono, muted_icon, name_input, name_line, named, note, problem_of, quiet, refusal,
 };
 use crate::Settings;
-use crate::queries::{Agent, Seat};
+use crate::queries::{Agent, Deed, Seat};
 use crate::state::{Answering, Choice, Sheet};
 use crate::ui::shared::{WORDS, ownership_choices};
 use crate::words;
@@ -251,10 +251,9 @@ fn actions(
     });
     let answers =
         cx.listener(move |v: &mut Settings, _: &ClickEvent, _, cx| v.open_answers(number, cx));
-    let revoke_op = identity_contract::Op::Revoke { account: number };
-    let revoking = view.is_setting(&revoke_op);
+    let revoking = view.is_setting(number, Deed::Revoke);
     let revoke = cx.listener(move |v: &mut Settings, _: &ClickEvent, _, cx| {
-        v.set_standing(revoke_op.clone(), cx)
+        v.set_standing(number, Deed::Revoke, cx)
     });
     let change = view.reads_files.then(|| {
         let pressed =
@@ -389,17 +388,18 @@ fn standing_row(
     ladder: &Ladder,
     theme: &Theme,
 ) -> impl IntoElement {
-    let (slug, word, op) = agent.standing_toggle();
-    let setting = view.is_setting(&op);
+    let (number, toggle) = (agent.number, agent.toggle());
+    let setting = view.is_setting(number, toggle);
     let glyph = match agent.standing() {
         Standing::Suspended => "play",
         Standing::Active | Standing::Revoked => "clock",
     };
-    let press =
-        cx.listener(move |v: &mut Settings, _: &ClickEvent, _, cx| v.set_standing(op.clone(), cx));
+    let press = cx.listener(move |v: &mut Settings, _: &ClickEvent, _, cx| {
+        v.set_standing(number, toggle, cx)
+    });
     design::sheet_row(
-        format!("settings/agents/{}/{slug}", agent.number),
-        [word, say!(working)][usize::from(setting)],
+        format!("settings/agents/{number}/{}", toggle.slug()),
+        [words::deed(toggle), say!(working)][usize::from(setting)],
         ladder,
         theme,
         press,

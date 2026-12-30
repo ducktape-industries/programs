@@ -30,10 +30,10 @@ file-reads = { path = "../../lib/file-reads" }
 files-trait = { path = "../../traits/files" }
 # two edits of a file's text put into one
 both-edits = { path = "../../lib/both-edits" }
-programs-contract = { path = "../../system/programs/contract" }
-ownership-contract = { path = "../../system/ownership/contract" }
+programs-role = { path = "../../roles/programs" }
+ownership-role = { path = "../../roles/ownership" }
 policy-view = { path = "../../sdk/policy-view" }
-identity-contract = { path = "../../system/identity/contract" }
+identity-role = { path = "../../roles/identity" }
 # a row's `duck://` link
 ducklink = { workspace = true }
 # where what was typed stands in a found name
@@ -65,8 +65,6 @@ files = { path = "../files" }
 ownership = { path = "../../system/ownership" }
 identity = { path = "../../system/identity" }
 scheduler = { path = "../../system/scheduler" }
-# whether the network chose to be found by its link
-halo-contract = { path = "../../system/halo/contract" }
 # the web page the network names to open its links
 profile-trait = { path = "../../traits/profile" }
 # `examples/files-live.rs` and the tests: the real `files` program on the fake node

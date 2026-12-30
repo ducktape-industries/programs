@@ -60,7 +60,11 @@ fn vote_at(store: &MockHost, height: u64, motion: Motion) -> Result<(), Error> {
 
 fn limits_at(store: &MockHost, height: u64) -> (Option<Limits>, Option<NextLimits>) {
     match Valset::query(&store.query(at(height, Origin::Root)), Query::Limits).unwrap() {
-        Reply::Limits { now, next } => (now, next),
+        Reply::Limits { now, next } => {
+            let settings = whole::runs_by(&whole::on(store, height), None);
+            assert_eq!((settings.limits, settings.next_limits), (now, next));
+            (now, next)
+        }
         other => panic!("{other:?}"),
     }
 }
@@ -247,7 +251,11 @@ fn cap_of(store: &MockHost) -> u32 {
 
 fn pace_at(store: &MockHost, height: u64) -> (Option<u64>, Option<NextBlockTime>) {
     match Valset::query(&store.query(at(height, Origin::Root)), Query::BlockTime).unwrap() {
-        Reply::BlockTime { now, next } => (now, next),
+        Reply::BlockTime { now, next } => {
+            let settings = whole::runs_by(&whole::on(store, height), None);
+            assert_eq!((settings.block_time, settings.next_block_time), (now, next));
+            (now, next)
+        }
         other => panic!("{other:?}"),
     }
 }

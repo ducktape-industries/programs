@@ -1,7 +1,9 @@
 //! The network's own words on a `MockChain` beside ownership: who puts them, what a line has to fit,
 //! and what a screen is answered as its reader's languages and its own come together.
 use ::program::{Error, MockChain, MockHost, Origin, code};
-use ownership_contract::{Op as OwnershipOp, Party};
+use ownership::Op as OwnershipOp;
+use ownership_role::{Letting, Party};
+use profile_trait::{Has, Query as Asked, Reply as Answered, Screen};
 
 use super::{EDDY, ORTHORY, TECH};
 use crate::*;
@@ -14,7 +16,7 @@ fn chain() -> MockChain {
     let mut chain = MockChain::default();
     chain.seat::<Profile>(PROGRAM);
     chain.seat::<ownership::Ownership>(ownership::PROGRAM);
-    identity_contract::mock::answer_identity(&chain);
+    identity_role::mock::answer_identity(&chain);
     chain.register(PROGRAM, 900);
     for account in [ORTHORY, EDDY, TECH] {
         chain.hold(key(account), account);
@@ -93,12 +95,14 @@ fn an_owner_puts_the_first_words_and_then_whom_the_owners_let_in() {
     say(&chain, ORTHORY, "ja", save("保存")).unwrap();
     say(&chain, EDDY, "ja", save("保存する")).unwrap();
     assert_eq!(refused(TECH), code::UNAUTHORIZED);
-    let let_in = OwnershipOp::AmendItem {
+    let let_in = OwnershipOp::LetWrite {
         program: PROGRAM.into(),
         key: SAY_KEY.into(),
         name: "Who words the screens".into(),
-        add: vec![Party::Account(TECH)],
-        remove: vec![],
+        to: Letting::Amended {
+            add: vec![Party::Account(TECH)],
+            remove: vec![],
+        },
         like: None,
     };
     let by_eddy = Origin::Signed(key(EDDY));
@@ -258,6 +262,66 @@ fn each_language_the_network_has_lines_in_is_listed_with_its_line_for_the_senten
     ];
     let reply: Reply = chain.query(PROGRAM, &asked).unwrap();
     assert_eq!(reply, Reply::Languages(languages));
+}
+
+/// How often each crate was worded, the lines of a page, and where the next one starts.
+type SaidOn = (Vec<(String, u64)>, Vec<String>, Option<Vec<u8>>);
+
+fn said_on(chain: &MockChain, has: Option<Has>, page: PageRequest) -> SaidOn {
+    let screen = Screen {
+        languages: vec!["ja".into()],
+        own: vec!["ko".into()],
+        of: vec!["view".into(), "a-view".into(), "kit".into()],
+    };
+    let ctx = chain.host(PROGRAM).query(chain.env(PROGRAM));
+    let asked = Asked::Said { screen, has, page };
+    let Ok(Answered::Said(said)) = profile_trait::answer::<Profile>(&ctx, asked) else {
+        panic!("Said answers what a screen says");
+    };
+    assert_eq!(said.spoken.language, "ja");
+    let lines = said.lines.items.into_iter().map(|line| line.line);
+    (said.spoken.worded, lines.collect(), said.lines.next)
+}
+
+#[test]
+fn a_screen_is_answered_the_lines_of_each_crate_it_has_not_as_they_stand() {
+    let chain = owned();
+    let of = |of: &str, name: &str, line: &str| Wording {
+        of: of.into(),
+        ..wording(name, "Save", line)
+    };
+    let first = vec![
+        of("a-view", "save", "保存"),
+        of("view", "keep", "残す"),
+        of("view", "save", "保存する"),
+    ];
+    say(&chain, ORTHORY, "ja", first).unwrap();
+    let (worded, lines, next) = said_on(&chain, None, PageRequest::every());
+    assert_eq!(lines, ["保存", "残す", "保存する"]);
+    assert_eq!(next, None);
+
+    let mut paged = Vec::new();
+    let mut after = None;
+    loop {
+        let (_, lines, next) = said_on(&chain, None, PageRequest::resume(after, 1));
+        paged.extend(lines);
+        after = next;
+        if after.is_none() {
+            break;
+        }
+    }
+    assert_eq!(paged, lines, "a line at a time");
+
+    let has = |language: &str| {
+        let language = language.to_owned();
+        let worded = worded.clone();
+        Some(Has { language, worded })
+    };
+    let every = PageRequest::every;
+    assert!(said_on(&chain, has("ja"), every()).1.is_empty());
+    assert_eq!(said_on(&chain, has("ko"), every()).1, lines);
+    say(&chain, ORTHORY, "ja", vec![of("a-view", "save", "記録")]).unwrap();
+    assert_eq!(said_on(&chain, has("ja"), every()).1, ["記録"]);
 }
 
 #[test]

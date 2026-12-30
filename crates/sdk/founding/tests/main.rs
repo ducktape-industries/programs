@@ -1,12 +1,14 @@
 //! Every test file here, as one program: each program links all that founding stands on anew.
 
 mod agents;
+mod asked;
 mod bundle;
 mod calls;
 mod catalog;
 mod first_block;
 mod handed_over;
 mod lists;
+mod named;
 mod offices;
 mod pack;
 mod powers;

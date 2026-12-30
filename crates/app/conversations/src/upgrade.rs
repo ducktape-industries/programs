@@ -1,6 +1,6 @@
 //! What an upgrade does before anyone meets the new code: the rows earlier builds kept are brought to
 //! what this one reads, a page a run.
-use ::program::{Error, ExecCtx};
+use ::program::{Error, ExecCtx, Range, wrong_state};
 use moves::Move;
 
 use crate::Op;
@@ -12,6 +12,20 @@ use crate::state::{
 use crate::thread_links::THREAD_LINKS;
 use crate::writers::{NOTED, WROTE};
 use crate::{repliers, seats, thread_links};
+
+const HANDING: &[u8] = b"handing/";
+
+/// Refuses this code on a network where a program is still handing over the messages it kept itself:
+/// the code it runs takes them in first, and none is lost.
+pub(crate) fn holds_whole_histories(ctx: &ExecCtx) -> Result<(), Error> {
+    match ctx.scan(Range::prefix(HANDING).limit(1)).is_empty() {
+        true => Ok(()),
+        false => Err(wrong_state(
+            "A program is still handing over the messages it kept before Conversations did. Take the \
+             version before this one first: it takes them in, and none is lost.",
+        )),
+    }
+}
 
 pub(crate) const MOVES: &[Move] = &[
     Move::new("who takes part", |ctx, after| {
@@ -90,7 +104,7 @@ pub(crate) const MOVES: &[Move] = &[
 pub(crate) fn carry_on(ctx: &ExecCtx) -> Result<(), Error> {
     let has_brought_words = crate::waiting::bring(ctx)?;
     if has_brought_words {
-        scheduler_contract::again_in_turn(ctx, &Op::CarryOn);
+        scheduler_role::again_in_turn(ctx, &Op::CarryOn);
         return Ok(());
     }
     moves::carry_on(ctx, MOVES, &Op::CarryOn)

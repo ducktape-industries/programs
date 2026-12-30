@@ -6,23 +6,30 @@ license.workspace = true
 
 [dependencies]
 ownership-contract = { path = "contract" }
-identity-contract = { path = "../identity/contract" }
+ownership-role = { path = "../../roles/ownership" }
+identity-role = { path = "../../roles/identity" }
+# the program that keeps a thing is told when somebody else owns it
+resource-trait = { path = "../../traits/resource" }
 # what the card says of an op of this program before somebody sends it
 confirming-trait = { path = "../../traits/confirming" }
 sentence = { path = "../../sdk/sentence" }
 abi = { workspace = true }
+# an op that sets something of its sender alone says so (`src/deeds.rs`)
+deeds-trait = { path = "../../traits/deeds" }
 design = { path = "../../sdk/design" }
 borsh = { workspace = true }
 describe = { path = "../../sdk/describe" }
 # an upgrade brings the rows earlier builds kept to what this one reads
 moves = { path = "../../sdk/moves" }
-program = { path = "../../sdk/program" }
 # moves asks it for each page of an upgrade's walk
-scheduler-contract = { path = "../scheduler/contract" }
+scheduler-role = { path = "../../roles/scheduler" }
+program = { path = "../../sdk/program" }
 store = { path = "../../sdk/store" }
 
 [build-dependencies]
 sentences = { path = "../../sdk/sentences" }
 
 [dev-dependencies]
-programs-contract = { path = "../programs/contract" }
+# `answers`: every question of the role is answered
+conformance = { path = "../../sdk/conformance" }
+programs-role = { path = "../../roles/programs" }

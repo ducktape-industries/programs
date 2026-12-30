@@ -10,12 +10,13 @@ abi = { workspace = true }
 describe = { path = "../../sdk/describe" }
 program = { path = "../../sdk/program" }
 # the changes still to land, as programs lists them
-programs-contract = { path = "../../system/programs/contract" }
+programs-role = { path = "../../roles/programs" }
 # the votes the page it carries starts and shows: a page is not held to the programs it asks, so its
 # program names them, and lands only where they are here
-valset-contract = { path = "../../system/valset/contract" }
+validators-role = { path = "../../roles/validators" }
 # the apps offered, found by the words of the catalog build.rs reads
 store = { path = "../../sdk/store" }
+software-trait = { path = "../../traits/software" }
 words = { path = "../../lib/words" }
 ducklink = { workspace = true }
 

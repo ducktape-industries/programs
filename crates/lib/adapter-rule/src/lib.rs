@@ -2,10 +2,8 @@
 //! own publisher, `<publisher>/<family><word>`, where whoever holds the asker's name holds its name too.
 //! Any other only runs the code an owner of the network read, so that an update of it waits for them
 //! again. What a word means, and what an owner chose, the asker keeps.
-use abi::role::halo::MAX_PAGE;
-use program::{BlobId, Error, QueryCtx, not_found, unexpected_reply, wrong_state};
-use programs_contract::{Query, Reply, holder_of};
-use store::PageRequest;
+use program::{BlobId, Error, QueryCtx, not_found, wrong_state};
+use programs_role::{UnderName, ask, named, named_under};
 
 /// How a program stands as an adapter.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -18,25 +16,8 @@ pub enum Stands {
     Gone,
 }
 
-fn programs(ctx: &QueryCtx, asked: &Query) -> Result<Reply, Error> {
-    let programs = ctx.env().role(abi::role::PROGRAMS)?.clone();
-    ctx.query(programs, asked)
-}
-
-fn code_of(ctx: &QueryCtx, program: &str) -> Result<Option<BlobId>, Error> {
-    match programs(ctx, &Query::Program(program.to_owned()))? {
-        Reply::Program { entry, .. } => Ok(entry.map(|entry| entry.code)),
-        other => Err(unexpected_reply("programs", "Program", &other)),
-    }
-}
-
-fn is_of_the_askers_own(ctx: &QueryCtx, family: &str, program: &str) -> Result<bool, Error> {
-    Ok(program.starts_with(&own(ctx, family, "")) && held_as_the_asker_is(ctx, program)?)
-}
-
-fn held_as_the_asker_is(ctx: &QueryCtx, program: &str) -> Result<bool, Error> {
-    let holder = holder_of(ctx, &ctx.env().program)?;
-    Ok(holder.is_some() && holder == holder_of(ctx, program)?)
+fn code_of(name: &UnderName) -> Option<BlobId> {
+    name.program.as_ref().map(|entry| entry.code)
 }
 
 /// The name of the asker's own publisher's adapter for a word.
@@ -50,20 +31,11 @@ pub fn own(ctx: &QueryCtx, family: &str, word: &str) -> String {
 /// The words the adapters of the asker's own publisher that run now are named for.
 pub fn own_words(ctx: &QueryCtx, family: &str) -> Result<Vec<String>, Error> {
     let own = own(ctx, family, "");
-    let mut words = Vec::new();
-    let mut page = PageRequest::first(u64::from(MAX_PAGE));
-    loop {
-        let rows = match programs(ctx, &Query::Programs { page: page.clone() })? {
-            Reply::Running(rows) => rows,
-            other => return Err(unexpected_reply("programs", "Programs", &other)),
-        };
-        let named = rows.items.iter().map(|running| running.program.as_str());
-        words.extend(named.filter_map(|program| Some(program.strip_prefix(&own)?.to_owned())));
-        match rows.next {
-            Some(next) => page.after = Some(next),
-            None => return Ok(words),
-        }
-    }
+    let (_, programs, _) = ctx.ask_role(ask::Roster)?;
+    let words = programs
+        .iter()
+        .map(|entry| entry.program.strip_prefix(&own));
+    Ok(words.flatten().map(str::to_owned).collect())
 }
 
 /// `read` is the code of it an owner turned on, if one did.
@@ -73,11 +45,17 @@ pub fn stands(
     program: &str,
     read: Option<&BlobId>,
 ) -> Result<Stands, Error> {
-    let Some(runs) = code_of(ctx, program)? else {
+    let asker = ctx.env().program.clone();
+    let both = named(ctx, vec![asker, program.to_owned()], None)?;
+    let [asker, adapter] = both.as_slice() else {
         return Ok(Stands::Gone);
     };
-    let is_on = read == Some(&runs) || is_of_the_askers_own(ctx, family, program)?;
-    Ok(match is_on {
+    let Some(runs) = code_of(adapter) else {
+        return Ok(Stands::Gone);
+    };
+    let is_held_alike = asker.holder.is_some() && asker.holder == adapter.holder;
+    let is_the_askers_own = is_held_alike && program.starts_with(&own(ctx, family, ""));
+    Ok(match is_the_askers_own || read == Some(&runs) {
         true => Stands::On(runs),
         false => Stands::Unread(runs),
     })
@@ -85,7 +63,7 @@ pub fn stands(
 
 /// Refuses to turn on any code but the one a program runs now.
 pub fn runs_as_read(ctx: &QueryCtx, program: &str, read: &BlobId) -> Result<(), Error> {
-    match code_of(ctx, program)? {
+    match code_of(&named_under(ctx, program, None)?) {
         Some(runs) if runs == *read => Ok(()),
         Some(runs) => Err(wrong_state(format!(
             "{program} runs {} now, not the code you name: read that one first",

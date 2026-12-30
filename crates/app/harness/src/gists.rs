@@ -68,6 +68,7 @@ fn ends(ctx: &QueryCtx, stretch: &Stretch) -> Result<Option<Ends>, Error> {
     };
     let oldest = match &stretch.since {
         Since::Time(time) => Some(Oldest::Time(*time)),
+        Since::Frame(frame) => Some(Oldest::Frame((*frame).max(1))),
         Since::Post(message) => match made(ctx, message)? {
             Some((thread, frame)) if thread == stretch.thread => Some(Oldest::Frame(frame)),
             Some(elsewhere) => (FRAMES.get(ctx, &elsewhere)?).map(|frame| Oldest::Time(frame.time)),
@@ -420,7 +421,7 @@ impl<'a> Toolbox<'a> {
         if post_input::posts(name) {
             let text = input["text"].as_str()?.to_owned();
             let at = post_input::posting(name, &input.to_string());
-            let at = at.map(|(at, _)| Place::from(at));
+            let at = at.and_then(|(at, _)| crate::place_names::place_named(self.ctx, at).ok());
             let linked = at.as_ref().map(|at| self.threads_linked(at, &text));
             return (!text.trim().is_empty()).then(|| GistTold::Posted {
                 part,
@@ -441,8 +442,8 @@ impl<'a> Toolbox<'a> {
 
     fn threads_linked(&self, at: &Place, text: &str) -> Vec<Place> {
         let at = at.thread_address(at.root());
-        let blocks = messaging_trait::parse_message(text);
-        let threads = crate::buried::linked(self.ctx, &at, &blocks);
+        let links = crate::messages::links_said(text);
+        let threads = crate::buried::linked(self.ctx, &at, &links);
         let place = |at: Address| {
             let thread = at.thread();
             Place::of(at, thread)

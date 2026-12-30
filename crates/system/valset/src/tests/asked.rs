@@ -5,7 +5,7 @@ use std::collections::{BTreeMap, BTreeSet};
 use ::program::{BlobId, MockChain, ProgramId};
 use abi::carrier::{Act, valset};
 use approvals::{Answered, Approval, State, Target};
-use identity_contract::mock::Profiles as _;
+use identity_role::mock::Profiles as _;
 use store::Map;
 
 use super::notices::managed;
@@ -80,9 +80,10 @@ pub(super) fn sends(chain: &MockChain, signer: u8, op: &Op) -> Result<(), Error>
 }
 
 pub(super) fn asks_for(motion: &Motion) -> Op {
-    Op::Ask {
+    Op::Propose {
         motion: motion.clone(),
         note: NOTE.into(),
+        from: None,
     }
 }
 
@@ -380,7 +381,7 @@ fn a_vote_cast_elsewhere_settles_its_request_and_one_that_passes_takes_the_rest_
 fn a_computer_that_is_gone_is_no_longer_voted_out_nor_is_anyone_asked_to() {
     let out = |n: u8| Motion::Role {
         role: abi::role::HALO.into(),
-        op: abi::encode(&halo_contract::Op::TakeOut { node: key(n) }),
+        op: abi::encode(&halo_role::Op::TakeOut { node: key(n) }),
     };
     const NO_MEMBER: u8 = 9;
     for gone in [3, NO_MEMBER] {
@@ -715,7 +716,7 @@ fn nobody_is_asked_for_a_seat_that_waits_for_the_computers_word_alone() {
 fn whoever_is_asked_reads_when_a_network_of_so_few_validators_stops() {
     let out = |n: u8| crate::Part::Role {
         role: abi::role::HALO.into(),
-        op: abi::encode(&halo_contract::Op::TakeOut { node: key(n) }),
+        op: abi::encode(&halo_role::Op::TakeOut { node: key(n) }),
         with: Vec::new(),
     };
     for (unseats, left) in [
@@ -732,7 +733,7 @@ fn whoever_is_asked_reads_when_a_network_of_so_few_validators_stops() {
 }
 
 #[test]
-fn who_takes_a_validators_votes_on_is_asked_for_what_is_open_once_they_say_so() {
+fn where_nobody_hands_on_what_identity_says_who_takes_votes_on_asks_for_what_is_open() {
     let chain = network();
     asks(&chain, &opens());
     let carol = 15;

@@ -1,7 +1,7 @@
 //! What chat answers conversations-view about the posts it sent on to a linked network: each
 //! delivery's accessories, a batch per screen, and the reason a press opens.
 use super::*;
-use conversations::frame::{
+use conversation::frame::{
     self as talk, ACCESSORIES, ACCESSORY_ACT, Accessories, AccessoriesAsk, Accessory, AccessoryAct,
     Piece, Slot, Tone,
 };
@@ -53,7 +53,7 @@ fn linked_telling(
     })
 }
 
-fn at(thread: Option<u64>) -> conversations::Address {
+fn at(thread: Option<u64>) -> Address {
     crate::place::in_thread("general", thread)
 }
 
@@ -330,12 +330,14 @@ fn a_post_the_other_network_took_names_that_network_beside_the_time_and_in_its_m
 fn a_post_names_its_network_only_where_crosspond_names_the_link_it_went_over() {
     let (mut cx, _view) = opened_with(|cx| {
         cx.host()
-            .handle::<Ask<crosspond::Crosspond>>(|query| match query {
-                crosspond::Query::Called { link: 4 } => {
-                    Ok(crosspond::Reply::Called(Some("tls".into())))
+            .handle::<Ask<crosspond_trait::Asked>>(|query| match query {
+                crosspond_trait::Query::Link { link: 4, .. } => {
+                    let open = crosspond_trait::mock::confirmed([4; 32], "tls", 1);
+                    let tls = crosspond_trait::mock::linked(open, None);
+                    Ok(crosspond_trait::Reply::Link(Some(tls)))
                 }
-                crosspond::Query::Called { .. } => Ok(crosspond::Reply::Called(None)),
-                query => panic!("unexpected crosspond query: {query:?}"),
+                crosspond_trait::Query::Link { .. } => Ok(crosspond_trait::Reply::Link(None)),
+                query => panic!("unexpected question of the links: {query:?}"),
             });
         answer_both(&cx.host(), |query| {
             Ok(match query {

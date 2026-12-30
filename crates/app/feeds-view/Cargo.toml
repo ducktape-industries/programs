@@ -17,7 +17,7 @@ abi.workspace = true
 view = { path = "../../sdk/view" }
 feeds-contract = { path = "../feeds/contract" }
 # who owns this network, and so may change or end any feed
-ownership-contract = { path = "../../system/ownership/contract" }
+ownership-role = { path = "../../roles/ownership" }
 ducklink = { workspace = true }
 serde.workspace = true
 
@@ -25,7 +25,7 @@ serde.workspace = true
 sentences = { path = "../../sdk/sentences" }
 
 [dev-dependencies]
-identity-contract = { path = "../../system/identity/contract" }
+identity-role = { path = "../../roles/identity" }
 
 [package.metadata.ducktape]
 ships = true

@@ -220,10 +220,6 @@ pub(crate) fn search() -> Query {
     }
 }
 
-pub(crate) fn handed() -> Op {
-    Op::Handed { through: vec![] }
-}
-
 pub(crate) fn discussable() -> Query {
     Query::Discussable {
         kind: "page".into(),
@@ -269,7 +265,7 @@ pub(crate) fn part_label() -> Query {
     Query::PartLabel {
         kind: "page".into(),
         id: PAGE.to_string(),
-        anchor: vec![conversations_contract::Part::new("block", "5")],
+        anchor: vec![resource_trait::Part::new("block", "5")],
     }
 }
 
@@ -277,16 +273,6 @@ pub(crate) fn place_of() -> Query {
     Query::PlaceOf {
         kind: "block".into(),
         id: format!("{PAGE}.5"),
-    }
-}
-
-pub(crate) fn held() -> Query {
-    Query::Held { limit: 100 }
-}
-
-pub(crate) fn holds() -> Query {
-    Query::Holds {
-        message_id: format!("pages-{PAGE}-1-0"),
     }
 }
 

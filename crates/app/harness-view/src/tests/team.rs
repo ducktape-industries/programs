@@ -3,6 +3,8 @@ use std::cell::Cell;
 
 use super::*;
 use halo_contract::Contract as Halo;
+use identity_contract::Contract as Accounts;
+use ownership_contract::Contract as Ownership;
 use view::methods::{LinkPlace, OpBulk};
 use view::sentence::Speech;
 
@@ -23,9 +25,9 @@ fn offers_another_try(cx: &TestAppContext) -> bool {
 
 fn takes(cx: &TestAppContext) {
     let next = Cell::new(CHIEF);
-    cx.host().handle::<Submit<Identity>>(move |op| {
+    cx.host().handle::<Submit<Accounts>>(move |op| {
         Ok(applied(match op {
-            identity::Op::CreateAgent { .. } => {
+            identity_contract::Op::CreateAgent { .. } => {
                 view::methods::encode(&next.replace(next.get() + 1))
             }
             _ => Vec::new(),
@@ -37,6 +39,8 @@ fn takes(cx: &TestAppContext) {
         .handle::<Submit<chat_contract::Contract>>(|_| Ok(applied(Vec::new())));
     cx.host()
         .handle::<Submit<Halo>>(|_| Ok(applied(Vec::new())));
+    cx.host()
+        .handle::<Submit<Ownership>>(|_| Ok(applied(Vec::new())));
     cx.host()
         .handle::<Submit<starting_team::Greeted>>(|_| Ok(applied(Vec::new())));
 }
@@ -55,10 +59,10 @@ fn put(cx: &TestAppContext) -> String {
 fn made(cx: &TestAppContext, language: &str) {
     let created: Vec<String> = cx
         .host()
-        .requests::<Submit<Identity>>()
+        .requests::<Submit<Accounts>>()
         .into_iter()
         .filter_map(|op| match op {
-            identity::Op::CreateAgent { name } => Some(name),
+            identity_contract::Op::CreateAgent { name } => Some(name),
             _ => None,
         })
         .collect();
@@ -99,7 +103,7 @@ fn the_press_sends_what_the_page_has_read_and_reads_nothing_first() {
     takes(&cx);
     cx.simulate_click("agents-empty-team");
     cx.run_until_parked();
-    cx.host().never::<Query<programs::Programs>>();
+    cx.host().never::<Query<programs_role::Contract>>();
     cx.host().never::<Query<chat_contract::Contract>>();
     cx.simulate_click("team-set-up");
     cx.run_until_parked();
@@ -163,7 +167,7 @@ fn a_network_that_runs_no_bulk_yet_says_so_and_makes_no_part_of_the_team() {
     }
     let texts = cx.texts();
     assert!(texts.iter().any(|text| text.contains(&why)), "{texts:?}");
-    assert!(cx.host().requests::<Submit<Identity>>().is_empty());
+    assert!(cx.host().requests::<Submit<Accounts>>().is_empty());
     assert!(offers_another_try(&cx), "{texts:?}");
 }
 
@@ -201,7 +205,7 @@ fn a_phone_that_opens_with_the_work_offers_the_team_first_while_nobody_works() {
 fn answered_by_two() -> Net {
     Net {
         serving: vec![(ANTHROPIC.into(), 1), ("openai".into(), 1)],
-        models: vec![model_account(ANTHROPIC), model_account("openai")],
+        models: vec![ANTHROPIC.into(), "openai".into()],
         listed: vec![
             (ANTHROPIC, "claude-listed", "Claude Listed"),
             ("openai", "gpt-listed", "GPT Listed"),
@@ -216,7 +220,7 @@ fn the_sheet_opens_on_the_provider_and_model_a_founding_takes() {
     let listed = [("google", "gemini-listed"), ("openai", "gpt-listed")];
     let net = Net {
         serving: listed.map(|(provider, _)| (provider.into(), 1)).to_vec(),
-        models: listed.map(|(provider, _)| model_account(provider)).to_vec(),
+        models: listed.map(|(provider, _)| provider.into()).to_vec(),
         listed: listed.map(|(provider, id)| (provider, id, id)).to_vec(),
         ..without_agents()
     };
@@ -231,7 +235,7 @@ fn the_sheet_opens_on_the_provider_and_model_a_founding_takes() {
 fn a_team_names_its_provider_by_the_word_where_nobody_says_its_adapter() {
     let net = Net {
         serving: vec![(UNADAPTED.into(), 1)],
-        models: vec![model_account(UNADAPTED)],
+        models: vec![UNADAPTED.into()],
         listed: vec![(UNADAPTED, "gemini-listed", "Gemini Listed")],
         ..without_agents()
     };

@@ -1,4 +1,4 @@
-//! Which of approvals' ops count, so that an account with a guard (`identity_contract::by_guard`) does them
+//! Which of approvals' ops count, so that an account with a guard (`identity_role::by_guard`) does them
 //! only signed by one: those that record its yes. A no counts nowhere, and asking is no yes.
 use crate::Op;
 

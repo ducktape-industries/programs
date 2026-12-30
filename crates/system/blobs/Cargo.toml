@@ -5,9 +5,10 @@ edition.workspace = true
 license.workspace = true
 
 [dependencies]
-awaits-contract = { path = "../awaits/contract" }
+awaits-role = { path = "../../roles/awaits" }
 blobs-contract = { path = "contract" }
-valset-contract = { path = "../valset/contract" }
+blobs-role = { path = "../../roles/blobs" }
+validators-role = { path = "../../roles/validators" }
 abi = { workspace = true }
 blob = { workspace = true }
 describe = { path = "../../sdk/describe" }
@@ -15,8 +16,10 @@ describe = { path = "../../sdk/describe" }
 moves = { path = "../../sdk/moves" }
 program = { path = "../../sdk/program" }
 # moves asks it for each page of an upgrade's walk
-scheduler-contract = { path = "../scheduler/contract" }
+scheduler-role = { path = "../../roles/scheduler" }
 store = { path = "../../sdk/store" }
 
 [dev-dependencies]
+# `conformance::answers`: what the role is asked
+conformance = { path = "../../sdk/conformance" }
 valset = { path = "../valset" }

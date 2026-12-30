@@ -4,7 +4,7 @@ use ::program::requires::{Halo, OnAComputer, Requires, WorksFor};
 use ::program::tools::Tools;
 use ::program::{Awaiting, Ctx, Error, ExecCtx, Program, QueryCtx};
 use abi::role::halo::Capability;
-use halo_contract::Class;
+use halo_role::Class;
 
 use crate::calls::{brought, called, calls, handed, send};
 use crate::rules::{
@@ -12,12 +12,13 @@ use crate::rules::{
     revoke, used,
 };
 use crate::state::{REQUESTS, TABLES};
+use crate::upgrade::{MOVES, carry_on};
 use crate::{LANE, Op, PROGRAM, Query, Reply, TokenView};
 
 pub struct Connect;
 
 fn open_lanes(ctx: &ExecCtx) -> Result<(), Error> {
-    halo_contract::open_lane(ctx, LANE, Class::Client)
+    halo_role::open_lane(ctx, LANE, Class::Client)
 }
 
 impl Program for Connect {
@@ -49,6 +50,7 @@ impl Program for Connect {
         works_for: WorksFor::Unasked,
     });
     const TABLES: &'static [::program::schema::Table] = TABLES;
+    const WALKS: &'static [&'static str] = &moves::names::<{ MOVES.len() }>(MOVES);
     const LANDS_AFTER: &'static [&'static str] = &[
         "ducktape-industries/compute",
         "ducktape-industries/egress",
@@ -68,11 +70,15 @@ impl Program for Connect {
     }
 
     fn init(ctx: &ExecCtx, _params: &[u8]) -> Result<(), Error> {
+        moves::founded(ctx, MOVES);
         open_lanes(ctx)
     }
 
     fn upgraded(upgrade: ::program::Upgrade) -> Result<(), Error> {
-        open_lanes(upgrade.may_wait())
+        let ctx = upgrade.may_wait();
+        moves::upgraded(ctx, MOVES, upgrade.from)?;
+        open_lanes(ctx)?;
+        moves::land(ctx, &[], &Op::CarryOn, carry_on)
     }
 
     fn query(ctx: &QueryCtx, query: Query) -> Result<Reply, Error> {
@@ -92,9 +98,9 @@ impl Program for Connect {
 
 impl Awaiting for Connect {
     async fn execute(ctx: Ctx, op: Op) -> Result<(), Error> {
-        halo_contract::signed_by_an_account_or_node(&ctx)?;
+        halo_role::signed_by_an_account_or_node(&ctx)?;
         if connect_contract::counts(&op) {
-            identity_contract::by_guard(&ctx)?;
+            identity_role::by_guard(&ctx)?;
         }
         match op {
             Op::Request(asking) => request(ctx, asking).await,
@@ -135,6 +141,7 @@ impl Awaiting for Connect {
             Op::Handed { token, call } => handed(&ctx, token, call),
             Op::Brought { brought: came } => brought(&ctx, came),
             Op::Beside => Ok(()),
+            Op::CarryOn => carry_on(&ctx),
         }
     }
 }

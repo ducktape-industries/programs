@@ -5,12 +5,12 @@
 use std::cell::RefCell;
 
 use ::program::{Error, ExecCtx, MockChain, MockHost, Origin, Program, QueryCtx, code};
-use messaging_trait::{ACCESS_KIND, AccessChanged, Address, Resource};
-use programs_contract::mock::Rostered;
+use messaging_trait::{ACCESS_KIND, AccessChanged, Address};
+use programs_role::mock::Rostered;
 use store::progress::{LinkProgress, Progress};
 use subscriptions::{Announcement, Subscriptions};
 
-use super::places::{LOBBY, Rooms, SEATED, TEAM, at, join, leave, start_in};
+use super::places::{KEEPER, LOBBY, Rooms, SEATED, TEAM, at, join, leave, start_in};
 use super::{ADA, BO, CY, DEE};
 use crate::{Call, Huddle, Op, PROGRAM, Query, Reply};
 
@@ -41,11 +41,12 @@ impl Program for Showing {
 fn chain() -> MockChain {
     SEATED.set(vec![BO, CY, DEE]);
     let roles = MockHost::roles_with(subscriptions_trait::NAME, subscriptions::PROGRAM);
+    let roles = MockHost::roles_and(roles, rooms_trait::NAME, KEEPER);
     let mut chain = MockChain::founded(roles);
     chain.seat::<Rostered>("programs");
     chain.seat::<Subscriptions>(subscriptions::PROGRAM);
     chain.seat::<::scheduler::Scheduler>(::scheduler::PROGRAM);
-    chain.seat::<Rooms>(chat_contract::PROGRAM);
+    chain.seat::<Rooms>(KEEPER);
     chain.seat::<Huddle>(PROGRAM);
     chain.register(subscriptions::PROGRAM, 900);
     chain.register(PROGRAM, 902);
@@ -53,7 +54,7 @@ fn chain() -> MockChain {
     for account in [ADA, BO, CY, DEE] {
         chain.hold(account.to_be_bytes(), account);
     }
-    identity_contract::mock::answer_identity(&chain);
+    identity_role::mock::answer_identity(&chain);
     chain
 }
 
@@ -63,18 +64,14 @@ fn send(chain: &MockChain, who: u64, op: Op) -> Result<(), Error> {
 }
 
 fn address(channel: &str) -> String {
-    let room = Address::of(Resource::new(
-        chat_contract::PROGRAM,
-        chat_contract::ROOM,
-        channel,
-    ));
+    let room = Address::of(rooms_trait::room(KEEPER, channel));
     let tail = messaging_trait::link::path(&room, None);
     let tail: Vec<&str> = tail.iter().map(String::as_str).collect();
     ducklink::path(CONVERSATIONS, &tail).unwrap()
 }
 
 fn changed(channel: &str, account: Option<u64>) -> Vec<u8> {
-    let resource = Resource::new(chat_contract::PROGRAM, chat_contract::ROOM, channel);
+    let resource = rooms_trait::room(KEEPER, channel);
     abi::encode(&AccessChanged { resource, account })
 }
 

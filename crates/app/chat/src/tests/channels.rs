@@ -1,5 +1,5 @@
 //! Channels: creating, dm rooms, renaming, archiving, membership, meta.
-use identity_contract::mock::HostIdentity as _;
+use identity_role::mock::HostIdentity as _;
 use std::collections::BTreeMap;
 
 use super::*;
@@ -30,18 +30,9 @@ fn a_channel_id_is_well_formed_and_a_colon_id_is_its_programs_alone() {
 }
 
 #[test]
-fn a_renamed_program_opens_rooms_under_the_name_its_conversations_are_kept_under() {
+fn a_renamed_program_opens_rooms_under_every_name_it_has_had() {
     let chat = Chat::default();
-    let kept = MockHost::default();
-    let ctx = kept.exec(MockHost::env(conversations::PROGRAM));
-    <conversations::Conversations as ::program::Program>::renamed(
-        &ctx,
-        "forge",
-        "ducktape-industries/forge",
-    )
-    .unwrap();
-    chat.store
-        .sibling::<conversations::Conversations>(conversations::PROGRAM, &kept);
+    chat.store.renamed("forge", "ducktape-industries/forge");
     let renamed = Origin::Program("ducktape-industries/forge".into());
     let ctx = chat.store.exec(chat.env(renamed, Some(FORGE)));
     for own in ["forge:repo:2", "ducktape-industries-forge:repo:3"] {
@@ -82,6 +73,29 @@ fn an_agent_opens_a_dm_through_the_program_that_runs_it() {
     let dm = dm_channel_id(2, AGENT);
     assert!(is_member(&chat, &dm, Principal::Account(AGENT)));
     assert!(is_member(&chat, &dm, BO));
+}
+
+#[test]
+fn a_direct_room_another_program_asks_for_is_the_one_the_two_open_themselves() {
+    let mut chat = Chat::default();
+    let ctx = chat.next(&ADA);
+    <crate::Chat as rooms_trait::Rooms>::open_direct(&ctx, 2).unwrap();
+    let direct = rooms_trait::direct::between(1, 2);
+    for peer in [ADA, BO] {
+        assert!(is_member(&chat, &direct, peer));
+    }
+    chat.ok(&BO, open_dm(1));
+
+    let asked = rooms_trait::Op::OpenDirect { with: 2 };
+    let sealed = ::program::within::Sealed::of::<rooms_trait::Op>(&asked).bytes();
+    let own = Op::CreateDmChannel {
+        counterpart: 2,
+        name: identity_role::name_and_number("", 2),
+    };
+    assert_eq!(
+        crate::describe_by_trait(&sealed),
+        Some(crate::describe(&own))
+    );
 }
 
 #[test]

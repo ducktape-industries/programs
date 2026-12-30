@@ -13,11 +13,11 @@ path = "tests/main.rs"
 [dependencies]
 town-contract = { path = "contract" }
 sessions-trait = { path = "../../traits/sessions" }
-identity-contract = { path = "../../system/identity/contract" }
+identity-role = { path = "../../roles/identity" }
 abi.workspace = true
 describe = { path = "../../sdk/describe" }
 program = { path = "../../sdk/program" }
 
 [dev-dependencies]
-programs-contract = { path = "../../system/programs/contract" }
+programs-role = { path = "../../roles/programs" }
 sessions = { path = "../sessions" }

@@ -12,8 +12,8 @@ use crate::operators::moderating;
 use crate::refusals::{sent_by, voted};
 use crate::rules::{OF_PROGRAM, account, acting, may_act, stands_for_nothing};
 use crate::{
-    Control, EphemeralKey, ListedKey, Opens, PageRequest, PageResponse, ResourceAddress, Rights,
-    ephemeral_proven,
+    Control, EphemeralKey, ListedKey, Opening, Opens, PageRequest, PageResponse, ResourceAddress,
+    Rights, ephemeral_proven,
 };
 
 pub(crate) const EPHEMERAL: Map<Vec<u8>, Ephemeral> = Map::new("ephemeral/");
@@ -37,14 +37,21 @@ pub(crate) struct Ephemeral {
     at: u64,
 }
 
-pub(crate) fn add(
-    ctx: &ExecCtx,
-    key: Vec<u8>,
-    place: ResourceAddress,
-    rights: Rights,
-    until: u64,
-    proof: Vec<u8>,
-) -> Result<(), Error> {
+/// Lets a key at what `opens` says, or with none ends it.
+pub(crate) fn set(ctx: &ExecCtx, key: Vec<u8>, opens: Option<Opening>) -> Result<(), Error> {
+    match opens {
+        Some(opening) => add(ctx, key, opening),
+        None => remove(ctx, key),
+    }
+}
+
+fn add(ctx: &ExecCtx, key: Vec<u8>, opening: Opening) -> Result<(), Error> {
+    let Opening {
+        place,
+        rights,
+        until,
+        proof,
+    } = opening;
     let by = opener(ctx)?;
     if key.len() != KEY_BYTES {
         return Err(invalid(
@@ -93,7 +100,7 @@ fn opener(ctx: &ExecCtx) -> Result<Option<AccountNumber>, Error> {
     acting(ctx).map(Some)
 }
 
-pub(crate) fn remove(ctx: &ExecCtx, key: Vec<u8>) -> Result<(), Error> {
+fn remove(ctx: &ExecCtx, key: Vec<u8>) -> Result<(), Error> {
     let kept = EPHEMERAL.get(ctx, &key)?.ok_or_else(|| {
         not_found("there is no ephemeral key like this: EphemeralKeys lists those of a thing")
     })?;

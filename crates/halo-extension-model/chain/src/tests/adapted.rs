@@ -285,11 +285,7 @@ fn a_server_inside_a_computer_is_its_owners_to_say_though_an_adapter_names_its_a
 
     let unlet = join(&chain, OWNER_KEY, PROVIDER, INSIDE, &[]).unwrap_err();
     assert_eq!(unlet.code, code::WRONG_STATE, "{}", unlet.message);
-    assert!(
-        !unlet.message.contains("change_optional"),
-        "{}",
-        unlet.message
-    );
+    assert!(!unlet.message.contains("permit"), "{}", unlet.message);
     let more = r#""does":["http", "secrets", "loopback"]"#;
     assert!(unlet.message.contains(more), "{}", unlet.message);
     placed_anew(&chain, NODE, &[Grant::Loopback], &[]);
@@ -307,7 +303,7 @@ fn a_network_that_lets_model_reach_no_server_inside_a_computer_is_asked_for_its_
     let unlet = join(&chain, OWNER_KEY, PROVIDER, INSIDE, &[]).unwrap_err();
     let program = PROGRAM;
     let vote = format!(
-        r#"{{"change_optional":{{"program":"{program}","add":["loopback"],"remove":[]}}}}"#
+        r#"{{"permit":{{"program":"{program}","add":{{"grants":[],"targets":[]}},"optional":["loopback"]}}}}"#
     );
     let (vote, place) = (
         unlet.message.find(&vote),

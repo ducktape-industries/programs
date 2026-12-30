@@ -6,19 +6,20 @@ license.workspace = true
 
 [dependencies]
 agents-trait = { path = "../../../traits/agents" }
-scheduler-contract = { path = "../../../system/scheduler/contract" }
-identity-contract = { path = "../../../system/identity/contract" }
-awaits-contract = { path = "../../../system/awaits/contract" }
+scheduler-role = { path = "../../../roles/scheduler" }
+identity-role = { path = "../../../roles/identity" }
+awaits-role = { path = "../../../roles/awaits" }
 workspace-trait = { path = "../../../traits/workspace" }
 pending-trait = { path = "../../../traits/pending" }
-ownership-contract = { path = "../../../system/ownership/contract" }
+ownership-role = { path = "../../../roles/ownership" }
 abi = { workspace = true }
 blob = { workspace = true }
 borsh = { workspace = true }
 program = { path = "../../../sdk/program" }
 store = { path = "../../../sdk/store" }
 notifier-trait = { path = "../../../traits/notifier" }
-chat-contract = { path = "../../chat/contract" }
+# what a room is, whichever program keeps them
+rooms-trait = { path = "../../../traits/rooms" }
 resource-trait = { path = "../../../traits/resource" }
 subscriber-trait = { path = "../../../traits/subscriber" }
 ducklink = { workspace = true }

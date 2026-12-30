@@ -1,12 +1,14 @@
 //! What the reader may do about the account shown: report it, block it and, where they run the
 //! network, suspend it. The offers, the words of what stands and the dialogs, for the desk and the
 //! phone alike.
-use identity_contract::{Face, Standing, ask};
-use trust_view::{About, Asking, Someone, Trust, words};
+use identity_role::{Known, Refusal, Standing, ask};
+use ownership_role::WhichGroup;
+use trust_view::{Asking, Someone, Trust, words};
 use view::design::{Kind, Ladder};
 use view::prelude::*;
 use view::{Div, Stateful};
 
+use crate::member::is_read;
 use crate::{Group, Members, Told as _};
 
 #[derive(Default)]
@@ -22,16 +24,12 @@ struct Between {
     of: Option<(u64, u64)>,
     blocked: Reread<bool>,
     operates: Reread<bool>,
-    standing: Reread<Option<Standing>>,
 }
 
 impl Between {
     // Whether all that decides which acts are offered has been read, or refused.
     fn is_read(&self) -> bool {
-        fn is_in<T>(read: &Loadable<T>) -> bool {
-            !matches!(read, Loadable::Idle | Loadable::Loading(_))
-        }
-        is_in(&self.blocked) && is_in(&self.operates) && is_in(&self.standing)
+        is_read(&self.blocked) & is_read(&self.operates)
     }
 }
 
@@ -57,8 +55,9 @@ impl Members {
         cx.stand(
             self,
             |view| &mut view.moderation.between.blocked,
-            ask::Blocks {
+            ask::Refuses {
                 pairs: vec![(me, account)],
+                why: Refusal::Blocked,
             },
             |held| held == [true],
             |_, _| {},
@@ -66,39 +65,34 @@ impl Members {
         cx.stand(
             self,
             |view| &mut view.moderation.between.operates,
-            ask::Operates { account: me },
-            |operates| operates,
-            |_, _| {},
-        );
-        cx.stand(
-            self,
-            |view| &mut view.moderation.between.standing,
-            ask::Standings {
-                accounts: vec![account],
-            },
-            |standings| standings.into_iter().next().flatten(),
+            ownership_role::ask::GroupWith::listing(WhichGroup::Owners, me),
+            ownership_role::lists_any,
             |_, _| {},
         );
     }
 
-    fn may_act_on(&self, row: &Face) -> bool {
+    /// The screen that takes a report, where a program keeps what is said.
+    fn report_link(&self, account: u64) -> Option<String> {
+        let keeper = self.moderation.messaging.program()?;
+        let path = messaging_trait::link::report_account(account);
+        let path: Vec<&str> = path.iter().map(String::as_str).collect();
+        ducklink::mint(&self.chain, keeper, &path)
+    }
+
+    fn may_act_on(&self, row: &Known) -> bool {
         let of = self.moderation.between.of;
         of.is_some_and(|(_, account)| account == row.number) && row.group() != Group::Programs
     }
 
-    pub(crate) fn blocks(&self, row: &Face) -> bool {
+    pub(crate) fn blocks(&self, row: &Known) -> bool {
         let blocked = self.moderation.between.blocked.ready() == Some(&true);
         blocked && self.may_act_on(row)
     }
 
     // A person's own: an agent's standing is in its row, with its own badge.
-    fn suspended(&self, row: &Face) -> bool {
-        let a_person = self.may_act_on(row) && row.standing().is_none();
-        a_person && self.stands() == Some(Standing::Suspended)
-    }
-
-    fn stands(&self) -> Option<Standing> {
-        self.moderation.between.standing.ready().copied().flatten()
+    fn suspended(&self, row: &Known) -> bool {
+        let a_person = self.may_act_on(row) && row.manager().is_none();
+        a_person && row.standing == Standing::Suspended
     }
 
     pub(crate) fn acts(&self) -> bool {
@@ -112,7 +106,12 @@ impl Members {
 
 /// What the reader may do about them, all at once when all of it is known. They come after the
 /// buttons that stand from the start, so the head puts them where they move none of those.
-pub(crate) fn verbs(view: &Members, row: &Face, ladder: &Ladder, theme: &Theme) -> Vec<AnyElement> {
+pub(crate) fn verbs(
+    view: &Members,
+    row: &Known,
+    ladder: &Ladder,
+    theme: &Theme,
+) -> Vec<AnyElement> {
     let name = row.called();
     let is_known = view.moderation.between.is_read() & !name.is_empty();
     let is_offered = view.may_act_on(row) & is_known;
@@ -123,16 +122,10 @@ pub(crate) fn verbs(view: &Members, row: &Face, ladder: &Ladder, theme: &Theme) 
     let who = Someone { account, name };
     let trust = view.trust_held();
     let mut offered = Vec::new();
-    if view.moderation.messaging.program().is_some() {
-        let about = Asking::Report(About::Account(who.clone()));
-        offered.push(asks(
-            "members-report",
-            words::REPORT.said(),
-            about,
-            trust,
-            ladder,
-            theme,
-        ));
+    if let Some(link) = view.report_link(account) {
+        let report = words::REPORT.said();
+        let report = design::open_button("members-report", report, link, ladder, theme);
+        offered.push(sized(report, ladder));
     }
     match view.moderation.between.blocked.ready() {
         Some(true) => {
@@ -155,8 +148,9 @@ pub(crate) fn verbs(view: &Members, row: &Face, ladder: &Ladder, theme: &Theme) 
     }
     let runs_the_network = view.moderation.between.operates.ready() == Some(&true);
     let may_suspend = runs_the_network & !row.is_linked();
-    match view.stands().filter(|_| may_suspend) {
-        Some(Standing::Active) => {
+    match row.standing {
+        _ if !may_suspend => {}
+        Standing::Active => {
             let about = Asking::Suspend(who);
             offered.push(asks(
                 "members-suspend",
@@ -167,12 +161,12 @@ pub(crate) fn verbs(view: &Members, row: &Face, ladder: &Ladder, theme: &Theme) 
                 theme,
             ));
         }
-        Some(Standing::Suspended) => {
+        Standing::Suspended => {
             let resume = acts(trust, move |trust, cx| trust.resume(account, cx));
             let button = design::button("members-resume", words::RESUME, ladder, theme, resume);
             offered.push(sized(button, ladder));
         }
-        Some(Standing::Revoked) | None => {}
+        Standing::Revoked => {}
     }
     offered
 }
@@ -219,7 +213,7 @@ where
 
 pub(crate) fn badges(
     view: &Members,
-    row: &Face,
+    row: &Known,
     ladder: &Ladder,
     theme: &Theme,
 ) -> Vec<Stateful<Div>> {
@@ -235,7 +229,7 @@ pub(crate) fn badges(
 // What a block or a suspension that stands does, and why the last Unblock or Resume was refused.
 pub(crate) fn told(
     view: &Members,
-    row: &Face,
+    row: &Known,
     ladder: &Ladder,
     theme: &Theme,
 ) -> Option<Stateful<Div>> {

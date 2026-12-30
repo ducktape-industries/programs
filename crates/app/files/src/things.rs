@@ -5,7 +5,7 @@
 //! nothing stands, what a commit named there or a folder above it is gone, and of what none did files
 //! says nothing: one made a moment ago may not have reached the node that is asked.
 use ::program::{BlobId, Error, QueryCtx};
-use identity_contract::ReadingAccount as _;
+use identity_role::ReadingAccount as _;
 use store::things::{LISTED, Thing};
 
 use crate::paths::{join, segments};

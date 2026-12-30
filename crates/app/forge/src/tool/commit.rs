@@ -21,7 +21,7 @@ use gitcore::merge::{Base, Clash, Conflict};
 use gitcore::walk::merge_bases;
 use gitcore::wire::pktline::{self, Pkt};
 use gitcore::{Hash, Kind, Link, Mode, Object, Oid, Signature, Tree, TreeEntry};
-use identity_contract::{AccountNumber, CallsAccount as _};
+use identity_role::{AccountNumber, CallsAccount as _};
 use serde_json::{Value, json};
 
 use super::{ask, commit_of, every, named, revision};

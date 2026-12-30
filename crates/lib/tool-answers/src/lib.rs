@@ -2,9 +2,9 @@
 //! gave, the accounts of a page by their names, and a moment as a clock shows it.
 use std::collections::{BTreeMap, BTreeSet};
 
-use ::program::{AccountNumber, BlobId, Error, Principal, QueryCtx, invalid, unexpected_reply};
+use ::program::{AccountNumber, BlobId, Error, Principal, QueryCtx, invalid};
 use chrono::{DateTime, SecondsFormat, TimeZone, Utc};
-use identity_contract::{Query as Identity, Reply as Known, name_and_number};
+use identity_role::{Reference, ask, name_and_number};
 use serde_json::{Value, json};
 use store::PageRequest;
 
@@ -65,17 +65,10 @@ pub fn names_of(
     ctx: &QueryCtx,
     accounts: BTreeSet<AccountNumber>,
 ) -> Result<BTreeMap<AccountNumber, String>, Error> {
-    let identity = &ctx.env().role(abi::role::IDENTITY)?.clone();
-    let accounts = accounts.into_iter().collect();
-    match ctx.query::<Identity, Known>(identity, &Identity::Faces { accounts })? {
-        Known::Faces(faces) => Ok(faces
-            .iter()
-            .flatten()
-            .filter_map(|face| face.read())
-            .map(|face| (face.number, face.called()))
-            .collect()),
-        other => Err(unexpected_reply(identity, "Faces", &other)),
-    }
+    let are = accounts.into_iter().map(Reference::Account).collect();
+    let told = ctx.ask_role(ask::Who { are })?.into_iter().flatten();
+    let known = told.filter_map(|known| known.read());
+    Ok(known.map(|known| (known.number, known.called())).collect())
 }
 
 /// The names a page of rows says its accounts by.

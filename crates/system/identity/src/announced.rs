@@ -1,17 +1,18 @@
 //! What identity announces at an account's own address: that it was made, handed over, suspended or
-//! revoked, that a key of it is gone, and that something that could open what its devices seal left.
+//! revoked, that a key came or is gone, and that something that could open what its devices seal left.
 //! Each goes in a run of its own in the next block, so whoever hears of it neither stops nor undoes it.
 use std::collections::BTreeMap;
 
 use ::program::{Error, ExecCtx, ProgramId};
-use scheduler_contract::run_apart;
+use scheduler_role::run_apart;
 use subscriptions_trait::{Announced, announcement};
 
 use crate::finding::called;
 use crate::rules::{shown, standing};
 use crate::{
-    Account, AccountNumber, HANDED_OVER_KIND, HandedOver, KEY_GONE_KIND, KeyGone,
-    OPENERS_LEFT_KIND, OpenersLeft, Standing, StandingMoved, USER_CREATED_KIND, UserCreated,
+    Account, AccountNumber, HANDED_OVER_KIND, HandedOver, KEY_CAME_KIND, KEY_GONE_KIND, KeyCame,
+    KeyGone, OPENERS_LEFT_KIND, OpenersLeft, Standing, StandingMoved, USER_CREATED_KIND,
+    UserCreated,
 };
 
 pub(crate) fn user_created(ctx: &ExecCtx, account: &Account) {
@@ -48,8 +49,7 @@ pub(crate) fn telling_who_stops(
 }
 
 fn standing_moved(ctx: &ExecCtx, number: AccountNumber, now: Standing) -> Result<(), Error> {
-    let name = shown(ctx, number)?.map(|account| called(ctx, &account));
-    let name = name.transpose()?.unwrap_or_default();
+    let name = name_of(ctx, number)?;
     let text = match now {
         Standing::Active => format!("{name} acts again"),
         Standing::Suspended => format!("{name} was suspended"),
@@ -103,8 +103,7 @@ pub(crate) fn openers_left(
     if programs.is_empty() {
         return Ok(());
     }
-    let name = shown(ctx, number)?.map(|account| called(ctx, &account));
-    let name = name.transpose()?.unwrap_or_default();
+    let name = name_of(ctx, number)?;
     let left = OpenersLeft {
         account: number,
         height: ctx.env().height,
@@ -120,17 +119,31 @@ pub(crate) fn openers_left(
     Ok(())
 }
 
+pub(crate) fn key_came(ctx: &ExecCtx, number: AccountNumber) -> Result<(), Error> {
+    let said = Said {
+        kind: KEY_CAME_KIND,
+        by: ctx.sender_account().ok(),
+        text: format!("A key came to {}", name_of(ctx, number)?),
+        event: abi::encode(&KeyCame { account: number }),
+    };
+    announce(ctx, number, said);
+    Ok(())
+}
+
 pub(crate) fn key_gone(ctx: &ExecCtx, number: AccountNumber) -> Result<(), Error> {
-    let name = shown(ctx, number)?.map(|account| called(ctx, &account));
-    let name = name.transpose()?.unwrap_or_default();
     let said = Said {
         kind: KEY_GONE_KIND,
         by: ctx.sender_account().ok(),
-        text: format!("A key of {name} is gone"),
+        text: format!("A key of {} is gone", name_of(ctx, number)?),
         event: abi::encode(&KeyGone { account: number }),
     };
     announce(ctx, number, said);
     Ok(())
+}
+
+fn name_of(ctx: &ExecCtx, number: AccountNumber) -> Result<String, Error> {
+    let name = shown(ctx, number)?.map(|account| called(ctx, &account));
+    Ok(name.transpose()?.unwrap_or_default())
 }
 
 struct Said {

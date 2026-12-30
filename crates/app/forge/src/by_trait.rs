@@ -1,6 +1,6 @@
 //! What the other programs of the network ask forge by a trait: the words of the notices it reports,
 //! its changes as things people talk at, and how the commits it holds stand to each other.
-use ::program::{Error, Principal, QueryCtx};
+use ::program::{Error, ExecCtx, Principal, QueryCtx};
 use forge_trait::Lineage;
 use notifier_trait::{Change, Drawn};
 use resource_trait::{Access, Described, Resources, To, What};
@@ -36,5 +36,9 @@ impl Resources for Forge {
 
     fn describe(ctx: &QueryCtx, what: What) -> Result<Option<Described>, Error> {
         crate::conversation::describe(ctx, what)
+    }
+
+    fn changed_hands(ctx: &ExecCtx, key: &[u8]) -> Result<(), Error> {
+        crate::listing::changed_hands(ctx, key)
     }
 }

@@ -4,7 +4,7 @@ use super::*;
 use identity::{Op, Reply, Standing};
 use std::cell::RefCell;
 use std::rc::Rc;
-use view::methods::Submit;
+use view::methods::{LinkPlace, Submit};
 
 #[derive(Default)]
 struct Stands {
@@ -15,27 +15,29 @@ struct Stands {
 
 fn answers(cx: &mut TestAppContext, stands: Stands) -> Rc<RefCell<Stands>> {
     let stands = Rc::new(RefCell::new(stands));
+    owned::owned_by(cx, stands.borrow().operates);
     let read = stands.clone();
-    cx.host().handle::<Query<Identity>>(move |query| {
-        let stands = read.borrow();
-        Ok(match &query {
-            identity::Query::Blocks { pairs } => {
+    let known = told(knows(everyone()), move |known| {
+        let is_out = read.borrow().suspended && known.number == 11;
+        if is_out {
+            known.standing = Standing::Suspended;
+        }
+    });
+    let read = stands.clone();
+    cx.host()
+        .handle::<Query<Identity>>(move |query| match &query {
+            identity::Query::Refuses {
+                pairs,
+                why: Refusal::Blocked,
+            } => {
                 assert!(
                     pairs.iter().all(|(by, _)| *by == 7),
                     "the reader's own blocks"
                 );
-                Reply::Blocks(vec![stands.blocked; pairs.len()])
+                Ok(Reply::Refuses(vec![read.borrow().blocked; pairs.len()]))
             }
-            identity::Query::Operates { account: 7 } => Reply::Operates(stands.operates),
-            identity::Query::Standings { .. } => {
-                Reply::Standings(vec![Some(match stands.suspended {
-                    true => Standing::Suspended,
-                    false => Standing::Active,
-                })])
-            }
-            _ => knows(everyone())(query.clone())?,
-        })
-    });
+            _ => known(query),
+        });
     let write = stands.clone();
     cx.host().handle::<Submit<Identity>>(move |op| {
         let mut stands = write.borrow_mut();
@@ -44,8 +46,10 @@ fn answers(cx: &mut TestAppContext, stands: Stands) -> Rc<RefCell<Stands>> {
                 account: 11,
                 blocked,
             } => stands.blocked = blocked,
-            Op::Suspend { account: 11 } => stands.suspended = true,
-            Op::Resume { account: 11 } => stands.suspended = false,
+            Op::Pause {
+                account: 11,
+                paused,
+            } => stands.suspended = paused,
             other => panic!("unexpected op {other:?}"),
         }
         Ok(view::testing::applied(Vec::new()))
@@ -125,19 +129,15 @@ fn whoever_runs_the_network_suspends_a_person_and_resumes_them() {
 
 #[test]
 fn an_account_is_reported_only_where_a_program_keeps_what_is_said() {
-    let (mut cx, _) = shown(false, Stands::default());
-    cx.host()
-        .handle::<Submit<messaging_trait::Asked>>(|_| Ok(view::testing::applied(Vec::new())));
-    press(&mut cx, "members-report");
-    assert!(cx.has_text("Report ada"));
-    press(&mut cx, "trust-confirm");
-    let sent = cx.host().requests::<Submit<messaging_trait::Asked>>();
-    let report = messaging_trait::Op::Report {
-        resource: trust_view::account(11),
-        seq: None,
-        note: None,
-    };
-    assert_eq!(sent, [report]);
+    for touch in [false, true] {
+        let (mut cx, _) = shown(touch, Stands::default());
+        cx.host().fills(messaging_trait::NAME, Some("acme/talks"));
+        cx.run_until_parked();
+        press(&mut cx, "members-report");
+        let opened = cx.host().visited(LinkPlace::Here);
+        let report = "duck://testnet-0a1b2c3d/@acme/talks/report-account/11";
+        assert_eq!(opened, [report], "touch {touch}");
+    }
 
     let (mut cx, _) = ready();
     cx.host().fills(messaging_trait::NAME, None);
@@ -155,8 +155,7 @@ fn what_the_reader_may_do_comes_at_once_and_beside_the_buttons_that_stand() {
         runs_rooms_and_what_is_said(&cx);
         cx.host()
             .handle_or_hold::<Query<Identity>>(|query| match query {
-                identity::Query::Blocks { .. } => Some(Ok(Reply::Blocks(vec![false]))),
-                identity::Query::Operates { .. } => None,
+                identity::Query::Refuses { .. } => None,
                 _ => Some(knows(everyone())(query)),
             });
         reads_ada(&mut cx, touch);

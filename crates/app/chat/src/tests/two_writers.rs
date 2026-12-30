@@ -147,11 +147,7 @@ fn two_who_change_two_things_of_a_room_both_stand() {
 #[test]
 fn two_who_seat_or_unseat_one_member_do_it_once() {
     let mut chat = Chat::with_channel(PostPolicy::Open);
-    let lines = |chat: &Chat| {
-        let sent = chat.sent().into_iter();
-        sent.filter(|op| matches!(op, conversations::Op::Relay { .. }))
-            .count()
-    };
+    let lines = |chat: &Chat| chat.joined_lines().len();
     chat.ok(&ADA, membership(CY, true));
     chat.ok(&BO, membership(CY, true));
     assert!(is_member(&chat, "general", CY));

@@ -1,6 +1,5 @@
 //! What an app does on a node: the vote that updates it allows what its new code newly does there, and
 //! what a running app still lacks is allowed by a vote of its own.
-use super::older::BOARD;
 use super::*;
 
 const BEFORE: &[Capability] = &[Capability::Http, Capability::Submit];
@@ -12,20 +11,21 @@ const NEWLY: &str = "Newly allowed on a node";
 const TAKES_CONNECTIONS: &str = "Take connections from other computers";
 const ON_PEOPLES_COMPUTERS: &str = "On people's computers";
 const SEES_THE_SCREEN: &str = "See the screen (it runs without this too)";
+const ON_A_NODE: &str = "apps-head-on-a-node";
 const UP_TO_DATE: &str = "Up to date with what this node offers.";
 
 fn gains(program: &str) -> halo::Op {
-    halo::Op::ChangeGrants {
+    halo::Op::Permit {
         program: program.into(),
         add: row(GAINS),
-        remove: Grants::default(),
+        optional: Vec::new(),
     }
 }
 
 /// The vote for `steps` that allows `op` for the new code of Accounts too.
 fn with_accounts(op: halo::Op, steps: Vec<Step>) -> Motion {
     let update = Update {
-        powers: [("identity".to_owned(), vec![op])].into(),
+        powers: [("identity".to_owned(), op)].into(),
         ..update(steps)
     };
     update.motion().unwrap()
@@ -85,24 +85,15 @@ fn a_vote_allows_nothing_the_check_did_not_show() {
 }
 
 #[test]
-fn a_halo_that_reads_no_change_is_asked_for_the_row_whole() {
+fn a_network_whose_program_for_its_computers_leaves_that_out_is_asked_for_the_new_code_alone() {
     let mut cx = network(Network {
-        otherwise: |cx| {
-            cx.host().handle::<ProgramDescribe>(|(program, _)| {
-                assert_eq!(program, halo::PROGRAM);
-                Ok(None)
-            });
-        },
+        otherwise: takes_no_such_op,
         ..new_accounts_takes_connections()
     });
     press(&mut cx, "app-identity");
     press(&mut cx, "apps-update");
     press(&mut cx, "apps-update-checked");
-    let whole = halo::Op::Grants {
-        program: "identity".into(),
-        grants: Some(row(&[BEFORE, GAINS].concat())),
-    };
-    assert_eq!(asked(&cx), [with_accounts(whole, both())]);
+    assert_eq!(asked(&cx), [vote(both())]);
 }
 
 #[test]
@@ -229,7 +220,7 @@ fn what_a_running_app_does_on_a_node_is_said_though_this_node_offers_no_such_app
         ..Network::default()
     });
     press(&mut cx, &format!("app-{BOARD}"));
-    assert!(cx.find("on-a-node").is_some(), "{:?}", cx.texts());
+    assert!(cx.find(ON_A_NODE).is_some(), "{:?}", cx.texts());
     reads(&cx, &[TAKES_CONNECTIONS]);
 }
 
@@ -272,7 +263,7 @@ fn the_sidebar_name_of_an_unlisted_app_goes_with_its_address_from_search_to_the_
         press(&mut cx, "apps-allow");
         let votes = started(&cx);
         assert_eq!(votes.len(), 1);
-        assert_eq!(votes[0].0, hosting_view::motion(&gains(charts)));
+        assert_eq!(votes[0].0, computers_view::motion(&gains(charts)));
         assert!(votes[0].1.starts_with(title), "{votes:?}");
     }
 }
@@ -295,7 +286,7 @@ fn a_running_app_that_lacks_something_on_a_node_is_allowed_by_a_vote_one_press_s
             ],
         );
         press(&mut cx, "apps-allow");
-        let motion = hosting_view::motion(&gains("files"));
+        let motion = computers_view::motion(&gains("files"));
         let note = "Files runs already, and needs this to do its work.\nLet files run on nodes and there take connections from other computers.";
         assert_eq!(started(&cx), [(motion, note.to_owned())]);
         reads(&cx, &["Waiting for approval", "0 of 1 approved"]);
@@ -340,7 +331,7 @@ fn what_a_running_app_asks_for_on_a_node_is_said_once() {
         let texts = cx.texts();
         let said = texts.iter().filter(|text| *text == TAKES_CONNECTIONS);
         assert_eq!(said.count(), 1, "{texts:?}");
-        assert_eq!(cx.find("on-a-node").is_some(), is_allowed, "{texts:?}");
+        assert_eq!(cx.find(ON_A_NODE).is_some(), is_allowed, "{texts:?}");
         assert_eq!(cx.find("apps-allow").is_some(), !is_allowed, "{texts:?}");
     }
 }
@@ -365,13 +356,16 @@ fn what_a_running_app_does_its_work_without_is_offered_and_holds_nothing_up() {
     assert_eq!(said.count(), 2, "over the button and among all it asks for");
     has_none(&cx, &["apps-allow"]);
     press(&mut cx, "apps-by-itself");
-    let op = halo::Op::ChangeOptional {
+    let op = halo::Op::Permit {
         program: "files".into(),
-        add: vec![Capability::Screen],
-        remove: Vec::new(),
+        add: Grants::default(),
+        optional: vec![Capability::Screen],
     };
     let note = "Files runs already, and works without this.\nLet files, on a node whose owner also allows it, see the screen.";
-    assert_eq!(started(&cx), [(hosting_view::motion(&op), note.to_owned())]);
+    assert_eq!(
+        started(&cx),
+        [(computers_view::motion(&op), note.to_owned())]
+    );
 
     agreed(&mut cx, &chain);
     reads(&cx, &[UP_TO_DATE]);

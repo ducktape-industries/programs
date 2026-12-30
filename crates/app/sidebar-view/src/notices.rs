@@ -14,7 +14,6 @@ use crate::{Sidebar, model, notifier};
 pub(crate) struct Notices {
     page: Reread<ToldPage>,
     head: Reread<u64>,
-    received: Reread<Option<u64>>,
     telling: Option<Task<()>>,
 }
 
@@ -36,7 +35,6 @@ impl Sidebar {
             self.notices = Notices::default();
             return;
         }
-        self.follow_received(cx);
         let (Some(account), after) = (self.reader.account, self.desk.rows.noticed) else {
             return;
         };
@@ -108,20 +106,8 @@ impl Sidebar {
         self.write_filed(writes, cx);
         self.desk.rows.caught_up |= !page.more;
         self.follow_shared_point(cx);
+        self.tell_received(cx);
         cx.notify();
-    }
-
-    fn follow_received(&mut self, cx: &mut Context<Self>) {
-        let Some(account) = self.reader.account else {
-            return;
-        };
-        cx.stand(
-            self,
-            |view| &mut view.notices.received,
-            notifications_trait::ask::Received { account },
-            |received| received,
-            Self::tell_received,
-        );
     }
 
     pub(crate) fn tell_received(&mut self, cx: &mut Context<Self>) {
@@ -137,8 +123,8 @@ impl Sidebar {
             let Some(shown) = shown.ok().flatten() else {
                 return;
             };
-            let received = view.notices.received.ready();
-            if received.is_some_and(|received| *received < Some(shown)) {
+            let page = view.notices.page.ready();
+            if page.is_some_and(|page| page.received < Some(shown)) {
                 view.send_received(shown, cx);
             }
         }));

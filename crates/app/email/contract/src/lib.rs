@@ -291,7 +291,7 @@ pub enum Query {
     #[ask(Reply::Wanted(bool))]
     #[tool_query(description = "For the door: whether this statement of a carrier would write anything, or the reason Said would refuse it.", example = examples::wanted)]
     Wanted { signed: Signed },
-    #[ask(Reply::Discussable(Option<conversations_contract::Access>))]
+    #[ask(Reply::Discussable(Option<resource_trait::before::Access>))]
     #[tool_query(description = "For conversations: whether an address has a conversation, which is its readers' alone.", example = examples::discussable)]
     Discussable { kind: String, id: String },
     #[ask(Reply::MayPost(bool))]
@@ -308,7 +308,7 @@ pub enum Query {
         id: String,
         accounts: Vec<AccountNumber>,
     },
-    #[ask(Reply::Label(Option<conversations_contract::Label>))]
+    #[ask(Reply::Label(Option<resource_trait::Label>))]
     #[tool_query(description = "For conversations: an address's conversation goes by the address.", example = examples::label)]
     Label { kind: String, id: String },
     #[ask(Reply::Words(Option<notifier_trait::Words>))]
@@ -358,10 +358,10 @@ pub enum Reply {
     Mails(PageResponse<Open<Mail>>),
     Mail(Option<Open<Mail>>),
     Wanted(bool),
-    Discussable(Option<conversations_contract::Access>),
+    Discussable(Option<resource_trait::before::Access>),
     MayPost(bool),
     Members(Vec<AccountNumber>),
-    Label(Option<conversations_contract::Label>),
+    Label(Option<resource_trait::Label>),
     Words(Option<notifier_trait::Words>),
     Names(PageResponse<Open<Name>>),
     Drawn(Option<Open<notifier_trait::Drawn>>),

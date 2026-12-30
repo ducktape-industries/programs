@@ -1,4 +1,4 @@
-use identity_contract::{FOREIGN, Kind, Profile};
+use ::identity::{FOREIGN, Kind, Profile};
 
 use super::*;
 

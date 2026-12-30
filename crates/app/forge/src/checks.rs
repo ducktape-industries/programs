@@ -87,7 +87,7 @@ pub(crate) fn statuses(
 }
 
 fn account_of(ctx: &QueryCtx, program: &ProgramId) -> Result<Option<Principal>, Error> {
-    let account = identity_contract::account_of(ctx, program)?;
+    let account = identity_role::account_of(ctx, program)?;
     Ok(account.map(Principal::Account))
 }
 
@@ -345,7 +345,7 @@ pub(crate) fn set_required(
     let nobody_ever_reports_it = required && reporter == Principal::Root;
     if nobody_ever_reports_it {
         return Err(invalid(format!(
-            "an account reports a status, root never does, so nothing could merge: give reporter as {{\"account\": <number>}}, {}'s own account (identity's OfProgram) for what the program in the role ci reports",
+            "an account reports a status, root never does, so nothing could merge: give reporter as {{\"account\": <number>}}, {}'s own account (identity's Who) for what the program in the role ci reports",
             ctx.env().program
         )));
     }

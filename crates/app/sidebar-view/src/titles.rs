@@ -291,7 +291,7 @@ async fn icons_of(
     if wanted.is_empty() {
         return Ok(BTreeMap::new());
     }
-    let (_, running, views) = host.query(programs_contract::ask::Roster).await?;
+    let (_, running, views) = host.query(programs_role::ask::Roster).await?;
     let codes: BTreeMap<String, BlobId> = (running.into_iter())
         .map(|entry| (entry.program, entry.code))
         .chain(views.into_iter().map(|view| (view.name, view.view)))

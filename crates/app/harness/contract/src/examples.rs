@@ -48,7 +48,7 @@ pub(crate) fn tell() -> Op {
 pub(crate) fn unran() -> Op {
     Op::Unran {
         run: crate::OwnRun::Watch { watch: 12 },
-        refused: scheduler_contract::RunRefused {
+        refused: scheduler_role::RunRefused {
             entry: 4_410,
             refusal: abi::Refusal::new("exhausted", "the run ran out of fuel"),
         },
@@ -137,7 +137,7 @@ pub(crate) fn hand() -> Op {
 pub(crate) fn book() -> Op {
     Op::Book {
         height: 170000,
-        target: chat_contract::PROGRAM.into(),
+        target: crate::rooms::ROWS.into(),
         payload: Vec::new(),
         thread: None,
     }
@@ -594,7 +594,7 @@ pub(crate) fn askable_named() -> Query {
 
 pub(crate) fn marks() -> Query {
     Query::Marks {
-        at: ::resource_trait::Address::of(chat_contract::room("general")),
+        at: ::resource_trait::Address::of(crate::rooms::room("general")),
         page: page(),
     }
 }
@@ -736,7 +736,7 @@ pub(crate) fn sealed_answer() -> Query {
 
 pub(crate) fn answered() -> Op {
     Op::Answered {
-        at: ::resource_trait::Address::of(chat_contract::room("general")),
+        at: ::resource_trait::Address::of(crate::rooms::room("general")),
         seq: 12,
     }
 }
@@ -753,7 +753,7 @@ pub(crate) fn owed() -> Query {
 
 pub(crate) fn bound_here() -> Query {
     Query::BoundHere {
-        at: ::resource_trait::Address::of(chat_contract::room("release-notes")),
+        at: ::resource_trait::Address::of(crate::rooms::room("release-notes")),
         page: page(),
     }
 }

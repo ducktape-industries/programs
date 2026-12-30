@@ -12,6 +12,8 @@ use store::{Item, Map, Set};
 
 use crate::{ChannelRow, MemberRow, Peer, Principal};
 
+/// The id chat came under first, once it was asked for.
+pub(crate) const FIRST_ID: Item<::program::ProgramId> = Item::new("first-id");
 pub const OPENED: Set<ChannelId> = Set::new("open/");
 pub const OPENED_NOTED: Item<JoinWalk> = Item::new("open-noted");
 pub const CHANNEL_META: Map<ChannelId, BTreeMap<String, String>> = Map::new("channel-meta/");
@@ -34,12 +36,12 @@ pub const DELIVERED_OVER: Map<(ChannelId, String), crate::LinkId> = Map::new("de
 pub const UNTAKEN: Map<(ChannelId, String, Vec<u8>), (crate::LinkId, abi::Refusal)> =
     Map::new("untaken/");
 
-pub(crate) const TABLES: &[Table] = &joined::<
-    { OWN.len() + mls_groups::TABLES.len() + moves::TABLES.len() },
->(&[OWN, mls_groups::TABLES, moves::TABLES]);
+pub(crate) const TABLES: &[Table] =
+    &joined::<{ OWN.len() + moves::TABLES.len() }>(&[OWN, moves::TABLES]);
 
 const OWN: &[Table] = &[
     CHANNELS.table(),
+    FIRST_ID.table(),
     OPENED.table(),
     OPENED_NOTED.table(),
     crate::finding::BY_NAME.table(),
@@ -61,20 +63,6 @@ const OWN: &[Table] = &[
     UNTAKEN.table(),
     OFFERED.table(),
     OFFERING.table(),
-    crate::held::HEADS.table(),
-    crate::held::MESSAGES.table(),
-    crate::held::MESSAGE_IDS.table(),
-    crate::held::CLIENTS.table(),
-    crate::held::LISTENERS.table(),
-    crate::held::NOTICES.table(),
-    crate::held::WATCHERS.table(),
-    crate::held::ROOM_EPOCHS.table(),
-    crate::held::WRAPS.table(),
-    crate::held::SEALED_BODIES.table(),
-    crate::held::MLS_BODIES.table(),
-    crate::held::EMOJIS.table(),
-    crate::held::SAVED_AT.table(),
-    crate::held::HANDED_THROUGH.table(),
     crate::arriving::LINES.table(),
     crate::arriving::ARRIVING.table(),
     crate::arriving::PLACED.table(),
@@ -85,14 +73,6 @@ const OWN: &[Table] = &[
     crate::arriving::COPIES_ALL_SHARED.table(),
     crate::arriving::ANSWERS.table(),
     crate::arriving::LAST.table(),
-    crate::held::REACTIONS.table(),
-    crate::held::ROOTS.table(),
-    crate::held::LISTENING.table(),
-    crate::held::WATCHING.table(),
-    crate::held::ROOM_WORDS.table(),
-    crate::held::WORDS.table(),
-    crate::held::SEALED_READERS.table(),
-    crate::held::SAVED.table(),
     crate::whose::HANDED_TO.table(),
 ];
 

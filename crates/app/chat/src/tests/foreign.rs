@@ -8,7 +8,7 @@ use ::program::{
 use conversations::{Address, Block, Mark, MsgRow, Resource};
 use crosspond_trait::mock::{self, StandIn};
 use crosspond_trait::{LinkId, Linked, Which};
-use identity_contract::CallsAccount as _;
+use identity_role::CallsAccount as _;
 use messaging_protocol::{Named, Op as Wire};
 use protocol::{Delivered, Envelope, Protocol as _};
 
@@ -377,14 +377,17 @@ fn a_view_and_a_program_name_a_foreign_account_by_what_its_network_is_called_her
     };
     let ada_afar = number(&chain, &asked);
     let accounts = vec![1, chief, ada_afar];
-    let faces = ::identity::Query::Faces {
-        accounts: accounts.clone(),
+    let are = accounts
+        .iter()
+        .copied()
+        .map(identity_role::Reference::Account);
+    let asked = identity_role::Query::Who { are: are.collect() };
+    let identity_role::Reply::Known(known) = chain.query(::identity::PROGRAM, &asked).unwrap()
+    else {
+        panic!("Who answers what is known of accounts");
     };
-    let ::identity::Reply::Faces(faces) = chain.query(::identity::PROGRAM, &faces).unwrap() else {
-        panic!("Faces answers faces");
-    };
-    let faces = faces.into_iter().flatten().filter_map(|face| face.read());
-    let names = conversations::view::Names::of(faces);
+    let known = known.into_iter().flatten().filter_map(|known| known.read());
+    let names = conversations::view::Names::of(known);
     let ctx = chain.host(crate::PROGRAM).query(chain.env(crate::PROGRAM));
     let called = ["Ada", "there/chief", "link 4/Ada"];
     for (number, called) in accounts.into_iter().zip(called) {

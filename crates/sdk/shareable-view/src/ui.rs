@@ -1,7 +1,7 @@
 //! The links of a thing as people here meet them: the line that says it is open outside, and the sheet
 //! with each link, what ends it, how those asked for stand, and what makes another (README).
 use files_sealed::settings::Shared;
-use identity_contract::{EphemeralKey, ListedKey};
+use identity_role::{EphemeralKey, ListedKey};
 use view::design::{self, Kind, space};
 use view::faces::Faces;
 use view::prelude::*;
@@ -126,12 +126,12 @@ pub fn sheet<V: Shares>(on: Drawn, cx: &mut Context<V>) -> Option<AnyElement> {
 }
 
 fn public_access(links: &OpenLinks, shown: Shown) -> Div {
-    let status = &links.is_open;
-    let failed = status.unread().is_some() || status.refused().is_some();
-    let says = match status.ready() {
+    let listed = &links.listed;
+    let failed = listed.unread().is_some() || listed.refused().is_some();
+    let says = match listed.ready() {
         _ if failed => say!(could_not_check_access),
-        Some(true) => say!(shared_by_link),
-        Some(false) => say!(no_active_links),
+        Some(_) if links.is_open() => say!(shared_by_link),
+        Some(_) => say!(no_active_links),
         None => say!(checking_access),
     };
     div().text_color(shown.theme.foreground).child(says)
@@ -399,8 +399,7 @@ fn another<V: Shares>(on: Drawn, cx: &mut Context<V>) -> Div {
     if shown.reader.is_none() {
         return design::quiet(say!(needs_account, network), theme);
     }
-    let has_one =
-        links.has_an_open_one() || approval::waits_for_a_link(&approval::asks(links, ways));
+    let has_one = links.is_open() || approval::waits_for_a_link(&approval::asks(links, ways));
     if has_one & !links.makes_another {
         let shows = cx.listener(|view: &mut V, _: &ClickEvent, _, cx| {
             view.links().makes_another = true;

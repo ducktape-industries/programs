@@ -11,7 +11,7 @@ view = ["dep:view", "mls-keys/view"]
 # a fake node with the program a test names, and its code on a device with no app, for whoever keeps something by it
 testing = [
     "view",
-    "dep:ducklink",
+    "dep:other-mls",
     "dep:rig",
     "dep:seal",
     "dep:subscriptions-trait",
@@ -22,13 +22,14 @@ testing = [
 # as they are lent for notices (`newest`). encryption-view and ducktape-sealed are two clients of it.
 [dependencies]
 borsh.workspace = true
-ducklink = { workspace = true, optional = true }
 encryption-contract = { path = "../../app/encryption/contract" }
+encryption-role = { path = "../../roles/encryption" }
 error = { path = "../error" }
 futures.workspace = true
-# opens what is sealed to the account, where the account's key is
-mls-contract = { path = "../../app/mls/contract" }
 mls-keys = { path = "../mls-keys" }
+# opens what is sealed to the account, where the account's key is
+mls-role = { path = "../../roles/mls" }
+other-mls = { path = "../../lib/other-mls", optional = true }
 program = { path = "../program" }
 rig = { path = "../rig", optional = true }
 seal = { path = "../../lib/seal", optional = true }

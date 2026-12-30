@@ -1,7 +1,7 @@
 # The roles of the programs here that are offices (docs/roles.md, "Offices and seats"), each with what a
 # person trusts its program with. Before a page of a program in none of them sends an op there, the app
-# asks the person. A role that programs only ask each other at is a seat: give it a trait of its name, and
-# it needs no line here.
+# asks the person. A role that programs only ask each other at is a seat: give it a trait of its name
+# (`program::seat!` where nothing is asked), and it needs no line here.
 approvals = "what a person signs because somebody asked them to"
 awaits = "the answers that work which stopped goes on with"
 blobs = "what every validator keeps, code among it"

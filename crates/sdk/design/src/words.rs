@@ -1,6 +1,6 @@
 //! What a person reads of an account beside its name, and in the place of a name it does not have, each in both
 //! languages.
-use identity_contract::{AccountNumber, Category, Kind, Standing};
+use identity_role::{AccountNumber, Category, Kind, Standing};
 use program::Principal;
 
 use crate::say;
@@ -71,7 +71,7 @@ pub fn note(kind: &Kind) -> Option<&'static str> {
         Kind::Program {
             standing: Standing::Suspended,
             ..
-        } => Some(say!(suspended)),
+        } => Some(suspended()),
         Kind::Program {
             standing: Standing::Revoked,
             ..
@@ -99,6 +99,10 @@ pub fn kind(kind: &Kind, name_of: impl FnOnce(AccountNumber) -> Option<String>) 
         Some(note) => format!("{what} · {note}"),
         None => what,
     }
+}
+
+pub(crate) fn suspended() -> &'static str {
+    say!(suspended)
 }
 
 pub(crate) fn revoked() -> &'static str {

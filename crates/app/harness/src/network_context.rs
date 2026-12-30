@@ -3,13 +3,13 @@
 use ::program::{BlobId, Error, ExecCtx, QueryCtx, invalid};
 pub(crate) use harness_contract::ContextPiece;
 
-pub(crate) use ::programs_contract::by_the_vote_or_the_names_holder;
+pub(crate) use ::programs_role::by_the_vote_or_the_names_holder;
 use borsh::{BorshDeserialize, BorshSchema, BorshSerialize};
 
 use crate::agents::Agent;
 use crate::turns::goes_with_the_request;
 use crate::{Body, ThreadRow};
-use identity_contract::AccountNumber;
+use identity_role::AccountNumber;
 use store::{Item, Map};
 pub(crate) use written::written;
 

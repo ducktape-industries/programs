@@ -158,6 +158,11 @@
               3,
               "Stays",
               "Fate__Stays"
+            ],
+            [
+              4,
+              "Recoverable",
+              "Fate__Recoverable"
             ]
           ]
         }
@@ -181,6 +186,14 @@
     ],
     [
       "Fate__OverAlready",
+      {
+        "struct": {
+          "fields": "empty"
+        }
+      }
+    ],
+    [
+      "Fate__Recoverable",
       {
         "struct": {
           "fields": "empty"
@@ -2339,6 +2352,11 @@
               "()"
             ],
             [
+              7038634262969541753,
+              "hierarchy/op/Word",
+              "()"
+            ],
+            [
               5852099599549212234,
               "hierarchy/query/Kept",
               "()"
@@ -2349,13 +2367,13 @@
               "()"
             ],
             [
-              3643292532593934079,
-              "hierarchy/query/Holds",
+              3670984249853347537,
+              "hierarchy/query/Beneath",
               "()"
             ],
             [
-              3670984249853347537,
-              "hierarchy/query/Beneath",
+              5927238611745143805,
+              "hierarchy/query/Emptying",
               "()"
             ]
           ]

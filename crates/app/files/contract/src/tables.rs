@@ -152,7 +152,5 @@ impl Kind for PathGuard {
 }
 
 pub fn guard_key(path: &str) -> Vec<u8> {
-    GUARDED.key(&path.to_owned())
+    files_trait::item(path)
 }
-
-pub const OWNED: [&str; 1] = [<PathGuard as Kind>::KIND];

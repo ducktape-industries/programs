@@ -162,8 +162,9 @@ pub fn describe(op: &Op) -> describe::Description {
         ),
         Op::Answer { id, .. } => (format!("Answer speech ask {id}"), Vec::new()),
         Op::Lapse { id } => (format!("Speech ask {id} lapses"), Vec::new()),
+        #[allow(deprecated)]
         Op::Hear => (
-            "Hear from halo each node that stops running speech".to_owned(),
+            "Do nothing: halo tells speech of its nodes by itself".to_owned(),
             Vec::new(),
         ),
         Op::Lost { node, limit } => (

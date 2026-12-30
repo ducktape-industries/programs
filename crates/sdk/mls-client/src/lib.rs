@@ -11,7 +11,7 @@ use mls_contract::{
 };
 use mls_keys::Keys;
 use mls_view::{Add, Device, Group, Leaf, Program, fault, ready};
-use programs_contract::Filled;
+use programs_role::Filled;
 use seal::account::{At, Opening};
 use store::{Page, all_pages};
 
@@ -102,7 +102,7 @@ pub async fn answer<H: Holder>(
     asker: &str,
     asked: &Ask,
 ) -> Result<Answer, Error> {
-    let filled = host.query(programs_contract::ask::Filled).await?;
+    let filled = host.query(programs_role::ask::Filled).await?;
     let is_asker = |filled: &Filled| (filled.role == OPENS_FOR) & (filled.program == asker);
     if !filled.iter().any(is_asker) {
         return Err(program::unauthorized(format!(

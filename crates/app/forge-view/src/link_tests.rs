@@ -1211,17 +1211,21 @@ fn a_code_link_whose_ref_is_gone_shows_its_reading_until_the_root_tells_where_it
 }
 
 /// Forge's account and the program it acts as, on a network that runs forge under a name of its own.
-fn known_where_forge_is(name: &'static str) -> impl Fn(identity::Query) -> identity::Reply {
+fn known_where_forge_is(
+    name: &'static str,
+) -> impl Fn(identity_role::Query) -> identity_role::Reply {
     let mut accounts = accounts();
     for account in accounts
         .iter_mut()
         .filter(|account| account.number == FORGE)
     {
-        account.control = identity::Control::System {
+        account.control = identity_role::Control::System {
             program: name.into(),
         };
     }
-    move |query| identity::mock::held(&accounts, &query).expect("an identity query of the view's")
+    move |query| {
+        identity_role::mock::held(&accounts, &query).expect("an identity query of the view's")
+    }
 }
 
 #[test]
@@ -1284,11 +1288,15 @@ fn where_forge_runs_under_another_name_all_the_view_writes_names_it_by_that_one(
         cx.texts()
     );
 
-    let owned = cx.host().requests::<ProgramQuery<ownership::Ownership>>();
+    let owned = cx
+        .host()
+        .requests::<ProgramQuery<ownership_role::Contract>>();
     let policies: Vec<_> = (owned.into_iter())
         .filter_map(|query| match query {
-            ownership::Query::Effective { program, .. }
-            | ownership::Query::Record { program, .. } => Some(program),
+            ownership_role::Query::Rule {
+                of: ownership_role::Of::Item { program, .. },
+                ..
+            } => Some(program),
             _ => None,
         })
         .collect();

@@ -10,13 +10,14 @@ ahead-trait = { path = "../../traits/ahead" }
 notifier-trait = { path = "../../traits/notifier" }
 notifications-trait = { path = "../../traits/notifications" }
 approvals-trait = { path = "../../traits/approvals" }
+deeds-trait = { path = "../../traits/deeds" }
 subscriber-trait = { path = "../../traits/subscriber" }
 subscriptions-trait = { path = "../../traits/subscriptions" }
 approvals-contract = { path = "contract" }
-awaits-contract = { path = "../../system/awaits/contract" }
-identity-contract = { path = "../../system/identity/contract" }
+awaits-role = { path = "../../roles/awaits" }
+identity-role = { path = "../../roles/identity" }
 # whose agents ask for the network: its owners'
-ownership-contract = { path = "../../system/ownership/contract" }
+ownership-role = { path = "../../roles/ownership" }
 abi = { workspace = true }
 # what an op's bytes say, by the schema of the program they go to
 borsh-json = { workspace = true }
@@ -26,12 +27,12 @@ ducklink = { workspace = true }
 # an upgrade brings the rows earlier builds kept to what this one reads
 moves = { path = "../../sdk/moves" }
 program = { path = "../../sdk/program" }
-scheduler-contract = { path = "../../system/scheduler/contract" }
+scheduler-role = { path = "../../roles/scheduler" }
 # what a panel says in English and in each other language it brings
 sentence = { path = "../../sdk/sentence" }
 # `#[derive(program::Ask)]`: each query asked alone, typed by its reply
 store = { path = "../../sdk/store" }
-valset-contract = { path = "../../system/valset/contract" }
+validators-role = { path = "../../roles/validators" }
 
 [build-dependencies]
 sentences = { path = "../../sdk/sentences" }
@@ -39,7 +40,7 @@ sentences = { path = "../../sdk/sentences" }
 [dev-dependencies]
 # the programs a request that was agreed to ahead goes through
 access = { path = "../../system/access" }
-halo-contract = { path = "../../system/halo/contract" }
+halo-role = { path = "../../roles/halo" }
 identity = { path = "../../system/identity" }
 # the program that brings an asker's call its end
 awaits = { path = "../../system/awaits" }

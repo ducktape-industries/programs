@@ -6,11 +6,11 @@ use std::cell::{Cell, RefCell};
 use ::chat::SealsAcross;
 use abi::Refusal;
 use chat_sealed::{Direct, Ended};
-use conversations::frame::{
+use conversation::frame::{
     self as talk, ACCESSORIES, ACCESSORY_ACT, Accessories, AccessoriesAsk, AccessoryAct, FilesHere,
     POST, Piece, PostAsk, Posted, Slot,
 };
-use conversations::{Across, Block, KeysAsked, SealedFile};
+use conversations::{Across, KeysAsked, SealedFile};
 use conversations_sealed::{Afar, PeerKeys};
 use mls_view::mls_keys::{self, Call};
 use view::methods::KeyMls;
@@ -59,7 +59,7 @@ impl Network {
             Asked::Chat(Query::SealsAcross { .. }) => {
                 Answer::Chat(Reply::SealsAcross(Some(self.crossing.get().into())))
             }
-            Asked::Talk(conversations::Query::Across { .. }) => {
+            Asked::Sealed(conversations::Query::Across { .. }) => {
                 let across = Across {
                     ours: 7,
                     theirs: BO,
@@ -70,16 +70,16 @@ impl Network {
                     asked: self.keys.borrow().clone(),
                     refused: false,
                 };
-                Answer::Talk(conversations::Reply::Across(Some(across.into())))
+                Answer::Sealed(conversations::Reply::Across(Some(across.into())))
             }
-            Asked::Talk(conversations::Query::MessageById { .. }) => {
-                Answer::Talk(conversations::Reply::Message(None))
+            Asked::Talk(messaging_trait::Query::Message { .. }) => {
+                Answer::Talk(messaging_trait::Reply::Message(None))
             }
-            Asked::Talk(conversations::Query::GroupThere { .. }) => {
-                Answer::Talk(conversations::Reply::Group(None))
+            Asked::Sealed(conversations::Query::GroupThere { .. }) => {
+                Answer::Sealed(conversations::Reply::Group(None))
             }
-            Asked::Talk(conversations::Query::LeafKeys { accounts, .. }) => {
-                Answer::Talk(conversations::Reply::LeafKeys(vec![None; accounts.len()]))
+            Asked::Sealed(conversations::Query::LeafKeys { accounts, .. }) => {
+                Answer::Sealed(conversations::Reply::LeafKeys(vec![None; accounts.len()]))
             }
             query => chat_reply(query),
         }
@@ -144,6 +144,7 @@ impl Network {
     fn tells(&self, cx: &mut TestAppContext, crossing: SealsAcross) {
         self.crossing.set(crossing);
         cx.host().stand::<::chat::Chat>().moved();
+        cx.host().stand::<messaging_trait::Asked>().moved();
         cx.host().stand::<::conversations::Conversations>().moved();
         cx.run_until_parked();
     }
@@ -441,12 +442,10 @@ fn a_message_that_waited_to_be_sealed_is_not_sent_plain_to_what_turned_out_an_ag
     network.tells(&mut cx, SealsAcross::Ready);
     let refused = Posted::Refused(words::NEVER_SEALED.into());
     assert_eq!(posted(&cx, 40), Some(refused));
-    assert_eq!(sent(&cx, is_plain), 0);
 
     let again = talk::encode(&hello());
     let answer = asked(&mut cx, 41, POST, again).expect("answered");
-    assert_eq!(talk::decode::<Posted>(&answer), Some(Posted::Taken));
-    assert_eq!(sent(&cx, is_plain), 1);
+    assert_eq!(talk::decode::<Posted>(&answer), Some(Posted::Yours));
 }
 
 #[test]
@@ -459,15 +458,13 @@ fn a_direct_room_here_goes_by_what_chat_answers_and_not_by_the_other_ones_face()
     });
     cx.run_until_parked();
     assert_eq!(posted(&cx, 40), None, "it waits");
-    assert_eq!(sent(&cx, is_plain), 0);
 
     network.a_person.set(false);
     let (mut cx, _view) = network.opened_at(WITH_A_PERSONS_FACE);
     assert!(cx.has_text(&words::NOT_ENCRYPTED), "{:?}", cx.texts());
     let post = talk::encode(&hello_in(WITH_A_PERSONS_FACE));
     let answer = asked(&mut cx, 41, POST, post).expect("answered");
-    assert_eq!(talk::decode::<Posted>(&answer), Some(Posted::Taken));
-    assert_eq!(sent(&cx, is_plain), 1);
+    assert_eq!(talk::decode::<Posted>(&answer), Some(Posted::Yours));
 }
 
 #[test]

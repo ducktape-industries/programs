@@ -11,7 +11,7 @@ use serde_json::{Value, json};
 use crate::answer::Refused;
 use crate::hosted::{self, Shell};
 use crate::in_answer::Answered;
-use crate::named::{Bundle, blobs_program};
+use crate::named::Bundle;
 
 #[derive(Debug, PartialEq, Eq, Deserialize)]
 #[serde(rename_all = "snake_case")]
@@ -167,7 +167,7 @@ async fn put(
     let id = blob_id(&put.blob);
     let entry = json!({ "id": id, "kind": kind, "len": put.len });
     let op = json!({ "put": { "blobs": [entry] } });
-    let blobs = blobs_program(ctx).await.map_err(unsaid)?;
+    let blobs = ctx.env().role(abi::role::BLOBS).map_err(unsaid)?.clone();
     let request = CarriedRequest::Op(op.to_string());
     let bundle = acted(ctx, asking.call, ask, blobs, request).await?;
     Ok(json!({

@@ -1,139 +1,54 @@
-//! The ownership program's interface: the guard the kernel sends it for each run's owned writes.
-pub mod absent;
-pub mod adopt;
+//! The ownership program's interface: what the ownership role is asked (`ownership_role`), at the role's
+//! tags, and beside it what its own screen and programs built before the role send and read.
 pub mod examples;
-mod owners;
-mod rules;
-pub mod signer;
 
 pub use abi::kernel::ownership::{Guard, Write, follows_key, record_key};
-pub use absent::{Amended, MembersSet};
-pub use adopt::adopt;
+use abi::open::Open;
 use borsh::{BorshDeserialize, BorshSchema, BorshSerialize};
-pub use owners::{accounts_of, acts_for, owner_of, recorded, recorded_owner, watch};
-use program::{AccountNumber, Error, ProgramId, QueryCtx, code, unexpected_reply};
-pub use rules::acting_account;
-use std::fmt;
-use store::{Map, Set};
+#[cfg(not(target_arch = "wasm32"))]
+pub use ownership_role::mock;
+pub use ownership_role::{
+    Amended, GroupId, Grouped, Letting, ONLY_ME, Of, Owned, Party, Policy, PolicyId, Recorded,
+    Rule, WhichGroup, WhichMembers, Whose, Writers,
+};
+use program::{AccountNumber, ProgramId};
 pub use store::{PageRequest, PageResponse, PageRows};
 
+/// The name this program runs under.
 pub const PROGRAM: &str = "ownership";
 
+/// The policy of an owner's that lets anyone write, as it is called.
 pub const OPEN_POLICY: &str = "Open";
 
-pub const ONLY_ME: &str = "Only me";
-
-pub type PolicyId = u64;
-
-pub type GroupId = u64;
-
-#[derive(
-    Clone,
-    Debug,
-    PartialEq,
-    Eq,
-    PartialOrd,
-    Ord,
-    Hash,
-    BorshSerialize,
-    BorshDeserialize,
-    BorshSchema,
-)]
-#[borsh(use_discriminant = true)]
-#[repr(u8)]
-pub enum Party {
-    Account(AccountNumber) = 0,
-    Program(ProgramId) = 1,
-    // any account the group lists
-    Group(GroupId) = 3,
-    // the validators' vote, which acts as every party
-    Vote = 4,
-}
-
-impl fmt::Display for Party {
-    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        match self {
-            Party::Account(number) => write!(f, "account {number}"),
-            Party::Program(program) => write!(f, "program {program}"),
-            Party::Group(group) => write!(f, "group #{group}"),
-            Party::Vote => write!(f, "the validators' vote"),
-        }
-    }
-}
-
-// Who a policy lets write the items linked to it, beside their owner, who always may.
-#[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
-pub enum Writers {
-    Anyone,
-    Owner,
-    Listed(Vec<Party>),
-}
-
-impl Writers {
-    // These writers with `add` let in and `remove` taken out. Where anyone writes, anyone still does.
-    pub fn amended(self, add: &[Party], remove: &[Party]) -> Writers {
-        let listed = match self {
-            Writers::Anyone => return Writers::Anyone,
-            Writers::Owner if add.is_empty() => return Writers::Owner,
-            Writers::Owner => Vec::new(),
-            Writers::Listed(parties) => parties,
-        };
-        let stay = listed.into_iter().filter(|party| !remove.contains(party));
-        let mut parties: Vec<Party> = stay.collect();
-        for party in add {
-            if !parties.contains(party) {
-                parties.push(party.clone());
-            }
-        }
-        Writers::Listed(parties)
-    }
-
-    // The same for one item, whose last party taken out leaves its owner alone.
-    pub fn amended_for_item(self, add: &[Party], remove: &[Party]) -> Writers {
-        match self.amended(add, remove) {
-            Writers::Listed(parties) if parties.is_empty() => Writers::Owner,
-            write => write,
-        }
-    }
-
-    // Whether both let the same parties write, in whatever order each lists them.
-    pub fn lets_the_same(&self, other: &Writers) -> bool {
-        match (self, other) {
-            (Writers::Listed(one), Writers::Listed(other)) => {
-                let within =
-                    |some: &[Party], all: &[Party]| some.iter().all(|party| all.contains(party));
-                within(one, other) && within(other, one)
-            }
-            (one, other) => one == other,
-        }
-    }
-}
-
-// Who `Op::Regrant` lets write beside the owner; the parties themselves are its `add` and `remove`.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
-pub enum Reach {
-    Anyone,
-    Owner,
-    Listed,
-}
-
-#[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
-pub struct Policy {
-    pub id: PolicyId,
-    pub owner: Party,
-    pub name: String,
-    pub write: Writers,
-    pub retired: bool,
-    // the policy a switch moved this one's items to, which governs them from then on
-    pub switched_to: Option<PolicyId>,
-}
-
-// A named set of accounts; its manager adds and removes them and renames or hands on the group.
+/// A named set of accounts; its manager adds and removes them and renames or hands on the group.
 #[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
 pub struct Group {
     pub id: GroupId,
     pub name: String,
     pub manager: Party,
+}
+
+/// A row a program records the owner of.
+#[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
+pub struct Adopted {
+    pub key: Vec<u8>,
+    pub owner: Party,
+    pub kind: Option<String>,
+    pub rule: Rule,
+}
+
+/// What a change of a group's members answers.
+#[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
+pub struct MembersSet {
+    pub not_members: Vec<AccountNumber>,
+}
+
+/// Who `Op::Regrant` lets write beside the owner; the parties themselves are its `add` and `remove`.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
+pub enum Reach {
+    Anyone,
+    Owner,
+    Listed,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
@@ -143,7 +58,7 @@ pub struct Record {
     pub kind: Option<String>,
 }
 
-// Where a default applies, most specific first: a kind of item, a program, everything.
+/// Where a default applies, most specific first: a kind of item, a program, everything.
 #[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
 pub enum Scope {
     Kind(String),
@@ -167,7 +82,7 @@ pub struct ScopeDefault {
     Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema, ::program::Described,
 )]
 #[tool_about(
-    "Who may change what people made here, and teams. Reach for it when somebody asks to let a person or a team edit something, who may change it, to make a team or say who is in it, or to hand something to a new owner, and when a write was refused as somebody else's. Each room, guarded folder, repository or message has one owner, who may always change it, and follows a policy of the owner's that says who else may. A team is a group here, people under one name whom a policy lets in together, not a chat room. The people who own this network are a group too: Owners names it, and its manager or the validators' vote adds someone (SetMembers), who becomes no validator by it. It says nothing of who reads, an agent is its manager's in identity, and a program's name has its holder in programs. Its guide has the steps: ## Let somebody change one thing, ## Make a team and give it something, ## Hand something to a new owner, ## When a write is refused."
+    "Who may change what people made here, and teams. Reach for it when somebody asks to let a person or a team edit something, who may change it, to make a team or say who is in it, or to hand something to a new owner, and when a write was refused as somebody else's. Each room, guarded folder, repository or message has one owner, who may always change it, and follows a policy of the owner's that says who else may. A team is a group here, people under one name whom a policy lets in together, not a chat room. The people who own this network are a group too: GroupWith of owners names it, and its manager or the validators' vote adds someone (SetMembers), who becomes no validator by it. It says nothing of who reads, an agent is its manager's in identity, and a program's name has its holder in programs. Its guide has the steps: ## Let somebody change one thing, ## Make a team and give it something, ## Hand something to a new owner, ## When a write is refused."
 )]
 #[borsh(use_discriminant = true)]
 #[repr(u8)]
@@ -190,7 +105,7 @@ pub enum Op {
         key: Vec<u8>,
         policy: PolicyId,
     },
-    #[tool_op(ends = at_once, description = "Hand an item the sender owns to another party that exists (an account, a program, a group or the validators' vote). It counts at once, with nobody asking them, and only they can hand it back. It leaves its former owner's policy, so whoever that let in is out, and links to the new owner's as a new item of theirs would: their most specific default (SetDefault), else their built-in Only me. An item that is that party's already stays as it is. key is the item's key in hex (the guide's ## See who may change something says where to read it).", example = crate::examples::transfer)]
+    #[tool_op(ends = at_once, role = ownership_role::Op)]
     Transfer {
         program: ProgramId,
         key: Vec<u8>,
@@ -201,9 +116,9 @@ pub enum Op {
         scope: Scope,
         policy: Option<PolicyId>,
     },
-    #[tool_op(ends = at_once, description = "From a program: record owners for rows of its own that no claim recorded (the guide's # Inside ownership). A row recorded already stays as it is unless the program itself holds it, so a second run changes nothing.", example = crate::examples::adopt)]
+    #[tool_op(ends = at_once, description = "Record with of, as programs built before it send it.", example = crate::examples::adopt)]
     Adopt { items: Vec<Adopted> },
-    #[tool_op(ends = at_once, description = "From a program, in its own message as its own account: move the record of one of its owned keys to a key that has none.", example = crate::examples::moved)]
+    #[tool_op(ends = at_once, description = "Record with moved_from, as programs built before it send it.", example = crate::examples::moved)]
     Moved { from_key: Vec<u8>, to_key: Vec<u8> } = 9,
     #[tool_op(ends = at_once, description = "Make a group, which is how a team is made: a name, its manager, who alone changes it and who is in it from then on (an account, a group or the validators' vote), and the accounts it starts with, each one that exists. For a team that a person asks you for, the manager is that person, not you. Any account. Returns its id. A group owns items and policies and stands in a Listed policy: any account it lists acts for it.", returns = GroupId, example = crate::examples::create_group)]
     CreateGroup {
@@ -268,7 +183,7 @@ pub enum Op {
         name: Option<String>,
         manager: Option<Party>,
     },
-    #[tool_op(ends = at_once, description = "Let parties write one item the sender owns, or stop letting them, without touching the other items on its policy: whoever its policy lists now, less remove, plus add. key is the item's key in hex (the guide's ## See who may change something says where to read it). The item links to like where that is a policy of its owner's that says exactly this now and is not retired, and otherwise to a new policy of its owner's called name. With nobody left on the list its owner alone writes it. An item anyone writes stays so: link it to a narrower policy (Relink). Where nothing changes, nothing is made. Returns not_listed: whom it was to remove and did not find there, so a number that was a guess shows.", returns = Amended, example = crate::examples::amend_item)]
+    #[tool_op(ends = at_once, description = "LetWrite with amended, as callers built before it send it.", returns = Amended, example = crate::examples::amend_item)]
     AmendItem {
         program: ProgramId,
         key: Vec<u8>,
@@ -277,7 +192,7 @@ pub enum Op {
         remove: Vec<Party>,
         like: Option<PolicyId>,
     },
-    #[tool_op(ends = at_once, description = "Say whole who may write one item, in place of whoever its policy lets write now, without touching the other items on that policy: its Owner alone, the Listed parties beside the owner, or Anyone. key is the item's key in hex (the guide's ## See who may change something says where to read it). The item links to like where that is a policy of its owner's that says exactly this now and is not retired, and otherwise to a new policy of its owner's called name. Where it says so already, nothing is made. From the item's owner, or from the program whose key it is, in its own message and as its own account, which sends it for the owner it has heard. To let one party in or out, send AmendItem: it leaves everyone else as they stand.", example = crate::examples::set_item)]
+    #[tool_op(ends = at_once, description = "LetWrite with whole, as callers built before it send it.", example = crate::examples::set_item)]
     SetItem {
         program: ProgramId,
         key: Vec<u8>,
@@ -285,9 +200,19 @@ pub enum Op {
         write: Writers,
         like: Option<PolicyId>,
     },
+    #[tool_op(ends = at_once, returns = Amended, role = ownership_role::Op)]
+    LetWrite {
+        program: ProgramId,
+        key: Vec<u8>,
+        name: String,
+        to: Letting,
+        like: Option<PolicyId>,
+    },
+    #[tool_op(ends = at_once, role = ownership_role::Op)]
+    Record { items: Vec<Recorded> },
 }
 
-// What ownership tells a program that watches its own keys, after the bytes its `Watch` named.
+/// What ownership tells a program that watches its own keys, after the bytes its `Watch` named.
 #[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
 pub enum KeyEvent {
     Transferred { key: Vec<u8> },
@@ -316,7 +241,7 @@ pub enum Query {
     #[tool_query(description = "One policy by id: its owner, name, writers, and whether it is retired or switched; null for none.", example = crate::examples::policy)]
     Policy { id: PolicyId },
     #[ask(Reply::Policies(PageResponse<crate::Policy>))]
-    #[tool_query(description = "A page of an owner's policies, in id order, each by its name and whom it lets write: where to look for a sharing rule someone names (owner is that person, {account: n}).", example = crate::examples::policies)]
+    #[tool_query(role = ownership_role::Query)]
     Policies { owner: Party, page: PageRequest },
     #[ask(Reply::Linked(PageResponse<crate::Linked>))]
     #[tool_query(description = "A page of the items linked to a policy, each by program and key: all that a change to it reaches, and where to look before you widen or retire it.", example = crate::examples::linked)]
@@ -331,19 +256,19 @@ pub enum Query {
     #[tool_query(description = "An owner's built-in Only me policy, which lets only the owner write and never changes: what their new items link to when no default of theirs applies, made the first time one needs it; null until then.", example = crate::examples::only_me)]
     OnlyMe { owner: Party },
     #[ask(Reply::Group(Option<crate::Group>))]
-    #[tool_query(description = "One group by id: its name and manager; null for none. Groups finds the id of one known by its name.", example = crate::examples::group)]
+    #[tool_query(description = "One group (team) by its number: its name and its manager; null for none. GroupWith answers who is in it too.", example = crate::examples::group)]
     Group { id: GroupId },
     #[ask(Reply::Members(PageResponse<AccountNumber>))]
-    #[tool_query(description = "A page of a group's accounts, in number order.", example = crate::examples::members)]
+    #[tool_query(description = "GroupWith with a page of its members, as callers built before it ask it.", example = crate::examples::members)]
     Members { group: GroupId, page: PageRequest },
     #[ask(Reply::InGroup(bool))]
-    #[tool_query(description = "Whether a group lists an account.", example = crate::examples::in_group)]
+    #[tool_query(description = "GroupWith with one account, as callers built before it ask it: whether a group lists it.", example = crate::examples::in_group)]
     InGroup {
         group: GroupId,
         account: AccountNumber,
     },
     #[ask(Reply::Admits(bool))]
-    #[tool_query(description = "Whether a policy lets an account write its items: the account is (or acts for) the owner of the policy its switches end at, or one of the writers it lists; false for no such policy.", example = crate::examples::admits)]
+    #[tool_query(description = "Rule of a policy with one account, as callers built before it ask it: whether the policy lets it write its items, as their owner or as one it lists; false for no such policy.", example = crate::examples::admits)]
     Admits {
         policy: PolicyId,
         account: AccountNumber,
@@ -355,7 +280,7 @@ pub enum Query {
     #[tool_query(description = "For a program: the bytes its Watch asked to be told with; null where it does not watch.", example = crate::examples::watching)]
     Watching { program: ProgramId },
     #[ask(Reply::Owners(Option<GroupId>))]
-    #[tool_query(description = "The group whose members own this network, as the validators' vote named it (NameOwners); null while none is named. It answers a group's number: Members lists who is in it, and its manager, or the vote, puts someone in or takes them out (SetMembers).", example = crate::examples::owners)]
+    #[tool_query(description = "GroupWith of owners, as callers built before it ask it: the number of the group whose members own this network; null while none is named.", example = crate::examples::owners)]
     Owners,
     #[ask(Reply::SwitchedInto(PageRows<PolicyId>))]
     #[tool_query(description = "A page of the policies whose items were switched straight to a policy, in id order; the ones switched to those are asked of each in turn.", example = crate::examples::switched_into)]
@@ -366,6 +291,15 @@ pub enum Query {
     #[ask(Reply::LinkPreviews(::store::labels::Labels))]
     #[tool_query(description = "Labels of ownership links, sorted and deduplicated, a page at a time: [policy, <id>] reads as who may write by that policy now, by name, then its name and number, and [group, <id>] as the group's name and number; null for one that is not kept or any other path. An omitted limit returns one reference; resume the same paths with next.", example = crate::examples::link_previews)]
     LinkPreviews(::store::labels::LinkPreviews),
+    #[ask(Reply::Rule(Option<Open<Owned>>))]
+    #[tool_query(role = ownership_role::Query)]
+    Rule { of: Of, lets: Vec<AccountNumber> },
+    #[ask(Reply::GroupWith(Option<Open<Grouped>>))]
+    #[tool_query(role = ownership_role::Query)]
+    GroupWith {
+        of: WhichGroup,
+        members: WhichMembers,
+    },
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
@@ -387,74 +321,9 @@ pub enum Reply {
     SwitchedInto(PageRows<PolicyId>),
     Groups(PageRows<Group>),
     LinkPreviews(::store::labels::Labels),
+    Rule(Option<Open<Owned>>),
+    GroupWith(Option<Open<Grouped>>),
 }
-
-pub fn network_owners(ctx: &QueryCtx) -> Result<Option<GroupId>, Error> {
-    let Some(guardian) = ctx.env().role(abi::role::OWNERSHIP).ok().cloned() else {
-        return Ok(None);
-    };
-    match ctx.query::<Query, Reply>(&guardian, &Query::Owners) {
-        Ok(Reply::Owners(group)) => Ok(group),
-        Ok(other) => Err(unexpected_reply(&guardian, "Owners", &other)),
-        Err(unseated) if unseated.code == code::UNKNOWN_PROGRAM => Ok(None),
-        Err(failed) => Err(failed),
-    }
-}
-
-pub fn network_owners_or(
-    ctx: &QueryCtx,
-    named_before: &store::Item<GroupId>,
-) -> Result<Option<GroupId>, Error> {
-    match network_owners(ctx)? {
-        None => named_before.get(ctx),
-        named => Ok(named),
-    }
-}
-
-#[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
-pub struct Adopted {
-    pub key: Vec<u8>,
-    pub owner: Party,
-    pub kind: Option<String>,
-    pub rule: Rule,
-}
-
-// Who may write the row, as a policy: anyone (the owner's open policy), its owner alone (their
-// "Only me"), or the list the program knows as `at`, owned by `by` (one policy per list).
-#[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
-pub enum Rule {
-    Open,
-    OwnerOnly,
-    List {
-        at: String,
-        write: Writers,
-        by: Party,
-    },
-}
-
-pub const POLICIES: Map<PolicyId, Policy> = Map::new("policy/");
-
-// each owner's policies, by the owner's borsh
-pub const OWNED: Set<(Vec<u8>, PolicyId)> = Set::new("owned/");
-
-pub const OPEN: Map<Vec<u8>, PolicyId> = Map::new("open/");
-
-pub const RECORDS: Map<(ProgramId, Vec<u8>), Record> = Map::new("record/");
-
-pub const LINKED: Set<(PolicyId, ProgramId, Vec<u8>)> = Set::new("linked/");
-
-// (owner's borsh, scope's borsh) → the policy a new item there links to
-pub const DEFAULTS: Map<(Vec<u8>, Vec<u8>), PolicyId> = Map::new("default/");
-
-pub const ONLY_ME_POLICIES: Map<Vec<u8>, PolicyId> = Map::new("migrated/");
-
-pub const GROUPS: Map<GroupId, Group> = Map::new("group/");
-
-pub const MEMBERS: Set<(GroupId, AccountNumber)> = Set::new("member/");
-
-pub const POLICY_STAMPS: Map<PolicyId, u64> = Map::new("policy-stamp/");
-
-pub const GROUP_STAMPS: Map<GroupId, u64> = Map::new("group-stamp/");
 
 /// The ownership program as its callers speak to it.
 pub struct Contract;
@@ -517,6 +386,8 @@ fn op_variants_only_append() {
             "AmendGroup",
             "AmendItem",
             "SetItem",
+            "LetWrite",
+            "Record",
         ]
     );
 }

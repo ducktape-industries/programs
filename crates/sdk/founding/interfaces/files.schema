@@ -7310,11 +7310,6 @@
               "()"
             ],
             [
-              1400921565616521274,
-              "files/op/Guard",
-              "()"
-            ],
-            [
               811175367640909815,
               "files/query/Stat",
               "()"
@@ -7370,8 +7365,43 @@
               "()"
             ],
             [
-              3048654440175137355,
-              "files/query/Guards",
+              6537223359004507802,
+              "resource",
+              "()"
+            ],
+            [
+              7339217069916659180,
+              "resource/op/ChangedHands",
+              "()"
+            ],
+            [
+              4451077027020617466,
+              "resource/query/Access",
+              "()"
+            ],
+            [
+              3911375342441225352,
+              "resource/query/Admits",
+              "()"
+            ],
+            [
+              7264740627683410453,
+              "resource/query/Describe",
+              "()"
+            ],
+            [
+              418354829007678204,
+              "resource/query/Links",
+              "()"
+            ],
+            [
+              8138669943707879872,
+              "resource/query/TakenIn",
+              "()"
+            ],
+            [
+              2092683174897486331,
+              "resource/query/Removals",
               "()"
             ],
             [

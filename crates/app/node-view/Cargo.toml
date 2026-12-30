@@ -25,26 +25,27 @@ required-features = ["examples"]
 # `abi::hex` is how a key reaches the screen.
 abi.workspace = true
 view = { path = "../../sdk/view" }
-identity-contract = { path = "../../system/identity/contract" }
-valset-contract = { path = "../../system/valset/contract" }
+identity-role = { path = "../../roles/identity" }
+validators-role = { path = "../../roles/validators" }
 ducklink.workspace = true
-updates-contract = { path = "../updates/contract" }
+software-trait = { path = "../../traits/software" }
 vote-view = { path = "../../sdk/vote-view" }
 # whether a line leads a computer here, and the vote that mends it
 meeting-view = { path = "../../sdk/meeting-view" }
-programs-contract = { path = "../../system/programs/contract" }
+# the servers linked networks use, and the votes that change where a device meets this one
+crosspond-role = { path = "../../roles/crosspond" }
+setting-view = { path = "../../sdk/setting-view" }
+# where a program runs, and what it states of itself
+computers-view = { path = "../../sdk/computers-view" }
+programs-role = { path = "../../roles/programs" }
 halo-contract = { path = "../../system/halo/contract" }
-hosting-view = { path = "../../sdk/hosting-view" }
+# several of the network's changes as one vote
+updating = { path = "../../sdk/updating" }
 # where the use of a computer shows, once the program that runs builds on it runs there
 runner-trait = { path = "../../traits/runner" }
 # what each program does on a computer, as its code states it
 program = { path = "../../sdk/program" }
 schedule-view = { path = "../../sdk/schedule-view" }
-# the storages of the network's files, the words any program that runs one speaks, and the seal of a
-# secret setting to the node it runs on
-blobs-contract = { path = "../../system/blobs/contract" }
-storage-words = { path = "../../lib/storage-words" }
-delivery.workspace = true
 # what a node tells of itself and its network
 node-wire.workspace = true
 serde.workspace = true
@@ -59,14 +60,11 @@ sentences = { path = "../../sdk/sentences" }
 halo = { path = "../../system/halo" }
 # the list laid out as the app lays it
 view = { path = "../../sdk/view", features = ["laid"] }
-identity = { path = "../../system/identity" }
-programs = { path = "../../system/programs" }
+# the votes a page starts
+setting-view = { path = "../../sdk/setting-view", features = ["testing"] }
 valset = { path = "../../system/valset" }
-crosspond-contract = { path = "../../system/crosspond/contract" }
 # `examples/node-live.rs`: the view in the real app over the fake node
 rig = { path = "../../sdk/rig" }
-# a storage's node, whose key a secret setting is opened with
-ed25519-dalek = { workspace = true }
 
 [package.metadata.ducktape]
 ships = true

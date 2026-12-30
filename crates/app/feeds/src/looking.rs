@@ -6,9 +6,10 @@ use ::program::within::filled_by;
 use ::program::{
     Ctx, Error, ExecCtx, MessageId, Outcome, QueryCtx, Reply as Wanted, invalid, unauthorized,
 };
-use awaits_contract::{Ending, Ends as _, WorkEnd, cancelled};
+use abi::kernel::awaits::cancelled;
+use awaits_role::{Ending, Ends as _, WorkEnd};
 use pending_trait::Delivery;
-use scheduler_contract::{Op as Scheduler, RunRefused, When};
+use scheduler_role::{Op as Scheduler, RunRefused, When};
 
 use crate::fetching::{self, Came, Page};
 use crate::state::{
@@ -33,15 +34,15 @@ fn book(ctx: &ExecCtx, row: &mut FeedRow, at: u64) {
         return;
     };
     let (feed, booked) = (row.id, row.booked);
-    let due = Scheduler::ScheduleTold {
+    let due = Scheduler::Book {
         when: When::Time(at),
         target: env.program.clone(),
         payload: abi::encode(&Op::Due { feed, booked }),
-        told: RunRefused::told_as(|refused| Op::NotDue {
+        told: Some(RunRefused::told_as(|refused| Op::NotDue {
             feed,
             booked,
             refused,
-        }),
+        })),
     };
     ctx.emit(scheduler.clone(), &due, Wanted::Wanted);
 }

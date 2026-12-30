@@ -1,12 +1,12 @@
 //! Whose calls a computer may answer beyond whose it takes. Whoever answers an agent steers it, so a
 //! computer the network didn't choose (its slot is reserved, and model names it by itself) answers its
 //! owner and the agents they manage alone. Every other call goes where the network sends its work.
-use ::program::{Error, ExecCtx, QueryCtx, unexpected_reply};
+use ::program::{Error, ExecCtx, QueryCtx};
 use abi::AccountNumber;
 use abi::role::halo::{Placement, PlacementId};
 use borsh::{BorshDeserialize, BorshSchema, BorshSerialize};
-use halo_contract as halo;
-use identity_contract as identity;
+use halo_queue::Terms;
+use identity_role as identity;
 use store::{Indexed, Map, REACHED};
 
 /// A slot that answered others by its name before model kept to this, and goes on with them until it is
@@ -36,7 +36,7 @@ pub(crate) const PAST_NOTED: Indexed = Indexed::new("answered-past-noted");
 const ASKED_HALO: &str = "computers that answer their owner alone";
 
 /// The label a call has to name to reach a slot that is reserved, as an owner's own placement is.
-pub(crate) fn kept_by_its_owner(terms: &halo::Terms, node: &[u8]) -> Option<String> {
+pub(crate) fn kept_by_its_owner(terms: &Terms, node: &[u8]) -> Option<String> {
     terms.naming(node).filter(|_| terms.reserved)
 }
 
@@ -57,10 +57,8 @@ fn asked_halo_before(ctx: &QueryCtx) -> bool {
 }
 
 fn named_there(ctx: &QueryCtx, node: &[u8]) -> Result<Option<Vec<AccountNumber>>, Error> {
-    let there = halo_queue::does_there(ctx, node, &ctx.env().program)?;
-    Ok(there
-        .and_then(|does| does.stands)
-        .and_then(|stands| stands.callers))
+    let there = halo_queue::slot_on(ctx, node)?;
+    Ok(there.and_then(|slot| slot.terms.callers))
 }
 
 /// Halo tells that whom `slot` answers has changed. A list it went on past ends for good once it names
@@ -106,28 +104,16 @@ pub(crate) fn acts_for_its_owner(
     account: AccountNumber,
 ) -> Result<bool, Error> {
     let owner = halo_queue::claimed_owner(ctx, node)?;
-    let program = ctx.env().role(abi::role::IDENTITY)?.clone();
-    let asked = identity::Query::ActsFor {
-        account,
-        any_of: owner.into_iter().chain(others).collect(),
-    };
-    match ctx.query(program.clone(), &asked)? {
-        identity::Reply::ActsFor(acts_for) => Ok(acts_for),
-        other => Err(unexpected_reply(&program, "ActsFor", &other)),
-    }
+    let answered: Vec<AccountNumber> = owner.into_iter().chain(others).collect();
+    Ok(!identity::under(ctx, &answered, account)?.is_empty())
 }
 
 /// What makes the slot on `node` one the network chose, whose answers anyone its terms take may have.
 pub(crate) fn chosen_by_the_network(ctx: &QueryCtx, node: &[u8]) -> Result<String, Error> {
-    let sends = halo::Op::SendWork {
-        node: node.to_vec(),
-        program: ctx.env().program.to_string(),
-        sends: true,
-    };
-    let ask = (ctx.env()).ask_to_vote_instead(abi::role::HALO, &abi::encode(&sends));
     Ok(format!(
-        "computer {} lets them in, but whoever answers an agent steers it, so model takes the answers of an agent only from a computer of whoever manages it or from one the network sends its work to. The validators' vote makes it one of those, with halo's SendWork. {ask}",
-        abi::hex(node)
+        "computer {} lets them in, but whoever answers an agent steers it, so model takes the answers of an agent only from a computer of whoever manages it or from one the network sends its work to. The validators' vote makes it one of those: {}",
+        abi::hex(node),
+        halo_queue::guide(ctx)?
     ))
 }
 
@@ -136,14 +122,14 @@ pub(crate) fn chosen_by_the_network(ctx: &QueryCtx, node: &[u8]) -> Result<Strin
 pub(crate) fn note(ctx: &ExecCtx, after: Option<Vec<u8>>) -> Result<Option<Vec<u8>>, Error> {
     let (slots, next) = halo_queue::slots(ctx, moves::row(after), 1)?;
     for slot in slots {
-        let terms = halo_queue::terms_of(ctx, slot.id)?;
-        let is_its_owners = kept_by_its_owner(&terms, &slot.node).is_some();
-        if is_its_owners && crate::holds_an_account(ctx, &slot.node)? {
+        let Placement { id, node, .. } = slot.placement;
+        let is_its_owners = kept_by_its_owner(&slot.terms, &node).is_some();
+        if is_its_owners && crate::holds_an_account(ctx, &node)? {
             let before = Answered {
-                slot: slot.id,
+                slot: id,
                 answers: None,
             };
-            ANSWERED.put(ctx, &slot.node, &before);
+            ANSWERED.put(ctx, &node, &before);
         }
     }
     if next.is_none() {
@@ -160,14 +146,11 @@ pub(crate) fn note_past(ctx: &ExecCtx, after: Option<Vec<u8>>) -> Result<Option<
     }
     let (slots, next) = halo_queue::slots(ctx, moves::row(after), 1)?;
     for slot in slots {
-        if crate::holds_an_account(ctx, &slot.node)?
-            && let Some(named) = named_there(ctx, &slot.node)?
+        let Placement { id, node, .. } = slot.placement;
+        if crate::holds_an_account(ctx, &node)?
+            && let Some(named) = slot.terms.callers
         {
-            let past = Past {
-                slot: slot.id,
-                named,
-            };
-            PAST.put(ctx, &slot.node, &past);
+            PAST.put(ctx, &node, &Past { slot: id, named });
         }
     }
     if next.is_none() {

@@ -1,6 +1,6 @@
 //! When the calls of ops that ask people end: once each one asked joined, declined, was let in or can
 //! answer no more, and never before.
-use awaits_contract::{Op as Told, WorkEnd, WorkWent};
+use awaits_role::{Op as Told, WorkEnd, WorkWent};
 
 use super::*;
 

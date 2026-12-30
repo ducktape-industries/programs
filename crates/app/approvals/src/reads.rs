@@ -2,14 +2,15 @@
 //! of the program it goes to, by the schema that program's code carries (a code with none has its bytes
 //! kept), a person or an agent signs for each signer, and each signer of a vote has one to cast. A choice
 //! is a program's own, so whom it asks is that program's to say.
-use ::program::{AccountNumber, Error, QueryCtx, invalid};
+use std::collections::BTreeSet;
+
+use ::program::{AccountNumber, Error, QueryCtx, code, invalid};
 use abi::role;
 use borsh_json::{Fault, Interface};
-use identity_contract::{
-    AsksAccount as _, CallsAccount as _, RequireAccount as _, name_and_number,
+use identity_role::{
+    AsksAccount as _, CallsAccount as _, Kind, RequireAccount as _, known, name_and_number,
 };
-use valset_contract::Motion;
-use valset_contract::voters::{computers_seat, voters};
+use validators_role::{Motion, Voter, voters};
 
 use crate::{ProgramId, Target};
 
@@ -25,7 +26,7 @@ pub(crate) fn somebody_signs(
         ctx.require_account(*signer)?;
         if let Some(seat) = computers_seat(ctx, *signer)? {
             let computer = named(ctx, &[*signer])?;
-            let whom = match seat.voter {
+            let whom = match seat.votes {
                 Some(voter) => format!("ask {} instead, who manages it", named(ctx, &[voter])?),
                 None => "ask whoever runs it".to_owned(),
             };
@@ -41,6 +42,27 @@ pub(crate) fn somebody_signs(
     Ok(())
 }
 
+/// The seat of the validator whose computer `account` is; none for any other account, nor where nobody
+/// votes for a validator.
+fn computers_seat(ctx: &QueryCtx, account: AccountNumber) -> Result<Option<Voter>, Error> {
+    let kind = known(ctx, account)?.and_then(|known| known.kind());
+    let Some(Kind::Program { script: None, .. }) = kind else {
+        return Ok(None);
+    };
+    let seats = match voters(ctx) {
+        Err(refused) if refused.code == code::UNSUPPORTED => return Ok(None),
+        seats => seats?,
+    };
+    let mut seats = seats.into_iter();
+    Ok(seats.find(|seat| seat.computer == Some(account)))
+}
+
+/// Each account that votes for a validator, once.
+fn voting(ctx: &QueryCtx) -> Result<BTreeSet<AccountNumber>, Error> {
+    let votes = voters(ctx)?.into_iter().filter_map(|voter| voter.votes);
+    Ok(votes.collect())
+}
+
 pub(crate) fn each_casts_a_vote(
     ctx: &QueryCtx,
     target: &Target,
@@ -49,7 +71,7 @@ pub(crate) fn each_casts_a_vote(
     let Target::Vote { .. } = target else {
         return Ok(());
     };
-    let voters = voters(ctx)?;
+    let voters = voting(ctx)?;
     let voteless = (signers.iter().copied())
         .filter(|signer| !voters.contains(signer))
         .collect::<Vec<_>>();
@@ -69,7 +91,7 @@ pub(crate) fn each_casts_a_vote(
     )))
 }
 
-fn who_votes(ctx: &QueryCtx, voters: &[AccountNumber]) -> Result<String, Error> {
+fn who_votes(ctx: &QueryCtx, voters: &BTreeSet<AccountNumber>) -> Result<String, Error> {
     if voters.is_empty() {
         let nodes = "No account casts one here: each validator votes with its node's own key, on the computer that node runs on";
         return Ok(nodes.to_owned());
@@ -78,7 +100,10 @@ fn who_votes(ctx: &QueryCtx, voters: &[AccountNumber]) -> Result<String, Error> 
     Ok(format!("The validators' votes are cast here by {named}"))
 }
 
-fn named(ctx: &QueryCtx, accounts: &[AccountNumber]) -> Result<String, Error> {
+fn named<'a>(
+    ctx: &QueryCtx,
+    accounts: impl IntoIterator<Item = &'a AccountNumber>,
+) -> Result<String, Error> {
     let mut named = Vec::new();
     for account in accounts {
         named.push(name_and_number(&ctx.called(*account)?, *account));
@@ -108,8 +133,8 @@ fn voted_within(ctx: &QueryCtx, program: &str, payload: &[u8]) -> Option<(String
     if ctx.env().role(role::VALIDATORS).ok()? != program {
         return None;
     }
-    let (valset_contract::Op::Vote(motion) | valset_contract::Op::VoteSince { motion, .. }) =
-        abi::decode::<valset_contract::Op>(payload).ok()?
+    let (validators_role::Op::Vote(motion) | validators_role::Op::VoteSince { motion, .. }) =
+        abi::decode::<validators_role::Op>(payload).ok()?
     else {
         return None;
     };
@@ -142,10 +167,10 @@ fn filling(ctx: &QueryCtx, role: &str) -> Result<ProgramId, Error> {
 
 fn their_own(ctx: &QueryCtx) -> Result<String, Error> {
     let validators = ctx.env().role(role::VALIDATORS)?.clone();
-    let who = who_votes(ctx, &voters(ctx)?)?;
+    let who = who_votes(ctx, &voting(ctx)?)?;
     Ok(format!(
         "What the validators decide of their own, such as a member, the door, the web app or a limit, \
-         is no role's op: ask it with {validators}'s own Ask, which asks everyone who casts a vote \
+         is no role's op: ask it with {validators}'s own Propose, which asks everyone who casts a vote \
          at once. {who}"
     ))
 }

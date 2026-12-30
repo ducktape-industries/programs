@@ -1,18 +1,28 @@
 use ::program::{MockHost, Program};
 use messaging_trait::Part;
+use programs_role::mock::Renamer;
 
 use super::*;
 
 const KEPT: &str = "forge";
 const NOW: &str = "ducktape-industries/forge";
 
-fn renamed() -> MockHost {
+/// A network whose programs were renamed so, each name before with the one its program has now, the
+/// oldest first.
+pub(crate) fn after(renames: &[(&str, &str)]) -> MockHost {
     let host = MockHost::default();
-    let kept = MockHost::default();
-    let ctx = kept.exec(MockHost::env(conversations::PROGRAM));
-    <conversations::Conversations as Program>::renamed(&ctx, KEPT, NOW).unwrap();
-    host.sibling::<conversations::Conversations>(conversations::PROGRAM, &kept);
-    host.renamed(KEPT, NOW);
+    let programs = MockHost::default();
+    let renames = renames
+        .iter()
+        .map(|(was, now)| ((*was).into(), (*now).into()));
+    let ctx = programs.exec(MockHost::env("programs"));
+    Renamer::execute(&ctx, renames.collect()).unwrap();
+    host.sibling::<Renamer>(MockHost::role(abi::role::PROGRAMS), &programs);
+    host
+}
+
+fn renamed() -> MockHost {
+    let host = after(&[(KEPT, NOW)]);
     taken(&host.exec(MockHost::env("harness"))).unwrap();
     host
 }
@@ -29,7 +39,7 @@ fn whole(program: &str) -> Place {
 }
 
 #[test]
-fn a_place_named_by_its_programs_name_now_is_keyed_by_the_name_its_conversations_are_kept_under() {
+fn a_place_named_by_its_programs_name_now_is_keyed_by_the_name_its_rows_have() {
     let host = renamed();
     let ctx = host.query(MockHost::env("harness"));
     assert_eq!(program(&ctx, NOW).unwrap(), KEPT);
@@ -66,13 +76,44 @@ fn an_address_goes_out_by_the_name_its_program_has_now_and_harness_follows_the_n
     assert_eq!(now_at(&ctx, &at(KEPT)).unwrap(), at(NOW));
     let ctx = host.exec(MockHost::env("harness"));
     super::renamed(&ctx, NOW, "forgers/forge").unwrap();
-    host.renamed(NOW, "forgers/forge");
     assert_eq!(program(&ctx, "forgers/forge").unwrap(), KEPT);
     assert_eq!(now_at(&ctx, &at(KEPT)).unwrap(), at("forgers/forge"));
 }
 
 #[test]
-fn an_ops_places_are_named_once_as_conversations_keeps_them_for_its_check_and_its_run() {
+fn a_program_renamed_twice_before_harness_kept_names_is_named_by_its_first() {
+    let host = after(&[("a", "c"), ("b", "c")]);
+    let ctx = host.exec(MockHost::env("harness"));
+    taken(&ctx).unwrap();
+    for name in ["a", "b", "c"] {
+        assert_eq!(program(&ctx, name).unwrap(), "a");
+        assert_eq!(program_now(&ctx, name).unwrap(), "c");
+    }
+}
+
+#[test]
+fn rooms_are_whoevers_fills_the_role_and_those_of_the_program_before_are_as_any_others_things() {
+    let host = after(&[]);
+    let mut env = MockHost::env("harness");
+    env.roles = MockHost::roles_with(rooms_trait::NAME, "board");
+    let ctx = host.exec(env);
+    taken(&ctx).unwrap();
+    let general = |program: &str| rooms_trait::room(program, "general");
+    let key = |program: &str| room_named(&ctx, &format!("/{}", general(program).key())).unwrap();
+    assert_eq!(room_named(&ctx, "general").unwrap(), "general");
+    assert_eq!(key("board"), "general");
+    let beside = key(chat::PROGRAM);
+    assert_ne!(beside, "general");
+    let place = Place::at(&beside, None).unwrap();
+    assert_eq!(
+        now_named(&ctx, &place.resource()).unwrap(),
+        general(chat::PROGRAM)
+    );
+    assert_eq!(keeps_rooms(&ctx).unwrap(), "board");
+}
+
+#[test]
+fn an_ops_places_are_named_once_as_the_rows_have_them_for_its_check_and_its_run() {
     let host = renamed();
     let ctx = host.query(MockHost::env("harness"));
     let closed = |program: &str| crate::Op::CloseBound {
@@ -88,13 +129,8 @@ fn an_ops_places_are_named_once_as_conversations_keeps_them_for_its_check_and_it
 }
 
 #[test]
-fn chat_is_named_by_its_contract_and_its_rooms_keep_their_harness_keys_across_its_rename() {
-    let host = MockHost::default();
-    let kept = MockHost::default();
-    let ctx = kept.exec(MockHost::env(conversations::PROGRAM));
-    <conversations::Conversations as Program>::renamed(&ctx, "chat", chat::PROGRAM).unwrap();
-    host.sibling::<conversations::Conversations>(conversations::PROGRAM, &kept);
-    host.renamed("chat", chat::PROGRAM);
+fn whoever_kept_the_rooms_is_named_one_way_and_its_rooms_keep_their_keys_across_its_rename() {
+    let host = after(&[("chat", chat::PROGRAM)]);
     taken(&host.exec(MockHost::env("harness"))).unwrap();
     let ctx = host.query(MockHost::env("harness"));
     assert_eq!(program(&ctx, "chat").unwrap(), chat::PROGRAM);

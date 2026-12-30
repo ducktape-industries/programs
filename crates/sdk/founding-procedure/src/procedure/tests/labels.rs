@@ -9,31 +9,20 @@ const SHOWN: [(&str, &[&str]); 11] = [
     ("app/harness-view", &["Agents", "Set up the team"]),
     (
         "app/members-view",
-        &["Members", "Edit status", "Clear status"],
+        &["Members", "Edit status", "Clear status", "Invite someone…"],
     ),
-    (
-        "app/network-view",
-        &["Automatic", "Network settings", "Updates from"],
-    ),
+    ("app/network-view", &["Network settings", "Updates from"]),
     ("app/node-view", &["Nodes"]),
+    ("app/release-view", &["Automatic"]),
     (
         "app/settings-view",
-        &[
-            "Add a device…",
-            "Change photo…",
-            "Invite someone…",
-            "Profile and keys",
-        ],
+        &["Add a device…", "Change photo…", "Profile and keys"],
     ),
     ("app/sidebar-view", &["Resources"]),
-    ("app/software-view", &["Software"]),
+    ("app/software-view", &["Choose where it runs", "Software"]),
     (
         "app/task-view",
         &["Brief", "Details", "Done", "Mark done", "Who does it"],
-    ),
-    (
-        "sdk/hosting-view",
-        &["Run it on your node", "Stop running it on your node"],
     ),
     ("sdk/json-render", &["Send as you"]),
 ];

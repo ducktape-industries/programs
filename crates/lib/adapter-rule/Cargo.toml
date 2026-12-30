@@ -9,5 +9,4 @@ license.workspace = true
 [dependencies]
 abi = { workspace = true }
 program = { path = "../../sdk/program" }
-programs-contract = { path = "../../system/programs/contract" }
-store = { path = "../../sdk/store" }
+programs-role = { path = "../../roles/programs" }

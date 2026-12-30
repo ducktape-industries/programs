@@ -3,7 +3,7 @@
 //! not archived. A repository from before this index is indexed by its next write or by
 //! the walk an upgrade starts.
 use ::program::{Error, ExecCtx, Principal, QueryCtx, wrong_state};
-use ownership_contract::{KeyEvent, Party, acting_account, owner_of, recorded_owner};
+use ownership_role::{Party, acting_account, owner_of, recorded_owner};
 use store::Listing;
 
 use crate::state::{
@@ -11,12 +11,7 @@ use crate::state::{
     REPO_INDEX, REPOS, REPOS_BY_OWNER, REPOS_INDEXED, REPOS_WITH_OPEN_CHANGES_INDEXED, RepoCounts,
     RepoIndex, activity_row, load_repo, open_source_branch, wrote,
 };
-use crate::{Op, PageResponse, Repo};
-
-fn deliver() -> Vec<u8> {
-    let event = KeyEvent::Transferred { key: Vec::new() };
-    abi::encode(&Op::Transferred { event })[..1].to_vec()
-}
+use crate::{PageResponse, Repo};
 
 fn listed_as(ctx: &QueryCtx, party: Party) -> Result<Party, Error> {
     let account = acting_account(ctx, &party)?;
@@ -179,27 +174,18 @@ fn read_owner_again(ctx: &ExecCtx, name: &str, repo: &Repo) -> Result<(), Error>
     wrote(ctx)
 }
 
-pub(crate) fn heard(ctx: &ExecCtx, event: KeyEvent) -> Result<(), Error> {
-    let KeyEvent::Transferred { key } = event;
-    if !CUSTODY.owns(&key) {
+pub(crate) fn changed_hands(ctx: &ExecCtx, key: &[u8]) -> Result<(), Error> {
+    if !CUSTODY.owns(key) {
         return Ok(());
     }
-    let name = CUSTODY.key_of(&key)?;
+    let name = CUSTODY.key_of(key)?;
     let repo = load_repo(ctx, &name)?;
     read_owner_again(ctx, &name, &repo)
 }
 
-pub(crate) fn has_hand_overs_told(ctx: &ExecCtx) -> Result<bool, Error> {
-    ownership_contract::watch(ctx, deliver())
-}
-
 pub(crate) fn index_repos(ctx: &ExecCtx, limit: u64) -> Result<bool, Error> {
     let limit = crate::state::bounded(ctx, limit)?;
-    let walked = match has_hand_overs_told(ctx)? {
-        true => None,
-        false => REPOS_INDEXED.get(ctx)?,
-    };
-    let after = match walked {
+    let after = match REPOS_INDEXED.get(ctx)? {
         Some(IndexWalk::Done) => return Ok(true),
         Some(IndexWalk::After(after)) => Some(after),
         None => None,

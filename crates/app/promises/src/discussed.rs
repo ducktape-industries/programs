@@ -43,7 +43,7 @@ pub(crate) fn label(ctx: &QueryCtx, kind: &str, id: &str) -> Result<Option<Label
 pub(crate) fn describe(ctx: &QueryCtx, what: What) -> Result<Option<Described>, Error> {
     let (kind, id) = match what {
         What::Object { kind, id, part } if part.is_empty() => (kind, id),
-        What::Object { .. } => return Ok(None),
+        What::Object { .. } | What::Item { .. } => return Ok(None),
         What::Link { tail } => match tail.as_slice() {
             [id] => (PROMISE.to_owned(), id.clone()),
             _ => return Ok(None),

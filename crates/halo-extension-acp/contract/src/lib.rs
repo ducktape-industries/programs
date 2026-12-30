@@ -1,6 +1,8 @@
 //! acp's interface: which programs know a coding agent, a person's yes or no to what one asks on their
 //! computer, and what that computer says of each turn. harness asks it for a turn, and hands a call's
 //! result back, by the `harness-provider` trait.
+#![allow(deprecated)]
+
 mod adapters;
 mod examples;
 
@@ -88,9 +90,12 @@ pub enum Op {
     Changed { id: u64, sha256: [u8; 32] } = 9,
     #[tool_op(ends = at_once, description = "From a computer: the command of a turn that was taken back runs no more.", example = crate::examples::stopped)]
     Stopped { id: u64 } = 10,
-    #[tool_op(ends = at_once, description = "From halo, as a computer stops running this program: the turns it had end, saying so. Anyone may send it once that computer is gone.", returns = bool, example = crate::examples::lost)]
+    #[tool_op(ends = at_once, description = "Sent by itself, once a computer stopped running this program: the turns it had end, saying so. Anyone may send it once that computer is gone.", returns = bool, example = crate::examples::lost)]
     Lost { node: Vec<u8>, limit: u64 } = 11,
-    #[tool_op(ends = at_once, description = "From this program's own part on a computer, as it loads: be told when a computer stops running it.", example = crate::examples::hear)]
+    #[deprecated(
+        note = "send nothing: halo tells acp by itself of a computer that runs it no more or takes less of its work"
+    )]
+    #[tool_op(ends = at_once, description = "Does nothing. Code of acp on a computer from before halo told it of its computers sent this as it loaded.")]
     Hear = 12,
     #[tool_op(ends = at_once, description = "Turn the program that knows a coding agent, its adapter, on or off. A member of the network's owners group (ownership's Owners) alone. One of acp's own publisher, <publisher>/acp-adapter-<product>, is on wherever it runs and has the holder acp has, with nobody's word. choice on turns on any other, as the code it runs now, which programs' Program answers and you read before: it has a say in which steps pass without a question, and what it answers to SetUp is pasted into a terminal. An update of it is off until an owner turns on its new code. choice off turns any off: messages to the agents whose settings name it wait. choice as_published takes back either. The guide's ## Write an adapter says how one is made.", example = crate::examples::adapt)]
     Adapt { adapter: ProgramId, choice: Choice } = 13,

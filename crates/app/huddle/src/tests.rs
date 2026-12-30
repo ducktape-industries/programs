@@ -4,7 +4,7 @@
 //! their own ops.
 use ::program::live::Grant;
 use ::program::{Cause, Env, Error, MockHost, Program, QueryCtx, Rows, code};
-use identity_contract::mock::{HostIdentity as _, Roster};
+use identity_role::mock::{HostIdentity as _, Roster};
 use std::cell::RefCell;
 
 use crate::{
@@ -33,12 +33,14 @@ const LET_IN_SECS: u64 = crate::LET_IN_MS / 1000;
 
 struct Line {
     store: MockHost,
+    /// Which program keeps the rooms, where one does.
+    rooms: Option<&'static str>,
     /// The chain's time, in seconds.
     now: u64,
     /// Each booked run and the moment, in milliseconds, it is due.
     booked: RefCell<Vec<(u64, Vec<u8>)>>,
     /// What huddle told awaits of the calls it takes, in order.
-    said: RefCell<Vec<awaits_contract::Op>>,
+    said: RefCell<Vec<awaits_role::Op>>,
 }
 
 fn everyone() -> Roster {
@@ -51,6 +53,7 @@ impl Default for Line {
         store.identity(everyone());
         Line {
             store,
+            rooms: Some(places::KEEPER),
             now: 0,
             booked: RefCell::default(),
             said: RefCell::default(),
@@ -61,9 +64,14 @@ impl Default for Line {
 impl Line {
     /// The env at the chain's time: the kernel's is in milliseconds.
     fn env(&self) -> Env {
+        let roles = match self.rooms {
+            Some(keeper) => MockHost::roles_with(rooms_trait::NAME, keeper),
+            None => MockHost::roles(),
+        };
         Env {
             height: self.now + 1,
             time: self.now * 1000,
+            roles,
             ..MockHost::env(PROGRAM)
         }
     }
@@ -80,8 +88,11 @@ impl Line {
                 self.said.borrow_mut().push(said);
                 continue;
             }
-            let Ok(scheduler_contract::Op::ScheduleAt { time, payload, .. }) =
-                abi::decode(&message.payload)
+            let Ok(scheduler_role::Op::Book {
+                when: scheduler_role::When::Time(time),
+                payload,
+                ..
+            }) = abi::decode(&message.payload)
             else {
                 panic!("huddle emits only the bookings of its run-outs and what it tells awaits");
             };
@@ -285,7 +296,7 @@ impl Line {
 fn a_call_leaves_out_whoever_blocks_the_one_that_asks_them() {
     let mut line = Line::default();
     let blocks = [(BO, ADA)];
-    line.store.moderated_identity(everyone(), &blocks, &[]);
+    line.store.moderated_identity(everyone(), &blocks);
     line.start(ADA, &[BO, CY]);
     let invite = |account| Op::Invite {
         call: CALL.into(),

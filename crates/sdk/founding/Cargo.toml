@@ -21,9 +21,14 @@ toml = "0.9"
 blob = { workspace = true }
 futures = { workspace = true }
 gitcore = { workspace = true }
-identity-contract = { path = "../../system/identity/contract" }
 light = { workspace = true, features = ["local"] }
 model-adapter-trait = { path = "../../traits/model-adapter" }
+other-blobs = { path = "../../lib/other-blobs" }
+other-halo = { path = "../../lib/other-halo" }
+other-identity = { path = "../../lib/other-identity" }
+other-programs = { path = "../../lib/other-programs" }
+other-validators = { path = "../../lib/other-validators" }
+program-client = { workspace = true }
 protocol = { path = "../protocol" }
 starting-team = { path = "../starting-team" }
 wasm-encoder = "0.251"
@@ -70,7 +75,6 @@ files = { path = "../../app/files" }
 forge = { path = "../../app/forge" }
 forge-sync = { path = "../../app/forge-sync" }
 halo = { path = "../../system/halo" }
-halo-contract = { path = "../../system/halo/contract" }
 harness = { path = "../../app/harness" }
 hierarchy = { path = "../../app/hierarchy" }
 huddle = { path = "../../app/huddle" }
@@ -110,3 +114,18 @@ triggers = { path = "../../app/triggers" }
 updates = { path = "../../app/updates" }
 valset = { path = "../../system/valset" }
 workspace = { path = "../../halo-extension-workspace/chain" }
+access-role = { path = "../../roles/access" }
+awaits-role = { path = "../../roles/awaits" }
+blobs-role = { path = "../../roles/blobs" }
+crosspond-role = { path = "../../roles/crosspond" }
+encryption-role = { path = "../../roles/encryption" }
+halo-role = { path = "../../roles/halo" }
+identity-role = { path = "../../roles/identity" }
+mls-role = { path = "../../roles/mls" }
+notifications-role = { path = "../../roles/notifications" }
+ownership-role = { path = "../../roles/ownership" }
+programs-role = { path = "../../roles/programs" }
+push-role = { path = "../../roles/push" }
+scheduler-role = { path = "../../roles/scheduler" }
+sessions-role = { path = "../../roles/sessions" }
+validators-role = { path = "../../roles/validators" }

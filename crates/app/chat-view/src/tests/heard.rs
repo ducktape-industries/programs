@@ -97,9 +97,8 @@ fn a_search_tells_how_much_it_found() {
     let (mut cx, view) = opened();
     answer_both(&cx.host(), |query| {
         Ok(match query {
-            Asked::Talk(conversations::Query::TextSearch { .. }) => {
-                let hits = page(vec![row(3, 7, "hello again"), row(2, 8, "hello there")]);
-                Answer::Talk(conversations::Reply::TextHits(hits))
+            Asked::Talk(messaging_trait::Query::Find { .. }) => {
+                found(vec![row(3, 7, "hello again"), row(2, 8, "hello there")])
             }
             query => chat_reply(query),
         })

@@ -1,11 +1,13 @@
-//! The program's own path, run natively: the sender the host resolved, a
-//! the identity role's profiles paged through chat. Each
-//! refusal leaves the store as it was.
+//! The program's own path, run natively: the sender the host resolved, and the identity role's
+//! profiles paged through chat. Each refusal leaves the store as it was.
 use ::program::{Env, Origin};
-use identity_contract::mock::HostIdentity as _;
+use abi::open::Open;
+use identity_role::mock::HostIdentity as _;
+use identity_role::{KnownPage, Which};
+use store::PageRows;
 
 use super::*;
-use crate::{Category, Kind, Profile, Standing};
+use crate::{Category, Kind, Known, Profile, Standing};
 
 const ADA_KEY: [u8; 32] = [1; 32];
 const LONE_KEY: [u8; 32] = [2; 32];
@@ -151,7 +153,37 @@ fn a_key_writes_only_once_it_holds_an_account() {
 
 #[test]
 fn the_roster_pages_through_the_identity_role() {
+    const PAST_TWO: &[u8] = b"past account 2";
     let store = store();
+    let two_at_once = |_: Env, asked: &[u8]| {
+        let asked = abi::decode(asked).unwrap();
+        let identity_role::Query::Find {
+            which: Which::Every,
+            page,
+        } = asked
+        else {
+            panic!("the roster asks for everyone, not {asked:?}");
+        };
+        let (shown, next) = match page.after.as_deref() {
+            None => (0..2, Some(PAST_TWO.to_vec())),
+            Some(after) => {
+                assert_eq!(after, PAST_TWO, "the role's own cursor comes back to it");
+                (2..3, None)
+            }
+        };
+        let known = identity().drain(shown).map(Known::from).collect::<Vec<_>>();
+        let items = known.iter().map(Open::of).collect();
+        let accounts = PageRows { items, next };
+        let listed = KnownPage {
+            accounts,
+            all: None,
+        };
+        Ok(abi::encode(&identity_role::Reply::Listed(listed)))
+    };
+    let identity = MockHost::role(abi::role::IDENTITY);
+    let mut held = store.borrow_mut();
+    held.siblings.insert(identity, Box::new(two_at_once));
+    drop(held);
     let page = |after: Option<Vec<u8>>| {
         let asked = Query::Accounts {
             page: PageRequest {

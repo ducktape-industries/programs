@@ -179,8 +179,9 @@ fn taken_away(chat: &Chat, account: u64, tail: &[&str]) -> Option<Op> {
     let ctx = chat.reads();
     let removal = <crate::Chat as resource_trait::Resources>::removal(&ctx, &tail, account);
     let removal = removal.unwrap()?;
-    assert!(
-        !removal.is_gone,
+    assert_eq!(
+        removal.leaves,
+        resource_trait::Leaves::Itself,
         "an archived room stands where it is filed"
     );
     Some(abi::decode(&removal.op).unwrap())

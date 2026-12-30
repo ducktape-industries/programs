@@ -1,9 +1,9 @@
 //! What a list says of chat's rooms: the room a link leads into, and the rooms a reader has, the
 //! shared ones they sit in and then their direct ones, the one last spoken in first. When a room was
-//! last spoken in is conversations' to say, and is asked of it each time.
+//! last spoken in is said by whoever keeps the conversations, and is asked each time.
 use std::collections::BTreeMap;
 
-use ::program::{Error, Principal, QueryCtx, unexpected_reply};
+use ::program::{Error, Principal, QueryCtx};
 use store::things::Thing;
 use store::{Budget, KeyCodec, PageRequest, PageResponse};
 
@@ -116,19 +116,12 @@ fn last_spoken_in_first(
 }
 
 fn spoken_at(ctx: &QueryCtx, rooms: &[ChannelId]) -> Result<BTreeMap<ChannelId, u64>, Error> {
-    use conversations_contract::{PROGRAM, Query, Reply};
     if rooms.is_empty() {
         return Ok(BTreeMap::new());
     }
     let resources = rooms.iter().map(|room| crate::discussed::resource(room));
-    let asked = Query::SpokenAt {
-        resources: resources.collect(),
-    };
-    match ctx.query::<Query, Reply>(PROGRAM, &asked)? {
-        Reply::SpokenAt(spoken) => {
-            let spoken = spoken.into_iter();
-            Ok(spoken.map(|(resource, at)| (resource.id, at)).collect())
-        }
-        other => Err(unexpected_reply(PROGRAM, "SpokenAt", &other)),
-    }
+    let heads = messaging_trait::heads(ctx, resources.collect())?;
+    Ok((heads.into_iter())
+        .filter_map(|head| Some((head.at.resource.id, head.said_at?)))
+        .collect())
 }

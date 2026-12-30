@@ -52,6 +52,10 @@
               [
                 "sign_ins",
                 "Vec<String>"
+              ],
+              [
+                "reads",
+                "Later<Option<Open<Reads>>>"
               ]
             ]
           }
@@ -97,6 +101,111 @@
       }
     ],
     [
+      "Lasts",
+      {
+        "enum": {
+          "tag_width": 1,
+          "variants": [
+            [
+              0,
+              "Minutes",
+              "Lasts__Minutes"
+            ],
+            [
+              1,
+              "Months",
+              "Lasts__Months"
+            ]
+          ]
+        }
+      }
+    ],
+    [
+      "Lasts__Minutes",
+      {
+        "struct": {
+          "fields": {
+            "unnamed_fields": [
+              "u64"
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Lasts__Months",
+      {
+        "struct": {
+          "fields": {
+            "unnamed_fields": [
+              "u32"
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Later<Option<Open<Reads>>>",
+      {
+        "tuple": {
+          "elements": [
+            "Option<Open<Reads>>"
+          ]
+        }
+      }
+    ],
+    [
+      "Later<Option<String>>",
+      {
+        "tuple": {
+          "elements": [
+            "Option<String>"
+          ]
+        }
+      }
+    ],
+    [
+      "Later<bool>",
+      {
+        "tuple": {
+          "elements": [
+            "bool"
+          ]
+        }
+      }
+    ],
+    [
+      "Limit",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "name",
+                "Option<String>"
+              ],
+              [
+                "part",
+                "Option<String>"
+              ],
+              [
+                "lasts",
+                "Option<Lasts>"
+              ],
+              [
+                "used",
+                "u32"
+              ],
+              [
+                "resets",
+                "Option<u64>"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
       "Nothing",
       {
         "enum": {
@@ -131,7 +240,33 @@
       }
     ],
     [
+      "Open<Limit>",
+      {
+        "sequence": {
+          "elements": "u8",
+          "length_range": {
+            "end": 4294967295,
+            "start": 0
+          },
+          "length_width": 4
+        }
+      }
+    ],
+    [
       "Open<Opening>",
+      {
+        "sequence": {
+          "elements": "u8",
+          "length_range": {
+            "end": 4294967295,
+            "start": 0
+          },
+          "length_width": 4
+        }
+      }
+    ],
+    [
+      "Open<Reads>",
       {
         "sequence": {
           "elements": "u8",
@@ -169,6 +304,14 @@
               [
                 "meta",
                 "Option<Vec<u8>>"
+              ],
+              [
+                "takes_prompts_meanwhile",
+                "Later<bool>"
+              ],
+              [
+                "asks_left",
+                "Later<Option<String>>"
               ]
             ]
           }
@@ -196,6 +339,26 @@
       }
     ],
     [
+      "Option<Lasts>",
+      {
+        "enum": {
+          "tag_width": 1,
+          "variants": [
+            [
+              0,
+              "None",
+              "()"
+            ],
+            [
+              1,
+              "Some",
+              "Lasts"
+            ]
+          ]
+        }
+      }
+    ],
+    [
       "Option<Open<Opening>>",
       {
         "enum": {
@@ -210,6 +373,26 @@
               1,
               "Some",
               "Open<Opening>"
+            ]
+          ]
+        }
+      }
+    ],
+    [
+      "Option<Open<Reads>>",
+      {
+        "enum": {
+          "tag_width": 1,
+          "variants": [
+            [
+              0,
+              "None",
+              "()"
+            ],
+            [
+              1,
+              "Some",
+              "Open<Reads>"
             ]
           ]
         }
@@ -256,6 +439,26 @@
       }
     ],
     [
+      "Option<Vec<Open<Limit>>>",
+      {
+        "enum": {
+          "tag_width": 1,
+          "variants": [
+            [
+              0,
+              "None",
+              "()"
+            ],
+            [
+              1,
+              "Some",
+              "Vec<Open<Limit>>"
+            ]
+          ]
+        }
+      }
+    ],
+    [
       "Option<Vec<u8>>",
       {
         "enum": {
@@ -270,6 +473,26 @@
               1,
               "Some",
               "Vec<u8>"
+            ]
+          ]
+        }
+      }
+    ],
+    [
+      "Option<u64>",
+      {
+        "enum": {
+          "tag_width": 1,
+          "variants": [
+            [
+              0,
+              "None",
+              "()"
+            ],
+            [
+              1,
+              "Some",
+              "u64"
             ]
           ]
         }
@@ -300,6 +523,11 @@
               3,
               "Calls",
               "Query__Calls"
+            ],
+            [
+              4,
+              "Left",
+              "Query__Left"
             ]
           ]
         }
@@ -320,6 +548,18 @@
           "fields": {
             "unnamed_fields": [
               "Step"
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Query__Left",
+      {
+        "struct": {
+          "fields": {
+            "unnamed_fields": [
+              "String"
             ]
           }
         }
@@ -357,6 +597,29 @@
       }
     ],
     [
+      "Reads",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "media",
+                "Vec<String>"
+              ],
+              [
+                "most",
+                "u64"
+              ],
+              [
+                "how",
+                "Option<String>"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
       "Reply",
       {
         "enum": {
@@ -381,6 +644,11 @@
               3,
               "Calls",
               "Reply__Calls"
+            ],
+            [
+              4,
+              "Left",
+              "Reply__Left"
             ]
           ]
         }
@@ -405,6 +673,18 @@
           "fields": {
             "unnamed_fields": [
               "Option<Called>"
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Reply__Left",
+      {
+        "struct": {
+          "fields": {
+            "unnamed_fields": [
+              "Option<Vec<Open<Limit>>>"
             ]
           }
         }
@@ -525,6 +805,19 @@
       }
     ],
     [
+      "Vec<Open<Limit>>",
+      {
+        "sequence": {
+          "elements": "Open<Limit>",
+          "length_range": {
+            "end": 4294967295,
+            "start": 0
+          },
+          "length_width": 4
+        }
+      }
+    ],
+    [
       "Vec<String>",
       {
         "sequence": {
@@ -564,9 +857,27 @@
       }
     ],
     [
+      "bool",
+      {
+        "primitive": 1
+      }
+    ],
+    [
       "u16",
       {
         "primitive": 2
+      }
+    ],
+    [
+      "u32",
+      {
+        "primitive": 4
+      }
+    ],
+    [
+      "u64",
+      {
+        "primitive": 8
       }
     ],
     [

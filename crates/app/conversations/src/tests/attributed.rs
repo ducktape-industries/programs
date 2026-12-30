@@ -10,8 +10,8 @@ use attribution::{
     Actor, Attribution, Cause, Change, Kind as Changed, Object, PageRequest, Reason, Relation,
     Relations, Source,
 };
-use identity_contract::mock::Profiles as _;
-use identity_contract::{Kind, Profile};
+use identity_role::mock::Profiles as _;
+use identity_role::{Kind, Profile};
 use notifications_trait::Strength;
 
 use crate::attributed::{
@@ -135,8 +135,8 @@ fn agent_on(chain: &MockChain, key: &[u8], number: u64) {
         kind: Kind::Program {
             script: None,
             manager: 1,
-            category: identity_contract::Category::Agent,
-            standing: identity_contract::Standing::Active,
+            category: identity_role::Category::Agent,
+            standing: identity_role::Standing::Active,
         },
     });
 }
@@ -351,8 +351,8 @@ fn off_silences_a_person_in_a_direct_room_but_never_an_agent() {
         kind: Kind::Program {
             script: None,
             manager: 1,
-            category: identity_contract::Category::Agent,
-            standing: identity_contract::Standing::Active,
+            category: identity_role::Category::Agent,
+            standing: identity_role::Standing::Active,
         },
     });
     let person = dm_on(&chain, 1, 2);
@@ -477,7 +477,7 @@ fn where_an_account_is_comes_from_its_seat_and_what_mentioned_it() {
 #[test]
 fn a_post_stands_when_no_attribution_is_seated() {
     let mut chain = MockChain::default();
-    identity_contract::mock::answer_identity(&chain);
+    identity_role::mock::answer_identity(&chain);
     chain.seat::<crate::Conversations>(crate::PROGRAM);
     chain.seat::<access::Access>("access");
     super::rooms::seat(&mut chain);
@@ -710,8 +710,8 @@ fn choose_for_many_for_one_account_chooses_as_its_manager_or_itself() {
         kind: Kind::Program {
             script: None,
             manager: 1,
-            category: identity_contract::Category::Agent,
-            standing: identity_contract::Standing::Active,
+            category: identity_role::Category::Agent,
+            standing: identity_role::Standing::Active,
         },
     });
     open_general(&chain);
@@ -750,6 +750,23 @@ fn choose_for_many_for_one_account_chooses_as_its_manager_or_itself() {
     );
     choose_for(ADA, 4, false, None).unwrap();
     assert_eq!(chosen(&chain, 4, "general"), (false, None));
+
+    let hear = |key: &[u8], level| {
+        let op = messaging_trait::Op::Hear {
+            accounts: vec![4],
+            resource: room("general"),
+            level,
+        };
+        let op = ::program::within::Sealed::of::<messaging_trait::Op>(&op);
+        chain
+            .submit(signed(key), crate::PROGRAM, &op)
+            .map(drop)
+            .map_err(|refusal| refusal.code)
+    };
+    hear(ADA, messaging_trait::Level::All).unwrap();
+    assert_eq!(chosen(&chain, 4, "general"), (true, None));
+    let of_another = hear(BO, messaging_trait::Level::Off);
+    assert_eq!(of_another, Err(code::UNAUTHORIZED.to_owned()));
 }
 
 #[test]
@@ -762,8 +779,8 @@ fn a_manager_chooses_for_several_accounts_at_once() {
             kind: Kind::Program {
                 script: None,
                 manager: 1,
-                category: identity_contract::Category::Agent,
-                standing: identity_contract::Standing::Active,
+                category: identity_role::Category::Agent,
+                standing: identity_role::Standing::Active,
             },
         });
     }
@@ -1146,7 +1163,7 @@ fn a_reaction_tells_nothing_to_an_author_who_turned_the_conversation_off() {
 #[test]
 fn a_reaction_stands_when_no_attribution_is_seated() {
     let mut chain = MockChain::default();
-    identity_contract::mock::answer_identity(&chain);
+    identity_role::mock::answer_identity(&chain);
     chain.seat::<crate::Conversations>(crate::PROGRAM);
     chain.seat::<access::Access>("access");
     super::rooms::seat(&mut chain);
@@ -1189,8 +1206,8 @@ fn a_call_to_agents_relates_each_agent_in_the_room_wherever_it_is_said_and_no_pe
             kind: Kind::Program {
                 script: None,
                 manager: 1,
-                category: identity_contract::Category::Agent,
-                standing: identity_contract::Standing::Active,
+                category: identity_role::Category::Agent,
+                standing: identity_role::Standing::Active,
             },
         });
     }
@@ -1254,8 +1271,8 @@ fn a_call_to_the_room_relates_each_person_in_it_and_a_persons_here_each_agent_to
         kind: Kind::Program {
             script: None,
             manager: 1,
-            category: identity_contract::Category::Agent,
-            standing: identity_contract::Standing::Active,
+            category: identity_role::Category::Agent,
+            standing: identity_role::Standing::Active,
         },
     });
     open_general(&chain);
@@ -1636,8 +1653,8 @@ fn a_notice_of_a_place_its_reader_may_not_post_in_offers_no_answer() {
 
 #[test]
 fn a_reports_notice_reads_who_reported_what_and_opens_the_report() {
-    let chain = chain();
-    chain.operate(3);
+    let mut chain = chain();
+    super::owned_by(&mut chain, CY);
     open_general(&chain);
     post(&chain, ADA, "general", "m1", "something vile");
     let report = Op::Report {

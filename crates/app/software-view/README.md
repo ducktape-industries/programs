@@ -16,15 +16,23 @@ window's history (`Place::address`): Back from one a link opened leaves for wher
 list is the button beside its title. Beside the list a picked row only renames the visit that stands.
 
 Everyone on the network reads it, and anyone with an account may start a vote. Nothing here approves one: only the
-validators' approval changes what runs, and each of their people gives it from a request in Approvals
-(on a network too old to ask them, by a press here: "A network from before a vote could be asked for").
+validators' approval changes what runs, and each of their people gives it from a request in Approvals.
 The open votes themselves are the Operations page (crates/app/network-view).
 
 The view rides the updates program (crates/app/updates), which the founding and the catalog name as
 `ducktape-industries/updates` and title Software. A network that added its apps from a page of this name
 before gets this one as an update of it, so nobody has to add it. One whose old page could only add apps adds
-it there. Nothing judges a new name, so this page can land on any network, and reads what an older one
-answers.
+it there.
+
+It names no program it asks, only roles: what runs and what is to come is asked of whoever fills `programs`, the
+votes of whoever fills `validators`, what an app may do on computers of whoever fills `halo`, and the links of
+whoever fills `crosspond` (docs/roles.md, crates/roles). Its code says which of their questions it asks
+(`ducktape.asks`), so an update of it lands only where the programs that run know them, and until then the page
+before it stays. A program in one of those roles may leave a feature out. Where that is taking votes or changing
+what runs, the page says so in that program's own words and starts nothing. What a vote would carry beside new
+code (what the code does on nodes, who holds the name of an app that was split off, a role opened to linked
+networks) is asked for only where the program there reads such an op (`vote_view::reads`), since a vote whose
+one part nobody can take is refused whole.
 
 ## Starting a vote
 
@@ -37,9 +45,9 @@ Every press that changes what runs goes one way (`acts.rs` `ask`), whichever row
    release builds the request for what a followed network sends with the same crate, so the same update
    asked for by both is the same bytes, and its votes count together.
 3. Files only the connected node has are put on the network one at a time (`acts.rs` `bring`), since
-   valset refuses a motion whose files are not held. The halo's file goes before the node's, and one that
+   a motion whose files are not held is refused. The halo's file goes before the node's, and one that
    is held already is answered at once, so a press that stopped half way goes on from where it was.
-4. valset's `Ask` sends the validators' people their request, with the note.
+4. `Propose` sends the validators' people their request, with the note.
 
 An open vote that brings another version than the one offered (a newer one came out before enough of the
 validators agreed) holds back nothing: the new version is voted on by itself. The pane where that vote
@@ -62,32 +70,6 @@ comes to take from every linked network, and each thing new code may newly do on
 Taking back one's own change, and adding an app under a name one holds, ask no validator, and are sent as they
 are.
 
-### A network from before a vote could be asked for
-
-A page sends only what the programs that runs takes, or its press does nothing: a vote passes whether or not
-programs can read what it carries. Two questions the page asks anyway tell which network is older
-(`voting.rs`): a valset that does not know `Asked` came before `Ask`, and a programs that does not know
-`Needs` came before `ScheduleTogether`. What their code says of itself is not asked (`program.describe`),
-since a node that cannot fetch it would make a new network look old.
-
-Those two go first there, with what must change together with them, and everything else is left for the vote
-after (`Pack::goes_first`, `Checked::later`). A reader who votes for a validator (valset `Voices`) casts that
-validator's votes by the press itself (`voting::cast`):
-
-- a set is taken apart into one `Vote` for each thing in it, a programs `ScheduleOverIn` that names no
-  block, so every validator's page makes the same bytes and their votes count together;
-- they go as one `$bulk`, leaving out what the reader voted for already, and end with updates `WholeNow`, so
-  that a part of a set is never scheduled without the rest;
-- a vote the reader has not cast is not shown as open, so the same press stands there for each of them.
-
-Where valset is new enough and only programs is not, that holds for what brings a set of changes. A core, a
-change taken back and what an app may do on a node are asked for by valset as ever (`Voting::casts`), and the
-core stays out of the vote for everything new.
-
-A reader without a voice is told that one of the validators' people starts it. Before protocol
-`Version::Bulk` one press sends one vote, so what goes only together waits, and its pane sends the validators
-to begin newer rules (`RULES_FIRST`). Once the first set has landed the page is as on any network.
-
 ## Everything new
 
 "Ask to update all" opens a pane that lists all that is new, the core first, each with a tick. It is judged as
@@ -97,7 +79,7 @@ others have landed has no tick either, and does not bring them in. "Ask" puts wh
 vote, and after it passes programs lands the apps in the order they need.
 What each app needs of the others is named to programs (`Step::after`), and one whose code or whose
 base is not what was judged by then is left out alone, with those that need it (programs' README,
-`ScheduleTogether`).
+`Schedule`).
 
 New rules of the network are never in it. They cannot be undone, so they are a vote of their own, and the
 pane says that under "Not in it", with what is not here yet and what changes an app's own settings.
@@ -113,12 +95,12 @@ own fills its roles (schedule-view `lacks`). An app that takes a role is `Publis
 on filling it.
 
 - Where the reader holds every name, or nobody holds the namespace a new one falls under, and the code
-  asks for nothing on nodes, they add it by themselves: programs `ScheduleOverIn`, one after another.
+  asks for nothing on nodes, they add it by themselves: one `Schedule` for each, one after another.
 - Anywhere else all of it is one vote, with what its code does on a node beside it, because whoever
   approves the app gives it that too.
 - A new name with no namespace has to name its owner, which only a founding can, so its pane says that.
 
-Neither valset nor programs holds a new name to what it calls, so an app built for newer ones than run
+Nothing holds a new name to what it calls, so an app built for newer ones than run
 here would land and answer nothing. The press judges it first as an update is judged ("Whether new code
 fits"), and where something here has to be updated before it, says what and sends nothing
 (`pack::keeps_from_adding`).
@@ -146,7 +128,7 @@ all the same (`names.rs`). Two things make them differ. A network founded before
 owner runs `chat` where the pack says `ducktape-industries/chat`; nothing records that, so the page
 takes an app of that bare name for the pack's. And a network renames an app to a name of its choice,
 which programs records and answers (`Renames`, at the height the page reads): the page takes it from
-there and guesses at no name, and a programs too old to answer it renamed nothing. The page lists such
+there and guesses at no name. The page lists such
 an app by the network's name, as one that runs, and neither adds nor updates it from the pack: added by
 the pack's name it would be a second, empty one, published over the roles the first fills, and code
 built for one name does not run under the other. Where updates come from the pack, its pane says both
@@ -187,7 +169,8 @@ A followed network sends its releases one by one. While they are still coming (r
 over the list says how many are here, and release asks the validators by itself once the sender said that it is done, so
 most people never press anything here. Where that ask was refused, the line says why.
 
-release is told nothing of a vote. It hears from programs and valset what became of what it brought. The
+release is told nothing of a vote. It hears from whoever keeps the programs and the votes what became of what
+it brought. The
 view knows release by the role and never by a name (crates/sdk/releaser), so a network may run a release of
 its own. Whom the network follows, and whether what they send installs by itself, is a setting of the
 whole network, and the line that says it follows none, or isn't linked yet with the one it follows, leads there.
@@ -254,7 +237,7 @@ The set is judged as the network will run it, by the judgment release's own chec
   Code for newer rules waits, and its pane leads to Core, where those begin. Rules begin at a block that
   writes nothing, so no answer moves then: the plan holds that block (`Pack::next_rules_begin`), is read again as
   it passes, and holds the version in force at the tip read with it, never at the block what runs or what
-  valset recorded was answered at: nothing but schedule-view's `rules` can make one. A check says which
+  the network recorded was answered at: nothing but schedule-view's `rules` can make one. A check says which
   version it judged by, and stands no longer than that version does.
 
 An app that breaks one of these stays on the code it runs, and so does every app that needs it. Its pane
@@ -271,15 +254,16 @@ needs none goes with none, so programs knows it was judged and reads no order of
 
 Apps that need each other change all in one block or not at all (programs' README, "Changes that land as
 one"). The page says so of each such set before the vote starts and while its change is to come
-(`Pack::as_one`), only where programs says that it lands them so (`Query::LandAsOne`). What only one side needs stands as "It changes
-once Forge has".
+(`Pack::as_one`), only where programs says that it lands them so (`as_one` beside `Changes`). What only one side
+needs stands as "It changes once Forge has".
 
 ### One that was not updated
 
 Where the version offered was sent before and did not go in, the app's row says "Not updated", and its pane
 that it runs as it did, and why (`tried.rs`, `Pack::did_not_change`). Two owners know it, and both are
-asked: programs, that the network refused the change (`Unlanded`), and valset, that a vote passed and the
-program its part went to refused that part whole, or left this app out (`AllPassed`, the last ten votes).
+asked: programs, that the network refused the change (`Changes` that did not land), and whoever takes the votes,
+that one passed and the program its part went to refused that part whole, or left this app out (`Votes` that
+passed, the last ten).
 The last try is the one told, and where both tell of the same one, programs' reason is. Of a set each app
 says it, with the one that was refused by its title. The vote can be started again there. The line is gone
 once another version is offered, a change is to come or a vote is open, and an app somebody took back never
@@ -312,14 +296,14 @@ on, and leaves an office to a person here (its README, "One vote for all that ca
 network's own fills stays with it.
 
 A role linked networks' packets come by (`crosspond/…`) starts closed to all of them, while they send by it as
-soon as they hear that the app speaks it. So the vote that gives an app such a role also opens it (`linked.rs`,
-crosspond's `Port`) to every link the app takes packets from by the roles it fills already, and adds it to
-the roles a network that joins gets (`Door`) where those let it reach the app: the network has said already
-who may reach that app. Where the crosspond that runs here is too old to say who does, the app waits until
-crosspond is updated.
+soon as they hear that the app speaks it. So the vote that gives an app such a role also opens it like the
+roles the app fills already (`linked.rs`, `OpenLike`): the network has said by those who may reach that app. Which
+linked networks that is, and whether one that joins later is among them, the program that keeps the links works out
+as the vote passes. One that leaves `OpenLike` out opens a new app to each linked network by itself, and is asked
+for nothing.
 
 An app may take such a role from every linked network by its own code (`Stated::every_link`), and then
-crosspond opens it once the app fills it: the vote opens nothing for it and the app waits for no crosspond.
+the links open it once the app fills it, and the vote opens nothing for it.
 That is a power whoever approves gives too, so it is said wherever new code brings it, with a role the
 app fills already as well (`linked.rs` `EveryLink`): in the pane as it opens, and in the note. Code that
 is here only once a press put it is read then, and what it says is shown before a second press asks for
@@ -348,7 +332,7 @@ the app, on the code it keeps.
 ## Undoing the last update
 
 An app whose code changed can go back to the code it ran before, by a vote its pane starts, with no node or
-network to ask for it: programs keeps that code (`Before`) with when it changed, and the network runs on
+network to ask for it: programs keeps that code (`before` of `Names`) with when it changed, and the network runs on
 whatever it wrote since. Nothing here restores old records. So the version before comes back only where it
 still reads them, and the page says before an update, and after it, where it does not (`undo.rs`):
 
@@ -376,21 +360,21 @@ update is. A page opened later finds one under way by the code that is scheduled
 (`Pack::goes_back`). Once it landed programs says the newer code was undone, and neither the pack's copy of
 it nor a release of the same code is offered again: the next other code is. The version before, where the
 pack still carries it, is never an update either; a release that brings it is one, since its network
-numbered it as newer. A programs that does not answer `Before` keeps nothing, and then no pane offers this.
+numbered it as newer. Where programs names no code before, no pane offers this.
 
 ## The web app
 
 The web app is an update like the apps, in the same list and by the same presses, but programs does not land
-it: it goes up as the vote passes (valset `WebUpdate`, which names the page it replaces, so an older vote that
+it: it goes up as the vote passes (`WebUpdate`, which names the page it replaces, so an older vote that
 passes late brings nothing back). It needs no app and no app needs it.
 
 The node lists what its pack holds with each blob's kind (`tells::Pack`), and the page takes the one of kind
-`web` (valset `web::KIND`), puts it under that kind and passes over every kind it does not know. It is new
-where the archive the network serves (valset `Web`) is another, or where the network has voted for none. The
-page served before that one, which valset names too, is no update where only the pack carries it: a network
+`web` (`validators_role::web::KIND`), puts it under that kind and passes over every kind it does not know. It is
+new where the archive the network serves (`web` of `Settings`) is another, or where the network has voted for none.
+The page served before that one, which stands beside it, is no update where only the pack carries it: a network
 that voted for a newer page by hand would else be offered the way back as news until its nodes run a newer
 ducktape. Of any other page nothing says which is newer, so the pane says that it comes with the ducktape
-this node runs. An app, a node or a valset too old for it lists no row for it, and the rest updates as it did.
+this node runs. An app or a node too old for it lists no row for it, and the rest updates as it did.
 
 ## Core and Halo
 
@@ -398,27 +382,27 @@ The core is what every computer of the network runs: the node, and the halo that
 are one version and one vote. On a computer that has a node the halo runs inside the node's own process, so
 the two are never apart there; the halo's own file is for the computers that have no node, and voting them
 apart would leave the same code at two versions for good. The page still lists them as two rows, since a
-reader looks for either, and each row's pane lists its own computers: valset `Running` for the nodes, halo's
-`Running` for the halos whose key is no member of the network. The halo inside somebody's app tells neither
+reader looks for either, and each row's pane lists its own computers: the members of the network for the nodes
+(`validators_role`'s `Computers`), and those of halo's `Computers` whose key is no member's for the halos. The halo inside somebody's app tells neither
 the commit it was built from nor a voted core, so nobody can say from the page whether it is behind: it reads
 "Not said" and counts as behind only once it tells that it went back from a voted core.
 
 Which core is newest is the connected node's to say (`tells::Core`), and it offers none older than itself,
 since a core that cannot execute the network's protocol would stop it. The page sets that beside the core
-the validators voted (valset `Core`). A core a followed network sent stands in place of the node's offer; one
+the validators voted (`core` of `Settings`). A core a followed network sent stands in place of the node's offer; one
 for an older protocol than the network runs is no update, nor is one release holds in `Review` because it may
 be older than what runs (release README, "A newer core"). Where the vote took it up already it still
 stands there, or the node would offer its own older build back. The pane names the node's offer by the commit it was built from,
 as it names what runs, and says only that the node offers it where the node cannot tell the commit.
 
 A vote for a core is a `CoreUpdate`. It names the files, the source they were built from
-(`tells::CoreSource`) and the decision it was made on (valset `Decisions`), so one left open does nothing
+(`tells::CoreSource`) and the decision it was made on (`decisions` of `Settings`), so one left open does nothing
 once the network decided otherwise. Where an open vote names no source, or another than this page was given for the same
 files, the pane says so with both and the name of somebody who voted for it, to ask before approving: the
 source is the word of whoever opened the vote, and `ducktape core check` holds the files against it. A core
 a followed network sent names no source, and the pane says instead which release it came from.
 
-Validators restart into a voted core one at a time (valset `Turns`), the first of them on trial, and the
+Validators restart into a voted core one at a time (`turns` of `Settings`), the first of them on trial, and the
 pane follows that (`core/turning.rs`): who tries it first, who restarts now, who is still to come, and how many
 run it. One vote can be needed on the way:
 
@@ -428,7 +412,7 @@ run it. One vote can be needed on the way:
   second. With fewer the pane says what is left: its owner, by name, starts its computer again, or the
   validators vote it out (four to six).
 - *Ask to begin the new rules*, once a quorum of the validators executes a newer version than the network
-  runs and none is on trial (valset `Begin`). It names no block, so a request answered days later still
+  runs and none is on trial (`Begin`). It names no block, so a request answered days later still
   begins them. A validator still on an older version stops following the network then, and the pane says so.
 
 A network whose protocol is older than `Version::Running` does not hear what its nodes run, and nodes built
@@ -439,8 +423,9 @@ numbers do not count together. Such a vote names the block the rules begin at, w
 vote is cast, so the command follows the chain while the page is open (`Core::by_command`). With no vote open
 its block leaves at least three minutes for each vote it takes, and every page names the same one meanwhile.
 
-A valset from before a vote could be asked for takes no vote this pane would start and answers little of what
-it shows, so the pane says to update Validators first (`Stands::AfterTheValidators`).
+Where nobody votes on a core (the program that takes the votes takes none, or names no `decisions`), both panes say
+that whoever runs a computer updates Ducktape on it themselves, and start nothing. The computers are listed all the
+same, and a row says how many are updated where one is behind (`Stands::ByEachOwner`).
 
 A core is judged beside no app: no version it brings needs an app's update (core `abi::version`).
 
@@ -448,24 +433,24 @@ A core is judged beside no app: no version it brings needs an app's update (core
 
 An app whose code runs partly on nodes states what it asks for there (`Program::REQUIRES`, packed as
 `ducktape.requires`). The picked app shows that in plain words, whether or not the connected node offers the
-app, with where it runs, and one button for each
-node of the reader's that can run it, with what running it there lets it do, all in that one press; for one whose computer does
-not accept what the app asks for, what to change there (crates/sdk/hosting-view). It is left out for a running
-app the network allows nothing yet: the vote above it lists all the app asks for, and no node may run it before. A running app halo has a
-grants row for and that runs on no node reads "Needs a node" in the list. Placing an app on a node is no
-update, and goes as it does on the Nodes page.
+app, and one button that opens the page where somebody chooses the nodes that run it
+(`duck://<network>/<whoever fills halo>/run/<the app>`): placing an app on a node is no update, and is asked
+and answered there for every app alike. It is left out for a running
+app the network allows nothing yet: the vote above it lists all the app asks for, and no node may run it before. A
+running app that the network lets run on computers and that none runs reads "Needs a node" in the list.
 
-halo keeps what the network allows an app there, its grants row, which only the validators' vote changes.
-Changing the code leaves the row as it was, so code that needs more would land with that part of it not
-working. The page asks `hosting_view::unvoted` what the vote has yet to say of the code an app is added with,
-the code an update brings and the code that runs:
+What the network allows an app there only the validators' vote changes.
+Changing the code leaves it as it was, so code that needs more would land with that part of it not
+working. The page asks `computers_view::unvoted` what the vote has yet to say of the code an app is added with,
+the code an update brings and the code that runs. All of it is one op, `Permit`:
 
-- for the first two it goes in the same vote, and the pane shows it above the button. Where the app has a
-  grants row already, so that a computer may run it, a new power over a computer (any grant but writing to the
+- for the first two it goes in the same vote, and the pane shows it above the button. Where the network lets
+  computers run the app already, a new power over a computer (any grant but writing to the
   network and taking connections) goes in no update, with whatever else that app would newly do there
   (`Row::waits_for_owners`): each computer's owner says yes to it apart from any update, and an app whose code
   needs it stands under "Not allowed yet" once it lands. It allows nothing
-  the check did not show, so one from whose row halo lost something since stands there too. valset leaves such a part out where the change it is for was left out;
+  the check did not show, so one that may do less since then stands there too. The vote leaves such a part out
+  where the change it is for was left out;
 - a running app that lacks something its code needs stands under "Not allowed yet", with a vote of its own to
   allow it. halo takes that vote once the owner of each computer that runs the app said yes to what it would do
   there, so on the reader's own computers their yes goes with the vote as one act (`Ask::yes`), and the pane
@@ -474,12 +459,12 @@ the code an update brings and the code that runs:
   those that run, and its pane offers the same vote quietly, under "On people's computers" (`Row::offers`).
 
 Nobody can agree to what is not said to them, so where the code asks for a grant this page is too old to
-name, the page asks for none of that app's, and says so where the button would stand (`Row::votes`,
+name, the page asks for none of that app's, and says so where the button would stand (`Row::vote`,
 `Row::unnamed`). The app is added or updated all the same, and stands under "Not allowed yet" until a newer
 page allows it.
 
 The lanes that part of an app answers on need no vote: its code opens them itself once a node runs it
-(`halo_contract::placed_opens`).
+(`halo_role::placed_opens`).
 
 ## One page on every network
 
@@ -497,11 +482,11 @@ The page is put together from these reads (`lib.rs`, `shelf.rs`):
 
 - what the node offers, its catalog (`tells::Catalog`) and the web app of its pack (`tells::Pack`), by the names
   of `node_wire::tells`;
-- what runs and what ran before it (programs `Roster`, `Before`, `Renames`, `Filled`, and
-  `Roles` where its programs is from before that);
+- what runs, what ran before it and who fills each role (programs `Roster`, `Names`, `Renames`, `Filled`);
 - what others sent (release `Latest`, `Follows`, `Wanted`), and the roles its code fills where it is here;
-- what is planned over those three: what is scheduled and in which order, the open votes (valset `Waiting`,
-  `Asked`), what release says of the codes that run (`Origins`), the protocol, the clock;
+- what is planned over those three: what is scheduled and in which order (`Changes`), the open votes and whom they
+  wait on (`Votes`, `Voters`), what release says of the codes that run (`Origins`), the rules in force
+  (`Settings`), the clock;
 - the networks whose updates come here, by name (`senders.rs`), and what is still coming (`Coming`);
 - how the apps that run stand on a node: what the vote has yet to allow the code of each, and which run on none
   (`nodes.rs`);
@@ -520,8 +505,8 @@ What is planned is made of the first three, so it starts once none of those is o
 once that and how the apps stand on a node are in: an app that has just landed is not shown as one to update
 between two reads, and one that waits to be allowed is not first shown among those that run.
 
-A question that a program does not know yet costs nothing here: what it would have told is left out
-(`Host::query_where_known`), since an update of that program is what the page is there to bring.
+What an older release does not answer yet costs nothing here: what it would have told is left out
+(`all_where_known`), since a network may run a release of its own.
 
 What the node does not tell this reader (`host::stands`), as at an address that shows a visitor less, is one
 line with no Try again, which would be answered the same: over the list for the apps it offers, and in the
@@ -574,7 +559,7 @@ only where something it shows changed, and blocks that come late move the time. 
 keeps it scheduled past that block while the network has not prepared its code, or while an earlier change
 of the same app still waits (programs' README). Such a change stays on the page, is not offered again and can
 still be taken back, and the pane says "once the network is ready for it" in place of a time. One sent to
-land after others names them in its pane while they wait (programs `Needs`).
+land after others names them in its pane while they wait (`Came::Waits`).
 
 What a press leads to is said under it, how far it is as much as why it was refused, so the press keeps
 its place under the pointer. It stands in the pane it was pressed in, and not on the row picked next. It stays

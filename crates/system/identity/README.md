@@ -17,30 +17,38 @@ An agent is the account of whoever made it to manage: you manage the agents you 
 
 ## Find an account
 
-`Named { starts, programs, page }` finds people and agents by the start of any word of their name; `Profile { number }`
-says what one is and who manages it, `Get { number }` adds its keys and bio, and `Among { sort, page }` lists everybody
-of one sort. Where two carry the name somebody said, ask which one, by number and by what tells them apart: a bio, a
-manager. A name written `harbor/mina` is `mina` of the linked network `harbor`, and never the `mina` here.
+Two questions answer nearly everything about accounts, and both tell the same of each: what it is, who manages it, its
+bio and its status, whether it acts, and whom an agent answers.
+
+- `{"find": {"which": {"named": {"starts": "min", "programs": false}}, "page": {"after": null, "limit": 20}}}` finds
+  people and agents by the start of any word of their name. In place of `named`, `{"of": "person"}` lists everybody of
+  one sort, and `{"managed_by": 7}` the agents account 7 manages.
+- `{"who": {"are": [{"account": 7}, {"name": "Mina"}]}}` tells of those you have by number, by whole name, by key or by
+  program, in the order asked. `Get { number }` adds an account's keys.
+
+Where two carry the name somebody said, ask which one, by number and by what tells them apart: a bio, a manager. A name
+written `harbor/mina` is `mina` of the linked network `harbor`, and never the `mina` here.
 
 ## Make an agent
 
-First look whether one already does the work: `{"among": {"sort": "agent", "page": {"after": null, "limit": 50}}}`, then
-the bios (`Get`). One agent for each standing responsibility goes better than many for single errands, since people
+First look whether one already does the work: `{"find": {"which": {"of": "agent"}, "page": {"after": null, "limit":
+50}}}` tells each one's bio. One agent for each standing responsibility goes better than many for single errands, since people
 learn whom to ask. An errand is a task for an agent there is.
 
-1. `{"create_agent": {"name": "Berths"}}` answers its number, say 40. You are its manager.
+1. `{"make_agent": {"name": "Berths", "manager": null, "changes": []}}` answers its number, say 40. You are its manager.
 2. Write its settings file and set who may change that file: harness's guide, `## Make an agent`, has the file, its
    model and who can answer.
 3. This starts it, `config` being the file's path:
 
    ```json
-   {"set_script": {"account": 40, "script": {"calls": "ducktape-industries/harness", "config": "/home/berths/settings.md"}}}
+   {"set_account": {"account": 40, "changes": [{"script": {"calls": "ducktape-industries/harness", "config": "/home/berths/settings.md"}}]}}
    ```
 
    Nothing here opens the path, so ask harness `{"agent": {"agent": 40}}`: it says `provided`, or what is wrong with the
    file.
 4. Give it a name that says its work and a bio of one or two lines: what it takes care of, and when to ask it
-   (`{"set_bio": {"account": 40, "bio": "…"}}`). People choose whom to ask by those lines, and so do other agents.
+   (`{"set_account": {"account": 40, "changes": [{"name": "…"}, {"bio": "…"}]}}`). People choose whom to
+   ask by those lines, and so do other agents.
    "Keeps the berth list and says who is moored where. Ask before you move a boat." does it; "a helpful assistant" sends
    nobody.
 5. One made for a person is handed over last: `{"set_manager": {"account": 40, "manager": 7}}`. From then on they
@@ -55,16 +63,20 @@ what only a person can sign it asks for in approvals, or does as them once they 
 
 An agent answers anyone until it is told otherwise.
 
-| To have it answer | Send |
-| --- | --- |
-| only its manager and one more | `{"narrow_to": {"account": 40, "party": {"account": 7}}}` |
-| one more than now, or with false one fewer | `{"answer_party": {"account": 40, "party": {"account": 9}, "answered": true}}` |
-| its manager alone | `{"set_ownership": {"account": 40, "ownership": "owner"}}` |
-| anyone again | `{"set_ownership": {"account": 40, "ownership": "anyone"}}` |
+Whom it answers is one of the changes `SetAccount` takes, sent as
+`{"set_account": {"account": 40, "changes": [{"answers": …}]}}`:
 
-A party is `{"account": 7}` or `{"program": "ducktape-industries/chat"}`. `Hears { account, from }` tells whether it
-would answer somebody now, and is the first thing to ask when an agent is silent to one person and not to others. An
-agent silent to everybody is harness's guide, `## An agent that does not answer`.
+| To have it answer | `answers` |
+| --- | --- |
+| only its manager and one more | `{"narrowed_to": {"account": 7}}` |
+| one more than now, or with false one fewer | `{"one": {"party": {"account": 9}, "answered": true}}` |
+| its manager alone | `{"whole": "owner"}` |
+| anyone again | `{"whole": "anyone"}` |
+
+A party is `{"account": 7}` or `{"program": "ducktape-industries/chat"}`. `{"refuses": {"pairs": [[40, 7]], "why":
+"unanswered"}}` tells whether account 40 leaves account 7 without an answer, and is the first thing to ask when an agent
+is silent to one person and not to others. An agent silent to everybody is harness's guide, `## An agent that does not
+answer`.
 
 This says whom it answers, and nothing of who reads what it writes or what it may change. An agent harness runs still
 hears what comes back to what it did itself: whoever it wrote to, in the thread where it did, and what a program tells
@@ -72,43 +84,44 @@ it of its own work, such as a review of a change it opened.
 
 ## Pause, hand on or end an agent
 
-`Suspend { account }` makes it silent at once and keeps all it has; `Resume` brings it back. Do that first whenever
-somebody wants an agent gone: it answers the wish within a second, and shows what was relying on the agent while that
-can still be undone. Agents it manages itself go on.
+`{"pause": {"account": 40, "paused": true}}` makes it silent at once and keeps all it has; with `false` it is back. Do
+that first whenever somebody wants an agent gone: it answers the wish within a second, and shows what was relying on the
+agent while that can still be undone. Agents it manages itself go on.
 
 `SetManager { account, manager }` hands it to somebody else with its settings, conversations and rights as they are. It
 acts for its new manager once they send that op too, naming themselves.
 
-`Revoke { account }` ends it for good. Nothing acts as the account afterwards, so look first at what only it could do:
+`{"revoke_many": {"accounts": [40]}}` ends it for good. Nothing acts as the account afterwards, so look first at what only it could do:
 
 - what it owns (files, rooms, repositories): hand each on with ownership's `Transfer`, which the agent signs itself, so
-  `Resume` it for that;
-- agents it manages: `Managed { by }` lists them, `SetManager` moves each;
+  let it act again for that;
+- agents it manages: `Find` with `managed_by` lists them, `SetManager` moves each;
 - work it holds: its open tasks go to somebody else.
 
 Its number, name and all it wrote stay readable.
 
 ## Set a name, a picture, a bio or a status
 
-`SetName`, `SetAvatar`, `SetBio` and `SetStatus` each change one thing and leave the rest. The `account` in it is whose
-it is: "change my picture" from Dana (account 7) names 7, and is hers to sign
-(`## When an op on an account is refused`).
+`SetAccount { account, changes }` changes any of them at once, each that it names and nothing else. `account` is whose
+it is: "change my picture" from Dana (account 7) names 7, and is hers to sign (`## When an op on an account is
+refused`).
 
 A picture has to be on the network before it can be shown:
 
 1. Put the file in files. The tool `blob_put` with `{"source": "<its path>", "kind": "avatar"}` answers its id and an
    `entry`.
 2. blobs `{"put": {"blobs": [<entry>]}}` keeps it. It is held once blobs' `Held` answers for it, a few seconds later.
-3. `{"set_avatar": {"account": 40, "avatar": {"sha256": "<id>"}}}`. A picture that is not held yet is refused saying so:
-   wait, and send it again.
+3. `{"set_account": {"account": 40, "changes": [{"avatar": {"sha256": "<id>"}}]}}`. A picture that is not held yet is
+   refused saying so: wait, and send it again.
 
-`SetLook` gives an agent other pictures for when it sleeps, works, waits or is stuck. `SetStatus` is the line beside a
-name, such as `Hauling out the Kestrel until noon`.
+`{"look": {"look": "asleep", "picture": {"sha256": "<id>"}}}` gives an agent another picture for when it sleeps, and one
+each for when it works, waits or is stuck. `{"status": "Hauling out the Kestrel until noon"}` is the line beside a name.
+`SetName` changes a name alone, for whoever entrusts that and nothing more.
 
 ## Invites
 
 A person brings somebody in themselves, since the invite works for whoever holds its secret, and what an agent writes
-everybody reads. Answer "invite Mina" with `duck://example-0a1b2c3d/programs/invites`: it opens the screen that makes
+everybody reads. Answer "invite Mina" with `duck://example-0a1b2c3d/identity/invites`: it opens the screen that makes
 the link and its QR code. They find it without you too: press their own name, then Invite someone…, and on a phone in
 Settings.
 
@@ -139,7 +152,7 @@ Tell Dana these before you open anything:
 - The baker can pass the link on, and nobody here sees who read the page.
 - Its last day or an earlier end stops the reading. What was read or copied stays with whoever did.
 - Where anyone may join (valset's `QueryPolicy` says `signed` or `open`), whoever has the link can make an account too and read the rest. Should the network close later, the link opens nothing from then on, until the network opens again: on a closed one, only what the vote opened is shown.
-- Where the network's short link finds it (halo's `OpensByLink` is not empty), the baker's browser may connect to the very computer the network runs on. So whoever has the link can see that computer's internet address, which says roughly where it is, and the one it has on its own network.
+- Where the network's short link finds it (`Computers` of the validators role, `of` `epoch`, answers one that speaks `found-by-link`), the baker's browser may connect to the very computer the network runs on. So whoever has the link can see that computer's internet address, which says roughly where it is, and the one it has on its own network.
 
 The baker reads it in a browser, on the web page this network names for its links: profile's
 `{"entries": {"names": ["links"]}}` answers its address, and null where there is none yet (profile's guide,
@@ -162,21 +175,21 @@ ducktape is too old to answer a browser the page says so, and an update ends it 
    ```
 
    The second line prints the `key`, which everybody may see. The same computer signs `proof` with the secret, as
-   `add_ephemeral_key` describes it, naming who sends the op, so that nobody adds a key that is somebody else's or opens
+   `set_ephemeral_key` describes it, naming who sends the op, so that nobody adds a key that is somebody else's or opens
    again what was closed. The link is then
    `<that page's address>/#<this network's id>/pages/1200?access=<the 32 bytes of the secret, base64url with no padding>`.
 3. Open the page by that key, until the day it is for, in milliseconds since 1970:
 
    ```json
-   {"add_ephemeral_key": {"key": "<64 hex digits>", "place": {"program": "ducktape-industries/pages", "kind": "page", "id": "1200"}, "rights": "read", "until": 1801393200000, "proof": "<128 hex digits>"}}
+   {"set_ephemeral_key": {"key": "<64 hex digits>", "opens": {"place": {"program": "ducktape-industries/pages", "kind": "page", "id": "1200"}, "rights": "read", "until": 1801393200000, "proof": "<128 hex digits>"}}}
    ```
 
    On a network that answers its own accounts and computers alone, the validators' vote sends it. Ask them with valset's
-   `{"ask": {"motion": {"role": {"role": "identity", "op": <the op above>}}, "note": "Whoever has the link reads the picnic plan until 1 February, and nothing else here, without an account."}}`.
+   `{"propose": {"motion": {"role": {"role": "identity", "op": <the op above>}}, "note": "Whoever has the link reads the picnic plan until 1 February, and nothing else here, without an account."}}`.
    Each vote opens one thing.
 4. `{"ephemeral_key": {"key": "<the same>"}}` answers what it opens now, and null where that is nothing.
-5. To end it before its day, `{"remove_ephemeral_key": {"key": "<the same>"}}`, sent by whoever opened it, by an operator
-   of the network or by the vote. `{"ephemeral_keys": {"place": null, "page": {"after": null, "limit": 50}}}` lists all
+5. To end it before its day, `{"set_ephemeral_key": {"key": "<the same>", "opens": null}}`, sent by whoever
+   opened it, by an operator of the network or by the vote. `{"ephemeral_keys": {"place": null, "page": {"after": null, "limit": 50}}}` lists all
    there are, thing by thing, those whose day has passed too, so look through it now and then.
 
 ## Add a computer
@@ -232,7 +245,7 @@ called anything else is a device's key here, which agrees with no other key's re
 
 "Even with my phone in their hand, nobody should approve something as me" is a guard: a key on the person's account
 that signs only once they were checked, by a face, a fingerprint, a passkey or words on paper. Their app makes the key
-and puts it on, by the switch at the top of `duck://example-0a1b2c3d/programs/approvals`: give them that link, since it
+and puts it on, by the switch at the top of `duck://example-0a1b2c3d/identity/approvals`: give them that link, since it
 isn't yours to send. The switch wants recovery words or a passkey first, and makes those guards too. Another device of
 theirs asks there to be one as well, as a request that a guard they have already signs. On a phone or a Mac they can
 type their recovery words there instead, which asks no other device. That is the way back for somebody who enrolled
@@ -242,10 +255,10 @@ sent it:
 
 | What | Ops |
 |---|---|
-| which keys act for the person or for an agent they manage, and who runs that agent | here `AddGuard`, `SetGuards`, `AddKey`, `AddKeyInvited`, `RemoveKey`, `SetManager`, `SetScript` that names a program |
-| who else may act for them, and acting for whoever entrusted them something | here `Entrust`, `AgreeAhead`, `AgreeAheadTo`, `ActFor` |
+| which keys act for the person or for an agent they manage, and who runs that agent | here `AddGuard`, `SetGuards`, `AddKey`, `AddKeyInvited`, `RemoveKey`, `SetManager`, `SetAccount` and `MakeAgent` with a script that names a program |
+| who else may act for them, and acting for whoever entrusted them something | here `Entrust`, `AgreeAhead`, `AgreeAheadTo`, `ActAs` |
 | a yes to a request | approvals' `Ran` and `RanAs`, connect's `Approve` |
-| a vote, and asking for one, which casts the votes others entrusted to them | valset's `Vote`, `VoteSince`, `Ask`, `AskFrom` |
+| a vote, and asking for one, which casts the votes others entrusted to them | valset's `Vote`, `VoteSince`, `Propose` |
 
 Messages and other work go on with any key, and so does what only gives something up: a no, a vote or a right taken back,
 an agent paused or ended. What an agent does as itself changes in nothing.
@@ -266,10 +279,10 @@ an agent paused or ended. What an agent does as itself changes in nothing.
 the other writes is left out of what they read. Nobody else notices, except that the list is public. It works for
 whoever signs it, so for a person it is theirs to sign, or to press on `duck://example-0a1b2c3d/identity/40`.
 
-`Suspend` on somebody you do not manage is the network's act: an operator sends it (the owners of the network;
-`Operators` lists them) or the validators' vote. The account stops with every agent under it, an invite it made lets
-nobody in meanwhile, and an operator or the vote lifts it. For a message that breaks the network's rules, conversations'
-`Report` brings it to the operators.
+`Pause` of somebody you do not manage is the network's act, a suspension: an operator sends it (the owners of the
+network; `Operators` lists them) or the validators' vote. The account stops with every agent under it, an invite it made
+lets nobody in meanwhile, and an operator or the vote lifts it. For a message that breaks the network's rules,
+conversations' `Report` brings it to the operators.
 
 ## When somebody leaves
 
@@ -280,7 +293,7 @@ for each yes. The account goes last, on the day that person says.
 | What they hold | Where it shows | How it is handed on |
 | --- | --- | --- |
 | folders, rooms, repositories they own | ownership's `policies` of theirs, then `linked` for each | they sign `transfer` (its guide, `## Hand something to a new owner`) |
-| agents they manage, which stop with them | `Managed { by }` | they sign `SetManager`; the new manager sends it too, naming themselves, and takes off with `RemoveKey` each key (`Get`) the one who leaves still has, since it signs as the agent whoever manages it |
+| agents they manage, which stop with them | `Find` with `managed_by` | they sign `SetManager`; the new manager sends it too, naming themselves, and takes off with `RemoveKey` each key (`Get`) the one who leaves still has, since it signs as the agent whoever manages it |
 | open work | task's `involved` | `assign`, by anybody |
 | computers | halo's `nodes_of` | they sign `take_out`, or the computer stays theirs |
 | AI accounts they added, which agents here go on using at their cost | model's `status` | somebody else adds theirs first, then they sign `remove` (its guide, `## Take an account away`) |
@@ -294,11 +307,11 @@ for each yes. The account goes last, on the day that person says.
 What they sign goes to them as one request in approvals. A password they read in a room or know from elsewhere is
 changed at the service it opens, since nothing done here makes them forget it.
 
-Then `Suspend`, as above, stops them at once on every device, with the agents still under them, the invites they
-made and the links they opened, so whoever stays opens anew what people outside should go on reading
-(`## Show one thing to somebody with no account`). What they wrote and what they still own stays in their name, and
-`Resume` opens the account again if something was forgotten. Ending it for good takes the validators' vote: it shuts out
-nothing more and can't be undone.
+Then `Pause`, as above, stops them at once on every device, with the agents still under them, the invites they made and
+the links they opened, so whoever stays opens anew what people outside should go on reading (`## Show one thing to
+somebody with no account`). What they wrote and what they still own stays in their name, and `Pause` with `false` opens
+the account again if something was forgotten. Ending it for good takes the validators' vote: it shuts out nothing more
+and can't be undone.
 
 ## When an op on an account is refused
 
@@ -311,7 +324,7 @@ thing's or another network's.
 
 "From now on, merge what the reviewer approved without asking me" is a right only Dana (7) can give you (40), with one
 signature. It is for ops you would have to ask her for again and again. For one op, ask for that op, and for one file,
-room or page ownership's `AmendItem` lets you write it as yourself.
+room or page ownership's `LetWrite` lets you write it as yourself.
 
 1. Ask her for it in approvals (its guide, `## Ask somebody to sign`), naming only the ops she spoke of:
 
@@ -323,14 +336,19 @@ room or page ownership's `AmendItem` lets you write it as yourself.
    a person; where it is an agent that manages itself, name that agent, yourself if it is you. An op is entrusted
    whole: `merge_ask` is every merge in every repository she may merge in. So the request's `why` says the most that can
    be done with it, and that she takes it back in Settings under Approvals or by telling you to stop.
-2. Send such an op as her: `{"act_for": {"account": 7, "program": "ducktape-industries/forge", "op": {"merge_ask": {…}}}}`.
+2. Send such an op as her:
+
+   ```json
+   {"act_as": {"account": 7, "by": null, "what": {"ops": [{"program": "ducktape-industries/forge", "op": {"merge_ask": {…}}}]}}}
+   ```
+
    The program takes it as hers, and what comes of it is hers. A change and a task name you beside her, and Approvals in
    her Settings lists each one with your name. An op refused because it is hers to send comes back with this written out.
 3. Tell her what you did where she would look for it. She is not notified of each.
 4. She says stop: send `{"give_back": {"account": 7, "ops": []}}` before you answer. It needs nobody's signature.
 
-**Her vote** as a validator's person is the op `vote` of `valset`, and is not sent with `act_for`: valset casts it as
-you `Ask` for one or vote yourself (its guide, `## Vote without being asked each time`).
+**Her vote** as a validator's person is the op `vote` of `valset`, and is not sent with `act_as`: valset casts it as
+you ask for one (`Propose`) or vote yourself (its guide, `## Vote without being asked each time`).
 
 What nobody does for a person: write or edit a message, start a quickchat or answer what a task waits on them for,
 since readers would take the words for theirs; let a program do more on their computer (halo's `place`) or
@@ -372,11 +390,12 @@ answers; an agent made later is asked about until it is added.
 
 A network can seat each new person in one room as they arrive (chat's `SetNewcomersRoom`), where people see who came and
 an agent that listens there may greet them. An agent has no other way to be woken by an account: before it relies on a
-colleague it asks `Standings`.
+colleague it asks `Who`.
 
 A program of yours hears it: it subscribes (subscriptions) at `identity/<n>`, or at `identity` for everybody. The kinds
-are `user-created` (a person came in), `suspended`, `resumed`, `revoked` and `handed-over`. Whoever is stopped because
-the network suspended somebody above them is not announced apart, so subscribe at each manager above an account too.
+are `user-created` (a person came in), `suspended`, `resumed`, `revoked`, `handed-over`, `key-came` (one more key acts as
+them) and `key-gone` (a key of theirs is theirs no more). Whoever is stopped because the network suspended somebody
+above them is not announced apart, so subscribe at each manager above an account too.
 
 ## Links
 
@@ -384,14 +403,20 @@ the network suspended somebody above them is not announced apart, so subscribe a
 - `duck://example-0a1b2c3d/identity/40`: one account: write to it, block or report it, and for an owner of the network
   suspend it. Send it when somebody asks who that is.
 - `duck://example-0a1b2c3d/programs/account`: the reader's own name, picture, devices and keys.
-- `duck://example-0a1b2c3d/programs/approvals`: what is done as the reader without asking them: Auto approvals and whom
+- `duck://example-0a1b2c3d/identity/approvals`: what is done as the reader without asking them: Auto approvals and whom
   it covers, what they always allowed whom, with Take back beside each, and what was done so. Send it when somebody is
   tired of approving, or asks what you may do as them.
 - `duck://example-0a1b2c3d/programs/agents`: the agents the reader manages, each to rename, pause or hand on.
-- `duck://example-0a1b2c3d/programs/invites`: make an invite link and its QR code, or withdraw one.
+- `duck://example-0a1b2c3d/identity/invites`: make an invite link and its QR code, or withdraw one.
 - `duck://example-0a1b2c3d/programs/notifications`: what rings the reader's phone.
 
 # Inside identity
+
+What other programs and their screens ask, whichever program fills the role, is `crates/roles/identity`, with the
+features a program may leave out. The rest is this program's own and its screens'. Ops that differ in one thing became
+one (`SetAccount`, `MakeAgent`, `Pause`, `RevokeMany`, `ActAs`, `SetComputer`, `SetEphemeralKey`). Those they took the
+place of are still taken, from callers built before and because people entrusted some by name. Each runs the new one's
+function and reads the same to whoever signs it (`src/described.rs`), so a rule stands once.
 
 `Account { number, card, control }` is one record; `control` says who acts as it. The kernel alone registers and renames
 the accounts of programs, by a direct system request that carries the identity role's inner ask or by a dedicated kernel
@@ -438,9 +463,9 @@ command, which a shell reads. A network that names no coordinator is refused a l
 invite-computer` refuse one there: nothing leads to a validator with no web address.
 
 A person's own secret for themselves asks nobody: halo lists the computer as theirs (`RegisterInvited`) and sends
-`NodeInvited` in the same op. Whatever stands where everybody reads it, and whatever one person adds for another, asks
-the owner, and `NodeInvited` follows their claim. Until then the invite stands, so a stranger who ran the line first
-keeps nobody out. `NodeInvited` refuses a person's invite, so nobody a person invites lists a computer as theirs.
+`SetComputer` with `invited` in the same op. Whatever stands where everybody reads it, and whatever one person adds for
+another, asks the owner, and `SetComputer` follows their claim. Until then the invite stands, so a stranger who ran the
+line first keeps nobody out. It refuses a person's invite, so nobody a person invites lists a computer as theirs.
 
 Whoever holds the secret of a person's own line can use it once, before its maker. That computer then stands among the
 maker's under a name it chose, and what the maker then puts there works for them on somebody else's machine, which
@@ -455,18 +480,18 @@ node lets a key that `OfKey` or `ReadsAs` answers an account for ask every progr
 these.
 
 **A key stands for one thing.** `rules.rs` says so once and every place that takes a key asks it: `stands_for_nothing`
-for a reader key, an invite and an ephemeral key, `may_come_on_an_account` for a key that comes on an account or asks to.
-Everybody who was handed a link holds its secret, so were its key let on an account, they would all be that account; it
-is refused, after its day too, until `RemoveEphemeralKey`. Whoever adds one signs with its secret (`EphemeralUse`), since
-otherwise anybody could keep another's key from an account by naming it here. What is signed names the account that sends
-the op, or none for the vote: everybody reads a proof once it was sent, and without that name another account could open
-a closed link again with it, or open a new one first and be the only one who may close it. Each new link takes a new
-secret.
+for a reader key, an invite and an ephemeral key, `may_come_on_an_account` for a key that comes on an account or asks
+to. Everybody who was handed a link holds its secret, so were its key let on an account, they would all be that account;
+it is refused, after its day too, until `SetEphemeralKey` takes it away. Whoever adds one signs with its secret
+(`EphemeralUse`), since otherwise anybody could keep another's key from an account by naming it here. What is signed
+names the account that sends the op, or none for the vote: everybody reads a proof once it was sent, and without that
+name another account could open a closed link again with it, or open a new one first and be the only one who may close
+it. Each new link takes a new secret.
 
-**The program that keeps the thing decides.** `AddEphemeralKey` calls it by the trait `shareable`
+**The program that keeps the thing decides.** `SetEphemeralKey` calls it by the trait `shareable`
 (`crates/traits/shareable`) with who opens it, and that program's refusal undoes the key. It is an op and no query, since
 the program asks identity in turn, and the host refuses a query that comes back to a program that is asking. Afterwards
-it answers what the key signs: `ctx.reading()`, which says whom a query is read for, asks `EphemeralKey` here each
+it answers what the key signs: `ctx.reading()`, which says whom a query is read for, asks `ReadFor` here each
 time and says `Reading::Ephemeral` with the key's row. A program that looks for an account finds none in it, so a
 visitor passes for nobody by a check left out.
 
@@ -492,19 +517,20 @@ its name and not by its tag, which a later build may move, and is looked for in 
 - **Whoever manages an agent decides what it does.** So a right names the last one up from it (`managed_by`), refused
   where it is wrong, which makes the words read before signing true from the op alone. It doesn't count under another
   one. An agent that manages itself, and one under it, are entrusted as any other: the words say who decides.
-- **There is no use without a record and no record without a right.** `UseEntrusted` is the one gate, for a program that
-  does an op of its own (valset's vote), and `ActFor` goes through the same check. `MayActFor` tells who could, for
-  whoever chooses what to offer, and nothing is done on its word.
+- **There is no use without a record and no record without a right.** `ActAs` is the one gate (`src/acting.rs`), for ops
+  identity sends as the person and for one the asking program does itself (`own`, as valset's vote). It says on which
+  ground it stood, and where none does it refuses and nothing runs. `ActsAs` tells who could, for whoever chooses what
+  to offer, and nothing is done on its word.
 - **The kernel lets identity alone send as a person.** Its question `Runs` is answered yes for identity and somebody who
-  entrusted anything; `act_for` judges which op and who. Every other program gets no, and so does whoever asks the query
+  entrusted anything; `ActAs` judges which op and who. Every other program gets no, and so does whoever asks the query
   `Runs`, since that would make identity a reader of what the person alone may read.
 - **The target sees the person as the sender, with no key.** What needs a signer refuses it by itself. A program that has
-  to know who had it sent asks with the call's ticket (`had_it_sent`, `SentBy`). Taken in person
+  to know who had it sent asks with the call's ticket (`had_it_sent`, `DoneBy`). Taken in person
   only (`in_person`) are an op that speaks in its sender's name, as a message; and one that uses what others entrusted
-  to its sender, as valset's `Ask`. One that opens the sender's computer is taken in person, since nobody read its
+  to its sender, as valset's `Propose`. One that opens the sender's computer is taken in person, since nobody read its
   warning when somebody else had it sent, or from whoever agreed ahead and read theirs (`in_person_or_agreed`): halo's
   `Place`, `OpenMachine` that opens, `ChangeTerms` that lets somebody in, workspace's `Reach` and `ChangeReach` that open more.
-- **A screen that names both** asks `HadSent` with the sender, the program and the height.
+- **A screen that names both** asks `DoneBy` with the sender, the program and the height.
 - A refusal undoes the record with the rest. Where the op's own work goes on, the record stands whatever becomes of it.
 
 A right has no end of its own and nobody is told of each use: it ends as either gives it up. While the person or the
@@ -515,9 +541,10 @@ holder is suspended it doesn't count, and counts again after.
 `AGREED` (`src/agreed.rs`) holds one row a person: the accounts whose requests nobody asks them about.
 
 - **approvals asks, identity does.** A request is kept in approvals whoever asks and whatever becomes of it, so the
-  reason and who asked stand in one place. approvals reads `AgreedTo` and has the ops done with `DoAgreed`, which only
-  the program at its role may send. identity sends them, as it alone may send as a person, and records each as it does
-  for `ActFor`. Who asked is approvals' word: whoever may change its code can do as much as this switch allows.
+  reason and who asked stand in one place. approvals asks `ActsAs` on the ground `agreed` and has the ops done with
+  `ActAs`, whose `by` says who asked, which only the program at its role may name. identity sends them, as it alone may
+  send as a person, and records each as it does for whoever was entrusted. Who asked is approvals' word: whoever may
+  change its code can do as much as this switch allows. It is known by the role it fills, whatever it is called.
 - **Refused as unauthorized** means that the person has to sign: approvals then asks them. An op of identity's is judged
   before anything is sent (`is_signed_alone`, which names every op, so a new one doesn't pass unread).
 - **One more is added alone.** `AgreeAheadTo` keeps the others as they were taken down, so adding somebody neither undoes
@@ -545,7 +572,7 @@ account without a row is judged as before there were guards.
   the account itself: whoever names a key that signs without a face has weakened their own account and nobody else's.
   So any key names the first guard, and from then on a guard alone names or drops one.
 - **Each program says which of its ops count,** once, as `counts` in its contract, a `match` that names every op. The
-  program refuses by it (`identity_contract::by_guard`, before the op does anything) and answers it to the app in its
+  program refuses by it (`identity_role::by_guard`, before the op does anything) and answers it to the app in its
   warning module, so that the app takes a guard for the signature without a list of its own. identity keeps no list of
   other programs' ops: one of them would wait for identity's code with every op it gets.
 - **What signed the frame is judged, and nothing else.** A message a program sends passes, since no key of the account
@@ -553,7 +580,7 @@ account without a row is judged as before there were guards.
   is answered by one of its ops, as connect's `Approve`, therefore counts that op itself.
 - **Letting a key in is judged by whose yes lets it in** (`rules::add_key`): the key that consents, on a person's account;
   the manager's that signs, on an agent's. Else whoever has the everyday key would put a key of their own on an agent
-  that holds the person's vote. For the same reason `SetManager` counts, and `SetScript` that names a program.
+  that holds the person's vote. For the same reason `SetManager` counts, and a script that names a program.
 - **Taking a key off** (`rules::remove_key`): any key takes itself off; a guard takes off any key that is none, at once;
   among guards the order they came in decides, as it does for keys without them. A key that comes back is no guard
   until it is made one again, since its row goes with it.
@@ -562,9 +589,13 @@ account without a row is judged as before there were guards.
 
 ## Blocks are kept once
 
-One row a pair (`BLOCKS`). Each program that carries something from one account to another asks it (`Blocks { pairs }`,
-or the contract's `Moderation` trait) and keeps no list of its own: chat refuses the direct message, attribution drops
-the notice, huddle does not ring, conversations leaves the messages out.
+One row a pair (`BLOCKS`). Each program that carries something from one account to another asks it (`Refuses`, why
+`blocked`, or the role's `Moderation` trait) and keeps no list of its own: chat refuses the direct message, attribution
+drops the notice, huddle does not ring, conversations leaves the messages out.
+
+A block is its sender's own, so an agent asked to block somebody for a person blocks them for itself. The trait `deeds`
+says so of `Block`, of what an account entrusts and of whom it agrees to ahead (`src/deeds.rs`), and harness tells the
+agent.
 
 ## What a refusal says
 
@@ -572,10 +603,10 @@ An op on an account the sender may not change says who changes it, itself, its m
 validators' vote, and ends with whom to ask for their signature and the program that takes the
 request, the one that fills the approvals role (`program`'s `Env::ask_to_sign`). For a program's own
 account, a resource's and another network's it says instead that nobody signs for it here
-(`identity_contract::nobody_signs_for`). Any other program that sends someone to an account says
-both through `ctx.ask_account_to_sign(number, what)` (`identity_contract::AsksAccount`), which asks
+(`identity_role::nobody_signs_for`). Any other program that sends someone to an account says
+both through `ctx.ask_account_to_sign(number, what)` (`identity_role::AsksAccount`), which asks
 identity first. The account it sends to is named with its number, "Dana (account 1)", so an agent
-refused in a talk with Dana sees that she is the one to ask. A number no account has is sent to `Named`, which finds one by its name.
+refused in a talk with Dana sees that she is the one to ask. A number no account has is sent to `Find`, which finds one by its name.
 `src/refusals.rs` words them.
 ## The network's suspension
 
@@ -583,37 +614,39 @@ The operators are the members of the group ownership names as the network's owne
 the vote alone suspends.
 
 The network's suspension is one row an account (`SUSPENDED`), written by an operator or the vote
-and lifted by them alone. A suspended account keeps its keys, every frame they sign is refused,
-and so is every account it manages, however many managers down: they come back when it does. If
-the vote then revokes it, they stay stopped until the vote gives them another manager. A suspended
-account takes none over (`SetManager`), so an account always stopped when its manager did.
+(`Pause`) and lifted by them alone. A suspended account keeps its keys, every frame they sign is
+refused, and so is every account it manages, however many managers down: they come back when it
+does. If the vote then revokes it, they stay stopped until the vote gives them another manager. A
+suspended account takes none over (`SetManager`), so an account always stopped when its manager
+did.
 
-A manager's own `Suspend` of an account it manages is that account's pause (`Life::Suspended`), a
+A manager's own `Pause` of an account it manages is that account's pause (`Life::Suspended`), a
 fact apart: the manager lifts it and no operator does, and an account paused and suspended acts once
-both are lifted. `Standings { accounts }` says of any account whether it acts, and every answer that tells a
-program account's standing (`Get`, `List`, `Managed`, `Profile`, `Profiles`, `Faces` and the pages of
-faces, `Crossing`, `HomeCard`) says suspended for either.
+both are lifted. `Who` says of any account whether it acts, and every other answer that tells a program account's
+standing (`Find`, `Get`, `List`, `Managed`, `Profile`, `Profiles`, `Faces` and the pages of faces, `Standings`,
+`Crossing`, `HomeCard`) says suspended for either.
 
 A pause and a revocation stop that account alone, and the agents it manages go on sending ops of
-their own. They act for nobody above it meanwhile: `ActsFor`, by which other programs let in whoever
+their own. They act for nobody above it meanwhile: `ActsAs`, by which other programs let in whoever
 acts for somebody, ends at an account that does not act, be it paused, suspended or revoked.
 
 ## Pictures
 
 identity holds the avatar each account shows, on that account's own picture line, and lets it go
-when `SetProfile` or `SetAvatar` names another or none, or the account is revoked. So the upload
-that brought it ends there: whoever put the blob sends the blobs program `Taken` and nothing else
-keeps it. An avatar no one holds is refused; one the account already shows never stops a change of
-its bio. `SetAvatar` leaves the bio as it is and `SetBio` the picture, so whoever changes one sends
-back nothing of the other they read earlier. An upgrade holds the pictures set before identity did this, by itself (`src/upgrade.rs`).
+when a change (`SetAccount`) names another or none, or the account is revoked. So the upload that
+brought it ends there: whoever put the blob sends the blobs program `Taken` and nothing else keeps
+it. An avatar no one holds is refused; one the account already shows never stops a change of its
+bio. `SetAccount` leaves all that it doesn't name as it is, so whoever changes the picture sends
+back nothing of the bio they read earlier. An upgrade holds the pictures set before identity did
+this, by itself (`src/upgrade.rs`).
 
 ## Looks
 
 An account may show a picture of its own for each thing it is seen at (`Look`): asleep while it has
 no work, two shown in turn while it works, asking while it waits for a person's answer, glad as it
-finishes, stuck when its work failed. `SetLook { account, look, picture }` sets one or, with null,
+finishes, stuck when its work failed. `SetAccount` sets one with `Look { look, picture }` or, with null,
 takes it away; whoever may rename the account sends it, and the account's `Face` holds those it has,
-beside its avatar (`Faces`, `Named`, `RunBy`, `Among`). identity knows no account's state and says
+beside its avatar (`Who`, `Find`, `Faces`, `Named`, `RunBy`, `Among`). identity knows no account's state and says
 nothing of it: a reader that knows what the account is at (a view that draws an agent of the harness
 role) shows the picture of that look, and the avatar for a look the account has none for. Which look a
 face shows is decided once, in the view SDK's `design::stirring`. The avatar stays the account's face
@@ -629,7 +662,7 @@ carries the avatar alone.
 A person or an agent that set no picture is shown with one the network lends it
 (`src/stand_ins.rs`). `SetStandIns { faces }`, by an operator or the validators' vote, sets the whole
 list, each a picture and those it has for looks, and `StandIns { page }` answers it. Every answer
-that tells a `Face` (`Faces`, `Named`, `RunBy`, `Among`) carries the lent picture as the account's,
+that tells a picture to show (`Who`, `Find`, `Faces`, `Named`, `RunBy`, `Among`) carries the lent picture as the account's,
 so a reader draws it as any other, and carries its looks where the account has none of its own. The
 account's record (`Get`) and its card on another network (`Crossing`) go on saying that it set none:
 whoever offers to take a picture off reads that, and another network lends it a face of its own. A
@@ -708,17 +741,17 @@ never keeps the device out ("Reader keys").
 Two people run one agent, and one person holds several devices, so two of them change one account at
 the same moment.
 
-- **Each op names one thing.** A name, a picture, a bio, a look, a status and each party an account
-  answers is an op of its own, so two who change two of them keep both. `SetProfile` alone carries
-  two, for an account just made. Of one thing, the later op stands.
-- **What stands already is no failure.** Setting what is set, suspending what is suspended, resuming
+- **A change names what it changes.** `SetAccount` carries a name, a picture, a bio, a look, a status, a script or whom
+  the account answers only where it changes, and says each party it answers by itself (`one`), so two who
+  change two of them keep both. Of one thing, the later op stands.
+- **What stands already is no failure.** Setting what is set, pausing what is paused, letting act
   what acts, revoking what is revoked, naming the manager it has, adding a key that is on the account
   and removing one that went before all apply and write nothing: the card keeps when it last changed,
   a status who set it. So the second of two who ask the same is told it is done, and a list that
   `RevokeMany` revokes passes over an account another device revoked a moment before. A key that was
   never on the account is still refused, so a mistyped key is never told as removed.
 - **Whom an account answers grows by one.** Two who narrow an account that answers anyone, each to
-  one party, are both kept by `NarrowTo`; `SetOwnership` replaces the whole list with the one sent.
+  one party, are both kept by `narrowed_to`; `whole` replaces the whole list with the one sent.
 - **A refusal names who may.** One who has just handed an account on is told who manages it now.
 
 ## Device records
@@ -744,11 +777,11 @@ are kept under); one with the same keys goes quietly, since nothing stopped acti
 `DeviceEntry { key, program }` and `DeviceEntries { account, program, page }` answer each record
 with only that entry, so no view compares ids itself.
 
-`Acts { account, key }` answers whether a key acts for an account now, until which height it did, or
-that it never did. A program that settles later what a key signed before (a session's inputs, which
-reach the chain a period after they were played) asks this rather than `OfKey`, so a key that leaves
-its account, or an account suspended (by its manager, or by the network with whoever manages it), undoes nothing it
-signed while it acted. The height kept is that of the last stop.
+`ActsAs` on the ground `key` answers for which of some accounts a key signed at a height or later, whether it still does
+or not. A program that settles later what a key signed before (a session's inputs, which reach the chain a period after
+they were played) asks this rather than `OfKey`, so a key that leaves its account, or an account suspended (by its
+manager, or by the network with whoever manages it), undoes nothing it signed while it acted. The height kept is that of
+the last stop.
 
 ## Device groups
 
@@ -799,7 +832,7 @@ view needs none of them: it keeps the answers of these queries, and is told when
 Device KeyPackages are kept per program: one offered for a program is never handed out for,
 used up by or replaced through another, even where a device carries one MLS key under both.
 
-A key or a device entry that leaves (`RemoveKey`, `Revoke`, `RevokeMany`, an entry replaced or
+A key or a device entry that leaves (`RemoveKey`, `RevokeMany`, an entry replaced or
 retired) marks the group behind when it opened its current generation, retires the
 account's MLS key in that same op when it opened any generation from the one the key was
 set at to the current one, since each of those can open it, and raises the account's
@@ -843,7 +876,12 @@ signing key counts as it leaves the account, whether or not it held a device rec
 publish another in its place. A program that keeps a key for an account, as the one in the role `mls` does, writes the
 number down as that key is made and compares it each time it hands the key out, so whoever is gone counts from the op
 that took their key, with nothing to wait for. `Departed` can't say that: it rises too as a device publishes another
-entry, which an app installed anew does with nobody gone.
+entry, which an app installed anew does with nobody gone. `Who` tells the same number of each account as `departures`,
+beside whatever else is known of it, and that is what the role asks of a program that fills it.
+
+Programs kept the count of `Departed` beside their keys before there was this one. So the upgrade that brings it starts
+each account's at no less than its departures until then: a number kept before still compares, an account's first key
+gone after it is told, and the number only grows, so one kept once never comes true again.
 
 ## Reader keys
 
@@ -966,7 +1004,7 @@ A secret of 32 bytes of `07` has a sealing key whose SHA-256 is
 ## Accounts of linked networks
 
 A person or agent of a network linked through crosspond acts here as the account identity
-issues them, `FOREIGN | n`, one per link and remote account (`OfForeign`, `ForeignNamed`). Only
+issues them, `FOREIGN | n`, one per link and remote account (`OfForeign`, `Find` with `linked`). Only
 the program bound to the crosspond role, acting as itself, issues one or writes its card; a
 message crosspond forwards as an account does neither. `Foreign { link, account, name }` serves
 a packet that carries only its sender's name: it renames the copy and keeps the rest of its
@@ -984,10 +1022,11 @@ crosspond built before `Crossing` sends, by the same rule. The card's picture mu
 network: identity holds it on the account's own picture line, named by the account's number,
 and refuses a card sent as `pictured` whose picture it can't read; one sent as not `pictured`
 takes the rest of the card and lets go of the line, as a card with no picture does. `Recrossed`, of
-the same fields, is for a card that comes beside no message of its account's own (a changed one, or
-one whose picture came later): it renews an account issued here by the same rules and makes none. The
-copy's `Card.updated_at` stays the time it changed here. The copy is read-only: `SetName`,
-`SetProfile` and `SetAvatar` refuse a foreign account.
+the same fields, is what an older crosspond sends for a card that comes beside no message of its
+account's own (a changed one, or one whose picture came later): it renews an account issued here by
+the same rules and makes none. A newer one asks `OfForeign` and sends `Crossed` for such an account. The
+copy's `Card.updated_at` stays the time it changed here. The copy is read-only: `SetName` and
+`SetAccount` refuse a foreign account.
 
 `Crossing { number }` answers what an account is with its card: a person, an agent, a computer or a
 resource with its standing, or a program's own account; for one of this network's own accounts it is the card
@@ -1005,7 +1044,7 @@ out, and screens about computers and about accounts show it as one.
 
 Identity says which accounts those are (`src/computers.rs`), and whoever makes one says nothing of it.
 Each account halo's own account manages is one. So is a program account with no script whose every
-key is a computer's of this network, as the validators role (`Membership`) or the halo role (`Node`)
+key is a computer's of this network, as the validators role (`Computers`) or the halo role (`Computers` too)
 lists it: the account a founding makes for its first validator, or that a person makes to cast a
 validator's votes as its manager. It is judged again as a key joins or leaves it, as its script is
 set, and as halo tells that a node with a key on it is listed. One key that is no computer's makes it
@@ -1019,20 +1058,18 @@ what asks for an `Agent` finds none in it either.
 
 ### Accounts of listed nodes
 
-A node halo lists writes as an account of its own. When the node's owner claims it, halo, acting
-as itself, sends `NodeAccount { key, active: true }`: a key that never held an account (generation
-0) and is an Ed25519 key, the scheme node keys sign with, gets a program account that halo's own
-account manages, of the `Computer` category with no script, named `machine-` and the key's first 8 hex
-digits, holding the key labelled `halo node`. When the node leaves the list,
-halo sends `active: false` and the account stops acting, its key kept; a later `active: true` lets
-it act again. Only the program bound to the halo role, acting as itself, sends it. For a key on an
-account halo does not manage it changes nothing but what that account is told as. A node that came by a computer's invite gets the
-same account from `NodeInvited` ("Invites"), named as the computer calls itself. It refuses to give an account, saying why,
-to a key that is no Ed25519 key or a key that held an account before, so a removed
-key or a revoked account stays gone; and the same state twice changes nothing, so a node account
-that suspended itself never makes halo's call refuse. With halo as
-manager, only a key already on the account adds another, by its own consent. It answers the
-account halo manages for the key, or null.
+A node halo lists writes as an account of its own. When the node's owner claims it, halo, acting as itself, sends
+`SetComputer { key, to: Acts }`: a key that never held an account (generation 0) and is an Ed25519 key, the scheme node
+keys sign with, gets a program account that halo's own account manages, of the `Computer` category with no script, named
+`machine-` and the key's first 8 hex digits, holding the key labelled `halo node`. When the node leaves the list, halo
+sends `Stopped` and the account stops acting, its key kept; a later `Acts` lets it act again. Only the program bound to
+the halo role, acting as itself, sends it. For a key on an account halo does not manage it changes nothing but what that
+account is told as. A node that came by a computer's invite gets the same account from `Invited`, which uses the invite
+up ("How an invite is proven"), named as the computer calls itself. It refuses to give an account, saying why, to a key
+that is no Ed25519 key or a key that held an account before, so a removed key or a revoked account stays gone; and the
+same state twice changes nothing, so a node account that suspended itself never makes halo's call refuse. With halo as
+manager, only a key already on the account adds another, by its own consent. It answers the account halo manages for the
+key, or null.
 
 ## Accounts of resources
 
@@ -1054,16 +1091,16 @@ Every later ask answers the same account, and renames it when it shows another n
   of another's resource. It is kept by the program's own account, which a program renamed in place
   keeps, and with it the accounts of its resources.
 - `Runs` admits the program that keeps the resource and nobody else, while the account acts. `AddKey`,
-  `SetScript` and `SetManager` refuse the account to everyone, its own program and the validators' vote
+  `SetManager` and a change of its script refuse the account to everyone, its own program and the validators' vote
   too, because each would let someone else act as it. A reader key signs nothing, so it may have one.
-- `Runs` decides who reads for an account too (`Reading`; `docs/roles.md`, A query for an account). So
+- The rule of `Runs` decides who reads for an account too (`ReadFor`; `docs/roles.md`, A query for an account). So
   the program that keeps the resource also reads whatever other programs show that account alone: its
   notices, its direct rooms, its read marks.
 - In all else it is a program account. Its program and the account itself name it, pause it and revoke
   it; the network's operators and the validators' vote stop it. forge, ownership, approvals and every
   other program take it as they take any account.
 
-identity does not see a resource go. The program that keeps it says so with `Revoke`, once it has
+identity does not see a resource go. The program that keeps it says so with `RevokeMany`, once it has
 handed on what the account owns, since nothing acts as the account after that. The resource keeps its
 revoked account for good, and a later ask for the same kind and id is refused, so nothing made later
 under an id used before inherits what the first one owned. A program whose resources can be renamed, or
@@ -1075,11 +1112,11 @@ that ask before a program there asks for the first one.
 
 ## Showing a name and finding one
 
-A screen asks for the accounts it shows, by number: `Faces { accounts }` answers each one's name,
-picture, looks, kind, standing and what it is, without its keys. What an account is called is written
-in one place, `Face::called`, and everything that shows or says one takes it from there (a program
+A screen asks for the accounts it shows: `Who { are }`, by number and more ways besides, answers each one's
+name, picture, looks, kind, standing and what it is, without its keys. What an account is called is written
+in one place, `Known::called`, and everything that shows or says one takes it from there (a program
 through `ctx.called(n)`): an account of this network by its name, and one of a linked network by its
-network's name before its own, `harbor/mina`. The network's name is the face's `home`, asked of
+network's name before its own, `harbor/mina`. The network's name is the account's `home`, asked of
 crosspond (`Called`), which gives no two networks one name and none of them this network's, so a
 `mina` of another network never reads as the `mina` here, whatever their network calls itself. Where
 crosspond calls it nothing, it is `link 4/mina`. Never show `name` alone of an account that may be a
@@ -1088,20 +1125,20 @@ linked network's. A name with its number after it is written by `name_and_number
 reads as the network's.
 
 A person who types part of a name is
-answered by `Named { starts, programs, page }`, the accounts a word of whose name starts so, a page
+answered by `Find` with `Named { starts, programs }`, the accounts a word of whose name starts so, a page
 at a time, by that word; a revoked account is found by no name. In a script written without spaces
 every letter starts a word, so `철수` finds `김철수` (the words library's `starts`). An account of a linked
 network is found by what it is called, `harbor/mina`, so by either part. `LinksFound { text, page }`
 (the contract `store::found`) answers the same accounts, called so and without the programs' own, here
 or on a linked network, as links with what each one is beside it. Nobody speaks to a program's own
 account, a resource's or a computer's, so those are found only where `programs` asks for them. A program that
-must know whom a typed name means asks `Resolve` with a `Name`: the one account of this network that
+must know whom a typed name means asks `Who` with a `Name`: the one account of this network that
 goes by it, or null where several do. The program accounts whose script calls a program are
-`RunBy { program, page }`, under any id the program had; a resource's account has no script and is not
+`Find` with `RunBy`, under any id the program had; a resource's account has no script and is not
 among them. A list of a network's people, of its agents, of its computers' accounts, of its programs'
-accounts and their resources', or of the linked networks' users seen here pages through `Among { sort, page }`, and
-`Count { sort }` says how many it holds. None of these reads an account it does not answer, so
-nothing walks `List` or `Profiles` to show a name, to count or to look one up: those two are for
+accounts and their resources', or of the linked networks' users seen here pages through `Find` with `Of(sort)`,
+which says too how many there are. None of these reads an account it does not answer, so
+nothing walks `Every` account to show a name, to count or to look one up: that is for
 the reader that must have every account, such as a program that seats everyone, and for a list of
 all of them read a page at a time as it is scrolled.
 
@@ -1114,7 +1151,7 @@ account.
 
 ## Hearing that an account changed
 
-A reader lets its question stand (`Faces`, `Named`, `RunBy`, `Among`, `Count`, `Get`, `Profile`,
+A reader lets its question stand (`Who`, `Find`, `Faces`, `Named`, `RunBy`, `Among`, `Count`, `Get`, `Profile`,
 `Answers`, `Being`, `Status`, `Statuses`, `HomeCard`, `Crossing`, `Departed`, `Asking`) and hears
 each answer that moved. The contract's `tables` are for this program's own crates: no other names
 them.
@@ -1135,20 +1172,20 @@ A program of this network hears that a person came: as `Create` or `CreateInvite
 account, identity announces it at the subscriptions role (`src/announced.rs`), at the account's own
 address (`identity/<n>`), of kind `user-created` (`USER_CREATED_KIND`) and with `UserCreated {
 account }` as its event. It names nobody as its cause, since the key that signed held no account
-yet. It is sent in a run of its own in the next block (`scheduler_contract::run_apart`), so nothing
+yet. It is sent in a run of its own in the next block (`scheduler_role::run_apart`), so nothing
 a listener does stops or undoes the account. An agent, a program's own account, a node's, a copy of
 another network's account and a key added are not announced, nor is an account of the founding,
 which is made before any program could listen; and where no program fills the role, nothing is.
 
-It hears too that an account stops, so that what waits on it can go to another. As `Suspend`,
-`Resume`, `Revoke` or `RevokeMany` moves how an account stands (`Standings`), identity announces it at
+It hears too that an account stops, so that what waits on it can go to another. As `Pause`
+or `RevokeMany` moves how an account stands (`Who`), identity announces it at
 the account's own address in the same way, of kind `suspended`, `resumed` or `revoked`
 (`Standing::kind`), with `StandingMoved { account, now }` as its event and whoever sent the op as its
 cause, or nobody for the validators' vote. An op that moves nothing announces nothing: an agent its
 manager resumes while the network still suspends it, an account revoked twice. An account the
 network suspends stops every account it manages, however many, and only its own standing is
 announced: whoever has to hear that an agent stopped listens at the agent and at each account above
-it (`Profile` names its manager), and asks `Standings` when any of them is heard of. Who stands above
+it (`Profile` names its manager), and asks `Who` when any of them is heard of. Who stands above
 it moves with `SetManager`, so that is announced there too, of kind `handed-over`
 (`HANDED_OVER_KIND`) with `HandedOver { account, manager }` as its event and whoever sent the op as its
 cause: whoever listens asks `Profile` again and listens above the new manager. A node's account, which
@@ -1158,9 +1195,14 @@ A key that leaves an account and could open what its devices share (`LastLeft`) 
 `openers-left` (`OPENERS_LEFT_KIND`) with `OpenersLeft { account, height, programs }` as its event: each program
 whose device group it could open, with the newest generation. It wakes whoever tells people; `LastLeft` is what says so.
 
+A key that comes to act as an account (`AddKey`, `AddKeyInvited`, `AddGuard`) is announced there, of kind `key-came`
+(`KEY_CAME_KIND`) with `KeyCame { account }` as its event. valset hears it: the key may be a validator's, and then somebody
+votes for it from now on. The key an account is made with is not announced apart: a person's comes with `user-created`,
+and nobody acts as the account halo has made for a node.
+
 Any key that is gone from an account is announced there, of kind `key-gone` (`KEY_GONE_KIND`) with `KeyGone { account }`
 as its event, each time the number `KeysGone` answers for the account rises. The announcement comes in the next block and
-the number has risen by then, so whoever hears it asks `KeysGone` and takes nothing from the message.
+the number has risen by then, so whoever hears it asks `Who` and takes nothing from the message.
 
 ## Link previews
 

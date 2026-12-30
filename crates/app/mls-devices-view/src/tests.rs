@@ -218,12 +218,11 @@ fn recovery_words_are_no_device() {
     let me = net.me();
     let (laptop, paper) = (net.key_of(me), net.another_key(me));
     net.sign_with(&paper);
-    let publish = identity_contract::Op::PublishRecoveryKey {
+    let publish = identity::Op::PublishRecoveryKey {
         scheme: "paper".into(),
         sealing_key: vec![7; 32],
     };
-    net.submit(me, identity_contract::PROGRAM, &publish)
-        .unwrap();
+    net.submit(me, identity::PROGRAM, &publish).unwrap();
     let laptop = Screen::opened(&net, laptop);
     assert_eq!(laptop.rows(), [row(FIRST, say!(has_the_key))]);
 }

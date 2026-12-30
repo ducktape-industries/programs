@@ -119,23 +119,32 @@ fn the_keys_bring_a_row_in_and_a_jump_draws_none_between() {
     }
 }
 
+pub(super) fn is_a_search(query: &identity::Query) -> bool {
+    let search = |which: &Which| matches!(which, Which::Named { .. });
+    matches!(query, identity::Query::Find { which, .. } if search(which))
+}
+
 fn by_pages(
     accounts: Vec<identity::Account>,
 ) -> impl Fn(identity::Query) -> Result<identity::Reply, Error> {
     let knows = knows(accounts);
     move |query| {
         let from = match &query {
-            identity::Query::Among { page, .. } => page.after.as_ref().map(|after| after[0]),
+            identity::Query::Find {
+                which: Which::Of(_),
+                page,
+            } if page.limit.is_none() => page.after.as_ref().map(|after| after[0]),
             _ => return knows(query),
         };
         let from = from.map_or(0, usize::from);
-        let identity::Reply::Found(mut found) = knows(query)? else {
+        let identity::Reply::Listed(mut listed) = knows(query)? else {
             panic!("a page of accounts")
         };
+        let found = &mut listed.accounts;
         let to = from + PAGE;
         found.next = (found.items.len() > to).then(|| vec![to as u8]);
-        found.items = found.items.into_iter().skip(from).take(PAGE).collect();
-        Ok(identity::Reply::Found(found))
+        found.items = found.items.drain(..).skip(from).take(PAGE).collect();
+        Ok(identity::Reply::Listed(listed))
     }
 }
 
@@ -183,10 +192,10 @@ fn an_account_that_moves_among_those_found_is_drawn_where_it_moved() {
     assert_eq!(rows(&cx), [1, 2, 3]);
     let knows = knows(people(3));
     becomes(&mut cx, move |query| {
-        let is_search = matches!(query, identity::Query::Named { .. });
+        let is_search = is_a_search(&query);
         let mut reply = knows(query)?;
-        if let (true, identity::Reply::Found(found)) = (is_search, &mut reply) {
-            found.items.rotate_right(1);
+        if let (true, identity::Reply::Listed(found)) = (is_search, &mut reply) {
+            found.accounts.items.rotate_right(1);
         }
         Ok(reply)
     });
@@ -203,11 +212,12 @@ fn a_scout_among_people(
     let knows = knows(accounts);
     move |query| {
         let asked = match &query {
-            identity::Query::Named { page, .. } => page.limit,
+            identity::Query::Find { page, .. } if is_a_search(&query) => page.limit,
             _ => None,
         };
         let mut reply = knows(query)?;
-        if let (Some(asked), identity::Reply::Found(found)) = (asked, &mut reply) {
+        if let (Some(asked), identity::Reply::Listed(listed)) = (asked, &mut reply) {
+            let found = &mut listed.accounts;
             let held = asked.min(held_at_most);
             found.next = (found.items.len() as u64 > held).then(|| vec![held as u8]);
             found.items.truncate(held as usize);

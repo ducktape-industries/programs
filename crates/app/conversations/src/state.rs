@@ -4,7 +4,7 @@
 use ::program::Range;
 use ::program::schema::{Table, joined};
 use ::program::{BlobId, Error, ExecCtx, ProgramId, QueryCtx, not_found};
-pub(crate) use conversations_contract::{Authored, MESSAGE_IDS, Place, RootKey, Seq, newest_first};
+pub(crate) use conversations_contract::{MESSAGE_IDS, Place, RootKey, Seq, newest_first};
 
 use borsh::{BorshDeserialize, BorshSchema, BorshSerialize};
 
@@ -29,7 +29,6 @@ pub const PART_LABELS: Map<String, crate::Tags> = Map::new("part-label/");
 pub const PLACES_OF: Map<String, crate::Tags> = Map::new("place-of/");
 pub const LINK_PLACES: Map<String, crate::Tags> = Map::new("link-place/");
 pub const SEALINGS: Map<String, Sealing> = Map::new("sealing/");
-pub const HANDING: Set<String> = Set::new("handing/");
 pub const SWITCHES: Map<(String, crate::Switch), bool> = Map::new("switches/");
 /// By the resource's program and key.
 pub const MANNERS: Map<(String, RootKey), crate::asked::Manner> = Map::new("manner/");
@@ -108,7 +107,6 @@ const OWN: &[Table] = &[
     crate::linking::KEEPERS.table(),
     SEALINGS.table(),
     WRITTEN.table(),
-    HANDING.table(),
     crate::thread_links::THREAD_LINKS.table(),
     crate::writers::WROTE.table(),
     crate::repliers::REPLIED.table(),

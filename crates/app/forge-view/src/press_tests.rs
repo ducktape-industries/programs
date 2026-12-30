@@ -330,7 +330,7 @@ fn about_says_why_the_repository_or_its_writers_could_not_be_read_and_reads_them
     for (mut cx, row) in to_the_repository() {
         answers_all_but(&cx, |query| matches!(query, Query::Repo { .. }));
         cx.host()
-            .refuse::<Asked<ownership::Ownership>>("internal", "ownership is behind");
+            .refuse::<Asked<ownership_role::Contract>>("internal", "ownership is behind");
         press(&mut cx, row);
         press(&mut cx, "forge-dock-about");
         assert!(is_drawn(&cx, "forge-about-refused"), "{:?}", cx.texts());

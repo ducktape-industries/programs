@@ -23,6 +23,11 @@ fn claim(key: &str) -> Option<&'static str> {
 
 impl Program for Keeper {
     const NAME: &'static str = "keeper";
+    const OWNS: &'static [crate::owns::Owns] = &[crate::owns::Owns {
+        kind: "test.item",
+        table: "o/",
+        called: &[],
+    }];
     type Op = Vec<Step>;
     type Query = ();
     type Reply = ();

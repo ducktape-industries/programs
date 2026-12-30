@@ -2,8 +2,8 @@
 //! call to stay open, and what comes of an open one is brought to each holder in a run of its own.
 use abi::Refusal;
 use awaits_contract::{
-    Answer, AwaitedCall, BringTo, CallBrought, CallCame, EndId, EndsLater, HeldCall, Holder, Op,
-    Ticket, TicketRow, WorkEnd,
+    Answer, Awaited, AwaitedCall, BringTo, CallBrought, CallCame, EndId, EndsLater, GoesOnAs,
+    HeldCall, Holder, Op, OpenCall, Ticket, TicketRow, WorkEnd,
 };
 use borsh::{BorshDeserialize, BorshSchema, BorshSerialize};
 use program::{Error, ExecCtx, MessageId, ProgramId, QueryCtx, Reply};
@@ -205,7 +205,7 @@ fn end_work(ctx: &ExecCtx, by: &ProgramId, work: Vec<u8>, outcome: WorkEnd) -> R
 }
 
 fn book(ctx: &ExecCtx, end: EndId, after: Option<(Ticket, u32)>) -> Result<(), Error> {
-    scheduler_contract::again_next_block(ctx, &Op::Bring { end, after })
+    scheduler_role::again_next_block(ctx, &Op::Bring { end, after })
 }
 
 pub(crate) fn answered(ctx: &ExecCtx, row: &TicketRow, answer: &Answer) -> Result<(), Error> {
@@ -458,6 +458,44 @@ fn now(ctx: &QueryCtx, holder: Holder) -> Result<Holder, Error> {
 
 pub(crate) fn waited(ctx: &QueryCtx, target: ProgramId, work: Vec<u8>) -> Result<bool, Error> {
     Ok(WORK.has(ctx, &(NAMES.stored(ctx, &target)?, work)))
+}
+
+/// The call that waits on something, its caller parked on it or its end asked for.
+pub(crate) fn waiting(ctx: &QueryCtx, on: Awaited) -> Result<Option<OpenCall>, Error> {
+    let ticket = match on {
+        Awaited::Call(ticket) => Some(ticket),
+        Awaited::Work { target, work } => first_that_waits(ctx, &target, work)?,
+    };
+    let Some(ticket) = ticket else {
+        return Ok(None);
+    };
+    let parked = crate::rules::ticket(ctx, ticket)?;
+    let held = held(ctx, ticket)?;
+    let is_parked = parked.is_some();
+    let later = held.as_ref().and_then(|held| held.later.clone());
+    let made = parked.map(|row| (row.caller, row.target, row.opened));
+    let made = made.or_else(|| held.map(|held| (held.caller, held.target, held.opened)));
+    Ok(made.map(|(caller, target, opened)| OpenCall {
+        ticket,
+        caller,
+        target,
+        opened,
+        parked: is_parked,
+        later: later.map(|EndsLater { work, about, .. }| GoesOnAs { work, about }),
+    }))
+}
+
+fn first_that_waits(
+    ctx: &QueryCtx,
+    target: &ProgramId,
+    work: Vec<u8>,
+) -> Result<Option<Ticket>, Error> {
+    let Some(end) = WORK.get(ctx, &(NAMES.stored(ctx, target)?, work))? else {
+        return Ok(None);
+    };
+    let mut calls = ENDS.prefix_of(&end);
+    calls.limit = Some(1);
+    Ok(ENDS.scan(ctx, calls)?.pop().map(|(_, ticket)| ticket))
 }
 
 pub(crate) fn held_from(

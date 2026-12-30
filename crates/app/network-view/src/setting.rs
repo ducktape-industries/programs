@@ -1,5 +1,6 @@
 //! The settings a network has, one value each for the whole of it: their names, what each is about,
-//! and the groups the list keeps them in (README).
+//! the groups the list keeps them in, and the role of the program that keeps one (README).
+use protocol::Protocol;
 use serde::{Deserialize, Serialize};
 use view::Words;
 
@@ -54,6 +55,30 @@ impl Setting {
     pub fn named(key: &str) -> Option<Self> {
         let settings = GROUPS.iter().flat_map(|(_, _, settings)| *settings);
         settings.copied().find(|setting| setting.key() == key)
+    }
+
+    /// The setting that the program of `role` keeps.
+    pub fn kept_by(role: &str) -> Option<Self> {
+        let settings = GROUPS.iter().flat_map(|(_, _, settings)| *settings);
+        settings
+            .copied()
+            .find(|setting| setting.role() == Some(role))
+    }
+
+    /// The role of the program on whose own screen it is changed, none for one this page changes itself.
+    pub fn role(self) -> Option<&'static str> {
+        match self {
+            Self::Following => Some(release_protocol::Op::ROLE),
+            Self::Web => Some(abi::role::EGRESS),
+            Self::Logo => Some(profile_trait::NAME),
+            Self::Link => Some(abi::role::HALO),
+            Self::Door
+            | Self::MostMembers
+            | Self::Reading
+            | Self::BlockTime
+            | Self::Limits
+            | Self::Preparing => None,
+        }
     }
 
     pub fn key(self) -> &'static str {

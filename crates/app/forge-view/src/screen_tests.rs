@@ -246,7 +246,7 @@ fn screen(state: &str) -> TestAppContext {
             cx.host()
                 .handle::<Ask>(|_| Err(refusal("refused-not-found")));
             cx.host()
-                .handle::<Query<identity::Identity>>(|query| Ok(super::known(&query)));
+                .handle::<Query<identity_role::Contract>>(|query| Ok(super::known(&query)));
             cx.open::<Forge>();
             cx.run_until_parked();
             cx

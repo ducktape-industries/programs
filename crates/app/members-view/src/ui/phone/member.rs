@@ -9,7 +9,7 @@
 //! key. Writes the page stack only: Back, and a manager or an agent opened
 //! over this page (`Members::open`). Open DM and Explorer leave through the
 //! host's links.
-use identity_contract::Face;
+use identity_role::Known;
 use view::design::{self, Ladder, space};
 use view::faces::Wearer;
 use view::prelude::*;
@@ -19,10 +19,10 @@ use super::over_the_roster;
 use super::parts::{face_key, name_key, quiet, you};
 use crate::activity::{Recent, Signed};
 use crate::member::{Member, Row, Stand};
-use crate::ui::{WORDS, key_to_copy};
+use crate::ui::{WORDS, key_to_copy, leaving};
 use crate::{
-    Device, Group, Members, Told, name_or_number, no_account, opens, spoken, standing_badge,
-    valset_badge, words,
+    Device, Group, Members, Told, name_or_number, no_account, opens, seat_badge, spoken,
+    standing_badge, words,
 };
 
 pub(super) fn page(
@@ -44,7 +44,7 @@ pub(super) fn page(
         Stand::Coming => {
             let face = view.face(number);
             let coming = coming(view, face, cx, ladder, theme);
-            (face.map(Face::called), coming)
+            (face.map(Known::called), coming)
         }
         Stand::Refused(refusal) => {
             let refused = crate::refused(refusal, cx, ladder, theme);
@@ -57,7 +57,7 @@ pub(super) fn page(
     };
     let title = title.filter(|name| !name.is_empty());
     let is_named = title.is_some();
-    let unnamed = || match number < identity_contract::FOREIGN {
+    let unnamed = || match number < identity_role::FOREIGN {
         true => words::account_title(number),
         false => say!(account).to_owned(),
     };
@@ -93,7 +93,7 @@ pub(super) fn page(
 
 fn coming(
     view: &Members,
-    face: Option<&Face>,
+    face: Option<&Known>,
     cx: &mut Context<Members>,
     ladder: &Ladder,
     theme: &Theme,
@@ -124,7 +124,7 @@ fn whole(
 ) -> AnyElement {
     let explorer = explorer::account(row.number);
     let status =
-        (!row.is_linked()).then(|| crate::status::section(view, member, cx, ladder, theme));
+        (!row.is_linked()).then(|| crate::status::section(view, (member, row), cx, ladder, theme));
     let who = head(view, (row, Some(row)), cx, ladder, theme);
     let mut body = body(Some(who))
         .children(bio(row, ladder))
@@ -139,13 +139,7 @@ fn whole(
     }
     body = body.children(devices(view, row, cx, ladder, theme));
     body = body.children(manages(view, member, cx, ladder, theme));
-    body = body.children(crate::owned::policies(
-        view,
-        &read.policies,
-        cx,
-        ladder,
-        theme,
-    ));
+    body = body.children(crate::owned::policies(view, &read.policies, ladder, theme));
     let signs = !row.devices.is_empty();
     if signs {
         body = body.children(activity(&read.activity, member, ladder, theme));
@@ -161,7 +155,7 @@ fn whole(
 
 fn head(
     view: &Members,
-    (face, whole): (&Face, Option<&Row>),
+    (face, whole): (&Known, Option<&Row>),
     cx: &mut Context<Members>,
     ladder: &Ladder,
     theme: &Theme,
@@ -187,7 +181,7 @@ fn head(
 
 fn account_line(
     view: &Members,
-    (face, whole): (&Face, Option<&Row>),
+    (face, whole): (&Known, Option<&Row>),
     cx: &mut Context<Members>,
     ladder: &Ladder,
     theme: &Theme,
@@ -221,7 +215,7 @@ fn account_line(
 
 fn badges(
     view: &Members,
-    (face, whole): (&Face, Option<&Row>),
+    (face, whole): (&Known, Option<&Row>),
     ladder: &Ladder,
     theme: &Theme,
 ) -> Div {
@@ -233,7 +227,7 @@ fn badges(
         .gap(space::XS)
         .children(standing)
         .children(crate::trust::badges(view, face, ladder, theme))
-        .children(seat.map(|seat| valset_badge(seat, ladder, theme)))
+        .children(seat.map(|seat| seat_badge(seat, ladder, theme)))
 }
 
 fn bio(row: &Row, ladder: &Ladder) -> Option<Stateful<Div>> {
@@ -258,6 +252,11 @@ fn actions(view: &Members, row: &Row, explorer: String, ladder: &Ladder, theme: 
         .pb(space::LG)
         .children(
             dm.map(|link| small_button("members-open-dm", say!(open_dm), link, ladder, theme)),
+        )
+        .children(
+            crate::ui::own_ways(view, row)
+                .into_iter()
+                .map(|(id, label, link)| small_button(id, label, link, ladder, theme)),
         )
         .child(small_button(
             "members-explorer",
@@ -313,12 +312,14 @@ fn device_row(
             design::icon(glyph, ladder.icon_row).text_color(theme.muted),
         ))
         .child(
-            design::row_words(design::one_line(div(), ladder).child(label)).child(
-                div()
-                    .text_type(ladder.caption)
-                    .text_color(theme.muted)
-                    .child(key_to_copy(view, index, device, cx, ladder, theme)),
-            ),
+            design::row_words(design::one_line(div(), ladder).child(label))
+                .child(
+                    div()
+                        .text_type(ladder.caption)
+                        .text_color(theme.muted)
+                        .child(key_to_copy(view, index, device, cx, ladder, theme)),
+                )
+                .children(leaving(index, device, ladder, theme)),
         )
         .child(added)
         .into_any_element()
@@ -336,7 +337,7 @@ fn manages(
     if managed.rows().is_empty() {
         return Vec::new();
     }
-    let agents: Vec<&Face> = managed.rows().iter().collect();
+    let agents: Vec<&Known> = managed.rows().iter().collect();
     let head = design::section_head("members-manages", say!(manages), ladder, theme)
         .child(crate::known(&agents, managed.goes_on()));
     let mut shown = vec![head.into_any_element()];
@@ -357,7 +358,7 @@ fn manages(
 
 fn managed_row(
     id: ElementId,
-    agent: &Face,
+    agent: &Known,
     wearer: Wearer,
     cx: &mut Context<Members>,
     ladder: &Ladder,

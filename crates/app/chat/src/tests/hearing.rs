@@ -1,11 +1,10 @@
 //! A room told what happens at another program's address: chat beside conversations and subscriptions
 //! on one chain, with a stand-in program whose resources things happen to.
-use ::program::within::Sealed;
 use ::program::{BlobId, interface_code};
 use ::program::{Error, ExecCtx, MockChain, MockHost, Origin, Program, QueryCtx, Reply as Wanted};
 use borsh::{BorshDeserialize, BorshSchema, BorshSerialize};
 use conversations::{Address, Block, MsgRow, Resource};
-use identity_contract::USER_CREATED_KIND;
+use identity_role::USER_CREATED_KIND;
 use store::labels::{Labels, LinkPreviews};
 use subscriptions::{Announced, Op as Subscriptions};
 
@@ -64,7 +63,7 @@ fn chain() -> MockChain {
 fn chain_answering(interface: Vec<u8>) -> MockChain {
     let roles = MockHost::roles_with(subscriptions_trait::NAME, subscriptions::PROGRAM);
     let mut chain = MockChain::founded(roles);
-    identity_contract::mock::answer_identity(&chain);
+    identity_role::mock::answer_identity(&chain);
     chain.seat::<crate::Chat>(crate::PROGRAM);
     chain.seat::<conversations::Conversations>(conversations::PROGRAM);
     chain.seat::<subscriptions::Subscriptions>(subscriptions::PROGRAM);
@@ -422,62 +421,4 @@ fn a_room_hears_on_when_the_program_it_hears_is_renamed() {
     run(&chain, ADA, &hear("general", "@o/feeds/3", false)).unwrap();
     assert!(heard_by(&chain, "general").is_empty());
     assert!(!subscribed(&chain, "@o/feeds/3"));
-}
-
-#[test]
-fn whoever_may_change_a_room_has_it_hear_by_the_trait_and_nobody_else() {
-    use rooms_trait::{Op as Asked, Query as Question, Reply as Told};
-    let chain = chain();
-    let hears = |key: &[u8], on| {
-        let hear = Asked::Hear {
-            room: "general".into(),
-            address: FEED.into(),
-            on,
-        };
-        let sealed = Sealed::of::<Asked>(&hear);
-        let ran = chain.submit(Origin::Signed(key.to_vec()), crate::PROGRAM, &sealed);
-        ran.map(drop).map_err(|refusal| refusal.code)
-    };
-    let rooms = |question: Question| {
-        let sealed = Sealed::of::<Asked>(&question);
-        let told: Told = chain.query(crate::PROGRAM, &sealed).unwrap();
-        let Told::Rooms(rooms) = told else {
-            panic!("the trait answers rooms by name: {told:?}")
-        };
-        let ids = rooms.items.into_iter().map(|room| room.id);
-        ids.collect::<Vec<_>>()
-    };
-    let heard_in = || {
-        rooms(Question::HeardIn {
-            address: FEED.into(),
-            page: PageRequest::every(),
-        })
-    };
-    assert_eq!(
-        hears(BO, true),
-        Err(::program::code::UNAUTHORIZED.to_owned())
-    );
-    assert!(heard_in().is_empty());
-    hears(ADA, true).unwrap();
-    assert_eq!(heard_in(), ["general"]);
-    assert_eq!(heard_by(&chain, "general"), [FEED]);
-    hears(ADA, false).unwrap();
-    assert!(heard_in().is_empty());
-    let named = Question::Named {
-        starts: "mak".into(),
-        page: PageRequest::every(),
-    };
-    assert_eq!(rooms(named), ["makers"]);
-}
-
-#[test]
-fn a_hear_by_the_trait_is_told_as_chats_own_is() {
-    let asked = rooms_trait::Op::Hear {
-        room: "general".into(),
-        address: FEED.into(),
-        on: true,
-    };
-    let sealed = Sealed::of::<rooms_trait::Op>(&asked).bytes();
-    let own = crate::describe(&hear("general", FEED, true));
-    assert_eq!(crate::describe_by_trait(&sealed), Some(own));
 }

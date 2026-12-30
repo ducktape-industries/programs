@@ -75,6 +75,7 @@ pub fn warning(op: &Op) -> Description {
         | Op::ChangeOptional { .. }
         | Op::Grants { .. }
         | Op::ChangeGrants { .. }
+        | Op::Permit { .. }
         | Op::Allow { .. }
         | Op::ChangeAllowed { .. }
         | Op::Attach { .. }

@@ -9,13 +9,14 @@ license.workspace = true
 
 [dependencies]
 abi = { workspace = true }
-awaits-contract = { path = "../../system/awaits/contract" }
+awaits-role = { path = "../../roles/awaits" }
 borsh = { workspace = true }
 contract = { package = "halo-extension-transcripts-contract", path = "../contract" }
 describe = { path = "../../sdk/describe" }
 halo-queue = { path = "../../lib/halo-queue" }
+placed-trait = { path = "../../traits/placed" }
 program = { path = "../../sdk/program" }
-programs-contract = { path = "../../system/programs/contract" }
+programs-role = { path = "../../roles/programs" }
 store = { path = "../../sdk/store" }
 transcripts-trait = { path = "../../traits/transcripts" }
 

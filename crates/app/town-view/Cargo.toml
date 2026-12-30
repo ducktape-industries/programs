@@ -15,20 +15,20 @@ serde.workspace = true
 futures.workspace = true
 town-contract = { path = "../town/contract" }
 town-session-client = { path = "../town-session-client" }
-blobs-contract = { path = "../../system/blobs/contract" }
+blobs-role = { path = "../../roles/blobs" }
 ducklink = { workspace = true }
 # where an agent's open conversations are held, and the room it is met in
 agents-trait = { path = "../../traits/agents" }
 messaging-trait = { path = "../../traits/messaging" }
 rooms-trait = { path = "../../traits/rooms" }
-identity-contract = { path = "../../system/identity/contract" }
+identity-role = { path = "../../roles/identity" }
 files-trait = { path = "../../traits/files" }
 sessions-trait = { path = "../../traits/sessions" }
 store = { path = "../../sdk/store" }
 file-reads = { path = "../../lib/file-reads" }
-ownership-contract = { path = "../../system/ownership/contract" }
+ownership-role = { path = "../../roles/ownership" }
 serde_json.workspace = true
-# the blob town's own page is held as
+# the blob town's own page is held as, and the role of whoever holds it
 abi.workspace = true
 
 [build-dependencies]
@@ -40,6 +40,3 @@ rides = "town"
 
 [dev-dependencies]
 town = { path = "../town" }
-blobs = { path = "../../system/blobs" }
-identity = { path = "../../system/identity" }
-ownership = { path = "../../system/ownership" }

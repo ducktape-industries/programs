@@ -129,7 +129,7 @@ fn a_handoff_is_found_by_who_handed_it_until_the_taker_takes_it_back() {
 fn an_account_is_a_person_or_an_agent_as_identity_says_here_or_over_a_link() {
     let listens = || Ok(Hears::Listens);
     let agent = Nature::Agent {
-        standing: identity_contract::Standing::Active,
+        standing: identity_role::Standing::Active,
     };
     assert_eq!(who_is(Some(Nature::Person), listens).unwrap(), Who::Person);
     assert_eq!(

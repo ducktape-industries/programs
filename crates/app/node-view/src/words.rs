@@ -3,75 +3,31 @@
 //! What a vote does in words is `voting.rs`'s, a validator's status word `row.rs`'s.
 use halo_contract::{Capability, Share};
 use node_wire::traffic::{Peer, PeerPath};
-use valset_contract::{Candidates, GOES_ON_WITH_ONE_AWAY, Seating};
+use validators_role::GOES_ON_WITH_ONE_AWAY;
 use view::block_clock::BlockClock;
+use view::design::bytes;
 use view::prelude::*;
 
 use crate::Unheard;
+use crate::candidates::{Candidates, ENOUGH};
 use crate::computers::Seat;
 use crate::limits::{KINDS, Kind};
+use crate::queries::Seating;
 use crate::storage::Growth;
 
 pub(crate) const NO_VALUE: &str = "—";
 pub(crate) const IN_SYNC: Words = crate::sentences::in_sync_in_text;
 
-pub(crate) const COUNTING: Words = crate::sentences::older_files_are_still_being;
 pub(crate) const REMOVE_THEN: Words = crate::sentences::nothing_has_to_be_done_on_it;
 pub(crate) const STAYS: Words = crate::sentences::only_validator_stays;
 pub(crate) const NOBODY_ASKED_ONCE_SEATED: Words = crate::sentences::its_key_is_on_no;
 pub(crate) const KEEPS_A_FULL_COPY: Words = crate::sentences::it_keeps_full_copy;
-
-pub(crate) fn saved(name: &str) -> String {
-    say!(settings_of_name_saved, name)
-}
-
-pub(crate) fn only_listed(why: &str) -> String {
-    say!(storage_was_voted_for_when, why)
-}
-
-pub(crate) fn once(copies: u32) -> String {
-    match copies {
-        0 => say!(never_validators_keep_every_file).to_owned(),
-        1 => say!(n1_storage_has_it).to_owned(),
-        copies => say!(copies_storages_have_it, copies),
-    }
-}
-
-pub(crate) fn rule(copies: u32) -> String {
-    match copies {
-        0 => say!(validators_keep_every_file).to_owned(),
-        copies => say!(validators_delete_file_once, copies),
-    }
-}
-
-/// What the people asked to add a storage read of it, a line each, the first over all they see of it.
-pub(crate) fn asks_to_add(name: &str, kind: &str, computer: &str, copies: u32) -> String {
-    let rule = match copies {
-        0 => say!(deleting_stays_as_none_now).to_owned(),
-        copies => say!(deleting_stays_as_copies_now, copies),
-    };
-    let lines = [
-        say!(adds_storage_name, name),
-        say!(kind_is_run_by_computer, kind, computer),
-        rule,
-        say!(storage_can_be_taken_out_again).to_owned(),
-    ];
-    lines.join("\n")
-}
 
 pub(crate) fn app_updated_first(program: &str) -> String {
     say!(
         network_has_yet_to_let_app,
         app = design::program_name(program)
     )
-}
-
-pub(crate) fn not_filled(title: &str) -> String {
-    say!(title_is_not_filled_in, title)
-}
-
-pub(crate) fn name_taken(name: &str) -> String {
-    say!(name_is_taken_by_another, name)
 }
 
 pub(crate) fn short_names(programs: &[String]) -> String {
@@ -96,77 +52,6 @@ pub(crate) fn grown(growth: &Growth) -> (String, String) {
     );
     let rate = say!(hourly_h, hourly = change(hourly));
     (rate, format!("{since} · {lasts}"))
-}
-
-pub(crate) fn update_first(programs: &[String]) -> String {
-    let names = short_names(programs);
-    say!(names_still_reads_files_in, names, count = programs.len())
-}
-
-pub(crate) fn only_one(name: &str) -> String {
-    say!(only_name_has_these_files, name)
-}
-
-pub(crate) fn has(held: u64, lacked: u64) -> String {
-    match lacked {
-        0 => say!(has_held, held = bytes(held)),
-        lacked => say!(
-            has_held_lacks_lacked,
-            held = bytes(held),
-            lacked = bytes(lacked)
-        ),
-    }
-}
-
-pub(crate) fn pieces(blobs: u64, held: u64) -> String {
-    let pieces = say!(pieces, blobs);
-    say!(held_in_pieces, held = bytes(held), pieces)
-}
-
-pub(crate) fn stopped_meanwhile(free: Option<u64>, stands_in: Option<&str>) -> String {
-    let older = match stands_in {
-        Some(name) => say!(older_files_open_from_name, name),
-        None => say!(older_files_do_not_open).to_owned(),
-    };
-    match free {
-        Some(free) => say!(network_keeps_running_with_free, free = bytes(free), older),
-        None => say!(network_keeps_running_and_new, older),
-    }
-}
-
-pub(crate) fn taken_out(name: &str) -> String {
-    say!(take_storage_name_off_list, name)
-}
-
-pub(crate) fn taken_out_safe(other: Option<&str>) -> String {
-    let who = other.unwrap_or(say!(this_node));
-    say!(who_has_every_file_so, who)
-}
-
-pub(crate) fn taken_out_lost(name: &str, alone: u64) -> String {
-    say!(up_to_alone_of_what, alone = bytes(alone), name)
-}
-
-pub(crate) fn keep_them_open(other: Option<&str>) -> String {
-    match other {
-        Some(other) => say!(to_keep_them_open_wait, other),
-        None => say!(to_keep_them_open).to_owned(),
-    }
-}
-
-pub(crate) fn fewer(left: u32, now: u32) -> String {
-    match left {
-        0 => say!(validators_keep_every_file_from).to_owned(),
-        left => say!(validators_will_delete_file_once, left, now),
-    }
-}
-
-pub(crate) fn not_enough(free: u64) -> String {
-    say!(this_node_has_free_free, free = bytes(free))
-}
-
-pub(crate) fn fetches(back: u64) -> String {
-    say!(each_validator_fetches_files_it, back = bytes(back))
 }
 
 pub(crate) fn pulse(answering: bool) -> &'static str {
@@ -213,20 +98,6 @@ pub(crate) fn unheard(why: Unheard) -> &'static str {
         Unheard::NotVoting => say!(node_this_app_is_connected),
         Unheard::NoNetwork => say!(this_node_doesnt_report_its),
     }
-}
-
-pub(crate) fn bytes(bytes: u64) -> String {
-    const UNITS: [&str; 6] = ["KiB", "MiB", "GiB", "TiB", "PiB", "EiB"];
-    if bytes < 1024 {
-        return say!(bytes_b, bytes);
-    }
-    let mut value = bytes as f64 / 1024.;
-    let mut unit = 0;
-    while value >= 1024. && unit + 1 < UNITS.len() {
-        value /= 1024.;
-        unit += 1;
-    }
-    format!("{value:.1} {}", UNITS[unit])
 }
 
 pub(crate) fn change(bytes_changed: i128) -> String {
@@ -280,21 +151,26 @@ pub(crate) fn refused(why: &str) -> String {
 }
 
 pub(crate) fn why_enough(stands: &Candidates) -> String {
-    let (validators, enough) = (stands.validators, stands.enough);
+    let validators = stands.validators;
     let has = match validators {
         1 => say!(network_has_one_validator).to_owned(),
         few if few < GOES_ON_WITH_ONE_AWAY as u64 => say!(network_has_few_validators, validators),
         _ => say!(network_has_validators, validators),
     };
-    format!("{has} {}", say!(with_enough_network_goes_on, enough))
+    format!(
+        "{has} {}",
+        say!(with_enough_network_goes_on, enough = ENOUGH)
+    )
 }
 
 pub(crate) fn needs_no_vote(stands: &Candidates) -> String {
-    let enough = stands.enough;
     let why = match stands.validators {
         1 => {
-            let one = say!(one_validator_is_enough, enough);
-            format!("{one} {}", say!(with_enough_network_goes_on, enough))
+            let one = say!(one_validator_is_enough, enough = ENOUGH);
+            format!(
+                "{one} {}",
+                say!(with_enough_network_goes_on, enough = ENOUGH)
+            )
         }
         _ => why_enough(stands),
     };
@@ -476,9 +352,13 @@ pub(crate) fn for_whom(others: Vec<String>, for_its_owner: bool) -> String {
     }
 }
 
-pub(crate) fn cannot(name: &str, whys: &[String], is_here: bool) -> String {
+pub(crate) fn cannot(name: &str, whys: &[String], unsaid: &[Capability], is_here: bool) -> String {
     if whys.is_empty() {
-        return say!(name_cannot_do_this_yet, name);
+        let each: Vec<String> = unsaid
+            .iter()
+            .map(|power| power.as_str().to_owned())
+            .collect();
+        return say!(name_cannot_do_this_yet, name, lacks = each.join(", "));
     }
     let whys = whys.join(". ");
     match is_here {

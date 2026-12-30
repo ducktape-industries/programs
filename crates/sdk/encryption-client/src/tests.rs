@@ -2,9 +2,10 @@
 use std::collections::BTreeSet;
 
 use encryption_contract::{
-    Ask, COPY, CopyState, DAMAGED, KEY_BEHIND, KeyCopy, NO_KEY, NOT_ALLOWED, Op, Opener, Owed,
-    PageRequest, Public, Query, Reply, Resource, SCHEME, Until, Work,
+    COPY, CopyState, KeyCopy, Op, Opener, Owed, PageRequest, Public, Query, Reply, Resource,
+    SCHEME, Work,
 };
+use encryption_role::{Ask, DAMAGED, KEY_BEHIND, NO_KEY, NOT_ALLOWED, Until};
 use program::abi;
 use rig::Network;
 use thing_keys::ThingKey;

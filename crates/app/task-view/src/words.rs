@@ -1,12 +1,12 @@
 //! How a task, an account and a time are said on screen, the route that opens a task and the task a
 //! link names.
 use conversation::document::{self, Mentions};
-use forge_contract::Named;
 use messaging_trait::parse_message;
 use view::App;
 use view::accounts::Principal;
 use view::design;
 use view::faces::Faces;
+use working_view::Kinds;
 
 const A_DAY: u64 = 86_400_000;
 
@@ -64,20 +64,12 @@ pub fn route_of(route: &str) -> Option<u32> {
     landing_of(route).map(|(task, _)| task)
 }
 
-pub(crate) fn change_named(link: &str) -> Option<String> {
+/// A change by its repository and number, where a link leads to the change itself.
+pub(crate) fn change_named(link: &str, kinds: &Kinds) -> Option<String> {
     let link = ducklink::Link::parse(link).ok()?;
-    let is_forges = link.program.rsplit('/').next() == Some("forge");
-    let (repo, number) = forge_contract::change_link(&link.tail)?;
-    is_forges.then(|| format!("{repo} #{number}"))
-}
-
-/// Whether a link into forge leads to a change or to something said of one.
-pub(crate) fn is_in_a_change(link: &ducklink::Link) -> bool {
-    let named = Named::read(&link.tail);
-    matches!(
-        named,
-        Some((_, Named::Change { .. } | Named::Message { .. }))
-    )
+    let change = kinds.change(&link)?;
+    let leads_to_it = change.message.is_none();
+    leads_to_it.then(|| format!("{} #{}", change.repo, change.n))
 }
 
 /// One visit to a task, as its place in the window's history names it.
@@ -217,25 +209,19 @@ mod tests {
     #[test]
     fn a_change_is_called_by_its_repository_and_number_and_nothing_else_is() {
         let at = "duck://duckpond-725bcad1/@ducktape-industries";
-        let named = |tail: &str| change_named(&format!("{at}/{tail}"));
+        let named = |tail: &str| change_named(&format!("{at}/{tail}"), &crate::tests::kinds());
         assert_eq!(
             named("forge/programs/change/2783").as_deref(),
             Some("programs #2783")
         );
-        for other in ["forge/programs", "task/2783", "chat/qa/9"] {
+        for other in [
+            "forge/programs",
+            "forge/programs/change/2783/4",
+            "task/2783",
+            "chat/qa/9",
+        ] {
             assert_eq!(named(other), None, "{other}");
         }
-    }
-
-    #[test]
-    fn a_message_said_of_a_change_is_in_it_and_a_tag_is_not() {
-        let at = "duck://duckpond-725bcad1/@ducktape-industries/forge/programs";
-        let is_in_one = |below: &str| {
-            let link = ducklink::Link::parse(&format!("{at}/{below}")).expect("a link");
-            is_in_a_change(&link)
-        };
-        assert!(is_in_one("change/2783") && is_in_one("change/2783/4"));
-        assert!(!is_in_one("ref/refs/tags/v1") && !is_in_one("src/lib.rs"));
     }
 
     #[test]

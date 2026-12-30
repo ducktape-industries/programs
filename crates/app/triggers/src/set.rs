@@ -1,8 +1,8 @@
 //! What people and agents do with a trigger: set one, set one in place of another, and end one. One that
 //! stands goes on under the new id of a program it names.
 use ::program::{AccountNumber, Error, ExecCtx, QueryCtx, invalid, unauthorized, wrong_state};
-use identity_contract::AsksAccount as _;
-use ownership_contract::{Party, acts_for, network_owners};
+use identity_role::AsksAccount as _;
+use ownership_role::operates;
 use subscriptions_trait::{Hears, seated, subscribe, unsubscribe};
 
 use crate::figures::{self, are_of_the_same};
@@ -189,7 +189,7 @@ fn standing(ctx: &QueryCtx, id: TriggerId) -> Result<Trigger, Error> {
 fn may_end(ctx: &ExecCtx, trigger: &Trigger) -> Result<(), Error> {
     let by = ctx.sender_account()?;
     let is_its_own = trigger.set.by == by || trigger.terms.wake.contains(&by);
-    if is_its_own || is_an_owner(ctx, by)? {
+    if is_its_own || operates(ctx, by)? {
         return Ok(());
     }
     Err(unauthorized(format!(
@@ -197,13 +197,6 @@ fn may_end(ctx: &ExecCtx, trigger: &Trigger) -> Result<(), Error> {
         trigger.id,
         ctx.ask_account_to_sign(trigger.set.by, "this op")?
     )))
-}
-
-fn is_an_owner(ctx: &QueryCtx, account: AccountNumber) -> Result<bool, Error> {
-    match network_owners(ctx)? {
-        Some(owners) => acts_for(ctx, &Party::Group(owners), account),
-        None => Ok(false),
-    }
 }
 
 pub(crate) fn end(ctx: &ExecCtx, id: TriggerId) -> Result<(), Error> {

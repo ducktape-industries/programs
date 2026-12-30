@@ -1,0 +1,13 @@
+[package]
+name = "identity-role"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[dependencies]
+program = { path = "../../sdk/program" }
+store = { path = "../../sdk/store" }
+abi = { workspace = true }
+borsh = { workspace = true }
+# how a name is cut into the words it is found by, as every search cuts a text
+words = { path = "../../lib/words" }

@@ -51,7 +51,7 @@ pub(crate) fn tell_soon(ctx: &ExecCtx, account: AccountNumber) -> Result<(), Err
         account,
         after: None,
     };
-    scheduler_contract::again_next_block(ctx, &from_the_first)
+    scheduler_role::again_next_block(ctx, &from_the_first)
 }
 
 /// Tells a page of owners. Only a run the scheduler makes books the next, so whoever else sends it
@@ -66,7 +66,7 @@ pub(crate) fn tell_owners(
     match left.filter(|_| is_booked) {
         Some(after) => {
             let after = Some(after);
-            scheduler_contract::again_next_block(ctx, &Op::TellOwners { account, after })
+            scheduler_role::again_next_block(ctx, &Op::TellOwners { account, after })
         }
         None => Ok(()),
     }

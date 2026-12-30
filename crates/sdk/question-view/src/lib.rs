@@ -4,8 +4,8 @@
 use std::rc::Rc;
 
 use borsh::{BorshDeserialize, BorshSerialize};
+use questions_trait::act;
 pub use questions_trait::{Opened, Talk};
-use questions_trait::{act, ask};
 use serde::{Deserialize, Deserializer, Serialize, Serializer};
 use view::design::sentence;
 use view::methods::{HostRandom, Submitted};
@@ -176,8 +176,8 @@ pub fn look<V: 'static>(
     };
     let (asked, message_id) = (question.clone(), question.message_id.clone());
     let (held, mut landed) = (at.clone(), Some(landed));
-    let standing = cx.watch(ask::Put { message_id }, move |view, put, cx| {
-        let Some(opened) = put.ok().flatten() else {
+    let standing = cx.watch(asked_under(message_id), move |view, said, cx| {
+        let Some(opened) = said.ok().and_then(stands_in) else {
             return;
         };
         let still = held(view).filter(|asking| asking.in_doubt() == Some(&question));
@@ -221,17 +221,34 @@ fn end(asking: Option<&mut Asking>, question: Option<&Question>, asked: &Asked) 
     };
 }
 
+fn asked_under(message_id: String) -> messaging_trait::ask::Message {
+    messaging_trait::ask::Message {
+        message_id,
+        reader: None,
+    }
+}
+
+fn stands_in(question: Option<messaging_trait::Message>) -> Option<Opened> {
+    let at = question?.at.resource;
+    Some(Opened { at })
+}
+
 /// Sends `question` once and says how it went.
 pub async fn send(host: Host, question: &Question, talk: Talk) -> Asked {
     let sent = host.send(act_of(question, talk)).await;
     settled(host, question, sent).await
 }
 
+/// A question with no words opens the conversation alone.
 pub fn act_of(question: &Question, talk: Talk) -> act::Ask {
+    let blocks = match question.text.is_empty() {
+        true => Vec::new(),
+        false => messaging_trait::parse_message(&question.text),
+    };
     act::Ask {
         agent: question.agent,
         message_id: question.message_id.clone(),
-        blocks: messaging_trait::parse_message(&question.text),
+        blocks,
         talk,
     }
 }
@@ -260,7 +277,7 @@ pub async fn settled(host: Host, question: &Question, sent: Result<Submitted, Er
 
 /// The conversation a question opened, once it did.
 pub async fn put(host: &Host, message_id: String) -> Result<Option<Opened>, Error> {
-    host.query(ask::Put { message_id }).await
+    host.query(asked_under(message_id)).await.map(stands_in)
 }
 
 fn message_id(bytes: &[u8]) -> String {

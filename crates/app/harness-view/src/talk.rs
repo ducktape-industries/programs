@@ -89,7 +89,8 @@ impl Newest {
     /// Asked for the reply forming first: whatever ended before the answer is in the frames asked
     /// for after it. `last` is the last reply that was read, over where none forms.
     async fn read(host: Host, thread: u64, laid: u64, last: Option<u64>) -> Result<Self, Error> {
-        let forming = working_view::reply_forming(&host, thread).await?;
+        let forming = harness_contract::ask::ReplyForming { thread };
+        let forming = host.query(forming).await?;
         let (frames, gists) = run(host, thread, (laid + 1, laid + NEWEST)).await?;
         let is_all = (frames.len() as u64) < NEWEST;
         let next = forming.or(last.map(|last| last + 1));
@@ -126,7 +127,6 @@ pub(crate) struct Talk {
     noted: Wanted<Option<Span>>,
     drawn: Option<Span>,
     following: Option<Task<()>>,
-    reading_waits: Option<Task<()>>,
     reading_frames: Option<Task<()>>,
     reading_newest: Option<Task<()>>,
     /// Whether the conversation moved since that was asked.
@@ -196,7 +196,6 @@ impl Talk {
             noted,
             drawn: None,
             following: None,
-            reading_waits: None,
             reading_frames: None,
             reading_newest: None,
             is_behind: false,
@@ -501,7 +500,6 @@ impl Talk {
             (Err(refusal), None) => self.transcript = Loadable::Failed(refusal),
         }
         cx.notify();
-        self.read_waits(cx);
         self.read_unread(cx);
         self.read_beside(cx);
     }
@@ -608,28 +606,6 @@ impl Talk {
             shown.joined(frames);
         }
         self.keep_told();
-    }
-
-    fn read_waits(&mut self, cx: &mut Context<Self>) {
-        let Some(thread) = self.shown().map(|shown| shown.thread.clone()) else {
-            return;
-        };
-        let waits = read::waits(cx.host(), thread);
-        self.reading_waits = Some(cx.land(waits, |talk, waits, cx| {
-            let Some(shown) = shown_mut(&mut talk.transcript) else {
-                return;
-            };
-            match waits {
-                Ok(waits) if shown.waits.as_ref() == Some(&waits) => {}
-                Ok(waits) => {
-                    shown.waits = Some(waits);
-                    cx.notify();
-                }
-                Err(refusal) => {
-                    log_refused(&cx.host(), "the conversation's open model calls", &refusal);
-                }
-            }
-        }));
     }
 
     fn drew(&self, seq: u64) {

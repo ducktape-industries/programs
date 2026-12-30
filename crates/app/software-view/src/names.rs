@@ -75,9 +75,8 @@ pub fn words<'a>(
 }
 
 pub async fn renames(host: &Host, height: u64) -> Result<BTreeMap<String, String>, Error> {
-    let renames = programs_contract::ask::Renames(height);
-    let renames = host.query_where_known(renames).await?;
-    Ok(renames.into_iter().flatten().collect())
+    let renames = host.query(programs_role::ask::Renames(height)).await?;
+    Ok(renames.into_iter().collect())
 }
 
 pub fn runs_as<'a>(name: &'a str, renames: &'a BTreeMap<String, String>) -> &'a str {

@@ -6,7 +6,7 @@ use std::collections::BTreeSet;
 
 use ::program::{Ctx, Error, ExecCtx, QueryCtx, all, unauthorized};
 use borsh::{BorshDeserialize, BorshSchema, BorshSerialize};
-use scheduler_contract::When;
+use scheduler_role::When;
 use store::{Batch, Item, LISTED};
 
 use crate::agents::thread;

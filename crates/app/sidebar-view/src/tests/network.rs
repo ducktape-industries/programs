@@ -153,27 +153,27 @@ impl Network {
         says: &[&'static str],
         labels: &[&'static str],
     ) -> Network {
-        let entry = |program: &&'static str, code| programs::Entry {
+        let entry = |program: &&'static str, code| programs_role::Entry {
             program: (*program).to_owned(),
             code: BlobId::Sha256(code),
             params: Vec::new(),
         };
         let says = says.iter().map(|program| entry(program, SAYS));
         let labels = labels.iter().map(|program| entry(program, LABELS));
-        let running: Vec<programs::Entry> = says.chain(labels).collect();
+        let running: Vec<programs_role::Entry> = says.chain(labels).collect();
         cx.host().handle::<Asked<Programs>>(move |query| {
             Ok(match query {
-                programs::Query::Roster => programs::Reply::Roster {
+                programs_role::Query::Roster => programs_role::Reply::Roster {
                     height: 1,
                     programs: running.clone(),
                     views: Vec::new(),
                 },
-                programs::Query::Renames(_) => programs::Reply::Renames(Vec::new()),
-                programs::Query::Program(program) => programs::Reply::Program {
+                programs_role::Query::Renames(_) => programs_role::Reply::Renames(Vec::new()),
+                programs_role::Query::Program(program) => programs_role::Reply::Program {
                     height: 1,
                     entry: running.iter().find(|one| one.program == program).cloned(),
                 },
-                programs::Query::Views { .. } => view::testing::no_view_alone(),
+                programs_role::Query::Names { names, .. } => programs_role::mock::held(names, None),
                 other => panic!("unexpected query: {other:?}"),
             })
         });

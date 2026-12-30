@@ -21,5 +21,6 @@ pub(crate) const MOVES: &[Move] = &[
 ];
 
 pub(crate) fn carry_on(ctx: &ExecCtx) -> Result<(), Error> {
+    crate::hearing::hear_identity(ctx);
     moves::carry_on(ctx, MOVES, &Op::CarryOn)
 }

@@ -2,7 +2,7 @@
 //! guard's policy deciding each write beneath it, and a guarded folder moving and going with its
 //! records.
 use ::program::{MockChain, Origin, Roles, code};
-use identity_contract::mock::Profiles as _;
+use identity_role::mock::Profiles as _;
 
 use super::*;
 use crate::state::GUARDED;
@@ -78,6 +78,58 @@ fn write_with(
 
 pub(super) fn guard(chain: &MockChain, key: &[u8], path: &str) -> Result<(), String> {
     run(chain, key, &Op::Guard { path: path.into() })
+}
+
+fn by_trait(
+    chain: &MockChain,
+    key: &[u8],
+    changes: Vec<files_trait::Change>,
+) -> Result<files_trait::Snapshot, String> {
+    let commit = files_trait::Op::Commit(files_trait::Commit {
+        base: None,
+        message: "work".into(),
+        changes,
+    });
+    let sent = ::program::within::Sealed::of::<files_trait::Op>(&commit);
+    let answer = chain.submit(signed(key), PROGRAM, &sent);
+    answer
+        .map(|snapshot| abi::decode(&snapshot).unwrap())
+        .map_err(|refusal| refusal.code)
+}
+
+#[test]
+fn a_commit_by_the_files_trait_keeps_a_path_to_its_owner_by_the_key_the_trait_names() {
+    let chain = chain();
+    let chunk = chain.put_blob(CHUNK, ADA.to_vec()).unwrap();
+    let keep = |path: &str| files_trait::Change::Keep { path: path.into() };
+    let put = files_trait::Change::Put {
+        path: "/docs/a".into(),
+        exec: false,
+        meta: BTreeMap::new(),
+        size: ADA.len() as u64,
+        blobs: vec![chunk],
+    };
+    let made = by_trait(&chain, ADA, vec![put, keep("/docs/a")]).unwrap();
+    assert_eq!(guarded(&chain, "/docs/a").as_deref(), Some("/docs/a"));
+    assert_eq!(
+        files_trait::item("/docs/a"),
+        GUARDED.key(&"/docs/a".to_owned())
+    );
+    let kept = record(&chain, "/docs/a").expect("ownership has it by the trait's key");
+    assert_eq!(kept.owner, ownership::Party::Account(1));
+    assert_eq!(write(&chain, BO, "/docs/a"), Err(code::UNAUTHORIZED.into()));
+
+    assert_eq!(
+        by_trait(&chain, BO, vec![keep("/docs")]),
+        Err(code::UNAUTHORIZED.into()),
+        "a path is kept by its owner alone"
+    );
+    assert_eq!(
+        by_trait(&chain, ADA, vec![keep("/docs")]),
+        Ok(made),
+        "nothing of the tree changed, so no snapshot is made"
+    );
+    assert_eq!(write(&chain, BO, "/docs/b"), Err(code::UNAUTHORIZED.into()));
 }
 
 fn guarded(chain: &MockChain, path: &str) -> Option<String> {
@@ -631,4 +683,20 @@ fn recording_owners_by_hand_is_refused_as_a_guard_has_its_own_from_the_start() {
     let refused = chain().submit(signed(BO), PROGRAM, &adopt).unwrap_err();
     assert_eq!(refused.code, code::INVALID_INPUT);
     assert!(refused.message.contains("on record as it is made"));
+}
+
+#[test]
+fn a_path_with_an_owner_is_named_by_its_key_and_opens_there() {
+    let ctx = MockHost::default().query(MockHost::env(PROGRAM));
+    let named = |key: Vec<u8>| {
+        let what = resource_trait::What::Item { key };
+        <Files as resource_trait::Resources>::describe(&ctx, what).unwrap()
+    };
+    let label = named(guard_key("/shared/docs/a.md"))
+        .unwrap()
+        .label
+        .unwrap();
+    assert_eq!(label.title, "/shared/docs/a.md");
+    assert_eq!(label.path, ["shared", "docs", "a.md"]);
+    assert_eq!(named(b"else".to_vec()), None);
 }

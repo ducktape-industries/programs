@@ -233,45 +233,87 @@ fn a_program_that_does_not_run_is_refused_and_one_that_is_gone_is_taken_back() {
 }
 
 #[test]
-fn what_an_account_chose_and_received_goes_by_the_trait_as_by_its_own_ops() {
+fn how_far_an_account_was_shown_its_notices_goes_by_the_trait_as_by_its_own_op() {
     use notifications_trait::{Op as Asked, Query as Question, Reply as Answer};
     let chain = chain();
     tell(&chain, telling("t", 1, Actor::System, vec![quiet(1, POST)]));
-    let sends = |origin: Origin, op: &Asked| {
-        let sent = chain.submit(origin, PROGRAM, &Sealed::of::<Asked>(op));
-        sent.map(drop).map_err(|refusal| refusal.code)
+    let told = |origin: Origin, after: Option<u64>| {
+        let question = Question::Told {
+            account: 1,
+            after,
+            limit: None,
+        };
+        chain.query_as::<_, Answer>(origin, PROGRAM, &Sealed::of::<Asked>(&question))
     };
-    let alert_me_of = Asked::AlertMeOf {
-        program: REPORTER.into(),
-        reasons: vec![defined(ANSWER)],
+    let received = |after| match told(signed(ADA), after).unwrap() {
+        Answer::Told(page) => page.received,
+        other => panic!("Told answers a page: {other:?}"),
     };
-    sends(signed(ADA), &alert_me_of).unwrap();
-    sends(signed(ADA), &Asked::Received { through: 1 }).unwrap();
-    assert_eq!(
-        asked(&chain, signed(ADA)).unwrap(),
-        [(REPORTER.to_owned(), defined(ANSWER))]
-    );
-    let answer = |origin: Origin, question: &Question| {
-        chain.query_as::<_, Answer>(origin, PROGRAM, &Sealed::of::<Asked>(question))
-    };
-    let received = Question::Received { account: 1 };
-    assert_eq!(
-        answer(signed(ADA), &received).unwrap(),
-        Answer::Received(Some(1))
-    );
-    let alerts = Question::Alerts {
-        account: 1,
-        page: PageRequest::default(),
-    };
-    let Answer::Alerts(alerts_of) = answer(signed(ADA), &alerts).unwrap() else {
-        panic!("Alerts answers what an account asked for")
-    };
-    assert_eq!(alerts_of.items.len(), 1);
-    for question in [&received, &alerts] {
-        let refused = answer(signed(b"nobody"), question).unwrap_err();
-        assert_eq!(refused.code, code::UNAUTHORIZED);
-    }
+    assert_eq!([None, Some(0)].map(received), [None, None]);
+    let shown = Sealed::of::<Asked>(&Asked::Received { through: 1 });
+    chain.submit(signed(ADA), PROGRAM, &shown).unwrap();
+    assert_eq!([None, Some(0)].map(received), [Some(1), Some(1)]);
+    let refused = told(signed(b"nobody"), None).unwrap_err();
+    assert_eq!(refused.code, code::UNAUTHORIZED);
     let own = crate::describe(&Op::Received { through: 1 });
     let said = Sealed::of::<Asked>(&Asked::Received { through: 1 }).bytes();
     assert_eq!(crate::describe_by_trait(&said), Some(own));
+}
+
+#[test]
+fn the_push_role_alone_is_told_of_each_ring_and_alert_and_what_took_one_back() {
+    use notifications_trait::{Op as Asked, Query as Question, Reply as Answer};
+    let chain = chain();
+    let ring = || noted(903, Some(Strength::Ring));
+    let alert = || noted(1, Some(Strength::Alert));
+    for (id, revision, relations) in [
+        ("t", 1, vec![alert(), ring()]),
+        ("q", 1, vec![noted(1, Some(Strength::Quiet))]),
+        ("t", 2, vec![ring()]),
+    ] {
+        tell(&chain, telling(id, revision, Actor::System, relations));
+    }
+    let asks = |origin: Origin, question: Question| {
+        chain.query_as::<_, Answer>(origin, PROGRAM, &Sealed::of::<Asked>(&question))
+    };
+    let push = || Origin::Program(PUSH.into());
+    let to_carry = |after, limit| {
+        let Answer::ToCarry(told) = asks(push(), Question::ToCarry { after, limit }).unwrap()
+        else {
+            panic!("ToCarry answers what is to be carried")
+        };
+        let woken = told.items.iter().map(|woken| woken.read().unwrap());
+        let woken = woken.map(|woken| (woken.number, woken.account, woken.strength, woken.ends));
+        (woken.collect::<Vec<_>>(), told.through, told.newest)
+    };
+    let all = vec![
+        (1, 1, Strength::Alert, None),
+        (2, 903, Strength::Ring, None),
+        (4, 1, Strength::Alert, Some(1)),
+    ];
+    assert_eq!(to_carry(0, 9), (all, 4, 4));
+    assert_eq!(
+        to_carry(2, 1),
+        (Vec::new(), 3, 4),
+        "a quiet one is passed by"
+    );
+    assert_eq!(to_carry(0, 0), (Vec::new(), 0, 4));
+
+    let told = || Question::Told {
+        account: 1,
+        after: Some(0),
+        limit: Some(1),
+    };
+    let to_carry = || Question::ToCarry { after: 0, limit: 9 };
+    let reporter = || Origin::Program(REPORTER.into());
+    assert!(asks(push(), told()).is_ok());
+    assert!(asks(signed(ADA), told()).is_ok());
+    for (other, question) in [
+        (reporter(), told()),
+        (reporter(), to_carry()),
+        (signed(ADA), to_carry()),
+    ] {
+        let refused = asks(other, question).unwrap_err();
+        assert_eq!(refused.code, code::UNAUTHORIZED);
+    }
 }

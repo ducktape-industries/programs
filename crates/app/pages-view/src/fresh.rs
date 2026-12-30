@@ -240,7 +240,7 @@ impl Pages {
         };
         let newest = parts
             .iter()
-            .map(|part| part.newest)
+            .filter_map(|part| part.newest)
             .max()
             .unwrap_or_default();
         let heard = self.open_page.talk.newest_heard.replace(newest);

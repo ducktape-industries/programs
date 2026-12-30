@@ -1,7 +1,7 @@
 //! The newest core this network can take: one a followed network sent, with whether its files are here
 //! yet, else the one the connected node offers (README).
 use release_contract::{Newest as Sent, State, What};
-use valset_contract::protocol::{Activation, Binary, Platform};
+use validators_role::protocol::{Activation, Binary, Platform};
 use view::prelude::*;
 
 use super::standing::{self, Newest};

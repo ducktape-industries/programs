@@ -5,6 +5,7 @@
 //!
 //! - [`members`]: the roster, Expo `app/(tabs)/members/index.tsx`.
 //! - [`member`]: one member, Expo `app/(tabs)/members/[number].tsx`.
+//! - [`own`]: the reader's own pages, what is done without their yes and what brings somebody in.
 //! - [`parts`]: what both screens draw the same way.
 //!
 //! Reads the model the desk reads ([`Members`]); writes only where the
@@ -14,10 +15,10 @@ use view::design::{Ladder, Nav};
 use view::prelude::*;
 
 use crate::Members;
-use crate::owned::{Owned, group_page, policy_page_of};
 
 mod member;
 mod members;
+mod own;
 mod parts;
 
 pub(crate) fn over_the_roster(view: &Members, cx: &Context<Members>) -> Nav {
@@ -32,11 +33,10 @@ pub(crate) fn over_the_roster(view: &Members, cx: &Context<Members>) -> Nav {
 
 pub(crate) fn render(view: &Members, ladder: &Ladder, cx: &mut Context<Members>) -> AnyElement {
     let theme = *cx.global::<Theme>();
-    let page = match (&view.owned, view.member()) {
-        (Owned::Group(group), _) => group_page(view, group, cx, ladder, &theme),
-        (Owned::Policy(id, policy), _) => policy_page_of(view, *id, policy, cx, ladder, &theme),
-        (Owned::Nothing, Some(member)) => member::page(view, member, cx, ladder, &theme),
-        (Owned::Nothing, None) => members::page(view, cx, ladder, &theme),
+    let page = match (crate::Own::of(*view.pages.top()), view.member()) {
+        (Some(own), _) => own::page(view, own, cx, ladder, &theme),
+        (None, Some(member)) => member::page(view, member, cx, ladder, &theme),
+        (None, None) => members::page(view, cx, ladder, &theme),
     };
     let pops = view.visits.pops(view.pages.depth());
     let screen = div()
@@ -50,6 +50,7 @@ pub(crate) fn render(view: &Members, ladder: &Ladder, cx: &mut Context<Members>)
         .text_type(ladder.body)
         .child(page)
         .child(view.told.tells("members-told", view.filtered(), cx))
+        .child(view.results.told(cx))
         .children(trust_view::told(view.trust_held(), cx));
     let screen = crate::trust::over(view, screen, ladder, &theme, cx);
     div()

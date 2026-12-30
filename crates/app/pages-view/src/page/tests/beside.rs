@@ -1,7 +1,10 @@
 use std::cell::RefCell;
 use std::collections::BTreeMap;
 
-use hierarchy_trait::{Query as Asks, Reply as Answers, Sits, Step};
+use hierarchy_trait::{
+    Child, Level, Listed, PageRequest, PageResponse as Listing, Query as Asks, Reply as Answers,
+    Sits, Stands, Step,
+};
 use pages::Titled;
 use view::wire::keyboard::{Key, Named};
 use view::wire::{Mark, Node, TextMark, TextRange};
@@ -38,33 +41,40 @@ fn placing(
         let level = levels.find(|(_, pages)| pages.contains(&page));
         level.map(|(above, _)| *above)
     };
-    let read = |address: &String| page_of(address).expect("a page");
+    let read = |child: &Child| match child {
+        Child::Resource(address) => page_of(address).expect("a page"),
+        Child::Folder(_) => panic!("a page is asked of alone"),
+    };
     Ok(match query {
-        Asks::Located { addresses } => {
-            let sits = |address: &String| {
+        Asks::Located { children } => {
+            let stands = |child: &Child| {
                 let mut within = Vec::new();
-                let mut page = read(address);
+                let mut page = read(child);
                 while let Some(parent) = above(page) {
                     within.insert(0, Step::Resource(at(parent)));
                     page = parent;
                 }
                 let position = Vec::new();
-                Some(Sits { within, position })
+                Stands::At(Sits { within, position })
             };
-            Answers::Located(addresses.iter().map(sits).collect())
-        }
-        Asks::Holds { addresses } => {
-            let holds = |address: &String| filed.contains_key(&read(address));
-            Answers::Holds(addresses.iter().map(holds).collect())
+            Answers::Located(children.iter().map(stands).collect())
         }
         Asks::Kept { addresses } => Answers::Kept(vec![None; addresses.len()]),
-        Asks::Beneath { address, .. } => {
-            let pages = filed.get(&read(&address)).cloned().unwrap_or_default();
-            Answers::Beneath(hierarchy_trait::PageRows {
-                items: pages.into_iter().map(at).collect(),
-                next: None,
-            })
+        Asks::Beneath { levels, .. } => {
+            let listing = |level: &Level| {
+                let Level::Under(child) = level else {
+                    panic!("what is under a page is asked for alone");
+                };
+                let pages = filed.get(&read(child)).cloned().unwrap_or_default();
+                Listing {
+                    height: 1,
+                    items: pages.into_iter().map(at).map(Listed::Resource).collect(),
+                    next: None,
+                }
+            };
+            Answers::Beneath(levels.iter().map(listing).collect())
         }
+        Asks::Emptying { .. } => panic!("Pages never asks how a folder is emptied"),
     })
 }
 
@@ -147,7 +157,8 @@ pub(super) fn titles(pages: &Entity<Pages>) -> Vec<String> {
 
 fn levels_read(cx: &TestAppContext) -> usize {
     let asked = cx.host().requests::<Asked<hierarchy_trait::Asked>>();
-    let level = |query: &&Asks| matches!(query, Asks::Beneath { .. });
+    let one = PageRequest::first(1);
+    let level = |query: &&Asks| matches!(query, Asks::Beneath { page, .. } if *page != one);
     asked.iter().filter(level).count()
 }
 
@@ -176,26 +187,27 @@ fn with_tasks(cx: &TestAppContext, filed: BTreeMap<PageId, Vec<PageId>>) {
     let host = cx.host();
     host.handle::<Asked<hierarchy_trait::Asked>>(move |query| {
         let mut answer = placing(&filed, query)?;
-        if let Answers::Beneath(rows) = &mut answer {
-            rows.items
-                .insert(0, "@ducktape-industries/task/7".to_owned());
-            rows.items.push("@ducktape-industries/task/8".to_owned());
-            rows.items.push("@ducktape-industries/task/9".to_owned());
+        if let Answers::Beneath(levels) = &mut answer {
+            let [first, second, third] =
+                [7, 8, 9].map(|n| Listed::Resource(format!("@ducktape-industries/task/{n}")));
+            for level in levels {
+                level.items.insert(0, first.clone());
+                level.items.extend([second.clone(), third.clone()]);
+            }
         }
         Ok(answer)
     });
-    host.handle::<Asked<programs_contract::Contract>>(|query| {
-        let programs_contract::Query::Program(program) = query else {
-            return Ok(view::testing::no_view_alone());
-        };
-        Ok(programs_contract::Reply::Program {
+    host.handle::<Asked<programs_role::Contract>>(|query| match query {
+        programs_role::Query::Program(program) => Ok(programs_role::Reply::Program {
             height: 3,
-            entry: Some(programs_contract::Entry {
+            entry: Some(programs_role::Entry {
                 program,
                 code: abi::BlobId::Sha256([1; 32]),
                 params: Vec::new(),
             }),
-        })
+        }),
+        programs_role::Query::Names { names, .. } => Ok(programs_role::mock::held(names, None)),
+        _ => Err(view::host::malformed("not asked in this test".to_owned())),
     });
     host.handle::<BlobSection>(|ask| {
         let section = (ask.name == ::program::schema::SECTION)

@@ -2,8 +2,10 @@ use ::program::implements::Called;
 use ::program::{BlobId, HashKind, Roles};
 use abi::open::Open;
 use crosspond_trait::mock;
-use identity_contract::{Being, Card, Crossing, FOREIGN, Face, HomeCard, Nature, RoleKey};
-use programs_contract::mock::Renamer;
+use identity_contract::{
+    Being, Card, Crossing, FOREIGN, HomeCard, Known, Nature, Reference, RoleKey,
+};
+use programs_role::mock::Renamer;
 
 use super::*;
 
@@ -51,7 +53,7 @@ pub(super) fn issue(store: &MockHost, link: u64, account: u64, name: &str) -> u6
     run(store, &as_crosspond(store), op).unwrap()
 }
 
-fn asked(store: &MockHost, query: Query) -> Reply {
+pub(super) fn asked(store: &MockHost, query: Query) -> Reply {
     let env = Env {
         roles: roles(),
         ..env(Origin::Root, None, 100)
@@ -181,16 +183,16 @@ fn a_linked_account_is_shown_with_its_network_so_nobody_takes_it_for_the_one_her
     let here = create(&store, ALICE, "eddy");
     let there = issue(&store, 1, 18, "eddy");
     let unnamed = issue(&store, 3, 18, "eddy");
-    let accounts = vec![here, there, unnamed];
-    let Reply::Faces(faces) = asked(&store, Query::Faces { accounts }) else {
-        panic!("Faces answers faces");
+    let are = [here, there, unnamed].map(Reference::Account).to_vec();
+    let Reply::Known(known) = asked(&store, Query::Who { are }) else {
+        panic!("Who answers what is known of each");
     };
-    let faces: Vec<Face> = (faces.into_iter().flatten())
-        .map(|face| face.read().unwrap())
+    let known: Vec<Known> = (known.into_iter().flatten())
+        .map(|known| known.read().unwrap())
         .collect();
-    let homes: Vec<Option<&str>> = faces.iter().map(|face| face.home.0.as_deref()).collect();
+    let homes: Vec<Option<&str>> = known.iter().map(|known| known.home.as_deref()).collect();
     assert_eq!(homes, [None, Some("there"), None]);
-    let called: Vec<String> = faces.iter().map(Face::called).collect();
+    let called: Vec<String> = known.iter().map(Known::called).collect();
     assert_eq!(called, ["eddy", "there/eddy", "link 3/eddy"]);
     let reader = Env {
         roles: roles(),

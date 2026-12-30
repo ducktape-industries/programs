@@ -243,9 +243,9 @@ impl Studio {
 
     fn commits(&self) -> Vec<(Option<Snapshot>, Vec<Change>)> {
         let ops = self.ada.cx.host().requests::<Files>().into_iter();
-        let commits = ops.map(|op| match op {
-            files_trait::Op::Commit(files_trait::Commit { base, changes, .. }) => (base, changes),
-            op => panic!("no commit: {op:?}"),
+        let commits = ops.map(|op| {
+            let files_trait::Op::Commit(files_trait::Commit { base, changes, .. }) = op;
+            (base, changes)
         });
         commits.collect()
     }

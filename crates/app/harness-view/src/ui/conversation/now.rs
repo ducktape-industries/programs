@@ -165,12 +165,13 @@ fn error(
 }
 
 fn asked_at(view: &Agents, record: &State, me: u64) -> Option<String> {
+    let rooms = view.keeps_rooms.program();
     let opening = match record.last_said_to(me)? {
-        Place::Channel { channel } => Opening::room(channel, None),
-        Place::Thread { channel, root } => Opening::room(channel, Some(*root)),
+        Place::Channel { channel } => Opening::room(rooms, channel, None),
+        Place::Thread { channel, root } => Opening::room(rooms, channel, Some(*root)),
         Place::Resource { .. } | Place::Part { .. } => return None,
     };
-    opening.link(&view.chain)
+    opening?.link(&view.chain)
 }
 
 impl Next {

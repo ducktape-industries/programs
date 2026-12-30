@@ -7,7 +7,7 @@ pub(crate) use harness_contract::{CONVERSATIONS, Conversations};
 
 use borsh::{BorshDeserialize, BorshSchema, BorshSerialize};
 
-use identity_contract::AccountNumber;
+use identity_role::AccountNumber;
 use model_wire::pace::Pace;
 use notifier_trait::Source;
 use pending_trait::Delivery;
@@ -40,7 +40,7 @@ pub const PROVIDER_MODELS: Map<(String, String), ProviderModel> = Map::new("prov
 pub const PRICES: Map<(String, String, u64), ModelPrice> = Map::new("price/");
 pub const GATEWAYS: Map<String, Gateway> = Map::new("gateway/");
 pub const EXTENSIONS: Item<Vec<Extension>> = Item::new("extensions");
-pub const OWNERS: Item<ownership_contract::GroupId> = Item::new("owners");
+pub const OWNERS: Item<ownership_role::GroupId> = Item::new("owners");
 pub const SEALED_ANSWERS: Map<u64, SealedAnswer> = Map::new("sealed-answer/");
 pub const LAST: Map<AccountNumber, (Source, u64)> = Map::new("last/");
 pub const THREADS: Threads = Threads;

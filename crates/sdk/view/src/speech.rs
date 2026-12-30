@@ -1,9 +1,10 @@
 //! What a view says to its reader: the language it speaks, by theirs and those its crates bring, and the lines its
 //! network puts for its sentences (README, "The language a view speaks"). The network is asked once the view has said
 //! something, so it is asked for no crate that says nothing, and what it answers is kept on this device for the next time.
+use ::store::PageRequest;
 use borsh::{BorshDeserialize, BorshSerialize};
 use design::sentence::{Pack, Put, Rules, Speech, Written};
-use profile_trait::{Numbers, Spoken, Wording, ask};
+use profile_trait::{Has, Numbers, Said, Screen, Spoken, Wording, ask};
 
 use crate::host::{Error, Host};
 use crate::{App, Context, Task, locale, store};
@@ -178,13 +179,13 @@ impl Reader {
         let host = cx.host();
         let hears = cx.keep(
             move |reader, reading| {
-                let asked = ask::Spoken {
+                let screen = Screen {
                     languages: languages.clone(),
                     own: own.clone(),
                     of: of.clone(),
                 };
                 let before = (reader.answer.spoken.clone(), reader.answer.lines.clone());
-                network_says(reading.host(), host.clone(), asked, before)
+                network_says(reading.host(), host.clone(), screen, before)
             },
             |reader, answer, cx| reader.hears(answer, cx),
         );
@@ -254,33 +255,40 @@ fn rules(numbers: &Numbers) -> Option<Rules> {
     Rules::read(written).ok()
 }
 
-/// What the network says now: each crate whose lines moved since `before` read again, and the others as they were. What
+/// What the network says now: the lines of each crate that moved since `before`, and the others as they were. What
 /// `standing` is asked is asked again on each change.
 pub async fn network_says(
     standing: Host,
     host: Host,
-    asked: ask::Spoken,
+    screen: Screen,
     before: (Option<Spoken>, Vec<Lines>),
 ) -> Result<(Spoken, Vec<Lines>), Error> {
-    let spoken = standing.query(asked).await?;
-    let (was, lines_before) = before;
-    let is_the_same_language = was.is_some_and(|was| was.language == spoken.language);
-    let mut lines = Vec::with_capacity(spoken.worded.len());
-    for (of, revision) in &spoken.worded {
+    let (was, had) = before;
+    let has = was.map(|was| Has {
+        language: was.language,
+        worded: had.iter().map(|(of, at, _)| (of.clone(), *at)).collect(),
+    });
+    let asked = |after| ask::Said {
+        screen: screen.clone(),
+        has: has.clone(),
+        page: PageRequest::resume(after, u64::MAX),
+    };
+    let Said { spoken, mut lines } = standing.query(asked(None)).await?;
+    while let Some(after) = lines.next.take() {
+        let further = host.query(asked(Some(after))).await?.lines;
+        lines.items.extend(further.items);
+        lines.next = further.next;
+    }
+    let is_the_same_language = has.is_some_and(|has| has.language == spoken.language);
+    let of_crate = |(of, revision): &(String, u64)| {
         let stands =
             |(kept, at, _): &&Lines| is_the_same_language & (kept == of) & (at == revision);
-        let stood = lines_before.iter().find(stands).cloned();
-        lines.push(match stood {
-            Some(stood) => stood,
-            None => {
-                let said = |page| ask::Said {
-                    language: spoken.language.clone(),
-                    of: of.clone(),
-                    page,
-                };
-                (of.clone(), *revision, host.query_all(said).await?)
-            }
-        });
-    }
-    Ok((spoken, lines))
+        let stood = had.iter().find(stands).cloned();
+        stood.unwrap_or_else(|| {
+            let said = lines.items.iter().filter(|line| line.of == *of);
+            (of.clone(), *revision, said.cloned().collect())
+        })
+    };
+    let said = spoken.worded.iter().map(of_crate).collect();
+    Ok((spoken, said))
 }

@@ -2,7 +2,7 @@ use std::collections::BTreeMap;
 
 use ::program::Error;
 
-use identity_contract::{AccountNumber, Standing};
+use identity_role::{AccountNumber, Standing};
 
 use super::{Answering, Hears, Place, Said, Turn, Who, passed};
 

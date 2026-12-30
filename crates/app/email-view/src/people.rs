@@ -1,7 +1,7 @@
 //! Whom an address is given to: the picker a reader is added and a new owner chosen by, the page an
 //! owner of the network finds every address on, and the one a new address is added on.
 use email_contract::Mailbox;
-use identity_contract::Kind;
+use identity_role::Kind;
 use view::accounts::{Found, Principal};
 use view::design::{self, PickerList, placeholder};
 use view::prelude::*;

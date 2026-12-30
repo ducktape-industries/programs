@@ -1,5 +1,5 @@
 use abi::session::{Call, Event, Input, Sent};
-use identity_contract::mock::HostIdentity as _;
+use identity_role::mock::HostIdentity as _;
 use program::implements::Called;
 use program::{Env, MockHost, Principal, Program, code};
 use town::{
@@ -255,7 +255,7 @@ fn prepare_env() -> Env {
 }
 
 fn prepare_hosts() -> (MockHost, MockHost) {
-    use identity_contract::{Kind, Profile};
+    use identity_role::{Kind, Profile};
     let town = MockHost::default();
     let sessions = MockHost::default();
     town.identity(vec![Profile {
@@ -264,9 +264,9 @@ fn prepare_hosts() -> (MockHost, MockHost) {
         kind: Kind::System(town::PROGRAM.into()),
     }]);
     town.sibling::<sessions::Sessions>(sessions::PROGRAM, &sessions);
-    let running = programs_contract::Reply::Program {
+    let running = programs_role::Reply::Program {
         height: 1,
-        entry: Some(programs_contract::Entry {
+        entry: Some(programs_role::Entry {
             program: town::PROGRAM.into(),
             code: abi::BlobId::Sha256([3; 32]),
             params: Vec::new(),
@@ -445,7 +445,7 @@ fn prepare_missing_identity_or_program_account_makes_no_write() {
             .code,
         code::UNSUPPORTED
     );
-    town.identity(Vec::<identity_contract::Profile>::new());
+    town.identity(Vec::<identity_role::Profile>::new());
     assert_eq!(prepare(&town).unwrap_err().code, code::NOT_FOUND);
     assert!(town.borrow().state.is_empty());
     assert!(town.take_emissions().is_empty());
@@ -463,7 +463,7 @@ fn unexpected_role_or_identity_replies_fail_closed() {
     let (town, _sessions) = prepare_hosts();
     town.borrow_mut().siblings.insert(
         "identity".into(),
-        Box::new(|_, _| Ok(abi::encode(&identity_contract::Reply::Profile(None)))),
+        Box::new(|_, _| Ok(abi::encode(&identity_role::Reply::Profile(None)))),
     );
     assert_eq!(prepare(&town).unwrap_err().code, code::UNEXPECTED_REPLY);
     assert!(town.borrow().state.is_empty());

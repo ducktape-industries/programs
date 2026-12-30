@@ -2,7 +2,7 @@
 //! is open, refused where nobody is asked or nothing can be posted, and never told of a kept task.
 use super::*;
 use ::program::code;
-use identity_contract::mock::HostIdentity as _;
+use identity_role::mock::HostIdentity as _;
 
 const OWN_MESSAGE: &str = "duck://net-725bcad1/@ducktape-industries/task/1104/4";
 

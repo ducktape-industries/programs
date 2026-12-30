@@ -252,7 +252,7 @@ mod tests {
 
     fn answer(cx: &TestAppContext, down: Arc<AtomicBool>) {
         let host = cx.host();
-        host.never::<view::methods::Query<identity::Identity>>();
+        host.never::<view::methods::Query<identity_role::Contract>>();
         host.never::<view::methods::Query<chat::Chat>>();
         host.never::<view::methods::Query<messaging_trait::Asked>>();
         host.never::<view::methods::Query<agents_trait::Asked>>();

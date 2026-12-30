@@ -12,7 +12,7 @@ use ::program::{
     not_found, stale, unauthorized, wrong_state,
 };
 
-use awaits_contract::WorkEnd;
+use awaits_role::WorkEnd;
 
 use super::ends::{Work, ends, starts};
 use super::{again, deciding, not_yet, open_link, open_or_untold, peer_of};

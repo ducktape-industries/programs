@@ -1,5 +1,5 @@
 use ::program::{MockHost, Program as _};
-use programs_contract::mock::Renamer;
+use programs_role::mock::Renamer;
 
 use super::*;
 

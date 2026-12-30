@@ -12,12 +12,12 @@ use crate::placements::{
 };
 use crate::rules::{LANES, NEXT};
 use crate::share::MOST_LENT;
-use crate::waiting::{NEXT_WAITING, WAITING, WAITS_AT};
-use ::program::schema::Table;
-use halo_contract::tables::{
+use crate::tables::{
     ACCEPTS, APPROVED, COORDINATORS, GRANTS, HEARS, MAY, NODES, OPEN_SLOTS, OPENS_BY_LINK,
     OWNER_GRANTS, PLACED_FOR, SHARES, STARTS_AGAIN, TERMS, UNRUNNABLE,
 };
+use crate::waiting::{NEXT_WAITING, WAITING, WAITS_AT};
+use ::program::schema::Table;
 
 pub(crate) const TABLES: &[Table] = &[
     NODES.table(),

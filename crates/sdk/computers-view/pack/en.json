@@ -1,0 +1,10 @@
+{
+  "a_network_may_word": {
+    "run_there": "Run there"
+  },
+  "no_network_may_word": {
+    "grant_it_runs_without": "{grant} (it runs without this too)",
+    "it_asks_for_something_this": "It asks for something this page is too old to name, so it is neither allowed nor run from here.",
+    "write_to_target_signed_as": "Write to {target}, signed as that node"
+  }
+}

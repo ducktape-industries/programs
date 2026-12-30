@@ -2,7 +2,7 @@
 //! what sits beside it.
 use std::collections::BTreeMap;
 
-use hierarchy_trait::{Place, Sits, Step, ask};
+use hierarchy_trait::{Child, Place, Sits, Stands, Step, ask};
 use view::prelude::*;
 
 use crate::Chat;
@@ -92,11 +92,12 @@ impl Chat {
             return;
         };
         let host = cx.host();
-        let place = Place::Folders(folders);
-        let filed = async move {
-            host.send(hierarchy_trait::act::File { address, place })
-                .await
+        let filing = hierarchy_trait::act::File {
+            child: Child::Resource(address),
+            place: Place::Folders(folders),
+            shown: false,
         };
+        let filed = async move { host.send(filing).await };
         cx.land(filed, |chat, filed, cx| {
             if let Some(problem) = design::failure(&filed) {
                 chat.notice = crate::words::unfiled(&problem);
@@ -118,12 +119,16 @@ impl Chat {
             self.filed = Reread::default();
             return;
         }
-        let asked = addresses.clone();
+        let children = addresses.iter().cloned().map(Child::Resource).collect();
+        let sit = move |stands: Vec<Stands>| {
+            let sits = stands.into_iter().map(Stands::sits);
+            addresses.iter().cloned().zip(sits).collect()
+        };
         cx.stand(
             self,
             |chat| &mut chat.filed,
-            ask::Located { addresses },
-            move |sits| asked.iter().cloned().zip(sits).collect(),
+            ask::Located { children },
+            sit,
             Self::order_moved,
         );
     }

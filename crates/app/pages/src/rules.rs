@@ -6,8 +6,8 @@ use ::program::{
     AccountNumber, Error, ExecCtx, QueryCtx, Range, already_exists, corrupt, invalid, not_found,
     stale, unauthorized,
 };
-use identity_contract::AsksAccount as _;
-use resource_trait::Removal;
+use identity_role::AsksAccount as _;
+use resource_trait::{Leaves, Removal};
 use store::{PageRequest, PageResponse, PageRows};
 
 use crate::history::{self, Touched};
@@ -287,7 +287,7 @@ pub(crate) fn removal(
     let is_theirs = who_removes(&row) == by;
     Ok(is_theirs.then(|| Removal {
         op: abi::encode(&crate::Op::RemovePage { page }),
-        is_gone: true,
+        leaves: Leaves::AWayBack,
     }))
 }
 
@@ -425,7 +425,7 @@ fn read_as(ctx: &ExecCtx, kind: &Kind, words: &str) -> Result<(String, Vec<Marke
 fn names_of(ctx: &ExecCtx, accounts: &BTreeSet<AccountNumber>) -> Result<Names, Error> {
     let mut names = Names::new();
     for account in accounts {
-        if let Some(found) = identity_contract::face_of(ctx, *account)? {
+        if let Some(found) = identity_role::known(ctx, *account)? {
             names.insert(*account, found.called());
         }
     }

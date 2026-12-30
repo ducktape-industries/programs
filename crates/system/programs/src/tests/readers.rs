@@ -12,23 +12,23 @@ struct Lists;
 impl Program for Lists {
     const NAME: &'static str = "access";
     type Op = ();
-    type Query = ::access::Query;
-    type Reply = ::access::Reply;
+    type Query = access_role::Query;
+    type Reply = access_role::Reply;
 
     fn execute(_: &ExecCtx, (): ()) -> Result<(), Error> {
         Ok(())
     }
 
-    fn query(_: &QueryCtx, query: ::access::Query) -> Result<::access::Reply, Error> {
-        let ::access::Query::Readable { reader } = query else {
+    fn query(_: &QueryCtx, query: access_role::Query) -> Result<access_role::Reply, Error> {
+        let access_role::Query::Readable { reader } = query else {
             panic!("programs asks access only Readable, not {query:?}");
         };
-        let designer = reader == ::access::Reader::Key(vec![DESIGNER]);
+        let designer = reader == access_role::Reader::Key(vec![DESIGNER]);
         let unread = match designer {
             true => vec!["o/explorer".to_owned(), "o/compute".to_owned()],
             false => Vec::new(),
         };
-        Ok(::access::Reply::Readable(::access::Readable {
+        Ok(access_role::Reply::Readable(access_role::Readable {
             account: None,
             unread,
         }))

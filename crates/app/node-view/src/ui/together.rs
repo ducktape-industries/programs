@@ -1,24 +1,25 @@
 //! On the network's pane, for a reader who votes: that enough computers joined for it to grow to as many
-//! validators as are enough, by valset's count (`Candidates`), and how to vote them in; or what has to be
-//! settled first. That count holds computers that are off by now, so it says how many this node reaches.
+//! validators as are enough (`Candidates`), and how to vote them in; or what has to be settled first.
+//! That count holds computers that are off by now, so it says how many this node reaches.
 use view::design::Ladder;
 use view::prelude::*;
 use view::{Div, FontWeight, Stateful};
 
 use super::parts::{self, Elsewhere};
+use crate::candidates::ENOUGH;
 use crate::queries::Node;
 use crate::{Nodes, words};
 
 pub(super) fn block(view: &Nodes, ladder: &Ladder, theme: &Theme) -> Option<Stateful<Div>> {
-    let stands = view.voting.suggests()?;
+    let stands = view.suggests()?;
     let title = div()
         .text_type(ladder.body)
         .font_weight(FontWeight::MEDIUM)
-        .child(say!(enough_computers_joined, enough = stands.enough));
+        .child(say!(enough_computers_joined, enough = ENOUGH));
     let section = design::section(theme)
         .id("nodes-together")
         .child(parts::title("nodes-together-title", title))
-        .child(design::quiet(words::why_enough(stands), theme));
+        .child(design::quiet(words::why_enough(&stands), theme));
     Some(match &stands.refused {
         Some(why) => {
             let settles = parts::opens(view, Elsewhere::WhatHoldsItBack, ladder, theme);

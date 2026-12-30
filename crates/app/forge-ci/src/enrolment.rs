@@ -2,10 +2,10 @@
 //! is said of a change whose workflow files never ran: forge-ci is off, or missed them, and `start`
 //! runs them. `arrived` is what it asks forge a block later, when the forge it came with runs.
 use ::program::{Ctx, Error, ExecCtx, Principal, QueryCtx, invalid, unauthorized, wrong_state};
-use awaits_contract::{Ending, Ends as _};
+use awaits_role::{Ending, Ends as _};
 use forge_ci_contract::{Enrolment, Event, Unstarted};
 use forge_contract::{Change, ChangeState, Right, Watched};
-use scheduler_contract::next_block;
+use scheduler_role::next_block;
 
 use crate::forge::{File, Heads};
 use crate::state::{ENROLLED, LAST_RUN};

@@ -3,7 +3,7 @@
 //! posts there, after one bound to the place itself, and a message it hears there and the
 //! resource's notice of it reach it once, whichever comes first.
 use ::program::{Error, ExecCtx, QueryCtx};
-use identity_contract::AccountNumber;
+use identity_role::AccountNumber;
 use messaging_trait::{Address, Message, Resource};
 use store::{Map, Set};
 
@@ -41,7 +41,7 @@ pub(crate) fn taken_in(ctx: &QueryCtx, places: &[String]) -> Result<Taken, Error
         )?);
     }
     for giver in givers {
-        let giver = place_names::NAMES.now(ctx, &giver)?;
+        let giver = place_names::program_now(ctx, &giver)?;
         // what one program can't say of its own things keeps no agent from hearing a message
         let its_own = resource_trait::taken_in(ctx, &giver, asked.clone()).unwrap_or_default();
         for (at, resource) in its_own {
@@ -120,7 +120,7 @@ fn covered_message(
     let Some(said) = crate::messages::said_at(ctx, row.agent, &resource, seq) else {
         return Ok(None);
     };
-    let places = crate::agents::places_of(&crate::rooms::room(&said), said.thread())?;
+    let places = crate::agents::places_of(&crate::timelines::room(&said), said.thread())?;
     let heard = crate::conversations::heard_at(ctx, row.agent, &places)?;
     let heard_here = heard.is_some_and(|(found, _, covered)| covered && found.id == row.id);
     Ok(heard_here.then(|| (resource.key(), seq)))

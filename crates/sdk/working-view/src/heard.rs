@@ -1,11 +1,11 @@
 //! The replies agents are writing, heard beside the chain (`agents_trait::LiveReply`). `agents`
-//! says where each is said (`Feeds`), in one question that stands for all the conversations a view
+//! says where each is said (`Now`), in one question that stands for all the conversations a view
 //! follows, and the view hears it there (`lane.follow`) for as long as it names that place. A
 //! host that follows no lane hears none, and every reply is then seen as the chain comes to have it.
 use std::collections::{BTreeMap, BTreeSet};
 
 use abi::open::Open;
-use agents_trait::{LiveFeed, LiveReply};
+use agents_trait::{Followed, LiveFeed, LiveReply, Now};
 use view::Whence;
 use view::methods::{FollowLane, HostMethods, LaneFollow, LaneHeard, Method};
 use view::prelude::*;
@@ -98,12 +98,6 @@ impl Heard {
     }
 }
 
-/// The number of the reply `conversation` is forming on chain, whoever may read its words.
-pub async fn reply_forming(host: &Host, conversation: u64) -> Result<Option<u64>, Error> {
-    host.query(agents_trait::ask::Forming { conversation })
-        .await
-}
-
 /// Hears the replies of `conversations`, and lets go of every other.
 pub fn hear<V: Hears>(view: &mut V, conversations: BTreeSet<u64>, cx: &mut Context<V>) {
     let heard = view.replies_heard();
@@ -143,12 +137,13 @@ fn ask_places<V: Hears>(view: &mut V, cx: &mut Context<V>) {
         cx.keep_with_whence(
             move |_: &mut V, reading| {
                 let host = reading.host();
-                let conversations = conversations.clone();
-                async move { host.query(agents_trait::ask::Feeds { conversations }).await }
+                let of = conversations.iter().copied().map(Followed::heard).collect();
+                async move { host.query(agents_trait::ask::Now { of }).await }
             },
-            |view, feeds, whence, cx| match (feeds, whence) {
-                (Ok(feeds), Whence::Node) => {
-                    placed(view, feeds.iter().filter_map(Open::read).collect(), cx);
+            |view, now, whence, cx| match (now, whence) {
+                (Ok(now), Whence::Node) => {
+                    let now = now.iter().filter_map(Open::<Now>::read);
+                    placed(view, now.filter_map(|now| now.feed).collect(), cx);
                 }
                 (Ok(_), Whence::Memory) => {}
                 (Err(refused), _) => {
@@ -224,6 +219,6 @@ fn take<V: Hears>(
     }
 }
 
-fn log_refused(host: &Host, what: &str, refusal: &Error) {
+pub(crate) fn log_refused(host: &Host, what: &str, refusal: &Error) {
     host.log(format!("{what} refused: {refusal}"));
 }

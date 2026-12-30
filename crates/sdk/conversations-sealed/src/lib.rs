@@ -8,8 +8,9 @@ use std::collections::btree_map::Entry;
 use std::marker::PhantomData;
 use std::rc::Rc;
 
+pub use conversations_contract::Op;
 use conversations_contract::view::Stored;
-use conversations_contract::{AccountSeat, Group, MlsRow, Op, Resource, generation_of};
+use conversations_contract::{AccountSeat, Group, MlsRow, Resource, generation_of};
 use devices_sealed::{
     Groups, KEY, Shared, account_key_label, archive_key, devices_of, devices_place, hex,
     hold_account_key, opened, opened_form, seal, share_secret, shared_secret,
@@ -35,7 +36,7 @@ pub use devices_sealed::{Devices, Entering, Press};
 pub use devices_sealed::{Ended, KeptBy};
 pub use holder::Holder;
 #[cfg(feature = "view")]
-pub use in_view::{landed, submit};
+pub use in_view::{AsHeld, held, landed, submit};
 pub use room::{
     Opened, Post, Posted, Readers, Standing, Words, commit, group, kept_posts, named, open_posts,
     post, read, read_on, restart, seal as seal_room,

@@ -1,9 +1,9 @@
 //! The agents harness runs that one account may ask, as a choice of whom to ask draws them: each
-//! active agent whose script calls harness, that identity says hears the account (`Hears`) and that
-//! the account doesn't block, with its name. `Askable` answers them all in account order,
+//! active agent whose script calls harness, that identity says answers the account (`Refuses`) and
+//! that the account doesn't block, with its name. `Askable` answers them all in account order,
 //! `AskableNamed` those a typed word begins, `AskableOf` those of the accounts its reader names.
 use ::program::{Error, Principal, QueryCtx};
-use identity_contract::{AccountNumber, Moderation as _, Standing};
+use identity_role::{AccountNumber, Moderation as _, Standing};
 use store::{Listing, PageRequest, PageResponse};
 
 use crate::AskableAgent;

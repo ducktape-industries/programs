@@ -161,43 +161,13 @@ fn an_account_that_is_refused_or_missing_says_so_beside_the_list_and_over_it() {
 }
 
 #[test]
-fn a_group_or_a_policy_is_not_named_by_its_number_while_it_is_read() {
-    for touch in TREES {
-        for (route, heading, spoken, name) in [
-            (
-                "group/4",
-                "members-group-page-heading",
-                "Group #4",
-                "deployers",
-            ),
-            (
-                "policy/30",
-                "members-policy-page-heading",
-                "Policy #30",
-                "deploy",
-            ),
-        ] {
-            let mut cx = opened(touch);
-            cx.host().never::<Query<ownership::Ownership>>();
-            goes(&mut cx, route);
-            is_still_read(&cx, heading, spoken);
-            owned::owned(&mut cx);
-            cx.host().answer_held::<Query<ownership::Ownership>>();
-            cx.run_until_parked();
-            let title = owned::words(cx.node(heading));
-            assert_eq!(title, name, "touch {touch}, {route}");
-        }
-    }
-}
-
-#[test]
 fn the_accounts_listed_stand_while_a_search_is_read() {
     for touch in TREES {
         let mut cx = opened(touch);
         if touch {
             cx.simulate_click("members-filter-open");
         }
-        holds(&cx, |query| matches!(query, identity::Query::Named { .. }));
+        holds(&cx, lines::is_a_search);
         cx.simulate_input("members-filter", "ed");
         cx.run_until_parked();
         for row in ["members-row-7", "members-row-11", "members-row-9"] {

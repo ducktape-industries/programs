@@ -4,16 +4,18 @@
 use ::program::within::call;
 use ::program::{
     AccountNumber, Ctx, Error, ExecCtx, QueryCtx, already_exists, invalid, not_found, stale,
-    unauthorized, unexpected_reply, wrong_state,
+    unauthorized, wrong_state,
 };
 use abi::open::Open;
 use approvals_trait::{Choice, Settled};
 use base64::Engine as _;
 use base64::engine::general_purpose::URL_SAFE_NO_PAD;
-use identity_contract::{Account, Control, Life, Script};
+use identity_role::{CallsAccount as _, Change, Kind, Known, Script, Standing, Which, ask};
 
 use crate::calls;
-use crate::state::{ASKED, CLIENTS, GENERATION, ISSUED, NEXT_REQUEST, REQUESTS, TOKENS, UNTRADED};
+use crate::state::{
+    ASKED, CLIENTS, GENERATION, ISSUED, NEXT_REQUEST, READERS, REQUESTS, TOKENS, UNTRADED,
+};
 use crate::{
     Agent, Asking, Client, ClientRow, Connection, Issuing, Op, PageRequest, PageRows, Product,
     RequestRow, RequestState, TokenRow, host_of, redirects, runs_named,
@@ -25,17 +27,9 @@ pub(crate) fn own(ctx: &QueryCtx) -> String {
 
 fn placed(ctx: &QueryCtx) -> Result<Vec<u8>, Error> {
     let node = ctx.env().signer()?;
-    let halo = ctx.env().role(abi::role::HALO)?.clone();
-    let asked = halo_contract::Query::SlotOf {
-        program: own(ctx),
-        node: node.clone(),
-    };
-    match ctx.query(halo.clone(), &asked)? {
-        halo_contract::Reply::SlotOf(Some(_)) => Ok(node),
-        halo_contract::Reply::SlotOf(None) => {
-            Err(unauthorized("only a node that places connect signs this"))
-        }
-        other => Err(unexpected_reply(&halo, "SlotOf", &other)),
+    match halo_role::slot_of(ctx, &ctx.env().program, &node)? {
+        Some(_) => Ok(node),
+        None => Err(unauthorized("only a node that places connect signs this")),
     }
 }
 
@@ -49,13 +43,7 @@ fn at_door(door: &[u8], node: &[u8]) -> Result<(), Error> {
 }
 
 fn owner_of(ctx: &QueryCtx, door: &[u8]) -> Result<Option<AccountNumber>, Error> {
-    let halo = ctx.env().role(abi::role::HALO)?.clone();
-    let key = door.to_vec();
-    let asked = halo_contract::Query::Node { key };
-    match ctx.query(halo.clone(), &asked)? {
-        halo_contract::Reply::Node(node) => Ok(node.and_then(|node| node.owner)),
-        other => Err(unexpected_reply(&halo, "Node", &other)),
-    }
+    halo_role::claimed_owner(ctx, door)
 }
 
 fn owned_by(ctx: &QueryCtx, door: &[u8], user: AccountNumber) -> Result<(), Error> {
@@ -69,10 +57,12 @@ fn owned_by(ctx: &QueryCtx, door: &[u8], user: AccountNumber) -> Result<(), Erro
 }
 
 fn managed(ctx: &QueryCtx, number: AccountNumber) -> Result<(AccountNumber, bool), Error> {
-    match account(ctx, number)?.control {
-        Control::Program {
+    let account = identity_role::known(ctx, number)?
+        .ok_or_else(|| not_found(format!("there is no account {number}")))?;
+    match account.kind() {
+        Some(Kind::Program {
             manager, script, ..
-        } => Ok((manager, runs(ctx, script.as_ref()))),
+        }) => Ok((manager, runs(ctx, script.as_ref()))),
         _ => Err(invalid(format!(
             "account {number} is no agent account: Connected lists the ones a person connected"
         ))),
@@ -84,33 +74,19 @@ fn runs(ctx: &QueryCtx, script: Option<&Script>) -> bool {
 }
 
 fn reads_as(ctx: &QueryCtx, key: &[u8]) -> Result<Option<AccountNumber>, Error> {
-    let identity = ctx.env().role(abi::role::IDENTITY)?.clone();
-    let asked = identity_contract::Query::ReadsAs { key: key.to_vec() };
-    match ctx.query(identity.clone(), &asked)? {
-        identity_contract::Reply::Number(number) => Ok(number),
-        other => Err(unexpected_reply(&identity, "ReadsAs", &other)),
-    }
+    ctx.ask_role(ask::ReadsAs { key: key.to_vec() })
 }
 
-fn reader_keys(ctx: &QueryCtx, account: AccountNumber) -> Result<Vec<Vec<u8>>, Error> {
-    let identity = ctx.env().role(abi::role::IDENTITY)?.clone();
-    let mut page = identity_contract::PageRequest::every();
-    let mut keys = Vec::new();
-    loop {
-        let asked = identity_contract::Query::ReaderKeys {
-            account,
-            page: page.clone(),
-        };
-        let held = match ctx.query(identity.clone(), &asked)? {
-            identity_contract::Reply::ReaderKeys(held) => held,
-            other => return Err(unexpected_reply(&identity, "ReaderKeys", &other)),
-        };
-        keys.extend(held.items.into_iter().map(|reader| reader.key));
-        if held.next.is_none() {
-            return Ok(keys);
-        }
-        page.after = held.next;
+/// Keeps the reader key that `payload`, which a product sends, gives an account, so that it ends with
+/// the connection as the door's own does.
+pub(crate) fn notes_a_reader_key(ctx: &ExecCtx, target: &str, payload: &[u8]) -> Result<(), Error> {
+    if target != ctx.env().role(abi::role::IDENTITY)? {
+        return Ok(());
     }
+    if let Ok(identity_role::Op::AddReaderKey { account, key, .. }) = abi::decode(payload) {
+        READERS.insert(ctx, &(account, key));
+    }
+    Ok(())
 }
 
 fn verified(ctx: &QueryCtx, verifier: &str, challenge: &str) -> bool {
@@ -118,16 +94,16 @@ fn verified(ctx: &QueryCtx, verifier: &str, challenge: &str) -> bool {
     URL_SAFE_NO_PAD.encode(digest) == challenge
 }
 
-fn account(ctx: &QueryCtx, number: AccountNumber) -> Result<Account, Error> {
-    let identity = ctx.env().role(abi::role::IDENTITY)?.clone();
-    let asked = identity_contract::Query::Get { number };
-    match ctx.query(identity.clone(), &asked)? {
-        identity_contract::Reply::Account(Some(found)) => Ok(found),
-        identity_contract::Reply::Account(None) => {
-            Err(not_found(format!("there is no account {number}")))
-        }
-        other => Err(unexpected_reply(&identity, "Get", &other)),
-    }
+/// The program accounts that `by` manages, and where the next page starts.
+fn managed_by(
+    ctx: &QueryCtx,
+    by: AccountNumber,
+    page: PageRequest,
+) -> Result<(Vec<Known>, Option<Vec<u8>>), Error> {
+    let which = Which::ManagedBy(by);
+    let listed = ctx.ask_role(ask::Find { which, page })?.accounts;
+    let read = listed.items.iter().filter_map(Open::read);
+    Ok((read.collect(), listed.next))
 }
 
 fn current(ctx: &QueryCtx, account: AccountNumber, generation: u64) -> Result<(), Error> {
@@ -170,45 +146,34 @@ pub(crate) fn connected(
     by: AccountNumber,
     page: PageRequest,
 ) -> Result<PageRows<Open<Connection>>, Error> {
-    let identity = ctx.env().role(abi::role::IDENTITY)?.clone();
     let mut left = page.limit();
     let mut after = page.after;
     let mut items = Vec::new();
     loop {
-        let asked = identity_contract::Query::Managed {
-            by,
-            page: PageRequest::resume(after, left),
-        };
-        let managed = match ctx.query(identity.clone(), &asked)? {
-            identity_contract::Reply::Accounts(accounts) => accounts,
-            other => return Err(unexpected_reply(&identity, "Managed", &other)),
-        };
-        for account in managed.items {
+        let (managed, next) = managed_by(ctx, by, PageRequest::resume(after, left))?;
+        for account in managed {
             if let Some(connection) = connection(ctx, by, account)? {
                 items.push(Open::from(connection));
                 left -= 1;
             }
         }
-        if left == 0 || managed.next.is_none() {
-            return Ok(PageRows {
-                items,
-                next: managed.next,
-            });
+        if left == 0 || next.is_none() {
+            return Ok(PageRows { items, next });
         }
-        after = managed.next;
+        after = next;
     }
 }
 
 fn connection(
     ctx: &QueryCtx,
     by: AccountNumber,
-    account: Account,
+    account: Known,
 ) -> Result<Option<Connection>, Error> {
-    let Control::Program {
+    let Some(Kind::Program {
         script,
-        life: Life::Active { .. },
+        standing: Standing::Active,
         ..
-    } = &account.control
+    }) = account.kind()
     else {
         return Ok(None);
     };
@@ -225,7 +190,7 @@ fn connection(
     let connected = !products.is_empty();
     Ok(connected.then_some(Connection {
         account: account.number,
-        name: account.card.name,
+        name: account.name,
         products: products.iter().map(Open::of).collect(),
     }))
 }
@@ -385,7 +350,7 @@ pub(crate) async fn request(ctx: Ctx, asking: Asking) -> Result<(), Error> {
             "{name}, a new agent account you will manage, or the one of that name you have by then"
         ),
         Agent::Existing { account: number } => {
-            let name = account(&ctx, *number)?.card.name;
+            let name = ctx.called(*number)?;
             format!("your agent account {name} #{number} again")
         }
     };
@@ -500,24 +465,16 @@ pub(crate) async fn approve(ctx: Ctx, id: u64) -> Result<(), Error> {
 }
 
 fn held(ctx: &QueryCtx, user: AccountNumber, name: &str) -> Result<Vec<AccountNumber>, Error> {
-    let identity = ctx.env().role(abi::role::IDENTITY)?.clone();
-    let mut page = identity_contract::PageRequest::every();
+    let mut page = PageRequest::every();
     let mut held = Vec::new();
     loop {
-        let asked = identity_contract::Query::Managed {
-            by: user,
-            page: page.clone(),
-        };
-        let accounts = match ctx.query(identity.clone(), &asked)? {
-            identity_contract::Reply::Accounts(accounts) => accounts,
-            other => return Err(unexpected_reply(&identity, "Managed", &other)),
-        };
-        let ours = (accounts.items.iter()).filter(|one| runs_named(one, &own(ctx), name));
+        let (accounts, next) = managed_by(ctx, user, page.clone())?;
+        let ours = (accounts.iter()).filter(|one| runs_named(one, &own(ctx), name));
         held.extend(ours.map(|one| one.number));
-        if accounts.next.is_none() {
+        if next.is_none() {
             return Ok(held);
         }
-        page.after = accounts.next;
+        page.after = next;
     }
 }
 
@@ -528,31 +485,16 @@ async fn made(
     user: AccountNumber,
 ) -> Result<AccountNumber, Error> {
     let identity = ctx.env().role(abi::role::IDENTITY)?.clone();
-    let create = identity_contract::Op::CreateAgent {
+    let script = Script {
+        calls: own(ctx),
+        config: String::new(),
+    };
+    let agent = identity_role::Op::MakeAgent {
         name: name.to_owned(),
+        manager: Some(user),
+        changes: vec![Change::Script(Some(script)), Change::Bio(bio)],
     };
-    let account: AccountNumber = ctx.call(identity.clone(), &create).await?;
-    let script = identity_contract::Op::SetScript {
-        account,
-        script: Some(Script {
-            calls: own(ctx),
-            config: String::new(),
-        }),
-    };
-    let profile = identity_contract::Op::SetProfile {
-        account,
-        avatar: None,
-        bio,
-    };
-    let manager = identity_contract::Op::SetManager {
-        account,
-        manager: user,
-    };
-    ctx.call_raw(identity.clone(), abi::encode(&script)).await?;
-    ctx.call_raw(identity.clone(), abi::encode(&profile))
-        .await?;
-    ctx.call_raw(identity, abi::encode(&manager)).await?;
-    Ok(account)
+    ctx.call(identity, &agent).await
 }
 
 fn reused(
@@ -689,6 +631,7 @@ pub(crate) async fn reader(
     let row = used(&ctx, &token, &resource)?;
     let product = ISSUED.get(&ctx, &(row.account, token))?;
     let read_as = reads_as(&ctx, &key)?;
+    READERS.insert(&ctx, &(row.account, key.clone()));
     if read_as == Some(row.account) {
         return Ok(());
     }
@@ -699,7 +642,7 @@ pub(crate) async fn reader(
         )));
     }
     let identity = ctx.env().role(abi::role::IDENTITY)?.clone();
-    let add = identity_contract::Op::AddReaderKey {
+    let add = identity_role::Op::AddReaderKey {
         account: row.account,
         scheme: ::program::Scheme::Ed25519,
         key: key.clone(),
@@ -737,8 +680,12 @@ pub(crate) async fn disconnect(ctx: Ctx, number: AccountNumber) -> Result<(), Er
 
 async fn unread(ctx: &Ctx, number: AccountNumber) -> Result<(), Error> {
     let identity = ctx.env().role(abi::role::IDENTITY)?.clone();
-    for key in reader_keys(ctx, number)? {
-        let remove = identity_contract::Op::RemoveKey {
+    for (_, key) in READERS.scan(ctx, READERS.prefix_of(&number))? {
+        READERS.remove(ctx, &(number, key.clone()));
+        if reads_as(ctx, &key)? != Some(number) {
+            continue;
+        }
+        let remove = identity_role::Op::RemoveKey {
             account: number,
             key,
         };

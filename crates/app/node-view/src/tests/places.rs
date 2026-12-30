@@ -1,7 +1,6 @@
 //! Where what is read already stands while the rest is on its way, and as what was pressed is read.
 use super::sections::{serve_storage, traffic_page};
 use super::*;
-use blobs_contract::Contract as Blobs;
 use halo_contract::Contract as Halo;
 use view::methods::HostRoute;
 use view::testing::laid::{Place, laid};
@@ -47,7 +46,7 @@ fn no_row_moves_as_the_operators_the_paths_and_the_disk_are_read() {
     let mut cx = TestAppContext::new();
     node(&mut cx);
     respond(&mut cx);
-    cx.host().never::<Query<identity::Identity>>();
+    cx.host().never::<Query<identity_role::Contract>>();
     cx.host().never::<Tells<tells::Traffic>>();
     cx.host().never::<Tells<tells::Storage>>();
     cx.open::<Nodes>();
@@ -57,7 +56,7 @@ fn no_row_moves_as_the_operators_the_paths_and_the_disk_are_read() {
 
     let keys = vec![(OTHER.to_vec(), 11)];
     serve_identity(&cx, keys, voting::operators().to_vec());
-    cx.host().answer_held::<Query<identity::Identity>>();
+    cx.host().answer_held::<Query<identity_role::Contract>>();
     cx.run_until_parked();
     let operated = shows(&cx, "operated by ada (validator vps)");
     assert!(operated, "{:?}", cx.texts());
@@ -110,18 +109,11 @@ fn a_block_of_the_networks_pane_comes_once_the_one_above_it_is_answered() {
     let mut cx = TestAppContext::new();
     node(&mut cx);
     respond(&mut cx);
-    cx.host().never::<Query<Blobs>>();
     cx.host().never::<ChainFacts>();
     cx.open::<Nodes>();
     cx.run_until_parked();
-    let storages = in_the_pane(&cx, "nodes-storages").top;
-    assert!(cx.find("nodes-health").is_none());
-
-    no_storages(&cx);
-    cx.host().answer_held::<Query<Blobs>>();
-    cx.run_until_parked();
     let history = in_the_pane(&cx, "nodes-health").top;
-    assert_eq!(history, storages, "a network without storages has no block");
+    assert!(cx.find("nodes-network-meet").is_none());
     assert!(cx.find("nodes-whole-network").is_none());
 
     cx.host().handle::<ChainFacts>(|page| Ok(facts(page)));
@@ -129,7 +121,9 @@ fn a_block_of_the_networks_pane_comes_once_the_one_above_it_is_answered() {
     cx.run_until_parked();
     assert!(cx.find("block-4200").is_some(), "the strip is drawn");
     assert_eq!(in_the_pane(&cx, "nodes-health").top, history);
-    assert!(cx.find("nodes-whole-network").is_some());
+    for later in ["nodes-network-meet", "nodes-whole-network"] {
+        assert!(cx.find(later).is_some(), "{later}: {:?}", cx.texts());
+    }
 }
 
 #[test]
@@ -221,7 +215,7 @@ fn what_stands_under_the_votes_on_this_node_waits_for_them() {
     let mut cx = TestAppContext::new();
     node(&mut cx);
     serve_storage(&cx, 0, 0);
-    cx.host().never::<Query<identity::Identity>>();
+    cx.host().never::<Query<identity_role::Contract>>();
     let (mut cx, _) = voting::sheet_over(cx, &THIS, 2, Vec::new());
     opens_the_page_of(&mut cx, &THIS);
     assert!(cx.find("nodes-figure-disk").is_some(), "{:?}", cx.texts());
@@ -229,7 +223,7 @@ fn what_stands_under_the_votes_on_this_node_waits_for_them() {
         assert!(cx.find(later).is_none(), "{later}");
     }
     serve_identity(&cx, Vec::new(), Vec::new());
-    cx.host().answer_held::<Query<identity::Identity>>();
+    cx.host().answer_held::<Query<identity_role::Contract>>();
     cx.run_until_parked();
     for later in ["nodes-demote", "nodes-traffic"] {
         assert!(cx.find(later).is_some(), "{later}: {:?}", cx.texts());
@@ -240,13 +234,13 @@ fn what_stands_under_the_votes_on_this_node_waits_for_them() {
 fn the_votes_on_a_member_wait_to_hear_whose_it_is() {
     let mut cx = TestAppContext::new();
     node(&mut cx);
-    cx.host().never::<Query<identity::Identity>>();
+    cx.host().never::<Query<identity_role::Contract>>();
     let (mut cx, _) = voting::sheet_over(cx, &THIS, 2, Vec::new());
     opens_the_page_of(&mut cx, &OTHER);
     assert!(cx.find("nodes-peer").is_some(), "{:?}", cx.texts());
     assert!(cx.find("nodes-demote").is_none(), "{:?}", cx.texts());
     serve_identity(&cx, Vec::new(), Vec::new());
-    cx.host().answer_held::<Query<identity::Identity>>();
+    cx.host().answer_held::<Query<identity_role::Contract>>();
     cx.run_until_parked();
     assert!(cx.has_text(say!(nobody_is_asked_for_its)) & cx.find("nodes-demote").is_some());
 }

@@ -10,6 +10,8 @@ pub mod crosspond;
 mod ctx;
 pub mod ends;
 mod events;
+pub mod features;
+pub mod followed;
 pub mod implements;
 pub mod kernel;
 pub mod lane_follow;
@@ -20,6 +22,7 @@ pub mod live;
 mod mock;
 mod origin;
 mod outside;
+pub mod owns;
 pub mod preview;
 mod program;
 mod reading;
@@ -52,6 +55,7 @@ pub use chain::{
 };
 pub use ctx::{ExecCtx, OF_NO_ACCOUNT, QueryCtx, Reply};
 pub use events::EventSplitter;
+pub use features::{Feature, LeftOut};
 pub use kernel::{
     AccountNumber, Cause, EntryId, Env, Error, FrameId, MessageId, NetworkId, Order, Origin,
     Outcome, Principal, ProgramId, Range, Roles, Ticket, access_checker, code,

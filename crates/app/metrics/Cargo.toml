@@ -17,14 +17,14 @@ ducklink = { workspace = true }
 # which figures a program says of its own answers
 figures-trait = { path = "../../traits/figures" }
 # which computers metrics is placed on, and that one of them sends an op
-halo-contract = { path = "../../system/halo/contract" }
+halo-role = { path = "../../roles/halo" }
 halo-queue = { path = "../../lib/halo-queue" }
 # the network's owners, who may change any figure
-ownership-contract = { path = "../../system/ownership/contract" }
+ownership-role = { path = "../../roles/ownership" }
 program = { path = "../../sdk/program" }
 # which programs run, and which changed
-programs-contract = { path = "../../system/programs/contract" }
-scheduler-contract = { path = "../../system/scheduler/contract" }
+programs-role = { path = "../../roles/programs" }
+scheduler-role = { path = "../../roles/scheduler" }
 sentence = { path = "../../sdk/sentence" }
 serde = { workspace = true }
 serde_json = { workspace = true }
@@ -32,7 +32,7 @@ store = { path = "../../sdk/store" }
 # telling whoever listens that a figure was read
 subscriptions-trait = { path = "../../traits/subscriptions" }
 # whether a computer is a member of the network
-valset-contract = { path = "../../system/valset/contract" }
+validators-role = { path = "../../roles/validators" }
 
 [build-dependencies]
 sentences = { path = "../../sdk/sentences" }

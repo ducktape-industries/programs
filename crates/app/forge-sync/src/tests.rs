@@ -9,13 +9,15 @@ use ::program::{
     not_found,
 };
 use abi::Roles;
-use abi::role::halo::Placement;
+use abi::open::Open;
 use crosspond_trait::mock;
 use crosspond_trait::{Carried, Carrying, Delivery, Op as Crosses, Packet, Wanted, Withdrawn};
 use forge_contract::{Bounds, Received, RefDecided, Repo, Settings};
 use forge_sync_protocol::{Answer, Code, PAGE, Ref};
-use identity_contract::mock::HostIdentity;
-use identity_contract::{Kind, Profile};
+use halo_role::{Computer, Later, Lent, Placement, Share, Terms, Working};
+use identity_role::mock::HostIdentity;
+use identity_role::{Kind, Profile};
+use programs_role::Holder;
 use protocol::{Delivered, Envelope, Peer, Protocol, Version};
 
 use crate::{BlobId, ForgeSync, HashKind, Mirror, Op, PROGRAM, Pack, Query, Reply, Syncing};
@@ -218,49 +220,67 @@ fn crosspond_role(world: &World, request: &[u8]) -> Result<Vec<u8>, Error> {
     Ok(abi::encode(&crosspond_trait::Reply::Link(Some(linked))))
 }
 
-fn programs_role(env: Env, request: &[u8]) -> Result<Vec<u8>, Error> {
-    use programs::{Holder, Query, Reply};
-    match decoded::<Query>(request)? {
-        Query::Owner(_) => Ok(abi::encode(&Reply::Owner {
-            height: env.height,
-            holder: Some(Holder::Account(HOLDER)),
-        })),
+fn programs_role(_: Env, request: &[u8]) -> Result<Vec<u8>, Error> {
+    match decoded::<programs_role::Query>(request)? {
+        programs_role::Query::Names { names, .. } => {
+            let held = programs_role::mock::held(names, Some(Holder::Account(HOLDER)));
+            Ok(abi::encode(&held))
+        }
         other => Err(unsupported(other)),
     }
 }
 
-fn placement(node: &[u8]) -> Placement {
-    Placement {
-        id: 1,
-        node: node.to_vec(),
-        program: PROGRAM.into(),
-        code: BlobId::Sha256([1; 32]),
-        grants: Vec::new(),
-        folder: None,
-        by: HOLDER,
-        since: 1,
-    }
+fn placed(node: Vec<u8>) -> Open<Working> {
+    Open::of(&Working {
+        placement: Placement {
+            id: 1,
+            node,
+            program: PROGRAM.into(),
+            code: BlobId::Sha256([1; 32]),
+            grants: Vec::new(),
+            folder: None,
+            by: HOLDER,
+            since: 1,
+        },
+        terms: Terms::default(),
+    })
 }
 
-fn halo_role(world: &World, env: &Env, request: &[u8]) -> Result<Vec<u8>, Error> {
-    use halo_contract::{Query, Reply};
-    let height = env.height;
+fn listed(key: Vec<u8>) -> Open<Computer> {
+    let lent = Lent {
+        share: Open::of(&Share::default()),
+        most: None,
+        anyone: Later(false),
+    };
+    Open::of(&Computer {
+        key,
+        owner: Some(1),
+        since: 1,
+        beside: None,
+        runs: None,
+        lent: Open::of(&lent),
+    })
+}
+
+fn halo_role(world: &World, request: &[u8]) -> Result<Vec<u8>, Error> {
+    use halo_role::{Query, Reply, Which};
+    let next = None;
     let reply = match decoded::<Query>(request)? {
-        Query::Node { key } => Reply::Node(Some(halo_contract::Node {
-            key,
-            owner: Some(1),
-            asks: None,
-            since: 1,
-        })),
-        Query::SlotOf { node, .. } => {
-            let holds = world.placed.iter().any(|placed| placed[..] == node[..]);
-            Reply::SlotOf(holds.then(|| placement(&node)))
-        }
-        Query::SlotsOf { .. } => Reply::SlotsOf {
-            height,
-            placements: world.placed.iter().map(|node| placement(node)).collect(),
-            next: None,
+        Query::Computers {
+            which: Which::Keys(keys),
+            ..
+        } => Reply::Computers {
+            computers: keys.into_iter().map(listed).collect(),
+            next,
         },
+        Query::Slots { node, .. } => {
+            let runs = world.placed.iter().map(|placed| placed.to_vec());
+            let asked = runs.filter(|placed| node.as_ref().is_none_or(|node| node == placed));
+            Reply::Slots {
+                slots: asked.map(placed).collect(),
+                next,
+            }
+        }
         other => return Err(unsupported(other)),
     };
     Ok(abi::encode(&reply))
@@ -309,7 +329,7 @@ fn host() -> (MockHost, Shared) {
         let of = world.clone();
         mock.siblings.insert(
             "halo".into(),
-            Box::new(move |env, request| halo_role(&of.borrow(), &env, request)),
+            Box::new(move |_, request| halo_role(&of.borrow(), request)),
         );
         for blob in [FIRST, SECOND] {
             let kind = "pack".to_owned();
@@ -373,7 +393,7 @@ struct Sent {
     crosspond: Vec<(u64, Crosses)>,
     forge: Vec<(u64, forge_contract::Op)>,
     booked: usize,
-    ended: Vec<awaits_contract::WorkEnd>,
+    ended: Vec<awaits_role::WorkEnd>,
     subscribed: Vec<String>,
 }
 
@@ -398,7 +418,7 @@ fn sent(host: &MockHost) -> Sent {
             },
             FORGE => sent.forge.push((seq, decoded(payload).unwrap())),
             AWAITS => match decoded(payload).unwrap() {
-                awaits_contract::Op::End { outcome, .. } => sent.ended.push(outcome),
+                awaits_role::Op::End { outcome, .. } => sent.ended.push(outcome),
                 op => panic!("{op:?}"),
             },
             _ => sent.booked += 1,
@@ -772,17 +792,14 @@ fn no_sync_starts_while_the_role_is_shut_to_the_link_and_whoever_asks_hears_what
         }
         assert!(sent(&host).crosspond.is_empty());
     };
-    let opens = format!(
-        r#"{{"decide": {{"network": "{}", "decision": {{"take": {{"role": "crosspond/forge-sync", "welcome": null}}}}}}}}"#,
-        "09".repeat(32)
-    );
+    let opens = "the role crosspond/forge-sync is shut here to";
     world.borrow_mut().shut = true;
-    refused_for(mirror_op(), &opens);
+    refused_for(mirror_op(), opens);
     world.borrow_mut().shut = false;
     packing(&host);
     world.borrow_mut().shut = true;
-    refused_for(sync_op(), &opens);
-    refused_for(repoint_op(), &opens);
+    refused_for(sync_op(), opens);
+    refused_for(repoint_op(), opens);
     world.borrow_mut().closed = true;
     refused_for(sync_op(), "is closed for good");
     refused_for(repoint_op(), "is closed for good");
@@ -1143,7 +1160,7 @@ fn a_sync_stops_between_two_runs_and_its_stages_go_however_the_next_one_ends() {
     let done = sent(&host);
     assert_eq!(done.booked, 1, "what the first one left goes on");
     assert_eq!(done.ended.len(), 1);
-    assert_eq!(done.ended[0].went, awaits_contract::WorkWent::Done);
+    assert_eq!(done.ended[0].went, awaits_role::WorkWent::Done);
     run(&host, signed(STRANGER), unstage_op()).unwrap();
     assert!(gives_up_stages(&sent(&host).forge[0].1));
 }

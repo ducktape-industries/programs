@@ -1,12 +1,12 @@
 //! Everything pages keeps, keyed by page first: pages, blocks, the log and feed, a place's pages and
-//! tree, runs and versions, writers, cursors, comment threads, followers, removed pages, the words
+//! tree, runs and versions, writers, cursors, removed pages, the words
 //! search reads and who keeps their place on a page to themselves.
 use personal_trait::keeping::Keepers;
 use store::{Indexed, Item, Map, Set};
 
 use crate::{
-    AccountNumber, After, Before, BlockId, Event, Hash, Note, Page, PageBlock, PageId, RunState,
-    Shape, Splice, Thread, Version,
+    AccountNumber, After, Before, BlockId, Event, Hash, Page, PageBlock, PageId, RunState, Shape,
+    Splice, Version,
 };
 
 /// The edits that made one revision of a block, and the height they landed at.
@@ -89,18 +89,12 @@ pub const OPEN_BLOCK: Map<(PageId, BlockId), AccountNumber> = Map::new("openbloc
 pub const FROZEN: Map<(PageId, u64), Version> = Map::new("frozen/");
 pub const FROZEN_BLOCKS: Map<(PageId, u64, BlockId), Hash> = Map::new("frozenblock/");
 pub const SEEN: Map<(AccountNumber, PageId), u64> = Map::new("seen/");
-pub const THREADS: Map<(PageId, u64), Thread> = Map::new("threads/");
-pub const RESOLVED: Set<(PageId, u64)> = Set::new("resolved/");
-pub const ON_BLOCK: Set<(PageId, BlockId, u64)> = Set::new("onblock/");
-pub const NOTES: Map<(PageId, u64, u64), Note> = Map::new("notes/");
 pub const REMOVED: Map<PageId, Removed> = Map::new("removed/");
 pub const ALONE: Set<PageId> = Set::new("alone/");
 pub const REMOVED_NEWEST_FIRST: Map<(AccountNumber, u64, PageId), Option<u64>> =
     Map::new("removed-newest/");
 pub const BLOCK_RUNS: Map<(PageId, BlockId, u64), u64> = Map::new("blockrun/");
 pub const AUTHORS: Map<(PageId, BlockId, AccountNumber), Authored> = Map::new("author/");
-pub const FOLLOWERS: Set<(PageId, AccountNumber)> = Set::new("follower/");
-pub const ANSWERED: Map<(PageId, u64), Vec<AccountNumber>> = Map::new("answered/");
 pub const HIGHEST_BLOCK: Map<PageId, BlockId> = Map::new("highest/");
 pub const TITLE_WORDS: Set<(Place, String, u64, PageId)> = Set::new("title-word/");
 pub const WORDS: Set<(Place, String, (u64, PageId, BlockId))> = Set::new("word/");
@@ -138,17 +132,11 @@ pub const TABLES: &[::program::schema::Table] = &[
     FROZEN.table(),
     FROZEN_BLOCKS.table(),
     SEEN.table(),
-    THREADS.table(),
-    RESOLVED.table(),
-    ON_BLOCK.table(),
-    NOTES.table(),
     REMOVED.table(),
     ALONE.table(),
     REMOVED_NEWEST_FIRST.table(),
     BLOCK_RUNS.table(),
     AUTHORS.table(),
-    FOLLOWERS.table(),
-    ANSWERED.table(),
     HIGHEST_BLOCK.table(),
     TITLE_WORDS.table(),
     WORDS.table(),
@@ -156,7 +144,6 @@ pub const TABLES: &[::program::schema::Table] = &[
     WRITTEN_THROUGH.table(),
     WRITERS_PASS.table(),
     HIDDEN.table(),
-    crate::held::HANDED_THROUGH.table(),
     KEEPERS.kept.table(),
     KEEPERS.learned.table(),
 ];

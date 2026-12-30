@@ -1,15 +1,13 @@
-//! encryption on a chain of its own: a program at the role `mls` answers which key each account has, as a
-//! test sets it, and one that keeps boxes says who opens each by the trait. This file holds that world.
-use std::cell::RefCell;
-use std::collections::BTreeMap;
-
+//! encryption on a chain of its own: a second program at the role `mls` answers which key each account has, as
+//! a test says, and one that keeps boxes says who opens each by the trait. This file holds that world.
 use ::program::within::Sealed as Within;
 use ::program::{Env, Error, ExecCtx, MockChain, MockHost, Origin, Program, QueryCtx, code};
-use encryption_contract::chain::{Encryption as Keeps, bring_over, check};
-use encryption_contract::in_thing;
-use identity_contract::mock::Profiles as _;
-use identity_contract::{Kind, Profile};
-use mls_contract::{ACCOUNT_KEY_KIND, AccountKey, AccountKeyMoved, MOST_ASKED, Stand};
+use encryption_role::chain::{Encryption as Keeps, bring_over, check};
+use encryption_role::in_thing;
+use identity_role::mock::Profiles as _;
+use identity_role::{Kind, Profile};
+use mls_role::{ACCOUNT_KEY_KIND, AccountKeyMoved};
+use other_mls::{Keyring, Op as Own};
 use subscriber_trait::Announcement;
 use subscriptions_trait::{Announced, Hears, Place};
 
@@ -20,67 +18,18 @@ mod openers;
 mod owing;
 mod standing;
 
+#[test]
+fn answers_what_the_encryption_role_is_asked() {
+    conformance::answers::<encryption_role::Contract, Encryption>();
+}
+
 const ALICE: u64 = 31;
 const BOB: u64 = 32;
 const CAROL: u64 = 33;
 const STRANGER: u64 = 34;
 const BOXES: &str = "boxes";
 const HEARS: &str = "hears";
-const KEYRING: &str = "keyring";
-
-/// An account's own key: its newest version, and the highest one that a key has left it since.
-#[derive(Clone, Copy, Debug, Default)]
-struct Own {
-    newest: u32,
-    left: u32,
-}
-
-thread_local! {
-    static OWN: RefCell<BTreeMap<u64, Own>> = const { RefCell::new(BTreeMap::new()) };
-}
-
-/// The program at the role `mls`, of which encryption asks two things.
-struct Keyring;
-
-impl Program for Keyring {
-    const NAME: &'static str = KEYRING;
-    type Op = ();
-    type Query = mls_contract::Query;
-    type Reply = mls_contract::Reply;
-
-    fn execute(_: &ExecCtx, (): ()) -> Result<(), Error> {
-        Ok(())
-    }
-
-    fn query(_: &QueryCtx, asked: mls_contract::Query) -> Result<mls_contract::Reply, Error> {
-        use mls_contract::{Query as Q, Reply as R};
-        let own = |account: &u64| OWN.with_borrow(|all| all.get(account).copied());
-        Ok(match asked {
-            Q::Keys { accounts } => {
-                assert!(accounts.len() <= MOST_ASKED);
-                let key = |account: &u64| {
-                    let live = own(account).filter(|own| own.newest > own.left)?;
-                    Some(AccountKey {
-                        version: live.newest,
-                        scheme: SCHEME.into(),
-                        public: vec![*account as u8; PUBLIC],
-                    })
-                };
-                R::Keys(accounts.iter().map(key).collect())
-            }
-            Q::Stand { keys } => {
-                assert!(keys.len() <= MOST_ASKED);
-                let stand = |(account, version): &(u64, u32)| match own(account) {
-                    Some(own) if (*version > own.left) & (*version == own.newest) => Stand::Live,
-                    Some(own) if (*version > own.left) & (*version < own.newest) => Stand::Replaced,
-                    _ => Stand::Left,
-                };
-                R::Stand(keys.iter().map(stand).collect())
-            }
-            other => panic!("encryption does not ask {other:?}"),
-        })
-    }
-}
+const KEYRING: &str = Keyring::NAME;
 
 #[derive(Clone, Debug, borsh::BorshSerialize, borsh::BorshDeserialize, borsh::BorshSchema)]
 enum BoxOp {
@@ -233,10 +182,9 @@ fn refused<T: std::fmt::Debug>(sent: Result<T, Error>) -> String {
 
 impl World {
     fn new() -> World {
-        OWN.with_borrow_mut(BTreeMap::clear);
         let roles = MockHost::roles_with(ROLE, PROGRAM);
         let roles = MockHost::roles_and(roles, subscriptions_trait::NAME, HEARS);
-        let roles = MockHost::roles_and(roles, mls_contract::ROLE, KEYRING);
+        let roles = MockHost::roles_and(roles, mls_role::ROLE, KEYRING);
         let mut chain = MockChain::founded(roles);
         chain.seat::<Heard>(HEARS);
         chain.seat::<Keyring>(KEYRING);
@@ -247,7 +195,7 @@ impl World {
         for (at, program) in programs.into_iter().enumerate() {
             chain.register(program, 900 + at as u64);
         }
-        identity_contract::mock::answer_identity(&chain);
+        identity_role::mock::answer_identity(&chain);
         for account in [ALICE, BOB, CAROL, STRANGER] {
             chain.profile(Profile {
                 number: account,
@@ -263,7 +211,7 @@ impl World {
     fn with_a_box() -> World {
         let world = World::new();
         for account in [ALICE, BOB, CAROL] {
-            world.keyed(account, 1);
+            world.keyed(account);
         }
         world.has("mail", &[ALICE, BOB]);
         world
@@ -312,16 +260,17 @@ impl World {
         self.boxes(BoxOp::Keep(id.into(), sealed(version)))
     }
 
-    fn keyed(&self, account: u64, newest: u32) {
-        OWN.with_borrow_mut(|all| all.entry(account).or_default().newest = newest);
+    fn own(&self, moved: Own) {
+        self.chain.submit(signed(ALICE), KEYRING, &moved).unwrap();
+    }
+
+    fn keyed(&self, account: u64) {
+        self.own(Own::Makes(account));
         self.moved(account);
     }
 
     fn loses_a_device(&self, account: u64) {
-        OWN.with_borrow_mut(|all| {
-            let own = all.entry(account).or_default();
-            own.left = own.newest;
-        });
+        self.own(Own::LosesADevice(account));
         self.moved(account);
     }
 

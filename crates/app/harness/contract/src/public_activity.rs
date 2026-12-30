@@ -1,6 +1,6 @@
 use crate::{AskedIn, CallState, PageResponse, Place};
 use abi::open::Later;
-pub use agents_trait::{ActivityState, DraftHeld, ProviderWait, ToolKind, TurnNow};
+pub use agents_trait::{ActivityState, ToolKind};
 use borsh::{BorshDeserialize, BorshSchema, BorshSerialize};
 
 #[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
@@ -67,6 +67,48 @@ pub struct KeptAtWork {
 pub struct ToldOfRoom {
     pub conversation: u64,
     pub height: u64,
+}
+
+/// What a conversation's turn has come to: how many tools it called, and what the last does.
+/// `is_on_its_way`: the agent works on a computer of its own, which has not taken the turn yet, and
+/// `computer` is what that one is called, where no other may take it.
+#[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
+pub struct TurnNow {
+    pub conversation: u64,
+    pub tools: u64,
+    pub latest: String,
+    pub kind: Option<ToolKind>,
+    pub icon: Later<Option<String>>,
+    pub is_on_its_way: Later<bool>,
+    pub computer: Later<Option<String>>,
+}
+
+impl From<TurnNow> for agents_trait::Turn {
+    fn from(turn: TurnNow) -> agents_trait::Turn {
+        agents_trait::Turn {
+            tools: turn.tools,
+            latest: turn.latest,
+            kind: turn.kind,
+            icon: turn.icon.0,
+            is_on_its_way: turn.is_on_its_way.0,
+            computer: turn.computer.0,
+        }
+    }
+}
+
+/// A conversation whose ask of its model no account of that provider answers.
+#[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
+pub struct ProviderWait {
+    pub conversation: u64,
+    pub provider: String,
+}
+
+/// How much a reader holds of the post a conversation is writing.
+#[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
+pub struct DraftHeld {
+    pub conversation: u64,
+    pub message: Option<String>,
+    pub bytes: u64,
 }
 
 /// The post a conversation is writing: its text from byte `from` on, and the message it will be.

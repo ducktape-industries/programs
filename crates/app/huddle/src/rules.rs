@@ -5,16 +5,16 @@ use std::collections::BTreeSet;
 use ::program::live::{grant, nodes, revoke, through, through_any};
 use ::program::{
     Cause, Error, ExecCtx, QueryCtx, already_exists, capacity, invalid, not_found, unauthorized,
-    unexpected_reply, wrong_state,
+    wrong_state,
 };
 
 use ::program::Principal;
 use abi::open::Open;
-use identity_contract::{AsksAccount as _, CallsAccount as _, Moderation as _};
-use resource_trait::{Resource, To};
+use identity_role::{AsksAccount as _, CallsAccount as _, Moderation as _, Nature, Reference};
+use resource_trait::To;
 
 use crate::heard::announce_progress;
-use awaits_contract::WorkEnd;
+use awaits_role::WorkEnd;
 
 use crate::state::{
     ANSWERED, ANSWERS, ASKS, CALLS, DEVICES, HERE, KNOCKS, MINE, OUT, PLACES, PUBLIC, WINDOWS, spot,
@@ -95,34 +95,32 @@ fn somebody_answers_at(ctx: &QueryCtx, accounts: &[u64]) -> Result<(), Error> {
     if accounts.is_empty() {
         return Ok(());
     }
-    let identity = ctx.env().role(abi::role::IDENTITY)?.clone();
-    let asked = identity_contract::Query::Faces {
-        accounts: accounts.to_vec(),
-    };
-    let faces = match ctx.query::<_, identity_contract::Reply>(&identity, &asked)? {
-        identity_contract::Reply::Faces(faces) => faces,
-        other => return Err(unexpected_reply(&identity, "Faces", &other)),
-    };
-    let nobodies: Vec<String> = (accounts.iter().zip(faces))
-        .filter_map(|(account, face)| why_nobody_answers(*account, face))
+    let are = accounts.iter().copied().map(Reference::Account).collect();
+    let known = ctx.ask_role(identity_role::ask::Who { are })?;
+    let nobodies: Vec<String> = (accounts.iter().zip(known))
+        .filter_map(|(account, known)| why_nobody_answers(*account, known))
         .collect();
     if nobodies.is_empty() {
         return Ok(());
     }
+    let identity = ctx.env().role(abi::role::IDENTITY)?.clone();
     Err(invalid(format!(
-        "nobody was rung: {}. Look up whom you mean by name with {identity}'s query Named, and send this again with the number it answers",
+        "nobody was rung: {}. Look up whom you mean by name with {identity}'s query Find, and send this again with the number it answers",
         nobodies.join(", and ")
     )))
 }
 
-fn why_nobody_answers(account: u64, held: Option<Open<identity_contract::Face>>) -> Option<String> {
+fn why_nobody_answers(account: u64, held: Option<Open<identity_role::Known>>) -> Option<String> {
     let Some(held) = held else {
         return Some(format!("there is no account {account}"));
     };
-    let face = held.read()?;
-    let is_nobody = face.being == Some(identity_contract::Being::Program);
+    let known = held.read()?;
+    let is_nobody = matches!(
+        known.nature(),
+        Some(Nature::Program | Nature::Node { .. } | Nature::Resource { .. })
+    );
     is_nobody.then(|| {
-        let named = identity_contract::name_and_number(&face.called(), account);
+        let named = identity_role::name_and_number(&known.called(), account);
         format!("{named} is no person's and no agent's account, so nobody answers a call there")
     })
 }
@@ -369,18 +367,13 @@ pub(crate) fn take_out(
     go(ctx, &id, &mut call, &[account], now)
 }
 
-pub(crate) fn is_a_channel(ctx: &QueryCtx, resource: &Resource) -> Result<bool, Error> {
-    let of_chat = ctx.same_program(&resource.program, chat_contract::PROGRAM)?;
-    Ok(of_chat && resource.kind == chat_contract::ROOM)
-}
-
 pub(crate) fn access_changed(
     ctx: &ExecCtx,
     changed: messaging_trait::AccessChanged,
     now: u64,
 ) -> Result<(), Error> {
     let resource = changed.resource;
-    if !is_a_channel(ctx, &resource)? {
+    if !crate::heard::is_a_room(ctx, &resource)? {
         return Ok(());
     }
     for (_, id) in HERE.scan(ctx, HERE.prefix_of(&resource.id))? {
@@ -677,7 +670,9 @@ fn go(ctx: &ExecCtx, id: &str, call: &mut Call, leaving: &[u64], now: u64) -> Re
 
 /// Whether `account` may post at `place`, which is its room's to say.
 fn admitted_at(ctx: &QueryCtx, place: &Place, account: u64) -> Result<bool, Error> {
-    let room = crate::heard::room(ctx, &place.channel)?;
+    let Some(room) = crate::heard::room(ctx, &place.channel) else {
+        return Ok(false);
+    };
     let who = vec![Principal::Account(account)];
     let admitted = resource_trait::admits(ctx, &room, To::Post, who)?;
     Ok(admitted.is_some_and(|admitted| !admitted.is_empty()))
@@ -770,7 +765,7 @@ fn close(ctx: &ExecCtx, id: &str, call: &mut Call, now: u64) -> Result<(), Error
         }
         let held_in_the_room = HERE.scan(ctx, HERE.prefix_of(&place.channel).limit(1))?;
         if held_in_the_room.is_empty() {
-            crate::heard::hear_no_more(ctx, &place.channel)?;
+            crate::heard::hear_no_more(ctx, &place.channel);
         }
     }
     Ok(())
@@ -855,10 +850,11 @@ fn ask(ctx: &ExecCtx, id: &str, account: u64, asking: Asking) -> Result<(), Erro
         asking,
         height,
     };
-    let booking = scheduler_contract::Op::ScheduleAt {
-        time: env.time.saturating_add(lasts),
+    let booking = scheduler_role::Op::Book {
+        when: scheduler_role::When::Time(env.time.saturating_add(lasts)),
         target: env.program.clone(),
         payload: abi::encode(&run_out),
+        told: None,
     };
     let scheduler = env.role(abi::role::SCHEDULER)?.clone();
     ctx.emit(scheduler, &booking, ::program::Reply::None);
@@ -925,7 +921,7 @@ pub(crate) fn waiting(ctx: &QueryCtx, id: &str) -> Result<Vec<Knocker>, Error> {
 fn who_waits(ctx: &QueryCtx, id: &str) -> Result<String, Error> {
     let mut named = Vec::new();
     for Knocker { account, .. } in waiting(ctx, id)? {
-        named.push(identity_contract::name_and_number(
+        named.push(identity_role::name_and_number(
             &ctx.called(account)?,
             account,
         ));

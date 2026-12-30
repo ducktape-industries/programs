@@ -3,7 +3,7 @@
 //! keeps the rule it had before policies; settings with none follow the repository's.
 use std::cell::Ref;
 
-use ownership_contract::{Party, Writers};
+use ownership_role::{Party, Writers};
 use policy_view::{Held, Item, Label, Standing};
 use view::design::Ladder;
 use view::prelude::*;
@@ -109,7 +109,7 @@ impl Forge {
     pub(crate) fn may_configure(&self) -> bool {
         let settings = self.settings_item();
         let settings = (settings.as_ref()).and_then(|item| self.settings_policy.standing(item));
-        let recorded = settings.as_ref().map(|standing| standing.record.is_some());
+        let recorded = settings.as_ref().map(|standing| standing.owned.is_some());
         let read = match recorded {
             Some(true) => settings.and_then(|standing| standing.admits),
             Some(false) => self
@@ -123,7 +123,7 @@ impl Forge {
     pub(crate) fn recorded_policy(&self) -> Option<Ref<'_, Standing>> {
         let settings = self.settings_item()?;
         let repo = self.repo_item()?;
-        let recorded = |standing: &Ref<'_, Standing>| standing.record.is_some();
+        let recorded = |standing: &Ref<'_, Standing>| standing.owned.is_some();
         let settings = self.settings_policy.standing(&settings).filter(recorded);
         settings.or_else(|| self.repo_policy.standing(&repo).filter(recorded))
     }
@@ -138,8 +138,7 @@ impl Forge {
     pub(crate) fn repo_owner_on_record(&self) -> Option<Party> {
         let repo = self.repo_item()?;
         let standing = self.repo_policy.standing(&repo)?;
-        standing.admits?;
-        standing.record.as_ref().map(|record| record.owner.clone())
+        standing.owned.as_ref().map(|owned| owned.owner.clone())
     }
 
     pub(crate) fn may_grant(&self) -> bool {
@@ -185,7 +184,7 @@ pub(crate) fn repo_row(forge: &Forge, ladder: &Ladder, theme: &Theme) -> Option<
 
 pub(crate) fn settings_row(forge: &Forge, ladder: &Ladder, theme: &Theme) -> Option<Stateful<Div>> {
     let settings = forge.settings_policy.standing(&forge.settings_item()?)?;
-    settings.record.as_ref()?;
+    settings.owned.as_ref()?;
     let policy = &forge.settings_policy;
     policy.row_titled(SETTINGS, say!(who_can_change_settings), ladder, theme)
 }

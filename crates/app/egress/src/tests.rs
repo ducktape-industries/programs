@@ -1,10 +1,10 @@
 //! Egress request, callback, election and expiry contracts on a MockChain.
 use ::program::{
     Awaiting, Blob, Ctx, Error, HashKind, MockChain, MockHost, Origin, Program, QueryCtx,
-    Reply as Wanted, Roles, Scheme, blob_id, code,
+    Reply as Wanted, Scheme, blob_id, code,
 };
 use borsh::{BorshDeserialize, BorshSerialize};
-use scheduler_contract::{self as scheduler, Entry};
+use scheduler_role::{self as scheduler, Entry};
 use store::Item;
 use valset::{Genesis, Member, Valset};
 
@@ -172,11 +172,7 @@ impl Awaiting for Asker {
 }
 
 fn chain() -> MockChain {
-    chain_with(MockHost::roles())
-}
-
-fn chain_with(roles: Roles) -> MockChain {
-    let chain = founded(roles);
+    let chain = founded();
     let vote = Origin::Program(MockHost::role(abi::role::VALIDATORS));
     for service in crate::RESERVED {
         let open = Op::Servers {
@@ -220,8 +216,8 @@ fn registered(chain: &MockChain) {
     submit(chain, OWNER, &endpoint).unwrap();
 }
 
-fn founded(roles: Roles) -> MockChain {
-    let mut chain = MockChain::founded(roles);
+fn founded() -> MockChain {
+    let mut chain = MockChain::default();
     chain.seat::<identity::Identity>(identity::PROGRAM);
     chain.seat::<Valset>("valset");
     chain.seat::<awaits::Awaits>(awaits::PROGRAM);
@@ -243,7 +239,7 @@ fn founded(roles: Roles) -> MockChain {
     let genesis = Genesis {
         validators: members.to_vec(),
         member_cap: 8,
-        queries: valset_contract::QueryPolicy::Signed,
+        queries: validators_role::QueryPolicy::Signed,
     };
     chain.init("valset", &genesis).unwrap();
     rostered(&chain);
@@ -387,9 +383,7 @@ fn ask_waiting(chain: &MockChain, request: Request, wait: Option<u64>) {
 
 fn entry(chain: &MockChain, id: scheduler::EntryId) -> Option<Entry> {
     let asked = scheduler::Query::Entry { id };
-    let scheduler::Reply::Entry(entry) = chain.query(::scheduler::PROGRAM, &asked).unwrap() else {
-        panic!()
-    };
+    let scheduler::Reply::Entry(entry) = chain.query(::scheduler::PROGRAM, &asked).unwrap();
     entry
 }
 
@@ -779,10 +773,11 @@ fn an_expire_not_from_the_requests_own_scheduled_run_is_refused() {
         .unwrap_err();
     assert_eq!(sent.code, code::UNAUTHORIZED);
     let scheduled_by = |program: &str| {
-        let schedule = scheduler::Op::Schedule {
-            height: 2,
+        let schedule = scheduler::Op::Book {
+            when: scheduler::When::Height(2),
             target: PROGRAM.into(),
             payload: abi::encode(&expire),
+            told: None,
         };
         let id = chain
             .submit(
@@ -791,7 +786,8 @@ fn an_expire_not_from_the_requests_own_scheduled_run_is_refused() {
                 &schedule,
             )
             .unwrap();
-        abi::decode::<scheduler::EntryId>(&id).unwrap()
+        let booked: Option<scheduler::EntryId> = abi::decode(&id).unwrap();
+        booked.expect("a height still to come is booked")
     };
     let by_asker = scheduled_by(ASKER);
     let other_entry = scheduled_by(PROGRAM);
@@ -809,15 +805,11 @@ fn an_expire_not_from_the_requests_own_scheduled_run_is_refused() {
 
 #[test]
 fn a_named_wait_is_at_least_one_block_and_alone_needs_the_scheduler_role() {
-    let chain = chain();
+    let (chain, mut bare) = (chain(), chain());
     runs_egress(&chain, ADA);
     ask_waiting(&chain, relay(b""), Some(0));
-    let unscheduled: Roles = MockHost::roles()
-        .iter()
-        .filter(|(role, _)| *role != abi::role::SCHEDULER)
-        .collect();
-    let bare = chain_with(unscheduled);
     runs_egress(&bare, ADA);
+    bare.empty_role(abi::role::SCHEDULER);
     ask_waiting(&bare, relay(b""), Some(3));
     ask(&bare, relay(b""));
     let [no_wait] = answers(&chain).try_into().unwrap();
@@ -1173,7 +1165,7 @@ fn refused(chain: &MockChain) -> (String, String) {
 
 #[test]
 fn a_network_with_the_web_off_says_how_it_is_turned_on_and_the_vote_turns_it_on_so() {
-    let chain = founded(MockHost::roles());
+    let chain = founded();
     register_node(&chain, ADA);
     place(&chain, ADA, vec![Capability::Submit, Capability::Http]);
     let off = (code::NOT_FOUND.to_owned(), crate::WEB_OFF.to_owned());
@@ -1186,7 +1178,7 @@ fn a_network_with_the_web_off_says_how_it_is_turned_on_and_the_vote_turns_it_on_
 
 #[test]
 fn a_new_network_has_the_web_and_its_vote_turns_it_off_and_on_again() {
-    let chain = founded(MockHost::roles());
+    let chain = founded();
     chain.init(PROGRAM, &()).unwrap();
     register_node(&chain, ADA);
     place(&chain, ADA, vec![Capability::Submit, Capability::Http]);
@@ -1203,7 +1195,7 @@ fn a_new_network_has_the_web_and_its_vote_turns_it_off_and_on_again() {
 
 #[test]
 fn a_list_whose_node_left_egress_leaves_the_web_off_until_one_vote_turns_it_on() {
-    let chain = founded(MockHost::roles());
+    let chain = founded();
     register_node(&chain, ADA);
     place(&chain, ADA, vec![Capability::Submit, Capability::Http]);
     only(&chain, HTTP, BO);
@@ -1226,7 +1218,7 @@ fn a_list_whose_node_left_egress_leaves_the_web_off_until_one_vote_turns_it_on()
 
 #[test]
 fn http_takes_no_endpoint_and_the_refusal_names_its_switch() {
-    let chain = founded(MockHost::roles());
+    let chain = founded();
     register_node(&chain, ADA);
     place(&chain, ADA, vec![Capability::Submit, Capability::Http]);
     let vote = || Origin::Program(MockHost::role(abi::role::VALIDATORS));
@@ -1381,7 +1373,7 @@ impl ::program::Program for HoldsEveryBlobAsCode {
         let holding = blob::contract::Holding {
             bundle: 1,
             len: 0,
-            kind: programs_contract::CODE_KIND.into(),
+            kind: programs_role::CODE_KIND.into(),
             since: 1,
         };
         Ok(blob::contract::Reply::Held(Some(holding)))

@@ -5,7 +5,7 @@ What a program's older rows need from its new code, and how it gets done with no
 A program lists its walks in its `upgrade` module as `MOVES`, and names them in `Program::WALKS`, each a `Move::new(name, page)`: `page`
 moves a bounded page of rows from a cursor and answers the next cursor, none at the end. `carry_on` runs
 one page of the first walk that isn't done and, while any is left, asks the scheduler role to run the
-program's own `CarryOn` op when its turn comes (`ScheduleInTurn`). The whole network has one line for
+program's own `CarryOn` op when its turn comes (`Book`, `InTurn`). The whole network has one line for
 such runs and a block takes one of them, so however many programs walk at once, a block carries one
 page, and two walks take as long as both together
 ([scheduler](../../system/scheduler/README.md)). A program calls it twice:
@@ -51,8 +51,9 @@ that would tell it. Where the programs role gives no answer, no change is taken 
 - The roles every network is founded with (scheduler, identity, ownership, halo) go unnamed.
 
 **Work that asks another program begins once that one's new code is in.** By rules from before
-`Version::AsOne`, and beside a programs role that does not know the question (`Query::LandAsOne`), changes
-that need each other land one by one, each as soon as its code is prepared. What one asks another as it
+`Version::AsOne` changes that need each other land one by one, each as soon as its code is prepared
+(`Changes` of the programs role says so, `as_one`). A program in that role older than this question can't
+say it, and is taken to land them so: it is asked what waits as it knows it (`Scheduled`). What one asks another as it
 lands then meets the code from before wherever that other is slower, which refuses a request it does not
 know. The refusal would undo the upgrade, and every change that needs it would end with it. So there:
 
@@ -80,7 +81,7 @@ with the words of conversations' new messages. The op books that run with `book_
 a block: a scheduler that refuses it comes back to the program's `reply` and leaves the op standing, and the
 rows wait for the next run booked. An op can leave as much of it as a walk has, so each run keeps its place and
 ends as a walk's page does (rules 3 and 5 below), and one that leaves some asks for the next as a walk does
-(`scheduler_contract::again_in_turn`).
+(`scheduler_role::again_in_turn`).
 
 A network that fills no scheduler role books nothing: its upgrade still moves the first page, and the
 rest goes on from the place kept at each `CarryOn` or upgrade.
@@ -129,7 +130,8 @@ code of late December 2026, whose `founded` wrote no mark.
 code each landing since the program last asked had replaced, as the programs role lists them. So a
 network that goes back through several builds is asked about each, and one that calls no upgrade yet is
 served by the `CarryOn` sent after a Set. Each landing is taken in once: `upgraded` notes its own as
-asked about, which the role lists only after that block's upgrades have run. A program that never asked
+asked about, which the role lists only after that block's upgrades have run. Beside a programs role older
+than `Changes` no earlier landing is read, and the code the kernel names is asked alone. A program that never asked
 before, as every one built before this, asks about its own newest landing alone: what a return before
 that one left out stays out. Code that is no longer held, or says no tables, counts as having known
 nothing.
@@ -222,8 +224,8 @@ Adding a walk:
    `walked` runs the pages alone and delivers none of what they send, so a page that sends is also
    tested on a chain.
 
-A program links `scheduler-contract` beside `moves`, so that its code says it calls the scheduler and an
-update lands after the scheduler that knows `ScheduleInTurn` (`crates/sdk/founding/tests/calls.rs`).
+A program links `scheduler-role` beside `moves`, so that its code says it calls the scheduler and an
+update lands after the scheduler that knows `Book`, `InTurn` (`crates/sdk/founding/tests/calls.rs`).
 
 A program tests its walks with `walked`, which runs every page over the rows a test keeps as an
 earlier build left them, and then every walk once more from its start. It fails on a refusal, on a page
@@ -239,8 +241,8 @@ as meant. The networks that run it are at any version of either, so the walk its
   the old one goes on meaning what it did. An older receiver then refuses what it does not know, and the
   row stays where it was; one that knew the name by another meaning would take the row and lose it.
 - The new name is also what orders the two. The Software page and release read from the code that the giver
-  calls what only the receiver's new code has, and schedule the giver to land after it (programs'
-  `ScheduleAfter`). A meaning changed under an old name shows in no code, so nothing orders it.
+  calls what only the receiver's new code has, and schedule the giver to land after it (`after` in programs'
+  `Schedule`). A meaning changed under an old name shows in no code, so nothing orders it.
 - Where the receiver needs the giver's new code as well, no order fits, and the two land as one: the
   receiver's new code is in before the giver's walk begins, and where either is refused the rows go back
   with everything else. By rules from before `Version::AsOne` they land one by one, and the walk begins
@@ -256,8 +258,11 @@ two programs' updates minutes or weeks apart, and what is told in between where 
 nobody is refused, and nothing says it was missed.
 
 - The one that hears says when: in the frame that subscribes it at the new place, after subscribing, it
-  sends the request that drops its old watch. The one that tells never drops it, by a walk or otherwise,
-  and refuses only new ones.
+  sends the request that drops its old watch. The one that tells refuses new ones, and drops an old one by
+  no guess of its own: a walk knows nothing of the hearer, and an event that is refused doesn't say that
+  the hearer has moved. What it may do is ask the subscriptions role, as it is about to tell one, whether
+  that program hears everything of the new place by now (`is_heard`), and let the watch go once it does.
+  Then a hearer of any age has nothing to send.
 - That request has a name of its own, which only a teller that tells at the new place knows. Whether it
   does is the teller's fact, and an old name shows it in no code: a teller that still tells watches alone
   would take it and from then on tell nobody. The new name puts the hearer's update after the teller's, as
@@ -265,5 +270,4 @@ nobody is refused, and nothing says it was missed.
   on after this one, which no longer answers what it calls.
 - The old events keep their shape while a row can still name one.
 
-conversations (`DropWatches`), files and forge (`DropWatch`) tell their old watches so, and harness and
-task drop theirs.
+conversations asks, and files and forge wait for the request (`DropWatch`).

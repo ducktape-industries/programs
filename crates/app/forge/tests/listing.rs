@@ -10,7 +10,6 @@ use forge::tables::{
 };
 use forge::{RepoCard, Revision};
 use ownership::Party;
-use program::{schema, section};
 
 const ADA: Party = Party::Account(11);
 const BO: Party = Party::Account(12);
@@ -383,58 +382,17 @@ fn ownership_bound_after_forge_ran() -> MemorySandbox {
 }
 
 #[test]
-fn a_walk_already_done_starts_over_when_ownership_begins_telling_forge() {
+fn an_ownership_program_bound_after_forge_ran_tells_forge_of_each_hand_over() {
     let sandbox = ownership_bound_after_forge_ran();
     make(&sandbox, OWNER, 1, "one");
     make(&sandbox, OWNER, 2, "two");
     hand(&sandbox, OWNER, "one", BO);
-    upgraded(&sandbox);
-    index(&sandbox);
     assert_eq!(owned(&sandbox, &BO), ["one"]);
     assert_eq!(owned(&sandbox, &ADA), ["two"]);
     assert_eq!(count(&sandbox), 2);
     hand(&sandbox, WRITER, "one", ADA);
     assert_eq!(owned(&sandbox, &BO), [""; 0]);
     assert_eq!(owned(&sandbox, &ADA), ["two", "one"]);
-}
-
-fn leb(mut left: usize) -> Vec<u8> {
-    let mut size = Vec::new();
-    while left > 0x7f {
-        size.push(left as u8 | 0x80);
-        left >>= 7;
-    }
-    size.push(left as u8);
-    size
-}
-
-fn code_that_names_these_walks(sandbox: &MemorySandbox) -> program::BlobId {
-    let interface = abi::encode(&schema::interface::<Forge>());
-    let name = schema::SECTION.as_bytes();
-    let body = [&leb(name.len()), name, &interface].concat();
-    let module = [section::MODULE, &[section::CUSTOM], &leb(body.len()), &body];
-    let put = sandbox.chain.put_blob("program", module.concat());
-    put.unwrap()
-}
-
-#[test]
-fn an_upgrade_has_ownership_tell_forge_and_reads_every_owner_again() {
-    let sandbox = ownership_bound_after_forge_ran();
-    make(&sandbox, OWNER, 1, "one");
-    hand(&sandbox, OWNER, "one", BO);
-    assert_eq!(owned(&sandbox, &BO), [""; 0]);
-    let walked_already = code_that_names_these_walks(&sandbox);
-    sandbox
-        .chain
-        .upgrade(forge::PROGRAM, walked_already)
-        .unwrap();
-    assert!(ask(&sandbox, &Query::RepoCount).is_err());
-    while ask(&sandbox, &Query::RepoCount).is_err() {
-        signed_op(&sandbox, STRANGER, 20, &Op::CarryOn).unwrap();
-    }
-    assert_eq!(owned(&sandbox, &BO), ["one"]);
-    hand(&sandbox, WRITER, "one", ADA);
-    assert_eq!(owned(&sandbox, &ADA), ["one"]);
 }
 
 #[test]
@@ -465,7 +423,7 @@ fn anyone_may_say_a_repository_was_handed_over_and_only_the_record_decides() {
     let sandbox = owning();
     make(&sandbox, OWNER, 1, "one");
     for key in [CUSTODY.key(&"one".to_owned()), b"o/one".to_vec()] {
-        let event = ownership::KeyEvent::Transferred { key };
+        let event = forge::KeyEvent::Transferred { key };
         signed_op(&sandbox, STRANGER, 2, &Op::Transferred { event }).unwrap();
     }
     assert_eq!(owned(&sandbox, &ADA), ["one"]);

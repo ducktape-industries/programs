@@ -11,12 +11,14 @@ mod schema;
 use std::fs;
 use std::path::Path;
 
-use halo_contract::{Class, Founded, Genesis};
+use halo_role::{Class, Founded, Genesis};
 use pack::catalog::{crate_of, offers};
 use pack::{Built, Interfaces, Source, View};
 use program::requires::Stated;
 
-pub use schema::{answers, calls, guide, name, requires, schema, spoken, tools, write_schemas};
+pub use schema::{
+    ROLES, answers, calls, guide, name, requires, role, schema, spoken, tools, write_schemas,
+};
 
 pub type Result<T> = pack::Result<T>;
 

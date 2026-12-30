@@ -407,9 +407,7 @@ fn asking_about_an_unresolved_shape_never_sends_a_board_wide_request() {
     cx.run_until_parked();
     let sent = cx.host().requests::<Submit<questions_trait::Asked>>();
     assert_eq!(sent.len(), 1);
-    let questions_trait::Op::Ask { agent, blocks, .. } = &sent[0] else {
-        panic!()
-    };
+    let questions_trait::Op::Ask { agent, blocks, .. } = &sent[0];
     assert_eq!(*agent, 2);
     let [asks, about] = &blocks[..] else {
         panic!("her words and the link alone: {blocks:?}")

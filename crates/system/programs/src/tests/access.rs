@@ -2,9 +2,11 @@
 // least `NOTICE` blocks ahead, only the code of a program that fills a role; who holds a name,
 // and what the vote's word does to the changes accounts made.
 
-use ::program::{AccountNumber, Error, ExecCtx, Principal, QueryCtx};
-use identity_contract::mock::HostIdentity;
-use identity_contract::{Kind, Profile};
+use ::program::{AccountNumber, Error, Principal};
+use identity_role::mock::HostIdentity;
+use identity_role::{Kind, Profile};
+use ownership_role::GroupId;
+use ownership_role::mock::{NETWORK_OWNERS, Owns};
 
 use super::landed::{announced, with_a_listener};
 use super::*;
@@ -740,42 +742,16 @@ fn a_name_an_accounts_removal_frees_is_held_until_it_lands() {
     assert_eq!(views_at(&store, EARLIEST + 1), ["lens"]);
 }
 
-const OWNERS_GROUP: ownership::GroupId = 1;
-
-struct Groups;
-
-impl Program for Groups {
-    const NAME: &'static str = "ownership";
-    type Op = ();
-    type Query = ownership::Query;
-    type Reply = ownership::Reply;
-
-    fn execute(_: &ExecCtx, (): ()) -> Result<(), Error> {
-        Ok(())
-    }
-
-    fn query(_: &QueryCtx, query: ownership::Query) -> Result<ownership::Reply, Error> {
-        Ok(match query {
-            ownership::Query::InGroup { group, account } => {
-                ownership::Reply::InGroup(group == OWNERS_GROUP && account == CAROL)
-            }
-            ownership::Query::Group { id } => {
-                let owners = ownership::Group {
-                    id,
-                    name: "owners".into(),
-                    manager: ownership::Party::Vote,
-                };
-                ownership::Reply::Group((id == OWNERS_GROUP).then_some(owners))
-            }
-            other => panic!("programs asks ownership only InGroup and Group, not {other:?}"),
-        })
-    }
-}
+const OWNERS_GROUP: GroupId = NETWORK_OWNERS;
 
 #[test]
 fn a_group_holds_a_name_for_each_account_ownership_lists_in_it() {
     let (store, code) = seated();
-    store.sibling::<Groups>(MockHost::role(abi::role::OWNERSHIP), &MockHost::default());
+    let owns = Owns::network_of([CAROL]);
+    store.borrow_mut().siblings.insert(
+        MockHost::role(abi::role::OWNERSHIP),
+        Box::new(move |_, asked| owns.answered(asked)),
+    );
     assert_eq!(
         refused(
             &store,

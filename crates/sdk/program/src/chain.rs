@@ -240,7 +240,7 @@ impl Book {
 
 /// The identity program's own queries a program asks the chain while no
 /// identity program is seated, answered over the chain's [`Book`]
-/// (`identity_contract::mock` answers them).
+/// (`identity_role::mock` answers them).
 pub trait IdentityAnswers: std::any::Any {
     fn answer(
         &self,
@@ -262,7 +262,7 @@ fn identity_answer(
     let asked: Asked = abi::decode(request).map_err(|_| {
         Error::new(
             code::UNSUPPORTED,
-            "the chain answers identity's kernel reads alone: identity_contract::mock answers the rest",
+            "the chain answers identity's kernel reads alone: identity_role::mock answers the rest",
         )
     })?;
     Ok(abi::encode(&Answered::Account(
@@ -352,6 +352,12 @@ impl MockChain {
     /// Has the program fill the role from now on, as the validators' vote does.
     pub fn give_role(&mut self, role: &str, program: &str) {
         self.roles = MockHost::roles_and(self.roles.clone(), role, program);
+    }
+
+    /// Has nobody fill the role from now on.
+    pub fn empty_role(&mut self, role: &str) {
+        let filled = self.roles.iter().filter(|(filled, _)| *filled != role);
+        self.roles = filled.collect();
     }
 
     pub fn founded(roles: Roles) -> MockChain {

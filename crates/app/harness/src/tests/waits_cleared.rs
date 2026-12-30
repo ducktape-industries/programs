@@ -113,47 +113,6 @@ fn waits_watching(ctx: &::program::ExecCtx, world: &World, thread: u64, id: u64,
 }
 
 #[test]
-fn a_watch_ends_where_conversations_knows_the_room_and_an_unknown_room_refuses_no_run() {
-    const WATCHERS: store::Map<(String, u64), u64> = store::Map::new("watcher/");
-    const WATCHING: store::Set<(u64, String)> = store::Set::new("watching/");
-    let world = world();
-    let chain = &world.chain;
-    let thread = world.opened("m1", "hello", Some(WINDOW));
-    chain.at(3, 0);
-    let words = json!([{ "type": "text", "text": "Hi." }]);
-    model_says(chain, words, "end_turn");
-    let there = chain.host(::conversations::PROGRAM);
-    let kept = there.exec(chain.env(::conversations::PROGRAM));
-    let general = chat::room("general").key();
-    WATCHERS.put(&kept, &(general.clone(), world.agent), &2);
-    WATCHING.insert(&kept, &(world.agent, general));
-    let watched = || {
-        let asked = ::conversations::Query::Watching {
-            account: world.agent,
-            page: store::PageRequest::every(),
-        };
-        match chain.query(::conversations::PROGRAM, &asked).unwrap() {
-            ::conversations::Reply::Watching(page) => page.items.len(),
-            _ => panic!("Watching answers with what is watched"),
-        }
-    };
-    assert_eq!(watched(), 1);
-    let host = chain.host(PROGRAM);
-    let ctx = host.exec(chain.env(PROGRAM));
-    waits_watching(&ctx, &world, thread, 1, "general");
-    waits_watching(&ctx, &world, thread, 2, "gone");
-    store::REACHED.remove(&ctx, &"waits cleared".to_owned());
-
-    chain.submit(signed(BO), PROGRAM, &Op::CarryOn).unwrap();
-    assert_eq!(watched(), 0);
-    let [said] = told(chain, thread).try_into().unwrap();
-    assert!(
-        said.contains("chat channel gone: no longer watched"),
-        "{said}"
-    );
-}
-
-#[test]
 fn the_wait_of_an_agent_that_acts_no_more_does_not_stop_the_walk() {
     let world = world();
     let chain = &world.chain;

@@ -1,7 +1,7 @@
 //! The network's own core as Software shows it: how the network stands beside the newest, where that
 //! comes from, the votes open for it, and what a press asks for (README).
 use schedule_view::Reader;
-use valset_contract::CoreUpdate;
+use validators_role::CoreUpdate;
 use view::block_clock::BlockClock;
 use view::design::Tone;
 use view::prelude::*;
@@ -129,7 +129,8 @@ impl Core {
             return (say!(update_failed).to_owned(), Tone::Danger);
         }
         let files = self.arrival.as_ref().map(|arrival| &arrival.files);
-        let is_behind = !computers.is_empty() && updated(computers) < computers.len();
+        let is_behind = updated(computers) < computers.len();
+        let are_all_updated = !computers.is_empty() && !is_behind;
         let has_one_behind = computers.iter().any(|each| each.turn == Turn::Behind);
         let (word, tone) = match (&self.standing.stands, files) {
             (Stands::Waits, Some(Files::OnTheWay)) => (say!(fetching), Tone::Quiet),
@@ -140,13 +141,14 @@ impl Core {
             (Stands::Moving, _) => (say!(updating), Tone::Warning),
             (Stands::Unbegun, _) => (say!(new_rules_waiting), Tone::Quiet),
             (Stands::Elsewhere, _) => (say!(not_from_here), Tone::Quiet),
-            (Stands::Unread(_) | Stands::Unrecorded | Stands::AfterTheValidators, _) => {
-                (say!(not_checked), Tone::Quiet)
-            }
-            (Stands::Newest, _) if has_one_behind => {
+            (Stands::Newest | Stands::ByEachOwner, _) if has_one_behind => {
                 return (self.how_far(computers), Tone::Quiet);
             }
             (Stands::Newest, _) => (say!(up_to_date), Tone::Quiet),
+            (Stands::ByEachOwner, _) if are_all_updated => (say!(up_to_date), Tone::Quiet),
+            (Stands::Unread(_) | Stands::Unrecorded | Stands::ByEachOwner, _) => {
+                (say!(not_checked), Tone::Quiet)
+            }
         };
         (word.to_owned(), tone)
     }
@@ -169,7 +171,7 @@ pub async fn read(host: Host, reader: Reader) -> Result<Core, Error> {
     )?;
     let is_recorded = standing.stands != Stands::Unrecorded;
     if is_recorded && !open.asks {
-        standing = standing.after_the_validators();
+        standing = standing.by_each_owner();
     }
     for by_vote in standing.votes_mut() {
         for vote in &open.votes {

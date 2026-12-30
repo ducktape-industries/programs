@@ -43,3 +43,12 @@ pub(crate) fn made_by(
         next: made.next,
     })
 }
+
+pub(crate) fn blocked_by(
+    ctx: &QueryCtx,
+    by: AccountNumber,
+    page: &PageRequest,
+) -> Result<PageResponse<AccountNumber>, Error> {
+    let blocked = BLOCKS.range_of(ctx, &by, page)?;
+    Ok(blocked.map(|(_, account)| account))
+}

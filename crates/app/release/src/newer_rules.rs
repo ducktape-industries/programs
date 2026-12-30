@@ -3,11 +3,10 @@
 use ::program::schema::judge;
 use ::program::{AccountNumber, Error, ExecCtx, QueryCtx, Reply as Wanted};
 use release_protocol::What;
-use valset_contract::ask::{ProtocolAt, RulesAsked};
-use valset_contract::{Begin, Motion};
+use validators_role::{Begin, Motion, PageRequest, VoteStands, WhichVotes, ask, in_force};
 
 use crate::codes::Codes;
-use crate::rules::{in_force, of_valset, own_account};
+use crate::rules::own_account;
 use crate::state::{ARRIVALS, ASKED_TO_BEGIN_FOR};
 use crate::{Arrival, State};
 
@@ -19,7 +18,7 @@ pub(crate) fn waits_for_rules(
     let What::Program { code, .. } = what else {
         return Ok(None);
     };
-    let runs = in_force(codes.ctx)?.map_or(abi::began::FIRST, |now| now.version);
+    let runs = codes.rules_in_force()?;
     Ok(match codes.since(code.blob) {
         Ok(since) => since.filter(|since| *since > runs).map(|since| {
             judge::Reason::says(format!(
@@ -63,7 +62,7 @@ pub(crate) fn ask_to_begin(ctx: &ExecCtx, needed: Option<Needed>) -> Result<(), 
     else {
         return Ok(());
     };
-    let decided = of_valset(ctx, ProtocolAt { height: u64::MAX })?;
+    let decided = in_force(ctx, u64::MAX)?;
     let Some(previous) = decided.filter(|decided| decided.version < version) else {
         return Ok(());
     };
@@ -78,28 +77,35 @@ pub(crate) fn ask_to_begin(ctx: &ExecCtx, needed: Option<Needed>) -> Result<(), 
         }
     }
     ASKED_TO_BEGIN_FOR.put(ctx, &arrival);
-    let ask = valset_contract::Op::Ask {
+    let ask = validators_role::Op::Propose {
         motion: Motion::Begin(Begin { previous, version }),
         note: format!(
             "A new version of the program {name} came here and needs these rules. It waits until they begin, and so does each later update that needs them."
         ),
+        from: None,
     };
     let valset = ctx.env().role(abi::role::VALIDATORS)?.clone();
     ctx.emit(valset, &ask, Wanted::Wanted);
     Ok(())
 }
 
-/// The version of the rules people are asked for, and who asked.
+/// The newest rules people are asked for, by their version, and who asked.
 fn asked_for(ctx: &QueryCtx) -> Result<Option<(u64, AccountNumber)>, Error> {
-    let Some(asked) = of_valset(ctx, RulesAsked)?.and_then(|asked| asked.read()) else {
-        return Ok(None);
+    let (_, open) = ctx.ask_role(ask::Votes {
+        of: WhichVotes::Open,
+        page: PageRequest::every(),
+    })?;
+    let asks = open.items.iter().filter_map(|vote| rules_of(vote.read()?));
+    Ok(asks.max_by_key(|(version, _)| *version))
+}
+
+fn rules_of(vote: VoteStands) -> Option<(u64, AccountNumber)> {
+    let version = match vote.motion?.read()? {
+        Motion::Begin(begin) => begin.version,
+        Motion::Upgrade(change) | Motion::UpgradeVouched(change) => change.next.version,
+        _ => return None,
     };
-    let version = match asked.motion.read() {
-        Some(Motion::Begin(begin)) => begin.version,
-        Some(Motion::Upgrade(change) | Motion::UpgradeVouched(change)) => change.next.version,
-        _ => return Ok(None),
-    };
-    Ok(Some((version, asked.by)))
+    Some((version, vote.asked?.by))
 }
 
 /// Newer rules bring older ones along, so theirs is the only vote while the release they were asked for

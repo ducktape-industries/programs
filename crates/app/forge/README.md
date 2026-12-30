@@ -250,6 +250,11 @@ What another program of the network asks of the commits here it asks by the `for
 that holds the older. harness holds an agent's Set of new code to what runs by it, and a network whose git host is
 another program that answers the trait keeps that check.
 
+The same crate holds what another program reads of forge without asking: what it announces (`Watched`), and how the
+path of a link names a change (`links`). What somebody wrote with a commit or a review is asked by the `resource` trait,
+whose `Describe` of the thing `commit` `<repo>:<oid>`, or of the part `review` `<id>` of a change, answers its first
+line as the title. Tasks' screen shows the steps of a linked change by these alone.
+
 ## How it is built
 
 - `gitcore` reads commit/tree/blob objects through the sandbox: an object Forge
@@ -441,10 +446,10 @@ how many repositories the activity index holds. `src/listing.rs` moves them, cal
 functions that write what they are made from: `state::save_repo` (activity, archive and restore),
 `set_ref`, `delete_ref` and `save_change`.
 
-Who owns a repository is ownership's to say, and a `Transfer` there writes nothing here, so forge
-watches ownership (`ownership_contract::watch`): each hand-over arrives as `Transferred { event }`, and forge
-reads the record again rather than believe the event, so any account may send one and none is out of
-date.
+Who owns a repository is ownership's to say, and a `Transfer` there writes nothing here, so the
+ownership program tells forge of each hand-over (`changed_hands` of the trait `resource`; one built before
+that sends `Transferred { event }`). Forge reads the record again rather than believe what it is told, so
+anyone may tell it and none is out of date.
 
 A repository made before this index has no row until its next write or the walk an
 upgrade starts gives it one. `RepoCards` counts such a repository's refs and changes as it answers; `RepoCount` and
@@ -452,12 +457,9 @@ upgrade starts gives it one. `RepoCards` counts such a repository's refs and cha
 the whole. forge's `init` does the walk on a new network, and an upgrade does it on one that ran an
 earlier build.
 
-An owner forge keeps is current only if it was read while ownership was telling forge of hand-overs,
-and forge's upgrade is what has it begin. So an upgrade that has it begin starts the walk over from the
-first repository, even one that was done, and the walk reads the owner again of every repository
-that has a row already. That covers a row made by a write between forge's upgrade and its walk's first run,
-and a network that binds the ownership role after forge ran: there the walk starts over as forge's
-next code lands.
+The walk reads the owner again of every repository that has a row already, so one that was handed over
+before forge was told of it is its new owner's once the walk is done. Forge is told from the block its
+code lands in, whether the ownership role was filled before that or is only later.
 
 ## Blobs, diffs, and mergeability
 
@@ -525,8 +527,8 @@ repository's row keeps stays the account that created it; `OwnedRepos` lists the
 On a network where a program fills the access role, a write needs that program's leave beside the
 policy (a founding fills none, and forge-view's Grant sets both). Its lists are kept at
 `forge::repo_key(repo)`, `forge::settings_key(repo)` and `forge::change_key(repo, n)`, changed by
-`access_contract::Op::Amend` for one who comes or goes and set whole by `Set`, and let in the owner
-alone where none is set. A repository created before forge kept that default (it has no row in
+`access_role::Op::SetList`, whose `to` lets one come or go (`Letting::Amended`) or says the whole list
+(`Letting::Whole`), and let in the owner alone where none is set. A repository created before forge kept that default (it has no row in
 `REPOS_DEFAULTING_TO_OWNER`, `d/`) takes any account's writes there until its owner sets a list, and its
 settings follow the repository's list unless they have one of their own.
 
@@ -536,7 +538,7 @@ linked network), so forge knows no kind of identity, only what the role's `Profi
 `Create` of such a name is that account's alone, which forge checks itself, and is refused for an
 account the identity role does not hold; where a program fills the access role, the need of
 `forge::space_key(account)` (~account) decides it, so the account may list others there
-(`access_contract::Op::Set`). The space decides only who creates there: the repository is its creator's,
+(`access_role::Op::SetList`). The space decides only who creates there: the repository is its creator's,
 with its own key and owner default like any other. Plain names are unchanged and hold no ~.
 `forge::key_of` reads back every key forge names (a space, a repository, its settings, a
 change), and `forge::repo_in` takes the repository off a link's tail, where a name in a space is
@@ -700,7 +702,7 @@ rule for the next thing to do (`next_work`, `src/line.rs`). forge does it in a s
 `MergeStage { repo, into }` (forge's own op; anyone else is refused): the step builds one squash at
 most, keeps it and announces `Staged { repo, n, into, commit }`, and lands the front change or lets
 it go. An ask runs a step in its own frame, for its answer. Every other step is booked for the next
-block (the scheduler's `ScheduleTold`), one after another while more is left to do, so each is a run
+block (the scheduler's `Book`), one after another while more is left to do, so each is a run
 of its own: however many changes land or are built again in a row, each has the fuel of a whole run
 and starts at the top of core's bound on nested messages. A booked step refused whole comes back as
 `MergeStageRefused { repo, into, refused }`, and the change it was working on takes the refusal.
@@ -746,8 +748,8 @@ reason when it is out already (its squash conflicts, say). `MergeLeft { repo, n 
 which target's line and at what height an open change last left, until it is asked again or its
 source moves: a reader that came after `Left` was told reads it there. `MergeAskedAt { repo, n }`
 answers the height of the op that asked for the merge, kept for good: a line lands a change long after
-it was asked, and that op is what identity's `HadSent` knows by its height where somebody else had it
-sent as the one who merged.
+it was asked, and that op is what identity's `DoneBy` knows by its height where somebody else had it
+sent as the one who merged. `ClosedAt { repo, n }` answers the same of the op that closed a change.
 Nothing times a staged change out.
 
 `Merge` moves the target to a commit the client built (`result`), which must hold the target's current
@@ -910,7 +912,7 @@ changes a block. It reads them from `OPEN_CHANGES_BY_TARGET`, where one it moved
 under `from`, so each page starts at the first that is left and `after` changes nothing; it is refused `wrong_state` while `from`'s merge line holds a
 change, and each change keeps its number, reviews and conversation. Both answer to the
 repository's key, as `DeleteBranch` does; the pages they send themselves answer to none, since
-forge sends them (`identity_contract::by_itself`).
+forge sends them (`identity_role::by_itself`).
 
 ## How a long history is read
 
@@ -1001,7 +1003,7 @@ The places themselves hold to this:
   block commits what such a run writes (`crates/sdk/moves/README.md`, rule 5); only one commit that brought much
   in may cost more. So a long history pushed for the first time, or held since before forge kept places, gets
   them over many runs, some 20 commits in each, all but the first in turn with the rows other programs move
-  (`scheduler_contract::again_in_turn`), and is read whole until they are there: a merge then costs what git's
+  (`scheduler_role::again_in_turn`), and is read whole until they are there: a merge then costs what git's
   own walk does, and is refused where its target is more than `log_walk` ahead. A question looks for a placed
   commit below the target's tip and gives up after `MOST_PLACES_A_RUN_GIVES` commits. What just landed waits
   for the next run and is fewer. A longer stretch is such a history, and to look through all of it would cost
@@ -1038,7 +1040,7 @@ what lost a name or landed. A run empties the first before it takes up the secon
 one that names it waits to be counted: what was named again meanwhile stays. A run writes about 100
 rows, the places it gave among them, or fewer where those it reads hold thousands of names. It puts back what it did
 not come to, and the next one takes its turn with the rows other programs move
-(`scheduler_contract::again_in_turn`). So a folder of any width and a
+(`scheduler_role::again_in_turn`). So a folder of any width and a
 branch of any length are counted and let go of over many blocks. An object that a push brings and nothing in it
 names is named once by the push itself, until the run after it.
 
@@ -1151,7 +1153,7 @@ With each event below it also tells the `messaging` role, in the op that made th
 A change that asks no one for a review is its author's to land, so it is told to the repository's
 owners only where its author can't: where `Admits { repo, account, right: Push }` says no. They are
 the accounts of the party ownership records as the repository's owner now (`src/listing.rs`'s
-`owner_now`, `ownership_contract::accounts_of`): the account itself, the one a program acts as, or
+`owner_now`, `ownership_role::accounts_of`): the account itself, the one a program acts as, or
 every member of a group. The `owner` in `Repo` stays the account that created it and is not asked.
 The validators' vote has no account, so a repository it owns tells no one.
 
@@ -1309,7 +1311,7 @@ suite's is `crates/app/forge-ci`), and needs four things of forge:
 - **Whom a repository lets in**: `Admits { repo, account, right }`, whether forge would take a push
   (`Push`) or a change of its settings (`Settings`) from the account now, by what the op itself is
   held to: the access role's rule where a program fills that role, over the lists kept there and the
-  owners forge answers for its keys (`access_contract::judge_own`), and the policy ownership links
+  owners forge answers for its keys (`access_role::judge_own`), and the policy ownership links
   the repository's row to.
 - **What it found**: `Status`, one state per commit, context and reporter. `RequireStatus` names the
   reporter's account, so only that program's word counts.
@@ -1479,7 +1481,7 @@ comes. `record_bytes` bounds each encoded change/review.
 
 The size of a new file is limited apart from the founded bounds, so a running network sets it:
 `SetFileLimit { bytes }`, sent by the validators' vote or an account holding forge's name
-(programs `Owner`), and a founding sets none. `Bounds.max_object_size` stays what reads and
+(programs `Names`), and a founding sets none. `Bounds.max_object_size` stays what reads and
 packs may hold, so lowering the limit closes no stored file. Every object forge stores passes
 `ObjectWriter::flush`, which asks the limit of each blob forge does not hold yet (`OBJECTS`,
 `PLACES`): a push, a stage, a squash or a rebase that would store a larger one is refused

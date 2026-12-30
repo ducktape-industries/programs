@@ -24,7 +24,7 @@ fn owned_by(key: [u8; 32], owner: Option<u64>) -> Machine {
     }
 }
 
-fn agents() -> Vec<identity::Profile> {
+fn agents() -> Vec<identity_role::Profile> {
     vec![
         agent(20, "scout", READER, true),
         agent(KEEPER, "keeper", 7, true),
@@ -124,7 +124,7 @@ fn what_somebody_elses_computer_runs_is_read_and_not_changed() {
         assert!(cx.find(id).is_none(), "{id}: {:?}", cx.texts());
     }
     click(&mut cx, &app(LETTERS));
-    let software = "duck://workshop-0a1b2c3d/@ducktape-industries/updates/example/letters";
+    let software = "duck://workshop-0a1b2c3d/@example/software/example/letters";
     assert_eq!(cx.host().visited(LinkPlace::Here), [software]);
     click(&mut cx, &others_row(&STRAY));
     let nothing = say!(it_runs_nothing_for_network);
@@ -134,7 +134,7 @@ fn what_somebody_elses_computer_runs_is_read_and_not_changed() {
 
 #[test]
 fn a_program_only_the_computer_itself_may_call_is_for_the_network() {
-    let whom = |holds_its_key: identity::Profile, callers| {
+    let whom = |holds_its_key: identity_role::Profile, callers| {
         let mut machine = owned_by(STUDIO, Some(41));
         machine.lets(SHELL);
         machine.slots = vec![slot(5, SHELL, Some(callers))];
@@ -146,8 +146,8 @@ fn a_program_only_the_computer_itself_may_call_is_for_the_network() {
     let studio = || agent(41, "studio", KEEPER, false);
     assert_eq!(whom(studio(), vec![41]), "For the network itself");
     assert_eq!(whom(studio(), vec![41, 20]), "For scout");
-    let nadia = identity::Profile {
-        kind: identity::Kind::User,
+    let nadia = identity_role::Profile {
+        kind: identity_role::Kind::User,
         ..agent(41, "Nadia", KEEPER, false)
     };
     assert_eq!(whom(nadia, vec![41]), "For its owner");

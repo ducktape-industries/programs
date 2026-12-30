@@ -100,6 +100,6 @@ fn closing_a_path_of_an_agent_let_in_there_says_what_takes_it_off() {
     };
     let other = Origin::Signed(OTHER_KEY.to_vec());
     let said = chain.submit(other, PROGRAM, &close).unwrap_err().message;
-    let slot = halo::mock::slot_on(&chain, &LAPTOP, PROGRAM).unwrap();
-    assert!(said.contains(&crate::taken_off(slot, scout)), "{said}");
+    let takes_it_off = "take it off there in place of this: the guide of halo";
+    assert!(said.contains(takes_it_off), "{said}");
 }

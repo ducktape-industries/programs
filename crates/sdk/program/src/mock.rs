@@ -21,7 +21,7 @@ use abi::{
 use sha2::Digest as _;
 
 use crate::awaiting::{Answer, Awaiting, Step, resume, start};
-use crate::roster::Section;
+use crate::roster::{Carried, Section};
 use crate::{
     AccountNumber, Cause, Env, Error, ExecCtx, FrameId, Order, Origin, Principal, Program,
     ProgramId, QueryCtx, Range, Roles, Ticket, code,
@@ -316,16 +316,34 @@ impl MockHost {
         program: ProgramId,
         request: &[u8],
     ) -> Result<Vec<u8>, abi::Refusal> {
-        let asks_the_policy = env.roles.get(role::VALIDATORS) == Some(&program)
-            && request == abi::encode(&crate::closed::Read::QueryPolicy);
-        if asks_the_policy {
-            let policy = abi::kernel::validators::QueryPolicy::Signed;
-            return Ok(abi::encode(&crate::closed::Reply::QueryPolicy(policy)));
+        let now = crate::closed::Read::Settings { at_height: None };
+        let asks_the_settings =
+            env.roles.get(role::VALIDATORS) == Some(&program) && request == abi::encode(&now);
+        if asks_the_settings {
+            let settings = crate::closed::Settings {
+                queries: abi::kernel::validators::QueryPolicy::Signed,
+            };
+            let told = crate::closed::Reply::Settings(settings.into());
+            return Ok(abi::encode(&told));
         }
         let asks_the_programs_role = env.roles.get(role::PROGRAMS) == Some(&program);
         let everyones = abi::BlobId::Sha256([0; 32]);
+        let renames = self.borrow().renames.clone();
+        let runs_as = |id: ProgramId| {
+            renames.iter().fold(id, |id, (from, to)| {
+                let moved = *from == id;
+                if moved { to.clone() } else { id }
+            })
+        };
         match abi::decode::<crate::roster::Read>(request) {
-            Ok(crate::roster::Read::CarriedBy { sections, .. }) if asks_the_programs_role => {
+            Ok(crate::roster::Read::Renames(_)) if asks_the_programs_role => {
+                let names = renames.iter().map(|(before, _)| before.clone());
+                let held = names.map(|before| (before.clone(), runs_as(before)));
+                Ok(abi::encode(&crate::roster::Reply::Renames(held.collect())))
+            }
+            Ok(crate::roster::Read::Carries {
+                programs, sections, ..
+            }) if asks_the_programs_role => {
                 let host = self.borrow();
                 let carried = match host.held(&everyones) {
                     Some(code) => carried_in(&code.body, &sections),
@@ -333,15 +351,18 @@ impl MockHost {
                         vec![Section::Unread("no code is held for it".to_owned()); sections.len()]
                     }
                 };
-                Ok(abi::encode(&crate::roster::Reply::CarriedBy(Some(carried))))
+                let items = programs.into_iter().map(|program| Carried {
+                    program,
+                    sections: carried.clone(),
+                });
+                Ok(abi::encode(&crate::roster::Reply::Carries {
+                    items: items.collect(),
+                    next: None,
+                }))
             }
             Ok(crate::roster::Read::Program(asked)) if asks_the_programs_role => {
-                let now = |id: ProgramId, (from, to): &(ProgramId, ProgramId)| {
-                    let moved = *from == id;
-                    if moved { to.clone() } else { id }
-                };
                 let entry = abi::kernel::programs::Entry {
-                    program: self.borrow().renames.iter().fold(asked, now),
+                    program: runs_as(asked),
                     code: everyones,
                     params: Vec::new(),
                 };
@@ -511,6 +532,20 @@ impl MockHost {
                 after.waits, before.waits,
                 "a refused write called or resumed"
             );
+        }
+        result
+    }
+
+    /// Runs `write` and, when it refuses, undoes what it wrote, as the chain does: for a program that
+    /// keeps what a new block brings before it judges an op.
+    pub fn undone_where_refused<T>(
+        &self,
+        write: impl FnOnce() -> Result<T, Error>,
+    ) -> Result<T, Error> {
+        let before = self.written();
+        let result = write();
+        if result.is_err() {
+            self.restore(before);
         }
         result
     }

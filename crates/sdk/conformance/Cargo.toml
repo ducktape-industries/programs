@@ -14,13 +14,23 @@ name = "conformance-tests"
 path = "tests/main.rs"
 
 [dependencies]
-scheduler-contract = { path = "../../system/scheduler/contract" }
-awaits-contract = { path = "../../system/awaits/contract" }
-programs-contract = { path = "../../system/programs/contract" }
-valset-contract = { path = "../../system/valset/contract" }
-identity-contract = { path = "../../system/identity/contract" }
-halo-contract = { path = "../../system/halo/contract" }
+scheduler-role = { path = "../../roles/scheduler" }
+awaits-role = { path = "../../roles/awaits" }
+programs-role = { path = "../../roles/programs" }
+validators-role = { path = "../../roles/validators" }
+subscriptions-trait = { path = "../../traits/subscriptions" }
+blobs-role = { path = "../../roles/blobs" }
+crosspond-role = { path = "../../roles/crosspond" }
+halo-role = { path = "../../roles/halo" }
+# what the programs that stand in for a role's neighbours answer or are told by a trait
+crosspond-trait = { path = "../../traits/crosspond" }
+followed-trait = { path = "../../traits/followed" }
+placed-trait = { path = "../../traits/placed" }
+identity-role = { path = "../../roles/identity" }
+ownership-role = { path = "../../roles/ownership" }
+access-role = { path = "../../roles/access" }
 sessions-trait = { path = "../../traits/sessions" }
+resource-trait = { path = "../../traits/resource" }
 abi = { workspace = true }
 blob = { workspace = true }
 borsh = { workspace = true }
@@ -33,9 +43,10 @@ store = { path = "../store", features = ["json"] }
 # The suite proven on the reference programs (tests/).
 [dev-dependencies]
 egress-contract = { path = "../../app/egress/contract" }
-crosspond-contract = { path = "../../system/crosspond/contract" }
-access-contract = { path = "../../system/access/contract" }
-ownership-contract = { path = "../../system/ownership/contract" }
+encryption = { path = "../../app/encryption" }
+encryption-role = { path = "../../roles/encryption" }
+mls = { path = "../../app/mls" }
+mls-role = { path = "../../roles/mls" }
 access = { path = "../../system/access" }
 awaits = { path = "../../system/awaits" }
 blobs = { path = "../../system/blobs" }
@@ -43,6 +54,8 @@ crosspond = { path = "../../system/crosspond" }
 crosspond-rig = { path = "../../lib/crosspond-rig" }
 halo = { path = "../../system/halo" }
 identity = { path = "../../system/identity" }
+# the id a founding gives a network
+light = { workspace = true, features = ["local"] }
 ownership = { path = "../../system/ownership" }
 valset = { path = "../../system/valset" }
 programs = { path = "../../system/programs" }

@@ -1,24 +1,22 @@
 //! From where an invite leads a device to this network: from anywhere by the servers that introduce one
-//! to its computers, as halo names them, and by the vote that names one where it names none (README).
+//! to its computers, and from nearby alone where the network names none (README).
 
 #[macro_use(say)]
 extern crate view as _;
 
 use ducklink::NetworkLink;
-use futures::future::{join_all, try_join_all};
-use halo_contract::{Coordinator, Op as Halo};
-use valset_contract::{Contract as Valset, Motion, Op};
-use view::methods::Submit;
+use halo_role::ask;
+use view::Reread;
 use view::prelude::*;
-use view::{Reread, Task};
-use vote_view::voters::Voters;
-use vote_view::{open, reads};
 
 #[cfg(test)]
 mod tests;
 pub mod ui;
 
-/// From where an invite leads a device here, which halo alone says.
+/// Where Nodes shows the servers that introduce a device here, under the program that fills the halo role.
+pub const MEET: &str = "meet";
+
+/// From where an invite leads a device here, which the program that keeps the network's computers says.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 enum Way {
     /// A server introduces a device to this network, or its halo is from before it could say.
@@ -27,46 +25,15 @@ enum Way {
     Missing,
 }
 
-/// What a network that names no server could name, as its links and its votes say, how many votes that
-/// takes and whose, and whether its valset asks them for one.
-#[derive(Clone, Debug, PartialEq, Eq)]
-pub struct Choices {
-    pub each: Vec<Choice>,
-    pub needed: u64,
-    pub voters: Voters,
-    pub asks: bool,
-}
-
-/// Servers this network could name together, the linked networks that name the same, the motion that
-/// names them here, and the vote for it once one is open.
-#[derive(Clone, Debug, PartialEq, Eq)]
-pub struct Choice {
-    pub servers: Vec<Coordinator>,
-    pub used_by: Vec<String>,
-    pub motion: Motion,
-    pub vote: Option<open::Vote>,
-}
-
-/// What a view that makes invites keeps of it: the way in, and what could be named where there is none,
-/// each as read from who says it; the vote it is asking for, and why the last one was refused.
+/// What a view that makes invites keeps of it: the way in, as read from who says it.
 #[derive(Default)]
 pub struct Meeting {
     way: Reread<Way>,
-    choices: Reread<Choices>,
-    asking: Option<Asking>,
-    refused: Option<String>,
 }
 
-struct Asking {
-    motion: Motion,
-    _sending: Task<()>,
-}
-
-/// A view that keeps a [`Meeting`], where it says what an act came to, and who reads it.
+/// A view that keeps a [`Meeting`], and what it does once the way was read.
 pub trait Meets: View {
     fn meeting(&mut self) -> &mut Meeting;
-    fn results(&mut self) -> &mut design::Results;
-    fn reader(&self) -> Option<u64>;
     fn way_was_read(&mut self, _cx: &mut Context<Self>) {}
 }
 
@@ -94,28 +61,11 @@ pub fn read<V: Meets>(view: &mut V, cx: &mut Context<V>) {
         |view| &mut view.meeting().way,
         |_, reading| way(reading.host()),
         read,
-        reads_what_it_could_name,
-    );
-}
-
-fn reads_what_it_could_name<V: Meets>(view: &mut V, cx: &mut Context<V>) {
-    match view.meeting().names_no_server() {
-        true => read_choices(view, cx),
-        false => {
-            view.meeting().choices = Reread::default();
-        }
-    }
-    if view.meeting().way.ready().is_some() {
-        view.way_was_read(cx);
-    }
-}
-
-fn read_choices<V: Meets>(view: &mut V, cx: &mut Context<V>) {
-    cx.reread(
-        view,
-        |view| &mut view.meeting().choices,
-        |view, reading| choices(reading.host(), view.reader()),
-        read_choices,
+        |view, cx| {
+            if view.meeting().way.ready().is_some() {
+                view.way_was_read(cx);
+            }
+        },
     );
 }
 
@@ -124,182 +74,12 @@ fn reads_way_anew<V: Meets>(view: &mut V, cx: &mut Context<V>) {
     read(view, cx);
 }
 
-fn reads_choices_anew<V: Meets>(view: &mut V, cx: &mut Context<V>) {
-    view.meeting().choices.try_anew();
-    read_choices(view, cx);
-}
-
-fn shows_what_came<V: Meets>(view: &mut V, cx: &mut Context<V>) {
-    let meeting = view.meeting();
-    meeting.asking = None;
-    if meeting.names_no_server() {
-        view.results().say(say!(asked_for_approval_of_server));
-    }
-    cx.notify();
-}
-
-fn ask<V: Meets>(view: &mut V, (motion, note): (Motion, String), cx: &mut Context<V>) {
-    if view.meeting().asking.is_some() {
-        return;
-    }
-    let host = cx.host();
-    let op = Op::Ask {
-        motion: motion.clone(),
-        note,
-    };
-    let asked = async move {
-        let sent = host.ask::<Submit<Valset>>(op).await;
-        host.ended(valset_contract::PROGRAM, sent).await
-    };
-    let sending = cx.hear(asked, |view: &mut V, ended, cx| {
-        let shown = cx.once_read_anew(shows_what_came);
-        let meeting = view.meeting();
-        let refused = design::ended(&ended);
-        let taken = meeting.asking.take().filter(|_| refused.is_none());
-        meeting.asking = taken.map(|asking| Asking {
-            _sending: shown,
-            ..asking
-        });
-        meeting.refused = refused.filter(|_| !ended.is_declined());
-        cx.notify();
-    });
-    let meeting = view.meeting();
-    meeting.refused = None;
-    meeting.asking = Some(Asking {
-        motion,
-        _sending: sending,
-    });
-    cx.notify();
-}
-
 async fn way(host: Host) -> Result<Way, Error> {
-    let named = host.query_where_known(halo_contract::ask::Coordinators);
-    let named = named.await?;
+    let named = host.query_where_known(ask::Coordinators).await?;
     let names_none = named.is_some_and(|named| named.list.is_empty());
     Ok(match names_none {
         true => Way::Missing,
         false => Way::Stands,
-    })
-}
-
-async fn choices(host: Host, reader: Option<u64>) -> Result<Choices, Error> {
-    let host = &host;
-    let (offers, open, voters) = futures::try_join!(
-        offers(host),
-        open::read(host, reader),
-        Voters::read(host, reader)
-    )?;
-    let voted = open.votes.into_iter().filter_map(|vote| {
-        let servers = named_by(&vote)?;
-        let offered = offers.iter().find(|offer| offer.servers == servers);
-        Some(Choice {
-            used_by: offered.map_or_else(Vec::new, |offer| offer.used_by.clone()),
-            motion: vote.read()?,
-            servers,
-            vote: Some(vote),
-        })
-    });
-    let mut each: Vec<Choice> = voted.collect();
-    let is_voted = |offer: &Offer| each.iter().any(|voted| voted.servers == offer.servers);
-    let offers = offers.iter().filter(|offer| !is_voted(offer));
-    let offered = join_all(offers.map(|offer| offered(host, offer))).await;
-    each.extend(offered);
-    Ok(Choices {
-        each,
-        needed: open.needed,
-        voters,
-        asks: open.asks,
-    })
-}
-
-/// The servers a linked network proved its own devices are introduced by, and every one that did.
-#[derive(Clone, Debug, PartialEq, Eq)]
-struct Offer {
-    servers: Vec<Coordinator>,
-    used_by: Vec<String>,
-}
-
-async fn offers(host: &Host) -> Result<Vec<Offer>, Error> {
-    let links = match links(host).await {
-        Err(refused) if refused.code == abi::reason::UNKNOWN_PROGRAM => return Ok(Vec::new()),
-        links => links?,
-    };
-    let up = links.into_iter().filter(|link| !link.closed);
-    let met = up.map(|link| async move {
-        let met = crosspond_contract::ask::Meets { link: link.link };
-        let met = host.query_where_known(met).await?.flatten();
-        Ok::<_, Error>((link.name, met.unwrap_or_default().list))
-    });
-    Ok(gathered(try_join_all(met).await?))
-}
-
-fn gathered(met: Vec<(String, Vec<Coordinator>)>) -> Vec<Offer> {
-    let mut offers: Vec<Offer> = Vec::new();
-    for (network, servers) in met {
-        if servers.is_empty() {
-            continue;
-        }
-        match offers.iter_mut().find(|offer| offer.servers == servers) {
-            Some(offer) if offer.used_by.contains(&network) => {}
-            Some(offer) => offer.used_by.push(network),
-            None => offers.push(Offer {
-                servers,
-                used_by: vec![network],
-            }),
-        }
-    }
-    offers
-}
-
-async fn links(host: &Host) -> Result<Vec<crosspond_contract::Listed>, Error> {
-    let (mut links, mut after) = (Vec::new(), None);
-    loop {
-        let page = crosspond_contract::ask::Links { after, limit: None };
-        let Some((listed, next)) = host.query_where_known(page).await? else {
-            return Ok(Vec::new());
-        };
-        links.extend(listed);
-        match next {
-            Some(next) => after = Some(next),
-            None => return Ok(links),
-        }
-    }
-}
-
-async fn offered(host: &Host, offer: &Offer) -> Choice {
-    let servers = offer.servers.clone();
-    let adds = Halo::ChangeCoordinators {
-        add: servers.clone(),
-        remove: Vec::new(),
-    };
-    let list = servers.clone();
-    let op = match reads(host, halo_contract::PROGRAM, abi::encode(&adds)).await {
-        true => adds,
-        false => Halo::Coordinators { list },
-    };
-    Choice {
-        servers,
-        used_by: offer.used_by.clone(),
-        motion: Motion::Role {
-            role: abi::role::HALO.to_owned(),
-            op: abi::encode(&op),
-        },
-        vote: None,
-    }
-}
-
-fn named_by(vote: &open::Vote) -> Option<Vec<Coordinator>> {
-    vote.motions().into_iter().find_map(|motion| {
-        let Motion::Role { role, op } = motion else {
-            return None;
-        };
-        let op = (role == abi::role::HALO).then(|| abi::decode::<Halo>(&op).ok());
-        let servers = match op.flatten()? {
-            Halo::ChangeCoordinators { add, .. } => add,
-            Halo::Coordinators { list } => list,
-            _ => return None,
-        };
-        (!servers.is_empty()).then_some(servers)
     })
 }
 

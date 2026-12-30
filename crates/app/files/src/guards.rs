@@ -9,8 +9,8 @@ use ::program::{
     Error, ExecCtx, Party, QueryCtx, Range, Reply, not_found, unauthorized, wrong_state,
 };
 
-use identity_contract::AsksAccount as _;
-use ownership_contract::{Adopted, Rule, Writers};
+use identity_role::AsksAccount as _;
+use ownership_role::{Recorded, Rule, Whose, Writers};
 
 use crate::gate::resource;
 use crate::paths::{Roots, change_path, join, segments};
@@ -108,23 +108,19 @@ pub(crate) fn claim_carried(
         GUARDED.put(ctx, &path, &PathGuard { rev: 0 });
         return Ok(());
     };
-    // written with no claim, so the record is the one `Adopt` makes and not the account's default
+    // written with no claim, so the record is the one made here and not the account's default
     let key = GUARDED.key(&path);
     ctx.set(key.clone(), abi::encode(&PathGuard { rev: 0 }));
-    let owner = ownership_contract::Party::Account(by);
-    let program = ownership_contract::Party::Program(program.to_owned());
+    let owner = ownership_role::Party::Account(by);
+    let program = ownership_role::Party::Program(program.to_owned());
     let rule = Rule::List {
         at: format!("what {owner} put for {program} to take out"),
         write: Writers::Listed(vec![program]),
         by: owner.clone(),
     };
-    let claim = Adopted {
-        key,
-        owner,
-        kind: GUARDED.kind().map(str::to_owned),
-        rule,
-    };
-    ownership_contract::adopt(ctx, vec![claim])
+    let kind = GUARDED.kind().map(str::to_owned);
+    let whose = Whose::Of { owner, kind, rule };
+    ownership_role::record(ctx, vec![Recorded { key, whose }])
 }
 
 pub(crate) fn replace(ctx: &ExecCtx, segments: &[String]) -> Result<(), Error> {
@@ -170,20 +166,20 @@ pub(crate) fn rename(
              ends: move it in a commit of its own, then write there"
         )));
     }
-    let ownership = ctx.env().role(abi::role::OWNERSHIP).ok().cloned();
+    let mut carried = Vec::with_capacity(moved.len());
     let mut vacated = Vec::with_capacity(moved.len());
     for (path, row) in moved {
         let landed = format!("{new}{}", &path[old.len()..]);
         GUARDED.put(ctx, &path, &PathGuard { rev: row.rev + 1 });
-        ctx.set(GUARDED.key(&landed), abi::encode(&row));
-        if let Some(role) = &ownership {
-            let carried = ownership_contract::Op::Moved {
-                from_key: GUARDED.key(&path),
-                to_key: GUARDED.key(&landed),
-            };
-            ctx.emit(role.clone(), &carried, Reply::None);
-        }
+        let key = GUARDED.key(&landed);
+        ctx.set(key.clone(), abi::encode(&row));
+        let whose = Whose::MovedFrom(GUARDED.key(&path));
+        carried.push(Recorded { key, whose });
         vacated.push(path);
+    }
+    let is_ownership_kept = ctx.env().role(abi::role::OWNERSHIP).is_ok();
+    if is_ownership_kept {
+        ownership_role::record(ctx, carried)?;
     }
     let files = ctx.env().program.clone();
     ctx.emit(files, &Op::Vacate { paths: vacated }, Reply::None);
@@ -191,7 +187,7 @@ pub(crate) fn rename(
 }
 
 pub(crate) fn vacate(ctx: &ExecCtx, paths: Vec<String>) -> Result<(), Error> {
-    if !identity_contract::by_itself(ctx)? {
+    if !identity_role::by_itself(ctx)? {
         return Err(unauthorized(
             "files alone vacates the guards a move carried away, in its own message",
         ));
@@ -238,7 +234,7 @@ pub(crate) fn nothing_owns(path: &str) -> Error {
 }
 
 pub(crate) fn unguard(ctx: &ExecCtx, path: String) -> Result<(), Error> {
-    let path = join(&change_path(&path)?);
+    let path = named(&path)?;
     if GUARDED.has(ctx, &path) {
         GUARDED.remove(ctx, &path);
     }
@@ -246,7 +242,7 @@ pub(crate) fn unguard(ctx: &ExecCtx, path: String) -> Result<(), Error> {
 }
 
 pub(crate) fn owner(ctx: &QueryCtx, path: &str) -> Result<Option<Party>, Error> {
-    let path = join(&change_path(path)?);
+    let path = named(path)?;
     Ok(resource(ctx, &path)?.owner)
 }
 

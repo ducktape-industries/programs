@@ -1,6 +1,7 @@
 //! What conversations announces at the subscriptions role, at a place's own path and to its peers where
 //! they alone read it: each post, never its words, each place its holds leave clear, neither where a
-//! group seals it, and who may post there; what ends a wait there. An old watch is told until dropped.
+//! group seals it, and who may post there; what ends a wait there. A watch kept from before is told
+//! until its program drops it or hears everything here by that role.
 use store::Map;
 use store::ends::WaitEnd;
 
@@ -21,10 +22,21 @@ pub(crate) fn drop_kept(ctx: &ExecCtx) -> Result<(), Error> {
 
 pub(crate) fn tell(ctx: &ExecCtx, watchers: &Watchers, event: &[u8]) -> Result<(), Error> {
     for (program, deliver) in watchers.all(ctx)? {
-        let program = crate::names::current(ctx, &program)?;
-        ctx.emit_raw(program, [&deliver, event].concat(), Reply::Wanted);
+        let runs_as = crate::names::current(ctx, &program)?;
+        if hears_by_the_role(ctx, &runs_as)? {
+            watchers.remove(ctx, &program);
+            continue;
+        }
+        ctx.emit_raw(runs_as, [&deliver, event].concat(), Reply::Wanted);
     }
     Ok(())
+}
+
+fn hears_by_the_role(ctx: &QueryCtx, program: &ProgramId) -> Result<bool, Error> {
+    let Some(everywhere) = ducklink::path(&ctx.env().program, &[]) else {
+        return Ok(false);
+    };
+    subscriptions_trait::is_heard(ctx, everywhere, Some(program.clone()))
 }
 
 pub(crate) struct Said {

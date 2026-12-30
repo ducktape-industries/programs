@@ -91,30 +91,29 @@ fn a_tasks_links_are_read_whole_in_one_question() {
 }
 
 #[test]
-fn what_forge_is_called_now_is_asked_once_for_every_change_an_answer_names() {
+fn what_keeps_the_code_is_asked_for_once_for_every_change_an_answer_names() {
     let asks = |changes: u32| {
         let mut cx = routed(false, "1111");
         cx.host()
-            .refuse::<Asked<forge::Forge>>("not_found", "no such change");
+            .refuse::<Asked<resource_trait::Asked>>("not_found", "no such commit");
         cx.host().handle::<BlobSection>(|_| Ok(None));
-        cx.host()
-            .handle::<Asked<programs_contract::Contract>>(|query| {
-                let programs_contract::Query::Program(asked) = query else {
-                    panic!("unexpected programs query: {query:?}");
-                };
-                let program = match asked == "forge" {
-                    true => forge::PROGRAM.to_owned(),
-                    false => asked,
-                };
-                Ok(programs_contract::Reply::Program {
-                    height: 1,
-                    entry: Some(programs_contract::Entry {
-                        program,
-                        code: abi::BlobId::Sha256([1; 32]),
-                        params: Vec::new(),
-                    }),
-                })
-            });
+        cx.host().handle::<Asked<programs_role::Contract>>(|query| {
+            let programs_role::Query::Program(asked) = query else {
+                panic!("unexpected programs query: {query:?}");
+            };
+            let program = match asked == "forge" {
+                true => forge::PROGRAM.to_owned(),
+                false => asked,
+            };
+            Ok(programs_role::Reply::Program {
+                height: 1,
+                entry: Some(programs_role::Entry {
+                    program,
+                    code: abi::BlobId::Sha256([1; 32]),
+                    params: Vec::new(),
+                }),
+            })
+        });
         steps_of(&cx, changes, |seq| What::Happened {
             link: Some(format!("{CHANGED}{seq}")),
             happened: Happened::Announced {
@@ -132,7 +131,7 @@ fn what_forge_is_called_now_is_asked_once_for_every_change_an_answer_names() {
             },
         });
         let asked = |cx: &TestAppContext| {
-            let asked = cx.host().requests::<Asked<programs_contract::Contract>>();
+            let asked = cx.host().requests::<Asked<programs_role::Contract>>();
             asked.len()
         };
         let before = asked(&cx);

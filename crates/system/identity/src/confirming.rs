@@ -9,7 +9,10 @@ use crate::finding::called_apart;
 use crate::program::Identity;
 use crate::rules::kept;
 use crate::sentences::PACK;
-use crate::{AccountNumber, Op, Ownership, Party, Rights, Script};
+use crate::{
+    AccountNumber, Answering, Change, Op, Opening, Ownership, Party, ResourceAddress, Rights,
+    Script,
+};
 
 impl Confirming for Identity {
     fn words(ctx: &QueryCtx, sending: Sending) -> Result<Vec<Said>, Error> {
@@ -17,67 +20,36 @@ impl Confirming for Identity {
             return Ok(Vec::new());
         };
         Ok(match &op {
-            Op::CreateAgent { name } => in_each(&PACK, || {
-                Words::of(say!(makes_an_agent_called_name, name))
-                    .follows(say!(you_manage_it))
-                    .follows(say!(it_answers_anyone_until))
-            }),
-            Op::SetName { account, name } => {
-                let who = Who::of(ctx, *account)?;
-                in_each(&PACK, || {
-                    Words::of(say!(who_goes_by_name, who = who.first(), name))
-                })
-            }
+            Op::CreateAgent { name } => makes(ctx, &sending, name, None, &[])?,
+            Op::MakeAgent {
+                name,
+                manager,
+                changes,
+            } => makes(ctx, &sending, name, *manager, changes)?,
+            Op::SetAccount { account, changes } => sets(ctx, *account, changes)?,
+            Op::SetName { account, name } => sets(ctx, *account, &[Change::Name(name.clone())])?,
             Op::SetScript {
                 account,
-                script: Some(Script { calls, config }),
-            } => {
-                let who = Who::of(ctx, *account)?;
-                in_each(&PACK, || {
-                    Words::of(say!(program_runs_who, program = calls, who = who.said()))
-                        .fact(say!(its_settings), config)
-                })
-            }
+                script: Some(script),
+            } => sets(ctx, *account, &[Change::Script(Some(script.clone()))])?,
             Op::SetOwnership { account, ownership } => {
-                let who = Who::of(ctx, *account)?;
-                let heard = match ownership {
-                    Ownership::Listed(parties) => {
-                        let named = parties.iter().map(|party| Who::party(ctx, party));
-                        named.collect::<Result<Vec<_>, Error>>()?
-                    }
-                    Ownership::Owner | Ownership::Anyone => Vec::new(),
-                };
-                in_each(&PACK, || {
-                    let who = who.first();
-                    let heard: Vec<String> = heard.iter().map(Who::said).collect();
-                    Words::of(match (ownership, heard.as_slice()) {
-                        (Ownership::Anyone, _) => say!(who_answers_anyone, who),
-                        (_, []) => say!(who_answers_its_manager_alone, who),
-                        (_, heard) => say!(who_answers_these_alone, who, these = listed(heard)),
-                    })
-                })
+                let answers = Answering::Whole(ownership.clone());
+                sets(ctx, *account, &[Change::Answers(answers)])?
             }
             Op::NarrowTo { account, party } => {
-                let (who, party) = (Who::of(ctx, *account)?, Who::party(ctx, party)?);
-                in_each(&PACK, || {
-                    let (who, these) = (who.first(), party.said());
-                    Words::of(say!(who_answers_these_alone, who, these))
-                        .follows(say!(whom_it_was_told_before_stay))
-                })
+                let answers = Answering::NarrowedTo(party.clone());
+                sets(ctx, *account, &[Change::Answers(answers)])?
             }
             Op::AnswerParty {
                 account,
                 party,
                 answered,
             } => {
-                let (who, party) = (Who::of(ctx, *account)?, Who::party(ctx, party)?);
-                in_each(&PACK, || {
-                    let (who, party) = (who.first(), party.said());
-                    Words::of(match answered {
-                        true => say!(who_answers_party_too, who, party),
-                        false => say!(who_answers_party_no_longer, who, party),
-                    })
-                })
+                let answers = Answering::One {
+                    party: party.clone(),
+                    answered: *answered,
+                };
+                sets(ctx, *account, &[Change::Answers(answers)])?
             }
             Op::SetManager { account, manager } => {
                 let (who, manager) = (Who::of(ctx, *account)?, Who::of(ctx, *manager)?);
@@ -87,7 +59,11 @@ impl Confirming for Identity {
                         .follows(say!(they_alone_decide_over_it))
                 })
             }
-            Op::Resume { account } => {
+            Op::Resume { account }
+            | Op::Pause {
+                account,
+                paused: false,
+            } => {
                 let who = Who::of(ctx, *account)?;
                 in_each(&PACK, || {
                     Words::of(say!(who_goes_on_again, who = who.first()))
@@ -115,34 +91,204 @@ impl Confirming for Identity {
                 rights,
                 until,
                 ..
-            } => {
-                let what = What::Object {
-                    kind: place.kind.clone(),
-                    id: place.id.clone(),
-                    part: Vec::new(),
-                };
-                let described = resource_trait::describe(ctx, &place.program, what).ok();
-                let label = described.flatten().flatten().and_then(|it| it.label);
-                let thing = label.map_or_else(|| place.id.clone(), |label| label.title);
-                let whole = format!("{} · {} {}", place.program, place.kind, place.id);
-                in_each(&PACK, || {
-                    let words = match rights {
-                        Rights::Read => Words::of(say!(whoever_has_the_link_can_read_thing, thing)),
-                        Rights::Other(_) => {
-                            Words::of(say!(whoever_has_the_link_can_use_thing, thing)).in_part()
-                        }
-                    };
-                    words
-                        .follows(say!(they_need_no_account))
-                        .fact(say!(what_it_opens), &whole)
-                        .fact(say!(open_until), utc_day(*until))
-                })
             }
-            Op::RemoveEphemeralKey { .. } => {
+            | Op::SetEphemeralKey {
+                opens:
+                    Some(Opening {
+                        place,
+                        rights,
+                        until,
+                        ..
+                    }),
+                ..
+            } => opens(ctx, place, rights, *until),
+            Op::RemoveEphemeralKey { .. } | Op::SetEphemeralKey { opens: None, .. } => {
                 in_each(&PACK, || Words::of(say!(the_link_opens_nothing)))
             }
             _ => Vec::new(),
         })
+    }
+}
+
+fn opens(ctx: &QueryCtx, place: &ResourceAddress, rights: &Rights, until: u64) -> Vec<Said> {
+    let what = What::Object {
+        kind: place.kind.clone(),
+        id: place.id.clone(),
+        part: Vec::new(),
+    };
+    let described = resource_trait::describe(ctx, &place.program, what).ok();
+    let label = described.flatten().flatten().and_then(|it| it.label);
+    let thing = label.map_or_else(|| place.id.clone(), |label| label.title);
+    let whole = format!("{} · {} {}", place.program, place.kind, place.id);
+    in_each(&PACK, || {
+        let words = match rights {
+            Rights::Read => Words::of(say!(whoever_has_the_link_can_read_thing, thing)),
+            Rights::Other(_) => {
+                Words::of(say!(whoever_has_the_link_can_use_thing, thing)).in_part()
+            }
+        };
+        words
+            .follows(say!(they_need_no_account))
+            .fact(say!(what_it_opens), &whole)
+            .fact(say!(open_until), utc_day(until))
+    })
+}
+
+fn makes(
+    ctx: &QueryCtx,
+    sending: &Sending,
+    name: &str,
+    manager: Option<AccountNumber>,
+    changes: &[Change],
+) -> Result<Vec<Said>, Error> {
+    let manager = manager.filter(|manager| Some(*manager) != sending.by);
+    let manager = manager.map(|manager| Who::of(ctx, manager)).transpose()?;
+    let changes = Changes::of(ctx, changes)?;
+    let made = Who(Some(name.to_owned()));
+    Ok(in_each(&PACK, || {
+        let words = Words::of(say!(makes_an_agent_called_name, name));
+        let words = match &manager {
+            None if changes.say_whom_it_answers() => words.follows(say!(you_manage_it)),
+            None => words
+                .follows(say!(you_manage_it))
+                .follows(say!(it_answers_anyone_until)),
+            Some(manager) => {
+                let manager = manager.first();
+                then(
+                    words,
+                    Words::of(say!(manager_manages_who, manager, who = name)),
+                )
+            }
+        };
+        changes.after(words, &changes.said, &made)
+    }))
+}
+
+/// None where these words say none of the changes.
+fn sets(ctx: &QueryCtx, account: AccountNumber, changes: &[Change]) -> Result<Vec<Said>, Error> {
+    let who = Who::of(ctx, account)?;
+    let changes = Changes::of(ctx, changes)?;
+    let Some((first, others)) = changes.said.split_first() else {
+        return Ok(Vec::new());
+    };
+    Ok(in_each(&PACK, || {
+        changes.after(first.words(&who), others, &who)
+    }))
+}
+
+/// What else is done in the same step, after what `words` say.
+fn then(words: Words, next: Words) -> Words {
+    let title = format!("{}.", next.title);
+    let follows = std::iter::once(title).chain(next.follows);
+    let words = follows.fold(words, Words::follows).facts(next.facts);
+    match next.is_whole {
+        true => words,
+        false => words.in_part(),
+    }
+}
+
+/// The changes of an account that these words say.
+struct Changes {
+    said: Vec<Changed>,
+    is_whole: bool,
+}
+
+enum Changed {
+    Name(String),
+    RunBy(Script),
+    AnswersAnyone,
+    AnswersItsManagerAlone,
+    Answers(Vec<Who>),
+    NarrowedTo(Who),
+    AnswersOne { party: Who, answered: bool },
+}
+
+impl Changes {
+    fn of(ctx: &QueryCtx, changes: &[Change]) -> Result<Changes, Error> {
+        let said = changes.iter().map(|change| Changed::of(ctx, change));
+        let said = said.filter_map(Result::transpose);
+        let said = said.collect::<Result<Vec<_>, Error>>()?;
+        let is_whole = said.len() == changes.len();
+        Ok(Changes { said, is_whole })
+    }
+
+    fn say_whom_it_answers(&self) -> bool {
+        self.said.iter().any(|changed| match changed {
+            Changed::AnswersAnyone
+            | Changed::AnswersItsManagerAlone
+            | Changed::Answers(_)
+            | Changed::NarrowedTo(_)
+            | Changed::AnswersOne { .. } => true,
+            Changed::Name(_) | Changed::RunBy(_) => false,
+        })
+    }
+
+    fn after(&self, words: Words, others: &[Changed], who: &Who) -> Words {
+        let others = others.iter().map(|changed| changed.words(who));
+        let words = others.fold(words, then);
+        match self.is_whole {
+            true => words,
+            false => words.in_part(),
+        }
+    }
+}
+
+impl Changed {
+    fn of(ctx: &QueryCtx, change: &Change) -> Result<Option<Changed>, Error> {
+        Ok(Some(match change {
+            Change::Name(name) => Changed::Name(name.clone()),
+            Change::Script(Some(script)) => Changed::RunBy(script.clone()),
+            Change::Answers(Answering::Whole(Ownership::Anyone)) => Changed::AnswersAnyone,
+            Change::Answers(Answering::Whole(Ownership::Owner)) => Changed::AnswersItsManagerAlone,
+            Change::Answers(Answering::Whole(Ownership::Listed(parties))) => {
+                let named = parties.iter().map(|party| Who::party(ctx, party));
+                match named.collect::<Result<Vec<_>, Error>>()? {
+                    nobody if nobody.is_empty() => Changed::AnswersItsManagerAlone,
+                    these => Changed::Answers(these),
+                }
+            }
+            Change::Answers(Answering::NarrowedTo(party)) => {
+                Changed::NarrowedTo(Who::party(ctx, party)?)
+            }
+            Change::Answers(Answering::One { party, answered }) => Changed::AnswersOne {
+                party: Who::party(ctx, party)?,
+                answered: *answered,
+            },
+            Change::Avatar(_)
+            | Change::Bio(_)
+            | Change::Status(_)
+            | Change::Look { .. }
+            | Change::Script(None) => return Ok(None),
+        }))
+    }
+
+    fn words(&self, whose: &Who) -> Words {
+        let who = whose.first();
+        match self {
+            Changed::Name(name) => Words::of(say!(who_goes_by_name, who, name)),
+            Changed::RunBy(Script { calls, config }) => {
+                Words::of(say!(program_runs_who, program = calls, who = whose.said()))
+                    .fact(say!(its_settings), config)
+            }
+            Changed::AnswersAnyone => Words::of(say!(who_answers_anyone, who)),
+            Changed::AnswersItsManagerAlone => Words::of(say!(who_answers_its_manager_alone, who)),
+            Changed::Answers(these) => {
+                let these: Vec<String> = these.iter().map(Who::said).collect();
+                Words::of(say!(who_answers_these_alone, who, these = listed(&these)))
+            }
+            Changed::NarrowedTo(these) => {
+                let these = these.said();
+                Words::of(say!(who_answers_these_alone, who, these))
+                    .follows(say!(whom_it_was_told_before_stay))
+            }
+            Changed::AnswersOne { party, answered } => {
+                let party = party.said();
+                Words::of(match answered {
+                    true => say!(who_answers_party_too, who, party),
+                    false => say!(who_answers_party_no_longer, who, party),
+                })
+            }
+        }
     }
 }
 

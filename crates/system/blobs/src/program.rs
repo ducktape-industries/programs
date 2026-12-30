@@ -17,6 +17,7 @@ impl Program for Blobs {
     type Op = Op;
     type Query = Query;
     type Reply = Reply;
+    const ANSWERS: Option<::program::answers::Answers<Query, Reply>> = Some(crate::ANSWERS);
     const ENDS: &'static str = crate::tools::ENDS;
     const TABLES: &'static [::program::schema::Table] = crate::rules::TABLES;
     const WALKS: &'static [&'static str] =

@@ -287,7 +287,7 @@ fn policy_admission_allows_a_nonowner_to_edit_both_fields() {
         3,
         10,
         "Team",
-        ownership::Writers::Listed(vec![ownership::Party::Account(7)]),
+        ownership_role::Writers::Listed(vec![ownership_role::Party::Account(7)]),
     );
     owned(&cx, chat::owned_key("general"), 10, policy, Vec::new());
     cx.simulate_click("chat-details-close");

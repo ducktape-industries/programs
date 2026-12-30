@@ -3,8 +3,7 @@
 //! only by what is heard next.
 use std::cell::OnceCell;
 
-use ::program::QueryCtx;
-use identity_contract::AccountNumber;
+use ::program::{AccountNumber, QueryCtx};
 use serde_json::Value;
 
 use super::{Answer, SENDS_AN_OP, SETS_TOPIC, detached, file, known};

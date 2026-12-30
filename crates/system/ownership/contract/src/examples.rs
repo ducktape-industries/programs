@@ -53,27 +53,6 @@ pub(crate) fn regrant() -> Op {
     }
 }
 
-pub(crate) fn amend_item() -> Op {
-    Op::AmendItem {
-        program: files(),
-        key: key(),
-        name: "notes.md".into(),
-        add: vec![Party::Account(56)],
-        remove: vec![Party::Account(17)],
-        like: None,
-    }
-}
-
-pub(crate) fn set_item() -> Op {
-    Op::SetItem {
-        program: files(),
-        key: key(),
-        name: "notes.md".into(),
-        write: Writers::Listed(vec![Party::Account(56)]),
-        like: None,
-    }
-}
-
 pub(crate) fn retire() -> Op {
     Op::Retire { policy: POLICY }
 }
@@ -93,36 +72,10 @@ pub(crate) fn relink() -> Op {
     }
 }
 
-pub(crate) fn transfer() -> Op {
-    Op::Transfer {
-        program: files(),
-        key: key(),
-        to: Party::Account(17),
-    }
-}
-
 pub(crate) fn set_default() -> Op {
     Op::SetDefault {
         scope: Scope::Program(files()),
         policy: Some(POLICY),
-    }
-}
-
-pub(crate) fn adopt() -> Op {
-    Op::Adopt {
-        items: vec![Adopted {
-            key: key(),
-            owner: me(),
-            kind: Some("files.path".into()),
-            rule: Rule::OwnerOnly,
-        }],
-    }
-}
-
-pub(crate) fn moved() -> Op {
-    Op::Moved {
-        from_key: key(),
-        to_key: b"guarded//home/ada/old-notes\0\0".to_vec(),
     }
 }
 
@@ -199,35 +152,6 @@ pub(crate) fn name_owners() -> Op {
     Op::NameOwners { group: GROUP }
 }
 
-pub(crate) fn owners() -> Query {
-    Query::Owners
-}
-
-pub(crate) fn group() -> Query {
-    Query::Group { id: GROUP }
-}
-
-pub(crate) fn members() -> Query {
-    Query::Members {
-        group: GROUP,
-        page: PageRequest::default(),
-    }
-}
-
-pub(crate) fn in_group() -> Query {
-    Query::InGroup {
-        group: GROUP,
-        account: 18,
-    }
-}
-
-pub(crate) fn admits() -> Query {
-    Query::Admits {
-        policy: POLICY,
-        account: 21,
-    }
-}
-
 pub(crate) fn record() -> Query {
     Query::Record {
         program: files(),
@@ -244,13 +168,6 @@ pub(crate) fn effective() -> Query {
 
 pub(crate) fn policy() -> Query {
     Query::Policy { id: POLICY }
-}
-
-pub(crate) fn policies() -> Query {
-    Query::Policies {
-        owner: me(),
-        page: PageRequest::default(),
-    }
 }
 
 pub(crate) fn linked() -> Query {
@@ -300,4 +217,72 @@ pub(crate) fn only_me() -> Query {
 
 pub(crate) fn revision() -> Query {
     Query::Revision { policy: POLICY }
+}
+
+pub(crate) fn adopt() -> Op {
+    Op::Adopt {
+        items: vec![Adopted {
+            key: key(),
+            owner: me(),
+            kind: Some("files.path".into()),
+            rule: Rule::OwnerOnly,
+        }],
+    }
+}
+
+pub(crate) fn moved() -> Op {
+    Op::Moved {
+        from_key: key(),
+        to_key: b"guarded//home/ada/old-notes\0\0".to_vec(),
+    }
+}
+
+pub(crate) fn amend_item() -> Op {
+    Op::AmendItem {
+        program: files(),
+        key: key(),
+        name: "notes.md".into(),
+        add: vec![Party::Account(56)],
+        remove: vec![Party::Account(17)],
+        like: None,
+    }
+}
+
+pub(crate) fn set_item() -> Op {
+    Op::SetItem {
+        program: files(),
+        key: key(),
+        name: "notes.md".into(),
+        write: Writers::Listed(vec![Party::Account(56)]),
+        like: None,
+    }
+}
+
+pub(crate) fn group() -> Query {
+    Query::Group { id: GROUP }
+}
+
+pub(crate) fn members() -> Query {
+    Query::Members {
+        group: GROUP,
+        page: PageRequest::default(),
+    }
+}
+
+pub(crate) fn in_group() -> Query {
+    Query::InGroup {
+        group: GROUP,
+        account: 18,
+    }
+}
+
+pub(crate) fn admits() -> Query {
+    Query::Admits {
+        policy: POLICY,
+        account: 21,
+    }
+}
+
+pub(crate) fn owners() -> Query {
+    Query::Owners
 }

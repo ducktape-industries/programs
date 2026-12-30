@@ -122,6 +122,7 @@
     "you_can_only_read_here": "You can only read here."
   },
   "no_network_may_word": {
+    "bytes_b": "{bytes} B",
     "do_this": "do this",
     "named_and_others_others": "{named} and {others} others",
     "names_and_last": "{names} and {last}",

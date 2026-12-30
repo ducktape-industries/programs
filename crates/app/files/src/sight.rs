@@ -4,8 +4,9 @@
 use std::cell::{Cell, OnceCell, RefCell};
 use std::collections::BTreeMap;
 
-use ::program::{AccountNumber, Error, Principal, QueryCtx, unexpected_reply};
-use identity_contract::ReadingAccount as _;
+use ::program::{AccountNumber, Error, Principal, QueryCtx};
+use identity_role::ReadingAccount as _;
+use ownership_role::Of;
 
 use crate::paths::{join, segments};
 use crate::sealed::Seal;
@@ -131,10 +132,5 @@ pub(crate) fn hidden(ctx: &QueryCtx, path: &str) -> Result<bool, Error> {
 }
 
 fn admits(ctx: &QueryCtx, policy: u64, account: AccountNumber) -> Result<bool, Error> {
-    let ownership = ctx.env().role(abi::role::OWNERSHIP)?.clone();
-    let asked = ownership_contract::Query::Admits { policy, account };
-    match ctx.query::<ownership_contract::Query, ownership_contract::Reply>(&ownership, &asked)? {
-        ownership_contract::Reply::Admits(admitted) => Ok(admitted),
-        other => Err(unexpected_reply(&ownership, "Admits", &other)),
-    }
+    ownership_role::lets(ctx, Of::Policy(policy), account)
 }

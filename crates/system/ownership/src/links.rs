@@ -2,7 +2,7 @@
 //! and as `LinkPreviews` reads one. A policy reads as who may write by it, which is what whoever signs an
 //! op that names one agrees to, and then by its name, which is its owner's own word for it.
 use ::program::{Error, QueryCtx};
-use ownership_contract::absent::first_few;
+use ownership_role::{first_few, one_called};
 
 use crate::rules::{effective, group_of, policy_of};
 use crate::{GroupId, PROGRAM, Party, PolicyId, Writers};
@@ -72,7 +72,7 @@ fn called(ctx: &QueryCtx, parties: &[Party]) -> Result<String, Error> {
         };
         match group {
             Some(named) => Ok(named),
-            None => ownership_contract::absent::one_called(ctx, party),
+            None => one_called(ctx, party),
         }
     })
 }

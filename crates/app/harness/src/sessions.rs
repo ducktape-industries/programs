@@ -6,7 +6,7 @@ use std::collections::{BTreeMap, BTreeSet};
 use ::program::{Error, ExecCtx, QueryCtx, Range, corrupt};
 use abi::open::Open;
 
-use identity_contract::AccountNumber;
+use identity_role::AccountNumber;
 use store::glance::{Glance, GlanceMark};
 use store::{PageRequest, PageResponse, PageRows, Set};
 
@@ -141,13 +141,20 @@ pub(crate) fn at_work(
     sight: &Sight,
     page: &PageRequest,
 ) -> Result<PageRows<Open<WorkNow>>, Error> {
+    let at_work = numbers_at_work(ctx, page)?;
+    works(ctx, sight, at_work)
+}
+
+pub(crate) fn numbers_at_work(
+    ctx: &QueryCtx,
+    page: &PageRequest,
+) -> Result<PageResponse<u64>, Error> {
     let listing = page.listing(ctx, PageRequest::scope_of(&"at-work"))?;
-    let mut rows = BTreeMap::new();
-    for one in under_way(ctx, |retry| retry.until.is_none())? {
-        let key = ASKING.key(&(one.agent, newest_first(one.id)));
-        rows.insert(key, Open::of(&works_on(ctx, sight, &one)?));
-    }
-    Ok(listing.reply(rows).into())
+    let at_work = under_way(ctx, |retry| retry.until.is_none())?;
+    let rows: BTreeMap<Vec<u8>, u64> = (at_work.iter())
+        .map(|one| (ASKING.key(&(one.agent, newest_first(one.id))), one.id))
+        .collect();
+    Ok(listing.reply(rows))
 }
 
 pub(crate) fn work_of(
@@ -171,14 +178,12 @@ pub(crate) fn work_of(
     })
 }
 
-pub(crate) fn work_of_an_agent(
+fn works(
     ctx: &QueryCtx,
     sight: &Sight,
-    agent: AccountNumber,
-    page: &PageRequest,
+    conversations: PageResponse<u64>,
 ) -> Result<PageRows<Open<WorkNow>>, Error> {
-    let open = numbers(ctx, agent, SessionStatus::Live, page)?;
-    let works = open.try_map(|id| {
+    let works = conversations.try_map(|id| {
         let one = lasting(ctx, id)?.ok_or_else(|| gone(id))?;
         Ok::<_, Error>(Open::of(&works_on(ctx, sight, &one)?))
     });

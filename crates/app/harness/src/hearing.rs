@@ -2,7 +2,7 @@
 //! a notice, a person's call to the room's agents, or a person's untagged word that gave it the
 //! turn (turn.rs decides who takes the turn; this names how).
 use ::program::Principal;
-use identity_contract::AccountNumber;
+use identity_role::AccountNumber;
 use messaging_trait::message::{RoomMention, every_block, room_mentions};
 use messaging_trait::{Block, Mark, Message};
 
@@ -23,7 +23,7 @@ pub(crate) fn taken(said: &Message, agent: AccountNumber, by_a_person: bool) -> 
     if tags(said, agent) {
         return Heard::Mention;
     }
-    let direct = chat_contract::is_direct(&crate::rooms::room(said));
+    let direct = rooms_trait::direct::is_direct(&crate::timelines::room(said));
     if direct {
         return Heard::Direct;
     }

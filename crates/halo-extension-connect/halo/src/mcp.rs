@@ -6,7 +6,7 @@ use borsh_json::tools::Described;
 use borsh_json::{Interface, spoken};
 use connect::{Op, Query, Reply};
 use program::Ctx;
-use programs_contract::Section;
+use programs_role::{CarriedSections, Section};
 use serde::Deserialize;
 use serde::de::DeserializeOwned;
 use serde_json::{Value, json};
@@ -237,10 +237,7 @@ fn shaped(schema: Section) -> Result<Interface, String> {
     Interface::read(&schema).map_err(|why| format!("its schema section {why}"))
 }
 
-async fn programs(
-    ctx: &Ctx,
-    asked: &programs_contract::Query,
-) -> Result<programs_contract::Reply, String> {
+async fn programs(ctx: &Ctx, asked: &programs_role::Query) -> Result<programs_role::Reply, String> {
     let programs = (ctx.env().role(abi::role::PROGRAMS).cloned()).map_err(said)?;
     hosted::read(ctx, &programs, asked).await.map_err(said)
 }
@@ -255,17 +252,12 @@ async fn one(ctx: &Ctx, program: &str) -> Result<Code, String> {
         program::tools::SECTION,
         program::tools::GUIDE_SECTION,
     ];
-    let asked = programs_contract::Query::CarriedBy {
-        program: program.to_owned(),
-        sections: sections.map(str::to_owned).to_vec(),
-    };
-    let programs_contract::Reply::CarriedBy(carried) = programs(ctx, &asked).await? else {
-        return Err("programs answered CarriedBy with another reply".to_owned());
-    };
-    let Some(carried) = carried else {
+    let page = programs_role::PageRequest::default();
+    let carried = carried(ctx, vec![program.to_owned()], &sections, page).await?;
+    let Some(carried) = carried.items.into_iter().next() else {
         return Err(unknown(ctx, program).await?);
     };
-    let [schema, tools, guide]: [Section; 3] = carried
+    let [schema, tools, guide]: [Section; 3] = (carried.sections)
         .try_into()
         .map_err(|_| "programs answered other sections than were asked".to_owned())?;
     Ok(Code {
@@ -275,10 +267,27 @@ async fn one(ctx: &Ctx, program: &str) -> Result<Code, String> {
     })
 }
 
+async fn carried(
+    ctx: &Ctx,
+    of: Vec<String>,
+    sections: &[&str],
+    page: programs_role::PageRequest,
+) -> Result<programs_role::PageRows<CarriedSections>, String> {
+    let asked = programs_role::Query::Carries {
+        programs: of,
+        sections: sections.iter().map(|name| (*name).to_owned()).collect(),
+        page,
+    };
+    match programs(ctx, &asked).await? {
+        programs_role::Reply::Carries(carried) => Ok(carried),
+        _ => Err("programs answered Carries with another reply".to_owned()),
+    }
+}
+
 async fn unknown(ctx: &Ctx, program: &str) -> Result<String, String> {
-    match programs(ctx, &programs_contract::Query::Roster).await? {
-        programs_contract::Reply::Roster { programs, .. } => {
-            Ok(programs_contract::no_program(program, &programs))
+    match programs(ctx, &programs_role::Query::Roster).await? {
+        programs_role::Reply::Roster { programs, .. } => {
+            Ok(programs_role::no_program(program, &programs))
         }
         _ => Err("programs answered Roster with another reply".to_owned()),
     }
@@ -286,17 +295,16 @@ async fn unknown(ctx: &Ctx, program: &str) -> Result<String, String> {
 
 async fn roster(ctx: &Ctx) -> Result<Value, String> {
     let mut told = Vec::new();
-    let mut page = programs_contract::PageRequest::default();
+    let mut page = programs_role::PageRequest::default();
     loop {
-        let asked = programs_contract::Query::Carried {
-            section: program::tools::SECTION.to_owned(),
-            page: page.clone(),
-        };
-        let programs_contract::Reply::Carried(carried) = programs(ctx, &asked).await? else {
-            return Err("programs answered Carried with another reply".to_owned());
-        };
-        let running = carried.items.into_iter();
-        told.extend(running.map(|one| (one.program, described(one.section))));
+        let sections = [program::tools::SECTION];
+        let carried = carried(ctx, Vec::new(), &sections, page.clone()).await?;
+        for one in carried.items {
+            let program = one.program;
+            told.extend(
+                (one.sections.into_iter()).map(|tools| (program.clone(), described(tools))),
+            );
+        }
         if carried.next.is_none() {
             return Ok(discover::roster(told));
         }

@@ -228,13 +228,8 @@ fn a_save_reads_the_file_the_head_names_though_the_snapshot_harness_read_was_pru
     const CHUNK: BlobId = BlobId::Sha256([0x0e; 32]);
     let (mut cx, _) = seated(pinned(), EDDY);
     files_take(&cx);
-    let scout = path_of(EDDY, "Scout");
     cx.host()
         .handle::<Query<files_trait::Asked>>(move |query| match query {
-            files_trait::Query::Guards { path } => {
-                let is_guarded = path == scout;
-                Ok(guarded_alone(path, is_guarded))
-            }
             files_trait::Query::Held { file, .. } => {
                 Ok(files_trait::Reply::Held((file == HEAD).then(|| {
                     files_trait::Held {

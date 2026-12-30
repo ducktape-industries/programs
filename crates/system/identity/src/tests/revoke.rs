@@ -1,7 +1,7 @@
 // Revoke: a user stops its own account, the validators' vote stops any account, one vote revokes
 // a list; a revoked account keeps its number and name and nothing else it showed.
 
-use super::managers::writers;
+use super::managers::may_change;
 use super::*;
 
 #[test]
@@ -14,10 +14,10 @@ fn a_user_revokes_itself_and_keeps_only_its_number_and_name() {
     let vote = from_program(&store, &validators);
     let revoke = || Op::Revoke { account: bob };
 
-    let bob_key = writers(&store, bob);
-    assert!(bob_key.allows(&[Party::Account(bob)]));
-    assert!(bob_key.allows(&[Party::Program(validators.clone())]));
-    assert!(!bob_key.allows(&[Party::Account(alice)]));
+    assert!(may_change(&store, bob, Party::Account(bob)));
+    let by_the_vote = Party::Program(validators.clone());
+    assert!(may_change(&store, bob, by_the_vote));
+    assert!(!may_change(&store, bob, Party::Account(alice)));
 
     let by_another = refused(&store, &signed(&store, ALICE), revoke());
     assert_eq!(by_another.code, code::UNAUTHORIZED);
@@ -123,9 +123,9 @@ fn the_vote_resumes_and_hands_on_an_account_whose_manager_is_revoked() {
         let refusal = refused(&store, &signed(&store, BOB), by_bob);
         assert_eq!(refusal.code, code::UNAUTHORIZED);
     }
-    let writes = writers(&store, agent);
-    assert!(writes.allows(&[Party::Program(validators.clone())]));
-    assert!(!writes.allows(&[Party::Account(alice)]));
+    let by_the_vote = Party::Program(validators.clone());
+    assert!(may_change(&store, agent, by_the_vote));
+    assert!(!may_change(&store, agent, Party::Account(alice)));
     run(&store, &vote, resume()).unwrap();
     run(&store, &vote, to_bob()).unwrap();
 

@@ -2,7 +2,7 @@
 //! acted on and every run that answers it has ended or waits for a runner that is not there, which is
 //! said to whoever made the call.
 use ::program::{Error, ExecCtx, QueryCtx};
-use awaits_contract::{Ending, Ends as _, WorkEnd, WorkWent};
+use awaits_role::{Ending, Ends as _, WorkEnd, WorkWent};
 use forge_ci_contract::{Event, State};
 
 use crate::checks::newest_attempts;

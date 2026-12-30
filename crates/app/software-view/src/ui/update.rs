@@ -2,7 +2,7 @@
 //! the vote that brings it or its start, and a change already to come with taking that back.
 use std::collections::{BTreeMap, BTreeSet};
 
-use hosting_view::Row;
+use computers_view::Row;
 use program::schema::judge::{NoWayBack, Reason};
 use view::Div;
 use view::design::Kind;
@@ -225,13 +225,10 @@ fn later_words(on: On, checked: &Checked) -> Vec<String> {
     let each = firsts.into_iter().map(|first| {
         let later = checked.later.iter().filter(|(_, after)| *after == first);
         let apps: Vec<&str> = later.map(|(app, _)| on.shelf.title(app)).collect();
-        let may_refuse = first == programs_contract::PROGRAM;
         let first = on.shelf.title(first);
-        match (apps.as_slice(), may_refuse) {
-            ([app], true) => say!(app_goes_after_first_refuses, app, first),
-            ([app], false) => say!(app_goes_after_first_no_vote, app, first),
-            (apps, true) => say!(apps_go_after_first_refuses, count = apps.len(), first),
-            (apps, false) => say!(apps_go_after_first_no_vote, count = apps.len(), first),
+        match apps.as_slice() {
+            [app] => say!(app_goes_after_first_refuses, app, first),
+            apps => say!(apps_go_after_first_refuses, count = apps.len(), first),
         }
     });
     each.collect()

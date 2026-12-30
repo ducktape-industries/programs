@@ -57,7 +57,11 @@ fn several_changes_have_a_row_each() {
 fn an_op_by_the_files_trait_reads_as_files_own_does() {
     let host = host();
     let path = || "/shared/a".to_owned();
-    let asked = files_trait::Op::Guard { path: path() };
+    let asked = files_trait::Op::Commit(files_trait::Commit {
+        base: None,
+        message: String::new(),
+        changes: vec![files_trait::Change::Keep { path: path() }],
+    });
     let sent = ::program::within::Sealed::of::<files_trait::Op>(&asked);
     let words = said(&host, sent.bytes());
     assert_eq!(words, said(&host, abi::encode(&Op::Guard { path: path() })));
@@ -65,6 +69,27 @@ fn an_op_by_the_files_trait_reads_as_files_own_does() {
         words.title,
         "You decide who can change /shared/a from now on"
     );
+}
+
+#[test]
+fn a_guard_that_comes_with_a_change_has_a_row_of_its_own() {
+    let host = host();
+    let path = || "/shared/a".to_owned();
+    let changes = vec![
+        files_trait::Change::Remove { path: path() },
+        files_trait::Change::Keep { path: path() },
+    ];
+    let asked = files_trait::Op::Commit(files_trait::Commit {
+        base: None,
+        message: String::new(),
+        changes,
+    });
+    let sent = ::program::within::Sealed::of::<files_trait::Op>(&asked);
+    let words = said(&host, sent.bytes());
+    assert_eq!(words.title, "2 changes to files");
+    let rows = words.facts.iter().map(|fact| fact.value.as_str());
+    let rows: Vec<&str> = rows.collect();
+    assert_eq!(rows, ["is deleted", "you decide who can change it"]);
 }
 
 #[test]

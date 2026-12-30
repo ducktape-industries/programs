@@ -6,11 +6,11 @@ use std::collections::BTreeMap;
 use ::program::{AccountNumber, Error, ExecCtx, QueryCtx};
 use abi::kernel::validators::PREPARATION_BYTES;
 use borsh::{BorshDeserialize, BorshSchema, BorshSerialize};
-use identity_contract::CallsAccount as _;
+use identity_role::CallsAccount as _;
 use notifications_trait::{Relation, Report, Strength};
 use notifier_trait::{Actor, Change, Object, Reason, Words};
-use programs_contract::{Does, Doing, Op as Programs};
-use scheduler_contract::run_apart;
+use programs_role::{Does, Doing, Op as Programs};
+use scheduler_role::run_apart;
 use store::Map;
 
 use crate::asked::is_asked;
@@ -23,7 +23,7 @@ use crate::rules::{
 };
 use crate::schedule::Schedule;
 use crate::stands::can_pass;
-use crate::voters::{account_of, voter_for};
+use crate::voters::{account_of, seat_of, voted_for};
 use crate::{
     Few, Motion, OBJECT, Op, Part, QueryPolicy, Setting, programs_op, seating, stops_after,
     taken_out,
@@ -49,13 +49,7 @@ struct Waits {
 pub(crate) struct VotersOf(Vec<(Vec<u8>, AccountNumber)>);
 
 pub(crate) fn voters_of(ctx: &QueryCtx) -> Result<VotersOf, Error> {
-    let voted_for = validators(ctx)?
-        .into_iter()
-        .filter_map(|key| match voter_for(ctx, &key) {
-            Ok(voter) => Some(Ok((key, voter?))),
-            Err(refusal) => Some(Err(refusal)),
-        });
-    Ok(VotersOf(voted_for.collect::<Result<_, Error>>()?))
+    Ok(VotersOf(voted_for(ctx, validators(ctx)?)?))
 }
 
 impl VotersOf {
@@ -85,6 +79,7 @@ pub(crate) fn tell_apart(ctx: &ExecCtx) {
         run_apart(ctx, ctx.env().program.clone(), abi::encode(&Op::Tell));
     }
     crate::asked::tell_from_the_first(ctx);
+    crate::hearing::hear_identity(ctx);
 }
 
 pub(crate) fn tell(ctx: &ExecCtx) -> Result<(), Error> {
@@ -440,7 +435,7 @@ pub(crate) fn seconds(millis: u64) -> String {
 }
 
 fn voter(ctx: &QueryCtx, key: &[u8]) -> Result<String, Error> {
-    match voter_for(ctx, key)? {
+    match seat_of(ctx, key)?.and_then(|seat| seat.voter) {
         Some(person) => ctx.called(person),
         None => computer(ctx, key),
     }

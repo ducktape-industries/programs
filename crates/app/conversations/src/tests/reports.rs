@@ -1,10 +1,11 @@
 //! A report reaches whoever operates the network with the words it is about, and only they read
 //! and settle it; an operator deletes any message.
 use ::program::implements::Called;
-use ::program::{Origin, Program as _, code};
-use identity_contract::mock::{HostIdentity as _, Roster};
+use ::program::{Env, MockHost, Origin, Program as _, code};
+use identity_role::mock::{HostIdentity as _, Roster};
 use notifications_trait::Report;
 use notifier_trait::Reason;
+use ownership_role::mock::Owns;
 
 use super::{ADA, BO, CY, GENERAL, Talk, delete, post, room, roster, signer};
 use crate::attributed::REPORT;
@@ -16,7 +17,13 @@ fn cy_operates() -> Talk {
         keys: (1u64..=3).map(|n| (n.to_be_bytes().to_vec(), n)).collect(),
         profiles: roster().into_iter().map(|p| (p.number, p)).collect(),
     };
-    talk.store.moderated_identity(people, &[], &[3]);
+    talk.store.identity(people);
+    let owns = Owns::network_of([3]);
+    let answer = move |_: Env, asked: &[u8]| owns.answered(asked);
+    let ownership = MockHost::role(abi::role::OWNERSHIP);
+    let mut host = talk.store.borrow_mut();
+    host.siblings.insert(ownership, Box::new(answer));
+    drop(host);
     talk
 }
 

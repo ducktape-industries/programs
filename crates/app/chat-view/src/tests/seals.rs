@@ -246,9 +246,13 @@ fn with_my_device_live(cx: &TestAppContext) {
         script: None,
         standing: identity::Standing::Active,
     };
-    let kind = move |account| match account {
-        AN_AGENT => agent.clone(),
-        _ => identity::Kind::User,
+    let profile = move |number| identity::Profile {
+        number,
+        name: format!("account {number}"),
+        kind: match number {
+            AN_AGENT => agent.clone(),
+            _ => identity::Kind::User,
+        },
     };
     cx.host().handle::<Ask<Identity>>(move |query| {
         Ok(match query {
@@ -268,16 +272,17 @@ fn with_my_device_live(cx: &TestAppContext) {
                     added_at: 1,
                 }],
             }])),
-            identity::Query::Faces { accounts } => {
-                let face = |number| {
-                    let face = identity::Face::from(identity::Profile {
-                        number,
-                        name: format!("account {number}"),
-                        kind: kind(number),
-                    });
-                    Some(face.into())
+            identity::Query::Get { number } => {
+                identity::Reply::Account(Some(account(profile(number))))
+            }
+            identity::Query::Who { are } => {
+                let known = |named| {
+                    let identity::Reference::Account(number) = named else {
+                        return None;
+                    };
+                    Some(Open::of(&identity::Known::from(profile(number))))
                 };
-                identity::Reply::Faces(accounts.into_iter().map(face).collect())
+                identity::Reply::Known(are.into_iter().map(known).collect())
             }
             identity::Query::DeviceGroup { .. } => {
                 return Err(view::host::Error::new("wrong_state", "keeps no group"));

@@ -5,7 +5,7 @@ use super::*;
 #[test]
 fn a_key_that_a_lost_device_could_have_takes_nothing_more_in_that_very_block() {
     let world = World::with_a_key();
-    OWN.with_borrow_mut(|all| all.get_mut(&BOB).unwrap().left = 1);
+    world.own(Own::LosesADevice(BOB));
     assert_eq!(world.stands("mail"), (1, false), "with nothing heard yet");
     assert_eq!(refused(world.keeps("mail", 1)), KEY_BEHIND);
 }
@@ -15,7 +15,7 @@ fn a_key_no_device_opens_any_more_takes_nothing_and_the_next_needs_no_press() {
     let world = World::with_a_box();
     world.has("own", &[ALICE]);
     world.first_key("own", &[ALICE]);
-    world.keyed(ALICE, 2);
+    world.keyed(ALICE);
     assert_eq!(
         world.states(ALICE, "own"),
         [(ALICE, CopyState::UnderEarlierKey)]
@@ -31,7 +31,7 @@ fn a_key_no_device_opens_any_more_takes_nothing_and_the_next_needs_no_press() {
 #[test]
 fn one_of_two_who_started_anew_gets_a_copy_from_the_other_and_the_key_stands() {
     let world = World::with_a_key();
-    world.keyed(BOB, 2);
+    world.keyed(BOB);
     assert_eq!(world.stands("mail"), (1, true));
     assert_eq!(world.work(ALICE, "mail"), Some(Work::Copies));
     let anew = vec![copy(BOB, 2)];
@@ -111,16 +111,15 @@ fn an_account_reads_what_it_opens_with_its_copy_of_each_newest_key() {
 fn a_thing_of_more_openers_than_mls_is_asked_of_at_once_stands_by_all_of_them() {
     let world = World::with_a_box();
     let many: Vec<u64> = (1000..1230).chain([ALICE]).collect();
-    OWN.with_borrow_mut(|all| {
-        let own = Own { newest: 1, left: 0 };
-        all.extend(many.iter().map(|account| (*account, own)));
-    });
+    for account in many.iter().filter(|account| **account != ALICE) {
+        world.own(Own::Makes(*account));
+    }
     world.has("list", &many);
     world.first_key("list", &[ALICE]);
     for some in many.chunks(COPIES_IN_AN_OP) {
         world.copied(ALICE, "list", 1, copies(some)).unwrap();
     }
     assert_eq!(world.stands("list"), (1, true));
-    OWN.with_borrow_mut(|all| all.get_mut(&1229).unwrap().left = 1);
+    world.own(Own::LosesADevice(1229));
     assert_eq!(world.stands("list"), (1, false));
 }

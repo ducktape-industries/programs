@@ -4,10 +4,11 @@ use super::*;
 use std::cell::{Cell, RefCell};
 use std::collections::BTreeMap;
 
+use abi::open::Open;
 use attribution::{Op, Query as Asked, Reply as Told, SealedRead};
 use files::Files;
-use identity_contract::mock::{Roster, identity_role_for};
-use identity_contract::{Kind, Profile, Query as Identity, Reply as Known};
+use identity_role::mock::{Roster, identity_role_for};
+use identity_role::{Kind, Known, Profile, Reference, Reply};
 use program::implements::Called;
 use program::{Book, IdentityAnswers, Interface, MockChain, Origin, ProgramId};
 use view::methods::{HostRandom, Query, ReadPlace, Submit, Submitted};
@@ -33,15 +34,21 @@ impl IdentityAnswers for People {
         crosspond: Option<&ProgramId>,
         request: &[u8],
     ) -> Result<Vec<u8>, Error> {
+        let ada = Profile {
+            number: ADA,
+            name: "ada".into(),
+            kind: Kind::User,
+        };
         match abi::decode(request) {
-            Ok(Identity::Departed { .. }) => Ok(abi::encode(&Known::Departed(self.departed.get()))),
-            Ok(Identity::Generation { .. }) => Ok(abi::encode(&Known::Generation(1))),
-            _ => {
-                let ada = Profile {
-                    number: ADA,
-                    name: "ada".into(),
-                    kind: Kind::User,
+            Ok(identity_role::Query::Who { are }) if are == [Reference::Account(ADA)] => {
+                let known = Known {
+                    departures: self.departed.get(),
+                    ..Known::from(ada)
                 };
+                Ok(abi::encode(&Reply::Known(vec![Some(Open::of(&known))])))
+            }
+            Ok(identity_role::Query::Generation { .. }) => Ok(abi::encode(&Reply::Generation(1))),
+            _ => {
                 let roster = Roster {
                     keys: book.keys.clone(),
                     ..Roster::from(vec![ada])
@@ -52,14 +59,14 @@ impl IdentityAnswers for People {
     }
 }
 
-fn genesis() -> programs_contract::Genesis {
+fn genesis() -> programs::Genesis {
     let homes = files_contract::paths::Root {
         name: "home".into(),
         depth: 1,
         owner: Some(files_contract::paths::Owner::EachAccount),
     };
-    programs_contract::Genesis {
-        programs: vec![programs_contract::Entry {
+    programs::Genesis {
+        programs: vec![programs::Entry {
             program: files::PROGRAM.into(),
             code: files_contract::BlobId::Sha256([0; 32]),
             params: abi::encode(&vec![homes]),
@@ -127,13 +134,13 @@ impl World {
             Ok(abi::decode(&answer).expect("a reply of the trait"))
         });
         let world = self.clone();
-        host.handle::<Query<identity_contract::Contract>>(move |asked| {
+        host.handle::<Query<identity_role::Contract>>(move |asked| {
             let people = People {
                 departed: world.departed.clone(),
             };
             let book = world.chain.book();
             let answer = people.answer(&book, None, &abi::encode(&asked))?;
-            Ok(abi::decode(&answer).expect("identity's own reply"))
+            Ok(abi::decode(&answer).expect("a reply of identity's role"))
         });
         let chain = self.chain.clone();
         host.handle::<Submit<Files>>(move |op| {

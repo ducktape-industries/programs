@@ -8,7 +8,7 @@ use view::methods::{
 
 use abi::BlobId;
 use abi::open::{Later, Open};
-use programs::Programs;
+use programs_role::Contract as Programs;
 use view::methods::{
     BlobManifest, BlobSection, CarriedView, HostHaptic, Manifested, Sectioned, SlotFace, SlotRail,
     SlotRow, SlotShowingFrom, WatchSlotRail, WatchSlotShowingFrom,
@@ -20,11 +20,14 @@ use view::wire::manifest::Manifest;
 use crate::model::{KeptRow, OpenItem, Rows, Writes, open_key, told_the_person};
 use crate::workspace::Holder;
 use crate::{Mode, Node, Sidebar};
-use hierarchy::{Hierarchy, Parent, Placed};
+use hierarchy_trait::Asked as Hierarchy;
 use network::{Network, lists_asked, rooms, thing, things_asked};
 use notifier_trait::Filed;
 use std::rc::Rc;
 use store::things::Thing;
+use tree::{Parent, answers_as, entry, filed, files, folder};
+
+pub(crate) use tree::Tree;
 
 mod apart;
 mod apps;
@@ -52,6 +55,7 @@ mod previews;
 mod pulling;
 mod screens;
 mod tidy_line;
+mod tree;
 mod two_writers;
 mod waits;
 
@@ -198,9 +202,8 @@ fn as_told(
 fn begins_after(newest: u64) -> notifications_trait::Reply {
     notifications_trait::Reply::Told(notifications_trait::ToldPage {
         height: 1,
-        items: Vec::new(),
         through: newest,
-        more: false,
+        ..Default::default()
     })
 }
 
@@ -218,7 +221,7 @@ fn told_since(
         through: newer()
             .next_back()
             .map_or(after, |notice| notice.change.seq),
-        more: false,
+        ..Default::default()
     })
 }
 
@@ -838,7 +841,7 @@ fn wearing(faces: &[(&str, &str)]) -> SlotRail {
 
 fn code_reads(cx: &TestAppContext) -> usize {
     let asked = cx.host().requests::<Asked<Programs>>();
-    let rosters = (asked.iter()).filter(|query| matches!(query, programs::Query::Roster));
+    let rosters = (asked.iter()).filter(|query| matches!(query, programs_role::Query::Roster));
     rosters.count() + cx.host().requests::<BlobManifest>().len()
 }
 
@@ -877,21 +880,21 @@ fn an_open_row_draws_the_icon_its_programs_view_manifest_names_where_the_rail_te
     let openings = openings(&cx);
     cx.host().handle::<Asked<Programs>>(|query| {
         Ok(match query {
-            programs::Query::Roster => programs::Reply::Roster {
+            programs_role::Query::Roster => programs_role::Reply::Roster {
                 height: 10,
-                programs: vec![programs::Entry {
+                programs: vec![programs_role::Entry {
                     program: "chat".into(),
                     code: BlobId::Sha256([1; 32]),
                     params: Vec::new(),
                 }],
                 views: Vec::new(),
             },
-            programs::Query::Program(_) => programs::Reply::Program {
+            programs_role::Query::Program(_) => programs_role::Reply::Program {
                 height: 10,
                 entry: None,
             },
-            programs::Query::Renames(10) => programs::Reply::Renames(Vec::new()),
-            programs::Query::Views { .. } => view::testing::no_view_alone(),
+            programs_role::Query::Renames(10) => programs_role::Reply::Renames(Vec::new()),
+            programs_role::Query::Names { names, .. } => programs_role::mock::held(names, None),
             other => panic!("unexpected query: {other:?}"),
         })
     });
@@ -1135,7 +1138,7 @@ fn a_refused_roster_is_not_asked_again_on_a_later_rail() {
     cx.run_until_parked();
     let asked = |cx: &TestAppContext| {
         let asked = cx.host().requests::<Asked<Programs>>().into_iter();
-        let of_the_roster = asked.filter(|query| *query != programs::Query::Filled);
+        let of_the_roster = asked.filter(|query| *query != programs_role::Query::Filled);
         of_the_roster.count()
     };
     assert_eq!(
@@ -1553,9 +1556,6 @@ fn desk_starts_at_the_newest_notice_then_raises_a_row_for_each_notice_that_told_
                     let filed = notice.change.seq != FILED_NOWHERE;
                     in_words(notice, filed)
                 }),
-                notifications_trait::Query::Received { account: READER } => {
-                    notifications_trait::Reply::Received(None)
-                }
                 notifications_trait::Query::Asks { .. } => {
                     notifications_trait::Reply::Asks(Vec::new())
                 }
@@ -1640,7 +1640,7 @@ fn desk_starts_at_the_newest_notice_then_raises_a_row_for_each_notice_that_told_
         "each notice this device showed is told received"
     );
 
-    tree.put(Parent::Top, filed("chat/later", Parent::Top));
+    tree.put(Parent::Top, filed("chat/later"));
     workspace.moved();
     cx.run_until_parked();
     assert!(
@@ -1660,10 +1660,13 @@ fn told_received(kept: &[(&str, u64)], received: Option<u64>) -> Vec<notificatio
             Ok(match query {
                 notifications_trait::Query::Told {
                     after: Some(after), ..
-                } => told_since(&[], after, taken_back),
-                notifications_trait::Query::Received { account: READER } => {
-                    notifications_trait::Reply::Received(received)
-                }
+                } => match told_since(&[], after, taken_back) {
+                    notifications_trait::Reply::Told(page) => {
+                        let page = notifications_trait::ToldPage { received, ..page };
+                        notifications_trait::Reply::Told(page)
+                    }
+                    other => other,
+                },
                 notifications_trait::Query::Asks { .. } => {
                     notifications_trait::Reply::Asks(Vec::new())
                 }
@@ -1738,9 +1741,6 @@ fn desk_catching_up_raises_a_row_only_for_a_notice_that_still_stands() {
                         4 => in_words(notice, true),
                         _ => taken_back(notice),
                     })
-                }
-                notifications_trait::Query::Received { account: READER } => {
-                    notifications_trait::Reply::Received(None)
                 }
                 notifications_trait::Query::Asks { .. } => {
                     notifications_trait::Reply::Asks(Vec::new())
@@ -2054,268 +2054,6 @@ fn a_finger_in_an_app_has_its_list_and_nothing_is_read_outside_one() {
     assert!(is_let_go, "a list left is let go");
 }
 
-/// A question the fake hierarchy can be held back on, answering it as the tree stood then.
-#[derive(Clone, Debug, PartialEq)]
-enum Question {
-    Level(Parent),
-    Where,
-    Holds,
-}
-
-/// The tree as it stood when a question was held back, and the addresses asked of it by then.
-struct Shot {
-    question: Question,
-    rows: Vec<(Parent, Placed)>,
-    height: u64,
-    asked: std::collections::BTreeSet<String>,
-}
-
-#[derive(Default)]
-pub(crate) struct Tree {
-    rows: std::cell::RefCell<Vec<(Parent, Placed)>>,
-    height: std::cell::Cell<u64>,
-    asked_where: std::cell::RefCell<std::collections::BTreeSet<String>>,
-    asked_holds: std::cell::RefCell<std::collections::BTreeSet<String>>,
-    held: std::cell::RefCell<Vec<Shot>>,
-    ungrouped: std::cell::RefCell<Vec<String>>,
-    personal: std::cell::RefCell<Vec<String>>,
-    kept: std::cell::RefCell<std::collections::BTreeSet<u64>>,
-    over: std::cell::RefCell<std::collections::BTreeSet<String>>,
-    emptying: std::cell::RefCell<Vec<hierarchy::Leaving>>,
-}
-
-impl Tree {
-    fn put(&self, parent: Parent, placed: Placed) {
-        self.rows.borrow_mut().push((parent, placed));
-        self.height.set(self.height.get() + 1);
-    }
-
-    fn refile(&self, address: &str, parent: Parent) {
-        let elsewhere = |(_, placed): &(Parent, Placed)| match placed {
-            Placed::Entry(entry) => entry.address != address,
-            Placed::Folder(_) => true,
-        };
-        let mut rows = self.rows.borrow_mut();
-        rows.retain(elsewhere);
-        rows.push((parent.clone(), filed(address, parent)));
-        self.height.set(self.height.get() + 1);
-    }
-
-    /// From now on these are over, and nothing else is.
-    fn ends(&self, over: &[&str]) {
-        let over = over.iter().map(|address| (*address).to_owned()).collect();
-        self.over.replace(over);
-        self.height.set(self.height.get() + 1);
-    }
-
-    /// What hierarchy lists under `parent`: what sits right under it and is not over.
-    fn listed_under(&self, rows: &[(Parent, Placed)], parent: &Parent) -> Vec<Placed> {
-        let goes_on = |placed: &Placed| match placed {
-            Placed::Entry(entry) => !self.over.borrow().contains(&entry.address),
-            Placed::Folder(_) => true,
-        };
-        (rows.iter())
-            .filter(|(under, placed)| (under == parent) & goes_on(placed))
-            .map(|(_, placed)| placed.clone())
-            .collect()
-    }
-
-    fn listed_ungrouped(&self, program: &str) -> Vec<String> {
-        let is_listed = |address: &&String| {
-            let is_its = crate::workspace::resource(address).is_some_and(|(of, _)| of == program);
-            is_its & !self.over.borrow().contains(*address)
-        };
-        let ungrouped = self.ungrouped.borrow();
-        ungrouped.iter().filter(is_listed).cloned().collect()
-    }
-
-    fn hold(&self, question: Question) {
-        let asked = match &question {
-            Question::Where => self.asked_where.borrow().clone(),
-            Question::Holds => self.asked_holds.borrow().clone(),
-            Question::Level(_) => Default::default(),
-        };
-        let shot = Shot {
-            question,
-            rows: self.rows.borrow().clone(),
-            height: self.height.get(),
-            asked,
-        };
-        self.held.borrow_mut().push(shot);
-    }
-
-    fn let_go(&self, question: &Question) {
-        self.held
-            .borrow_mut()
-            .retain(|shot| shot.question != *question);
-    }
-
-    fn answer(&self, asked: hierarchy::Query) -> hierarchy::Reply {
-        let question = match &asked {
-            hierarchy::Query::Level { parent, .. } => Some(Question::Level(parent.clone())),
-            hierarchy::Query::Where { addresses } => {
-                self.asked_where
-                    .borrow_mut()
-                    .extend(addresses.iter().cloned());
-                Some(Question::Where)
-            }
-            hierarchy::Query::Holds { addresses } => {
-                self.asked_holds
-                    .borrow_mut()
-                    .extend(addresses.iter().cloned());
-                Some(Question::Holds)
-            }
-            hierarchy::Query::Folder { .. }
-            | hierarchy::Query::Trails { .. }
-            | hierarchy::Query::Ungrouped { .. }
-            | hierarchy::Query::Personal { .. }
-            | hierarchy::Query::IsUngrouped { .. }
-            | hierarchy::Query::Kept { .. }
-            | hierarchy::Query::LinksFound(_)
-            | hierarchy::Query::WholeLevel { .. }
-            | hierarchy::Query::Emptying { .. } => None,
-        };
-        let held = self.held.borrow();
-        let shot = (held.iter()).find(|shot| Some(&shot.question) == question.as_ref());
-        let now = self.rows.borrow();
-        let (rows, height) = match shot {
-            Some(shot) => (&shot.rows, shot.height),
-            None => (&*now, self.height.get()),
-        };
-        let answered_then = |address: &String| shot.is_none_or(|shot| shot.asked.contains(address));
-        match asked {
-            hierarchy::Query::Level { parent, page } => {
-                let mut items = self.listed_under(rows, &parent);
-                let limit = page.limit.map_or(usize::MAX, |limit| limit as usize);
-                let next = (items.len() > limit).then(Vec::new);
-                items.truncate(limit);
-                hierarchy::Reply::Level(hierarchy::PageResponse {
-                    items,
-                    next,
-                    height,
-                })
-            }
-            hierarchy::Query::Where { addresses } => hierarchy::Reply::Where(
-                (addresses.into_iter())
-                    .filter(answered_then)
-                    .map(|address| {
-                        let under = rows.iter().find_map(|(under, placed)| match placed {
-                            Placed::Entry(entry) if entry.address == address => Some(under.clone()),
-                            _ => None,
-                        });
-                        (address, under)
-                    })
-                    .collect(),
-            ),
-            hierarchy::Query::Folder { folder } => {
-                hierarchy::Reply::Folder(rows.iter().find_map(|(_, placed)| match placed {
-                    Placed::Folder(held) if held.id == folder => Some(held.clone()),
-                    _ => None,
-                }))
-            }
-            hierarchy::Query::Holds { addresses } => hierarchy::Reply::Holds(
-                (addresses.into_iter())
-                    .filter(answered_then)
-                    .map(|address| {
-                        let listed = self.listed_under(rows, &Parent::Entry(address.clone()));
-                        (address, !listed.is_empty())
-                    })
-                    .collect(),
-            ),
-            hierarchy::Query::Trails { addresses } => hierarchy::Reply::Trails(
-                (addresses.into_iter())
-                    .map(|address| {
-                        let within = trail_in(rows, &address);
-                        (address, within)
-                    })
-                    .collect(),
-            ),
-            hierarchy::Query::Ungrouped { program, .. } => {
-                let listed_there = self.listed_ungrouped(&program);
-                hierarchy::Reply::Ungrouped(listed(listed_there, height))
-            }
-            hierarchy::Query::Personal { .. } => {
-                hierarchy::Reply::Personal(listed(self.personal.borrow().clone(), height))
-            }
-            hierarchy::Query::IsUngrouped { addresses } => hierarchy::Reply::IsUngrouped(
-                (addresses.into_iter())
-                    .map(|address| {
-                        let goes_on = !self.over.borrow().contains(&address);
-                        let is_ungrouped = goes_on & self.ungrouped.borrow().contains(&address);
-                        (address, is_ungrouped)
-                    })
-                    .collect(),
-            ),
-            hierarchy::Query::Kept { children } => hierarchy::Reply::Kept(
-                (children.into_iter())
-                    .map(|child| {
-                        let owner = match &child {
-                            hierarchy::Child::Folder(folder) => {
-                                self.kept.borrow().contains(folder).then_some(7)
-                            }
-                            hierarchy::Child::Entry(_) => None,
-                        };
-                        (child, owner)
-                    })
-                    .collect(),
-            ),
-            hierarchy::Query::LinksFound(asked) => {
-                panic!("a finder asks by the name alone: {asked:?}")
-            }
-            hierarchy::Query::WholeLevel { parent, .. } => {
-                panic!("Workspace asks for what goes on: {parent:?}")
-            }
-            hierarchy::Query::Emptying { .. } => {
-                hierarchy::Reply::Emptying(listed(self.emptying.borrow().clone(), height))
-            }
-        }
-    }
-}
-
-fn listed<T>(items: Vec<T>, height: u64) -> hierarchy::PageResponse<T> {
-    hierarchy::PageResponse {
-        items,
-        next: None,
-        height,
-    }
-}
-
-fn trail_in(rows: &[(Parent, Placed)], address: &str) -> Option<Vec<hierarchy::Step>> {
-    let under_of = |address: &str| {
-        rows.iter().find_map(|(under, placed)| match placed {
-            Placed::Entry(entry) if entry.address == address => Some(under.clone()),
-            _ => None,
-        })
-    };
-    let mut parent = under_of(address)?;
-    let mut within = Vec::new();
-    loop {
-        parent = match parent {
-            Parent::Top => break,
-            Parent::Folder(id) => {
-                let (under, name) = rows.iter().find_map(|(under, placed)| match placed {
-                    Placed::Folder(held) if held.id == id => {
-                        Some((under.clone(), held.name.clone()))
-                    }
-                    _ => None,
-                })?;
-                within.push(hierarchy::Step::Folder { folder: id, name });
-                under
-            }
-            Parent::Entry(held) => {
-                let above = under_of(&held);
-                within.push(hierarchy::Step::Entry(held));
-                match above {
-                    Some(above) => above,
-                    None => break,
-                }
-            }
-        };
-    }
-    within.reverse();
-    Some(within)
-}
-
 const PAGES: &str = "ducktape-industries/pages";
 
 #[test]
@@ -2332,11 +2070,10 @@ fn a_row_that_comes_to_a_long_desk_is_asked_of_hierarchy_without_the_rows_before
         openings.send(opened(1, "chat", &format!("room-{room:02}"), "#room"));
         cx.run_until_parked();
     };
-    let asked = |cx: &TestAppContext| -> Vec<Vec<String>> {
+    let asked = |cx: &TestAppContext| -> Vec<Vec<hierarchy_trait::Child>> {
         let asked = cx.host().requests::<Asked<Hierarchy>>().into_iter();
         let of_rows = asked.filter_map(|asked| match asked {
-            hierarchy::Query::Trails { addresses }
-            | hierarchy::Query::IsUngrouped { addresses } => Some(addresses),
+            hierarchy_trait::Query::Located { children } => Some(children),
             _ => None,
         });
         of_rows.collect()
@@ -2347,11 +2084,7 @@ fn a_row_that_comes_to_a_long_desk_is_asked_of_hierarchy_without_the_rows_before
     let before = asked(&cx).len();
     come(&mut cx, 40);
     let came = asked(&cx).split_off(before);
-    assert_eq!(
-        came,
-        [["chat/room-40"], ["chat/room-40"]],
-        "where it sits, and whether it sits nowhere"
-    );
+    assert_eq!(came, [[entry("chat/room-40")]]);
 }
 
 #[test]
@@ -2364,9 +2097,9 @@ fn desk_rows_name_their_nearest_folder_whole_and_the_panes_strips_the_whole_trai
     let under_page = Parent::Entry(page.to_owned());
     tree.put(Parent::Top, folder(1, "Specs"));
     tree.put(Parent::Folder(1), folder(2, "App"));
-    tree.put(Parent::Folder(2), filed(page, Parent::Folder(2)));
-    tree.put(under_page.clone(), filed("chat/notes", under_page.clone()));
-    tree.put(under_page.clone(), filed(sub, under_page));
+    tree.put(Parent::Folder(2), filed(page));
+    tree.put(under_page.clone(), filed("chat/notes"));
+    tree.put(under_page, filed(sub));
     shared(&cx, &tree);
     let node = cx.host().stand::<Hierarchy>();
     let pages = Network::of(&cx, &[PAGES], &[]);
@@ -2457,42 +2190,19 @@ fn desk_rows_name_their_nearest_folder_whole_and_the_panes_strips_the_whole_trai
     );
 }
 
-fn stamp() -> hierarchy::Stamp {
-    hierarchy::Stamp { by: 1, height: 1 }
-}
-
-fn folder(id: u64, name: &str) -> Placed {
-    Placed::Folder(hierarchy::Folder {
-        id,
-        name: name.to_owned(),
-        description: String::new(),
-        parent: None,
-        position: Vec::new(),
-        changed: stamp(),
-    })
-}
-
-fn filed(address: &str, parent: Parent) -> Placed {
-    Placed::Entry(hierarchy::Entry {
-        address: address.to_owned(),
-        parent,
-        position: Vec::new(),
-        changed: stamp(),
-    })
-}
-
 pub(crate) fn shared(cx: &TestAppContext, tree: &Rc<Tree>) {
-    let answering = tree.clone();
     cx.host()
         .handle::<BlobSection>(|_| Ok(Some(Sectioned { section: None })));
-    cx.host()
-        .handle::<Asked<Hierarchy>>(move |asked| Ok(answering.answer(asked)));
+    answers_as(cx, tree);
     cx.host().never::<Asked<Programs>>();
     cx.host().never::<Asked<subscriptions_trait::Asked>>();
     cx.host().never::<Asked<notifications_trait::Asked>>();
     cx.host()
         .handle::<Asked<messaging_trait::Asked>>(|query| match query {
-            messaging_trait::Query::Heard { .. } => Ok(hears(&[])),
+            messaging_trait::Query::Heads {
+                of: messaging_trait::Places::HeardBy(_),
+                ..
+            } => Ok(hears(&[])),
             other => panic!("the sidebar asked of what is said {other:?}"),
         });
 }
@@ -2507,7 +2217,17 @@ fn page<T>(items: Vec<T>) -> messaging_trait::PageResponse<T> {
 
 fn hears(rooms: &[&str]) -> messaging_trait::Reply {
     let room = |id: &&str| messaging_trait::Resource::new("chat", "room", id);
-    messaging_trait::Reply::Heard(page(rooms.iter().map(room).collect()))
+    are_at(
+        rooms
+            .iter()
+            .map(|id| messaging_trait::Address::of(room(id))),
+    )
+}
+
+/// Places told by where they are alone.
+fn are_at(places: impl Iterator<Item = messaging_trait::Address>) -> messaging_trait::Reply {
+    let heads = places.map(|at| messaging_trait::Head::at(at).into());
+    messaging_trait::Reply::Heads(page(heads.collect()))
 }
 
 /// Whichever thing is asked about, its program calls it by `title` of its id, and says nothing of one
@@ -2544,34 +2264,33 @@ fn newest_is(query: messaging_trait::Query, newest: u64) -> messaging_trait::Rep
         panic!("a press asked of what is said {query:?}");
     };
     let heads = places.into_iter().map(|at| Head {
-        at,
-        newest,
-        shown: None,
+        newest: Some(newest),
+        ..Head::at(at)
     });
-    Reply::Heads(page(heads.collect()))
+    Reply::Heads(page(heads.map(Into::into).collect()))
 }
 
 fn network_running(cx: &TestAppContext, runs: &'static [&'static str]) {
     cx.host().handle::<Asked<Programs>>(move |query| {
         Ok(match query {
-            programs::Query::Roster => programs::Reply::Roster {
+            programs_role::Query::Roster => programs_role::Reply::Roster {
                 height: 10,
                 programs: Vec::new(),
                 views: Vec::new(),
             },
-            programs::Query::Renames(10) => programs::Reply::Renames(Vec::new()),
-            programs::Query::Program(program) => {
+            programs_role::Query::Renames(10) => programs_role::Reply::Renames(Vec::new()),
+            programs_role::Query::Program(program) => {
                 let running = runs.iter().any(|name| *name == program);
-                programs::Reply::Program {
+                programs_role::Reply::Program {
                     height: 10,
-                    entry: running.then(|| programs::Entry {
+                    entry: running.then(|| programs_role::Entry {
                         program,
                         code: BlobId::Sha256([1; 32]),
                         params: Vec::new(),
                     }),
                 }
             }
-            programs::Query::Views { .. } => view::testing::no_view_alone(),
+            programs_role::Query::Names { names, .. } => programs_role::mock::held(names, None),
             other => panic!("unexpected query: {other:?}"),
         })
     });
@@ -2589,8 +2308,8 @@ fn workspace_draws_the_folders_at_its_top_unfolded_and_reads_no_programs_list() 
     let tree = Rc::new(Tree::default());
     tree.put(Parent::Top, folder(1, "tf"));
     tree.put(Parent::Folder(1), folder(2, "releases"));
-    tree.put(Parent::Folder(2), filed("chat/infra", Parent::Folder(2)));
-    tree.put(Parent::Top, filed("chat/notes", Parent::Top));
+    tree.put(Parent::Folder(2), filed("chat/infra"));
+    tree.put(Parent::Top, filed("chat/notes"));
     tree.ungrouped.borrow_mut().push("chat/general".to_owned());
     shared(&cx, &tree);
     let node = cx.host().stand::<Hierarchy>();
@@ -2649,8 +2368,8 @@ fn a_room_with_unread_posts_wears_the_dot_in_workspace_as_in_the_open_list() {
     use view::methods::WatchSlotUnread;
     let mut cx = TestAppContext::new();
     let tree = Rc::new(Tree::default());
-    tree.put(Parent::Top, filed("chat/notes", Parent::Top));
-    tree.put(Parent::Top, filed("chat/general", Parent::Top));
+    tree.put(Parent::Top, filed("chat/notes"));
+    tree.put(Parent::Top, filed("chat/general"));
     shared(&cx, &tree);
     let _node = cx.host().stand::<Hierarchy>();
     let centre = cx.host().stream::<WatchSlotUnread>();
@@ -2700,7 +2419,7 @@ fn a_room_with_unread_posts_lowers_its_own_rows_and_no_other_however_many_stand(
         let tree = Rc::new(Tree::default());
         let rooms: Vec<String> = (0..many).map(|n| format!("r{n}")).collect();
         for room in &rooms {
-            tree.put(Parent::Top, filed(&format!("chat/{room}"), Parent::Top));
+            tree.put(Parent::Top, filed(&format!("chat/{room}")));
         }
         shared(&cx, &tree);
         let _node = cx.host().stand::<Hierarchy>();
@@ -2737,7 +2456,7 @@ fn pressing_a_lit_room_reads_it_through_its_newest_message_threads_included() {
     };
     let mut cx = TestAppContext::new();
     let tree = Rc::new(Tree::default());
-    tree.put(Parent::Top, filed("chat/notes", Parent::Top));
+    tree.put(Parent::Top, filed("chat/notes"));
     shared(&cx, &tree);
     let _node = cx.host().stand::<Hierarchy>();
     let centre = cx.host().stream::<WatchSlotUnread>();
@@ -2864,7 +2583,7 @@ fn a_press_waits_past_a_task_notice_and_reads_a_block_through_its_part_head() {
     use view::methods::{SlotItem, SlotOldestUnread, TellShown, WatchSlotUnread};
     let mut cx = TestAppContext::new();
     let tree = Rc::new(Tree::default());
-    tree.put(Parent::Top, filed("chat/notes", Parent::Top));
+    tree.put(Parent::Top, filed("chat/notes"));
     shared(&cx, &tree);
     let _node = cx.host().stand::<Hierarchy>();
     let centre = cx.host().stream::<WatchSlotUnread>();
@@ -2935,7 +2654,7 @@ fn a_press_on_a_notice_of_a_message_not_listed_yet_reads_it_once_it_is() {
     use view::methods::{ReadPlace, SlotItem, SlotOldestUnread, TellShown, WatchSlotUnread};
     let mut cx = TestAppContext::new();
     let tree = Rc::new(Tree::default());
-    tree.put(Parent::Top, filed("chat/notes", Parent::Top));
+    tree.put(Parent::Top, filed("chat/notes"));
     shared(&cx, &tree);
     let _node = cx.host().stand::<Hierarchy>();
     let centre = cx.host().stream::<WatchSlotUnread>();
@@ -2987,7 +2706,7 @@ fn pressing_an_unlit_row_reads_nothing() {
     use view::methods::{SlotOldestUnread, TellShown};
     let mut cx = TestAppContext::new();
     let tree = Rc::new(Tree::default());
-    tree.put(Parent::Top, filed("chat/notes", Parent::Top));
+    tree.put(Parent::Top, filed("chat/notes"));
     shared(&cx, &tree);
     let _node = cx.host().stand::<Hierarchy>();
     cx.host().never::<Asked<Programs>>();
@@ -3004,8 +2723,8 @@ fn the_item_in_front_wears_the_raised_row_in_workspace_as_in_the_open_list() {
     use view::methods::WatchSlotWindows;
     let mut cx = TestAppContext::new();
     let tree = Rc::new(Tree::default());
-    tree.put(Parent::Top, filed("chat/notes", Parent::Top));
-    tree.put(Parent::Top, filed("chat/general", Parent::Top));
+    tree.put(Parent::Top, filed("chat/notes"));
+    tree.put(Parent::Top, filed("chat/general"));
     shared(&cx, &tree);
     let _node = cx.host().stand::<Hierarchy>();
     let shown = cx.host().stream::<WatchSlotWindows>();
@@ -3048,12 +2767,9 @@ fn an_entry_folds_only_when_something_is_filed_under_it() {
     let sub = "@ducktape-industries/pages/8";
     let mut cx = TestAppContext::new();
     let tree = Rc::new(Tree::default());
-    tree.put(Parent::Top, filed(page, Parent::Top));
-    tree.put(Parent::Top, filed("chat/notes", Parent::Top));
-    tree.put(
-        Parent::Entry(page.to_owned()),
-        filed(sub, Parent::Entry(page.to_owned())),
-    );
+    tree.put(Parent::Top, filed(page));
+    tree.put(Parent::Top, filed("chat/notes"));
+    tree.put(Parent::Entry(page.to_owned()), filed(sub));
     shared(&cx, &tree);
     let _node = cx.host().stand::<Hierarchy>();
     cx.host().never::<Asked<Programs>>();
@@ -3081,7 +2797,7 @@ fn an_apps_list_folds_its_ungrouped_and_its_menu_adds_one_to_workspace() {
     use view::methods::Submit;
     let mut cx = TestAppContext::new();
     let tree = Rc::new(Tree::default());
-    tree.put(Parent::Top, filed("chat/notes", Parent::Top));
+    tree.put(Parent::Top, filed("chat/notes"));
     tree.ungrouped.borrow_mut().push("chat/general".to_owned());
     shared(&cx, &tree);
     let _node = cx.host().stand::<Hierarchy>();
@@ -3117,13 +2833,11 @@ fn an_apps_list_folds_its_ungrouped_and_its_menu_adds_one_to_workspace() {
     phone::tap(&mut cx, "sidebar-menu/file");
     assert_eq!(
         cx.host().requests::<Submit<Hierarchy>>(),
-        [hierarchy::Op::File {
-            filings: vec![hierarchy::Filing {
-                address: "chat/general".to_owned(),
-                parent: Parent::Top,
-                spot: hierarchy::Spot::Last,
-            }]
-        }],
+        [files(
+            entry("chat/general"),
+            Parent::Top,
+            hierarchy_trait::Spot::Last
+        )],
         "Add to Workspace files it last at the top"
     );
     assert_eq!(
@@ -3222,10 +2936,7 @@ fn an_ungrouped_room_with_something_filed_under_it_unfolds_in_its_apps_list() {
     let page = "@ducktape-industries/pages/8";
     let mut cx = TestAppContext::new();
     let tree = Rc::new(Tree::default());
-    tree.put(
-        Parent::Entry("chat/general".to_owned()),
-        filed(page, Parent::Entry("chat/general".to_owned())),
-    );
+    tree.put(Parent::Entry("chat/general".to_owned()), filed(page));
     tree.ungrouped.borrow_mut().push("chat/general".to_owned());
     shared(&cx, &tree);
     let _node = cx.host().stand::<Hierarchy>();
@@ -3257,7 +2968,7 @@ fn a_filing_the_hierarchy_refuses_shows_its_refusal_until_pressed() {
     let mut cx = TestAppContext::new();
     let tree = Rc::new(Tree::default());
     tree.put(Parent::Top, folder(1, "tf"));
-    tree.put(Parent::Top, filed("chat/general", Parent::Top));
+    tree.put(Parent::Top, filed("chat/general"));
     shared(&cx, &tree);
     let _node = cx.host().stand::<Hierarchy>();
     cx.host().handle::<Submit<Hierarchy>>(|_| {
@@ -3314,7 +3025,7 @@ fn an_entry_moved_between_two_open_folders_while(held: Parent, drawn_while_held:
     let tree = Rc::new(Tree::default());
     tree.put(Parent::Top, folder(1, "first-folder"));
     tree.put(Parent::Top, folder(2, "second-folder"));
-    tree.put(Parent::Folder(1), filed(room, Parent::Folder(1)));
+    tree.put(Parent::Folder(1), filed(room));
     shared(&cx, &tree);
     let node = cx.host().stand::<Hierarchy>();
     cx.host().never::<Asked<Programs>>();
@@ -3323,8 +3034,7 @@ fn an_entry_moved_between_two_open_folders_while(held: Parent, drawn_while_held:
     assert!(drawn_after(&cx, "first-folder", "moved-room"));
     assert!(drawn_after(&cx, "moved-room", "second-folder"));
 
-    let question = Question::Level(held);
-    tree.hold(question.clone());
+    tree.hold(held.clone());
     tree.refile(room, Parent::Folder(2));
     node.moved();
     cx.run_until_parked();
@@ -3337,7 +3047,7 @@ fn an_entry_moved_between_two_open_folders_while(held: Parent, drawn_while_held:
         assert!(drawn_after(&cx, "second-folder", "moved-room"));
     }
 
-    tree.let_go(&question);
+    tree.let_go(&held);
     node.moved();
     cx.run_until_parked();
     assert!(drawn_after(&cx, "second-folder", "moved-room"));
@@ -3382,12 +3092,13 @@ fn let_go(cx: &mut TestAppContext, from: (&str, f32), onto: (&str, f32)) {
 
 #[test]
 fn a_held_line_or_folder_lands_before_after_or_inside_where_it_is_let_go() {
+    use hierarchy_trait::{Child, Spot};
     use view::methods::Submit;
     let mut cx = TestAppContext::new();
     let tree = Rc::new(Tree::default());
     tree.put(Parent::Top, folder(1, "tf"));
     tree.put(Parent::Top, folder(2, "ops"));
-    tree.put(Parent::Top, filed("chat/notes", Parent::Top));
+    tree.put(Parent::Top, filed("chat/notes"));
     shared(&cx, &tree);
     let _node = cx.host().stand::<Hierarchy>();
     cx.host().never::<Submit<Hierarchy>>();
@@ -3403,32 +3114,14 @@ fn a_held_line_or_folder_lands_before_after_or_inside_where_it_is_let_go() {
     let_go(&mut cx, ("folder-1", 60.), ("folder-2", 100.));
     let_go(&mut cx, ("folder-2", 100.), ("folder-2", 110.));
     let_go(&mut cx, ("folder-2", 100.), ("filed-chat/notes", 150.));
-    let notes = hierarchy::Child::Entry("chat/notes".to_owned());
+    let (tf, ops) = (Child::Folder(1), Child::Folder(2));
     assert_eq!(
         cx.host().requests::<Submit<Hierarchy>>(),
         [
-            hierarchy::Op::MoveFolder {
-                folder: 2,
-                parent: None,
-                spot: hierarchy::Spot::Before(hierarchy::Child::Folder(1)),
-            },
-            hierarchy::Op::MoveFolder {
-                folder: 1,
-                parent: None,
-                spot: hierarchy::Spot::After(notes),
-            },
-            hierarchy::Op::File {
-                filings: vec![hierarchy::Filing {
-                    address: "chat/notes".to_owned(),
-                    parent: Parent::Top,
-                    spot: hierarchy::Spot::Before(hierarchy::Child::Folder(2)),
-                }]
-            },
-            hierarchy::Op::MoveFolder {
-                folder: 1,
-                parent: Some(2),
-                spot: hierarchy::Spot::Last,
-            },
+            files(ops.clone(), Parent::Top, Spot::Before(tf.clone())),
+            files(tf.clone(), Parent::Top, Spot::After(entry("chat/notes"))),
+            files(entry("chat/notes"), Parent::Top, Spot::Before(ops)),
+            files(tf, Parent::Folder(2), Spot::Last),
         ],
         "and where one stands already, nothing is sent"
     );
@@ -3466,7 +3159,7 @@ fn a_line_let_go_off_the_list_moves_nothing_and_is_back_where_it_was() {
     let mut cx = TestAppContext::new();
     let tree = Rc::new(Tree::default());
     tree.put(Parent::Top, folder(1, "tf"));
-    tree.put(Parent::Top, filed("chat/notes", Parent::Top));
+    tree.put(Parent::Top, filed("chat/notes"));
     shared(&cx, &tree);
     let _node = cx.host().stand::<Hierarchy>();
     cx.host().never::<Submit<Hierarchy>>();
@@ -3488,9 +3181,9 @@ fn a_line_let_go_stays_there_until_hierarchy_is_read_to_have_moved_it() {
     let tree = Rc::new(Tree::default());
     tree.put(Parent::Top, folder(1, "tf"));
     tree.put(Parent::Top, folder(2, "ops"));
-    tree.put(Parent::Folder(2), filed("chat/infra", Parent::Folder(2)));
-    tree.put(Parent::Top, filed("chat/notes", Parent::Top));
-    tree.put(Parent::Top, filed("chat/plans", Parent::Top));
+    tree.put(Parent::Folder(2), filed("chat/infra"));
+    tree.put(Parent::Top, filed("chat/notes"));
+    tree.put(Parent::Top, filed("chat/plans"));
     shared(&cx, &tree);
     let node = cx.host().stand::<Hierarchy>();
     cx.host().never::<Submit<Hierarchy>>();
@@ -3579,8 +3272,8 @@ fn a_line_whose_move_is_refused_goes_back_and_one_let_go_after_it_stands() {
     let mut cx = TestAppContext::new();
     let tree = Rc::new(Tree::default());
     tree.put(Parent::Top, folder(1, "tf"));
-    tree.put(Parent::Top, filed("chat/notes", Parent::Top));
-    tree.put(Parent::Top, filed("chat/plans", Parent::Top));
+    tree.put(Parent::Top, filed("chat/notes"));
+    tree.put(Parent::Top, filed("chat/plans"));
     shared(&cx, &tree);
     let _node = cx.host().stand::<Hierarchy>();
     cx.host().never::<Submit<Hierarchy>>();
@@ -3615,9 +3308,9 @@ fn an_entry_is_never_let_go_under_itself() {
     let sub = "@ducktape-industries/pages/8";
     let mut cx = TestAppContext::new();
     let tree = Rc::new(Tree::default());
-    tree.put(Parent::Top, filed(page, Parent::Top));
+    tree.put(Parent::Top, filed(page));
     let under_page = Parent::Entry(page.to_owned());
-    tree.put(under_page.clone(), filed(sub, under_page));
+    tree.put(under_page, filed(sub));
     shared(&cx, &tree);
     let _node = cx.host().stand::<Hierarchy>();
     cx.host().never::<Submit<Hierarchy>>();
@@ -3639,7 +3332,7 @@ fn a_held_line_clicks_once_for_each_place_it_would_land_and_not_where_it_stands(
     let mut cx = TestAppContext::new();
     let tree = Rc::new(Tree::default());
     for room in ["chat/a", "chat/b", "chat/c"] {
-        tree.put(Parent::Top, filed(room, Parent::Top));
+        tree.put(Parent::Top, filed(room));
     }
     shared(&cx, &tree);
     let _node = cx.host().stand::<Hierarchy>();
@@ -3676,8 +3369,8 @@ fn a_line_let_go_on_the_bottom_of_an_unfolded_folder_goes_first_inside_it() {
     let mut cx = TestAppContext::new();
     let tree = Rc::new(Tree::default());
     tree.put(Parent::Top, folder(1, "tf"));
-    tree.put(Parent::Folder(1), filed("chat/infra", Parent::Folder(1)));
-    tree.put(Parent::Top, filed("chat/notes", Parent::Top));
+    tree.put(Parent::Folder(1), filed("chat/infra"));
+    tree.put(Parent::Top, filed("chat/notes"));
     shared(&cx, &tree);
     let _node = cx.host().stand::<Hierarchy>();
     cx.host().never::<Submit<Hierarchy>>();
@@ -3690,13 +3383,11 @@ fn a_line_let_go_on_the_bottom_of_an_unfolded_folder_goes_first_inside_it() {
     let_go(&mut cx, ("filed-chat/notes", 180.), ("folder-1", 75.));
     assert_eq!(
         cx.host().requests::<Submit<Hierarchy>>(),
-        [hierarchy::Op::File {
-            filings: vec![hierarchy::Filing {
-                address: "chat/notes".to_owned(),
-                parent: Parent::Folder(1),
-                spot: hierarchy::Spot::First,
-            }]
-        }]
+        [files(
+            entry("chat/notes"),
+            Parent::Folder(1),
+            hierarchy_trait::Spot::First
+        )]
     );
 }
 
@@ -3749,8 +3440,8 @@ struct Workspace {
 
 fn notes_filed() -> Workspace {
     let tree = Tree::default();
-    tree.put(Parent::Top, filed("chat/notes", Parent::Top));
-    tree.put(Parent::Top, filed("chat/general", Parent::Top));
+    tree.put(Parent::Top, filed("chat/notes"));
+    tree.put(Parent::Top, filed("chat/general"));
     sharing(tree)
 }
 
@@ -4086,7 +3777,7 @@ pub(crate) fn taken_over(cx: &mut TestAppContext) {
     host.never::<Asked<notifications_trait::Asked>>();
     host.never::<Asked<messaging_trait::Asked>>();
     host.never::<Asked<resource_trait::Asked>>();
-    host.never::<Asked<identity::Identity>>();
+    host.never::<Asked<identity_role::Contract>>();
     host.never::<Asked<subscriptions_trait::Asked>>();
     (cx.restore::<Sidebar>(&state)).expect("new code takes it");
 }
@@ -4108,7 +3799,7 @@ fn on_the_same_device(before: &TestAppContext, tree: &Rc<Tree>) -> TestAppContex
 fn workspace_stands_as_it_was_left_when_the_reader_comes_back_from_resources() {
     let tree = Rc::new(Tree::default());
     tree.put(Parent::Top, folder(1, "tf"));
-    tree.put(Parent::Folder(1), filed("chat/infra", Parent::Folder(1)));
+    tree.put(Parent::Folder(1), filed("chat/infra"));
     let mut cx = TestAppContext::new();
     workspace_host(&cx, &tree);
     cx.open::<Sidebar>();
@@ -4128,7 +3819,7 @@ fn the_folds_left_open_come_back_when_the_sidebar_is_built_again() {
     let tree = Rc::new(Tree::default());
     tree.put(Parent::Top, folder(1, "tf"));
     tree.put(Parent::Folder(1), folder(2, "infra"));
-    tree.put(Parent::Folder(2), filed("chat/infra", Parent::Folder(2)));
+    tree.put(Parent::Folder(2), filed("chat/infra"));
     let mut first = TestAppContext::new();
     workspace_host(&first, &tree);
     first.open::<Sidebar>();
@@ -4166,9 +3857,9 @@ fn a_folder_at_the_top_starts_unfolded_and_a_page_folded_and_each_stands_as_it_w
     let under_page = Parent::Entry(page.to_owned());
     let tree = Rc::new(Tree::default());
     tree.put(Parent::Top, folder(1, "tf"));
-    tree.put(Parent::Folder(1), filed("chat/infra", Parent::Folder(1)));
-    tree.put(Parent::Top, filed(page, Parent::Top));
-    tree.put(under_page.clone(), filed("chat/notes", under_page));
+    tree.put(Parent::Folder(1), filed("chat/infra"));
+    tree.put(Parent::Top, filed(page));
+    tree.put(under_page, filed("chat/notes"));
     let shown = |cx: &TestAppContext| {
         ["infra", "notes"].map(|room| cx.find(&format!("filed-chat/{room}")).is_some())
     };
@@ -4198,8 +3889,8 @@ fn a_device_that_kept_only_what_it_unfolded_finds_the_top_unfolded_and_keeps_the
     tree.put(Parent::Top, folder(1, "tf"));
     tree.put(Parent::Folder(1), folder(2, "unfolded before"));
     tree.put(Parent::Folder(1), folder(3, "never touched"));
-    tree.put(Parent::Folder(2), filed("chat/infra", Parent::Folder(2)));
-    tree.put(Parent::Folder(3), filed("chat/notes", Parent::Folder(3)));
+    tree.put(Parent::Folder(2), filed("chat/infra"));
+    tree.put(Parent::Folder(3), filed("chat/notes"));
     let mut cx = TestAppContext::new();
     workspace_host(&cx, &tree);
     cx.host().keep("shape/mode", &Mode::Workspace);
@@ -4217,7 +3908,7 @@ fn a_direct_room_that_holds_something_starts_folded() {
     let mut cx = TestAppContext::new();
     let tree = Rc::new(Tree::default());
     tree.personal.borrow_mut().push("chat/dm-7-9".to_owned());
-    tree.put(room.clone(), filed("chat/notes", room));
+    tree.put(room, filed("chat/notes"));
     workspace_host(&cx, &tree);
     seated_in_workspace(&mut cx);
     assert!(cx.find("filed-chat/dm-7-9-folds").is_some());
@@ -4327,9 +4018,9 @@ fn a_sidebar_swapped_in_from_before_keeps_its_folds_and_the_store_takes_them() {
     let tree = Rc::new(Tree::default());
     tree.put(Parent::Top, folder(1, "tf"));
     tree.put(Parent::Folder(1), folder(2, "releases"));
-    tree.put(Parent::Folder(2), filed("chat/infra", Parent::Folder(2)));
+    tree.put(Parent::Folder(2), filed("chat/infra"));
     tree.put(Parent::Top, folder(3, "old"));
-    tree.put(Parent::Folder(3), filed("chat/notes", Parent::Folder(3)));
+    tree.put(Parent::Folder(3), filed("chat/notes"));
     let mut first = TestAppContext::new();
     workspace_host(&first, &tree);
     first.open::<Sidebar>();
@@ -4367,7 +4058,7 @@ fn a_sidebar_built_with_no_node_reached_shows_the_workspace_it_last_showed() {
     use view::methods::{HostSession, NamedQuery, Session};
     let tree = Rc::new(Tree::default());
     tree.put(Parent::Top, folder(1, "tf"));
-    tree.put(Parent::Folder(1), filed("chat/infra", Parent::Folder(1)));
+    tree.put(Parent::Folder(1), filed("chat/infra"));
     tree.personal.borrow_mut().push("chat/dm-7-9".to_owned());
     let signed_in = Session {
         chain_id: "testnet#0a1b2c3d".into(),
@@ -4569,7 +4260,11 @@ fn direct_rooms_that_could_not_be_read_say_so_under_their_head() {
     let answering = tree.clone();
     cx.host()
         .handle::<Asked<Hierarchy>>(move |asked| match asked {
-            hierarchy::Query::Personal { .. } => Err(view::host::Error::new("internal", "no node")),
+            hierarchy_trait::Query::Beneath { levels, .. }
+                if matches!(levels.as_slice(), [hierarchy_trait::Level::Few(_)]) =>
+            {
+                Err(view::host::Error::new("internal", "no node"))
+            }
             asked => Ok(answering.answer(asked)),
         });
     cx.host().never::<Asked<Programs>>();
@@ -4592,7 +4287,7 @@ fn a_filed_line_let_go_on_move_to_ungrouped_is_unfiled() {
     let mut cx = TestAppContext::new();
     let tree = Rc::new(Tree::default());
     tree.put(Parent::Top, folder(1, "tf"));
-    tree.put(Parent::Top, filed("chat/notes", Parent::Top));
+    tree.put(Parent::Top, filed("chat/notes"));
     shared(&cx, &tree);
     let _node = cx.host().stand::<Hierarchy>();
     cx.host().never::<Submit<Hierarchy>>();
@@ -4625,8 +4320,10 @@ fn a_filed_line_let_go_on_move_to_ungrouped_is_unfiled() {
     cx.run_until_parked();
     assert_eq!(
         cx.host().requests::<Submit<Hierarchy>>(),
-        [hierarchy::Op::Unfile {
-            addresses: vec!["chat/notes".to_owned()]
+        [hierarchy_trait::Op::File {
+            child: entry("chat/notes"),
+            place: hierarchy_trait::Place::Out,
+            shown: false,
         }]
     );
     assert!(
@@ -4669,23 +4366,23 @@ fn a_rename_read_from_the_programs_role_leaves_one_row_per_item_even_when_it_lan
     let landed = renamed.clone();
     cx.host().handle::<Asked<Programs>>(move |query| {
         Ok(match query {
-            programs::Query::Roster => programs::Reply::Roster {
+            programs_role::Query::Roster => programs_role::Reply::Roster {
                 height: 10,
                 programs: Vec::new(),
                 views: Vec::new(),
             },
-            programs::Query::Renames(10) => {
+            programs_role::Query::Renames(10) => {
                 let renames = match landed.get() {
                     true => vec![("chat".to_owned(), "ducktape-industries/chat".to_owned())],
                     false => Vec::new(),
                 };
-                programs::Reply::Renames(renames)
+                programs_role::Reply::Renames(renames)
             }
-            programs::Query::Program(_) => programs::Reply::Program {
+            programs_role::Query::Program(_) => programs_role::Reply::Program {
                 height: 10,
                 entry: None,
             },
-            programs::Query::Views { .. } => view::testing::no_view_alone(),
+            programs_role::Query::Names { names, .. } => programs_role::mock::held(names, None),
             other => panic!("unexpected query: {other:?}"),
         })
     });
@@ -4807,7 +4504,7 @@ fn a_line_let_go_out_of_a_personal_workspace_leaves_only_once_its_owner_says_so(
     let tree = Rc::new(Tree::default());
     tree.put(Parent::Top, folder(1, "mine"));
     tree.put(Parent::Top, folder(2, "shared"));
-    tree.put(Parent::Folder(1), filed("chat/notes", Parent::Folder(1)));
+    tree.put(Parent::Folder(1), filed("chat/notes"));
     tree.kept.borrow_mut().insert(1);
     shared(&cx, &tree);
     let _node = cx.host().stand::<Hierarchy>();
@@ -4833,13 +4530,15 @@ fn a_line_let_go_out_of_a_personal_workspace_leaves_only_once_its_owner_says_so(
     cx.run_until_parked();
     assert_eq!(
         cx.host().requests::<Submit<Hierarchy>>(),
-        [hierarchy::Op::File {
-            filings: vec![hierarchy::Filing {
-                address: "chat/notes".to_owned(),
-                parent: Parent::Folder(2),
-                spot: hierarchy::Spot::Last,
-            }]
-        }]
+        [hierarchy_trait::Op::File {
+            child: entry("chat/notes"),
+            place: hierarchy_trait::Place::Under {
+                above: Some(hierarchy_trait::Child::Folder(2)),
+                spot: hierarchy_trait::Spot::Last,
+            },
+            shown: true,
+        }],
+        "and says that they agreed that others read it"
     );
 }
 
@@ -5142,62 +4841,67 @@ impl TidiersTurn {
     }
 
     fn stands(self, cx: &TestAppContext) {
-        use agents_trait::{Query, Reply, Where};
+        use agents_trait::mock::{Agents, Mark, turned};
+        use agents_trait::{Query, Which};
         const WORKS_IN: u64 = 70;
         cx.host()
             .handle::<Asked<agents_trait::Asked>>(move |query| {
-                Ok(match query {
-                    Query::Askable { .. } => askable(vec![agents_trait::AskableAgent {
-                        agent: TIDIER,
-                        name: "chief".into(),
-                    }]),
-                    Query::Marks {
-                        of: Where::At(at), ..
+                let at = match &query {
+                    Query::Askable { .. } => {
+                        return Ok(askable(vec![agents_trait::AskableAgent {
+                            agent: TIDIER,
+                            name: "chief".into(),
+                        }]));
+                    }
+                    Query::At {
+                        which: Which::At(at),
+                        ..
                     } => {
                         assert_eq!((&*at.resource.kind, &*at.resource.id), ("quickchat", "7"));
-                        let mark = self.state.map(|state| agents_trait::Mark {
-                            conversation: WORKS_IN,
-                            agent: TIDIER,
-                            at,
-                            state,
-                        });
-                        marked(mark)
+                        at.clone()
                     }
-                    Query::Turns { conversations } => {
-                        assert_eq!(conversations, [WORKS_IN]);
-                        let turn = agents_trait::TurnNow {
-                            conversation: WORKS_IN,
-                            tools: 0,
-                            latest: String::new(),
-                            kind: None,
-                            icon: Later(None),
-                            is_on_its_way: Later(self.is_on_its_way),
-                            computer: Later(self.computer.map(str::to_owned)),
-                        };
-                        Reply::Turns(vec![Open::of(&turn)])
-                    }
-                    Query::Unanswered { .. } => {
-                        let waits = self.is_unanswered.then(|| agents_trait::ProviderWait {
-                            conversation: WORKS_IN,
-                            provider: "anthropic".into(),
-                        });
-                        Reply::Unanswered(waits.iter().map(Open::of).collect())
-                    }
-                    other => panic!("Tidy asked of the agents {other:?}"),
-                })
+                    _ => messaging_trait::Address::of(opened_seventh(QUICKCHAT).at),
+                };
+                let mark = self.state.map(|state| Mark {
+                    conversation: WORKS_IN,
+                    agent: TIDIER,
+                    at,
+                    state,
+                });
+                let mut now = turned(WORKS_IN, 0, "");
+                let turn = now.turn.as_mut().expect("a turn that called a tool");
+                turn.is_on_its_way = self.is_on_its_way;
+                turn.computer = self.computer.map(str::to_owned);
+                now.unanswered = self.is_unanswered.then(|| "anthropic".into());
+                let agents = Agents {
+                    marks: mark.into_iter().collect(),
+                    now: vec![now],
+                    ..Agents::default()
+                };
+                let answer = agents.answer(&query);
+                Ok(answer.unwrap_or_else(|| panic!("Tidy asked of the agents {query:?}")))
             });
         cx.host()
             .handle::<Asked<harness_provider_trait::Asked>>(|query| match query {
-                harness_provider_trait::Query::Standstill { provider } => {
+                harness_provider_trait::Query::Of { provider, .. } => {
                     let still = harness_provider_trait::Standstill {
-                        provider,
-                        provider_name: "Anthropic".into(),
                         adds_at: Vec::new(),
                         limited: None,
                         out: Vec::new(),
                     };
-                    Ok(harness_provider_trait::Reply::Standstill(Some(Open::of(
-                        &still,
+                    let said = harness_provider_trait::Provider {
+                        word: provider,
+                        remembers: None,
+                        name: Later(Some("Anthropic".into())),
+                        naming: Later(None),
+                        adapter: Later(None),
+                        plans: Later(Vec::new()),
+                        reads: Later(None),
+                        accounts: Later(None),
+                        standstill: Later(Some(still)),
+                    };
+                    Ok(harness_provider_trait::Reply::Provider(Some(Open::of(
+                        &said,
                     ))))
                 }
                 other => panic!("Tidy asked of the AI accounts {other:?}"),
@@ -5229,7 +4933,6 @@ fn tidies(text: &str) -> messaging_trait::Block {
 fn opened_seventh(program: &str) -> questions_trait::Opened {
     questions_trait::Opened {
         at: questions_trait::Resource::new(program, "quickchat", "7"),
-        path: vec!["7".into()],
     }
 }
 
@@ -5249,13 +4952,6 @@ fn askable(agents: Vec<agents_trait::AskableAgent>) -> agents_trait::Reply {
     })
 }
 
-fn marked(mark: Option<agents_trait::Mark>) -> agents_trait::Reply {
-    agents_trait::Reply::Marks(agents_trait::PageRows {
-        items: mark.iter().map(Open::of).collect(),
-        next: None,
-    })
-}
-
 fn tidy_host(cx: &TestAppContext, quickchat: &Quickchat) {
     use view::methods::{HostRandom, Submit};
     shared(cx, &Rc::new(Tree::default()));
@@ -5263,13 +4959,13 @@ fn tidy_host(cx: &TestAppContext, quickchat: &Quickchat) {
     cx.host().fills(questions_trait::NAME, Some(QUICKCHAT));
     cx.host().never::<Asked<notifications_trait::Asked>>();
     TidiersTurn::of(agents_trait::ActivityState::Preparing).stands(cx);
-    cx.host().handle::<Asked<identity::Identity>>(|query| {
-        let chief = identity::Profile {
+    cx.host().handle::<Asked<identity_role::Contract>>(|query| {
+        let chief = identity_role::Profile {
             number: TIDIER,
             name: "chief".into(),
-            kind: identity::Kind::User,
+            kind: identity_role::Kind::User,
         };
-        let answer = identity::mock::found(&[chief.into()], &query);
+        let answer = identity_role::mock::found(&[chief.into()], &query);
         Ok(answer.unwrap_or_else(|| panic!("Tidy asked identity {query:?}")))
     });
     cx.host()
@@ -5278,9 +4974,6 @@ fn tidy_host(cx: &TestAppContext, quickchat: &Quickchat) {
             notifications_trait::Query::Told {
                 after: Some(after), ..
             } => Ok(told_since(&[], after, taken_back)),
-            notifications_trait::Query::Received { .. } => {
-                Ok(notifications_trait::Reply::Received(None))
-            }
             notifications_trait::Query::Asks { .. } => {
                 Ok(notifications_trait::Reply::Asks(Vec::new()))
             }
@@ -5290,14 +4983,6 @@ fn tidy_host(cx: &TestAppContext, quickchat: &Quickchat) {
         .handle::<HostRandom>(|bytes| Ok(vec![1; bytes as usize]));
     cx.host()
         .handle::<Submit<questions_trait::Asked>>(|_| Ok(asked_and_opened()));
-    let put = quickchat.clone();
-    cx.host()
-        .handle::<Asked<questions_trait::Asked>>(move |query| {
-            let questions_trait::Query::Put { message_id } = query;
-            let is_put = put.borrow().iter().any(|row| row.message_id == message_id);
-            let opened = is_put.then(|| opened_seventh(QUICKCHAT));
-            Ok(questions_trait::Reply::Put(opened))
-        });
     let read = quickchat.clone();
     cx.host()
         .handle::<Asked<messaging_trait::Asked>>(move |query| match query {
@@ -5308,17 +4993,25 @@ fn tidy_host(cx: &TestAppContext, quickchat: &Quickchat) {
                 let ahead = read.iter().filter(|row| row.seq >= seq).cloned();
                 Ok(messaging_trait::Reply::Messages(page(ahead.collect())))
             }
-            messaging_trait::Query::Heard { .. } => Ok(hears(&[])),
+            messaging_trait::Query::Heads {
+                of: messaging_trait::Places::HeardBy(_),
+                ..
+            } => Ok(hears(&[])),
+            messaging_trait::Query::Message { message_id, .. } => {
+                let read = read.borrow();
+                let put = read.iter().find(|row| row.message_id == message_id);
+                let put = put.map(|row| messaging_trait::Message {
+                    at: messaging_trait::Address::of(opened_seventh(QUICKCHAT).at),
+                    ..row.clone()
+                });
+                Ok(messaging_trait::Reply::Message(put))
+            }
             other => panic!("Tidy asked of what is said {other:?}"),
         });
     called(cx, |id| (id == "7").then(|| "Tidy my Desk.".to_owned()));
 }
 
 fn seated(cx: &mut TestAppContext) -> Openings {
-    seated_where(cx, Vec::new())
-}
-
-fn seated_where(cx: &mut TestAppContext, runs_as: Vec<(String, String)>) -> Openings {
     use view::methods::{HostSession, Session, WatchSlotWindows};
     let session = cx.host().stream::<HostSession>();
     let slot_windows = cx.host().stream::<WatchSlotWindows>();
@@ -5329,7 +5022,6 @@ fn seated_where(cx: &mut TestAppContext, runs_as: Vec<(String, String)>) -> Open
         chain_id: "testnet#0a1b2c3d".into(),
         account: Some(READER),
         connected: true,
-        runs_as,
         ..Session::default()
     });
     slot_windows.send(filer_here());
@@ -5490,7 +5182,7 @@ fn desk_asks_nothing_of_tasks_or_approvals_where_both_run() {
     openings.send(opened(0, "programs", "a", "Roster"));
     cx.run_until_parked();
     for query in cx.host().requests::<Asked<Programs>>() {
-        if let programs::Query::Program(program) = query {
+        if let programs_role::Query::Program(program) = query {
             assert!(!both.contains(&&*program), "Desk asks for {program}'s code");
         }
     }
@@ -5571,9 +5263,6 @@ fn pressing_tidy_opens_nothing_and_its_quickchat_raises_no_desk_row_while_tidy_h
                     after: Some(after),
                     ..
                 } => told_since(&answering.borrow(), after, |notice| in_words(notice, true)),
-                notifications_trait::Query::Received { account: READER } => {
-                    notifications_trait::Reply::Received(None)
-                }
                 notifications_trait::Query::Asks { .. } => {
                     notifications_trait::Reply::Asks(Vec::new())
                 }
@@ -5654,7 +5343,7 @@ fn pressing_tidy_opens_nothing_and_its_quickchat_raises_no_desk_row_while_tidy_h
 
 #[test]
 fn a_place_the_reader_takes_part_in_lights_as_its_answer_moves_and_one_read_asks_its_page_again() {
-    use messaging_trait::{Address, Query, Reply, Resource};
+    use messaging_trait::{Address, Places, Query, Resource};
     use view::methods::{ReadPlace, ReadPlaces, WatchReadPlaces};
     let mut cx = TestAppContext::new();
     desk_dots::without_origins(&cx);
@@ -5663,10 +5352,15 @@ fn a_place_the_reader_takes_part_in_lights_as_its_answer_moves_and_one_read_asks
     let holding = unread.clone();
     cx.host()
         .handle::<Asked<messaging_trait::Asked>>(move |query| match query {
-            Query::Unread { read } => {
+            Query::Heads {
+                of: Places::Unread(read),
+                ..
+            } => {
                 let holding = holding.borrow();
-                let answers = read.iter().map(|(at, _)| holding.contains(&at.resource.id));
-                Ok(Reply::Unread(answers.collect()))
+                let places = read.into_iter().map(|(at, _)| at);
+                Ok(are_at(
+                    places.filter(|at| holding.contains(&at.resource.id)),
+                ))
             }
             other => panic!("the sidebar asked of what is said {other:?}"),
         });
@@ -5703,7 +5397,10 @@ fn a_place_the_reader_takes_part_in_lights_as_its_answer_moves_and_one_read_asks
             .requests::<Asked<messaging_trait::Asked>>()
             .into_iter())
         .filter_map(|asked| match asked {
-            Query::Unread { read } => Some(read.len()),
+            Query::Heads {
+                of: Places::Unread(read),
+                ..
+            } => Some(read.len()),
             _ => None,
         })
         .collect()
@@ -5752,7 +5449,7 @@ fn long_folder(stands: bool) -> LongFolder {
     let mut cx = TestAppContext::new();
     let tree = Rc::new(Tree::default());
     tree.put(Parent::Top, folder(1, "tf"));
-    tree.put(Parent::Top, filed("chat/notes", Parent::Top));
+    tree.put(Parent::Top, filed("chat/notes"));
     shared(&cx, &tree);
     if stands {
         let _ = cx.host().stand::<Hierarchy>();
@@ -5763,8 +5460,7 @@ fn long_folder(stands: bool) -> LongFolder {
     cx.run_until_parked();
     let fits = cx.update(&view, |_, _, cx| crate::fits(cx));
     for at in 0..3 * fits {
-        let room = filed(&format!("chat/room-{at}"), Parent::Folder(1));
-        tree.put(Parent::Folder(1), room);
+        tree.put(Parent::Folder(1), filed(&format!("chat/room-{at}")));
     }
     LongFolder { cx, tree, fits }
 }
@@ -5772,10 +5468,10 @@ fn long_folder(stands: bool) -> LongFolder {
 fn asks_of_the_folder(cx: &TestAppContext) -> Vec<Option<u64>> {
     (cx.host().requests::<Asked<Hierarchy>>().into_iter())
         .filter_map(|asked| match asked {
-            hierarchy::Query::Level {
-                parent: Parent::Folder(1),
-                page,
-            } => Some(page.limit),
+            hierarchy_trait::Query::Beneath { levels, page } => {
+                let folder = hierarchy_trait::Level::Under(hierarchy_trait::Child::Folder(1));
+                (levels == [folder]).then_some(page.limit)
+            }
             _ => None,
         })
         .collect()

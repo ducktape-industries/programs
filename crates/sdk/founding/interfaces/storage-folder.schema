@@ -153,6 +153,11 @@
               5,
               "Lost",
               "Op__Lost"
+            ],
+            [
+              255,
+              "ByTrait",
+              "TraitsByName"
             ]
           ]
         }
@@ -662,6 +667,26 @@
               ]
             ]
           }
+        }
+      }
+    ],
+    [
+      "TraitsByName",
+      {
+        "enum": {
+          "tag_width": 8,
+          "variants": [
+            [
+              692871924115584772,
+              "placed",
+              "()"
+            ],
+            [
+              7232271677389940840,
+              "placed/op/TakesLess",
+              "()"
+            ]
+          ]
         }
       }
     ],

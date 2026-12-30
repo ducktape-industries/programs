@@ -3,7 +3,7 @@ use std::collections::BTreeMap;
 use std::rc::Rc;
 
 use abi::open::Open;
-use files_trait::{BlobId, EntryInfo, Guard, Guards, Held, Node, Piece};
+use files_trait::{BlobId, EntryInfo, Held, Node, Piece};
 use view::methods::BlobGet;
 use view::testing::TestAppContext;
 
@@ -30,7 +30,7 @@ struct World {
     guard: Option<&'static str>,
     /// Whose guard stands over 21's record.
     guards: u64,
-    write: ownership::Writers,
+    write: ownership_role::Writers,
     bound: Vec<(u64, messaging_trait::Address)>,
     page: usize,
 }
@@ -46,7 +46,7 @@ impl Default for World {
             linked: None,
             guard: Some(TOWN),
             guards: 21,
-            write: ownership::Writers::Owner,
+            write: ownership_role::Writers::Owner,
             bound: Vec::new(),
             page: 20,
         }
@@ -63,29 +63,22 @@ fn record(owner: u64) -> Vec<u8> {
     serde_json::to_vec(&manifest).unwrap()
 }
 
-fn guard(path: String) -> Guard {
-    Guard {
-        item: format!("guard of {path}").into_bytes(),
-        path,
-    }
-}
-
-fn account(number: u64, world: &World) -> identity::Account {
+fn account(number: u64, world: &World) -> identity_role::Account {
     let control = match number {
-        18 => identity::mock::user(number),
-        _ => identity::Control::Program {
+        18 => identity_role::mock::user(number),
+        _ => identity_role::Control::Program {
             manager: 17,
-            category: identity::Category::Agent,
+            category: identity_role::Category::Agent,
             life: match world.revoked.contains(&number) {
-                true => identity::Life::Revoked,
-                false => identity::Life::Active { keys: vec![] },
+                true => identity_role::Life::Revoked,
+                false => identity_role::Life::Active { keys: vec![] },
             },
             script: None,
         },
     };
-    identity::Account {
+    identity_role::Account {
         number,
-        card: identity::Card {
+        card: identity_role::Card {
             name: format!("real{number}"),
             avatar: None,
             bio: None,
@@ -101,14 +94,11 @@ fn room(id: &str) -> messaging_trait::Resource {
 
 fn work((conversation, at): &(u64, messaging_trait::Address)) -> agents_trait::Work {
     agents_trait::Work {
-        conversation: *conversation,
-        agent: 21,
-        at: Some(agents_trait::Stood {
+        held_for: Some(agents_trait::Stood {
             at: at.clone(),
             is_a_room: true,
         }),
-        topic: None,
-        asked: None,
+        ..agents_trait::Work::of(21, *conversation)
     }
 }
 
@@ -165,18 +155,18 @@ fn lived_in(world: World) -> (TestAppContext, Entity<Town>, Rc<RefCell<World>>) 
     let host = cx.host();
     let kept = Rc::new(RefCell::new(world));
     let world = kept.clone();
-    host.handle::<Query<identity::Identity>>(move |query| {
+    host.handle::<Query<identity_role::Contract>>(move |query| {
         let world = world.borrow();
         let accounts = std::iter::once(&18).chain(&world.run);
         let accounts: Vec<_> = accounts.map(|number| account(*number, &world)).collect();
-        let answer = identity::mock::held(&accounts, &query);
+        let answer = identity_role::mock::held(&accounts, &query);
         Ok(answer.unwrap_or_else(|| panic!("unexpected identity query {query:?}")))
     });
     let world = kept.clone();
     host.handle::<Query<agents_trait::Asked>>(move |query| {
         let world = world.borrow();
-        let agents_trait::Query::Works {
-            of: agents_trait::Whose::Agents(21),
+        let agents_trait::Query::At {
+            which: agents_trait::Which::Of(21),
             page: asked,
         } = query
         else {
@@ -188,7 +178,7 @@ fn lived_in(world: World) -> (TestAppContext, Entity<Town>, Rc<RefCell<World>>) 
         let shown = &open[..open.len().min(world.page)];
         let next = shown.last().filter(|_| shown.len() < open.len());
         let works = shown.iter().map(|bound| Open::of(&work(bound)));
-        Ok(agents_trait::Reply::Works(agents_trait::PageRows {
+        Ok(agents_trait::Reply::At(agents_trait::PageRows {
             items: works.collect(),
             next: next.map(|(id, _)| vec![*id as u8]),
         }))
@@ -206,14 +196,6 @@ fn lived_in(world: World) -> (TestAppContext, Entity<Town>, Rc<RefCell<World>>) 
                 snapshot: None,
                 entry: entry(&world, path),
             }),
-            files_trait::Query::Guards { path } => {
-                let others = other(&world, &path).map(town_of);
-                let counts = others.or(world.guard.map(str::to_owned));
-                files_trait::Reply::Guards(Guards {
-                    own: guard(path),
-                    counts: counts.map(guard),
-                })
-            }
             files_trait::Query::Held { file: FILE } => {
                 files_trait::Reply::Held(world.record.as_ref().map(|record| {
                     let size = record.len() as u64;
@@ -232,24 +214,31 @@ fn lived_in(world: World) -> (TestAppContext, Entity<Town>, Rc<RefCell<World>>) 
         })
     });
     let world = kept.clone();
-    host.handle::<Query<ownership::Ownership>>(move |query| {
-        let ownership::Query::Effective { program, key } = query else {
+    host.handle::<Query<ownership_role::Contract>>(move |query| {
+        let ownership_role::Query::Rule {
+            of: ownership_role::Of::Item { program, key },
+            ..
+        } = query
+        else {
             panic!("unexpected ownership query {query:?}");
         };
-        let mut agents = std::iter::once(21).chain(world.borrow().others.clone());
-        let guarded = agents.find(|agent| guard(town_of(*agent)).item == key);
-        let guarded = guarded.expect("the guard of a home's town");
+        let world = world.borrow();
+        let first = world.guard.map(|at| (at.to_owned(), world.guards));
+        let others = world.others.iter().map(|agent| (town_of(*agent), *agent));
+        let mut kept = first.into_iter().chain(others);
         assert_eq!(program, files_trait::NAME);
-        Ok(ownership::Reply::Policy(Some(ownership::Policy {
-            id: 1,
-            owner: ownership::Party::Account(match guarded {
-                21 => world.borrow().guards,
-                other => other,
-            }),
-            name: "owner".into(),
-            write: world.borrow().write.clone(),
-            retired: false,
-            switched_to: None,
+        let owner = kept.find(|(at, _)| files_trait::item(at) == key);
+        Ok(ownership_role::Reply::Rule(owner.map(|(_, owner)| {
+            Open::of(&ownership_role::Owned {
+                owner: ownership_role::Party::Account(owner),
+                policy: 1,
+                policy_owner: ownership_role::Party::Account(owner),
+                name: "owner".into(),
+                write: world.write.clone(),
+                retired: false,
+                revision: 0,
+                lets: Vec::new(),
+            })
         })))
     });
     let world = kept.clone();
@@ -257,7 +246,7 @@ fn lived_in(world: World) -> (TestAppContext, Entity<Town>, Rc<RefCell<World>>) 
         assert_eq!(id, view::pictures::blob_get_id(&CHUNK));
         Ok(world.borrow().record.clone())
     });
-    host.stand::<identity::Identity>().moved();
+    host.stand::<identity_role::Contract>().moved();
     cx.run_until_parked();
     (cx, town, kept)
 }
@@ -278,11 +267,11 @@ fn every_agent_of_the_network_stands_until_its_account_is_revoked() {
     };
     assert_eq!(names(&town), ["real21 · #21", "real42 · #42"]);
     world.borrow_mut().revoked = vec![42];
-    cx.host().stand::<identity::Identity>().moved();
+    cx.host().stand::<identity_role::Contract>().moved();
     cx.run_until_parked();
     assert_eq!(names(&town), ["real21 · #21"]);
     world.borrow_mut().run = vec![21, 77];
-    cx.host().stand::<identity::Identity>().moved();
+    cx.host().stand::<identity_role::Contract>().moved();
     cx.run_until_parked();
     assert_eq!(
         names(&town),
@@ -298,8 +287,8 @@ fn a_village_whose_agents_cannot_be_read_says_so_and_keeps_the_ones_it_has() {
     assert!(!status().contains("could not be read"));
     let before = standing(&town);
     cx.host()
-        .refuse::<Query<identity::Identity>>("unavailable", "identity is not answering");
-    cx.host().stand::<identity::Identity>().moved();
+        .refuse::<Query<identity_role::Contract>>("unavailable", "identity is not answering");
+    cx.host().stand::<identity_role::Contract>().moved();
     cx.run_until_parked();
     assert_eq!(status(), "The village's agents could not be read.");
     assert_eq!(standing(&town), before);
@@ -312,11 +301,11 @@ fn a_record_seats_its_agent_until_its_guard_lets_others_write() {
     let greeting = |town: &Entity<Town>| town.read(|town| town.greeting(21));
     assert_eq!(greeting(&town).as_deref(), Some("The bench is open."));
     for (write, taken) in [
-        (ownership::Writers::Anyone, false),
-        (ownership::Writers::Owner, true),
+        (ownership_role::Writers::Anyone, false),
+        (ownership_role::Writers::Owner, true),
     ] {
         world.borrow_mut().write = write;
-        cx.host().stand::<ownership::Ownership>().moved();
+        cx.host().stand::<ownership_role::Contract>().moved();
         cx.run_until_parked();
         assert_eq!(standing(&town)[0].1 == WORKSHOP, taken);
         assert_eq!(greeting(&town).is_some(), taken);

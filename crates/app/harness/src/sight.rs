@@ -8,7 +8,7 @@ use std::cell::{OnceCell, RefCell};
 use std::collections::BTreeMap;
 
 use ::program::{AccountNumber, Error, Principal, QueryCtx};
-use identity_contract::{Reading, ReadingAccount as _};
+use identity_role::{Reading, ReadingAccount as _};
 use messaging_trait::Resource;
 use resource_trait::Readers;
 use serde_json::{Value, json};

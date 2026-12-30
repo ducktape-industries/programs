@@ -22,7 +22,8 @@ fn browsing(touch: bool) -> TestAppContext {
 fn no_huddles_to_browse_are_drawn_before_it_is_known_who_reads() {
     for touch in [false, true] {
         let (mut cx, _) = hosted();
-        cx.host().runs(&[huddle_contract::VOICE]);
+        cx.host()
+            .fills(voice_agents_trait::NAME, Some("acme/voices"));
         cx.open::<Huddle>();
         cx.simulate_touch(touch);
         cx.run_until_parked();

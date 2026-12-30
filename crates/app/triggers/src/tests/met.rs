@@ -77,7 +77,7 @@ fn what_went_live_before_it_is_told_and_where_that_is_not_all_so_is_that() {
             .lines()
             .filter(|line| line.contains("before it crossed: "));
         let lines: Vec<String> = lines.map(str::to_owned).collect();
-        let is_cut = text.contains("- and more before that, which programs landed lists");
+        let is_cut = text.contains("- and more before that, which programs changes lists");
         (lines, is_cut)
     };
     let (each_minute, is_cut) = went_live(200, MINUTE);

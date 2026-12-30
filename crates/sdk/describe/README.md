@@ -77,16 +77,16 @@ The same module says whether an op counts: whether it says a person's yes, casts
 changes who acts as them, so that an account with a guard (identity's `AddGuard`, a key that signs only
 after a face, a fingerprint, a passkey or words on paper) does it only signed by one. The program
 keeps that once, as `counts(&Op) -> bool` in its contract crate, a match with no `_` arm, and gives it
-to both who need it: its entry point refuses by it (`identity_contract::by_guard(ctx)?` before an op
+to both who need it: its entry point refuses by it (`identity_role::by_guard(ctx)?` before an op
 that counts), and its warning crate's line names it, `describe::export!(Op, warning, counts =
 poll_contract::counts)`, which `tell` answers after the words (`Said::counts`). So the app knows before
 it signs which key to sign with, and keeps no list of any program's ops. The answer comes from the op's
 bytes alone. A module that names no such function, and one built before this, says that none counts.
 
 The app shows the lines as a key signs, so nobody reads them where a person let
-somebody else send the op as them (identity's `ActFor`). An op that opens a person's
+somebody else send the op as them (identity's `ActAs`). An op that opens a person's
 computer counts on their having read what it opens: the program refuses it then, with
-`identity_contract::in_person_or_agreed` (`crates/system/halo`, `crates/halo-extension-workspace`).
+`identity_role::in_person_or_agreed` (`crates/system/halo`, `crates/halo-extension-workspace`).
 It lets one through for somebody who agreed ahead to whatever that asker asks (`AgreeAhead`), whose own
 warning says that this is among it.
 

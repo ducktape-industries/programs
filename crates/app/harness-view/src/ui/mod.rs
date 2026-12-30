@@ -530,7 +530,7 @@ fn is_said_by_its_day(view: &Agents) -> bool {
 
 /// Whether its manager can still do anything to it here.
 fn takes_an_act(setup: &AgentSetup) -> bool {
-    setup.standing != identity_contract::Standing::Revoked || runs_here(&setup.configured)
+    setup.standing != identity_role::Standing::Revoked || runs_here(&setup.configured)
 }
 
 /// What stands in an agent's place until it is read, and the roster that says what it does.

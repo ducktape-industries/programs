@@ -49,9 +49,7 @@ impl Chat {
             self.channels_spoken_read(Some(BTreeMap::new()), cx);
             return;
         }
-        let read = cx
-            .host()
-            .query(conversations_contract::ask::SpokenAt { resources });
+        let read = cx.host().query(crate::rooms::spoken_in(resources));
         self.channels_spoken.reading = Some(cx.land(read, |chat, spoken, cx| {
             if let Err(refusal) = &spoken {
                 cx.log_refused("when each channel was last spoken in", refusal);

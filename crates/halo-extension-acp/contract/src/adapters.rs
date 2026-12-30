@@ -1,7 +1,7 @@
 //! The programs that know a coding agent each, and what is said of each.
 use abi::BlobId;
 use borsh::{BorshDeserialize, BorshSchema, BorshSerialize};
-use halo_contract::Command;
+use halo_role::Command;
 use program::ProgramId;
 
 /// What an owner of the network says of an adapter.

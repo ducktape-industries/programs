@@ -378,7 +378,7 @@ fn nobody_afar_to_name_draws_nothing_and_somebody_is_offered() {
         vec![person(7, "eddy"), person(8, "ada"), chief.clone()],
     );
     cx.update(&view, |chat, _, cx| {
-        chat.accounts.meet([chief.face()]);
+        chat.accounts.meet([identity_role::Known::of(&chief)]);
         cx.notify();
     });
     cx.run_until_parked();

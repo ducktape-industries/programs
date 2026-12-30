@@ -1,5 +1,5 @@
 {
-  "declaration": "(Op, Query, Reply)",
+  "declaration": "(Op, Nothing, Nothing)",
   "definitions": [
     [
       "()",
@@ -8,13 +8,13 @@
       }
     ],
     [
-      "(Op, Query, Reply)",
+      "(Op, Nothing, Nothing)",
       {
         "tuple": {
           "elements": [
             "Op",
-            "Query",
-            "Reply"
+            "Nothing",
+            "Nothing"
           ]
         }
       }
@@ -362,6 +362,15 @@
       }
     ],
     [
+      "Nothing",
+      {
+        "enum": {
+          "tag_width": 1,
+          "variants": []
+        }
+      }
+    ],
+    [
       "Notice",
       {
         "struct": {
@@ -410,11 +419,6 @@
               0,
               "Ask",
               "Op__Ask"
-            ],
-            [
-              1,
-              "Open",
-              "Op__Open"
             ]
           ]
         }
@@ -448,40 +452,6 @@
       }
     ],
     [
-      "Op__Open",
-      {
-        "struct": {
-          "fields": {
-            "named_fields": [
-              [
-                "agent",
-                "u64"
-              ]
-            ]
-          }
-        }
-      }
-    ],
-    [
-      "Opened",
-      {
-        "struct": {
-          "fields": {
-            "named_fields": [
-              [
-                "at",
-                "Resource"
-              ],
-              [
-                "path",
-                "Vec<String>"
-              ]
-            ]
-          }
-        }
-      }
-    ],
-    [
       "Option<CitationSource>",
       {
         "enum": {
@@ -496,26 +466,6 @@
               1,
               "Some",
               "CitationSource"
-            ]
-          ]
-        }
-      }
-    ],
-    [
-      "Option<Opened>",
-      {
-        "enum": {
-          "tag_width": 1,
-          "variants": [
-            [
-              0,
-              "None",
-              "()"
-            ],
-            [
-              1,
-              "Some",
-              "Opened"
             ]
           ]
         }
@@ -578,86 +528,6 @@
       {
         "struct": {
           "fields": "empty"
-        }
-      }
-    ],
-    [
-      "Query",
-      {
-        "enum": {
-          "tag_width": 1,
-          "variants": [
-            [
-              0,
-              "Put",
-              "Query__Put"
-            ]
-          ]
-        }
-      }
-    ],
-    [
-      "Query__Put",
-      {
-        "struct": {
-          "fields": {
-            "named_fields": [
-              [
-                "message_id",
-                "String"
-              ]
-            ]
-          }
-        }
-      }
-    ],
-    [
-      "Reply",
-      {
-        "enum": {
-          "tag_width": 1,
-          "variants": [
-            [
-              0,
-              "Put",
-              "Reply__Put"
-            ]
-          ]
-        }
-      }
-    ],
-    [
-      "Reply__Put",
-      {
-        "struct": {
-          "fields": {
-            "unnamed_fields": [
-              "Option<Opened>"
-            ]
-          }
-        }
-      }
-    ],
-    [
-      "Resource",
-      {
-        "struct": {
-          "fields": {
-            "named_fields": [
-              [
-                "program",
-                "String"
-              ],
-              [
-                "kind",
-                "String"
-              ],
-              [
-                "id",
-                "String"
-              ]
-            ]
-          }
         }
       }
     ],
@@ -910,19 +780,6 @@
       {
         "sequence": {
           "elements": "Span",
-          "length_range": {
-            "end": 4294967295,
-            "start": 0
-          },
-          "length_width": 4
-        }
-      }
-    ],
-    [
-      "Vec<String>",
-      {
-        "sequence": {
-          "elements": "String",
           "length_range": {
             "end": 4294967295,
             "start": 0

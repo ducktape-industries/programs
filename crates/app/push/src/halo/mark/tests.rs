@@ -1,6 +1,6 @@
 //! Which alerts leave at once, which wait and for how long, and what a phone that is gone leaves to the
 //! one before it.
-use notifications_contract::Actor;
+use notifier_trait::Actor;
 
 use super::*;
 

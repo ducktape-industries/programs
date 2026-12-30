@@ -4,7 +4,7 @@
 use std::rc::Rc;
 
 use ::program::Sibling;
-use identity_contract::mock::{Roster, identity_role};
+use identity_role::mock::{Roster, identity_role};
 use mls_groups::testing::{Handset, MlsKeyPackage, Shared, bytes};
 use ownership::{Party as Owner, Writers};
 use shareable_trait::Shareable;
@@ -706,7 +706,7 @@ fn noded(layout: Layout) -> (Folder, Handset, Vec<MlsKeyPackage>) {
     let node = folder.handset(3);
     (folder.registry.borrow_mut().devices.get_mut(&node.key))
         .expect("the node's device is registered")
-        .kind = identity_contract::DeviceKind::Node;
+        .kind = mls_groups::DeviceKind::Node;
     let key = ada.key.clone();
     folder.run(1, &key, mkdir(FOLDER)).unwrap();
     let guard = Op::Guard {

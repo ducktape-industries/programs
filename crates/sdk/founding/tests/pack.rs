@@ -91,7 +91,7 @@ fn a_packed_program_states_what_it_cannot_run_without() {
     let packed = chat(dir.path());
     let stated = requires::read(&section(&packed, REQUIRES.section)).unwrap();
     assert_eq!(stated, requires::of::<chat::Chat>());
-    assert!(!stated.programs.is_empty());
+    assert!(!stated.roles.is_empty());
 }
 
 #[test]

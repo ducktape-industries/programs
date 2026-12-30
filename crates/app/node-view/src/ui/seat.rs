@@ -1,14 +1,15 @@
 //! On the page of a resident, for a reader who votes: that it needs no vote while fewer computers could
 //! validate than are enough; else what its own node said of it, or why a vote for it is refused; and once
 //! the votes are in, that its computer is waited for.
-use valset_contract::{Candidates, Motion, Seating};
+use validators_role::Motion;
 use view::design::{Kind, Ladder};
 use view::prelude::*;
 use view::{Div, Stateful};
 use vote_view::ui::WAITS_FOR_ITS_COMPUTER;
 
 use super::peer;
-use crate::queries::Node;
+use crate::candidates::Candidates;
+use crate::queries::{Node, Seating};
 use crate::voting::Act;
 use crate::{Nodes, words};
 
@@ -30,8 +31,8 @@ pub(super) fn needs_no_vote(
     theme: &Theme,
     cx: &mut Context<Nodes>,
 ) -> Div {
-    let seating = view.voting.seating(node);
-    let refused = seating.and_then(|seating| seating.refused.as_deref());
+    let refused = node.seating.as_ref();
+    let refused = refused.and_then(|seating| seating.refused.as_deref());
     let does = match refused {
         Some(why) => line(words::refused(why), theme).into_any_element(),
         None => {

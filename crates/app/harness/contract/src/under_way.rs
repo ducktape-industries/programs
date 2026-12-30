@@ -1,7 +1,7 @@
 //! Whose answer harness waits for, and the work an agent's call started that goes on after its first
 //! answer, kept until the program that took the call says how it ended.
 use borsh::{BorshDeserialize, BorshSchema, BorshSerialize};
-use identity_contract::AccountNumber;
+use identity_role::AccountNumber;
 
 /// Whose call it was: a tool call of a conversation, `at` naming which of the ops sent under it, or
 /// a booked run.

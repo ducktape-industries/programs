@@ -1,12 +1,14 @@
-//! The part of a program's interface that what is asked of it needs: its ops or none, the queries asked,
-//! the replies that answer them, and each type those hold. A view asks by a program's own ops and
-//! queries, so the traits the program implements are no part of it.
+//! The part of a program's interface that what is asked of it needs: the ops sent, the queries asked, the
+//! replies that answer them, and each type those hold. A view asks by a program's own ops and
+//! queries, so the traits the program implements are no part of it. A role's part keeps which
+//! requests are of a feature that a program filling the role may leave out.
 use std::collections::{BTreeMap, BTreeSet};
 
 use borsh::schema::{BorshSchemaContainer, Declaration, Definition, Fields};
 
 use super::{roots, without_traits};
 use crate::asks::Asked;
+use crate::features;
 use abi::open;
 
 fn named_part(of: &str) -> String {
@@ -19,7 +21,9 @@ pub fn asked(whole: &BorshSchemaContainer, asked: &Asked) -> Result<BorshSchemaC
     let of = roots(whole)
         .ok_or_else(|| format!("the interface of {program} names no op, query and reply"))?;
     let routes = asked.queries.as_ref();
-    let ops = (!asked.ops).then(BTreeSet::new);
+    let ops = asked.ops.as_ref();
+    let sends_any = ops.is_none_or(|ops| !ops.is_empty());
+    let ops = ops.map(|ops| ops.iter().collect());
     let queries = routes.map(|routes| routes.keys().collect());
     let replies = routes.map(|routes| routes.values().flatten().collect());
     let mut part = Part {
@@ -32,8 +36,11 @@ pub fn asked(whole: &BorshSchemaContainer, asked: &Asked) -> Result<BorshSchemaC
         ("query", part.only(of.query, queries).map_err(lacks)?),
         ("reply", part.only(of.reply, replies).map_err(lacks)?),
     ];
-    if let Some(returns) = of.returns.filter(|_| asked.ops) {
+    if let Some(returns) = of.returns.filter(|_| sends_any) {
         fields.push(("returns", part.with(returns)));
+    }
+    if let Some((field, features)) = features::said(whole) {
+        fields.push((field, part.with(features)));
     }
     let of: Vec<&str> = fields.iter().map(|(_, of)| of.as_str()).collect();
     let root = named_part(&of.join(", "));

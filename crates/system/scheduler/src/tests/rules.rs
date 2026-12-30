@@ -417,10 +417,11 @@ fn what_runs_apart_is_booked_for_the_next_block_and_no_refusal_or_empty_role_und
         booked.reply,
         "the scheduler's refusal comes back and is taken"
     );
-    let next_block = Op::Schedule {
-        height: env.height + 1,
+    let next_block = Op::Book {
+        when: When::Height(env.height + 1),
         target: "mark".into(),
         payload: b"op".to_vec(),
+        told: None,
     };
     assert_eq!(booked.payload, abi::encode(&next_block));
     let unfilled = Env {
@@ -460,4 +461,27 @@ fn what_has_not_run_is_listed_whatever_its_height_the_soonest_first_and_then_by_
         .submit(by("planner"), PROGRAM, &Op::Cancel { entry: 4 })
         .unwrap();
     assert_eq!(waiting(&chain, Some(4), None).0, [5, 1], "it was cancelled");
+}
+
+#[test]
+fn a_booking_in_turn_is_an_op_of_the_askers_own_and_tells_nobody() {
+    let chain = chain(true);
+    let in_turn = |target: &str, told| Op::Book {
+        when: When::InTurn,
+        target: target.into(),
+        payload: abi::encode(&Mark::Note("k".into())),
+        told,
+    };
+    for (target, told) in [("other", None), ("planner", Some(vec![4]))] {
+        let refused = chain.submit(by("planner"), PROGRAM, &in_turn(target, told));
+        assert_eq!(refused.unwrap_err().code, code::INVALID_INPUT, "{target}");
+    }
+    let answer = chain
+        .submit(by("planner"), PROGRAM, &in_turn("planner", None))
+        .unwrap();
+    assert_eq!(abi::decode::<Option<EntryId>>(&answer).unwrap(), None);
+    let Reply::Line(line) = chain.query(PROGRAM, &Query::Line).unwrap() else {
+        panic!("Line answers Line");
+    };
+    assert_eq!(line, ["planner"]);
 }

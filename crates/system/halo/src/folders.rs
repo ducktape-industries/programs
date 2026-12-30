@@ -2,8 +2,8 @@
 //! slot says which one it is itself (`Slot::folder`, else the one called what its program is). Taken off, it
 //! leaves the name here, and the program's next slot there takes it up again. So a program finds what it kept
 //! on a computer, also where it was called something else as it first came there.
+use crate::tables::GRANTS;
 use ::program::{Error, ExecCtx};
-use halo_contract::tables::GRANTS;
 use store::Map;
 
 use crate::{MAX_PAGE, Slot};

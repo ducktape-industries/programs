@@ -2,8 +2,11 @@
 //! `post`: who sets a list, what a reader reads, and how a rename carries a list along.
 
 use crate::{PolicyId, ReadList, Readable, Reader};
-use ownership_contract::{
-    Party as OwnershipParty, Query as OwnershipQuery, Record, Reply as OwnershipReply,
+use abi::open::Open;
+use identity_role::{Asker, ReadsFor};
+use ownership_role::mock::Owns;
+use ownership_role::{
+    Owned, Party as OwnershipParty, Query as OwnershipQuery, Reply as OwnershipReply, Writers,
 };
 
 use super::*;
@@ -36,24 +39,22 @@ impl Program for Owners {
     }
 
     fn query(_: &QueryCtx, query: OwnershipQuery) -> Result<OwnershipReply, Error> {
-        match query {
-            OwnershipQuery::Admits { policy, account } => {
-                let admitted = (policy, account) == (ADA_ALONE, ADA);
-                Ok(OwnershipReply::Admits(admitted))
-            }
-            OwnershipQuery::Record { key, .. } => {
-                let record = Record {
-                    owner: OwnershipParty::Account(ADA),
-                    policy: ADA_ALONE,
-                    kind: None,
-                };
-                Ok(OwnershipReply::Record((key == b"post").then_some(record)))
-            }
-            other => Err(Error::new(
-                ::program::code::UNSUPPORTED,
-                format!("{other:?}"),
-            )),
-        }
+        let post = Owned {
+            owner: OwnershipParty::Account(ADA),
+            policy: ADA_ALONE,
+            policy_owner: OwnershipParty::Account(ADA),
+            name: "Only me".into(),
+            write: Writers::Owner,
+            retired: false,
+            revision: 1,
+            lets: Vec::new(),
+        };
+        let items = [(("notes".to_owned(), b"post".to_vec()), post)].into();
+        let owns = Owns {
+            items,
+            ..Owns::default()
+        };
+        Ok(owns.answer(&query))
     }
 }
 
@@ -209,23 +210,20 @@ const ADAS_READER_KEY: u8 = 77;
 impl Program for Keys {
     const NAME: &'static str = "keys";
     type Op = ();
-    type Query = identity_contract::Query;
-    type Reply = identity_contract::Reply;
+    type Query = identity_role::Query;
+    type Reply = identity_role::Reply;
 
     fn execute(_: &ExecCtx, _: ()) -> Result<(), Error> {
         Ok(())
     }
 
-    fn query(
-        _: &QueryCtx,
-        query: identity_contract::Query,
-    ) -> Result<identity_contract::Reply, Error> {
+    fn query(_: &QueryCtx, query: identity_role::Query) -> Result<identity_role::Reply, Error> {
         match query {
-            identity_contract::Query::ReadsAs { key } if key == [ADAS_READER_KEY] => {
-                Ok(identity_contract::Reply::Number(Some(ADA)))
-            }
-            identity_contract::Query::OfKey { key } if key == [ADAS_READER_KEY] => {
-                Ok(identity_contract::Reply::Number(None))
+            identity_role::Query::ReadFor {
+                asker: Asker::Key(key),
+            } if key == [ADAS_READER_KEY] => {
+                let ada = Open::of(&ReadsFor::Account(ADA));
+                Ok(identity_role::Reply::ReadFor(ada))
             }
             other => Err(Error::new(code::CORRUPT, format!("{other:?}"))),
         }

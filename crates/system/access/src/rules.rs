@@ -4,12 +4,14 @@
 
 use ::program::{
     Action, Error, ExecCtx, Need, Origin, Ownership, Party, ProgramId, QueryCtx, Range, Resource,
-    access_checker, not_found, unauthorized, unexpected_reply, wrong_state,
+    access_checker, invalid, not_found, unauthorized, wrong_state,
 };
-use access_contract::{Writers, judge, writers};
+use identity_role::{RequireAccount as _, account_of};
+use ownership_role::Of;
 use store::{KeyCodec, Map, PageRequest, PageResponse, Renamed};
 
-use crate::Listed;
+use crate::judge::{judge, writers};
+use crate::{Kept, Listed, Writers};
 
 pub(crate) const LISTS: Map<(ProgramId, String), Ownership> = Map::new("l/");
 pub(crate) const NAMES: Renamed = Renamed::new("program-name/");
@@ -24,34 +26,23 @@ pub(crate) fn in_force(ctx: &QueryCtx, program: &ProgramId, key: &str) -> Result
     }
     let filled_by = filled_by.map_or("no program", String::as_str);
     let guardian = env.role(abi::role::OWNERSHIP)?;
-    let instead = match recorded(ctx, guardian, program, key)? {
-        true => format!(
-            "Who may write {key} of {program} is {guardian}'s to say: ask {guardian} Effective, and the item's owner changes it with {guardian} AmendItem or Relink"
+    let item = Of::Item {
+        program: program.clone(),
+        key: key.as_bytes().to_vec(),
+    };
+    let instead = match ownership_role::rule(ctx, item) {
+        Ok(Some(_)) => format!(
+            "Who may write {key} of {program} is {guardian}'s to say: ask {guardian} Rule, and the item's owner changes it with {guardian} LetWrite"
         ),
-        false => format!(
+        Ok(None) => format!(
             "{guardian} holds no item of {program} at the key {key}: {program}'s own queries answer the key of one it keeps, and an op of its own says who may do anything else in it (network_schema with program {program})"
         ),
+        Err(refused) => format!("{guardian} says who may write it: {}", refused.message),
     };
     Err(wrong_state(format!(
         "{} decides nothing on this network ({filled_by} fills the access role), so a list set here lets nobody in and keeps nobody out. {instead}",
         env.program
     )))
-}
-
-fn recorded(
-    ctx: &QueryCtx,
-    guardian: &ProgramId,
-    program: &ProgramId,
-    key: &str,
-) -> Result<bool, Error> {
-    let asked = ownership_contract::Query::Record {
-        program: program.clone(),
-        key: key.as_bytes().to_vec(),
-    };
-    match ctx.query::<ownership_contract::Query, ownership_contract::Reply>(guardian, &asked)? {
-        ownership_contract::Reply::Record(record) => Ok(record.is_some()),
-        other => Err(unexpected_reply(guardian, "Record", &other)),
-    }
 }
 
 pub(crate) fn check(
@@ -61,7 +52,8 @@ pub(crate) fn check(
     needs: Vec<Need>,
 ) -> Result<(), Error> {
     ctx.env().kernel()?;
-    if let Some(refusal) = judged(ctx, &program, &actor, &needs)? {
+    let resource = |at: &str| resource_of(ctx, &program, at);
+    if let Some(refusal) = judged(ctx, &program, &actor, &needs, resource)? {
         return Err(unauthorized(refusal));
     }
     let deleted = needs.iter().filter(|need| need.action == Action::Delete);
@@ -76,20 +68,39 @@ pub(crate) fn judged(
     program: &ProgramId,
     actor: &[Party],
     needs: &[Need],
+    resource: impl Fn(&str) -> Result<Resource, Error>,
 ) -> Result<Option<String>, Error> {
     for need in needs {
-        let refusal = judge(
-            program,
-            actor,
-            need,
-            |at| list(ctx, program, at),
-            |at| resource_of(ctx, program, at),
-        )?;
+        let refusal = judge(program, actor, need, |at| list(ctx, program, at), &resource)?;
         if refusal.is_some() {
             return Ok(refusal);
         }
     }
     Ok(None)
+}
+
+pub(crate) fn judged_own(
+    ctx: &QueryCtx,
+    actor: &[Party],
+    needs: &[Need],
+    kept: &[Kept],
+) -> Result<Option<String>, Error> {
+    let Origin::Program(asker) = &ctx.env().origin else {
+        return Err(unauthorized(
+            "only a program asks JudgeOwn, about keys of its own: Judge answers it of any program's",
+        ));
+    };
+    for need in needs {
+        in_force(ctx, asker, &need.key)?;
+    }
+    judged(ctx, &ctx.runs_as(asker)?, actor, needs, |at| {
+        let said = kept.iter().find(|kept| kept.key == at);
+        said.map(|kept| kept.resource.clone()).ok_or_else(|| {
+            invalid(format!(
+                "kept leaves out whose {at} is: name each key of needs and every one above it"
+            ))
+        })
+    })
 }
 
 fn drop_below(ctx: &ExecCtx, program: &ProgramId, key: &str) -> Result<(), Error> {
@@ -196,33 +207,18 @@ fn owner_setting(ctx: &ExecCtx, program: &ProgramId, key: &str) -> Result<Option
 }
 
 fn known(ctx: &QueryCtx, list: &Ownership) -> Result<(), Error> {
-    use identity_contract::{Query, Reply};
-    let identity = ctx.env().role(abi::role::IDENTITY)?.clone();
     for number in list.accounts() {
-        match ctx.query::<Query, Reply>(&identity, &Query::Profile { number })? {
-            Reply::Profile(Some(_)) => {}
-            Reply::Profile(None) => {
-                return Err(not_found(format!(
-                    "there is no account {number}: identity's Named finds one by its name"
-                )));
-            }
-            other => return Err(unexpected_reply(&identity, "Profile", &other)),
+        if !ctx.holds_account(number)? {
+            return Err(not_found(format!(
+                "there is no account {number}: identity's Find finds one by its name"
+            )));
         }
     }
     for program in list.programs() {
-        match ctx.query::<Query, Reply>(
-            &identity,
-            &Query::OfProgram {
-                program: program.clone(),
-            },
-        )? {
-            Reply::Number(Some(_)) => {}
-            Reply::Number(None) => {
-                return Err(not_found(format!(
-                    "there is no program {program}: programs' Programs lists what runs"
-                )));
-            }
-            other => return Err(unexpected_reply(&identity, "OfProgram", &other)),
+        if account_of(ctx, program)?.is_none() {
+            return Err(not_found(format!(
+                "there is no program {program}: programs' Roster lists what runs"
+            )));
         }
     }
     Ok(())

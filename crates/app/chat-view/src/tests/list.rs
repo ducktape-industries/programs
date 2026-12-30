@@ -26,12 +26,7 @@ fn a_long_list_draws_no_more_rows_than_a_short_one() {
 fn a_list_a_room_hides_asks_nothing_and_shows_what_came_meanwhile() {
     let mut rooms = vec![channel("general", "General", 3), channel("dm-7-8", "dm", 1)];
     let (mut cx, view) = desk(rooms.clone());
-    let order_asked = |cx: &TestAppContext| {
-        let asked = cx.host().requests::<Ask<::conversations::Conversations>>();
-        let asked = asked.into_iter();
-        let asked = asked.filter(|query| matches!(query, conversations::Query::SpokenAt { .. }));
-        asked.count()
-    };
+    let order_asked = |cx: &TestAppContext| spoken_asked(cx).len();
     cx.simulate_click("chat-sidebar-channel-general");
     cx.run_until_parked();
     let before = order_asked(&cx);

@@ -146,11 +146,7 @@ fn an_address_somebody_opened_keeps_its_own_readers_whatever_it_ends_in() {
     world.send(EDDY, open(MINA, &[KEVIN])).unwrap();
     assert_eq!(takes(&world, MINA), Some(2));
     let refused = world.comes_to(MINA, 1).unwrap_err();
-    assert_eq!(
-        refused.code,
-        encryption_contract::NO_KEY,
-        "it has no key yet"
-    );
+    assert_eq!(refused.code, encryption_role::NO_KEY, "it has no key yet");
     assert_eq!(mailbox(&world, 2).within.0, None);
     assert_eq!(named(&world), []);
 }
@@ -187,7 +183,7 @@ fn a_change_of_the_endings_readers_is_one_of_every_address_under_it() {
         );
     }
     let refused = world.comes_to(MINA, 3).unwrap_err();
-    assert_eq!(refused.code, encryption_contract::KEY_BEHIND);
+    assert_eq!(refused.code, encryption_role::KEY_BEHIND);
 }
 
 #[test]

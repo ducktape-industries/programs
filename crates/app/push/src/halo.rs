@@ -1,10 +1,11 @@
-//! push's placed code: on the node that holds the route's sending key it follows the notices
-//! record, push's registrations, the cards its devices raised, what they said was seen and the waits
-//! that ended, and hands each batch of wakes to push's own `SendBatch` until the relay is done with it,
-//! which it follows too.
+//! push's placed code: on the node that holds the route's sending key it follows how far the notices go,
+//! push's registrations, the cards its devices raised, what they said was seen and the waits that ended,
+//! and hands each batch of wakes to push's own `SendBatch` until the relay is done with it, which it
+//! follows too.
 mod cards;
 mod hosted;
 mod mark;
+mod notices;
 mod sender;
 mod stream;
 
@@ -30,6 +31,9 @@ impl Placed for PushHalo {
 
 impl Awaiting for PushHalo {
     async fn execute(ctx: Ctx, event: Event) -> Result<(), Error> {
+        if followed_trait::is_of(&event, notices::NOTICES) {
+            return sender::noticed(&ctx).await;
+        }
         let (id, writes) = match event {
             Event::Placed { .. } => return sender::follow(&ctx).await,
             Event::Unfinished { .. } => {
@@ -51,9 +55,7 @@ impl Awaiting for PushHalo {
             _ => return Ok(()),
         };
         match id {
-            sender::FOLLOWED => sender::send(&ctx).await,
             sender::ENROLLED => sender::moved(&ctx, writes).await,
-            sender::SEATED => sender::seated(&ctx).await,
             sender::CARDED => sender::carded(&ctx, writes).await,
             sender::SAW => sender::said(&ctx, writes).await,
             sender::OVERDUE => sender::waited(&ctx, writes).await,

@@ -145,6 +145,8 @@ impl Finished {
 struct Waiting {
     told: Finished,
     followed: bool,
+    /// Another device of the account's had shown it by then.
+    was_received: bool,
 }
 
 #[derive(Clone, Copy, PartialEq)]
@@ -372,7 +374,11 @@ impl SidebarNotices {
             let seq = told.seq();
             let followed = told.notice.change.height == page.height;
             if seq > since {
-                let waiting = Waiting { told, followed };
+                let waiting = Waiting {
+                    told,
+                    followed,
+                    was_received: Some(seq) <= page.received,
+                };
                 reader.waiting.entry(seq).or_insert(waiting);
             }
         }
@@ -528,14 +534,13 @@ async fn started(host: Host, to: Addressed) -> Result<Start, Error> {
 }
 
 async fn worded(host: Host, to: Addressed, mut waiting: Vec<Waiting>) -> Result<Worded, Error> {
-    let received = received(&host, to.account, &waiting).await?;
     let tells_them = waiting
         .iter_mut()
         .filter(|one| tells(one.told.notice.strength, !one.followed));
     unsealed(&host, tells_them.map(|one| &mut one.told)).await;
     let notices = waiting
         .iter()
-        .filter_map(|one| telling(&to, &one.told, one.followed, news(one, received)));
+        .filter_map(|one| telling(&to, &one.told, one.followed, news(one)));
     let through = waiting.iter().map(|one| one.told.seq()).max();
     Ok(Worded {
         through: through.unwrap_or(0),
@@ -577,18 +582,8 @@ fn rings(told: &Notice) -> bool {
     told.strength == Strength::Ring
 }
 
-/// How far any device of the account received its notices, asked where one of `waiting` was made
-/// while this device was away.
-async fn received(host: &Host, account: u64, waiting: &[Waiting]) -> Result<Option<u64>, Error> {
-    let was_away = |one: &Waiting| !one.followed & one.told.words.is_some();
-    match waiting.iter().any(was_away) {
-        true => host.query(ask::Received { account }).await,
-        false => Ok(None),
-    }
-}
-
-fn news(one: &Waiting, received: Option<u64>) -> NoticeNews {
-    let unheard = rings(&one.told.notice) | (Some(one.told.seq()) > received);
+fn news(one: &Waiting) -> NoticeNews {
+    let unheard = rings(&one.told.notice) | !one.was_received;
     match one.followed | unheard {
         true => NoticeNews::New,
         false => NoticeNews::Received,

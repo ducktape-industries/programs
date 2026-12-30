@@ -4,7 +4,7 @@
 use std::collections::BTreeMap;
 
 use ::program::{Error, QueryCtx};
-use identity_contract::Moderation as _;
+use identity_role::Moderation as _;
 use store::PageResponse;
 
 use crate::reader::Reader;

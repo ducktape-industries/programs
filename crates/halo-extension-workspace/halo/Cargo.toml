@@ -14,12 +14,9 @@ abi = { workspace = true }
 blob = { workspace = true }
 borsh = { workspace = true }
 contract = { package = "halo-extension-workspace-contract", path = "../contract" }
-# a picture is put as files' chunks, so the file it becomes holds the blobs the node put
-files-contract = { path = "../../app/files/contract" }
 halo-queue = { path = "../../lib/halo-queue" }
 model-wire = { path = "../../lib/model-wire" }
 program = { path = "../../sdk/program" }
-programs-contract = { path = "../../system/programs/contract" }
 regex = "1"
 serde = { workspace = true }
 serde_json = { workspace = true }
@@ -27,6 +24,7 @@ serde_json = { workspace = true }
 workspace = { path = "../chain" }
 
 [dev-dependencies]
-halo-contract = { path = "../../system/halo/contract" }
+followed-trait = { path = "../../traits/followed" }
+halo-role = { path = "../../roles/halo" }
 store = { path = "../../sdk/store" }
 tempfile = { workspace = true }

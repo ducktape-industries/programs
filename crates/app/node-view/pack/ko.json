@@ -3,10 +3,6 @@
     "An account was made for it, but its number can’t be read. Press again to go on with it.",
     "계정은 만들어졌지만 번호를 읽을 수 없습니다. 다시 누르면 이어서 진행합니다."
   ],
-  "add_another": [
-    "Add another",
-    "하나 더 추가"
-  ],
   "add_computer": [
     "Add a computer",
     "컴퓨터 추가"
@@ -19,10 +15,6 @@
     "Add someone else",
     "다른 계정 추가"
   ],
-  "add_storage": [
-    "Add storage",
-    "스토리지 추가"
-  ],
   "added_day": [
     "Added {day}",
     "{day} 추가함"
@@ -30,10 +22,6 @@
   "address": [
     "Address",
     "주소"
-  ],
-  "adds_storage_name": [
-    "Add storage {name}, which gets a copy of every file here",
-    "스토리지 {name, particle, 을/를} 추가해 여기 있는 모든 파일의 사본을 하나 더 둡니다"
   ],
   "agent_you_leave_out_asks": [
     "An agent you leave out asks you when it needs this computer.",
@@ -71,6 +59,10 @@
     "Anyone in {network} can use it",
     "{network}의 누구나 쓸 수 있게 하기"
   ],
+  "app_runs_on_no_computer": [
+    "{name} needs no computer: the network itself runs it.",
+    "{name, particle, 은/는} 네트워크가 직접 실행하므로 따로 실행할 컴퓨터가 필요 없습니다."
+  ],
   "apps": [
     "{others, plural, one {# app} other {# apps}}",
     "앱 {others}개"
@@ -78,10 +70,6 @@
   "as_this_node_reaches_it": [
     "as this node reaches it",
     "이 노드가 닿는 방식"
-  ],
-  "ask_again": [
-    "Ask again",
-    "다시 요청하기"
   ],
   "ask_for_it": [
     "Ask for it",
@@ -99,10 +87,6 @@
     "up to date",
     "최신"
   ],
-  "back_on_this_node": [
-    "Back on this node",
-    "이 노드로 돌아온 양"
-  ],
   "bars_from_left_disk_nodes": [
     "Bars, from the left. Disk: the node's workspace, the rest in use, free. Blob store: live, dead.",
     "막대는 왼쪽부터 다음과 같습니다. 디스크: 노드의 작업 공간, 그 밖에 쓰는 공간, 빈 공간. 블롭 저장소: 사용 중, 버려진 것."
@@ -118,10 +102,6 @@
   "blob_transfers_fetching_started_started": [
     "Blob transfers: fetching {started, number} started, {failed, number} failed · serving {serving, number} started, {blobs, number} failed",
     "블롭 전송: 받기 {started, number}번 시작, {failed, number}번 실패 · 보내기 {serving, number}번 시작, {blobs, number}번 실패"
-  ],
-  "blobs_answered_another_question": [
-    "blobs answered another question",
-    "blobs가 다른 질문에 답했습니다"
   ],
   "block_age_at_delivery_behind_ms": [
     "Age at delivery {behind_ms} ms (outside processing) · preceding {commands} commands: {commands_ms} ms (outside processing)",
@@ -171,17 +151,9 @@
     "{behind, number} behind the newest",
     "최신보다 {behind, number} 뒤"
   ],
-  "bring_back": [
-    "Bring back",
-    "되돌리기"
-  ],
   "bytes": [
     "Bytes",
     "바이트"
-  ],
-  "bytes_b": [
-    "{bytes} B",
-    "{bytes} B"
   ],
   "cadence": [
     "Cadence",
@@ -202,14 +174,6 @@
   "change_limit": [
     "Change the limit",
     "한도 바꾸기"
-  ],
-  "change_settings": [
-    "Change settings",
-    "설정 바꾸기"
-  ],
-  "change_settings_of_name": [
-    "Change settings of {name}",
-    "{name} 설정 바꾸기"
   ],
   "choose_it_on_this_computers": [
     "Choose it on this computer's page. Your other devices open it too.",
@@ -246,10 +210,6 @@
   "copied": [
     "Copied",
     "복사됨"
-  ],
-  "copies_storages_have_it": [
-    "Once {copies} storages have it",
-    "스토리지 {copies}곳이 가졌을 때"
   ],
   "copy_line": [
     "Copy the line",
@@ -303,22 +263,6 @@
     "{dead_bytes} dead · {framed_bytes} large",
     "버려진 것 {dead_bytes} · 큰 블롭 {framed_bytes}"
   ],
-  "declined": [
-    "Declined",
-    "거절됨"
-  ],
-  "declined_storage_lost_its_name": [
-    "It was declined, and another storage here has the name {name} by now, so this one can't be asked for again. Add it anew under another name.",
-    "거절되었고, 그 사이 다른 스토리지가 {name, particle, 이라는/라는} 이름을 쓰게 되어 다시 요청할 수 없습니다. 다른 이름으로 새로 추가하세요."
-  ],
-  "deleting_stays_as_copies_now": [
-    "This doesn't change when validators delete a file. As of this request, that is once {copies, plural, one {# storage has} other {# storages have}} it.",
-    "이 요청으로 검증인이 파일을 지우는 때가 바뀌지는 않습니다. 요청한 시점의 규칙은 스토리지 {copies}곳이 가졌을 때 지우는 것입니다."
-  ],
-  "deleting_stays_as_none_now": [
-    "This doesn't change when validators delete a file. As of this request they keep every one, and letting them delete any takes a request of its own.",
-    "이 요청으로 검증인이 파일을 지우는 때가 바뀌지는 않습니다. 요청한 시점에 검증인은 모든 파일을 보관하며, 지우게 하려면 따로 요청해야 합니다."
-  ],
   "demote": [
     "Demote",
     "강등"
@@ -351,17 +295,13 @@
     "Doesn't sign",
     "서명하지 않음"
   ],
-  "dont_add_it": [
-    "Don't add it",
-    "추가하지 않기"
+  "each_opens_where_it_runs": [
+    "Nothing to switch on here. Each opens a page that shows the computers it runs on and can run it on yours.",
+    "여기서 켤 것은 없습니다. 하나씩 누르면 어느 컴퓨터에서 실행되는지 보여 주는 페이지가 열리며, 거기서 내 컴퓨터에서 실행할 수도 있습니다."
   ],
-  "each_opens_in_software": [
-    "Nothing to switch on here. Each opens in Software, which shows the computers it runs on and can run it on yours.",
-    "여기서 켤 것은 없습니다. 하나씩 누르면 ‘소프트웨어’에서 열리며, 어느 컴퓨터에서 실행되는지 보고 내 컴퓨터에서 실행할 수도 있습니다."
-  ],
-  "each_validator_fetches_files_it": [
-    "Each validator fetches the files it let go of from the storage, {back} for this node.",
-    "검증인마다 내보낸 파일을 스토리지에서 다시 가져옵니다. 이 노드는 {back}입니다."
+  "earlier_invites_stay_nearby": [
+    "Invites made before this keep working only on the same Wi-Fi or private network: make new ones after it.",
+    "그 전에 만든 초대는 여전히 같은 와이파이나 사설 네트워크에서만 쓸 수 있습니다. 그 뒤에 새로 만드세요."
   ],
   "enacted": [
     "Enacted",
@@ -391,21 +331,9 @@
     "Every program that is on here answers everyone, and so does each one you switch on later.",
     "여기서 켜져 있는 프로그램은 모두에게 답하고, 나중에 켜는 것도 그렇습니다."
   ],
-  "everything_works_as_usual_meanwhile": [
-    "Everything works as usual meanwhile.",
-    "그동안 모두 평소처럼 작동합니다."
-  ],
   "executing": [
     "Executing",
     "실행"
-  ],
-  "files_moved_off_this_node": [
-    "Files moved off this node",
-    "이 노드에서 옮긴 파일"
-  ],
-  "files_open_as_usual_meanwhile": [
-    "Files open as usual meanwhile, and the storage can be taken out once all of them are back.",
-    "그동안 파일은 평소처럼 열리고, 모두 되돌아오면 스토리지를 뺄 수 있습니다."
   ],
   "filesystems_size_is_unknown_on": [
     "The filesystem's size is unknown on this platform.",
@@ -451,10 +379,6 @@
     "For the network itself",
     "네트워크가 스스로 하는 일에만"
   ],
-  "form_is_ready_to_fill": [
-    "The form is ready to fill in.",
-    "양식이 준비됐습니다. 내용을 채우세요."
-  ],
   "full_in_lasts_at_that": [
     "full in {lasts} at that rate",
     "이 속도면 {lasts} 뒤 가득 참"
@@ -471,41 +395,17 @@
     "{gb} of memory",
     "메모리 {gb}"
   ],
-  "give_it_name": [
-    "Give it a name.",
-    "이름을 정하세요."
-  ],
-  "giving_files_back": [
-    "Giving files back",
-    "파일을 돌려주는 중"
+  "getting_here_from_anywhere": [
+    "Getting here from anywhere",
+    "어디서나 들어오기"
   ],
   "growth": [
     "Growth",
     "증가"
   ],
-  "has": [
-    "Has",
-    "가진 것"
-  ],
-  "has_every_file": [
-    "Has every file",
-    "모든 파일을 가짐"
-  ],
-  "has_held": [
-    "Has {held}",
-    "{held} 가짐"
-  ],
-  "has_held_lacks_lacked": [
-    "Has {held}, lacks {lacked}",
-    "{held} 가짐, {lacked} 없음"
-  ],
   "height": [
     "Height",
     "높이"
-  ],
-  "held_in_pieces": [
-    "{held} in {pieces}",
-    "{pieces}에 {held}"
   ],
   "history": [
     "History",
@@ -518,10 +418,6 @@
   "host": [
     "host",
     "호스트"
-  ],
-  "host_random_answered_too_few": [
-    "host.random answered too few bytes",
-    "host.random이 준 바이트가 모자랍니다"
   ],
   "hourly_h": [
     "{hourly} / h",
@@ -551,10 +447,6 @@
     "in {rows, number} of {total, number} namespaces",
     "네임스페이스 {total, number}개 중 {rows, number}개"
   ],
-  "in_storage": [
-    "In storage",
-    "스토리지에 있음"
-  ],
   "in_sync": [
     "In sync",
     "맞춰짐"
@@ -562,6 +454,18 @@
   "in_sync_in_text": [
     "in sync",
     "맞춰짐"
+  ],
+  "invite_then_leads_through": [
+    "An invite then leads them through {at}.",
+    "그러면 초대가 {at, particle, 을/를} 거쳐 데려옵니다."
+  ],
+  "invite_then_leads_through_shared": [
+    "{count, plural, one {An invite then leads them through {at}, which {networks} uses too.} other {An invite then leads them through {at}, which {networks} use too.}}",
+    "그러면 초대가 {at, particle, 을/를} 거쳐 데려옵니다. {networks}도 쓰는 서버입니다."
+  ],
+  "invites_can_bring_anyone_in": [
+    "New phones and computers can come in with an invite, at home or away.",
+    "새 휴대폰과 컴퓨터가 집에서든 밖에서든 초대로 들어올 수 있습니다."
   ],
   "it_also_asks_to_and_runs": [
     "It also asks to {asks}. It runs without that until you let it.",
@@ -579,6 +483,10 @@
     "It can be a full node once {network} names a server that leads new devices to it.",
     "{network}에 새 기기를 데려오는 서버를 정하면 풀 노드로도 만들 수 있습니다."
   ],
+  "it_has_not_said_why": [
+    "the computer has not said why",
+    "컴퓨터가 이유를 알리지 않았습니다"
+  ],
   "it_hasnt_answered_this_vote": [
     "It hasn't answered this request yet. It becomes a validator only once it does.",
     "이 요청에는 아직 답하지 않았습니다. 답해야만 검증인이 됩니다."
@@ -586,6 +494,10 @@
   "it_is_on_but_does": [
     "It is on, but does not run: {why}.",
     "켜져 있지만 돌지 않습니다: {why}."
+  ],
+  "it_is_on_but_no": [
+    "It is on, but no server has this network yet. That takes a server that finds networks by their links, and validators with the newest Core and Halo. If it has both and still does not work, the command ducktape link on a validator says what is missing.",
+    "켜져 있지만 아직 이 네트워크를 받은 서버가 없습니다. 서버가 네트워크를 링크로 찾아 주어야 하고, 검증인 컴퓨터에 최신 Core와 Halo가 있어야 합니다. 둘 다 갖췄는데도 작동하지 않으면 검증인 컴퓨터에서 ducktape link 명령을 실행해 보세요. 무엇이 빠졌는지 나옵니다."
   ],
   "it_keeps_copy_of_everything": [
     "It keeps a copy of everything in {network}, and can help run the network. Its line is made in the app on a computer that already runs one of the network's validators.",
@@ -627,6 +539,10 @@
     "its owner",
     "소유자"
   ],
+  "its_owner_has_not_allowed": [
+    "its owner has not allowed all it needs",
+    "소유자가 필요한 것을 모두 허용하지 않았습니다"
+  ],
   "its_storage_and_traffic": [
     "Its storage and traffic.",
     "저장 공간과 통신량입니다."
@@ -638,10 +554,6 @@
   "joined_day": [
     "joined {day}",
     "{day} 들어옴"
-  ],
-  "keep_every_file_on_validators": [
-    "Keep every file on validators again?",
-    "모든 파일을 다시 검증인에게 둘까요?"
   ],
   "key": [
     "Key",
@@ -659,18 +571,6 @@
     "{keys, number} keys · {total, plural, one {# namespace} other {# namespaces}}",
     "키 {keys, number}개 · 네임스페이스 {total}개"
   ],
-  "kind": [
-    "Kind",
-    "종류"
-  ],
-  "kind_is_run_by_computer": [
-    "Its kind is {kind}, and it is run by {computer}. Whoever runs it can read those files, except encrypted ones.",
-    "종류는 {kind}이고 {computer, particle, 이/가} 돌립니다. 돌리는 사람은 암호화된 것을 뺀 모든 파일을 읽을 수 있습니다."
-  ],
-  "kind_run_by_node": [
-    "{kind}, run by {node}",
-    "{kind}, {node, particle, 이/가} 돌림"
-  ],
   "kinds_cannot_be_limited_on_name": [
     "Can't be limited on {name}: {kinds}. On a Mac, only disk can be.",
     "{name}에서 한도를 정할 수 없는 것: {kinds}. Mac에서는 디스크만 정할 수 있습니다."
@@ -682,10 +582,6 @@
   "label_blocks": [
     "{label} history",
     "{label} 기록"
-  ],
-  "lacks": [
-    "Lacks",
-    "없는 것"
   ],
   "lane": [
     "Lane",
@@ -730,6 +626,18 @@
   "line_works_once_in_next_and_asks": [
     "The line works once, in the next 7 days. The computer that runs it then asks here to be yours. Say yes only if the key it shows here is the one on its own terminal.",
     "이 줄은 앞으로 7일 안에 한 번만 쓸 수 있습니다. 줄을 실행한 컴퓨터는 여기에 내 컴퓨터가 되겠다고 요청합니다. 여기에 보이는 키가 그 컴퓨터의 터미널에 나온 키와 같을 때만 수락하세요."
+  ],
+  "link_opens_it_only_for": [
+    "{link} opens this network only on a device that has been here before.",
+    "{link} 링크는 전에 들어온 적이 있는 기기에서만 이 네트워크를 엽니다."
+  ],
+  "link_opens_it_to_anyone": [
+    "{link} opens this network from anywhere. Members get in at once, a new phone is added from another device, and anyone new can make an account.",
+    "{link} 링크로 어디서나 이 네트워크를 엽니다. 멤버는 바로 들어오고, 새 폰은 다른 기기에서 추가하고, 처음 오는 사람은 누구나 계정을 만들 수 있습니다."
+  ],
+  "link_opens_this_network_from": [
+    "{link} opens this network from anywhere. Members get in at once, a new phone is added from another device, and newcomers need an invite.",
+    "{link} 링크로 어디서나 이 네트워크를 엽니다. 멤버는 바로 들어오고, 새 폰은 다른 기기에서 추가하고, 처음 오는 사람은 초대가 필요합니다."
   ],
   "live_block_stream_ended": [
     "The node stopped sending them",
@@ -795,17 +703,9 @@
     "{ms} s",
     "{ms}초"
   ],
-  "n1_storage_has_it": [
-    "Once 1 storage has it",
-    "스토리지 1곳이 가졌을 때"
-  ],
-  "name": [
-    "Name",
-    "이름"
-  ],
   "name_cannot_do_this_yet": [
-    "{name} cannot do this yet, and has not said why.",
-    "{name, particle, 은/는} 아직 이 일을 할 수 없고, 이유를 알리지 않았습니다."
+    "{name} cannot do this yet, and has not said why. If its halo-node.toml has a list accepts, add {lacks} to it and start it again.",
+    "{name, particle, 은/는} 아직 이 일을 할 수 없으며, 이유를 알리지 않았습니다. 그 컴퓨터의 halo-node.toml에 accepts 목록이 있으면 {lacks, particle, 을/를} 더하고 다시 시작하세요."
   ],
   "name_cannot_keep_limit_yet": [
     "Ducktape on {name} cannot keep a limit yet. Update it there, and set one here.",
@@ -827,10 +727,6 @@
     "{name} can do this, but not all of it: {whys}.",
     "{name, particle, 은/는} 이 일을 할 수 있지만 전부는 아닙니다: {whys}."
   ],
-  "name_is_taken_by_another": [
-    "The name {name} is taken by another storage here.",
-    "{name, particle, 은/는} 여기서 다른 스토리지가 이미 쓰는 이름입니다."
-  ],
   "name_is_yours_and_what": [
     "{name} is yours, and what is on below works already.",
     "{name, particle, 은/는} 이제 내 것이고, 아래에 켜 둔 것은 이미 작동합니다."
@@ -847,13 +743,17 @@
     "{name}: {ms} ms",
     "{name}: {ms} ms"
   ],
-  "names_still_reads_files_in": [
-    "{count, plural, one {{names} still reads files in a way that stops working once a storage keeps them. Update it in Software, then add the storage.} other {{names} still read files in a way that stops working once a storage keeps them. Update them in Software, then add the storage.}}",
-    "{names, particle, 은/는} 스토리지가 파일을 맡으면 작동하지 않는 방식으로 파일을 읽고 있습니다. ‘소프트웨어’에서 업데이트한 뒤 스토리지를 추가하세요."
+  "name_server": [
+    "Name a server",
+    "서버 정하기"
   ],
   "namespace": [
     "Namespace",
     "네임스페이스"
+  ],
+  "naming_server": [
+    "naming a server",
+    "서버 정하기"
   ],
   "network": [
     "Network",
@@ -883,14 +783,6 @@
     "This network has yet to let {app} do what it needs on a computer. Update it in Software first, then come back.",
     "이 네트워크는 {app, particle, 이/가} 컴퓨터에서 필요한 일을 하도록 아직 허락하지 않았습니다. ‘소프트웨어’에서 먼저 업데이트한 뒤 돌아오세요."
   ],
-  "network_keeps_running_and_new": [
-    "The network keeps running and new files still upload. They stay on validators until this works again. {older}",
-    "네트워크는 계속 돌고 새 파일도 올라갑니다. 다시 작동할 때까지 파일은 검증인에 남습니다. {older}"
-  ],
-  "network_keeps_running_with_free": [
-    "The network keeps running and new files still upload. They stay on validators until this works again, and this node has {free} free. {older}",
-    "네트워크는 계속 돌고 새 파일도 올라갑니다. 다시 작동할 때까지 파일은 검증인에 남으며, 이 노드의 빈 공간은 {free}입니다. {older}"
-  ],
   "network_table": [
     "Network table",
     "네트워크 표"
@@ -898,10 +790,6 @@
   "networks_cadence": [
     "the network's cadence",
     "네트워크의 주기"
-  ],
-  "never_validators_keep_every_file": [
-    "Never, validators keep every file",
-    "지우지 않음 · 검증인이 모든 파일 보관"
   ],
   "newer": [
     "Newer",
@@ -931,9 +819,9 @@
     "Next {what}",
     "다음 {what}"
   ],
-  "no_app_here_runs_storage": [
-    "No app here runs a storage yet. Add one in Software, then come back.",
-    "여기에는 아직 스토리지를 돌리는 앱이 없습니다. ‘소프트웨어’에서 하나를 추가한 뒤 돌아오세요."
+  "no_app_goes_by_this_name": [
+    "This network runs no app called {name}.",
+    "이 네트워크에 {name} 앱은 없습니다."
   ],
   "no_change": [
     "no change",
@@ -942,6 +830,10 @@
   "no_computer_has_this_key": [
     "No computer in this network has this key. If one had it, it has left.",
     "이 네트워크에 이 키를 가진 컴퓨터가 없습니다. 있었다면 네트워크를 떠난 것입니다."
+  ],
+  "no_computer_yet_so_this": [
+    "No computer yet, so this part of it is not running.",
+    "아직 실행하는 컴퓨터가 없어 이 부분은 돌고 있지 않습니다."
   ],
   "no_forecast": [
     "no forecast",
@@ -958,6 +850,10 @@
   "no_members": [
     "No members",
     "멤버 없음"
+  ],
+  "no_network_linked_to_this": [
+    "No network linked to this one is known to use one. Tell an agent here its address and its key, and it asks for the approval. Anyone can run one on a computer that others can reach from outside.",
+    "이 네트워크와 이어진 네트워크 가운데 서버를 쓰는 곳이 없습니다. 여기 에이전트에게 서버의 주소와 키를 알려 주면 승인을 요청합니다. 밖에서 연결할 수 있는 컴퓨터라면 누구든 서버를 돌릴 수 있습니다."
   ],
   "no_retained_facts_in_this": [
     "No retained facts in this window. Nothing is measured as zero.",
@@ -983,33 +879,13 @@
     "node",
     "노드"
   ],
-  "node_by_key": [
-    "node {key}",
-    "노드 {key}"
-  ],
-  "node_found_something_this_page": [
-    "The node found something this page is too old to read. Update Nodes and try again.",
-    "노드가 찾은 것을 이 화면은 오래돼서 읽을 수 없습니다. ‘노드’를 업데이트한 뒤 다시 시도하세요."
-  ],
-  "node_is_trying_it_it": [
-    "The node is trying it: it writes, reads and deletes one file there.",
-    "노드가 시험하는 중입니다. 거기에 파일 하나를 쓰고, 읽고, 지웁니다."
-  ],
   "node_key": [
     "node key",
     "노드 키"
   ],
-  "node_node": [
-    "node {node}",
-    "노드 {node}"
-  ],
   "node_reports_its_disk_and": [
     "A node reports its disk and history only to a client connected to it: this pane shows what the connected node hears of this one.",
     "노드는 디스크와 기록을 직접 연결된 앱에만 알립니다. 이 화면은 연결된 노드가 이 노드에 대해 들은 것을 보여 줍니다."
-  ],
-  "node_stopped_answering_before_it": [
-    "The node stopped answering before it said whether the place works.",
-    "그곳이 쓸 만한지 알리기 전에 노드의 답이 끊겼습니다."
   ],
   "node_this_app_is_connected": [
     "The node this app is connected to isn't signing right now, so it can't see the validators' signatures.",
@@ -1019,17 +895,9 @@
     "Nodes",
     "노드"
   ],
-  "nodes_key_is_bytes": [
-    "a node's key is {bytes} bytes",
-    "노드의 키는 {bytes}바이트입니다"
-  ],
   "none": [
     "none",
     "없음"
-  ],
-  "none_of_your_nodes_can": [
-    "None of your nodes can run it. A storage runs on a node you own, one of each kind on a node.",
-    "내 노드 가운데 이것을 돌릴 수 있는 노드가 없습니다. 스토리지는 내가 가진 노드에서 돌고, 노드 하나에 종류마다 하나씩만 둘 수 있습니다."
   ],
   "not_a_member": [
     "not a member",
@@ -1055,10 +923,6 @@
     "Not live",
     "실시간 아님"
   ],
-  "not_moved_yet": [
-    "Not moved yet",
-    "아직 옮기지 않음"
-  ],
   "not_now": [
     "Not now",
     "나중에"
@@ -1083,10 +947,6 @@
     "of {most}",
     "전체 {most}"
   ],
-  "off_this_nodes_disk": [
-    "off this node's disk",
-    "이 노드의 디스크 밖"
-  ],
   "old_build_files_are_cleared": [
     "Old build files are cleared to stay under the disk limit. A build that is running can go over it until it ends.",
     "디스크 한도를 지키려고 오래된 빌드 파일을 지웁니다. 실행 중인 빌드는 끝날 때까지 한도를 넘을 수 있습니다."
@@ -1095,18 +955,6 @@
     "Older",
     "더 옛것"
   ],
-  "older_files_are_still_being": [
-    "Older files are still being looked at, so these numbers still grow.",
-    "오래된 파일을 아직 살펴보는 중이라 이 수치는 더 늘어납니다."
-  ],
-  "older_files_do_not_open": [
-    "Older files do not open meanwhile.",
-    "그동안 오래된 파일은 열리지 않습니다."
-  ],
-  "older_files_open_from_name": [
-    "Older files open from {name}.",
-    "오래된 파일은 {name}에서 열립니다."
-  ],
   "on_computers": [
     "{count, plural, =0 {No computer} one {# computer} other {# computers}}",
     "{count, plural, =0 {컴퓨터 없음} other {컴퓨터 #대}}"
@@ -1114,10 +962,6 @@
   "on_no_account": [
     "on no account",
     "연결된 계정 없음"
-  ],
-  "on_this_node": [
-    "On this node",
-    "이 노드에 있음"
   ],
   "once_it_is_yours_you": [
     "Once it is yours, you switch on what it may do.",
@@ -1130,14 +974,6 @@
   "one_validator_is_enough": [
     "One validator is enough until {enough} computers can be validators together.",
     "컴퓨터 {enough}대가 함께 검증인이 될 수 있을 때까지는 검증인 하나로 충분합니다."
-  ],
-  "only_in_storage": [
-    "Only in storage",
-    "스토리지에만 있음"
-  ],
-  "only_name_has_these_files": [
-    "Only {name} has these files. If it is lost, they are lost.",
-    "이 파일들은 {name}에만 있습니다. 그곳을 잃으면 파일도 잃습니다."
   ],
   "only_validator_stays": [
     "This is the only validator, so it can't be removed: the network would stop. Promote another computer first.",
@@ -1154,6 +990,10 @@
   "open_software": [
     "Open Software",
     "소프트웨어 열기"
+  ],
+  "open_storage": [
+    "Open Storage",
+    "저장 공간 열기"
   ],
   "open_terminal_on_computer_you": [
     "Open a terminal on the computer you want to add, a Linux computer or a Mac, and paste this line.",
@@ -1195,6 +1035,10 @@
     "Out",
     "보냄"
   ],
+  "part_of_this_app_runs": [
+    "Part of this app runs on computers of people here. There it asks to:",
+    "이 앱의 일부는 여기 사람들의 컴퓨터에서 실행됩니다. 거기서 이 앱이 요구하는 것:"
+  ],
   "paste_this_line_on_computer_that": [
     "Paste this line on a computer that stays on.",
     "늘 켜 두는 컴퓨터에 이 줄을 붙여 넣으세요."
@@ -1227,18 +1071,6 @@
     "Pick a column to see how this node processed it.",
     "열을 고르면 이 노드가 어떻게 처리했는지 보입니다."
   ],
-  "pieces": [
-    "{blobs, plural, one {# piece} other {# pieces}}",
-    "조각 {blobs}개"
-  ],
-  "place_works_asking_for_approval": [
-    "The place works. Asking for approval.",
-    "쓸 수 있는 곳입니다. 승인을 요청하는 중입니다."
-  ],
-  "place_works_voting_it_onto": [
-    "The place works. Asking to put it on the list.",
-    "쓸 수 있는 곳입니다. 목록에 올리도록 요청하는 중입니다."
-  ],
   "previous_block": [
     "Previous",
     "이전"
@@ -1254,10 +1086,6 @@
   "program": [
     "Program",
     "프로그램"
-  ],
-  "program_does_not_answer_as": [
-    "{program} does not answer as a storage does",
-    "{program, particle, 은/는} 스토리지답게 답하지 않습니다"
   ],
   "program_state": [
     "Program state",
@@ -1299,10 +1127,6 @@
     "Reading the history",
     "기록 불러오는 중"
   ],
-  "reading_kinds_of_storage": [
-    "Reading the kinds of storage",
-    "스토리지 종류 불러오는 중"
-  ],
   "reading_members": [
     "Reading the members",
     "멤버 불러오는 중"
@@ -1323,9 +1147,9 @@
     "Reading traffic",
     "트래픽 불러오는 중"
   ],
-  "reading_where_files_are_kept": [
-    "Reading where files are kept",
-    "파일을 두는 곳 불러오는 중"
+  "reading_where_it_runs": [
+    "Reading where it runs",
+    "어디서 실행되는지 불러오는 중"
   ],
   "reading_your_computers": [
     "Reading your computers",
@@ -1381,15 +1205,11 @@
   ],
   "runs_on": [
     "Runs on",
-    "도는 곳"
+    "실행하는 컴퓨터"
   ],
   "save": [
     "Save",
     "저장"
-  ],
-  "search": [
-    "Search",
-    "검색"
   ],
   "search_by_name": [
     "Search by name",
@@ -1411,13 +1231,17 @@
     "Sending your approval",
     "승인을 보내는 중"
   ],
+  "servers_and_short_link": [
+    "The servers its computers meet at, and its short link.",
+    "컴퓨터들이 만나는 서버와 짧은 링크"
+  ],
+  "servers_its_computers_meet_at": [
+    "Servers its computers meet at",
+    "컴퓨터들이 만나는 서버"
+  ],
   "set_limit": [
     "Set a limit",
     "한도 정하기"
-  ],
-  "settings_of_name_saved": [
-    "Settings of {name} saved",
-    "{name} 설정이 저장됨"
   ],
   "shaded_columns_no_measurement_pointing": [
     "Shaded columns: no measurement. Pointing at a column picks it on every chart.",
@@ -1426,6 +1250,34 @@
   "share_in_use_available_bytes_available": [
     "{share}% in use · {available_bytes} available to the node",
     "{share}% 사용 중 · 노드가 쓸 수 있는 공간 {available_bytes}"
+  ],
+  "short_link": [
+    "Short link",
+    "짧은 링크"
+  ],
+  "short_link_off": [
+    "Short link: Off",
+    "짧은 링크: 꺼짐"
+  ],
+  "short_link_on": [
+    "Short link: On",
+    "짧은 링크: 켜짐"
+  ],
+  "short_link_turned_off": [
+    "turning the short link off",
+    "짧은 링크 끄기"
+  ],
+  "short_link_turned_on": [
+    "turning the short link on",
+    "짧은 링크 켜기"
+  ],
+  "shown_and_more": [
+    "{shown} and more",
+    "{shown} 외 더 있음"
+  ],
+  "shown_and_rest_more": [
+    "{shown} and {rest, number} more",
+    "{shown} 외 {rest, number}개"
   ],
   "signed": [
     "Signed",
@@ -1463,57 +1315,25 @@
     "Snapshot",
     "스냅숏"
   ],
+  "start_vote_to_turn_it": [
+    "Ask to turn it off",
+    "끄기 요청"
+  ],
+  "start_vote_to_turn_it_on": [
+    "Ask to turn it on",
+    "켜기 요청"
+  ],
   "state_root": [
     "State root",
     "상태 루트"
-  ],
-  "stays_as_it_was_unless": [
-    "Stays as it was unless you fill it in again.",
-    "다시 채우지 않으면 원래 값이 유지됩니다."
-  ],
-  "still_on_this_node": [
-    "still on this node",
-    "아직 이 노드에 있음"
-  ],
-  "stopped": [
-    "Stopped",
-    "멈춤"
   ],
   "storage": [
     "Storage",
     "저장 공간"
   ],
-  "storage_can_be_taken_out_again": [
-    "It can be taken out again in Nodes, under Storage.",
-    "나중에 ‘노드’의 ‘저장 공간’에서 다시 뺄 수 있습니다."
-  ],
-  "storage_is_added_by_validators": [
-    "A storage is added once whoever approves changes here agrees. You are not one of them.",
-    "스토리지는 이 네트워크의 변경을 승인하는 사람이 동의해야 추가됩니다. 나는 그중 하나가 아닙니다."
-  ],
-  "storage_is_asked_for": [
-    "The place works. The storage is added once the network approves it.",
-    "쓸 수 있는 곳입니다. 네트워크가 승인하면 스토리지가 추가됩니다."
-  ],
-  "storage_keeps_contents_of_files": [
-    "A storage keeps the contents of files, so a validator needs only a small disk. It can be a bucket such as R2 or S3, a folder on another computer, or any other kind someone has made.",
-    "스토리지는 파일의 내용을 맡아서, 검증인이 작은 디스크만 있으면 되게 합니다. R2나 S3 같은 버킷, 다른 컴퓨터의 폴더, 또는 누군가 만든 다른 종류일 수 있습니다."
-  ],
-  "storage_name": [
-    "Storage {name}",
-    "스토리지 {name}"
-  ],
-  "storage_runs_on_your_computer": [
-    "A storage runs on a computer of yours, and you have none here yet. Add a computer first, then come back.",
-    "스토리지는 내 컴퓨터에서 돌아가는데, 여기에는 아직 내 컴퓨터가 없습니다. 컴퓨터를 먼저 추가한 뒤 돌아오세요."
-  ],
   "storage_unavailable_refusal": [
     "Storage unavailable: {refusal}",
     "저장 공간을 볼 수 없습니다: {refusal}"
-  ],
-  "storage_was_voted_for_when": [
-    "Adding the storage was approved. When validators delete a file stays as it was. {why}",
-    "스토리지 추가는 승인됐습니다. 검증인이 파일을 지우는 때는 그대로입니다. {why}"
   ],
   "streams": [
     "Streams",
@@ -1543,30 +1363,6 @@
     "Approve for it from now on",
     "승인 맡기"
   ],
-  "take_out": [
-    "Take out",
-    "빼기"
-  ],
-  "take_out_anyway": [
-    "Take out anyway",
-    "그래도 빼기"
-  ],
-  "take_out_name": [
-    "Take out {name}?",
-    "{name, particle, 을/를} 뺄까요?"
-  ],
-  "take_storage_name_off_list": [
-    "Take storage {name} off the list",
-    "스토리지 {name, particle, 을/를} 목록에서 빼기"
-  ],
-  "taking_back_storage_that_was": [
-    "taking back a storage that was not added",
-    "추가하지 못한 스토리지를 거두는 중"
-  ],
-  "taking_files": [
-    "Taking files",
-    "파일을 받는 중"
-  ],
   "this_app_cant_make_its_line": [
     "This app can't make its line. Open Nodes in the app on a computer that runs one of the network's validators, and add the full node there.",
     "이 앱에서는 그 줄을 만들 수 없습니다. 이 네트워크의 검증인을 돌리는 컴퓨터의 앱에서 ‘노드’를 열고, 거기서 풀 노드를 추가하세요."
@@ -1578,6 +1374,10 @@
   "this_computer": [
     "this computer",
     "이 컴퓨터"
+  ],
+  "this_computer_answers_everyone": [
+    "Its owner lets everyone here use this computer. If you agree, it also gets the work that names no computer. Whoever runs a computer can read the work it gets, and answers for it.",
+    "이 컴퓨터는 소유자가 여기의 모두에게 열어 두었습니다. 승인하면 컴퓨터를 지정하지 않은 일도 이 컴퓨터로 갑니다. 컴퓨터를 돌리는 사람은 그 일을 읽을 수 있고, 답도 그 컴퓨터가 합니다."
   ],
   "this_computer_is_not_one": [
     "This computer is not one of yours here.",
@@ -1615,9 +1415,9 @@
     "this network",
     "이 네트워크"
   ],
-  "this_network_has_none_every": [
-    "This network has none: every validator keeps every file.",
-    "이 네트워크에는 스토리지가 없습니다. 모든 검증인이 모든 파일을 보관합니다."
+  "this_network_names_no_server": [
+    "A link is looked up at a server that introduces devices to each other, and this network names none.",
+    "링크는 기기들을 서로 소개하는 서버에서 찾습니다. 이 네트워크에는 정해진 서버가 없습니다."
   ],
   "this_node": [
     "This node",
@@ -1639,10 +1439,6 @@
     "This node doesn't report its validators' signatures.",
     "이 노드는 검증인의 서명을 알리지 않습니다."
   ],
-  "this_node_has_free_free": [
-    "This node has {free} free, which is not enough.",
-    "이 노드의 빈 공간은 {free}뿐이어서 모자랍니다."
-  ],
   "this_node_in_text": [
     "this node",
     "이 노드"
@@ -1658,22 +1454,6 @@
   "this_node_row": [
     "This node…",
     "이 노드…"
-  ],
-  "this_one_takes_disk_of": [
-    "This one takes the disk of a validator, so that validator frees none of it.",
-    "이 스토리지는 검증인의 디스크를 쓰므로, 그 검증인의 디스크는 비지 않습니다."
-  ],
-  "title_is_not_filled_in": [
-    "{title} is not filled in.",
-    "{title, particle, 이/가} 비어 있습니다."
-  ],
-  "to_keep_them_open": [
-    "To keep them open, bring every file back to the validators first.",
-    "계속 열 수 있게 하려면 먼저 모든 파일을 검증인에게 되돌리세요."
-  ],
-  "to_keep_them_open_wait": [
-    "To keep them open, wait until {other} has every file, or bring every file back to the validators first.",
-    "계속 열 수 있게 하려면 {other, particle, 이/가} 모든 파일을 가질 때까지 기다리거나, 먼저 모든 파일을 검증인에게 되돌리세요."
   ],
   "total_in_blocks_blocks": [
     "{total} at heights {blocks}",
@@ -1699,10 +1479,6 @@
     "Transactions per second",
     "초당 트랜잭션"
   ],
-  "try_again": [
-    "Try again",
-    "다시 시도"
-  ],
   "turn_it_away": [
     "Turn it away",
     "돌려보내기"
@@ -1715,9 +1491,21 @@
     "unmeasured",
     "재지 못함"
   ],
-  "up_to_alone_of_what": [
-    "Up to {alone} of what is in it is nowhere else. Those files stop opening until {name} is added again.",
-    "여기 있는 것 중 최대 {alone, particle, 은/는} 다른 곳에 없습니다. {name, particle, 을/를} 다시 추가할 때까지 그 파일들은 열리지 않습니다."
+  "use_the_server_of": [
+    "{count, plural, one {Use the server {networks} uses} other {Use the server {networks} use}}",
+    "{networks}의 서버 쓰기"
+  ],
+  "use_the_servers_of": [
+    "{count, plural, one {Use the servers {networks} uses} other {Use the servers {networks} use}}",
+    "{networks}의 서버 쓰기"
+  ],
+  "use_these_servers": [
+    "Use these servers",
+    "이 서버들 쓰기"
+  ],
+  "use_this_server": [
+    "Use this server",
+    "이 서버 쓰기"
   ],
   "used_of_total_bytes": [
     "{used} of {total_bytes}",
@@ -1742,22 +1530,6 @@
   "validators": [
     "Validators",
     "검증인"
-  ],
-  "validators_delete_file_once": [
-    "{copies, plural, one {Validators delete a file once # storage has it} other {Validators delete a file once # storages have it}}",
-    "스토리지 {copies}곳이 파일을 가지면 검증인은 그 파일을 지웁니다"
-  ],
-  "validators_keep_every_file": [
-    "Validators keep every file",
-    "검증인이 모든 파일을 보관합니다"
-  ],
-  "validators_keep_every_file_from": [
-    "Validators keep every file from then on.",
-    "이제부터 검증인이 모든 파일을 보관합니다."
-  ],
-  "validators_will_delete_file_once": [
-    "Validators will delete a file once {left, plural, one {# storage has it} other {# storages have it}}, instead of {now}.",
-    "검증인이 파일을 지우는 때가 바뀝니다: 스토리지 {now}곳이 가졌을 때 → {left}곳이 가졌을 때."
   ],
   "value_at_height": [
     "{value} at {height, number}",
@@ -1787,10 +1559,6 @@
     "Approved, {votes} of {needed} so far",
     "승인했습니다. 지금까지 {needed}곳 중 {votes}곳"
   ],
-  "vote_gathering": [
-    "Waiting for approval",
-    "승인을 기다리는 중"
-  ],
   "voted": [
     "Approved",
     "승인함"
@@ -1811,13 +1579,9 @@
     "Waiting for the computer. It shows up here once it has copied the network, in a few minutes.",
     "컴퓨터를 기다리는 중입니다. 네트워크를 다 복사하면 몇 분 안에 여기에 나타납니다."
   ],
-  "what_it_has_stays_there": [
-    "What it has stays there as it is.",
-    "그 안에 있는 것은 그대로 남습니다."
-  ],
   "what_it_is": [
-    "The network this app talks to: its height and history, every member, with how far each validator's signature is from the newest, the reader's own computers, how one is added and what each may do, every other computer that works for the network, whose it is and what it runs, this node's storage and traffic, and asking for one computer to be promoted, demoted or removed.",
-    "이 앱이 연결된 네트워크: 높이와 기록, 모든 멤버와 검증인마다 서명이 최신에서 얼마나 뒤처졌는지, 내 컴퓨터와 추가하는 방법, 컴퓨터마다 할 수 있는 일, 네트워크의 일을 하는 다른 모든 컴퓨터와 그 소유자, 거기서 실행되는 것, 이 노드의 저장 공간과 트래픽, 그리고 컴퓨터 하나를 승격, 강등하거나 제거하는 요청."
+    "The network this app talks to: its height and history, every member, with how far each validator's signature is from the newest, the reader's own computers, how one is added and what each may do, every other computer that works for the network, whose it is and what it runs, where one app runs, where a device meets the network from elsewhere, this node's storage and traffic, and asking for one computer to be promoted, demoted or removed.",
+    "이 앱이 연결된 네트워크: 높이와 기록, 모든 멤버와 검증인마다 서명이 최신에서 얼마나 뒤처졌는지, 내 컴퓨터와 추가하는 방법, 컴퓨터마다 할 수 있는 일, 네트워크의 일을 하는 다른 모든 컴퓨터와 그 소유자, 거기서 실행되는 것, 앱 하나가 실행되는 곳, 밖에 있는 기기가 네트워크를 만나는 곳, 이 노드의 저장 공간과 트래픽, 그리고 컴퓨터 하나를 승격, 강등하거나 제거하는 요청."
   ],
   "what_it_printed": [
     "What it printed",
@@ -1830,6 +1594,10 @@
   "what_needs_more_memory_is_stopped": [
     "What needs more memory than the limit is stopped.",
     "한도보다 많은 메모리가 필요한 작업은 멈춥니다."
+  ],
+  "what_others_can_learn": [
+    "What others can learn",
+    "다른 사람이 알 수 있는 것"
   ],
   "what_runs_here": [
     "What runs here",
@@ -1851,21 +1619,13 @@
     "What the whole network agrees on, like who may join and how often it saves, is in Network settings.",
     "누가 들어올 수 있는지, 얼마나 자주 저장하는지처럼 네트워크 전체가 정하는 것은 ‘네트워크 설정’에 있습니다."
   ],
-  "when_validators_delete_file": [
-    "When validators delete a file",
-    "검증인이 파일을 지우는 때"
+  "where_files_are_kept": [
+    "Where this network keeps its files is in Storage.",
+    "이 네트워크의 파일을 어디에 두는지는 ‘저장 공간’에 있습니다."
   ],
   "while_it_is_off_each_program": [
     "While it is off, each program answers only the ones you name.",
     "꺼져 있으면 프로그램마다 내가 정한 계정에만 답합니다."
-  ],
-  "who_declined_storage": [
-    "{who} declined it, so no file goes there.",
-    "{who, particle, 이/가} 거절해서, 그곳에는 파일이 가지 않습니다."
-  ],
-  "who_has_every_file_so": [
-    "{who} has every file, so nothing is lost and every file still opens.",
-    "{who, particle, 이/가} 모든 파일을 가지고 있으므로, 잃는 것 없이 모든 파일이 계속 열립니다."
   ],
   "who_may_use_title_on_name": [
     "Who may use {title} on {name}",
@@ -1874,10 +1634,6 @@
   "with_enough_network_goes_on": [
     "With {enough}, the network goes on with one off, even after two are lost for good and taken out.",
     "{enough}대면 두 대를 영영 잃고 뺀 뒤에도, 한 대가 꺼진 채로 네트워크가 계속됩니다."
-  ],
-  "with_one_storage_losing_it": [
-    "With one storage, losing it loses the older files. You can add a second later.",
-    "스토리지가 하나뿐이면, 그것을 잃을 때 오래된 파일도 잃습니다. 나중에 하나를 더 추가할 수 있습니다."
   ],
   "with_zero_nothing_could_run": [
     "With 0 no app could do anything there. Leave it empty for no limit, or switch the apps off on the computer's page.",
@@ -1903,13 +1659,13 @@
     "you",
     "나"
   ],
-  "you_vote_for_this_computer": [
-    "You approve for this computer now. Approvals asks you about each request that is open.",
-    "이제 이 컴퓨터의 승인을 맡았습니다. 열려 있는 요청마다 ‘승인’에서 묻습니다."
+  "you_have_no_computer_here": [
+    "You have no computer here. Whoever has one can run it there.",
+    "여기에 내 컴퓨터가 없습니다. 컴퓨터가 있는 사람이 그곳에서 실행할 수 있습니다."
   ],
   "you_vote_for_this_computer_now": [
-    "You approve for this computer now. Approvals asks you from the next request on.",
-    "이제 이 컴퓨터의 승인을 맡았습니다. 다음 요청부터 ‘승인’에서 묻습니다."
+    "You approve for this computer now. Approvals asks you for each request that waits for it.",
+    "이제 이 컴퓨터의 승인을 맡았습니다. 이 컴퓨터의 승인을 기다리는 요청은 ‘승인’에서 묻습니다."
   ],
   "your_computer": [
     "Your computer",

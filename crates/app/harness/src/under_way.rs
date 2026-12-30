@@ -2,11 +2,11 @@
 //! asks awaits for its end; an op still open once it is answered is kept here under the conversation
 //! that sent it, and its end is told there as one message, whatever program it came from.
 use ::program::{Ctx, Error, ExecCtx, ProgramId, QueryCtx};
-use awaits_contract::{
-    Answer, AwaitedCall, CallBrought, CallCame, Ends, HeldCall, Ticket, WorkEnd,
+use awaits_role::{
+    Answer, Awaited, AwaitedCall, CallBrought, CallCame, Ends, OpenCall, Ticket, WorkEnd, waiting,
 };
 use borsh::{BorshDeserialize, BorshSchema, BorshSerialize};
-use identity_contract::AccountNumber;
+use identity_role::AccountNumber;
 use serde_json::Value;
 use store::{Counted, Map, PageRequest, PageResponse, Set};
 
@@ -214,10 +214,8 @@ pub(crate) fn standing(ctx: &QueryCtx, thread: u64, call: &str) -> Result<Standi
     let Some(sent) = SENT.get(ctx, &(thread, call.to_owned(), OWN))? else {
         return Ok(Standing::Lost);
     };
-    if is_waited_for(ctx, sent.ticket)? {
-        return Ok(Standing::Undecided);
-    }
-    Ok(match held(ctx, sent.ticket)? {
+    Ok(match waiting(ctx, Awaited::Call(sent.ticket))? {
+        Some(call) if call.parked => Standing::Undecided,
         Some(_) => Standing::Comes,
         None => Standing::Lost,
     })
@@ -225,8 +223,8 @@ pub(crate) fn standing(ctx: &QueryCtx, thread: u64, call: &str) -> Result<Standi
 
 /// Whether what comes about now is the doing of the reply a conversation is being given: an op that a
 /// call of it sent runs this moment. An op runs with all it has other programs do before its caller goes
-/// on, so until then awaits holds no ticket of it. One whose answer is only out, as a long command's is,
-/// has one.
+/// on, so until then nobody waits on it. One whose answer is only out, as a long command's is, is waited
+/// on.
 pub(crate) fn is_its_own_doing(ctx: &QueryCtx, thread: u64) -> Result<bool, Error> {
     for ((_, call, _), sent) in SENT.scan(ctx, SENT.prefix_of(&thread))? {
         let made_as = crate::gather::origin(ctx, thread, &call)?;
@@ -239,30 +237,10 @@ pub(crate) fn is_its_own_doing(ctx: &QueryCtx, thread: u64) -> Result<bool, Erro
 }
 
 fn runs_now(ctx: &QueryCtx, ticket: Ticket) -> Result<bool, Error> {
-    if is_waited_for(ctx, ticket)? {
-        return Ok(false);
-    }
     let this_block = ctx.env().height;
-    let ran_before = |held: HeldCall| held.parked || held.opened < this_block;
-    Ok(!held(ctx, ticket)?.is_some_and(ran_before))
-}
-
-fn is_waited_for(ctx: &QueryCtx, ticket: Ticket) -> Result<bool, Error> {
-    let env = ctx.env();
-    let awaits = env.role(abi::role::AWAITS)?;
-    match ctx.query(awaits.clone(), &awaits_contract::Query::Ticket { ticket })? {
-        awaits_contract::Reply::Ticket(row) => Ok(row.is_some()),
-        other => Err(::program::unexpected_reply(awaits, "Ticket", &other)),
-    }
-}
-
-fn held(ctx: &QueryCtx, ticket: Ticket) -> Result<Option<HeldCall>, Error> {
-    let env = ctx.env();
-    let awaits = env.role(abi::role::AWAITS)?;
-    match ctx.query(awaits.clone(), &awaits_contract::Query::Held { ticket })? {
-        awaits_contract::Reply::Held(held) => Ok(held),
-        other => Err(::program::unexpected_reply(awaits, "Held", &other)),
-    }
+    let has_answered = |call: &OpenCall| call.later.is_some() || call.opened < this_block;
+    let ran_before = |call: OpenCall| call.parked || has_answered(&call);
+    Ok(!waiting(ctx, Awaited::Call(ticket))?.is_some_and(ran_before))
 }
 
 pub(crate) async fn brought(

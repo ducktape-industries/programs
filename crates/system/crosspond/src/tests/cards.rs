@@ -1,5 +1,5 @@
+use ::identity::Standing;
 use ::program::{BlobId, HashKind};
-use identity_contract::{Being, Standing};
 
 use super::*;
 use crate::state::{GIVEN, GIVEN_TO};
@@ -60,10 +60,10 @@ fn cards_of(chain: &MockChain, seq: u64) -> Option<Cards> {
 
 fn home_card(chain: &MockChain, number: AccountNumber) -> Option<HomeCard> {
     match chain
-        .query(::identity::PROGRAM, &::identity::Query::HomeCard { number })
+        .query(::identity::PROGRAM, &::identity::Query::Crossing { number })
         .unwrap()
     {
-        ::identity::Reply::HomeCard(card) => card,
+        ::identity::Reply::Crossing(card) => HomeCard::of(card?.read()?),
         other => panic!("identity answered {other:?}"),
     }
 }
@@ -98,7 +98,7 @@ fn deliver_pictures(chain: &MockChain, pictures: Vec<Picture>) -> Result<Vec<u8>
     submit(chain, STRANGER, &op)
 }
 
-fn being_of(chain: &MockChain, number: AccountNumber) -> Option<Being> {
+fn being_of(chain: &MockChain, number: AccountNumber) -> Option<::identity::Being> {
     match chain
         .query(::identity::PROGRAM, &::identity::Query::Being { number })
         .unwrap()
@@ -195,7 +195,7 @@ fn cards_are_committed_beside_every_packet_before_and_after_the_peer_proves_it_r
     );
 }
 
-const FOREIGN_ONE: AccountNumber = identity_contract::FOREIGN | 1;
+const FOREIGN_ONE: AccountNumber = ::identity::FOREIGN | 1;
 
 #[test]
 fn a_proof_of_another_level_takes_nothing() {
@@ -208,20 +208,21 @@ fn a_proof_of_another_level_takes_nothing() {
 #[test]
 fn a_carded_packet_issues_its_sender_by_its_card_and_takes_every_card_it_carries() {
     let chain = linked();
-    let agent = Being::Agent {
-        standing: Standing::Active,
-    };
+    let standing = Standing::Active;
     let cards = vec![
         (SENDER, card("chief", None, Being::Person)),
-        (SENDER + 1, card("ada", None, agent)),
+        (SENDER + 1, card("ada", None, Being::Agent { standing })),
     ];
     let built = carded_epoch(cards.clone());
     header(&chain, &built).unwrap();
     deliver_carded(&chain, &built, cards).unwrap();
     let sender = foreign(&chain, SENDER).expect("the sender was issued by its card");
-    assert_eq!(being_of(&chain, sender), Some(Being::Person));
+    assert_eq!(being_of(&chain, sender), Some(::identity::Being::Person));
     let about = foreign(&chain, SENDER + 1).expect("a carried card issues its account");
-    assert_eq!(being_of(&chain, about), Some(agent));
+    assert_eq!(
+        being_of(&chain, about),
+        Some(::identity::Being::Agent { standing })
+    );
     assert_eq!(
         posts(&chain),
         [(Some(Principal::Account(sender)), "post 1".to_owned())]
@@ -543,11 +544,22 @@ fn a_packet_to_crosspond_itself_renews_the_accounts_known_here_and_makes_none() 
 #[test]
 fn a_change_in_the_letter_that_brings_its_accounts_first_message_is_shown() {
     let chain = linked();
-    let first = vec![(SENDER, card("chief", None, Being::Person))];
-    let changed = vec![(SENDER, renewed("chief k", None))];
+    let [sender, beside, unheard_of] = [SENDER, SENDER + 1, SENDER + 2];
+    let first = vec![
+        (sender, card("chief", None, Being::Person)),
+        (beside, card("ada", None, Being::Person)),
+    ];
+    let changed = vec![
+        (sender, renewed("chief k", None)),
+        (beside, renewed("ada l", None)),
+        (unheard_of, renewed("bo", None)),
+    ];
     in_one_letter(&chain, vec![(post(1), first), (to_itself(2), changed)]);
-    let known = foreign(&chain, SENDER).expect("its first packet issued it");
-    assert_eq!(home_name(&chain, known), "chief k");
+    for (account, name) in [(sender, "chief k"), (beside, "ada l")] {
+        let known = foreign(&chain, account).expect("the first packet brought it");
+        assert_eq!(home_name(&chain, known), name);
+    }
+    assert_eq!(foreign(&chain, unheard_of), None);
 }
 
 #[test]

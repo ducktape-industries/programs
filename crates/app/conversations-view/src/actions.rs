@@ -322,7 +322,7 @@ impl Conversation {
         let rooms = &self.rooms_shown;
         let stored = &self.stored;
         let stamps = self.row_stamps(pane);
-        let facts = self.origins.facts.ready();
+        let facts = &self.origins.facts;
         let origin_labels = self.origin_labels();
         let held_above = pane == Pane::Timeline
             && (self.room.as_ref()).is_some_and(|room| room.filter.is_none() && room.has_older);
@@ -351,7 +351,7 @@ impl Conversation {
                 && folded.names == *names
                 && Rc::ptr_eq(&folded.rooms, rooms)
                 && folded.stored == *stored
-                && folded.facts.as_ref() == facts
+                && folded.facts == *facts
                 && folded.origin_labels == origin_labels
         };
         if let Some(folded) = drawn.folded.as_ref().filter(same) {
@@ -420,10 +420,10 @@ impl Conversation {
             let answer = (forming.iter()).find(|one| one.row.message_id == row.message_id);
             message.unlisted = answer.map(|one| one.unlisted());
             let labelled = message.agent && !message.deleted;
-            let post = facts.filter(|_| labelled).and_then(|facts| facts.post(row));
+            let post = labelled.then(|| facts.post(row)).flatten();
             message.origin = post
                 .filter(|post| post.message == message.id)
-                .map(|post| crate::origins::origin(post, &message.from, &whence));
+                .map(|post| crate::origins::origin(&post.work, &message.from, &whence));
             message.post = post.cloned();
             let led = labelled.then(|| self.led(row)).flatten();
             message.led = led.map(Rc::new);
@@ -478,7 +478,7 @@ impl Conversation {
             names: names.clone(),
             rooms: rooms.clone(),
             stored: stored.clone(),
-            facts: facts.cloned(),
+            facts: facts.clone(),
             origin_labels,
             read,
             lay,
@@ -760,7 +760,7 @@ impl Conversation {
     }
 
     pub(crate) fn open_link(&mut self, link: String, cx: &mut Context<Self>) {
-        match links::pressed_link(link, &self.session.chain_id) {
+        match self.pressed_link(link) {
             Some(url) => cx.host().open_link(&url),
             None => cx.host().log("no link to open: the session names no chain"),
         }
@@ -768,7 +768,7 @@ impl Conversation {
 
     pub(crate) fn open_in_pane(&mut self, link: String, cx: &mut Context<Self>) {
         self.close_menu();
-        match links::pressed_link(link, &self.session.chain_id) {
+        match self.pressed_link(link) {
             Some(url) => cx.host().open_link_beside(&url),
             None => cx.host().log("no link to open: the session names no chain"),
         }

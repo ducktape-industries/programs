@@ -26,6 +26,7 @@ use super::*;
 const ORTHORY: u64 = 15;
 const EDDY: u64 = 18;
 const TECH: u64 = 21;
+const TALKS: &str = "acme/talks";
 const RENEW: &str = "quickchat-renew";
 
 fn quickchat(id: u64, title: Option<&str>) -> QuickchatRow {
@@ -88,9 +89,10 @@ fn named(cx: &TestAppContext) {
         TECH => "tech".to_owned(),
         other => format!("account {other}"),
     };
-    cx.host().handle::<Asked<identity::Identity>>(move |query| {
-        identity::mock::people(name, &query).ok_or_else(|| panic!("unexpected {query:?}"))
-    });
+    cx.host()
+        .handle::<Asked<identity_role::Contract>>(move |query| {
+            identity_role::mock::people(name, &query).ok_or_else(|| panic!("unexpected {query:?}"))
+        });
 }
 
 fn askable(listed: &[(u64, &str)]) -> agents_trait::PageRows<agents_trait::AskableAgent> {
@@ -174,8 +176,7 @@ fn routed_where(
 fn answers(cx: &TestAppContext, held: &Held, listed: &[(u64, &str)]) {
     named(cx);
     agents(cx, listed, None);
-    cx.host()
-        .fills(messaging_trait::NAME, Some(messaging_trait::NAME));
+    cx.host().fills(messaging_trait::NAME, Some(TALKS));
     put(cx, None);
     let read = held.clone();
     cx.host()
@@ -335,7 +336,6 @@ fn ask_op(id: u8, text: &str) -> questions_trait::Op {
 fn opened(program: &str, id: u64) -> Opened {
     Opened {
         at: quickchat::resource(program, id),
-        path: vec![id.to_string()],
     }
 }
 
@@ -346,9 +346,17 @@ fn opens(id: u64) -> Submitted {
 
 /// What the network knows of the question asked.
 fn put(cx: &TestAppContext, known: Option<Opened>) {
-    cx.host().handle::<Asked<questions_trait::Asked>>(move |_| {
-        Ok(questions_trait::Reply::Put(known.clone()))
-    });
+    cx.host()
+        .handle::<Asked<messaging_trait::Asked>>(move |query| match query {
+            messaging_trait::Query::Message { .. } => {
+                let said = known.clone().map(|known| messaging_trait::Message {
+                    at: messaging_trait::Address::of(known.at),
+                    ..messaging_trait::Message::by(messaging_trait::Principal::Account(ORTHORY))
+                });
+                Ok(messaging_trait::Reply::Message(said))
+            }
+            other => panic!("a question's conversation alone is asked for: {other:?}"),
+        });
 }
 
 fn doubted(held: &Held) -> TestAppContext {
@@ -410,7 +418,7 @@ fn a_question_posted_where_quickchat_runs_under_another_name_opens_its_conversat
     };
     let path = messaging_trait::link::path(&messaging_trait::Address::of(there), None);
     let path: Vec<&str> = path.iter().map(String::as_str).collect();
-    let told = ducklink::mint("example#0a1b2c3d", messaging_trait::NAME, &path);
+    let told = ducklink::mint("example#0a1b2c3d", TALKS, &path);
     assert_eq!(Some(link), told.as_ref());
 }
 
@@ -899,14 +907,14 @@ fn talk_given(cx: &TestAppContext) -> conversation::frame::Given {
 fn an_open_quickchat_says_who_answers_only_once_the_name_is_read() {
     let held: Held = Rc::new(RefCell::new(vec![quickchat(7, Some("Slow release build"))]));
     let mut cx = routed_in(TestAppContext::new(), &held, "7", &[(TECH, "tech")], |cx| {
-        cx.host().never::<Asked<identity::Identity>>();
+        cx.host().never::<Asked<identity_role::Contract>>();
         cx.open::<Quickchats>();
     });
     assert!(cx.has_text("Slow release build"), "{:?}", cx.texts());
     let says_who = |cx: &TestAppContext| cx.texts().iter().any(|said| said.starts_with("with "));
     assert!(!says_who(&cx), "{:?}", cx.texts());
     named(&cx);
-    cx.host().answer_held::<Asked<identity::Identity>>();
+    cx.host().answer_held::<Asked<identity_role::Contract>>();
     cx.run_until_parked();
     assert!(cx.has_text("with tech"), "{:?}", cx.texts());
 }
@@ -915,12 +923,12 @@ fn an_open_quickchat_says_who_answers_only_once_the_name_is_read() {
 fn the_conversation_asks_for_a_message_to_the_agent_and_names_nobody_before_the_name_is_read() {
     let held: Held = Rc::new(RefCell::new(vec![quickchat(7, Some("Slow release build"))]));
     let mut cx = routed_in(TestAppContext::new(), &held, "7", &[(TECH, "tech")], |cx| {
-        cx.host().never::<Asked<identity::Identity>>();
+        cx.host().never::<Asked<identity_role::Contract>>();
         cx.open::<Quickchats>();
     });
     assert_eq!(talk_given(&cx).writes_to.as_deref(), Some(""));
     named(&cx);
-    cx.host().answer_held::<Asked<identity::Identity>>();
+    cx.host().answer_held::<Asked<identity_role::Contract>>();
     cx.run_until_parked();
     assert_eq!(talk_given(&cx).writes_to.as_deref(), Some("tech"));
 }
@@ -1316,16 +1324,12 @@ fn a_search_lists_each_quickchat_once_by_what_was_said_and_none_kept_off_the_lis
     let mut cx = elsewhere(TestAppContext::new(), &held, "");
     cx.host()
         .handle::<Asked<messaging_trait::Asked>>(|query| match query {
-            messaging_trait::Query::Find {
-                text,
-                program,
-                kind,
-                page,
-            } => {
-                assert_eq!(
-                    (program.as_str(), kind.as_str()),
-                    (quickchat::PROGRAM, "quickchat")
-                );
+            messaging_trait::Query::Find { text, within, page } => {
+                let quickchats = messaging_trait::Within::Kind {
+                    program: quickchat::PROGRAM.to_owned(),
+                    kind: "quickchat".to_owned(),
+                };
+                assert_eq!(within, quickchats);
                 match (text.as_str(), page.after) {
                     ("build", None) => hits(vec![hit(9, 4, "the build is tidy")], Some(vec![1])),
                     ("build", Some(_)) => {
@@ -1605,8 +1609,8 @@ fn an_agents_name_and_the_agents_to_ask_refused_once_come_as_their_program_moves
     let may = answers.clone();
     let people = |account| format!("person {account}");
     cx.host()
-        .handle::<Asked<identity::Identity>>(move |query| match may.get() {
-            true => identity::mock::people(people, &query).ok_or_else(not_now),
+        .handle::<Asked<identity_role::Contract>>(move |query| match may.get() {
+            true => identity_role::mock::people(people, &query).ok_or_else(not_now),
             false => Err(not_now()),
         });
     let may = answers.clone();
@@ -1628,7 +1632,7 @@ fn an_agents_name_and_the_agents_to_ask_refused_once_come_as_their_program_moves
     cx.run_until_parked();
     assert!(cx.has_text("with account 21"), "{:?}", cx.texts());
     answers.set(true);
-    cx.host().stand::<identity::Identity>().moved();
+    cx.host().stand::<identity_role::Contract>().moved();
     cx.host().stand::<agents_trait::Asked>().moved();
     cx.run_until_parked();
     assert!(cx.has_text("with person 21"), "{:?}", cx.texts());

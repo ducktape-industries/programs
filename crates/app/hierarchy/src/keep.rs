@@ -7,7 +7,7 @@ use ::program::{
     AccountNumber, Error, ExecCtx, Origin, ProgramId, QueryCtx, Reply as Answer, WHOEVER_ASKED,
     code, invalid, stale, unauthorized, wrong_state,
 };
-use identity_contract::{AsksAccount as _, Reading, ReadingAccount as _};
+use identity_role::{AsksAccount as _, Reading, ReadingAccount as _};
 
 use crate::address;
 use crate::brought_back::begins_anew;

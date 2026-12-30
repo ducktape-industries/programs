@@ -1,7 +1,7 @@
 //! The messages that wait here to be sealed, kept in the device's store as well, each a record of its
 //! own under its writer's account that lies sealed until its message goes or is stopped: one left as
 //! the app closed is taken up once this device is in that account, and goes whichever room is open.
-use conversations_contract::frame::{self, PostAsk};
+use conversation::frame::{self, PostAsk};
 use view::prelude::*;
 use view::store;
 
@@ -23,7 +23,10 @@ async fn left(host: &Host, account: u64) -> Result<Vec<PostAsk>, Error> {
             continue;
         };
         let message_id = post.message_id.clone();
-        let asked = conversations_contract::ask::MessageById { message_id };
+        let asked = messaging_trait::ask::Message {
+            message_id,
+            reader: None,
+        };
         match host.query(asked).await? {
             Some(_) => store::remove(host, &label),
             None => left.push(post),

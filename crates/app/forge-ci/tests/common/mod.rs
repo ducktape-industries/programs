@@ -16,7 +16,7 @@ use gitcore::wire::pktline;
 use gitcore::{
     Commit, Hash, Kind, MemoryObjects, Mode, Object, Objects, Signature, Tree, TreeEntry,
 };
-use identity_contract::mock::Profiles as _;
+use identity_role::mock::Profiles as _;
 use program::{ExecCtx, MockHost, Program, QueryCtx, carried_in};
 
 pub use gitcore::Oid;
@@ -27,7 +27,7 @@ mod listener;
 mod machine;
 mod rooms;
 pub use asker::{ASKER, Ask, Asker, Sent};
-pub use awaits_contract::{WorkEnd, WorkWent};
+pub use awaits_role::{WorkEnd, WorkWent};
 pub use bakery::{BAKERY, Bakery, CELLAR, NEWS, OVEN};
 pub use listener::Listener;
 pub use machine::{Asked, MACHINE, MACHINE_ACCOUNT, ToldMachine};
@@ -124,31 +124,26 @@ struct Roster;
 impl Program for Roster {
     const NAME: &'static str = "programs";
     type Op = ();
-    type Query = programs_contract::Query;
-    type Reply = programs_contract::Reply;
+    type Query = programs_role::Query;
+    type Reply = programs_role::Reply;
 
-    fn query(
-        _: &QueryCtx,
-        query: programs_contract::Query,
-    ) -> Result<programs_contract::Reply, Error> {
+    fn query(_: &QueryCtx, query: programs_role::Query) -> Result<programs_role::Reply, Error> {
         match query {
-            programs_contract::Query::Renames(_) => {
-                Ok(programs_contract::Reply::Renames(Vec::new()))
-            }
-            programs_contract::Query::Program(program) => {
+            programs_role::Query::Renames(_) => Ok(programs_role::Reply::Renames(Vec::new())),
+            programs_role::Query::Program(program) => {
                 let is_the_bakery = program == BAKERY;
-                let entry = is_the_bakery.then(|| programs_contract::Entry {
+                let entry = is_the_bakery.then(|| programs_role::Entry {
                     program,
                     code: bakery::code_id(),
                     params: Vec::new(),
                 });
-                Ok(programs_contract::Reply::Program { height: 0, entry })
+                Ok(programs_role::Reply::Program { height: 0, entry })
             }
-            programs_contract::Query::CarriedBy { program, sections } => {
-                let is_the_bakery = program == BAKERY;
-                let carried = is_the_bakery.then(|| carried_in(&bakery::code(), &sections));
-                Ok(programs_contract::Reply::CarriedBy(carried))
-            }
+            programs_role::Query::Carries {
+                programs, sections, ..
+            } => Ok(programs_role::mock::carries(programs, |program| {
+                (program == BAKERY).then(|| carried_in(&bakery::code(), &sections))
+            })),
             other => Err(Error::new(
                 code::UNSUPPORTED,
                 format!("the test's roster answers what was renamed, not {other:?}"),
@@ -280,7 +275,7 @@ impl World {
         for (program, account) in programs {
             chain.register(program, account);
         }
-        identity_contract::mock::answer_identity(&chain);
+        identity_role::mock::answer_identity(&chain);
         chain.init(forge::PROGRAM, &bounds()).unwrap();
         let world = World {
             chain,
@@ -391,7 +386,7 @@ impl World {
     }
 
     fn agent_of(&self, account: u64, runs_in: &str) -> u64 {
-        use identity_contract::{Category, Kind, Profile, Script, Standing};
+        use identity_role::{Category, Kind, Profile, Script, Standing};
         self.chain.profile(Profile {
             number: account,
             name: "agent".into(),

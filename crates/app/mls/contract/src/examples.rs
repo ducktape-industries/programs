@@ -1,4 +1,4 @@
-//! A working value of each `mls` op and query, as `#[tool_op]` and `#[tool_query]` name them: what a
+//! A working value of each op and query that is `mls`' own, as `#[tool_op]` and `#[tool_query]` name them: what a
 //! client is written against, since no agent sends the ops.
 use crate::{Carried, NextKey, Op, PageRequest, Query, Under};
 
@@ -56,18 +56,6 @@ pub(crate) fn seal_to_words() -> Op {
     }
 }
 
-pub(crate) fn keys() -> Query {
-    Query::Keys {
-        accounts: vec![15, 18],
-    }
-}
-
-pub(crate) fn stand() -> Query {
-    Query::Stand {
-        keys: vec![(15, 4), (18, 1)],
-    }
-}
-
 pub(crate) fn group() -> Query {
     Query::Group { account: 15 }
 }
@@ -105,14 +93,6 @@ pub(crate) fn at_epoch() -> Query {
 
 pub(crate) fn versions() -> Query {
     Query::Versions {
-        account: 15,
-        page: first_page(),
-    }
-}
-
-pub(crate) fn words() -> Query {
-    Query::Words {
-        words: DEVICE.to_vec(),
         account: 15,
         page: first_page(),
     }

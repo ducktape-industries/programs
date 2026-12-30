@@ -1,5 +1,8 @@
-//! Where a conversation's place opens: a room in chat, any other place where the program that owns
-//! it shows it, by the title and path of its own that the program answers.
+//! Where a conversation's place opens: a room in the program that fills the role `rooms`, any other place
+//! where the program that owns it shows it, by the title and path of its own that the program answers.
+//! harness answers a place as its rows name it (`harness_contract::rooms`), and what is asked or linked
+//! goes by the name the program runs under.
+use harness_contract::rooms::{named_now, program_now};
 use harness_contract::{Place, Spot, ThreadRow};
 use resource_trait::{Address, Resource, called};
 use view::prelude::*;
@@ -10,10 +13,9 @@ pub(crate) fn is_a_room(at: &Resource) -> bool {
     Place::of(Address::of(at.clone()), None).is_a_room()
 }
 
-/// The room of that id, as a conversation is bound to it.
-pub(crate) fn room(id: &str) -> Resource {
-    let channel = id.to_owned();
-    Place::Channel { channel }.resource()
+/// The program that shows a place, `rooms` being the one that keeps the rooms.
+pub(crate) fn shown_by(place: &Place, rooms: Option<&str>) -> String {
+    named_now(place.resource(), rooms).program
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -25,23 +27,28 @@ pub(crate) struct Opening {
 }
 
 impl Opening {
-    pub(crate) fn room(id: &str, root: Option<u64>) -> Opening {
+    /// None on a network where no program keeps rooms.
+    pub(crate) fn room(rooms: Option<&str>, id: &str, root: Option<u64>) -> Option<Opening> {
         let root = root.map(|root| root.to_string());
-        Opening {
+        Some(Opening {
             title: None,
             words: say!(open_in_chat).to_owned(),
-            program: room(id).program,
+            program: rooms?.to_owned(),
             path: [id.to_owned()].into_iter().chain(root).collect(),
-        }
+        })
     }
 
     pub(crate) async fn of(host: &Host, place: &Place) -> Result<Option<Opening>, Error> {
+        let rooms = host.seated(rooms_trait::NAME).await?;
+        let rooms = rooms.as_deref();
         let at = match place {
             Place::Channel { channel } | Place::Thread { channel, .. } => {
-                return Ok(Some(Opening::room(channel, place.root())));
+                return Ok(Opening::room(rooms, channel, place.root()));
             }
             Place::Resource { .. } | Place::Part { .. } => place.address(),
         };
+        let resource = named_now(at.resource, rooms);
+        let at = Address { resource, ..at };
         let label = view::talk::label(host, &at).await?;
         let resource = at.resource;
         Ok(label.map(|label| Opening {
@@ -53,7 +60,7 @@ impl Opening {
     }
 
     /// Where an ask was said: its thread in a room, else the thing it was said at.
-    pub(crate) fn said_at(spot: &Spot) -> Option<Opening> {
+    pub(crate) fn said_at(rooms: Option<&str>, spot: &Spot) -> Option<Opening> {
         let label = spot.label.as_ref()?;
         let post = spot.post.as_ref().filter(|_| is_a_room(&spot.resource));
         let root = post.and_then(|post| post.thread());
@@ -61,7 +68,7 @@ impl Opening {
         Some(Opening {
             title: Some(label.title.clone()),
             words: say!(open_resource, resource = called(&spot.resource)),
-            program: spot.resource.program.clone(),
+            program: program_now(&spot.resource.program, rooms).to_owned(),
             path: label.path.iter().cloned().chain(root).collect(),
         })
     }

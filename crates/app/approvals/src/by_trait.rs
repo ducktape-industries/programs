@@ -1,14 +1,17 @@
 //! What a program of the network asks through the `approvals` trait: a choice of its own, kept as
 //! the request the `ask` op opens, and how it ended; an op of another program for somebody to sign, kept
-//! as the request `ask_from` opens; and what approvals hears of a vote a request waits on.
+//! as the request `ask_from` opens; what an op of approvals' own puts before whom; and what approvals
+//! hears of a vote a request waits on.
+use ::program::implements::Called;
 use ::program::{Error, ExecCtx, Origin, QueryCtx, unauthorized};
-use approvals_trait::{Choice, Settled, ToSign};
+use approvals_trait::{Choice, Settled, Target as Asked, ToSign};
+use deeds_trait::Deed;
 use notifier_trait::{Change, Drawn, Panel, PanelRow, PanelsFor};
 use subscriber_trait::Announcement;
 
 use crate::program::Approvals;
 use crate::rules;
-use crate::{ProgramId, Target};
+use crate::{Op, ProgramId, ProgramOp, Target};
 
 impl approvals_trait::Approvals for Approvals {
     fn ask(ctx: &ExecCtx, choice: Choice) -> Result<u64, Error> {
@@ -46,14 +49,62 @@ impl approvals_trait::Approvals for Approvals {
 
     fn ask_to_sign(ctx: &ExecCtx, to_sign: ToSign) -> Result<u64, Error> {
         let ToSign {
-            program,
-            op: payload,
+            target,
             why,
             signers,
             from,
         } = to_sign;
-        let target = Target::Op { program, payload };
-        rules::ask_from_anywhere(ctx, target, why, signers, from)
+        rules::ask_from_anywhere(ctx, own(target), why, signers, from)
+    }
+}
+
+fn own(target: Asked) -> Target {
+    let sent = |(program, payload)| ProgramOp { program, payload };
+    match target {
+        Asked::Op { program, op } => Target::Op {
+            program,
+            payload: op,
+        },
+        Asked::Ops(ops) => Target::Ops(ops.into_iter().map(sent).collect()),
+        Asked::Vote { role, op } => Target::Vote { role, op },
+    }
+}
+
+/// The ops a request puts before its signers, each with the program it goes to: none of a vote's, which
+/// no signer sends.
+impl deeds_trait::Deeds for Approvals {
+    fn deeds(_: &QueryCtx, op: Vec<u8>) -> Result<Vec<Deed>, Error> {
+        let target = match abi::decode(&op) {
+            Ok(Op::Ask { target, .. } | Op::AskFrom { target, .. }) => target,
+            Ok(_) | Err(_) => return Ok(Vec::new()),
+        };
+        let ops = match target {
+            Target::Op { program, payload } => vec![(program, payload)],
+            Target::Ops(ops) => (ops.into_iter())
+                .map(|op| (op.program, op.payload))
+                .collect(),
+            Target::Vote { .. } | Target::Choice { .. } => return Ok(Vec::new()),
+        };
+        Ok(vec![Deed::AsksToSign { ops }])
+    }
+
+    fn in_its_own(_: &QueryCtx, op: Vec<u8>) -> Result<Option<Vec<u8>>, Error> {
+        let asked = Called::opened::<approvals_trait::Op, approvals_trait::Op>(&op);
+        let Some(approvals_trait::Op::AskToSign(to_sign)) = asked else {
+            return Ok(None);
+        };
+        let ToSign {
+            target,
+            why,
+            signers,
+            from,
+        } = to_sign;
+        Ok(Some(abi::encode(&Op::AskFrom {
+            target: own(target),
+            why,
+            signers,
+            from,
+        })))
     }
 }
 

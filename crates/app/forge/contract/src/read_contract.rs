@@ -2,14 +2,8 @@
 //! stores them.
 use abi::open::Open;
 use borsh::{BorshDeserialize, BorshSchema, BorshSerialize};
-
-#[derive(
-    Clone, Debug, PartialEq, PartialOrd, Ord, Eq, BorshSerialize, BorshDeserialize, BorshSchema,
-)]
-pub enum Revision {
-    Ref(Vec<u8>),
-    Oid(String),
-}
+use forge_trait::Revision;
+use ownership_role::{Party, PolicyId};
 
 #[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
 pub struct GitSignature {
@@ -314,7 +308,21 @@ pub enum Right {
 #[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
 pub struct Guarded {
     pub key: Vec<u8>,
-    pub record: Option<ownership_contract::Record>,
+    pub record: Option<Record>,
+}
+
+/// Whose something of forge's is by the ownership role, and the policy that says who else may change it.
+#[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
+pub struct Record {
+    pub owner: Party,
+    pub policy: PolicyId,
+    pub kind: Option<String>,
+}
+
+/// What ownership told of an item handed to another owner before it told so by the trait `resource`.
+#[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
+pub enum KeyEvent {
+    Transferred { key: Vec<u8> },
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]

@@ -26,16 +26,21 @@ struct Computers;
 impl Program for Computers {
     const NAME: &'static str = "halo";
     type Op = ();
-    type Query = halo_contract::Query;
-    type Reply = halo_contract::Reply;
+    type Query = halo_role::Query;
+    type Reply = halo_role::Reply;
 
     fn query(_: &QueryCtx, query: Self::Query) -> Result<Self::Reply, Error> {
-        let halo_contract::Query::SlotOf { program, node } = query else {
+        let halo_role::Query::Slots {
+            program,
+            node: Some(node),
+            ..
+        } = query
+        else {
             panic!("{query:?}")
         };
         assert_eq!(program, SEAT);
         let is_placed = PLACED.with_borrow(|on| on.iter().any(|key| node == key.to_vec()));
-        let slot = halo_contract::Placement {
+        let placement = halo_role::Placement {
             id: 1,
             node,
             program,
@@ -45,7 +50,12 @@ impl Program for Computers {
             by: OWNER,
             since: 1,
         };
-        Ok(halo_contract::Reply::SlotOf(is_placed.then_some(slot)))
+        let terms = halo_role::Terms::default();
+        let slot = Open::of(&halo_role::Working { placement, terms });
+        Ok(halo_role::Reply::Slots {
+            slots: is_placed.then_some(slot).into_iter().collect(),
+            next: None,
+        })
     }
 }
 
@@ -195,7 +205,7 @@ fn founded(open: &[LinkId]) -> MockChain {
     chain.register(SEAT, OWN);
     chain.hold([2; 32], OWNER);
     chain.hold([3; 32], GUEST);
-    identity_contract::mock::answer_identity(&chain);
+    identity_role::mock::answer_identity(&chain);
     chain
 }
 

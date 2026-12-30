@@ -30,7 +30,8 @@ rides = "mls"
 host_random = true
 
 [dev-dependencies]
-identity-contract = { path = "../../system/identity/contract" }
+# whose keys the devices sign with
+identity = { path = "../../system/identity" }
 # the page over the fake node, with the real programs (`src/tests.rs`)
 mls = { path = "../mls" }
 # the network's name as a copy is bound to it

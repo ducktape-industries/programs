@@ -175,6 +175,9 @@ pub struct Models {
     answers: design::Answers,
     #[serde(skip)]
     served: Served,
+    /// Who runs the network's computers, on whose screen one is given to model.
+    #[serde(skip)]
+    computers: view::Seat,
     #[serde(skip)]
     whose: view::Whose,
     #[serde(skip)]
@@ -249,6 +252,8 @@ impl View for Models {
         .detach();
         cx.observe_drawn(Self::watch).detach();
         self.watch(true, cx);
+        let computers = abi::role::HALO;
+        cx.follow_seat(self, computers, |view| &mut view.computers, |_, _| {});
         self.read_accounts(cx);
     }
 }

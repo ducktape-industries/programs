@@ -27,7 +27,7 @@ fn seated(cx: &mut TestAppContext) -> Openings {
 fn a_row_names_the_folder_this_device_knew_it_in_until_the_hierarchy_says() {
     let tree = Rc::new(Tree::default());
     tree.put(Parent::Top, folder(1, "App"));
-    tree.put(Parent::Folder(1), filed("chat/notes", Parent::Folder(1)));
+    tree.put(Parent::Folder(1), filed("chat/notes"));
     let mut first = TestAppContext::new();
     workspace_host(&first, &tree);
     let openings = seated(&mut first);

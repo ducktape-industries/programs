@@ -17,7 +17,7 @@ use view::methods::{Query as ProgramQuery, Submit};
 use view::testing::TestAppContext;
 use view::{Entity, Theme, wire};
 
-use identity::{Identity, Ownership, Party};
+use identity_role::{Contract as Identity, Ownership, Party};
 
 #[path = "../../forge/fixtures/loader.rs"]
 mod loader;
@@ -209,6 +209,7 @@ fn answer(query: &Query, mode: &str) -> Reply {
     match query {
         Query::MergeStanding { .. } => Reply::MergeStanding(merge_standing(mode).into()),
         Query::MergeAskedAt { .. } => Reply::MergeAskedAt(None),
+        Query::ClosedAt { .. } => Reply::ClosedAt(None),
         Query::RepoCards { .. } if mode == "empty" => reply("repo-cards-empty"),
         Query::RepoCards { .. } if mode == "many" => many_cards(),
         Query::RepoCards { page } if mode == "many-cards" => paged_cards(page),
@@ -492,10 +493,10 @@ fn answer_in_pages(query: &Query) -> Reply {
 
 const FORGE: u64 = 900;
 
-fn accounts() -> Vec<identity::Account> {
-    let row = |number, name: &str, control| identity::Account {
+fn accounts() -> Vec<identity_role::Account> {
+    let row = |number, name: &str, control| identity_role::Account {
         number,
-        card: identity::Card {
+        card: identity_role::Card {
             name: name.into(),
             avatar: None,
             bio: None,
@@ -503,24 +504,24 @@ fn accounts() -> Vec<identity::Account> {
         },
         control,
     };
-    let user = |number: u64| identity::Control::User {
-        keys: vec![identity::Key {
+    let user = |number: u64| identity_role::Control::User {
+        keys: vec![identity_role::Key {
             scheme: abi::Scheme::Ed25519,
             key: number.to_be_bytes().to_vec(),
             label: None,
             added_at: 0,
         }],
     };
-    let forge = identity::Control::System {
+    let forge = identity_role::Control::System {
         program: forge::PROGRAM.into(),
     };
-    let gone = identity::Control::Program {
+    let gone = identity_role::Control::Program {
         manager: 1,
-        category: identity::Category::Agent,
-        life: identity::Life::Revoked,
+        category: identity_role::Category::Agent,
+        life: identity_role::Life::Revoked,
         script: None,
     };
-    let left = identity::Control::User { keys: Vec::new() };
+    let left = identity_role::Control::User { keys: Vec::new() };
     vec![
         row(1, "Ada", user(1)),
         row(2, "Rae", user(2)),
@@ -531,9 +532,6 @@ fn accounts() -> Vec<identity::Account> {
         row(6, "Gone", gone),
     ]
 }
-
-/// The block the notice that closes a change ran in.
-const CLOSED_IN: u64 = 8_000;
 
 fn message(seq: u64, author: forge::Principal, text: &str) -> messaging_trait::Message {
     messaging_trait::Message {
@@ -608,45 +606,36 @@ fn chat_answer(query: messaging_trait::Query) -> messaging_trait::Reply {
                 next: None,
             })
         }
-        messaging_trait::Query::PostedIn { message_ids } => {
-            let ran = message_ids.iter().map(|_| Some(CLOSED_IN));
-            messaging_trait::Reply::PostedIn(ran.collect())
-        }
         other => panic!("unexpected question of the conversation: {other:?}"),
     }
 }
 
-fn access_answer(query: access::Query) -> access::Reply {
+fn access_answer(query: access_role::Query) -> access_role::Reply {
     match query {
-        access::Query::List { program, key }
-            if program == forge::PROGRAM && key == forge::repo_key("project") =>
-        {
-            access::Reply::List(Some(Ownership::Listed(vec![Party::Account(9)])))
-        }
-        access::Query::List { .. } => access::Reply::List(None),
-        access::Query::Writers { key, .. } if key == forge::repo_key("project") => {
-            access::Reply::Writers(access_contract::Writers::Listed {
+        access_role::Query::Writers { key, .. } if key == forge::repo_key("project") => {
+            access_role::Reply::Writers(access_role::Writers::Listed {
                 at: key,
                 owner: Some(Party::Account(1)),
                 list: Ownership::Listed(vec![Party::Account(9)]),
             })
         }
-        access::Query::Writers { .. } => access::Reply::Writers(access_contract::Writers::Anyone),
+        access_role::Query::Writers { .. } => {
+            access_role::Reply::Writers(access_role::Writers::Anyone)
+        }
         other => panic!("unexpected access query: {other:?}"),
     }
 }
 
 /// Who each change of the repository's list lets in, and whom it takes off.
 pub(crate) fn amended_lists(cx: &TestAppContext) -> Vec<(Vec<u64>, Vec<u64>)> {
-    let sent = cx.host().requests::<Submit<access::Access>>();
+    let sent = cx.host().requests::<Submit<access_role::Contract>>();
     let accounts = |parties: &[Party]| parties.iter().filter_map(Party::account).collect();
     sent.iter()
         .map(|op| match op {
-            access::Op::Amend {
+            access_role::Op::SetList {
                 program,
                 key,
-                add,
-                remove,
+                to: access_role::Letting::Amended { add, remove },
             } if program == forge::PROGRAM && *key == forge::repo_key("project") => {
                 (accounts(add), accounts(remove))
             }
@@ -684,38 +673,17 @@ pub(crate) fn configure(cx: &mut TestAppContext, mode: &'static str) {
     cx.host()
         .handle::<SubmitForge>(|_| Ok(view::testing::applied(Vec::new())));
     cx.host()
-        .handle::<ProgramQuery<access::Access>>(|query| Ok(access_answer(query)));
+        .handle::<ProgramQuery<access_role::Contract>>(|query| Ok(access_answer(query)));
     cx.host()
-        .handle::<Submit<access::Access>>(|_| Ok(view::testing::applied(Vec::new())));
+        .handle::<Submit<access_role::Contract>>(|_| Ok(view::testing::applied(Vec::new())));
     cx.host()
-        .handle::<ProgramQuery<ownership::Ownership>>(|query| {
+        .handle::<ProgramQuery<ownership_role::Contract>>(|query| {
             Ok(match query {
-                ownership::Query::Record { .. } => ownership::Reply::Record(None),
-                ownership::Query::Effective { key, .. } => {
-                    ownership::Reply::Policy(project_writers(&key))
-                }
+                ownership_role::Query::Rule { .. } => ownership_role::Reply::Rule(None),
                 query => panic!("unexpected ownership query: {query:?}"),
             })
         });
-    cx.host()
-        .handle::<ProgramQuery<programs::Programs>>(|query| {
-            Ok(match query {
-                programs::Query::Roles => {
-                    programs::Reply::Roles(abi::Roles::from_iter([(abi::role::ACCESS, "access")]))
-                }
-                programs::Query::Program(program) if program == "chat" => {
-                    programs::Reply::Program {
-                        height: 1,
-                        entry: Some(programs::Entry {
-                            program,
-                            code: abi::BlobId::Sha256([1; 32]),
-                            params: Vec::new(),
-                        }),
-                    }
-                }
-                query => panic!("unexpected programs query: {query:?}"),
-            })
-        });
+    cx.host().runs(&["chat"]);
     cx.host().handle::<view::methods::BlobSection>(|_| {
         let title = b"ducktape.view.manifest\nChannels\n\n\n640\n0123abcd\n\n\nnone\n";
         Ok(Some(view::methods::Sectioned {
@@ -732,20 +700,8 @@ pub(crate) fn configure(cx: &mut TestAppContext, mode: &'static str) {
         .handle::<ProgramQuery<Identity>>(|query| Ok(known(&query)));
 }
 
-fn project_writers(key: &[u8]) -> Option<ownership::Policy> {
-    let project = forge::owned_repo_key("project");
-    (key == project.as_slice()).then(|| ownership::Policy {
-        id: 2,
-        owner: ownership::Party::Account(1),
-        name: "project writers".into(),
-        write: ownership::Writers::Listed(vec![ownership::Party::Account(9)]),
-        retired: false,
-        switched_to: None,
-    })
-}
-
-pub(crate) fn known(query: &identity::Query) -> identity::Reply {
-    let answered = identity::mock::held(&accounts(), query);
+pub(crate) fn known(query: &identity_role::Query) -> identity_role::Reply {
+    let answered = identity_role::mock::held(&accounts(), query);
     answered.unwrap_or_else(|| panic!("unexpected identity query: {query:?}"))
 }
 

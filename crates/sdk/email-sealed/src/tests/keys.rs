@@ -2,7 +2,7 @@
 //! keys of a page of mail.
 use std::cell::RefCell;
 
-use encryption_contract::{Ask, DAMAGED};
+use encryption_role::{Ask, DAMAGED};
 use futures::FutureExt as _;
 
 use super::*;
@@ -96,7 +96,7 @@ fn a_key_is_named_by_its_number_and_all_of_its_public_half() {
     let name = earlier_key(2, secret(9));
     let public = Sha256::digest(public_of(secret(9)));
     assert_eq!(name, format!("key/2/{}", abi::hex(&public)));
-    assert!(name.len() <= encryption_contract::NAME);
+    assert!(name.len() <= encryption_role::NAME);
     assert_eq!(earlier_key_number(&name), Some(2));
     for other in ["mail/2/ab", "key/2", "key/two/ab"] {
         assert_eq!(earlier_key_number(other), None, "{other}");

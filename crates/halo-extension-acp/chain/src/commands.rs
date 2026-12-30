@@ -8,10 +8,13 @@
 use std::collections::BTreeSet;
 
 use ::program::within::{call_of, filled_by};
-use ::program::{Error, ExecCtx, QueryCtx, unauthorized, unexpected_reply, wrong_state};
-use approvals_trait::{Op as Asked, ToSign};
-use halo_contract::ApprovedCommand;
-use identity_contract::{AsksAccount as _, CallsAccount as _, Kind, Ownership, Standing};
+use ::program::{Error, ExecCtx, QueryCtx, unauthorized, wrong_state};
+use abi::role::halo::MAX_PAGE;
+use approvals_trait::{Op as Asked, Target, ToSign};
+use halo_role::ApprovedCommand;
+use identity_role::{
+    AsksAccount as _, CallsAccount as _, Kind, Known, Ownership, Standing, known, under,
+};
 
 use crate::{
     ASKED_FOR, AccountNumber, Adapter, AskedFor, HOMES, Handed, SESSIONS, Stage, adapters, turns,
@@ -84,40 +87,21 @@ pub fn fits<'a>(own: &str, provider: &str, file: &str, adapters: &'a [Adapter]) 
     }
 }
 
-fn identity(
-    ctx: &QueryCtx,
-    asked: &identity_contract::Query,
-) -> Result<identity_contract::Reply, Error> {
-    ctx.query(ctx.env().role(abi::role::IDENTITY)?.clone(), asked)
-}
-
-fn unexpected<T>(asked: &str, reply: &identity_contract::Reply) -> Result<T, Error> {
-    Err(unexpected_reply(identity_contract::PROGRAM, asked, reply))
+fn manager_of(known: &Known) -> Option<AccountNumber> {
+    match known.kind()? {
+        Kind::Program { manager, .. } => Some(manager),
+        Kind::User | Kind::System(_) | Kind::Foreign { .. } => None,
+    }
 }
 
 fn manager(ctx: &QueryCtx, agent: AccountNumber) -> Result<Option<AccountNumber>, Error> {
-    let asked = identity_contract::Query::Profile { number: agent };
-    let profile = match identity(ctx, &asked)? {
-        identity_contract::Reply::Profile(profile) => profile,
-        other => return unexpected("Profile", &other),
-    };
-    Ok(match profile.map(|profile| profile.kind) {
-        Some(Kind::Program { manager, .. }) => Some(manager),
-        Some(Kind::User | Kind::System(_) | Kind::Foreign { .. }) | None => None,
-    })
+    Ok(known(ctx, agent)?.as_ref().and_then(manager_of))
 }
 
 /// Whether the agent acts for whoever manages it: not where they were handed it and never said that they
 /// want it.
 fn is_wanted(ctx: &QueryCtx, agent: AccountNumber, manager: AccountNumber) -> Result<bool, Error> {
-    let asked = identity_contract::Query::ActsFor {
-        account: agent,
-        any_of: vec![manager],
-    };
-    match identity(ctx, &asked)? {
-        identity_contract::Reply::ActsFor(acts_for) => Ok(acts_for),
-        other => unexpected("ActsFor", &other),
-    }
+    Ok(!under(ctx, &[manager], agent)?.is_empty())
 }
 
 pub(crate) fn is_whose(
@@ -128,58 +112,38 @@ pub(crate) fn is_whose(
     Ok(manager(ctx, agent)? == Some(by) && is_wanted(ctx, agent, by)?)
 }
 
-fn answers_anyone(ctx: &QueryCtx, agent: AccountNumber) -> Result<bool, Error> {
-    let asked = identity_contract::Query::Answers { account: agent };
-    match identity(ctx, &asked)? {
-        identity_contract::Reply::Answers(answers) => Ok(answers == Some(Ownership::Anyone)),
-        other => unexpected("Answers", &other),
-    }
-}
-
-fn standing(ctx: &QueryCtx, agent: AccountNumber) -> Result<Option<Standing>, Error> {
-    let asked = identity_contract::Query::Standings {
-        accounts: vec![agent],
-    };
-    match identity(ctx, &asked)? {
-        identity_contract::Reply::Standings(standings) => {
-            Ok(standings.into_iter().flatten().next())
-        }
-        other => unexpected("Standings", &other),
-    }
-}
-
 /// The person on whose computers the agent may run, or how it stands with one that runs on nobody's.
 fn whose(ctx: &QueryCtx, agent: AccountNumber) -> Result<Result<AccountNumber, Stands>, Error> {
-    let Some(by) = manager(ctx, agent)? else {
+    let known = known(ctx, agent)?;
+    let known = known.and_then(|known| manager_of(&known).map(|by| (known, by)));
+    let Some((known, by)) = known else {
         return Ok(Err(Stands::Refused(format!(
             "account {agent} is no agent, so it runs on nobody's computer"
         ))));
     };
-    match standing(ctx, agent)? {
-        Some(Standing::Suspended) => {
+    let agents_name = known.called();
+    match known.standing {
+        Standing::Suspended => {
             return Ok(Err(Stands::Awaits(format!(
-                "{} is paused, and goes on once it is resumed (identity's Resume)",
-                ctx.called(agent)?
+                "{agents_name} is paused, and goes on once it is resumed (identity's Pause)"
             ))));
         }
-        Some(Standing::Revoked) => {
+        Standing::Revoked => {
             return Ok(Err(Stands::Refused(format!(
-                "{} was ended for good",
-                ctx.called(agent)?
+                "{agents_name} was ended for good"
             ))));
         }
-        Some(Standing::Active) | None => {}
+        Standing::Active => {}
     }
     if !is_wanted(ctx, agent, by)? {
-        let (agent, by) = (ctx.called(agent)?, ctx.called(by)?);
+        let by = ctx.called(by)?;
         return Ok(Err(Stands::Refused(format!(
-            "{agent} was handed to {by}, who has not said yet that they want it, so it runs on no computer of theirs. {by} says so with identity's SetManager, naming themselves"
+            "{agents_name} was handed to {by}, who has not said yet that they want it, so it runs on no computer of theirs. {by} says so on Members, naming themselves its manager"
         ))));
     }
-    if answers_anyone(ctx, agent)? {
+    if known.answers == Some(Ownership::Anyone) {
         return Ok(Err(Stands::Refused(format!(
-            "{} answers anyone, and it works on somebody's own computer with their sign-in: name whom it answers first (identity's SetOwnership)",
-            ctx.called(agent)?
+            "{agents_name} answers anyone, and it works on somebody's own computer with their sign-in: name whom it answers first (identity's SetAccount)"
         ))));
     }
     Ok(Ok(by))
@@ -216,21 +180,10 @@ pub(crate) fn is_its_agents(ctx: &QueryCtx, node: &[u8], handed: &Handed) -> Res
     Ok(approved.is_some_and(|command| command.by == handed.by))
 }
 
-fn halo(ctx: &QueryCtx, asked: &halo_contract::Query) -> Result<halo_contract::Reply, Error> {
-    ctx.query(ctx.env().role(abi::role::HALO)?.clone(), asked)
-}
-
 /// Whether this program is placed on a computer, also while that can't run it, as before it has a core new
 /// enough: what is there waits for it.
 fn is_placed_on(ctx: &QueryCtx, node: &[u8]) -> Result<bool, Error> {
-    let asked = halo_contract::Query::PlacedSlot {
-        program: ctx.env().program.clone(),
-        node: node.to_vec(),
-    };
-    match halo(ctx, &asked)? {
-        halo_contract::Reply::PlacedSlot(slot) => Ok(slot.is_some()),
-        other => Err(unexpected_reply(abi::role::HALO, "PlacedSlot", &other)),
-    }
+    halo_role::is_put_on(ctx, &ctx.env().program, node)
 }
 
 /// The computers this program runs on.
@@ -238,18 +191,8 @@ fn computers(ctx: &QueryCtx) -> Result<Vec<Vec<u8>>, Error> {
     let mut computers = Vec::new();
     let mut after = None;
     loop {
-        let asked = halo_contract::Query::SlotsOf {
-            program: ctx.env().program.clone(),
-            after,
-            limit: None,
-        };
-        let (placements, next) = match halo(ctx, &asked)? {
-            halo_contract::Reply::SlotsOf {
-                placements, next, ..
-            } => (placements, next),
-            other => return Err(unexpected_reply(abi::role::HALO, "SlotsOf", &other)),
-        };
-        computers.extend(placements.into_iter().map(|placement| placement.node));
+        let (slots, next) = halo_queue::slots(ctx, after, MAX_PAGE)?;
+        computers.extend(slots.into_iter().map(|slot| slot.placement.node));
         match next {
             Some(next) => after = Some(next),
             None => return Ok(computers),
@@ -259,26 +202,7 @@ fn computers(ctx: &QueryCtx) -> Result<Vec<Vec<u8>>, Error> {
 
 /// What was approved for this program on a computer.
 fn commands_on(ctx: &QueryCtx, node: &[u8]) -> Result<Vec<ApprovedCommand>, Error> {
-    let own = &ctx.env().program;
-    let mut ours = Vec::new();
-    let mut after = Some((own.clone(), String::new()));
-    loop {
-        let asked = halo_contract::Query::Commands {
-            node: node.to_vec(),
-            after,
-            limit: None,
-        };
-        let (commands, next) = match halo(ctx, &asked)? {
-            halo_contract::Reply::Commands { commands, next, .. } => (commands, next),
-            other => return Err(unexpected_reply(abi::role::HALO, "Commands", &other)),
-        };
-        let read = commands.iter().filter_map(|found| found.read());
-        ours.extend(read.take_while(|found| found.program == *own));
-        after = next.filter(|(program, _)| program == own);
-        if after.is_none() {
-            return Ok(ours);
-        }
-    }
+    halo_role::commands_of(ctx, &ctx.env().program, node)
 }
 
 pub(crate) fn approved(
@@ -454,18 +378,20 @@ pub(crate) fn changed(ctx: &ExecCtx, id: u64, sha256: [u8; 32]) -> Result<(), Er
     };
     ASKED_FOR.put(ctx, &command, &asks);
     let why = why(&command.1, approved.command.sha256.is_some());
-    let approve = halo_contract::Op::ApproveCommand {
+    let approve = halo_role::Op::ApproveCommand {
         node: command.0,
         program: approved.program,
         name: approved.name,
-        command: halo_contract::Command {
+        command: halo_role::Command {
             sha256: Some(sha256),
             ..approved.command
         },
     };
     let to_sign = ToSign {
-        program: ctx.env().role(abi::role::HALO)?.clone(),
-        op: abi::encode(&approve),
+        target: Target::Op {
+            program: ctx.env().role(abi::role::HALO)?.clone(),
+            op: abi::encode(&approve),
+        },
         why,
         signers: vec![approved.by],
         from,

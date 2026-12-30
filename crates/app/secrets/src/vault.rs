@@ -6,7 +6,7 @@
 use ::program::{
     Cause, Error, ExecCtx, QueryCtx, Reply, not_found, unauthorized, unexpected_reply,
 };
-use awaits_contract::{Ends as _, WorkEnd};
+use awaits_role::{Ends as _, WorkEnd};
 use halo_contract::{Query as Halo, Reply as Halos, Slot};
 
 use crate::copies::{has_one, moved_in};
@@ -226,7 +226,7 @@ pub(crate) fn left(ctx: &ExecCtx, node: Key) -> Result<(), Error> {
     let told_by_halo = matches!(ctx.env().cause, Cause::Scheduled { .. });
     let goes_on = told_by_halo && HOLDERS.has(ctx, &node);
     match goes_on {
-        true => scheduler_contract::again_next_block(ctx, &Op::Lost { node, limit: PAGE }),
+        true => scheduler_role::again_next_block(ctx, &Op::Lost { node, limit: PAGE }),
         false => Ok(()),
     }
 }
@@ -234,7 +234,7 @@ pub(crate) fn left(ctx: &ExecCtx, node: Key) -> Result<(), Error> {
 pub(crate) fn looked_at_again(ctx: &ExecCtx, page: &PageRequest) -> Result<Option<Vec<u8>>, Error> {
     let holders = HOLDERS.range(ctx, page)?;
     for node in holders.items {
-        scheduler_contract::again_next_block(ctx, &Op::Lost { node, limit: PAGE })?;
+        scheduler_role::again_next_block(ctx, &Op::Lost { node, limit: PAGE })?;
     }
     Ok(holders.next)
 }

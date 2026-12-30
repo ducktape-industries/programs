@@ -14,11 +14,11 @@ included, so an app of your own needs nobody's leave.
 
 - **What runs here?** `programs` lists the names a page at a time, and `network_schema` with no program says what
   each is for. `sources` has the commit each was built from.
-- **"Since yesterday this behaves differently."** `landed` answers the changes, newest first: which name, who, when
+- **"Since yesterday this behaves differently."** `changes` of `landed` answers them, newest first: which name, who, when
   and the code before it. Where nothing landed then, no app changed. Look at the app's own settings and at what was
   written to it, and at `release`, which also brings new versions of the app on people's own devices.
-- **Is something under way?** `scheduled` has what is still to land, `preparations` what the validators' computers have
-  yet to prepare, and `unlanded` what never came, with why.
+- **Is something under way?** `changes` of `waiting` has what is still to land, `preparations` what the validators' computers have
+  yet to prepare, and `changes` of `unlanded` what never came, with why.
 
 ## Build an app of your own
 
@@ -146,8 +146,8 @@ answered, does the same for a file in files.) Then read what stands under the na
 
 ```json
 network_query {"program": "programs", "query": {"program": "yourteam/tally"}}
-network_call  {"program": "programs", "op": {"schedule_over_in": {"blocks": 60, "expected": null,
-  "change": {"set": {"program": "yourteam/tally", "code": {"sha256": "<the code id>"}, "params": ""}}}}}
+network_call  {"program": "programs", "op": {"schedule": {"blocks": 60, "changes": [{"expected": null, "after": [],
+  "change": {"set": {"program": "yourteam/tally", "code": {"sha256": "<the code id>"}, "params": ""}}}]}}}
 ```
 
 The call ends by itself, a minute or so later, with what became of the change. Then look at it as its person will: send its op,
@@ -271,7 +271,7 @@ gone: stop there and add beside it instead. Then put it up as above, with `expec
 
 - **One change at a time**, each seen working before the next, so that when something is wrong it is clear what did it.
 - **Keep the code id that ran before.** `before` answers it too. It is the way back in one op.
-- **`wrong_state` means somebody else is changing the app.** `scheduled` and `landed` say who. Build yours on theirs; sending yours
+- **`wrong_state` means somebody else is changing the app.** `changes` of `waiting` and of `landed` say who. Build yours on theirs; sending yours
   again as it is would take theirs back out.
 - **Part of it becomes an app of its own?** Name that app where the new version does `impl Program for Tally`:
   `const SPLIT_OFF: &'static [&'static str] = &["mine/tally-prices"];`. Every network that takes the new version as an update then gets that
@@ -286,8 +286,8 @@ to bring that change along each time. Tell the person who asks before you start,
 setting of the app, other words (profile's `say`), a tool file, or an app of your own beside it that reads and writes the first
 one by its ops and queries.
 
-1. **Read what runs.** `sources` answers the repository and commit of the app's code, `program` its code and params, `owner` who may
-   change it, and `landed` whether somebody here changed it before you.
+1. **Read what runs.** `sources` answers the repository and commit of the app's code, `names` its code and params, who may change it
+   (`holder`) and the code before it, and `changes` of `landed` whether somebody here changed it before you.
 2. **Get exactly that source.** Where the repository is in this network's forge, start from there. Otherwise it is an app from the
    public copy, cloned as above, and `git -C programs switch --create ours <the commit>` starts from it. Commits newer than the
    copy are not in it: a network that takes new versions as they come out can run code whose source is not public yet. Where this
@@ -302,7 +302,7 @@ one by its ops and queries.
    `programs` in forge here, the name that packing stamps, so that whoever comes next starts from yours.
 5. **Pack again and compare** the two files with `schema-diff`, as under "The next version". This packing prints the code id you put up.
 6. **Put it up,** with `params` exactly as `program` answers them. A name of the vote's is changed by the vote: send
-   `schedule_over_in` all the same, since the refusal changes nothing and says whom to ask and how. In the request say what will
+   `schedule` all the same, since the refusal changes nothing and says whom to ask and how. In the request say what will
    be different for people, and how it is taken back.
 7. **Use it** as the person will, and tell them what changed and that it is theirs now.
 
@@ -314,7 +314,7 @@ refused, because it would take back what somebody else did.
 Put the file here as a blob of the kind `program`, as under "Put it up", and ask `written` for its code id before you schedule
 anything. It answers the name the code was written as, which is the one to put it up under, since screens and other programs look for
 it there, and the programs and roles it needs here. Where somebody holds the part of that name before the `/`, as whoever founded
-the network often does (`namespace`), only they put it up: ask them. Nobody here checked what such code does. It can write only its own
+the network often does (`names` says so, `makes_names`), only they put it up: ask them. Nobody here checked what such code does. It can write only its own
 rows and act only as itself, but people will trust what stands under its name, so say where it came from, and prefer what you can
 read the source of.
 
@@ -324,17 +324,17 @@ What another ducktape network publishes comes by release, which keeps it up to d
 
 | what you see | what it is, and what to do |
 |---|---|
-| it is in `scheduled`, its height still ahead | nothing yet: wait for the call to end |
-| in `scheduled`, its height gone by | the validators' computers are still preparing the code. `preparations` says which are done and how many must be. It lands by itself; if none moves for long, one of those computers is off (halo's guide, `## When a computer is in trouble`) |
-| in `unlanded`, refused | the reason is the kernel's own: the code did not load, its `init` refused its params, or a row it reads did not fit. The code before it runs on, untouched. Mend that, pack again, send again |
-| in `unlanded`, cancelled or overruled | somebody took it back, and the entry names who. Ask them before you send it again |
+| it is in `changes` of `waiting`, its height still ahead | nothing yet: wait for the call to end |
+| there still, its height gone by | the validators' computers are still preparing the code. `preparations` says which are done and how many must be. It lands by itself; if none moves for long, one of those computers is off (halo's guide, `## When a computer is in trouble`) |
+| in `changes` of `unlanded`, refused | the reason is the kernel's own: the code did not load, its `init` refused its params, or a row it reads did not fit. The code before it runs on, untouched. Mend that, pack again, send again |
+| there, cancelled or overruled | somebody took it back, and the entry names who. Ask them before you send it again |
 | it landed and the app does not do what it should | take it back first (below), then look for the cause |
 
 ## Take a change back
 
-One that has not landed: `cancel` with its name and the height `scheduled` answers.
+One that has not landed: `cancel` with its name and the height `changes` of `waiting` answers.
 
-One that has: `before` answers the code that ran before it, and `schedule_over_in` sets that code again, with `expected` the code that
+One that has: `names` answers the code that ran before it (`before`), and `schedule` sets that code again, with `expected` the code that
 runs now and `params` as they are. The network kept it, so there is nothing to build. An agent's `network_call` takes
 `rollback: true` beside such an op, which it needs where forge here has the commits. What people wrote in the meantime stays. The
 older code may not read rows that the newer one wrote, though: the app's pane in Software (updates) judges that and offers the way back only
@@ -370,8 +370,10 @@ What a program may send and who may use it is not changed by that; it is only ab
 
 # Inside programs
 
-`programs` fills the programs role (its `Op`,
-`Query`, `Reply`). It keeps the network's role table (`Query::Filled`; `Query::Roles` answers the offices
+`programs` fills the programs role: what any program in that role answers stands in
+[crates/roles/programs](../../roles/programs/src/lib.rs), and everybody asks it by that alone. The rest of its
+`Op` and `Query` is its own, the kernel's, or what an app and votes from before that role was written down
+still send. It keeps the network's role table (`Query::Filled`; `Query::Roles` answers the offices
 in it alone, [roles.md](../../../docs/roles.md), "Offices and seats"): genesis fills it
 from the roles each founding program names, and the validators' vote changes it by
 publishing a program with the roles it fills (`Change::Publish`). The kernel asks
@@ -381,16 +383,16 @@ first height at or after the one asked where a scheduled change lands), and afte
 writes anything its last read read; a client asks `Query::Roster`, what runs and is listed at the query's
 own height. An update is a `Change::Set` of held code under a running id: the kernel
 swaps the code and keeps the program's state and account, and `init` does not run again.
-Each id, a program's or a view's, has at most one holder (`Query::Owner`): the
+Each id, a program's or a view's, has at most one holder (`holder` of `Query::Names`): the
 validators' vote for every id genesis founds and every id that ran, was listed or had a
 change waiting before holders were recorded; for a free id, the first account to `Set`,
 `Publish` or `SetView` it, from the block that change is scheduled. Only its holder or
 the vote changes or cancels a change to an id, a removal keeps the holder, and `Own {
 program, holder }`, sent by a holding account or the vote, hands it on to an account, a
 list of accounts (any of which acts as the holder), an ownership group (any account the
-ownership role's `InGroup` lists acts as the holder), a key (the account it is
-first on, identity's `FirstAccountOf`, acts as the holder for good, so replacing the key
-keeps the name, and `Owner` and `Namespace` answer that account) or the vote. A `Rename` lands on an id no program or view is listed under and no change
+ownership role's `GroupWith` lists acts as the holder), a key (the account it is
+first on, which identity answers (`FirstAccountOf`), acts as the holder for good, so replacing the key
+keeps the name, and `Names` answers that account, as the holder of the name and of its namespace) or the vote. A `Rename` lands on an id no program or view is listed under and no change
 waits for, which its sender may change (the vote, or an account that holds the id or may
 claim it free), and the renamed id's holder moves onto it. A code that states the id it was
 written as is a program's: a `SetView` of it is refused, and so is a change whose code does not hold
@@ -421,7 +423,7 @@ and one that puts new code under another name as its own account (release's auto
 `may_set`, since a Set from an account that neither holds the name nor may update it is refused. The
 first two end a refusal with who holds the name and whom to ask to sign, the validators among them: by
 a vote of the role the asking program fills, or, where it fills none, by a vote of the role `scheduler`
-for a `ScheduleAt` of that very op, which the scheduler sends as the vote. Of a name the program asking sees nobody hold (a free one,
+for a `Book` of that very op, which the scheduler sends as the vote. Of a name the program asking sees nobody hold (a free one,
 or one a read list keeps from it) they say so and send to the names that run. These checks and the types are `programs-contract`, which whatever
 speaks to this program links; the wasm is built from the crate's `program/` and `describe/` crates.
 
@@ -467,22 +469,21 @@ the answer reads no code; a change that is due and not taken in yet has its own 
 header-sized reads.
 View-only entries remain separate in `Query::Roster`.
 
-`Query::Carried { section, page }` answers the sections themselves, one custom section of each
-running program's code a page of programs at a time, and `CarriedBy { program, sections }` those
-named out of one program's code. Each is read by its own bytes alone, so a reader that
+`Query::Carries { programs, sections, page }` answers the sections themselves, those named out of the code
+of each of `programs`, or of all that run a page at a time where it names none. Each is read by its own bytes alone, so a reader that
 wants what a program is for (`ducktape.tools`), its shapes (`ducktape.schema`) or its guide loads
 no code: connect's MCP door answers `network_schema` from them. The shapes read no code at all: they
 are kept from the block the code lands in, since programs ask each other by them from inside blocks
 (`ctx.schema_of`), where a read of a code would hold up everybody for as long as the disk takes. A
 network is founded with those of all it runs. After an update of this program they are kept anew, one
 program a run of `Op::Fold`, which asks the scheduler role for the next as its turn comes
-(`ScheduleInTurn`) until all are, so no block reads more than one code for it. Until its turn a program's
+(`When::InTurn`) until all are, so no block reads more than one code for it. Until its turn a program's
 are read out of its code. Where no scheduler takes the run, that goes on until the next `Fold`, which
 anybody may send.
 
 `Query::LinkPreviews { paths, page }` answers the link_previews contract (`store::labels`) for the
 links at `address_of`: `[program, ducktape-industries, rank]` reads as `rank`, the name without its
-owner, as screens call a program. The name is whatever `Owner` finds a holder for, a program's or a
+owner, as screens call a program. The name is whatever somebody holds, a program's or a
 view's, so it reads the same while its first change waits and once it was removed, and a link from
 before a rename reads as the name it runs under now. A name nobody holds, one a read list keeps
 from the reader and any other path read as null.
@@ -495,10 +496,12 @@ app does: it reads that id out of each code that runs, and leads there what a vi
 
 ## How a scheduled change ends
 
-`Query::Landed { page }` lists the changes that have landed, newest first: each one's height,
-the time of the block that took it in, the name it landed under, the change itself (`Change`, so
-its verb, code and names read from it) and the code it replaced, who scheduled it (null for the vote) and in which block and at what time, and what its
-code says it was built from. Changes that landed before this record was kept are not listed.
+`Query::Changes { of, page }` lists the changes that wait, that landed or that did not land. Those that
+landed come newest first: each one's height,
+the time of the block that took it in, the change itself (`Change`, so
+its verb, code and names read from it), who scheduled it (null for the vote) and in which block and at what time, and what its
+code says it was built from. The code it replaced is what `Query::Landed` answers beside that, which is this
+program's own. Changes that landed before this record was kept are not listed.
 
 A scheduled change is a wish until its height, and only the kernel knows what it did with it: it
 loads the code, asks a role's new program whether it answers, and keeps what ran when it does not.
@@ -507,7 +510,7 @@ So at a height where a change lands, before any frame, the kernel tells this pro
 it refused, by the names that hold after that height's renames, and each role it refused to the
 program that was to take it, both with the reason, and each program whose change it will take in at
 a later block; `Refused` says it could not read the roster. Each change then ends in one of two
-lists. One the kernel took in is `Landed`; any other is `Query::Unlanded { page }`, with its reason
+lists. One the kernel took in is `Landed`; any other is `Unlanded`, newest first, with its reason
 (`Why`): `Refused`, with what the kernel said or what the change could no longer act on once another
 one had not landed, `Cancelled { by }`, or `Overruled` by the vote. A change ends whole, so a
 `Publish` that gives its program a role that stayed, and a `Remove` of the program that still fills
@@ -516,7 +519,7 @@ program goes on filling the role. A refused change changes nothing: every query 
 that ran before it. A removal that landed is told to the awaits role (`Stopped`), which refuses the
 calls the removed program still owed.
 
-A change that waits has neither landed nor been refused. It stays in `Query::Scheduled` at the
+A change that waits has neither landed nor been refused. It stays among those `Waiting` at the
 height it was scheduled for, which has passed, and can still be cancelled; what could not land
 without it waits with it. Until the kernel says it landed, a query for a height up to the current
 one answers what runs, the old code, while the kernel itself is answered what it is to bring about
@@ -552,15 +555,14 @@ at a time, the ones that fill a role first, and tells each of its upgrade before
 Only those that need each other land as one (below). What a change needs is said once, by one of two
 (`Needed`): whoever judged it with the others, or, where nobody did, its own code.
 
-`Op::ScheduleAfter { scheduled, expected, after }` is how a change is scheduled that was judged with
-others (by the Software page, by release), alone or as a step of `ScheduleTogether`: `after` names the
+A step of `Op::Schedule` may say what it was judged with (by the Software page, by release): `after` names the
 programs without whose new code it cannot do its work, and none where it can. It is not for this
 program to find them, since it judges no interface. The change comes behind the changes that bring what it
 needs, whatever block they wait for, and so lands in a block after the last of those did; once one of them
 ends without landing, this one ends in `Unlanded` with that as its reason, and what needs it ends with it.
 A named program with no change waiting is taken to run what is needed. The rows of `needs/` hold what each
-such change needs, by the last that was said of it, and whether one of those is gone; `Query::Needs { page }`
-reads them. As a change lands
+such change needs, by the last that was said of it, and whether one of those is gone; `Changes` of `Waiting`
+answers them with each (`Came::Waits`). As a change lands
 what it brought is struck from them, unless another change that was meant still waits, so a later version
 of that program is nothing they need.
 
@@ -583,30 +585,38 @@ which those are, and the kernel is asked for them again in every block it reads.
 removal, a rename, a screen) lands with the last that does, since a program may be taken off for what the
 others bring.
 
-A change scheduled by any other op, by hand or by an older page, has no such row, and its turn is read
+A change scheduled by `ScheduleOver` or by an older op has no such row, and its turn is read
 from its code: it comes behind every change, due at its height or before, that brings a program or a
 role its `Program::REQUIRES` names, and waits as long as that one does. That says what has to run beside
 it and not that the old code will not do, so where one of those is refused it lands all the same. On a
 kernel older than `Version::Told` everything that is due lands at once, whatever it needs, so nothing is
 kept there.
 
-`Op::ScheduleTogether { blocks, changes }` schedules several such changes with one op, each with its
-own `expected` and `after`, all for the block that lies `blocks` after the one that carries it, from which
-on they take their turns. It is the op of one vote for several updates: votes take as long as they take, so
-it names no height, and in the meantime another vote may have changed one of the programs. Only the
-validators' vote sends it.
-An account sends `ScheduleAfter` for each change and hears at once of one it may not make, where this op
-would list it as left out. A change somebody made meanwhile, so that its program stands just as it would
-have left it, is done: nothing is scheduled for it, and what names it in `after` goes. Any other whose
-program no longer runs `expected` is left out, as is one that could land neither alone nor beside the
-others, and with it each that names a change left out in `after`; the others are scheduled. One that asks a role by a trait which another of them brings, or that takes off what
-another replaces, stands beside that one alone: it goes with it, and is left out with it. `Unlanded` lists
-one left out in the block that carries the op, with its reason. No end is announced for it, since it was
-never scheduled: a change of the same program that waits for the same block still comes. The op returns the
-names of all of them, for whoever sends something more that only the new code needs. An op that changes one
-name twice is refused whole, and so is one whose changes would each be taken alone and cannot stand beside
-each other, since nobody judged which of them should go. What each needs is kept once all of them are
-placed, so no step is taken to have lost what the next one brings.
+`Op::Schedule { blocks, changes }` schedules changes for the block that lies `blocks` after the one that carries
+it, each with its own `expected` and `after`; from that block on they take their turns. Votes take as long as they
+take, so it names no height, and in the meantime another vote may have changed one of the programs.
+
+One change alone is refused with its reason where it cannot be made, and the op ends as that change does.
+Where several go in one op, they are judged beside each other, and one that cannot be made is left out while
+the rest go. One that is not the sender's to make refuses the op whole, since what is left out is listed for
+everybody and an account says nothing there of somebody else's program. A change somebody made meanwhile, so
+that its program stands just as it would have left it, is done: nothing is scheduled for it, and what names it
+in `after` goes. Any other whose program no longer runs `expected` is left out, as is one that could land
+neither alone nor beside the others, and with it each that names a change left out in `after`; the others are
+scheduled. One that asks a role by a trait which another of them brings, or that takes off what another
+replaces, stands beside that one alone: it goes with it, and is left out with it. `Unlanded` lists one left
+out in the block that carries the op, with its reason. No end is announced for it, since it was never
+scheduled: a change of the same program that waits for the same block still comes. The op returns the names of
+all of them, for whoever sends something more that only the new code needs. Where every one is left out the op
+is refused as the first of them is. An op that changes one name twice is refused whole, and so is one whose
+changes would each be taken alone and cannot stand beside each other, since nobody judged which of them should
+go. What each needs is kept once all of them are placed, so no step is taken to have lost what the next one
+brings.
+
+`ScheduleOver` is one change for a block that is named, as a person types it in Explorer or for
+`ducktape`. `ScheduleOverIn`, `ScheduleAfter` and `ScheduleTogether` are what votes and pages from before
+`Schedule` carry: this program reads them still, and whoever reads a vote reads them as `Schedule`
+(`programs_role::Op::read`).
 
 One such op may change every program a network runs, since the network furthest behind has the most to
 change and no other way than its vote. So it is judged whole before anything is written, over one reading
@@ -623,7 +633,7 @@ that lands, for where its sections lie, and no other.
 
 The code a name ran before its last change of code is what that change is taken back to, and it stays
 held as said above (`src/held.rs`), since whoever put it up may let go of it once it runs.
-`Query::Before { names }` answers it with the block and time of that change. Once a Set of it lands the
+`Query::Names` answers it for each name (`before`), with the block and time of that change. Once a Set of it lands the
 row names the code it took back, with `undone`: whoever offers updates (the Software page, `release` on an
 automatic channel) brings that code in no more unless a person asks. The next other code to land clears
 the mark. A change of params ends the row, since the older code never ran with them, and so does one
@@ -647,10 +657,11 @@ programs all the same.
 
 ## Who is told
 
-`Query::Standing { names, at_height }` answers a few names whole: every id each runs or ran by, the
-program and the view under it at that height, and the changes to it still to land. It reads the rows
+`Query::Names { names, at_height }` answers a few names whole: every id each runs or ran by, the
+program and the view under it at that height, who may change it, who makes new names in its namespace, the code
+before, and the changes to it still to land. It reads the rows
 and the changes that name those ids and no other, however many programs run or changes wait; whoever
-follows a name asks this and never pages `Scheduled` for it.
+follows a name asks this and never pages what waits for it.
 
 As a change is scheduled and as it ends, landed or not, programs announces it once at the
 subscriptions role, at the address of each name the change moves (`address_of`, such as
@@ -663,7 +674,7 @@ As the vote lets an account update what runs that could not before, programs ann
 address as kind `let_update`, with the account's number as its event.
 A call that schedules a change ends once that change landed, was refused as it landed or was taken
 back, with one sentence that says which, at the address of the name it changes
-(`awaits_contract::Ends`).
+(`awaits_role::Ends`).
 
 `ScheduleTold` (deprecated) is `ScheduleOverIn` for one program about its own change, answered with
 the height: when the change ends the program that sent it hears `told`, the start of an op of its
@@ -672,9 +683,9 @@ whatever follows a change reads its height only while that is ahead, and hears t
 
 Whether a change is made is programs' to say and whether somebody hears of it is not, so each telling
 is booked with the scheduler and runs in the next block, with fuel of its own
-(`scheduler_contract::run_apart`): a program that refuses it, or spends all the fuel there is, reaches
+(`scheduler_role::run_apart`): a program that refuses it, or spends all the fuel there is, reaches
 no op, no vote and no landing. With no program at the subscriptions or the scheduler role nobody is
-told, and `Scheduled`, `Landed` and `Unlanded` keep the answer either way.
+told, and `Changes` keeps the answer either way.
 
 ## The same change asked twice
 
@@ -700,8 +711,8 @@ No order fits changes that need each other, since the first would meet the other
 or none, and then each is in `Unlanded` with what was refused of which. A set waits whole too, for the
 slowest of its codes, and ends whole where one of its changes is taken back. The kernel asks which land as
 one beside the roster (`Read::AsOne`), and `Order::as_one` works it out from `needs/` each time, so there is
-no list of sets that could say otherwise than the needs. `Query::LandAsOne` tells whoever schedules
-changes whether they land so now. A build that does not know that query lands none as one under any rules.
+no list of sets that could say otherwise than the needs. `as_one` beside `Changes` tells whoever schedules
+changes whether they land so now.
 
 A set is no larger than it must be, since each more could keep all the others from landing. It holds
 changes that bring code, each of which needs every other, by itself or through others
@@ -1005,13 +1016,12 @@ below its version the kernel refuses it there.
 
 **What a program calls is what its `Cargo.toml` links.** `impl Program` says `fn calls() ->
 Option<Calls> { program::calls!() }`, which reads the crate's manifest: each `[dependencies]`
-package named `<name>-contract` is a program it speaks to, with the interface it was built against.
-It is called by the role its contract names (`Interface::ROLE`), one a founding gives that program
-and a network may give to another that honours the contract, or else by its name. access is called
-by its name, since no founding fills its role: a call to a role no program fills is judged against
-no code, and holds a release that needs a program its network does not run. What the program's own
-contract asks of others the program asks, so a contract that contract links the program links too,
-or its build is refused naming the one to add. The part is `<program>.calls`, the `ducktape.calls`
+package named `<role>-role` is a role it asks, whoever fills it (`docs/roles.md`), and each named
+`<name>-contract` a program it speaks to by its name, both with the interface it was built against.
+What a program that fills a role may leave out is a feature of the role (`Interface::OPTIONAL`), and
+a caller is held to no more than that program has. What the program's own contract asks of others the
+program asks, so what that contract links the program links too, or its build is refused naming the
+one to add. The part is `<program>.calls`, the `ducktape.calls`
 section, and a program that says nothing is not packed. founding's `tests/calls.rs` holds every
 contract here to the program a founding seats, and release judges an arrived release against the
 code each of those programs runs (release README). A crate that speaks to a program and links no
@@ -1322,10 +1332,10 @@ else of your program: what was asked, why not and what to do next, no
 internals. Where only someone else may send the op, end it with whom to ask
 and through which program of this network, and write nothing after that: only
 the ask a refusal ends with is made into a request. For an account that is
-`ctx.ask_account_to_sign(7, "this op")?` (`identity_contract::AsksAccount`),
+`ctx.ask_account_to_sign(7, "this op")?` (`identity_role::AsksAccount`),
 which says instead that nobody signs for an account of a program's own, a
 resource's or another network's; for an owner kept as an ownership `Party`,
-`ownership_contract::signer::asked_to_sign(ctx, &party, "this op")?`; and for
+`ownership_role::asked_to_sign(ctx, &party, "this op")?`; and for
 the validators' vote `env.ask_to_vote(role)`, with which `env.authority()?`
 ends its own refusal. For anyone else it is `env.ask_to_sign(who, "this op")`.
 
@@ -1364,7 +1374,7 @@ with a key that holds none and passes what a program or the chain sends. Put it 
 never inside an op, so an op you add later is behind it as well.
 
 - A program whose placed code sends its ops with the node's own key opens with
-  `halo_contract::signed_by_an_account_or_node(ctx)?`: a node someone claimed before a claim gave its
+  `halo_role::signed_by_an_account_or_node(ctx)?`: a node someone claimed before a claim gave its
   key an account may hold none yet, and passes too.
 - An op that such a key sends by its nature is let past the line by name: it joins, lists its
   computer or votes as a member's node. Something else must then bound what it leaves, as identity's
@@ -1388,11 +1398,11 @@ The **origin** is the raw caller (`Origin::Signed(key)`, `Program(id)`,
 belong to the program the prefix names, checked on the origin.
 
 The **identity role** answers who an account is. `ctx.require_account(n)`
-asks it (`Profile(n)`) and refuses an account that does not exist: chat's dm
+asks it (`Who`) and refuses an account that does not exist: chat's dm
 counterpart, forge's reviewers. Ask a role at the program that fills it,
-`ctx.env().role(abi::role::IDENTITY)?`, never by a name you assume. The profiles
-themselves (`identity_contract::{Profile, Kind, Standing}`) are what a
-view shows beside a name.
+`ctx.env().role(abi::role::IDENTITY)?`, never by a name you assume. What it
+answers of an account (`identity_role::Known`) is what a view shows beside a
+name.
 
 The **programs role** says which id a program runs under. A program may be
 renamed, so an id an op names may be a former one: `ctx.runs_as(&id)` asks
@@ -1407,12 +1417,11 @@ that keeps ids holds a `store::Renamed` and calls its `follow` from
 answers `Program` from the renames given to `host.renamed(from, to)`.
 
 What one id lists costs one read whatever the network runs: `Program(id)`
-follows a rename and answers with the params, and `Standing { names, at_height }`
+follows a rename and answers with the params, and `Names { names, at_height }`
 answers every name an app ever ran by, what it lists at a height, its
-program and its view, and the changes that wait for it. `Programs { page }`
-and `Views { page }` list the rest a page at a time, a program by its id and its code. `At`, `Roster`
-and `ViewsAt` answer everything at once, params included: they are for the
-kernel and for a founding's whole copy, not for a screen.
+program and its view, who may change it, and the changes that wait for it. `Roster`
+answers everything that runs at once, params included: it is for a founding's
+whole copy and for the page that lists every app.
 
 Who may write something an account owns is the ownership role's to decide
 ([roles.md](../../../docs/roles.md), "Who may write a key"), from the owned rows the op
@@ -1438,25 +1447,24 @@ A list is a `program::Ownership`: `Owner` (the owner alone),
 `allows(owner, actor)` decides; `settled(owner)` keeps each party once and
 never the owner, an empty list being `Owner`. The lists live in the access
 program, never in the program whose keys they cover: a key's owner, or the
-program itself, sets one with `access_contract::Op::Set`, and a program never copies
-an owner into it. A list holds account numbers and program ids, never
+program itself, sets one with `access_role::Op::SetList`, and a program never
+copies an owner into it. A list holds account numbers and program ids, never
 names, so renaming an account changes nothing it allows. While the
 ownership role is bound beside access, a write to a key a program claims as
 owned needs both: the access list and the key's ownership policy, which with
 no default of its owner's is their "Only me". So a list set with
-`access_contract::Op::Set` alone opens no claimed key; its owner also links the key to
-a policy that lets those writers in (`Create` then `Relink`, or a
-`SetDefault` before the key is made), as `files_set_list` does. One party let in
-or taken off a standing list is sent as that alone, `access_contract::Op::Amend` and
-ownership's `AmendItem`, as forge-view's Grant and Revoke do: a list sent whole would undo what
+`access_role::Op::SetList` alone opens no claimed key; its owner also says who writes it
+beside them (`ownership_role::Op::LetWrite`), as `files_set_list` does. One party let in
+or taken off a standing list is sent as that alone, `Letting::Amended` in either op, as
+forge-view's Grant and Revoke do: a list sent whole would undo what
 someone else changed since it was read. A program that reads a list
 for a rule of its own asks the access program. The access role
 is optional ([roles.md](../../../docs/roles.md)): `program::access_checker(roles)` names
 the program that fills it, or none, and with none the kernel checks
 nothing, so anything sent to the access program is sent only while it names
 one, and a view asks programs' `Roles` and the same function. Whom an agent
-answers is no access list: it is identity's (`SetOwnership`, `Answers`,
-`Hears`; [roles.md](../../../docs/roles.md)).
+answers is no access list: it is identity's (`Change::Answers`,
+`Refuses`; [roles.md](../../../docs/roles.md)).
 
 `Env::authority()` admits only a message from the program bound to the
 validators role, which sends one when its validators' vote passes a
@@ -1498,13 +1506,24 @@ defaults and policies know it by (`kind()` says it). A row type another crate
 defines names its kind through a marker type of the program's own
 (`Map<String, Owned<ServiceRow, Service>>`, `impl Kind for Service`). Every
 other table, and a raw `ctx.set`, is shared, and a program that never claims
-pays nothing for the guard. This repo's programs own these kinds (forge's reviews,
-`forge.review`, egress's services, `egress.service`, chat's channels and messages, `chat.channel` and
-`chat.message`, forge's changes and repositories, `forge.change` and
-`forge.repo`, and who starts an agent's conversations,
-`harness.agent-conversation`, and files' guarded paths, `files.path`). When others' ops write an item's record (a change's reviews, close
+pays nothing for the guard. When others' ops write an item's record (a change's reviews, close
 and merge), the owned row is a small row of its own beside the shared record
 (forge's `Authorship`), which the item's own ops write.
+
+The program states each owned table in its code, with what a person calls many of what it keeps, by the
+language's tag:
+
+```rust
+const OWNS: &'static [Owns] = &[POLLS.owned(&[("en", "Polls"), ("ko", "투표")])];
+```
+
+`export!` writes them into the wasm as the section `ducktape.owns`, a line per table: its kind, what its keys
+begin with, then each tag and its words, a tab between. `Query::Carried` answers it for every running program, so
+Settings offers a default for each kind this network's programs keep and a policy's page says what it governs, with
+no list of either anywhere. A program that claims a row of a kind its `OWNS` leaves out fails its own test
+(`program::owns`). What one item is called, and the link that opens it, its program says by the trait `resource`: a
+`Describe` of `What::Item` with the row's key, refused as `unauthorized` to a reader who may not see it. A program that
+answers no `resource` has its items called by what their keys read as.
 
 Four rules hold for every owned table:
 
@@ -1635,7 +1654,7 @@ A run whose `SUBMIT` frame no block came to hold has its work handed again too, 
 `Ok`. A frame its program refused has not: a run that must know what the chain answered awaits
 `LAND`. A follow the node refuses arrives once as `Cut` and the halo opens it again, so a run handed
 `Cut` has nothing to do. Work the chain handed to a node that then stops running the program is told
-to the program by halo's `Hears` ([halo's README](../halo/README.md)).
+to the program by halo, through the `placed` trait ([halo's README](../halo/README.md)).
 
 **An emit is a write** the target runs in this frame, as a message from
 this program, once your handler returns Ok; messages run in emit order,
@@ -1661,7 +1680,7 @@ the target's refusal does is `reply`:
 Either way the message spends this frame's fuel. A refusal can be absorbed; a target that spends all
 there is leaves none for your `reply`, and the frame is refused with it. What must not decide whether
 your op stands, such as telling others what it did, goes in a run and with fuel of its own in the next
-block: `scheduler_contract::run_apart(ctx, target, payload)`.
+block: `scheduler_role::run_apart(ctx, target, payload)`.
 
 `ctx.emit_as(account, target, &op, reply)` (and `emit_raw_as`) sends the
 same message as `account` instead of this program's own account. The host
@@ -1681,7 +1700,7 @@ harness carries the ops of the agents it runs, so every program judges the
 agent's account alone, never harness's.
 
 A user of a linked network acts here as the account identity issued them
-for the link and their account there (`identity_contract::Op::Foreign`,
+for the link and their account there (`identity_role::Op::Crossed`,
 `Kind::Foreign { link, account }`). crosspond has identity issue it, or name
 it again, for each packet it takes, and runs the packet's op as it with
 `ctx.emit_raw_as`; identity's `Runs` admits a foreign account only for the
@@ -1807,19 +1826,17 @@ room left for the run an answer resumes. The answer is kept and your frame
 resumes in a later block, the oldest answer first, with `ctx.env()` reading
 that block.
 
-The program bound to the egress role is called this way:
+The program bound to the egress role is asked by the trait `egress`:
 
 ```rust
-use egress_contract::{Delivery, Op};
-let egress = ctx.env().role(abi::role::EGRESS)?.clone();
-let asked = Op::Request { request, delivery: Delivery::Whole, wait: None };
-let answer = ctx.call_raw(egress, abi::encode(&asked)).await;
+use egress_trait::{Request, WEB};
+let request = Request { service: WEB.to_owned(), head, body, delivery: Delivery::Whole };
+let response = egress_trait::request(ctx, request).await?;
 ```
 
-It answers the elected node's output, in a later block (an `Http` request's
-is an encoded `http::Response`), or a refusal when the node reports a failure
-or its node is no longer placed. `wait: None` is no deadline; a caller that gives
-one has the request refused that many blocks after it was made. `Delivery::Events { deliver }` hears a `text/event-stream` reply
+It answers the `http::Response` the elected node had, in a later block, or a
+refusal when the node reports a failure or its node is no longer placed. It has no
+deadline. `Delivery::Events { deliver }` (`pending_trait`) hears a `text/event-stream` reply
 event by event instead ([roles.md](../../../docs/roles.md), the egress row). harness asks
 a model's turn this way: `deliver` is `harness_contract::streamed_as(thread)`, the
 encoding of its `Op::Streamed { thread, event }` up to the event, so each
@@ -1827,15 +1844,14 @@ event arrives as that op. It checks the sender is the program bound to the
 egress role. Egress hands it each `seq` once and in order, and a `seq` back
 at 0 means the node called the model again. The call's answer, an
 empty-bodied `http::Response`, comes after the last event and says the
-stream ended. Request expiry uses the exported `egress::EXPIRED`
-(`queue_expired`) error code, and `EndStream::Cut` uses
-`egress::STREAM_CUT` (`queue_stream_cut`). `Answer::Failed` keeps
-`wrong_state`, so callers can distinguish a service failure from expiry or a
-cut without parsing prose. A service no node can answer is refused at once.
+stream ended. A stream cut short is refused with the code `pending_trait::CUT`
+and a request whose node let it go with `NODE_LOST`, while a failure the node
+reports keeps `wrong_state`, so a caller tells them apart without parsing prose. A
+service no node can answer is refused at once.
 HTTP error statuses remain HTTP responses.
 
 **Work that outlives its op ends once, and its caller hears it.** An op that starts work it does not
-finish answers what it knows now, and says two things to awaits (`awaits_contract::Ends`, on every
+finish answers what it knows now, and says two things to awaits (`awaits_role::Ends`, on every
 `ExecCtx`):
 
 ```rust
@@ -1850,7 +1866,7 @@ awaits brings the end to whoever asked for it, and drops it where nobody did, so
 asks who waits. Every way the work can stop needs its `end`: done, failed, taken back, replaced by a
 newer one, its subject removed. Say `Ending::Now` on a path whose answer is the end after all. An op
 that sets several pieces of work going, each of which others may wait for, keeps them in
-`awaits_contract::Several`. An op that hands its caller's wish on by a call of its own ends as that
+`awaits_role::Several`. An op that hands its caller's wish on by a call of its own ends as that
 call does (`ctx.ending_with`). To hear the end of a call it makes, a program holds it before it
 awaits it: `ctx.hold(AwaitedCall { program, ticket }, CallBrought::to_op(|brought| Op::Came { brought }))`.
 awaits' README has the whole of it.
@@ -1898,7 +1914,7 @@ the reply, `chain.ready_read(id)` holds it and resumes the caller,
 does, and
 `chain.serve_reads(false)` is a network with no member.
 
-**A run for a later block.** `ctx.schedule(height, target, &op).await`
+**A run for a later block.** `ctx.schedule(height, target, &op).await` (`scheduler_role::Schedule`)
 asks the program bound to the scheduler role to run `target` with `op` at
 the end of block `height`, which must be after the current one, and answers
 the entry id; `ctx.cancel(entry).await` withdraws it before it runs. The
@@ -2152,8 +2168,8 @@ A hook is also named in both files' top-level `hooks = [...]`, as
 
 Each program a founding packs, and each view it lists with no program behind it,
 carries the commit it was built from as its `ducktape.source` section, and a pack
-that cannot name one fails. The programs role's `Sources` answers it for
-every program that runs, so a network says which commit each program's code
+that cannot name one fails. The programs role answers it for
+every program that runs (`Carries` with `program::source::SECTION`, or `Sources` read out of it), so a network says which commit each program's code
 came from, from its first block. Before scheduling new code over a running program, `schema-diff`
 (`cargo run -p pack --bin schema-diff`) compares its interface with the running code's: an op
 or query that only grew at its end is safe, anything marked `!` breaks the
@@ -2175,8 +2191,16 @@ a query it reads from LIVE's section `ducktape.answers`
 `way back: yes`, `no` or `unknown`, and why. It reads each table as LIVE's code does, so what LIVE passes
 over in a row is no obstacle, and it says `unknown` where the two leave it open: a new walk, or a table NEW let go of.
 
+Whether the new code still gets along with everything beside it, `runs-together RUNNING NAME NEW` says
+(`cargo run -p pack --bin runs-together`). RUNNING lists what the network runs, each code with its file, the roles it
+fills and the names it had. Whom a code calls, whom its view asks and what it answers are read from the codes
+themselves, by a role, a trait or a name alike, so nobody lists who reads whom. It names whoever would get no answer it
+can read once NAME runs NEW, and NEW itself where it was built for a newer program than the one that runs; what was so
+before it leaves out. Without NAME and NEW it names all there is of that on the network now. It judges by
+`program::schema::judge`, as release and the Software page do for a network that takes updates.
+
 A program added to a running network goes through the programs role instead
-(`ducktape blob put --kind program --wait`, then `ScheduleOverIn` with `blocks`
+(`ducktape blob put --kind program --wait`, then `Schedule` with `blocks`
 of at least `NOTICE` and `expected: None`; [roles.md](../../../docs/roles.md), "Updating a program"): its `init` runs with the scheduled params when the height comes.
 A program takes roles by `Change::Publish` with its roles, which only the
 validators' vote may do; once it fills them, its holder `Set`s its code like

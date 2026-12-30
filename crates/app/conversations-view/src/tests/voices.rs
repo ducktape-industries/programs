@@ -89,9 +89,7 @@ impl Kept {
             .handle::<Ask<files_trait::Asked>>(move |query| Ok(answers.answer(query)));
         let takes = self.clone();
         cx.host().handle::<Submit<files_trait::Asked>>(move |op| {
-            let files_trait::Op::Commit(files_trait::Commit { changes, .. }) = op else {
-                panic!("only a file is committed here")
-            };
+            let files_trait::Op::Commit(files_trait::Commit { changes, .. }) = op;
             for change in changes {
                 match change {
                     Changed::Put {
@@ -100,7 +98,7 @@ impl Kept {
                         blobs: chunks,
                         ..
                     } => takes.put(&path, &meta, chunks),
-                    Changed::Remove { .. } => {}
+                    Changed::Remove { .. } | Changed::Keep { .. } => {}
                 }
             }
             Ok(view::testing::applied(Vec::new()))

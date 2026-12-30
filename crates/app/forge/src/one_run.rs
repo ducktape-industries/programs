@@ -1,11 +1,11 @@
 //! What one commit may come to. forge stores a commit in one run, all of it or nothing, so what it
-//! brings has to fit what the network lets a run use up (valset's `Limits`), and a commit that brings
+//! brings has to fit what the network lets a run use up (the validators' `Limits`), and a commit that brings
 //! more is refused before any of it is read. A push goes in as many runs as it takes, so only its
 //! largest object is bound so.
 use std::collections::BTreeSet;
 
 use ::program::{Error, ExecCtx, capacity};
-use valset_contract::Limits;
+use validators_role::Limits;
 
 // What a run spends, as forge's wasm was measured, on a byte of a file it commits, on the file itself and
 // on a folder written anew: each is handed over or read, hashed as git names it, asked after and put.
@@ -77,7 +77,7 @@ impl Room {
 }
 
 pub(crate) fn admit(ctx: &ExecCtx, brings: &Brings) -> Result<(), Error> {
-    let Some(limits) = valset_contract::spending::limits(ctx)? else {
+    let Some(limits) = validators_role::limits(ctx)? else {
         return Ok(());
     };
     let room = Room::within(&limits);
@@ -86,7 +86,7 @@ pub(crate) fn admit(ctx: &ExecCtx, brings: &Brings) -> Result<(), Error> {
     }
     let most = room.bytes;
     let why = format!(
-        "One run stores a whole commit, and this network lets a run spend {} fuel and hold {} bytes (valset's Limits)",
+        "One run stores a whole commit, and this network lets a run spend {} fuel and hold {} bytes, which its validators set",
         limits.fuel, limits.memory_bytes
     );
     let too_large = brings.files.iter().find(|file| file.bytes > most);

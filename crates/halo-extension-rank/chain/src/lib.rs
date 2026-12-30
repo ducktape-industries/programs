@@ -16,10 +16,10 @@ use ::program::{
 };
 use abi::open::{Later, Open};
 use abi::role::halo::{Capability, MAX_PAGE};
-use awaits_contract::{Ending, Ends as _};
+use awaits_role::{Ending, Ends as _};
 use borsh::{BorshDeserialize, BorshSchema, BorshSerialize};
 pub use contract::*;
-use identity_contract::AccountNumber;
+use identity_role::AccountNumber;
 use std::collections::{BTreeMap, BTreeSet};
 use store::{Map, Set};
 
@@ -81,8 +81,9 @@ impl Program for Rank {
     };
 
     const IMPLEMENTS: Option<::program::implements::Implements> =
-        Some(::program::implements!(Rank: pending_trait));
+        Some(::program::implements!(Rank: pending_trait, placed_trait));
     const ASKS: ::program::implements::Traits = ::program::asks!();
+    const LANDS_AFTER: &'static [&'static str] = &["halo"];
 
     const ON_A_COMPUTER: Option<OnAComputer> = Some(OnAComputer {
         title: "Ranking",
@@ -166,7 +167,8 @@ impl Awaiting for Rank {
             Op::Ranker { name, seal, state } => became(&ctx, name, seal, state),
             Op::Refused { id, why } => refused(&ctx, id, why).await,
             Op::Lost { node, limit } => lost(&ctx, node, limit).await,
-            Op::Hear => hear(&ctx),
+            #[allow(deprecated)]
+            Op::Hear => Ok(()),
             Op::CarryOn => upgrade::carry_on(&ctx),
         }
     }
@@ -211,12 +213,12 @@ async fn found(
 
 fn config(ctx: &QueryCtx) -> Result<Config, Error> {
     let programs = ctx.env().role(abi::role::PROGRAMS)?.clone();
-    let asked = ::programs_contract::Query::Program(ctx.env().program.clone());
-    match ctx.query::<::programs_contract::Query, ::programs_contract::Reply>(programs, &asked)? {
-        ::programs_contract::Reply::Program {
+    let asked = ::programs_role::Query::Program(ctx.env().program.clone());
+    match ctx.query::<::programs_role::Query, ::programs_role::Reply>(programs, &asked)? {
+        ::programs_role::Reply::Program {
             entry: Some(entry), ..
         } if !entry.params.is_empty() => decoded(PROGRAM, "Config", &entry.params),
-        ::programs_contract::Reply::Program { .. } => Ok(Config::default()),
+        ::programs_role::Reply::Program { .. } => Ok(Config::default()),
         _ => Err(wrong_state("programs answered Program with another reply")),
     }
 }
@@ -293,10 +295,8 @@ fn serves(
     labels: &[String],
     asker: Option<AccountNumber>,
 ) -> Result<bool, Error> {
-    if halo_queue::placed_on(ctx, node)?.is_none() {
-        return Ok(false);
-    }
-    Ok(halo_queue::terms_on(ctx, node)?.takes(labels, asker))
+    let slot = halo_queue::slot_on(ctx, node)?;
+    Ok(slot.is_some_and(|slot| slot.terms.takes(labels, asker)))
 }
 
 fn first_ready_on(ctx: &QueryCtx, node: &[u8]) -> Result<Option<String>, Error> {
@@ -450,9 +450,9 @@ fn let_go(ctx: &ExecCtx, name: String, node: &[u8]) -> Result<(), Error> {
     ctx.end(&name, withdrawn(&name, "removed"))
 }
 
-fn withdrawn(name: &str, how: &str) -> awaits_contract::WorkEnd {
+fn withdrawn(name: &str, how: &str) -> awaits_role::WorkEnd {
     let said = format!("ranker {name} was {how} before its node said it ready");
-    awaits_contract::WorkEnd::withdrawn(said)
+    awaits_role::WorkEnd::withdrawn(said)
 }
 
 fn settled(ctx: &ExecCtx, name: &String, mut kept: Kept, state: State) -> Result<(), Error> {
@@ -460,12 +460,12 @@ fn settled(ctx: &ExecCtx, name: &String, mut kept: Kept, state: State) -> Result
         State::Ready => {
             readied(ctx, &kept.node, name);
             let ready = format!("ranker {name} is ready");
-            ctx.end(name, awaits_contract::WorkEnd::done(ready))?;
+            ctx.end(name, awaits_role::WorkEnd::done(ready))?;
         }
         State::Failed(why) => {
             unreadied(ctx, &kept.node, name)?;
             let failed = format!("ranker {name} failed: {why}");
-            ctx.end(name, awaits_contract::WorkEnd::failed(failed))?;
+            ctx.end(name, awaits_role::WorkEnd::failed(failed))?;
         }
         State::Waiting => unreadied(ctx, &kept.node, name)?,
     }
@@ -549,7 +549,7 @@ async fn refused(ctx: &Ctx, id: u64, why: String) -> Result<(), Error> {
 fn never_checked(ctx: &ExecCtx, node: &Vec<u8>) -> Result<(), Error> {
     for (_, name) in WAITING.scan(ctx, WAITING.prefix_of(node))? {
         let said = format!("ranker {name} was not checked: its node runs rank no more");
-        ctx.end(&name, awaits_contract::WorkEnd::failed(said))?;
+        ctx.end(&name, awaits_role::WorkEnd::failed(said))?;
     }
     Ok(())
 }
@@ -592,14 +592,6 @@ async fn lost(ctx: &Ctx, node: Vec<u8>, limit: u64) -> Result<(), Error> {
     Ok(())
 }
 
-fn hear(ctx: &ExecCtx) -> Result<(), Error> {
-    let lost = Op::Lost {
-        node: Vec::new(),
-        limit: 0,
-    };
-    halo_queue::hear_lost(ctx, &lost)
-}
-
 pub fn describe(op: &Op) -> describe::Description {
     use describe::{Value, field};
     let numbered = |title: String, id: u64| (title, vec![field("ask", Value::count(id))]);
@@ -623,7 +615,8 @@ pub fn describe(op: &Op) -> describe::Description {
         }),
         Op::Withdraw { .. } => named("End the ask asked under a name".to_owned()),
         Op::CarryOn => named("Move the next page of rank's older rows".to_owned()),
-        Op::Hear => named("Hear from halo each node that stops running rank".to_owned()),
+        #[allow(deprecated)]
+        Op::Hear => named("Do nothing: halo tells rank of its nodes by itself".to_owned()),
         Op::Lost { node, limit } => (
             "Hand on the asks a node left".to_owned(),
             vec![

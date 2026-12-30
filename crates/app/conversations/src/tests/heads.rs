@@ -81,9 +81,9 @@ fn newest(talk: &Talk, who: &Principal, ids: &[&str]) -> Vec<(crate::Resource, u
 #[test]
 fn newest_answers_each_head_and_whether_the_asking_reader_wrote_it() {
     let mut talk = Talk::with_room(Posting::Anyone);
-    identity_contract::mock::HostIdentity::identity(
+    identity_role::mock::HostIdentity::identity(
         &talk.store,
-        identity_contract::mock::Roster {
+        identity_role::mock::Roster {
             keys: (1u64..=2).map(|n| (n.to_be_bytes().to_vec(), n)).collect(),
             profiles: super::roster().into_iter().map(|p| (p.number, p)).collect(),
         },

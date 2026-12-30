@@ -4,7 +4,7 @@
 use std::collections::BTreeSet;
 
 use ::program::{Error, ExecCtx, QueryCtx, invalid, unauthorized, unexpected_reply};
-use identity_contract as role;
+use identity_role as role;
 
 use crate::state::{
     FOLLOWED, FOLLOWING, LISTENERS, LISTENING, NOTICES, TAKING_PART, WATCHERS, WATCHING,

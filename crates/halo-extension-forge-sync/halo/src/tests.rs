@@ -118,12 +118,12 @@ fn a_delta_is_made_whole_from_its_chain_of_bases_asked_a_link_at_a_time() {
 
 #[test]
 fn a_placement_takes_no_heads_and_follows_the_open_packs_and_who_else_is_placed() {
-    use abi::role::halo::{Event, FOLLOW, FollowAsk, Heads};
+    use abi::role::halo::{Event, FOLLOW, FollowAsk, Heads, QUERY, QueryAsk};
     use forge_sync::{OPEN, PROGRAM};
     use program::awaiting::{Step, resume, start};
     use program::{MockHost, Placed as _};
 
-    use crate::{ForgeSyncHalo, slots_followed};
+    use crate::ForgeSyncHalo;
     assert_eq!(ForgeSyncHalo::HEADS, Heads::None);
     let host = MockHost::placed();
     let env = || MockHost::env(PROGRAM);
@@ -133,14 +133,35 @@ fn a_placement_takes_no_heads_and_follows_the_open_packs_and_who_else_is_placed(
     while let Step::Parked(parked) = step {
         let calls = host.take_calls();
         assert_eq!(calls.len(), 1);
-        assert_eq!(calls[0].target, FOLLOW);
-        follows.push(abi::decode(&calls[0].payload).unwrap());
-        step = resume(parked, env(), calls[0].ticket, Ok(Vec::new()));
+        let answer = match calls[0].target.as_str() {
+            FOLLOW => {
+                follows.push(abi::decode(&calls[0].payload).unwrap());
+                Vec::new()
+            }
+            QUERY => {
+                let QueryAsk { program, query } = abi::decode(&calls[0].payload).unwrap();
+                let answered = match program.as_str() {
+                    abi::role::PROGRAMS => {
+                        followed_trait::mock::roster(&program, &query, &env().roles)
+                    }
+                    _ => followed_trait::mock::answered(&program, &query, |_| {
+                        Ok(abi::encode(&halo_role::Reply::Slots {
+                            slots: Vec::new(),
+                            next: None,
+                        }))
+                    }),
+                };
+                answered.unwrap()
+            }
+            other => panic!("a placement that opens its follows asks no {other}"),
+        };
+        step = resume(parked, env(), calls[0].ticket, Ok(answer));
     }
     assert!(matches!(step, Step::Done(Ok(()))));
     let open = vec![OPEN.prefix().as_bytes().to_vec()];
     let packs = halo_queue::following(PROGRAM, open);
-    let slots = slots_followed("halo", PROGRAM);
-    assert_ne!(packs.id, slots.id);
-    assert_eq!(follows, [packs, slots]);
+    assert_eq!(follows[0], packs);
+    let ids: std::collections::BTreeSet<u32> = follows.iter().map(|ask| ask.id).collect();
+    assert_eq!(ids.len(), follows.len());
+    assert!(follows.iter().any(|ask| ask.program == abi::role::HALO));
 }

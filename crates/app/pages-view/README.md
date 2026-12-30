@@ -184,9 +184,9 @@ that is refused or gone says so at once.
 
 A conversation link naming a message opens Discussion at that message. For a block comment,
 including one opened from a notification, the view asks whichever program keeps the conversations for
-the activity in the page's conversation that tells of it (the `messaging` trait's `ToldAbove`, by the
-block's address and the message's sequence). A page and its parts share a sequence
-space, but a comment and the activity quoting it are distinct messages. Both links target
+the activity in the page's conversation that tells of it: among the messages around the comment's
+number there (the `messaging` trait's `Messages`), the notice that links it. A page and its parts share a sequence
+space and the notice is told in the comment's own act, so it stands right after it, but the two are distinct messages. Both links target
 the activity's sequence in Discussion.
 This path needs no live block. The quotation in Discussion still opens the block and its
 comment box through the block's comments link, which names no message.
@@ -226,7 +226,7 @@ What others do to an open page shows once where it happens and rests (`crates/ap
 `ui/fresh.rs`). Another account's edit, heard on the page's feed, lights its line under the editor's
 name and clears; a to-do it ticks is struck and slides instead (below, "What a tick does"), and an
 item numbered again as its list counts on is no line written in. A comment
-newer than those the page opened on (the `messaging` trait's `ToldAbove`) rises by its block's comment mark: the
+newer than those the page opened on (the `messaging` trait's `Heads`) rises by its block's comment mark: the
 face and name of who said it and how it opens, which is its paragraphs up to the first list, code or
 table, cut between words, without the reader's own name where it begins by calling them. It stands
 over the lines above the mark, or in the margin where the margin holds it, for as long as its words
@@ -494,10 +494,10 @@ shows. A place's top is its pages by number and title (`Titles`), the newest fir
 time, less those the `hierarchy` trait's `Located` puts under a page. A place says who may edit, so
 the first list, Workspace, holds the pages of the reader's Personal Workspace among those everybody
 reads; the trait's `Kept` tells them apart, and each has a lock, in a search too. The level under an
-unfolded page lists every entry `Beneath` returns, in workspace order. `Holds` says which pages
-unfold. Pages get their titles from `LinkPreviews`; other entries are links, named by their own
-program through `view::labels` and opened in their own app. Only pages can be carried. “Show more
-pages” at the top and “Show more” below a page read the rest of that level. A page opened by its link is unfolded to by the pages `Located`
+unfolded page lists every entry `Beneath` returns, in workspace order, and its first row for each page
+says which of them unfold. Pages get their titles from `LinkPreviews`; other entries are links, named by
+their own program through `view::labels` and opened in their own app. Only pages can be carried. “Show
+more pages” at the top and “Show more” below a page read the rest of that level. A page opened by its link is unfolded to by the pages `Located`
 names above it. A page let go elsewhere in the side is filed there, or taken to the top, with the
 trait's `File`, which refuses what would show others something one account keeps, so a drop never shows a page of a Personal Workspace to
 others: it goes back with the reason, or to the top of that workspace. It stands where it was let go
@@ -517,8 +517,8 @@ places, then the ones `Search` finds by title, and an `@` menu the people identi
 every other name drawn is asked of identity for the accounts drawn alone. Of the open page the view
 keeps its row (`Page`), which says that it moved, that it was deleted or that this account may no
 longer read it; its pictures, each on its file, so one replaced is drawn anew; the comment counts of
-its blocks (the `messaging` trait's `Heads`), whether anyone commented on the page itself (`Begun`, since
-`Heads` lists no page's own conversation) and who works for each block (the `agents` trait's `Marks`).
+its blocks (the `messaging` trait's `Heads`), while it is blank whether anyone commented on the page itself
+(its newest `Messages`, for only one that is no notice is a comment) and who works for each block (the `agents` trait's `At`).
 While an agent's mark at a block runs a tool of the kind that looks, a soft light passes over the
 block: it says that the block is read, never which line. Each stands on the node, which answers
 again as a block moves the answer, wherever the answering program keeps it: the view names no table.

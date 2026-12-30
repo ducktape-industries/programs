@@ -2,10 +2,8 @@
 use std::collections::btree_map::Entry;
 use std::collections::{BTreeMap, BTreeSet};
 
-use huddle_contract::Lent;
-use huddle_contract::words::Fragment;
 use huddle_contract::{Listed, Op, Place, Standing, Which};
-use identity_contract::{PageRequest, Sort};
+use identity_role::{PageRequest, Sort};
 use view::live::{Received, subscribe};
 use view::methods::{
     ChainStatus, Interface, LiveAnnounce, LiveStart, LiveSubscribe, LiveTrack, NodeStatus,
@@ -13,6 +11,8 @@ use view::methods::{
 };
 use view::prelude::*;
 use view::{Ended, Keystroke, Paged};
+use voice_agents_trait::Lent;
+use voice_agents_trait::words::Fragment;
 
 use crate::closer::Watched;
 use crate::entry::{Held, Intent};
@@ -546,18 +546,14 @@ impl Huddle {
             return;
         };
         let place = Place {
-            channel: chat_contract::dm_channel_id(me, account),
+            channel: rooms_trait::direct::between(me, account),
             thread: None,
-        };
-        let op = chat_contract::Op::CreateDmChannel {
-            counterpart: account,
-            name: self.name(account),
         };
         let host = cx.host();
         let asked = place.clone();
         let opened = async move {
-            let opened = host.ask::<Submit<chat_contract::Contract>>(op).await;
-            let opened = host.ended(chat_contract::PROGRAM, opened).await;
+            let opened = rooms_trait::act::OpenDirect { with: account };
+            let opened = host.act(opened).await;
             let placed = host
                 .query(huddle_contract::ask::InPlace { place: asked })
                 .await;
@@ -590,33 +586,28 @@ impl Huddle {
         ) else {
             return;
         };
-        let room = chat_contract::room(&place.channel);
-        let of_two = chat_contract::is_direct(&place.channel);
-        let sealed_only = of_two.then(|| chat_contract::ask::SealedOnly {
-            kind: room.kind.clone(),
-            id: room.id.clone(),
-        });
-        let sealed = messaging_trait::ask::Sealed {
-            resource: room.clone(),
-            seq: None,
-        };
-        let post = messaging_trait::act::Post(messaging_trait::Post {
-            at: messaging_trait::Address::in_thread(room, place.thread),
-            message_id: start_post(id),
-            said: messaging_trait::Said::typed(&link),
-            author: None,
-        });
+        let message_id = start_post(id);
         let host = cx.host();
         cx.spawn(async move |view, cx| {
-            let is_sealed = matches!(host.query(sealed).await, Ok(Some(_)));
-            let is_sealed_only = match sealed_only {
-                Some(asked) => host.query(asked).await.unwrap_or(false),
-                None => false,
+            let Ok(keeper) = host.seat(rooms_trait::NAME).await else {
+                return;
             };
-            let takes_no_link = is_sealed || is_sealed_only;
-            if takes_no_link {
+            let room = rooms_trait::room(&keeper, &place.channel);
+            let head = messaging_trait::ask::Heads {
+                of: messaging_trait::Places::one(messaging_trait::Address::of(room.clone())),
+                page: PageRequest::first(1),
+            };
+            let head = host.query(head).await.ok();
+            let head = head.and_then(|heads| heads.items.first()?.read());
+            if head.and_then(|head| head.sealed).unwrap_or(false) {
                 return;
             }
+            let post = messaging_trait::act::Post(messaging_trait::Post {
+                at: messaging_trait::Address::in_thread(room, place.thread),
+                message_id,
+                said: messaging_trait::Said::typed(&link),
+                author: None,
+            });
             let posted = host.act(post).await;
             let _ = view.update(cx, |view, cx| {
                 if let Some(why) = refused(&posted) {
@@ -637,7 +628,7 @@ impl Huddle {
         let Some(place) = call.place.clone() else {
             return;
         };
-        let Some(voice) = self.speech.runs_as().map(str::to_owned) else {
+        let Some(voice) = self.speech.program().map(str::to_owned) else {
             return;
         };
         let id = call.id.clone();
@@ -651,7 +642,8 @@ impl Huddle {
                 message_id: asked,
                 reader: None,
             };
-            let room = messaging_trait::Address::of(chat_contract::room(&place.channel));
+            let keeper = host.seat(rooms_trait::NAME).await?;
+            let room = messaging_trait::Address::of(rooms_trait::room(&keeper, &place.channel));
             let began = host.query(began).await?.filter(|said| said.at == room);
             Ok(began.map(|said| said.seq))
         };
@@ -687,7 +679,7 @@ impl Huddle {
             track: huddle_contract::voice_track(me),
             to: voice,
             hears: vec![huddle_contract::MICROPHONES.to_owned()],
-            tracks: vec![huddle_contract::words_track(me)],
+            tracks: vec![voice_agents_trait::words_track(me)],
         };
         let call = lent.call.clone();
         let task = cx
@@ -717,7 +709,7 @@ impl Huddle {
     }
 
     pub(crate) fn voice_told(&mut self, told: &view::FrameAsked, cx: &mut Context<Self>) {
-        if told.kind == huddle_contract::VOICE_LEFT {
+        if told.kind == voice_agents_trait::VOICE_LEFT {
             let why = String::from_utf8_lossy(&told.body).into_owned();
             self.voice_left(&why, cx);
         }
@@ -1102,14 +1094,14 @@ impl Huddle {
 
     pub(crate) fn read_invitable(&mut self, cx: &mut Context<Self>) {
         let read = |reading: &Reading, after| {
-            let people = reading.host().query(identity_contract::ask::Among {
-                sort: Sort::Person,
+            let people = reading.host().query(identity_role::ask::Find {
+                which: identity_role::Which::Of(Sort::Person),
                 page: PageRequest::resume(after, store::LISTED),
             });
             async move {
-                let people = people.await?;
-                let faces = people.items.iter().filter_map(|face| face.read());
-                Ok::<_, Error>((faces.collect(), people.next))
+                let people = people.await?.accounts;
+                let known = people.items.iter().filter_map(|known| known.read());
+                Ok::<_, Error>((known.collect(), people.next))
             }
         };
         self.invitable = Some(Paged::new(read, |view| view.invitable.as_mut(), cx));
@@ -1621,7 +1613,7 @@ impl Huddle {
                 true => self.follow_pointer(id, who, cx),
                 false => self.drop_pointer(who),
             }
-        } else if announce.name == huddle_contract::words_track(who) {
+        } else if announce.name == voice_agents_trait::words_track(who) {
             match announce.up {
                 true => {
                     let id = call.id.clone();

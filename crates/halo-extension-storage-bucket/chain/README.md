@@ -17,9 +17,9 @@ storage-folder on that computer.
 2. **Put this program on a computer** that is always on. halo's guide, `## Put a program to work on a computer`,
    says how: its owner sends one `place`, with `callers` `"everyone"`, since the whole network calls it. Any
    computer does, a small one too, because what it takes in goes on to the bucket.
-3. **The computer's owner fills the form in**: **Add storage** on Nodes, `duck://example-0a1b2c3d/halo`. That one
-   press does step 2 and tries the bucket. It then has the validators asked to list it, or votes for that itself
-   where the owner holds a vote, so of step 5 only `copies` is left.
+3. **The computer's owner fills the form in**: **Add storage** on Storage, `duck://example-0a1b2c3d/blobs`. That
+   one press does step 2, tries the bucket and has whoever approves changes here asked to list it, so of step 5
+   only `copies` is left. Where the owner approves changes too, the form asks for that with it.
 
    | field | what goes in |
    |---|---|
@@ -57,8 +57,8 @@ somebody emptied all show there.
 
 ## Links
 
-`duck://example-0a1b2c3d/halo` opens Nodes. Its **Storage** shows each storage, whether it works, how much it has
-and how many must have a file before validators delete it.
+`duck://example-0a1b2c3d/blobs` opens Storage, which shows each storage, whether it works, how much it has and how
+many must have a file before validators delete it, and `duck://example-0a1b2c3d/blobs/storage/<name>` one of them.
 
 # Inside storage-bucket
 

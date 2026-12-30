@@ -1,11 +1,12 @@
 //! What a channel brings asked for as one vote: the publisher's word that it goes together, what the
 //! follower waits for, what it asks, and what it leaves out.
+use ::program::LeftOut;
 use ::program::Work;
 use abi::version::Version;
-use halo_contract::{Capability, Grants};
+use halo_role::{Capability, Permitted};
 use release_protocol::Bundled;
-use valset_contract::protocol::Upgrade;
-use valset_contract::{Begin, Part, WebUpdate};
+use validators_role::protocol::Upgrade;
+use validators_role::{Begin, Part, Request, WebUpdate};
 
 use super::*;
 
@@ -21,6 +22,7 @@ const TAKES_A_SEAT: BlobId = BlobId::Sha256([26; 32]);
 const ASKS_THAT_SEAT: BlobId = BlobId::Sha256([27; 32]);
 const TAKES_A_SEAT_AND_CALLS_THIS_BOARD: BlobId = BlobId::Sha256([28; 32]);
 const TAKES_A_SEAT_AND_ASKS_THIS_BOARD: BlobId = BlobId::Sha256([29; 32]);
+const LETS_NOTHING_DO_MORE: BlobId = BlobId::Sha256([35; 32]);
 /// Nobody fills it here. The code TAKES_A_SEAT answers its trait, and FILLS_A_NEW_ROLE none.
 const SEAT: &str = "gone";
 
@@ -28,11 +30,13 @@ thread_local! {
     static HAS_A_ROW: Cell<bool> = const { Cell::new(false) };
 }
 
-fn halo_role(_: Env, request: &[u8]) -> Result<Vec<u8>, Error> {
-    use halo_contract::{Query, Reply};
+fn asks_halo(_: Env, request: &[u8]) -> Result<Vec<u8>, Error> {
+    use halo_role::{Query, Reply};
     let reply = match decoded::<Query>(request)? {
-        Query::Grants { .. } => Reply::Grants(HAS_A_ROW.get().then(Grants::default)),
-        Query::Optional { .. } => Reply::Optional(Vec::new()),
+        Query::Permits { programs, .. } => {
+            let row = HAS_A_ROW.get().then(|| Open::of(&Permitted::default()));
+            Reply::Permits(programs.iter().map(|_| row.clone()).collect())
+        }
         other => return Err(Error::new(code::UNSUPPORTED, format!("{other:?}"))),
     };
     Ok(abi::encode(&reply))
@@ -117,13 +121,14 @@ fn follows() -> MockHost {
     }
     host.borrow_mut()
         .siblings
-        .insert("halo".into(), Box::new(halo_role));
+        .insert("halo".into(), Box::new(asks_halo));
     follow(&host, STABLE, false);
     was_released(&host.exec(base()), LINK, STABLE, LIVE_OLDER);
     LIVE_CODE.set(LIVE_OLDER);
     BOARD_CODE.set(Some(LIVE));
     RULES.set(IN_FORCE);
     HAS_A_ROW.set(false);
+    HALO_CODE.set(None);
     host
 }
 
@@ -156,7 +161,7 @@ pub(super) fn hears_they_go_together(host: &MockHost, note: &str) {
     }
 }
 
-pub(super) fn asked_of_the_validators(host: &MockHost) -> Vec<valset_contract::Op> {
+pub(super) fn asked_of_the_validators(host: &MockHost) -> Vec<validators_role::Op> {
     let asked = sent_to(&host.take_emitted(), "valset").into_iter();
     asked.map(|(_, op)| decoded(&op).unwrap()).collect()
 }
@@ -174,7 +179,7 @@ fn the_one_ask(host: &MockHost) -> (Motion, String) {
 
 fn the_one_request(host: &MockHost) -> (Motion, String) {
     match asked_of_the_validators(host).as_slice() {
-        [valset_contract::Op::Ask { motion, note }] => (motion.clone(), note.clone()),
+        [validators_role::Op::Propose { motion, note, .. }] => (motion.clone(), note.clone()),
         other => panic!("one ask: {other:?}"),
     }
 }
@@ -182,7 +187,7 @@ fn the_one_request(host: &MockHost) -> (Motion, String) {
 fn steps(role: &str, op: &[u8]) -> Vec<programs::Step> {
     assert_eq!(role, abi::role::PROGRAMS);
     match decoded(op).unwrap() {
-        programs::Op::ScheduleTogether { blocks, changes } => {
+        programs::Op::Schedule { blocks, changes } => {
             assert_eq!(blocks, programs::NOTICE);
             changes
         }
@@ -406,7 +411,7 @@ fn who_needs_the_new_code_of_an_app_is_told_of_only_where_no_release_here_brings
 
 /// board's release needs chat's, which may be older than what runs, and the web app's comes with them.
 /// Answers what valset is asked, each with the number release knows its answer by.
-fn asks_for_what_may_be_older(host: &MockHost) -> Vec<(u64, valset_contract::Op)> {
+fn asks_for_what_may_be_older(host: &MockHost) -> Vec<(u64, validators_role::Op)> {
     came_by_hand(host, LIVE_OLDER);
     arrives(host, 1, board(CALLS_THIS_CHAT), CALLS_THIS_CHAT);
     arrives(host, 2, chat(NEW, Params::Kept), NEW);
@@ -416,9 +421,9 @@ fn asks_for_what_may_be_older(host: &MockHost) -> Vec<(u64, valset_contract::Op)
     sent.map(|(seq, op)| (seq, decoded(&op).unwrap())).collect()
 }
 
-fn motion_and_note(asked: &valset_contract::Op) -> (&Motion, &str) {
+fn motion_and_note(asked: &validators_role::Op) -> (&Motion, &str) {
     match asked {
-        valset_contract::Op::Ask { motion, note } => (motion, note),
+        validators_role::Op::Propose { motion, note, .. } => (motion, note),
         other => panic!("{other:?}"),
     }
 }
@@ -501,28 +506,9 @@ fn what_may_be_older_and_needs_newer_rules_is_asked_for_as_those_begin() {
 }
 
 #[test]
-fn a_seat_is_given_only_once_a_programs_program_runs_that_tells_it_from_an_office() {
-    let host = follows();
-    PROGRAMS_IS_OLDER.set(true);
-    a_seat_and_who_asks_there(&host);
-    hears_they_go_together(&host, "Rooms open faster.");
-    assert_eq!(told_and_not_asked(&host), []);
-
-    PROGRAMS_IS_OLDER.set(false);
-    let ended = programs::ChangeEnded {
-        height: 1,
-        program: programs::PROGRAM.into(),
-        unlanded: None,
-    };
-    let lands = programs_says(programs::PROGRAM, ENDED_KIND, abi::encode(&ended));
-    release_hears(&host, lands);
-    both_are_asked_for(&host);
-}
-
-#[test]
 fn new_code_of_release_asks_for_what_the_code_before_it_left_out() {
     let host = follows();
-    PROGRAMS_IS_OLDER.set(true);
+    UNDONE.set(Some(TAKES_A_SEAT));
     a_seat_and_who_asks_there(&host);
     hears_they_go_together(&host, "Rooms open faster.");
     assert_eq!(asked_of_the_validators(&host), []);
@@ -531,7 +517,7 @@ fn new_code_of_release_asks_for_what_the_code_before_it_left_out() {
         crate::state::HELD_FOR.remove(&rows, &held);
     }
 
-    PROGRAMS_IS_OLDER.set(false);
+    UNDONE.set(None);
     for asks_anew in [true, false] {
         new_code_of_release_lands(&host);
         match asks_anew {
@@ -564,11 +550,11 @@ fn installs_by_itself() -> MockHost {
 
 fn set_by_release(sent: &[Emitted]) -> Vec<Change> {
     let ops = sent_to(sent, "programs").into_iter();
-    ops.filter_map(|(_, op)| match decoded(&op).unwrap() {
-        programs::Op::ScheduleAfter { scheduled, .. } => Some(scheduled.change),
+    let scheduled = ops.filter_map(|(_, op)| match decoded(&op).unwrap() {
+        programs::Op::Schedule { changes, .. } => Some(changes),
         _ => None,
-    })
-    .collect()
+    });
+    scheduled.flatten().map(|step| step.change).collect()
 }
 
 #[test]
@@ -728,13 +714,9 @@ fn releases_that_need_each_other_install_all_or_none_where_the_channel_is_automa
         decoded::<programs::Op>(&sent.message.payload).unwrap()
     });
     let at = base().height + programs::NOTICE;
-    let set = |step: programs::Step| programs::Op::ScheduleAfter {
-        scheduled: programs::Scheduled {
-            height: at,
-            change: step.change,
-        },
-        expected: step.expected,
-        after: step.after,
+    let set = |step: programs::Step| programs::Op::Schedule {
+        blocks: programs::NOTICE,
+        changes: vec![step],
     };
     let both = [
         set(step(BOARD, CALLS_THIS_CHAT, LIVE_OLDER, &[CHAT])),
@@ -764,10 +746,10 @@ fn who_asks_at_a_seat_installs_by_itself_once_the_vote_gave_it() {
         ..base().from_program(SUBSCRIPTIONS, None)
     };
     run(&host, filled, chat_ended((1, TAKES_A_SEAT), None)).unwrap();
-    let Some(programs::Op::ScheduleAfter { scheduled, .. }) = set_sent(&host) else {
+    let Some(programs::Op::Schedule { changes, .. }) = set_sent(&host) else {
         panic!("who asks there is put in");
     };
-    assert_eq!(scheduled.change, sets(BOARD, ASKS_THAT_SEAT));
+    assert_eq!(changes[0].change, sets(BOARD, ASKS_THAT_SEAT));
 }
 
 #[test]
@@ -894,7 +876,7 @@ fn who_implements_a_trait_is_set_before_who_asks_by_it() {
     let host = who_asks_by_a_trait_and_who_implements_it(TAKES_A_SEAT_AND_CALLS_THIS_BOARD);
     let sent = sent_to(&host.take_emitted(), "programs").into_iter();
     let set = sent.map(|(_, op)| match decoded(&op).unwrap() {
-        programs::Op::ScheduleAfter { scheduled, .. } => scheduled.change.program().to_owned(),
+        programs::Op::Schedule { changes, .. } => changes[0].change.program().to_owned(),
         other => panic!("{other:?}"),
     });
     assert_eq!(set.collect::<Vec<_>>(), [CHAT, BOARD]);
@@ -1034,23 +1016,19 @@ fn both_go_by_one_vote(host: &MockHost, both: [programs::Step; 2]) {
 
 #[test]
 fn releases_that_need_each_other_go_by_one_vote_where_programs_does_not_land_them_as_one() {
-    for programs_is_older in [false, true] {
-        let host = installs_by_itself();
-        RULES.set(AS_ONE - u64::from(!programs_is_older));
-        PROGRAMS_IS_OLDER.set(programs_is_older);
-        arrives(
-            &host,
-            2,
-            chat(CALLS_THIS_BOARD, Params::Kept),
-            CALLS_THIS_BOARD,
-        );
-        let both = [
-            step(BOARD, CALLS_THIS_CHAT, LIVE_OLDER, &[CHAT]),
-            step(CHAT, CALLS_THIS_BOARD, LIVE_OLDER, &[BOARD]),
-        ];
-        both_go_by_one_vote(&host, both);
-        PROGRAMS_IS_OLDER.set(false);
-    }
+    let host = installs_by_itself();
+    RULES.set(AS_ONE - 1);
+    arrives(
+        &host,
+        2,
+        chat(CALLS_THIS_BOARD, Params::Kept),
+        CALLS_THIS_BOARD,
+    );
+    let both = [
+        step(BOARD, CALLS_THIS_CHAT, LIVE_OLDER, &[CHAT]),
+        step(CHAT, CALLS_THIS_BOARD, LIVE_OLDER, &[BOARD]),
+    ];
+    both_go_by_one_vote(&host, both);
 }
 
 #[test]
@@ -1316,12 +1294,12 @@ fn a_core_nothing_was_said_of_is_asked_for_by_its_own_note_and_not_by_what_was_l
     let [rules, core] = asked_of_the_validators(&host).try_into().unwrap();
     assert!(matches!(
         rules,
-        valset_contract::Op::Ask {
+        validators_role::Op::Propose {
             motion: Motion::Begin(_),
             ..
         }
     ));
-    let valset_contract::Op::Ask { note, .. } = core else {
+    let validators_role::Op::Propose { note, .. } = core else {
         panic!("{core:?}");
     };
     assert_eq!(note, core_note);
@@ -1406,21 +1384,27 @@ fn later_rules() -> Begin {
 }
 
 fn people_are_asked_for(motion: &Motion, by: AccountNumber) {
-    let asked = valset_contract::Asked {
-        motion: Open::of(motion),
+    let asked = Request {
         by,
         note: String::new(),
         waits_on: Vec::new(),
         declined: Vec::new(),
     };
-    RULES_ASKED.set(Some(asked));
+    RULES_ASKED.set(Some(VoteStands {
+        id: Vec::new(),
+        motion: Some(Open::of(motion)),
+        voters: Vec::new(),
+        from: None,
+        asked: Some(asked),
+        passed: None,
+    }));
 }
 
 /// The rules release has people asked for, which valset keeps from then on.
 fn asked_to_begin(host: &MockHost) -> Vec<Begin> {
     let asked = asked_of_the_validators(host).into_iter();
     let begins = asked.map(|asked| match asked {
-        valset_contract::Op::Ask {
+        validators_role::Op::Propose {
             motion: Motion::Begin(begin),
             ..
         } => {
@@ -1687,6 +1671,40 @@ fn an_update_leaves_a_new_power_to_the_owner_of_each_computer_that_may_run_it_al
     assert!(matches!(motion, Motion::Role { .. }), "{motion:?}");
 }
 
+/// Fills the role `halo`, and has nobody let a program do more on computers.
+struct LetsNothingDoMore;
+
+impl Program for LetsNothingDoMore {
+    const NAME: &'static str = HALO;
+    type Op = ();
+    type Query = ();
+    type Reply = ();
+    const TABLES: &'static [::program::schema::Table] = &[];
+    const LEAVES_OUT: &'static [LeftOut] = &[LeftOut::of::<halo_role::Contract>("permitting")];
+
+    fn query(_: &::program::QueryCtx, (): ()) -> Result<(), Error> {
+        Ok(())
+    }
+}
+
+#[test]
+fn an_update_asks_for_no_power_where_nobody_can_vote_on_one() {
+    let host = follows();
+    let fills_halo = ::program::schema::interface::<LetsNothingDoMore>();
+    let blob = abi::Blob {
+        kind: programs::CODE_KIND.to_owned(),
+        body: module_declaring(&fills_halo, Some(Vec::new()), None),
+    };
+    host.borrow_mut().blobs.insert(LETS_NOTHING_DO_MORE, blob);
+    HALO_CODE.set(Some(LETS_NOTHING_DO_MORE));
+    arrives(&host, 1, chat(CALLS_OUT, Params::Kept), CALLS_OUT);
+    hears_they_go_together(&host, "Links show a picture.");
+    let (motion, note) = the_one_ask(&host);
+    assert_eq!(note, "Links show a picture.");
+    let only = [step(CHAT, CALLS_OUT, LIVE_OLDER, &[])];
+    assert_eq!(programs_asked_for(&motion), only);
+}
+
 #[test]
 fn an_ask_that_was_refused_says_why_and_is_made_again_with_the_next_word() {
     let host = follows();
@@ -1772,7 +1790,7 @@ fn what_the_validators_program_refused_to_ask_is_asked_again_as_that_program_cha
     chat_ends(&host, (1, LIVE_OLDER), None);
     assert_eq!(asked_of_the_validators(&host), []);
     the_validators_program_changes(&host);
-    let again: valset_contract::Op = decoded(&sent[0].1).unwrap();
+    let again: validators_role::Op = decoded(&sent[0].1).unwrap();
     assert_eq!(asked_of_the_validators(&host), [again]);
     assert_eq!(coming(&host).refused, None);
     the_validators_program_changes(&host);

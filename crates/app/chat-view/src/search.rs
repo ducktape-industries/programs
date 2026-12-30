@@ -1,9 +1,7 @@
 //! Search: the rooms whose names hold it, from the rooms the view holds; and messages, a screenful
 //! a page, by `#tag` or by every word, Show more reading the page after.
-use std::collections::BTreeSet;
-
 use crate::ChannelInfo;
-use conversations_contract::MsgRow;
+use messaging_trait::Message;
 use view::prelude::*;
 
 use crate::queries::search_hits;
@@ -12,6 +10,13 @@ use crate::{Chat, Hits, Search};
 fn screenful(cx: &App) -> usize {
     let row = design::height::ROW as f32;
     cx.measure(move |size| (f32::from(size.height) / row).ceil() as usize + 1)
+}
+
+/// What a person reads for the place a hit was said at, as the answer that holds it says: what chat calls
+/// the hits said outside its rooms.
+pub(crate) fn said_in(row: &Message) -> Option<&str> {
+    let label = row.place.as_ref()?.label.as_ref()?;
+    Some(&label.title)
 }
 
 impl Chat {
@@ -25,16 +30,14 @@ impl Chat {
     }
 
     pub(crate) fn search_now(&mut self, cx: &mut Context<Self>) {
-        let (text, viewer) = (self.search.query.clone(), self.viewer());
-        let host = cx.host();
+        let (host, text) = (cx.host(), self.search.query.clone());
         let screenful = screenful(cx);
         (self.search.paging, self.search.refused) = (None, None);
         // the bar drawn over the hits while this read runs goes even when it answers the same
         cx.load_then(
             self,
             async move {
-                let (rows, next_after) =
-                    search_hits(host, text, None, viewer, None, screenful).await?;
+                let (rows, next_after) = search_hits(host, text, None, screenful).await?;
                 Ok(Hits {
                     rows,
                     has_more: next_after.is_some(),
@@ -42,10 +45,7 @@ impl Chat {
                 })
             },
             |chat| &mut chat.search.hits,
-            |chat, cx| {
-                chat.read_hit_titles(cx);
-                cx.notify();
-            },
+            |_, cx| cx.notify(),
         );
     }
 
@@ -67,9 +67,8 @@ impl Chat {
         if self.search.paging.is_some() {
             return;
         }
-        let (text, viewer) = (self.search.query.clone(), self.viewer());
-        let screenful = screenful(cx);
-        let more = search_hits(cx.host(), text, None, viewer, Some(after), screenful);
+        let text = self.search.query.clone();
+        let more = search_hits(cx.host(), text, Some(after), screenful(cx));
         self.search.refused = None;
         cx.notify();
         self.search.paging = Some(cx.land(more, |chat, result, cx| {
@@ -96,25 +95,14 @@ impl Chat {
                 hits.has_more = next_after.is_some();
                 hits.next_after = next_after;
             }
-            chat.read_hit_titles(cx);
         }));
     }
 
-    fn read_hit_titles(&mut self, cx: &mut Context<Self>) {
-        let hits = self.search.hits.ready().into_iter();
-        let places: BTreeSet<String> = hits
-            .flat_map(|hits| hits.rows.iter().map(crate::place::of))
-            .collect();
-        for place in places {
-            self.read_place_title(&place, cx);
-        }
-    }
-
     /// What a hit says, with each account it mentions by name.
-    pub(crate) fn hit_words(&self, row: &MsgRow) -> String {
-        let said = conversations_contract::document::one_line(&row.blocks, self.names());
+    pub(crate) fn hit_words(&self, row: &Message) -> String {
+        let said = conversation::document::one_line(&row.blocks, self.names());
         match said.is_empty() {
-            true => row.text.clone(),
+            true => messaging_trait::plain_text(&row.blocks),
             false => said,
         }
     }

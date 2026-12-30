@@ -6,6 +6,8 @@ use std::collections::{BTreeMap, BTreeSet};
 use email_contract::{ASKED, Mailbox, MailboxId, Name, PageRequest, Thread, ask};
 use email_sealed::{Contents, Keys};
 use futures::future::join_all;
+use ownership_role::ask::GroupWith;
+use ownership_role::{WhichGroup, lists_any};
 use view::host::Page;
 use view::prelude::*;
 
@@ -27,11 +29,8 @@ pub(crate) async fn addresses(host: Host, me: u64) -> Result<Vec<Mailbox>, Error
 
 /// Every address of the network, for one who owns it: nobody else is shown them.
 pub(crate) async fn every_address(host: Host, me: u64) -> Result<Option<Vec<Mailbox>>, Error> {
-    let Some(group) = host.query(ownership_contract::ask::Owners).await? else {
-        return Ok(None);
-    };
-    let asked = ownership_contract::ask::InGroup { group, account: me };
-    match host.query(asked).await? {
+    let owners = host.query(GroupWith::listing(WhichGroup::Owners, me));
+    match lists_any(owners.await?) {
         true => email_sealed::mailboxes(&host, None).await.map(Some),
         false => Ok(None),
     }

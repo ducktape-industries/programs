@@ -167,6 +167,20 @@ fn a_foundings_namespace_is_held_by_its_founders_key_once_the_founder_has_an_acc
 }
 
 #[test]
+fn an_identity_that_answers_nothing_keeps_no_change_of_a_program_from_going_on() {
+    let founder = Founder {
+        scheme: Scheme::Ed25519,
+        key: FOUNDER.to_vec(),
+    };
+    let (store, code) = founded(Some(founder), &["lab"]);
+    let broken = |_: Env, _: &[u8]| Err(Error::new(code::WRONG_STATE, "it answers nothing"));
+    let identity = MockHost::role(abi::role::IDENTITY);
+    let answers = Box::new(broken);
+    store.borrow_mut().siblings.insert(identity, answers);
+    run(&store, vote(), set("lab/game", code)).unwrap();
+}
+
+#[test]
 fn a_founding_with_no_founder_leaves_its_namespaces_to_the_vote() {
     let (store, code) = founded(None, &["lab"]);
     assert_eq!(holder_of_namespace(&store, "lab"), Some(Holder::Vote));
@@ -195,8 +209,9 @@ fn a_founding_that_names_a_view_as_a_program_or_as_another_view_is_refused() {
     }
 }
 
-#[test]
-fn a_founder_who_replaces_their_first_key_still_holds_what_was_given_to_it() {
+/// A founding that gives its founder's key `lab`, whose founder then replaced that key, before or after an
+/// op came to this program, and a stranger who made an account with the old one.
+fn replaced(settles: bool) -> (MockHost, BlobId, [AccountNumber; 2]) {
     let key = Founder {
         scheme: Scheme::Ed25519,
         key: FOUNDER.to_vec(),
@@ -207,6 +222,9 @@ fn a_founder_who_replaces_their_first_key_still_holds_what_was_given_to_it() {
         signature == [namespace, message].concat()
     }));
     let founder = created(&identity, &FOUNDER);
+    if settles {
+        run(&store, by(BEN), Op::Fold).unwrap();
+    }
     let consent = identity::Admission {
         network: MockHost::env(identity::PROGRAM).chain_id,
         scheme: Scheme::Ed25519,
@@ -233,13 +251,19 @@ fn a_founder_who_replaces_their_first_key_still_holds_what_was_given_to_it() {
     };
     let own = MockHost::env(identity::PROGRAM).signed(FOUNDER.to_vec(), Some(founder));
     identity::Identity::execute(&identity.exec(own), drop).unwrap();
+    let stranger = created(&identity, &FOUNDER);
+    assert_ne!(stranger, founder);
+    (store, code, [founder, stranger])
+}
+
+#[test]
+fn a_founder_who_replaces_their_first_key_still_holds_what_was_given_to_it() {
+    let (store, code, [founder, stranger]) = replaced(true);
     assert_eq!(
         holder_of_namespace(&store, "lab"),
         Some(Holder::Account(founder))
     );
     run(&store, by(founder), set("lab/game", code)).unwrap();
-    let stranger = created(&identity, &FOUNDER);
-    assert_ne!(stranger, founder);
     assert_eq!(
         refused(&store, by(stranger), set("lab/other", code)),
         code::UNAUTHORIZED
@@ -248,6 +272,19 @@ fn a_founder_who_replaces_their_first_key_still_holds_what_was_given_to_it() {
         refused(&store, by(stranger), hand("lab", Holder::Account(stranger))),
         code::UNAUTHORIZED
     );
+}
+
+#[test]
+fn a_founders_key_replaced_before_any_op_came_is_nobodys_until_the_vote_hands_on_what_it_held() {
+    let (store, code, [founder, stranger]) = replaced(false);
+    for account in [founder, stranger] {
+        assert_eq!(
+            refused(&store, by(account), set("lab/game", code)),
+            code::UNAUTHORIZED
+        );
+    }
+    run(&store, vote(), hand("lab", Holder::Account(founder))).unwrap();
+    run(&store, by(founder), set("lab/game", code)).unwrap();
 }
 
 #[test]

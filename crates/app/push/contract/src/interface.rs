@@ -1,29 +1,11 @@
-//! What the push role keeps of a network's route and of each enrolled device, as a device reads it
-//! back. Whatever program a network seats at the role answers with these.
+//! How notices leave a network, as its people read it: what wakes a phone, the route that was asked for,
+//! and the batch handed to the relay last.
 use abi::NetworkId;
 use abi::carrier::crosspond::LinkId;
 use abi::open::Open;
 use borsh::{BorshDeserialize, BorshSchema, BorshSerialize};
 
-use crate::Key;
-
-pub const ROLE: &str = notifications_contract::CARRIER;
-
-/// The app publisher's relay as a route names it: where it answers, the key a device seals its
-/// provider token to, and the key a browser subscribes with, none where it reaches no browser.
-#[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
-pub struct RelayAt {
-    pub at: String,
-    pub key: Key,
-    pub web: Option<Vec<u8>>,
-}
-
-#[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
-pub struct Routed {
-    pub link: Option<LinkId>,
-    pub key: Key,
-    pub relay: RelayAt,
-}
+use crate::{Key, RelayAt};
 
 /// How notices reach devices whose app is closed, while they do: the sending key, held by a computer
 /// this program runs on, and the network whose relay they go through, none for a relay of this
@@ -80,10 +62,10 @@ pub enum Stands {
     Failed { why: String } = 2,
 }
 
+/// Through which notice a device of an account's showed them last, and that device's key, where one signed
+/// it.
 #[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
-pub struct Registration {
-    pub generation: u64,
-    pub sender: Key,
-    pub order: u64,
-    pub sealed: Vec<u8>,
+pub struct Received {
+    pub through: u64,
+    pub on: Option<Vec<u8>>,
 }

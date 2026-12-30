@@ -78,7 +78,7 @@ what that is before you ask.
    {"place": {"node": "<key>", "program": "ducktape-industries/acp", "does": ["command"], "callers": {"named": [12]}}}
    ```
 
-   Both are halo's. `command` is the one `set_up` answered, as it stands there, and `callers` the person's own number.
+   Both are halo's. `command` is the one `set_up` answered, as it stands there.
    Nothing says which agent runs by which command: acp finds the command itself, among those the person who manages the
    agent approved. So they have to manage it when somebody writes to it; hand it over if you made it (identity's
    `set_manager`), and they have to say that they want it. Leave `place` out where acp runs on that computer
@@ -410,11 +410,11 @@ The agent waits for each call it makes, as its own client has it, until one of t
 before the other two:
 
 - the result;
-- three blocks, where whoever asked for the turn said that it goes on without that call (the trait's `UnderWay`), which
+- three blocks, where whoever asked for the turn said that it goes on without that call (`Returned` with no result), which
   harness says as the agent's settings have it (harness, "An agent whose turns are whole"). Most calls are back by then,
   and one that is costs the agent no step in which it only learns that it waits;
-- 45 seconds, because the clients agents use give a call up after a minute. The computer says so itself (the op
-  `UnderWay`).
+- 45 seconds, because the clients agents use give a call up after a minute. The computer says so itself (acp's
+  own op `UnderWay`).
 
 In the last two cases the agent is answered that the call goes on, by its number, and the answer says so too
 (`under_way`). The call stands in `under-way/`, and the computer looks for its result at every block. Once that is there,
@@ -460,7 +460,7 @@ answer.
 
 The step is taken on somebody's computer with their sign-in, so the person asked is whoever had approved the command as
 the turn came to it (`Handed.by`), and nobody else's answer counts. They say yes in person, never through somebody they
-entrusted (identity's `ActFor`), who may say no for them. Where they agreed ahead to whatever that agent asks of them
+entrusted (identity's `ActAs`), who may say no for them. Where they agreed ahead to whatever that agent asks of them
 (`AgreeAhead`) acp asks nobody and tells the command yes (`is_agreed`). They may agree so from such a question: acp says
 by the `ahead` trait which agent's step it is (`questions::for_whom`), and approvals offers it beside Approve. What acp
 asks by itself, such as to approve a file that changed, waits for their press all the same: no agent of theirs asks it.

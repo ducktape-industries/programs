@@ -1,0 +1,330 @@
+{
+  "account_number": [
+    "account {number}",
+    "계정 {number}"
+  ],
+  "add": [
+    "Add",
+    "추가"
+  ],
+  "add_people_by_name_or": [
+    "Add people by name or account number, or a program by its name.",
+    "사람은 이름이나 계정 번호로, 프로그램은 이름으로 추가하세요."
+  ],
+  "add_someone_it_lets_write": [
+    "Add someone it lets write",
+    "쓸 수 있게 할 상대 추가"
+  ],
+  "adding": [
+    "Adding",
+    "추가하는 중"
+  ],
+  "anyone": [
+    "Anyone",
+    "누구나"
+  ],
+  "cancel": [
+    "Cancel",
+    "취소"
+  ],
+  "count_of_items": [
+    "{count, plural, one {# item} other {# items}}",
+    "항목 {count}개"
+  ],
+  "counted_items": [
+    "{counted}+ items",
+    "항목 {counted}개 이상"
+  ],
+  "counting_items_on_it": [
+    "Counting the items on it",
+    "여기에 연결된 항목을 세는 중"
+  ],
+  "create_policy": [
+    "Create policy",
+    "정책 만들기"
+  ],
+  "edit": [
+    "Edit",
+    "편집"
+  ],
+  "edit_name": [
+    "Edit {name}",
+    "{name} 편집"
+  ],
+  "enter_name_account_number_or": [
+    "Enter a name, an account number or a program.",
+    "이름이나 계정 번호, 프로그램을 입력하세요."
+  ],
+  "everything": [
+    "Everything",
+    "전체"
+  ],
+  "everything_in_program": [
+    "Everything in {program}",
+    "{program} 전체"
+  ],
+  "group_id": [
+    "Group #{id}",
+    "그룹 #{id}"
+  ],
+  "in_use_hint": [
+    "In use · {hint}",
+    "사용 중 · {hint}"
+  ],
+  "inherit": [
+    "Inherit",
+    "물려받기"
+  ],
+  "inherit_scope": [
+    "Inherit · {scope}",
+    "물려받기 · {scope}"
+  ],
+  "items_in_text": [
+    "items",
+    "항목"
+  ],
+  "items_moved": [
+    "Items moved",
+    "항목을 옮겼습니다"
+  ],
+  "its_items_follow_to_now": [
+    "Its items follow #{to} now.",
+    "이제 이 항목들에는 #{to} 정책이 적용됩니다."
+  ],
+  "kept_from_through": [
+    "{kept} · from #{through}",
+    "{kept} · #{through}에서 옴"
+  ],
+  "managed_by": [
+    "Managed by",
+    "관리자"
+  ],
+  "members": [
+    "Members",
+    "멤버"
+  ],
+  "members_in_text": [
+    "members",
+    "멤버"
+  ],
+  "message_by_author": [
+    "A message by {author}",
+    "{author}의 메시지"
+  ],
+  "more_than_one_account_has": [
+    "More than one account has that name. Add it by its number.",
+    "같은 이름의 계정이 둘 이상입니다. 번호로 추가하세요."
+  ],
+  "move_everything_on_it_to": [
+    "Move everything on it to…",
+    "여기 있는 것을 모두 옮기기…"
+  ],
+  "move_everything_on_name": [
+    "Move everything on {name}",
+    "{name}에 있는 것을 모두 옮기기"
+  ],
+  "name": [
+    "Name",
+    "이름"
+  ],
+  "name_account_number_or_program": [
+    "Name, account number or program",
+    "이름, 계정 번호 또는 프로그램"
+  ],
+  "name_built_in": [
+    "{name} (built in)",
+    "{name}(기본 제공)"
+  ],
+  "name_policy": [
+    "Name the policy.",
+    "정책의 이름을 정하세요."
+  ],
+  "new_items_use": [
+    "New items use",
+    "새 항목에 쓸 정책"
+  ],
+  "new_policy": [
+    "New policy",
+    "새 정책"
+  ],
+  "no_account_or_program_has": [
+    "No account or program has that name or number.",
+    "그런 이름이나 번호를 가진 계정이나 프로그램이 없습니다."
+  ],
+  "no_items_are_linked_to": [
+    "No items are linked to it",
+    "연결된 항목이 없습니다"
+  ],
+  "no_longer_there": [
+    "No longer there",
+    "이제 없음"
+  ],
+  "no_one_is_in_this": [
+    "No one is in this group.",
+    "이 그룹에는 아무도 없습니다."
+  ],
+  "no_policies_yet_what_you": [
+    "No policies yet: only you may change what you own until you make one.",
+    "아직 정책이 없습니다. 하나를 만들 때까지 내 것은 나만 바꿀 수 있습니다."
+  ],
+  "no_policy_has_this_number": [
+    "No policy has this number.",
+    "이 번호의 정책이 없습니다."
+  ],
+  "on_it_now_items": [
+    "On it now: {items}.",
+    "지금 연결된 것: {items}."
+  ],
+  "one_you_cant_read": [
+    "One you can't read",
+    "읽을 수 없는 항목"
+  ],
+  "only_me": [
+    "Only me",
+    "나만"
+  ],
+  "ownership_holds_no_group_by": [
+    "Ownership holds no group by this number.",
+    "이 번호의 그룹이 없습니다."
+  ],
+  "owns_no_policies": [
+    "Owns no policies.",
+    "가진 정책이 없습니다."
+  ],
+  "pick_policy_they_move_to": [
+    "Pick the policy they move to. This one is removed once they have moved.",
+    "옮겨 갈 정책을 고르세요. 다 옮기면 이 정책은 없어집니다."
+  ],
+  "policies": [
+    "Policies",
+    "정책"
+  ],
+  "policies_belong_to_account": [
+    "Policies belong to an account, and you have none here yet.",
+    "정책은 계정에 딸려 있는데, 여기에는 아직 계정이 없습니다."
+  ],
+  "policies_in_text": [
+    "policies",
+    "정책"
+  ],
+  "policy_created": [
+    "Policy created",
+    "정책을 만들었습니다"
+  ],
+  "policy_id": [
+    "Policy #{id}",
+    "정책 #{id}"
+  ],
+  "policy_removed": [
+    "Policy removed",
+    "정책을 없앴습니다"
+  ],
+  "policy_says_who_may_change": [
+    "A policy says who may change what you own: your channels, messages, repositories, changes, reviews, models and agents' conversations. You always may.",
+    "정책은 채널, 메시지, 저장소, 변경, 리뷰, 모델, 에이전트의 대화처럼 내가 가진 것을 누가 바꿀 수 있는지 정합니다. 나는 언제나 바꿀 수 있습니다."
+  ],
+  "program_may_still_name_this": [
+    "A program may still name this policy in its own settings, such as an egress route; ownership doesn't list those.",
+    "프로그램이 egress 경로 같은 자체 설정에서 이 정책을 사용 중일 수 있습니다. 이런 설정은 ownership 목록에 표시되지 않습니다."
+  ],
+  "reading_group": [
+    "Reading the group",
+    "그룹 불러오는 중"
+  ],
+  "reading_its_policies": [
+    "Reading its policies",
+    "정책 불러오는 중"
+  ],
+  "reading_policy": [
+    "Reading the policy",
+    "정책을 불러오는 중"
+  ],
+  "reading_your_policies": [
+    "Reading your policies",
+    "정책 불러오는 중"
+  ],
+  "remove": [
+    "Remove",
+    "빼기"
+  ],
+  "remove_name": [
+    "Remove {name}",
+    "{name} 없애기"
+  ],
+  "removed_it_still_governs_items": [
+    "Removed, it still governs the items on it, nothing new links to it, and your defaults that name it are cleared. To move its items too, use Move everything on it to… instead.",
+    "없앤 뒤에도 여기에 연결된 항목은 계속 이 정책을 따르고, 새로 연결되는 것은 없으며, 이 정책을 쓰던 기본값은 비워집니다. 항목까지 옮기려면 대신 ‘여기 있는 것을 모두 옮기기…’를 쓰세요."
+  ],
+  "removed_its_items_are_on": [
+    "Removed · its items are on {to}",
+    "없앴습니다 · 항목은 {to}에 있습니다"
+  ],
+  "removing": [
+    "Removing",
+    "빼는 중"
+  ],
+  "retired": [
+    "Retired",
+    "폐기됨"
+  ],
+  "save": [
+    "Save",
+    "저장"
+  ],
+  "saved": [
+    "Saved",
+    "저장됨"
+  ],
+  "saving": [
+    "Saving",
+    "저장 중"
+  ],
+  "specific_people": [
+    "Specific people",
+    "정해 둔 상대"
+  ],
+  "team": [
+    "Team",
+    "팀"
+  ],
+  "under_this_policy": [
+    "Under this policy",
+    "이 정책이 적용되는 항목"
+  ],
+  "what_each_new_item_of": [
+    "What each new item of yours links to. A row left on Inherit takes the wider one's.",
+    "내 새 항목마다 연결되는 정책입니다. ‘물려받기’로 둔 줄은 더 넓은 범위의 것을 따릅니다."
+  ],
+  "what_it_is": [
+    "Who may change what people make here: your own policies and what your new items start on, and every policy and team by its link, with what lies under it.",
+    "여기서 만든 것을 누가 수정할 수 있는지 정합니다. 내 정책과 새로 만드는 항목에 적용할 정책을 다루고, 링크로 연 정책과 그룹에 딸린 항목을 보여 줍니다."
+  ],
+  "who_may_change_items_on": [
+    "Who may change items on it, besides you",
+    "나 말고 여기 있는 항목을 바꿀 수 있는 사람"
+  ],
+  "who_may_write_what_you": [
+    "Who may write what you own.",
+    "내 것을 누가 쓸 수 있는지 정합니다."
+  ],
+  "who_never_changes": [
+    "{who} · never changes",
+    "{who} · 바뀌지 않음"
+  ],
+  "who_removed_its_items_keep": [
+    "{who} · removed, its items keep it",
+    "{who} · 없앴지만 항목은 계속 따름"
+  ],
+  "working": [
+    "Working",
+    "처리 중"
+  ],
+  "you_have_no_other_policy": [
+    "You have no other policy to move them to. Make one first.",
+    "옮길 다른 정책이 없습니다. 먼저 하나를 만드세요."
+  ],
+  "your_policies": [
+    "Your policies",
+    "내 정책"
+  ]
+}

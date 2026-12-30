@@ -6,7 +6,7 @@ use abi::kernel;
 
 use crate::held;
 use crate::rules::{NAMES, close, owed, park, resolve, stopped, ticket};
-use crate::{Op, PROGRAM, Query, Reply};
+use crate::{Op, Open, PROGRAM, Query, Reply};
 
 pub struct Awaits;
 
@@ -100,6 +100,10 @@ impl Program for Awaits {
                 limit,
             } => Reply::Holders(held::holders(ctx, ticket, after, limit)?),
             Query::Waited { target, work } => Reply::Waited(held::waited(ctx, target, work)?),
+            Query::Waiting { on } => {
+                let call = held::waiting(ctx, on)?;
+                Reply::Waiting(call.map(|call| Open::of(&call)))
+            }
         })
     }
 }

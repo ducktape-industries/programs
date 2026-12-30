@@ -1,7 +1,7 @@
 //! Immutable batched reviews, mutable changes, and the shared per-repo item counter.
-use crate::read_contract::Revision;
 use ::program::Principal;
 use borsh::{BorshDeserialize, BorshSchema, BorshSerialize};
+use forge_trait::{Revision, Verdict};
 
 #[derive(
     Clone,
@@ -19,12 +19,6 @@ pub enum ChangeState {
     Open,
     Closed,
     Merged,
-}
-#[derive(Clone, Copy, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
-pub enum Verdict {
-    Approve,
-    RequestChanges,
-    Comment,
 }
 #[derive(
     Clone,

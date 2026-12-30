@@ -1,3 +1,5 @@
+use std::collections::BTreeSet;
+
 use borsh::BorshSchema;
 use borsh::schema::BorshSchemaContainer;
 
@@ -105,7 +107,7 @@ fn asks(ops: bool, queries: Option<&str>) -> Asked {
     Asked {
         program: "library".to_owned(),
         callee: Callee::Program("library".to_owned()),
-        ops,
+        ops: (!ops).then(BTreeSet::new),
         queries: queries.map(|routes| answers::read(routes.as_bytes()).unwrap()),
     }
 }
@@ -156,6 +158,23 @@ fn a_program_that_runs_is_held_to_what_is_asked_of_it_and_to_nothing_else() {
     assert_eq!(met(needs(true, Some("Title Title"))), None);
     let unmet = met(needs(false, Some("Loans Loans")));
     assert!(matches!(unmet, Some(Unmet::Newer(_))), "{unmet:?}");
+}
+
+#[test]
+fn a_part_with_the_ops_sent_is_met_by_a_program_that_lacks_the_others() {
+    let whole = interface::<library::Op, library::Query, library::Reply>();
+    let older = runs(interface::<before::Op, before::Query, before::Reply>());
+    let met = |op: &str| {
+        let sends = Asked {
+            ops: Some(BTreeSet::from([op.to_owned()])),
+            ..asks(false, Some(""))
+        };
+        let part = asked(&whole, &sends).unwrap();
+        let needs = BuiltAgainst::read(&borsh::to_vec(&part).unwrap());
+        meets("library", &needs, Some(&older))
+    };
+    assert_eq!(met("Lend"), None);
+    assert!(matches!(met("Return"), Some(Unmet::Older(_))));
 }
 
 #[test]

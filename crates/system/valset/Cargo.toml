@@ -3,6 +3,11 @@ name = "valset"
 version.workspace = true
 edition.workspace = true
 license.workspace = true
+autotests = false
+
+[[test]]
+name = "valset-tests"
+path = "tests/main.rs"
 
 [dependencies]
 # for whom it asks a choice, for whoever offers to agree ahead
@@ -14,26 +19,34 @@ approvals-trait = { path = "../../traits/approvals" }
 # what the card says of a request before somebody sends it
 confirming-trait = { path = "../../traits/confirming" }
 sentence = { path = "../../sdk/sentence" }
-awaits-contract = { path = "../awaits/contract" }
-identity-contract = { path = "../identity/contract" }
+awaits-role = { path = "../../roles/awaits" }
+# who votes for a validator, whom a refusal sends to sign, and by whose leave a vote is cast
+identity-role = { path = "../../roles/identity" }
 # the programs role's interface: which programs an op of the vote's changes, and which it left out
-programs-contract = { path = "../programs/contract" }
+programs-role = { path = "../../roles/programs" }
+# what everybody asks of the role this program fills
+validators-role = { path = "../../roles/validators" }
 # the halo role's interface: the computer an op of the vote's takes out of the network
-halo-contract = { path = "../halo/contract" }
+halo-role = { path = "../../roles/halo" }
 abi = { workspace = true }
 describe = { path = "../../sdk/describe" }
 borsh = { workspace = true }
 ducklink = { workspace = true }
+# what an answer is read from, for code on a computer that follows it
+followed-trait = { path = "../../traits/followed" }
 program = { path = "../../sdk/program" }
 moves = { path = "../../sdk/moves" }
-scheduler-contract = { path = "../scheduler/contract" }
+scheduler-role = { path = "../../roles/scheduler" }
 store = { path = "../../sdk/store" }
+# what it is handed as identity says that somebody may have come to vote
+subscriber-trait = { path = "../../traits/subscriber" }
 subscriptions-trait = { path = "../../traits/subscriptions" }
 
 [build-dependencies]
 sentences = { path = "../../sdk/sentences" }
 
 [dev-dependencies]
+conformance = { path = "../../sdk/conformance" }
 # what identity's ops are let through by
 access = { path = "../access" }
 # the programs a Role motion sends to, run beside it

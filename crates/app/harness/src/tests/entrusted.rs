@@ -106,10 +106,11 @@ fn an_agent_refused_what_it_was_entrusted_with_is_handed_the_call_that_sends_it_
         .split_once("with network_call: ")
         .unwrap_or_else(|| panic!("it ends with no call: {refused}"));
     let call: Value = serde_json::from_str(ready).unwrap();
-    let sent = json!({ "account": world.ada, "program": SHELF, "op": keep()["op"] });
+    let what = json!({ "ops": [{ "program": SHELF, "op": keep()["op"] }] });
+    let sent = json!({ "account": world.ada, "by": null, "what": what });
     assert_eq!(
         call,
-        json!({ "program": identity::PROGRAM, "op": { "act_for": sent } })
+        json!({ "program": identity::PROGRAM, "op": { "act_as": sent } })
     );
     ran(chain, 5, &[("as_ada", "network_call", call)]);
     let answered = json_of(chain, thread, "as_ada");
@@ -124,8 +125,9 @@ fn an_agent_nobody_entrusted_ends_with_a_request_for_the_op_itself_however_it_se
     let world = beside_a_shelf();
     let chain = &world.chain;
     let thread = world.opened("m1", "put the vase on my shelf", Some(WINDOW));
-    let as_ada = json!({ "account": world.ada, "program": SHELF, "op": keep()["op"] });
-    let as_ada = json!({ "program": identity::PROGRAM, "op": { "act_for": as_ada } });
+    let what = json!({ "ops": [{ "program": SHELF, "op": keep()["op"] }] });
+    let as_ada = json!({ "account": world.ada, "what": what });
+    let as_ada = json!({ "program": identity::PROGRAM, "op": { "act_as": as_ada } });
     let calls = [
         ("own", "network_call", keep()),
         ("as_ada", "network_call", as_ada),

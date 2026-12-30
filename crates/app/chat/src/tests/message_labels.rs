@@ -5,8 +5,8 @@ use std::collections::BTreeMap;
 use ::program::preview::PreviewBody;
 use ::program::{Env, MockChain, MockHost, Origin};
 use conversations::{Address, Part, Resource};
-use identity_contract::mock::Profiles as _;
-use identity_contract::{Category, Kind, Profile, Standing};
+use identity_role::mock::Profiles as _;
+use identity_role::{Category, Kind, Profile, Standing};
 
 use crate::{Op, PageRequest, PostPolicy, Query, Reply};
 
@@ -41,7 +41,7 @@ fn listing(conversations: &MockHost, proxies: &[&str]) {
 
 fn chain(proxies: &[&str]) -> MockChain {
     let mut chain = MockChain::default();
-    identity_contract::mock::answer_identity(&chain);
+    identity_role::mock::answer_identity(&chain);
     chain.seat::<crate::Chat>(crate::PROGRAM);
     let conversations = chain.seat::<conversations::Conversations>(conversations::PROGRAM);
     listing(&conversations, proxies);
@@ -208,20 +208,14 @@ fn a_message_links_preview_shows_its_room_author_and_first_lines() {
 }
 
 #[test]
-fn a_direct_rooms_message_reads_for_its_peers_alone_where_conversations_lists_chat() {
-    let chain = chain(&["harness", crate::PROGRAM]);
-    let seq = direct(&chain);
-    let for_bo = labels(&chain, b"bo", vec![path(DM, seq)]);
-    let label = for_bo[&path(DM, seq)].clone().unwrap();
-    assert!(label.ends_with(" · account 1: hi"), "{label}");
-    let for_cy = labels(&chain, b"cy", vec![path(DM, seq)]);
-    assert_eq!(for_cy[&path(DM, seq)], None);
-}
-
-#[test]
-fn a_direct_rooms_message_reads_as_chats_own_account_where_conversations_lists_it_not() {
-    let chain = chain(&["harness"]);
-    let seq = direct(&chain);
-    let for_bo = labels(&chain, b"bo", vec![path(DM, seq)]);
-    assert_eq!(for_bo[&path(DM, seq)], None);
+fn a_direct_rooms_message_reads_for_its_peers_alone_whether_conversations_lists_chat_or_not() {
+    for proxies in [&["harness", crate::PROGRAM][..], &["harness"]] {
+        let chain = chain(proxies);
+        let seq = direct(&chain);
+        let for_bo = labels(&chain, b"bo", vec![path(DM, seq)]);
+        let label = for_bo[&path(DM, seq)].clone().unwrap();
+        assert!(label.ends_with(" · account 1: hi"), "{label}");
+        let for_cy = labels(&chain, b"cy", vec![path(DM, seq)]);
+        assert_eq!(for_cy[&path(DM, seq)], None);
+    }
 }

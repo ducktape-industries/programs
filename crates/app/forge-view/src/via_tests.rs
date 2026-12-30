@@ -2,17 +2,27 @@
 //! designs.
 use super::phone_tests::change;
 use super::*;
-use identity::{DoneFor, NamedOp};
+use identity_role::{DoneFor, NamedOp, Ran, SentAt};
 
 const AGENT: u64 = 9;
 const ASKED_TO_MERGE: u64 = 7_000;
+const CLOSED_AT: u64 = 8_000;
+
+fn ran_at(ops: &[Ran]) -> impl Iterator<Item = &SentAt> {
+    ops.iter().filter_map(|ran| match ran {
+        Ran::At(at) => Some(at),
+        Ran::Now(_) => None,
+    })
+}
 
 /// The change as `state` leaves it, by Tal, with every op of `ops` sent by the agent in each block
 /// the view asks about.
 fn sent_by_the_agent(cx: &mut TestAppContext, state: ChangeState, ops: &'static [&'static str]) {
     cx.host().handle::<Ask>(move |query| {
-        if let Query::MergeAskedAt { .. } = query {
-            return Ok(Reply::MergeAskedAt(Some(ASKED_TO_MERGE)));
+        match query {
+            Query::MergeAskedAt { .. } => return Ok(Reply::MergeAskedAt(Some(ASKED_TO_MERGE))),
+            Query::ClosedAt { .. } => return Ok(Reply::ClosedAt(Some(CLOSED_AT))),
+            _ => {}
         }
         let mut answered = answer(&query, "reviewed");
         if let Reply::Change {
@@ -33,10 +43,10 @@ fn sent_by_the_agent(cx: &mut TestAppContext, state: ChangeState, ops: &'static 
         Ok(answered)
     });
     cx.host().handle::<ProgramQuery<Identity>>(move |query| {
-        let identity::Query::HadSent { ops: asked } = &query else {
+        let identity_role::Query::DoneBy { ops: asked } = &query else {
             return Ok(known(&query));
         };
-        let sent = asked.iter().flat_map(|at| {
+        let sent = ran_at(asked).flat_map(|at| {
             ops.iter().map(|op| DoneFor {
                 account: at.account,
                 by: AGENT,
@@ -48,7 +58,7 @@ fn sent_by_the_agent(cx: &mut TestAppContext, state: ChangeState, ops: &'static 
                 height: at.height,
             })
         });
-        Ok(identity::Reply::Sent(sent.map(Into::into).collect()))
+        Ok(identity_role::Reply::Sent(sent.map(Into::into).collect()))
     });
     cx.host().stand::<forge::Forge>().moved();
     cx.host().stand::<Identity>().moved();
@@ -79,7 +89,7 @@ fn each_act_the_agent_had_sent_names_it_with_its_person() {
 
         sent_by_the_agent(&mut cx, ChangeState::Closed, &["change_close"]);
         assert!(names(&cx, "Tal via Wren"), "{:?}", cx.texts());
-        assert!(is_asked_of(&cx, CLOSED_IN), "the change was closed in it");
+        assert!(is_asked_of(&cx, CLOSED_AT), "the change was closed in it");
     }
 }
 
@@ -87,7 +97,7 @@ fn each_act_the_agent_had_sent_names_it_with_its_person() {
 fn is_asked_of(cx: &TestAppContext, height: u64) -> bool {
     let asked = cx.host().requests::<ProgramQuery<Identity>>();
     asked.iter().any(|query| match query {
-        identity::Query::HadSent { ops } => ops.iter().any(|at| at.height == height),
+        identity_role::Query::DoneBy { ops } => ran_at(ops).any(|at| at.height == height),
         _ => false,
     })
 }

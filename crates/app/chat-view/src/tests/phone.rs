@@ -34,9 +34,8 @@ fn chat_sent(cx: &TestAppContext) -> Vec<Op> {
     cx.host().requests::<Submit<::chat::Chat>>()
 }
 
-fn submitted(cx: &TestAppContext) -> Vec<conversations::Op> {
-    cx.host()
-        .requests::<Submit<::conversations::Conversations>>()
+fn submitted(cx: &TestAppContext) -> Vec<messaging_trait::Op> {
+    cx.host().requests::<Submit<messaging_trait::Asked>>()
 }
 
 fn general_is(cx: &mut TestAppContext, view: &Entity<Chat>, change: impl FnOnce(&mut ChannelInfo)) {
@@ -131,7 +130,7 @@ fn the_rooms_page_says_it_is_loading_until_the_channels_land() {
     let mut cx = TestAppContext::new();
     configure(&mut cx);
     cx.host().never::<Ask<::chat::Chat>>();
-    cx.host().never::<Ask<::conversations::Conversations>>();
+    cx.host().never::<Ask<messaging_trait::Asked>>();
     cx.open::<Chat>();
     cx.simulate_touch(true);
     seat(&mut cx);
@@ -202,26 +201,6 @@ fn a_row_opens_its_room_and_back_returns_to_the_rooms() {
 #[test]
 fn search_asks_on_the_search_key_and_a_hit_opens_its_room_over_the_page() {
     let (mut cx, _) = phone();
-    answer_both(&cx.host(), |query| {
-        Ok(match query {
-            Asked::Talk(conversations::Query::MessagesAroundAt {
-                at:
-                    conversations::Address {
-                        resource: conversations::Resource { id: channel_id, .. },
-                        ..
-                    },
-                seq,
-                ..
-            }) => {
-                assert_eq!((channel_id.as_str(), seq), ("general", 1));
-                Answer::Talk(conversations::Reply::Messages(vec![
-                    row(1, 7, "hello"),
-                    row(2, 8, "**hi** there"),
-                ]))
-            }
-            query => chat_reply(query),
-        })
-    });
     cx.simulate_click("Search");
     assert!(cx.find("chat-search-page").is_some());
     assert!(cx.has_text("All rooms"));
@@ -254,9 +233,7 @@ fn a_room_a_search_found_by_name_opens_over_the_page_and_back_returns_to_it() {
     let (mut cx, _) = phone();
     answer_both(&cx.host(), |query| {
         Ok(match query {
-            Asked::Talk(conversations::Query::TextSearch { .. }) => {
-                Answer::Talk(conversations::Reply::TextHits(page(Vec::new())))
-            }
+            Asked::Talk(messaging_trait::Query::Find { .. }) => found(Vec::new()),
             query => chat_reply(query),
         })
     });
@@ -304,7 +281,7 @@ fn clear_empties_the_field_and_the_hits() {
 fn a_refused_search_says_why_and_retry_asks_again() {
     let (mut cx, _) = phone();
     answer_both(&cx.host(), |query| match query {
-        Asked::Talk(conversations::Query::TextSearch { .. }) => {
+        Asked::Talk(messaging_trait::Query::Find { .. }) => {
             Err(view::host::Error::new("refused", "too many words"))
         }
         query => Ok(chat_reply(query)),
@@ -334,8 +311,8 @@ fn more_people_to_invite_stand_in_line_with_the_field_over_them() {
     let (mut cx, _) = phone();
     cx.host().handle::<Ask<Identity>>(|query| {
         let mut reply = known(&roster(), query)?;
-        if let identity::Reply::Found(found) = &mut reply {
-            found.next = Some(b"two".to_vec());
+        if let identity::Reply::Listed(found) = &mut reply {
+            found.accounts.next = Some(b"two".to_vec());
         }
         Ok(reply)
     });
@@ -680,8 +657,8 @@ fn the_add_sheet_says_when_nobody_it_finds_can_be_added() {
     }
     cx.host().handle::<Ask<Identity>>(|query| {
         let mut reply = known(&roster(), query)?;
-        if let identity::Reply::Found(found) = &mut reply {
-            found.next = Some(b"two".to_vec());
+        if let identity::Reply::Listed(found) = &mut reply {
+            found.accounts.next = Some(b"two".to_vec());
         }
         Ok(reply)
     });
@@ -782,7 +759,7 @@ fn a_members_row_opens_their_profile_past_what_else_the_reader_may_do_to_them() 
     for owner in [7, 9] {
         let (mut cx, view) = in_general();
         seating(&cx, &[10]);
-        let close = a_policy(4, owner, "Close", ownership::Writers::Owner);
+        let close = a_policy(4, owner, "Close", ownership_role::Writers::Owner);
         let general = chat::owned_key("general");
         owned(&cx, general, owner, close.clone(), vec![close]);
         cx.simulate_click("Channel details");
@@ -796,7 +773,7 @@ fn a_members_row_opens_their_profile_past_what_else_the_reader_may_do_to_them() 
         }
         assert!(cx.find("chat-details-sheet").is_none());
         let chain = view.read(|chat| chat.session.chain_id.clone());
-        let profile = ducklink::mint(&chain, identity_contract::PROGRAM, &["10"]).unwrap();
+        let profile = ducklink::mint(&chain, identity::PROGRAM, &["10"]).unwrap();
         let opened = cx.host().visited(view::methods::LinkPlace::Here);
         assert_eq!(opened, [profile]);
     }
@@ -849,7 +826,7 @@ fn a_reader_a_channels_policy_lists_has_its_actions_and_its_row_says_whose_it_is
         3,
         9,
         "Team",
-        ownership::Writers::Listed(vec![ownership::Party::Account(7)]),
+        ownership_role::Writers::Listed(vec![ownership_role::Party::Account(7)]),
     );
     let general = chat::owned_key("general");
     owned(&cx, general, 9, team.clone(), vec![team]);
@@ -864,7 +841,7 @@ fn a_reader_a_channels_policy_lists_has_its_actions_and_its_row_says_whose_it_is
 #[test]
 fn the_channels_owner_on_record_decides_not_the_owner_the_row_names() {
     let (mut cx, _) = in_general();
-    let close = a_policy(4, 9, "Close", ownership::Writers::Owner);
+    let close = a_policy(4, 9, "Close", ownership_role::Writers::Owner);
     let general = chat::owned_key("general");
     owned(&cx, general, 9, close.clone(), vec![close]);
     cx.simulate_click("Channel details");

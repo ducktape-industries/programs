@@ -1,18 +1,13 @@
-//! A validator as a person knows it: its account's name, who manages that account, and whose answer a
-//! vote for it waits on (README).
-use identity_contract::{Face, Kind};
+//! A validator as a person knows it: its account's name, and who manages that account (README).
+use identity_role::{Kind, Known, Reference, ask};
 use serde::{Deserialize, Serialize};
-use valset_contract::voters::votes_as;
-use view::accounts::{Principal, named};
+use view::accounts::{Names, Principal, named};
 use view::prelude::*;
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Who {
     pub name: String,
     pub manager: Option<String>,
-    /// The account that votes for it: its manager's, or its own where nobody manages it. None where it is on
-    /// no account, or on one that is stopped.
-    pub votes_by: Option<u64>,
 }
 
 impl Who {
@@ -33,34 +28,49 @@ impl Who {
 }
 
 pub async fn name(host: &Host, number: u64) -> Result<String, Error> {
-    let names = named(host, [number]).await?;
+    Ok(called(&named(host, [number]).await?, number))
+}
+
+pub(crate) fn called(names: &Names, number: u64) -> String {
     let name = names.name(&Principal::Account(number));
-    Ok(name.map_or_else(|| say!(account_number, number), str::to_owned))
+    name.map_or_else(|| say!(account_number, number), str::to_owned)
+}
+
+fn manager(known: &Known) -> Option<u64> {
+    match known.kind()? {
+        Kind::Program { manager, .. } => Some(manager),
+        _ => None,
+    }
+}
+
+/// Each of the validators `keys` names, in their order: one whose account the reader may not know, or
+/// that is on none, by its key.
+pub async fn read_all(host: &Host, keys: &[Vec<u8>]) -> Result<Vec<Who>, Error> {
+    let are = keys.iter().cloned().map(Reference::Key).collect();
+    let known = match host.query(ask::Who { are }).await {
+        Err(refused) if refused.code == abi::reason::UNAUTHORIZED => Vec::new(),
+        answer => answer?,
+    };
+    let known = known.into_iter().map(|known| known?.read());
+    let known: Vec<Option<Known>> = known.collect();
+    let managers = known.iter().flatten().filter_map(manager);
+    let managers = named(host, managers).await?;
+    let who = |(at, key): (usize, &Vec<u8>)| match known.get(at) {
+        Some(Some(known)) => Who {
+            name: known.called(),
+            manager: manager(known).map(|manager| called(&managers, manager)),
+        },
+        Some(None) | None => Who {
+            name: design::short_hex(&abi::hex(key)),
+            manager: None,
+        },
+    };
+    Ok(keys.iter().enumerate().map(who).collect())
 }
 
 pub async fn read(host: &Host, key: &[u8]) -> Result<Who, Error> {
-    let of_key = identity_contract::ask::OfKey { key: key.to_vec() };
-    let number = match host.query(of_key).await {
-        Ok(number) => number,
-        Err(refused) if refused.code == abi::reason::UNAUTHORIZED => None,
-        Err(refused) => return Err(refused),
-    };
-    let names = named(host, number).await?;
-    let Some(face) = names.faces().next() else {
-        return Ok(Who {
-            name: design::short_hex(&abi::hex(key)),
-            manager: None,
-            votes_by: number,
-        });
-    };
-    let manager = match face.kind {
-        Kind::Program { manager, .. } => Some(manager),
-        _ => None,
-    };
-    let managed_by = named(host, manager).await?;
-    Ok(Who {
-        name: face.called(),
-        manager: managed_by.faces().next().map(Face::called),
-        votes_by: votes_as(face.number, &face.kind),
-    })
+    let name = design::short_hex(&abi::hex(key));
+    let mut read = read_all(host, &[key.to_vec()]).await?;
+    let manager = None;
+    Ok(read.pop().unwrap_or(Who { name, manager }))
 }

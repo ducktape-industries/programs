@@ -5,7 +5,7 @@ use std::collections::BTreeSet;
 
 use ::program::{Ctx, Error, ExecCtx, QueryCtx, Reply, all};
 use borsh::{BorshDeserialize, BorshSchema, BorshSerialize};
-use identity_contract::AccountNumber;
+use identity_role::AccountNumber;
 use messaging_trait::Resource;
 use notifier_trait::Change;
 use store::Map;

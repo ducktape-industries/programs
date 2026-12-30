@@ -4,7 +4,7 @@ use email_contract::{
     Carrier, Envelope, FIRST_WORDS, ID, LARGEST, Letter, Mail, Mailbox, MailboxId, Op, Sender,
     Standing, Taking, ThreadId, Way, What, ask, item,
 };
-use encryption_contract::in_thing;
+use encryption_role::in_thing;
 use error::Error;
 use mail::sealing::{Kept, Made, To};
 use mls_view::Device;
@@ -76,7 +76,7 @@ async fn encrypted<A: Asks>(
     home: MailboxId,
     id: &[u8; ID],
     content: &[u8],
-) -> Result<encryption_contract::Sealed, Unopened> {
+) -> Result<encryption_role::Sealed, Unopened> {
     let thing = thing(home);
     let named = in_thing(&thing, &item(id));
     loop {

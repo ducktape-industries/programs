@@ -9,7 +9,7 @@ use view::{Div, FontWeight, Input, Stateful, relative};
 use crate::call::{Call, Outputs, Stage};
 use crate::talk::{Moment, Row, Step};
 use crate::{Budget, Language, Voice, cents, clock, dollars};
-use huddle_contract::words::Line;
+use voice_agents_trait::words::Line;
 
 const WORKING_LINES: view::Rems = view::design::rem(36.);
 const WORDS_IN_A_CALL: view::Rems = view::design::rem(160.);

@@ -22,11 +22,14 @@ pub struct Secrets;
 impl Program for Secrets {
     const NAME: &'static str = PROGRAM;
     const IMPLEMENTS: Option<::program::implements::Implements> =
-        Some(::program::implements!(Secrets: notifier_trait, subscriber_trait));
+        Some(::program::implements!(Secrets: notifier_trait, placed_trait, subscriber_trait));
+    const LANDS_AFTER: &'static [&'static str] = &["halo"];
     type Op = Op;
     type Query = Query;
     type Reply = Reply;
     const ENDS: &'static str = Op::ENDS;
+    const OWNS: &'static [::program::owns::Owns] =
+        &[crate::state::SECRETS.owned(&[("en", "Secrets"), ("ko", "비밀 정보")])];
     const ANSWERS: Option<::program::answers::Answers<Query, Reply>> = Some(Query::ANSWERS);
 
     const REQUIRES: Requires = Requires {
@@ -79,7 +82,7 @@ impl Program for Secrets {
 
     #[allow(deprecated)]
     fn execute(ctx: &ExecCtx, op: Op) -> Result<(), Error> {
-        halo_contract::signed_by_an_account_or_node(ctx)?;
+        halo_role::signed_by_an_account_or_node(ctx)?;
         match op {
             Op::Create {
                 name,

@@ -1,19 +1,20 @@
-//! The create form as one `op.bulk`: identity's `CreateAgent`, a files commit of its configuration
-//! (chunk blobs put first), the file's guard and policy, `SetScript` and `SetOwnership` filled with
-//! the new account; all land or none. Resume and edit send the same steps for an account that is.
+//! The create form as one `op.bulk`: a commit of the agent's configuration file (its blobs put first)
+//! that keeps it to its owner, who may change it, and identity's `MakeAgent` with the program that runs
+//! it and whom it answers; all land or none. Resume and edit send `SetAccount` for an account that is.
 use std::collections::BTreeMap;
 use std::rc::Rc;
 
 use files_trait::{Commit, Snapshot, act};
 use serde::{Deserialize, Serialize};
-use view::methods::{BlobBody, BulkStep, NewBlob, PutBlobs, bulk_fill, decode, encode};
+use view::methods::{BlobBody, BulkStep, NewBlob, PutBlobs, decode};
 use view::prelude::*;
 
 use both_edits::both;
 use harness_contract::{AgentSetup, BlobId, Config, Pin, Thinking, config};
-use identity_contract::{Contract as Identity, Ownership, Party, Script};
-use ownership_contract::{Party as Changer, Writers};
-use policy_view::link::{self, Act, Change};
+use identity_role::act::{MakeAgent, SetAccount};
+use identity_role::{Answering, Change, Ownership, Party, Script};
+use ownership_role::{Letting, Party as Changer, Writers};
+use policy_view::link;
 use starting_team::ONBOARDING;
 
 use crate::problem::{self, Problem};
@@ -105,43 +106,15 @@ pub(crate) enum Writes {
 
 struct Plan {
     /// what becomes of who may change the configuration file
-    keep: Option<Act>,
-    script: bool,
-    answers: Vec<Answering>,
-}
-
-/// One step of whom an agent answers: who may picked anew, or one party come or gone.
-enum Answering {
-    Anew(Ownership),
-    Party { party: Party, answered: bool },
-    Narrowed(Party),
-}
-
-impl Answering {
-    fn op(&self, account: u64) -> identity_contract::Op {
-        match self {
-            Self::Anew(ownership) => identity_contract::Op::SetOwnership {
-                account,
-                ownership: ownership.clone(),
-            },
-            Self::Party { party, answered } => identity_contract::Op::AnswerParty {
-                account,
-                party: party.clone(),
-                answered: *answered,
-            },
-            Self::Narrowed(party) => identity_contract::Op::NarrowTo {
-                account,
-                party: party.clone(),
-            },
-        }
-    }
+    keep: Option<Letting>,
+    /// what becomes of its account: the program that runs it, and whom it answers
+    account: Vec<Change>,
 }
 
 struct Made {
     name: String,
     account: Option<u64>,
     from: String,
-    me: u64,
 }
 
 /// What a save sends as one, and the file that stood where it writes.
@@ -320,16 +293,22 @@ impl Draft {
         let listed_on = (!moved && was.changers == Some(Changers::Listed))
             .then(|| listed_in(&was.changers_listed, changer).unwrap_or_default());
         let keep = match (listed_on, form.changers.clone().unwrap_or(Writers::Owner)) {
-            (Some(were), Writers::Listed(now)) => Act::Change(Change::between(&were, &now)),
-            (_, picked) => Act::Pick(picked),
+            (Some(were), Writers::Listed(now)) => link::between(&were, &now),
+            (_, picked) => Letting::Whole(picked),
         };
+        let runs = Script {
+            calls: harness_contract::PROGRAM.to_owned(),
+            config: form.path.clone(),
+        };
+        let script = moved.then_some(Change::Script(Some(runs)));
+        let answers = match self.again {
+            true => answers_changed(&was, &form.ownership),
+            false => answers_of_a_new_agent(&form.ownership),
+        };
+        let answers = answers.into_iter().map(Change::Answers);
         Plan {
             keep: (moved || relisted).then_some(keep),
-            script: moved,
-            answers: match self.again {
-                true => answers_changed(&was, &form.ownership),
-                false => answers_of_a_new_agent(&form.ownership),
-            },
+            account: script.into_iter().chain(answers).collect(),
         }
     }
 }
@@ -399,16 +378,16 @@ impl Draft {
 fn answers_of_a_new_agent(ownership: &Ownership) -> Vec<Answering> {
     match ownership {
         Ownership::Anyone => Vec::new(),
-        Ownership::Owner | Ownership::Listed(_) => vec![Answering::Anew(ownership.clone())],
+        Ownership::Owner | Ownership::Listed(_) => vec![Answering::Whole(ownership.clone())],
     }
 }
 
 fn answers_changed(was: &Lists, now: &Ownership) -> Vec<Answering> {
     match (was.answers, now) {
         (Answers::Manager, Ownership::Owner) | (Answers::Anyone, Ownership::Anyone) => Vec::new(),
-        (_, Ownership::Owner | Ownership::Anyone) => vec![Answering::Anew(now.clone())],
+        (_, Ownership::Owner | Ownership::Anyone) => vec![Answering::Whole(now.clone())],
         (Answers::Anyone, Ownership::Listed(now)) => {
-            now.iter().cloned().map(Answering::Narrowed).collect()
+            now.iter().cloned().map(Answering::NarrowedTo).collect()
         }
         (Answers::Manager | Answers::Listed, Ownership::Listed(now)) => {
             let was = parse_listed_parties(&was.listed).unwrap_or_default();
@@ -416,7 +395,7 @@ fn answers_changed(was: &Lists, now: &Ownership) -> Vec<Answering> {
             let gone = was.iter().filter(|party| !now.contains(party));
             (come.map(|party| (party, true)))
                 .chain(gone.map(|party| (party, false)))
-                .map(|(party, answered)| Answering::Party {
+                .map(|(party, answered)| Answering::One {
                     party: party.clone(),
                     answered,
                 })
@@ -484,7 +463,7 @@ pub(crate) async fn write_file(
     message: String,
 ) -> Result<(), Undone> {
     let commit = commit_of(host, path, base, file, message).await?;
-    sends::by_trait(host, commit).await.map(|_| ())
+    sends::by_trait(host, act::Commit(commit)).await.map(|_| ())
 }
 
 async fn commit_of(
@@ -493,7 +472,7 @@ async fn commit_of(
     base: Option<Snapshot>,
     file: StandingFile,
     message: String,
-) -> Result<act::Commit, String> {
+) -> Result<Commit, String> {
     let size = file.bytes.len() as u64;
     let blobs: Vec<NewBlob> = file
         .bytes
@@ -510,7 +489,7 @@ async fn commit_of(
             .await
             .map_err(|refusal| design::sentence(&refusal))?,
     };
-    Ok(act::Commit(Commit {
+    Ok(Commit {
         base,
         message,
         changes: vec![files_trait::Change::Put {
@@ -520,58 +499,59 @@ async fn commit_of(
             size,
             blobs: digests.into_iter().map(BlobId::Sha256).collect(),
         }],
-    }))
+    })
 }
 
 async fn bundle(host: &Host, made: &Made, form: &Form, plan: &Plan) -> Result<Bundle, String> {
     let said = |refusal: Error| design::sentence(&refusal);
-    let (mut steps, mut over) = (Vec::new(), None);
-    if made.account.is_none() {
-        let create = identity_contract::Op::CreateAgent {
-            name: made.name.clone(),
-        };
-        steps.push(link::step::<Identity>(&create));
+    let mut steps = Vec::new();
+    let (mut commit, stood) = configuration(host, made, form).await?.unzip();
+    if plan.keep.is_some() {
+        let kept = file_reads::writers::kept(host, &form.path).await;
+        let kept = kept.map_err(said)?.filter(|kept| kept.at == form.path);
+        if kept.is_none() {
+            let path = &form.path;
+            let whole = commit.get_or_insert_with(|| Commit {
+                base: None,
+                message: say!(keep_path, path),
+                changes: Vec::new(),
+            });
+            let keep = files_trait::Change::Keep { path: path.clone() };
+            whole.changes.push(keep);
+        }
     }
-    if let Some((commit, stood)) = configuration(host, made, form).await? {
-        steps.push(host.step(commit).await.map_err(said)?);
-        over = stood;
+    if let Some(commit) = commit {
+        steps.push(host.step(act::Commit(commit)).await.map_err(said)?);
     }
     if let Some(keep) = &plan.keep {
         let path = form.path.clone();
         let files = host.seat(files_trait::NAME).await.map_err(said)?;
-        let listed = keep.access_step(host, &files, &path).await;
+        let listed = link::access_step(host, &files, &path, keep).await;
         steps.extend(listed.map_err(said)?);
-        let asked = files_trait::ask::Guards { path: path.clone() };
-        let guards = host.query(asked).await.map_err(said)?;
-        if guards.counts.as_ref() != Some(&guards.own) {
-            let guard = act::Guard { path: path.clone() };
-            steps.push(host.step(guard).await.map_err(said)?);
-        }
         let item = policy_view::Item {
             program: files,
-            key: guards.own.item,
+            key: files_trait::item(&path),
             label: policy_view::Label::Name(path),
         };
-        let owner = ownership_contract::Party::Account(made.me);
-        let first = steps.len() as u32;
-        let linked = keep.clone().steps(host, item, owner, first).await;
-        steps.extend(linked.map_err(said)?);
+        let written = link::let_write(host, item, keep.clone()).await;
+        steps.push(written.map_err(said)?);
     }
-    if plan.script {
-        let script = Script {
-            calls: harness_contract::PROGRAM.to_owned(),
-            config: form.path.clone(),
-        };
-        steps.push(for_agent(made.account, |account| {
-            identity_contract::Op::SetScript {
-                account,
-                script: Some(script.clone()),
-            }
-        })?);
-    }
-    for answering in &plan.answers {
-        steps.push(for_agent(made.account, |account| answering.op(account))?);
-    }
+    let changes = plan.account.clone();
+    let account = match made.account {
+        None => {
+            let name = made.name.clone();
+            let agent = MakeAgent {
+                name,
+                manager: None,
+                changes,
+            };
+            Some(host.step(agent).await)
+        }
+        Some(_) if changes.is_empty() => None,
+        Some(account) => Some(host.step(SetAccount { account, changes }).await),
+    };
+    steps.extend(account.transpose().map_err(said)?);
+    let over = stood.flatten();
     Ok(Bundle { steps, over })
 }
 
@@ -581,7 +561,7 @@ async fn configuration(
     host: &Host,
     made: &Made,
     form: &Form,
-) -> Result<Option<(act::Commit, Option<StandingFile>)>, String> {
+) -> Result<Option<(Commit, Option<StandingFile>)>, String> {
     let edits = matches!(form.writes, Writes::Edit { .. });
     let is_opened_from = edits & (made.from == form.path);
     if let (Writes::Edit { body: None, .. }, true) = (&form.writes, is_opened_from) {
@@ -648,19 +628,6 @@ fn with_both(file: &[u8], began: &str, system: &str) -> Result<Vec<u8>, String> 
     Ok(written.into_bytes())
 }
 
-fn for_agent(
-    account: Option<u64>,
-    op: impl Fn(u64) -> identity_contract::Op,
-) -> Result<BulkStep, String> {
-    let Some(account) = account else {
-        let fill = bulk_fill(0, &encode(&op(0)), &encode(&op(u64::MAX)))?;
-        let mut step = link::step::<Identity>(&op(0));
-        step.fills.push(fill);
-        return Ok(step);
-    };
-    Ok(link::step::<Identity>(&op(account)))
-}
-
 /// The agent the form is about, once all it asks for ran. Where the file it writes over changed while
 /// it was on its way, it is put together again over what stands and goes again.
 async fn send(host: &Host, made: Made, form: Form, plan: Plan) -> Result<Option<u64>, Undone> {
@@ -696,7 +663,7 @@ async fn send(host: &Host, made: Made, form: Form, plan: Plan) -> Result<Option<
 fn account_made(outputs: &[u8]) -> Result<u64, String> {
     let unread = |error: String| say!(no_account_number_came_back_error, error);
     let outputs: Vec<Vec<u8>> = decode(outputs).map_err(unread)?;
-    let account = outputs.first().ok_or(say!(no_account_number_came_back))?;
+    let account = outputs.last().ok_or(say!(no_account_number_came_back))?;
     decode(account).map_err(unread)
 }
 
@@ -765,16 +732,15 @@ impl Agents {
                 return cx.notify();
             }
         };
-        let Some(me) = self.me else {
+        if self.me.is_none() {
             return;
-        };
+        }
         self.draft.problem = None;
         let plan = self.draft.plan(&form);
         let made = Made {
             name: self.draft.name.text().trim().to_owned(),
             account: self.draft.created,
             from: (self.draft.script_path.clone()).unwrap_or_else(|| form.path.clone()),
-            me,
         };
         let doing = self.draft.doing();
         let from = self.screen;

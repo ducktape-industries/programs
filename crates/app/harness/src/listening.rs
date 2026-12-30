@@ -1,19 +1,22 @@
 //! What an agent hears of each room is its choice there, kept by whoever keeps the conversations:
-//! its `listen` seeds each room it names once with every message (`help-*` every open room of
-//! chat whose id starts `help-`). Whoever writes an agent's settings file is told what the agent hears so.
+//! its `listen` seeds each room it names once with every message (`help-*` every open room whose id
+//! starts `help-`). Whoever writes an agent's settings file is told what the agent hears so.
+use ::program::within::{ask, filled_by, filler};
 use ::program::{Error, ExecCtx, QueryCtx, unexpected_reply};
-use identity_contract::AccountNumber;
-use messaging_trait::{Address, Hears, Resource, Which};
-use serde_json::json;
+use harness_contract::rooms::room;
+use identity_role::AccountNumber;
+use messaging_trait::{Address, Hears, Op, Resource, Which};
+use rooms_trait::{By, Query, Reply};
 use store::PageRequest;
 
 use crate::agents::Agent;
 use crate::calls::refusal;
+use crate::place_names::room_named;
 use crate::state::SEEDED;
 use crate::turns::append;
 use crate::{Body, ThreadRow};
 
-const TOLD: u64 = 20;
+const TOLD: usize = 20;
 
 pub(crate) fn seed(
     ctx: &ExecCtx,
@@ -38,11 +41,12 @@ fn seed_unset_listening_choices(
 ) -> Result<(), Error> {
     let unseeded = |channel: &String| !SEEDED.has(ctx, &(agent, channel.clone()));
     let mut rooms = Vec::new();
-    for channel in listen.iter().filter(|entry| !entry.ends_with('*')) {
-        if unseeded(channel)
-            && crate::messages::is_there(ctx, &crate::rooms::address_of(channel)?.resource)?
+    for entry in listen.iter().filter(|entry| !entry.ends_with('*')) {
+        let channel = room_named(ctx, entry)?;
+        if unseeded(&channel)
+            && crate::messages::is_there(ctx, &crate::timelines::address_of(&channel)?.resource)?
         {
-            rooms.push(channel.clone());
+            rooms.push(channel);
         }
     }
     for starts in listen.iter().filter_map(|entry| entry.strip_suffix('*')) {
@@ -62,26 +66,22 @@ fn seed_unset_listening_choices(
     Ok(())
 }
 
+/// The open rooms whose id begins so, none where no program keeps rooms.
 fn rooms_under(ctx: &QueryCtx, starts: &str) -> Result<Vec<String>, Error> {
     let mut rooms = Vec::new();
-    if ctx.code_of(chat_contract::PROGRAM)?.is_none() {
+    if filled_by::<rooms_trait::Op>(ctx).is_none() {
         return Ok(rooms);
     }
     let mut page = PageRequest::every();
     loop {
-        let asked = chat_contract::Query::RoomsUnder {
+        let asked = Query::Named {
             starts: starts.to_owned(),
+            by: By::Id,
             page: page.clone(),
         };
-        let found = match ctx.query(chat_contract::PROGRAM, &asked)? {
-            chat_contract::Reply::RoomNames(found) => found,
-            other => {
-                return Err(unexpected_reply(
-                    chat_contract::PROGRAM,
-                    "RoomsUnder",
-                    &other,
-                ));
-            }
+        let found = match ask::<rooms_trait::Op>(ctx, &asked)? {
+            Reply::Rooms(found) => found,
+            other => return Err(unexpected_reply(rooms_trait::NAME, "Named", &other)),
         };
         rooms.extend(found.items.into_iter().map(|room| room.id));
         if found.next.is_none() {
@@ -97,32 +97,16 @@ pub(crate) fn tell(
     channel: &str,
     listening: bool,
 ) -> Result<(), Error> {
-    let resource = crate::rooms::address_of(channel)?.resource;
+    let resource = crate::timelines::address_of(channel)?.resource;
     crate::messages::listen(ctx, agent, &resource, listening)
 }
 
-/// Ends the watch conversations kept on a room for an agent that waited for a message there.
-pub(crate) fn unwatch(ctx: &ExecCtx, agent: AccountNumber, channel: &str) -> Result<(), Error> {
-    use conversations_contract::{Op, PROGRAM, Query, Reply};
-    let named = crate::rooms::address_of(channel)?.resource;
-    let resource = crate::place_names::now_named(ctx, &named)?;
-    let asked = Query::Access {
-        resource: resource.clone(),
-    };
-    let is_known_there = matches!(ctx.query(PROGRAM, &asked), Ok(Reply::Access(Some(_))));
-    if is_known_there {
-        let op = Op::Watch {
-            resource,
-            watching: false,
-        };
-        ctx.emit_as(agent, PROGRAM, &op, ::program::Reply::None);
-    }
-    Ok(())
+fn hears(ctx: &QueryCtx, agent: AccountNumber, channel: &str) -> Result<Hears, Error> {
+    hears_at(ctx, agent, &crate::timelines::address_of(channel)?.resource)
 }
 
-fn hears(ctx: &QueryCtx, agent: AccountNumber, channel: &str) -> Result<Hears, Error> {
-    let resource = crate::rooms::address_of(channel)?.resource;
-    let hearers = crate::messages::hearers(ctx, &resource, Which::These(vec![agent]))?;
+fn hears_at(ctx: &QueryCtx, agent: AccountNumber, resource: &Resource) -> Result<Hears, Error> {
+    let hearers = crate::messages::hearers(ctx, resource, Which::These(vec![agent]))?;
     let its = hearers.into_iter().find(|(account, _)| *account == agent);
     Ok(its.map_or(Hears::Unchosen, |(_, hears)| hears))
 }
@@ -157,7 +141,7 @@ pub(crate) fn of_a_file(
 }
 
 fn what_it_hears(ctx: &QueryCtx, agent: AccountNumber, by_listen: Vec<String>) -> String {
-    let chosen = match listened(ctx, agent) {
+    let (chosen, are_there_others) = match listened(ctx, agent) {
         Ok(chosen) => chosen,
         Err(refused) => {
             return format!(
@@ -167,27 +151,39 @@ fn what_it_hears(ctx: &QueryCtx, agent: AccountNumber, by_listen: Vec<String>) -
         }
     };
     let named: Vec<Resource> = (by_listen.iter())
-        .filter_map(|entry| Some(crate::rooms::address_of(entry).ok()?.resource))
+        .filter_map(|entry| room_named(ctx, entry).ok())
+        .filter_map(|channel| Some(crate::timelines::address_of(&channel).ok()?.resource))
         .collect();
-    let mut rooms: Vec<String> = (chosen.items.iter())
+    let mut rooms: Vec<String> = (chosen.iter())
         .filter(|place| !named.contains(place))
         .map(|place| called(ctx, place))
         .collect();
     rooms.extend(by_listen);
-    if chosen.next.is_some() {
-        rooms.push("others, which conversations' Listening lists".to_owned());
+    if are_there_others {
+        rooms.push("others".to_owned());
     }
     let rooms = match rooms.is_empty() {
         true => "none yet".to_owned(),
         false => rooms.join(", "),
     };
-    let listen_there = json!({
-        "program": conversations_contract::PROGRAM,
-        "op": { "listen": { "resource": chat_contract::room("<the room's id>"), "listening": true } },
-    });
+    let listens = match to_listen(ctx) {
+        Some(call) => format!("send network_call {call} now"),
+        None => "listen there now".to_owned(),
+    };
     format!(
-        "You hear every message of a direct room with you, of a place a conversation of yours is bound to, and of what you listen to: {rooms}. In any other room you hear only what tags you or answers you, so what this file says of things people write there does nothing until you listen there. Is it about such a room (chat_channels lists them)? Then send network_call {listen_there} now"
+        "You hear every message of a direct room with you, of a place a conversation of yours is bound to, and of what you listen to: {rooms}. In any other room you hear only what tags you or answers you, so what this file says of things people write there does nothing until you listen there. Is it about such a room (network_search finds one by its name)? Then {listens}"
     )
+}
+
+/// The op by which an agent listens in a room, as it sends it.
+fn to_listen(ctx: &QueryCtx) -> Option<String> {
+    let keeper = filler::<Op>(ctx).ok()?;
+    let listen = Op::Listen {
+        resource: crate::place_names::now_named(ctx, &room("<the room's id>")).ok()?,
+        listening: true,
+    };
+    let own = deeds_trait::in_its_own(ctx, &keeper, &listen).ok()?;
+    crate::tools::sign::call_to_copy(ctx, &keeper, &own)
 }
 
 fn what_one_would_hear(by_listen: &[String]) -> String {
@@ -196,7 +192,7 @@ fn what_one_would_hear(by_listen: &[String]) -> String {
         false => by_listen.join(", "),
     };
     format!(
-        "An agent run from this file hears every message of a direct room with it and of the rooms it listens in, and listen above names {named}. In any other room it hears only what tags it or answers it, so what this file says of things people write there does nothing until the room's id stands in listen, or, once the agent has chosen for itself there, its manager sends conversations' ChooseForMany"
+        "An agent run from this file hears every message of a direct room with it and of the rooms it listens in, and listen above names {named}. In any other room it hears only what tags it or answers it, so what this file says of things people write there does nothing until the room's id stands in listen, or, once the agent has chosen for itself there, its manager chooses for it there"
     )
 }
 
@@ -209,18 +205,20 @@ fn does_nothing(
     if entry.ends_with('*') {
         return Ok(None);
     }
-    let resource = crate::rooms::address_of(entry)?.resource;
+    let channel = room_named(ctx, entry)?;
+    let resource = crate::timelines::address_of(&channel)?.resource;
     if !crate::messages::is_there(ctx, &resource)? {
         return Ok(Some(
-            "no room has that id yet, and here a room goes by its id, not its name (chat_channels lists both)"
+            "no room has that id yet, and here a room goes by its id, not its name (network_search answers a room's link, which ends in its id)"
                 .to_owned(),
         ));
     }
     let Some(agent) = agent else {
         return Ok(None);
     };
-    let is_to_be_seeded = !SEEDED.has(ctx, &(agent, entry.to_owned()));
-    Ok(match hears(ctx, agent, entry)? {
+    let heard = hears(ctx, agent, &channel)?;
+    let is_to_be_seeded = !SEEDED.has(ctx, &(agent, channel));
+    Ok(match heard {
         Hears::Listens | Hears::Whole => None,
         Hears::Unchosen if is_to_be_seeded => None,
         Hears::Unchosen | Hears::Mentions | Hears::Off => {
@@ -229,16 +227,21 @@ fn does_nothing(
     })
 }
 
-fn listened(ctx: &QueryCtx, agent: AccountNumber) -> Result<store::PageResponse<Resource>, Error> {
-    use conversations_contract::{PROGRAM, Query, Reply};
-    let asked = Query::Listening {
-        account: agent,
-        page: PageRequest::resume(None, TOLD),
-    };
-    match ctx.query(PROGRAM, &asked)? {
-        Reply::Listening(chosen) => Ok(chosen),
-        other => Err(unexpected_reply(PROGRAM, "Listening", &other)),
+/// Where the agent hears every message by its own choice, the first `TOLD` of them, and whether there
+/// may be others.
+fn listened(ctx: &QueryCtx, agent: AccountNumber) -> Result<(Vec<Resource>, bool), Error> {
+    let heard = messaging_trait::heard_by(ctx, agent, PageRequest::every())?;
+    let mut chosen = Vec::new();
+    for place in heard.items {
+        if chosen.len() == TOLD {
+            return Ok((chosen, true));
+        }
+        let place = crate::place_names::resource(ctx, place)?;
+        if hears_at(ctx, agent, &place)? == Hears::Listens {
+            chosen.push(place);
+        }
     }
+    Ok((chosen, heard.next.is_some()))
 }
 
 fn called(ctx: &QueryCtx, place: &Resource) -> String {

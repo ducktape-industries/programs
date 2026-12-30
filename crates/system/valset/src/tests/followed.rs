@@ -17,13 +17,13 @@ const KEPT: u8 = 7;
 struct TakesOut;
 
 impl Program for TakesOut {
-    const NAME: &'static str = halo_contract::PROGRAM;
-    type Op = halo_contract::Op;
+    const NAME: &'static str = abi::role::HALO;
+    type Op = halo_role::Op;
     type Query = ();
     type Reply = ();
 
-    fn execute(ctx: &ExecCtx, op: halo_contract::Op) -> Result<(), Error> {
-        let halo_contract::Op::TakeOut { node: key } = op else {
+    fn execute(ctx: &ExecCtx, op: halo_role::Op) -> Result<(), Error> {
+        let halo_role::Op::TakeOut { node: key } = op else {
             panic!("this one only takes computers out")
         };
         if key == super::key(KEPT) {
@@ -57,7 +57,7 @@ fn network(validators: &[u8], joined: &[u8]) -> Network {
     chain.seat::<awaits::Awaits>(awaits::PROGRAM);
     chain.seat::<scheduler::Scheduler>(scheduler::PROGRAM);
     chain.seat::<TakesOut>(MockHost::role(abi::role::HALO));
-    identity_contract::mock::answer_identity(&chain);
+    identity_role::mock::answer_identity(&chain);
     let params = (
         genesis(validators),
         founding(abi::version::Version::Limits as u64),
@@ -206,7 +206,7 @@ fn removes(n: u8) -> Motion {
 }
 
 fn take_out(n: u8) -> (String, Vec<u8>) {
-    let op = halo_contract::Op::TakeOut { node: key(n) };
+    let op = halo_role::Op::TakeOut { node: key(n) };
     (abi::role::HALO.into(), abi::encode(&op))
 }
 

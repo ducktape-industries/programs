@@ -11,7 +11,7 @@ use abi::open::{Later, Open};
 use futures::StreamExt as _;
 use futures::future::{join, ready};
 use futures::stream::{self, Stream};
-use identity_contract::Kind;
+use identity_role::{Kind, Reference};
 use messaging_trait::{Address, Message, POSTED_KIND, PageRequest as Lines, Posted, Speaker, link};
 use store::standings::{Stage, Standing};
 use subscriptions_trait::{Newest, PageRequest, Went};
@@ -108,10 +108,10 @@ pub fn worded<'a>(
 }
 
 async fn did(host: &Host, chain: &str, newest: Newest, lines: u64) -> Option<Did> {
-    let number = newest.by;
-    let asked = host.query(identity_contract::ask::Profile { number }).await;
-    let who = asked.ok().flatten()?;
-    let is_a_program = matches!(who.kind, Kind::System(_));
+    let are = vec![Reference::Account(newest.by)];
+    let asked = host.query(identity_role::ask::Who { are }).await;
+    let who = asked.ok()?.into_iter().next()??.read()?;
+    let is_a_program = matches!(who.kind(), Some(Kind::System(_)));
     if is_a_program {
         return None;
     }
@@ -199,14 +199,15 @@ async fn is_all_its_own(host: &Host, posted: &Posted, root: &Message) -> bool {
     if root.author != posted.author {
         return false;
     }
-    let asked = messaging_trait::ask::Repliers {
+    let asked = messaging_trait::ask::Speakers {
         at: root.at.threaded(Some(root.seq)),
         page: Lines::first(2),
     };
     let repliers = host.query(asked).await;
     repliers.is_ok_and(|repliers| {
-        let is_the_author = |replier: &Speaker| replier.who == posted.author;
-        repliers.items.iter().all(is_the_author)
+        let is_the_author = |replier: Speaker| replier.who == posted.author;
+        let mut repliers = repliers.items.iter().filter_map(|replier| replier.read());
+        repliers.all(is_the_author)
     })
 }
 

@@ -21,6 +21,7 @@
     "who_can_change_it_changes": "who can change it changes",
     "who_can_change_path_changes": "Who can change {path} changes",
     "who_can_change_path_stays": "Who can change {path} stays as it is",
+    "you_decide_who_can_change_it": "you decide who can change it",
     "you_decide_who_can_change_path": "You decide who can change {path} from now on"
   }
 }

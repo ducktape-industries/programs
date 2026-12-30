@@ -49,6 +49,9 @@ pub struct Conversation {
     pub(crate) agents: view::Seat,
     #[serde(default)]
     pub(crate) models: view::Seat,
+    /// The program that keeps the network's accounts, whose screen shows who somebody is.
+    #[serde(default)]
+    pub(crate) accounts_kept: view::Seat,
     #[serde(skip)]
     pub(crate) quotes: crate::quoting::Quotes,
     #[serde(default)]
@@ -287,6 +290,9 @@ pub struct Conversation {
     pub(crate) picking: Option<crate::attach::picking::Picking>,
     #[serde(default)]
     pub(crate) framed: bool,
+    /// Its embedder heads what it draws.
+    #[serde(default)]
+    pub(crate) titled: bool,
     #[serde(default)]
     pub(crate) closable: bool,
     #[serde(default)]
@@ -301,8 +307,12 @@ pub struct Conversation {
     pub(crate) standing: view::scroll::Keeper,
     #[serde(skip)]
     pub(crate) trust: Option<Entity<trust_view::Trust>>,
+    #[serde(skip)]
+    pub(crate) reporting: crate::reporting::Reporting,
     #[serde(default)]
     pub(crate) reports: crate::reports::Reports,
+    #[serde(default)]
+    pub(crate) saved_page: crate::saved_page::SavedPage,
     #[serde(skip)]
     pub(crate) message_policy: policy_view::Held,
     #[serde(skip)]
@@ -623,7 +633,7 @@ pub struct Folded {
     pub(crate) names: Names,
     pub(crate) rooms: Rc<crate::links::Rooms>,
     pub(crate) stored: crate::programs::Programs,
-    pub(crate) facts: Option<crate::origins::Facts>,
+    pub(crate) facts: crate::origins::Facts,
     pub(crate) origin_labels: crate::origins::PlaceLabels,
     pub(crate) read: Option<crate::message::ReadTo>,
     pub(crate) lay: crate::message::Lay,

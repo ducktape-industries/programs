@@ -8,9 +8,9 @@ use ::program::Program;
 
 fn talk() -> Talk {
     let talk = Talk::with_room(Posting::Anyone);
-    identity_contract::mock::HostIdentity::identity(
+    identity_role::mock::HostIdentity::identity(
         &talk.store,
-        identity_contract::mock::Roster {
+        identity_role::mock::Roster {
             keys: (1u64..=3).map(|n| (n.to_be_bytes().to_vec(), n)).collect(),
             profiles: super::roster().into_iter().map(|p| (p.number, p)).collect(),
         },

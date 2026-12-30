@@ -252,8 +252,8 @@ each goes to:
 - `alone`, to delete the folder and the folders in it but keep every thing: each is taken out, and what sits
   under another entry has nothing sent of it, since it stays under that one.
 
-`fate` says what becomes of the thing with `with_all`: gone, ended, over already, or staying, as another's
-does. Taken out, a thing is Ungrouped. A folder within a Personal Workspace leaves what stays at the top of that
+`fate` says what becomes of the thing with `with_all`: gone, recoverable where its program can bring it back (the `leaves` of
+its `removal`), ended, over already, or staying, as another's does. Taken out, a thing is Ungrouped. A folder within a Personal Workspace leaves what stays at the top of that
 workspace, still its owner's alone, and what is under a page that goes comes out from under it. Out of a Personal
 Workspace itself nothing is taken, since everyone would read it: it goes only with things that are gone, and
 beside anything else the list is null, which the pages show before anything is sent.
@@ -285,7 +285,7 @@ whose resources go in, not secrecy: a node that reads the chain's blocks reads i
 
 - **Who reads.** A query is read for the account its signing key acts as (else reads as), for an
   asking program's own account, or for the chain itself, which reads everything (`Reading` in
-  `crates/system/identity/contract/src/lib.rs`). For any other reader, `level` refuses a level
+  `crates/roles/identity/src/reading.rs`). For any other reader, `level` refuses a level
   within another account's kept folder and leaves that folder out of the top; `where`, `trails`
   and `folder` answer null, and `holds` false. `kept` answers
   anyone: a resource's program and a view read it to know who alone reads the resource.
@@ -313,7 +313,7 @@ whose resources go in, not secrecy: a node that reads the chain's blocks reads i
 - **One boundary.** `personal_trait::keeping` (`crates/traits/personal`) is the boundary every program
   whose resources go in uses: it keeps each kept resource's one reader in that program's own table
   (`keeper/`, a `Keepers` the program names in its state and declares in `TABLES`), decides whether
-  a reader sees a resource (identity-contract `Reading::sees`) and filters a listing.
+  a reader sees a resource (identity-role `Reading::sees`) and filters a listing.
   A program decides who reads its rows from its own state, so a new or an absent program in the
   hierarchy role opens nothing. Rows filed before a program kept them are learned a page an op
   (`learn`, `keepers-learned`); until then the workspace is asked, and where no program fills the
@@ -323,11 +323,22 @@ whose resources go in, not secrecy: a node that reads the chain's blocks reads i
 ## Its role
 
 The program fills the `hierarchy` role (`hierarchy::ROLE`), as its code states (`Program::FILLS`), so
-a founding founds it in that role: chat, pages, task and the sidebar read it, so each states it
-among its needs (`Program::REQUIRES`). On a network founded without it, the validators' vote gives it
-the role by publishing it with that role. A program that registers, ends or files resources of its
-own reaches it by the `hierarchy` trait (`crates/traits/hierarchy`), never by its id, and what it tells is filed
-as that program's own account, as any account's ops do. task tells of a task opened under a parent
+a founding founds it in that role: chat, pages, task and the sidebar state the role among their
+needs (`Program::REQUIRES`). On a network founded without it, the validators' vote gives it
+the role by publishing it with that role. Everybody else reaches it by the `hierarchy` trait
+(`crates/traits/hierarchy`), never by its id, so another program may take the role with nothing beside it changing:
+
+- A program tells of its own resources (`made`, `ended`, `moved`, `told_all`, `brought_back`), filed as
+  that program's own account, as any account's ops do, and asks whom one is `kept` for.
+- A screen reads where things stand (`Located`), what levels list (`Beneath`) and what an account sends
+  to delete a folder (`Emptying`), and sends what somebody does there: `File` puts a thing or a folder
+  somewhere, `Word` makes a folder or words one anew. The sidebar's Workspace is drawn and arranged by these alone,
+  and chat's and pages' lists group by them.
+- `File` refuses a place where others would come to read what somebody keeps for themselves alone,
+  as `FileKept` does, unless it says that they agreed (`shown`), when it is this program's own `File`.
+
+What nobody but this program's own readers asks stays its own: `WholeLevel`, which lists what is over too, and
+the folders by their numbers with who changed them last. task tells of a task opened under a parent
 with `under` this way and names no maker, since that task opens though it may not go there
 (`crates/app/task/README.md`).
 

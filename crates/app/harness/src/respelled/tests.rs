@@ -1,4 +1,4 @@
-use ::program::{MockHost, Principal, Program};
+use ::program::{MockHost, Principal};
 
 use super::*;
 use crate::owed::{RECORDS, RECORDS_AT, Record};
@@ -7,13 +7,7 @@ use crate::{Envelope, HeardWhy, Spot};
 const TECH: u64 = 21;
 
 fn chat_renamed() -> MockHost {
-    let host = MockHost::default();
-    let kept = MockHost::default();
-    let ctx = kept.exec(MockHost::env(conversations::PROGRAM));
-    <conversations::Conversations as Program>::renamed(&ctx, "chat", chat::PROGRAM).unwrap();
-    host.sibling::<conversations::Conversations>(conversations::PROGRAM, &kept);
-    host.renamed("chat", chat::PROGRAM);
-    host
+    crate::place_names::tests::after(&[("chat", chat::PROGRAM)])
 }
 
 fn kept_as_chat() -> String {

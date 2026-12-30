@@ -2,7 +2,7 @@ use super::*;
 use crate::acts::{ending_note, leads_here, link, opening_note};
 use crate::approval::{asked_for, asks, comes_of_it, waits_for_a_link};
 use crate::ui::{opened_by, stands};
-use identity_contract::Rights;
+use identity_role::{Opening, Rights};
 use vote_view::open::{Person, Request, Vote};
 use vote_view::voters::Voices;
 
@@ -53,7 +53,6 @@ fn ways() -> Ways {
         voters: Voters::default(),
         names: BTreeMap::from([(9, "Ada".to_owned())]),
         now: NOW,
-        tells: true,
         leads_home: false,
     }
 }
@@ -62,6 +61,18 @@ fn motion(role: &str, op: &Identity) -> Motion {
     Motion::Role {
         role: role.to_owned(),
         op: abi::encode(op),
+    }
+}
+
+fn opens(place: ResourceAddress, until: u64) -> Identity {
+    Identity::SetEphemeralKey {
+        key: vec![2; 32],
+        opens: Some(Opening {
+            place,
+            rights: Rights::Read,
+            until,
+            proof: vec![0; 64],
+        }),
     }
 }
 
@@ -96,22 +107,18 @@ fn the_link_back_to_the_sheet_is_the_things_own_with_the_sheet_after_it() {
 fn a_vote_counts_where_it_opens_this_thing_or_ends_one_of_its_links() {
     let links = holding(vec![listed(1, None)]);
     let here = place("o/pages", "7");
-    let opens = |place: ResourceAddress| Identity::AddEphemeralKey {
-        key: vec![2; 32],
-        place,
-        rights: Rights::Read,
-        until: NOW,
-        proof: vec![0; 64],
+    let ends = |key: u8| Identity::SetEphemeralKey {
+        key: vec![key; 32],
+        opens: None,
     };
-    let ends = |key: u8| Identity::RemoveEphemeralKey { key: vec![key; 32] };
     let asks = |role: &str, op: Identity| links.asks(&here, &motion(role, &op));
     let identity = abi::role::IDENTITY;
-    let opened = asks(identity, opens(here.clone()));
+    let opened = asks(identity, opens(here.clone(), NOW));
     assert_eq!(opened, Some(Asks::Opens { until: NOW }));
     assert_eq!(asks(identity, ends(1)), Some(Asks::Ends(&[1; 32])));
     assert_eq!(asks(identity, ends(3)), None);
-    assert_eq!(asks(identity, opens(place("o/pages", "8"))), None);
-    assert_eq!(asks(abi::role::HALO, opens(here.clone())), None);
+    assert_eq!(asks(identity, opens(place("o/pages", "8"), NOW)), None);
+    assert_eq!(asks(abi::role::HALO, opens(here.clone(), NOW)), None);
 }
 
 #[test]
@@ -195,13 +202,7 @@ fn person(account: u64, name: &str) -> Person {
 
 /// Account 7 asked for a link until `until`, and account 9, Ada, is the one who answers.
 fn asked(until: u64, was_declined: bool) -> Vote {
-    let opens = Identity::AddEphemeralKey {
-        key: vec![2; 32],
-        place: place("o/pages", "7"),
-        rights: Rights::Read,
-        until,
-        proof: vec![0; 64],
-    };
+    let opens = opens(place("o/pages", "7"), until);
     let ada = vec![person(9, "Ada")];
     let (waits_on, declined) = match was_declined {
         true => (Vec::new(), ada),
@@ -220,6 +221,8 @@ fn asked(until: u64, was_declined: bool) -> Vote {
         }),
         unasked: Vec::new(),
         answered_at: None,
+        page: None,
+        nodes: None,
     }
 }
 
@@ -287,13 +290,5 @@ fn an_ask_says_who_made_it_and_a_press_whom_it_asks_and_where_the_link_is_then()
     assert_eq!(
         comes_of_it(&ways, Some(7)),
         "Ada gets a request in Approvals. You get a notice once it is approved. Open it to copy the link here. Nothing opens before that."
-    );
-    let tells_nobody = Ways {
-        tells: false,
-        ..ways
-    };
-    assert_eq!(
-        comes_of_it(&tells_nobody, Some(7)),
-        "Ada gets a request in Approvals. Once it is approved, open this window again and copy the link here. Nothing opens before that."
     );
 }

@@ -14,8 +14,8 @@ abi = { workspace = true }
 borsh = { workspace = true }
 # a task's owner and requester are its relations, told to the notifications role while it is open
 # identity says which accounts involved are agents: every step wakes them, and none is sent to a person
-identity-contract = { path = "../../system/identity/contract" }
-programs-contract = { path = "../../system/programs/contract" }
+identity-role = { path = "../../roles/identity" }
+programs-role = { path = "../../roles/programs" }
 # what each linked address's own program announces there, and task's own status at its address
 subscriber-trait = { path = "../../traits/subscriber" }
 figures-trait = { path = "../../traits/figures" }
@@ -31,7 +31,7 @@ ducklink = { workspace = true }
 describe = { path = "../../sdk/describe" }
 program = { path = "../../sdk/program" }
 # moves asks it for each page of an upgrade's walk
-scheduler-contract = { path = "../../system/scheduler/contract" }
+scheduler-role = { path = "../../roles/scheduler" }
 # an upgrade brings the rows earlier builds kept to what this one reads
 moves = { path = "../../sdk/moves" }
 # what a panel says in English and in each other language it brings

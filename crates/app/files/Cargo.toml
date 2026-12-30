@@ -8,16 +8,17 @@ license.workspace = true
 files-contract = { path = "contract" }
 files-trait = { path = "../../traits/files" }
 # a file shown by a link to somebody with no account
+resource-trait = { path = "../../traits/resource" }
 shareable-trait = { path = "../../traits/shareable" }
 # what the card says of an op of this program before somebody sends it
 confirming-trait = { path = "../../traits/confirming" }
 sentence = { path = "../../sdk/sentence" }
-programs-contract = { path = "../../system/programs/contract" }
-halo-contract = { path = "../../system/halo/contract" }
-scheduler-contract = { path = "../../system/scheduler/contract" }
-awaits-contract = { path = "../../system/awaits/contract" }
-identity-contract = { path = "../../system/identity/contract" }
-access-contract = { path = "../../system/access/contract" }
+programs-role = { path = "../../roles/programs" }
+halo-role = { path = "../../roles/halo" }
+scheduler-role = { path = "../../roles/scheduler" }
+awaits-role = { path = "../../roles/awaits" }
+identity-role = { path = "../../roles/identity" }
+access-role = { path = "../../roles/access" }
 abi = { workspace = true }
 borsh = { workspace = true }
 describe = { path = "../../sdk/describe" }
@@ -27,7 +28,7 @@ ducklink = { workspace = true }
 subscriptions-trait = { path = "../../traits/subscriptions" }
 hierarchy-trait = { path = "../../traits/hierarchy" }
 mls-groups = { path = "../../lib/mls-groups" }
-ownership-contract = { path = "../../system/ownership/contract" }
+ownership-role = { path = "../../roles/ownership" }
 # an upgrade brings the rows earlier builds kept to what this one reads
 moves = { path = "../../sdk/moves" }
 program = { path = "../../sdk/program" }
@@ -53,7 +54,7 @@ sentences = { path = "../../sdk/sentences" }
 access = { path = "../../system/access" }
 ownership = { path = "../../system/ownership" }
 programs = { path = "../../system/programs" }
-access-contract = { path = "../../system/access/contract" }
+access-role = { path = "../../roles/access" }
 # `conformance::labels`: link_previews read as a view reads it
 conformance = { path = "../../sdk/conformance" }
 mls-groups = { path = "../../lib/mls-groups", features = ["testing"] }

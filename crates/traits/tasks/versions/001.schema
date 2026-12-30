@@ -37,16 +37,11 @@
             ],
             [
               2,
-              "KeepOpen",
-              "Op__KeepOpen"
-            ],
-            [
-              3,
               "Assign",
               "Op__Assign"
             ],
             [
-              4,
+              3,
               "Finish",
               "Op__Finish"
             ]
@@ -89,25 +84,6 @@
       }
     ],
     [
-      "Op__KeepOpen",
-      {
-        "struct": {
-          "fields": {
-            "named_fields": [
-              [
-                "task",
-                "u32"
-              ],
-              [
-                "until",
-                "String"
-              ]
-            ]
-          }
-        }
-      }
-    ],
-    [
       "Op__Link",
       {
         "struct": {
@@ -120,6 +96,10 @@
               [
                 "link",
                 "String"
+              ],
+              [
+                "until_over",
+                "bool"
               ]
             ]
           }
@@ -361,6 +341,12 @@
             ]
           }
         }
+      }
+    ],
+    [
+      "bool",
+      {
+        "primitive": 1
       }
     ],
     [

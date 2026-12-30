@@ -112,21 +112,30 @@ fn a_devices_key_is_copied_whole() {
 }
 
 #[test]
-fn a_status_that_was_refused_is_read_again_by_a_press() {
-    let (mut cx, _) = ready();
-    cx.host().handle::<Query<Identity>>(|query| match query {
-        identity::Query::Status { .. } => Err(Error::new("internal", "the node is busy")),
-        query => knows(everyone())(query),
+fn an_invite_made_and_one_withdrawn_are_each_said() {
+    let mut cx = own::opened("invites", false, |cx| {
+        invites::made_by_maya(cx, invites::LINK);
     });
-    cx.simulate_click("members-row-9");
-    cx.run_until_parked();
+    assert_eq!(cx.heard(), Vec::<String>::new());
+    own::tap(&mut cx, "invites/device/button");
+    assert_eq!(cx.heard(), ["Invite made"]);
+    let older = "invites/unused/5a5a5a5a5a5a/withdraw";
+    let label = cx.interactivity(older).aria.label.clone();
+    let read_out = "Withdraw invite 5 a 5 a, 5 a 5 a, 5 a 5 a";
+    assert_eq!(label.as_deref(), Some(read_out));
+    own::tap(&mut cx, older);
+    assert_eq!(cx.heard(), ["Invite withdrawn"]);
+}
+
+#[test]
+fn a_refused_invite_is_said_as_it_comes() {
+    let mut cx = own::opened("invites", false, |_| {});
+    cx.host()
+        .refuse::<view::methods::InviteDevice>("unauthorized", "This key may invite nobody.");
+    own::tap(&mut cx, "invites/device/button");
+    let heard = cx.heard();
     assert!(
-        cx.find("members-status-retry").is_some(),
-        "{:?}",
-        cx.texts()
+        heard.iter().any(|said| said.contains("may invite nobody")),
+        "{heard:?}"
     );
-    cx.host().handle::<Query<Identity>>(knows(everyone()));
-    cx.simulate_click("members-status-retry");
-    cx.run_until_parked();
-    assert!(cx.has_text("No status set"), "{:?}", cx.texts());
 }

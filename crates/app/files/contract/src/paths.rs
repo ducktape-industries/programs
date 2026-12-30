@@ -1,7 +1,7 @@
 //! Paths as files spells them (NFC, absolute, `/`-separated), and the namespace roots a network
 //! names in files' params: each a top folder and the folders `depth` levels beneath it, which the
 //! chain alone writes: one folder per account (`homes.rs`), or one program's, by its id now.
-use ::program::{Error, QueryCtx, invalid, unauthorized, unexpected_reply};
+use ::program::{Error, QueryCtx, invalid, unauthorized};
 use borsh::{BorshDeserialize, BorshSerialize};
 use unicode_normalization::UnicodeNormalization;
 
@@ -43,17 +43,11 @@ impl Roots {
     }
 
     pub fn read(ctx: &QueryCtx) -> Result<Roots, Error> {
-        let role = ctx.env().role(abi::role::PROGRAMS)?.clone();
-        let asked = programs_contract::Query::Program(ctx.env().program.clone());
-        let named =
-            match ctx.query::<programs_contract::Query, programs_contract::Reply>(&role, &asked)? {
-                programs_contract::Reply::Program { entry, .. } => match entry {
-                    Some(entry) => Roots::of(&entry.params)?,
-                    None => return Ok(Roots::default()),
-                },
-                other => return Err(unexpected_reply(&role, "Program", &other)),
-            };
-        named.owned_now(ctx)
+        let own = programs_role::ask::Program(ctx.env().program.clone());
+        match ctx.ask_role(own)? {
+            (_, Some(entry)) => Roots::of(&entry.params)?.owned_now(ctx),
+            (_, None) => Ok(Roots::default()),
+        }
     }
 
     pub fn owned_now(self, ctx: &QueryCtx) -> Result<Roots, Error> {

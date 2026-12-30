@@ -2,7 +2,7 @@
 //! ones, a transcript or a span of it from a frame on, held input, tool calls or one call, the tool
 //! catalog, a place's last thread, withheld frames by size, a streaming reply, a topic, last turn.
 use ::program::{Error, QueryCtx, corrupt};
-use identity_contract::AccountNumber;
+use identity_role::AccountNumber;
 use store::{PageRequest, PageResponse, PageRows};
 
 use crate::sight::Sight;

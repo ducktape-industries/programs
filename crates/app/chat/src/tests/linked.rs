@@ -3,18 +3,20 @@
 //! arrives from the peer lands in conversations as its author and is sent nowhere.
 use std::collections::BTreeMap;
 
+use ::program::within::Sealed;
 use ::program::{AccountNumber, Error, MockChain, MockHost, NetworkId, Origin, Roles, code};
 use attribution::{Actor, Attribution, PageRequest as Paged, Reason};
 use conversations::message::Attachment;
 use conversations::{Address, Block, Mark, MsgRow, Part, Resource, Span};
 use crosspond::{self as role, LinkId, Packet};
-use identity_contract::mock::Profiles as _;
-use identity_contract::{FOREIGN, Kind, Nature, Profile, Standing};
+use identity_role::mock::Profiles as _;
+use identity_role::{FOREIGN, Kind, Nature, Profile, Standing};
 use messaging_protocol::{Chunk, File, Named, Op as Wire};
 use protocol::{Delivered, Envelope, Protocol as _, Version};
 
 use crate::{Op, PageRequest, Peer, PostPolicy, Principal, Query, Reply, SentWrite};
 
+mod other_messaging;
 mod put_here;
 mod taken_out;
 mod waiting;
@@ -482,24 +484,22 @@ fn a_local_post_in_a_linked_channel_sends_one_packet_and_a_foreign_post_sends_no
 #[test]
 fn a_post_holding_a_block_chat_cannot_read_lands_and_only_its_sending_on_is_refused() {
     let chain = chain();
-    let posted = conversations::Writing::Posted {
+    let posted = written_trait::Did::Posted {
         thread: None,
         blocks: abi::open::Open::carried(vec![1, 0, 0, 0, 250, 7]),
         notice: false,
         mentions: Vec::new(),
     };
-    let written = Op::Written(conversations::Written {
-        kind: crate::discussed::ROOM.into(),
-        id: "general".into(),
+    let written = written_trait::Op::Written(written_trait::Written {
+        resource: room("general"),
         seq: 9,
         message_id: "later-1".into(),
         author: Principal::Account(1),
-        writing: posted.into(),
+        did: posted.into(),
     });
     let conversations = Origin::Program(conversations::PROGRAM.into());
-    chain
-        .submit(conversations, crate::PROGRAM, &written)
-        .unwrap();
+    let told = Sealed::of::<written_trait::Op>(&written);
+    chain.submit(conversations, crate::PROGRAM, &told).unwrap();
     assert!(outbound(&chain).is_empty());
     let told = deliveries(&chain, &["later-1"]);
     let [(_, crate::PeerDelivery::Refused(refusal))] = told.as_slice() else {
@@ -586,7 +586,7 @@ fn edits_deletes_reactions_and_replies_name_each_message_where_it_began() {
                 room: lobby(),
                 message: there("a1"),
                 blocks: conversations::parse_message("mine, edited"),
-                base_rev: Some(0),
+                base_rev: None,
                 files: Vec::new(),
             },
             Wire::React {
@@ -1743,14 +1743,6 @@ impl files_trait::Files for FilesHere {
     ) -> Result<::program::BlobId, Error> {
         ctx.set(b"committed".to_vec(), abi::encode(&commit.changes));
         Ok(::program::BlobId::Sha256(LANDED_AT))
-    }
-
-    fn guard(_: &::program::ExecCtx, _: String) -> Result<(), Error> {
-        not_asked()
-    }
-
-    fn guards(_: &::program::QueryCtx, _: &str) -> Result<files_trait::Guards, Error> {
-        not_asked()
     }
 
     fn home(_: &::program::QueryCtx, _: files::AccountNumber) -> Result<Option<String>, Error> {

@@ -1,7 +1,7 @@
 //! What a list says of pages: the one a link leads into, and those pages lists for its reader, the
 //! shared ones and then their own Home's, the one made last first, each by its title.
 use ::program::{Error, QueryCtx};
-use identity_contract::ReadingAccount as _;
+use identity_role::ReadingAccount as _;
 use store::things::{LISTED, Thing};
 use store::{PageRequest, PageResponse};
 

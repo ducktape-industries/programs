@@ -2,7 +2,7 @@
 //! linked networks the place lets a message name, and the `<@N>` token naming one.
 use std::collections::BTreeSet;
 
-use identity_contract::{AccountNumber, Category, Face, Kind, Ownership, Party, Standing};
+use identity_role::{AccountNumber, Category, Kind, Known, Ownership, Party, Standing};
 use view::accounts::{Names, Principal};
 
 use crate::MentionChoice;
@@ -12,17 +12,17 @@ pub fn mention_choices(
     afar: &[AccountNumber],
     reader: Option<AccountNumber>,
 ) -> Vec<MentionChoice> {
-    let offered = names.known().filter(|face| is_offered(face, afar));
+    let offered = names.known().filter(|known| is_offered(known, afar));
     let mut choices: Vec<MentionChoice> = offered
-        .map(|face| {
-            let why = reader.and_then(|reader| unanswered(face, reader));
-            let home = names.home(face);
+        .map(|known| {
+            let why = reader.and_then(|reader| unanswered(known, reader));
+            let home = names.home(known);
             MentionChoice {
                 hint: why.map(|why| say!(answers_why, why)),
                 offered: true,
                 network: home.map(|home| home.name.to_owned()),
                 logo: home.and_then(|home| home.logo).map(str::to_owned),
-                ..choice(face.number, face.called())
+                ..choice(known.number, known.called())
             }
         })
         .collect();
@@ -56,32 +56,32 @@ fn choice(number: AccountNumber, label: String) -> MentionChoice {
     }
 }
 
-fn is_offered(face: &Face, afar: &[AccountNumber]) -> bool {
-    let answers = match &face.kind {
-        Kind::User => true,
-        Kind::Foreign { .. } => afar.contains(&face.number),
-        Kind::Program {
+fn is_offered(known: &Known, afar: &[AccountNumber]) -> bool {
+    let answers = match known.kind() {
+        Some(Kind::User) => true,
+        Some(Kind::Foreign { .. }) => afar.contains(&known.number),
+        Some(Kind::Program {
             category, standing, ..
-        } => (category, standing) == (&Category::Agent, &Standing::Active),
-        Kind::System(_) => false,
+        }) => (category, standing) == (Category::Agent, Standing::Active),
+        Some(Kind::System(_)) | None => false,
     };
-    answers & !face.revoked
+    answers & !known.revoked()
 }
 
-pub fn unanswered(face: &Face, reader: AccountNumber) -> Option<&'static str> {
-    let Kind::Program {
+pub fn unanswered(known: &Known, reader: AccountNumber) -> Option<&'static str> {
+    let Some(Kind::Program {
         manager,
         category: Category::Agent,
         standing: Standing::Active,
         ..
-    } = &face.kind
+    }) = known.kind()
     else {
         return None;
     };
-    if *manager == reader {
+    if manager == reader {
         return None;
     }
-    match face.answers.as_ref()? {
+    match known.answers.as_ref()? {
         Ownership::Owner => Some(say!(its_manager_only)),
         Ownership::Listed(listed) if !listed.contains(&Party::Account(reader)) => {
             Some(say!(listed_people_only))

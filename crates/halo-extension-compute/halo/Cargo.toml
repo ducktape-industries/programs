@@ -16,12 +16,15 @@ borsh = { workspace = true }
 # what compute answers, beside the program that answers it
 compute = { path = "../chain" }
 blob = { workspace = true }
-forge = { package = "forge-contract", path = "../../app/forge/contract" }
+ducklink = { workspace = true }
+# the role of the program that keeps the repositories a run is given
+forge-trait = { path = "../../traits/forge" }
 halo-queue = { path = "../../lib/halo-queue" }
 program = { path = "../../sdk/program" }
 
 [dev-dependencies]
 files = { path = "../../app/files" }
+halo-role = { path = "../../roles/halo" }
 serde_json = { workspace = true }
 store = { path = "../../sdk/store" }
 tempfile = { workspace = true }

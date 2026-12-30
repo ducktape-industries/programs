@@ -16,7 +16,7 @@ use error::Error;
 use files_contract::BlobId;
 use files_sealed::{Plain, put_sealed, segments};
 use futures::{StreamExt as _, TryStreamExt as _, stream};
-use identity_contract::Kind;
+use identity_role::{Kind, Known, Reference};
 use mls_view::{Device as _, Store as _, ready};
 
 use crate::hand::{ByHand, Hand, InRooms, Source};
@@ -86,8 +86,8 @@ impl<N: Net> Person<N> {
         let Ok(other) = named.parse::<u64>() else {
             return Ok(named.to_owned());
         };
-        let face = face_of(&*self.hand.net, other).await?.ok_or(Stop::Newer)?;
-        match face.kind {
+        let face = face_of(&*self.hand.net, other).await?;
+        match face.kind().ok_or(Stop::Newer)? {
             Kind::Program { .. } | Kind::System(_) => Err(Stop::NotEncrypted(named.to_owned())),
             Kind::Foreign { .. } | Kind::User => {
                 Ok(chat_contract::direct_room(self.account, &face))
@@ -146,13 +146,24 @@ impl<N: Net> Person<N> {
             .is_some())
     }
 
+    /// An identity from before its role had this question reads none of it, and is asked its own.
     pub async fn names(&self, accounts: BTreeSet<u64>) -> Result<BTreeMap<u64, String>, Stop> {
-        let asked = identity_contract::ask::Faces {
-            accounts: accounts.into_iter().collect(),
+        let accounts: Vec<u64> = accounts.into_iter().collect();
+        let are = accounts.iter().copied().map(Reference::Account).collect();
+        let known: Vec<Known> = match self.hand.query(identity_role::ask::Who { are }).await {
+            Err(refused) if refused.code == program::code::INVALID_INPUT => {
+                let asked = identity_contract::ask::Faces { accounts };
+                let faces = self.hand.query(asked).await?.into_iter().flatten();
+                let read = faces.filter_map(|face| face.read());
+                read.map(Known::from).collect()
+            }
+            answered => {
+                let known = answered?.into_iter().flatten();
+                known.filter_map(|known| known.read()).collect()
+            }
         };
-        let faces = self.hand.query(asked).await?.into_iter().flatten();
-        let named = faces.filter_map(|face| face.read().map(|face| (face.number, face.called())));
-        Ok(named.collect())
+        let called = known.iter().map(|known| (known.number, known.called()));
+        Ok(called.collect())
     }
 
     /// The direct rooms and the members' rooms this person sits in that are encrypted, and the

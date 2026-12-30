@@ -1,9 +1,9 @@
-//! Which of an agent's conversations wrote each agent post shown: the `agents` trait's origins of the
-//! panes' agent posts in one bounded read, and the few words each post wears after its author's
+//! Which of an agent's conversations wrote each agent post shown, as the `agents` trait says it, each
+//! post asked about once and until it is told, so that no step an agent takes tells it anew, and the few words each post wears after its author's
 //! name for the place that conversation is bound to, which open that place wherever it is not the one
 //! that shows.
 use abi::open::Open;
-use agents_trait::{PageRequest, PageRows, Stood};
+use agents_trait::{Made, PageRequest, Stood, Which, Work};
 use conversations_contract::{Label, Principal, Resource};
 use resource_trait::called;
 use rooms_trait::direct;
@@ -26,48 +26,95 @@ pub(crate) const WIDEST: Rems = design::rem(360.);
 /// gives none.
 pub(crate) type PlaceLabels = BTreeMap<String, Option<Label>>;
 
-#[derive(Default)]
-pub(crate) struct Origins {
-    pub facts: Reread<Facts>,
+/// A post of an agent's: the conversation it was written in, and the model's answer it was part of.
+#[derive(Debug, PartialEq, Eq)]
+pub(crate) struct Post {
+    pub(crate) message: String,
+    pub(crate) work: Rc<Work>,
+    pub(crate) made: Option<Made>,
 }
 
-#[derive(Clone, Debug, PartialEq)]
+impl Post {
+    fn each_of(work: &Work) -> impl Iterator<Item = (String, Rc<Post>)> {
+        let its_own = Rc::new(Work {
+            held_for: work.held_for.clone(),
+            is_inbox: work.is_inbox,
+            topic: work.topic.clone(),
+            ..Work::of(work.agent, work.conversation)
+        });
+        work.wrote.iter().map(move |wrote| {
+            let post = Post {
+                message: wrote.message.clone(),
+                work: its_own.clone(),
+                made: wrote.made.clone(),
+            };
+            (wrote.message.clone(), Rc::new(post))
+        })
+    }
+}
+
+/// What is known of the agent posts shown, and what was told last of those nothing was known of.
+#[derive(Default)]
+pub(crate) struct Origins {
+    pub(crate) facts: Facts,
+    told: Reread<Vec<Work>>,
+}
+
+impl Origins {
+    /// Takes in what was told of the posts `shown`, and answers those nothing is known of yet, with,
+    /// where the model's answers are shown, those whose turn has not recorded its own.
+    fn unsaid(&mut self, shown: Vec<String>, shows_answers: bool) -> Vec<String> {
+        let told = self.told.ready().into_iter().flatten();
+        let told: BTreeMap<String, Rc<Post>> = told.flat_map(Post::each_of).collect();
+        let (mut posts, mut unsaid) = (BTreeMap::new(), Vec::new());
+        for message in shown {
+            let known = told.get(&message);
+            let known = known.or_else(|| self.facts.posts.get(&message)).cloned();
+            let made = known.as_ref().and_then(|post| post.made.as_ref());
+            let awaits_its_answer = shows_answers && made.is_none();
+            if awaits_its_answer || known.is_none() {
+                unsaid.push(message.clone());
+            }
+            posts.extend(known.map(|post| (message, post)));
+        }
+        if *self.facts.posts != posts {
+            self.facts = Facts::of(posts);
+        }
+        unsaid
+    }
+}
+
+#[derive(Clone, Debug, Default, PartialEq)]
 pub(crate) struct Facts {
-    posts: Rc<BTreeMap<String, Rc<agents_trait::Origin>>>,
+    posts: Rc<BTreeMap<String, Rc<Post>>>,
     places: Rc<BTreeSet<Resource>>,
 }
 
 impl Facts {
-    pub(crate) fn post(
-        &self,
-        row: &conversations_contract::MsgRow,
-    ) -> Option<&Rc<agents_trait::Origin>> {
+    fn of(posts: BTreeMap<String, Rc<Post>>) -> Facts {
+        let places = posts.values().filter_map(|post| titled(&post.work));
+        Facts {
+            places: Rc::new(places.collect()),
+            posts: Rc::new(posts),
+        }
+    }
+
+    pub(crate) fn post(&self, row: &conversations_contract::MsgRow) -> Option<&Rc<Post>> {
         self.posts.get(row.source_message_id())
     }
 }
 
-impl From<PageRows<Open<agents_trait::Origin>>> for Facts {
-    fn from(page: PageRows<Open<agents_trait::Origin>>) -> Self {
-        let posts: Vec<_> = page.items.iter().filter_map(Open::read).collect();
-        let posted = |post: agents_trait::Origin| (post.message.clone(), Rc::new(post));
-        Self {
-            places: Rc::new(posts.iter().filter_map(titled).collect()),
-            posts: Rc::new(posts.into_iter().map(posted).collect()),
-        }
-    }
-}
-
-fn titled(post: &agents_trait::Origin) -> Option<Resource> {
-    let held = post.at.as_ref().filter(|_| !post.is_inbox)?;
+fn titled(work: &Work) -> Option<Resource> {
+    let held = work.held_for.as_ref().filter(|_| !work.is_inbox)?;
     let resource = &held.at.resource;
     let named_by_its_peer = held.is_a_room && direct::peers(&resource.id).is_some();
     (!named_by_its_peer).then(|| resource.clone())
 }
 
 impl Conversation {
-    fn post_facts_ask(&self) -> Option<agents_trait::ask::Origins> {
+    fn posts_by_agents(&self) -> Vec<String> {
         if !self.session.connected {
-            return None;
+            return Vec::new();
         }
         let names = self.names();
         let mut messages: Vec<_> = (self.on_screen().iter())
@@ -77,36 +124,36 @@ impl Conversation {
             .collect();
         messages.sort();
         messages.dedup();
-        if messages.is_empty() {
-            return None;
-        }
-        let page = PageRequest::first(messages.len() as u64);
-        Some(agents_trait::ask::Origins { messages, page })
+        messages
     }
 
     pub(crate) fn follow_post_facts(&mut self, cx: &mut Context<Self>) {
-        let Some(ask) = self.post_facts_ask() else {
-            self.origins.facts = Default::default();
-            return;
-        };
-        cx.stand(
-            self,
-            |chat| &mut chat.origins.facts,
-            ask,
-            Facts::from,
-            |_, _| {},
-        );
-        let read = self.origins.facts.ready();
-        let places = read.map(|facts| facts.places.clone());
-        for resource in places.iter().flat_map(|places| places.iter()) {
+        let shown = self.posts_by_agents();
+        let shows_answers = self.post_debug.says_blocks();
+        let unsaid = self.origins.unsaid(shown, shows_answers);
+        match unsaid.is_empty() {
+            true => self.origins.told.rest(),
+            false => {
+                let page = PageRequest::first(unsaid.len() as u64);
+                let which = Which::Wrote(unsaid);
+                cx.stand(
+                    self,
+                    |chat| &mut chat.origins.told,
+                    agents_trait::ask::At { which, page },
+                    |page| page.items.iter().filter_map(Open::read).collect(),
+                    |_, _| {},
+                );
+            }
+        }
+        let places = self.origins.facts.places.clone();
+        for resource in places.iter() {
             self.follow_title(resource.clone(), cx);
         }
     }
 
     pub(crate) fn origin_labels(&self) -> PlaceLabels {
-        let facts = self.origins.facts.ready().into_iter();
-        facts
-            .flat_map(|facts| facts.places.iter())
+        let places = self.origins.facts.places.iter();
+        places
             .filter_map(|resource| Some((resource.key(), self.label_of(resource)?.clone())))
             .collect()
     }
@@ -145,14 +192,14 @@ impl Whence<'_> {
     }
 }
 
-/// Where the conversation `post` came from is held, for one by `author`.
-pub(crate) fn origin(post: &agents_trait::Origin, author: &Principal, whence: &Whence) -> Origin {
+/// Where the conversation a post came from is held, for one by `author`.
+pub(crate) fn origin(work: &Work, author: &Principal, whence: &Whence) -> Origin {
     let Whence { names, labels, .. } = whence;
-    let conversation = say!(conversation_conversation, conversation = post.conversation);
-    let held = post.at.as_ref().filter(|_| !post.is_inbox);
+    let conversation = say!(conversation_conversation, conversation = work.conversation);
+    let held = work.held_for.as_ref().filter(|_| !work.is_inbox);
     let opens = held.and_then(|held| whence.opens(held));
     let (label, title) = match held {
-        _ if post.is_inbox => (Some(INBOX.to_owned()), None),
+        _ if work.is_inbox => (Some(INBOX.to_owned()), None),
         None => (Some(conversation.clone()), None),
         Some(held) if held.is_a_room => {
             let room = room_label(&held.at.resource, author, names, labels);
@@ -168,9 +215,9 @@ pub(crate) fn origin(post: &agents_trait::Origin, author: &Principal, whence: &W
             (Some(called(resource)), title)
         }
     };
-    let about = [title.clone(), post.topic.clone(), Some(conversation)];
+    let about = [title.clone(), work.topic.clone(), Some(conversation)];
     Origin {
-        conversation: post.conversation,
+        conversation: work.conversation,
         label,
         title: title.filter(|_| opens.is_some()),
         opens,
@@ -285,30 +332,24 @@ mod tests {
 
     const AT: u64 = 21;
 
-    fn post(at: &str, is_inbox: bool, topic: Option<&str>) -> agents_trait::Origin {
+    fn post(at: &str, is_inbox: bool, topic: Option<&str>) -> Work {
         let at = Address::of_root_key(at);
-        agents_trait::Origin {
-            message: "m1".into(),
-            conversation: 42,
-            at: at.map(|at| agents_trait::Stood {
+        Work {
+            held_for: at.map(|at| Stood {
                 is_a_room: at.resource.kind == rooms_trait::ROOM,
                 at,
             }),
             is_inbox,
             topic: topic.map(Into::into),
-            made: None,
+            ..Work::of(AT, 42)
         }
     }
 
-    fn said(post: &agents_trait::Origin, title: Option<Option<&str>>) -> Origin {
+    fn said(post: &Work, title: Option<Option<&str>>) -> Origin {
         said_at(None, post, title)
     }
 
-    fn said_at(
-        shown_at: Option<Resource>,
-        post: &agents_trait::Origin,
-        title: Option<Option<&str>>,
-    ) -> Origin {
+    fn said_at(shown_at: Option<Resource>, post: &Work, title: Option<Option<&str>>) -> Origin {
         let place = titled(post);
         let read = title.zip(place).map(|(title, place)| {
             let label = title.map(|title| Label {

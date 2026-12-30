@@ -71,10 +71,6 @@
     "The network refused to save Town",
     "네트워크가 타운 저장을 거부했습니다"
   ],
-  "no_effective_resident_policy": [
-    "No effective resident policy",
-    "주민에게 적용되는 정책이 없습니다"
-  ],
   "open_it_once_and_everyone": [
     "Open it once, and everyone on this network can come in and walk.",
     "한 번 열면 이 네트워크의 누구나 들어올 수 있습니다."

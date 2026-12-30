@@ -1,6 +1,6 @@
 //! What a program answers of each key of a set that changes as the view goes: a query of many keys,
-//! answered of each in order, asked some keys at a time. Each of those questions stands on the node
-//! by itself.
+//! answered of each in the order asked, asked some keys at a time. Each of those questions stands on
+//! the node by itself.
 use std::collections::{BTreeMap, BTreeSet};
 use std::rc::Rc;
 
@@ -50,7 +50,7 @@ impl<K: Ord + Clone + 'static, T: PartialEq + 'static> Each<K, T> {
         ask: impl Fn(Vec<K>) -> A,
         of: Of<V, K, T>,
     ) where
-        A: program::Ask<Reply = Vec<(K, T)>> + 'static,
+        A: program::Ask<Reply = Vec<T>> + 'static,
     {
         let lets_go = self.heard.keys().any(|key| !keys.contains(key));
         if lets_go {
@@ -59,8 +59,9 @@ impl<K: Ord + Clone + 'static, T: PartialEq + 'static> Each<K, T> {
         let held = std::mem::take(&mut self.pages);
         let asked = |page: &[K]| {
             let page: Rc<[K]> = page.into();
+            let asked = page.clone();
             let stands = cx.watch(ask(page.to_vec()), move |view, answer, cx| {
-                let landed = answer.is_ok_and(|answers| of(view).landed(answers));
+                let landed = answer.is_ok_and(|answers| of(view).landed(&asked, answers));
                 if landed {
                     cx.notify();
                 }
@@ -73,9 +74,10 @@ impl<K: Ord + Clone + 'static, T: PartialEq + 'static> Each<K, T> {
         self.pages = paged(keys, limit, held, |page| &page.keys, asked);
     }
 
-    fn landed(&mut self, answers: Vec<(K, T)>) -> bool {
+    fn landed(&mut self, asked: &[K], answers: Vec<T>) -> bool {
         let is_news = |(key, now): &(K, T)| self.heard.get(key) != Some(now);
-        let news: Vec<(K, T)> = answers.into_iter().filter(is_news).collect();
+        let answered = asked.iter().cloned().zip(answers);
+        let news: Vec<(K, T)> = answered.filter(is_news).collect();
         let moved = !news.is_empty();
         if moved {
             self.heard.extend(news);
@@ -141,13 +143,13 @@ mod tests {
     #[derive(Clone, Debug, BorshSerialize, BorshDeserialize, ::program::Ask)]
     #[ask(Shelves)]
     pub enum Asked {
-        #[ask(Said::Holding(Vec<(u64, String)>))]
+        #[ask(Said::Holding(Vec<String>))]
         Holding { books: Vec<u64> },
     }
 
     #[derive(Clone, Debug, BorshSerialize, BorshDeserialize)]
     pub enum Said {
-        Holding(Vec<(u64, String)>),
+        Holding(Vec<String>),
     }
 
     #[derive(Default, Serialize, Deserialize)]
@@ -200,7 +202,7 @@ mod tests {
                     });
                 }
                 let on = |book| library.shelf.get(&book).copied().unwrap_or("A");
-                let held = books.into_iter().map(|book| (book, on(book).to_owned()));
+                let held = books.into_iter().map(|book| on(book).to_owned());
                 Ok(Said::Holding(held.collect()))
             });
         library

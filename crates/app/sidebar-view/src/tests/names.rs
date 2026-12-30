@@ -103,7 +103,7 @@ fn a_thing_opened_again_keeps_the_name_its_program_told() {
 #[test]
 fn a_row_a_notice_raises_goes_by_the_title_its_program_told_before() {
     let tree = Tree::default();
-    tree.put(Parent::Top, filed("pages/p4", Parent::Top));
+    tree.put(Parent::Top, filed("pages/p4"));
     let (mut cx, _session) = apart::a_page_of_notices_out_over(tree);
     let network = Network::of(&cx, &["pages"], &[]);
     network.says("pages", vec![thing("p4", "The harbor")]);
@@ -138,7 +138,7 @@ fn a_thing_nobody_named_reads_untitled_and_one_gone_unnamed_keeps_the_name_its_s
 #[test]
 fn a_line_nobody_named_goes_on_desk_without_the_word_this_device_draws() {
     let tree = Tree::default();
-    tree.put(Parent::Top, filed("pages/7", Parent::Top));
+    tree.put(Parent::Top, filed("pages/7"));
     let mut held = Named::on(tree);
     let pages = Network::of(&held.cx, &["pages"], &[]);
     pages.says("pages", vec![thing("7", "")]);
@@ -155,9 +155,9 @@ fn an_unfolded_folder_and_a_trail_wait_for_the_names_and_never_say_an_id() {
     let harbor = Parent::Entry("pages/701".to_owned());
     tree.put(Parent::Top, folder(1, "launch"));
     for page in ["pages/701", "pages/702", "pages/703"] {
-        tree.put(Parent::Folder(1), filed(page, Parent::Folder(1)));
+        tree.put(Parent::Folder(1), filed(page));
     }
-    tree.put(harbor.clone(), filed("chat/notes", harbor));
+    tree.put(harbor, filed("chat/notes"));
     let mut held = Named::on(tree);
     held.shows(&[(1, "chat", "notes")]);
 
@@ -212,7 +212,7 @@ fn an_unfolded_folder_and_a_trail_wait_for_the_names_and_never_say_an_id() {
 fn search_is_offered_what_no_program_finds_by_the_name_it_goes_by_here() {
     let tree = Rc::new(Tree::default());
     for filed_there in ["chat/general", "chat/sealed", "chat/closed", "attic/7"] {
-        tree.put(Parent::Top, filed(filed_there, Parent::Top));
+        tree.put(Parent::Top, filed(filed_there));
     }
     let cx = TestAppContext::new();
     workspace_host(&cx, &tree);
@@ -280,7 +280,7 @@ const FILED: [&str; 3] = ["chat/founders", "chat/closed", "chat/qa"];
 fn rooms_over_a_folder() -> Rc<Tree> {
     let tree = Rc::new(Tree::default());
     for room in FILED {
-        tree.put(Parent::Top, filed(room, Parent::Top));
+        tree.put(Parent::Top, filed(room));
     }
     tree.put(Parent::Top, folder(1, "launch"));
     tree

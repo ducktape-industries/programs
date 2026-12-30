@@ -12,9 +12,10 @@ doctest = false
 
 [dependencies]
 crosspond-contract = { path = "../../system/crosspond/contract" }
-identity-contract = { path = "../../system/identity/contract" }
-halo-contract = { path = "../../system/halo/contract" }
-programs-contract = { path = "../../system/programs/contract" }
+identity-role = { path = "../../roles/identity" }
+followed-trait = { path = "../../traits/followed" }
+halo-role = { path = "../../roles/halo" }
+programs-role = { path = "../../roles/programs" }
 abi = { workspace = true }
 blob = { workspace = true }
 borsh = { workspace = true }
@@ -37,4 +38,4 @@ keyscheme = { workspace = true }
 scheduler = { path = "../../system/scheduler" }
 store = { path = "../../sdk/store" }
 valset = { path = "../../system/valset" }
-valset-contract = { path = "../../system/valset/contract" }
+validators-role = { path = "../../roles/validators" }

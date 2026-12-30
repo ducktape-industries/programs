@@ -5,28 +5,31 @@ edition.workspace = true
 license.workspace = true
 
 [dependencies]
-halo-contract = { path = "../halo/contract" }
+crosspond-role = { path = "../../roles/crosspond" }
+halo-role = { path = "../../roles/halo" }
 light = { workspace = true }
 crosspond-contract = { path = "contract" }
 crosspond-trait = { path = "../../traits/crosspond" }
-valset-contract = { path = "../valset/contract" }
-identity-contract = { path = "../identity/contract" }
-programs-contract = { path = "../programs/contract" }
+validators-role = { path = "../../roles/validators" }
+identity-role = { path = "../../roles/identity" }
+programs-role = { path = "../../roles/programs" }
 abi = { workspace = true }
 borsh = { workspace = true }
-awaits-contract = { path = "../awaits/contract" }
+awaits-role = { path = "../../roles/awaits" }
 ducklink = { workspace = true }
 egress-trait = { path = "../../traits/egress" }
 describe = { path = "../../sdk/describe" }
 moves = { path = "../../sdk/moves" }
 program = { path = "../../sdk/program", features = ["light"] }
-scheduler-contract = { path = "../scheduler/contract" }
+scheduler-role = { path = "../../roles/scheduler" }
 state-proof = { workspace = true }
 store = { path = "../../sdk/store" }
 pending-trait = { path = "../../traits/pending" }
 subscriptions-trait = { path = "../../traits/subscriptions" }
 
 [dev-dependencies]
+# `conformance::answers`: what the role is asked
+conformance = { path = "../../sdk/conformance" }
 awaits = { path = "../awaits" }
 crosspond-rig = { path = "../../lib/crosspond-rig" }
 commonware-codec = { workspace = true, features = ["std"] }

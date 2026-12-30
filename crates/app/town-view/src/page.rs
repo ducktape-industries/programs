@@ -16,14 +16,16 @@ pub(crate) enum Page {
     Asking {
         _work: Task<()>,
     },
-    Held,
+    Held {
+        by: String,
+    },
     Refused(String),
 }
 
 impl Page {
     pub(crate) fn url(&self, chain: &str) -> Result<String, String> {
         match self {
-            Page::Held => ducklink::mint(chain, blobs_contract::PROGRAM, &[BLOB.trim()])
+            Page::Held { by } => ducklink::mint(chain, by, &[BLOB.trim()])
                 .ok_or_else(|| say!(connecting_to_town).into()),
             Page::Unasked | Page::Asking { .. } => Err(say!(connecting_to_town).into()),
             Page::Refused(why) => Err(say!(towns_page_could_not_be, why)),
@@ -40,7 +42,10 @@ impl Town {
 
     pub(crate) fn hold_page(&mut self, cx: &mut Context<Self>) {
         let session = &self.runtime.session;
-        let settled = matches!(self.runtime.stay.page, Page::Asking { .. } | Page::Held);
+        let settled = matches!(
+            self.runtime.stay.page,
+            Page::Asking { .. } | Page::Held { .. }
+        );
         let asks = session.connected && !settled;
         if !asks {
             return;
@@ -48,7 +53,7 @@ impl Town {
         let work = held(cx.host(), session.account.is_some());
         let work = cx.land(work, |town, held, cx| {
             town.runtime.stay.page = match held {
-                Ok(()) => Page::Held,
+                Ok(by) => Page::Held { by },
                 Err(error) => Page::Refused(design::sentence(&error)),
             };
             cx.notify();
@@ -57,12 +62,15 @@ impl Town {
     }
 }
 
-async fn held(host: Host, signed_in: bool) -> Result<(), Error> {
+/// The program that holds the page.
+async fn held(host: Host, signed_in: bool) -> Result<String, Error> {
     let digest = design::unhex(BLOB.trim()).and_then(|digest| digest.try_into().ok());
     let blob = abi::BlobId::Sha256(digest.expect("web/build.py writes a sha256"));
-    let known = host.ask::<Query<blobs_contract::Contract>>(blobs_contract::Query::Held { blob });
-    if let blobs_contract::Reply::Held(Some(_)) = known.await? {
-        return Ok(());
+    let by = host.seat(abi::role::BLOBS);
+    let known = host.query(blobs_role::ask::Held { blob });
+    let (by, known) = futures::try_join!(by, known)?;
+    if known.is_some() {
+        return Ok(by);
     }
     if !signed_in {
         return Err(Error::new("signed_out", say!(this_network_does_not_hold)));
@@ -72,5 +80,5 @@ async fn held(host: Host, signed_in: bool) -> Result<(), Error> {
         body: BlobBody::Bytes(BYTES.to_vec()),
     };
     host.put(PutBlobs { blobs: vec![page] }).await?;
-    Ok(())
+    Ok(by)
 }

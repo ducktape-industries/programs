@@ -1,6 +1,6 @@
 use crate::model;
 use borsh::{BorshDeserialize, BorshSchema, BorshSerialize};
-use identity_contract::AccountNumber;
+use identity_role::AccountNumber;
 use model::{Intent, Player};
 
 pub const PLAYER_PREFIX: &[u8] = b"player/v1/";

@@ -106,7 +106,7 @@ pub(crate) fn who(
             background,
         ));
     }
-    let anyone = identity_contract::Ownership::Anyone;
+    let anyone = identity_role::Ownership::Anyone;
     let answers = names
         .face(author)
         .filter(|_| agent)

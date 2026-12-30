@@ -79,12 +79,7 @@ async fn handled(ctx: &Ctx, row: Call) -> Result<(), Error> {
 async fn followed(ctx: &Ctx) -> Result<(), Error> {
     let placement: Placement = hosted::placement(ctx).await?;
     halo_queue::placed_follow_assigned(ctx, &placement.node).await?;
-    halo_queue::placed_follow(ctx, &taking::following(&ctx.env().program, &placement.node)).await?;
-    let lost = Op::Lost {
-        node: Vec::new(),
-        limit: 0,
-    };
-    halo_queue::placed_hears(ctx, &lost, &Op::Hear).await
+    halo_queue::placed_follow(ctx, &taking::following(&ctx.env().program, &placement.node)).await
 }
 
 impl Placed for RankHalo {

@@ -1,7 +1,7 @@
 //! What one sender adds to a list halo keeps and takes off it, laid on the list as it stands: two
 //! who each change one at once both have theirs, and who may is as for the op that sets the whole.
 use ::program::{Error, ExecCtx, wrong_state};
-use identity_contract::AccountNumber;
+use identity_role::AccountNumber;
 
 use crate::placements;
 use crate::{Capability, Grants, PlacementId, Terms, place};
@@ -53,6 +53,19 @@ pub(crate) fn grants(
         targets: Changed::new(add.targets, remove.targets).on(row.targets),
     };
     placements::set_grants(ctx, program, (!stays_unlisted).then_some(changed))
+}
+
+pub(crate) fn permit(
+    ctx: &ExecCtx,
+    program: String,
+    add: Grants,
+    more: Vec<Capability>,
+) -> Result<(), Error> {
+    grants(ctx, program.clone(), add, Grants::default())?;
+    match more.is_empty() {
+        true => Ok(()),
+        false => optional(ctx, program, more, Vec::new()),
+    }
 }
 
 pub(crate) fn terms(

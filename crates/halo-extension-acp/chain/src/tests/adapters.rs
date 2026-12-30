@@ -83,7 +83,7 @@ fn an_adapter_of_acps_own_publisher_is_on_as_it_runs_and_says_how_its_product_is
     assert_eq!(adapter.sign_ins, ["gd-key-"]);
     let set_up = set_up(&world, OURS).unwrap();
     assert_eq!(set_up.install, format!("get gardener {FOLDER}"));
-    let command = halo_contract::Command {
+    let command = halo_role::Command {
         file: format!("{FOLDER}/bin/gardener"),
         words: vec![SERVER.into()],
         parts: None,

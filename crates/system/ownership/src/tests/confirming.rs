@@ -82,6 +82,40 @@ fn whoever_comes_and_goes_is_named() {
 }
 
 #[test]
+fn whom_a_thing_is_written_by_reads_as_the_older_ops_do() {
+    let chain = chain();
+    let lets = |to| Op::LetWrite {
+        program: "notes".into(),
+        key: NOTES.to_vec(),
+        name: "Notes".into(),
+        to,
+        like: None,
+    };
+    let sets = Op::SetItem {
+        program: "notes".into(),
+        key: NOTES.to_vec(),
+        name: "Notes".into(),
+        write: Writers::Listed(vec![BOB]),
+        like: None,
+    };
+    let amends = Op::AmendItem {
+        program: "notes".into(),
+        key: NOTES.to_vec(),
+        name: "Notes".into(),
+        add: vec![BOB],
+        remove: Vec::new(),
+        like: None,
+    };
+    let whole = lets(Letting::Whole(Writers::Listed(vec![BOB])));
+    assert_eq!(said(&chain, &whole), said(&chain, &sets));
+    let amended = lets(Letting::Amended {
+        add: vec![BOB],
+        remove: Vec::new(),
+    });
+    assert_eq!(said(&chain, &amended), said(&chain, &amends));
+}
+
+#[test]
 fn a_key_nobody_can_read_leaves_the_fields_on_the_card() {
     let chain = chain();
     let words = said(

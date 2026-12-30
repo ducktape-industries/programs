@@ -18,7 +18,7 @@ borsh = { workspace = true }
 commonware-cryptography = { workspace = true, features = ["std"] }
 futures = { workspace = true }
 identity = { path = "../../system/identity" }
-identity-contract = { path = "../../system/identity/contract" }
+identity-role = { path = "../../roles/identity" }
 keyscheme = { workspace = true }
 # the member of sealed groups the app host keeps for a view
 mls-keys = { path = "../mls-keys" }
@@ -29,7 +29,7 @@ serde_json = { workspace = true }
 sha1 = { version = "0.10" }
 sha2 = { workspace = true }
 valset = { path = "../../system/valset" }
-valset-contract = { path = "../../system/valset/contract" }
+validators-role = { path = "../../roles/validators" }
 view = { path = "../view" }
 view-wire = { path = "../view-wire" }
 

@@ -2,7 +2,7 @@
 //! or a folder of Workspace in the shared tree.
 use std::collections::HashSet;
 
-use hierarchy_contract::Child;
+use hierarchy_trait::Child;
 use view::design;
 use view::prelude::*;
 
@@ -23,10 +23,10 @@ pub(crate) enum Holding {
 }
 
 impl Holding {
-    fn child(&self) -> Option<Child> {
+    pub(crate) fn child(&self) -> Option<Child> {
         match self {
             Holding::Row(_) | Holding::Group(_) => None,
-            Holding::Resource(address) => Some(Child::Entry(address.clone())),
+            Holding::Resource(address) => Some(Child::Resource(address.clone())),
             Holding::Folder(folder) => Some(Child::Folder(*folder)),
         }
     }

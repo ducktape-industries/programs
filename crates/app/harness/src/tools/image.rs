@@ -9,7 +9,7 @@ use ::program::{
 use abi::role::halo::http::{self, Response};
 use files_trait::{EntryInfo, Node, Op as Files, Query, Reply, Snapshot};
 use harness_provider_trait::{Answering, Capability, Reads};
-use identity_contract::AccountNumber;
+use identity_role::AccountNumber;
 use model_wire::picture::FORMAT_BYTES;
 use model_wire::{Block, Class, Failure, ImageMask, Message, ServerTool, Stop, Target, UserBlock};
 use pending_trait::Delivery;

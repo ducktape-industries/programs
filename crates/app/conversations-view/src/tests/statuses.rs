@@ -4,6 +4,8 @@ use std::cell::RefCell;
 use std::collections::BTreeMap;
 use std::rc::Rc;
 
+use identity::Status;
+
 use super::*;
 
 type Says = Rc<RefCell<BTreeMap<u64, &'static str>>>;
@@ -15,16 +17,16 @@ fn opened_saying(says: &Says) -> (TestAppContext, Entity<Conversation>) {
     *talk.rows.borrow_mut() = vec![row(1, 7, "hello"), row(2, 8, "hi"), row(3, 8, "and again")];
     let says = says.clone();
     let (cx, view, _) = open_on(talk, |cx| {
-        let accounts = vec![person(7, "eddy"), person(8, "ada")];
-        cx.host().handle::<Ask<Identity>>(move |query| match query {
-            identity::Query::Status { account } => {
-                let status = says.borrow().get(&account).map(|text| identity::Status {
+        cx.host().handle::<Ask<Identity>>(move |query| {
+            let saying = |account: identity::Account| identity::Known {
+                status: says.borrow().get(&account.number).map(|text| Status {
                     text: (*text).to_owned(),
                     set_by: Vec::new(),
-                });
-                Ok(identity::Reply::Status(status))
-            }
-            query => in_the_roster(&accounts, query),
+                }),
+                ..identity::Known::of(&account)
+            };
+            let accounts = [person(7, "eddy"), person(8, "ada")].map(saying);
+            identity_saying(query, |asked| identity_role::mock::found(&accounts, asked))
         });
     });
     (cx, view)

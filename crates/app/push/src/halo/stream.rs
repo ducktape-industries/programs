@@ -1,9 +1,8 @@
-//! What each change of the notices record owes the device of the account it is to, and at which class
-//! the relay asks for it.
+//! What each notice owes the device of the account it is to, and at which class the relay asks for it.
 use std::collections::{BTreeMap, BTreeSet};
 
-use notifications_contract::{Actor, Change, Kind, Strength};
-use program::{Error, wrong_state};
+use notifications_trait::{Carried, Strength, ToCarry};
+use notifier_trait::Actor;
 use push_contract::Class;
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -14,40 +13,27 @@ pub enum Due {
 }
 
 impl Due {
+    pub fn of(told: &Carried) -> Option<Due> {
+        let rang = match told.strength {
+            Strength::Ring => true,
+            Strength::Alert => false,
+            Strength::Present | Strength::Quiet => return None,
+        };
+        Some(match told.ends {
+            Some(added) => Due::Over { added, rang },
+            None if rang => Due::Ring {
+                by: told.actor.clone(),
+            },
+            None => Due::Notice,
+        })
+    }
+
     pub fn class(&self) -> Class {
         match self {
             Due::Notice => Class::Alert,
             Due::Ring { .. } => Class::Ring,
             Due::Over { rang: true, .. } => Class::RingOver,
             Due::Over { rang: false, .. } => Class::Withdraw,
-        }
-    }
-}
-
-/// A change as the record keeps it: its strength where it is a notice, and where it takes one back
-/// the change that added it.
-#[derive(Clone, Debug, PartialEq, Eq)]
-pub struct Noted {
-    pub change: Change,
-    pub strength: Option<Strength>,
-    pub ends: Option<u64>,
-}
-
-impl Noted {
-    pub fn due(&self) -> Option<Due> {
-        let rang = match self.strength? {
-            Strength::Ring => true,
-            Strength::Alert => false,
-            Strength::Present | Strength::Quiet => return None,
-        };
-        match self.change.kind {
-            Kind::Added | Kind::TransferredIn { .. } if rang => Some(Due::Ring {
-                by: self.change.actor.clone(),
-            }),
-            Kind::Added | Kind::TransferredIn { .. } => Some(Due::Notice),
-            Kind::Withdrawn | Kind::TransferredOut { .. } => {
-                self.ends.map(|added| Due::Over { added, rang })
-            }
         }
     }
 }
@@ -69,34 +55,14 @@ pub fn owed(due: Vec<(u64, Due)>, handed: u64) -> Vec<(u64, Due)> {
         .collect()
 }
 
-#[derive(Debug, Default, PartialEq, Eq)]
-pub struct Page {
-    pub through: u64,
-    pub recipients: BTreeMap<u64, Vec<(u64, Due)>>,
-}
-
-impl Page {
-    pub fn after(after: u64, noted: impl IntoIterator<Item = Noted>) -> Result<Self, Error> {
-        let mut page = Self {
-            through: after,
-            recipients: BTreeMap::new(),
-        };
-        for noted in noted {
-            let change = &noted.change;
-            if change.seq != page.through + 1 {
-                return Err(wrong_state("the notices did not answer in sequence"));
-            }
-            page.through = change.seq;
-            let Some(due) = noted.due() else {
-                continue;
-            };
-            (page.recipients.entry(change.recipient).or_default()).push((change.seq, due));
-        }
-        if page.through == after {
-            return Err(wrong_state("the notices end before the followed position"));
-        }
-        Ok(page)
+/// What each account is owed by a page of notices, by its number.
+pub fn recipients(told: ToCarry) -> BTreeMap<u64, Vec<(u64, Due)>> {
+    let mut recipients: BTreeMap<u64, Vec<(u64, Due)>> = BTreeMap::new();
+    for told in told.items.iter().filter_map(|told| told.read()) {
+        let owed = recipients.entry(told.account).or_default();
+        owed.extend(Due::of(&told).map(|due| (told.number, due)));
     }
+    recipients
 }
 
 #[cfg(test)]

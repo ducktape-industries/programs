@@ -85,7 +85,7 @@ pub(super) fn in_general(seq: u64, text: &str) -> Frame {
         client: None,
         why: HeardWhy::Mention,
         place: Spot {
-            resource: crate::places::room("general"),
+            resource: rooms_trait::room(harness_contract::rooms::ROWS, "general"),
             post: None,
             label: Some(resource_trait::Label {
                 path: vec!["general".into()],

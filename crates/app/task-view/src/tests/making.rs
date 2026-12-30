@@ -14,12 +14,12 @@ type Sends = Submit<::task::Task>;
 const READER: u64 = 15;
 const BUILDER: u64 = 30;
 
-fn faces() -> Vec<identity::Face> {
+fn faces() -> Vec<identity_role::Known> {
     let user = |(number, name): (u64, &str)| {
-        identity::Face::from(identity::Profile {
+        identity_role::Known::from(identity_role::Profile {
             number,
             name: name.into(),
-            kind: identity::Kind::User,
+            kind: identity_role::Kind::User,
         })
     };
     let builder = agent(BUILDER, "builder");
@@ -28,9 +28,9 @@ fn faces() -> Vec<identity::Face> {
 
 pub(super) fn seated(empty: bool) -> TestAppContext {
     let mut cx = hosted(empty);
-    cx.host().handle::<Asked<identity::Identity>>(|query| {
-        let found = identity::mock::found(&faces(), &query);
-        Ok(found.unwrap_or(identity::Reply::Account(None)))
+    cx.host().handle::<Asked<identity_role::Contract>>(|query| {
+        let found = identity_role::mock::found(&faces(), &query);
+        Ok(found.unwrap_or(identity_role::Reply::Account(None)))
     });
     cx.open::<Tasks>();
     cx.host().stream::<HostSession>().send(Session {
@@ -173,20 +173,21 @@ const SEARCH: &str = "task-new-owner-search";
 /// Identity knows Theo Duarte and the harbormaster too, and `is_cut` says that it found more than it
 /// lists.
 fn finds_by_name(cx: &TestAppContext, is_cut: bool) {
-    cx.host().handle::<Asked<identity::Identity>>(move |query| {
-        let theo = identity::Face::from(identity::Profile {
-            number: 40,
-            name: "Theo Duarte".into(),
-            kind: identity::Kind::User,
+    cx.host()
+        .handle::<Asked<identity_role::Contract>>(move |query| {
+            let theo = identity_role::Known::from(identity_role::Profile {
+                number: 40,
+                name: "Theo Duarte".into(),
+                kind: identity_role::Kind::User,
+            });
+            let met = [theo, agent(41, "the harbormaster")];
+            let people: Vec<identity_role::Known> = faces().into_iter().chain(met).collect();
+            let mut found = identity_role::mock::found(&people, &query);
+            if let Some(identity_role::Reply::Listed(listed)) = &mut found {
+                listed.accounts.next = is_cut.then(|| vec![1]);
+            }
+            Ok(found.unwrap_or(identity_role::Reply::Account(None)))
         });
-        let met = [theo, agent(41, "the harbormaster")];
-        let people: Vec<identity::Face> = faces().into_iter().chain(met).collect();
-        let mut found = identity::mock::found(&people, &query);
-        if let Some(identity::Reply::Found(page)) = &mut found {
-            page.next = is_cut.then(|| vec![1]);
-        }
-        Ok(found.unwrap_or(identity::Reply::Account(None)))
-    });
 }
 
 fn picking(is_cut: bool) -> TestAppContext {
@@ -196,13 +197,13 @@ fn picking(is_cut: bool) -> TestAppContext {
     open_the_people(&mut cx, OWNER);
     type_in(&mut cx, SEARCH, "the");
     has(&cx, &["Theo Duarte", "the harbormaster"]);
-    cx.host().never::<Asked<identity::Identity>>();
+    cx.host().never::<Asked<identity_role::Contract>>();
     cx
 }
 
 fn answers_the_name(cx: &mut TestAppContext) {
     finds_by_name(cx, false);
-    cx.host().answer_held::<Asked<identity::Identity>>();
+    cx.host().answer_held::<Asked<identity_role::Contract>>();
     cx.run_until_parked();
 }
 
@@ -240,8 +241,8 @@ fn a_refused_search_says_why_and_an_enter_picks_nobody_by_it() {
     cx.simulate_input(SEARCH, "no");
     cx.simulate_submit(SEARCH);
     cx.host()
-        .refuse::<Asked<identity::Identity>>("unavailable", "No node answers.");
-    cx.host().answer_held::<Asked<identity::Identity>>();
+        .refuse::<Asked<identity_role::Contract>>("unavailable", "No node answers.");
+    cx.host().answer_held::<Asked<identity_role::Contract>>();
     cx.run_until_parked();
     has(&cx, &["No node answers.", "No one yet"]);
     cx.simulate_submit(SEARCH);
@@ -267,7 +268,7 @@ fn a_name_no_one_has_is_said_once_it_is_known_and_stays_said() {
     lacks(&cx, &[none]);
     answers_the_name(&mut cx);
     has(&cx, &[none]);
-    cx.host().never::<Asked<identity::Identity>>();
+    cx.host().never::<Asked<identity_role::Contract>>();
     type_in(&mut cx, SEARCH, "thezz");
     has(&cx, &[none]);
 }

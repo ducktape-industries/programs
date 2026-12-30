@@ -10,7 +10,7 @@ use crate::keys::{self, Next};
 use crate::state::NAMES;
 use crate::{Op, PROGRAM, Query, ROLE, Reply, answers, openers, owing};
 
-const ASKED: &[&str] = &[subscriptions_trait::NAME, mls_contract::ROLE];
+const ASKED: &[&str] = &[subscriptions_trait::NAME, mls_role::ROLE];
 
 pub struct Encryption;
 
@@ -77,7 +77,7 @@ impl Program for Encryption {
     fn execute(ctx: &ExecCtx, op: Op) -> Result<(), Error> {
         ctx.signed_by_an_account()?;
         if is_a_devices(&op) {
-            identity_contract::in_person(ctx)?;
+            identity_role::in_person(ctx)?;
         }
         match op {
             Op::Create { kind, id, openers } => openers::create(ctx, kind, id, openers),

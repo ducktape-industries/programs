@@ -109,10 +109,6 @@ pub(crate) fn rankers() -> Query {
     }
 }
 
-pub(crate) fn hear() -> Op {
-    Op::Hear
-}
-
 pub(crate) fn lost() -> Op {
     Op::Lost {
         node: vec![7; 32],

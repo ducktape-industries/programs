@@ -40,6 +40,22 @@ pub const PUT_FOR: &str = "source.message";
 /// the file to whoever put it, that program may write it too.
 pub const TAKEN_OUT_BY: &str = "source.taken-out-by";
 
+/// The key ownership has a path by once it is kept to its owner (`Change::Keep`), a path from the
+/// root with no slash at its end. Whoever its policy lets write writes there, and beneath it down
+/// to the next path that is kept; anyone writes where no path on the way is kept.
+pub fn item(path: &str) -> Vec<u8> {
+    store::Map::<String, ()>::new("guarded/").key(&path.to_owned())
+}
+
+/// A path and each folder above it, the nearest first, as [`item`] takes them.
+pub fn way_up(path: &str) -> impl Iterator<Item = &str> {
+    let ends = path
+        .char_indices()
+        .filter(|(at, next)| (*at > 0) & (*next == '/'));
+    let ends: Vec<usize> = ends.map(|(at, _)| at).chain([path.len()]).collect();
+    ends.into_iter().rev().map(|end| &path[..end])
+}
+
 /// One state of the whole tree, made by a commit. A file's own id is another thing, and does not
 /// stand in for it.
 #[derive(
@@ -126,6 +142,11 @@ pub enum Change {
     Remove {
         path: String,
     } = 1,
+    /// Keeps a path, one of the sender's own, to them from then on: ownership says who else writes
+    /// there, by the path's [`item`]. A path that is kept already stays as it is.
+    Keep {
+        path: String,
+    } = 2,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
@@ -144,11 +165,9 @@ pub struct Commit {
 #[borsh(use_discriminant = true)]
 #[repr(u8)]
 pub enum Op {
-    /// Makes one snapshot of the changes, all or none, as whoever sends it, and answers it.
+    /// Makes one snapshot of the changes, all or none, as whoever sends it, and answers it: the
+    /// newest there is, where the changes only keep paths.
     Commit(crate::Commit) = 0,
-    /// Puts a guard on a path, the sender's own from then on: ownership says who writes there and
-    /// beneath it, by the guard's item ([`Guard`]).
-    Guard { path: String } = 1,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
@@ -222,8 +241,6 @@ pub enum Query {
         at: Option<Snapshot>,
         len: u64,
     } = 10,
-    #[ask(Reply::Guards(crate::Guards))]
-    Guards { path: String } = 11,
 }
 
 /// What an op leaves at a path, past any link it writes through.
@@ -295,22 +312,6 @@ impl Held {
     }
 }
 
-/// A guard on a path, and the key of its item in ownership, whose policy says who writes there and
-/// beneath it.
-#[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
-pub struct Guard {
-    pub path: String,
-    pub item: Vec<u8>,
-}
-
-#[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
-pub struct Guards {
-    /// The one that a path has or would have of its own.
-    pub own: Guard,
-    /// The one that counts for it now, its own or the nearest above it; none where anyone writes.
-    pub counts: Option<Guard>,
-}
-
 #[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
 #[borsh(use_discriminant = true)]
 #[repr(u8)]
@@ -325,14 +326,11 @@ pub enum Reply {
     Leaves(Vec<Left>) = 6,
     ReadsContents(bool) = 7,
     Home(Option<String>) = 8,
-    Guards(Guards) = 9,
 }
 
 pub trait Files {
     /// Commits as the sender, whom the paths' own write rules judge.
     fn commit(ctx: &ExecCtx, commit: Commit) -> Result<BlobId, Error>;
-
-    fn guard(ctx: &ExecCtx, path: String) -> Result<(), Error>;
 
     fn stat(ctx: &QueryCtx, path: &str, at: Option<Snapshot>) -> Result<Stood, Error>;
 
@@ -369,19 +367,13 @@ pub trait Files {
     fn reads_contents(ctx: &QueryCtx, query: &[u8]) -> Result<bool, Error>;
 
     fn home(ctx: &QueryCtx, account: AccountNumber) -> Result<Option<String>, Error>;
-
-    fn guards(ctx: &QueryCtx, path: &str) -> Result<Guards, Error>;
 }
 
 pub fn take<F: Files>(ctx: &ExecCtx, op: Op) -> Result<(), Error> {
-    match op {
-        Op::Commit(commit) => {
-            let snapshot = F::commit(ctx, commit).map(Snapshot)?;
-            ctx.set_return_data(abi::encode(&snapshot));
-            Ok(())
-        }
-        Op::Guard { path } => F::guard(ctx, path),
-    }
+    let Op::Commit(commit) = op;
+    let snapshot = F::commit(ctx, commit).map(Snapshot)?;
+    ctx.set_return_data(abi::encode(&snapshot));
+    Ok(())
 }
 
 pub fn answer<F: Files>(ctx: &QueryCtx, query: Query) -> Result<Reply, Error> {
@@ -406,7 +398,6 @@ pub fn answer<F: Files>(ctx: &QueryCtx, query: Query) -> Result<Reply, Error> {
             contents.bytes.truncate(len);
             Ok(Reply::Contents(contents))
         }
-        Query::Guards { path } => F::guards(ctx, &path).map(Reply::Guards),
     }
 }
 

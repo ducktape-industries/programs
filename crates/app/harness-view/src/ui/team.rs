@@ -2,7 +2,7 @@
 //! and the page that sets the team up, its members, what they answer with and its one verb.
 use std::sync::{Arc, LazyLock};
 
-use identity_contract::{Being, Standing};
+use identity_role::{Nature, Standing};
 use starting_team::ONBOARDING;
 use view::design::{Ladder, space};
 use view::faces::{Picture, Wearer};
@@ -15,7 +15,7 @@ use crate::Agents;
 use crate::read::Roster;
 use crate::team::State;
 
-const TO_BE_MADE: Being = Being::Agent {
+const TO_BE_MADE: Nature = Nature::Agent {
     standing: Standing::Active,
 };
 

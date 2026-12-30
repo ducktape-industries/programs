@@ -14,7 +14,7 @@ conversations-sealed = { path = "../conversations-sealed" }
 email-contract = { path = "../../app/email/contract" }
 # the names of the keys that readers brought to a mailbox
 devices-sealed = { path = "../devices-sealed" }
-encryption-contract = { path = "../../app/encryption/contract" }
+encryption-role = { path = "../../roles/encryption" }
 error = { path = "../error" }
 futures.workspace = true
 mail = { path = "../../lib/mail" }

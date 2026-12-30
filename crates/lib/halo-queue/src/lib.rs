@@ -6,25 +6,20 @@ mod state;
 #[cfg(test)]
 mod tests;
 
-use ::program::kernel::error_from;
 use ::program::{
-    Cause, Ctx, Error, ExecCtx, Origin, ProgramId, QueryCtx, Reply, Ticket, decoded, invalid,
-    not_found, unauthorized, unexpected_reply, wrong_state,
+    Cause, Ctx, Error, ExecCtx, Origin, ProgramId, QueryCtx, Reply, Ticket, invalid, not_found,
+    unauthorized, wrong_state,
 };
 use abi::open::Open as Shared;
-use abi::role::halo::{
-    Event as Handed, FOLLOW, FollowAsk, MAX_PAGE, Placement, SUBMIT, Seeding, Share,
-};
-use abi::role::halo::{QUERY, QueryAsk};
-use awaits_contract::Resolve as _;
+use abi::role::halo::{Event as Handed, FOLLOW, FollowAsk, MAX_PAGE, Placement, Seeding, Share};
+use awaits_role::Resolve as _;
 use borsh::{BorshDeserialize, BorshSchema, BorshSerialize};
-pub use halo::{
-    Callers, Terms, all_it_does, claimed_owner, does_there, letting_in, node_label, offering,
-    placing, signed_by_an_account_or_node,
+pub use halo_role::{
+    Callers, Terms, Working, all_it_does, claimed_owner, letting_in, node_label, offering, placing,
+    signed_by_an_account_or_node,
 };
-use halo::{Query as HaloQuery, Reply as HaloReply};
-use scheduler_contract::EntryId;
-use scheduler_contract::Schedule as _;
+use scheduler_role::EntryId;
+use scheduler_role::Schedule as _;
 use store::{PageRequest, PageResponse};
 
 use state::{
@@ -201,45 +196,16 @@ pub fn owner_of(ctx: &QueryCtx, node: &[u8]) -> Result<u64, Error> {
 
 /// Off halo's list a computer is gone for good, and what a program keeps of it goes with it.
 pub fn off_the_list(ctx: &QueryCtx, node: &[u8]) -> Result<bool, Error> {
-    Ok(on_the_list(ctx, node)?.is_none())
+    Ok(halo_role::listed(ctx, node)?.is_none())
 }
 
-fn on_the_list(ctx: &QueryCtx, node: &[u8]) -> Result<Option<halo::Node>, Error> {
-    let halo = ctx.env().role(abi::role::HALO)?.clone();
-    let asked = HaloQuery::Node { key: node.to_vec() };
-    let answer = ctx.query_raw(halo, abi::encode(&asked))?;
-    match abi::decode(&answer).map_err(error_from)? {
-        HaloReply::Node(listed) => Ok(listed),
-        _ => Err(wrong_state("halo answered Node with another reply")),
-    }
-}
-
-pub fn admits(ctx: &QueryCtx, policy: u64, account: u64) -> Result<bool, Error> {
-    let program = ctx.env().role(abi::role::OWNERSHIP)?.clone();
-    let asked = ownership::Query::Admits { policy, account };
-    let answer = ctx.query_raw(program, abi::encode(&asked))?;
-    match abi::decode(&answer).map_err(error_from)? {
-        ownership::Reply::Admits(admits) => Ok(admits),
-        _ => Err(wrong_state("ownership answered Admits with another reply")),
-    }
+/// Where this program runs on `node` and whose calls it takes there.
+pub fn slot_on(ctx: &QueryCtx, node: &[u8]) -> Result<Option<Working>, Error> {
+    halo_role::slot_of(ctx, &ctx.env().program, node)
 }
 
 pub fn placed_on(ctx: &QueryCtx, node: &[u8]) -> Result<Option<Placement>, Error> {
-    let me = ctx.env().program.clone();
-    placed_as(ctx, node, &me)
-}
-
-pub fn placed_as(ctx: &QueryCtx, node: &[u8], program: &str) -> Result<Option<Placement>, Error> {
-    let halo = ctx.env().role(abi::role::HALO)?.clone();
-    let asked = HaloQuery::SlotOf {
-        program: program.to_owned(),
-        node: node.to_vec(),
-    };
-    let answer = ctx.query_raw(halo, abi::encode(&asked))?;
-    match abi::decode(&answer).map_err(error_from)? {
-        HaloReply::SlotOf(slot) => Ok(slot),
-        _ => Err(wrong_state("halo answered SlotOf with another reply")),
-    }
+    Ok(slot_on(ctx, node)?.map(|slot| slot.placement))
 }
 
 pub async fn request<O: BorshSerialize>(
@@ -303,21 +269,8 @@ pub fn slots(
     ctx: &QueryCtx,
     after: Option<Vec<u8>>,
     limit: u32,
-) -> Result<(Vec<Placement>, Option<Vec<u8>>), Error> {
-    let halo = ctx.env().role(abi::role::HALO)?.clone();
-    let asked = HaloQuery::SlotsOf {
-        program: ctx.env().program.clone(),
-        after,
-        limit: Some(limit),
-    };
-    let answer = ctx.query_raw(halo, abi::encode(&asked))?;
-    let HaloReply::SlotsOf {
-        placements, next, ..
-    } = abi::decode(&answer).map_err(error_from)?
-    else {
-        return Err(wrong_state("halo answered SlotsOf with another reply"));
-    };
-    Ok((placements, next))
+) -> Result<(Vec<Working>, Option<Vec<u8>>), Error> {
+    halo_role::slots_of(ctx, &ctx.env().program, after, limit)
 }
 
 pub async fn untimed(ctx: &Ctx, id: u64) -> Result<(), Error> {
@@ -344,13 +297,9 @@ fn to_run(ctx: &QueryCtx, entry: EntryId) -> Result<bool, Error> {
         return Ok(false);
     }
     let scheduler = ctx.env().role(abi::role::SCHEDULER)?.clone();
-    let asked = scheduler_contract::Query::Entry { id: entry };
-    match ctx.query::<_, scheduler_contract::Reply>(&scheduler, &asked)? {
-        scheduler_contract::Reply::Entry(kept) => {
-            Ok(kept.is_some_and(|kept| kept.receipt.is_none()))
-        }
-        other => Err(unexpected_reply(&scheduler, "Entry", &other)),
-    }
+    let asked = scheduler_role::Query::Entry { id: entry };
+    let scheduler_role::Reply::Entry(kept) = ctx.query(&scheduler, &asked)?;
+    Ok(kept.is_some_and(|kept| kept.receipt.is_none()))
 }
 
 pub async fn queue<O: BorshSerialize>(
@@ -453,91 +402,76 @@ pub fn queued(ctx: &QueryCtx, page: &PageRequest) -> Result<PageResponse<Queued>
     page.try_map(|(_, waiting)| Ok(requested_now(ctx, waiting)?.queued))
 }
 
-/// Read on the computer a program is placed on, from the rows it holds. In a block, ask `claimed_owner`.
-pub fn placed_owner(ctx: &QueryCtx, node: &[u8]) -> Result<Option<u64>, Error> {
-    let program = ctx.env().role(abi::role::HALO)?.clone();
-    let listed = halo::NODES.row_of(ctx, &program, &node.to_vec())?;
+/// Asked from the computer a program is placed on. In a block, ask `claimed_owner`.
+pub async fn placed_owner(ctx: &Ctx, node: &[u8]) -> Result<Option<u64>, Error> {
+    let listed = halo_role::placed_listed(ctx, node).await?;
     Ok(listed.and_then(|listed| listed.owner))
 }
 
-pub fn terms_on(ctx: &QueryCtx, node: &[u8]) -> Result<halo::Terms, Error> {
-    let Some(placement) = placed_on(ctx, node)? else {
-        return Ok(halo::Terms::default());
-    };
-    terms_of(ctx, placement.id)
+const PUT_TO_WORK: &str = "## Put a program to work on a computer";
+const TAKE_BACK: &str = "## Take it back";
+
+/// Where somebody reads how a computer is sent the work that names none: the role has no op for it, and
+/// each program that fills it says its own.
+pub fn guide(ctx: &QueryCtx) -> Result<String, Error> {
+    guide_under(ctx, PUT_TO_WORK)
 }
 
-pub fn terms_of(ctx: &QueryCtx, id: abi::role::halo::PlacementId) -> Result<halo::Terms, Error> {
+/// Where somebody reads how a computer stops answering one account it was let answer.
+pub fn guide_back(ctx: &QueryCtx) -> Result<String, Error> {
+    guide_under(ctx, TAKE_BACK)
+}
+
+fn guide_under(ctx: &QueryCtx, heading: &str) -> Result<String, Error> {
     let halo = ctx.env().role(abi::role::HALO)?.clone();
-    let asked = HaloQuery::Terms { id };
-    let answer = ctx.query_raw(halo, abi::encode(&asked))?;
-    match abi::decode(&answer).map_err(error_from)? {
-        HaloReply::Terms(terms) => Ok(terms.unwrap_or_default()),
-        _ => Err(wrong_state("halo answered Terms with another reply")),
-    }
+    Ok(format!(
+        "the guide of {halo} (network_schema with guide) says how, under {heading}"
+    ))
+}
+
+pub fn terms_on(ctx: &QueryCtx, node: &[u8]) -> Result<Terms, Error> {
+    let slot = slot_on(ctx, node)?;
+    Ok(slot.map_or_else(Terms::default, |slot| slot.terms))
 }
 
 /// The key the computer that `node` runs placed code on goes by wherever something is counted by computer.
 pub fn computer_of(ctx: &QueryCtx, node: &[u8]) -> Result<Vec<u8>, Error> {
-    Ok(halo::computer(node, halo::beside(ctx, node)?))
+    let beside = halo_role::listed(ctx, node)?.and_then(|listed| listed.beside);
+    Ok(halo_role::computer(node, beside))
 }
 
 /// How much of the computer its owner lets the network use, null for one halo doesn't list.
 pub fn share_of(ctx: &QueryCtx, node: &[u8]) -> Result<Option<Shared<Share>>, Error> {
-    let halo = ctx.env().role(abi::role::HALO)?.clone();
-    let asked = HaloQuery::Lent {
-        node: node.to_vec(),
-    };
-    let answer = ctx.query_raw(halo.clone(), abi::encode(&asked))?;
-    match abi::decode(&answer).map_err(error_from)? {
-        HaloReply::Lent(lent) => Ok(lent.and_then(|lent| lent.read()).map(|lent| lent.share)),
-        other => Err(unexpected_reply(&halo, "Lent", &other)),
-    }
+    let lent = halo_role::listed(ctx, node)?.and_then(|listed| listed.lent.read());
+    Ok(lent.map(|lent| lent.share))
 }
 
-fn takes_asked(
-    id: abi::role::halo::PlacementId,
-    labels: &[String],
-    caller: Option<abi::AccountNumber>,
-) -> HaloQuery {
-    HaloQuery::Takes {
-        id,
+fn wanting(labels: &[String], caller: Option<abi::AccountNumber>) -> halo_role::Call {
+    halo_role::Call {
         labels: labels.to_vec(),
         caller,
     }
 }
 
-fn takes_told(halo: &str, answer: HaloReply) -> Result<bool, Error> {
-    match answer {
-        HaloReply::Takes(takes) => Ok(takes),
-        other => Err(unexpected_reply(halo, "Takes", &other)),
-    }
-}
-
+/// Whether the slot on `node` takes a call that wants `labels`.
 pub fn takes(
     ctx: &QueryCtx,
-    id: abi::role::halo::PlacementId,
+    node: &[u8],
     labels: &[String],
     caller: impl Into<Option<abi::AccountNumber>>,
 ) -> Result<bool, Error> {
-    let halo = ctx.env().role(abi::role::HALO)?.clone();
-    let answer = ctx.query(halo.clone(), &takes_asked(id, labels, caller.into()))?;
-    takes_told(&halo, answer)
+    let call = wanting(labels, caller.into());
+    halo_role::takes(ctx, &ctx.env().program, node, call)
 }
 
 pub async fn placed_takes(
     ctx: &Ctx,
-    id: abi::role::halo::PlacementId,
+    node: &[u8],
     labels: &[String],
     caller: impl Into<Option<abi::AccountNumber>>,
 ) -> Result<bool, Error> {
-    let halo = ctx.env().role(abi::role::HALO)?.clone();
-    let asked = QueryAsk {
-        program: halo.clone(),
-        query: abi::encode(&takes_asked(id, labels, caller.into())),
-    };
-    let answer = ctx.call_raw(QUERY, abi::encode(&asked)).await?;
-    takes_told(&halo, decoded(&halo, "Reply", &answer)?)
+    let call = wanting(labels, caller.into());
+    halo_role::placed_takes(ctx, &ctx.env().program, node, call).await
 }
 
 pub const FOLLOWED: u32 = 0;
@@ -594,23 +528,20 @@ pub async fn placed_follow_assigned(ctx: &Ctx, node: &[u8]) -> Result<(), Error>
     placed_follow(ctx, &following(program, vec![assigned_to(node)])).await
 }
 
+/// What the question whose calls the slot takes is followed as, among the questions this code follows.
 pub const TERMS_FOLLOWED: u32 = 1;
 
-pub fn terms_followed(program: &str, id: abi::role::halo::PlacementId) -> FollowAsk {
-    FollowAsk {
-        id: TERMS_FOLLOWED,
-        program: program.to_owned(),
-        prefixes: vec![halo::TERMS.key(&id)],
-    }
-}
-
-pub async fn placed_follow_terms(ctx: &Ctx, id: abi::role::halo::PlacementId) -> Result<(), Error> {
-    let program = ctx.env().role(abi::role::HALO)?.clone();
-    placed_follow(ctx, &terms_followed(&program, id)).await
+/// Follows the slot of this program on `node`, so that an event [`terms_read`] says is of it comes whenever
+/// it may take other calls. Asked again at each such event, as `followed_trait` has it.
+pub async fn placed_follow_terms(ctx: &Ctx, node: &[u8]) -> Result<(), Error> {
+    let slot = halo_role::slot_asked(&ctx.env().program, node, None);
+    followed_trait::follow::<halo_role::Contract>(ctx, TERMS_FOLLOWED, &slot)
+        .await
+        .map(drop)
 }
 
 pub fn terms_read(event: &Handed) -> bool {
-    followed_read(event, TERMS_FOLLOWED)
+    followed_trait::is_of(event, TERMS_FOLLOWED)
 }
 
 pub fn followed_read(event: &Handed, followed: u32) -> bool {
@@ -628,28 +559,6 @@ pub fn followed_read(event: &Handed, followed: u32) -> bool {
 
 pub fn queued_rows() -> Vec<u8> {
     QUEUED.prefix_of(&()).start
-}
-
-pub fn hear_lost(ctx: &ExecCtx, lost: &impl BorshSerialize) -> Result<(), Error> {
-    let halo = ctx.env().role(abi::role::HALO)?.clone();
-    let hears = halo::Op::Hears { lost: tag(lost) };
-    ctx.emit(halo, &hears, ::program::Reply::None);
-    Ok(())
-}
-
-pub async fn placed_hears<O: BorshSerialize>(ctx: &Ctx, lost: &O, hear: &O) -> Result<(), Error> {
-    let halo = ctx.env().role(abi::role::HALO)?.clone();
-    let program = ctx.env().program.to_string();
-    let named = halo::HEARS.row_of(ctx, &halo, &program)?;
-    if named == Some(tag(lost)) {
-        return Ok(());
-    }
-    let asked = (program, abi::encode(hear));
-    ctx.call_raw(SUBMIT, abi::encode(&asked)).await.map(drop)
-}
-
-fn tag(op: &impl BorshSerialize) -> u8 {
-    abi::encode(op)[0]
 }
 
 pub async fn lost_on(ctx: &Ctx, left: bool, lost: &impl BorshSerialize) -> Result<(), Error> {
@@ -1096,29 +1005,6 @@ pub fn rejoin(ctx: &Ctx, delivery: &Delivery) -> Result<u64, Error> {
 /// The open call the program that sends this has under this delivery.
 pub fn open_call(ctx: &QueryCtx, delivery: &Delivery) -> Result<u64, Error> {
     delivered_as(ctx, &ctx.env().sending_program()?, delivery)
-}
-
-/// Tells of an open call from now on as `delivery` says, for a program whose requester hears of its
-/// calls another way since an upgrade.
-pub fn redeliver(ctx: &ExecCtx, id: u64, delivery: Delivery) -> Result<(), Error> {
-    let (requester, before) = if let Some(mut held) = held_call(ctx, id)? {
-        let before = std::mem::replace(&mut held.call.delivery, delivery.clone());
-        CALLS.put(ctx, &id, &held);
-        (held.call.requester, before)
-    } else if let Some(mut waiting) = queued_at(ctx, id)? {
-        let before = std::mem::replace(&mut waiting.queued.delivery, delivery.clone());
-        QUEUED.put(ctx, &id, &waiting);
-        (waiting.queued.requester, before)
-    } else {
-        return Ok(());
-    };
-    if let Some(key) = delivering_key(ctx, &requester, &before)? {
-        DELIVERING.remove(ctx, &(key, id));
-    }
-    if let Some(key) = delivering_key(ctx, &requester, &delivery)? {
-        DELIVERING.insert(ctx, &(key, id));
-    }
-    Ok(())
 }
 
 fn delivered_as(ctx: &QueryCtx, requester: &ProgramId, delivery: &Delivery) -> Result<u64, Error> {

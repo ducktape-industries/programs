@@ -3,14 +3,11 @@
 //! Chat's older `at/` and `embed/` links put their form before the same path.
 use crate::attributed::REPORT;
 use crate::{Address, PROGRAM, Resource};
-pub use messaging_trait::link::{of, path};
+pub use messaging_trait::link::{REPORTS, SAVED, account_reported, of, path};
 
 pub const CHAT_AT: &str = "at";
 
 pub const CHAT_EMBEDDED: &str = "embed";
-
-// What was reported to whoever runs the network, all of it.
-pub const REPORTS: &str = "reports";
 
 // The report `path` names, or none of them where it names them all.
 pub fn reported(path: &[&str]) -> Option<Option<u64>> {

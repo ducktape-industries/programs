@@ -2,7 +2,7 @@
 //! setup as rows that each open a page of it (the model's edits the front matter); the writes on
 //! it open as a sheet from the title row.
 use harness_contract::AgentSetup;
-use identity_contract::Standing;
+use identity_role::Standing;
 use view::design::{Ladder, space};
 use view::prelude::*;
 use view::{Memo, Stateful, UntilRead};

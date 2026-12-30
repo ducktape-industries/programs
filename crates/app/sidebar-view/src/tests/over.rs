@@ -10,11 +10,11 @@ const AT_THE_TOP: [&str; 4] = ["general", "halo", "jobs", "closed"];
 
 fn put_under(tree: &Tree, over: &str, address: &str) {
     let above = Parent::Entry(over.to_owned());
-    tree.put(above.clone(), filed(address, above));
+    tree.put(above, filed(address));
 }
 
 fn at_the_top(tree: &Tree, address: &str) {
-    tree.put(Parent::Top, filed(address, Parent::Top));
+    tree.put(Parent::Top, filed(address));
 }
 
 fn a_page_two_rooms_deep_and_a_room_that_holds_only_a_room() -> Rc<Tree> {
@@ -129,7 +129,7 @@ fn what_left_every_list_is_not_put_on_desk_and_a_star_holds_it_there() {
 }
 
 /// Lets the first or the second of two rows go on a half of the other, and answers where it was filed.
-fn filed_by_letting_go(held: &str, over: &str, below: bool) -> Option<(Parent, hierarchy::Spot)> {
+fn filed_by_letting_go(held: &str, over: &str, below: bool) -> Option<hierarchy_trait::Op> {
     let tree = Rc::new(Tree::default());
     at_the_top(&tree, "chat/notes");
     at_the_top(&tree, "chat/plans");
@@ -151,23 +151,16 @@ fn filed_by_letting_go(held: &str, over: &str, below: bool) -> Option<(Parent, h
     );
     let sent = cx.host().requests::<Submit<Hierarchy>>();
     assert!(sent.len() <= 1, "{sent:?}");
-    sent.into_iter().next().map(|op| match op {
-        hierarchy::Op::File { filings } => {
-            let filing = filings.into_iter().next().expect("one filing");
-            (filing.parent, filing.spot)
-        }
-        other => panic!("{other:?}"),
-    })
+    sent.into_iter().next()
 }
 
 #[test]
 fn a_row_let_go_where_it_stands_sends_nothing() {
-    use hierarchy::{Child, Spot};
     let (notes, plans) = ("filed-chat/notes", "filed-chat/plans");
     let (above, below) = (false, true);
     assert_eq!(filed_by_letting_go(plans, notes, below), None);
     assert_eq!(filed_by_letting_go(notes, plans, above), None);
-    let before_it = Spot::Before(Child::Entry("chat/notes".to_owned()));
-    let filed = filed_by_letting_go(plans, notes, above);
-    assert_eq!(filed, Some((Parent::Top, before_it)));
+    let before_it = hierarchy_trait::Spot::Before(entry("chat/notes"));
+    let filing = files(entry("chat/plans"), Parent::Top, before_it);
+    assert_eq!(filed_by_letting_go(plans, notes, above), Some(filing));
 }

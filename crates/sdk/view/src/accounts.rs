@@ -5,7 +5,8 @@ use std::collections::BTreeMap;
 
 pub use ::design::names::{Holder, Names, Read, unnamed};
 use futures::StreamExt;
-use identity_contract::{AccountNumber, Face, LinkId, Reference, Sort, name};
+use identity_role::{AccountNumber, Known, LinkId, Reference, Sort, Which, ask, name};
+use ownership_role::{WhichGroup, WhichMembers};
 pub use program::Principal;
 use program::abi::BlobId;
 use program::abi::open::Open;
@@ -13,10 +14,9 @@ use program::abi::open::Open;
 use crate::faces::{Faces, Portraits, READ_WITH};
 use crate::host::{Error, Host};
 use crate::methods::{self, Capability, StoreGet, StoreSet, StoreTurn};
-use crate::standing::answered;
 use crate::{Context, Standing, Styled, Task, View};
 
-type Answered = Result<Vec<Option<Open<Face>>>, Error>;
+type Answered = Result<Vec<Option<Open<Known>>>, Error>;
 type Held = Result<Vec<Option<AccountNumber>>, Error>;
 
 /// Where a view keeps them.
@@ -45,7 +45,7 @@ impl<V: 'static> Shown<V> {
 
 const ASKED_TOGETHER: usize = ::store::LISTED as usize;
 
-const KEPT: &str = "roster";
+const KEPT: &str = "known";
 
 struct Question<T> {
     of: Vec<T>,
@@ -117,7 +117,7 @@ impl Accounts {
         let wanted = accounts.names().wanted();
         accounts.keeps = V::CAPABILITIES.contains(&Capability::Store);
         accounts.meeting = accounts.keeps.then(|| {
-            let kept = crate::store::get::<Vec<Open<Face>>>(&cx.host(), KEPT);
+            let kept = crate::store::get::<Vec<Open<Known>>>(&cx.host(), KEPT);
             cx.spawn(async move |this, cx| {
                 let kept = kept.await.ok().flatten().unwrap_or_default();
                 let _ = this.update(cx, |view, cx| {
@@ -189,8 +189,8 @@ impl Accounts {
         }
     }
 
-    pub fn meet(&mut self, faces: impl IntoIterator<Item = Face>) {
-        self.faces.names.keep(faces);
+    pub fn meet(&mut self, faces: impl IntoIterator<Item = Known>) {
+        self.faces.names.keep(faces.into_iter().map(as_drawn));
     }
 
     pub fn ask_again(&mut self) {
@@ -206,7 +206,7 @@ impl Accounts {
 
     fn learned(&mut self, asked: &[AccountNumber], answer: Answered) -> bool {
         let faces = answer.into_iter().flatten();
-        let faces = faces.map(|face| face.and_then(|face| face.read()));
+        let faces = faces.map(|face| face?.read().map(as_drawn));
         self.faces.names.learn(asked.iter().copied().zip(faces))
     }
 
@@ -235,7 +235,7 @@ impl Accounts {
 }
 
 impl Accounts {
-    pub fn holding(faces: impl IntoIterator<Item = Face>) -> Accounts {
+    pub fn holding(faces: impl IntoIterator<Item = Known>) -> Accounts {
         let mut accounts = Accounts::default();
         accounts.faces.names = Names::of(faces);
         accounts
@@ -244,36 +244,52 @@ impl Accounts {
 
 /// Adds `read` to the faces this device keeps, which every view of the program adds to: from what
 /// stands there once it is this view's turn. A turn or a read that is refused leaves them as they are.
-async fn add_to_kept(host: Host, read: Vec<Face>) -> Result<(), Error> {
+async fn add_to_kept(host: Host, read: Vec<Known>) -> Result<(), Error> {
     let mut turn = host.subscribe::<StoreTurn>(KEPT.to_owned());
     let Some(turn_came) = turn.next().await else {
         return Ok(());
     };
     turn_came?;
     let kept = host.ask::<StoreGet>(KEPT.to_owned()).await?;
-    let kept = kept.and_then(|kept| methods::decode::<Vec<Open<Face>>>(&kept).ok());
+    let kept = kept.and_then(|kept| methods::decode::<Vec<Open<Known>>>(&kept).ok());
     let kept = kept.unwrap_or_default();
     let known = kept.iter().filter_map(Open::read).chain(read);
-    let known: BTreeMap<AccountNumber, Face> = known.map(|face| (face.number, face)).collect();
-    let known: Vec<Open<Face>> = known.values().map(Open::of).collect();
+    let known: BTreeMap<AccountNumber, Known> = known.map(|face| (face.number, face)).collect();
+    let known: Vec<Open<Known>> = known.values().map(Open::of).collect();
     host.ask::<StoreSet>((KEPT.to_owned(), Some(methods::encode(&known))))
         .await
 }
 
-fn last_shown<V>(cx: &Context<V>) -> Vec<Face> {
-    let said = cx.inner.memory.said_by(identity_contract::PROGRAM);
-    let said = said
-        .iter()
-        .map(|said| answered::<identity_contract::ask::Faces>(said));
-    let faces = said.flatten().flatten().flatten();
+fn last_shown<V>(cx: &Context<V>) -> Vec<Known> {
+    let said = cx.inner.memory.said_of::<ask::Who>();
+    let faces = said.into_iter().flatten().flatten();
     faces.filter_map(|face| face.read()).collect()
+}
+
+fn numbers(holders: Vec<Option<Open<Known>>>) -> Vec<Option<AccountNumber>> {
+    let numbers = holders
+        .into_iter()
+        .map(|holder| Some(holder?.read()?.number));
+    numbers.collect()
+}
+
+/// `known` without what moves while the account goes on being drawn as it is, so that no view is drawn
+/// again for that.
+fn as_drawn(known: Known) -> Known {
+    Known {
+        bio: None,
+        status: None,
+        keys: 0,
+        departures: 0,
+        ..known
+    }
 }
 
 fn ask<V: View>(view: &mut V, fresh: Vec<AccountNumber>, cx: &mut Context<V>, shown: Shown<V>) {
     for asked in to_ask(&mut (shown.of)(view).questions, fresh) {
         let answered = asked.clone();
-        let question = identity_contract::ask::Faces {
-            accounts: asked.clone(),
+        let question = ask::Who {
+            are: asked.iter().copied().map(Reference::Account).collect(),
         };
         let standing = cx.watch(question, move |view, answer, cx| {
             let refused = answer.as_ref().err().cloned();
@@ -301,14 +317,14 @@ fn ask<V: View>(view: &mut V, fresh: Vec<AccountNumber>, cx: &mut Context<V>, sh
 fn ask_keys<V: View>(view: &mut V, fresh: Vec<Vec<u8>>, cx: &mut Context<V>, shown: Shown<V>) {
     for asked in to_ask(&mut (shown.of)(view).keys, fresh) {
         let answered = asked.clone();
-        let question = identity_contract::ask::Resolve {
-            references: asked.iter().cloned().map(Reference::Key).collect(),
+        let question = ask::Who {
+            are: asked.iter().cloned().map(Reference::Key).collect(),
         };
         let standing = cx.watch(question, move |view, answer, cx| {
             if let Err(refusal) = &answer {
                 cx.log_refused("whose the keys shown are", refusal);
             }
-            if (shown.of)(view).held(&answered, answer) {
+            if (shown.of)(view).held(&answered, answer.map(numbers)) {
                 shown.moved(view, cx);
             }
         });
@@ -346,10 +362,13 @@ fn ask_group<V: View>(view: &mut V, group: u64, cx: &mut Context<V>, shown: Show
     if (shown.of)(view).groups.contains_key(&group) {
         return;
     }
-    let question = ownership_contract::ask::Group { id: group };
+    let question = ownership_role::ask::GroupWith {
+        of: WhichGroup::Number(group),
+        members: WhichMembers::These(Vec::new()),
+    };
     let standing = cx.watch(question, move |view, answer, cx| {
         let name = match answer {
-            Ok(found) => found.map(|found| found.name),
+            Ok(found) => found.and_then(|found| found.read()).map(|found| found.name),
             Err(refusal) => {
                 cx.log_refused("a group's name", &refusal);
                 None
@@ -394,7 +413,7 @@ fn ask_afar<V: View>(
         return;
     }
     let (link, account) = afar;
-    let question = identity_contract::ask::OfForeign { link, account };
+    let question = ask::OfForeign { link, account };
     let standing = cx.watch(question, move |view, answer, cx| match answer {
         Ok(here) => {
             if (shown.of)(view).faces.names.learn_issued(afar, here) {
@@ -418,12 +437,10 @@ pub async fn named(
         return Ok(names);
     }
     names.learn(accounts.iter().map(|account| (*account, None)));
-    let accounts = accounts.into_iter().collect();
-    let faces = host
-        .query(identity_contract::ask::Faces { accounts })
-        .await?;
+    let are = accounts.into_iter().map(Reference::Account).collect();
+    let faces = host.query(ask::Who { are }).await?;
     let faces = faces.into_iter().flatten().filter_map(|face| face.read());
-    names.learn(faces.map(|face| (face.number, Some(face))));
+    names.learn(faces.map(|face| (face.number, Some(as_drawn(face)))));
     Ok(names)
 }
 
@@ -441,13 +458,16 @@ pub struct Counts {
 impl Counts {
     pub fn follow<V: View>(cx: &mut Context<V>, of: CountsOf<V>) -> Counts {
         let standing = Sort::ALL.map(|sort| {
-            let question = identity_contract::ask::Count { sort };
+            let question = ask::Find {
+                which: Which::Of(sort),
+                page: ::store::PageRequest::first(1),
+            };
             cx.watch(question, move |view, answer, cx| {
                 let counts = of(view);
                 let refused = &mut counts.refused[sort as usize];
                 match answer {
-                    Ok(count) => {
-                        counts.held[sort as usize] = Some(count);
+                    Ok(listed) => {
+                        counts.held[sort as usize] = listed.all;
                         *refused = None;
                     }
                     Err(refusal) => {
@@ -484,8 +504,8 @@ pub struct Found {
     spoken_to: bool,
     starts: Option<String>,
     pages: u64,
-    faces: Vec<Face>,
-    last: Option<Vec<Face>>,
+    faces: Vec<Known>,
+    last: Option<Vec<Known>>,
     /// The faces held are everyone the text typed finds, as they are once a shorter text found no
     /// more than it listed.
     whole: bool,
@@ -556,21 +576,21 @@ impl Found {
         self.faces = name::found(std::mem::take(&mut self.faces), starts);
     }
 
-    pub fn faces(&self) -> &[Face] {
+    pub fn faces(&self) -> &[Known] {
         &self.faces
     }
 
     /// Whom the last answer listed, be it nobody, while the text typed finds none of them and is yet
     /// to be answered: a list goes on showing them, so a letter typed does not empty it.
-    pub fn before(&self) -> Option<&[Face]> {
+    pub fn before(&self) -> Option<&[Known]> {
         let last = self.last.as_deref();
         last.filter(|_| self.is_loading())
     }
 
-    pub fn finds<'a>(&'a self, text: &str, names: &'a Names) -> Vec<&'a Face> {
+    pub fn finds<'a>(&'a self, text: &str, names: &'a Names) -> Vec<&'a Known> {
         let numbered = text.trim().parse().ok().map(Principal::Account);
         let numbered = numbered.and_then(|number| names.face(&number));
-        let numbered = numbered.filter(|face| !face.revoked);
+        let numbered = numbered.filter(|face| !face.revoked());
         let named = self.faces.iter();
         let named = named.filter(|face| numbered.is_none_or(|one| one.number != face.number));
         numbered.into_iter().chain(named).collect()
@@ -617,17 +637,20 @@ fn ask_found<V: View>(
     of: Of<V>,
 ) {
     let held = found(view);
-    let question = identity_contract::ask::Named {
-        starts: held.starts.clone().unwrap_or_default(),
-        programs: !held.spoken_to,
+    let question = ask::Find {
+        which: Which::Named {
+            starts: held.starts.clone().unwrap_or_default(),
+            programs: !held.spoken_to,
+        },
         page: ::store::PageRequest::first(::store::LISTED * held.pages),
     };
     let standing = cx.watch(question, move |view, answer, cx| {
         found(view).asking = false;
         match answer {
-            Ok(page) => {
+            Ok(listed) => {
+                let page = listed.accounts;
                 let faces = page.items.iter().filter_map(|face| face.read());
-                let faces: Vec<Face> = faces.collect();
+                let faces: Vec<Known> = faces.map(as_drawn).collect();
                 of(view).meet(faces.iter().cloned());
                 let found = found(view);
                 found.last = Some(faces.clone());
@@ -654,10 +677,9 @@ mod tests {
     use std::cell::RefCell;
     use std::rc::Rc;
 
-    use identity_contract::{Contract, FOREIGN, Face, Kind, Profile, Query, Reply, mock};
+    use identity_role::{Contract, FOREIGN, Kind, Known, Profile, Query, Reference, Reply, mock};
     use profile_trait::Picture;
     use program::abi::BlobId;
-    use program::abi::open::Later;
     use serde::{Deserialize, Serialize};
 
     use super::{Accounts, Found, KEPT, Open, Principal};
@@ -669,7 +691,7 @@ mod tests {
 
     type Identity = methods::Query<Contract>;
     type Logos = methods::Query<profile_trait::Asked>;
-    type People = Rc<RefCell<Vec<Face>>>;
+    type People = Rc<RefCell<Vec<Known>>>;
 
     const AFAR: u64 = FOREIGN | 1;
 
@@ -723,8 +745,8 @@ mod tests {
         }
     }
 
-    fn chief_afar() -> Face {
-        let chief = Face::from(Profile {
+    fn chief_afar() -> Known {
+        let chief = Known::from(Profile {
             number: AFAR,
             name: "chief".into(),
             kind: Kind::Foreign {
@@ -732,8 +754,8 @@ mod tests {
                 account: 18,
             },
         });
-        Face {
-            home: Later(Some("there".into())),
+        Known {
+            home: Some("there".into()),
             ..chief
         }
     }
@@ -744,7 +766,7 @@ mod tests {
 
     fn people_named(people: &[(u64, &str)]) -> People {
         let person = |(number, name): &(u64, &str)| {
-            Face::from(Profile {
+            Known::from(Profile {
                 number: *number,
                 name: (*name).into(),
                 kind: Kind::User,
@@ -789,8 +811,12 @@ mod tests {
 
     fn asked(cx: &TestAppContext) -> Vec<Vec<u64>> {
         let every = cx.host().requests::<Identity>().into_iter();
+        let number = |named: &Reference| match named {
+            Reference::Account(number) => *number,
+            other => panic!("an account by its number: {other:?}"),
+        };
         let faces = every.filter_map(|asked| match asked {
-            Query::Faces { accounts } => Some(accounts),
+            Query::Who { are } => Some(are.iter().map(number).collect()),
             _ => None,
         });
         faces.collect()
@@ -850,28 +876,6 @@ mod tests {
         assert!(!door.read(|door| door.found.is_loading()));
     }
 
-    #[test]
-    fn faces_an_older_build_kept_with_fewer_fields_are_drawn_before_identity_answers() {
-        let mut cx = TestAppContext::new();
-        let kept: Vec<_> = (people().take().into_iter())
-            .map(|face| {
-                let answers = face.answers;
-                let being = face.being;
-                let its_own = (face.number, face.name, face.avatar);
-                Open::of(&(its_own, face.kind, face.revoked, being, answers))
-            })
-            .collect();
-        let kept = methods::encode(&kept);
-        cx.host()
-            .handle::<StoreGet>(move |key| Ok((key == KEPT).then(|| kept.clone())));
-        cx.host().never::<Identity>();
-        cx.open::<Keeper>();
-        cx.run_until_parked();
-        for name in ["ada", "grace", "alan"] {
-            assert!(cx.has_text(name), "{name}: {:?}", cx.texts());
-        }
-    }
-
     fn opens(device: &TestAppContext, answers: impl Fn(&TestAppContext)) -> TestAppContext {
         let mut cx = TestAppContext::new();
         cx.host().share_store(&device.host());
@@ -882,7 +886,7 @@ mod tests {
     }
 
     fn kept_on(device: &TestAppContext) -> Vec<u64> {
-        let kept = device.host().kept::<Vec<Open<Face>>>(KEPT);
+        let kept = device.host().kept::<Vec<Open<Known>>>(KEPT);
         let kept = kept.unwrap_or_default();
         let kept = kept.iter().filter_map(Open::read);
         kept.map(|face| face.number).collect()
@@ -891,7 +895,7 @@ mod tests {
     #[test]
     fn what_a_device_keeps_of_who_is_who_only_grows_while_its_network_comes_and_goes() {
         let device = TestAppContext::new();
-        let read_by_another_view = Face::from(Profile {
+        let read_by_another_view = Known::from(Profile {
             number: 9,
             name: "mina".into(),
             kind: Kind::User,
@@ -1060,8 +1064,8 @@ mod tests {
             let people = people();
             cx.host().handle::<Identity>(move |asked| {
                 let mut answer = mock::found(&people.borrow(), &asked);
-                if let Some(Reply::Found(page)) = &mut answer {
-                    page.next = is_cut.then(|| vec![1]);
+                if let Some(Reply::Listed(listed)) = &mut answer {
+                    listed.accounts.next = is_cut.then(|| vec![1]);
                 }
                 answer.ok_or_else(|| Error::new("unasked", "the view asks nothing else"))
             });

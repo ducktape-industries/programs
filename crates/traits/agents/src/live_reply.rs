@@ -9,8 +9,8 @@ use resource_trait::Address;
 use crate::post_input::{PostInput, posts};
 
 /// Where the reply a conversation is writing is heard: a lane, a node and what to ask it there, as a
-/// view's `lane.follow` takes them, and the reply's number, which `Query::Forming` answers too. A post
-/// in it becomes the message whose id is `posts_as` and then the id of the call that writes it.
+/// view's `lane.follow` takes them, and the reply's number, which grows with each. A post in it becomes
+/// the message whose id is `posts_as` and then the id of the call that writes it.
 #[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
 pub struct LiveFeed {
     pub conversation: u64,
@@ -38,7 +38,7 @@ pub struct LivePost<'a> {
     pub is_over: bool,
 }
 
-/// One reply, `number` the one `Query::Forming` answers. A feed says it in the lines of
+/// One reply, `number` the one its feed names. A feed says it in the lines of
 /// `model_wire::forming`, whichever model writes it, and a post in it is a call of the tool
 /// `post_input` reads.
 #[derive(Clone, Debug)]

@@ -1,7 +1,7 @@
 //! What a person who doesn't see the page hears of it, and where the keys stand after a press.
 use super::voting::sheet;
 use super::*;
-use valset::{Valset, Voted};
+use validators_role::Voted;
 use view::methods::Submit;
 
 fn read(cx: &TestAppContext, key: &str) -> String {
@@ -85,7 +85,7 @@ fn a_vote_that_would_enact_brings_the_keys_to_its_question_and_gives_them_back()
 fn what_a_vote_did_is_said() {
     let mut cx = sheet(&THIS, 1, Vec::new());
     cx.host()
-        .handle::<Submit<Valset>>(|_| Ok(view::testing::applied(abi::encode(&Voted::Enacted))));
+        .handle::<Submit<Validators>>(|_| Ok(view::testing::applied(abi::encode(&Voted::Enacted))));
     click(&mut cx, "nodes-row-3");
     click(&mut cx, "nodes-promote");
     click(&mut cx, "nodes-confirm-yes");

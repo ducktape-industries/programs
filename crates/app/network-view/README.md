@@ -9,7 +9,7 @@ It is carried by valset on purpose. The page shows the validators what they are 
 the validators' vote may change the page. An app's name can be held by an account, and an account that
 could change this page could hide a vote from those who would refuse it.
 
-Nobody votes here. Anyone with an account starts a vote (valset `Ask`), and each validator's person
+Nobody votes here. Anyone with an account starts a vote (the validators' role's `Propose`), and each validator's person
 answers a request in Approvals, wherever they are. A press on this page asks, and says so.
 
 ## The two screens
@@ -58,7 +58,7 @@ A row for each open vote (vote-view `open::read`), those that wait for the reade
 asked for it and how many agreed. A vote that ended is gone from the list, and a link to it says what became
 of it (`passed.rs`): when it passed, who asked for it, what it was for, and each thing that was left out with
 the reason. valset says which part its program refused and which programs were left out (`Query::Passed`),
-and programs why, and which change it took never landed (`Unlanded`), read from the newest back to the vote;
+and programs why, and which change it took never landed (`Changes` of `Unlanded`), read from the newest back to the vote;
 a program left out with no reason to read is named all the same. How much of the vote was done is valset's
 `Passed::done`, asked once those that never landed are among what was left out. A vote that was taken back,
 or that passed before valset kept this, reads only that it is over.
@@ -66,7 +66,8 @@ or that passed before valset kept this, reads only that it is over.
 What a vote does is said in the page's own words (`words.rs`), the ones Software uses, with the value it
 sets. What only the network can tell is asked of it as the page is read (`votes.rs`): a role program's op is
 worded by the program that fills the role (`program.describe` over the code it runs), never by words this
-view was built with. A scheduled change is said by what it does (programs' `Op::doings`, which valset's own
+view was built with. Two are said in the words of their role's own crate, which holds for any program that fills
+it: what changes under a name, and what a program may do on computers from then on (`halo_role::allows`). A scheduled change is said by what it does (programs' `Op::doings`, which valset's own
 request is worded by too): an update where the name runs, an app added where it does not, removed or renamed,
 with a line of its own for the roles the app fills from then on. A title always says how much more the vote
 does ("with 2 other changes"), and the pane has a line for each, because anyone may ask with a note that
@@ -103,26 +104,25 @@ and what a vote would make it:
 | Who joins and reads | New computers | valset `Door` | `Door` |
 | | Computer limit | valset `MemberCap` | `MemberCap` |
 | | Reading | valset `QueryPolicy` | `Queries` |
-| | Short link | halo `OpensByLink`, `Coordinators`, valset `Speaks` | halo `OpenByLink` |
+| | Short link | on the screen of the program that fills `halo`, a press away | there |
 | How it runs | Save interval | valset `BlockTime`, else the node's status | `BlockTime` |
 | | Work limits | valset `Limits` | `Limits` |
 | | Preparing updates | valset `PreparationMemory` | `PreparationMemory` |
-| | Web access | egress `Servers`, `ServingPage` | egress `Servers`, halo `Optional` |
-| New versions | Updates from | release `Follows`, `Followable`, `Wanted`, crosspond `Reaching` | release's own ops and crosspond `Seek`, below |
-| How it looks | Logo | the `profile` trait's `Entries` | its `Set` and `Clear` (crates/sdk/logo-view) |
+| | Web access | on the screen of the program that fills `egress`, framed | there |
+| New versions | Updates from | on the screen of the program that fills `crosspond/release`, framed | there |
+| How it looks | Logo | the `profile` trait's `Entries` | on the screen of the program that fills `profile`, framed |
 
 A block a setting changes in is said as the time it comes, which each head corrects once it is a minute off
 (`BlockClock::heard`). No row moves as that block passes, so the page asks valset anew once it hears of a
 block that an answer it holds calls yet to come (`Network::blocks_to_come`), whatever the tip was when it
 read.
 
-Updates from and Web access stand only where the network runs release and egress, Logo where a program
-fills the role `profile`, and all three are, like Short link, read only while the settings are shown. A valset too old to answer `Door` gives both presses, open and
+Short link, Updates from, Web access and Logo stand only where a program fills their role, which is known before the
+page draws anything, since its votes are asked by role too. Whether there is a logo is read only while the settings
+are shown. A valset too old to answer `Door` gives both presses, open and
 shut. A setting whose rules have not begun (`MemberCap` and `BlockTime` with `Version::Growth`, `Limits`
 with `Version::Limits`, `PreparationMemory` with `Version::Prepared`, `Queries` with `Version::Closed`) shows what holds now and that it waits
-for the new rules, which are asked for in Software. Each program is read by itself, so one that refuses
-costs its own row alone. One that is slow costs the rows after it too, until it answers: a row stands only
-once every row before it does (`Operations::listed`), so none pushes down what a reader already reads.
+for the new rules, which are asked for in Software.
 
 Reading shows two choices of valset's three: *Anyone* is `Signed` or `Open`, since a key keeps nobody
 out, and *Only people here* is `Closed`. Its press moves between those two, from *Only people here* to
@@ -136,71 +136,16 @@ proposal would keep the others from making one: two values may stand in two vote
 itself. An entry for exactly what is open starts nothing and says that the vote is open, since asking again
 sends every request anew.
 
-### Short link
+### What another program keeps
 
-Whether the network's own link opens it from anywhere (`link.rs`), which the network chooses for itself,
-since a server then keeps something of it for whoever has the link:
+Whether the network's own link opens it from anywhere is halo's to keep, beside the servers the network's computers meet
+at. Its row stands while a program fills that role, and its pane leads to that program's screen (`halo/meet`), where a
+vote turns it on or off. A vote for it is told on Operations in halo's own words, which say what a server keeps, who can
+look it up and for how long, so nobody agrees to it unread.
 
-- On where the vote chose coordinators and a validator's node says that one took the network from it
-  (`found-by-link`, valset's `Speaks`); its press chooses none.
-- Not working yet where the vote chose and no validator says so. The view can't tell why, so the pane names the
-  two usual causes, a server that finds no networks by their links and validators without the newest Core and
-  Halo, and for any other what `ducktape link` on a validator says. That is how a network of an early release
-  learns that whoever runs the server enters it by hand.
-- Off otherwise. Its press chooses every coordinator the network names.
-- Needs a server where the network names none, and Invites, where that vote is started, is one press away.
-
-What a server keeps, who can look it up, for how long, and that a public link then shows the internet address of the
-computer the network runs on, stands in the pane whether it is on or off, and in the vote's own line, so nobody agrees
-to it unread. Those words are design's (`agreed_to_with_a_short_link`), and no network words them its own way. A halo
-from before the choice leaves the row out.
-
-### Web access
-
-- On where a node serves `http` now (egress `ServingPage`); its press asks for `Servers` `Nobody`.
-- Needs a node where `Servers` names someone and halo offers egress `http`, but no node serves it,
-  an owner's own node that takes no one else's requests among them.
-- Off otherwise, an old `Assign` list whose nodes no longer run egress among it. The press asks, in one
-  vote, for what egress's running code states and halo's row lacks (`hosting_view::row`) and for `Servers`
-  `Anyone` where it names no one, which replaces such a list. The request says each power that gives
-  egress, since approving it gives them. Where the running code does not state `http` either there is no
-  press: egress is updated first. Nor is there one where that code asks halo for a grant this page cannot
-  name, since nobody can agree to what is not said.
-
-It says beside that which three ways to the web it does not switch: a service someone registered, a
-computer an agent works on, and the server tools in an agent's own setup.
-
-### Updates from
-
-Where a program fills release's role and can follow another network, or follows one, this row says who
-is followed and which of them installs by itself (`following.rs`). That program is asked and told by the
-name it runs under (crates/sdk/releaser), called release here. Its pane has a line for each network release could
-follow (release `Followable`), follows, or will follow once there is a link to it (`Wanted`), as a founded
-network's first one:
-
-- **Follow** takes the channel everybody is meant to follow (release `STABLE`), with automatic off. What
-  it sends is then asked for in one vote as it comes (release's README, "What a channel sent together").
-- **Automatic** is a switch for each network followed. On, a new version of an app that fits installs by itself.
-  It reads as on only where release also has the right to do that (programs `MayUpdate`), so a channel
-  release calls auto without it reads as off, and turning it on asks for the right.
-- **Unfollow** stands in every state: while a vote waits, while the network's programs is too old for
-  the switch, before there is a link and after it closed.
-- **Try again** stands where the last try to link opened none, whose reason (crosspond `Reaching`) the line
-  says. It is crosspond `Seek`, which anyone with an account sends: the vote for that link stands. Where Web access
-  needs a node, that is why, so the line says where to run Egress and its page in Software is one press away.
-
-Whoever holds release's name (schedule-view `holds_name`) does these at once. Anyone else with an account
-starts a vote for the same.
-
-Turning it on is always a vote, whoever holds release's name, since what the network sends is then
-installed with nobody here looking. It is one vote of two parts in this order: release's `Settings`, by which
-release asks programs for the right, then the one that gives it (`LetUpdate`), which programs refuses
-while release does not ask. Once release has the right, a second network takes the first of the two alone.
-Turning it off is `Settings` alone, and release gives the right back as the last automatic channel goes.
-
-Votes count together only where they are the same bytes, and `Follow` and `Settings` name the
-account release tells of what waits. So the page takes an open vote that differs from the reader's
-in that account alone as the one it would start, and rests that act.
-
-Where the network's programs or release is older than installing by itself, the switch rests, and says
-that updating them in Software brings it.
+Web access, Updates from and the logo are other programs' to keep: egress's, release's and that of the role
+`profile`. Each row stands while a program fills the role (`Setting::role`), and its pane frames that program's own
+screen (`src/ui/kept.rs`), so a program put in the role brings its own and this page knows none of its ops. Such a
+screen says what the setting stands at, starts the votes that change it and shows those that are open
+([setting-view](../../sdk/setting-view/README.md)). A row therefore says neither, but for the logo, which the `profile` trait tells
+whether it is there. A vote for one is told on Operations in the words of the program that takes it.

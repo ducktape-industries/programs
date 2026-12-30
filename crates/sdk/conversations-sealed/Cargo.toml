@@ -44,4 +44,3 @@ protocol = { path = "../protocol" }
 scheduler = { path = "../../system/scheduler" }
 store = { path = "../store" }
 valset = { path = "../../system/valset" }
-valset-contract = { path = "../../system/valset/contract" }

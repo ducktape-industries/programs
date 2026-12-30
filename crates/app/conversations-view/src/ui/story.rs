@@ -2,7 +2,7 @@
 //! over an answer's words the line its steps fold into and what it made as cards, after its writer's
 //! name how the agent stands until the message lands, and at the timeline's end an agent at work, how it
 //! stands and its steps with the one under way last.
-use agents_trait::Mark as Work;
+use agents_trait::Work;
 use view::design::{Ladder, Rim, Stirs, Type};
 use view::prelude::*;
 use view::{Div, FontWeight, Hsla, Rems, Stateful};
@@ -279,8 +279,7 @@ pub(crate) fn at_work(
         true => Some(steps_under_way(&id, shown, &now, press, cx, look)),
         false => folded(chat, &id, &now.led, press, cx, look),
     };
-    let stopped =
-        (shown.doing == Doing::Stopped).then(|| stopped(chat, &id, shown.conversation, cx, look));
+    let stopped = (shown.doing == Doing::Stopped).then(|| stopped(chat, &id, &now.led, cx, look));
     let column = div()
         .flex_1()
         .min_w(px(0.))
@@ -346,25 +345,15 @@ fn steps_under_way(
     as_wide_as_it_is(press(key, log_of(&now.led), drawn, cx)).into_any_element()
 }
 
+/// That its model did not answer, and the way to its conversation, where it is asked again.
 fn stopped(
     chat: &Conversation,
     id: &str,
-    conversation: u64,
+    led: &Led,
     cx: &mut Context<Conversation>,
     (theme, ladder): Look,
 ) -> AnyElement {
-    let again = cx.listener(move |chat, _: &ClickEvent, _, cx| {
-        chat.try_again(conversation, cx);
-    });
-    let again = design::button(
-        format!("{id}-again"),
-        words::TRY_AGAIN,
-        ladder,
-        theme,
-        again,
-    )
-    .small()
-    .busy(chat.tries_again(conversation));
+    let log = steps::log(format!("{id}-stopped-log"), theme, ladder);
     div()
         .flex()
         .flex_col()
@@ -376,7 +365,7 @@ fn stopped(
                 .text_color(theme.muted)
                 .child(words::MODEL_DID_NOT_ANSWER),
         )
-        .child(again)
+        .child(pressed(chat, log_of(led), log, cx))
         .into_any_element()
 }
 

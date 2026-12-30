@@ -20,17 +20,6 @@
       }
     ],
     [
-      "(String, Kind)",
-      {
-        "tuple": {
-          "elements": [
-            "String",
-            "Kind"
-          ]
-        }
-      }
-    ],
-    [
       "(String, u64)",
       {
         "tuple": {
@@ -109,34 +98,18 @@
       }
     ],
     [
-      "Kind",
-      {
-        "enum": {
-          "tag_width": 1,
-          "variants": [
-            [
-              0,
-              "Text",
-              "Kind__Text"
-            ],
-            [
-              1,
-              "Blob",
-              "Kind__Blob"
-            ]
-          ]
-        }
-      }
-    ],
-    [
-      "Kind__Blob",
+      "Has",
       {
         "struct": {
           "fields": {
             "named_fields": [
               [
-                "media",
+                "language",
                 "String"
+              ],
+              [
+                "worded",
+                "Vec<(String, u64)>"
               ]
             ]
           }
@@ -144,10 +117,11 @@
       }
     ],
     [
-      "Kind__Text",
+      "Nothing",
       {
-        "struct": {
-          "fields": "empty"
+        "enum": {
+          "tag_width": 1,
+          "variants": []
         }
       }
     ],
@@ -189,52 +163,10 @@
     [
       "Op",
       {
-        "enum": {
-          "tag_width": 1,
-          "variants": [
-            [
-              0,
-              "Set",
-              "Op__Set"
-            ],
-            [
-              1,
-              "Clear",
-              "Op__Clear"
-            ]
-          ]
-        }
-      }
-    ],
-    [
-      "Op__Clear",
-      {
         "struct": {
           "fields": {
-            "named_fields": [
-              [
-                "name",
-                "String"
-              ]
-            ]
-          }
-        }
-      }
-    ],
-    [
-      "Op__Set",
-      {
-        "struct": {
-          "fields": {
-            "named_fields": [
-              [
-                "name",
-                "String"
-              ],
-              [
-                "value",
-                "Value"
-              ]
+            "unnamed_fields": [
+              "Nothing"
             ]
           }
         }
@@ -255,6 +187,26 @@
               1,
               "Some",
               "Blob"
+            ]
+          ]
+        }
+      }
+    ],
+    [
+      "Option<Has>",
+      {
+        "enum": {
+          "tag_width": 1,
+          "variants": [
+            [
+              0,
+              "None",
+              "()"
+            ],
+            [
+              1,
+              "Some",
+              "Has"
             ]
           ]
         }
@@ -391,26 +343,11 @@
             ],
             [
               1,
-              "Kinds",
-              "Query__Kinds"
-            ],
-            [
-              2,
-              "Owners",
-              "Query__Owners"
-            ],
-            [
-              3,
               "LinkedLogos",
               "Query__LinkedLogos"
             ],
             [
-              4,
-              "Spoken",
-              "Query__Spoken"
-            ],
-            [
-              5,
+              2,
               "Said",
               "Query__Said"
             ]
@@ -434,14 +371,6 @@
       }
     ],
     [
-      "Query__Kinds",
-      {
-        "struct": {
-          "fields": "empty"
-        }
-      }
-    ],
-    [
       "Query__LinkedLogos",
       {
         "struct": {
@@ -457,53 +386,22 @@
       }
     ],
     [
-      "Query__Owners",
-      {
-        "struct": {
-          "fields": "empty"
-        }
-      }
-    ],
-    [
       "Query__Said",
       {
         "struct": {
           "fields": {
             "named_fields": [
               [
-                "language",
-                "String"
+                "screen",
+                "Screen"
               ],
               [
-                "of",
-                "String"
+                "has",
+                "Option<Has>"
               ],
               [
                 "page",
                 "PageRequest"
-              ]
-            ]
-          }
-        }
-      }
-    ],
-    [
-      "Query__Spoken",
-      {
-        "struct": {
-          "fields": {
-            "named_fields": [
-              [
-                "languages",
-                "Vec<String>"
-              ],
-              [
-                "own",
-                "Vec<String>"
-              ],
-              [
-                "of",
-                "Vec<String>"
               ]
             ]
           }
@@ -523,26 +421,11 @@
             ],
             [
               1,
-              "Kinds",
-              "Reply__Kinds"
-            ],
-            [
-              2,
-              "Owners",
-              "Reply__Owners"
-            ],
-            [
-              3,
               "LinkedLogos",
               "Reply__LinkedLogos"
             ],
             [
-              4,
-              "Spoken",
-              "Reply__Spoken"
-            ],
-            [
-              5,
+              2,
               "Said",
               "Reply__Said"
             ]
@@ -563,18 +446,6 @@
       }
     ],
     [
-      "Reply__Kinds",
-      {
-        "struct": {
-          "fields": {
-            "unnamed_fields": [
-              "Vec<(String, Kind)>"
-            ]
-          }
-        }
-      }
-    ],
-    [
       "Reply__LinkedLogos",
       {
         "struct": {
@@ -587,36 +458,54 @@
       }
     ],
     [
-      "Reply__Owners",
-      {
-        "struct": {
-          "fields": {
-            "unnamed_fields": [
-              "Option<u64>"
-            ]
-          }
-        }
-      }
-    ],
-    [
       "Reply__Said",
       {
         "struct": {
           "fields": {
             "unnamed_fields": [
-              "PageRows<Wording>"
+              "Said"
             ]
           }
         }
       }
     ],
     [
-      "Reply__Spoken",
+      "Said",
       {
         "struct": {
           "fields": {
-            "unnamed_fields": [
-              "Spoken"
+            "named_fields": [
+              [
+                "spoken",
+                "Spoken"
+              ],
+              [
+                "lines",
+                "PageRows<Wording>"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Screen",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "languages",
+                "Vec<String>"
+              ],
+              [
+                "own",
+                "Vec<String>"
+              ],
+              [
+                "of",
+                "Vec<String>"
+              ]
             ]
           }
         }
@@ -706,19 +595,6 @@
               "String"
             ]
           }
-        }
-      }
-    ],
-    [
-      "Vec<(String, Kind)>",
-      {
-        "sequence": {
-          "elements": "(String, Kind)",
-          "length_range": {
-            "end": 4294967295,
-            "start": 0
-          },
-          "length_width": 4
         }
       }
     ],

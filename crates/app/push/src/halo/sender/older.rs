@@ -4,12 +4,12 @@ use abi::role::halo::{BLOBS_READ, BlobsRead};
 use abi::{Blob, BlobId};
 use blob::contract::{Op as Blobs, Released};
 use borsh::{BorshDeserialize, BorshSerialize};
-use program::{Ctx, Error, ProgramId, kernel::error_from, wrong_state};
+use program::{Ctx, Error, ProgramId};
 use push_contract::Signed;
 
 use super::{Built, PLACE, Place, handed};
 use crate::devices::Retired;
-use crate::halo::hosted::{asked, decode, forget, keep, kept, land};
+use crate::halo::hosted::{decode, forget, keep, kept, land};
 use crate::halo::mark::Mark;
 
 const BODY: &str = "push-batch";
@@ -100,16 +100,7 @@ async fn read(ctx: &Ctx, body: BlobId) -> Result<Option<Vec<u8>>, Error> {
 }
 
 async fn release(ctx: &Ctx, bundle: u64) -> Result<(), Error> {
-    let programs_contract::Reply::Roles(roles) = asked(
-        ctx,
-        programs_contract::PROGRAM,
-        &programs_contract::Query::Roles,
-    )
-    .await?
-    else {
-        return Err(wrong_state("programs answered Roles with another reply"));
-    };
-    let blobs = roles.bound(abi::role::BLOBS).map_err(error_from)?;
+    let blobs = ctx.env().role(abi::role::BLOBS)?.clone();
     let mut from = Some(bundle);
     while let Some(at) = from {
         let op = Blobs::Release {
@@ -117,7 +108,7 @@ async fn release(ctx: &Ctx, bundle: u64) -> Result<(), Error> {
             to: bundle + 1,
             kind: BODY.to_owned(),
         };
-        let released: Released = decode(&land(ctx, blobs, abi::encode(&op)).await?)?;
+        let released: Released = decode(&land(ctx, &blobs, abi::encode(&op)).await?)?;
         from = released.next;
     }
     Ok(())

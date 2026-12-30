@@ -1,6 +1,7 @@
 //! The `rooms` trait: the rooms people talk in, whoever keeps them, and among them the one that each two
 //! accounts have to themselves. A room is a resource, so what is said in one, who may say it and what it is
-//! called are asked by `messaging` and `resource`; here is what only rooms have.
+//! called are asked by `messaging` and `resource`; here is what only rooms have. A link of whoever keeps
+//! them opens a room by its id, and a message there by that and its seq ([`link_tail`]).
 pub mod direct;
 pub mod lines;
 
@@ -22,6 +23,22 @@ pub const ROOM: &str = "room";
 /// The room `id` of the program `keeper`.
 pub fn room(keeper: &str, id: &str) -> Resource {
     Resource::new(keeper, ROOM, id)
+}
+
+/// What a link to a room, or to a message in it, says after the name of whoever keeps the rooms.
+pub fn link_tail(room: &str, seq: Option<u64>) -> Vec<String> {
+    let seq = seq.map(|seq| seq.to_string());
+    [room.to_owned()].into_iter().chain(seq).collect()
+}
+
+/// Which rooms are asked for by how something of theirs begins.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
+#[borsh(use_discriminant = true)]
+#[repr(u8)]
+pub enum By {
+    Name = 0,
+    /// For who names rooms ahead of their being there, as an agent's settings do.
+    Id = 1,
 }
 
 /// A room as a list of them shows it.
@@ -48,13 +65,9 @@ pub struct RoomName {
 #[borsh(use_discriminant = true)]
 #[repr(u8)]
 pub enum Op {
-    /// Has a room told what happens at an address of any program (a `duck://` path without the network) and
-    /// below it, or no more. Whoever may change the room asks it.
-    Hear {
-        room: String,
-        address: String,
-        on: bool,
-    } = 0,
+    /// Opens the room the sender and `with` have to themselves, which [`direct::with`] names; where it is
+    /// open, nothing changes.
+    OpenDirect { with: AccountNumber } = 0,
 }
 
 #[derive(
@@ -70,12 +83,13 @@ pub enum Query {
         account: AccountNumber,
         page: PageRequest,
     } = 0,
-    /// The open rooms whose name begins so; every open room for an empty start.
+    /// The open rooms whose name, or whose id, begins so; every open room for an empty start.
     #[ask(Reply::Rooms(PageRows<RoomName>))]
-    Named { starts: String, page: PageRequest } = 1,
-    /// The rooms told what happens at exactly this address.
-    #[ask(Reply::Rooms(PageRows<RoomName>))]
-    HeardIn { address: String, page: PageRequest } = 2,
+    Named {
+        starts: String,
+        by: By,
+        page: PageRequest,
+    } = 1,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
@@ -96,28 +110,23 @@ pub trait Rooms {
     fn named(
         ctx: &QueryCtx,
         starts: String,
+        by: By,
         page: PageRequest,
     ) -> Result<PageRows<RoomName>, Error>;
 
-    fn heard_in(
-        ctx: &QueryCtx,
-        address: String,
-        page: PageRequest,
-    ) -> Result<PageRows<RoomName>, Error>;
-
-    fn hear(ctx: &ExecCtx, room: String, address: String, on: bool) -> Result<(), Error>;
+    fn open_direct(ctx: &ExecCtx, with: AccountNumber) -> Result<(), Error>;
 }
 
 pub fn take<R: Rooms>(ctx: &ExecCtx, op: Op) -> Result<(), Error> {
-    let Op::Hear { room, address, on } = op;
-    R::hear(ctx, room, address, on)
+    match op {
+        Op::OpenDirect { with } => R::open_direct(ctx, with),
+    }
 }
 
 pub fn answer<R: Rooms>(ctx: &QueryCtx, query: Query) -> Result<Reply, Error> {
     match query {
         Query::Directs { account, page } => R::directs(ctx, account, page).map(Reply::Directs),
-        Query::Named { starts, page } => R::named(ctx, starts, page).map(Reply::Rooms),
-        Query::HeardIn { address, page } => R::heard_in(ctx, address, page).map(Reply::Rooms),
+        Query::Named { starts, by, page } => R::named(ctx, starts, by, page).map(Reply::Rooms),
     }
 }
 

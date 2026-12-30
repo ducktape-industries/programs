@@ -4,7 +4,7 @@
 use super::*;
 
 fn follows(chain: &MockChain) {
-    hears(chain, changed(FOLLOWED, Vec::new())).unwrap();
+    hears(chain, another()).unwrap();
 }
 
 fn with_a_phone() -> MockChain {
@@ -33,7 +33,7 @@ fn a_batch_that_never_landed_is_handed_whole_before_a_later_one() {
     let chain = with_a_phone();
     alerts(RECORD, 1, None);
     refuses(LAND);
-    assert!(hears(&chain, changed(FOLLOWED, Vec::new())).is_err());
+    assert!(hears(&chain, another()).is_err());
     assert!(sent().is_empty());
     alerts(RECORD, 2, None);
     follows(&chain);
@@ -60,7 +60,7 @@ fn a_sender_that_starts_again_hands_the_batch_that_failed_meanwhile() {
     let chain = with_a_phone();
     relay([Relay::IsDown]);
     alerts(RECORD, 1, None);
-    runs(&chain, &changed(FOLLOWED, Vec::new())).unwrap();
+    runs(&chain, &another()).unwrap();
     let (key, row) = ON.with_borrow_mut(Node::comes_back).unwrap();
     assert!(sent().is_empty());
     let chain = seated_with(RECORD);

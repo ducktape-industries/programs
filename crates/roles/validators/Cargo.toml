@@ -1,0 +1,17 @@
+[package]
+name = "validators-role"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[dependencies]
+abi = { workspace = true }
+# the call a passed op goes on as
+awaits-role = { path = "../awaits" }
+borsh = { workspace = true }
+# which computer an op of a vote's takes out of the network
+halo-role = { path = "../halo" }
+program = { path = "../../sdk/program" }
+# which programs an op of a vote's changes
+programs-role = { path = "../programs" }
+store = { path = "../../sdk/store" }

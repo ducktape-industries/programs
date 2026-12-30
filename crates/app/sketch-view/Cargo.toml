@@ -25,7 +25,7 @@ serde.workspace = true
 sentences = { path = "../../sdk/sentences" }
 
 [dev-dependencies]
-identity = { path = "../../system/identity" }
+identity-role = { path = "../../roles/identity" }
 sketch = { path = "../sketch" }
 serde_json.workspace = true
 

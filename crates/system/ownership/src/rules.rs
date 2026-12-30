@@ -5,40 +5,35 @@ use ::program::{
     AccountNumber, Error, ExecCtx, Principal, ProgramId, QueryCtx, Reply, already_exists, corrupt,
     invalid, not_found, unauthorized, wrong_state,
 };
-pub(crate) use ownership_contract::acting_account;
+use std::collections::BTreeSet;
 
 use abi::role;
-use identity_contract as identity;
-use identity_contract::account_of;
-use ownership_contract::absent::{called, takes_out_nobody};
-use ownership_contract::signer::asked_to_sign;
-use ownership_contract::{Amended, Guard, MembersSet};
-use store::{Indexed, Item, Map, PageRequest, PageResponse, PageRows, Renamed, Set};
+use identity_role::{RequireAccount as _, account_of};
+use ownership_contract::{
+    Amended, Grouped, Guard, MembersSet, Of, Owned, Recorded, WhichGroup, WhichMembers, Whose,
+};
+pub(crate) use ownership_role::acting_account;
+use ownership_role::{asked_to_sign, called, takes_out_nobody};
+use store::{PageRequest, PageResponse, PageRows};
 
 use crate::refusals::{as_sent, no_default, refuse_write, shown};
+use crate::tables::{
+    CONVERTED, DEFAULTS, EDITS, FOLLOWS, GROUP_STAMPS, GROUPS, LINKED, MEMBERS, MOVED, NAMES, NEXT,
+    NEXT_GROUP, OFFERS, ONLY_ME_POLICIES, OPEN, OWNED, OWNERS, POLICIES, POLICY_STAMPS, RECORDS,
+    SAYS, SAYS_NOTED, SWITCHED, SWITCHES_NOTED, WATCHERS,
+};
 use crate::{
-    Adopted, DEFAULTS, GROUP_STAMPS, GROUPS, Group, GroupId, KEY_END, KeyEvent, LINKED, Linked,
-    MEMBERS, ONLY_ME, ONLY_ME_POLICIES, OPEN, OPEN_POLICY, OWNED, POLICIES, POLICY_STAMPS, Party,
-    Policy, PolicyId, RECORDS, Reach, Record, Rule, Scope, ScopeDefault, Writers,
+    Adopted, Group, GroupId, KEY_END, KeyEvent, Linked, ONLY_ME, OPEN_POLICY, Party, Policy,
+    PolicyId, Reach, Record, Rule, Scope, ScopeDefault, Writers,
 };
 
-pub(crate) const NEXT: Item<PolicyId> = Item::new("next");
-pub(crate) const CONVERTED: Map<(ProgramId, String), PolicyId> = Map::new("converted/");
-pub(crate) const FOLLOWS: Map<ProgramId, ProgramId> = Map::new("follows/");
-pub(crate) const MOVED: Map<ProgramId, ProgramId> = Map::new("moved/");
-pub(crate) const OFFERS: Set<(ProgramId, ProgramId)> = Set::new("offer/");
-pub(crate) const NEXT_GROUP: Item<GroupId> = Item::new("next-group");
-pub(crate) const EDITS: Item<u64> = Item::new("edits");
-pub(crate) const OWNERS: Item<GroupId> = Item::new("owners");
-// the programs told when a key of theirs is handed over, each with the bytes its messages open with
-pub(crate) const WATCHERS: Map<ProgramId, Vec<u8>> = Map::new("watcher/");
-pub(crate) const NAMES: Renamed = Renamed::new("program-name/");
-pub(crate) const SWITCHED: Set<(PolicyId, PolicyId)> = Set::new("switched/");
-pub(crate) const SWITCHES_NOTED: Indexed = Indexed::new("switched-noted");
-
 fn keep_policy(ctx: &ExecCtx, policy: &Policy) -> Result<(), Error> {
+    if let Some(was) = POLICIES.get(ctx, &policy.id)? {
+        SAYS.remove(ctx, &says(ctx, &was)?);
+    }
     POLICIES.put(ctx, &policy.id, policy);
     note_switch(ctx, policy);
+    note_what_it_says(ctx, policy)?;
     POLICY_STAMPS.put(ctx, &policy.id, &next_edit(ctx)?);
     Ok(())
 }
@@ -54,6 +49,36 @@ pub(crate) fn note_switches(ctx: &ExecCtx, limit: u64) -> Result<bool, Error> {
         note_switch(ctx, &policy);
         Ok(())
     })
+}
+
+fn note_what_it_says(ctx: &ExecCtx, policy: &Policy) -> Result<(), Error> {
+    if !policy.retired {
+        SAYS.insert(ctx, &says(ctx, policy)?);
+    }
+    Ok(())
+}
+
+pub(crate) fn note_what_they_say(ctx: &ExecCtx, limit: u64) -> Result<bool, Error> {
+    SAYS_NOTED.page(ctx, &POLICIES, limit, |_, policy| {
+        note_what_it_says(ctx, &policy)
+    })
+}
+
+fn says(ctx: &QueryCtx, policy: &Policy) -> Result<(Vec<u8>, [u8; 32], PolicyId), Error> {
+    let owner = key(ctx, &policy.owner)?;
+    Ok((owner, let_write(ctx, &policy.write)?, policy.id))
+}
+
+/// The same for two lists of the same parties, in any order and by any id a program ran under.
+fn let_write(ctx: &QueryCtx, write: &Writers) -> Result<[u8; 32], Error> {
+    let (reach, listed) = match write {
+        Writers::Anyone => (Reach::Anyone, &[][..]),
+        Writers::Owner => (Reach::Owner, &[][..]),
+        Writers::Listed(parties) => (Reach::Listed, parties.as_slice()),
+    };
+    let listed = listed.iter().map(|party| key(ctx, party));
+    let listed: BTreeSet<Vec<u8>> = listed.collect::<Result<_, _>>()?;
+    Ok(ctx.sha256(abi::encode(&(reach, listed))))
 }
 
 fn next_edit(ctx: &ExecCtx) -> Result<u64, Error> {
@@ -252,18 +277,10 @@ fn is(ctx: &QueryCtx, party: &Party, actor: &Party) -> Result<bool, Error> {
     }
 }
 
-fn profile_of(ctx: &QueryCtx, number: AccountNumber) -> Result<Option<identity::Profile>, Error> {
-    let identity = ctx.env().role(role::IDENTITY)?.clone();
-    match ctx.query(identity.clone(), &identity::Query::Profile { number })? {
-        identity::Reply::Profile(profile) => Ok(profile),
-        other => Err(::program::unexpected_reply(&identity, "Profile", &other)),
-    }
-}
-
 fn exists(ctx: &QueryCtx, party: &Party) -> Result<bool, Error> {
     match party {
         Party::Program(program) => Ok(account_of(ctx, program)?.is_some()),
-        Party::Account(number) => Ok(profile_of(ctx, *number)?.is_some()),
+        Party::Account(number) => ctx.holds_account(*number),
         Party::Vote => Ok(true),
         Party::Group(group) => Ok(GROUPS.has(ctx, group)),
     }
@@ -338,7 +355,7 @@ fn changeable(ctx: &ExecCtx, id: PolicyId, me: &Party) -> Result<Policy, Error> 
     let policy = mine(ctx, id, me)?;
     if is_built_in(ctx, &policy)? {
         return Err(wrong_state(format!(
-            "#{id} is {}'s built-in policy {}, which never changes: AmendItem lets somebody write one item, and Create makes a policy for several",
+            "#{id} is {}'s built-in policy {}, which never changes: LetWrite lets somebody write one item, and Create makes a policy for several",
             policy.owner, policy.name
         )));
     }
@@ -503,7 +520,7 @@ fn retired(ctx: &ExecCtx, policy: Policy, to: Option<PolicyId>) -> Result<(), Er
 
 fn current(ctx: &QueryCtx, program: &ProgramId) -> Result<ProgramId, Error> {
     let mut now = program.clone();
-    let mut seen = std::collections::BTreeSet::from([now.clone()]);
+    let mut seen = BTreeSet::from([now.clone()]);
     while let Some(to) = MOVED.get(ctx, &now)? {
         if !seen.insert(to.clone()) {
             break;
@@ -566,7 +583,7 @@ type At = (ProgramId, Vec<u8>);
 
 fn placed(ctx: &QueryCtx, at: &At) -> Result<Option<(At, Record)>, Error> {
     let mut here = at.clone();
-    let mut seen = std::collections::BTreeSet::new();
+    let mut seen = BTreeSet::new();
     loop {
         if !seen.insert(here.0.clone()) {
             return Ok(None);
@@ -673,7 +690,7 @@ pub(crate) fn relink(
     let policy = policy(ctx, id)?;
     if policy.owner != record.owner {
         return Err(invalid(format!(
-            "an item links to a policy of its owner's: this item is {}'s and policy #{id} is {}'s. AmendItem lets a party write an item with no policy made first",
+            "an item links to a policy of its owner's: this item is {}'s and policy #{id} is {}'s. LetWrite lets a party write an item with no policy made first",
             record.owner, policy.owner
         )));
     }
@@ -740,7 +757,7 @@ fn linked_to(
     write: Writers,
     like: Option<PolicyId>,
 ) -> Result<(), Error> {
-    let policy = match says(ctx, like, &record.owner, &write)? {
+    let policy = match saying(ctx, like, &record.owner, &write)? {
         Some(id) => id,
         None => made(ctx, &record.owner, name, write)?,
     };
@@ -748,21 +765,23 @@ fn linked_to(
     Ok(())
 }
 
-// `like`, where an item of `owner`'s may link to it and it lets exactly `write` write now.
-fn says(
+/// A policy of `owner`'s that lets exactly `write` write now: `like` where it does, else any other.
+fn saying(
     ctx: &QueryCtx,
     like: Option<PolicyId>,
     owner: &Party,
     write: &Writers,
 ) -> Result<Option<PolicyId>, Error> {
-    let Some(id) = like else {
-        return Ok(None);
-    };
-    let read = policy_of(ctx, id)?;
+    let seen = like.map(|id| policy_of(ctx, id)).transpose()?.flatten();
     let fits = |policy: &Policy| {
         policy.owner == *owner && !policy.retired && policy.write.lets_the_same(write)
     };
-    Ok(read.filter(fits).map(|policy| policy.id))
+    if let Some(policy) = seen.filter(fits) {
+        return Ok(Some(policy.id));
+    }
+    let theirs = SAYS.prefix_of(&(key(ctx, owner)?, let_write(ctx, write)?));
+    let first = SAYS.scan(ctx, theirs.limit(1))?;
+    Ok(first.first().map(|(_, _, id)| *id))
 }
 
 fn record_replaced(ctx: &ExecCtx, at: At, was: &Record, now: &Record) {
@@ -784,7 +803,7 @@ pub(crate) fn transfer(
     let record = owned_record(ctx, &program, &key, &me(ctx)?)?;
     if !exists(ctx, &to)? {
         return Err(not_found(format!(
-            "there is no {to}: read whose number it is first (identity's Named, or Groups for a team)"
+            "there is no {to}: read whose number it is first (identity's Find, or Groups for a team)"
         )));
     }
     let handed = Record {
@@ -793,15 +812,11 @@ pub(crate) fn transfer(
         kind: record.kind.clone(),
     };
     record_replaced(ctx, (program.clone(), key.clone()), &record, &handed);
-    tell(ctx, program, &KeyEvent::Transferred { key })
-}
-
-fn tell(ctx: &ExecCtx, program: ProgramId, event: &KeyEvent) -> Result<(), Error> {
-    let Some(mut payload) = watching(ctx, &program)? else {
-        return Ok(());
-    };
-    payload.extend(abi::encode(event));
-    ctx.emit_raw(program, payload, Reply::Wanted);
+    if let Some(mut payload) = watching(ctx, &program)? {
+        payload.extend(abi::encode(&KeyEvent::Transferred { key: key.clone() }));
+        ctx.emit_raw(program.clone(), payload, Reply::Wanted);
+    }
+    resource_trait::changed_hands(ctx, program, key);
     Ok(())
 }
 
@@ -947,6 +962,60 @@ pub(crate) fn record(
     Ok(placed(ctx, &(program, key))?.map(|(_, record)| record))
 }
 
+/// Whose something is, and the policy that governs it now.
+pub(crate) fn rule(
+    ctx: &QueryCtx,
+    of: Of,
+    asked: Vec<AccountNumber>,
+) -> Result<Option<Owned>, Error> {
+    let (program, key) = match of {
+        Of::Policy(id) => return governed(ctx, id, None, asked),
+        Of::Item { program, key } => (id_now(ctx, &program)?, key),
+    };
+    match record(ctx, program.clone(), key.clone())? {
+        Some(record) => governed(ctx, record.policy, Some(record.owner), asked),
+        None if is_a_name(ctx, &program, &key)? => Err(no_item(ctx, &program, &key)?),
+        None => Ok(None),
+    }
+}
+
+fn governed(
+    ctx: &QueryCtx,
+    linked: PolicyId,
+    owner: Option<Party>,
+    asked: Vec<AccountNumber>,
+) -> Result<Option<Owned>, Error> {
+    let Some(revision) = revision(ctx, linked)? else {
+        return Ok(None);
+    };
+    let governs = effective(ctx, linked)?;
+    let owner = owner.unwrap_or_else(|| governs.owner.clone());
+    let mut lets = Vec::new();
+    for account in asked {
+        if admits(ctx, &governs, &owner, &Party::Account(account))? {
+            lets.push(account);
+        }
+    }
+    Ok(Some(Owned {
+        owner,
+        policy: governs.id,
+        policy_owner: governs.owner,
+        name: governs.name,
+        write: governs.write,
+        retired: governs.retired,
+        revision,
+        lets,
+    }))
+}
+
+/// Whether `key` is what people call an item, not the whole key it is kept at.
+fn is_a_name(ctx: &QueryCtx, program: &ProgramId, key: &[u8]) -> Result<bool, Error> {
+    match key.ends_with(KEY_END) {
+        true => Ok(false),
+        false => Ok(whole_key(ctx, program, key)?.is_some()),
+    }
+}
+
 pub(crate) fn effective_of(
     ctx: &QueryCtx,
     program: ProgramId,
@@ -1036,6 +1105,25 @@ pub(crate) fn only_me_of(ctx: &QueryCtx, owner: &Party) -> Result<Option<PolicyI
     ONLY_ME_POLICIES.get(ctx, &key(ctx, owner)?)
 }
 
+/// Whose keys of its own a program says are: a new record for each, or the one that stood at another.
+pub(crate) fn record_whose(ctx: &ExecCtx, items: Vec<Recorded>) -> Result<(), Error> {
+    for Recorded { key, whose } in items {
+        match whose {
+            Whose::Of { owner, kind, rule } => {
+                let item = Adopted {
+                    key,
+                    owner,
+                    kind,
+                    rule,
+                };
+                adopt(ctx, adopted_now(ctx, vec![item])?)?;
+            }
+            Whose::MovedFrom(from) => moved(ctx, from, key)?,
+        }
+    }
+    Ok(())
+}
+
 pub(crate) fn adopt(ctx: &ExecCtx, items: Vec<Adopted>) -> Result<(), Error> {
     let program = ctx.env().sending_program()?;
     let itself = Party::Program(program.clone());
@@ -1117,7 +1205,7 @@ pub(crate) fn create_for(
 fn acted_as(ctx: &ExecCtx, party: &Party, me: &Party) -> Result<(), Error> {
     if !exists(ctx, party)? {
         return Err(not_found(format!(
-            "there is no {party}: read whose number it is first (identity's Named, or Groups for a team)"
+            "there is no {party}: read whose number it is first (identity's Find, or Groups for a team)"
         )));
     }
     if !acts_as(ctx, party, me)? {
@@ -1155,7 +1243,7 @@ fn managed_by(ctx: &QueryCtx, manager: &Party) -> Result<(), Error> {
     }
     if !exists(ctx, manager)? {
         return Err(not_found(format!(
-            "there is no {manager}: read whose number it is first (identity's Named, or Groups for a team)"
+            "there is no {manager}: read whose number it is first (identity's Find, or Groups for a team)"
         )));
     }
     Ok(())
@@ -1246,7 +1334,7 @@ pub(crate) fn set_members(
 fn member_added(ctx: &ExecCtx, id: GroupId, account: AccountNumber) -> Result<(), Error> {
     if !exists(ctx, &Party::Account(account))? {
         return Err(not_found(format!(
-            "there is no account {account}: identity's Named finds one by its name"
+            "there is no account {account}: identity's Find finds one by its name"
         )));
     }
     MEMBERS.insert(ctx, &(id, account));
@@ -1272,6 +1360,40 @@ pub(crate) fn group_of(ctx: &QueryCtx, id: GroupId) -> Result<Option<Group>, Err
 
 pub(crate) fn groups(ctx: &QueryCtx, page: &PageRequest) -> Result<PageRows<Group>, Error> {
     Ok(GROUPS.range(ctx, page)?.map(|(_, group)| group).into())
+}
+
+/// A group and those of its accounts that are asked for.
+pub(crate) fn group_with(
+    ctx: &QueryCtx,
+    of: WhichGroup,
+    asked: WhichMembers,
+) -> Result<Option<Grouped>, Error> {
+    let id = match of {
+        WhichGroup::Owners => OWNERS.get(ctx)?,
+        WhichGroup::Number(id) => Some(id),
+    };
+    let held = id.map(|id| group_of(ctx, id)).transpose()?.flatten();
+    let Some(Group { id, name, manager }) = held else {
+        return Ok(None);
+    };
+    let members = match asked {
+        WhichMembers::All(page) => members(ctx, id, &page)?.into(),
+        WhichMembers::These(accounts) => {
+            let theirs = accounts
+                .into_iter()
+                .filter(|account| in_group(ctx, id, *account));
+            PageRows {
+                items: theirs.collect(),
+                next: None,
+            }
+        }
+    };
+    Ok(Some(Grouped {
+        id,
+        name,
+        manager,
+        members,
+    }))
 }
 
 pub(crate) fn members(

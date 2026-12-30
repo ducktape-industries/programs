@@ -1,7 +1,7 @@
 //! What fills the open conversation's context: harness's Context read while the panel shows, again
 //! after each turn the conversation takes or a summary, and one of its frames opened beside it.
 use harness_contract::{ContextReport, Frame};
-use identity_contract::PageRequest;
+use identity_role::PageRequest;
 use view::prelude::*;
 
 use crate::Agents;

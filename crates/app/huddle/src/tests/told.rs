@@ -23,7 +23,7 @@ fn seating<M: Program>() -> MockChain {
     for account in [ADA, BO, CY, DEE] {
         chain.hold(account.to_be_bytes(), account);
     }
-    identity_contract::mock::answer_identity(&chain);
+    identity_role::mock::answer_identity(&chain);
     chain
 }
 
@@ -234,7 +234,7 @@ fn a_ring_no_one_can_be_told_the_end_of_still_runs_out() {
 
 #[test]
 fn a_network_that_seats_no_program_at_the_role_is_told_nothing() {
-    use identity_contract::mock::{HostIdentity as _, Roster};
+    use identity_role::mock::{HostIdentity as _, Roster};
     let host = MockHost::default();
     host.identity(Roster::users([ADA, BO]));
     let signed = MockHost::env(PROGRAM).signed(ADA.to_be_bytes(), Some(ADA));

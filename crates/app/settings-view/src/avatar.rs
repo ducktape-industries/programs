@@ -9,12 +9,18 @@ use view::methods::{
 use view::prelude::*;
 
 use crate::Settings;
-use crate::actions::ended;
 use crate::photo::Photo;
 use crate::state::{Form, Problem};
-use identity_contract::Op;
+use identity_role::{Change, act};
 
 const KIND: &str = "avatar";
+
+fn shows(account: u64, picture: Option<abi::BlobId>) -> act::SetAccount {
+    act::SetAccount {
+        account,
+        changes: vec![Change::Avatar(picture)],
+    }
+}
 
 impl Settings {
     pub(crate) fn ask_hosted(&mut self, cx: &mut Context<Self>) {
@@ -114,11 +120,8 @@ impl Settings {
                 let nothing = say!(host_held_no_blob_for).into();
                 return Ended::Unsent(view::host::malformed(nothing));
             };
-            let op = Op::SetAvatar {
-                account: number,
-                avatar: Some(abi::BlobId::Sha256(digest)),
-            };
-            ended(host, op).await
+            let picture = Some(abi::BlobId::Sha256(digest));
+            host.act(shows(number, picture)).await
         };
         self.set_avatar(set, |view| &mut view.change_photo, say!(photo_changed), cx);
     }
@@ -127,13 +130,9 @@ impl Settings {
         if self.change_photo.busy() || self.remove_photo.busy() {
             return;
         }
-        let op = Op::SetAvatar {
-            account: number,
-            avatar: None,
-        };
         self.photo_of = Some(number);
         self.change_photo.drops_its_problem();
-        let set = ended(cx.host(), op);
+        let set = cx.host().act(shows(number, None));
         self.set_avatar(set, |view| &mut view.remove_photo, say!(photo_removed), cx);
     }
 

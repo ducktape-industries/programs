@@ -9,27 +9,22 @@ pub struct Names;
 impl Program for Names {
     const NAME: &'static str = "programs";
     type Op = u64;
-    type Query = programs_contract::Query;
-    type Reply = programs_contract::Reply;
+    type Query = programs_role::Query;
+    type Reply = programs_role::Reply;
 
     fn execute(ctx: &ExecCtx, holder: u64) -> Result<(), Error> {
         HOLDER.put(ctx, &holder);
         Ok(())
     }
 
-    fn query(
-        ctx: &QueryCtx,
-        query: programs_contract::Query,
-    ) -> Result<programs_contract::Reply, Error> {
-        let programs_contract::Query::Owner(_) = query else {
+    fn query(ctx: &QueryCtx, query: programs_role::Query) -> Result<programs_role::Reply, Error> {
+        let programs_role::Query::Names { names, .. } = query else {
             return Err(Error::new(
                 code::UNSUPPORTED,
-                format!("the test's programs role answers only Owner, not {query:?}"),
+                format!("the test's programs role answers only Names, not {query:?}"),
             ));
         };
-        Ok(programs_contract::Reply::Owner {
-            height: 0,
-            holder: HOLDER.get(ctx)?.map(programs_contract::Holder::Account),
-        })
+        let holder = HOLDER.get(ctx)?.map(programs_role::Holder::Account);
+        Ok(programs_role::mock::held(names, holder))
     }
 }

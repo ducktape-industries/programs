@@ -1,6 +1,6 @@
 use ::program::schema::interface;
 use ::program::{BlobId, Cause, MessageId, Outcome, Ownership, Party, Principal, Scheme};
-use identity_contract::{Category, Kind, Profile, Script, Standing};
+use identity_role::{Category, Kind, Profile, Script, Standing};
 use serde_json::json;
 use store::{PageRequest, PageResponse};
 
@@ -501,7 +501,7 @@ fn harness_round_trips() {
         agent: 3,
         page: first(),
     });
-    let tools = harness.reply(&crate::Reply::Tools(crate::tools::infos()));
+    let tools = harness.reply(&crate::Reply::Tools(crate::tools::infos(chat::PROGRAM)));
     assert_eq!(
         tools["tools"].as_array().map(Vec::len),
         Some(crate::tools::CATALOG.len())

@@ -3,10 +3,9 @@
 //! finished.
 use ::program::{Error, ExecCtx, ProgramId, QueryCtx};
 use abi::open::{Later, Open};
-use notifications_contract::tables::ENDS;
 
 use crate::rules::{head, live_notices, notice, notice_of, strengths_after};
-use crate::state::{LIVE_NOTICES, NOTIFIERS, TIMES, WORDS, Worder, newest_first};
+use crate::state::{ENDS, LIVE_NOTICES, NOTIFIERS, TIMES, WORDS, Worder, newest_first};
 use crate::{
     AccountNumber, Change, Drawn, Notice, PageRequest, Said, Strength, Told, ToldPage, Worded,
     Words, WordsAsk,

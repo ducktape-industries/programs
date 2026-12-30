@@ -18,7 +18,7 @@ pub enum Told {
 
 /// None outside where the room is gone, or its program was built with no answer to it.
 fn ruled(ctx: &QueryCtx, channel: &str) -> Result<Option<Option<Told>>, Error> {
-    let resource = crate::rooms::address_of(channel)?.resource;
+    let resource = crate::timelines::address_of(channel)?.resource;
     let Some(access) = crate::messages::access(ctx, &resource)?.flatten() else {
         return Ok(None);
     };
@@ -28,7 +28,7 @@ fn ruled(ctx: &QueryCtx, channel: &str) -> Result<Option<Option<Told>>, Error> {
 }
 
 fn name(ctx: &QueryCtx, channel: &str) -> Result<String, Error> {
-    let at = Address::of(crate::rooms::address_of(channel)?.resource);
+    let at = Address::of(crate::timelines::address_of(channel)?.resource);
     let label = crate::messages::described(ctx, &at)?.and_then(|described| described.label);
     Ok(label.map_or_else(|| channel.to_owned(), |label| label.title))
 }

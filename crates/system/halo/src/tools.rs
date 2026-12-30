@@ -1,11 +1,12 @@
-//! What halo tells an agent of its ops and queries. Both enums are the halo role's, defined in
-//! abi, so markers carry each variant's words and a working value of it.
+//! What halo tells an agent of its ops and queries: markers carry each variant's words and a working value
+//! of it, and the role's own are said once, in `halo_role`.
 use ::program::schema::Return;
-use ::program::tools::{Described, Tool, example};
+use ::program::tools::{Described, Tool, example, of_role};
+use halo_role as role;
 
 use abi::open::Open;
 
-use crate::{Callers, Capability, Class, Command, Coordinator, Grants, Op, Query, Share, Terms};
+use crate::{Capability, Class, Coordinator, Grants, Op, Query, Share, Terms};
 
 pub const ENDS: &str = "\
     Open at_once\nSet at_once\nClose at_once\nRegister at_once\nLeave at_once\n\
@@ -19,7 +20,7 @@ pub const ENDS: &str = "\
     RegisterInvited at_once\nAllowProgram at_once\nOpenByLink at_once\n\
     ApproveCommand at_once\nTakeBackCommand at_once\nLimitUse at_once\n\
     Lends at_once\nPlace at_once\nOpenMachine at_once\nSendWork at_once\n\
-";
+    Permit at_once\n";
 
 pub(crate) struct Ops;
 
@@ -84,14 +85,7 @@ impl Described for Ops {
 
     fn tools() -> Vec<Tool> {
         vec![
-            op(
-                "Open",
-                "List a lane, a name under which a program's node code answers over halo: 1 to 64 printable ASCII bytes not listed yet, served and not pinned. The validators' vote, or the program the name is namespaced under (<program>/<name>), which opens its own as it starts, so nobody has to send it by hand. cap is the class its streams are served at most. It takes the next id, and an id is handed out once, in order from 0; a lane opened after 254 has 255, which all such share, and is reached by its name.",
-                Op::Open {
-                    name: lane(),
-                    cap: Class::Member,
-                },
-            ),
+            of_role::<role::Op>("Open"),
             op(
                 "Set",
                 "Change a listed lane's cap and whether it is served; its id stays. A pinned lane is never paused. Whoever may Open that name.",
@@ -111,40 +105,15 @@ impl Described for Ops {
                 "A computer sends it by its own key as its halo starts: list the signing key as a node and ask the account owner to Claim it. Listed already, its owner stays until the asked account claims it, and it keeps its since. Nothing runs on it for having come so: its owner puts each program there (Place).",
                 Op::Register { owner: 15 },
             ),
-            op(
-                "RegisterInvited",
-                "A computer sends it by its own key when somebody runs on it the line an invite is in (identity's InviteNode). Where its owner made that line on a device of their own, the computer is theirs at once, its key gets an account named name, and the invite is used up. Where anybody else made it, an agent of theirs too, the computer asks: it stands in Asking under name until they claim it, and that uses the invite up. Nothing runs on it for having come so: once it is theirs, they put each program there (Place). name is what the computer calls itself, 1 to 255 bytes. proof is the Ed25519 signature of invite's secret, under identity's INVITE_NAMESPACE, over InviteUse { network, the Ed25519 scheme, the signing key }. Refused whole, saying why, where no such invite stands, where it was made for a person, where the proof does not verify, where another account owns the node, and, here or at the claim, where the key held an account before.",
-                Op::RegisterInvited {
-                    name: "shed".into(),
-                    invite: vec![9; 32],
-                    proof: vec![0; 64],
-                },
-            ),
-            op(
-                "Leave",
-                "The signing key leaves halo's list with the slots on it and their terms, for a computer that stops lending itself: Unlist, sent by the computer. It answers the slots it took away and whether more remain, and while more do the key stays listed and Leave again goes on. Its membership in valset stays; TakeOut gives up both.",
-                Op::Leave,
-            ),
+            of_role::<role::Op>("RegisterInvited"),
+            of_role::<role::Op>("Leave"),
             op(
                 "Unplace",
                 "Take a program off a computer, by the id of its slot (Placements lists them), with all its owner let it do there: what it was doing there ends and nothing new is handed to it, while what it kept on the computer's disk stays, and the program finds it there once it is placed again. The computer's owner, its own key, or the program itself, once it has nothing left to do there. One taken away already changes nothing.",
                 Op::Unplace { id: 3 },
             ),
-            op(
-                "Claim",
-                "Say that a computer is yours, by its key: one that names your account and waits for your word, as Asking lists them. You become its owner, who puts programs on it (Place) and says who may use them. Where another account owned it, it comes to you as one that just joined: every slot there ends, with all that the other owner let the programs do. Its key gets an account of its own that halo manages, so it can write to the chain; Writes says which, or why it got none. One that brought an invite uses it up here and is named as it calls itself; that claim is refused where the invite was used or withdrawn meanwhile. Claiming starts nothing. Anybody can call a computer anything, so compare the key with the one its own terminal shows, and turn away one that isn't yours with Unlist. Sent again by its owner it only gives the key its account.",
-                Op::Claim { node: node_key() },
-            ),
-            op(
-                "Place",
-                "Put a program to work on a computer, or let one that stands there do more or answer more: the computer's owner alone. This one act is the whole of it, and nobody is asked anything again. does names the program's powers there: http (the web), secrets (keys kept there, sealed), process (commands in a sandbox), workdir (a folder of its own), shell (any command, as the computer's user), loopback (the servers that listen only inside that computer, such as a model its person runs) and command (the commands a person approves for it one by one, with ApproveCommand). DoesThere answers under placing the ones to send, and under asks what the person may let it have beside. callers says who may use it there: {\"named\": [<accounts>]}, who join whoever may already, the owner being one from the start, or \"everyone\" in the network, an agent of anybody's too. A program has a power on a computer by this alone. No vote, no update of its code and no other program placed there gives it one, so a new version that wants more waits for this op with what it wants. The app asks the person with a card of the network's own that names the program, each power and who may use it, whoever wrote the op, so an account they entrusted with it (identity's Entrust) is refused, unless they agreed ahead to all that one asks (AgreeAhead). An agent places on its own computers with nobody's yes. One that stands keeps its slot and all it had: to give a program less take it off (Unplace) and place it again, and to take an account off its list send ChangeTerms. A new slot is called by naming its computer, whose own label is node=<key hex>. Refused where the program has no grants row (Grants), where the computer cannot do what it needs, with its own reason where it told one, and where does leaves out something the program would do there: that refusal writes the op out whole.",
-                Op::Place {
-                    node: node_key(),
-                    program: "ducktape-industries/workspace".into(),
-                    does: vec![Capability::Shell, Capability::Workdir],
-                    callers: Callers::Named(vec![17, 21]),
-                },
-            ),
+            of_role::<role::Op>("Claim"),
+            of_role::<role::Op>("Place"),
             op(
                 "OpenMachine",
                 "Let everyone in the network use every program on one computer, now and later, or no longer: the computer's owner alone. While it is open each program there answers every account, an agent of anybody's too, that names the computer by its own label, node=<key hex>. So on one that runs commands anybody's agent does, as that computer's user, and the app asks its person with a card that says so, as for Place. The list each program had waits meanwhile, and holds again once open is false; one placed later has its own as well (Does says it under listed). It brings no work that names no computer: which computers get that is the network's to say (SendWork). Lent answers under anyone whether one is open.",
@@ -155,7 +124,7 @@ impl Described for Ops {
             ),
             op(
                 "SendWork",
-                "Send one program's work that names no computer, such as each check of a repository or each agent's question to a model, to one more computer, or no longer: the validators' vote, or the program's placers (PlacersOf). Whoever runs that computer can read the work and answers for it, so no owner takes it by themselves. The program stands there already (Place), and gets the work while everyone may use it there (OpenMachine, or callers everyone); with callers named it gets theirs alone. An owner asks for it in the act that opens their computer: valset's Ask with this op, once for each program there. It is what ChangeTerms says as reserved, for whoever has the computer and not the slot's id.",
+                "Send one program's work that names no computer, such as each check of a repository or each agent's question to a model, to one more computer, or no longer: the validators' vote, or the program's placers (PlacersOf). Whoever runs that computer can read the work and answers for it, so no owner takes it by themselves. The program stands there already (Place), and gets the work while everyone may use it there (OpenMachine, or callers everyone); with callers named it gets theirs alone. An owner asks for it in the act that opens their computer: valset's Propose with this op, once for each program there. It is what ChangeTerms says as reserved, for whoever has the computer and not the slot's id.",
                 Op::SendWork {
                     node: node_key(),
                     program: "ducktape-industries/compute".into(),
@@ -203,21 +172,11 @@ impl Described for Ops {
             ),
             op(
                 "Unlist",
-                "Take a computer off halo's list, by its key, with the slots on it and their terms, or turn away one that asks to be yours and isn't. It stays a member of the network if it was one: TakeOut takes it out whole, this with it. Its owner, the account it asks while nobody owns it, or the validators' vote. It answers the slots it took away and whether more remain, and while more do the node stays listed and Unlist again goes on. Once it is off, its key's account stops acting, the key comes back only as a new one, and every program clears what it kept of the computer (Hears).",
+                "Take a computer off halo's list, by its key, with the slots on it and their terms, or turn away one that asks to be yours and isn't. It stays a member of the network if it was one: TakeOut takes it out whole, this with it. Its owner, the account it asks while nobody owns it, or the validators' vote. It answers the slots it took away and whether more remain, and while more do the node stays listed and Unlist again goes on. Once it is off, its key's account stops acting, the key comes back only as a new one, and every program clears what it kept of the computer.",
                 Op::Unlist { node: node_key() },
             ),
-            op(
-                "TakeOut",
-                "Take a computer out of the network whole, by its key, when it was sold, lost, broke or is no longer wanted: it goes off halo's list with its slots, its seat and votes in valset go, its key's account stops acting, and in the next block each program clears what it kept of it, such as logins, secrets' values, its build offer and what agents reach there. One op is enough, and either key of a computer that keeps the chain names the whole of it (Beside). The account that owns it (NodesOf), from any device they sign on, its own key, or the validators' vote. Refused whole where valset refuses: the last validator, a seat that a voted version about to begin counts on, or, sent by its owner or its own key, a validator that would go too soon after others changed, with the block from which to send it again; the validators' vote waits for that block by itself. It is final for the key: the computer comes back only under a new one. It stops nothing on the computer itself. A key its person put on an account of theirs stays there until they send identity's RemoveKey. To keep the computer in the network and only stop lending it, send Unlist; to only give up its seat, valset's Leave.",
-                Op::TakeOut { node: node_key() },
-            ),
-            op(
-                "Beside",
-                "A node and the halo beside it send it by themselves as they start: the signing key says which other key is of the same computer, since a computer that keeps the chain has one for each. It holds once each has said so of the other, and TakeOut of either then takes out both. The key of a computer on halo's list or of a member of valset, for itself; its last word stands, and goes with the computer.",
-                Op::Beside {
-                    key: vec![0x0b; 32],
-                },
-            ),
+            of_role::<role::Op>("TakeOut"),
+            of_role::<role::Op>("Beside"),
             op(
                 "Coordinators",
                 "Name the coordinators the network's nodes meet at, the whole list: each a 32-byte node key and the host:port it takes halo links on over UDP, at most 100, no key twice; an empty list names none. Each node keeps a link to every one listed and is introduced through them to the nodes it has no direct link to. The sequence goes up by one. One the new list leaves out no longer has the network found by its link either (OpenByLink): it forgets the network, and where no other was chosen the link opens the network no more. The validators' vote alone. ChangeCoordinators lists and takes off one and leaves the rest.",
@@ -230,19 +189,10 @@ impl Described for Ops {
             ),
             op(
                 "Hears",
-                "A program names, for itself, the op of its own it hears by when a computer takes less of its work: lost is that op's place among the program's ops, and the op's fields are the node's key and a limit, a u64. The scheduler runs it on the program in the next block each time one of its slots is taken away, goes idle because the computer no longer offers a needed grant or cannot run the program's code, loses a grant it ran with or has its terms changed, so the program gives back what it handed that node and refuses what no node takes any more. It runs too once a node is off halo's list, on every running program that named one, so the program clears what it kept of the computer. The op reads halo to tell them apart: a node that still holds the slot has lost none of its calls, and one that Node no longer answers is gone for good. So it says ok where it finds nothing to do, and it takes halo as its sender. The last name stands.",
+                "How a program built before the trait placed hears that a computer takes less of its work; one that implements that trait hears it with no such op. A program names, for itself, an op of its own to be told by: lost is that op's place among the program's ops, and the op's fields are the node's key and a limit, a u64. The scheduler runs it on the program in the next block each time one of its slots is taken away, goes idle because the computer no longer offers a needed grant or cannot run the program's code, loses a grant it ran with or has its terms changed, so the program gives back what it handed that node and refuses what no node takes any more. It runs too once a node is off halo's list, on every running program that named one, so the program clears what it kept of the computer. The op reads halo to tell them apart: a node that still holds the slot has lost none of its calls, and one that Node no longer answers is gone for good. So it says ok where it finds nothing to do, and it takes halo as its sender. The last name stands.",
                 Op::Hears { lost: 13 },
             ),
-            op(
-                "Lacks",
-                "A computer's own halo sends it by its key, once an account claimed it: why the computer can do none of a grant, or not all of one it takes (a shell it cannot confine), one sentence for each, the whole list. The query Lacks answers it, and Place's refusal says it to whoever places there. It follows each word of what the computer can do, which clears what was said before.",
-                Op::Lacks {
-                    grants: vec![(
-                        Capability::Process,
-                        "bwrap is not on this computer's PATH".into(),
-                    )],
-                },
-            ),
+            of_role::<role::Op>("Lacks"),
             op(
                 "LimitUse",
                 "Say how much of a computer this network may use: its owner's word, by the owner's account alone, whole each time. cpu is in hundredths of a CPU (1600 is 16 CPUs), memory and disk are in bytes. A kind left null has no limit, and all three null, like never sending this, lets the network use as much as the computer is set up to give (Lent's most). Everything programs start there (builds, agents' commands, other apps) stays inside it together, what goes on already too, and nothing starts again for it; what the node and its halo do themselves, such as agents' answers, is outside it. Work waits longer under a limit on cpu. A run that needs more memory than the limit is ended and says that memory ran out. disk is what builds keep between runs, the stalest emptied first. Another network on the same computer has a limit of its own. Refused for 0, since that would leave programs waiting (Unplace switches one off), and for a kind the computer has not said it can hold: read Lent's most first.",
@@ -255,17 +205,7 @@ impl Described for Ops {
                     }),
                 },
             ),
-            op(
-                "Lends",
-                "A computer's own halo sends it by its key, once an account claimed it: the most it can hold what the network runs there to, in the units of LimitUse, none of a kind it can hold to no limit, such as cpu on a Mac. The query Lent answers it. It follows each word of what the computer can do, which clears what was said before.",
-                Op::Lends {
-                    most: Open::of(&Share {
-                        cpu: Some(2400),
-                        memory: Some(128 << 30),
-                        disk: Some(900 << 30),
-                    }),
-                },
-            ),
+            of_role::<role::Op>("Lends"),
             op(
                 "CarryOn",
                 "The next page of what halo's rows from earlier builds need. An upgrade starts it and halo books each next page itself, so nobody has to send it; sent while a page is booked, it moves one more. Writes nothing once every move is done. Any account.",
@@ -278,23 +218,8 @@ impl Described for Ops {
                     program: "ducktape-industries/compute".into(),
                 },
             ),
-            op(
-                "ApproveCommand",
-                "Let one program start one command that is on one computer, and talk with it while it runs, such as a coding agent signed in to its person's own account. A person alone sends it: whoever owns the computer or, where an agent owns it, manages that agent. An agent, one they entrusted with this op (identity's Entrust) too, and the validators' vote are refused, so ask that person through approvals: their app shows them a card of the network's own with the command, its folder and its ports before their key signs. Where they agreed ahead to all you ask (AgreeAhead), that request goes through at once. name is what the program calls the command by, 1 to 64 bytes; one approved under it before is replaced, and stopped where it runs. In command, file is the file to start, words what it is started with, folder its home and the one place it writes, made there if it is missing, connect the TCP ports it reaches (443 for the web, and 53 to resolve names). The computer takes all of that from here and nothing from the program. sha256 is the checksum of the file, compared at each start, so an update of it starts only once a new approval names it. Send null at first: nothing starts then, the program is told the checksum the computer finds, and a second approval names that one. Where the command is more than one file, parts is the folder of the rest, which the checksum covers too, else null. What starts runs shut in a sandbox as the computer's user: it reads its folder, its own files and the system's, on Linux it reaches nothing of that computer or its network, on a Mac the ports in connect there too, where other programs also reach what it serves, and nobody is asked again once it may start. This lets the program have its power command there as well, which it has to have in its grants, and Place puts the program there, before this or after. The approval ends as the program is taken off (Unplace), and as the computer leaves the list or changes hands. Refused where a path is not whole (from / down, no . or ..) and where a text holds a character that would not show on the card.",
-                Op::ApproveCommand {
-                    node: node_key(),
-                    program: "ducktape-industries/acp".into(),
-                    name: "agy".into(),
-                    command: Command {
-                        file: "/home/ada/.local/bin/agy".into(),
-                        words: vec!["acp".into()],
-                        parts: None,
-                        sha256: None,
-                        folder: "/home/ada/agy".into(),
-                        connect: vec![53, 443],
-                    },
-                },
-            ),
+            of_role::<role::Op>("Permit"),
+            of_role::<role::Op>("ApproveCommand"),
             op(
                 "TakeBackCommand",
                 "Take back a command approved for a program on a computer (ApproveCommand), by the name it was approved under: the computer stops it where it runs and starts it no more. The computer's owner, an agent too, or the person who manages that agent. The program keeps its power command, which starts nothing by itself, and every other command approved for it. One that is not approved changes nothing.",
@@ -420,11 +345,7 @@ impl Described for Queries {
                 "Every listed lane, in id order: its name, id, cap, whether it is served and pinned, and the block that opened it.",
                 Query::Lanes,
             ),
-            query(
-                "Lane",
-                "One lane by name, or null where none is listed under it.",
-                Query::Lane { name: lane() },
-            ),
+            of_role::<role::Query>("Lane"),
             query(
                 "Nodes",
                 "Every computer that listed itself with halo, whoever's it is, in key order after a key, at most limit (100 if omitted), with next to read on. One account's alone are NodesOf's. It is not who belongs to the network: valset's Members answers that, and a member that runs no halo is not here.",
@@ -433,11 +354,7 @@ impl Described for Queries {
                     limit: Some(20),
                 },
             ),
-            query(
-                "Node",
-                "One computer by its key: whose it is, whom it asks while nobody's, and since when; null for none.",
-                Query::Node { key: node_key() },
-            ),
+            of_role::<role::Query>("Node"),
             query(
                 "Placements",
                 "The programs that run on one computer: its slots in id order after an id, each with the code it runs, its folder and its grants, at most limit (100 if omitted), with next to read on. Whose calls each takes, and what is missing for one that does not run, Does says in one read.",
@@ -532,11 +449,7 @@ impl Described for Queries {
                     node: vec![0x7d; 32],
                 },
             ),
-            query(
-                "Beside",
-                "The other key of the computer this key is of: a member's node and the halo beside it have a key each, and this names the one by the other, once each has said so (the op Beside). Null for a computer with one key, or one of whose two has not said so yet.",
-                Query::Beside { key: node_key() },
-            ),
+            of_role::<role::Query>("Beside"),
             query(
                 "OpenSlot",
                 "The newest of one program's slots that take a call from anyone naming no label, or null: the one computer the whole network trusts with something. It takes both: its computer's owner lets everyone use it (Place, OpenMachine), and the validators' vote or the program's placers hand it that work (SendWork). It is answered while its computer is off or cannot run the program too: SlotOf, with the slot's node, says whether it runs there.",
@@ -544,11 +457,7 @@ impl Described for Queries {
                     program: "ducktape-industries/compute".into(),
                 },
             ),
-            query(
-                "Coordinators",
-                "The coordinators the network's nodes meet at, each a node key and the host:port it takes halo links on over UDP, and the list's sequence, which goes up by one with each change and never goes back. They introduce a phone or computer that is somewhere else to this network's, so while the list is empty no invite leads anybody in: valset's guide, ## Opening the network to the public, says which to name.",
-                Query::Coordinators,
-            ),
+            of_role::<role::Query>("Coordinators"),
             query(
                 "OpensByLink",
                 "The coordinators this network is found by its link through, by key, and none where its link opens it only for who has been here or holds an invite. OpenByLink says what each keeps of the network.",
@@ -630,15 +539,10 @@ impl Described for Queries {
                     limit: Some(20),
                 },
             ),
-            query(
-                "Commands",
-                "The commands people approved on one computer (ApproveCommand): for each, the program that may start it, the name it calls it by, the command itself with its folder, ports and checksum, and by, the person who approved it. In the order of program and name after the pair given, at most limit (100 if omitted), with next to read on. Empty for a computer nobody approved one on.",
-                Query::Commands {
-                    node: node_key(),
-                    after: None,
-                    limit: Some(20),
-                },
-            ),
+            of_role::<role::Query>("Commands"),
+            of_role::<role::Query>("Slots"),
+            of_role::<role::Query>("Permits"),
+            of_role::<role::Query>("Computers"),
             older(
                 "ForOwners",
                 "ForOwners",

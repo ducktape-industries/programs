@@ -2,21 +2,20 @@
 //! attaches and the screens it draws, taken back where the reply that makes it starts over.
 use std::collections::BTreeMap;
 
-use ::program::{BlobId, Error, ExecCtx, Principal, QueryCtx, invalid};
+use ::program::within::{Sealed, filler};
+use ::program::{BlobId, Error, ExecCtx, ProgramId, QueryCtx, invalid};
 use borsh_json::Interface;
-use conversations_contract::{MsgRow, PROGRAM, Query, Reply};
 use files_trait::Node;
 use harness_contract::post_input::{At, POST, message_id};
-use identity_contract::AccountNumber;
+use identity_role::AccountNumber;
 use json_render_spec::misfit;
-use messaging_trait::Address;
+use messaging_trait::{Address, Attachment, Block, Citation, Message, Op, Said, parse_message};
 use serde::Deserialize;
 use serde_json::{Value, json};
 
 use super::files::{resolved, snapshot, stat};
 use super::turn_end::ENDS_TURN;
-use super::{Run, Seat, Tool, Undo, Write, object, unexpected};
-use crate::place_names::root_key;
+use super::{Run, Seat, Tool, Undo, Write, object};
 use crate::schema::schema_of;
 
 #[derive(Deserialize)]
@@ -25,7 +24,7 @@ struct PostInput {
     text: Option<String>,
     reply_to: Option<u64>,
     #[serde(default)]
-    citations: Vec<conversations_contract::Citation>,
+    citations: Vec<Citation>,
     #[serde(default)]
     attachments: Vec<AttachmentInput>,
 }
@@ -40,10 +39,10 @@ struct AttachmentInput {
 #[derive(Deserialize)]
 #[serde(try_from = "PostInput")]
 pub(crate) struct PostArgs {
-    at: conversations_contract::Address,
+    at: Address,
     text: String,
     reply_to: Option<u64>,
-    citations: Vec<conversations_contract::Citation>,
+    citations: Vec<Citation>,
     attachments: Vec<AttachmentInput>,
 }
 
@@ -64,16 +63,13 @@ impl TryFrom<PostInput> for PostArgs {
     }
 }
 
-fn shaped(args: &PostArgs) -> Vec<conversations_contract::Block> {
-    conversations_contract::citations::normalize(
-        &conversations_contract::parse_message(&args.text),
-        &args.citations,
-    )
+fn shaped(args: &PostArgs) -> Vec<Block> {
+    messaging_trait::citations::normalize(&parse_message(&args.text), &args.citations)
 }
 
-fn screen_source(block: &conversations_contract::Block) -> Option<&str> {
+fn screen_source(block: &Block) -> Option<&str> {
     match block {
-        conversations_contract::Block::Code {
+        Block::Code {
             lang: Some(lang),
             text,
         } if json_render_spec::is_fence(lang) => Some(text),
@@ -85,7 +81,7 @@ fn screen_source(block: &conversations_contract::Block) -> Option<&str> {
 /// `interface_of` reads it, would not take from `author`. Nothing is asked: what its author may not
 /// read, a reader may.
 fn screens_read(
-    blocks: &[conversations_contract::Block],
+    blocks: &[Block],
     author: AccountNumber,
     interface_of: impl Fn(&str) -> Result<Interface, Error>,
 ) -> Result<(), Error> {
@@ -168,7 +164,7 @@ fn attached(
     ctx: &QueryCtx,
     seat: &Seat,
     files_named: &[AttachmentInput],
-) -> Result<Vec<conversations_contract::Block>, Error> {
+) -> Result<Vec<Block>, Error> {
     let mut blocks = Vec::new();
     for named in files_named {
         let at = snapshot(&named.snapshot)?;
@@ -184,127 +180,152 @@ fn attached(
             return Err(invalid(format!("no file at {} to attach", named.path)));
         };
         let name = named.path.rsplit('/').next().unwrap_or_default().to_owned();
-        let file = conversations_contract::message::Attachment {
+        let file = Attachment {
             content_type: named.content_type.clone(),
             name,
             path: named.path.clone(),
             size,
             snapshot,
         };
-        blocks.push(conversations_contract::Block::Attachment(file));
+        blocks.push(Block::Attachment(file));
     }
     Ok(blocks)
 }
 
 struct Placed {
-    at: conversations_contract::Address,
-    reply_to: Option<u64>,
-    blocks: Vec<conversations_contract::Block>,
+    at: Address,
+    blocks: Vec<Block>,
 }
 
-// the message as the agent may read it, its place by the names that run now
-fn standing(ctx: &ExecCtx, seat: &Seat, message_id: String) -> Result<Option<MsgRow>, Error> {
-    let asked = Query::As {
-        reader: Principal::Account(seat.agent),
-        query: abi::encode(&Query::MessageById { message_id }),
-    };
-    let ask = |ctx: &QueryCtx| ctx.query(PROGRAM, &asked);
-    let row = match crate::readers::read(ctx, seat.agent, PROGRAM, ask)? {
-        Reply::Message(row) => row.filter(|row| !row.deleted),
-        other => return Err(unexpected(PROGRAM, "MessageById", &other)),
-    };
-    row.map(|row| {
-        let root_key = root_key(ctx, &row.root_key)?;
-        Ok(MsgRow { root_key, ..row })
+fn placed(ctx: &QueryCtx, seat: &Seat, args: PostArgs) -> Result<Placed, Error> {
+    let mut blocks = shaped(&args);
+    screens_read(&blocks, seat.agent, |program| schema_of(ctx, program))?;
+    blocks.extend(attached(ctx, seat, &args.attachments)?);
+    Ok(Placed {
+        at: crate::timelines::thread_at(args.at, args.reply_to),
+        blocks,
     })
-    .transpose()
-}
-
-fn place(row: &MsgRow) -> Result<Address, Error> {
-    Address::of_root_key(&row.root_key).ok_or_else(|| {
-        invalid(format!(
-            "message {} sits at no conversations place",
-            row.message_id
-        ))
-    })
-}
-
-fn room(row: &MsgRow) -> String {
-    chat_contract::room_of(&row.root_key).unwrap_or_else(|| format!("/{}", row.root_key))
 }
 
 fn moved_id(own: &str) -> String {
     format!("{own}-moved")
 }
 
-fn post(message_id: String, placed: &Placed) -> Write {
-    let op = conversations_contract::Op::Post {
-        at: crate::rooms::thread_at(placed.at.clone(), placed.reply_to),
+fn saying(message_id: String, placed: Placed) -> Op {
+    Op::Post(messaging_trait::Post {
+        at: placed.at,
         message_id,
-        blocks: placed.blocks.clone(),
-        in_timeline: false,
-    };
-    Write {
-        target: PROGRAM.into(),
-        payload: abi::encode(&op),
-        rollback: false,
-    }
+        said: Said::Blocks(placed.blocks),
+        author: None,
+    })
 }
 
-fn edit(row: &MsgRow, placed: &Placed) -> Result<Write, Error> {
-    let op = conversations_contract::Op::Edit {
-        resource: place(row)?.resource,
-        seq: row.seq,
-        blocks: placed.blocks.clone(),
-        base_rev: None,
-    };
+fn sent(ctx: &QueryCtx, op: &Op) -> Result<Write, Error> {
     Ok(Write {
-        target: PROGRAM.into(),
-        payload: abi::encode(&op),
+        target: filler::<Op>(ctx)?,
+        payload: Sealed::of::<Op>(op).bytes(),
         rollback: false,
     })
 }
 
-fn delete(row: &MsgRow) -> Result<Write, Error> {
-    let op = conversations_contract::Op::Delete {
-        resource: place(row)?.resource,
-        seq: row.seq,
-    };
-    Ok(Write {
-        target: PROGRAM.into(),
-        payload: abi::encode(&op),
-        rollback: false,
-    })
+fn deleted(ctx: &QueryCtx, message_id: String) -> Result<Write, Error> {
+    sent(ctx, &Op::Delete { message_id })
 }
 
-// the message id a call's message stands under and the writes that make it say what placed says,
-// none when it already does
-fn placing(ctx: &ExecCtx, seat: &Seat, placed: &Placed) -> Result<(String, Vec<Write>), Error> {
+/// The writes that make a call's message say what is placed, none when it already does. Where another
+/// one stands, begun by a reply that started over, a second message takes its place.
+fn placing(ctx: &ExecCtx, seat: &Seat, placed: Placed) -> Result<Vec<Write>, Error> {
     let own = message_id(seat.thread, seat.call);
-    let Some(row) = standing(ctx, seat, own.clone())? else {
-        return Ok((own.clone(), vec![post(own, placed)]));
+    let Some(standing) = standing(ctx, seat, &own)? else {
+        return Ok(vec![sent(ctx, &saying(own, placed))?]);
     };
-    let same_place = room(&row) == crate::rooms::of(&placed.at) && row.thread == placed.reply_to;
-    let same_blocks = row.blocks == placed.blocks;
-    match (same_place, same_blocks) {
-        (true, true) => Ok((own, Vec::new())),
-        (true, false) => Ok((own, vec![edit(&row, placed)?])),
-        (false, _) => {
-            let moved = moved_id(&own);
-            Ok((moved.clone(), vec![delete(&row)?, post(moved, placed)]))
-        }
+    let there = crate::place_names::address(ctx, placed.at.clone())?;
+    let says_it = standing.at == there && standing.blocks == placed.blocks;
+    if says_it {
+        return Ok(Vec::new());
     }
+    let moved = moved_id(&own);
+    Ok(vec![deleted(ctx, own)?, sent(ctx, &saying(moved, placed))?])
+}
+
+fn standing(ctx: &QueryCtx, seat: &Seat, message_id: &str) -> Result<Option<Message>, Error> {
+    let said = crate::messages::said_to(ctx, seat.agent, message_id)?;
+    Ok(said.filter(|said| !said.deleted))
 }
 
 fn unpost(ctx: &ExecCtx, seat: &Seat) -> Result<Undo, Error> {
     let own = message_id(seat.thread, seat.call);
     let mut writes = Vec::new();
     for id in [moved_id(&own), own] {
-        if let Some(row) = standing(ctx, seat, id)? {
-            writes.push(delete(&row)?);
+        if standing(ctx, seat, &id)?.is_some() {
+            writes.push(deleted(ctx, id)?);
         }
     }
     Ok(Undo::Writes(writes))
+}
+
+/// A post for a later time, as the program it goes to words it: whoever lists the booked run reads it so.
+pub(super) fn booked(
+    ctx: &QueryCtx,
+    seat: &Seat,
+    args: PostArgs,
+) -> Result<(ProgramId, Vec<u8>), Error> {
+    let message_id = format!("{}-booked", message_id(seat.thread, seat.call));
+    let keeper = filler::<Op>(ctx)?;
+    let op = saying(message_id, placed(ctx, seat, args)?);
+    let payload = deeds_trait::in_its_own(ctx, &keeper, &op)?;
+    Ok((keeper, payload))
+}
+
+pub(super) fn booked_schema() -> Value {
+    let mut post = object(
+        json!({
+            "at": at_schema(),
+            "reply_to": reply_to_schema(),
+            "text": { "type": "string", "description": "the message, in Markdown, as the post tool takes it" },
+        }),
+        &["at", "text"],
+    );
+    post["description"] =
+        json!("instead of program and op: a message you post then, as the post tool posts one now");
+    post
+}
+
+fn reply_to_schema() -> Value {
+    json!({ "type": "integer", "description": "the seq of the message whose thread this replies in; left out where that thread is buried" })
+}
+
+fn at_schema() -> Value {
+    json!({
+        "type": "object",
+        "description": "where it posts: a resource and the parts inside it (anchor, empty for the resource's own conversation); a chat channel is {\"resource\": {\"program\": \"ducktape-industries/chat\", \"kind\": \"room\", \"id\": \"<channel id>\"}}",
+        "properties": {
+            "resource": {
+                "type": "object",
+                "properties": {
+                    "program": { "type": "string" },
+                    "kind": { "type": "string" },
+                    "id": { "type": "string" }
+                },
+                "required": ["program", "kind", "id"],
+                "additionalProperties": false
+            },
+            "anchor": {
+                "type": "array",
+                "items": {
+                    "type": "object",
+                    "properties": {
+                        "kind": { "type": "string" },
+                        "id": { "type": "string" }
+                    },
+                    "required": ["kind", "id"],
+                    "additionalProperties": false
+                }
+            }
+        },
+        "required": ["resource"],
+        "additionalProperties": false
+    })
 }
 
 pub(crate) struct Post;
@@ -321,37 +342,8 @@ impl Tool for Post {
     fn schema() -> Value {
         object(
             json!({
-                "at": {
-                    "type": "object",
-                    "description": "where it posts: a resource and the parts inside it (anchor, empty for the resource's own conversation); a chat channel is {\"resource\": {\"program\": \"ducktape-industries/chat\", \"kind\": \"room\", \"id\": \"<channel id>\"}}",
-                    "properties": {
-                        "resource": {
-                            "type": "object",
-                            "properties": {
-                                "program": { "type": "string" },
-                                "kind": { "type": "string" },
-                                "id": { "type": "string" }
-                            },
-                            "required": ["program", "kind", "id"],
-                            "additionalProperties": false
-                        },
-                        "anchor": {
-                            "type": "array",
-                            "items": {
-                                "type": "object",
-                                "properties": {
-                                    "kind": { "type": "string" },
-                                    "id": { "type": "string" }
-                                },
-                                "required": ["kind", "id"],
-                                "additionalProperties": false
-                            }
-                        }
-                    },
-                    "required": ["resource"],
-                    "additionalProperties": false
-                },
-                "reply_to": { "type": "integer", "description": "the seq of the message whose thread this replies in; left out where that thread is buried" },
+                "at": at_schema(),
+                "reply_to": reply_to_schema(),
                 "text": text_schema(),
                 "citations": {
                     "type": "array",
@@ -394,15 +386,7 @@ impl Tool for Post {
     }
 
     fn run(ctx: &ExecCtx, seat: &Seat, args: PostArgs) -> Result<Run, Error> {
-        let mut blocks = shaped(&args);
-        screens_read(&blocks, seat.agent, |program| schema_of(ctx, program))?;
-        blocks.extend(attached(ctx, seat, &args.attachments)?);
-        let placed = Placed {
-            at: args.at,
-            reply_to: args.reply_to,
-            blocks,
-        };
-        let (_, writes) = placing(ctx, seat, &placed)?;
+        let writes = placing(ctx, seat, placed(ctx, seat, args)?)?;
         match writes.is_empty() {
             true => Ok(Run::Done(json!({ "ok": true }))),
             false => Ok(Run::Write(writes)),
@@ -425,7 +409,7 @@ mod tests {
     fn the_post_tool_teaches_chat_by_its_contract_id() {
         let taught = [Post::DESCRIPTION.to_owned(), Post::schema().to_string()];
         let at = serde_json::to_string(&chat::room("<channel id>")).unwrap();
-        assert_eq!(chat_at(), format!("{{\"resource\": {at}}}"));
+        assert_eq!(chat_at(chat::PROGRAM), format!("{{\"resource\": {at}}}"));
         for text in taught {
             let named = format!("\\\"program\\\": \\\"{}\\\"", chat::PROGRAM);
             let spelled = format!("\"program\": \"{}\"", chat::PROGRAM);

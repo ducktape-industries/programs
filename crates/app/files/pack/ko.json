@@ -79,6 +79,10 @@
     "Who can change {path} stays as it is",
     "{path, particle, 을/를} 바꿀 수 있는 사람은 지금 그대로입니다"
   ],
+  "you_decide_who_can_change_it": [
+    "you decide who can change it",
+    "바꿀 수 있는 사람을 내가 정함"
+  ],
   "you_decide_who_can_change_path": [
     "You decide who can change {path} from now on",
     "앞으로 {path, particle, 을/를} 누가 바꿀 수 있는지 내가 정합니다"

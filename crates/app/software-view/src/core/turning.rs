@@ -1,6 +1,6 @@
 //! How far the network's computers are with the core it adopted last, whose turn it is, and the vote
 //! a person can start on the way: the same core again, or the rules it brings (README).
-use valset_contract::protocol::{Platform, Turns};
+use validators_role::protocol::{Platform, Turns};
 use view::prelude::*;
 use vote_view::who::{self, Who};
 

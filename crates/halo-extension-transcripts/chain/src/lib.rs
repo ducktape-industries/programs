@@ -13,9 +13,11 @@ use ::program::{
 };
 use abi::open::Open;
 use abi::role::halo::{Capability, MAX_PAGE, PlacementId};
-use awaits_contract::Resolve as _;
+use awaits_role::Resolve as _;
 use borsh::{BorshDeserialize, BorshSchema, BorshSerialize};
 pub use contract::*;
+use placed_trait::Placed;
+use std::future::Future;
 use store::{Counted, Map, Renamed, Set};
 
 pub type Key = [u8; 32];
@@ -63,8 +65,9 @@ impl Program for Transcripts {
     type Reply = Reply;
     const ENDS: &'static str = Op::ENDS;
     const IMPLEMENTS: Option<::program::implements::Implements> =
-        Some(::program::implements!(Transcripts: transcripts_trait));
+        Some(::program::implements!(Transcripts: placed_trait, transcripts_trait));
     const ASKS: ::program::implements::Traits = ::program::asks!();
+    const LANDS_AFTER: &'static [&'static str] = &["halo"];
     const ANSWERS: Option<::program::answers::Answers<Query, Reply>> = Some(Query::ANSWERS);
 
     const REQUIRES: Requires = Requires {
@@ -119,6 +122,13 @@ impl transcripts_trait::Transcripts for Transcripts {
     }
 }
 
+impl Placed for Transcripts {
+    fn takes_less(ctx: &Ctx, node: Vec<u8>) -> impl Future<Output = Result<(), Error>> + 'static {
+        let ctx = ctx.clone();
+        async move { lost(&ctx, node, u64::from(MAX_PAGE)).await }
+    }
+}
+
 impl Awaiting for Transcripts {
     async fn execute(ctx: Ctx, op: Op) -> Result<(), Error> {
         halo_queue::signed_by_an_account_or_node(&ctx)?;
@@ -130,7 +140,8 @@ impl Awaiting for Transcripts {
                 written(&ctx, key, said)
             }
             Op::Lost { node, limit } => lost(&ctx, node, limit).await,
-            Op::Hear => hear(&ctx),
+            #[allow(deprecated)]
+            Op::Hear => Ok(()),
             Op::Computer { system } => computer(&ctx, system),
         }
     }
@@ -222,9 +233,9 @@ fn freest(ctx: &QueryCtx, labels: &[String]) -> Result<Option<Vec<u8>>, Error> {
     let mut freest: Option<((u64, PlacementId), Vec<u8>)> = None;
     let mut after = None;
     loop {
-        let (placements, next) = halo_queue::slots(ctx, after, MAX_PAGE)?;
-        for placement in placements {
-            if !halo_queue::terms_of(ctx, placement.id)?.takes(labels, None) {
+        let (slots, next) = halo_queue::slots(ctx, after, MAX_PAGE)?;
+        for halo_queue::Working { placement, terms } in slots {
+            if !terms.takes(labels, None) {
                 continue;
             }
             let holds = (ON_NODE.count(ctx, &placement.node)?, placement.id);
@@ -241,12 +252,12 @@ fn freest(ctx: &QueryCtx, labels: &[String]) -> Result<Option<Vec<u8>>, Error> {
 
 fn config(ctx: &QueryCtx) -> Result<Config, Error> {
     let programs = ctx.env().role(abi::role::PROGRAMS)?.clone();
-    let asked = ::programs_contract::Query::Program(ctx.env().program.clone());
-    match ctx.query::<::programs_contract::Query, ::programs_contract::Reply>(programs, &asked)? {
-        ::programs_contract::Reply::Program {
+    let asked = ::programs_role::Query::Program(ctx.env().program.clone());
+    match ctx.query::<::programs_role::Query, ::programs_role::Reply>(programs, &asked)? {
+        ::programs_role::Reply::Program {
             entry: Some(entry), ..
         } if !entry.params.is_empty() => decoded(PROGRAM, "Config", &entry.params),
-        ::programs_contract::Reply::Program { .. } => Ok(Config::default()),
+        ::programs_role::Reply::Program { .. } => Ok(Config::default()),
         _ => Err(wrong_state("programs answered Program with another reply")),
     }
 }
@@ -329,14 +340,6 @@ async fn lost(ctx: &Ctx, node: Vec<u8>, limit: u64) -> Result<(), Error> {
     Ok(())
 }
 
-fn hear(ctx: &ExecCtx) -> Result<(), Error> {
-    let lost = Op::Lost {
-        node: Vec::new(),
-        limit: 0,
-    };
-    halo_queue::hear_lost(ctx, &lost)
-}
-
 fn computer(ctx: &ExecCtx, system: String) -> Result<(), Error> {
     let node = ctx.env().signer()?;
     if halo_queue::placed_on(ctx, &node)?.is_none() {
@@ -367,8 +370,9 @@ pub fn describe(op: &Op) -> describe::Description {
                 field("limit", Value::count(*limit)),
             ],
         ),
+        #[allow(deprecated)]
         Op::Hear => (
-            "Hear from halo each node that stops running transcripts",
+            "Do nothing: halo tells transcripts of its nodes by itself",
             Vec::new(),
         ),
         Op::Computer { system } => (

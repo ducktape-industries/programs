@@ -183,7 +183,7 @@ pub enum Op {
     AskUsage = 13,
     #[tool_op(ends = at_once, description = "For the program that asked a call alone, which names it by the delivery it asked for: end it. Each of its open calls delivered so answers it withdrawn, and what their nodes send later is dropped. A program that may want to end a call it is answered whole asks it with Named; one asked with Whole is named by nothing.", example = crate::examples::withdraw)]
     Withdraw { delivery: Delivery } = 15,
-    #[tool_op(ends = at_once, description = "Sent by itself: halo has the scheduler run it on model once a computer stops running model or is off its list. Any account, or a node an account claimed, may send it for a node that holds model's placement no more: at most limit of the calls still named to it go to another ready account, or wait for one while an account is being checked, or, once one sent events or with none ready, end lost with their node. Of a computer off halo's list the accounts sealed to it go too, which no other can open. Refused while the node holds the placement, whose calls end by what it sends.", example = crate::examples::lost)]
+    #[tool_op(ends = at_once, description = "Sent by itself: once a computer stopped running model or is off halo's list, model goes through what it had been handed, a page a block. Any account, or a node an account claimed, may send it for a node that holds model's placement no more: at most limit of the calls still named to it go to another ready account, or wait for one while an account is being checked, or, once one sent events or with none ready, end lost with their node. Of a computer off halo's list the accounts sealed to it go too, which no other can open. Refused while the node holds the placement, whose calls end by what it sends.", example = crate::examples::lost)]
     Lost { node: Vec<u8>, limit: u64 },
     #[deprecated(
         note = "no picture is sealed to the computers that answer models, so no key opens one"
@@ -234,7 +234,10 @@ pub enum Op {
         body: Vec<BlobId>,
         delivery: Delivery,
     },
-    #[tool_op(ends = at_once, description = "Sent by itself: model names Lost to halo as the op it hears each node that stops running it by. Its placed code sends it when it loads and halo names no such op for model yet. Any account, or a node an account claimed, may.", example = crate::examples::hear)]
+    #[deprecated(
+        note = "send nothing: halo tells model by itself of a computer that runs it no more or takes less of its work"
+    )]
+    #[tool_op(ends = at_once, description = "Does nothing. Code of model on a computer from before halo told it of its computers sent this as it loaded.")]
     Hear = 30,
     #[tool_op(ends = at_once, description = "Sent by itself: model's own scheduled run alone, which Holds books. It asks the login's node to check it, which renews its access and reads its usage.", example = crate::examples::renew)]
     Renew { account: Registered, at: u64 } = 32,

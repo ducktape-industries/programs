@@ -3,7 +3,7 @@
 //! the links of each open thread, written there or linking it (`linking`), whose unfinished ones its foot lists.
 use std::collections::BTreeSet;
 
-use agents_trait::Standing;
+use agents_trait::Work;
 use view::accounts::Names;
 use view::faces::Faces;
 use view::labels::Standings;
@@ -132,7 +132,7 @@ impl Linked {
             .collect()
     }
 
-    fn at_work(&self) -> impl Iterator<Item = &Standing> {
+    fn at_work(&self) -> impl Iterator<Item = &Work> {
         let there = self.there.ready().into_iter();
         let rows = there.flat_map(|there| there.values().flatten());
         rows.filter(|row| row.is_at_work)
@@ -140,7 +140,7 @@ impl Linked {
 
     fn stood(&self, link: &str) -> Option<Stood> {
         let there = self.there.ready().and_then(|there| there.get(link));
-        let there: Option<Vec<&Standing>> = there.map(|rows| rows.iter().collect());
+        let there: Option<Vec<&Work>> = there.map(|rows| rows.iter().collect());
         let owner = self.owners.answer(link);
         Stood::of(owner, there.as_deref(), &self.turns)
     }
@@ -176,7 +176,7 @@ impl Linked {
     fn said(&self, stood: &Stood, faces: &Faces) -> Line {
         let face = |agent| faces.of(agent);
         self.naming(faces.names(), |names| {
-            Line::of(stood, names, face, Some(stood.since))
+            Line::of(stood, names, face, stood.since)
         })
     }
 
@@ -202,7 +202,10 @@ impl Linked {
                 Some((waits_on_me, stood, link))
             })
             .collect();
-        works.sort_by_key(|(waits_on_me, stood, _)| (!waits_on_me, std::cmp::Reverse(stood.since)));
+        // what has only just been found at work is read as the newest until it says when it moved
+        let moved = |stood: &Stood| stood.since.unwrap_or(u64::MAX);
+        works
+            .sort_by_key(|(waits_on_me, stood, _)| (!waits_on_me, std::cmp::Reverse(moved(stood))));
         (works.into_iter())
             .map(|(_, stood, link)| Unfinished {
                 line: self.said(&stood, faces),

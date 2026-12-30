@@ -62,9 +62,9 @@ nothing to do with each other are two requests, so that a no to one costs nothin
 An op that waits for another program's answer, such as an egress request or a compute run, cannot run among others:
 approvals keeps such a request and it is refused only as it is approved, or done for somebody who agreed ahead. Ask it alone.
 
-Where you will need the same signature again and again, ask once for the right instead: ownership's `AmendItem` lets one
+Where you will need the same signature again and again, ask once for the right instead: ownership's `LetWrite` lets one
 account write one thing from then on, and its owner can take that back. For an op that stays theirs, such as a merge or a
-vote, identity's `Entrust` lets you send it as them (its guide, `## Act for a person`). Ask for it only where they said
+vote, they can let you send it as them (identity's guide, `## Act for a person`). Ask for it only where they said
 something like "from now on".
 
 ## What only an owner of the network can sign
@@ -73,8 +73,8 @@ Three kinds of op are not one person's own, and an agent can send none of them:
 
 | What | Who signs | Ask |
 | --- | --- | --- |
-| what the owners of the network decide, such as its logo or who runs an agent's conversations | anybody in the owners' group: ownership's `Owners` answers the group and `Members` who is in it | `{"op": ..}` |
-| a program under a name somebody holds, and what they wrote | whoever the refusal names; programs' `Owner` says it for a name | `{"op": ..}` |
+| what the owners of the network decide, such as its logo or who runs an agent's conversations | anybody in the owners' group: ownership's `GroupWith` answers the group and who is in it | `{"op": ..}` |
+| a program under a name somebody holds, and what they wrote | whoever the refusal names; programs' `Names` says it for a name | `{"op": ..}` |
 | an op of a program that fills a role, such as who the network's owners are | the people who manage the validators' computers, each with a vote of their own | valset asks them all at once: its guide, `## Have the validators decide something` |
 
 On a small network all three are often the one person who founded it.
@@ -121,7 +121,7 @@ right one asked anew. A task that depends on a request waits for its link (task'
 nobody can read is refused to the person who pressed it. Each op must read as an op of the program it goes to, by the
 schema that program's code carries now; a vote's op goes to the program that fills `role`, and a role nothing fills is
 refused with the ones that are filled. The role of the validators themselves is refused, since a `Vote` around the vote
-would pass and its op be refused. Every signer of a vote must cast one (`valset_contract::voters`), and the refusal names
+would pass and its op be refused. Every signer of a vote must cast one (`Voters` of the validators role), and the refusal names
 the accounts that do. A program whose code carries no schema has its bytes kept as they came. A choice is not judged so:
 a program words its own and says who answers it.
 
@@ -155,7 +155,7 @@ is refused, or what they agreed to ahead: ask such an op alone.
 identity keeps whose requests a person wants nobody to ask them about, and approvals asks it as a request is opened or
 handed on (`agreed_to`, `src/ahead.rs`). For ops the first signer who agreed is the one it is done as, and nobody is
 asked; for a vote each who agreed votes, and the others are asked. A program's own choice is always asked. The request is
-kept first, then `DoAgreed` goes to identity as the last thing the op sends, and its answer comes back as this message's
+kept first, then `ActAs` goes to identity as the last thing the op sends, and its answer comes back as this message's
 reply (`ahead/`), in the same run unless what it does waits on another program:
 
 - **done**: `Applied { height }` is the signer's answer, and the request closes or, for a vote, goes on as if they had
@@ -176,15 +176,15 @@ is handed on to them: else a key somebody copied would act as everyone who trust
 
 ### Agreeing from a request
 
-Whoever approves the same agent every day should meet the end of that where they press, without knowing that Settings
-has a switch for it. So `LinkActions` answers a signer a third action after Approve and Decline, `ALWAYS_APPROVE`:
+Whoever approves the same agent every day should meet the end of that where they press, without knowing that identity's
+screen has a switch for it. So `LinkActions` answers a signer a third action after Approve and Decline, `ALWAYS_APPROVE`:
 identity's `AgreeAheadTo` with the asker, then what Approve sends, all in the order they go. Agreeing goes first, so that
 where the ops can't be one bulk, a no to the app's question about it leaves the request as it was. `to_agree`
 (`src/ahead.rs`) offers it only where it keeps what it says:
 
-- **The asker is an agent that acts for the reader or for one of the network's owners** (identity's `ActsFor`). A
-  stranger's agent isn't offered: one harmless request would stand to win it all that a person can do. Settings still
-  adds anybody.
+- **The asker is an agent that acts for the reader or for one of the network's owners** (identity's `ActsAs`). A
+  stranger's agent isn't offered: one harmless request would stand to win it all that a person can do. That
+  screen still adds anybody.
 - **The next such request goes through.** Where an op of this one waits for the person whoever they agreed with, their
   keys or words in their name, the offer would change nothing. The program of each op says so by the `ahead` trait
   (`InPerson`); one without the trait refuses nothing for having been agreed to.
@@ -212,7 +212,7 @@ A program that needs a person's yes or no on something of its own asks by the `a
 own name for the thing (connect uses its request's number), and `approve` and `decline` are two of its
 own ops. One choice per program and key is open at a time. A signer answers by sending one of the
 two ops to `program` from their own app, and `program`, in the frame where that op applies, settles it
-(`approvals_trait::settle`), which records `by`'s answer as `Approved` or `Declined` and closes
+(`approvals_trait::Op::Settle`), which records `by`'s answer as `Approved` or `Declined` and closes
 the request. So the program that acts on the decision is the one place that says what was
 decided: the signer sending the op without the card settles it the same way, and an op the
 program refuses leaves the request open. `Ran` and `Decline` are refused on a choice.
@@ -228,7 +228,7 @@ A request is `Open` until its answers are in, then `Closed`, or `Withdrawn` by i
 request for an op or several closes on its first answer, ran or declined; a vote closes once every signer
 answered, each signer casting their own vote, or as soon as the vote passes, whoever carried it.
 The validators role owns that fact: valset announces it at the vote's link once the role's
-program answered the op (`valset_contract::VoteEnd`), approvals hears every vote there from the first
+program answered the op (`validators_role::VoteEnd`), approvals hears every vote there from the first
 request for one on, and every request for that very vote becomes `Decided`, with the reason
 where the op was refused, even one that had closed on its answers. A request that has not heard it
 is found by its target's sha256, never by a walk. A signer whose own vote carried it still records
@@ -254,7 +254,7 @@ land: the request then stays open though the op ran.
 
 A request asked by a call, as an agent's is, ends that call: with the answers once it closes on them,
 as taken back where it is withdrawn, and for a vote with what the vote came to, however long after
-its signers cast it. What ends the call is not told again by notice (awaits' `Waited` says whether a
+its signers cast it. What ends the call is not told again by notice (awaits' `Waiting` says whether a
 call waits); an asker that signed its own `Ask` has only the notice, and what comes before the end, a
 vote's signers having answered, is a notice to both.
 

@@ -7,14 +7,15 @@ license.workspace = true
 # The speech extension's chain side, the program voice was.
 
 [dependencies]
+placed-trait = { path = "../../traits/placed" }
 resource-trait = { path = "../../traits/resource" }
 notifier-trait = { path = "../../traits/notifier" }
 notifications-trait = { path = "../../traits/notifications" }
 speech-contract = { package = "halo-extension-speech-contract", path = "../contract" }
-scheduler-contract = { path = "../../system/scheduler/contract" }
-ownership-contract = { path = "../../system/ownership/contract" }
-awaits-contract = { path = "../../system/awaits/contract" }
-identity-contract = { path = "../../system/identity/contract" }
+scheduler-role = { path = "../../roles/scheduler" }
+ownership-role = { path = "../../roles/ownership" }
+awaits-role = { path = "../../roles/awaits" }
+identity-role = { path = "../../roles/identity" }
 # what speech's own queries of a ring answer in, from before the traits
 # the notifications role's interface: each ring is reported there while it rings
 abi = { workspace = true }
@@ -24,6 +25,7 @@ describe = { path = "../../sdk/describe" }
 halo-queue = { path = "../../lib/halo-queue" }
 program = { path = "../../sdk/program" }
 store = { path = "../../sdk/store" }
+voice-agents-trait = { path = "../../traits/voice-agents" }
 serde_json = { workspace = true }
 
 [dev-dependencies]
@@ -37,6 +39,6 @@ identity = { path = "../../system/identity" }
 ownership = { path = "../../system/ownership" }
 scheduler = { path = "../../system/scheduler" }
 valset = { path = "../../system/valset" }
-valset-contract = { path = "../../system/valset/contract" }
+validators-role = { path = "../../roles/validators" }
 # `conformance::labels`: link_previews read as a view reads it
 conformance = { path = "../../sdk/conformance" }

@@ -1,10 +1,14 @@
-//! One account's page: the account whole with the valset seat of its keys, the agents it manages,
+//! One account's page: the account whole with the seat of its keys among the validators, the agents it manages,
 //! the policies it owns, its status and what it signed lately. It holds its own reads, and rests
 //! while another page is shown.
-use futures::future::try_join_all;
-use identity_contract::{Account, AccountNumber, Face, Sort};
-use ownership_contract::Party;
-use programs_contract::PageRequest;
+use identity_contract::{RemovalAgreement, agreements_needed_to_remove_a_senior_key};
+use identity_role::{
+    Account, AccountNumber, Key, Known, Nature, Reference, Which, ask, is_a_passkey,
+};
+use ownership_role::Party;
+use program::abi::open::Open;
+use store::PageRequest;
+use validators_role::WhichComputers;
 use view::prelude::*;
 use view::{Paged, Reading};
 
@@ -15,17 +19,16 @@ use crate::{Members, words};
 
 #[derive(PartialEq)]
 pub(crate) struct Row {
-    face: Face,
-    pub(crate) bio: Option<String>,
+    face: Known,
     pub(crate) devices: Vec<Device>,
-    pub(crate) seat: Option<valset_contract::Role>,
+    pub(crate) seat: Option<validators_role::Role>,
     pub(crate) harnessed: bool,
 }
 
 impl std::ops::Deref for Row {
-    type Target = Face;
+    type Target = Known;
 
-    fn deref(&self) -> &Face {
+    fn deref(&self) -> &Known {
         &self.face
     }
 }
@@ -35,6 +38,15 @@ pub(crate) struct Device {
     label: Option<String>,
     key: Vec<u8>,
     pub(crate) added_at: u64,
+    pub(crate) leaving: Option<Leaving>,
+}
+
+/// How many of an account's keys have asked that one goes, of how many it takes: a key taken off by
+/// one that came later waits for another.
+#[derive(Clone, Copy, PartialEq)]
+pub(crate) struct Leaving {
+    pub(crate) agreed: usize,
+    pub(crate) needed: usize,
 }
 
 impl Device {
@@ -50,9 +62,8 @@ impl Device {
 pub(crate) struct Member {
     pub(crate) number: u64,
     pub(crate) account: Reread<Option<Row>>,
-    pub(crate) managed: Paged<Face, Member>,
+    pub(crate) managed: Paged<Known, Member>,
     pub(crate) policies: Entity<Policies>,
-    pub(crate) status: Reread<Option<identity_contract::Status>>,
     pub(crate) draft: Option<Draft>,
     pub(crate) results: view::design::Results,
     pub(crate) activity: Reread<Recent>,
@@ -69,25 +80,30 @@ pub(crate) enum Stand<'a> {
     Is(&'a Row),
 }
 
-fn is_an_agent(account: &Account) -> bool {
-    !account.revoked() & (Sort::of(&account.kind()) == Sort::Agent)
+/// Whether a read answered, or was refused.
+pub(crate) fn is_read<T>(asked: &Loadable<T>) -> bool {
+    !matches!(asked, Loadable::Idle | Loadable::Loading(_))
 }
 
-fn managed(by: u64, cx: &mut Context<Member>) -> Paged<Face, Member> {
+fn is_an_agent(known: &Known) -> bool {
+    !known.revoked() & matches!(known.nature(), Some(Nature::Agent { .. }))
+}
+
+fn managed(by: u64, cx: &mut Context<Member>) -> Paged<Known, Member> {
     let ask = move |reading: &Reading, after| {
         let host = reading.host();
         async move {
             let mut after = after;
             loop {
-                let managed = identity_contract::ask::Managed {
-                    by,
+                let managed = ask::Find {
+                    which: Which::ManagedBy(by),
                     page: PageRequest { after, limit: None },
                 };
-                let page = host.query(managed).await?;
-                let agents = page.items.iter().filter(|account| is_an_agent(account));
-                let numbers: Vec<AccountNumber> = agents.map(|account| account.number).collect();
-                if !numbers.is_empty() {
-                    return Ok((shown(&host, numbers).await?, page.next));
+                let page = host.query(managed).await?.accounts;
+                let managed = page.items.iter().filter_map(Open::read);
+                let agents: Vec<Known> = managed.filter(is_an_agent).collect();
+                if !agents.is_empty() {
+                    return Ok((agents, page.next));
                 }
                 after = page.next;
                 if after.is_none() {
@@ -99,11 +115,7 @@ fn managed(by: u64, cx: &mut Context<Member>) -> Paged<Face, Member> {
     Paged::new(ask, managed_slot, cx)
 }
 
-pub(crate) fn is_read<T>(asked: &Loadable<T>) -> bool {
-    !matches!(asked, Loadable::Idle | Loadable::Loading(_))
-}
-
-pub(crate) fn managed_slot(member: &mut Member) -> Option<&mut Paged<Face, Member>> {
+pub(crate) fn managed_slot(member: &mut Member) -> Option<&mut Paged<Known, Member>> {
     Some(&mut member.managed)
 }
 
@@ -114,7 +126,6 @@ impl Member {
             account: Reread::default(),
             managed: managed(number, cx),
             policies: Policies::of(Party::Account(number), cx),
-            status: Reread::default(),
             draft: None,
             results: Default::default(),
             activity: Reread::default(),
@@ -122,7 +133,6 @@ impl Member {
             is_shown: true,
         };
         member.read_account(cx);
-        member.read_status(cx);
         member
     }
 
@@ -131,7 +141,6 @@ impl Member {
         self.read_account(cx);
         self.managed.reread(cx);
         self.policies.update(cx, Policies::ask);
-        self.read_status(cx);
         self.read_activity(cx);
     }
 
@@ -143,13 +152,19 @@ impl Member {
         self.account.rest();
         self.managed.rest();
         self.policies.update(cx, |policies, _| policies.rest());
-        self.status.rest();
         self.activity.rest();
         self.leave_draft();
     }
 
     pub(crate) fn row(&self) -> Option<&Row> {
         self.account.ready()?.as_ref()
+    }
+
+    /// Shows the account as it is read to be now, without waiting for the page to be read again.
+    pub(crate) fn is_now(&mut self, known: Option<Known>) {
+        if let Some((Some(row), known)) = self.account.ready_mut().zip(known) {
+            row.face = known;
+        }
     }
 
     pub(crate) fn stand(&self) -> Stand<'_> {
@@ -166,10 +181,7 @@ impl Member {
         match self.stand() {
             Stand::Coming => false,
             Stand::Refused(_) | Stand::Nobody => true,
-            Stand::Is(_) => {
-                let lists_are_read = !self.managed.is_loading() & self.policies.get().is_read();
-                is_read(&self.status) & lists_are_read
-            }
+            Stand::Is(_) => !self.managed.is_loading() & self.policies.get().is_read(),
         }
     }
 
@@ -224,31 +236,91 @@ impl Member {
     }
 }
 
-/// Each of `accounts` as every screen shows it: with the picture the network lends it where its own
-/// record has none.
-async fn shown(host: &Host, accounts: Vec<AccountNumber>) -> Result<Vec<Face>, Error> {
-    let faces = host
-        .query(identity_contract::ask::Faces { accounts })
-        .await?;
-    let faces = faces.iter().flatten();
-    Ok(faces.filter_map(|face| face.read()).collect())
+/// All that is known of one account, with the picture the network lends it where its own record has
+/// none.
+pub(crate) async fn who(host: &Host, number: AccountNumber) -> Result<Option<Known>, Error> {
+    let are = vec![Reference::Account(number)];
+    let found = host.query(ask::Who { are }).await?;
+    Ok(found.iter().flatten().find_map(Open::read))
+}
+
+/// The removals of its keys that an account has begun, and how many of its keys each takes.
+#[derive(Default)]
+struct Begun {
+    agreed: Vec<RemovalAgreement>,
+    needed: usize,
+}
+
+impl Begun {
+    fn leaving(&self, key: &[u8]) -> Option<Leaving> {
+        let agreed = self.agreed.iter().filter(|removal| removal.removed == key);
+        let (agreed, needed) = (agreed.count(), self.needed);
+        (agreed > 0).then_some(Leaving { agreed, needed })
+    }
+}
+
+/// None where a single key takes another off. An account with guards goes by what those agree to alone.
+/// Recovery words and a passkey agree with whatever a device they let in removes, so one of those named
+/// as agreeing says nothing of what anybody asked for.
+async fn removals(host: &Host, account: &Account) -> Result<Begun, Error> {
+    let keys = account.keys();
+    if agreements_needed_to_remove_a_senior_key(keys.len()) < 2 {
+        return Ok(Begun::default());
+    }
+    let number = account.number;
+    let asked = identity_contract::ask::RemovalAgreements { account: number };
+    let mut agreed = host.query(asked).await?;
+    if agreed.is_empty() {
+        return Ok(Begun::default());
+    }
+    let guards = host.query(ask::Guards {
+        account: number,
+        page: PageRequest::every(),
+    });
+    let on_paper = host.query(ask::RecoveryKeys {
+        account: number,
+        page: PageRequest::every(),
+    });
+    let (guards, on_paper) = futures::try_join!(guards, on_paper)?;
+    let have_a_say = match guards.items.is_empty() {
+        true => keys,
+        false => &guards.items,
+    };
+    let is_a_devices = |held: &&Key| {
+        let is_words = on_paper.items.iter().any(|words| words.key == held.key);
+        !is_words & !is_a_passkey(held.scheme, held.label.as_deref())
+    };
+    let devices: Vec<&Key> = have_a_say.iter().filter(is_a_devices).collect();
+    agreed.retain(|agreement| devices.iter().any(|held| held.key == agreement.agreeing));
+    let needed = agreements_needed_to_remove_a_senior_key(have_a_say.len());
+    Ok(Begun { agreed, needed })
+}
+
+/// The seat of the first of `keys` that has one.
+async fn seat(host: &Host, keys: Vec<Vec<u8>>) -> Result<Option<validators_role::Role>, Error> {
+    if keys.is_empty() {
+        return Ok(None);
+    }
+    let computers = validators_role::ask::Computers {
+        of: WhichComputers::These(keys),
+        page: PageRequest::every(),
+    };
+    let computers = host.query(computers).await?;
+    let mut computers = computers.items.iter().filter_map(Open::read);
+    Ok(computers.find_map(|computer| computer.role))
 }
 
 async fn account(host: Host, number: u64) -> Result<Option<Row>, Error> {
-    let account = host.query(identity_contract::ask::Get { number });
-    let (account, faces) = futures::try_join!(account, shown(&host, vec![number]))?;
+    let account = host.query(ask::Get { number });
+    let (account, face) = futures::try_join!(account, who(&host, number))?;
     let account = account.filter(|account| !account.revoked());
-    let Some((account, face)) = account.zip(faces.into_iter().next()) else {
+    let Some((account, face)) = account.zip(face) else {
         return Ok(None);
     };
-    let seats = account.keys().iter().map(|key| {
-        let key = key.key.clone();
-        host.query(valset_contract::ask::Membership { key })
-    });
-    let mut seats = try_join_all(seats).await?.into_iter().flatten();
-    let seat = seats.next().map(|member| member.role);
+    let keys = account.keys().iter().map(|key| key.key.clone()).collect();
+    let (seat, removals) = futures::try_join!(seat(&host, keys), removals(&host, &account))?;
     let harnessed = match account.kind() {
-        identity_contract::Kind::Program {
+        identity_role::Kind::Program {
             script: Some(script),
             ..
         } => {
@@ -260,13 +332,13 @@ async fn account(host: Host, number: u64) -> Result<Option<Row>, Error> {
         }
         _ => false,
     };
-    let device = |key: &identity_contract::Key| Device {
+    let device = |key: &Key| Device {
         label: key.label.clone(),
         key: key.key.clone(),
         added_at: key.added_at,
+        leaving: removals.leaving(&key.key),
     };
     Ok(Some(Row {
-        bio: account.card.bio.clone(),
         devices: account.keys().iter().map(device).collect(),
         face,
         seat,

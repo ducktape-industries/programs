@@ -1,6 +1,7 @@
 //! The `access` program: who may write each key another program names, and who reads each name.
 //! The kernel asks it before every op runs whether the op's actor may write; a node asks it which
 //! names a reader may read.
+mod judge;
 mod kept;
 mod program;
 mod reads;
@@ -15,7 +16,12 @@ pub use program::Access;
 pub fn describe(op: &Op) -> describe::Description {
     use describe::{Value, field};
     let (title, fields) = match op {
-        Op::Set { program, key, list } => (
+        Op::SetList {
+            program,
+            key,
+            to: Letting::Whole(list),
+        }
+        | Op::Set { program, key, list } => (
             format!("Write list · {program} {key}"),
             vec![
                 field("program", Value::Program(program.clone())),
@@ -23,7 +29,12 @@ pub fn describe(op: &Op) -> describe::Description {
                 field("list", listed(list.as_ref())),
             ],
         ),
-        Op::Amend {
+        Op::SetList {
+            program,
+            key,
+            to: Letting::Amended { add, remove },
+        }
+        | Op::Amend {
             program,
             key,
             add,

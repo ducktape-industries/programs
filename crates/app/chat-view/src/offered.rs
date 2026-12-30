@@ -31,7 +31,7 @@ impl Chat {
             return;
         }
         for ask in std::mem::take(&mut self.offered.asks) {
-            let rooms = conversations_contract::frame::encode(&self.named_rooms());
+            let rooms = conversation::frame::encode(&self.named_rooms());
             crate::frame::answer(cx.host(), ask, rooms, cx);
         }
     }

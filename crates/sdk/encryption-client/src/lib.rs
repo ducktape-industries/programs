@@ -7,8 +7,8 @@ use std::collections::BTreeMap;
 use encryption_contract::{Op, PageRequest, Resource};
 use error::Error;
 use futures::lock::Mutex;
-use mls_contract::Answer;
 use mls_keys::mls_member::random;
+use mls_role::Answer;
 use store::{Page, all_pages};
 use thing_keys::{At, ThingKey};
 

@@ -1287,25 +1287,6 @@
       }
     ],
     [
-      "HandedThrough",
-      {
-        "struct": {
-          "fields": {
-            "named_fields": [
-              [
-                "stage",
-                "u8"
-              ],
-              [
-                "key",
-                "Vec<u8>"
-              ]
-            ]
-          }
-        }
-      }
-    ],
-    [
       "Hearing",
       {
         "struct": {
@@ -2731,41 +2712,6 @@
               [
                 "tags",
                 "Vec<String>"
-              ]
-            ]
-          }
-        }
-      }
-    ],
-    [
-      "Note",
-      {
-        "struct": {
-          "fields": {
-            "named_fields": [
-              [
-                "n",
-                "u64"
-              ],
-              [
-                "by",
-                "u64"
-              ],
-              [
-                "height",
-                "u64"
-              ],
-              [
-                "time",
-                "Option<u64>"
-              ],
-              [
-                "text",
-                "String"
-              ],
-              [
-                "marks",
-                "Vec<Marked>"
               ]
             ]
           }
@@ -7426,22 +7372,6 @@
                 "u64"
               ],
               [
-                "threads/",
-                "Thread"
-              ],
-              [
-                "resolved/",
-                "()"
-              ],
-              [
-                "onblock/",
-                "()"
-              ],
-              [
-                "notes/",
-                "Note"
-              ],
-              [
                 "removed/",
                 "Removed"
               ],
@@ -7460,14 +7390,6 @@
               [
                 "author/",
                 "Authored"
-              ],
-              [
-                "follower/",
-                "()"
-              ],
-              [
-                "answered/",
-                "Vec<u64>"
               ],
               [
                 "highest/",
@@ -7496,10 +7418,6 @@
               [
                 "hidden/",
                 "()"
-              ],
-              [
-                "handed-through",
-                "HandedThrough"
               ],
               [
                 "keeper/",
@@ -7535,37 +7453,6 @@
               [
                 "is_found",
                 "bool"
-              ]
-            ]
-          }
-        }
-      }
-    ],
-    [
-      "Thread",
-      {
-        "struct": {
-          "fields": {
-            "named_fields": [
-              [
-                "thread",
-                "u64"
-              ],
-              [
-                "block",
-                "u64"
-              ],
-              [
-                "by",
-                "u64"
-              ],
-              [
-                "height",
-                "u64"
-              ],
-              [
-                "notes",
-                "u64"
               ]
             ]
           }
@@ -7618,6 +7505,11 @@
               "()"
             ],
             [
+              6161185234019957583,
+              "pages",
+              "()"
+            ],
+            [
               1184262614115755446,
               "personal",
               "()"
@@ -7635,6 +7527,11 @@
             [
               6537223359004507802,
               "resource",
+              "()"
+            ],
+            [
+              7339217069916659180,
+              "resource/op/ChangedHands",
               "()"
             ],
             [
@@ -8306,10 +8203,6 @@
               ],
               [
                 "pages in the workspace",
-                "()"
-              ],
-              [
-                "comments handed to conversations",
                 "()"
               ],
               [

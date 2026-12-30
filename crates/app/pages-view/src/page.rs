@@ -618,7 +618,7 @@ mod tests {
 
     fn answer(cx: &TestAppContext, landed: Rc<Cell<bool>>) {
         let host = cx.host();
-        host.never::<view::methods::Query<identity::Identity>>();
+        host.never::<view::methods::Query<identity_role::Contract>>();
         host.never::<view::methods::Query<chat::Chat>>();
         host.never::<view::methods::Query<messaging_trait::Asked>>();
         host.never::<view::methods::Query<agents_trait::Asked>>();
@@ -874,7 +874,7 @@ mod tests {
     fn blocks_another_moves_into_a_toggle_made_in_the_same_edit_stay_in_it_and_nothing_is_sent() {
         let mut cx = TestAppContext::new();
         let host = cx.host();
-        host.never::<view::methods::Query<identity::Identity>>();
+        host.never::<view::methods::Query<identity_role::Contract>>();
         host.never::<view::methods::Query<chat::Chat>>();
         host.never::<view::methods::Query<messaging_trait::Asked>>();
         host.never::<view::methods::Query<agents_trait::Asked>>();
@@ -983,7 +983,7 @@ mod tests {
     fn a_run_link_opens_history_at_its_run_reading_on_until_the_run_is_loaded() {
         let mut cx = TestAppContext::new();
         let host = cx.host();
-        host.never::<view::methods::Query<identity::Identity>>();
+        host.never::<view::methods::Query<identity_role::Contract>>();
         host.never::<view::methods::Query<chat::Chat>>();
         host.never::<view::methods::Query<messaging_trait::Asked>>();
         host.never::<view::methods::Query<agents_trait::Asked>>();
@@ -1031,7 +1031,7 @@ mod tests {
     fn the_next_page_of_runs_is_read_once_however_many_ask_for_it() {
         let mut cx = TestAppContext::new();
         let host = cx.host();
-        host.never::<view::methods::Query<identity::Identity>>();
+        host.never::<view::methods::Query<identity_role::Contract>>();
         host.never::<view::methods::Query<chat::Chat>>();
         host.never::<view::methods::Query<messaging_trait::Asked>>();
         host.never::<view::methods::Query<agents_trait::Asked>>();
@@ -1077,7 +1077,7 @@ mod tests {
         use pages::RunState::{Closed, Open};
         let mut cx = TestAppContext::new();
         let host = cx.host();
-        host.never::<view::methods::Query<identity::Identity>>();
+        host.never::<view::methods::Query<identity_role::Contract>>();
         host.never::<view::methods::Query<chat::Chat>>();
         host.never::<view::methods::Query<messaging_trait::Asked>>();
         host.never::<view::methods::Query<agents_trait::Asked>>();
@@ -1131,9 +1131,9 @@ mod tests {
 
     fn part_at(block: u64, newest: u64) -> messaging_trait::Head {
         messaging_trait::Head {
-            at: pages::discussed::block_address(3, block),
-            newest,
+            newest: Some(newest),
             shown: Some(1),
+            ..messaging_trait::Head::at(pages::discussed::block_address(3, block))
         }
     }
 
@@ -1155,12 +1155,12 @@ mod tests {
         let mut cx = TestAppContext::new();
         let host = cx.host();
         let unasked = || view::host::malformed("not asked in this test".to_owned());
-        host.handle::<view::methods::Query<identity::Identity>>(move |_| Err(unasked()));
+        host.handle::<view::methods::Query<identity_role::Contract>>(move |_| Err(unasked()));
         host.handle::<view::methods::Query<chat::Chat>>(move |_| Err(unasked()));
         host.handle::<view::methods::Query<pages::Pages>>(move |_| Err(unasked()));
         host.handle::<view::methods::Query<agents_trait::Asked>>(move |_| Err(unasked()));
         let _stood = (
-            host.stand::<identity::Identity>(),
+            host.stand::<identity_role::Contract>(),
             host.stand::<chat::Chat>(),
             host.stand::<pages::Pages>(),
         );
@@ -1168,7 +1168,8 @@ mod tests {
         let head = block_five_head.clone();
         host.handle::<view::methods::Query<messaging_trait::Asked>>(move |query| match query {
             messaging_trait::Query::Heads { .. } => {
-                let items = vec![part_at(5, head.get()), part_at(6, 1), part_at(FAR, 1)];
+                let items = [part_at(5, head.get()), part_at(6, 1), part_at(FAR, 1)];
+                let items = items.into_iter().map(Into::into).collect();
                 Ok(messaging_trait::Reply::Heads(
                     messaging_trait::PageResponse {
                         height: 1,
@@ -1184,7 +1185,7 @@ mod tests {
                 };
                 Ok(messaging_trait::Reply::Speakers(
                     messaging_trait::PageRows {
-                        items: vec![speaker(15, 4), speaker(18, 1)],
+                        items: vec![speaker(15, 4).into(), speaker(18, 1).into()],
                         next: None,
                     },
                 ))

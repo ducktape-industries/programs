@@ -6,7 +6,7 @@
 use std::collections::BTreeMap;
 
 use ::program::{Error, ExecCtx, QueryCtx, Reply as Wanted};
-use scheduler_contract::{Op as Scheduler, RunRefused, When};
+use scheduler_role::{Op as Scheduler, RunRefused, When};
 
 use crate::state::{DUE, JUDGED, ON, Round, TRIGGERS, WATCHED, Watched, trigger};
 use crate::weighed::{Says, Weighed, weigh};
@@ -35,14 +35,14 @@ fn book(ctx: &ExecCtx, figure: &str, round: &mut Round) {
     };
     round.booked = env.height.saturating_add(1);
     let figure = || figure.to_owned();
-    let judge = Scheduler::ScheduleTold {
+    let judge = Scheduler::Book {
         when: When::Height(round.booked),
         target: env.program.clone(),
         payload: abi::encode(&Op::Judge { figure: figure() }),
-        told: RunRefused::told_as(|refused| Op::JudgeRefused {
+        told: Some(RunRefused::told_as(|refused| Op::JudgeRefused {
             figure: figure(),
             refused,
-        }),
+        })),
     };
     ctx.emit(scheduler.clone(), &judge, Wanted::Wanted);
 }

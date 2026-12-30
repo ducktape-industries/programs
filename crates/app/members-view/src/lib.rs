@@ -1,11 +1,15 @@
 //! Members: every account the `identity` program holds, listed by kind, and over that list one
-//! account read in full (`member`), one ownership group or one policy (`owned`). `ui` draws it under
-//! a pointer and `ui::phone` under a finger, over this one model; README.md says who holds what.
+//! account read in full (`member`) or one of the reader's own pages: what is done without their yes
+//! (`approvals`), and what brings somebody in (`invites`). `ui` draws it under a pointer and
+//! `ui::phone` under a finger, over this one model; README.md says who holds what.
 
-#[macro_use(say)]
+#[macro_use(as_is, say)]
 extern crate view as _;
 
 mod activity;
+mod approvals;
+mod guarding;
+mod invites;
 mod member;
 mod owned;
 mod roster;
@@ -14,22 +18,25 @@ mod trust;
 mod ui;
 mod words;
 
-use identity_contract::{Being, Face, Sort};
-use programs_contract::PageRequest;
+use identity_role::link::{APPROVALS, INVITES};
+use identity_role::{Category, Kind, Known, Nature, Sort, Which};
+use ownership_role::Party;
+use ownership_role::link::Place;
+use policy_view::Screens;
 use serde::{Deserialize, Serialize};
 use std::collections::BTreeMap;
 use std::rc::Rc;
+use store::PageRequest;
 use view::accounts::{Accounts, Counts, Found, Names, Principal, Read};
 use view::design::{self, Ladder, Pages};
 use view::faces::Wearer;
 use view::prelude::*;
-use view::{Div, Paged, Reading, Stateful};
+use view::{Div, HelpSection, Menu, MenuRow, Paged, Reading, Stateful, Words};
 
 use member::{Device, Member};
-use owned::Owned;
 use roster::Laid;
 
-type Listing = Paged<Rc<Face>, Members>;
+type Listing = Paged<Rc<Known>, Members>;
 
 #[derive(Serialize, Deserialize)]
 pub struct Members {
@@ -47,8 +54,12 @@ pub struct Members {
     // what it held, and a write sent from its page ends there.
     #[serde(skip)]
     opened: BTreeMap<u64, Entity<Member>>,
+    /// Where whoever keeps policies and teams shows them.
     #[serde(skip)]
-    owned: Owned,
+    screens: Reread<Screens>,
+    /// A team or a policy a link asked for here, until where it is shown is known.
+    #[serde(skip)]
+    leads_on: Option<Place>,
     filter: TextField,
     /// the kind chip that is on; `None` is All. It and the filter narrow the
     /// list together and never touch the page shown.
@@ -91,6 +102,23 @@ pub struct Members {
     moderation: trust::Moderation,
     #[serde(skip)]
     told: design::Told,
+    /// What is done as the reader without their yes, while its page is shown.
+    #[serde(skip)]
+    acting: approvals::Acting,
+    /// Which keys of the reader sign only once their person was checked, while that page is shown.
+    #[serde(skip)]
+    guarding: guarding::Guarding,
+    /// The invites of the reader, while their page is shown.
+    #[serde(skip)]
+    device: invites::DeviceInviting,
+    #[serde(skip)]
+    meeting: meeting_view::Meeting,
+    /// Who runs the network's computers, whose screen adds one.
+    #[serde(skip)]
+    computers: view::Seat,
+    /// What a press on one of the reader's own pages came to.
+    #[serde(skip)]
+    results: design::Results,
 }
 
 impl Default for Members {
@@ -102,7 +130,8 @@ impl Default for Members {
             found: Found::default(),
             laid: Laid::default(),
             opened: BTreeMap::new(),
-            owned: Owned::default(),
+            screens: Reread::default(),
+            leads_on: None,
             filter: TextField::default(),
             only: None,
             pages: Pages::root(Page::Roster),
@@ -118,6 +147,12 @@ impl Default for Members {
             moderation: trust::Moderation::default(),
             told: design::Told::default(),
             answers: design::Answers::default(),
+            acting: approvals::Acting::default(),
+            guarding: guarding::Guarding::default(),
+            device: invites::DeviceInviting::default(),
+            meeting: meeting_view::Meeting::default(),
+            computers: Default::default(),
+            results: design::Results::default(),
         }
     }
 }
@@ -130,10 +165,78 @@ pub enum Page {
     Roster,
     /// one account, by its number
     Member(u64),
-    // one ownership group, by its id
-    Group(u64),
-    // one ownership policy, by its id
-    Policy(u64),
+    /// what is done as the reader without their yes
+    Approvals,
+    /// what the reader brings a person or a device in with
+    Invites,
+}
+
+/// The two pages that are the reader's own, by their ways, as the app's menus and places name them.
+const OWN: [Own; 2] = [
+    Own {
+        page: Page::Invites,
+        way: INVITES,
+        icon: "icons/user-plus.svg",
+        title: crate::sentences::invites,
+        row: crate::sentences::invite_someone,
+        about: crate::sentences::link_or_qr_code_that_lets,
+    },
+    Own {
+        page: Page::Approvals,
+        way: APPROVALS,
+        icon: "icons/circle-check.svg",
+        title: crate::sentences::approvals,
+        row: crate::sentences::approvals,
+        about: crate::sentences::what_is_done_without_asking,
+    },
+];
+
+/// A page of the reader's own, its way, and what the app calls it.
+struct Own {
+    page: Page,
+    way: &'static str,
+    icon: &'static str,
+    title: Words,
+    /// What the account's menu calls it: the name identity's description sends people to.
+    row: Words,
+    about: Words,
+}
+
+impl Own {
+    const fn place(&self) -> view::Place {
+        view::Place {
+            route: self.way,
+            icon: self.icon,
+            name: self.title.english(),
+        }
+    }
+
+    const fn menu(&self) -> MenuRow {
+        MenuRow {
+            menu: Menu::Account,
+            route: self.way,
+            icon: self.icon,
+            name: self.row.english(),
+            about: self.about.english(),
+        }
+    }
+
+    fn of(page: Page) -> Option<&'static Own> {
+        OWN.iter().find(|own| own.page == page)
+    }
+}
+
+/// Where a link to this view leads.
+enum Way {
+    Here(Page),
+    /// A team or a policy, which had their pages here once
+    Sharing(Place),
+}
+
+impl Default for Way {
+    fn default() -> Self {
+        Way::Here(Page::Roster)
+    }
 }
 
 /// The list's three groups, in the order they are drawn.
@@ -195,44 +298,28 @@ pub(crate) trait Told {
     fn group(&self) -> Group;
     fn is_linked(&self) -> bool;
     fn manager(&self) -> Option<u64>;
-    fn standing(&self) -> Option<identity_contract::Standing>;
     fn kind_word(&self) -> String;
+    fn note(&self) -> Option<&'static str>;
     fn life(&self) -> &'static str;
 }
 
-impl Told for Face {
+impl Told for Known {
     fn group(&self) -> Group {
-        match Sort::of(&self.kind) {
-            Sort::Person => Group::People,
-            Sort::Agent => Group::Agents,
-            Sort::Program | Sort::Computer => Group::Programs,
-            Sort::Linked => match self.being {
-                Some(Being::Agent { .. }) => Group::Agents,
-                Some(Being::Program) => Group::Programs,
-                Some(Being::Person) | None => Group::People,
-            },
+        match (self.nature(), self.kind()) {
+            (Some(Nature::Agent { .. }), _) => Group::Agents,
+            (Some(Nature::Person), _) | (None, Some(Kind::Foreign { .. })) => Group::People,
+            _ => Group::Programs,
         }
     }
 
     fn is_linked(&self) -> bool {
-        Sort::of(&self.kind) == Sort::Linked
+        matches!(self.kind(), Some(Kind::Foreign { .. }))
     }
 
     fn manager(&self) -> Option<u64> {
-        match self.kind {
-            identity_contract::Kind::Program { manager, .. } => Some(manager),
+        match self.kind() {
+            Some(Kind::Program { manager, .. }) => Some(manager),
             _ => None,
-        }
-    }
-
-    /// An agent's standing: active, suspended or revoked. `None` for a
-    /// person or a program, which have none.
-    fn standing(&self) -> Option<identity_contract::Standing> {
-        match self.kind {
-            identity_contract::Kind::Program { standing, .. } => Some(standing),
-            identity_contract::Kind::User
-            | identity_contract::Kind::System(_)
-            | identity_contract::Kind::Foreign { .. } => None,
         }
     }
 
@@ -240,28 +327,30 @@ impl Told for Face {
     /// agent, `Computer` for a computer's, `Program` for a program named after
     /// its program (it says so once), else `Program · chat`.
     fn kind_word(&self) -> String {
-        match &self.kind {
-            identity_contract::Kind::User | identity_contract::Kind::Foreign { .. } => {
-                self.group().word().into()
-            }
-            identity_contract::Kind::Program {
-                category: identity_contract::Category::Computer,
+        let kind = self.kind();
+        let runs = kind.as_ref().and_then(design::runs_itself);
+        match kind {
+            Some(Kind::Program {
+                category: Category::Computer,
                 ..
-            } => say!(computer).into(),
-            kind @ identity_contract::Kind::Program { .. } => match design::runs_itself(kind) {
+            }) => say!(computer).into(),
+            Some(Kind::System(program)) if program == self.name => say!(program).into(),
+            Some(Kind::System(program)) => format!("{} · {program}", say!(program)),
+            _ => match runs {
                 Some(runs) => format!("{} · {runs}", say!(agent)),
                 None => self.group().word().into(),
             },
-            identity_contract::Kind::System(program) if *program == self.name => {
-                say!(program).into()
-            }
-            identity_contract::Kind::System(program) => format!("{} · {program}", say!(program)),
         }
+    }
+
+    /// Why an agent no longer acts, none while it does.
+    fn note(&self) -> Option<&'static str> {
+        design::note(self.kind().as_ref()?)
     }
 
     /// An agent's standing word: `active`, else why it no longer acts.
     fn life(&self) -> &'static str {
-        design::note(&self.kind).unwrap_or(say!(active))
+        self.note().unwrap_or(say!(active))
     }
 }
 
@@ -270,14 +359,15 @@ impl Told for Face {
 /// (`[number].tsx:141`). `None` for a person or a program.
 fn standing_badge(
     id: &'static str,
-    row: &Face,
+    row: &Known,
     ladder: &Ladder,
     theme: &Theme,
 ) -> Option<Stateful<Div>> {
-    let (foreground, background) = match row.standing()? {
-        identity_contract::Standing::Active => (theme.success, theme.success_soft),
-        identity_contract::Standing::Suspended => (theme.warning, theme.warning_soft),
-        identity_contract::Standing::Revoked => (theme.danger, theme.danger_soft),
+    row.manager()?;
+    let (foreground, background) = match row.standing {
+        identity_role::Standing::Active => (theme.success, theme.success_soft),
+        identity_role::Standing::Suspended => (theme.warning, theme.warning_soft),
+        identity_role::Standing::Revoked => (theme.danger, theme.danger_soft),
     };
     Some(design::badge(
         id,
@@ -288,12 +378,12 @@ fn standing_badge(
     ))
 }
 
-/// A key's valset seat as a badge: a validator in the success colours, a
+/// The seat of one of its keys among the validators as a badge: a validator in the success colours, a
 /// resident quiet (Nodes' memberships drew them so).
-fn valset_badge(seat: valset_contract::Role, ladder: &Ladder, theme: &Theme) -> Stateful<Div> {
+fn seat_badge(seat: validators_role::Role, ladder: &Ladder, theme: &Theme) -> Stateful<Div> {
     let (word, foreground, background) = match seat {
-        valset_contract::Role::Validator => (say!(validator), theme.success, theme.success_soft),
-        valset_contract::Role::Resident => (say!(resident), theme.muted, theme.surface_raised),
+        validators_role::Role::Validator => (say!(validator), theme.success, theme.success_soft),
+        validators_role::Role::Resident => (say!(resident), theme.muted, theme.surface_raised),
     };
     design::badge("members-validator", word, ladder, foreground, background)
 }
@@ -339,19 +429,23 @@ fn place_of(page: Page) -> String {
     match page {
         Page::Roster => String::new(),
         Page::Member(number) => number.to_string(),
-        Page::Group(id) => format!("group/{id}"),
-        Page::Policy(id) => format!("policy/{id}"),
+        Page::Approvals => APPROVALS.to_owned(),
+        Page::Invites => INVITES.to_owned(),
     }
 }
 
 fn routed(route: &str) -> Option<Page> {
-    let parts: Vec<&str> = route.split('/').collect();
-    match parts.as_slice() {
-        [number] => number.parse().ok().map(Page::Member),
-        ["group", id] => id.parse().ok().map(Page::Group),
-        ["policy", id] => id.parse().ok().map(Page::Policy),
-        _ => None,
+    if let Some(own) = OWN.iter().find(|own| own.way == route) {
+        return Some(own.page);
     }
+    let steps: Vec<&str> = route.split('/').collect();
+    identity_role::link::account_at(&steps).map(Page::Member)
+}
+
+fn way_of(route: &str) -> Option<Way> {
+    let steps: Vec<&str> = route.split('/').collect();
+    let sharing = Place::at(&steps).map(Way::Sharing);
+    sharing.or_else(|| routed(route).map(Way::Here))
 }
 
 /// A press that opens `link` through the host.
@@ -383,7 +477,11 @@ impl View for Members {
         Capability::Clipboard,
         // each card's picture (`blob.get`)
         Capability::Blob,
+        Capability::Invite,
     ];
+    const PLACES: &'static [view::Place] = &[OWN[0].place(), OWN[1].place()];
+    const MENUS: &'static [MenuRow] = &[OWN[0].menu(), OWN[1].menu()];
+    const HELP: &'static [HelpSection] = words::HELP;
     // the list and the detail fit at 320, the desk's smallest window
     const MIN_WINDOW_WIDTH: view::Rems = view::design::rem(320.);
 
@@ -394,7 +492,7 @@ impl View for Members {
             Err(refusal) => cx.log_refused("the session", &refusal),
         })
         .detach();
-        view::Visits::follow_links(cx, |view| &mut view.visits, routed, Self::follow_link);
+        view::Visits::follow_links(cx, |view| &mut view.visits, way_of, Self::follow_link);
         self.visits = view::Visits::follow(
             cx,
             self.where_it_stands(),
@@ -408,7 +506,11 @@ impl View for Members {
             |view| &mut view.moderation.messaging,
             |_, _| {},
         );
+        let computers = program::abi::role::HALO;
+        cx.follow_seat(self, computers, |view| &mut view.computers, |_, _| {});
+        cx.follow_guard(|view| &mut view.guarding.here);
         self.hold_trust(cx);
+        self.read_screens(cx);
         self.read_lists(cx);
         self.show(cx);
         cx.observe_self(Self::settle).detach();
@@ -432,11 +534,11 @@ impl Members {
         self.accounts.names()
     }
 
-    fn wearer(&self, face: &Face) -> Wearer {
+    fn wearer(&self, face: &Known) -> Wearer {
         self.accounts.faces().wearing(face)
     }
 
-    fn worn(&self, face: &Face, look: impl Into<design::Face>, theme: &Theme) -> Div {
+    fn worn(&self, face: &Known, look: impl Into<design::Face>, theme: &Theme) -> Div {
         let look = look.into();
         let worn = design::face(self.wearer(face), look, theme);
         design::network_badge(worn, self.names().home(face), look.side, theme)
@@ -459,6 +561,10 @@ impl Members {
             for member in self.opened.values() {
                 member.update(cx, Member::drop_draft);
             }
+            self.acting = Default::default();
+            self.guarding = self.guarding.kept();
+            self.device = Default::default();
+            self.meeting = Default::default();
         }
         let now = (session.account, &session.chain_id, &session.signer);
         if (self.me, &self.chain, &self.signer) == now {
@@ -467,12 +573,22 @@ impl Members {
         self.me = session.account;
         self.chain = session.chain_id;
         self.signer = session.signer;
+        self.lead_on(cx);
         self.read_moderation(cx);
+        self.read_own(cx);
         cx.notify();
+    }
+
+    /// Reads what the page shown holds of the reader's own, and rests the rest.
+    fn read_own(&mut self, cx: &mut Context<Self>) {
+        let page = *self.pages.top();
+        self.follow_acting(page == Page::Approvals, cx);
+        self.follow_invites(page == Page::Invites, cx);
     }
 
     fn settle(&mut self, _: &mut Window, cx: &mut Context<Self>) {
         self.look(cx);
+        self.look_for_whom_to_add(cx);
         let reads_on = self.found.reads_further() && self.seeks();
         if reads_on {
             self.find_more(cx);
@@ -483,12 +599,12 @@ impl Members {
     fn read_lists(&mut self, cx: &mut Context<Self>) {
         let list = |group: Group| {
             let ask = move |reading: &Reading, after| {
-                let page = reading.host().query(identity_contract::ask::Among {
-                    sort: group.sort(),
+                let found = reading.host().query(identity_role::ask::Find {
+                    which: Which::Of(group.sort()),
                     page: PageRequest { after, limit: None },
                 });
                 async move {
-                    let page = page.await?;
+                    let page = found.await?.accounts;
                     let faces = page.items.iter().filter_map(|face| face.read());
                     Ok((faces.map(Rc::new).collect(), page.next))
                 }
@@ -526,12 +642,16 @@ impl Members {
     /// choice (a press, the arrows), which never stacks deeper than one
     /// member over the roster.
     pub fn select(&mut self, number: u64, cx: &mut Context<Self>) {
-        if self.selected() == Some(number) {
+        self.turn_to(Page::Member(number), cx);
+    }
+
+    fn turn_to(&mut self, page: Page, cx: &mut Context<Self>) {
+        if *self.pages.top() == page {
             return;
         }
         match self.pages.depth() {
-            0 => self.pages.push(Page::Member(number)),
-            _ => self.pages.replace(Page::Member(number)),
+            0 => self.pages.push(page),
+            _ => self.pages.replace(page),
         }
         self.moved(cx);
     }
@@ -577,12 +697,48 @@ impl Members {
         self.moved(cx);
     }
 
-    fn follow_link(&mut self, page: Page, cx: &mut Context<Self>) {
-        match page {
-            Page::Roster => self.pages = Pages::root(Page::Roster),
-            page => self.go(page, cx),
+    fn follow_link(&mut self, way: Way, cx: &mut Context<Self>) {
+        match way {
+            Way::Here(Page::Roster) => self.pages = Pages::root(Page::Roster),
+            Way::Here(page) => self.turn_to(page, cx),
+            Way::Sharing(place) => {
+                self.leads_on = Some(place);
+                self.lead_on(cx);
+            }
         }
         self.moved(cx);
+    }
+
+    fn read_screens(&mut self, cx: &mut Context<Self>) {
+        cx.reread_then(
+            self,
+            |view| &mut view.screens,
+            |_, reading| {
+                let host = reading.host();
+                async move { Screens::here(&host).await }
+            },
+            Self::read_screens,
+            Self::lead_on,
+        );
+    }
+
+    /// Goes on to the screen that shows what a link asked for here, once that is known.
+    fn lead_on(&mut self, cx: &mut Context<Self>) {
+        let Some((place, screens)) = self.leads_on.zip(self.screens.ready()) else {
+            return;
+        };
+        let link = match place {
+            Place::Group(id) => screens.party(&self.chain, &Party::Group(id)),
+            Place::Policy(id) => screens.policy(&self.chain, id),
+        };
+        let is_shown_nowhere = screens.sharing.is_none();
+        if let Some(link) = link {
+            self.leads_on = None;
+            cx.host().open_link(&link);
+        } else if is_shown_nowhere {
+            self.leads_on = None;
+            self.visits.leads_nowhere(&place.way().join("/"), cx);
+        }
     }
 
     fn name_place(&mut self, cx: &mut Context<Self>) {
@@ -614,7 +770,6 @@ impl Members {
                 member.update(cx, Member::rest);
             }
         }
-        self.owned = Owned::open(*self.pages.top(), cx);
         if let Some(number) = shown {
             match self.opened.get(&number) {
                 Some(member) => member.update(cx, Member::ask),
@@ -626,21 +781,7 @@ impl Members {
         }
         self.trust_held().update(cx, trust_view::Trust::leave);
         self.read_moderation(cx);
-    }
-
-    fn open_page(&mut self, page: Page, cx: &mut Context<Self>) {
-        if *self.pages.top() == page {
-            return;
-        }
-        self.pages.push(page);
-        self.moved(cx);
-    }
-
-    fn go(&mut self, page: Page, cx: &mut Context<Self>) {
-        match (page, *self.pages.top()) {
-            (Page::Member(number), Page::Roster | Page::Member(_)) => self.select(number, cx),
-            _ => self.open_page(page, cx),
-        }
+        self.read_own(cx);
     }
 
     fn shows_detail(&self) -> bool {
@@ -648,27 +789,21 @@ impl Members {
     }
 
     fn detail_has_what_it_opens_with(&self) -> bool {
-        match &self.owned {
-            Owned::Group(group) => group.get().has_what_it_opens_with(),
-            Owned::Policy(_, policy) => policy.get().is_whole(),
-            Owned::Nothing => {
-                let member = self.member().map(Entity::get);
-                member.is_none_or(|member| member.has_what_it_opens_with())
-            }
-        }
+        let member = self.member().map(Entity::get);
+        member.is_none_or(|member| member.has_what_it_opens_with())
     }
 
-    fn face(&self, number: u64) -> Option<&Face> {
+    fn face(&self, number: u64) -> Option<&Known> {
         let listed = self.laid.members().find(|face| face.number == number);
         let named = || match self.names().read(number) {
             Read::Is(face) => Some(face),
             Read::Coming | Read::Nobody => None,
         };
-        listed.or_else(named).filter(|face| !face.revoked)
+        listed.or_else(named).filter(|face| !face.revoked())
     }
 
     fn numbered(&self, number: u64) -> String {
-        if number < identity_contract::FOREIGN {
+        if number < identity_role::FOREIGN {
             return words::account(number);
         }
         let there = self.names().afar(number);
@@ -682,7 +817,7 @@ impl Members {
     fn selected(&self) -> Option<u64> {
         match *self.pages.top() {
             Page::Member(number) => Some(number),
-            Page::Roster | Page::Group(_) | Page::Policy(_) => None,
+            Page::Roster | Page::Approvals | Page::Invites => None,
         }
     }
 
@@ -712,7 +847,7 @@ impl Members {
         ducklink::mint(&self.chain, identity_contract::PROGRAM, &tail)
     }
 
-    fn dm_link(&self, row: &Face) -> Option<String> {
+    fn dm_link(&self, row: &Known) -> Option<String> {
         let rooms = self.rooms.program()?;
         if self.blocks(row) {
             return None;

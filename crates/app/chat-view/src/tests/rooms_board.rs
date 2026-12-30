@@ -1,11 +1,11 @@
 //! The open room's name drops the reader's rooms in a desktop's full-width window alone: by folder, one
 //! press from here, the ones last spoken in first, and those with new messages beside the name.
 use super::archived::answer;
-use super::folders::{folder, sits};
+use super::folders::{folder, located, sits};
 use super::korean::read_in;
 use super::*;
 use crate::rooms_board::LIST;
-use hierarchy_trait::{Asked as Hierarchy, Query as Filing, Reply as Filed};
+use hierarchy_trait::Asked as Hierarchy;
 use std::cell::Cell;
 use view::methods::{HostNavigate, Navigation, NoticeCount, NoticeCounts, WatchNoticeCounts};
 
@@ -28,18 +28,14 @@ fn rooms() -> Vec<ChannelInfo> {
 // after tf and files qa.
 fn workspace(cx: &TestAppContext) {
     cx.host().handle::<Ask<Hierarchy>>(move |asked| {
-        let Filing::Located { addresses } = asked else {
-            panic!("unexpected hierarchy question");
-        };
         let tf = || folder(1, "tf", 0);
-        let sits = |address: String| match address.rsplit('/').next() {
+        Ok(located(asked, |address| match address.rsplit('/').next() {
             Some("infra") => sits(vec![tf()], 1),
             Some("lets-go") => sits(vec![tf()], 2),
             Some("huddle") => sits(vec![tf(), folder(2, "calls", 0)], 0),
             Some("qa") => sits(vec![folder(3, "work", 1)], 0),
             _ => None,
-        };
-        Ok(Filed::Located(addresses.into_iter().map(sits).collect()))
+        }))
     });
 }
 
@@ -64,8 +60,8 @@ struct Answers {
     refuses: Rc<Cell<bool>>,
 }
 
-fn names_a_channel(resources: &[conversations::Resource]) -> bool {
-    resources.iter().any(|room| !::chat::is_direct(&room.id))
+fn names_a_channel(places: &[Resource]) -> bool {
+    places.iter().any(|room| !::chat::is_direct(&room.id))
 }
 
 fn numbered(rooms: std::ops::Range<u64>) -> impl Iterator<Item = String> {
@@ -82,27 +78,24 @@ fn among_two_hundred() -> (TestAppContext, Entity<Chat>, Answers) {
     let answers = Answers::default();
     let rooms = general.chain(channels).chain(directs);
     answers.rooms.borrow_mut().extend(rooms);
-    let spoken = numbered(0..190).zip(1000..);
-    let spoken = spoken.chain((100..103).map(|peer| (direct(peer), 2000 + peer)));
-    answers.spoken.borrow_mut().extend(spoken);
+    let said = numbered(0..190).zip(1000..);
+    let said = said.chain((100..103).map(|peer| (direct(peer), 2000 + peer)));
+    answers.spoken.borrow_mut().extend(said);
     let mut cx = TestAppContext::new();
     configure(&mut cx);
     let told = answers.clone();
     answer_both(&cx.host(), move |query| {
         Ok(match query {
             Asked::Chat(Query::Rooms { .. }) => Answer::Rooms(page(told.rooms.borrow().clone())),
-            Asked::Talk(conversations::Query::SpokenAt { resources })
-                if told.refuses.get() & names_a_channel(&resources) =>
-            {
+            Asked::Talk(messaging_trait::Query::Heads {
+                of: Places::Spoken(places),
+                ..
+            }) if told.refuses.get() & names_a_channel(&places) => {
                 return Err(view::host::Error::new("refused", "the node went away"));
             }
-            Asked::Talk(conversations::Query::SpokenAt { resources }) => {
+            Asked::Talk(messaging_trait::Query::Heads { of, .. }) => {
                 let times = told.spoken.borrow();
-                let spoken = resources.into_iter().filter_map(|room| {
-                    let time = times.get(&room.id).copied();
-                    time.map(|time| (room, time))
-                });
-                Answer::Talk(conversations::Reply::SpokenAt(spoken.collect()))
+                spoken(of, |room| Some((1, *times.get(&room.id)?)))
             }
             query => chat_reply(query),
         })
@@ -119,12 +112,8 @@ fn among_two_hundred() -> (TestAppContext, Entity<Chat>, Answers) {
 }
 
 fn times_channels_were_asked_of(cx: &TestAppContext) -> usize {
-    let asked = cx.host().requests::<Ask<::conversations::Conversations>>();
-    let asked = asked.iter().filter(|query| match query {
-        conversations::Query::SpokenAt { resources } => names_a_channel(resources),
-        _ => false,
-    });
-    asked.count()
+    let asked = spoken_asked(cx).into_iter();
+    asked.filter(|places| names_a_channel(places)).count()
 }
 
 fn on_desktops(cx: &mut TestAppContext, view: &Entity<Chat>, on: bool) {
@@ -274,7 +263,7 @@ fn when_channels_were_last_spoken_in_is_read_as_the_board_opens_and_at_no_post()
     let (mut cx, _view, answers) = among_two_hundred();
     assert_eq!(times_channels_were_asked_of(&cx), 1, "for the first press");
     (answers.spoken.borrow_mut()).insert("c000".to_owned(), 9000);
-    cx.host().stand::<::conversations::Conversations>().moved();
+    cx.host().stand::<messaging_trait::Asked>().moved();
     cx.run_until_parked();
     assert_eq!(times_channels_were_asked_of(&cx), 1);
     press(&mut cx, NAME);
@@ -319,7 +308,7 @@ fn the_board_stands_while_what_files_its_rooms_is_read_again() {
 #[test]
 fn a_board_opened_before_the_first_read_landed_draws_placeholders_and_its_foot() {
     let (mut cx, view) = in_general();
-    cx.host().never::<Ask<::conversations::Conversations>>();
+    cx.host().never::<Ask<messaging_trait::Asked>>();
     on_desktops(&mut cx, &view, true);
     cx.simulate_bounds("chat-room-header-place", (0., 0.), (1000., 56.));
     press(&mut cx, NAME);

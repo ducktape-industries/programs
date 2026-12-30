@@ -181,7 +181,7 @@ where
         kind: "program".into(),
         body: interface_code::<P>(),
     };
-    let named_code = programs_contract::mock::ROSTERED;
+    let named_code = programs_role::mock::ROSTERED;
     let mut roster = chain.host("programs").borrow_mut();
     roster.blobs.insert(named_code, code);
 }
@@ -215,8 +215,8 @@ fn sends_as(
     }
 }
 
-fn command(file: &str, sha256: Option<[u8; 32]>) -> halo_contract::Command {
-    halo_contract::Command {
+fn command(file: &str, sha256: Option<[u8; 32]>) -> halo_role::Command {
+    halo_role::Command {
         file: format!("/home/ada/.local/bin/{file}"),
         words: vec!["acp".into()],
         parts: None,
@@ -235,7 +235,7 @@ fn approves_as(
     key: &[u8],
     node: [u8; 32],
     name: &str,
-    command: halo_contract::Command,
+    command: halo_role::Command,
 ) {
     let approve = halo::Op::ApproveCommand {
         node: node.to_vec(),
@@ -295,7 +295,7 @@ fn founded(roles: ::program::Roles) -> World {
     chain.seat::<scheduler::Scheduler>(scheduler::PROGRAM);
     chain.seat::<halo::Halo>(halo::PROGRAM);
     chain.seat::<Blobs>("blobs");
-    chain.seat::<programs::Listed>(programs_contract::PROGRAM);
+    chain.seat::<programs::Listed>(abi::role::PROGRAMS);
     chain.seat::<approvals::Approvals>(approvals::PROGRAM);
     chain.seat::<Links>(crosspond_trait::NAME);
     chain.seat_awaiting::<Acp>(PROGRAM);
@@ -425,20 +425,21 @@ impl World {
         turns.last().expect("a turn is open").0
     }
 
-    /// The computer each open turn is on, and the one it waits for, as whoever asked for them is told.
-    fn open_on(&self) -> Vec<(Named, Named)> {
-        let asked = provider::Query::OpenRequests {
-            asker: HARNESS.into(),
-            delivery: delivered(),
-            page: PageRequest::first(10),
+    /// What the request says that waits to be taken: none, where none does, and else the computer that alone
+    /// may take it.
+    fn waits_on(&self) -> Option<Named> {
+        let asked = provider::Query::Waiting {
+            deliveries: vec![delivered()],
         };
         let asked = Sealed::of::<provider::Op>(&asked);
-        let reply = self.chain.query(PROGRAM, &asked).unwrap();
-        let provider::Reply::OpenRequests(open) = reply else {
-            panic!("OpenRequests answers requests, not {reply:?}");
+        let reply = self
+            .chain
+            .query_as(Origin::Program(HARNESS.into()), PROGRAM, &asked)
+            .unwrap();
+        let provider::Reply::Waiting(waiting) = reply else {
+            panic!("Waiting answers what waits, not {reply:?}");
         };
-        let open = open.items.iter().map(|open| open.read().unwrap());
-        open.map(|open| (open.node, open.waits_for.0)).collect()
+        waiting.first().map(|waits| waits.read().unwrap().on)
     }
 
     fn waits_for_a_computer(&self, id: u64) -> bool {
@@ -473,22 +474,23 @@ impl World {
     }
 
     fn returns(&self, call: &str) {
-        let returned = provider::Returned {
-            delivery: delivered(),
-            call: call.into(),
-            result: vec![BlobId::Sha256([2; 32])],
-        };
-        let returned = provider::Op::Returned(returned);
-        self.calls(Some(self.agent), Sealed::of::<provider::Op>(&returned));
+        self.told(call, Some(vec![BlobId::Sha256([2; 32])]));
     }
 
     fn goes_on_without(&self, calls: &[&str]) {
-        let under_way = provider::UnderWay {
+        for call in calls {
+            self.told(call, None);
+        }
+    }
+
+    fn told(&self, call: &str, result: Option<Vec<BlobId>>) {
+        let returned = provider::Returned {
             delivery: delivered(),
-            calls: calls.iter().map(|call| (*call).to_owned()).collect(),
+            call: call.into(),
+            result,
         };
-        let under_way = provider::Op::UnderWay(under_way);
-        self.calls(Some(self.agent), Sealed::of::<provider::Op>(&under_way));
+        let returned = provider::Op::Returned(returned);
+        self.calls(Some(self.agent), Sealed::of::<provider::Op>(&returned));
     }
 
     fn withdraws(&self) {

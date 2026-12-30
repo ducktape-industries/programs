@@ -3,7 +3,7 @@ use crate::{
     CallSaid, ContextPiece, EndOf, HarnessNotice, MissingEntry, Place, PromptHunk, RoomRules,
     ToolOffer, UnderWay, Waiter, end_told,
 };
-use identity_contract::Standing;
+use identity_role::Standing;
 
 fn piece(section: &str, key: &str, text: &str) -> ContextPiece {
     ContextPiece {
@@ -301,7 +301,7 @@ fn the_words_of_an_end_name_what_ended() {
             about: Some("a call=other of it".into()),
             since: 11,
         },
-        outcome: awaits_contract::WorkEnd::done("call=said entry=3"),
+        outcome: awaits_role::WorkEnd::done("call=said entry=3"),
     };
     let ran = HarnessNotice::Ran {
         entry: 12,

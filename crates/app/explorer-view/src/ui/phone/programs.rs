@@ -5,7 +5,7 @@
 //! accounts, the status and the reader's account and voices (`reader`);
 //! writes a Cancel (`press`), which sheet is open (`sheet`) and the form a
 //! sheet opens (`open_form`).
-use ::programs_contract::{NOTICE, Pending};
+use ::programs_role::{NOTICE, Pending};
 use view::design::{mono, space};
 use view::prelude::*;
 use view::{Div, FontWeight, Stateful};
@@ -171,7 +171,7 @@ fn running(view: &Explorer, network: &Network, cx: Cx, k: &Look) -> Vec<AnyEleme
             .flatten()
             .collect::<Vec<_>>()
             .join(" · ");
-        entry_row(network, &entry.program, caption, cx, k)
+        entry_row(view, &entry.program, caption, cx, k)
     });
     vec![
         head.into_any_element(),
@@ -198,7 +198,7 @@ fn views(view: &Explorer, network: &Network, cx: Cx, k: &Look) -> Vec<AnyElement
             .flatten()
             .collect::<Vec<_>>()
             .join(" · ");
-        entry_row(network, &listed.name, caption, cx, k)
+        entry_row(view, &listed.name, caption, cx, k)
     });
     vec![
         head.into_any_element(),
@@ -207,7 +207,7 @@ fn views(view: &Explorer, network: &Network, cx: Cx, k: &Look) -> Vec<AnyElement
 }
 
 fn entry_row(
-    network: &Network,
+    view: &Explorer,
     name: &str,
     caption_words: String,
     cx: Cx,
@@ -220,7 +220,7 @@ fn entry_row(
             cx.notify();
         })
     };
-    let hook = network.is_hook(name).then(|| {
+    let hook = view.is_hook(name).then(|| {
         design::badge(
             SharedString::from(format!("explorer-hook-{name}")),
             say!(hook),
@@ -229,7 +229,7 @@ fn entry_row(
             k.theme.surface_raised,
         )
     });
-    let says = match network.is_hook(name) {
+    let says = match view.is_hook(name) {
         true => say!(hook_caption_words, caption_words),
         false => caption_words.clone(),
     };
@@ -326,7 +326,7 @@ pub(super) fn add_sheet(view: &Explorer, cx: Cx, k: &Look) -> AnyElement {
 pub(super) fn program_sheet(view: &Explorer, name: &str, cx: Cx, k: &Look) -> Option<AnyElement> {
     let network = view.network.ready()?;
     let listed = view.runs(name).is_none();
-    let hook = network.is_hook(name);
+    let hook = view.is_hook(name);
     let about = design::sheet_row(
         "explorer-program-about",
         say!(about),

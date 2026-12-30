@@ -1,10 +1,10 @@
 //! Who had steps of a task made in somebody's name: an agent that a person entrusted with ops of
-//! task's makes a step as that person, and identity keeps who it was (`HadSent`), by the block the op
+//! task's makes a step as that person, and identity keeps who it was (`DoneBy`), by the block the op
 //! ran in. What happened at a link is told there, by the program that keeps it.
 use std::collections::{BTreeSet, HashMap};
 
 use ::task_contract::{PROGRAM, Step, What};
-use identity_contract::{DoneFor, SentAt, ask};
+use identity_role::{DoneFor, Ran, SentAt, ask};
 use view::prelude::*;
 
 /// The account that had a step made, by the step's number: only of steps that name another account.
@@ -53,12 +53,14 @@ pub(crate) async fn read(host: &Host, steps: &[Step]) -> Via {
     if places.is_empty() {
         return Via::default();
     }
-    let ops = places.into_iter().map(|(account, height)| SentAt {
-        account,
-        program: PROGRAM.to_owned(),
-        height,
+    let ops = places.into_iter().map(|(account, height)| {
+        Ran::At(SentAt {
+            account,
+            program: PROGRAM.to_owned(),
+            height,
+        })
     });
-    let asked = ask::HadSent { ops: ops.collect() };
+    let asked = ask::DoneBy { ops: ops.collect() };
     let sent = host.query(asked).await.unwrap_or_default();
     let sent: Vec<DoneFor> = sent.iter().filter_map(|sent| sent.read()).collect();
     let named = |step: &Step| Some((step.seq, made_by(step, &sent)?));
@@ -68,7 +70,7 @@ pub(crate) async fn read(host: &Host, steps: &[Step]) -> Via {
 #[cfg(test)]
 mod tests {
     use ::task::Stamp;
-    use identity_contract::NamedOp;
+    use identity_role::NamedOp;
 
     use super::*;
 

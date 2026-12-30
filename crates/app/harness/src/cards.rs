@@ -7,7 +7,7 @@ use ::program::{Error, QueryCtx, invalid, not_found};
 use abi::open::Open;
 use borsh::{BorshDeserialize, BorshSerialize};
 use harness_provider_trait::Answering;
-use identity_contract::AccountNumber;
+use identity_role::AccountNumber;
 use store::{PageRequest, PageResponse, PageRows};
 
 use crate::agents::{card, every_harnessed, harnessed_agent, unprompted};
@@ -214,7 +214,7 @@ pub(crate) fn one(
 fn agent_card(ctx: &QueryCtx, sight: &Sight, number: AccountNumber) -> Result<AgentCard, Error> {
     let setup = card(ctx, number)?.ok_or_else(|| {
         not_found(format!(
-            "account {number} is no agent harness runs: an agent is a program account whose script calls harness (identity SetScript) with its settings file"
+            "account {number} is no agent harness runs: an agent is a program account whose script calls harness (identity's SetAccount, `script`) with its settings file"
         ))
     })?;
     drawn(ctx, sight, number, setup)

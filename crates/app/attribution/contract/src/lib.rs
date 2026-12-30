@@ -1,6 +1,6 @@
 //! The notifications role's interface: how a program reports whom one of its objects concerns and
 //! how strongly, how a reader follows one account's notices, their words, and how far it has received
-//! and read them, and the rows node code follows. Whatever program a network seats at the role speaks it.
+//! and read them. Whatever program a network seats at the role speaks it.
 mod asked;
 mod examples;
 
@@ -8,9 +8,8 @@ pub use abi::AccountNumber;
 use abi::open::Open;
 pub use asked::{PanelsAsk, Worded, WordsAsk};
 use borsh::{BorshDeserialize, BorshSchema, BorshSerialize};
-pub use notifications_trait::{
-    AlertOf, KeptRead, Noted, Notice, Relation, SealedRead, Strength, Told, ToldPage,
-};
+pub use notifications_role::{CARRIER, ROLE};
+pub use notifications_trait::{KeptRead, Noted, Notice, Relation, SealedRead, Strength, Told};
 pub use notifier_trait::{
     Actor, Change, DEEPEST, Drawn, Filed, Kind, MOST, Object, Panel, PanelAbout, PanelAt,
     PanelClear, PanelColor, PanelDrawn, PanelFrame, PanelGraph, PanelGroup, PanelInk, PanelMark,
@@ -20,10 +19,6 @@ pub use notifier_trait::{
 };
 pub use program::{Cause, Env, ProgramId};
 pub use store::{PageRequest, PageResponse};
-
-pub const ROLE: &str = "notifications";
-/// The role whose program carries each notice to its recipient's devices.
-pub const CARRIER: &str = "push";
 
 pub fn seated(env: impl std::ops::Deref<Target = Env>) -> Option<ProgramId> {
     env.role(ROLE).ok().cloned()
@@ -52,27 +47,21 @@ pub struct Report {
     pub transfers: Vec<Transfer>,
 }
 
-pub mod tables {
-    use store::{Item, Map, Shrunk};
-
-    use crate::{AccountNumber, Change, Strength};
-
-    pub const SEQ: Item<u64> = Item::new("seq");
-    pub const CHANGES: Map<u64, Shrunk<Change>> = Map::new("change/");
-    pub const NOTICES: Map<(AccountNumber, u64), Strength> = Map::new("notice/");
-    pub const RECEIVED: Map<AccountNumber, u64> = Map::new("received/");
-    pub const RECEIVED_ON: Map<AccountNumber, Vec<u8>> = Map::new("received-on/");
-    /// By the change that took a notice back, the change that added it.
-    pub const ENDS: Map<u64, u64> = Map::new("ends/");
+/// One reason an account asks to be alerted of a program's notices for, beside what it alerts of by itself.
+#[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
+pub struct AlertOf {
+    pub program: ProgramId,
+    pub reason: Reason,
 }
 
-#[test]
-fn a_watcher_of_the_record_reads_these_keys() {
-    assert_eq!(tables::SEQ.key(), b"seq".to_vec());
-    assert!(tables::CHANGES.key(&1u64).starts_with(b"change/"));
-    assert!(tables::NOTICES.key(&(1u64, 1u64)).starts_with(b"notice/"));
-    assert!(tables::RECEIVED.key(&1u64).starts_with(b"received/"));
-    assert!(tables::RECEIVED_ON.key(&1u64).starts_with(b"received-on/"));
+/// A page of what an account was told, oldest first, each notice finished and the quiet ones left out:
+/// `through` is the last of the account's notices it went through, quiet ones among them.
+#[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
+pub struct ToldPage {
+    pub height: u64,
+    pub items: Vec<Open<Told>>,
+    pub through: u64,
+    pub more: bool,
 }
 
 pub const PROGRAM: &str = "ducktape-industries/attribution";

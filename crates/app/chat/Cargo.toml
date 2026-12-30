@@ -6,17 +6,20 @@ license.workspace = true
 
 [dependencies]
 rooms-trait = { path = "../../traits/rooms" }
+deeds-trait = { path = "../../traits/deeds" }
 chat-contract = { path = "contract" }
-scheduler-contract = { path = "../../system/scheduler/contract" }
-programs-contract = { path = "../../system/programs/contract" }
+scheduler-role = { path = "../../roles/scheduler" }
+programs-role = { path = "../../roles/programs" }
 crosspond-trait = { path = "../../traits/crosspond" }
-identity-contract = { path = "../../system/identity/contract" }
-ownership-contract = { path = "../../system/ownership/contract" }
+identity-role = { path = "../../roles/identity" }
+ownership-role = { path = "../../roles/ownership" }
 # identity's news of each person's account, for the room newcomers are seated in
 subscriber-trait = { path = "../../traits/subscriber" }
 messaging-trait = { path = "../../traits/messaging" }
 resource-trait = { path = "../../traits/resource" }
 subscriptions-trait = { path = "../../traits/subscriptions" }
+# each write in a room, told by whoever keeps the conversations
+written-trait = { path = "../../traits/written" }
 abi = { workspace = true }
 design = { path = "../../sdk/design" }
 hierarchy-trait = { path = "../../traits/hierarchy" }
@@ -25,7 +28,6 @@ ducklink = { workspace = true }
 conversations-contract = { path = "../conversations/contract" }
 files-trait = { path = "../../traits/files" }
 describe = { path = "../../sdk/describe" }
-mls-groups = { path = "../../lib/mls-groups" }
 # what the chat_* tools answer
 tool-answers = { path = "../../lib/tool-answers" }
 serde_json = { workspace = true }
@@ -46,6 +48,8 @@ ownership = { path = "../../system/ownership" }
 programs = { path = "../../system/programs" }
 attribution = { path = "../attribution" }
 conversations = { path = "../conversations" }
+# another program that keeps the conversations of its rooms
+other-messaging = { path = "../../lib/other-messaging" }
 files = { path = "../files" }
 identity = { path = "../../system/identity" }
 # `conformance::labels`: link_previews read as a view reads it

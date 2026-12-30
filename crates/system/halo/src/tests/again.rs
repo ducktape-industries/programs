@@ -1,10 +1,10 @@
 //! A computer starts again when its owner asks, or somebody they let in by name to a program that has a
 //! shell there, who could start it again by a command, and for nobody else.
 
+use crate::tables::STARTS_AGAIN;
 use ::program::{Error, MockChain, MockHost, code};
 use abi::carrier::halo;
 use abi::open::{Later, Open};
-use halo_contract::tables::STARTS_AGAIN;
 
 use super::may::row;
 use super::older::agent as made;

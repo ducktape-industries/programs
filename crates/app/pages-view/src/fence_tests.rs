@@ -89,9 +89,9 @@ fn roomed(cx: &mut TestAppContext) {
 fn opened(touch: bool, tree: Tree) -> (TestAppContext, Entity<Pages>) {
     let mut cx = TestAppContext::new();
     cx.host().never::<Query<pages::Pages>>();
-    cx.host().never::<Query<identity::Identity>>();
+    cx.host().never::<Query<identity_role::Contract>>();
     cx.host().never::<Query<chat::Chat>>();
-    cx.host().never::<Query<programs_contract::Contract>>();
+    cx.host().never::<Query<programs_role::Contract>>();
     cx.host().measure_text();
     let pages = cx.open::<Pages>();
     cx.simulate_touch(touch);

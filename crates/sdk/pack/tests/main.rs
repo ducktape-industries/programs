@@ -4,4 +4,5 @@ mod diff;
 mod embed;
 mod parts;
 mod protocol;
+mod together;
 mod view;

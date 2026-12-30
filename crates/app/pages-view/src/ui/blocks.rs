@@ -2371,22 +2371,22 @@ mod row_tests {
     use crate::ui::blocks::first_line;
     use crate::{Menu, MenuKind, Pages};
 
-    fn person(number: u64, name: &str) -> identity::Face {
-        identity::Face::from(identity::Profile {
+    fn person(number: u64, name: &str) -> identity_role::Known {
+        identity_role::Known::from(identity_role::Profile {
             number,
             name: name.into(),
-            kind: identity::Kind::User,
+            kind: identity_role::Kind::User,
         })
     }
 
-    fn agent(number: u64) -> identity::Face {
-        identity::Face::from(identity::Profile {
+    fn agent(number: u64) -> identity_role::Known {
+        identity_role::Known::from(identity_role::Profile {
             number,
             name: format!("agent {number}"),
-            kind: identity::Kind::Program {
+            kind: identity_role::Kind::Program {
                 manager: 15,
-                category: identity::Category::Agent,
-                standing: identity::Standing::Active,
+                category: identity_role::Category::Agent,
+                standing: identity_role::Standing::Active,
                 script: None,
             },
         })
@@ -2427,7 +2427,7 @@ mod row_tests {
         let cx = TestAppContext::new();
         let host = cx.host();
         host.never::<view::methods::Query<pages::Pages>>();
-        host.never::<view::methods::Query<identity::Identity>>();
+        host.never::<view::methods::Query<identity_role::Contract>>();
         host.never::<view::methods::Query<chat::Chat>>();
         host.never::<view::methods::Query<messaging_trait::Asked>>();
         host.never::<view::methods::Query<files_trait::Asked>>();
@@ -3146,7 +3146,7 @@ mod row_tests {
         cx.simulate_resize(1800., 1000.);
         cx.update(&pages, |view, _, cx| {
             view.me = Some(15);
-            view.accounts.meet([identity::Face {
+            view.accounts.meet([identity_role::Known {
                 avatar: Some(files_trait::BlobId::Sha256([17; 32])),
                 ..person(17, "chief")
             }]);
@@ -3876,9 +3876,9 @@ mod row_tests {
 
     fn heard(block: u64, count: u64) -> messaging_trait::Head {
         messaging_trait::Head {
-            at: pages::discussed::block_address(1, block),
-            newest: count,
+            newest: Some(count),
             shown: Some(count),
+            ..messaging_trait::Head::at(pages::discussed::block_address(1, block))
         }
     }
 
@@ -4350,12 +4350,10 @@ mod row_tests {
         assert!(cx.find("pages-discussion-room").is_none());
     }
 
-    fn at_work(block: u64, agent: u64) -> agents_trait::Mark {
-        agents_trait::Mark {
-            conversation: agent * 10,
-            agent,
-            at: pages::discussed::block_address(1, block),
-            state: agents_trait::ActivityState::Preparing,
+    fn at_work(block: u64, agent: u64) -> agents_trait::Work {
+        agents_trait::Work {
+            at: Some(pages::discussed::block_address(1, block)),
+            ..agents_trait::Work::of(agent, agent * 10)
         }
     }
 
@@ -4368,7 +4366,7 @@ mod row_tests {
         Accounts::holding([person(17, "ada")])
     }
 
-    fn mark_on(block: u64, work: &agents_trait::Mark) -> String {
+    fn mark_on(block: u64, work: &agents_trait::Work) -> String {
         format!("pages-row-{block}-working-{}", working_view::mark_key(work))
     }
 
@@ -4379,7 +4377,7 @@ mod row_tests {
         within(cx.node(outer), inner)
     }
 
-    fn does(work: &agents_trait::Mark) -> String {
+    fn does(work: &agents_trait::Work) -> String {
         format!("{}-does", mark_on(5, work))
     }
 
@@ -4436,15 +4434,23 @@ mod row_tests {
             (ActivityState::Held, false),
             (ActivityState::Stopped, false),
         ] {
-            let work = agents_trait::Mark {
+            let marked = agents_trait::mock::Mark {
+                conversation: 170,
+                agent: 17,
+                at: pages::discussed::block_address(1, 5),
                 state,
-                ..at_work(5, 17)
             };
+            let work = marked.work();
             let mark = mark_on(5, &work);
-            let cx = discussed(2000., |view| {
+            let (mut cx, pages) = paged(2000., false, |view| {
                 view.accounts = agent_named();
                 view.open_page.working = Loadable::Ready(vec![work]).into();
             });
+            let agents = agents_trait::mock::Agents {
+                marks: vec![marked],
+                ..Default::default()
+            };
+            agents_are_at(&mut cx, &pages, agents);
             assert_eq!(goes_round(&cx, &mark), runs, "{}", told_by(&cx, &mark));
         }
     }
@@ -4497,8 +4503,8 @@ mod row_tests {
         for (width, shows_faces) in [(864., true), (2000., true), (863., false), (600., false)] {
             let (mut cx, pages) = paged(width, false, |view| {
                 view.accounts = agent_named();
-                let held = agents_trait::Mark {
-                    state: agents_trait::ActivityState::Held,
+                let held = agents_trait::Work {
+                    is_held: true,
                     ..at_work(5, 17)
                 };
                 view.open_page.working =
@@ -4588,31 +4594,29 @@ mod row_tests {
         assert!(cx.find(&wrote).is_some());
     }
 
-    fn turns_now(cx: &mut TestAppContext, pages: &Entity<Pages>, kind: agents_trait::ToolKind) {
+    fn agents_are_at(
+        cx: &mut TestAppContext,
+        pages: &Entity<Pages>,
+        agents: agents_trait::mock::Agents,
+    ) {
         cx.host()
-            .handle::<view::methods::Query<agents_trait::Asked>>(move |query| match query {
-                agents_trait::Query::Unanswered { .. } => {
-                    Ok(agents_trait::Reply::Unanswered(Vec::new()))
-                }
-                agents_trait::Query::Turns { conversations } => {
-                    let turn = |conversation| {
-                        abi::open::Open::of(&agents_trait::TurnNow {
-                            conversation,
-                            tools: 1,
-                            latest: "pages".into(),
-                            kind: Some(kind),
-                            icon: Default::default(),
-                            is_on_its_way: Default::default(),
-                            computer: Default::default(),
-                        })
-                    };
-                    let turns = conversations.into_iter().map(turn).collect();
-                    Ok(agents_trait::Reply::Turns(turns))
-                }
-                query => panic!("unexpected question of agents: {query:?}"),
+            .handle::<view::methods::Query<agents_trait::Asked>>(move |query| {
+                let answer = agents.answer(&query);
+                Ok(answer.unwrap_or_else(|| panic!("unexpected question of agents: {query:?}")))
             });
         cx.update(pages, |view, _, cx| view.follow_turns(cx));
         cx.run_until_parked();
+    }
+
+    fn turns_now(cx: &mut TestAppContext, pages: &Entity<Pages>, kind: agents_trait::ToolKind) {
+        let mut now = agents_trait::mock::turned(170, 1, "pages");
+        let turn = now.turn.as_mut().expect("a turn that called a tool");
+        turn.kind = Some(kind);
+        let agents = agents_trait::mock::Agents {
+            now: vec![now],
+            ..Default::default()
+        };
+        agents_are_at(cx, pages, agents);
     }
 
     #[test]
@@ -4622,11 +4626,8 @@ mod row_tests {
             (agents_trait::ToolKind::Writes, false),
         ] {
             let (mut cx, pages) = paged(2000., false, |view| {
-                let state = agents_trait::ActivityState::Tools;
-                let works = at_work(5, 17);
                 view.accounts = agent_named();
-                view.open_page.working =
-                    Loadable::Ready(vec![agents_trait::Mark { state, ..works }]).into();
+                view.open_page.working = Loadable::Ready(vec![at_work(5, 17)]).into();
             });
             assert!(cx.find("pages-row-5-read").is_none(), "no turn is read yet");
             turns_now(&mut cx, &pages, kind);
@@ -4639,11 +4640,8 @@ mod row_tests {
     fn the_light_over_a_table_goes_with_the_agent_that_read_it() {
         let (mut cx, pages) = paged(2000., false, |view| {
             view.doc = Some(Doc::of(page(), Sync::of(1, 0, table()), 100));
-            let state = agents_trait::ActivityState::Tools;
-            let works = at_work(6, 17);
             view.accounts = agent_named();
-            view.open_page.working =
-                Loadable::Ready(vec![agents_trait::Mark { state, ..works }]).into();
+            view.open_page.working = Loadable::Ready(vec![at_work(6, 17)]).into();
         });
         turns_now(&mut cx, &pages, agents_trait::ToolKind::Looks);
         let stands_in =
@@ -4664,11 +4662,8 @@ mod row_tests {
 
     #[test]
     fn an_agent_called_in_a_cell_stands_right_of_the_line_the_cell_is_in() {
-        let (cell, state) = (11, agents_trait::ActivityState::Tools);
-        let work = agents_trait::Mark {
-            state,
-            ..at_work(cell, 17)
-        };
+        let cell = 11;
+        let work = at_work(cell, 17);
         let mark = mark_on(6, &work);
         for (width, touch) in [(2000., false), (390., true)] {
             let (mut cx, pages) = paged(width, touch, |view| {
@@ -4719,15 +4714,12 @@ mod row_tests {
 
     #[test]
     fn one_agent_working_in_one_thread_of_a_block_and_held_in_another_stands_there_twice() {
-        let in_thread = |root, state| agents_trait::Mark {
-            at: pages::discussed::block_address(1, 5).threaded(Some(root)),
-            state,
+        let in_thread = |root, is_held| agents_trait::Work {
+            at: Some(pages::discussed::block_address(1, 5).threaded(Some(root))),
+            is_held,
             ..at_work(5, 17)
         };
-        let both = vec![
-            in_thread(3, agents_trait::ActivityState::Preparing),
-            in_thread(7, agents_trait::ActivityState::Held),
-        ];
+        let both = vec![in_thread(3, false), in_thread(7, true)];
         let marks: Vec<String> = (both.iter()).map(|work| mark_on(5, work)).collect();
         let cx = discussed(2000., move |view| {
             view.accounts = agent_named();

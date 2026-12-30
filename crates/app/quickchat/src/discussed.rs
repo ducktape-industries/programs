@@ -10,7 +10,7 @@ use resource_trait::{
 use crate::program::Quickchat;
 use crate::state::QUICKCHATS;
 use crate::{QuickchatId, QuickchatRow};
-use identity_contract::ReadingAccount as _;
+use identity_role::ReadingAccount as _;
 
 fn quickchat_of(ctx: &QueryCtx, kind: &str, id: &str) -> Result<Option<QuickchatRow>, Error> {
     let names_a_quickchat = kind == QUICKCHAT;
@@ -120,7 +120,7 @@ impl Resources for Quickchat {
     fn describe(ctx: &QueryCtx, what: What) -> Result<Option<Described>, Error> {
         let (kind, id) = match what {
             What::Object { kind, id, part } if part.is_empty() => (kind, id),
-            What::Object { .. } => return Ok(None),
+            What::Object { .. } | What::Item { .. } => return Ok(None),
             What::Link { tail } => match tail.as_slice() {
                 [id] => (QUICKCHAT.to_owned(), id.clone()),
                 _ => return Ok(None),

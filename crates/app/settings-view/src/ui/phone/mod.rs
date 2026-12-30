@@ -25,8 +25,7 @@ pub(crate) fn render(view: &Settings, ladder: &Ladder, cx: &mut Context<Settings
     let sheet = crate::ui::photo::sheet(view, cx, ladder, &theme)
         .or_else(|| crate::ui::name::sheet(view, cx, ladder, &theme))
         .or_else(|| crate::ui::keys::sheet(view, cx, ladder, &theme))
-        .or_else(|| agents::sheet(view, cx, ladder, &theme))
-        .or_else(|| crate::ui::policies::sheet(view, cx, ladder, &theme));
+        .or_else(|| agents::sheet(view, cx, ladder, &theme));
     let back = sheet.is_some() || view.governed.deleting.is_some();
     let screen = div()
         .id("settings")

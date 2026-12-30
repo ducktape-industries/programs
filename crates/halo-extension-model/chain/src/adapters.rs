@@ -8,7 +8,7 @@ use abi::open::{Later, Open};
 use adapter_rule::Stands;
 use contract::address::{is_outside, origin, same_server};
 use contract::{Adapter, AdapterOf, Chosen, Needs, WayIn};
-use identity_contract::AsksAccount as _;
+use identity_role::AsksAccount as _;
 use model_adapter_trait::{self as model_adapter, About, Entry, Way};
 use store::{Map, PageRequest, PageResponse};
 

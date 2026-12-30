@@ -17,7 +17,7 @@ use crate::state::{blob_ref, landed};
 use crate::words::{self, unindexed};
 use crate::{BlockRow, Cx, Explorer, Note, Route, TxList, TxRow};
 use design::{empty_state, mono};
-use programs_contract::Provenance;
+use programs_role::Provenance;
 
 pub(crate) const LATEST: usize = 12;
 pub(crate) const ACTIVITY: &str = "explorer-activity-list";

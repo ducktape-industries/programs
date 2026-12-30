@@ -5,15 +5,14 @@ use crosspond_trait::LinkId;
 use release_protocol::{Arrival, Checksum, Op as Told, Released};
 
 use crate::BlobId;
-use crate::rules::{PAGE, of_valset};
+use crate::rules::PAGE;
 use crate::state::{CHECKSUMS, ISSUED_CHECKSUMS};
 
 pub(crate) fn issue(ctx: &ExecCtx, released: &Released) -> Result<(), Error> {
     let Some(network) = this_network(ctx)? else {
         return Ok(());
     };
-    let validators = of_valset(ctx, valset_contract::ask::Validators)?;
-    let checksum = Checksum::of(released, &network, validators);
+    let checksum = Checksum::of(released, &network, validators_role::validators(ctx)?);
     ISSUED_CHECKSUMS.put(ctx, &(released.channel.clone(), released.n), &checksum);
     keep_as_this_networks(ctx, &checksum);
     Ok(())

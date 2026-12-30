@@ -22,7 +22,7 @@ fn pictured() -> TestAppContext {
     let (recorded, shown) = (recorded(accounts()), recorded(lent));
     cx.host()
         .handle::<Query<Identity>>(move |query| match query {
-            identity::Query::Faces { .. } => shown(query),
+            identity_role::Query::Who { .. } => shown(query),
             _ => recorded(query),
         });
     cx.host().handle::<BlobGet>(|_| Ok(Some(PNG.to_vec())));

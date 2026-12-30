@@ -1,5 +1,6 @@
-//! A post conversations-view hands chat to send (`conversations_contract::frame::PostAsk`): the DM it opens
-//! first, and the seal or person it posts through, as chat's room facts route it.
+//! A post the framed conversation hands chat to seal (`conversation::frame::PostAsk`): the DM it opens
+//! first, and the seal or person it posts through, as chat's room facts route it. What goes out in the
+//! clear is the frame's own to send.
 use chat_sealed::{Awaits, Ended, Through, Unsent};
 use conversations_sealed::Post;
 use view::Host;
@@ -27,6 +28,8 @@ pub(crate) enum Sent {
     Landed,
     Held(Awaits),
     Refused(String),
+    /// It is said in the clear, which the frame that asked does itself.
+    InTheClear,
 }
 
 impl Route {
@@ -142,33 +145,21 @@ async fn send(
         return Sent::Refused(said);
     }
     let Some(sealed) = &route.sealed else {
-        return plain(host, route, post).await;
+        return plain(route, &post);
     };
     match chat_sealed::send(host, sealed, post, enter).await {
         chat_sealed::Sent::Landed => Sent::Landed,
         chat_sealed::Sent::Held(awaits) => Sent::Held(awaits),
         chat_sealed::Sent::Unsent(unsent) => Sent::Refused(why(unsent)),
         chat_sealed::Sent::Unknown(error) => Sent::Refused(why(Unsent::Refused(error))),
-        chat_sealed::Sent::Unsealed(post) => plain(host, route, post).await,
+        chat_sealed::Sent::Unsealed(post) => plain(route, &post),
     }
 }
 
-async fn plain(host: &Host, route: &Route, post: Post) -> Sent {
-    let waited_to_be_sealed = !route.pressed;
-    if waited_to_be_sealed || !post.files.is_empty() {
-        return Sent::Refused(words::NEVER_SEALED.to_owned());
-    }
-    let op = conversations_contract::Op::Post {
-        at: post.at,
-        message_id: post.message_id,
-        blocks: post.blocks,
-        in_timeline: post.in_timeline,
-    };
-    let posted = host
-        .ask::<Submit<::conversations_contract::Contract>>(op)
-        .await;
-    match design::failure(&posted) {
-        None => Sent::Landed,
-        Some(said) => Sent::Refused(said),
+fn plain(route: &Route, post: &Post) -> Sent {
+    let was_to_be_sealed = !route.pressed || !post.files.is_empty();
+    match was_to_be_sealed {
+        true => Sent::Refused(words::NEVER_SEALED.to_owned()),
+        false => Sent::InTheClear,
     }
 }

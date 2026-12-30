@@ -16,7 +16,7 @@ use abi::{BlobId, ProgramId};
 use borsh::{BorshDeserialize, BorshSchema, BorshSerialize};
 pub use check::Asked;
 pub use halo_queue::{Call, Delivery, End, Event, Queued, Terms, stream};
-use identity_contract::AccountNumber;
+use identity_role::AccountNumber;
 pub use runner_trait::{
     Accepted, Alive, Cache, Ended, File, Forge, Id, Input, Job, Keep, KeptAt, Logged, Note,
     Outcome, Outputs, Put, Refused, Requeued, Source, Target, Told, Turn, label_of, toolchain_of,
@@ -126,7 +126,7 @@ pub enum Op {
     Expire { id: u64 } = 7,
     #[tool_op(ends = at_once, description = "A computer's node alone, for a run handed to it that its halo lost, as when it restarted while the run ran: compute tells its caller a note whose requeued names the node and why, and hands the run out again under its id, from its start.", example = crate::examples::requeue)]
     Requeue { id: u64, why: String } = 9,
-    #[tool_op(ends = at_once, description = "Sent by itself: halo has the scheduler run it on compute when a computer stops running it or takes less of its work (compute named it with Hear). Any account, or a node an account claimed, may send it once a node holds compute's placement no more: up to limit of the runs handed to it are handed out again under their ids, each telling its caller a note whose requeued names the node and why, and of a computer off halo's list, its offer and how many runs it ran at once go too. Answers Back with whether more of its runs are left, which a scheduled run books itself again for in the next block, or Placed, doing nothing, while the node still holds the placement.", returns = LostRuns, example = crate::examples::lost)]
+    #[tool_op(ends = at_once, description = "Sent by itself: once a node stopped running compute or took less of its work, compute goes through what it had been handed, a page a block. Any account, or a node an account claimed, may send it once a node holds compute's placement no more: up to limit of the runs handed to it are handed out again under their ids, each telling its caller a note whose requeued names the node and why, and of a computer off halo's list, its offer and how many runs it ran at once go too. Answers Back with whether more of its runs are left, which a scheduled run books itself again for in the next block, or Placed, doing nothing, while the node still holds the placement.", returns = LostRuns, example = crate::examples::lost)]
     Lost { node: Vec<u8>, limit: u64 } = 13,
     #[tool_op(ends = at_once, description = "A computer's node alone, for a run handed to it: how it ended and what it kept, each file with whether the run left it executable. compute commits the log and out to files under the folder the run's asker named, as itself, so one whose write list leaves compute out keeps nothing, tells the caller its end and ends its stream.", example = crate::examples::kept_files)]
     KeptFiles {
@@ -138,7 +138,10 @@ pub enum Op {
     AtOnce { node: Vec<u8>, runs: Option<u32> } = 17,
     #[tool_op(ends = at_once, description = "Sent by itself: a computer's placed code sends it whenever it reads its slot's terms, and compute then hands that computer the queued runs it takes until it holds as many as it runs at once. Any account, or a node an account claimed, may.", example = crate::examples::fill)]
     Fill { node: Vec<u8> } = 18,
-    #[tool_op(ends = at_once, description = "Sent by itself: compute names Lost to halo as the op it hears each node that stops running it by. Its placed code sends it when it loads and halo names no such op for compute yet. Any account, or a node an account claimed, may.", example = crate::examples::hear)]
+    #[deprecated(
+        note = "send nothing: halo tells compute by itself of a computer that runs it no more or takes less of its work"
+    )]
+    #[tool_op(ends = at_once, description = "Does nothing. Code of compute on a computer from before halo told it of its computers sent this as it loaded.")]
     Hear = 19,
     #[tool_op(ends = at_once, description = "A computer's node alone: a cancelled run it was handed is stopped or never started there, so the row that asks the node to stop it goes. assigned is the block the run was handed to it at.", example = crate::examples::stopped)]
     Stopped { id: u64, assigned: u64 } = 20,

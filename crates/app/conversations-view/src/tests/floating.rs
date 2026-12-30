@@ -264,7 +264,7 @@ fn an_answer_under_way_says_what_is_done_and_a_press_opens_that_work() {
             Some(AlignItems::FlexStart)
         );
         assert_eq!(says(&cx, IN_THE_ROOM), ["searching code"], "{touch}");
-        let running = working_view::mark_key(&works.marks.borrow()[0]);
+        let running = working_view::mark_key(&works.marks.borrow()[0].work());
         cx.simulate_click(&format!("chat-working-{running}"));
         cx.run_until_parked();
         let opened = cx.host().visited(LinkPlace::Beside);

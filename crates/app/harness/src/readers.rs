@@ -28,8 +28,8 @@ pub(crate) fn query<Q: BorshSerialize, R: BorshDeserialize>(
 }
 
 fn admitted(ctx: &QueryCtx, agent: AccountNumber, program: &str) -> Result<(), Error> {
-    let reader = access_contract::Reader::Account(agent);
-    match access_contract::kept_from(ctx, reader, program)? {
+    let reader = access_role::Reader::Account(agent);
+    match access_role::kept_from(ctx, reader, program)? {
         true => Err(unauthorized(format!(
             "{program} is read only by the readers its read list admits, and account {agent} is not one"
         ))),

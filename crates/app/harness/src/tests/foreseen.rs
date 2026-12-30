@@ -36,7 +36,8 @@ fn a_script_on_settings_that_do_not_read_is_refused_before_it_is_sent_or_asked_f
     ];
     turn(&world, 3, &writes);
     let script = json!({ "calls": PROGRAM, "config": SETTINGS });
-    let set = json!({ "set_script": { "account": world.agent, "script": script } });
+    let changes = json!([{ "script": script }]);
+    let set = json!({ "set_account": { "account": world.agent, "changes": changes } });
     let ask = json!({ "ask_from": {
         "target": { "op": { "program": identity::PROGRAM, "payload": set } },
         "why": "Pip starts to answer you.",
@@ -45,7 +46,8 @@ fn a_script_on_settings_that_do_not_read_is_refused_before_it_is_sent_or_asked_f
     } });
     let sent = |program: &str, op: Value| json!({ "program": program, "op": op });
     let script = json!({ "calls": PROGRAM, "config": SILENT });
-    let silent = json!({ "set_script": { "account": world.agent, "script": script } });
+    let changes = json!([{ "script": script }]);
+    let silent = json!({ "set_account": { "account": world.agent, "changes": changes } });
     let calls = [
         (
             "unanswered",

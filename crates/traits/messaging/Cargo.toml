@@ -10,7 +10,7 @@ borsh = { workspace = true }
 crosspond-trait = { path = "../crosspond" }
 design = { path = "../../sdk/design" }
 ducklink = { workspace = true }
-identity-contract = { path = "../../system/identity/contract" }
+identity-role = { path = "../../roles/identity" }
 program = { path = "../../sdk/program", features = ["serde"] }
 resource-path = { path = "../../lib/resource-path" }
 resource-trait = { path = "../resource" }

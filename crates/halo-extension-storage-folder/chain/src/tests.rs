@@ -1,7 +1,7 @@
 //! The chain side every kind of storage shares, on a MockChain: whose word sets a place and says
 //! what was found there, what of its settings is answered, and what blobs hears of it.
-use blobs_contract::storage::{Label, REASON, Storage};
-use blobs_contract::{Op as Blobs, Query as BlobsQuery, Reply as BlobsReply};
+use blobs::storage::{Label, REASON, Storage};
+use blobs::{Op as Blobs, Query as BlobsQuery, Reply as BlobsReply};
 use program::{Error, MockChain, MockHost, Origin, Scheme, code};
 use storage_kind::chain::PLACES;
 
@@ -32,7 +32,7 @@ fn world() -> MockChain {
     chain.seat::<awaits::Awaits>(awaits::PROGRAM);
     chain.seat::<::scheduler::Scheduler>(::scheduler::PROGRAM);
     chain.seat::<halo::Halo>(halo::PROGRAM);
-    chain.seat::<blobs::Blobs>(blobs_contract::PROGRAM);
+    chain.seat::<blobs::Blobs>(blobs::PROGRAM);
     chain.seat::<ownership::Ownership>(ownership::PROGRAM);
     chain.seat::<programs::Programs>(programs::PROGRAM);
     chain.seat::<StorageFolder>(PROGRAM);
@@ -86,7 +86,7 @@ fn tried(chain: &MockChain, label: Label, why: Option<&str>) -> Op {
 
 fn voted(chain: &MockChain, op: &Blobs) {
     let vote = Origin::Program("valset".into());
-    chain.submit(vote, blobs_contract::PROGRAM, op).unwrap();
+    chain.submit(vote, blobs::PROGRAM, op).unwrap();
 }
 
 fn listed(chain: &MockChain) {
@@ -101,7 +101,7 @@ fn listed(chain: &MockChain) {
 }
 
 fn stopped(chain: &MockChain) -> Option<String> {
-    match chain.query(blobs_contract::PROGRAM, &BlobsQuery::Storages) {
+    match chain.query(blobs::PROGRAM, &BlobsQuery::Storages) {
         Ok(BlobsReply::Storages(network)) => network.read()?.listed()[0].1.clone()?.stopped,
         other => panic!("Storages answers Storages: {other:?}"),
     }
@@ -233,7 +233,9 @@ fn blobs_hears_that_a_storage_whose_computer_left_stopped_and_the_place_goes_wit
         node: NODE.to_vec(),
         limit: 100,
     };
-    says(&chain, OTHER, &lost).unwrap();
+    let told = placed_trait::takes_less(NODE.to_vec());
+    let halo = Origin::Program(halo::PROGRAM.into());
+    chain.submit_raw(halo, PROGRAM, told).unwrap();
     let stands = Some("its computer no longer runs it".to_owned());
     assert_eq!(stopped(&chain), stands);
     assert!(place(&chain).is_some(), "it may run here again");
@@ -248,7 +250,7 @@ fn blobs_hears_that_a_storage_whose_computer_left_stopped_and_the_place_goes_wit
 fn it_offers_its_kind_on_blobs_with_its_lane_open() {
     let chain = world();
     says(&chain, OTHER, &Op::Offer).unwrap();
-    match chain.query(blobs_contract::PROGRAM, &BlobsQuery::Offers) {
+    match chain.query(blobs::PROGRAM, &BlobsQuery::Offers) {
         Ok(BlobsReply::Offers(offers)) => {
             let offer = offers[0].read().unwrap();
             assert_eq!(offer.program, PROGRAM);

@@ -5,7 +5,7 @@ use std::cell::RefCell;
 use std::rc::Rc;
 
 use encryption_client::{Opener, waits};
-use encryption_contract::{Ask, Resource, Until};
+use encryption_role::{Ask, Resource, Until};
 use futures::StreamExt;
 use view::prelude::*;
 use view::{Answers, Asked, as_is};

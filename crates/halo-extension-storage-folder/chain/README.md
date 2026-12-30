@@ -10,11 +10,12 @@ this is where to begin. For a bucket somebody rents, such as R2 or S3, take stor
 ## Keep the network's files in a folder
 
 You send all of this yourself, and what somebody else has to sign goes to them as a request. Nobody types
-anything on a screen. A person who would rather do it finds **Add storage** on Nodes: one press puts this program
-on their computer, tries the folder and votes for it, or has whoever votes here asked.
+anything on a screen. A person who would rather do it finds **Add storage** on Storage,
+`duck://example-0a1b2c3d/blobs`: one press puts this program on their computer, tries the folder and has whoever
+approves changes here asked to list it.
 
 1. **Choose the computer.** One that is always on, since a file that lies there alone can't be read while it
-   sleeps. On a validator's own disk it frees none of that validator's room. halo's `nodes_of` lists a person's
+   sleeps. On a validator's own disk it frees none of that validator's room. halo's `computers` lists a person's
    computers with their keys, so don't ask them for a key.
 2. **Put this program on it.** halo's guide, `## Put a program to work on a computer`, says how: its owner sends
    one `place`, with `callers` `"everyone"`, since the whole network calls it.
@@ -55,8 +56,8 @@ blobs' `storages` says which storage stopped and why, and `place` what the compu
 
 ## Links
 
-`duck://example-0a1b2c3d/halo` opens Nodes. Its **Storage** shows each storage, whether it works, how much it has
-and how many must have a file before validators delete it.
+`duck://example-0a1b2c3d/blobs` opens Storage, which shows each storage, whether it works, how much it has and how
+many must have a file before validators delete it, and `duck://example-0a1b2c3d/blobs/storage/<name>` one of them.
 
 # Inside storage-folder
 

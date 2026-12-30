@@ -4,7 +4,7 @@
 use crate::{ContextPiece, ModelKept, Place, Spot, UnderWay};
 use ::program::Principal;
 use borsh::{BorshDeserialize, BorshSchema, BorshSerialize};
-use identity_contract::{AccountNumber, Standing};
+use identity_role::{AccountNumber, Standing};
 
 /// One notice of harness's own, by kind.
 #[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
@@ -95,7 +95,7 @@ pub enum HarnessNotice {
     /// Work a call of this agent started came to its end, in the words of the program that did it.
     WorkEnded {
         of: UnderWay,
-        outcome: awaits_contract::WorkEnd,
+        outcome: awaits_role::WorkEnd,
     },
     /// Voices of one message that were still being written down when the agent was asked: what each says.
     WrittenDown { voices: Vec<String> },

@@ -32,6 +32,8 @@ impl Program for Harness {
     type Query = Query;
     type Reply = Reply;
     const ENDS: &'static str = Op::ENDS;
+    const OWNS: &'static [::program::owns::Owns] = &[crate::state::CONVERSATIONS
+        .owned(&[("en", "Agents' conversations"), ("ko", "에이전트의 대화")])];
     const ANSWERS: Option<::program::answers::Answers<Query, Reply>> = Some(Query::ANSWERS);
 
     const REQUIRES: Requires = Requires {
@@ -62,9 +64,14 @@ impl Program for Harness {
         &moves::names::<{ crate::upgrade::MOVES.len() }>(crate::upgrade::MOVES);
 
     const IMPLEMENTS: Option<::program::implements::Implements> = Some(::program::implements!(
-        Harness: agents_trait, subscriber_trait, notifier_trait, figures_trait, asker_trait
+        Harness: agents_trait,
+        subscriber_trait,
+        notifier_trait,
+        figures_trait,
+        asker_trait,
+        resource_trait
     ));
-    const ASKS: ::program::implements::Traits = ::program::asks!(files: 3);
+    const ASKS: ::program::implements::Traits = ::program::asks!(files: 2, messaging: 2);
 
     fn calls() -> Option<::program::schema::Calls> {
         ::program::calls!()
@@ -246,7 +253,7 @@ impl Harness {
                 Ok(Reply::FinalErrors(crate::failures::every(ctx, &page)?))
             }
             Query::Extensions => Ok(Reply::Extensions(crate::extensions::extensions(ctx)?)),
-            Query::Owners => Ok(Reply::Owners(::ownership_contract::network_owners_or(
+            Query::Owners => Ok(Reply::Owners(::ownership_role::network_owners_or(
                 ctx,
                 &crate::state::OWNERS,
             )?)),
@@ -363,7 +370,10 @@ impl Harness {
             Query::Calls { thread, page } => {
                 Ok(Reply::Calls(queries::calls(ctx, sight, thread, &page)?))
             }
-            Query::Tools => Ok(Reply::Tools(tools::infos())),
+            Query::Tools => {
+                let rooms = crate::place_names::keeps_rooms(ctx)?;
+                Ok(Reply::Tools(tools::infos(&rooms)))
+            }
             Query::ThreadAt { agent, place } => {
                 let place = crate::place_names::place_key(ctx, &place)?;
                 Ok(Reply::Thread(queries::thread_at(ctx, agent, place)?))

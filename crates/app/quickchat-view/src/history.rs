@@ -5,7 +5,7 @@ use std::ops::Range;
 use std::rc::Rc;
 
 use conversation::document;
-use messaging_trait::{Block, Message};
+use messaging_trait::{Block, Message, Within};
 use quickchat_contract::QuickchatRow;
 use serde::{Deserialize, Serialize};
 use view::design::{Face, Ladder, Nav, Type, space};
@@ -498,8 +498,10 @@ async fn found(
         let hits = host
             .query(messaging_trait::ask::Find {
                 text: text.clone(),
-                program: program.clone(),
-                kind: quickchat_contract::QUICKCHAT.to_owned(),
+                within: Within::Kind {
+                    program: program.clone(),
+                    kind: quickchat_contract::QUICKCHAT.to_owned(),
+                },
                 page: messaging_trait::PageRequest { after, limit: None },
             })
             .await?;

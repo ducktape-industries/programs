@@ -274,6 +274,11 @@
               1,
               "WholeNow",
               "Op__WholeNow"
+            ],
+            [
+              255,
+              "ByTrait",
+              "TraitsByName"
             ]
           ]
         }
@@ -592,6 +597,21 @@
             "start": 0
           },
           "length_width": 4
+        }
+      }
+    ],
+    [
+      "TraitsByName",
+      {
+        "enum": {
+          "tag_width": 8,
+          "variants": [
+            [
+              2867195293317844136,
+              "software",
+              "()"
+            ]
+          ]
         }
       }
     ],

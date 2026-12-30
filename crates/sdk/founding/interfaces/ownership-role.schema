@@ -1,0 +1,1205 @@
+{
+  "declaration": "Interface<Op, Query, Reply, Returns<Op>>",
+  "definitions": [
+    [
+      "()",
+      {
+        "primitive": 0
+      }
+    ],
+    [
+      "Amended",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "not_listed",
+                "Vec<Party>"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Feature<ownership/handing-over>",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "op Transfer",
+                "()"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Feature<ownership/sharing>",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "op LetWrite",
+                "()"
+              ],
+              [
+                "query Policies",
+                "()"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Features<ownership>",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "ownership/sharing",
+                "Feature<ownership/sharing>"
+              ],
+              [
+                "ownership/handing-over",
+                "Feature<ownership/handing-over>"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Grouped",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "id",
+                "u64"
+              ],
+              [
+                "name",
+                "String"
+              ],
+              [
+                "manager",
+                "Party"
+              ],
+              [
+                "members",
+                "PageRows<u64>"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Interface<Op, Query, Reply, Returns<Op>>",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "op",
+                "Op"
+              ],
+              [
+                "query",
+                "Query"
+              ],
+              [
+                "reply",
+                "Reply"
+              ],
+              [
+                "returns",
+                "Returns<Op>"
+              ],
+              [
+                "reads_for",
+                "u64"
+              ],
+              [
+                "features",
+                "Features<ownership>"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Letting",
+      {
+        "enum": {
+          "tag_width": 1,
+          "variants": [
+            [
+              0,
+              "Whole",
+              "Letting__Whole"
+            ],
+            [
+              1,
+              "Amended",
+              "Letting__Amended"
+            ]
+          ]
+        }
+      }
+    ],
+    [
+      "Letting__Amended",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "add",
+                "Vec<Party>"
+              ],
+              [
+                "remove",
+                "Vec<Party>"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Letting__Whole",
+      {
+        "struct": {
+          "fields": {
+            "unnamed_fields": [
+              "Writers"
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Of",
+      {
+        "enum": {
+          "tag_width": 1,
+          "variants": [
+            [
+              0,
+              "Item",
+              "Of__Item"
+            ],
+            [
+              1,
+              "Policy",
+              "Of__Policy"
+            ]
+          ]
+        }
+      }
+    ],
+    [
+      "Of__Item",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "program",
+                "String"
+              ],
+              [
+                "key",
+                "Vec<u8>"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Of__Policy",
+      {
+        "struct": {
+          "fields": {
+            "unnamed_fields": [
+              "u64"
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Op",
+      {
+        "enum": {
+          "tag_width": 1,
+          "variants": [
+            [
+              6,
+              "Transfer",
+              "Op__Transfer"
+            ],
+            [
+              27,
+              "LetWrite",
+              "Op__LetWrite"
+            ],
+            [
+              28,
+              "Record",
+              "Op__Record"
+            ]
+          ]
+        }
+      }
+    ],
+    [
+      "Op__LetWrite",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "program",
+                "String"
+              ],
+              [
+                "key",
+                "Vec<u8>"
+              ],
+              [
+                "name",
+                "String"
+              ],
+              [
+                "to",
+                "Letting"
+              ],
+              [
+                "like",
+                "Option<u64>"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Op__Record",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "items",
+                "Vec<Recorded>"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Op__Transfer",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "program",
+                "String"
+              ],
+              [
+                "key",
+                "Vec<u8>"
+              ],
+              [
+                "to",
+                "Party"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Open<Grouped>",
+      {
+        "sequence": {
+          "elements": "u8",
+          "length_range": {
+            "end": 4294967295,
+            "start": 0
+          },
+          "length_width": 4
+        }
+      }
+    ],
+    [
+      "Open<Owned>",
+      {
+        "sequence": {
+          "elements": "u8",
+          "length_range": {
+            "end": 4294967295,
+            "start": 0
+          },
+          "length_width": 4
+        }
+      }
+    ],
+    [
+      "Option<Open<Grouped>>",
+      {
+        "enum": {
+          "tag_width": 1,
+          "variants": [
+            [
+              0,
+              "None",
+              "()"
+            ],
+            [
+              1,
+              "Some",
+              "Open<Grouped>"
+            ]
+          ]
+        }
+      }
+    ],
+    [
+      "Option<Open<Owned>>",
+      {
+        "enum": {
+          "tag_width": 1,
+          "variants": [
+            [
+              0,
+              "None",
+              "()"
+            ],
+            [
+              1,
+              "Some",
+              "Open<Owned>"
+            ]
+          ]
+        }
+      }
+    ],
+    [
+      "Option<String>",
+      {
+        "enum": {
+          "tag_width": 1,
+          "variants": [
+            [
+              0,
+              "None",
+              "()"
+            ],
+            [
+              1,
+              "Some",
+              "String"
+            ]
+          ]
+        }
+      }
+    ],
+    [
+      "Option<Vec<u8>>",
+      {
+        "enum": {
+          "tag_width": 1,
+          "variants": [
+            [
+              0,
+              "None",
+              "()"
+            ],
+            [
+              1,
+              "Some",
+              "Vec<u8>"
+            ]
+          ]
+        }
+      }
+    ],
+    [
+      "Option<u64>",
+      {
+        "enum": {
+          "tag_width": 1,
+          "variants": [
+            [
+              0,
+              "None",
+              "()"
+            ],
+            [
+              1,
+              "Some",
+              "u64"
+            ]
+          ]
+        }
+      }
+    ],
+    [
+      "Owned",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "owner",
+                "Party"
+              ],
+              [
+                "policy",
+                "u64"
+              ],
+              [
+                "policy_owner",
+                "Party"
+              ],
+              [
+                "name",
+                "String"
+              ],
+              [
+                "write",
+                "Writers"
+              ],
+              [
+                "retired",
+                "bool"
+              ],
+              [
+                "revision",
+                "u64"
+              ],
+              [
+                "lets",
+                "Vec<u64>"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "PageRequest",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "after",
+                "Option<Vec<u8>>"
+              ],
+              [
+                "limit",
+                "Option<u64>"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "PageResponse<Policy>",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "height",
+                "u64"
+              ],
+              [
+                "items",
+                "Vec<Policy>"
+              ],
+              [
+                "next",
+                "Option<Vec<u8>>"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "PageRows<u64>",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "items",
+                "Vec<u64>"
+              ],
+              [
+                "next",
+                "Option<Vec<u8>>"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Party",
+      {
+        "enum": {
+          "tag_width": 1,
+          "variants": [
+            [
+              0,
+              "Account",
+              "Party__Account"
+            ],
+            [
+              1,
+              "Program",
+              "Party__Program"
+            ],
+            [
+              3,
+              "Group",
+              "Party__Group"
+            ],
+            [
+              4,
+              "Vote",
+              "Party__Vote"
+            ]
+          ]
+        }
+      }
+    ],
+    [
+      "Party__Account",
+      {
+        "struct": {
+          "fields": {
+            "unnamed_fields": [
+              "u64"
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Party__Group",
+      {
+        "struct": {
+          "fields": {
+            "unnamed_fields": [
+              "u64"
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Party__Program",
+      {
+        "struct": {
+          "fields": {
+            "unnamed_fields": [
+              "String"
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Party__Vote",
+      {
+        "struct": {
+          "fields": "empty"
+        }
+      }
+    ],
+    [
+      "Policy",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "id",
+                "u64"
+              ],
+              [
+                "owner",
+                "Party"
+              ],
+              [
+                "name",
+                "String"
+              ],
+              [
+                "write",
+                "Writers"
+              ],
+              [
+                "retired",
+                "bool"
+              ],
+              [
+                "switched_to",
+                "Option<u64>"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Query",
+      {
+        "enum": {
+          "tag_width": 1,
+          "variants": [
+            [
+              3,
+              "Policies",
+              "Query__Policies"
+            ],
+            [
+              18,
+              "Rule",
+              "Query__Rule"
+            ],
+            [
+              19,
+              "GroupWith",
+              "Query__GroupWith"
+            ]
+          ]
+        }
+      }
+    ],
+    [
+      "Query__GroupWith",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "of",
+                "WhichGroup"
+              ],
+              [
+                "members",
+                "WhichMembers"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Query__Policies",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "owner",
+                "Party"
+              ],
+              [
+                "page",
+                "PageRequest"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Query__Rule",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "of",
+                "Of"
+              ],
+              [
+                "lets",
+                "Vec<u64>"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Recorded",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "key",
+                "Vec<u8>"
+              ],
+              [
+                "whose",
+                "Whose"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Reply",
+      {
+        "enum": {
+          "tag_width": 1,
+          "variants": [
+            [
+              2,
+              "Policies",
+              "Reply__Policies"
+            ],
+            [
+              17,
+              "Rule",
+              "Reply__Rule"
+            ],
+            [
+              18,
+              "GroupWith",
+              "Reply__GroupWith"
+            ]
+          ]
+        }
+      }
+    ],
+    [
+      "Reply__GroupWith",
+      {
+        "struct": {
+          "fields": {
+            "unnamed_fields": [
+              "Option<Open<Grouped>>"
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Reply__Policies",
+      {
+        "struct": {
+          "fields": {
+            "unnamed_fields": [
+              "PageResponse<Policy>"
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Reply__Rule",
+      {
+        "struct": {
+          "fields": {
+            "unnamed_fields": [
+              "Option<Open<Owned>>"
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Returns<Op>",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "LetWrite",
+                "Amended"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Rule",
+      {
+        "enum": {
+          "tag_width": 1,
+          "variants": [
+            [
+              0,
+              "Open",
+              "Rule__Open"
+            ],
+            [
+              1,
+              "OwnerOnly",
+              "Rule__OwnerOnly"
+            ],
+            [
+              2,
+              "List",
+              "Rule__List"
+            ]
+          ]
+        }
+      }
+    ],
+    [
+      "Rule__List",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "at",
+                "String"
+              ],
+              [
+                "write",
+                "Writers"
+              ],
+              [
+                "by",
+                "Party"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Rule__Open",
+      {
+        "struct": {
+          "fields": "empty"
+        }
+      }
+    ],
+    [
+      "Rule__OwnerOnly",
+      {
+        "struct": {
+          "fields": "empty"
+        }
+      }
+    ],
+    [
+      "String",
+      {
+        "sequence": {
+          "elements": "u8",
+          "length_range": {
+            "end": 4294967295,
+            "start": 0
+          },
+          "length_width": 4
+        }
+      }
+    ],
+    [
+      "Vec<Party>",
+      {
+        "sequence": {
+          "elements": "Party",
+          "length_range": {
+            "end": 4294967295,
+            "start": 0
+          },
+          "length_width": 4
+        }
+      }
+    ],
+    [
+      "Vec<Policy>",
+      {
+        "sequence": {
+          "elements": "Policy",
+          "length_range": {
+            "end": 4294967295,
+            "start": 0
+          },
+          "length_width": 4
+        }
+      }
+    ],
+    [
+      "Vec<Recorded>",
+      {
+        "sequence": {
+          "elements": "Recorded",
+          "length_range": {
+            "end": 4294967295,
+            "start": 0
+          },
+          "length_width": 4
+        }
+      }
+    ],
+    [
+      "Vec<u64>",
+      {
+        "sequence": {
+          "elements": "u64",
+          "length_range": {
+            "end": 4294967295,
+            "start": 0
+          },
+          "length_width": 4
+        }
+      }
+    ],
+    [
+      "Vec<u8>",
+      {
+        "sequence": {
+          "elements": "u8",
+          "length_range": {
+            "end": 4294967295,
+            "start": 0
+          },
+          "length_width": 4
+        }
+      }
+    ],
+    [
+      "WhichGroup",
+      {
+        "enum": {
+          "tag_width": 1,
+          "variants": [
+            [
+              0,
+              "Owners",
+              "WhichGroup__Owners"
+            ],
+            [
+              1,
+              "Number",
+              "WhichGroup__Number"
+            ]
+          ]
+        }
+      }
+    ],
+    [
+      "WhichGroup__Number",
+      {
+        "struct": {
+          "fields": {
+            "unnamed_fields": [
+              "u64"
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "WhichGroup__Owners",
+      {
+        "struct": {
+          "fields": "empty"
+        }
+      }
+    ],
+    [
+      "WhichMembers",
+      {
+        "enum": {
+          "tag_width": 1,
+          "variants": [
+            [
+              0,
+              "All",
+              "WhichMembers__All"
+            ],
+            [
+              1,
+              "These",
+              "WhichMembers__These"
+            ]
+          ]
+        }
+      }
+    ],
+    [
+      "WhichMembers__All",
+      {
+        "struct": {
+          "fields": {
+            "unnamed_fields": [
+              "PageRequest"
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "WhichMembers__These",
+      {
+        "struct": {
+          "fields": {
+            "unnamed_fields": [
+              "Vec<u64>"
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Whose",
+      {
+        "enum": {
+          "tag_width": 1,
+          "variants": [
+            [
+              0,
+              "Of",
+              "Whose__Of"
+            ],
+            [
+              1,
+              "MovedFrom",
+              "Whose__MovedFrom"
+            ]
+          ]
+        }
+      }
+    ],
+    [
+      "Whose__MovedFrom",
+      {
+        "struct": {
+          "fields": {
+            "unnamed_fields": [
+              "Vec<u8>"
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Whose__Of",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "owner",
+                "Party"
+              ],
+              [
+                "kind",
+                "Option<String>"
+              ],
+              [
+                "rule",
+                "Rule"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Writers",
+      {
+        "enum": {
+          "tag_width": 1,
+          "variants": [
+            [
+              0,
+              "Anyone",
+              "Writers__Anyone"
+            ],
+            [
+              1,
+              "Owner",
+              "Writers__Owner"
+            ],
+            [
+              2,
+              "Listed",
+              "Writers__Listed"
+            ]
+          ]
+        }
+      }
+    ],
+    [
+      "Writers__Anyone",
+      {
+        "struct": {
+          "fields": "empty"
+        }
+      }
+    ],
+    [
+      "Writers__Listed",
+      {
+        "struct": {
+          "fields": {
+            "unnamed_fields": [
+              "Vec<Party>"
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Writers__Owner",
+      {
+        "struct": {
+          "fields": "empty"
+        }
+      }
+    ],
+    [
+      "bool",
+      {
+        "primitive": 1
+      }
+    ],
+    [
+      "u64",
+      {
+        "primitive": 8
+      }
+    ],
+    [
+      "u8",
+      {
+        "primitive": 1
+      }
+    ]
+  ]
+}

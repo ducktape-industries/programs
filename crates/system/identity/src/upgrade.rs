@@ -5,6 +5,7 @@ use moves::Move;
 
 use crate::Op;
 use crate::computers::settled_page;
+use crate::devices::count_the_departed;
 use crate::finding::{AMONG, BY_NAME, LISTED, NAMED, RUN_BY, list_page, name_page};
 use crate::rules::pictures_held;
 use crate::stand_ins::lend_those_brought;
@@ -45,6 +46,11 @@ pub(crate) const MOVES: &[Move] = &[
         settled_page(ctx, after, 50)
     }),
     Move::new("faces the code brings lent", lend_those_brought),
+    Move::new(
+        "keys gone counted from the departures before",
+        |ctx, after| count_the_departed(ctx, after, 500),
+    )
+    .part_of_landing(),
 ];
 
 pub(crate) fn carry_on(ctx: &ExecCtx) -> Result<(), Error> {

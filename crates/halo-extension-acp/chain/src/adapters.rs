@@ -10,8 +10,7 @@ use abi::open::Open;
 use acp_adapter_trait::{self as adapter, About, Reads};
 use adapter_rule::Stands;
 use borsh::{BorshDeserialize, BorshSchema, BorshSerialize};
-use halo_contract::Command;
-use programs_contract::tables::PROGRAMS;
+use halo_role::Command;
 use store::Map;
 
 use crate::{Adapter, Choice, PageRequest, PageResponse, SERVER, SetUp, Tried};
@@ -57,11 +56,6 @@ fn code_of(
 /// The rows here that say what owners chose of adapters, for a computer that follows them.
 pub fn chosen_rows() -> Vec<u8> {
     CHOSEN.key(&())
-}
-
-/// The rows in the programs role of the adapters of acp's own publisher.
-pub fn running_rows(ctx: &QueryCtx) -> Vec<u8> {
-    PROGRAMS.starting(&adapter_rule::own(ctx, FAMILY, ""))
 }
 
 fn about(ctx: &QueryCtx, program: &str) -> Result<About, String> {
@@ -183,18 +177,18 @@ pub(crate) fn set_up(ctx: &QueryCtx, program: &str, folder: String) -> Result<Op
 }
 
 fn by_an_owner(ctx: &ExecCtx) -> Result<(), Error> {
-    let Some(group) = ownership_contract::network_owners(ctx)? else {
+    let Some(group) = ownership_role::network_owners(ctx)? else {
         return Err(wrong_state(
             "no owners group is named, a member of which turns an adapter on or off: ownership's NameOwners names the network's",
         ));
     };
     let sender = ctx.sender_account()?;
-    if ownership_contract::acts_for(ctx, &ownership_contract::Party::Group(group), sender)? {
+    if ownership_role::acts_for(ctx, &ownership_role::Party::Group(group), sender)? {
         return Ok(());
     }
     Err(unauthorized(format!(
         "a member of owners group {group} alone turns an adapter on or off. {}",
-        ownership_contract::signer::asked_of_a_member(ctx, group, "this op")?
+        ownership_role::asked_of_a_member(ctx, group, "this op")?
     )))
 }
 

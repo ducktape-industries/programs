@@ -10,7 +10,8 @@ use view::prelude::{Query as Asks, Role};
 use view::testing::TestAppContext;
 
 use super::{
-    Book, EDDY, ORTHORY, account, archive, asked, field, hosting, one, page, press, shows, sign_in,
+    Book, EDDY, ORTHORY, archive, asked, everyone, field, hosting, one, page, press, shows,
+    sign_in, who_is_who,
 };
 use crate::Requests;
 
@@ -201,14 +202,6 @@ fn a_record_sent_after_its_op_ran_calls_a_room_as_it_was_before() {
     assert_eq!(last, Some(Op::RanAs { n: 3, called }));
 }
 
-fn eddy_as(number: u64, name: &str) -> Option<identity::Account> {
-    let mut account = account(number)?;
-    if number == EDDY {
-        account.card.name = name.into();
-    }
-    Some(account)
-}
-
 fn naming_eddy(book: &Book, name: &'static str) -> TestAppContext {
     let mut cx = hosting(book);
     cx.host().handle::<ProgramDescribe>(|_| {
@@ -217,16 +210,7 @@ fn naming_eddy(book: &Book, name: &'static str) -> TestAppContext {
             fields: vec![field("who", Value::Account(EDDY))],
         }))
     });
-    cx.host()
-        .handle::<Asks<identity::Identity>>(move |query| match query {
-            identity::Query::Guards { .. } => Ok(identity::Reply::Guards(page(Vec::new()))),
-            identity::Query::Faces { accounts } => Ok(identity::Reply::Faces(
-                (accounts.into_iter())
-                    .map(|number| eddy_as(number, name).map(|account| account.face().into()))
-                    .collect(),
-            )),
-            other => panic!("unexpected identity query: {other:?}"),
-        });
+    who_is_who(&cx, book, everyone(name));
     lists(&mut cx);
     cx
 }
@@ -238,7 +222,7 @@ fn a_signed_request_calls_an_account_as_its_signer_read_it() {
     press(&mut cx, "approval-waiting-3");
     press(&mut cx, "approval-verb-0");
     let eddy = Called {
-        program: identity::PROGRAM.into(),
+        program: abi::role::IDENTITY.into(),
         path: vec![EDDY.to_string()],
         name: "eddy".into(),
     };

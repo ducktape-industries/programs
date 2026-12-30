@@ -1,6 +1,6 @@
 //! A talk the circle holds, open or not: what its agent is at, the newest words said, and whether the
 //! reader has read them, on this device or another of theirs.
-use agents_trait::{Mark, PageRequest, Where};
+use agents_trait::{PageRequest, Which, Work};
 use messaging_trait::{Address, Block, Message, duck_links};
 use store::standings::Stage;
 use view::accounts::Principal;
@@ -47,7 +47,7 @@ pub(crate) struct Talk {
     /// How far the reader read it, from when the host has said.
     read: Option<PartRead>,
     reading: Option<Task<()>>,
-    mark: Reread<Option<Mark>>,
+    mark: Reread<Option<Work>>,
     turns: Turns,
     newest: Reread<Option<Said>>,
     row: Reread<Option<Shown>>,
@@ -91,8 +91,8 @@ impl Talk {
         self.reader = Some(reader.clone());
         let at = Address::of(quickchat_contract::resource(&reader.runs_as, self.id));
         self.follow_how_far_it_is_read(&at, cx);
-        let marks = agents_trait::ask::Marks {
-            of: Where::At(at.clone()),
+        let marks = agents_trait::ask::At {
+            which: Which::At(at.clone()),
             page: PageRequest::first(1),
         };
         cx.stand(
@@ -159,7 +159,7 @@ impl Talk {
         self.whose_move.show(&chain, links, limit, cx, of);
     }
 
-    fn at_work(&self) -> Option<&Mark> {
+    fn at_work(&self) -> Option<&Work> {
         self.mark.ready().and_then(Option::as_ref)
     }
 
@@ -199,7 +199,7 @@ impl Talk {
 
     pub(crate) fn rim(&self) -> Option<Rim> {
         let doing = self.at_work();
-        let doing = doing.map(|mark| self.turns.doing(mark.conversation, &mark.state));
+        let doing = doing.map(|mark| self.turns.doing(mark));
         match doing {
             Some(Doing::Tool { .. }) => Some(Rim::Runs),
             Some(Doing::Stopped | Doing::Unanswered) => Some(Rim::Stopped),

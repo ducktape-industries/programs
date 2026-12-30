@@ -237,7 +237,7 @@ impl Shelf {
 
     pub fn goes_on_by_itself(&self, update: &Update) -> bool {
         let roles = self.pack.roles.iter().cloned().collect();
-        let is_the_votes = programs_contract::the_votes_alone(&roles, &update.app);
+        let is_the_votes = programs_role::the_votes_alone(&roles, &update.app);
         let goes_by_vote = is_the_votes || self.pack.web(&update.app).is_some();
         let senders = self.senders.as_ref();
         let is_automatic =
@@ -334,7 +334,7 @@ pub async fn catalog(host: Host) -> Result<Catalog, Error> {
 }
 
 pub async fn roster(host: Host, shown: Option<&Pack>) -> Result<Roster, Error> {
-    let (height, programs, views) = host.query(programs_contract::ask::Roster).await?;
+    let (height, programs, views) = host.query(programs_role::ask::Roster).await?;
     let programs = programs.into_iter();
     let programs = programs.map(|entry| (entry.program, entry.code, entry.params));
     let views = views.into_iter();
@@ -358,16 +358,15 @@ pub async fn roster(host: Host, shown: Option<&Pack>) -> Result<Roster, Error> {
     });
     let listed = join_all(listed).await;
     let mut runs: BTreeMap<String, Runs> = listed.into_iter().collect();
-    let names = runs.keys().cloned().collect();
-    let before = host.query(programs_contract::ask::Before { names }).await;
-    for before in before.unwrap_or_default().into_iter().flatten() {
-        if let Some(runs) = runs.get_mut(&before.program) {
-            runs.before = Some(Before {
-                code: schedule_view::code_id(&before.code),
-                time: before.time,
-                undone: before.undone,
-            });
-        }
+    let names: Vec<String> = runs.keys().cloned().collect();
+    let told = schedule_view::all_of_each(&host, &names).await?;
+    for (runs, name) in runs.values_mut().zip(told) {
+        let before = name.and_then(|name| name.before);
+        runs.before = before.map(|before| Before {
+            code: schedule_view::code_id(&before.code),
+            time: before.time,
+            undone: before.undone,
+        });
     }
     Ok(Roster {
         runs,

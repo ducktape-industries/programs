@@ -1,9 +1,12 @@
 use super::*;
-use valset_contract::{Decision, Outcome as Became};
+use validators_role::{Decision, Outcome as Became};
+
+/// Whoever fills the validators' role here.
+const VOTER: &str = "council";
 
 fn vote(outcome: Outcome) -> Receipt {
     Receipt {
-        program: valset_contract::PROGRAM.into(),
+        program: VOTER.into(),
         outcome,
         nested: vec![],
         events: vec![],
@@ -16,8 +19,8 @@ fn voted(voted: Voted) -> Receipt {
     })
 }
 
-fn decision(height: u64, outcome: Became) -> Vec<u8> {
-    abi::encode(&Reply::Decision(Some(Decision { height, outcome })))
+fn decision(height: u64, outcome: Became) -> Option<Decision> {
+    Some(Decision { height, outcome })
 }
 
 fn refusal() -> Error {
@@ -60,11 +63,10 @@ fn a_vote_sent_in_one_act_with_other_ops_is_read_from_its_own_step() {
         })
     };
     let steps = vec![of("halo", vec![]), counted()];
-    let voter = valset_contract::PROGRAM;
     let act = of(abi::bulk::PROGRAM, steps);
-    assert_eq!(of_the_vote(act, voter), Some(counted()));
-    assert_eq!(of_the_vote(counted(), voter), Some(counted()));
-    assert_eq!(of_the_vote(of("halo", vec![]), voter), None);
+    assert_eq!(of_the_vote(act, VOTER), Some(counted()));
+    assert_eq!(of_the_vote(counted(), VOTER), Some(counted()));
+    assert_eq!(of_the_vote(of("halo", vec![]), VOTER), None);
 }
 
 #[test]
@@ -81,12 +83,12 @@ fn passage_does_not_mean_the_change_took_effect() {
         code: "denied".into(),
         why: "room rules are not yours to edit".into(),
     };
-    let vote = decided(&decision(7, refused), 7);
+    let vote = decided(decision(7, refused), 7);
     assert_eq!(vote, RoleVote::ChangeRefused(refusal()));
     assert!(vote.message().contains("room rules are not yours to edit"));
-    assert_eq!(decided(&decision(7, Became::Applied), 7), RoleVote::Applied);
+    assert_eq!(decided(decision(7, Became::Applied), 7), RoleVote::Applied);
     let answered_later = decision(9, Became::Applied);
-    assert_eq!(decided(&answered_later, 7), RoleVote::Applied);
+    assert_eq!(decided(answered_later, 7), RoleVote::Applied);
 }
 
 #[test]
@@ -95,7 +97,7 @@ fn several_at_once_are_applied_once_each_is_and_say_why_one_was_left_out() {
         code: "denied".into(),
         why: "room rules are not yours to edit".into(),
     };
-    let of = |outcomes| decided(&decision(7, Became::Each(outcomes)), 7);
+    let of = |outcomes| decided(decision(7, Became::Each(outcomes)), 7);
     assert_eq!(
         of(vec![Became::Applied, Became::Applied]),
         RoleVote::Applied
@@ -111,12 +113,9 @@ fn a_vote_that_names_the_block_it_was_read_at_is_answered_by_what_others_passed_
         role: "programs".into(),
         op: vec![1],
     };
-    let passed_beside = decision(6, Became::Applied);
-    let stands = |vote: Op| decided(&passed_beside, Cast::of(vote).unwrap().answered_from(7));
-    let read = |read_at| Waits {
-        read_at,
-        motions: vec![abi::encode(&motion())],
-    };
+    let passed_beside = || decision(6, Became::Applied);
+    let stands = |vote: Op| decided(passed_beside(), Cast::of(vote).unwrap().answered_from(7));
+    let read = |read_at| Waits::new(read_at, [motion()]);
     let read_before = read(5).vote(motion());
     let named = Op::VoteSince {
         motion: motion(),
@@ -129,9 +128,8 @@ fn a_vote_that_names_the_block_it_was_read_at_is_answered_by_what_others_passed_
     assert_eq!(stands(read_after), RoleVote::Unknown);
     let opens = Waits::default().vote(motion());
     assert_eq!(opens, Op::Vote(motion()));
-    let bytes = abi::encode(&read_before);
-    assert!(is_role_vote(valset_contract::PROGRAM, &bytes));
-    assert!(!is_role_vote("chat", &bytes));
+    assert!(is_for_a_role(read_before));
+    assert!(!is_for_a_role(Op::Vote(Motion::Door { open: true })));
 }
 
 #[test]
@@ -139,17 +137,17 @@ fn an_unanswered_older_or_missing_decision_is_not_application() {
     for answer in [
         decision(7, Became::Sent),
         decision(6, Became::Applied),
-        abi::encode(&Reply::Decision(None)),
-        vec![],
+        None,
     ] {
-        assert_eq!(decided(&answer, 7), RoleVote::Unknown);
+        assert_eq!(decided(answer, 7), RoleVote::Unknown);
     }
 }
 
 #[test]
 fn votes_are_enough_only_by_as_many_different_validators() {
     use crate::open::Counted;
-    use valset_contract::{Later, Motion, Open, Waiting};
+    use abi::open::{Later, Open};
+    use validators_role::Waiting;
 
     let motion = Motion::Door { open: true };
     let counted = |voters: &[&[u8]]| Counted {
@@ -159,7 +157,7 @@ fn votes_are_enough_only_by_as_many_different_validators() {
             voters: voters.iter().map(|voter| voter.to_vec()).collect(),
             from: Later(None),
         }],
-        read_at: None,
+        read_at: 7,
     };
     let own = [vec![1]];
     let (by_the_reader, by_another) = (counted(&[&[1]]), counted(&[&[2]]));
@@ -173,7 +171,6 @@ fn votes_are_enough_only_by_as_many_different_validators() {
 #[test]
 fn a_computer_is_waited_for_only_by_the_vote_that_seats_it() {
     use crate::open::Vote;
-    use valset_contract::Motion;
 
     let vote = |motion: Motion, voters: usize| Vote {
         id: String::new(),
@@ -183,6 +180,8 @@ fn a_computer_is_waited_for_only_by_the_vote_that_seats_it() {
         request: None,
         unasked: vec![],
         answered_at: None,
+        page: None,
+        nodes: None,
     };
     let key = vec![7];
     let seats = Motion::Promote { key: key.clone() };
@@ -210,48 +209,40 @@ mod asked {
     use crate::open::{Person, Request, Vote};
     use crate::ui::comes_of_it;
     use crate::voters::Voters;
-    use crate::who::Who;
 
-    fn votes_for(manager: Option<&str>, account: Option<u64>) -> Who {
-        Who {
-            name: "garage".to_owned(),
-            manager: manager.map(str::to_owned),
-            votes_by: account,
-        }
+    fn person(name: &str, account: u64) -> Person {
+        let name = name.to_owned();
+        Person { account, name }
     }
 
-    fn ada() -> Who {
-        votes_for(Some("Ada"), Some(9))
+    fn ada() -> Person {
+        person("Ada", 9)
     }
 
-    fn ben() -> Who {
-        votes_for(Some("Ben"), Some(12))
+    fn ben() -> Person {
+        person("Ben", 12)
     }
 
-    /// Whom a press of account 7's asks, where those in `cast` let it have their votes.
-    fn of(validators: &[Who], cast: &[u64]) -> Voters {
-        Voters::of(&validators.iter().collect::<Vec<_>>(), cast)
+    fn cleo() -> Person {
+        person("Cleo", 15)
     }
 
     #[test]
     fn whoever_votes_for_a_validator_is_asked_by_name_and_once() {
-        let stopped = votes_for(Some("Cleo"), None);
-        let voters = of(&[ben(), ada(), ada(), stopped], &[]);
+        let voters = Voters::of(&[ben(), ada(), ada()], &[]);
         let asked = &voters.asked;
         let names: Vec<&str> = asked.people.iter().map(|one| one.name.as_str()).collect();
         assert_eq!((names, asked.votes), (vec!["Ada", "Ben"], 3));
-        let herself = of(&[votes_for(None, Some(9))], &[]);
-        assert_eq!(herself.asked.people[0].name, "garage", "nobody manages it");
     }
 
     #[test]
     fn who_has_to_approve_is_said_as_the_reader_knows_them() {
-        let says =
-            |voters: &[Who], needed, reader| of(voters, &[]).have_to_approve(needed, Some(reader));
+        let says = |votes: &[Person], needed, reader| {
+            Voters::of(votes, &[]).have_to_approve(needed, Some(reader))
+        };
         assert_eq!(says(&[ada()], 1, 7), "Ada has to approve it");
         assert_eq!(says(&[ada()], 1, 9), "You approve it yourself");
-        let cleo = votes_for(Some("Cleo"), Some(15));
-        let three = [ada(), ben(), cleo];
+        let three = [ada(), ben(), cleo()];
         assert_eq!(says(&three, 2, 7), "2 of these 3 have to approve it");
         assert_eq!(says(&three, 3, 7), "All of these people have to approve it");
         let twice = [ada(), ada(), ben()];
@@ -262,7 +253,7 @@ mod asked {
 
     #[test]
     fn a_press_says_whom_it_asks_and_that_nothing_changes_before() {
-        let says = |voters: &[Who], reader| comes_of_it(&of(voters, &[]), 1, Some(reader));
+        let says = |votes: &[Person], reader| comes_of_it(&Voters::of(votes, &[]), 1, Some(reader));
         let then = "Once it is approved, it happens by itself.";
         let asked = |asked: &str| format!("Nothing changes yet. {asked} {then}");
         let ada_is = "Ada gets a request in Approvals.";
@@ -274,9 +265,7 @@ mod asked {
 
     #[test]
     fn whose_votes_come_with_the_press_is_asked_for_nothing_and_enough_of_them_pass_it_at_once() {
-        let cleo = votes_for(Some("Cleo"), Some(15));
-        let three = [ada(), ben(), cleo];
-        let one_agreed = of(&three, &[9]);
+        let one_agreed = Voters::of(&[ada(), ben(), cleo()], &[9]);
         let approve = |needed| one_agreed.have_to_approve(needed, Some(7));
         assert_eq!(approve(2), "1 of these 2 has to approve it");
         assert_eq!(approve(3), "All of these people have to approve it");
@@ -291,10 +280,7 @@ mod asked {
 
     #[test]
     fn a_vote_was_declined_once_nobody_is_left_to_answer() {
-        let person = |account| Person {
-            account,
-            name: "Ada".to_owned(),
-        };
+        let person = |account| person("Ada", account);
         let vote = |waits_on: &[u64], declined: &[u64]| Vote {
             id: String::new(),
             motion: Vec::new(),
@@ -308,6 +294,8 @@ mod asked {
             }),
             unasked: Vec::new(),
             answered_at: None,
+            page: None,
+            nodes: None,
         };
         assert!(vote(&[], &[9]).was_declined());
         assert!(!vote(&[12], &[9]).was_declined());

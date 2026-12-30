@@ -7,7 +7,7 @@ use ::program::{BlobId, Error, ExecCtx, Outcome, QueryCtx, Reply as Wanted, unau
 use crosspond_trait::LinkId;
 use protocol::Peer;
 use release_protocol::{Bundled, What};
-use scheduler_contract::{RunRefused, When};
+use scheduler_role::{RunRefused, When};
 use store::{PageRequest, PageResponse};
 
 use crate::codes::{self, Codes};
@@ -269,18 +269,18 @@ pub(crate) fn ask_once_whole(ctx: &ExecCtx, key: Channel) -> Result<(), Error> {
     }
     let env = ctx.env();
     let (link, channel) = key;
-    let asks = scheduler_contract::Op::ScheduleTold {
+    let asks = scheduler_role::Op::Book {
         when: When::Height(env.height + 1),
         target: env.program.clone(),
         payload: abi::encode(&Op::AskForVotes {
             link,
             channel: channel.clone(),
         }),
-        told: RunRefused::told_as(|refused| Op::NotAsked {
+        told: Some(RunRefused::told_as(|refused| Op::NotAsked {
             link,
             channel,
             refused,
-        }),
+        })),
     };
     let scheduler = env.role(abi::role::SCHEDULER)?.clone();
     ctx.emit(scheduler, &asks, Wanted::None);
@@ -406,7 +406,8 @@ fn ask(
     let lines = [asks.note(says), offers.unwrap_or_default()];
     let lines: Vec<String> = lines.into_iter().filter(|line| !line.is_empty()).collect();
     let note = lines.join("\n");
-    let ask = valset_contract::Op::Ask { motion, note };
+    let from = None;
+    let ask = validators_role::Op::Propose { motion, note, from };
     let valset = ctx.env().role(abi::role::VALIDATORS)?.clone();
     let id = ctx.emit(valset, &ask, Wanted::Wanted);
     let (link, channel) = key.clone();

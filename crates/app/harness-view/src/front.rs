@@ -9,7 +9,7 @@ use harness_contract::Op;
 use view::design::{Hand, HandOver, Moves, Stand};
 use view::faces::Wearer;
 use view::prelude::*;
-use working_view::asks::{self, Ask, Asked, AskedHand, Pressed, icon_of};
+use working_view::asks::{self, Ask, Asked, AskedHand, Pressed};
 use working_view::{AtWork, Busy, Hold, On};
 
 use crate::Agents;
@@ -553,7 +553,10 @@ impl Agents {
             ),
         };
         let icon = match at {
-            Some(place) => icon_of(&place.address().resource.program),
+            Some(place) => {
+                let shown_by = crate::places::shown_by(place, self.keeps_rooms.program());
+                self.kinds().icon(&shown_by)
+            }
             None => "message-square",
         };
         let waits = hold.map(|hold| match hold {

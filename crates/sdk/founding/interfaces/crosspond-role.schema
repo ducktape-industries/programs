@@ -1,0 +1,1338 @@
+{
+  "declaration": "Interface<Op, Query, Reply, Returns<Op>>",
+  "definitions": [
+    [
+      "()",
+      {
+        "primitive": 0
+      }
+    ],
+    [
+      "Coordinator",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "key",
+                "Vec<u8>"
+              ],
+              [
+                "at",
+                "String"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Coordinators",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "sequence",
+                "u64"
+              ],
+              [
+                "list",
+                "Vec<Coordinator>"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Feature<crosspond/cards>",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "op BringCard",
+                "()"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Feature<crosspond/ending>",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "op CloseAll",
+                "()"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Feature<crosspond/like>",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "op OpenLike",
+                "()"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Feature<crosspond/meeting>",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "query Meets",
+                "()"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Feature<crosspond/offered>",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "op Seek",
+                "()"
+              ],
+              [
+                "query Unlinked",
+                "()"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Feature<crosspond/untold>",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "query Untold",
+                "()"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Feature<crosspond/visiting>",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "op Send",
+                "()"
+              ],
+              [
+                "query Link",
+                "()"
+              ],
+              [
+                "query Status",
+                "()"
+              ],
+              [
+                "query To",
+                "()"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Features<crosspond>",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "crosspond/visiting",
+                "Feature<crosspond/visiting>"
+              ],
+              [
+                "crosspond/cards",
+                "Feature<crosspond/cards>"
+              ],
+              [
+                "crosspond/offered",
+                "Feature<crosspond/offered>"
+              ],
+              [
+                "crosspond/like",
+                "Feature<crosspond/like>"
+              ],
+              [
+                "crosspond/meeting",
+                "Feature<crosspond/meeting>"
+              ],
+              [
+                "crosspond/ending",
+                "Feature<crosspond/ending>"
+              ],
+              [
+                "crosspond/untold",
+                "Feature<crosspond/untold>"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Holder",
+      {
+        "enum": {
+          "tag_width": 1,
+          "variants": [
+            [
+              0,
+              "Vote",
+              "Holder__Vote"
+            ],
+            [
+              1,
+              "Account",
+              "Holder__Account"
+            ],
+            [
+              2,
+              "Accounts",
+              "Holder__Accounts"
+            ]
+          ]
+        }
+      }
+    ],
+    [
+      "Holder__Account",
+      {
+        "struct": {
+          "fields": {
+            "unnamed_fields": [
+              "u64"
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Holder__Accounts",
+      {
+        "struct": {
+          "fields": {
+            "unnamed_fields": [
+              "Vec<u64>"
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Holder__Vote",
+      {
+        "struct": {
+          "fields": "empty"
+        }
+      }
+    ],
+    [
+      "Interface<Op, Query, Reply, Returns<Op>>",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "op",
+                "Op"
+              ],
+              [
+                "query",
+                "Query"
+              ],
+              [
+                "reply",
+                "Reply"
+              ],
+              [
+                "returns",
+                "Returns<Op>"
+              ],
+              [
+                "reads_for",
+                "u64"
+              ],
+              [
+                "features",
+                "Features<crosspond>"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Link",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "network",
+                "[u8; 32]"
+              ],
+              [
+                "peer",
+                "Option<u64>"
+              ],
+              [
+                "name",
+                "String"
+              ],
+              [
+                "epoch_length",
+                "u64"
+              ],
+              [
+                "trusted",
+                "u64"
+              ],
+              [
+                "header",
+                "Option<u64>"
+              ],
+              [
+                "next_in",
+                "u64"
+              ],
+              [
+                "next_out",
+                "u64"
+              ],
+              [
+                "refused",
+                "Option<String>"
+              ],
+              [
+                "closed",
+                "bool"
+              ],
+              [
+                "validators",
+                "Vec<Vec<u8>>"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Listed",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "link",
+                "u64"
+              ],
+              [
+                "network",
+                "[u8; 32]"
+              ],
+              [
+                "name",
+                "String"
+              ],
+              [
+                "closed",
+                "bool"
+              ],
+              [
+                "refused",
+                "Option<String>"
+              ],
+              [
+                "roles",
+                "Vec<String>"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Op",
+      {
+        "enum": {
+          "tag_width": 1,
+          "variants": [
+            [
+              2,
+              "Close",
+              "Op__Close"
+            ],
+            [
+              4,
+              "Send",
+              "Op__Send"
+            ],
+            [
+              60,
+              "BringCard",
+              "Op__BringCard"
+            ],
+            [
+              67,
+              "Seek",
+              "Op__Seek"
+            ],
+            [
+              68,
+              "CloseAll",
+              "Op__CloseAll"
+            ],
+            [
+              71,
+              "OpenLike",
+              "Op__OpenLike"
+            ]
+          ]
+        }
+      }
+    ],
+    [
+      "Op__BringCard",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "account",
+                "u64"
+              ],
+              [
+                "after",
+                "Option<u64>"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Op__Close",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "link",
+                "u64"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Op__CloseAll",
+      {
+        "struct": {
+          "fields": "empty"
+        }
+      }
+    ],
+    [
+      "Op__OpenLike",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "role",
+                "String"
+              ],
+              [
+                "like",
+                "Vec<String>"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Op__Seek",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "network",
+                "[u8; 32]"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Op__Send",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "to",
+                "u64"
+              ],
+              [
+                "port",
+                "String"
+              ],
+              [
+                "op",
+                "Vec<u8>"
+              ],
+              [
+                "deadline",
+                "Option<u64>"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Open<Unlinked>",
+      {
+        "sequence": {
+          "elements": "u8",
+          "length_range": {
+            "end": 4294967295,
+            "start": 0
+          },
+          "length_width": 4
+        }
+      }
+    ],
+    [
+      "Option<Coordinators>",
+      {
+        "enum": {
+          "tag_width": 1,
+          "variants": [
+            [
+              0,
+              "None",
+              "()"
+            ],
+            [
+              1,
+              "Some",
+              "Coordinators"
+            ]
+          ]
+        }
+      }
+    ],
+    [
+      "Option<Link>",
+      {
+        "enum": {
+          "tag_width": 1,
+          "variants": [
+            [
+              0,
+              "None",
+              "()"
+            ],
+            [
+              1,
+              "Some",
+              "Link"
+            ]
+          ]
+        }
+      }
+    ],
+    [
+      "Option<Open<Unlinked>>",
+      {
+        "enum": {
+          "tag_width": 1,
+          "variants": [
+            [
+              0,
+              "None",
+              "()"
+            ],
+            [
+              1,
+              "Some",
+              "Open<Unlinked>"
+            ]
+          ]
+        }
+      }
+    ],
+    [
+      "Option<Status>",
+      {
+        "enum": {
+          "tag_width": 1,
+          "variants": [
+            [
+              0,
+              "None",
+              "()"
+            ],
+            [
+              1,
+              "Some",
+              "Status"
+            ]
+          ]
+        }
+      }
+    ],
+    [
+      "Option<String>",
+      {
+        "enum": {
+          "tag_width": 1,
+          "variants": [
+            [
+              0,
+              "None",
+              "()"
+            ],
+            [
+              1,
+              "Some",
+              "String"
+            ]
+          ]
+        }
+      }
+    ],
+    [
+      "Option<u32>",
+      {
+        "enum": {
+          "tag_width": 1,
+          "variants": [
+            [
+              0,
+              "None",
+              "()"
+            ],
+            [
+              1,
+              "Some",
+              "u32"
+            ]
+          ]
+        }
+      }
+    ],
+    [
+      "Option<u64>",
+      {
+        "enum": {
+          "tag_width": 1,
+          "variants": [
+            [
+              0,
+              "None",
+              "()"
+            ],
+            [
+              1,
+              "Some",
+              "u64"
+            ]
+          ]
+        }
+      }
+    ],
+    [
+      "Query",
+      {
+        "enum": {
+          "tag_width": 1,
+          "variants": [
+            [
+              0,
+              "Link",
+              "Query__Link"
+            ],
+            [
+              3,
+              "Status",
+              "Query__Status"
+            ],
+            [
+              9,
+              "Holder",
+              "Query__Holder"
+            ],
+            [
+              14,
+              "To",
+              "Query__To"
+            ],
+            [
+              33,
+              "Meets",
+              "Query__Meets"
+            ],
+            [
+              41,
+              "Links",
+              "Query__Links"
+            ],
+            [
+              44,
+              "Untold",
+              "Query__Untold"
+            ],
+            [
+              50,
+              "Unlinked",
+              "Query__Unlinked"
+            ]
+          ]
+        }
+      }
+    ],
+    [
+      "Query__Holder",
+      {
+        "struct": {
+          "fields": "empty"
+        }
+      }
+    ],
+    [
+      "Query__Link",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "link",
+                "u64"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Query__Links",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "after",
+                "Option<u64>"
+              ],
+              [
+                "limit",
+                "Option<u32>"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Query__Meets",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "link",
+                "u64"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Query__Status",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "to",
+                "u64"
+              ],
+              [
+                "seq",
+                "u64"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Query__To",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "network",
+                "[u8; 32]"
+              ],
+              [
+                "after",
+                "Option<u64>"
+              ],
+              [
+                "limit",
+                "Option<u32>"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Query__Unlinked",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "network",
+                "[u8; 32]"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Query__Untold",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "after",
+                "Option<u64>"
+              ],
+              [
+                "limit",
+                "Option<u32>"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Refusal",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "reason",
+                "String"
+              ],
+              [
+                "sentence",
+                "String"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Reply",
+      {
+        "enum": {
+          "tag_width": 1,
+          "variants": [
+            [
+              0,
+              "Link",
+              "Reply__Link"
+            ],
+            [
+              3,
+              "Status",
+              "Reply__Status"
+            ],
+            [
+              8,
+              "Linked",
+              "Reply__Linked"
+            ],
+            [
+              9,
+              "Holder",
+              "Reply__Holder"
+            ],
+            [
+              32,
+              "Meeting",
+              "Reply__Meeting"
+            ],
+            [
+              39,
+              "Links",
+              "Reply__Links"
+            ],
+            [
+              46,
+              "Unlinked",
+              "Reply__Unlinked"
+            ]
+          ]
+        }
+      }
+    ],
+    [
+      "Reply__Holder",
+      {
+        "struct": {
+          "fields": {
+            "unnamed_fields": [
+              "Holder"
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Reply__Link",
+      {
+        "struct": {
+          "fields": {
+            "unnamed_fields": [
+              "Option<Link>"
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Reply__Linked",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "links",
+                "Vec<u64>"
+              ],
+              [
+                "next",
+                "Option<u64>"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Reply__Links",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "links",
+                "Vec<Listed>"
+              ],
+              [
+                "next",
+                "Option<u64>"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Reply__Meeting",
+      {
+        "struct": {
+          "fields": {
+            "unnamed_fields": [
+              "Option<Coordinators>"
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Reply__Status",
+      {
+        "struct": {
+          "fields": {
+            "unnamed_fields": [
+              "Option<Status>"
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Reply__Unlinked",
+      {
+        "struct": {
+          "fields": {
+            "unnamed_fields": [
+              "Option<Open<Unlinked>>"
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Result<Vec<u8>, Refusal>",
+      {
+        "enum": {
+          "tag_width": 1,
+          "variants": [
+            [
+              1,
+              "Ok",
+              "Vec<u8>"
+            ],
+            [
+              0,
+              "Err",
+              "Refusal"
+            ]
+          ]
+        }
+      }
+    ],
+    [
+      "Returns<Op>",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "Send",
+                "u64"
+              ],
+              [
+                "Seek",
+                "Tried"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Status",
+      {
+        "enum": {
+          "tag_width": 1,
+          "variants": [
+            [
+              0,
+              "Pending",
+              "Status__Pending"
+            ],
+            [
+              1,
+              "Refused",
+              "Status__Refused"
+            ],
+            [
+              2,
+              "Done",
+              "Status__Done"
+            ],
+            [
+              3,
+              "Closed",
+              "Status__Closed"
+            ]
+          ]
+        }
+      }
+    ],
+    [
+      "Status__Closed",
+      {
+        "struct": {
+          "fields": "empty"
+        }
+      }
+    ],
+    [
+      "Status__Done",
+      {
+        "struct": {
+          "fields": {
+            "unnamed_fields": [
+              "Result<Vec<u8>, Refusal>"
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Status__Pending",
+      {
+        "struct": {
+          "fields": "empty"
+        }
+      }
+    ],
+    [
+      "Status__Refused",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "reason",
+                "String"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "String",
+      {
+        "sequence": {
+          "elements": "u8",
+          "length_range": {
+            "end": 4294967295,
+            "start": 0
+          },
+          "length_width": 4
+        }
+      }
+    ],
+    [
+      "Tried",
+      {
+        "enum": {
+          "tag_width": 1,
+          "variants": [
+            [
+              0,
+              "Linked",
+              "Tried__Linked"
+            ],
+            [
+              1,
+              "Failed",
+              "Tried__Failed"
+            ]
+          ]
+        }
+      }
+    ],
+    [
+      "Tried__Failed",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "why",
+                "String"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Tried__Linked",
+      {
+        "struct": {
+          "fields": {
+            "unnamed_fields": [
+              "u64"
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Unlinked",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "name",
+                "String"
+              ],
+              [
+                "why",
+                "Option<String>"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Vec<Coordinator>",
+      {
+        "sequence": {
+          "elements": "Coordinator",
+          "length_range": {
+            "end": 4294967295,
+            "start": 0
+          },
+          "length_width": 4
+        }
+      }
+    ],
+    [
+      "Vec<Listed>",
+      {
+        "sequence": {
+          "elements": "Listed",
+          "length_range": {
+            "end": 4294967295,
+            "start": 0
+          },
+          "length_width": 4
+        }
+      }
+    ],
+    [
+      "Vec<String>",
+      {
+        "sequence": {
+          "elements": "String",
+          "length_range": {
+            "end": 4294967295,
+            "start": 0
+          },
+          "length_width": 4
+        }
+      }
+    ],
+    [
+      "Vec<Vec<u8>>",
+      {
+        "sequence": {
+          "elements": "Vec<u8>",
+          "length_range": {
+            "end": 4294967295,
+            "start": 0
+          },
+          "length_width": 4
+        }
+      }
+    ],
+    [
+      "Vec<u64>",
+      {
+        "sequence": {
+          "elements": "u64",
+          "length_range": {
+            "end": 4294967295,
+            "start": 0
+          },
+          "length_width": 4
+        }
+      }
+    ],
+    [
+      "Vec<u8>",
+      {
+        "sequence": {
+          "elements": "u8",
+          "length_range": {
+            "end": 4294967295,
+            "start": 0
+          },
+          "length_width": 4
+        }
+      }
+    ],
+    [
+      "[u8; 32]",
+      {
+        "sequence": {
+          "elements": "u8",
+          "length_range": {
+            "end": 32,
+            "start": 32
+          },
+          "length_width": 0
+        }
+      }
+    ],
+    [
+      "bool",
+      {
+        "primitive": 1
+      }
+    ],
+    [
+      "u32",
+      {
+        "primitive": 4
+      }
+    ],
+    [
+      "u64",
+      {
+        "primitive": 8
+      }
+    ],
+    [
+      "u8",
+      {
+        "primitive": 1
+      }
+    ]
+  ]
+}

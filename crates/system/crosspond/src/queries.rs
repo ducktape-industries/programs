@@ -9,13 +9,13 @@ use crate::rules::open_links;
 use crate::state::{
     AWAITED, CARDS, CARRIAGES, CLAIMS, DOOR, EVERY_LINK, GENESIS, HALOS, HEARD, HEARING, HOLDER,
     HOME, JOINED, LINKED, LINKS, LOWS, LinkRow, OFFERED, OFFERS, OUTBOX, PEER_READS, PEOPLE,
-    PERIODS, PORTS, RECEIPTS, RECORDING, RECORDS, RELAYS, SINCE, SPOKEN, STATUSES, STUCK, TAKES,
-    TO, UNCLAIMED, UNRECORDED, UNSPOKEN, UNTOLD, UNWRITTEN,
+    PERIODS, PORTS, REACHING, RECEIPTS, RECORDING, RECORDS, RELAYS, SINCE, SPOKEN, STATUSES, STUCK,
+    TAKES, TO, UNCLAIMED, UNRECORDED, UNSPOKEN, UNTOLD, UNWRITTEN,
 };
 use crate::{
     AccountNumber, Anchor, Cards, Carriage, Crossing, Door, EveryLink, Genesis, Hears, Holder,
     Link, LinkId, Listed, MAX_PAGE, NetworkId, OpenedBy, Packet, Receipt, Relay, RoleFrom, Status,
-    Tie, TrustPeriod, Version, Way,
+    Tie, TrustPeriod, Unlinked, Version, Way,
 };
 use abi::BlobId;
 use abi::open::Open;
@@ -38,7 +38,7 @@ pub(crate) fn section_of_role(
     role: &str,
     name: &str,
 ) -> Result<Option<Vec<u8>>, Error> {
-    use programs_contract::{Query, Reply};
+    use programs_role::{Query, Reply};
     let env = ctx.env();
     let Some(program) = env.roles.get(role).cloned() else {
         return Ok(None);
@@ -598,6 +598,25 @@ pub(crate) fn role_from(
     }
     let decided = TAKES.has(ctx, &(network, role));
     Ok(RoleFrom { open, decided })
+}
+
+/// What the founding offered to link with, until a link to it is open.
+pub(crate) fn unlinked(
+    ctx: &QueryCtx,
+    network: NetworkId,
+) -> Result<Option<Open<Unlinked>>, Error> {
+    let Some(offer) = OFFERED.get(ctx, &network)? else {
+        return Ok(None);
+    };
+    if !open_links(ctx, network)?.is_empty() {
+        return Ok(None);
+    }
+    let reaching = REACHING.get(ctx, &network)?;
+    let unlinked = Unlinked {
+        name: offer.name,
+        why: reaching.and_then(|reaching| reaching.why),
+    };
+    Ok(Some(unlinked.into()))
 }
 
 pub(crate) fn linked_with(ctx: &QueryCtx, network: NetworkId) -> Result<Option<Tie>, Error> {

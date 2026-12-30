@@ -1,7 +1,7 @@
 //! The sessions of the opened task: each agent conversation held for it or linked to it, a page at a
 //! time, how it stands, and what a working one's turn is doing. They move at every step of a turn, so
 //! they are drawn apart from the rest of the task.
-use agents_trait::Standing as Session;
+use agents_trait::Work as Session;
 use view::design::{Further, rem, space};
 use view::prelude::*;
 use view::{Div, FontWeight, Memo, Paged, Stateful};
@@ -32,8 +32,9 @@ impl Sessions {
     fn of(chain: String, task: u32, cx: &mut Context<Self>) -> Self {
         cx.observe_self(|sessions, _, cx| sessions.follow(cx))
             .detach();
+        let on = chain.clone();
         let bound = Paged::new(
-            move |reading, after| here_page(reading.host(), task, after),
+            move |reading, after| here_page(reading.host(), on.clone(), task, after),
             |sessions: &mut Self| sessions.here.as_mut(),
             cx,
         );
@@ -240,8 +241,7 @@ fn line(
     let facts = [
         Some(say!(session_conversation, conversation = row.conversation)),
         row.model.clone(),
-        row.moved
-            .map(|last| say!(last_active_last, last = design::date(last))),
+        (sessions.turns.moved(row)).map(|last| say!(last_active_last, last = design::date(last))),
     ];
     let facts: Vec<String> = facts.into_iter().flatten().collect();
     let heard = design::heard([name.clone(), standing.words(), facts.join(", ")]);

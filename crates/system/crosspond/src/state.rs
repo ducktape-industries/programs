@@ -27,7 +27,7 @@
 //! those that run crosspond.
 use abi::open::Open;
 use abi::{BlobId, Refusal};
-use awaits_contract::WorkEnd;
+use awaits_role::WorkEnd;
 use borsh::{BorshDeserialize, BorshSchema, BorshSerialize};
 use store::{Indexed, Item, Map, Set};
 

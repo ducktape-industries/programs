@@ -8,7 +8,7 @@ use std::process::{Command, Output};
 
 use abi::began::FIRST;
 use borsh::{BorshDeserialize, BorshSchema, BorshSerialize};
-use halo_contract::{Capability, Genesis, Grants};
+use halo_role::{Capability, Genesis, Grants};
 use pack::{
     Built, DESCRIBE_SECTION, SOURCE_SECTION, Source, VIEW_SECTION, WARNING_SECTION, section,
 };

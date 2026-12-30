@@ -1,12 +1,10 @@
 //! What an address's mail is encrypted under: the current version of its mailbox's key at the role
 //! `encryption`. Until a device of its readers made the first, it is the last key the mailbox had of its
 //! own, which ends when somebody or some device that held it leaves.
-use ::program::{
-    AccountNumber, Error, ExecCtx, QueryCtx, invalid, stale, unexpected_reply, wrong_state,
-};
-use encryption_contract::chain::{self, Encryption};
-use encryption_contract::{KEY_BEHIND, Key, Resource, in_thing};
-use identity_contract::{Query as Identity, Reply as Known};
+use ::program::{AccountNumber, Error, ExecCtx, QueryCtx, invalid, stale, wrong_state};
+use encryption_role::chain::{self, Encryption};
+use encryption_role::{KEY_BEHIND, Key, Resource, in_thing};
+use identity_role::{Reference, ask};
 
 use crate::program::Email;
 use crate::state::MailboxRow;
@@ -67,11 +65,12 @@ pub(crate) fn taking(
 }
 
 fn departed(ctx: &QueryCtx, accounts: Vec<AccountNumber>) -> Result<Vec<u64>, Error> {
-    let identity = ctx.env().role(abi::role::IDENTITY)?.clone();
-    match ctx.query(&identity, &Identity::Departures { accounts })? {
-        Known::Departures(counts) => Ok(counts),
-        other => Err(unexpected_reply(&identity, "Departures", &other)),
-    }
+    let are = accounts.into_iter().map(Reference::Account).collect();
+    let known = ctx.ask_role(ask::Who { are })?;
+    let read = known.into_iter().map(|one| one.and_then(|one| one.read()));
+    Ok(read
+        .map(|one| one.map_or(0, |one| one.departures))
+        .collect())
 }
 
 fn taking_by_its_own(ctx: &QueryCtx, row: &MailboxRow) -> Result<Taking, Error> {

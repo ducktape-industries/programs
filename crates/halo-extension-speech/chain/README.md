@@ -105,6 +105,10 @@ the vote names there; a network founds speech with no params. Every query is ans
 `offer` in `Open` is an age file sealed to `node` (a plain offer is refused), and `to` the 32-byte X25519 key the answer is
 sealed to.
 
+Speech fills the seat `voice-agents` (`crates/traits/voice-agents`). The screen of a call finds it there, offers to bring an
+agent in only while some program fills the role, and frames that program's own screen in the call. A network that puts
+another program at the role changes nothing in the call's.
+
 ## A session's own place
 
 What the agent is asked in a call, and what it answers, is said in a conversation. A call made from a

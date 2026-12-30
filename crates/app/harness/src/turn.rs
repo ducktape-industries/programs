@@ -4,7 +4,7 @@
 //! answering its place.
 use ::messaging_trait::Hears;
 use ::program::Error;
-use identity_contract::{AccountNumber, Standing};
+use identity_role::{AccountNumber, Standing};
 
 /// What an account is, as the turn tells accounts apart: identity's `Nature`, which for a linked
 /// network's account is what that network's card says.

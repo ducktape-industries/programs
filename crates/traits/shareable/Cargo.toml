@@ -7,10 +7,10 @@ license.workspace = true
 [dependencies]
 abi = { workspace = true }
 # whether a read list keeps strangers from the program
-access-contract = { path = "../../system/access/contract" }
+access-role = { path = "../../roles/access" }
 borsh = { workspace = true }
 # what the key a query is signed by opens, and whose account asks
-identity-contract = { path = "../../system/identity/contract" }
+identity-role = { path = "../../roles/identity" }
 program = { path = "../../sdk/program" }
 
 [build-dependencies]

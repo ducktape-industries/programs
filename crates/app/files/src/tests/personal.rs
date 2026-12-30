@@ -1,7 +1,7 @@
 use super::*;
 use crate::delivery::{Envelope, FolderKey, Grant, Kem, Recipient, Rotation};
 use crate::state::COMMITS;
-use identity_contract::mock::{Roster, identity_role};
+use identity_role::mock::{Roster, identity_role};
 use std::rc::Rc;
 
 mod updates;
@@ -32,17 +32,21 @@ impl Devices {
         let joined = moved.clone();
         let departures = Rc::new(Cell::new(0));
         let count = departures.clone();
-        let mut roster = Roster::default();
+        let mut roster = Roster::users([1]);
         roster.keys.insert(LAPTOP.into(), 1);
         roster.keys.insert(PHONE.into(), 1);
         let registry = MockHost::role(abi::role::IDENTITY);
         host.borrow_mut().siblings.insert(
             registry,
             Box::new(move |_, request| {
-                use identity_contract::{Query, Reply};
+                use identity_role::{Known, Query, Reply};
                 match abi::decode(request).unwrap() {
-                    Query::Departed { account: 1 } => {
-                        Ok(abi::encode(&Reply::Departed(count.get())))
+                    Query::Who { are } if are == [identity_role::Reference::Account(1)] => {
+                        let known = Known {
+                            departures: count.get(),
+                            ..Known::from(roster.profiles[&1].clone())
+                        };
+                        Ok(abi::encode(&Reply::Known(vec![Some(known.into())])))
                     }
                     Query::Generation { key } => {
                         let generation = if key == PHONE {
@@ -499,7 +503,7 @@ fn a_device_that_changed_its_signing_key_replaces_the_folder_key_it_still_holds(
 
 #[test]
 fn a_device_that_asked_for_a_folders_key_hears_what_became_of_it() {
-    use awaits_contract::{Op as Told, WorkWent};
+    use awaits_role::{Op as Told, WorkWent};
     let devices = Devices::new();
     let ends = || -> Vec<WorkWent> {
         let sent = devices.host.take_emissions().into_iter();

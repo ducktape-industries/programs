@@ -2,9 +2,8 @@
 //! (valset's README, "Make a computer a validator, or take it out"): an account the reader manages for it, the consent that
 //! computer's own key signs there, and its key on the account.
 use abi::hex;
-use identity_contract::{Account, Consent, Contract as Identity, Kind, Op, Standing};
+use identity_role::{Consent, Known, Standing, Which, act, ask};
 use serde::Deserialize;
-use valset_contract::Contract as Valset;
 use view::Ended;
 use view::accounts::Holder;
 use view::prelude::*;
@@ -52,25 +51,24 @@ pub(crate) fn command(account: u64) -> String {
 /// The account made for `computer` before, so that a page left halfway goes on where it was, or a new one.
 async fn account(host: Host, manager: u64, computer: Vec<u8>) -> Result<u64, String> {
     let name = name(&computer);
-    let managed = host.query_all(|page| identity_contract::ask::Managed { by: manager, page });
+    let managed = host.query_all(|page| ask::Find {
+        which: Which::ManagedBy(manager),
+        page,
+    });
     let managed = managed
         .await
         .map_err(|refused| design::sentence(&refused))?;
-    let is_its = |account: &&Account| {
-        let acts = matches!(
-            account.kind(),
-            Kind::Program {
-                standing: Standing::Active,
-                ..
-            }
-        );
-        acts & (account.card.name == name)
-    };
-    if let Some(made) = managed.iter().find(is_its) {
+    let is_its = |known: &Known| (known.standing == Standing::Active) & (known.name == name);
+    let mut managed = managed.iter().filter_map(|known| known.read());
+    if let Some(made) = managed.find(is_its) {
         return Ok(made.number);
     }
-    let answer = host.ask::<Submit<Identity>>(Op::CreateAgent { name }).await;
-    let ended = host.ended(identity_contract::PROGRAM, answer).await;
+    let makes = act::MakeAgent {
+        name,
+        manager: None,
+        changes: Vec::new(),
+    };
+    let ended = host.act(makes).await;
     match &ended {
         Ended::Applied(made) => {
             abi::decode(made).map_err(|_| say!(account_was_made_for_it).to_owned())
@@ -105,26 +103,17 @@ fn consent(pasted: &str, computer: &[u8], account: u64) -> Result<Consent, Strin
     })
 }
 
-/// Puts the key on its account, then has valset ask the reader for the votes that are open: one from
-/// before it took that from a voter asks from the next vote on.
 async fn taken(host: Host, consent: Consent) -> Result<String, Undone> {
-    let add = Op::AddKey {
+    let add = act::AddKey {
         scheme: abi::Scheme::Ed25519,
         label: Some(LABEL.to_owned()),
         consent,
     };
-    let answer = host.ask::<Submit<Identity>>(add).await;
-    let ended = host.ended(identity_contract::PROGRAM, answer).await;
-    if let Some(undone) = Undone::at_the_end(&ended) {
-        return Err(undone);
+    let ended = host.act(add).await;
+    match Undone::at_the_end(&ended) {
+        Some(undone) => Err(undone),
+        None => Ok(say!(you_vote_for_this_computer_now).to_owned()),
     }
-    let tells = valset_contract::Op::TellAsked { after: None };
-    let answer = host.ask::<Submit<Valset>>(tells).await;
-    let ended = host.ended(valset_contract::PROGRAM, answer).await;
-    Ok(match ended {
-        Ended::Applied(_) => say!(you_vote_for_this_computer).to_owned(),
-        _ => say!(you_vote_for_this_computer_now).to_owned(),
-    })
 }
 
 impl Taking {
@@ -151,7 +140,7 @@ impl Nodes {
     }
 
     pub(crate) fn begin_taking(&mut self, computer: Vec<u8>, cx: &mut Context<Self>) {
-        let Some(reader) = self.storages.reader else {
+        let Some(reader) = self.reader.account else {
             return;
         };
         let made = account(cx.host(), reader, computer.clone());

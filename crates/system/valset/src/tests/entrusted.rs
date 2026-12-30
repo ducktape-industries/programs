@@ -1,5 +1,5 @@
-//! Votes people entrusted to someone, on a network with identity itself seated: Ada manages one
-//! validator and an agent, Bob two validators, and nobody the fourth.
+//! Votes people entrusted to someone or came to while they were open, on a network with identity itself
+//! seated: Ada manages one validator and an agent, Bob two validators, and nobody the fourth.
 use ::program::{Blob, BlobId, MockChain, Scheme, interface_code};
 use abi::kernel::identity::Ask::RegisterProgram;
 use approvals::State;
@@ -12,10 +12,13 @@ use super::asked::{
 use super::*;
 use crate::Limits;
 
+const CAROLS: u8 = 22;
 const NOBODYS: u8 = 4;
 const ADAS_FACE: u8 = 30;
 const HARNESS: &str = "harness";
 const SETTLED: u64 = 3;
+/// The blocks identity's word takes to valset, and valset's to whoever is asked.
+const HEARD: u64 = 8;
 
 struct Town {
     chain: MockChain,
@@ -26,6 +29,7 @@ struct Town {
 
 fn seated() -> MockChain {
     let roles = MockHost::roles_with(abi::role::APPROVALS, approvals::PROGRAM);
+    let roles = MockHost::roles_and(roles, subscriptions_trait::NAME, subscriptions::PROGRAM);
     let mut chain = MockChain::founded(roles);
     chain.seat_awaiting::<identity::Identity>(identity::PROGRAM);
     chain.seat_awaiting::<Valset>(crate::PROGRAM);
@@ -33,9 +37,15 @@ fn seated() -> MockChain {
     chain.seat::<approvals::Approvals>(approvals::PROGRAM);
     chain.seat::<awaits::Awaits>(awaits::PROGRAM);
     chain.seat::<scheduler::Scheduler>(scheduler::PROGRAM);
+    chain.seat::<subscriptions::Subscriptions>(subscriptions::PROGRAM);
     let mut host = chain.host(identity::PROGRAM).borrow_mut();
     host.verifier = Some(Box::new(|_, _, _, _, _| true));
-    let lists_no_computer = |_: Env, _: &[u8]| Ok(abi::encode(&halo_contract::Reply::Node(None)));
+    let lists_no_computer = |_: Env, _: &[u8]| {
+        Ok(abi::encode(&halo_role::Reply::Computers {
+            computers: Vec::new(),
+            next: None,
+        }))
+    };
     let halo = MockHost::role(abi::role::HALO);
     host.siblings.insert(halo, Box::new(lists_no_computer));
     // A chain with no roster names this one code for every program on it.
@@ -54,6 +64,8 @@ fn network() -> Town {
         crate::PROGRAM,
         approvals::PROGRAM,
         scheduler::PROGRAM,
+        subscriptions::PROGRAM,
+        identity::PROGRAM,
         HARNESS,
     ] {
         let register = RegisterProgram {
@@ -68,14 +80,8 @@ fn network() -> Town {
         settings::named(Some(Limits::default())),
     );
     chain.init(crate::PROGRAM, &params).unwrap();
-    let person = |signer: u8, name: &str| -> AccountNumber {
-        let create = Identity::Create {
-            name: name.into(),
-            scheme: Scheme::Ed25519,
-        };
-        abi::decode(&tells(&chain, signer, &create)).unwrap()
-    };
-    let (ada, bob) = (person(ADAS, "Ada"), person(BOBS, "Bob"));
+    let ada = person(&chain, ADAS, "Ada");
+    let bob = person(&chain, BOBS, "Bob");
     for (manager, validator) in [(ADAS, 1), (BOBS, 2), (BOBS, 3)] {
         computer(&chain, manager, validator);
     }
@@ -103,12 +109,20 @@ fn tells(chain: &MockChain, signer: u8, op: &Identity) -> Vec<u8> {
     chain.submit(signed, identity::PROGRAM, op).unwrap()
 }
 
+fn person(chain: &MockChain, signer: u8, name: &str) -> AccountNumber {
+    let create = Identity::Create {
+        name: name.into(),
+        scheme: Scheme::Ed25519,
+    };
+    abi::decode(&tells(chain, signer, &create)).unwrap()
+}
+
 fn managed_by(chain: &MockChain, manager: u8, name: &str) -> AccountNumber {
     let create = Identity::CreateAgent { name: name.into() };
     abi::decode(&tells(chain, manager, &create)).unwrap()
 }
 
-fn computer(chain: &MockChain, manager: u8, validator: u8) {
+fn computer(chain: &MockChain, manager: u8, validator: u8) -> AccountNumber {
     let account = managed_by(chain, manager, &format!("node {validator}"));
     let consent = Consent {
         key: key(validator),
@@ -122,6 +136,7 @@ fn computer(chain: &MockChain, manager: u8, validator: u8) {
         consent,
     };
     tells(chain, manager, &holds);
+    account
 }
 
 fn vote() -> Vec<NamedOp> {
@@ -568,4 +583,49 @@ fn who_agreed_ahead_and_said_no_themselves_is_asked() {
     assert_eq!(town.voters(), Vec::<Vec<u8>>::new());
     assert!(town.done_for(town.ada).is_empty());
     assert_eq!(town.requests(town.ada), 1);
+}
+
+#[test]
+fn who_takes_a_validators_votes_on_is_asked_for_what_is_open_with_nobody_saying_so() {
+    let town = network();
+    town.agent_asks();
+    let carol = person(&town.chain, CAROLS, "Carol");
+    computer(&town.chain, CAROLS, 9);
+    passes(&town.chain, HEARD);
+    assert_eq!(town.waits_on(), [town.ada, town.bob], "it doesn't validate");
+    computer(&town.chain, CAROLS, NOBODYS);
+    passes(&town.chain, HEARD);
+    assert_eq!(town.waits_on(), [town.ada, town.bob, carol]);
+    let hers = request(&town.chain, carol);
+    approves(&town.chain, CAROLS, &hers);
+    assert_eq!(town.voters(), [key(NOBODYS)]);
+}
+
+#[test]
+fn who_is_handed_a_validators_account_is_asked_for_what_is_open() {
+    let town = network();
+    let carol = person(&town.chain, CAROLS, "Carol");
+    let fourth = computer(&town.chain, ADAS, NOBODYS);
+    town.agent_asks();
+    assert_eq!(town.waits_on(), [town.ada, town.bob]);
+    let handed_over = Identity::SetManager {
+        account: fourth,
+        manager: carol,
+    };
+    tells(&town.chain, ADAS, &handed_over);
+    passes(&town.chain, HEARD);
+    assert_eq!(town.waits_on(), [town.ada, town.bob, carol]);
+}
+
+#[test]
+fn who_votes_for_a_validator_whose_account_acts_again_is_asked_for_what_is_open() {
+    let town = network();
+    let carol = person(&town.chain, CAROLS, "Carol");
+    let account = computer(&town.chain, CAROLS, NOBODYS);
+    tells(&town.chain, CAROLS, &Identity::Suspend { account });
+    town.agent_asks();
+    assert_eq!(town.waits_on(), [town.ada, town.bob]);
+    tells(&town.chain, CAROLS, &Identity::Resume { account });
+    passes(&town.chain, HEARD);
+    assert_eq!(town.waits_on(), [town.ada, town.bob, carol]);
 }

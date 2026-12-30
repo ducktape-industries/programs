@@ -1,6 +1,6 @@
-//! The `resource` trait: what a program answers of the things it keeps, so any other may show one,
-//! talk about it or keep to who reads it without knowing the program. It is asked of the program an
-//! address names, so no program registers; one that implements none has nothing others may talk about.
+//! The `resource` trait: what a program answers of the things it keeps, so any other may show one, talk about
+//! it or keep to who reads it without knowing the program, and what it is told when one has another owner.
+//! An address names the program that is asked, so none registers; one without it has nothing others talk about.
 pub mod address;
 pub mod before;
 mod said;
@@ -14,8 +14,8 @@ pub use said::{
 
 use abi::open::Open;
 use borsh::{BorshDeserialize, BorshSchema, BorshSerialize};
-use program::within::{Nothing, ask_of};
-use program::{Error, ExecCtx, Origin, ProgramId, QueryCtx, code, unexpected_reply};
+use program::within::{asked_of, wanted_of};
+use program::{Error, ExecCtx, Origin, ProgramId, QueryCtx, unexpected_reply};
 use store::{PageRequest, PageRows};
 
 program::within!("resource", of_an_address);
@@ -23,9 +23,17 @@ program::within!("resource", of_an_address);
 /// The trait as a view asks it, of the program an address names.
 pub type Asked = program::within::ByTrait<Op>;
 
-/// Nothing is done to a program by this trait: it is only asked.
+/// What a program is told of the things it keeps.
 #[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
-pub struct Op(pub Nothing);
+pub struct Op(pub Told);
+
+#[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
+#[borsh(use_discriminant = true)]
+#[repr(u8)]
+pub enum Told {
+    /// Somebody else owns the thing the program keeps at this key of its own.
+    ChangedHands { key: Vec<u8> } = 0,
+}
 
 #[derive(
     Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema, program::Ask,
@@ -78,9 +86,20 @@ pub enum Reply {
 pub struct Removal {
     /// The op of the program's own, as its bytes.
     pub op: Vec<u8>,
-    /// Whether the program ends the thing with it, so that it stands nowhere any more. What is only
-    /// over then, a task cancelled or a room archived, stays filed where it was.
-    pub is_gone: bool,
+    pub leaves: Leaves,
+}
+
+/// What there is of a thing once it was taken away.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
+#[borsh(use_discriminant = true)]
+#[repr(u8)]
+pub enum Leaves {
+    /// The thing, which is only over, as a task cancelled or a room archived, and stays filed where it was.
+    Itself = 0,
+    /// Nothing, for good.
+    Nothing = 1,
+    /// Nothing anywhere, until someone brings it back where its program lists what was deleted.
+    AWayBack = 2,
 }
 
 /// What a program answers of its resources.
@@ -131,6 +150,13 @@ pub trait Resources {
         Ok(Vec::new())
     }
 
+    /// Whoever fills the ownership role recorded another owner for the thing the program keeps at
+    /// `key`. The key says nothing that the role doesn't answer already, so a program that keeps
+    /// something by the owner reads it there again, whoever told it. Nothing to do by default.
+    fn changed_hands(_ctx: &ExecCtx, _key: &[u8]) -> Result<(), Error> {
+        Ok(())
+    }
+
     /// The op of the program's own by which `by` takes the thing away: what can be
     /// deleted is deleted, and what only comes to an end is ended. `by` signs and sends it, so this
     /// lets nobody do more than they may. None where it is not `by`'s to take away, or gone or over
@@ -155,8 +181,17 @@ pub fn is_of_this_network(who: &Principal) -> bool {
         .is_none_or(|account| account & abi::FOREIGN == 0)
 }
 
-pub fn take<R: Resources>(_ctx: &ExecCtx, op: Op) -> Result<(), Error> {
-    match op.0 {}
+pub fn take<R: Resources>(ctx: &ExecCtx, op: Op) -> Result<(), Error> {
+    match op.0 {
+        Told::ChangedHands { key } => R::changed_hands(ctx, &key),
+    }
+}
+
+/// Tells `program` that somebody else owns what it keeps at `key`. One that implements no `resource`,
+/// or was built before this was told, refuses, which undoes nothing: the refusal comes to the caller's
+/// own `reply`.
+pub fn changed_hands(ctx: &ExecCtx, program: ProgramId, key: Vec<u8>) {
+    wanted_of(ctx, program, &Op(Told::ChangedHands { key }));
 }
 
 pub fn answer<R: Resources>(ctx: &QueryCtx, query: Query) -> Result<Reply, Error> {
@@ -173,24 +208,6 @@ pub fn answer<R: Resources>(ctx: &QueryCtx, query: Query) -> Result<Reply, Error
     })
 }
 
-/// What `program` answers, or none where it was built with no answer to this trait.
-fn asked(ctx: &QueryCtx, program: &ProgramId, query: &Query) -> Result<Option<Reply>, Error> {
-    match ask_of::<Op>(ctx, program.clone(), query) {
-        Ok(reply) => Ok(Some(reply)),
-        Err(refusal) if implements_none(&refusal) => Ok(None),
-        Err(refusal) => Err(refusal),
-    }
-}
-
-fn implements_none(refusal: &Error) -> bool {
-    let answering_none = [
-        code::UNKNOWN_PROGRAM,
-        code::UNSUPPORTED,
-        code::INVALID_INPUT,
-    ];
-    answering_none.contains(&refusal.code.as_str())
-}
-
 fn other(asked: &str, reply: &Reply) -> Error {
     unexpected_reply(NAME, asked, reply)
 }
@@ -205,7 +222,7 @@ pub fn access_said(ctx: &QueryCtx, of: &Resource) -> Result<Option<Option<Access
         kind: of.kind.clone(),
         id: of.id.clone(),
     };
-    match asked(ctx, &of.program.as_str().into(), &query)? {
+    match asked_of::<Op>(ctx, of.program.clone(), &query)? {
         None => Ok(None),
         Some(Reply::Access(access)) => Ok(Some(access)),
         Some(reply) => Err(other("Access", &reply)),
@@ -224,7 +241,7 @@ pub fn admits(
         to,
         who,
     };
-    match asked(ctx, &of.program.as_str().into(), &query)? {
+    match asked_of::<Op>(ctx, of.program.clone(), &query)? {
         None => Ok(None),
         Some(Reply::Admits(admitted)) => Ok(Some(admitted)),
         Some(reply) => Err(other("Admits", &reply)),
@@ -237,7 +254,7 @@ pub fn describe(
     program: &ProgramId,
     what: What,
 ) -> Result<Option<Option<Described>>, Error> {
-    match asked(ctx, program, &Query::Describe { what })? {
+    match asked_of::<Op>(ctx, program.clone(), &Query::Describe { what })? {
         None => Ok(None),
         Some(Reply::Described(described)) => Ok(Some(described)),
         Some(reply) => Err(other("Describe", &reply)),
@@ -251,7 +268,7 @@ pub fn links(
     between: Vec<Between>,
     page: PageRequest,
 ) -> Result<Option<PageRows<Open<Linking>>>, Error> {
-    match asked(ctx, program, &Query::Links { at, between, page })? {
+    match asked_of::<Op>(ctx, program.clone(), &Query::Links { at, between, page })? {
         None => Ok(None),
         Some(Reply::Links(links)) => Ok(Some(links)),
         Some(reply) => Err(other("Links", &reply)),
@@ -264,7 +281,7 @@ pub fn taken_in(
     program: &ProgramId,
     at: Vec<Address>,
 ) -> Result<Vec<(Address, Resource)>, Error> {
-    match asked(ctx, program, &Query::TakenIn { at })? {
+    match asked_of::<Op>(ctx, program.clone(), &Query::TakenIn { at })? {
         None => Ok(Vec::new()),
         Some(Reply::TakenIn(taken)) => {
             let mut its_own = Vec::new();
@@ -287,10 +304,10 @@ pub fn removals(
     tails: Vec<Vec<String>>,
     by: AccountNumber,
 ) -> Result<Vec<Option<Removal>>, Error> {
-    let asked_of = tails.len();
-    match asked(ctx, program, &Query::Removals { tails, by })? {
-        None => Ok(vec![None; asked_of]),
-        Some(Reply::Removals(removals)) if removals.len() == asked_of => Ok(removals),
+    let named = tails.len();
+    match asked_of::<Op>(ctx, program.clone(), &Query::Removals { tails, by })? {
+        None => Ok(vec![None; named]),
+        Some(Reply::Removals(removals)) if removals.len() == named => Ok(removals),
         Some(reply) => Err(other("Removals", &reply)),
     }
 }

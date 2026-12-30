@@ -1,28 +1,42 @@
 use crate::Settings;
-use identity::Identity;
-use valset::Valset;
+use abi::open::Open;
+use identity::{Answering, Change, Contract as Identity, Known, Reference, Which};
+use identity_role as identity;
+use ownership_role::Contract as Ownership;
+use validators_role::Contract as Validators;
 use view::methods::{
-    BlobGet, ChainHeads, ChainTx, ClipboardWrite, Head, HostSession, LinkVisit, NamedChanges,
-    Query, Session, Submit, Submitted,
+    BlobGet, ChainHeads, ChainTx, ClipboardWrite, Head, HostSession, NamedChanges, Query, Session,
+    Submit, Submitted,
 };
 use view::testing::{StreamSender, TestAppContext};
 use view::{Theme, wire};
 
 mod agents;
-mod approvals;
-mod guarding;
 mod heard;
-mod invites;
 mod keys;
-mod meeting;
 mod name;
 mod phone;
 mod photo;
-mod policies;
 mod rings;
 mod trust;
 
+const CHAIN: &str = "garage#0a1b2c3d";
 const HARNESS: &str = "ducktape-industries/harness";
+const SHARING: &str = "acme/sharing";
+
+fn person(number: u64, name: &str) -> identity::Account {
+    let keys = vec![identity::Key {
+        scheme: abi::Scheme::Ed25519,
+        key: number.to_be_bytes().to_vec(),
+        label: None,
+        added_at: 1,
+    }];
+    account(number, name, identity::Control::User { keys })
+}
+
+fn ada() -> identity::Account {
+    person(9, "Ada")
+}
 
 fn identity_moves(cx: &mut TestAppContext) {
     cx.host().stand::<Identity>().moved();
@@ -37,46 +51,102 @@ fn press(cx: &TestAppContext, key: &str) -> wire::Event {
     }
 }
 
-// What identity answers an account that blocks nobody, lets nobody act as it, is asked about every
-// request, and runs no network.
-fn ungoverned(query: identity::Query) -> identity::Reply {
-    match query {
-        identity::Query::Blocked { .. } => identity::Reply::Blocked(identity::PageResponse {
-            height: 42,
-            items: Vec::new(),
-            next: None,
-        }),
-        identity::Query::Operators { .. } => identity::Reply::Operators(identity::PageResponse {
-            height: 42,
-            items: vec![1],
-            next: None,
-        }),
-        identity::Query::Entrusted { .. } => identity::Reply::Entrusted(identity::PageResponse {
-            height: 42,
-            items: Vec::new(),
-            next: None,
-        }),
-        identity::Query::DoneFor { .. } => identity::Reply::DoneFor(identity::PageResponse {
-            height: 42,
-            items: Vec::new(),
-            next: None,
-        }),
-        identity::Query::AgreedAhead { .. } => identity::Reply::AgreedAhead(None),
-        identity::Query::Guards { .. } => identity::Reply::Guards(identity::PageResponse {
-            height: 42,
-            items: Vec::new(),
-            next: None,
-        }),
-        identity::Query::RecoveryKeys { .. } => {
-            identity::Reply::RecoveryKeys(identity::PageResponse {
-                height: 42,
-                items: Vec::new(),
-                next: None,
-            })
-        }
-        query => panic!("unexpected query: {query:?}"),
-    }
+fn page<T>(items: Vec<T>) -> identity::PageRows<T> {
+    identity::PageRows { items, next: None }
 }
+
+/// What identity answers where these accounts stand and nobody blocks another, each agent answering
+/// whom it is paired with.
+fn stands(
+    accounts: &[identity::Account],
+    answers: &[(u64, identity::Ownership)],
+    asked: identity::Query,
+) -> identity::Reply {
+    let nobody_blocked = || match &asked {
+        identity::Query::Find {
+            which: Which::BlockedBy(_),
+            ..
+        } => identity::Reply::Listed(identity::KnownPage {
+            accounts: page(Vec::new()),
+            all: None,
+        }),
+        asked => panic!("unexpected query: {asked:?}"),
+    };
+    let mut reply = identity::mock::held(accounts, &asked).unwrap_or_else(nobody_blocked);
+    let told: Vec<&mut Open<Known>> = match &mut reply {
+        identity::Reply::Known(found) => found.iter_mut().flatten().collect(),
+        identity::Reply::Listed(listed) => listed.accounts.items.iter_mut().collect(),
+        _ => Vec::new(),
+    };
+    for each in told {
+        let mut known = each.read().expect("an account of this suite");
+        let paired = answers.iter().find(|(number, _)| *number == known.number);
+        if let Some((_, answers)) = paired {
+            known.answers = Some(answers.clone());
+            *each = Open::of(&known);
+        }
+    }
+    reply
+}
+
+/// The same for a while: `accounts` with everyone here beside them, Scout answering its manager.
+fn standing(cx: &TestAppContext, accounts: Vec<identity::Account>) {
+    let accounts: Vec<_> = accounts.into_iter().chain([ada()]).collect();
+    let answers = [(12, identity::Ownership::Owner)];
+    (cx.host()).handle::<Query<Identity>>(move |asked| Ok(stands(&accounts, &answers, asked)));
+}
+
+/// Whoever fills the ownership role says that `owners` own the network.
+fn owned_by(cx: &TestAppContext, owners: Vec<u64>) {
+    use ownership_role::{Grouped, Party, Query as Asks, Reply, WhichGroup, WhichMembers};
+    cx.host().fills(abi::role::OWNERSHIP, Some(SHARING));
+    cx.host().handle::<Query<Ownership>>(move |asked| {
+        let Asks::GroupWith {
+            of: WhichGroup::Owners,
+            members: WhichMembers::All(_),
+        } = asked
+        else {
+            panic!("who owns the network, nothing more: {asked:?}");
+        };
+        Ok(Reply::GroupWith(Some(Open::of(&Grouped {
+            id: 1,
+            name: "Owners".into(),
+            manager: Party::Group(1),
+            members: page(owners.clone()),
+        }))))
+    });
+}
+
+/// Whoever fills the validators role says which of `validating` are asked about.
+fn validated_by(cx: &TestAppContext, validating: &'static [&'static [u8]]) {
+    use validators_role::{Computer, Query as Asks, Reply, Role, WhichComputers};
+    cx.host().handle::<Query<Validators>>(move |asked| {
+        let Asks::Computers {
+            of: WhichComputers::These(keys),
+            ..
+        } = asked
+        else {
+            panic!("the computers of some keys, nothing more: {asked:?}");
+        };
+        let seated = keys
+            .iter()
+            .filter(|key| validating.contains(&key.as_slice()));
+        let seated = seated.map(|key| {
+            Open::of(&Computer {
+                key: key.clone(),
+                role: Some(Role::Validator),
+                address: Some("127.0.0.1:19001".into()),
+                halo: "node.example.org:9100".into(),
+                signs: true,
+                speaks: Vec::new(),
+                runs: None,
+                seating: None,
+            })
+        });
+        Ok(Reply::Computers(page(seated.collect())))
+    });
+}
+
 fn account(number: u64, name: &str, control: identity::Control) -> identity::Account {
     identity::Account {
         number,
@@ -98,142 +168,48 @@ fn maya(number: u64, label: &str) -> identity::Account {
     }];
     account(number, "Maya", identity::Control::User { keys })
 }
+fn agent_of(manager: u64, life: identity::Life) -> identity::Control {
+    identity::Control::Program {
+        script: None,
+        manager,
+        category: identity::Category::Agent,
+        life,
+    }
+}
+
+fn unkeyed() -> identity::Life {
+    identity::Life::Active { keys: Vec::new() }
+}
+
 fn scout() -> identity::Account {
-    account(
-        12,
-        "Scout",
-        identity::Control::Program {
-            script: None,
-            manager: 7,
-            category: identity::Category::Agent,
-            life: identity::Life::Active { keys: Vec::new() },
-        },
-    )
+    account(12, "Scout", agent_of(7, unkeyed()))
 }
 
 fn scout_is(cx: &TestAppContext, life: identity::Life) {
-    cx.host().handle::<Query<Identity>>(move |q| {
-        let life = life.clone();
-        Ok(match q {
-            identity::Query::Get { number } => {
-                identity::Reply::Account(Some(maya(number, "Laptop key")))
-            }
-            identity::Query::Managed { by: 7, .. } => {
-                let identity::Control::Program {
-                    manager, category, ..
-                } = scout().control
-                else {
-                    panic!()
-                };
-                let control = identity::Control::Program {
-                    script: None,
-                    manager,
-                    category,
-                    life,
-                };
-                identity::Reply::Accounts(identity::PageResponse {
-                    height: 42,
-                    items: vec![identity::Account { control, ..scout() }],
-                    next: None,
-                })
-            }
-            q => known(&[(12, identity::Ownership::Owner)], q),
-        })
-    });
+    let scout = account(12, "Scout", agent_of(7, life));
+    standing(cx, vec![maya(7, "Laptop key"), scout]);
 }
 
 fn respond(cx: &TestAppContext) {
-    cx.host().handle::<Query<Identity>>(|q| {
-        Ok(match q {
-            identity::Query::Get { number } => {
-                assert_eq!(number, 7);
-                identity::Reply::Account(Some(maya(number, "Laptop key")))
-            }
-            identity::Query::Managed { by: 7, .. } => {
-                identity::Reply::Accounts(identity::PageResponse {
-                    height: 42,
-                    items: vec![scout()],
-                    next: None,
-                })
-            }
-            identity::Query::Invites { maker: 7, .. } => {
-                identity::Reply::Invites(identity::PageResponse {
-                    height: 42,
-                    items: Vec::new(),
-                    next: None,
-                })
-            }
-            q => known(&[(12, identity::Ownership::Owner)], q),
-        })
-    });
-    cx.host().handle::<view::methods::InviteDevice>(|_| {
-        Ok(view::methods::DeviceInvite {
-            key: vec![0x6b; 32],
-            text: invites::LINK.into(),
-        })
-    });
-    policies::owning(cx);
-    rings::kept(cx, &[]);
-    meeting::names(cx, vec![meeting::server("relay.example.org:9100")]);
-    cx.host().handle::<Query<Valset>>(|q| {
-        Ok(match q {
-            valset::Query::Membership { key } => {
-                let validates = key == [0xab, 0xcd];
-                valset::Reply::Membership(validates.then(|| valset::Membership {
-                    key,
-                    address: Some("127.0.0.1:19001".into()),
-                    halo: "node.example.org:9100".into(),
-                    role: valset::Role::Validator,
-                }))
-            }
-            q => panic!("unexpected query: {q:?}"),
-        })
-    });
+    standing(cx, vec![maya(7, "Laptop key"), scout()]);
+    owned_by(cx, vec![1]);
+    validated_by(cx, &[&[0xab, 0xcd]]);
+    rings::told_by(cx, Some(rings::TELLS));
 }
+
 fn scout_seated(cx: &TestAppContext) {
-    let keyed_scout = || {
-        let keys = vec![identity::Key {
-            scheme: abi::Scheme::Ed25519,
-            key: vec![0xab, 0xcd],
-            label: Some("Sandbox".into()),
-            added_at: 1,
-        }];
-        identity::Account {
-            control: identity::Control::Program {
-                script: None,
-                manager: 7,
-                category: identity::Category::Agent,
-                life: identity::Life::Active { keys },
-            },
-            ..scout()
-        }
-    };
-    let relay = || {
-        account(
-            13,
-            "Relay",
-            identity::Control::Program {
-                script: None,
-                manager: 12,
-                category: identity::Category::Agent,
-                life: identity::Life::Active { keys: Vec::new() },
-            },
-        )
-    };
-    cx.host().handle::<Query<Identity>>(move |q| {
-        Ok(match q {
-            identity::Query::Get { number: 12 } => identity::Reply::Account(Some(keyed_scout())),
-            identity::Query::Managed { by: 12, .. } => {
-                identity::Reply::Accounts(identity::PageResponse {
-                    height: 42,
-                    items: vec![relay()],
-                    next: None,
-                })
-            }
-            q => known(&[(13, identity::Ownership::Owner)], q),
-        })
-    });
+    let keys = vec![identity::Key {
+        scheme: abi::Scheme::Ed25519,
+        key: vec![0xab, 0xcd],
+        label: Some("Sandbox".into()),
+        added_at: 1,
+    }];
+    let scout = account(12, "Scout", agent_of(7, identity::Life::Active { keys }));
+    let accounts = [scout, account(13, "Relay", agent_of(12, unkeyed()))];
+    let answers = [(13, identity::Ownership::Owner)];
+    (cx.host()).handle::<Query<Identity>>(move |asked| Ok(stands(&accounts, &answers, asked)));
 }
+
 fn fixture(state: &str, dark: bool) -> TestAppContext {
     seated(state, dark).0
 }
@@ -242,37 +218,19 @@ fn seated(state: &str, dark: bool) -> (TestAppContext, StreamSender<HostSession>
     let props = cx.host().stream::<HostSession>();
     respond(&cx);
     match state {
-        "unregistered" => cx.host().handle::<Query<Identity>>(|q| match q {
-            identity::Query::Resolve { references } => {
-                Ok(identity::Reply::Resolved(vec![None; references.len()]))
-            }
-            q => panic!("an unregistered key asks identity who holds it, nothing more: {q:?}"),
+        "unregistered" => cx.host().handle::<Query<Identity>>(|asked| {
+            let holds_it = vec![Reference::Key(vec![0xab, 0xcd])];
+            assert_eq!(asked, identity::Query::Who { are: holds_it });
+            Ok(stands(&[], &[], asked))
         }),
         "suspended" => {
             cx.host()
                 .handle::<BlobGet>(|_| Ok(Some(b"\x89PNG\r\n\x1a\nscout".to_vec())));
-            let mut scout = scout();
+            let keys = maya(7, "Sandbox").keys().to_vec();
+            let life = identity::Life::Suspended { keys };
+            let mut scout = account(12, "Scout", agent_of(7, life));
             scout.card.avatar = Some(abi::BlobId::Sha256([12; 32]));
-            scout.control = identity::Control::Program {
-                script: None,
-                manager: 7,
-                category: identity::Category::Agent,
-                life: identity::Life::Suspended { keys: Vec::new() },
-            };
-            cx.host().handle::<Query<Identity>>(move |q| {
-                Ok(match q {
-                    identity::Query::Resolve { references } => {
-                        assert_eq!(references, vec![identity::Reference::Key(vec![0xab, 0xcd])]);
-                        identity::Reply::Resolved(vec![Some(12)])
-                    }
-                    identity::Query::Get { number: 12 } => {
-                        identity::Reply::Account(Some(scout.clone()))
-                    }
-                    q => {
-                        identity::mock::found(&[scout.face()], &q).unwrap_or_else(|| ungoverned(q))
-                    }
-                })
-            })
+            standing(&cx, vec![scout]);
         }
         "scout" => scout_seated(&cx),
         "loading" => {
@@ -298,22 +256,6 @@ fn seated(state: &str, dark: bool) -> (TestAppContext, StreamSender<HostSession>
                     .collect(),
             })
         }),
-        "before-guards" => {
-            use view::methods::{self, Method as _};
-            let since = [
-                methods::WatchGuard::KIND,
-                methods::NewGuard::KIND,
-                methods::OpSubmitEach::KIND,
-            ];
-            let kinds = methods::ALL.iter().filter(|kind| !since.contains(kind));
-            let before = methods::Hosted {
-                level: methods::WatchGuard::SINCE - 1,
-                kinds: kinds.map(|kind| (*kind).to_owned()).collect(),
-            };
-            cx.host().refuse_unlisted(&before);
-            cx.host()
-                .handle::<methods::HostMethods>(move |()| Ok(before.clone()));
-        }
         _ => {}
     }
     cx.set_global(if dark { Theme::dark() } else { Theme::light() });
@@ -331,14 +273,11 @@ fn seated(state: &str, dark: bool) -> (TestAppContext, StreamSender<HostSession>
             "scout" => Some(12),
             _ => Some(7),
         },
+        chain_id: CHAIN.into(),
         endpoint: "http://127.0.0.1:19001".into(),
         ..Session::default()
     });
     cx.run_until_parked();
-    if state == "invites" {
-        cx.simulate_click("settings/nav/invites");
-        cx.run_until_parked();
-    }
     (cx, props)
 }
 #[test]
@@ -364,7 +303,7 @@ fn four_states_are_honest() {
 #[test]
 fn the_menu_opens_one_pane_at_a_time() {
     let mut cx = fixture("ready", false);
-    for pane in ["account", "notifications", "agents", "invites"] {
+    for pane in ["account", "notifications", "agents"] {
         assert!(cx.find(&format!("settings/nav/{pane}")).is_some(), "{pane}");
     }
     assert!(cx.find("settings/agents/12/suspend").is_none());
@@ -372,30 +311,81 @@ fn the_menu_opens_one_pane_at_a_time() {
     cx.run_until_parked();
     assert!(cx.find("settings/agents/12/suspend").is_some());
     assert!(cx.find("settings/key/0").is_none());
-    cx.simulate_click("settings/nav/invites");
-    cx.run_until_parked();
-    assert!(cx.find("settings/computer/add").is_some());
-    let mut cx = fixture("unregistered", false);
+    let cx = fixture("unregistered", false);
     assert!(cx.find("settings/nav/agents").is_none());
-    cx.simulate_click("settings/nav/invites");
-    cx.run_until_parked();
-    assert!(cx.find("settings/device-invite/button").is_some());
-    assert!(
-        cx.find("settings/computer/add").is_none(),
-        "a computer is an account's"
-    );
 }
 
 #[test]
 fn the_tabs_stand_as_they_will_before_the_account_is_read() {
     let mut cx = fixture("loading", false);
-    for pane in ["account", "notifications", "agents", "policies", "invites"] {
+    for pane in ["account", "notifications", "agents", "invites"] {
         let tab = format!("settings/nav/{pane}");
         assert!(cx.find(&tab).is_some(), "{pane}: {:?}", cx.texts());
     }
     cx.simulate_click("settings/nav/agents");
     cx.run_until_parked();
     assert!(cx.find("settings/account/loading").is_some());
+}
+
+#[test]
+fn what_other_programs_screens_show_is_a_way_there_and_a_way_from_before_goes_on_there() {
+    let last = |cx: &TestAppContext| {
+        let opened = cx.host().visited(view::methods::LinkPlace::Here);
+        opened.last().cloned()
+    };
+    for (section, role, theirs) in [
+        (
+            "policies",
+            abi::role::OWNERSHIP,
+            "duck://garage-0a1b2c3d/@acme/sharing",
+        ),
+        (
+            "approvals",
+            abi::role::IDENTITY,
+            "duck://garage-0a1b2c3d/identity/approvals",
+        ),
+        (
+            "invites",
+            abi::role::IDENTITY,
+            "duck://garage-0a1b2c3d/identity/invites",
+        ),
+    ] {
+        let way = format!("settings/nav/{section}");
+        let mut cx = fixture("ready", false);
+        assert_eq!(cx.interactivity(&way).role, Some(view::Role::Link));
+        cx.simulate_click(&way);
+        assert_eq!(last(&cx).as_deref(), Some(theirs));
+        let mut cx = fixture("ready", false);
+        phone::on_phone(&mut cx);
+        cx.simulate_click(&format!("settings/strip/{section}"));
+        assert_eq!(last(&cx).as_deref(), Some(theirs));
+        let mut cx = fixture("ready", false);
+        let routes = cx.host().stream::<view::methods::HostRoute>();
+        routes.send(section.into());
+        cx.run_until_parked();
+        assert_eq!(last(&cx).as_deref(), Some(theirs));
+        assert!(
+            cx.find("settings/account/data").is_some(),
+            "nothing else moved"
+        );
+        cx.host().fills(role, None);
+        cx.run_until_parked();
+        assert!(cx.find(&way).is_none(), "{section}");
+        routes.send(section.into());
+        cx.run_until_parked();
+        assert!(cx.find(view::design::OPENS_NOTHING).is_some(), "{section}");
+    }
+}
+
+#[test]
+fn a_way_to_what_is_a_persons_is_shown_to_no_agent_and_one_to_invites_to_any_key() {
+    let cx = fixture("scout", false);
+    assert!(cx.find("settings/nav/approvals").is_none());
+    assert!(cx.find("settings/nav/invites").is_some());
+    let cx = fixture("unregistered", false);
+    assert!(cx.find("settings/nav/approvals").is_none());
+    assert!(cx.find("settings/nav/policies").is_none());
+    assert!(cx.find("settings/nav/invites").is_some());
 }
 
 #[test]
@@ -408,9 +398,9 @@ fn a_route_opens_the_section_it_names_and_any_other_is_said_over_the_one_that_is
     assert!(cx.has_text("My agents"), "{:?}", cx.texts());
     cx.simulate_link_to_nothing("elsewhere");
     assert!(cx.find("settings/agents/12/suspend").is_some());
-    routes.send("invites".into());
+    routes.send("notifications".into());
     cx.run_until_parked();
-    assert!(cx.find("settings/computer/add").is_some());
+    assert!(cx.find("settings/notifications").is_some());
     let is_said = |cx: &TestAppContext| cx.find(view::design::OPENS_NOTHING).is_some();
     assert!(!is_said(&cx));
     cx.simulate_link_to_nothing("elsewhere");
@@ -427,15 +417,10 @@ fn a_route_opens_the_section_it_names_and_any_other_is_said_over_the_one_that_is
 }
 
 #[test]
-fn every_section_has_its_row_in_the_apps_account_menu_and_inviting_someone_stands_first() {
-    use crate::state::{MENUS, Section};
-    let rows = MENUS.iter().map(|row| row.route);
-    let opened: Vec<_> = rows.map(|route| Section::of_slug(route).unwrap()).collect();
-    assert_eq!(opened[0], Section::Invites);
-    assert_eq!(opened.len(), Section::ALL.len());
-    for section in Section::ALL {
-        assert!(opened.contains(&section), "{section:?}");
-    }
+fn every_section_shown_here_has_its_row_in_the_apps_account_menu() {
+    use crate::state::MENUS;
+    let rows: Vec<&str> = MENUS.iter().map(|row| row.route).collect();
+    assert_eq!(rows, ["account", "notifications", "agents"]);
     assert!(MENUS.iter().all(|row| row.menu == view::Menu::Account));
 }
 
@@ -459,8 +444,7 @@ fn an_arrow_on_the_menu_opens_the_next_section() {
     cx.simulate_focus("settings/nav");
     cx.simulate_key_down("settings/nav", "down");
     cx.run_until_parked();
-    assert!(cx.find("settings/approvals/auto").is_some());
-    cx.simulate_key_down("settings/nav", "down");
+    assert!(cx.find("settings/notifications").is_some());
     cx.simulate_key_down("settings/nav", "down");
     cx.run_until_parked();
     assert!(cx.find("settings/agents/12/suspend").is_some());
@@ -469,15 +453,14 @@ fn an_arrow_on_the_menu_opens_the_next_section() {
     assert!(agents.aria.active_descendant);
     cx.simulate_key_down("settings/nav", "up");
     cx.run_until_parked();
-    assert!(cx.find("settings/notifications/answers").is_some());
-    for _ in 0..3 {
+    assert!(cx.find("settings/notifications").is_some());
+    for _ in 0..2 {
         cx.simulate_key_down("settings/nav", "up");
     }
     cx.run_until_parked();
-    assert!(cx.find("settings/computer/add").is_some());
-    let make = cx.interactivity("settings/device-invite/button");
-    let ring = &cx.styles()[make.focus_visible.expect("a focus ring")];
-    assert_eq!(ring.border_color, Some(Theme::light().primary_foreground));
+    assert!(cx.find("settings/agents/12/suspend").is_some());
+    let opened = cx.host().visited(view::methods::LinkPlace::Here);
+    assert!(opened.is_empty(), "no arrow leaves this screen: {opened:?}");
 }
 
 #[test]
@@ -506,121 +489,7 @@ fn larger_letters_stand_the_menu_over_its_pane_and_the_arrows_across_walk_it() {
     cx.simulate_focus("settings/nav");
     cx.simulate_key_down("settings/nav", "right");
     cx.run_until_parked();
-    assert!(cx.find("settings/approvals/auto").is_some());
-}
-
-#[test]
-fn a_computer_is_added_in_nodes() {
-    let mut cx = fixture("invites", false);
-    cx.host().stream::<HostSession>().send(Session {
-        signer: "abcd".into(),
-        account: Some(7),
-        chain_id: "garage#0a1b2c3d".into(),
-        ..Session::default()
-    });
-    cx.run_until_parked();
-    assert!(cx.has_text("Add a computer"), "{:?}", cx.texts());
-    cx.simulate_click("settings/computer/add");
-    cx.run_until_parked();
-    let opened = cx.host().requests::<LinkVisit>();
-    let links: Vec<&str> = opened.iter().map(|visit| visit.link.as_str()).collect();
-    assert_eq!(links, ["duck://garage-0a1b2c3d/halo/add"]);
-}
-#[test]
-fn an_invite_made_before_is_listed_from_identity_and_withdrawn_by_its_key() {
-    let mut cx = fixture("invites", false);
-    let earlier = vec![0x5a; 32];
-    let standing = std::rc::Rc::new(std::cell::RefCell::new(vec![earlier.clone()]));
-    let listed = standing.clone();
-    cx.host().handle::<Query<Identity>>(move |q| {
-        Ok(match q {
-            identity::Query::Invites { maker: 7, page } => {
-                assert_eq!(page.after, None);
-                identity::Reply::Invites(identity::PageResponse {
-                    height: 43,
-                    items: listed.borrow().clone(),
-                    next: None,
-                })
-            }
-            identity::Query::Get { number } => {
-                identity::Reply::Account(Some(maya(number, "Laptop key")))
-            }
-            identity::Query::Managed { .. } => identity::Reply::Accounts(identity::PageResponse {
-                height: 43,
-                items: vec![],
-                next: None,
-            }),
-            q => known(&[], q),
-        })
-    });
-    cx.simulate_click("settings/nav/account");
-    cx.simulate_click("settings/nav/invites");
-    cx.run_until_parked();
-    assert!(cx.has_text("Unused invites"), "{:?}", cx.texts());
-    assert!(cx.has_text("5a5a5a5a5a5a…"), "{:?}", cx.texts());
-    let withdrawn = standing.clone();
-    let key = earlier.clone();
-    cx.host().handle::<Submit<Identity>>(move |op| {
-        assert_eq!(op, identity::Op::WithdrawInvite { key: key.clone() });
-        withdrawn.borrow_mut().clear();
-        Ok(view::testing::applied(Vec::new()))
-    });
-    cx.simulate_click("settings/device-invites/5a5a5a5a5a5a/withdraw");
-    cx.run_until_parked();
-    assert_eq!(cx.host().requests::<Submit<Identity>>().len(), 1);
-    assert!(
-        cx.has_text("No invite of yours stands unused."),
-        "{:?}",
-        cx.texts()
-    );
-}
-
-#[test]
-fn invites_made_elsewhere_are_listed_while_invites_is_open_and_more_adds_to_them() {
-    let mut cx = fixture("ready", false);
-    let standing = std::rc::Rc::new(std::cell::Cell::new(0x5a));
-    let first = standing.clone();
-    cx.host().handle::<Query<Identity>>(move |q| {
-        Ok(match q {
-            identity::Query::Invites { maker: 7, page } => {
-                let (key, next) = match page.after {
-                    None => (first.get(), Some(vec![1])),
-                    Some(_) => (0x7b, None),
-                };
-                identity::Reply::Invites(identity::PageResponse {
-                    height: 43,
-                    items: vec![vec![key; 32]],
-                    next,
-                })
-            }
-            identity::Query::Get { number } => {
-                identity::Reply::Account(Some(maya(number, "Laptop key")))
-            }
-            identity::Query::Managed { .. } => identity::Reply::Accounts(identity::PageResponse {
-                height: 43,
-                items: Vec::new(),
-                next: None,
-            }),
-            q => known(&[], q),
-        })
-    });
-    cx.simulate_click("settings/nav/invites");
-    cx.run_until_parked();
-    assert!(cx.has_text("5a5a5a5a5a5a…") && !cx.has_text("7b7b7b7b7b7b…"));
-    cx.simulate_click("settings/device-invites/more");
-    cx.run_until_parked();
-    assert!(cx.has_text("5a5a5a5a5a5a…") && cx.has_text("7b7b7b7b7b7b…"));
-    assert!(cx.find("settings/device-invites/more").is_none());
-    standing.set(0x6c);
-    identity_moves(&mut cx);
-    assert!(cx.has_text("6c6c6c6c6c6c…") && cx.has_text("7b7b7b7b7b7b…"));
-    let why = "The node could not be reached.";
-    cx.host().refuse::<Query<Identity>>("unavailable", why);
-    identity_moves(&mut cx);
-    assert!(cx.has_text("6c6c6c6c6c6c…") && cx.has_text(why));
-    cx.host().never::<Query<Identity>>();
-    cx.simulate_click("settings/device-invites/kept-retry");
-    assert!(cx.has_text("6c6c6c6c6c6c…") && !cx.has_text(why));
+    assert!(cx.find("settings/notifications").is_some());
 }
 
 #[test]
@@ -648,7 +517,6 @@ fn export_settings_screens() {
         "ready",
         "agents",
         "agents-wide",
-        "invites",
         "unregistered",
     ]
     .into_iter()
@@ -758,21 +626,13 @@ fn unregistered_key_creates_an_account() {
         ));
         Ok(view::testing::applied(Vec::new()))
     });
-    cx.host().handle::<Query<Identity>>(|q| {
-        Ok(match q {
-            identity::Query::Resolve { references } => {
-                identity::Reply::Resolved(vec![None; references.len()])
-            }
-            identity::Query::Get { number } => {
-                assert_eq!(number, 9);
-                identity::Reply::Account(Some(maya(number, "Host key")))
-            }
-            identity::Query::Managed { .. } => identity::Reply::Accounts(identity::PageResponse {
-                height: 42,
-                items: vec![],
-                next: None,
-            }),
-            q => known(&[], q),
+    cx.host().handle::<Query<Identity>>(|asked| {
+        let by_key = matches!(&asked, identity::Query::Who { are }
+            if matches!(are[..], [Reference::Key(_)]));
+        let made = maya(9, "Host key");
+        Ok(match by_key {
+            true => stands(&[], &[], asked),
+            false => stands(&[made], &[], asked),
         })
     });
     cx.simulate_click("settings/account/create/submit");
@@ -781,6 +641,7 @@ fn unregistered_key_creates_an_account() {
     props.send(Session {
         signer: "abcd".into(),
         account: Some(9),
+        chain_id: CHAIN.into(),
         endpoint: "http://127.0.0.1:19001".into(),
         ..Session::default()
     });
@@ -836,18 +697,14 @@ fn a_view_replaced_while_a_write_is_out_leaves_its_form_free() {
 
 fn seat(cx: &mut TestAppContext, props: &StreamSender<HostSession>, account: Option<u64>) {
     match account {
-        None => cx.host().handle::<Query<Identity>>(|q| match q {
-            identity::Query::Resolve { references } => {
-                Ok(identity::Reply::Resolved(vec![None; references.len()]))
-            }
-            q => Ok(known(&[(12, identity::Ownership::Owner)], q)),
-        }),
+        None => standing(cx, Vec::new()),
         Some(12) => scout_seated(cx),
         Some(_) => respond(cx),
     }
     props.send(Session {
         signer: "abcd".into(),
         account,
+        chain_id: CHAIN.into(),
         endpoint: "http://127.0.0.1:19001".into(),
         ..Session::default()
     });
@@ -942,27 +799,8 @@ fn a_name_left_as_it_opened_sends_nothing_and_a_refused_one_stays_with_why() {
 #[test]
 fn a_rename_that_lands_leaves_the_field_open_for_another_agent() {
     let mut cx = fixture("ready", false);
-    cx.host().handle::<Query<Identity>>(|q| {
-        Ok(match q {
-            identity::Query::Get { number } => {
-                identity::Reply::Account(Some(maya(number, "Laptop key")))
-            }
-            identity::Query::Managed { by: 7, .. } => {
-                identity::Reply::Accounts(identity::PageResponse {
-                    height: 43,
-                    items: vec![scout(), account(13, "Relay", scout().control)],
-                    next: None,
-                })
-            }
-            q => known(
-                &[
-                    (12, identity::Ownership::Owner),
-                    (13, identity::Ownership::Owner),
-                ],
-                q,
-            ),
-        })
-    });
+    let relay = account(13, "Relay", scout().control);
+    standing(&cx, vec![maya(7, "Laptop key"), scout(), relay]);
     cx.host().stand::<Identity>().moved();
     cx.run_until_parked();
     cx.simulate_click("settings/nav/agents");
@@ -1038,23 +876,15 @@ fn long_host_key_is_truncated_and_non_validator_standing_is_quiet() {
     let props = cx.host().stream::<HostSession>();
     let long_key = vec![0x11; 32];
     let long_hex = abi::hex(&long_key);
-    meeting::names(&cx, vec![meeting::server("relay.example.org:9100")]);
-    cx.host().handle::<Query<Valset>>(|q| {
-        Ok(match q {
-            valset::Query::Membership { .. } => valset::Reply::Membership(None),
-            q => panic!("unexpected query: {q:?}"),
-        })
-    });
-    cx.host().handle::<Query<Identity>>(|q| match q {
-        identity::Query::Resolve { .. } => Ok(identity::Reply::Resolved(vec![None])),
-        q => Ok(ungoverned(q)),
-    });
+    validated_by(&cx, &[]);
+    (cx.host()).handle::<Query<Identity>>(|asked| Ok(stands(&[], &[], asked)));
     cx.set_global(Theme::light());
     cx.host().runs(&[HARNESS]);
     cx.host().fills(agents_trait::NAME, Some(HARNESS));
     cx.open::<Settings>();
     props.send(Session {
         signer: long_hex.clone(),
+        chain_id: CHAIN.into(),
         endpoint: "http://127.0.0.1:19001".into(),
         ..Session::default()
     });
@@ -1078,7 +908,7 @@ fn a_person_creates_an_agent_and_adds_its_key() {
         assert!(cx.has_text(text), "{text}: {:?}", cx.texts());
     }
     cx.host().handle::<Submit<Identity>>(|op| {
-        assert_eq!(op, identity::Op::CreateAgent { name: "Bot".into() });
+        assert_eq!(op, makes("Bot"));
         Ok(view::testing::applied(Vec::new()))
     });
     cx.simulate_click("settings/agents/connect-row");
@@ -1114,28 +944,26 @@ fn a_person_creates_an_agent_and_adds_its_key() {
     assert!(!cx.has_text("That isn’t a key request for one of your agents."));
 }
 
-fn scripted(calls: &str) -> identity::Account {
-    let identity::Control::Program {
-        manager,
-        category,
-        life,
-        ..
-    } = scout().control
-    else {
-        panic!()
-    };
-    identity::Account {
-        control: identity::Control::Program {
-            script: Some(identity::Script {
-                calls: calls.into(),
-                config: "/home/maya/agents/scout.md".into(),
-            }),
-            manager,
-            category,
-            life,
-        },
-        ..scout()
+fn makes(name: &str) -> identity::Op {
+    identity::Op::MakeAgent {
+        name: name.into(),
+        manager: None,
+        changes: Vec::new(),
     }
+}
+
+fn scripted(calls: &str) -> identity::Account {
+    let script = identity::Script {
+        calls: calls.into(),
+        config: "/home/maya/agents/scout.md".into(),
+    };
+    let control = identity::Control::Program {
+        script: Some(script),
+        manager: 7,
+        category: identity::Category::Agent,
+        life: unkeyed(),
+    };
+    account(12, "Scout", control)
 }
 
 fn with_scout(state: &str, agent: identity::Account) -> TestAppContext {
@@ -1143,14 +971,14 @@ fn with_scout(state: &str, agent: identity::Account) -> TestAppContext {
 }
 
 fn with_scout_on(state: &str, agent: identity::Account, harness_now: &str) -> TestAppContext {
-    let (mut cx, props) = seated(state, false);
+    let mut cx = fixture(state, false);
     cx.host().fills(agents_trait::NAME, Some(harness_now));
     let harness_now = harness_now.to_owned();
     cx.host()
-        .handle::<Query<programs::Programs>>(move |q| match q {
-            programs::Query::Program(name) => Ok(programs::Reply::Program {
+        .handle::<Query<programs_role::Contract>>(move |q| match q {
+            programs_role::Query::Program(name) => Ok(programs_role::Reply::Program {
                 height: 42,
-                entry: (name == "harness" || name == harness_now).then(|| programs::Entry {
+                entry: (name == "harness" || name == harness_now).then(|| programs_role::Entry {
                     program: harness_now.clone(),
                     code: abi::BlobId::Sha256([8; 32]),
                     params: Vec::new(),
@@ -1158,30 +986,8 @@ fn with_scout_on(state: &str, agent: identity::Account, harness_now: &str) -> Te
             }),
             q => panic!("unexpected programs query: {q:?}"),
         });
-    let listed = agent.clone();
-    cx.host().handle::<Query<Identity>>(move |q| {
-        Ok(match q {
-            identity::Query::Get { number } => {
-                identity::Reply::Account(Some(maya(number, "Laptop key")))
-            }
-            identity::Query::Managed { by: 7, .. } => {
-                identity::Reply::Accounts(identity::PageResponse {
-                    height: 42,
-                    items: vec![listed.clone()],
-                    next: None,
-                })
-            }
-            q => known(&[(12, identity::Ownership::Owner)], q),
-        })
-    });
-    props.send(Session {
-        signer: "abcd".into(),
-        account: Some(7),
-        chain_id: "garage#0a1b2c3d".into(),
-        endpoint: "http://127.0.0.1:19001".into(),
-        ..Session::default()
-    });
-    cx.run_until_parked();
+    standing(&cx, vec![maya(7, "Laptop key"), agent]);
+    identity_moves(&mut cx);
     cx.simulate_click("settings/nav/agents");
     cx.run_until_parked();
     cx
@@ -1311,16 +1117,13 @@ fn picking_another_agent_drops_the_key_request_for_the_last() {
 }
 
 #[test]
-fn a_key_is_judged_by_its_own_membership_alone() {
+fn a_key_is_judged_by_its_own_computer_alone() {
     let cx = fixture("ready", false);
-    let asked = cx.host().requests::<Query<Valset>>();
+    let asked = cx.host().requests::<Query<Validators>>();
     assert!(!asked.is_empty());
-    assert!(
-        asked
-            .iter()
-            .all(|q| matches!(q, valset::Query::Membership { .. })),
-        "{asked:?}"
-    );
+    let its_own = validators_role::WhichComputers::These(vec![vec![0xab, 0xcd]]);
+    let is_its_own = |asked: &validators_role::Query| matches!(asked, validators_role::Query::Computers { of, .. } if *of == its_own);
+    assert!(asked.iter().all(is_its_own), "{asked:?}");
     assert!(cx.has_text("Validator"), "{:?}", cx.texts());
 }
 
@@ -1333,17 +1136,25 @@ fn an_agents_account_lists_its_agents_and_creates_one() {
         assert!(cx.has_text(text), "{text}: {:?}", cx.texts());
     }
     cx.host().handle::<Submit<Identity>>(|op| {
-        assert_eq!(op, identity::Op::CreateAgent { name: "Bot".into() });
+        assert_eq!(op, makes("Bot"));
         Ok(view::testing::applied(Vec::new()))
     });
     cx.simulate_click("settings/agents/connect-row");
     cx.simulate_input("settings/agents/create/name", "Bot");
     cx.simulate_click("settings/agents/create/submit");
     cx.run_until_parked();
-    assert_eq!(
-        sent(&cx),
-        [identity::Op::CreateAgent { name: "Bot".into() }]
-    );
+    assert_eq!(sent(&cx), [makes("Bot")]);
+}
+
+fn pauses(paused: bool) -> identity::Op {
+    identity::Op::Pause {
+        account: 12,
+        paused,
+    }
+}
+
+fn revokes() -> identity::Op {
+    identity::Op::RevokeMany { accounts: vec![12] }
 }
 
 #[test]
@@ -1392,7 +1203,7 @@ fn a_manager_renames_suspends_and_revokes_an_agent() {
     assert!(cx.find("settings/agents/12/suspend").is_some());
     assert!(cx.find("settings/agents/12/resume").is_none());
     cx.host().handle::<Submit<Identity>>(|op| {
-        assert_eq!(op, identity::Op::Suspend { account: 12 });
+        assert_eq!(op, pauses(true));
         Ok(view::testing::applied(Vec::new()))
     });
     scout_is(&cx, identity::Life::Suspended { keys: Vec::new() });
@@ -1416,13 +1227,7 @@ fn a_manager_renames_suspends_and_revokes_an_agent() {
         !cx.has_text("Revoke for good"),
         "the view asks no confirmation of its own: the host does"
     );
-    assert_eq!(
-        *log.borrow(),
-        [
-            identity::Op::Resume { account: 12 },
-            identity::Op::Revoke { account: 12 },
-        ]
-    );
+    assert_eq!(*log.borrow(), [pauses(false), revokes(),]);
     assert!(
         cx.find("settings/agents/12/label").is_none(),
         "a revoked agent leaves the list: {:?}",
@@ -1436,30 +1241,10 @@ fn a_manager_renames_suspends_and_revokes_an_agent() {
 #[test]
 fn an_account_that_moves_is_shown_as_it_now_stands() {
     let mut cx = fixture("ready", false);
-    cx.host().handle::<Query<Identity>>(|q| {
-        Ok(match q {
-            identity::Query::Get { number } => {
-                let mut renamed = maya(number, "Laptop key");
-                renamed.card.name = "Maya R".into();
-                identity::Reply::Account(Some(renamed))
-            }
-            identity::Query::Managed { .. } => {
-                let mut scout = scout();
-                scout.control = identity::Control::Program {
-                    script: None,
-                    manager: 7,
-                    category: identity::Category::Agent,
-                    life: identity::Life::Suspended { keys: Vec::new() },
-                };
-                identity::Reply::Accounts(identity::PageResponse {
-                    height: 43,
-                    items: vec![scout],
-                    next: None,
-                })
-            }
-            q => known(&[(12, identity::Ownership::Owner)], q),
-        })
-    });
+    let mut renamed = maya(7, "Laptop key");
+    renamed.card.name = "Maya R".into();
+    let suspended = agent_of(7, identity::Life::Suspended { keys: Vec::new() });
+    standing(&cx, vec![renamed, account(12, "Scout", suspended)]);
     cx.host().stand::<Identity>().moved();
     cx.run_until_parked();
     assert!(cx.has_text("Maya R"), "{:?}", cx.texts());
@@ -1472,68 +1257,9 @@ fn an_account_that_moves_is_shown_as_it_now_stands() {
     );
 }
 
-fn profile(number: u64, name: &str, kind: identity::Kind) -> identity::Profile {
-    identity::Profile {
-        number,
-        name: name.into(),
-        kind,
-    }
-}
-
-fn person(number: u64, name: &str) -> identity::Profile {
-    profile(number, name, identity::Kind::User)
-}
-
-fn knows(
-    others: &[identity::Profile],
-    answers: &[(u64, identity::Ownership)],
-    asked: identity::Query,
-) -> identity::Reply {
-    let agent = |number: u64| {
-        let kind = identity::Kind::Program {
-            script: None,
-            manager: 7,
-            category: identity::Category::Agent,
-            standing: identity::Standing::Active,
-        };
-        profile(number, "An agent", kind)
-    };
-    let answering = answers.iter().map(|(number, answers)| identity::Face {
-        answers: Some(answers.clone()),
-        ..agent(*number).into()
-    });
-    let others = others.iter().cloned().chain([policies::ada()]);
-    let faces: Vec<identity::Face> = answering.chain(others.map(Into::into)).collect();
-    let answer = identity::mock::found(&faces, &asked);
-    answer.unwrap_or_else(|| ungoverned(asked))
-}
-
-fn known(answers: &[(u64, identity::Ownership)], asked: identity::Query) -> identity::Reply {
-    knows(&[], answers, asked)
-}
-
 fn lists_pager(cx: &TestAppContext) {
-    cx.host().handle::<Query<Identity>>(|q| {
-        Ok(match q {
-            identity::Query::Get { number } => {
-                identity::Reply::Account(Some(maya(number, "Laptop key")))
-            }
-            identity::Query::Managed { by: 7, .. } => {
-                identity::Reply::Accounts(identity::PageResponse {
-                    height: 43,
-                    items: vec![scout(), account(31, "Pager", scout().control)],
-                    next: None,
-                })
-            }
-            q => known(
-                &[
-                    (12, identity::Ownership::Owner),
-                    (31, identity::Ownership::Anyone),
-                ],
-                q,
-            ),
-        })
-    });
+    let pager = account(31, "Pager", scout().control);
+    standing(cx, vec![maya(7, "Laptop key"), scout(), pager]);
 }
 
 type Answers = std::rc::Rc<std::cell::RefCell<identity::Ownership>>;
@@ -1552,58 +1278,44 @@ fn answering(ownership: identity::Ownership) -> (TestAppContext, Answers) {
     let mut cx = fixture("ready", false);
     let answers: Answers = std::rc::Rc::new(std::cell::RefCell::new(ownership));
     let read = answers.clone();
+    let forge = identity::Control::System {
+        program: "forge".into(),
+    };
     let directory = [
-        person(7, "Maya"),
+        maya(7, "Laptop key"),
         person(8, "Bob"),
         person(9, "Eve"),
         person(10, "Sam"),
         person(11, "sam"),
-        profile(
-            13,
-            "Gone",
-            identity::Kind::Program {
-                script: None,
-                manager: 7,
-                category: identity::Category::Agent,
-                standing: identity::Standing::Revoked,
-            },
-        ),
-        profile(3, "forge", identity::Kind::System("forge".into())),
+        scout(),
+        account(13, "Gone", agent_of(8, identity::Life::Revoked)),
+        account(3, "forge", forge),
     ];
-    cx.host().handle::<Query<Identity>>(move |q| {
-        Ok(match q {
-            identity::Query::Get { number } => {
-                identity::Reply::Account(Some(maya(number, "Laptop key")))
-            }
-            identity::Query::Managed { by: 7, .. } => {
-                identity::Reply::Accounts(identity::PageResponse {
-                    height: 42,
-                    items: vec![scout()],
-                    next: None,
-                })
-            }
-            q => knows(&directory, &[(12, read.borrow().clone())], q),
-        })
+    cx.host().handle::<Query<Identity>>(move |asked| {
+        let answers = [(12, read.borrow().clone())];
+        Ok(stands(&directory, &answers, asked))
     });
     let landed = answers.clone();
     cx.host().handle::<Submit<Identity>>(move |op| {
+        let identity::Op::SetAccount {
+            account: 12,
+            changes,
+        } = op
+        else {
+            panic!("unexpected op: {op:?}");
+        };
+        let [Change::Answers(change)] = changes.as_slice() else {
+            panic!("whom it answers, nothing more: {changes:?}");
+        };
         let mut answers = landed.borrow_mut();
-        *answers = match op {
-            identity::Op::SetOwnership {
-                account: 12,
-                ownership,
-            } => ownership,
-            identity::Op::NarrowTo { account: 12, party } => {
-                let mut listed = answers.listed().to_vec();
+        let mut listed = answers.listed().to_vec();
+        *answers = match change.clone() {
+            Answering::Whole(whole) => whole,
+            Answering::NarrowedTo(party) => {
                 listed.push(party);
                 identity::Ownership::Listed(listed)
             }
-            identity::Op::AnswerParty {
-                account: 12,
-                party,
-                answered,
-            } => {
-                let mut listed = answers.listed().to_vec();
+            Answering::One { party, answered } => {
                 listed.retain(|listed| *listed != party);
                 listed.extend(answered.then_some(party));
                 match listed.is_empty() {
@@ -1611,7 +1323,6 @@ fn answering(ownership: identity::Ownership) -> (TestAppContext, Answers) {
                     false => identity::Ownership::Listed(listed),
                 }
             }
-            op => panic!("unexpected op: {op:?}"),
         };
         Ok(view::testing::applied(Vec::new()))
     });
@@ -1636,30 +1347,24 @@ fn sent(cx: &TestAppContext) -> Vec<identity::Op> {
 }
 
 fn answers_sent(cx: &TestAppContext) -> Vec<identity::Op> {
-    let answers = |op: &identity::Op| {
-        matches!(
-            op,
-            identity::Op::SetOwnership { .. }
-                | identity::Op::AnswerParty { .. }
-                | identity::Op::NarrowTo { .. }
-        )
-    };
+    let answers = |op: &identity::Op| matches!(op, identity::Op::SetAccount { .. });
     sent(cx).into_iter().filter(answers).collect()
 }
 
-fn scout_answers(ownership: identity::Ownership) -> identity::Op {
-    identity::Op::SetOwnership {
-        account: 12,
-        ownership,
+fn changes(account: u64, change: Change) -> identity::Op {
+    identity::Op::SetAccount {
+        account,
+        changes: vec![change],
     }
 }
 
+fn scout_answers(ownership: identity::Ownership) -> identity::Op {
+    changes(12, Change::Answers(Answering::Whole(ownership)))
+}
+
 fn scout_answers_to(number: u64, answered: bool) -> identity::Op {
-    identity::Op::AnswerParty {
-        account: 12,
-        party: identity::Party::Account(number),
-        answered,
-    }
+    let party = identity::Party::Account(number);
+    changes(12, Change::Answers(Answering::One { party, answered }))
 }
 
 const WARNING: &str = "Anyone on the network can tell this agent what to do.";
@@ -1704,35 +1409,16 @@ fn an_agent_reads_as_answering_its_manager_some_people_or_anyone() {
 #[test]
 fn the_people_agents_answer_are_named_without_reading_everyone() {
     let mut cx = fixture("ready", false);
-    let relay = account(
-        13,
-        "Relay",
-        identity::Control::Program {
-            script: None,
-            manager: 7,
-            category: identity::Category::Agent,
-            life: identity::Life::Active { keys: Vec::new() },
-        },
-    );
-    cx.host().handle::<Query<Identity>>(move |q| {
-        Ok(match q {
-            identity::Query::Get { number } => {
-                identity::Reply::Account(Some(maya(number, "Laptop key")))
-            }
-            identity::Query::Managed { by: 7, .. } => {
-                identity::Reply::Accounts(identity::PageResponse {
-                    height: 42,
-                    items: vec![scout(), relay.clone()],
-                    next: None,
-                })
-            }
-            q => knows(
-                &[person(8, "Bob")],
-                &[(12, listed(&[8])), (13, listed(&[8, 9]))],
-                q,
-            ),
-        })
-    });
+    let relay = account(13, "Relay", scout().control);
+    let accounts = [
+        maya(7, "Laptop key"),
+        scout(),
+        relay,
+        person(8, "Bob"),
+        ada(),
+    ];
+    let answers = [(12, listed(&[8])), (13, listed(&[8, 9]))];
+    (cx.host()).handle::<Query<Identity>>(move |asked| Ok(stands(&accounts, &answers, asked)));
     cx.host().stand::<Identity>().moved();
     cx.simulate_click("settings/nav/agents");
     cx.run_until_parked();
@@ -1746,7 +1432,10 @@ fn the_people_agents_answer_are_named_without_reading_everyone() {
     let everyone = |query: &identity::Query| {
         matches!(
             query,
-            identity::Query::List { .. } | identity::Query::Narrowed { .. }
+            identity::Query::Find {
+                which: Which::Every | Which::Of(_),
+                ..
+            }
         )
     };
     assert!(!asked.iter().any(everyone), "{asked:?}");
@@ -1870,10 +1559,8 @@ fn naming_one_person_narrows_an_agent_that_answers_anyone() {
     cx.simulate_input("settings/agents/12/answers/name", "#9");
     cx.simulate_click("settings/agents/12/answers/add");
     cx.run_until_parked();
-    let narrowed = identity::Op::NarrowTo {
-        account: 12,
-        party: identity::Party::Account(9),
-    };
+    let nine = identity::Party::Account(9);
+    let narrowed = changes(12, Change::Answers(Answering::NarrowedTo(nine)));
     assert_eq!(answers_sent(&cx), [narrowed]);
     assert_eq!(*answers.borrow(), listed(&[9]));
 }

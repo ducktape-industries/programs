@@ -1,9 +1,10 @@
 //! What the opened task links: its pages and files a card each, read in place, its code changes in one
 //! line that says how many are merged, and everything else in another, each opening onto its cards.
-use store::standings::Stage;
+use store::standings::{Stage, Tone};
 use view::design::{LinkCard, LinkShows, space};
 use view::prelude::*;
 use view::{Div, Stateful};
+use working_view::{Kind, Kinds};
 
 use crate::Tasks;
 use crate::facts::{self, heading};
@@ -12,7 +13,6 @@ use crate::ui::count;
 
 const CHANGES: &str = "changes";
 const OTHERS: &str = "others";
-const MERGED: &str = "merged";
 
 type Linked = (usize, String, Option<String>);
 
@@ -23,34 +23,34 @@ struct Sorted {
     others: Vec<Linked>,
 }
 
-fn sorted(links: &[(String, Option<String>)]) -> Sorted {
+fn sorted(links: &[(String, Option<String>)], kinds: &Kinds) -> Sorted {
     let mut sorted = Sorted::default();
     for (index, (link, kind)) in links.iter().enumerate() {
         let linked = (index, link.clone(), kind.clone());
         let named = ducklink::Link::parse(link).ok();
-        let program = named.as_ref().map(program);
-        let is_a_change =
-            (named.as_ref()).is_some_and(|link| forge_contract::change_link(&link.tail).is_some());
-        match program {
-            Some("pages" | "files") => sorted.seen.push(linked),
-            Some("forge") if is_a_change => sorted.changes.push(linked),
+        let kind = named.as_ref().and_then(|link| kinds.at(&link.program));
+        let change = named.as_ref().and_then(|link| kinds.change(link));
+        let is_a_change = change.is_some_and(|change| change.message.is_none());
+        match kind {
+            Some(Kind::Page | Kind::File) => sorted.seen.push(linked),
+            Some(Kind::Code) if is_a_change => sorted.changes.push(linked),
             _ => sorted.others.push(linked),
         }
     }
     sorted
 }
 
-/// A program by the last part of its name, which a link kept from before it had a namespace says alone.
-fn program(link: &ducklink::Link) -> &str {
-    let last = link.program.rsplit('/').next();
-    last.unwrap_or(&link.program)
-}
-
 fn merged(view: &Tasks, changes: &[Linked]) -> usize {
     let is_merged = |link: &str| {
         let standing = view.open.standings.answer(link);
         let stage = standing.map(|standing| &standing.stage);
-        matches!(stage, Some(Stage::Over { word, .. }) if word.eq_ignore_ascii_case(MERGED))
+        matches!(
+            stage,
+            Some(Stage::Over {
+                tone: Tone::Good,
+                ..
+            })
+        )
     };
     changes
         .iter()
@@ -82,7 +82,7 @@ pub(crate) fn section(view: &Tasks, look: &OpenedLook, cx: &mut Context<Tasks>) 
         seen,
         changes,
         others,
-    } = sorted(links.rows());
+    } = sorted(links.rows(), view.kinds());
     let has_none = seen.is_empty() && changes.is_empty() && others.is_empty();
     if has_none {
         return None;
@@ -203,7 +203,7 @@ fn card(
         caption: Some(kind.as_deref().unwrap_or(&under)),
         standing: None,
         unfolded: view.open.unfolded.contains(link),
-        shows: shows(link),
+        shows: shows(link, view.kinds()),
         arriving: false,
         slim: false,
     };
@@ -211,9 +211,9 @@ fn card(
     design::link_card(&id, card, &look.ladder, &look.theme, toggle, open).into_any_element()
 }
 
-fn shows(link: &str) -> LinkShows {
+fn shows(link: &str, kinds: &Kinds) -> LinkShows {
     let named = ducklink::Link::parse(link);
-    match named.is_ok_and(|link| program(&link) == "task") {
+    match named.is_ok_and(|link| kinds.at(&link.program) == Some(Kind::Task)) {
         true => LinkShows::Drawn(None),
         false => LinkShows::Framed(frame_h),
     }
@@ -238,7 +238,7 @@ mod tests {
             "task/4",
         ];
         let links = links.map(|tail| (format!("{at}/{tail}"), None));
-        let sorted = sorted(&links);
+        let sorted = sorted(&links, &crate::tests::kinds());
         let of = |linked: &[Linked]| linked.iter().map(|(at, ..)| *at).collect::<Vec<_>>();
         assert_eq!(of(&sorted.seen), [0]);
         assert_eq!(of(&sorted.changes), [1]);

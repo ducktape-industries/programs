@@ -7,9 +7,10 @@ use confirming_trait::{
     Confirming, Fact, Said, Sending, Words, in_blocks, in_each, listed, takes_effect,
     takes_effect_by, utc_day,
 };
-use identity_contract::CallsAccount as _;
+use identity_role::CallsAccount as _;
 use sentence::kit::spoken;
 
+use crate::keys::whom_it_is;
 use crate::laid::Codes;
 use crate::program::Programs;
 use crate::ran::{Since, ran};
@@ -58,15 +59,17 @@ impl Confirming for Programs {
             Op::ScheduleOverIn { blocks, change, .. } | Op::ScheduleTold { blocks, change, .. } => {
                 one(change, &[], &|| after(*blocks))
             }
-            Op::ScheduleTogether { blocks, changes } => match changes.as_slice() {
-                [step] => one(&step.change, &step.after, &|| after(*blocks)),
-                steps => {
-                    let moved = steps.iter();
-                    let moved = moved.map(|step| reads.moved(&step.change, &step.after));
-                    let moved = moved.collect::<Result<Vec<_>, Error>>()?;
-                    Ok(in_each(&PACK, || together(&moved).facts([after(*blocks)])))
+            Op::ScheduleTogether { blocks, changes } | Op::Schedule { blocks, changes } => {
+                match changes.as_slice() {
+                    [step] => one(&step.change, &step.after, &|| after(*blocks)),
+                    steps => {
+                        let moved = steps.iter();
+                        let moved = moved.map(|step| reads.moved(&step.change, &step.after));
+                        let moved = moved.collect::<Result<Vec<_>, Error>>()?;
+                        Ok(in_each(&PACK, || together(&moved).facts([after(*blocks)])))
+                    }
                 }
-            },
+            }
             Op::Cancel { height, program } => {
                 let at = (*height, program.clone());
                 let waits = SCHEDULE.get(ctx, &at)?;
@@ -126,15 +129,11 @@ impl Confirming for Programs {
     }
 }
 
-/// The milliseconds between blocks, where the network has voted them. valset is asked for them, so an op of
-/// a vote, which valset itself hands on, brings them along.
+/// The milliseconds between blocks, where the network has voted them. Whoever fills the validators role is
+/// asked for them, so an op of a vote, which that program itself hands on, brings them along.
 fn block_time(ctx: &QueryCtx) -> Option<u64> {
-    use valset_contract::{Query, Reply};
-    let validators = ctx.env().role(abi::role::VALIDATORS).ok()?.clone();
-    match ctx.query::<Query, Reply>(validators, &Query::BlockTime) {
-        Ok(Reply::BlockTime { now, .. }) => now,
-        _ => None,
-    }
+    let settings = validators_role::settings(ctx, None).ok()?;
+    settings.block_time
 }
 
 /// An app by its id, and what its own code calls it.
@@ -479,7 +478,7 @@ impl Held {
             let names = who.iter().map(|who| ctx.called_apart(*who));
             names.collect::<Result<Vec<_>, Error>>().map(Held::By)
         };
-        match crate::as_handed(ctx, holder.clone())? {
+        match whom_it_is(ctx, holder.clone())? {
             Holder::Vote => Ok(Held::ByTheVote),
             Holder::Account(account) => called(&[account]),
             Holder::Accounts(accounts) => called(&accounts),

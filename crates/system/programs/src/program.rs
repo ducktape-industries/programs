@@ -5,6 +5,8 @@ use ::program::tools::Tools;
 use ::program::{Error, ExecCtx, MessageId, Need, Outcome, Program, QueryCtx, decoded};
 use abi::{carrier, kernel};
 
+use crate::asked::{carries, changes, names};
+use crate::keys::settle;
 use crate::laid::Codes;
 use crate::ran::upkeep;
 use crate::readers::Shown;
@@ -12,9 +14,9 @@ use crate::rules::{
     Listed, Untold, as_one, at, before, cancel, carried, filled_at, fold, held_namespace,
     holder_of, hooks_at, init, landed_page, lands, let_update, lets_update, listed_views,
     name_label, needs, offices_at, own, own_namespace, preparations, prepared, program_at,
-    renames_at, running, schedule_after, schedule_over, schedule_over_in, schedule_together,
-    schedule_told, scheduled_page, sections, signers, sources, standing, told, unlanded_page,
-    upgraded, version_at, views_at, waiting, written,
+    renames_at, running, schedule, schedule_after, schedule_over, schedule_over_in,
+    schedule_together, schedule_told, scheduled_page, sections, signers, sources, standing, told,
+    unlanded_page, upgraded, version_at, views_at, waiting, written,
 };
 use crate::turns::land_as_one;
 use crate::{Entry, Genesis, Op, Open, PROGRAM, Query, Reply};
@@ -23,8 +25,6 @@ pub struct Programs;
 
 impl Program for Programs {
     const NAME: &'static str = PROGRAM;
-    const IMPLEMENTS: Option<::program::implements::Implements> =
-        Some(::program::implements!(Programs: confirming_trait));
     const FILLS: &'static [&'static str] = &[::program::abi::role::PROGRAMS];
     type Op = Op;
     type Query = Query;
@@ -34,6 +34,8 @@ impl Program for Programs {
     const TABLES: &'static [::program::schema::Table] = crate::kept::TABLES;
 
     const ASKS: ::program::implements::Traits = ::program::asks!();
+    const IMPLEMENTS: Option<::program::implements::Implements> =
+        Some(::program::implements!(Programs: confirming_trait, followed_trait));
 
     fn calls() -> Option<::program::schema::Calls> {
         ::program::calls!()
@@ -53,6 +55,7 @@ impl Program for Programs {
 
     fn execute(ctx: &ExecCtx, op: Op) -> Result<(), Error> {
         ctx.signed_by_an_account()?;
+        settle(ctx)?;
         fold(ctx, ctx.env().height)?;
         match op {
             Op::Cancel { height, program } => cancel(ctx, height, program),
@@ -82,12 +85,16 @@ impl Program for Programs {
                 after,
             } => schedule_after(ctx, scheduled, expected, after),
             Op::ScheduleTogether { blocks, changes } => schedule_together(ctx, blocks, changes),
+            Op::Schedule { blocks, changes } => schedule(ctx, blocks, changes),
         }
     }
 
     fn kernel(ctx: &ExecCtx, ask: kernel::Ask) -> Result<(), Error> {
         match ask {
-            kernel::Ask::Programs(landing) => told(ctx, landing),
+            kernel::Ask::Programs(landing) => {
+                settle(ctx)?;
+                told(ctx, landing)
+            }
             other => Err(::program::kernel_unasked(&other)),
         }
     }
@@ -221,6 +228,19 @@ impl Program for Programs {
                 });
                 Reply::CarriedBy(read.transpose()?)
             }
+            Query::Names {
+                names: asked,
+                at_height,
+            } => Reply::Names(names(ctx, &shown, asked, at_height)?),
+            Query::Changes { of, page } => Reply::Changes {
+                as_one: land_as_one(version_at(ctx, height)?),
+                page: changes(ctx, &shown, of, &page)?,
+            },
+            Query::Carries {
+                programs,
+                sections,
+                page,
+            } => Reply::Carries(carries(ctx, &shown, &programs, &sections, &page)?),
             Query::LinkPreviews(ask) => {
                 let now = Untold::by(ctx, height)?;
                 Reply::LinkPreviews(::store::labels::answer(ctx, ask, |path| {

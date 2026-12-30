@@ -4,14 +4,16 @@
 use borsh::{BorshDeserialize, BorshSerialize};
 use program::schema::Table;
 use program::{BlobId, Entry, Error, ExecCtx, Range, Reply};
-use programs_contract::{Change, Pending, Query, Reply as Programs};
-use store::{Item, MoveReached, PageRequest, PageResponse, REACHED};
+use programs_role::Change;
+use store::{Item, MoveReached, REACHED};
 
 mod again;
+mod changes;
 #[cfg(test)]
 mod tests;
 
 use again::{AGAIN, CLEARED_TO, CONSIDERED};
+use changes::a_due_one;
 
 /// One page of a move: the cursor the page before it answered, and the next one, none at the end.
 pub type Page = fn(&ExecCtx, Option<Vec<u8>>) -> Result<Option<Vec<u8>>, Error>;
@@ -235,9 +237,8 @@ pub fn after_landing<Op: BorshSerialize>(
     work: impl FnOnce(&ExecCtx) -> Result<(), Error>,
 ) -> Result<(), Error> {
     let unfilled = unfilled(ctx, asks);
-    let brings_a_role =
-        !unfilled.is_empty() && a_due_change(ctx, |change| brings(change, &unfilled));
-    let waits = brings_a_role || lands_one_by_one(ctx) && a_due_change(ctx, |_| true);
+    let brings_a_role = !unfilled.is_empty() && a_due_one(ctx, |change| brings(change, &unfilled));
+    let waits = brings_a_role || lands_one_by_one(ctx) && a_due_one(ctx, |_| true);
     work_or_wait(ctx, waits, next_run, work)
 }
 
@@ -250,7 +251,7 @@ pub fn carry_on<Op: BorshSerialize>(
     let Some(unfinished) = first_unfinished(ctx, moves)? else {
         return Ok(());
     };
-    let may_meet_older_code = a_due_change(ctx, |_| true);
+    let may_meet_older_code = a_due_one(ctx, |_| true);
     work_or_wait(ctx, may_meet_older_code, next_run, |ctx| {
         walk_on(ctx, moves, unfinished, next_run)
     })
@@ -265,7 +266,7 @@ fn walk_on<Op: BorshSerialize>(
     page(ctx, each, after)?;
     let goes_on = first_unfinished(ctx, moves)?.is_some();
     if goes_on {
-        scheduler_contract::again_in_turn(ctx, next_run);
+        scheduler_role::again_in_turn(ctx, next_run);
     }
     Ok(())
 }
@@ -391,41 +392,9 @@ fn unfilled<'a>(ctx: &ExecCtx, asks: &[&'a str]) -> Vec<&'a str> {
 }
 
 /// Whether changes that need each other land each by itself, as soon as its code is ready: what one of
-/// them asks another as it lands may then meet the code from before. A programs role that can't say
-/// lands none as one, and beside one that lists no changes there is nothing to meet.
+/// them asks another as it lands may then meet the code from before.
 fn lands_one_by_one(ctx: &ExecCtx) -> bool {
-    let as_one = matches!(programs_contract::land_as_one(ctx), Ok(true));
-    !as_one && scheduled(ctx, None).is_some()
-}
-
-fn a_due_change(ctx: &ExecCtx, is_one: impl Fn(&Change) -> bool) -> bool {
-    let mut after = None;
-    while let Some(changes) = scheduled(ctx, after) {
-        for pending in &changes.items {
-            if pending.height > ctx.env().height {
-                return false;
-            }
-            if is_one(&pending.change) {
-                return true;
-            }
-        }
-        if changes.next.is_none() {
-            return false;
-        }
-        after = changes.next;
-    }
-    false
-}
-
-/// A page of the changes still to land, soonest first, none where the programs role gives no answer.
-fn scheduled(ctx: &ExecCtx, after: Option<Vec<u8>>) -> Option<PageResponse<Pending>> {
-    let env = ctx.env();
-    let programs = env.roles.get(abi::role::PROGRAMS)?;
-    let page = PageRequest { after, limit: None };
-    match ctx.query(programs.clone(), &Query::Scheduled { page }) {
-        Ok(Programs::Scheduled(changes)) => Some(changes),
-        _ => None,
-    }
+    changes::waiting(ctx, None).is_some_and(|waiting| !waiting.as_one)
 }
 
 fn brings(change: &Change, unfilled: &[&str]) -> bool {
@@ -484,10 +453,11 @@ fn book_told<Op: BorshSerialize>(
     if already_booked {
         return Ok(());
     }
-    let schedule = scheduler_contract::Op::Schedule {
-        height: next,
+    let schedule = scheduler_role::Op::Book {
+        when: scheduler_role::When::Height(next),
         target: env.program.clone(),
         payload: abi::encode(next_run),
+        told: None,
     };
     ctx.emit(scheduler, &schedule, refusal);
     BOOKED.put(ctx, &next);

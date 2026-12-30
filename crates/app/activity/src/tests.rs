@@ -3,7 +3,7 @@
 use ::program::abi::role;
 use ::program::{Env, MockHost, Program, Work, code, hook};
 
-use programs_contract::mock::Renamer;
+use programs_role::mock::Renamer;
 use store::PageRequest;
 
 use crate::{Activity, Day, Frame, PROGRAM, Query, Reply, Sent, Used};

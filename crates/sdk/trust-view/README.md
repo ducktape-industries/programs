@@ -2,17 +2,20 @@
 
 What a person does about someone else, drawn once for every view that offers it: reporting a
 message or an account to whoever runs the network, blocking an account, and suspending one.
-conversations-view offers it on a message and in Reports, members-view on a profile, and
-settings-view unblocks from Account. It links `identity-contract` and the `messaging` trait, and no
+conversations-view offers it on a message, in Reports and for an account a link asks to report,
+members-view on a profile, and
+settings-view unblocks from Account. It asks by the `identity` role and the `resource` trait, and links no
 program.
 
 - `Trust`: the one dialog a view may have open, and each act by the account or the message it is
   about. A view holds one as an entity (`cx.new(|_| Trust::default())`), which sends and hears for
   itself, so an answer is told of what it was asked about whatever the view shows by then.
 - `ask(asking, window, cx)` opens a dialog. `Asking::Report` holds a `TextField` for
-  the note and sends the `messaging` trait's `Report`; its answer opens `Asking::Sent`, which offers to
-  block the author. `Asking::Block` sends identity's `Block`, `Asking::Suspend` identity's
-  `Suspend`. `unblock` and `resume` send at once, since each gives back what was taken.
+  the note and sends the report as the view said it is sent (`Trust::reporting_by`): the view of the
+  program that takes reports alone asks it, and any other links there
+  (`messaging_trait::link::report_account`). Its answer opens `Asking::Sent`, which offers to
+  block the author. `Asking::Block` sends the role's `Block`, `Asking::Suspend` its
+  `Pause`. `unblock` and `resume` send at once, since each gives back what was taken.
 - `is_busy(account)` and `problem(account)`: whether an act about that account is under way, and
   why its last one did not go through where no open dialog says it. What the person declined on the
   app's own card is no problem: the dialog stands as it did.

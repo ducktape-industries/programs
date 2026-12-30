@@ -176,7 +176,7 @@ mod tests {
         let ask = "Ask the person who manages each validator's computer, never the computer's own account, to send this op as a vote of the role blobs";
         assert!(filling.ends_with(ask), "{filling}");
         let alone = refused("m");
-        let scheduled = "ScheduleAt { time: 0, target: m, payload: this op's bytes } as a vote of the role scheduler";
+        let scheduled = "Book { when: ThisBlock, target: m, payload: this op's bytes } as a vote of the role scheduler";
         assert!(alone.contains(scheduled), "{alone}");
     }
 

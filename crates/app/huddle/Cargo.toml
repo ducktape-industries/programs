@@ -10,11 +10,10 @@ calls-trait = { path = "../../traits/calls" }
 notifier-trait = { path = "../../traits/notifier" }
 notifications-trait = { path = "../../traits/notifications" }
 ducklink = { workspace = true }
-identity-contract = { path = "../../system/identity/contract" }
+identity-role = { path = "../../roles/identity" }
 abi = { workspace = true }
-awaits-contract = { path = "../../system/awaits/contract" }
+awaits-role = { path = "../../roles/awaits" }
 borsh = { workspace = true }
-chat-contract = { path = "../chat/contract" }
 describe = { path = "../../sdk/describe" }
 # where a call's room is lent and the tracks its voice publishes
 huddle-contract = { path = "contract" }
@@ -24,8 +23,10 @@ program = { path = "../../sdk/program" }
 # who may post in a room a call is held in, and that it changed
 messaging-trait = { path = "../../traits/messaging" }
 resource-trait = { path = "../../traits/resource" }
-# `Schedule`: each ask's run-out booked for the block it runs out at
-scheduler-contract = { path = "../../system/scheduler/contract" }
+# whose rooms a call's place names
+rooms-trait = { path = "../../traits/rooms" }
+# each ask's run-out booked for the block it runs out at
+scheduler-role = { path = "../../roles/scheduler" }
 store = { path = "../../sdk/store" }
 # where conversations announces that who may post in a room may have changed
 subscriber-trait = { path = "../../traits/subscriber" }
@@ -35,7 +36,7 @@ subscriptions-trait = { path = "../../traits/subscriptions" }
 # seated at the notifications role in tests: an ask read back as the notice it is
 attribution = { path = "../attribution" }
 # `mock::Rostered`, the programs role a subscription asks which id a program runs under
-programs-contract = { path = "../../system/programs/contract" }
+programs-role = { path = "../../roles/programs" }
 scheduler = { path = "../../system/scheduler" }
 # the program the tests seat at the subscriptions role
 subscriptions = { path = "../subscriptions" }

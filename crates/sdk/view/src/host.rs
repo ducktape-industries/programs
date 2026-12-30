@@ -15,7 +15,7 @@ use ::store::PageRequest;
 use futures::{Stream, StreamExt};
 use std::rc::Rc;
 
-use crate::seats::Addressed;
+use crate::seats::{Addressed, seat_of};
 use crate::standing::{answered, says_the_same};
 use crate::wire::Request;
 use reads::Reads;
@@ -93,6 +93,14 @@ pub fn known<T>(answer: Result<T, Error>) -> Result<Option<T>, Error> {
         Ok(answer) => Ok(Some(answer)),
         Err(refused) if answers_none.contains(&refused.code.as_str()) => Ok(None),
         Err(refused) => Err(refused),
+    }
+}
+
+/// What a program answered, `None` where the one that runs leaves the question's feature out.
+fn offered<T>(answer: Result<T, Error>) -> Result<Option<T>, Error> {
+    match answer {
+        Err(refused) if refused.code == ::error::code::UNSUPPORTED => Ok(None),
+        answer => answer.map(Some),
     }
 }
 
@@ -600,7 +608,7 @@ impl Host {
     /// program's `program.query`, with the same bytes, answered with the
     /// reply that answers it, or refused as an unexpected reply when the
     /// program answered another question.
-    /// `host.query(identity_contract::ask::List { page })` is a page of accounts.
+    /// `host.query(identity_role::ask::Profile { account })` is an account as its own record has it.
     ///
     /// The view's code says that it asks this (`program::asks`), and a network that takes updates by
     /// itself brings no view whose question the program there cannot read before that program's own
@@ -621,14 +629,23 @@ impl Host {
         let answer = self.query_unmarked(ask);
         async move { known(answer.await) }
     }
-    /// What is asked by a role waits for two answers in turn, so it is boxed: a question by name takes no
+    /// [`Self::query`] of what a program that fills the role may leave out (`Interface::OPTIONAL`):
+    /// `None` where it does, or where no program fills the role.
+    pub fn query_where_offered<A: program::Ask + 'static>(
+        &self,
+        ask: A,
+    ) -> impl Future<Output = Result<Option<A::Reply>, Error>> + 'static + use<A> {
+        let answer = self.query(ask);
+        async move { offered(answer.await) }
+    }
+    /// What is asked of a role waits for two answers in turn, so it is boxed: a question by name takes no
     /// more room in what asks it than its own.
     fn query_unmarked<A: program::Ask + 'static>(
         &self,
         ask: A,
     ) -> impl Future<Output = Result<A::Reply, Error>> + 'static + use<A> {
         let alike = Alike::Typed(says_the_same::<A>);
-        if <A::Program as program::Interface>::IS_ASKED_BY_ROLE {
+        if seat_of::<A::Program>().is_some() {
             let answer = self.answer_to(Addressed::of(ask), alike);
             return Either::Left(Box::pin(async move { answered::<A>(&answer.await?) }));
         }
@@ -665,6 +682,17 @@ impl Host {
     {
         let pages = self.pages_unmarked(u64::MAX, ask);
         async move { known(pages.await) }
+    }
+    /// Every page of a question of a feature, as [`Self::query_where_offered`] has it.
+    pub fn query_all_where_offered<A>(
+        &self,
+        ask: impl FnMut(PageRequest) -> A,
+    ) -> impl Future<Output = Result<Option<Vec<<A::Reply as ::store::Page>::Row>>, Error>>
+    where
+        A: program::Ask<Reply: ::store::Page> + 'static,
+    {
+        let pages = self.query_all(ask);
+        async move { offered(pages.await) }
     }
     fn pages_unmarked<A>(
         &self,
@@ -741,7 +769,8 @@ impl Host {
             | methods::Submitted::InDoubt { until, .. } => until,
             methods::Submitted::Refused { refusal, .. } => return Err(refusal),
         };
-        self.landed_by(P::NAME, until, shown).await
+        let program = const { methods::by_name::<P>() };
+        self.landed_by(program, until, shown).await
     }
     /// What a frame sent already left on the network, `until` the last height a block may carry it:
     /// asked at once, then at each block that wrote to `program`, and once more past that height. A
@@ -838,7 +867,8 @@ impl Host {
     /// in place of the one left before; `None` takes it back (`op.farewell`). New code in this view's
     /// place takes it over. A host older than it refuses it, and the view then goes without a word.
     pub fn farewell<P: methods::Interface>(&self, op: Option<&P::Op>) {
-        let left = op.map(|op| methods::Call::op::<P>(P::NAME, op));
+        let program = const { methods::by_name::<P>() };
+        let left = op.map(|op| methods::Call::op::<P>(program, op));
         self.notify::<methods::OpFarewell>(left);
     }
     fn remember<D: Method>(&self, id: u64, request: &D::Request, payload: &[u8]) {

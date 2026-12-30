@@ -1,10 +1,9 @@
-//! The halo program's interface: its lanes, the nodes that list themselves, what each one's owner
-//! lets it take and run, and the slots placed on them, as its callers speak to it.
+//! The halo program's interface: what the halo role is asked (`halo_role`), at the role's tags, and beside
+//! it how lanes, computers and slots are kept and ruled, as halo's own screen, the vote and a computer's
+//! owner speak to it.
 #[cfg(not(target_arch = "wasm32"))]
 pub mod mock;
-mod placements;
 mod powers;
-pub mod tables;
 
 pub use abi::carrier::Runs;
 pub use abi::open::{Later, Open};
@@ -12,16 +11,15 @@ pub use abi::role::halo::{
     Capability, Class, Coordinator, Coordinators, Grants, Lane, LaneId, MAX_NAME, MAX_PAGE,
     Placement, PlacementId, Share, Slot,
 };
-use abi::role::halo::{QUERY, QueryAsk, SUBMIT};
 use abi::{AccountNumber, BlobId};
 use borsh::{BorshDeserialize, BorshSchema, BorshSerialize};
-pub use placements::{open_slots_key, rows_of_running, slots_key};
-pub use powers::{
-    all_it_does, allows, does_there, lacking, letting_in, offering, placed_with, placing, unheld,
-    waits_for_owners,
+pub use halo_role::{
+    ApprovedCommand, Call, Callers, Command, Computer, Founded, Genesis, Lent, Node, Permitted,
+    Placed, Removed, Terms, Which, Working, all_it_does, asks_to, claimed_owner, computer,
+    letting_in, listed, node_label, offering, open_lane, over_a_computer, placed_opens, placing,
+    signed_by_an_account_or_node, unheld,
 };
-use program::{Ctx, Error, ExecCtx, QueryCtx, Reply as Wanted, decoded, unexpected_reply};
-pub use tables::{HEARS, NODES, PLACED_FOR, TERMS};
+pub use powers::placed_with;
 
 pub const PROGRAM: &str = "halo";
 
@@ -32,118 +30,6 @@ pub const WAITING_PLACES: u64 = 32_768;
 /// How many bytes a computer calls itself by at most, as many as a host name has: it says so before
 /// any account answers for it.
 pub const LONGEST_COMPUTER_NAME: usize = 255;
-
-/// Whether `grant` is a power over the computer the code runs on, which a program has there only where
-/// that computer's owner placed it with that power (`Op::Place`). The two that aren't speak to the
-/// network alone: they run and read nothing there.
-pub fn over_a_computer(grant: Capability) -> bool {
-    !matches!(grant, Capability::Submit | Capability::Lane)
-}
-
-pub fn asks_to(grant: Capability) -> &'static str {
-    match grant {
-        Capability::Http => "Call out to the web",
-        Capability::Secrets => "Keep its keys sealed on that node",
-        Capability::Process => "Run commands in a sandbox there",
-        Capability::Workdir => "Keep a folder of its own",
-        Capability::Submit => "Write to the network, signed as that node",
-        Capability::Lane => "Take connections from other computers",
-        Capability::Shell => "Run any command as the person who opened the app there",
-        Capability::Screen => "See the screen",
-        Capability::Input => "Move the mouse and type",
-        Capability::Loopback => "Call the servers that listen only inside that computer",
-        Capability::Command => "Start the commands a person approved for it there",
-        Capability::Other(_) => "Do something too new to name here",
-    }
-}
-
-pub fn open_lane(ctx: &ExecCtx, name: &str, cap: Class) -> Result<(), Error> {
-    let halo = ctx.env().role(abi::role::HALO)?.clone();
-    let name = name.to_owned();
-    match ctx.query(halo.clone(), &Query::Lane { name: name.clone() })? {
-        Reply::Lane(Some(_)) => {}
-        Reply::Lane(None) => {
-            ctx.emit(halo, &Op::Open { name, cap }, Wanted::None);
-        }
-        other => return Err(unexpected_reply(&halo, "Lane", &other)),
-    }
-    Ok(())
-}
-
-/// The account that claimed `node`, or none where no one did or the node is not listed.
-pub fn claimed_owner(ctx: &QueryCtx, node: &[u8]) -> Result<Option<AccountNumber>, Error> {
-    let halo = ctx.env().role(abi::role::HALO)?.clone();
-    match ctx.query(&halo, &Query::Node { key: node.to_vec() })? {
-        Reply::Node(listed) => Ok(listed.and_then(|listed| listed.owner)),
-        other => Err(unexpected_reply(&halo, "Node", &other)),
-    }
-}
-
-/// The other key of the computer `key` is of, a node's for its halo's and the other way round, or none
-/// where the computer has the one alone.
-pub fn beside(ctx: &QueryCtx, key: &[u8]) -> Result<Option<Vec<u8>>, Error> {
-    let halo = ctx.env().role(abi::role::HALO)?.clone();
-    match ctx.query(&halo, &Query::Beside { key: key.to_vec() })? {
-        Reply::Beside(other) => Ok(other),
-        other => Err(unexpected_reply(&halo, "Beside", &other)),
-    }
-}
-
-/// The one key to keep and show what a computer did by, so that whoever counts by computer counts by the
-/// same: the one it is a member of the network with. Placed code runs and signs under the key of its
-/// halo, and a computer that keeps the chain is a member with that of the `node` beside it.
-pub fn computer(halo: &[u8], node: Option<Vec<u8>>) -> Vec<u8> {
-    node.unwrap_or_else(|| halo.to_vec())
-}
-
-/// As [`ExecCtx::signed_by_an_account`], for a program whose placed code signs its ops with the
-/// node's own key: a node an account claimed passes too. A claim gives a node's key an account,
-/// but one claimed before claims did may hold none yet.
-pub fn signed_by_an_account_or_node(ctx: &ExecCtx) -> Result<(), Error> {
-    let Err(refused) = ctx.signed_by_an_account() else {
-        return Ok(());
-    };
-    match claimed_owner(ctx, &ctx.env().signer()?) {
-        Ok(Some(_)) => Ok(()),
-        _ => Err(refused),
-    }
-}
-
-pub async fn placed_opens(
-    ctx: &Ctx,
-    lanes: &[impl AsRef<str>],
-    open: &impl BorshSerialize,
-) -> Result<(), Error> {
-    let halo = ctx.env().role(abi::role::HALO)?.clone();
-    for lane in lanes {
-        let name = lane.as_ref().to_owned();
-        let asked = QueryAsk {
-            program: halo.clone(),
-            query: abi::encode(&Query::Lane { name }),
-        };
-        let listed = ctx.call_raw(QUERY, abi::encode(&asked)).await?;
-        match decoded::<Reply>(&halo, "Reply", &listed)? {
-            Reply::Lane(Some(_)) => {}
-            Reply::Lane(None) => {
-                let sent = (ctx.env().program.clone(), abi::encode(open));
-                return ctx.call_raw(SUBMIT, abi::encode(&sent)).await.map(drop);
-            }
-            other => return Err(unexpected_reply(&halo, "Lane", &other)),
-        }
-    }
-    Ok(())
-}
-
-/// A halo listed by its own key: a peer hint, never a seat.
-#[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
-pub struct Node {
-    pub key: Vec<u8>,
-    /// The account that claimed the node: it alone says what the node runs and whom that answers.
-    pub owner: Option<AccountNumber>,
-    /// The account the node's own Register asks to claim it.
-    pub asks: Option<AccountNumber>,
-    pub since: u64,
-}
 
 /// Lanes from the vote or their namespace's program; nodes by own key; slots by the node's owner.
 #[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
@@ -216,10 +102,10 @@ pub enum Op {
     /// The validators' vote names the coordinators the network's nodes meet at, the whole list;
     /// the sequence goes up by one.
     Coordinators { list: Vec<Coordinator> } = 19,
-    /// A program names its own op, by its tag, that halo has the scheduler run on it, from halo, in
-    /// the next block when a node takes less of its work: it stops running it, loses a grant it ran
-    /// with, or its slot's terms change; and once a node is off the list, whether or not it ran it.
-    /// The op's fields are the node's key and a limit, a u64.
+    /// A program built before the `placed` trait names its own op, by its tag, that halo has the
+    /// scheduler run on it, from halo, in the next block when a node takes less of its work: it stops
+    /// running it, loses a grant it ran with, or its slot's terms change; and once a node is off the
+    /// list, whether or not it ran it. The op's fields are the node's key and a limit, a u64.
     Hears { lost: u8 } = 20,
     /// The signing node says why its computer can do none of a grant, or not all of one it takes, the
     /// whole list.
@@ -353,89 +239,13 @@ pub enum Op {
         program: String,
         sends: bool,
     } = 47,
-}
-
-/// Whom a program placed on a computer answers.
-#[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
-#[borsh(use_discriminant = true)]
-#[repr(u8)]
-pub enum Callers {
-    /// Every account of the network, and what asks with none, such as a repository's checks.
-    Everyone = 0,
-    /// Beside the computer's owner, which may be nobody.
-    Named(Vec<AccountNumber>) = 1,
-}
-
-/// A command as a person approves it. What the computer starts is this and nothing else.
-#[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
-pub struct Command {
-    /// An absolute path on that computer, as is `parts` and `folder`.
-    pub file: String,
-    /// What the file is started with, after itself.
-    pub words: Vec<String>,
-    /// The folder of the rest of it, where it is more than one file.
-    pub parts: Option<String>,
-    /// The checksum the computer finds as it starts it (`abi::role::halo::Approved`). With none nothing
-    /// starts, and the program is told the one that is there.
-    pub sha256: Option<[u8; 32]>,
-    /// Its home, and the one place it writes.
-    pub folder: String,
-    /// The TCP ports it reaches on the internet, 53 among them where it resolves names.
-    pub connect: Vec<u16>,
-}
-
-impl Command {
-    /// The file and its words as a person reads them: in quotes where one would read as several, or as
-    /// none.
-    pub fn line(&self) -> String {
-        let each = std::iter::once(&self.file).chain(&self.words);
-        let quoted = each.map(|word| {
-            let reads_as_one = !word.is_empty() & !word.contains([' ', '"', '\'', '\\']);
-            match reads_as_one {
-                true => word.clone(),
-                false => format!("{word:?}"),
-            }
-        });
-        quoted.collect::<Vec<_>>().join(" ")
-    }
-
-    pub fn ports(&self) -> String {
-        let ports: Vec<String> = self.connect.iter().map(u16::to_string).collect();
-        ports.join(", ")
-    }
-}
-
-/// One slot's terms: the labels a want names it by, whether it takes only wants naming one of
-/// them, and the accounts that may call it (anyone when none).
-#[derive(Clone, Debug, Default, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
-pub struct Terms {
-    pub labels: Vec<String>,
-    pub reserved: bool,
-    pub callers: Option<Vec<AccountNumber>>,
-}
-
-impl Terms {
-    pub fn takes(&self, wanted: &[String], caller: Option<AccountNumber>) -> bool {
-        let carried = wanted.iter().all(|label| self.labels.contains(label));
-        let named_when_reserved = !self.reserved || !wanted.is_empty();
-        let called = match (&self.callers, caller) {
-            (None, _) => true,
-            (Some(callers), Some(caller)) => callers.contains(&caller),
-            (Some(_), None) => false,
-        };
-        carried & named_when_reserved & called
-    }
-
-    /// The label that names `node` itself, where the slot there carries it: a call that names the
-    /// computer wants it, since the slot its owner placed asks for it and an older one has none.
-    pub fn naming(&self, node: &[u8]) -> Option<String> {
-        let label = node_label(node);
-        self.labels.contains(&label).then_some(label)
-    }
-}
-
-pub fn node_label(node: &[u8]) -> String {
-    format!("node={}", abi::hex(node))
+    /// The vote adds what a program needs on computers and what it can do without, and takes nothing from
+    /// it: `ChangeGrants` and `ChangeOptional` in one.
+    Permit {
+        program: String,
+        add: Grants,
+        optional: Vec<Capability>,
+    } = 48,
 }
 
 /// What a node takes: `allowed`, what its owner placed its programs with, and `takes`, those of it that its
@@ -453,22 +263,6 @@ pub struct Hosting {
 pub struct Writes {
     pub account: Option<AccountNumber>,
     pub why: Option<String>,
-}
-
-/// The slots an op took off a node, and whether more are left for the same op sent again.
-#[derive(Clone, Debug, Default, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
-pub struct Removed {
-    pub slots: Vec<PlacementId>,
-    pub more: bool,
-}
-
-/// What `Op::Place` answers: where the program stands, and what of it is not in force yet.
-#[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
-pub struct Placed {
-    pub slot: PlacementId,
-    /// What its owner lets it do there and the network lets it do on no computer. It has each of these there
-    /// as soon as the validators' vote lets it (`Op::ChangeOptional`, `Op::ChangeGrants`).
-    pub waits_for_vote: Vec<Capability>,
 }
 
 /// The policy whose admitted accounts say which slots of one program get the work that names no computer.
@@ -653,30 +447,31 @@ pub enum Query {
     /// What `node`'s computer does or could do with one program, as `Does` lists it; none for an unlisted
     /// key, and for a program with no grants row or that does not run.
     #[ask(Reply::DoesThere(Option<Open<Does>>))]
-    DoesThere { node: Vec<u8>, program: String },
-}
-
-/// Who may use a computer and how much of it.
-#[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
-pub struct Lent {
-    /// What its owner said (`Op::LimitUse`), none of a kind they set no limit for.
-    pub share: Open<Share>,
-    /// The most its halo says it can hold the network to, none of a kind it can hold to no limit; null
-    /// before it said so, as one does whose release knows no limits.
-    pub most: Option<Open<Share>>,
-    /// Whether every program there answers everyone in the network (`Op::OpenMachine`).
-    pub anyone: Later<bool>,
-}
-
-/// A command one program may start on a computer, the person who approved it, and the block they did in,
-/// by which one approval is told from another that says the same.
-#[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
-pub struct ApprovedCommand {
-    pub program: String,
-    pub name: String,
-    pub command: Command,
-    pub by: AccountNumber,
-    pub at: u64,
+    DoesThere { node: Vec<u8>, program: String } = 41,
+    /// Where `program` runs now and whose calls it takes there, in node key order after `after`, at most
+    /// `limit` (MAX_PAGE); with `taking`, those alone that take such a call.
+    #[ask(Reply::Slots { slots: Vec<Open<Working>>, next: Option<Vec<u8>> })]
+    Slots {
+        program: String,
+        node: Option<Vec<u8>>,
+        taking: Option<Call>,
+        after: Option<Vec<u8>>,
+        limit: Option<u32>,
+    } = 42,
+    /// What the network lets each of `programs`, at most MAX_PAGE, do on computers, in the order asked, and
+    /// what a `Place` names of it on `node`.
+    #[ask(Reply::Permits(Vec<Option<Open<Permitted>>>))]
+    Permits {
+        programs: Vec<String>,
+        node: Option<Vec<u8>>,
+    } = 43,
+    /// The listed computers `which` names, in key order after `after`, at most `limit` (MAX_PAGE).
+    #[ask(Reply::Computers { computers: Vec<Open<Computer>>, next: Option<Vec<u8>> })]
+    Computers {
+        which: Which,
+        after: Option<Vec<u8>>,
+        limit: Option<u32>,
+    } = 44,
 }
 
 /// What a computer's owner lets one program do there.
@@ -819,7 +614,17 @@ pub enum Reply {
         next: Option<(String, String)>,
     },
     Lent(Option<Open<Lent>>),
-    DoesThere(Option<Open<Does>>),
+    DoesThere(Option<Open<Does>>) = 41,
+    Slots {
+        slots: Vec<Open<Working>>,
+        next: Option<Vec<u8>>,
+    } = 42,
+    /// In the order asked, none for a program the network lets run on no computer.
+    Permits(Vec<Option<Open<Permitted>>>) = 43,
+    Computers {
+        computers: Vec<Open<Computer>>,
+        next: Option<Vec<u8>>,
+    } = 44,
 }
 
 /// What one listed node's halo says it runs.
@@ -848,26 +653,6 @@ impl program::Interface for Contract {
         ::program::schema::returns::<Removed>("ApproveCommand"),
         ::program::schema::returns::<Placed>("Place"),
     ];
-}
-
-/// A lane the network is founded with.
-#[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize)]
-pub struct Founded {
-    pub name: String,
-    pub cap: Class,
-    pub pinned: bool,
-}
-
-/// The founding lanes, listed in order from id 0. The founding's params may go on past it with
-/// the `Coordinators` the founder's node held, list and sequence; params that end here found none.
-#[derive(Clone, Debug, Default, PartialEq, Eq, BorshSerialize, BorshDeserialize)]
-pub struct Genesis {
-    pub lanes: Vec<Founded>,
-    pub grants: Vec<(String, Grants)>,
-    pub optional: Vec<(String, Vec<Capability>)>,
-    /// Read past, and written empty: who may use a program on a computer is what its owner says as they
-    /// place it. Params written before that was so name programs here, and the `Coordinators` stand behind.
-    pub for_owners: Vec<(String, bool)>,
 }
 
 #[test]
@@ -922,7 +707,8 @@ fn op_variants_only_append() {
             "Lends",
             "Place",
             "OpenMachine",
-            "SendWork"
+            "SendWork",
+            "Permit"
         ]
     );
 }

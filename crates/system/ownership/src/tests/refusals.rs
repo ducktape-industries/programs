@@ -26,7 +26,7 @@ fn a_refused_write_names_the_item_its_key_and_both_ways_on() {
         "account 2 may not write n/plan, a ",
         "it is account 1's, and its policy Only me",
         "lets its owner alone write it",
-        "An AmendItem with add account 2",
+        "A LetWrite to amended with add account 2",
         &format!("The item's key is {key}"),
     ] {
         assert!(said.contains(part), "{part} in {said}");
@@ -48,7 +48,10 @@ fn a_refused_write_names_the_item_its_key_and_both_ways_on() {
         .unwrap_err()
         .message;
     assert!(said.contains("does not list account 2"), "{said}");
-    assert!(said.contains("An AmendItem with add account 2"), "{said}");
+    assert!(
+        said.contains("A LetWrite to amended with add account 2"),
+        "{said}"
+    );
     assert!(said.contains(&format!("Amend of policy {team}")), "{said}");
 }
 
@@ -173,8 +176,8 @@ fn an_item_of_a_programs_own_account_sends_no_one_to_ask_it() {
         key: b"n/paged".to_vec(),
         policy: 1,
     };
-    let adopters_own = identity_contract::Kind::System("adopter".into());
-    let nobody = identity_contract::nobody_signs_for(102, &adopters_own).unwrap();
+    let adopters_own = identity_role::Kind::System("adopter".into());
+    let nobody = identity_role::nobody_signs_for(102, &adopters_own).unwrap();
     for said in [
         chain.submit(by("bob"), "adopter", &writes).unwrap_err(),
         refused(&chain, "bob", &relinks),
@@ -211,7 +214,7 @@ fn amend_is_named_only_where_the_items_owner_owns_the_policy() {
     assert!(to_her.contains("Amend of policy"), "{to_her}");
     let to_him = refused_write("ada", "n/his");
     assert!(
-        to_him.contains("An AmendItem with add account 1"),
+        to_him.contains("A LetWrite to amended with add account 1"),
         "{to_him}"
     );
     assert!(!to_him.contains("Amend of policy"), "{to_him}");

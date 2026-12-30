@@ -49,7 +49,7 @@ pub(super) fn live_feed(
 }
 
 fn acting(ctx: &QueryCtx, key: Vec<u8>) -> Result<Option<(u64, Scheme)>, Error> {
-    use identity_contract::{Query as Asked, Reply as Said};
+    use identity_role::{Query as Asked, Reply as Said};
     let env = ctx.env();
     let identity = env.role(abi::role::IDENTITY)?;
     let of_key = Asked::OfKey { key: key.clone() };

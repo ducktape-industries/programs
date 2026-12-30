@@ -85,7 +85,7 @@ fn an_agent_is_woken_only_by_the_words_of_whom_it_hears() {
         stranger.message.contains("yours, whose words wake it"),
         "{stranger:?}"
     );
-    assert!(stranger.message.contains("narrow_to"), "{stranger:?}");
+    assert!(stranger.message.contains("set_account"), "{stranger:?}");
     world.submit(MAKER, &set).unwrap();
     world.identity(&identity::Op::Suspend { account: world.ada });
     let once_it_is_back = world.submit(MAKER, &set);

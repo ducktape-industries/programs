@@ -22,12 +22,15 @@ scene-view = { path = "../../sdk/scene-view" }
 # the pictures a question came with, seen whole
 gallery-view = { path = "../../sdk/gallery-view" }
 task-contract = { path = "../task/contract" }
-identity-contract = { path = "../../system/identity/contract" }
+identity-role = { path = "../../roles/identity" }
 # what is said on a task, and the message it was asked in
 messaging-trait = { path = "../../traits/messaging" }
 # the frame of its conversation, drawn in its screen
 conversation = { path = "../../lib/conversation", features = ["document"] }
-forge-contract = { path = "../forge/contract" }
+# how a link names a change, and what is announced of one
+forge-trait = { path = "../../traits/forge" }
+# the first line somebody wrote with a commit or a review
+resource-trait = { path = "../../traits/resource" }
 agents-trait = { path = "../../traits/agents" }
 working-view = { path = "../../sdk/working-view" }
 # reads the pictures a question came with
@@ -44,13 +47,11 @@ sentences = { path = "../../sdk/sentences" }
 
 [dev-dependencies]
 task = { path = "../task" }
-identity = { path = "../../system/identity" }
-resource-trait = { path = "../../traits/resource" }
 forge = { path = "../forge" }
 # the fake host answers which blobs hold a picture's file
 files-trait = { path = "../../traits/files" }
 # the fake host answers the program lookups a link's label reads
-programs-contract = { path = "../../system/programs/contract" }
+programs-role = { path = "../../roles/programs" }
 # the interface that lookup finds, which the label is asked by
 program = { path = "../../sdk/program" }
 

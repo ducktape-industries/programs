@@ -1,23 +1,27 @@
 //! "Who can edit" on one item a view keeps, alike in every view that links it: whose it is and its
-//! policy in words, and for its owner the sheets that relink it to another of their policies and
-//! transfer it. An item is an entity (`Editing`) its view keeps through a `Held`.
+//! policy, and for its owner the sheets that give it another of their policies and transfer it. An item is
+//! an entity (`Editing`) its view keeps through a `Held`.
 use std::cell::Ref;
 
-use identity_contract::name;
-use ownership_contract::{Contract as Ownership, PageRequest, Party, Policy, PolicyId, Record};
+use ::program::Act;
+use identity_role::{Kind, Known, Reference, Which, name};
+use ownership_role::{
+    Letting, Of, Owned, Party, Policy, PolicyId, WhichGroup, WhichMembers, act, ask,
+};
+use store::PageRequest;
 use view::accounts::Names;
 use view::design::{Kind as ButtonKind, Ladder};
 use view::host::Error;
 use view::prelude::*;
 use view::{AppContext, Div, Stateful};
 
-use crate::page::{self, PolicyPage};
-use crate::reads::named;
-use crate::{Holdings, holdings, party, policy_name, writers};
+use crate::facts::{Facts, parties};
+use crate::{Holdings, Screens, holdings, named, party, writers};
 
 // The row's title, and the menu item a view opens its sheet from.
 pub const WHO: Words = crate::sentences::who_can_edit;
-pub(crate) const READING: Words = crate::sentences::reading_who_can_edit_it;
+const READING: Words = crate::sentences::reading_who_can_edit_it;
+const UNDER: Words = crate::sentences::under_this_policy;
 pub(crate) const BEFORE: Words = crate::sentences::anyone_no_policy_yet;
 const POLICIES: Words = crate::sentences::reading_your_policies;
 const RELINK_HELP: Words = crate::sentences::pick_policy_that_says_who;
@@ -65,17 +69,17 @@ impl Item {
     }
 }
 
-// What ownership says of an item, read whole: its record and the policy that governs it (none for
-// an item from before policies), the names of the accounts they name, whether the reader owns it,
-// and whether its policy lets them change it (`None` with no record: the view keeps the rule it
-// had before policies).
+// What ownership says of an item, read whole: whose it is and the policy that governs it (none for an
+// item from before policies), the names of the accounts and groups they name, whether the reader owns
+// it, whether they may change it (`None` with no record: the view keeps the rule it had before
+// policies), and where those it names have their pages.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Standing {
-    pub record: Option<Record>,
-    pub policy: Option<Policy>,
+    pub owned: Option<Owned>,
     pub names: Names,
     pub owns: bool,
     pub admits: Option<bool>,
+    pub screens: Screens,
 }
 
 // One item, whoever shows it: what is read of it, the sheet open on it, and the write sent from
@@ -92,30 +96,13 @@ struct Editing {
     write: Write,
 }
 
-// The sheet open on the item: what its row says (with the governing policy's page, once one
-// governs it), the owner's policies to relink it to, or the transfer.
+// The sheet open on the item: what its row says and the policy that governs it, the owner's policies to
+// give it another of, or the transfer.
 enum Open {
     Nothing,
-    About(About),
+    About,
     Relink,
     Transfer(Transfer),
-}
-
-/// What the row says, in a sheet that stands once the governing policy's page is whole, or at once.
-struct About {
-    page: Option<Entity<PolicyPage>>,
-    page_is_whole: bool,
-    at_once: bool,
-}
-
-impl About {
-    fn reads_its_page(&self) -> bool {
-        self.page.is_some() && !self.page_is_whole
-    }
-
-    fn stands(&self) -> bool {
-        self.at_once || !self.reads_its_page()
-    }
 }
 
 // A transfer asks for a person, finds them, then confirms by their name.
@@ -208,17 +195,13 @@ impl Held {
     }
 
     pub fn sheet_is_open(&self) -> bool {
-        (self.shown.as_ref()).is_some_and(|shown| match &shown.get().open {
-            Open::Nothing => false,
-            Open::About(about) => about.stands(),
-            Open::Relink | Open::Transfer(_) => true,
-        })
+        (self.shown.as_ref()).is_some_and(|shown| !matches!(shown.get().open, Open::Nothing))
     }
 
     // The sheet over the row, for an item whose row is not drawn: opened from a menu.
     pub fn open_sheet<C: AppContext>(&self, cx: &mut C) {
         if let Some(shown) = &self.shown {
-            shown.update(cx, |shown, cx| shown.open_about(true, cx));
+            shown.update(cx, Editing::open_about);
         }
     }
 
@@ -226,8 +209,7 @@ impl Held {
     // one was open.
     pub fn close_sheet<C: AppContext>(&self, cx: &mut C) -> bool {
         let is_open = self.sheet_is_open();
-        let opened = |shown: &&Entity<Editing>| !matches!(shown.get().open, Open::Nothing);
-        if let Some(shown) = self.shown.as_ref().filter(opened) {
+        if let Some(shown) = self.shown.as_ref().filter(|_| is_open) {
             shown.update(cx, |shown, cx| shown.close(cx));
         }
         is_open
@@ -271,17 +253,11 @@ impl Held {
         if !(shown.owns() || shown.governed()) {
             return Some(row);
         }
-        let comes = shown.sheet_comes();
-        let opens = match comes {
-            true => design::spinner(format!("{id}/reading"), READING, theme).into_any_element(),
-            false => design::chevron(ladder, theme).into_any_element(),
-        };
         Some(
             row.role(Role::Button)
                 .focusable()
-                .aria_busy(comes)
-                .on_click(press(editing, Editing::press_row))
-                .child(opens),
+                .on_click(press(editing, Editing::open_about))
+                .child(design::chevron(ladder, theme)),
         )
     }
 
@@ -310,8 +286,7 @@ impl Held {
             Open::Transfer(transfer) if read => {
                 (transfer_title(&shown.item), drawn.transferring(transfer))
             }
-            Open::About(about) if !about.stands() => return None,
-            Open::About(_) | Open::Relink | Open::Transfer(_) => {
+            Open::About | Open::Relink | Open::Transfer(_) => {
                 (about_title(&shown.item), drawn.about())
             }
         };
@@ -357,10 +332,7 @@ impl Editing {
             |editing| &mut editing.standing,
             |_, reading| standing(reading.host(), item, reader),
             |editing, cx| editing.read(cx),
-            |editing, cx| {
-                editing.give_way(cx);
-                editing.show_page(cx);
-            },
+            Editing::give_way,
         );
     }
 
@@ -371,8 +343,12 @@ impl Editing {
         let handed_over = (self.standing.ready()).is_some_and(|standing| !standing.owns);
         let gives_way = changes_it && handed_over && !self.sending();
         if gives_way {
-            self.open_about(true, cx);
+            self.open_about(cx);
         }
+    }
+
+    fn owned(&self) -> Option<&Owned> {
+        self.standing.ready()?.owned.as_ref()
     }
 
     fn owns(&self) -> bool {
@@ -380,60 +356,16 @@ impl Editing {
     }
 
     fn governed(&self) -> bool {
-        (self.standing.ready()).is_some_and(|standing| standing.policy.is_some())
+        self.owned().is_some()
     }
 
     fn sending(&self) -> bool {
         matches!(self.write, Write::Sent { .. })
     }
 
-    fn sheet_comes(&self) -> bool {
-        matches!(&self.open, Open::About(about) if !about.stands())
-    }
-
-    fn press_row(&mut self, cx: &mut Context<Self>) {
-        if !self.sheet_comes() {
-            self.open_about(false, cx);
-        }
-    }
-
-    fn open_about(&mut self, at_once: bool, cx: &mut Context<Self>) {
-        self.open = Open::About(About {
-            page: self.governed().then(|| self.page(cx)),
-            page_is_whole: false,
-            at_once,
-        });
+    fn open_about(&mut self, cx: &mut Context<Self>) {
+        self.open = Open::About;
         cx.notify();
-    }
-
-    fn show_page(&mut self, cx: &mut Context<Self>) {
-        let has_none = matches!(&self.open, Open::About(about) if about.page.is_none());
-        let is_governed_since = has_none && self.governed();
-        if is_governed_since {
-            self.open_about(true, cx);
-        }
-    }
-
-    fn page(&self, cx: &mut Context<Self>) -> Entity<PolicyPage> {
-        let shows = page::Shows::Governing {
-            program: self.item.program.clone(),
-            key: self.item.key.clone(),
-        };
-        let page = PolicyPage::open(shows, cx);
-        cx.observe(&page, Self::page_moved).detach();
-        page
-    }
-
-    fn page_moved(&mut self, page: Entity<PolicyPage>, cx: &mut Context<Self>) {
-        let Open::About(about) = &mut self.open else {
-            return;
-        };
-        let is_whole_now =
-            about.reads_its_page() && about.page.as_ref() == Some(&page) && page.get().is_whole();
-        if is_whole_now {
-            about.page_is_whole = true;
-            cx.notify();
-        }
     }
 
     fn open_relink(&mut self, cx: &mut Context<Self>) {
@@ -463,8 +395,7 @@ impl Editing {
     }
 
     fn read_holdings(&mut self, cx: &mut Context<Self>) {
-        let record = self.standing.ready().and_then(|read| read.record.as_ref());
-        let Some(owner) = record.map(|record| record.owner.clone()) else {
+        let Some(owner) = self.owned().map(|owned| owned.owner.clone()) else {
             return;
         };
         cx.reread(
@@ -476,16 +407,21 @@ impl Editing {
     }
 
     fn relink(&mut self, policy: PolicyId, cx: &mut Context<Self>) {
-        let record = self.standing.ready().and_then(|read| read.record.as_ref());
-        if record.is_some_and(|record| record.policy == policy) {
+        if self.owned().is_some_and(|owned| owned.policy == policy) {
             return self.close(cx);
         }
-        let op = ownership_contract::Op::Relink {
+        let held = self.holdings.ready();
+        let Some(policy) = held.and_then(|held| held.policy(policy)) else {
+            return;
+        };
+        let act = act::LetWrite {
             program: self.item.program.clone(),
             key: self.item.key.clone(),
-            policy,
+            name: policy.name.clone(),
+            to: Letting::Whole(policy.write.clone()),
+            like: Some(policy.id),
         };
-        self.send(op, cx);
+        self.send(act, cx);
     }
 
     // The account typed in the Transfer sheet, found: the sheet asks to confirm it next.
@@ -526,21 +462,21 @@ impl Editing {
         let Open::Transfer(Transfer::Found(to, _)) = &self.open else {
             return;
         };
-        let op = ownership_contract::Op::Transfer {
+        let act = act::Transfer {
             program: self.item.program.clone(),
             key: self.item.key.clone(),
             to: to.clone(),
         };
-        self.send(op, cx);
+        self.send(act, cx);
     }
 
-    fn send(&mut self, op: ownership_contract::Op, cx: &mut Context<Self>) {
+    fn send<A: Act>(&mut self, act: A, cx: &mut Context<Self>) {
         if self.sending() {
             return;
         }
-        let ask = cx.host().ask::<Submit<Ownership>>(op);
-        let answer = cx.land(ask, |editing, answer, cx| {
-            editing.write = match design::failure(&answer) {
+        let sent = cx.host().act(act);
+        let answer = cx.hear(sent, |editing, ended, cx| {
+            editing.write = match design::ended(&ended) {
                 Some(problem) => Write::Refused(problem),
                 None => Write::Landed,
             };
@@ -568,100 +504,92 @@ impl Editing {
             Loadable::Idle | Loadable::Loading(_) => None,
         }
     }
-
-    fn told(&self) -> Option<Vec<String>> {
-        let standing = self.standing.ready()?;
-        Some(facts(standing, self.reader.as_ref()))
-    }
 }
 
 // What ownership says of `item`, for `reader`.
 pub async fn standing(host: Host, item: Item, reader: Option<Party>) -> Result<Standing, Error> {
-    let record = host.query(ownership_contract::ask::Record {
-        program: item.program.clone(),
-        key: item.key.clone(),
+    let account = match &reader {
+        Some(reader) => acting_account(&host, reader).await?,
+        None => None,
+    };
+    let asked = host.query(ask::Rule {
+        of: Of::Item {
+            program: item.program,
+            key: item.key,
+        },
+        lets: account.into_iter().collect(),
     });
-    let policy = host.query(ownership_contract::ask::Effective {
-        program: item.program,
-        key: item.key,
-    });
-    let (record, policy) = futures::try_join!(record, policy)?;
-    let owner = record.iter().map(|record| record.owner.clone());
-    let names = named(&host, owner.chain(policy.iter().flat_map(page::parties)));
-    let judged = async {
-        match (&record, &reader) {
-            (Some(record), Some(reader)) => {
-                judged(&host, &record.owner, policy.as_ref(), reader).await
-            }
-            (Some(_), None) => Ok((false, Some(false))),
-            (None, _) => Ok((false, None)),
+    let (owned, screens) = futures::try_join!(asked, Screens::here(&host))?;
+    let owned = owned.map(ownership_role::read).transpose()?;
+    let named = named(&host, owned.iter().flat_map(named_by));
+    let owns = async {
+        match (&owned, &reader) {
+            (Some(owned), Some(reader)) => owns(&host, &owned.owner, reader, account).await,
+            _ => Ok(false),
         }
     };
-    let (names, (owns, admits)) = futures::try_join!(names, judged)?;
+    let (names, owns) = futures::try_join!(named, owns)?;
+    let admits = (owned.as_ref()).map(|owned| owns || !owned.lets.is_empty());
     Ok(Standing {
-        record,
-        policy,
+        owned,
         names,
         owns,
         admits,
+        screens,
     })
 }
 
-// Whether `reader` acts for the item's `owner`, and whether they may change the item: its owner
-// always may, and ownership's own `Admits` says of everyone else.
-async fn judged(
+fn governing(owned: &Owned) -> Policy {
+    Policy {
+        id: owned.policy,
+        owner: owned.policy_owner.clone(),
+        name: owned.name.clone(),
+        write: owned.write.clone(),
+        retired: owned.retired,
+        switched_to: None,
+    }
+}
+
+fn named_by(owned: &Owned) -> Vec<Party> {
+    let mut named = parties(&governing(owned));
+    named.push(owned.owner.clone());
+    named
+}
+
+/// Whether `reader`, who acts as `account`, acts for an item's `owner`.
+async fn owns(
     host: &Host,
     owner: &Party,
-    policy: Option<&Policy>,
     reader: &Party,
-) -> Result<(bool, Option<bool>), Error> {
+    account: Option<u64>,
+) -> Result<bool, Error> {
     if owner == reader {
-        return Ok((true, Some(true)));
+        return Ok(true);
     }
-    let Some(account) = acting_account(host, reader).await? else {
-        return Ok((false, Some(false)));
+    let Some(account) = account else {
+        return Ok(false);
     };
-    if acts_for(host, owner, account).await? {
-        return Ok((true, Some(true)));
-    }
-    let admits = match policy {
-        Some(policy) => {
-            let asked = ownership_contract::ask::Admits {
-                policy: policy.id,
-                account,
-            };
-            host.query(asked).await?
-        }
-        None => false,
+    let Party::Group(group) = *owner else {
+        return Ok(acting_account(host, owner).await? == Some(account));
     };
-    Ok((false, Some(admits)))
+    let found = host.query(ask::GroupWith {
+        of: WhichGroup::Number(group),
+        members: WhichMembers::These(vec![account]),
+    });
+    let found = found.await?.map(ownership_role::read).transpose()?;
+    Ok(found.is_some_and(|group| !group.members.items.is_empty()))
 }
 
 async fn acting_account(host: &Host, party: &Party) -> Result<Option<u64>, Error> {
     match party {
         Party::Account(number) => Ok(Some(*number)),
         Party::Program(program) => {
-            let asked = identity_contract::ask::OfProgram {
-                program: program.clone(),
-            };
-            host.query(asked).await
+            let are = vec![Reference::Program(program.clone())];
+            let known = host.query(identity_role::ask::Who { are }).await?;
+            let known = known.into_iter().flatten().find_map(|known| known.read());
+            Ok(known.map(|known| known.number))
         }
         Party::Group(_) | Party::Vote => Ok(None),
-    }
-}
-
-async fn acts_for(host: &Host, party: &Party, account: u64) -> Result<bool, Error> {
-    match party {
-        Party::Group(group) => {
-            let asked = ownership_contract::ask::InGroup {
-                group: *group,
-                account,
-            };
-            host.query(asked).await
-        }
-        Party::Account(_) | Party::Program(_) | Party::Vote => {
-            Ok(acting_account(host, party).await? == Some(account))
-        }
     }
 }
 
@@ -694,27 +622,24 @@ pub async fn find(host: Host, typed: String) -> Result<Found, Error> {
         });
     }
     let wanted = name::key(&typed);
-    let starting = host
-        .query(identity_contract::ask::Named {
+    let starting = host.query(identity_role::ask::Find {
+        which: Which::Named {
             starts: typed,
             programs: true,
-            page: PageRequest::first(::store::LISTED),
-        })
-        .await?;
-    let mut matched = starting
-        .items
-        .iter()
-        .filter_map(|face| face.read())
-        .filter(|face| name::key(&face.name) == wanted)
-        .filter_map(|face| {
-            let party = match face.kind {
-                identity_contract::Kind::System(program) => Party::Program(program),
-                identity_contract::Kind::User | identity_contract::Kind::Program { .. } => {
-                    Party::Account(face.number)
-                }
-                identity_contract::Kind::Foreign { .. } => return None,
+        },
+        page: PageRequest::first(::store::LISTED),
+    });
+    let starting = starting.await?.accounts.items;
+    let known = starting.iter().filter_map(|known| known.read());
+    let mut matched = known
+        .filter(|known: &Known| name::key(&known.name) == wanted)
+        .filter_map(|known| {
+            let party = match known.kind()? {
+                Kind::System(program) => Party::Program(program),
+                Kind::User | Kind::Program { .. } => Party::Account(known.number),
+                Kind::Foreign { .. } => return None,
             };
-            Some((party, face.name))
+            Some((party, known.name))
         });
     Ok(match (matched.next(), matched.next()) {
         (Some((party, name)), None) => Found::Party(party, name),
@@ -759,26 +684,10 @@ fn row_telling(
 }
 
 pub fn about(standing: &Standing, reader: Option<&Party>) -> String {
-    let (Some(record), Some(policy)) = (&standing.record, &standing.policy) else {
-        return BEFORE.to_owned();
-    };
-    writers(&policy.write, &record.owner, reader, &standing.names)
-}
-
-pub(crate) fn facts(standing: &Standing, reader: Option<&Party>) -> Vec<String> {
-    let (Some(record), Some(policy)) = (&standing.record, &standing.policy) else {
-        return vec![BEFORE.to_owned()];
-    };
-    let owner = match (&record.owner, standing.owns) {
-        (Party::Group(_), _) | (_, false) => party(&record.owner, &standing.names),
-        (_, true) => say!(you).to_owned(),
-    };
-    let named = policy_name(policy, reader);
-    vec![
-        say!(owner_owner, owner),
-        say!(policy_named, named),
-        say!(can_edit_reader, reader = about(standing, reader)),
-    ]
+    match &standing.owned {
+        Some(owned) => writers(&owned.write, &owned.owner, reader, &standing.names),
+        None => BEFORE.to_owned(),
+    }
 }
 
 fn caption(text: String, ladder: &Ladder, theme: &Theme) -> Div {
@@ -819,43 +728,26 @@ struct Drawn<'a> {
 impl Drawn<'_> {
     fn about(&self) -> AnyElement {
         let (id, ladder, theme) = (self.id, self.ladder, self.theme);
-        let about = match &self.shown.open {
-            Open::About(about) => Some(about),
-            Open::Nothing | Open::Relink | Open::Transfer(_) => None,
-        };
-        let reads_its_page = about.is_some_and(About::reads_its_page);
-        let page = about.filter(|_| !reads_its_page);
-        let page = page.and_then(|about| about.page.as_ref());
-        let told = self.shown.told().filter(|_| !reads_its_page);
         let about = format!("{id}/about");
-        let body = match (page, self.shown.standing.failed(), told) {
-            (Some(page), ..) => {
-                let sheet = self.editing.clone();
-                let leaves = move |cx: &mut App| sheet.update(cx, Editing::close);
-                page::render(page, id, self.chain, leaves, ladder, theme).into_any_element()
-            }
-            (None, Some(refusal), _) => {
+        let body = match (self.shown.standing.ready(), self.shown.standing.failed()) {
+            (Some(standing), _) => match &standing.owned {
+                Some(owned) => self.policy(standing, owned).into_any_element(),
+                None => line(BEFORE, theme.foreground, ladder)
+                    .id(about)
+                    .into_any_element(),
+            },
+            (None, Some(refusal)) => {
                 let retry = press(self.editing, Editing::read);
                 let why = design::sentence(refusal);
                 design::refused(&about, why, ladder, theme, retry).into_any_element()
             }
-            (None, None, None) => {
+            (None, None) => {
                 let policy = design::coming(about, READING, ladder, theme);
                 let policy = policy.facts(design::placeholder::ROWS);
                 policy.build().into_any_element()
             }
-            (None, None, Some(told)) => div()
-                .id(about)
-                .flex()
-                .flex_col()
-                .gap(design::space::XXS)
-                .px(design::space::BLOCK)
-                .py(design::space::LG)
-                .children((told.into_iter()).map(|line| note(line, theme.foreground, ladder)))
-                .into_any_element(),
         };
-        let changes_it = self.shown.owns() && !reads_its_page;
-        let owner = changes_it.then(|| {
+        let owner = self.shown.owns().then(|| {
             let relink = design::sheet_row(
                 format!("{id}/relink"),
                 say!(change_policy),
@@ -883,6 +775,35 @@ impl Drawn<'_> {
             .children(self.refused())
             .children(owner.into_iter().flatten())
             .into_any_element()
+    }
+
+    /// The policy that governs the item, and the way to its page, which lists everything under it.
+    fn policy(&self, standing: &Standing, owned: &Owned) -> Stateful<Div> {
+        let (id, ladder, theme) = (self.id, self.ladder, self.theme);
+        let policy = governing(owned);
+        let facts = Facts {
+            policy: &policy,
+            reader: self.shown.reader.as_ref(),
+            names: &standing.names,
+            screens: &standing.screens,
+            chain: self.chain,
+        };
+        let page = standing.screens.policy(self.chain, policy.id);
+        let page = page.map(|page| {
+            let sheet = self.editing.clone();
+            let opens = move |_: &ClickEvent, _: &mut Window, cx: &mut App| {
+                sheet.update(cx, Editing::close);
+                cx.host().open_link(&page);
+            };
+            design::sheet_row(format!("{id}/under"), UNDER.said(), ladder, theme, opens)
+                .icon("list")
+        });
+        div()
+            .id(format!("{id}/policy"))
+            .flex()
+            .flex_col()
+            .child(facts.render(id, ladder, theme))
+            .children(page)
     }
 
     fn relinking(&self) -> AnyElement {
@@ -917,8 +838,7 @@ impl Drawn<'_> {
     }
 
     fn relink_rows(&self, holdings: &Holdings) -> Vec<AnyElement> {
-        let record = (self.shown.standing.ready()).and_then(|read| read.record.as_ref());
-        let linked = record.map(|record| record.policy);
+        let linked = self.shown.owned().map(|owned| owned.policy);
         holdings
             .live()
             .map(|policy| {

@@ -20,21 +20,22 @@ blobs: claims by putter and blob
 blobs: walk of bundles by putter let go
 chat: rooms in the workspace, told of again as one ends
 chat: rooms not archived
-chat: history handed to conversations
 chat: rooms by every part of their name
 chat: archived rooms by every part of their name
 chat: mark of rooms by the words of their name let go
 chat: rooms by whose list shows them
 chat: rooms handed to another owner
+chat: what was kept of rooms nothing was said in let go
 chat: seating walks let go
 chat: a copy of a linked file for each message
 compute: the block from which no offer is needed
 compute: offers and runs
 compute: cancelled runs that waited for their node
-compute: checks told of as runs
+compute: checks run in words nobody hears ended
 compute: offers by toolchain
 compute: nodes by places free
 compute: CPU time that was added more than once
+connect: reader keys of the connections that stand
 conversations: who takes part
 conversations: who replied let go
 conversations: who was mentioned let go
@@ -145,6 +146,7 @@ harness: searches by program let go
 harness: blocks answers were read from let go
 harness: code that ran let go
 harness: calls gone on without let go
+harness: openings made before they named who keeps the rooms let go
 hierarchy: folders and entries in one order
 hierarchy: arrivals let go
 hierarchy: kept folders by owner
@@ -161,6 +163,7 @@ identity: walk of that index let go
 identity: log of removed keys let go
 identity: computers told from agents
 identity: faces the code brings lent
+identity: keys gone counted from the departures before
 model: calls asked before their attempts were numbered
 model: accounts into the pool
 model: switches
@@ -177,12 +180,12 @@ ownership: index of programs policies name let go
 ownership: walk of that index let go
 ownership: index of programs defaults name let go
 ownership: walk of defaults let go
+ownership: policies by whom they let write
 pages: history by block
 pages: words
 pages: writers
 pages: who reads a kept page
 pages: pages in the workspace
-pages: comments handed to conversations
 pages: pages newest first
 pages: removed pages by who may bring them back
 quickchat: quickchats going with each agent

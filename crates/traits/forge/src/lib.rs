@@ -1,6 +1,13 @@
 //! The `forge` trait: what the program that keeps a network's code answers the others there of the
-//! commits it holds. New code of a program is held to what runs under its name by how the commits the
-//! two were built from stand to each other.
+//! commits it holds, what it announces of its repositories, and how a link names a change there. New
+//! code of a program is held to what runs under its name by how the commits the two were built from
+//! stand to each other.
+mod heard;
+pub mod links;
+
+pub use heard::{CheckState, CommitStatus, Revision, Verdict, Watched};
+pub use links::{CHANGE_KIND, COMMIT_KIND, REVIEW_KIND, change_id, change_link, commit_id};
+
 use borsh::{BorshDeserialize, BorshSchema, BorshSerialize};
 use program::within::{Nothing, ask, filled_by};
 use program::{Error, ExecCtx, QueryCtx};

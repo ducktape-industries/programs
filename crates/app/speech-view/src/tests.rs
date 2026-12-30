@@ -3,9 +3,8 @@
 use std::cell::{Cell, RefCell};
 use std::rc::Rc;
 
-use abi::open::{Later, Open};
-use agents_trait::{ActivityState, PostFate, PostHeard};
-use huddle_contract::words::Fragment;
+use agents_trait::mock::{Agents, Mark};
+use agents_trait::{ActivityState, LiveFeed, Now, PostFate, PostHeld, Turn};
 use messaging_trait::{Block, Message, Said, Span};
 use resource_trait::Access;
 use speech::{Ring, RingAnswer, Session as Row, Standing};
@@ -19,6 +18,7 @@ use view::methods::{
 };
 use view::prelude::Query as Asked;
 use view::testing::TestAppContext;
+use voice_agents_trait::words::Fragment;
 
 use super::*;
 use crate::call::{CHANNEL, Stage};
@@ -133,9 +133,28 @@ fn chat_reply(query: messaging_trait::Query) -> messaging_trait::Reply {
             ),
             row(6, ME, &["ask"]),
         ]),
-        messaging_trait::Query::Sealed { .. } => messaging_trait::Reply::Sealed(None),
+        messaging_trait::Query::Heads { of, .. } => heads(of, false),
         other => panic!("unexpected question of what was said: {other:?}"),
     }
+}
+
+/// How places stand where nobody spoke.
+fn heads(of: messaging_trait::Places, sealed: bool) -> messaging_trait::Reply {
+    let messaging_trait::Places::These(places) = of else {
+        panic!("a talk asks of rooms it names: {of:?}");
+    };
+    let stands = |at| {
+        let head = messaging_trait::Head {
+            sealed: Some(sealed),
+            ..messaging_trait::Head::at(at)
+        };
+        head.into()
+    };
+    messaging_trait::Reply::Heads(messaging_trait::PageResponse {
+        height: 1,
+        items: places.into_iter().map(stands).collect(),
+        next: None,
+    })
 }
 
 fn replies(items: Vec<Message>) -> messaging_trait::Reply {
@@ -193,26 +212,85 @@ fn working(tool: Option<&'static str>) -> Work {
     }
 }
 
-/// What became of the posts asked of.
-fn became(posts: &[PostHeard], fate: impl Fn(&PostHeard) -> PostFate) -> agents_trait::Reply {
-    agents_trait::Reply::Fates(posts.iter().map(fate).collect())
+/// What the agent does in the conversation the call is in, where its reply is heard, and what `became`
+/// of each post `asked` of.
+fn now(
+    work: Work,
+    asked: &agents_trait::Query,
+    feed: Option<LiveFeed>,
+    became: impl Fn(&PostHeld) -> PostFate,
+) -> Now {
+    let followed = match asked {
+        agents_trait::Query::Now { of } => &of[..],
+        _ => &[],
+    };
+    let posts = followed.iter().flat_map(|one| one.shows.iter().flatten());
+    let state = work.state.unwrap_or(ActivityState::Preparing);
+    Now {
+        turn: work.tool.map(|tool| Turn {
+            tools: 1,
+            latest: tool.into(),
+            kind: None,
+            icon: None,
+            is_on_its_way: false,
+            computer: None,
+        }),
+        draft: work.writes.map(|text| agents_trait::Draft {
+            at: in_the_calls_thread(),
+            message: POST.into(),
+            from: 0,
+            text,
+            may_give_way: false,
+        }),
+        fates: posts.map(became).collect(),
+        feed,
+        ..Now::of(1, state)
+    }
 }
 
-fn named(query: identity::Query) -> identity::Reply {
+fn named(query: identity_role::Query) -> identity_role::Reply {
     let face = |(number, name): (u64, &str)| {
-        identity::Face::from(identity::Profile {
+        identity_role::Known::from(identity_role::Profile {
             number,
             name: name.into(),
             kind: kind_of(number),
         })
     };
     let faces = [(AGENT, "chief"), (21, "tech")].map(face);
-    identity::mock::found(&faces, &query)
+    identity_role::mock::found(&faces, &query)
         .unwrap_or_else(|| panic!("the view reads the accounts it shows: {query:?}"))
 }
 
 fn agents_say(query: agents_trait::Query, agents: &[u64], work: Work) -> agents_trait::Reply {
+    agents_tell(query, agents, work, None, |_| PostFate::Forms)
+}
+
+fn agents_tell(
+    query: agents_trait::Query,
+    agents: &[u64],
+    work: Work,
+    feed: Option<LiveFeed>,
+    became: impl Fn(&PostHeld) -> PostFate,
+) -> agents_trait::Reply {
     use agents_trait::{Query, Reply};
+    let mark = work.state.map(|state| Mark {
+        conversation: 1,
+        agent: AGENT,
+        at: in_the_calls_thread(),
+        state,
+    });
+    let at = Agents {
+        marks: mark.into_iter().collect(),
+        works: vec![agents_trait::Work {
+            is_at_work: work.state.is_some(),
+            ..agents_trait::Work::of(AGENT, 1)
+        }],
+        now: vec![now(work, &query, feed, became)],
+        ..Agents::default()
+    };
+    if let Some(answer) = at.answer(&query) {
+        return answer;
+    }
     match query {
         Query::Askable {
             of: Whom::These(asked),
@@ -228,42 +306,6 @@ fn agents_say(query: agents_trait::Query, agents: &[u64], work: Work) -> agents_
             });
             Reply::Askable(rows(answers.collect()))
         }
-        Query::Marks { .. } => {
-            let mark = work.state.map(|state| agents_trait::Mark {
-                conversation: 1,
-                agent: AGENT,
-                at: in_the_calls_thread(),
-                state,
-            });
-            Reply::Marks(rows(mark.iter().map(Open::of).collect()))
-        }
-        Query::Turns { .. } => {
-            let turn = work.tool.map(|tool| agents_trait::TurnNow {
-                conversation: 1,
-                tools: 1,
-                latest: tool.into(),
-                kind: None,
-                icon: Later(None),
-                is_on_its_way: Later(false),
-                computer: Default::default(),
-            });
-            Reply::Turns(turn.iter().map(Open::of).collect())
-        }
-        Query::Drafts { .. } => {
-            let draft = work.writes.map(|text| agents_trait::Draft {
-                conversation: 1,
-                at: in_the_calls_thread(),
-                message: POST.into(),
-                from: 0,
-                text,
-                may_give_way: false,
-            });
-            Reply::Drafts(draft.iter().map(Open::of).collect())
-        }
-        Query::Unanswered { .. } => Reply::Unanswered(Vec::new()),
-        Query::Feeds { .. } => Reply::Feeds(Vec::new()),
-        Query::Fates { posts } => became(&posts, |_| PostFate::Forms),
-        Query::Forming { .. } => Reply::Forming(None),
         other => panic!("the call asks who works on it and what they write: {other:?}"),
     }
 }
@@ -283,15 +325,15 @@ fn direct_rooms(query: rooms_trait::Query, open: &[&[&str]]) -> rooms_trait::Rep
     })
 }
 
-fn kind_of(number: u64) -> identity::Kind {
+fn kind_of(number: u64) -> identity_role::Kind {
     match number {
-        AGENT => identity::Kind::Program {
-            category: identity::Category::Agent,
+        AGENT => identity_role::Kind::Program {
+            category: identity_role::Category::Agent,
             manager: ME,
             script: None,
-            standing: identity::Standing::Active,
+            standing: identity_role::Standing::Active,
         },
-        _ => identity::Kind::User,
+        _ => identity_role::Kind::User,
     }
 }
 
@@ -382,7 +424,7 @@ fn rigged_view() -> (TestAppContext, Entity<Voice>) {
     cx.host()
         .handle::<Asked<messaging_trait::Asked>>(|query| Ok(chat_reply(query)));
     cx.host()
-        .handle::<Asked<identity::Identity>>(|query| Ok(named(query)));
+        .handle::<Asked<identity_role::Contract>>(|query| Ok(named(query)));
     cx.host().handle::<Asked<agents_trait::Asked>>(|query| {
         Ok(agents_say(query, &[AGENT], working(None)))
     });
@@ -1340,12 +1382,12 @@ fn with_no_reader_here_the_screen_says_why_there_is_nobody_to_call() {
 fn a_refused_read_of_whom_a_room_is_with_says_so_and_reads_again() {
     let mut cx = rigged();
     cx.host()
-        .refuse::<Asked<identity::Identity>>("unavailable", "the node is catching up");
+        .refuse::<Asked<identity_role::Contract>>("unavailable", "the node is catching up");
     cx.host().stream::<HostRoute>().send("dm-18-21".into());
     cx.run_until_parked();
     assert!(cx.has_text("Try again"), "{:?}", cx.texts());
     cx.host()
-        .handle::<Asked<identity::Identity>>(|query| Ok(named(query)));
+        .handle::<Asked<identity_role::Contract>>(|query| Ok(named(query)));
     cx.simulate_click("voice-read-again");
     cx.run_until_parked();
     let note = "tech isn't an agent: Voice calls agents only.";
@@ -1599,20 +1641,7 @@ fn a_huddle_call_joins_the_lent_room_tells_who_speaks_and_asks_in_the_huddles_th
     let (mut cx, voice) = rigged_view();
     cx.host()
         .handle::<Asked<resource_trait::Asked>>(|query| Ok(huddle_room(query)));
-    cx.host()
-        .handle::<Asked<programs::Programs>>(|query| match query {
-            programs::Query::Program(name) if name == huddle_contract::PROGRAM => {
-                Ok(programs::Reply::Program {
-                    height: 1,
-                    entry: Some(programs::Entry {
-                        code: abi::BlobId::Sha256([41; 32]),
-                        program: RENAMED_HUDDLE.to_owned(),
-                        params: Vec::new(),
-                    }),
-                })
-            }
-            _ => panic!("unexpected programs question"),
-        });
+    cx.host().fills(calls_trait::NAME, Some(RENAMED_HUDDLE));
     cx.host()
         .stream::<HostRoute>()
         .send("huddle/call-1/team/40".into());
@@ -1715,16 +1744,7 @@ fn rigged_in_a_huddle() -> (TestAppContext, Entity<Voice>, Rc<RefCell<Vec<FrameA
     let (cx, voice) = rigged_view();
     cx.host()
         .handle::<Asked<resource_trait::Asked>>(|query| Ok(huddle_room(query)));
-    cx.host().handle::<Asked<programs::Programs>>(|_| {
-        Ok(programs::Reply::Program {
-            height: 1,
-            entry: Some(programs::Entry {
-                code: abi::BlobId::Sha256([41; 32]),
-                program: RENAMED_HUDDLE.to_owned(),
-                params: Vec::new(),
-            }),
-        })
-    });
+    cx.host().fills(calls_trait::NAME, Some(RENAMED_HUDDLE));
     let told = Rc::new(RefCell::new(Vec::new()));
     let telling = told.clone();
     cx.host().handle::<FrameTell>(move |asking| {
@@ -1750,8 +1770,8 @@ fn drawn_in_the_call(cx: &mut TestAppContext) {
 fn drawn_in_a_huddle_the_agents_are_said_to_be_read_before_it_is_known_who_reads() {
     let mut cx = TestAppContext::new();
     cx.host().never::<Asked<SpeechProgram>>();
-    cx.host().never::<Asked<programs::Programs>>();
-    cx.host().never::<Asked<identity::Identity>>();
+    cx.host().never::<Asked<programs_role::Contract>>();
+    cx.host().never::<Asked<identity_role::Contract>>();
     cx.host().never::<Asked<rooms_trait::Asked>>();
     cx.host().never::<Asked<messaging_trait::Asked>>();
     cx.host().never::<Asked<agents_trait::Asked>>();
@@ -1796,7 +1816,7 @@ fn drawn_in_a_huddle_one_press_on_an_agent_calls_it_into_the_call() {
     assert_eq!(
         told.borrow().as_slice(),
         [FrameAsking {
-            kind: huddle_contract::VOICE_LEFT.to_owned(),
+            kind: voice_agents_trait::VOICE_LEFT.to_owned(),
             body: b"the budget is spent".to_vec(),
         }]
     );
@@ -1812,7 +1832,7 @@ fn an_agent_picked_in_a_huddle_is_called_and_speaks_as_itself_before_its_name_is
     cx.host()
         .handle::<Asked<rooms_trait::Asked>>(|query| Ok(direct_rooms(query, &[&["dm-18-22"]])));
     cx.host()
-        .refuse::<Asked<identity::Identity>>("unavailable", "the node is catching up");
+        .refuse::<Asked<identity_role::Contract>>("unavailable", "the node is catching up");
     drawn_in_the_call(&mut cx);
     cx.simulate_click("room-dm-18-22");
     cx.run_until_parked();
@@ -1954,11 +1974,8 @@ fn a_post_that_lands_between_two_reads_is_no_problem_and_one_that_failed_is() {
         };
         cx.host()
             .handle::<Asked<agents_trait::Asked>>(move |query| {
-                if let agents_trait::Query::Fates { posts } = query {
-                    return Ok(became(&posts, |_| fate));
-                }
                 let work = (*drafting.borrow()).map_or_else(Work::default, answering);
-                Ok(agents_say(query, &[AGENT], work))
+                Ok(agents_tell(query, &[AGENT], work, None, |_| fate))
             });
         let standing = cx.host().stand::<agents_trait::Asked>();
         live(&mut cx);

@@ -2,13 +2,13 @@
 //! from then on, each by name. A policy is said by whom it lets in, since its name is its owner's word.
 use ::program::{AccountNumber, Error, ProgramId, QueryCtx};
 use confirming_trait::{Confirming, Fact, Said, Sending, Words, in_each, listed};
-use identity_contract::CallsAccount as _;
+use identity_role::CallsAccount as _;
 
 use crate::links::group_label;
 use crate::program::Ownership;
 use crate::rules::{effective, policy_of};
 use crate::sentences::PACK;
-use crate::{GroupId, Op, Party, PolicyId, Writers, visible_text_of};
+use crate::{GroupId, Letting, Op, Party, PolicyId, Writers, visible_text_of};
 
 impl Confirming for Ownership {
     fn words(ctx: &QueryCtx, sending: Sending) -> Result<Vec<Said>, Error> {
@@ -96,6 +96,12 @@ impl Confirming for Ownership {
                 key,
                 write,
                 ..
+            }
+            | Op::LetWrite {
+                program,
+                key,
+                to: Letting::Whole(write),
+                ..
             } => {
                 let lets_in = LetsIn::by(ctx, sender.as_ref(), write)?;
                 item(program, key, |item| {
@@ -107,6 +113,12 @@ impl Confirming for Ownership {
                 key,
                 add,
                 remove,
+                ..
+            }
+            | Op::LetWrite {
+                program,
+                key,
+                to: Letting::Amended { add, remove },
                 ..
             } => {
                 let (add, remove) = (called(add)?, called(remove)?);

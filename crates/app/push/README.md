@@ -78,10 +78,12 @@ its person: an op of yours can't put one there.
 # Inside push
 
 What only somebody who changes this program, or writes a device, a sender or a relay for it, needs. What the three
-say to each other is the `push-contract` crate (`crates/app/push/contract`), and an installed phone reads it for as
-long as it is installed, so its shapes only grow. A shape that is sealed is still in the interface: `Sealed<T>` and
-`Reads<T>` carry their `T`, so a deploy that would change what an installed phone reads is refused as any break is.
-The relay is the app publisher's HTTPS daemon (`pushd`). No notice travels through crosspond.
+say to each other is the `push-role` crate (`crates/roles/push`), which any program in the push role answers by. An
+installed phone reads it for as long as it is installed, so its shapes only grow; `push-contract`
+(`crates/app/push/contract`) is that and what this program, its node code and the relay have beside it. A shape that
+is sealed is still in the interface: `Sealed<T>` and `Reads<T>` carry their `T`, so a deploy that would change what
+an installed phone reads is refused as any break is. The relay is the app publisher's HTTPS daemon (`pushd`). No
+notice travels through crosspond.
 
 ## The route and the ops around it
 
@@ -161,7 +163,7 @@ to less than `LEAST` bytes, about what a locked phone shows of a message, since 
 asks no network for the rest. A ring alone is said with less, for its title is all a phone shows of it. `says` is
 none, and the device reads the notice from its own network (`Told` there), where
 
-- the program at the notifications role refuses push, as one built before it let push read;
+- the program at the notifications role has nothing left to say of it;
 - it does not fit once its text is cut that far, or holds a message said sealed that does not fit whole, since what is
   sealed cannot be cut. `in_short` then has the notice without it, in the words that stand for it, and the device
   says those where its network does not answer in the time its system gives it;
@@ -226,10 +228,13 @@ A card's row goes in one of three ways:
 
 ## Sending
 
-The placement on the sending node follows the record of the program at the `notifications` role through
-the keys `notifications-contract` names. A notice wakes devices by the strength its change carries
-there: a ring as a ring, an alert as an alert, the end of either as `Over`; anything else wakes nothing.
-What is over before its letter is written is not sent.
+The placement on the sending node hears of the notices from whichever program fills the `notifications` role.
+That program answers them to push alone (the trait's `ToCarry` and `Told`), and push passes them on, by its own
+`ToCarry` and `Received`, to the key its route names alone. The placement follows how far the notices go: a
+`ToCarry` with a limit of 0, by the trait `followed`. So whatever rows the notices lie in, one more of them wakes
+it, and so does another program in the role or another route. A notice wakes devices by its strength: a ring
+as a ring, an alert as an alert, the end of either as `Over`; anything else wakes nothing. What is over before
+its letter is written is not sent.
 
 A notice goes to one device of the account, the one enrolled last, called its phone here. A ring goes at
 once, since someone waits for the person now. An alert goes at once too, unless another of the account's
@@ -238,7 +243,7 @@ a device showed it says nothing of whether its person saw it, so what one device
 the phone: the alert waits a minute first, and goes if nobody saw it by then.
 
 - **Another device is up** while the account's last alert was received by another key than the phone's
-  (`received/<account>` and `received-on/<account>` of the record). An alert that comes while one waits
+  (`Received`). An alert that comes while one waits
   waits too, for that device may not have said yet that it received the one before. The first alert after
   the device went off still waits; when its wait ends and the device never received it, everything that
   waits goes, and the next alert goes at once.
@@ -246,11 +251,11 @@ the phone: the alert waits a minute first, and goes if nobody saw it by then.
   which notices those were. An alert that still waits is dropped. One that went is taken down on the phone
   with an `Over`, unless the phone itself says it. A notice no alert was made of is passed over.
 - **The minute** is the chain's, since a placement has no clock. The sender lands one `Wait` for a page
-  of the record before it keeps its place in it, and follows `waited/`. A run that stops between the two
+  of notices before it keeps its place among them, and follows `waited/`. A run that stops between the two
   books that wait again, and the second to end finds nothing left to send.
 
 An alert seen while it waited, or taken back before its letter was written, never went, yet its end is
-sent once the record's page reaches it, and the phone finds nothing to take down.
+sent once the sender's page reaches it, and the phone finds nothing to take down.
 
 When the phone goes (it unregistered, or the relay called it gone), every alert and ring that went to it
 goes to the device enrolled before it, but for those that are over or were seen. So the sender keeps each
@@ -259,8 +264,9 @@ later is owed nothing from before: its app is open as it enrolls and shows what 
 only enrolled anew had it all already. What waits while an account has no device left goes nowhere.
 
 While this node cannot send (the network has no route, its link is closed, another node holds it) the
-sender passes the record by, and what came then wakes nobody, nor does a batch the relay was not done
-with. It keeps the change it reads on from: what it knew of an account's alerts before that is no longer
+sender passes the notices by, and what came then wakes nobody, nor does a batch the relay was not done
+with. It keeps the notice it reads on from, and one whose key the route does not name is told of none
+until it does. What it knew of an account's alerts before that is no longer
 known to stand, so of those none that waited goes, and none goes to a device enrolled before. What
 devices said was seen meanwhile still lies under `seen/`, which every run empties, and is taken down on
 the phone.
@@ -280,13 +286,13 @@ sender goes on only once `handed` says that its batch is over:
 - **It is over**, or its route is gone. The next batch takes everything that is due by then.
 
 What is due meanwhile stays where it is found, so what goes in the end is how things stand by then: the
-record is not read on while a batch is out, `seen/` keeps what was seen, and the node keeps as `left` the
+notices are not read on while a batch is out, `seen/` keeps what was seen, and the node keeps as `left` the
 accounts whose enrollments moved or whose wait ended and the cards that moved. As a letter is written the
 notifications role is asked what the notice says, and one that it says nothing of, as one taken back
 meanwhile, is not sent. A card is told once how its thing stands, however often that moved. One batch
 holds a page of each, and cards in the room that is left, so none of them waits for another to run dry.
 
-The sender keeps, in one write, the record it follows, the change and the enrollment it has read through,
+The sender keeps, in one write, which program tells the notices, the notice and the enrollment it has read through,
 its count of batches, the batch the relay is not done with, body and all, and what that batch makes of each
 account's alerts: through which one it met them, which wait, and which went to which enrollment. So
 whatever fails or stops, an account counts as told exactly what a kept batch holds. That write is the
@@ -297,10 +303,9 @@ whose key nothing seals to is passed over. One whose enrollment does not read (a
 seal to another key) is passed over too and named in `DropDevices`: its row goes, so nobody takes it for
 a phone that is reached, and an app that sees its row gone enrolls again.
 
-The sender follows the role's own row too (`tables::ROLES` of `programs-contract`), so when another
-program takes the `notifications` role it goes on with that one's record at once, from its newest
-change. What became of an account's alerts is kept with the record their numbers are of, and a number is
-never read against another record.
+When another program takes the `notifications` role, the sender goes on with that one's notices at once, from
+its newest. What became of an account's alerts is kept with the program whose numbers they are, and a number is
+never read against another's.
 
 All of it is kept in the node's own store, as `place`, `followed`, `left`, `handed.<account>` and
 `cards`. What a sender from before alerts waited kept as `marked.<account>`, and in `place` beside it, is

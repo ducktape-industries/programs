@@ -43,10 +43,6 @@
     "Also running",
     "그 밖에 실행 중"
   ],
-  "app_goes_after_first_no_vote": [
-    "{app} goes after {first}: the {first} this network runs now is too old for this request. Ask for {app} once {first} has changed.",
-    "{app, particle, 은/는} {first} 다음에 갑니다. 지금 도는 {first, particle, 은/는} 아직 이 요청을 받지 못합니다. {first, particle, 이/가} 바뀐 뒤 {app, particle, 을/를} 요청하세요."
-  ],
   "app_goes_after_first_refuses": [
     "{app} goes after {first}: the {first} this network runs now may refuse a change made for the new one. Ask for {app} once {first} has changed.",
     "{app, particle, 은/는} {first} 다음에 갑니다. 지금 도는 {first, particle, 은/는} 새 버전에 맞춘 변경을 거절할 수 있습니다. {first, particle, 이/가} 바뀐 뒤 {app, particle, 을/를} 요청하세요."
@@ -58,10 +54,6 @@
   "app_takes_on_named_role": [
     "{count, plural, one {{app} takes on the {named} role too. No app here fills it yet.} other {{app} takes on the {named} roles too. No app here fills them yet.}}",
     "{app, particle, 이/가} {named} 역할도 맡습니다. 여기에는 아직 이 역할을 맡은 앱이 없습니다."
-  ],
-  "apps_go_after_first_no_vote": [
-    "{count, number} more apps go after {first}: the {first} this network runs now is too old for these requests. Ask for them once {first} has changed.",
-    "앱 {count, number}개가 {first} 다음에 더 갑니다. 지금 도는 {first, particle, 은/는} 아직 이 요청을 받지 못합니다. {first, particle, 이/가} 바뀐 뒤 이 앱들을 요청하세요."
   ],
   "apps_go_after_first_refuses": [
     "{count, number} more apps go after {first}: the {first} this network runs now may refuse changes made for the new one. Ask for them once {first} has changed.",
@@ -151,6 +143,10 @@
     "Checksum",
     "체크섬"
   ],
+  "choose_where_it_runs": [
+    "Choose where it runs",
+    "어디서 돌릴지 고르기"
+  ],
   "code": [
     "Code",
     "코드"
@@ -223,17 +219,9 @@
     "Does not fit",
     "맞지 않음"
   ],
-  "each_by_press_on_this": [
-    "each by a press on this page",
-    "저마다 이 화면에서 눌러서"
-  ],
   "each_computer_restarts_into_new": [
     "Each computer restarts into the new version by itself. The network may pause for a moment meanwhile.",
     "각 컴퓨터가 스스로 새 버전으로 다시 시작합니다. 그동안 네트워크가 잠시 멈출 수 있습니다."
-  ],
-  "each_of_others_votes_for": [
-    "Each of the others approves it on this page.",
-    "나머지는 저마다 이 화면에서 승인합니다."
   ],
   "every_computer_here_keeps_network": [
     "Every computer here keeps the network, so its halo is inside its node.",
@@ -378,10 +366,6 @@
   "it_goes_once_first_has": [
     "It goes once {first} has changed.",
     "{first, particle, 이/가} 바뀐 뒤에 갑니다."
-  ],
-  "it_goes_only_together_with": [
-    "It goes only together with others, and this network's rules are from before one press could send several changes. Newer rules have to begin first, under Network settings.",
-    "다른 것들과 함께여야 하는데, 이 네트워크의 규칙은 한 번에 여러 변경을 보낼 수 있기 전의 것입니다. 먼저 ‘네트워크 설정’에서 새 규칙이 시작되어야 합니다."
   ],
   "it_needs_id_which_this": [
     "It needs {id}, which this network runs as {here}. It waits until both names are the same.",
@@ -715,6 +699,10 @@
     "Old Apps page",
     "예전 ‘앱’ 화면"
   ],
+  "on_node": [
+    "On a node",
+    "노드에서"
+  ],
   "on_peoples_computers": [
     "On people's computers",
     "사람들의 컴퓨터에서"
@@ -726,6 +714,10 @@
   "once_new_rules_begin_network": [
     "Once the new rules begin, the network cannot go back. A computer still on an older version stops following it until it is updated.",
     "새 규칙이 시작되면 네트워크는 되돌아갈 수 없습니다. 이전 버전에 남은 컴퓨터는 업데이트할 때까지 네트워크를 따라오지 못합니다."
+  ],
+  "once_title_runs_here_you": [
+    "Once {title} runs here, you choose the node it runs on.",
+    "{title, particle, 이/가} 여기서 돌면 어느 노드에서 돌릴지 고릅니다."
   ],
   "one_this_apps_node_offers": [
     "The one this app's node offers",
@@ -746,6 +738,10 @@
   "open_network_settings": [
     "Open Network settings",
     "네트워크 설정 열기"
+  ],
+  "part_of_this_app_runs": [
+    "Part of this app runs on a node, one of the computers that hold this network. There it asks to:",
+    "이 앱의 일부는 이 네트워크를 이루는 컴퓨터인 노드에서 돕니다. 거기서 이 앱이 요구하는 것:"
   ],
   "paste_it_here": [
     "Paste it here",
@@ -951,10 +947,6 @@
     "This adds {titles} to the network.",
     "{titles, particle, 을/를} 네트워크에 추가합니다."
   ],
-  "this_also_casts_your_vote": [
-    "This also approves it for you. This network cannot send anyone a request for this yet, so each of those who approve changes here does so on this page, and it happens by itself once enough of them have.",
-    "누르면 내 승인도 함께 냅니다. 이 네트워크는 아직 이 일을 요청으로 보낼 수 없어, 변경을 승인하는 사람마다 이 화면에서 승인하며, 승인이 충분히 모이면 저절로 진행됩니다."
-  ],
   "this_checksum_is_of_another": [
     "This checksum is of another file, not of the code here.",
     "이 체크섬은 여기 코드가 아니라 다른 파일의 것입니다."
@@ -986,10 +978,6 @@
   "this_may_be_older_than": [
     "This may be older than what runs here: the network that sent it does not say it ever released that on this channel. An older version may not read what a newer one wrote.",
     "이것은 여기서 도는 것보다 오래된 버전일 수 있습니다. 보낸 네트워크는 이 채널에서 그것을 냈다고 밝히지 않았습니다. 오래된 버전은 새 버전이 쓴 것을 읽지 못할 수 있습니다."
-  ],
-  "this_network_cannot_send_its": [
-    "This network cannot send anyone a request for this yet, so only somebody who approves changes here can start it, on this page.",
-    "이 네트워크는 아직 이 일을 요청으로 보낼 수 없어, 이 네트워크의 변경을 승인하는 사람만 이 화면에서 시작할 수 있습니다."
   ],
   "this_network_cannot_tell_yet": [
     "This network cannot tell yet what its computers run, so each computer that keeps it approves for itself. Run this command on each one that already runs the newest version.",
@@ -1215,10 +1203,6 @@
     "Validators",
     "검증인"
   ],
-  "validators_app_that_runs_here": [
-    "The {validators} app that runs here is from before it could say how this network's core stands. Update that first.",
-    "여기서 도는 {validators} 앱은 이 네트워크의 Core 상태를 알려 주기 전의 것입니다. 그것을 먼저 업데이트하세요."
-  ],
   "validators_can_let_another_computer": [
     "you can ask to let another computer go first.",
     "다른 컴퓨터를 먼저 보내도록 요청할 수 있습니다."
@@ -1331,10 +1315,6 @@
     "What this node offers could not be read",
     "이 노드가 제공하는 것을 읽을 수 없습니다"
   ],
-  "where_title_runs": [
-    "where {title} runs",
-    "{title, particle, 이/가} 도는 곳"
-  ],
   "whether_it_can_be_updated": [
     "Whether it can be updated could not be read: {why}",
     "업데이트할 수 있는지 읽을 수 없습니다: {why}"
@@ -1370,6 +1350,14 @@
   "whoever_approves_vote_allows_this": [
     "Part of an app runs on a node, one of the computers that hold this network. Whoever approves this request allows this there too:",
     "앱의 일부는 이 네트워크를 이루는 컴퓨터, 곧 노드에서 돕니다. 이 요청을 승인하면 거기서 다음도 함께 허용합니다:"
+  ],
+  "whoever_runs_computer_updates_core": [
+    "Every computer of this network runs it. Whoever runs one updates Ducktape on it themselves.",
+    "이 네트워크의 모든 컴퓨터가 돌리는 것이고, 저마다 컴퓨터를 맡은 사람이 거기서 Ducktape를 직접 업데이트합니다."
+  ],
+  "whoever_runs_computer_updates_halo": [
+    "It runs the agents and the apps' own work on a computer. Whoever runs that computer updates Ducktape on it themselves.",
+    "에이전트와 앱의 일을 컴퓨터에서 실행합니다. 그 컴퓨터를 맡은 사람이 거기서 Ducktape를 직접 업데이트합니다."
   ],
   "whoever_this_network_tells_of": [
     "Whoever this network tells of its updates has it brought here, or whoever approves changes here does.",

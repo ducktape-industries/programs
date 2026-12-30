@@ -38,8 +38,8 @@ pub(super) fn prepare_host(host: &FakeHost) {
             kinds: Vec::new(),
         })
     });
-    host.handle::<Query<blobs::Blobs>>(|_| {
-        Ok(blobs::Reply::Held(Some(blobs::Holding {
+    host.handle::<Query<blobs_role::Contract>>(|_| {
+        Ok(blobs_role::Reply::Held(Some(blobs_role::Holding {
             bundle: 1,
             len: 1,
             kind: "artifact".into(),
@@ -48,7 +48,7 @@ pub(super) fn prepare_host(host: &FakeHost) {
     });
     // Session-only fixtures explicitly refuse the independent directory; an
     // unhandled typed query is a harness error, not a simulated empty village.
-    host.refuse::<Query<identity::Identity>>(
+    host.refuse::<Query<identity_role::Contract>>(
         "fixture_unavailable",
         "directory not in this fixture",
     );
@@ -69,7 +69,7 @@ fn on_a_network_with_no_page() -> TestAppContext {
     let mut cx = TestAppContext::new();
     prepare_host(&cx.host());
     cx.host()
-        .handle::<Query<blobs::Blobs>>(|_| Ok(blobs::Reply::Held(None)));
+        .handle::<Query<blobs_role::Contract>>(|_| Ok(blobs_role::Reply::Held(None)));
     let _ = cx.host().stream::<OpPut>();
     cx.open::<Town>();
     cx.host().stream::<HostVisible>().send(true);
@@ -127,7 +127,7 @@ fn a_page_that_was_refused_is_asked_for_again_with_a_press() {
     let mut cx = TestAppContext::new();
     prepare_host(&cx.host());
     cx.host()
-        .refuse::<Query<blobs::Blobs>>("unavailable", "the node is catching up");
+        .refuse::<Query<blobs_role::Contract>>("unavailable", "the node is catching up");
     cx.open::<Town>();
     cx.host().stream::<HostVisible>().send(true);
     cx.host().stream::<HostSession>().send(session(98));

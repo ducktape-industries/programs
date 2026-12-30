@@ -20,14 +20,13 @@ newest-view = { path = "../../sdk/newest-view" }
 working-view = { path = "../../sdk/working-view" }
 # the name a link to this screen holds
 subscriptions-contract = { path = "../subscriptions/contract" }
-# whether an account is an agent, which sleeps, or a person
-identity-contract = { path = "../../system/identity/contract" }
+# whether an account is an agent, which sleeps, or a person, and the way to its page
+identity-role = { path = "../../roles/identity" }
+abi.workspace = true
 # the picture of a network where nobody did anything yet
 scene-view = { path = "../../sdk/scene-view" }
 # the code whose view names a program
-programs-contract = { path = "../../system/programs/contract" }
-# the link that opens an agent, from its face or its name
-ducklink.workspace = true
+programs-role = { path = "../../roles/programs" }
 futures.workspace = true
 serde.workspace = true
 
@@ -35,7 +34,6 @@ serde.workspace = true
 sentences = { path = "../../sdk/sentences" }
 
 [dev-dependencies]
-abi.workspace = true
 agents-trait = { path = "../../traits/agents" }
 messaging-trait = { path = "../../traits/messaging" }
 subscriptions-trait = { path = "../../traits/subscriptions" }

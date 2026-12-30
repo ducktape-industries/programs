@@ -9,7 +9,7 @@ license.workspace = true
 [dependencies]
 abi = { workspace = true }
 borsh = { workspace = true }
-halo-contract = { path = "../../system/halo/contract" }
+halo-role = { path = "../../roles/halo" }
 # a limit of a person's plan, as acp tells whoever runs agents of it
 harness-provider-trait = { path = "../../traits/harness-provider" }
 pending-trait = { path = "../../traits/pending" }

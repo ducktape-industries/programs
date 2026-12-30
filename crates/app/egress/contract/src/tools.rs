@@ -146,17 +146,23 @@ impl Described for Ops {
             ),
             op(
                 "Lost",
-                "Sent by itself: halo has the scheduler run it on egress when a node stops running it or takes less of its work (egress named it with Hear). Any account, or a node an account claimed, may send it once a node holds egress's placement no more: its open requests end refused queue_node_lost, at most limit of them a call. Answers whether more are left, which a scheduled run books itself again for in the next block; a node that still holds the placement loses nothing.",
+                "Sent by itself: once a node stopped running egress or took less of its work, egress goes through what it had been handed, a page a block. Any account, or a node an account claimed, may send it once a node holds egress's placement no more: its open requests end refused queue_node_lost, at most limit of them a call. Answers whether more are left, which a scheduled run books itself again for in the next block; a node that still holds the placement loses nothing.",
                 Op::Lost {
                     node: key(),
                     limit: 100,
                 },
             ),
-            op(
-                "Hear",
-                "Sent by itself: egress names Lost to halo as the op it hears each node that stops running it by. Its placed code sends it when it loads and halo names no such op for egress yet. Any account, or a node an account claimed, may.",
-                Op::Hear,
-            ),
+            Tool {
+                deprecated: Some(
+                    "send nothing: halo tells egress by itself of a computer that runs it no more or takes less of its work",
+                ),
+                example: None,
+                ..op(
+                    "Hear",
+                    "Does nothing. Code of egress on a computer from before halo told it of its computers sent this as it loaded.",
+                    Op::Hear,
+                )
+            },
             op(
                 "CarryOn",
                 "The next page of what egress's rows from earlier builds need. An upgrade starts it and egress books each next page itself, so nobody has to send it; sent while a page is booked, it moves one more. Writes nothing once every move is done. Any account, or a node an account claimed.",

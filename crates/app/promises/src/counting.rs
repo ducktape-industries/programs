@@ -3,8 +3,8 @@
 //! whether that breaks it or brings it back. The promises agreed to and the proposals each have a line
 //! of their own, so neither waits for the other, and one whose counting is refused is passed over.
 use ::program::{Error, ExecCtx, QueryCtx, Reply as Wanted, unauthorized, wrong_state};
-use identity_contract::AsksAccount as _;
-use scheduler_contract::{Op as Scheduler, RunRefused, When};
+use identity_role::AsksAccount as _;
+use scheduler_role::{Op as Scheduler, RunRefused, When};
 
 use crate::state::{
     BREAKS, CASES, COUNTED, HEARD_AT, Heard, JOINED, Judged, PROMISES, Path, TAKEN, Taken, WAITING,
@@ -40,11 +40,14 @@ fn book_a_count(ctx: &ExecCtx, which: Which, line: &mut Waiting) {
         return;
     };
     line.booked = env.height.saturating_add(1);
-    let next = Scheduler::ScheduleTold {
+    let next = Scheduler::Book {
         when: When::Height(line.booked),
         target: env.program.clone(),
         payload: abi::encode(&Op::Count { which }),
-        told: RunRefused::told_as(|refused| Op::CountRefused { which, refused }),
+        told: Some(RunRefused::told_as(|refused| Op::CountRefused {
+            which,
+            refused,
+        })),
     };
     ctx.emit(scheduler.clone(), &next, Wanted::Wanted);
 }
@@ -319,10 +322,11 @@ pub(crate) fn begin(
             promise: promise.id,
             address: address.clone(),
         };
-        let once_it_passed = Scheduler::ScheduleAt {
-            time: case.due.saturating_add(1),
+        let once_it_passed = Scheduler::Book {
+            when: When::Time(case.due.saturating_add(1)),
             target: ctx.env().program.clone(),
             payload: abi::encode(&due),
+            told: None,
         };
         ctx.emit(scheduler.clone(), &once_it_passed, Wanted::Wanted);
     }

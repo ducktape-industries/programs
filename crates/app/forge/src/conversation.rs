@@ -1,18 +1,25 @@
 //! A change's conversation, at kind `change` and id `<repo>:<n>`: what forge
 //! answers about it (anyone reads and posts, its title, who answers there) and what each event says
-//! there.
+//! there. Beside it, what a commit and a review are called, of which nobody talks at their own.
 use crate::CHANGE_KIND;
+use crate::reads::commit_held;
 use ::program::{AccountNumber, Error, ExecCtx, Principal, QueryCtx};
 pub(crate) use forge_contract::{NOTICE, change_conversation, change_id, change_named};
 use std::collections::BTreeSet;
 
-use identity_contract::RequireAccount as _;
+use forge_trait::{COMMIT_KIND, REVIEW_KIND};
+use identity_role::RequireAccount as _;
 use messaging_trait::{Address, Label, News, Notice, Post, Resource, Said, Status, mentioned};
 use resource_trait::before::Linked;
-use resource_trait::{Access, Described, To, What};
+use resource_trait::{Access, Described, Part, To, What};
 
-use crate::state::{CHANGES, NOTICES, load_change, load_repo, load_review, next};
+use crate::state::{
+    AUTHORSHIP, CHANGES, CUSTODY, NOTICES, REVIEWS, SETTINGS_CUSTODY, load_change, load_repo,
+    load_review, next,
+};
 use crate::{Change, ChangeState, Named, ReviewDraft, Right, Side, Verdict, Watched};
+
+const REPOSITORY: &str = "repository";
 
 pub(crate) fn link(tail: &[String]) -> Option<Linked> {
     let (repo, n, seq) = match Named::read(tail)? {
@@ -57,10 +64,97 @@ pub(crate) fn admits(
     Ok(who)
 }
 
+/// A repository or a change by the key of a row of its own that has an owner, as `forge.settings` and
+/// `forge.review` rows do, each opened at what it belongs to.
+fn owned(ctx: &QueryCtx, key: &[u8]) -> Option<Described> {
+    let program = &ctx.env().program;
+    let repo = (CUSTODY.key_of(key)).or_else(|_| SETTINGS_CUSTODY.key_of(key));
+    if let Ok(repo) = repo {
+        let path = crate::repo_segments(&repo).into_iter().map(str::to_owned);
+        return Some(Described {
+            at: Address::of(Resource::new(program, REPOSITORY, &repo)),
+            seq: None,
+            label: Some(Label {
+                path: path.collect(),
+                title: repo,
+            }),
+        });
+    }
+    let (repo, change, review) = match REVIEWS.key_of(key) {
+        Ok((repo, change, review)) => (repo, change, format!(", review {review}")),
+        Err(_) => {
+            let (repo, change) = AUTHORSHIP.key_of(key).ok()?;
+            (repo, change, String::new())
+        }
+    };
+    Some(Described {
+        at: Address::of(change_conversation(program, &repo, change)),
+        seq: None,
+        label: Some(Label {
+            title: format!("{repo} #{change}{review}"),
+            path: crate::change_path(&repo, change),
+        }),
+    })
+}
+
+/// The first line of what somebody wrote, a heading's marks left out.
+fn first_line(words: &str) -> Option<String> {
+    let mut lines = words
+        .lines()
+        .map(|line| line.trim_start_matches('#').trim());
+    let line = lines.find(|line| !line.is_empty())?;
+    Some(crate::reads::one_line(line))
+}
+
+/// A commit by the first line of its message.
+fn committed(ctx: &QueryCtx, id: &str) -> Result<Option<Described>, Error> {
+    let Some((repo, oid)) = id.rsplit_once(':') else {
+        return Ok(None);
+    };
+    let Some(commit) = commit_held(ctx, repo, oid)? else {
+        return Ok(None);
+    };
+    let message = String::from_utf8_lossy(&commit.message);
+    Ok(Some(Described {
+        at: Address::of(Resource::new(&ctx.env().program, COMMIT_KIND, id)),
+        seq: None,
+        label: first_line(&message).map(|title| Label {
+            title,
+            path: crate::commit_path(repo, oid),
+        }),
+    }))
+}
+
+/// A review by the first line of its words, talked about where its change is.
+fn reviewed(ctx: &QueryCtx, change: &str, review: &str) -> Result<Option<Described>, Error> {
+    let named = change_named(CHANGE_KIND, change).zip(review.parse::<u64>().ok());
+    let Some(((repo, n), review)) = named else {
+        return Ok(None);
+    };
+    let Some(review) = REVIEWS.get(ctx, &(repo.clone(), n, review))? else {
+        return Ok(None);
+    };
+    Ok(Some(Described {
+        at: Address::of(change_conversation(&ctx.env().program, &repo, n)),
+        seq: None,
+        label: first_line(&review.draft.body).map(|title| Label {
+            title,
+            path: crate::change_path(&repo, n),
+        }),
+    }))
+}
+
 pub(crate) fn describe(ctx: &QueryCtx, what: What) -> Result<Option<Described>, Error> {
     let (kind, id, seq) = match what {
-        What::Object { kind, id, part } if part.is_empty() => (kind, id, None),
-        What::Object { .. } => return Ok(None),
+        What::Item { key } => return Ok(owned(ctx, &key)),
+        What::Object { kind, id, part } => match (kind.as_str(), part.as_slice()) {
+            (COMMIT_KIND, []) => return committed(ctx, &id),
+            (CHANGE_KIND, [Part { kind, id: review }]) if kind == REVIEW_KIND => {
+                return reviewed(ctx, &id, review);
+            }
+            (_, []) => (kind, id, None),
+            _ => return Ok(None),
+        },
         What::Link { tail } => match link(&tail) {
             Some(linked) => (linked.kind, linked.id, linked.seq),
             None => return Ok(None),
@@ -240,7 +334,7 @@ fn owners_left_to_land_it(
         return Ok(Vec::new());
     }
     let owner = crate::listing::owner_now(ctx, repo, &load_repo(ctx, repo)?)?;
-    let owners = ownership_contract::accounts_of(ctx, &owner)?;
+    let owners = ownership_role::accounts_of(ctx, &owner)?;
     Ok(owners.into_iter().map(Principal::Account).collect())
 }
 

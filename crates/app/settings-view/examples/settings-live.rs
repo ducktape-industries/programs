@@ -7,8 +7,10 @@ fn main() {
         net.submit(
             net.me(),
             identity::PROGRAM,
-            &identity::Op::CreateAgent {
+            &identity::Op::MakeAgent {
                 name: "deploy-bot".into(),
+                manager: None,
+                changes: Vec::new(),
             },
         )
         .map(drop)

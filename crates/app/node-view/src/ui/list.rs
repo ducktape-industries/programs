@@ -20,7 +20,7 @@ pub(super) const ADD_ROW: &str = "nodes-add-computer";
 
 pub(super) fn row_key(view: &Nodes, pick: &Pick) -> String {
     let key = match pick {
-        Pick::Network => return "nodes-network".to_owned(),
+        Pick::Network | Pick::Meet | Pick::Running(_) => return "nodes-network".to_owned(),
         Pick::Adding => return ADD_ROW.to_owned(),
         Pick::Member(key) | Pick::Computer(key) => key,
     };
@@ -277,7 +277,7 @@ fn network_row(
         design::status("nodes-pulse", words::pulse(answering), tone, theme).into_any_element(),
         caption.join(" · "),
         meter.into_iter().collect(),
-        picked(one_page, view.pick == Pick::Network),
+        picked(one_page, matches!(view.pick, Pick::Network | Pick::Meet)),
         Pick::Network,
         (status.chain_id.clone(), says),
         ladder,

@@ -4,8 +4,8 @@ use super::frame::{hosted_row, rows_answered};
 use super::linked::{NOW, Works, ada_the_agent, bound, linking, says, standing, task};
 use super::*;
 use ::store::standings::{On, Stage};
-use abi::open::Open;
-use agents_trait::{ActivityState, AskedIn, Origin, Stood, TurnNow, Work};
+use agents_trait::mock::{Mark as Working, turned};
+use agents_trait::{ActivityState, AskedIn, Now, Stood, Work, Wrote};
 use conversations::frame::{Given, Piece, Row, Rows};
 use conversations::{Block, Mark, Span};
 use view::design::Type;
@@ -64,8 +64,8 @@ pub(super) fn framed(cx: &mut TestAppContext, given: &Given) {
     cx.run_until_parked();
 }
 
-pub(super) fn work(conversation: u64, state: ActivityState) -> agents_trait::Mark {
-    agents_trait::Mark {
+pub(super) fn work(conversation: u64, state: ActivityState) -> Working {
+    Working {
         conversation,
         agent: 8,
         at: Address::of(a_page()).threaded(Some(2)),
@@ -76,15 +76,7 @@ pub(super) fn work(conversation: u64, state: ActivityState) -> agents_trait::Mar
 pub(super) fn at_work() -> Works {
     let works = Works::default();
     works.marks.replace(vec![work(52, ActivityState::Tools)]);
-    works.turns.replace(vec![TurnNow {
-        conversation: 52,
-        tools: 3,
-        latest: "searching code".into(),
-        kind: None,
-        icon: Default::default(),
-        is_on_its_way: Default::default(),
-        computer: Default::default(),
-    }]);
+    works.now.replace(vec![turned(52, 3, "searching code")]);
     works
 }
 
@@ -344,7 +336,7 @@ fn one_line_over_the_field_says_who_does_what_and_a_press_opens_that_work() {
         assert_eq!(says(&cx, strip), ["ada", "searching code"]);
         assert!(!stands(&cx, "m2", "marks"), "and nowhere else");
         assert!(cx.find(&format!("{strip}-fold")).is_none());
-        let running = working_view::mark_key(&work(52, ActivityState::Tools));
+        let running = working_view::mark_key(&work(52, ActivityState::Tools).work());
         let opened = pressed(&mut cx, &format!("chat-working-{running}"));
         assert_eq!(opened.len(), 1, "{opened:?}");
         assert!(opened[0].ends_with("/8/~52"), "{opened:?}");
@@ -368,11 +360,10 @@ fn asked(by: u64, seq: u64, thread: Option<u64>) -> Option<AskedIn> {
 
 fn on(place: conversations::Resource, topic: &str) -> Work {
     Work {
-        conversation: 52,
-        agent: 8,
-        at: Some(stood(Address::of(place))),
+        held_for: Some(stood(Address::of(place))),
         topic: Some(topic.into()),
         asked: asked(7, 12, Some(2)),
+        ..Work::of(8, 52)
     }
 }
 
@@ -402,7 +393,7 @@ fn a_row_says_the_work_by_the_words_that_gave_it_and_never_by_those_its_pane_ope
         });
         talk.rows.borrow_mut()[1] = row(2, 9, "hi there");
         talk.stands_at.replace(Some(at.clone()));
-        let answering = |root, state| agents_trait::Mark {
+        let answering = |root, state| Working {
             at: at.clone().threaded(Some(root)),
             ..work(52, state)
         };
@@ -422,7 +413,7 @@ fn a_row_says_the_work_by_the_words_that_gave_it_and_never_by_those_its_pane_ope
             "ada · received, waiting its turn",
         ];
         assert_eq!(said[1..], rows, "{at:?} {said:?}");
-        let running = working_view::mark_key(&running);
+        let running = working_view::mark_key(&running.work());
         let row = cx.interactivity(&format!("chat-working-{running}"));
         let heard = row.aria.label.as_deref().unwrap_or_default();
         let open = "Open hi there, ada · searching code, asked 4 minutes ago";
@@ -480,11 +471,14 @@ fn work_bound_to_a_thing_is_called_as_that_thing_wherever_it_answers() {
 }
 
 #[test]
-fn agents_that_say_no_work_leave_who_does_what() {
+fn work_that_says_nothing_of_itself_is_called_by_the_thread_it_answers_in() {
     let (works, talk) = asked_in_a_thread(on(a_page(), "Reading the thread"));
-    works.agents_refuse.set(true);
+    works.works.borrow_mut().clear();
     let (cx, _view) = drawn(true, page_wide(), talk, |cx| works.serve(cx));
-    assert_eq!(says(&cx, IN_THE_ROOM), ["ada", "searching code"]);
+    assert_eq!(
+        says(&cx, IN_THE_ROOM),
+        ["ada", "hi there", "searching code"]
+    );
 }
 
 #[test]
@@ -561,7 +555,7 @@ fn an_agent_at_work_is_said_before_one_that_waits_its_turn() {
 
 #[test]
 fn work_past_what_was_read_is_offered_whether_or_not_any_read_is_the_panes() {
-    let elsewhere = |conversation| agents_trait::Mark {
+    let elsewhere = |conversation| Working {
         at: Address::of(a_page()).threaded(Some(1)),
         ..work(conversation, ActivityState::Tools)
     };
@@ -645,13 +639,13 @@ fn who_a_linked_tasks_row_names_is_said_there_alone_and_whoever_it_does_not_name
     assert_eq!(says(&cx, IN_THE_THREAD), ["ada", "Task 6"]);
 
     let ada = |is_at_work| bound(is_at_work, None);
-    let bo = agents_trait::Standing {
-        conversation: 43,
-        agent: 9,
+    let bo = Work::of(9, 43);
+    let moved_long_ago = Now {
         moved: Some(0),
-        ..ada(true)
+        ..Now::of(43, ActivityState::Tools)
     };
-    let bos = agents_trait::Mark {
+    works.now.borrow_mut().push(moved_long_ago);
+    let bos = Working {
         agent: 9,
         ..work(43, ActivityState::Tools)
     };
@@ -904,16 +898,17 @@ fn a_threads_field_is_one_line_until_it_holds_something_to_send() {
     assert!(cx.find(&format!("{key}/to-channel")).is_some());
 }
 
-fn written_from_a_task(message: &str) -> Open<Origin> {
+fn written_from_a_task(messages: &[&str]) -> Work {
     let task = Address::of_root_key("ducktape-industries/task task 1952");
-    Open::of(&Origin {
-        message: message.to_owned(),
-        conversation: 12,
-        at: task.map(stood),
-        is_inbox: false,
-        topic: None,
+    let wrote = messages.iter().map(|message| Wrote {
+        message: (*message).to_owned(),
         made: None,
-    })
+    });
+    Work {
+        held_for: task.map(stood),
+        wrote: wrote.collect(),
+        ..Work::of(8, 12)
+    }
 }
 
 #[test]
@@ -922,18 +917,10 @@ fn where_a_post_was_written_opens_from_its_name() {
     talk.rows
         .replace(vec![row(1, 8, "the first"), row(2, 8, "the next")]);
     let (mut cx, _view) = drawn(true, page_wide(), talk, |cx| {
-        cx.host()
-            .handle::<Ask<agents_trait::Asked>>(|asked| match asked {
-                agents_trait::Query::Origins { messages, .. } => {
-                    let written = (messages.iter())
-                        .map(|message| written_from_a_task(message))
-                        .collect();
-                    Ok(agents_trait::Reply::Origins(listed(written)))
-                }
-                agents_trait::Query::Marks { .. } => Ok(agents_trait::Reply::Marks(empty())),
-                agents_trait::Query::Standing { .. } => Ok(agents_trait::Reply::Standing(empty())),
-                _ => panic!("unexpected question of agents"),
-            });
+        agents_are_at(cx, || Agents {
+            works: vec![written_from_a_task(&["m1", "m2"])],
+            ..Agents::default()
+        });
     });
     debug::debug(&mut cx, true);
     let on_the_line = |cx: &TestAppContext| (cx.texts().iter()).any(|text| text.contains("1952"));
@@ -1324,7 +1311,7 @@ fn on_a_desktop_the_line_stands_over_a_field_that_takes_no_words_and_in_a_room_o
         let said = texts.iter().filter(|text| text.contains("searching code"));
         assert_eq!(said.count(), 1, "said once: {texts:?}");
         assert!(cx.interactivity("chat-room-foot").block_mouse_except_scroll);
-        let running = working_view::mark_key(&work(52, ActivityState::Tools));
+        let running = working_view::mark_key(&work(52, ActivityState::Tools).work());
         let opened = pressed(&mut cx, &format!("chat-working-{running}"));
         assert_eq!(opened.len(), 1, "{opened:?}");
     }
@@ -1392,7 +1379,7 @@ fn on_a_desktop_the_pointer_is_a_hand_over_every_press_at_a_threads_foot_and_ove
     let draft = format!("draft-{}/2", Address::of(a_page()).place_key());
     cx.simulate_input(&format!("{draft}/editor"), "on its way");
     cx.run_until_parked();
-    let running = working_view::mark_key(&work(52, ActivityState::Tools));
+    let running = working_view::mark_key(&work(52, ActivityState::Tools).work());
     let at_the_foot =
         ["attach", "voice", "send", "to-channel"].map(|name| format!("{draft}/{name}"));
     let at_the_foot = at_the_foot

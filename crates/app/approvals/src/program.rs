@@ -19,8 +19,9 @@ pub struct Approvals;
 
 impl Program for Approvals {
     const NAME: &'static str = PROGRAM;
-    const IMPLEMENTS: Option<::program::implements::Implements> =
-        Some(::program::implements!(Approvals: approvals_trait, notifier_trait, subscriber_trait));
+    const IMPLEMENTS: Option<::program::implements::Implements> = Some(::program::implements!(
+        Approvals: approvals_trait, deeds_trait, notifier_trait, subscriber_trait
+    ));
     const ASKS: ::program::implements::Traits = ::program::asks!();
     type Op = Op;
     type Query = Query;
@@ -86,7 +87,7 @@ impl Program for Approvals {
     fn execute(ctx: &ExecCtx, op: Op) -> Result<(), Error> {
         ctx.signed_by_an_account()?;
         if approvals_contract::counts(&op) {
-            identity_contract::by_guard(ctx)?;
+            identity_role::by_guard(ctx)?;
         }
         match op {
             Op::Ask {

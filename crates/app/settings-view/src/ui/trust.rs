@@ -20,7 +20,7 @@ pub(crate) fn sections(
     let a_person = view
         .person()
         .is_some_and(|person| person.number == account.number);
-    let mut sections = running(view, network, cx, ladder, theme);
+    let mut sections = running(view, network, ladder, theme);
     sections.extend(blocked(view, cx, ladder, theme));
     if a_person {
         sections.extend(deleting(network, cx, ladder, theme));
@@ -90,29 +90,20 @@ pub(super) fn refused(
         .into_any_element()
 }
 
-fn running(
-    view: &Settings,
-    network: &str,
-    cx: &mut Context<Settings>,
-    ladder: &Ladder,
-    theme: &Theme,
-) -> Vec<AnyElement> {
-    let Some((others, new)) = view.runs() else {
+fn running(view: &Settings, network: &str, ladder: &Ladder, theme: &Theme) -> Vec<AnyElement> {
+    let Some((others, reports)) = view.runs_beside().zip(view.reports_link()) else {
         return Vec::new();
     };
-    let open = cx.listener(|v: &mut Settings, _: &ClickEvent, _, cx| v.open_reports(cx));
     let lines = design::row_words(design::row_title(say!(reports), ladder, theme)).child(said(
-        words::runs(others, new),
+        words::runs(others),
         ladder,
         theme,
     ));
+    let open = "settings/running/open";
+    let open = design::open_button(open, say!(reports), reports, ladder, theme);
     let reports = row("settings/running/reports".into(), ladder, theme)
         .child(lines)
-        .child(
-            design::button("settings/running/open", say!(reports), ladder, theme, open)
-                .kind(Kind::Outline)
-                .leads_to(view.reports_link()),
-        );
+        .child(open.kind(Kind::Outline));
     vec![
         head(
             "settings/running",
@@ -149,8 +140,8 @@ fn blocked(
         ladder,
         theme,
     )];
-    section.extend(blocked.rows().iter().flat_map(|(account, _)| {
-        let account = *account;
+    section.extend(blocked.rows().iter().flat_map(|blocked| {
+        let account = blocked.number;
         let name = view.accounts.names().spoken(&Principal::Account(account));
         let unblock =
             cx.listener(move |v: &mut Settings, _: &ClickEvent, _, cx| v.unblock(account, cx));

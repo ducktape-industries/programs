@@ -3,24 +3,14 @@
 //! an agent answers, an agent's standing, why a form did not go, the
 //! network's name, and every sentence both designs show. Pure: nothing here
 //! reads the state or writes.
-use identity_contract::view::Removal;
-use identity_contract::{Category, Holder, Kind, NamedOp, Op, Ownership, Party, Standing};
+use identity_role::{Category, Kind, Ownership, Party, Standing};
+use view::Words;
 use view::accounts::{Names, Principal};
 use view::design::capital;
-use view::methods::{PersonCheck, Session};
-use view::{HelpSection, Words};
+use view::methods::Session;
 
-use crate::queries::Key;
-use crate::rings::Step;
+use crate::queries::{Deed, Goes, Key};
 use crate::state::Problem;
-
-/// The name identity's description calls this row by.
-pub(crate) const INVITE_SOMEONE: Words = crate::sentences::invite_someone;
-
-pub(crate) const HELP: &[HelpSection] = &[HelpSection {
-    title: crate::sentences::inviting_someone.english(),
-    says: &[crate::sentences::press_your_name_and_invite.english()],
-}];
 
 pub(crate) struct FormWords {
     pub(crate) prompt: Words,
@@ -89,37 +79,6 @@ pub(crate) fn acts_on(verb: &str, whom: &str) -> String {
     format!("{verb} {whom}")
 }
 
-pub(crate) fn asked_about(name: &str) -> String {
-    say!(ask_me_about_name, name)
-}
-
-pub(crate) fn owners(network: &str) -> String {
-    say!(owners_of_network, network)
-}
-
-pub(crate) fn not_in_use(to: Holder, name: &str) -> String {
-    match to {
-        Holder::Account(_) => say!(name_is_stopped_or_moved, name),
-        Holder::Owners => say!(network_names_no_owners).into(),
-    }
-}
-
-/// Each program once, with the ops of it: `Forge: Squash merge, Merge ask · Task: Set status`.
-pub(crate) fn ops(ops: &[NamedOp]) -> String {
-    let of_one = ops.chunk_by(|one, next| one.program == next.program);
-    let said = of_one.map(|ops| {
-        let named: Vec<String> = ops.iter().map(|op| capital(&op.spoken().0)).collect();
-        let (_, program) = ops[0].spoken();
-        format!("{program}: {}", named.join(", "))
-    });
-    said.collect::<Vec<_>>().join(" · ")
-}
-
-pub(crate) fn act(op: &NamedOp) -> String {
-    let (op, program) = op.spoken();
-    say!(op_in_program, op = capital(&op), program)
-}
-
 pub(crate) fn renamed(name: &str) -> String {
     say!(renamed_name, name)
 }
@@ -128,10 +87,12 @@ pub(crate) fn created(name: &str) -> String {
     say!(created_name, name)
 }
 
-pub(crate) fn removed(removal: Removal, key: &str) -> String {
-    match removal {
-        Removal::Agrees { .. } => say!(agreed_to_remove_key, key),
-        Removal::Kept | Removal::Now | Removal::Agreed { .. } => say!(removed_key, key),
+/// What removing a key came to: whether the account still has it, none where that could not be read.
+pub(crate) fn removed(key: &str, stays: Option<bool>) -> String {
+    match stays {
+        Some(true) => say!(key_goes_once_another_asks, key),
+        Some(false) => say!(removed_key, key),
+        None => say!(saved).into(),
     }
 }
 
@@ -143,21 +104,19 @@ pub(crate) fn answers_party(party: &Party, names: &Names, answered: bool) -> Str
     }
 }
 
-pub(crate) fn standing_changed(op: &identity_contract::Op) -> &'static str {
-    match op {
-        identity_contract::Op::Suspend { .. } => say!(suspended),
-        identity_contract::Op::Resume { .. } => say!(active_again),
-        identity_contract::Op::Revoke { .. } => say!(revoked),
-        _ => say!(saved),
+pub(crate) fn deed(deed: Deed) -> &'static str {
+    match deed {
+        Deed::Suspend => say!(suspend),
+        Deed::Resume => say!(resume),
+        Deed::Revoke => say!(revoke),
     }
 }
 
-pub(crate) fn policy_changed(op: &ownership_contract::Op) -> &'static str {
-    match op {
-        ownership_contract::Op::Create { .. } => say!(policy_created),
-        ownership_contract::Op::Retire { .. } => say!(policy_removed),
-        ownership_contract::Op::Switch { .. } => say!(items_moved),
-        _ => say!(saved),
+pub(crate) fn done(deed: Deed) -> &'static str {
+    match deed {
+        Deed::Suspend => say!(suspended),
+        Deed::Resume => say!(active_again),
+        Deed::Revoke => say!(revoked),
     }
 }
 
@@ -243,62 +202,18 @@ pub(crate) fn what(kind: &Kind) -> String {
 }
 
 pub(crate) fn removal(
-    removal: Removal,
+    goes: Goes,
     this_device: bool,
-) -> (Option<&'static str>, Option<String>) {
-    match removal {
-        Removal::Kept => (None, None),
-        Removal::Now if this_device => (
+) -> (Option<&'static str>, Option<&'static str>) {
+    match goes {
+        Goes::Never => (None, None),
+        Goes::Now if this_device => (
             Some(say!(remove_and_sign_out)),
-            Some(say!(this_device_signs_with_this).into()),
+            Some(say!(this_device_signs_with_this)),
         ),
-        Removal::Now => (Some(say!(remove)), None),
-        Removal::Agrees { agreed, needed } => (
-            Some(say!(agree_to_remove)),
-            Some(say!(agreed_of_needed_of_your, agreed = agreed - 1, needed)),
-        ),
-        Removal::Agreed { agreed, needed } => (
-            None,
-            Some(say!(this_device_agreed_to_remove, agreed, needed)),
-        ),
+        Goes::Now => (Some(say!(remove)), None),
+        Goes::MayWait => (Some(say!(remove)), Some(say!(older_key_may_have_to_wait))),
     }
-}
-
-fn check(check: PersonCheck) -> &'static str {
-    match check {
-        PersonCheck::Face => as_is!("Face ID"),
-        PersonCheck::Finger => as_is!("Touch ID"),
-        PersonCheck::Passkey => say!(passkey),
-    }
-}
-
-pub(crate) fn approve_with(by: PersonCheck) -> String {
-    say!(approve_with_check, check = check(by))
-}
-
-pub(crate) fn use_here(by: PersonCheck) -> String {
-    say!(use_check_on_this_device, check = check(by))
-}
-
-pub(crate) fn what_takes(by: PersonCheck, on: bool) -> String {
-    match on {
-        true => say!(approving_takes_your_check, check = check(by)),
-        false => say!(approving_would_take_your_check, check = check(by)),
-    }
-}
-
-/// Why the reader is asked to sign `op`, which gives their account the key of a device, or makes a key
-/// that it has already one that approves.
-pub(crate) fn let_this_device_approve(op: &[u8]) -> String {
-    let label = match abi::decode::<Op>(op) {
-        Ok(Op::AddGuard { label, .. }) => label,
-        _ => None,
-    };
-    let what = match label {
-        Some(device) => say!(let_device_approve_as_you, device),
-        None => say!(let_another_device_approve).to_owned(),
-    };
-    format!("{what}\n{}", say!(it_asks_for_your_face_each_time))
 }
 
 pub(crate) fn key_label(label: Option<&str>, index: usize) -> String {
@@ -391,16 +306,6 @@ pub(crate) fn fingerprint(key: &[u8]) -> KeyLine {
     }
 }
 
-pub(crate) fn removal_pending(removal: Removal) -> Option<String> {
-    let (agreed, needed) = match removal {
-        Removal::Agrees { agreed, needed } => (agreed - 1, needed),
-        Removal::Agreed { agreed, needed } => (agreed, needed),
-        Removal::Kept | Removal::Now => return None,
-    };
-    let under_way = agreed > 0;
-    under_way.then(|| say!(removal_pending_agreed_of_needed, agreed, needed))
-}
-
 pub(crate) fn answers(ownership: &Ownership) -> String {
     match ownership {
         Ownership::Owner => say!(only_me_in_text).into(),
@@ -442,31 +347,15 @@ pub(crate) fn network(session: &Session) -> Option<&str> {
     Some(view::design::network_called(&session.chain_id)).filter(|name| !name.is_empty())
 }
 
-pub(crate) fn rings(step: Step) -> (&'static str, &'static str) {
-    match step {
-        Step::Called => (say!(only_what_calls_me), say!(tag_direct_message_call_to)),
-        Step::Answers => (say!(answers_too), say!(also_each_answer_in_thread)),
-        Step::Everything => (
-            say!(everything_i_listen_to),
-            say!(also_every_message_in_rooms),
-        ),
-    }
-}
-
 pub(crate) fn running(network: &str) -> String {
     say!(running_network, network)
 }
 
-pub(crate) fn runs(others: usize, new: u64) -> String {
-    let with = match others {
+pub(crate) fn runs(others: usize) -> String {
+    match others {
         0 => say!(you_run_this_network).to_owned(),
         others => say!(you_and_others_run, others),
-    };
-    let reports = match new {
-        0 => say!(no_report_is_new).to_owned(),
-        new => say!(reports_are_new, new),
-    };
-    format!("{with} {reports}")
+    }
 }
 
 pub(crate) fn what_deleting_ends(network: &str) -> String {

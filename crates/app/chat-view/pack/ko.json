@@ -67,10 +67,6 @@
     "Asking {program}: {why}",
     "{program} 쿼리 실패: {why}"
   ],
-  "author_in_place_ago": [
-    "{author} in {place}, {ago}",
-    "{place}, 작성자 {author}, {ago}"
-  ],
   "author_in_room_day": [
     "{author} in {room}, {day}",
     "{room}, 작성자 {author}, {day}"
@@ -278,10 +274,6 @@
   "fewer_rooms": [
     "Fewer rooms",
     "방 목록 접기"
-  ],
-  "file_name": [
-    "File {name}",
-    "파일 {name}"
   ],
   "files_cant_go_to_another_network": [
     "Files can't be sent to someone on another network yet",
@@ -627,10 +619,6 @@
     "Nothing matched this message search.",
     "검색어에 맞는 메시지가 없습니다."
   ],
-  "nothing_saved": [
-    "Nothing saved",
-    "저장한 메시지가 없습니다"
-  ],
   "nothing_to_show": [
     "Nothing to show.",
     "표시할 내용이 없습니다."
@@ -650,10 +638,6 @@
   "open": [
     "Open",
     "열기"
-  ],
-  "open_in_place": [
-    "Open in {place}",
-    "{place}에서 열기"
   ],
   "open_profile": [
     "Open profile",
@@ -747,17 +731,9 @@
     "Reading the rooms",
     "방을 불러오는 중"
   ],
-  "reading_what_you_saved": [
-    "Reading what you saved",
-    "저장한 메시지를 불러오는 중"
-  ],
   "remove": [
     "Remove",
     "빼기"
-  ],
-  "remove_from_saved": [
-    "Remove from saved",
-    "저장 취소"
   ],
   "remove_from_this_channel": [
     "Remove from this channel",
@@ -766,10 +742,6 @@
   "remove_spoken": [
     "Remove {spoken}",
     "{spoken} 빼기"
-  ],
-  "removed_from_saved": [
-    "Removed from Saved",
-    "저장을 취소했습니다"
   ],
   "rename": [
     "Rename",
@@ -850,26 +822,6 @@
   "save_instructions": [
     "Save instructions",
     "지침 저장"
-  ],
-  "save_message_from_its_menu": [
-    "Save a message from its menu in any room, and it waits for you here.",
-    "어느 방에서든 메뉴를 열어 메시지를 저장하면 여기에 모입니다."
-  ],
-  "saved_ago": [
-    "Saved {ago}",
-    "{ago} 저장"
-  ],
-  "saved_didnt_change_why": [
-    "Saved didn't change: {why}",
-    "저장 목록을 변경하지 못했습니다: {why}"
-  ],
-  "saved_message_actions": [
-    "Saved message actions",
-    "저장한 메시지 메뉴"
-  ],
-  "saved_messages": [
-    "Saved messages",
-    "저장한 메시지"
   ],
   "seal_this_channel": [
     "Seal this channel",
@@ -963,10 +915,6 @@
     "This is the very beginning of #{name}. Say hello, or pin what the room is for.",
     "#{name} 채널의 시작입니다. 인사를 남기거나 이 방이 어떤 곳인지 적어 고정해 보세요."
   ],
-  "this_message_was_deleted": [
-    "This message was deleted.",
-    "지워진 메시지입니다."
-  ],
   "this_network": [
     "this network",
     "이 네트워크"
@@ -994,10 +942,6 @@
   "unarchive_channel": [
     "Unarchive channel",
     "채널 보관 해제"
-  ],
-  "undo": [
-    "Undo",
-    "실행 취소"
   ],
   "verb_in_this_thread": [
     "{verb} in this thread",
@@ -1030,10 +974,6 @@
   "what_this_channel_is_for": [
     "What this channel is for",
     "이 채널의 용도"
-  ],
-  "what_you_saved": [
-    "what you saved",
-    "저장한 메시지"
   ],
   "what_your_agents_hear": [
     "What your agents hear",

@@ -81,7 +81,7 @@ async fn load(host: Host, from: u64, agents: Vec<u64>) -> Result<Calls, Error> {
 }
 
 pub(crate) fn stands(card: &Card) -> bool {
-    card.setup.standing != identity_contract::Standing::Revoked
+    card.setup.standing != identity_role::Standing::Revoked
 }
 
 impl Roll {

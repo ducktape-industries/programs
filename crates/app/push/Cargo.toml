@@ -5,6 +5,7 @@ edition.workspace = true
 license.workspace = true
 
 [dependencies]
+push-role = { path = "../../roles/push" }
 delivery = { workspace = true }
 describe = { path = "../../sdk/describe" }
 ducklink = { workspace = true }
@@ -12,13 +13,16 @@ abi = { workspace = true }
 blob = { workspace = true }
 borsh = { workspace = true }
 crosspond-trait = { path = "../../traits/crosspond" }
-halo-contract = { path = "../../system/halo/contract" }
-identity-contract = { path = "../../system/identity/contract" }
-notifications-contract = { path = "../attribution/contract" }
+# the sender follows what push answers it, whichever program tells the notices
+followed-trait = { path = "../../traits/followed" }
+halo-role = { path = "../../roles/halo" }
+identity-role = { path = "../../roles/identity" }
+notifications-trait = { path = "../../traits/notifications" }
+notifier-trait = { path = "../../traits/notifier" }
 program = { path = "../../sdk/program" }
-programs-contract = { path = "../../system/programs/contract" }
+programs-role = { path = "../../roles/programs" }
 push-contract = { path = "contract" }
-scheduler-contract = { path = "../../system/scheduler/contract" }
+scheduler-role = { path = "../../roles/scheduler" }
 egress-trait = { path = "../../traits/egress" }
 pending-trait = { path = "../../traits/pending" }
 store = { path = "../../sdk/store" }
@@ -27,5 +31,6 @@ subscriptions-trait = { path = "../../traits/subscriptions" }
 
 [dev-dependencies]
 awaits = { path = "../../system/awaits" }
-awaits-contract = { path = "../../system/awaits/contract" }
-programs = { path = "../../system/programs" }
+awaits-role = { path = "../../roles/awaits" }
+# `conformance::answers`: what a phone and a browser ask of the role
+conformance = { path = "../../sdk/conformance" }

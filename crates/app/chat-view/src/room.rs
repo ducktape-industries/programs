@@ -1,5 +1,5 @@
 //! The open room: opening it (on a message a link names), its roster, the thread beside it, and
-//! what the channel list says the reader has read. Its messages are conversations-view's.
+//! what the channel list says the reader has read. Its messages are drawn in its frame (`frame.rs`).
 use crate::ChannelInfo;
 use chat_contract::ask;
 use view::Standing;
@@ -13,9 +13,8 @@ impl Chat {
         let Some(room) = &self.room else {
             return false;
         };
-        let shown = !(self.inbox_open && self.inbox.is_some());
         let framed_part = self.framed && crate::place::is_part(&room.id);
-        shown && (framed_part || self.inline)
+        !self.inbox_open && (framed_part || self.inline)
     }
 
     /// A room the reader chose: opened here, and only here. Named to the
@@ -155,7 +154,7 @@ impl Chat {
 
     pub(crate) fn landing_taken(
         &mut self,
-        landed: conversations_contract::frame::Landed,
+        landed: conversation::frame::Landed,
         cx: &mut Context<Self>,
     ) {
         let id = crate::frame::place_of(&landed.at);
@@ -213,7 +212,7 @@ impl Chat {
     pub(crate) fn write_at(&mut self, thread: Option<u64>) {
         let Some(room) = &mut self.room else { return };
         self.presses_to_write += 1;
-        room.to_write = Some(conversations_contract::frame::ToWrite {
+        room.to_write = Some(conversation::frame::ToWrite {
             press: self.presses_to_write,
             at: crate::place::in_thread(&room.id, thread),
         });

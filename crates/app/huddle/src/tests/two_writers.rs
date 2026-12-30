@@ -1,6 +1,6 @@
 //! Two people acting on one call at once, or one person on two devices: what is already so writes
 //! nothing, and an answer that differs is refused with who gave the first and what it was.
-use identity_contract::{Kind, Profile};
+use identity_role::{Kind, Profile};
 
 use super::*;
 

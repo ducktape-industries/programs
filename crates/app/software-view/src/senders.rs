@@ -1,5 +1,5 @@
 //! The networks whose updates come here: the name each goes by, and whether what it sends installs by
-//! itself. Who is followed is changed in Network settings, valset's view (README).
+//! itself. Who is followed is changed on release's own screen, which Network settings frames (README).
 use futures::future::try_join_all;
 use release_contract::{Follow, LinkId, STABLE};
 use serde::{Deserialize, Serialize};
@@ -47,7 +47,8 @@ pub fn titled(network: &str, channel: &str) -> String {
 }
 
 pub async fn name(host: &Host, link: LinkId) -> Result<String, Error> {
-    let called = host.query(crosspond_contract::ask::Called { link }).await?;
+    let asked = crosspond_trait::ask::Link { link, role: None };
+    let called = host.query(asked).await?.and_then(|linked| linked.called);
     Ok(called.unwrap_or_else(|| say!(link_link, link)))
 }
 

@@ -163,7 +163,7 @@ pub fn describe(op: &Op) -> describe::Description {
             ],
         ),
         Op::Hear => (
-            "Hear from halo each node that stops running egress".to_owned(),
+            "Do nothing: halo tells egress of its nodes by itself".to_owned(),
             Vec::new(),
         ),
         Op::CarryOn => (

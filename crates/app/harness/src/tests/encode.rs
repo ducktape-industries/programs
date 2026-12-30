@@ -140,22 +140,36 @@ struct TwoValidate;
 
 impl ::program::Program for TwoValidate {
     const NAME: &'static str = "valset";
-    type Op = valset_contract::Op;
-    type Query = valset_contract::Query;
-    type Reply = valset_contract::Reply;
+    type Op = validators_role::Op;
+    type Query = validators_role::Query;
+    type Reply = validators_role::Reply;
 
     fn execute(_: &::program::ExecCtx, _: Self::Op) -> Result<(), ::program::Error> {
         Ok(())
     }
 
-    fn query(_: &::program::QueryCtx, asked: Self::Query) -> Result<Self::Reply, ::program::Error> {
-        match asked {
-            valset_contract::Query::Validators => Ok(valset_contract::Reply::Validators(vec![
-                ADA.to_vec(),
-                BO.to_vec(),
-            ])),
-            other => Err(::program::invalid(format!("not asked here: {other:?}"))),
-        }
+    fn query(
+        ctx: &::program::QueryCtx,
+        asked: Self::Query,
+    ) -> Result<Self::Reply, ::program::Error> {
+        let votes = |key: &[u8]| {
+            let asked = identity::Query::OfKey { key: key.to_vec() };
+            let votes = match ctx.query(identity::PROGRAM, &asked)? {
+                identity::Reply::Number(account) => account,
+                other => panic!("{other:?}"),
+            };
+            Ok(validators_role::Voter {
+                key: key.to_vec(),
+                computer: votes,
+                votes,
+            })
+        };
+        let voters = [ADA, BO].map(votes).into_iter();
+        let network = validators_role::mock::Network {
+            voters: voters.collect::<Result<_, ::program::Error>>()?,
+            ..validators_role::mock::Network::of([])
+        };
+        network.answer(asked)
     }
 }
 

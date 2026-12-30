@@ -197,7 +197,7 @@ fn a_create_with_no_answer_goes_on_once_its_block_says_it_ran() {
     assert!(cx.find("create-next").is_some(), "a block may carry it yet");
     cx.host().handle::<ChainTx>(|_| {
         let receipt = Receipt {
-            program: identity::PROGRAM.into(),
+            program: abi::bulk::PROGRAM.into(),
             outcome: Outcome::Applied {
                 output: view::methods::encode(&made_rover()),
             },

@@ -2,29 +2,13 @@
 // user or an agent, keeps its keys and acts for no one until they or the vote resume it, and every
 // account it manages stops with it.
 
+use ownership_role::mock::Owns;
+
 use super::*;
-const OWNERS_GROUP: u64 = 1;
 
 pub(super) fn seat_owners(store: &MockHost, member: u64) {
-    let answer = move |env: Env, request: &[u8]| {
-        use ownership_contract::{Query, Reply};
-        let reply = match abi::decode::<Query>(request).unwrap() {
-            Query::Owners => Reply::Owners(Some(OWNERS_GROUP)),
-            Query::InGroup { group, account } => {
-                Reply::InGroup(group == OWNERS_GROUP && account == member)
-            }
-            Query::Members { group, .. } => {
-                assert_eq!(group, OWNERS_GROUP);
-                Reply::Members(PageResponse {
-                    height: env.height,
-                    items: vec![member],
-                    next: None,
-                })
-            }
-            other => panic!("identity asks ownership who the owners are, not {other:?}"),
-        };
-        Ok(abi::encode(&reply))
-    };
+    let owns = Owns::network_of([member]);
+    let answer = move |_: Env, request: &[u8]| owns.answered(request);
     store
         .borrow_mut()
         .siblings

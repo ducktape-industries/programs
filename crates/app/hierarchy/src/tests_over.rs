@@ -5,7 +5,7 @@ use ::program::implements::Called;
 use ::program::{Error, ExecCtx, MockHost, Program, QueryCtx, Sibling};
 use borsh::{BorshDeserialize, BorshSchema, BorshSerialize};
 use hierarchy_trait::{Made, Op as Tells};
-use identity_contract::mock::{HostIdentity as _, Roster};
+use identity_role::mock::{HostIdentity as _, Roster};
 use store::standings::{LinkStandings, Stage, Standing, Standings, Tone};
 use store::things::{LinkThings, Thing, Things};
 

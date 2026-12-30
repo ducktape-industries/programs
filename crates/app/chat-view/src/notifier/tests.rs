@@ -1,7 +1,7 @@
 //! Chat's notifier against a fake host and a fake device store: the lists and titles it answers
 //! the sidebar, read from the names and rooms.
 use super::*;
-use crate::tests::{Answer, Asked, answer_both};
+use crate::tests::{Answer, Asked, answer_both, spoken};
 use std::cell::{Cell, RefCell};
 use std::collections::BTreeMap;
 use std::rc::Rc;
@@ -79,7 +79,7 @@ impl World {
 
     fn answer(&self, host: &FakeHost) {
         let world = self.clone();
-        host.handle::<Ask<Identity>>(move |query| {
+        host.handle::<Ask<identity_role::Contract>>(move |query| {
             if world.refuse_accounts.get() {
                 return Err(view::host::Error::new("refused", "the node is busy"));
             }
@@ -89,23 +89,18 @@ impl World {
                 12 => "Mina Park".to_owned(),
                 other => format!("account {other}"),
             };
-            identity::mock::people(name, &query)
+            identity_role::mock::people(name, &query)
                 .ok_or_else(|| panic!("unexpected identity query: {query:?}"))
         });
         let world = self.clone();
         answer_both(host, move |query| {
             Ok(match query {
-                Asked::Talk(conversations::Query::Heads { .. }) if world.refuse_heads.get() => {
+                Asked::Talk(messaging_trait::Query::Heads { .. }) if world.refuse_heads.get() => {
                     return Err(view::host::Error::new("refused", "not now"));
                 }
-                Asked::Talk(conversations::Query::Heads { resources }) => {
+                Asked::Talk(messaging_trait::Query::Heads { of, .. }) => {
                     let heads = world.heads.borrow();
-                    let head = |resource: conversations::Resource| {
-                        let head = *heads.get(&resource.id)?;
-                        Some((resource, head))
-                    };
-                    let heads = resources.into_iter().filter_map(head).collect();
-                    Answer::Talk(conversations::Reply::Heads(heads))
+                    spoken(of, |room| Some((*heads.get(&room.id)?, 0)))
                 }
                 Asked::Chat(Query::Rooms { reader: None, .. }) if world.refuse_unlisted.get() => {
                     return Err(view::host::Error::new("refused", "the node is busy"));
@@ -121,9 +116,6 @@ impl World {
                     Answer::Rooms(page(rooms))
                 }
                 Asked::Chat(Query::Peer { .. }) => Answer::Chat(Reply::Peer(None)),
-                Asked::Talk(conversations::Query::SpokenAt { .. }) => {
-                    Answer::Talk(conversations::Reply::SpokenAt(Vec::new()))
-                }
                 query => panic!("unexpected query: {query:?}"),
             })
         });
@@ -512,7 +504,7 @@ fn a_message_anywhere_asks_for_no_room_and_answers_no_list_again() {
     let before = asked(&notifier);
     assert_eq!(before.1, 1);
     for _ in 0..3 {
-        (notifier.host().stand::<::conversations::Conversations>()).moved();
+        notifier.host().stand::<messaging_trait::Asked>().moved();
         notifier.run_until_parked();
         assert_eq!(asked(&notifier), before);
     }

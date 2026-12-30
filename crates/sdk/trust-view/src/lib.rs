@@ -2,7 +2,7 @@
 //! suspending an account: the dialogs and the ops they send, once for every view that offers
 //! them. A view holds one `Trust`, an entity that sends and hears for itself.
 
-#[macro_use(say)]
+#[macro_use(as_is, say)]
 extern crate view as _;
 
 mod dialog;
@@ -12,9 +12,10 @@ pub mod words;
 mod tests;
 
 use std::future::Future;
+use std::pin::Pin;
 
-use identity_contract::Contract as Identity;
-use messaging_trait::{Resource, act};
+use identity_role::act;
+use resource_trait::Resource;
 use view::design::{self, Kind, Ladder, space};
 use view::host::Ended;
 use view::prelude::*;
@@ -106,15 +107,28 @@ pub struct Landed {
 
 impl EventEmitter<Landed> for Trust {}
 
+/// How a report is sent, by the view of the program that takes it: what it is about, the message of it
+/// where it is one, and the note.
+pub type Sends =
+    fn(Host, Resource, Option<u64>, Option<String>) -> Pin<Box<dyn Future<Output = Ended>>>;
+
 #[derive(Default)]
 pub struct Trust {
     asking: Option<Asking>,
     note: TextField,
     acts: Vec<Act>,
     landed: design::Results,
+    sends: Option<Sends>,
 }
 
 impl Trust {
+    pub fn reporting_by(sends: Sends) -> Trust {
+        Trust {
+            sends: Some(sends),
+            ..Trust::default()
+        }
+    }
+
     pub fn is_open(&self) -> bool {
         self.asking.is_some()
     }
@@ -169,18 +183,33 @@ impl Trust {
     }
 
     pub fn unblock(&mut self, account: u64, cx: &mut Context<Self>) {
-        let op = identity_contract::Op::Block {
+        let unblock = act::Block {
             account,
             blocked: false,
         };
-        let done = words::UNBLOCKED.to_owned();
-        self.moderate(Whom::Account(account), op, done, cx);
+        let (host, done) = (cx.host(), words::UNBLOCKED.to_owned());
+        self.send(
+            Whom::Account(account),
+            move || host.act(unblock),
+            None,
+            done,
+            cx,
+        );
     }
 
     pub fn resume(&mut self, account: u64, cx: &mut Context<Self>) {
-        let op = identity_contract::Op::Resume { account };
-        let done = words::RESUMED.to_owned();
-        self.moderate(Whom::Account(account), op, done, cx);
+        let resume = act::Pause {
+            account,
+            paused: false,
+        };
+        let (host, done) = (cx.host(), words::RESUMED.to_owned());
+        self.send(
+            Whom::Account(account),
+            move || host.act(resume),
+            None,
+            done,
+            cx,
+        );
     }
 
     fn act_on(&self, whom: &Whom) -> Option<&Stands> {
@@ -211,53 +240,44 @@ impl Trust {
         let whom = asking.whom();
         match asking {
             Asking::Report(about) => {
+                let Some(sends) = self.sends else {
+                    return;
+                };
                 let note = self.note.text().trim().to_owned();
-                let (resource, seq) = match &about {
-                    About::Message(message) => (message.resource.clone(), Some(message.seq)),
-                    About::Account(who) => (account(who.account), None),
-                };
-                let report = act::Report {
-                    resource,
-                    seq,
-                    note: Some(note).filter(|note| !note.is_empty()),
-                };
-                let next = Some(Asking::Sent(about));
+                let note = Some(note).filter(|note| !note.is_empty());
+                let next = Some(Asking::Sent(about.clone()));
                 let host = cx.host();
-                let reported = move || host.act(report);
+                let reported = move || async move {
+                    let (resource, seq) = match about {
+                        About::Message(message) => (message.resource, Some(message.seq)),
+                        About::Account(who) => match host.seated(abi::role::IDENTITY).await {
+                            Ok(Some(program)) => (account(&program, who.account), None),
+                            Ok(None) => return Ended::Unsent(nobody_keeps_accounts()),
+                            Err(refusal) => return Ended::Unsent(refusal),
+                        },
+                    };
+                    sends(host, resource, seq, note).await
+                };
                 self.send(whom, reported, next, words::SENT.to_owned(), cx);
             }
             Asking::Block(who) => {
-                let op = identity_contract::Op::Block {
+                let block = act::Block {
                     account: who.account,
                     blocked: true,
                 };
-                let done = words::blocked_now(&who.name);
-                self.moderate(whom, op, done, cx);
+                let (host, done) = (cx.host(), words::blocked_now(&who.name));
+                self.send(whom, move || host.act(block), None, done, cx);
             }
             Asking::Suspend(who) => {
-                let op = identity_contract::Op::Suspend {
+                let suspend = act::Pause {
                     account: who.account,
+                    paused: true,
                 };
-                let done = words::suspended_now(&who.name);
-                self.moderate(whom, op, done, cx);
+                let (host, done) = (cx.host(), words::suspended_now(&who.name));
+                self.send(whom, move || host.act(suspend), None, done, cx);
             }
             Asking::Sent(_) => self.close(cx),
         }
-    }
-
-    fn moderate(
-        &mut self,
-        whom: Whom,
-        op: identity_contract::Op,
-        done: String,
-        cx: &mut Context<Self>,
-    ) {
-        let host = cx.host();
-        let sent = move || async move {
-            let answer = host.ask::<Submit<Identity>>(op).await;
-            host.ended(identity_contract::PROGRAM, answer).await
-        };
-        self.send(whom, sent, None, done, cx);
     }
 
     fn send<E: Future<Output = Ended> + 'static>(
@@ -308,17 +328,28 @@ impl Trust {
     }
 }
 
-pub fn account(number: u64) -> Resource {
+fn nobody_keeps_accounts() -> Error {
+    Error::new(
+        "not_found",
+        as_is!(
+            "no program of this network keeps its accounts, so an account cannot be reported here"
+        ),
+    )
+}
+
+/// An account as what a report is about, kept by `program`, which fills the role `identity`.
+pub fn account(program: &str, number: u64) -> Resource {
     Resource {
-        program: identity_contract::PROGRAM.to_owned(),
+        program: program.to_owned(),
         kind: "account".to_owned(),
         id: number.to_string(),
     }
 }
 
-pub fn account_of(resource: &Resource) -> Option<u64> {
+/// The account a report is about where it is about one that `program` keeps.
+pub fn account_of(program: &str, resource: &Resource) -> Option<u64> {
     let number = resource.id.parse().ok()?;
-    (account(number) == *resource).then_some(number)
+    (account(program, number) == *resource).then_some(number)
 }
 
 // The open dialog over `screen`, `chain`'s network named in it.

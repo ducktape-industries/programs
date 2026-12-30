@@ -3,11 +3,11 @@ use view::design;
 
 use super::*;
 
-fn face(number: u64, name: &str) -> identity::Face {
-    identity::Face::from(identity::Profile {
+fn known(number: u64, name: &str) -> identity_role::Known {
+    identity_role::Known::from(identity_role::Profile {
         number,
         name: name.into(),
-        kind: identity::Kind::User,
+        kind: identity_role::Kind::User,
     })
 }
 
@@ -56,7 +56,7 @@ fn seen(name: &str, used: u64, revision: u64) -> Observation {
 #[test]
 fn an_account_is_called_what_its_registrant_named_it_and_says_who_added_it_by_name() {
     let mut held = Told::of(status(State::Ready), None, None);
-    let names = Names::of([face(18, "eddy")]);
+    let names = Names::of([known(18, "eddy")]);
     assert_eq!(title(&held), "claude-18-1");
     assert_eq!(key_name(&held), None);
     assert_eq!(added_by(18, Some(18), &names), "Added by you");

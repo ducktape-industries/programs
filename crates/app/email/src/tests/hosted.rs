@@ -1,23 +1,21 @@
-//! The chain email runs on here: attribution, scheduler, awaits and ownership as they are;
-//! conversations, halo, egress and encryption as far as email asks them; and who each account is and how many
-//! of its devices went.
-use std::cell::RefCell;
-use std::collections::BTreeMap;
-use std::rc::Rc;
-
+//! The chain email runs on here: attribution, scheduler, awaits and ownership as they are; another
+//! program in the role that keeps the conversations; halo, egress and encryption as far as email asks them;
+//! and identity's own stand-in, which knows who each account is and how many of its devices went.
 use ::program::{
-    AccountNumber, Book, Ctx, Error, ExecCtx, IdentityAnswers, MockChain, MockHost, Origin,
-    Program, ProgramId, QueryCtx, Scheme, Ticket, invalid,
+    AccountNumber, Ctx, Error, ExecCtx, MockChain, MockHost, Origin, Program, QueryCtx, Scheme,
+    Ticket, invalid,
 };
-use abi::kernel::identity::{Read as Asked, Reply as Answered};
-use awaits_contract::Resolve as _;
+use awaits_role::Resolve as _;
 use borsh::{BorshDeserialize, BorshSchema, BorshSerialize};
-use conversations_contract as conversations;
-use encryption_contract as encryption;
-use identity_contract::Being;
+use encryption_role as encryption;
+use identity_role::mock::Profiles as _;
+use identity_role::{Category, Kind, Profile, Standing};
+use messaging_trait::{News, Op as ToConversations};
 use notifier_trait::{Change, Words};
+use other_encryption::Circle;
+use other_messaging::{Board, took};
 use ownership::Party;
-use store::{Item, Map};
+use store::Item;
 
 use crate::state::MAILBOXES;
 use crate::*;
@@ -29,135 +27,49 @@ pub(super) const TECH: u64 = 21;
 pub(super) const SUPPORT: &str = "support@example.org";
 pub(super) const ENDING: &str = "+orders@example.org";
 pub(super) const CARRIER: [u8; 32] = [9; 32];
+pub(super) const PUBLIC: [u8; 32] = [6; 32];
 
-pub(super) const FOLLOWS: Item<Vec<(String, AccountNumber, bool)>> = Item::new("follows");
-
-struct Conversations;
-
-impl Program for Conversations {
-    const NAME: &'static str = conversations::PROGRAM;
-    type Op = conversations::Op;
-    type Query = conversations::Query;
-    type Reply = conversations::Reply;
-
-    fn execute(ctx: &ExecCtx, op: conversations::Op) -> Result<(), Error> {
-        match op {
-            conversations::Op::Follow {
-                resource,
-                account,
-                following,
-            } => {
-                let mut follows = FOLLOWS.get(ctx)?.unwrap_or_default();
-                follows.push((resource.id, account, following));
-                FOLLOWS.put(ctx, &follows);
-                Ok(())
-            }
-            conversations::Op::Register { .. }
-            | conversations::Op::RegisterMembers { .. }
-            | conversations::Op::Switch { .. } => Ok(()),
-            other => Err(invalid(format!("email sends no {other:?}"))),
-        }
-    }
-
-    fn query(_: &QueryCtx, query: conversations::Query) -> Result<conversations::Reply, Error> {
-        Err(invalid(format!("email asks no {query:?}")))
-    }
-}
-
-/// The program at the role `encryption`. It notes what it is told of who opens each mailbox, and a test
-/// says when a reader's device made the next key (`World::makes_a_key`).
+/// The second program at the role `encryption`, which notes what it is told of who opens each mailbox. A test
+/// says when the readers' devices agreed on the next key (`World::makes_a_key`).
 struct Encryption;
 
-const VERSIONS: Map<String, (u32, bool)> = Map::new("versions/");
-const OPENERS: Map<String, Vec<AccountNumber>> = Map::new("openers/");
 const TOLD: Item<Vec<encryption::Op>> = Item::new("told");
 
-fn keep_told(ctx: &ExecCtx, op: encryption::Op) -> Result<(), Error> {
-    let mut told = TOLD.get(ctx)?.unwrap_or_default();
-    told.push(op);
-    TOLD.put(ctx, &told);
-    Ok(())
-}
-
 impl Program for Encryption {
-    const NAME: &'static str = encryption::PROGRAM;
-    type Op = encryption::Op;
+    const NAME: &'static str = Circle::NAME;
+    type Op = other_encryption::Op;
     type Query = encryption::Query;
     type Reply = encryption::Reply;
 
-    fn execute(ctx: &ExecCtx, op: encryption::Op) -> Result<(), Error> {
-        keep_told(ctx, op.clone())?;
-        match op {
-            encryption::Op::Create { id, openers, .. } => OPENERS.put(ctx, &id, &openers),
-            encryption::Op::Openers {
-                id, joined, left, ..
-            } => {
-                let mut open = OPENERS.get(ctx, &id)?.unwrap_or_default();
-                open.retain(|opener| !left.contains(opener));
-                open.extend(joined);
-                OPENERS.put(ctx, &id, &open);
-                if let Some((version, stood)) = VERSIONS.get(ctx, &id)? {
-                    VERSIONS.put(ctx, &id, &(version, stood & left.is_empty()));
-                }
-            }
-            other => return Err(invalid(format!("email sends no {other:?}"))),
+    fn execute(ctx: &ExecCtx, op: other_encryption::Op) -> Result<(), Error> {
+        if let Ok(of_the_role) = abi::decode(&abi::encode(&op)) {
+            let mut told = TOLD.get(ctx)?.unwrap_or_default();
+            told.push(of_the_role);
+            TOLD.put(ctx, &told);
         }
-        Ok(())
+        Circle::execute(ctx, op)
     }
 
     fn query(ctx: &QueryCtx, query: encryption::Query) -> Result<encryption::Reply, Error> {
-        Ok(match query {
-            encryption::Query::Key { thing } => {
-                let is_there = OPENERS.has(ctx, &thing.id);
-                let made = VERSIONS.get(ctx, &thing.id)?;
-                encryption::Reply::Key(is_there.then(|| key_of(made)))
-            }
-            encryption::Query::Openers { thing, .. } => {
-                let open = OPENERS.get(ctx, &thing.id)?;
-                encryption::Reply::Openers(open.map(|open| {
-                    let opener = |account| encryption::Opener {
-                        account,
-                        state: encryption::CopyState::NoKey,
-                    };
-                    encryption::PageRows {
-                        items: open.into_iter().map(opener).collect(),
-                        next: None,
-                    }
-                }))
-            }
-            other => return Err(invalid(format!("email asks no {other:?}"))),
-        })
-    }
-}
-
-fn key_of(made: Option<(u32, bool)>) -> encryption::Key {
-    let (version, is_current) = made.unwrap_or_default();
-    encryption::Key {
-        version,
-        is_current,
-        bound_to: PROGRAM.into(),
-        public: made.map(|_| encryption::Public {
-            scheme: encryption::SCHEME.into(),
-            key: vec![version as u8; encryption::PUBLIC],
-        }),
+        Circle::query(ctx, query)
     }
 }
 
 struct Halo;
 
 impl Program for Halo {
-    const NAME: &'static str = halo_contract::PROGRAM;
-    type Op = halo_contract::Op;
-    type Query = halo_contract::Query;
-    type Reply = halo_contract::Reply;
+    const NAME: &'static str = abi::role::HALO;
+    type Op = halo_role::Op;
+    type Query = halo_role::Query;
+    type Reply = halo_role::Reply;
 
-    fn execute(_: &ExecCtx, _: halo_contract::Op) -> Result<(), Error> {
+    fn execute(_: &ExecCtx, _: halo_role::Op) -> Result<(), Error> {
         Ok(())
     }
 
-    fn query(_: &QueryCtx, query: halo_contract::Query) -> Result<halo_contract::Reply, Error> {
+    fn query(_: &QueryCtx, query: halo_role::Query) -> Result<halo_role::Reply, Error> {
         match query {
-            halo_contract::Query::Lane { .. } => Ok(halo_contract::Reply::Lane(None)),
+            halo_role::Query::Lane { .. } => Ok(halo_role::Reply::Lane(None)),
             other => Err(invalid(format!("email asks no {other:?}"))),
         }
     }
@@ -214,61 +126,8 @@ fn kept_open(ctx: &Ctx, request: egress_trait::Request) -> Result<(), Error> {
     Ok(())
 }
 
-#[derive(Default)]
-struct People {
-    departed: RefCell<BTreeMap<AccountNumber, u64>>,
-}
-
-fn being(number: AccountNumber) -> Option<Being> {
-    match number {
-        ORTHORY | EDDY | KEVIN => Some(Being::Person),
-        TECH => Some(Being::Agent {
-            standing: identity_contract::Standing::Active,
-        }),
-        _ => None,
-    }
-}
-
-impl IdentityAnswers for People {
-    fn answer(
-        &self,
-        book: &Book,
-        crosspond: Option<&ProgramId>,
-        request: &[u8],
-    ) -> Result<Vec<u8>, Error> {
-        if let Ok(asked) = abi::decode::<Asked>(request) {
-            let account = book.account_for(&asked, crosspond)?;
-            return Ok(abi::encode(&Answered::Account(account)));
-        }
-        let departed = self.departed.borrow();
-        let reply = match abi::decode::<identity_contract::Query>(request) {
-            Ok(identity_contract::Query::Being { number }) => {
-                identity_contract::Reply::Being(being(number))
-            }
-            Ok(identity_contract::Query::Profile { number }) => {
-                let is_a_person = being(number) == Some(Being::Person);
-                let profile = is_a_person.then(|| identity_contract::Profile {
-                    number,
-                    name: format!("account {number}"),
-                    kind: identity_contract::Kind::User,
-                });
-                identity_contract::Reply::Profile(profile)
-            }
-            Ok(identity_contract::Query::Departures { accounts }) => {
-                let counts = accounts.iter().map(|one| departed.get(one).copied());
-                identity_contract::Reply::Departures(
-                    counts.map(Option::unwrap_or_default).collect(),
-                )
-            }
-            other => return Err(invalid(format!("email asks no {other:?}"))),
-        };
-        Ok(abi::encode(&reply))
-    }
-}
-
 pub(super) struct World {
     pub(super) chain: MockChain,
-    people: Rc<People>,
     height: u64,
 }
 
@@ -279,12 +138,13 @@ fn key(account: u64) -> Vec<u8> {
 impl World {
     pub(super) fn founded() -> World {
         let roles = MockHost::roles_with(notifications_trait::NAME, attribution::PROGRAM);
-        let roles = MockHost::roles_and(roles, encryption::ROLE, encryption::PROGRAM);
+        let roles = MockHost::roles_and(roles, encryption::ROLE, Encryption::NAME);
+        let roles = MockHost::roles_and(roles, messaging_trait::NAME, Board::NAME);
         let mut chain = MockChain::founded(roles);
         chain.seat::<awaits::Awaits>(awaits::PROGRAM);
         chain.seat::<scheduler::Scheduler>(scheduler::PROGRAM);
         chain.seat::<attribution::Attribution>(attribution::PROGRAM);
-        chain.seat::<Conversations>(Conversations::NAME);
+        chain.seat::<Board>(Board::NAME);
         chain.seat::<ownership::Ownership>(ownership::PROGRAM);
         chain.seat::<Halo>(Halo::NAME);
         chain.seat::<Egress>(Egress::NAME);
@@ -298,7 +158,7 @@ impl World {
             awaits::PROGRAM,
             scheduler::PROGRAM,
             attribution::PROGRAM,
-            Conversations::NAME,
+            Board::NAME,
             Halo::NAME,
             Egress::NAME,
             Encryption::NAME,
@@ -312,14 +172,18 @@ impl World {
         for account in [ORTHORY, EDDY, KEVIN, TECH] {
             chain.hold(key(account), account);
         }
-        let people = Rc::new(People::default());
-        chain.answer_identity_with(people.clone());
+        chain.profile(Profile {
+            number: TECH,
+            name: "tech".into(),
+            kind: Kind::Program {
+                manager: ORTHORY,
+                category: Category::Agent,
+                standing: Standing::Active,
+                script: None,
+            },
+        });
         chain.init(PROGRAM, &()).unwrap();
-        let world = World {
-            chain,
-            people,
-            height: 1,
-        };
+        let world = World { chain, height: 1 };
         world.is_owned_by(&[ORTHORY, EDDY]);
         world
     }
@@ -400,27 +264,22 @@ impl World {
         self.chain.host(PROGRAM).exec(MockHost::env(PROGRAM))
     }
 
-    fn conversations(&self) -> ExecCtx {
-        let host = self.chain.host(Conversations::NAME);
-        host.exec(MockHost::env(Conversations::NAME))
-    }
-
     fn encryption(&self) -> ExecCtx {
         let host = self.chain.host(Encryption::NAME);
         host.exec(MockHost::env(Encryption::NAME))
     }
 
     pub(super) fn makes_a_key(&self, mailbox: MailboxId) {
-        let (ctx, id) = (self.encryption(), mailbox.to_string());
-        let (newest, _) = VERSIONS.get(&ctx, &id).unwrap().unwrap_or_default();
-        VERSIONS.put(&ctx, &id, &(newest + 1, true));
+        let agreed = other_encryption::Op::Agreed {
+            thing: encryption::Resource::new(PROGRAM, MAILBOX, &mailbox.to_string()),
+            public: PUBLIC.to_vec(),
+        };
+        let by = Origin::Signed(key(EDDY));
+        self.chain.submit(by, Encryption::NAME, &agreed).unwrap();
     }
 
     pub(super) fn knows_no_mailbox(&self) {
-        let ctx = self.encryption();
-        for (id, _) in OPENERS.all(&ctx).unwrap() {
-            OPENERS.remove(&ctx, &id);
-        }
+        other_encryption::knows_none(&self.encryption());
     }
 
     pub(super) fn told_of_keys(&self) -> Vec<encryption::Op> {
@@ -433,9 +292,8 @@ impl World {
     pub(super) fn had_its_own(&self, n: u32, holders: &[u64]) {
         let ctx = self.rows();
         let mut row = MAILBOXES.get(&ctx, &1).unwrap().unwrap();
-        let departed = self.people.departed.borrow();
-        let gone = |holder: &u64| departed.get(holder).copied().unwrap_or_default();
-        row.holders = holders.iter().map(|one| (*one, gone(one))).collect();
+        let gone = |holder: &u64| (*holder, self.chain.departures(*holder));
+        row.holders = holders.iter().map(gone).collect();
         row.key = Some(MailboxKey {
             n,
             public: vec![n as u8; 1216],
@@ -448,19 +306,21 @@ impl World {
     }
 
     pub(super) fn a_device_goes(&self, account: u64) {
-        *self
-            .people
-            .departed
-            .borrow_mut()
-            .entry(account)
-            .or_default() += 1;
+        self.chain.depart(account);
     }
 
+    /// Whoever takes part in a mailbox's conversation, and whoever does no more, as whoever keeps it was told.
     pub(super) fn follows(&self) -> Vec<(String, AccountNumber, bool)> {
-        FOLLOWS
-            .get(&self.conversations())
-            .unwrap()
-            .unwrap_or_default()
+        let told = took(&self.chain, Board::NAME).into_iter();
+        let told = told.map(|op| match op {
+            ToConversations::Changed { resource, news } => match news {
+                News::Joined(account) => (resource.id, account, true),
+                News::Left(account) => (resource.id, account, false),
+                News::Access => panic!("who reads and writes there follows from who takes part"),
+            },
+            other => panic!("email sends no {other:?}"),
+        });
+        told.collect()
     }
 
     pub(super) fn mailbox(&self) -> Mailbox {

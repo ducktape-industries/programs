@@ -7,7 +7,7 @@ pub(crate) use harness_contract::{Waited, Waiter};
 use ::program::implements::Called;
 use ::program::within::Sealed;
 use ::program::{Ctx, Error, ExecCtx, ProgramId, QueryCtx, code, corrupt, not_found};
-use identity_contract::AccountNumber;
+use identity_role::AccountNumber;
 use pending_trait::Delivery;
 use store::Map;
 use workspace_trait::AsAgent;

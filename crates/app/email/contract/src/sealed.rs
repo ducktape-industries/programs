@@ -3,7 +3,7 @@
 use std::collections::BTreeSet;
 
 use borsh::{BorshDeserialize, BorshSchema, BorshSerialize};
-use conversations_contract::Block;
+use messaging_trait::Block;
 
 use crate::{BlobId, MailboxId, ThreadId};
 
@@ -47,22 +47,22 @@ impl Sealed {
         self.content.len() == WRAPPED
     }
 
-    pub fn under_a_key(&self) -> Option<encryption_contract::Sealed> {
-        let sealed = encryption_contract::Sealed {
+    pub fn under_a_key(&self) -> Option<encryption_role::Sealed> {
+        let sealed = encryption_role::Sealed {
             version: self.key,
             bytes: self.content.clone(),
         };
         (!self.is_earlier()).then_some(sealed)
     }
 
-    pub fn content_key(&self, address: &str) -> encryption_contract::Sealed {
+    pub fn content_key(&self, address: &str) -> encryption_role::Sealed {
         self.under_a_key().unwrap_or_else(|| {
             let earlier = Earlier {
                 key: self.key,
                 address: address.to_owned(),
                 wrapped: self.content.clone(),
             };
-            encryption_contract::Sealed {
+            encryption_role::Sealed {
                 version: 0,
                 bytes: abi::encode(&earlier),
             }

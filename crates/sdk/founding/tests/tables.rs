@@ -6,24 +6,7 @@ use std::path::{Path, PathBuf};
 
 use program::schema::{returned, roots};
 
-const READ_AS_STORED: [(&str, &str); 16] = [
-    ("halo", "ACCEPTS"),
-    ("halo", "APPROVED"),
-    ("halo", "COORDINATORS"),
-    ("halo", "GRANTS"),
-    ("halo", "HEARS"),
-    ("halo", "NODES"),
-    ("halo", "OWNER_GRANTS"),
-    ("halo", "PLACED_FOR"),
-    ("halo", "TERMS"),
-    ("halo", "UNRUNNABLE"),
-    ("identity", "ACCOUNTS"),
-    ("identity", "ANSWERS"),
-    ("identity", "DEVICES"),
-    ("identity", "OF_KEY"),
-    ("programs", "PROGRAMS"),
-    ("programs", "ROLES"),
-];
+const READ_AS_STORED: [(&str, &str); 2] = [("identity", "DEVICES"), ("identity", "OF_KEY")];
 
 // A library these link for what it asks halo, whose queue they do not keep: a row of it one of them
 // wrote fails its own MockChain tests.
@@ -234,6 +217,7 @@ fn a_programs_tables_are_named_by_its_own_crates_alone() {
         .map(|file| (file.clone(), fs::read_to_string(file).unwrap()))
         .collect();
     let mut found = BTreeSet::new();
+    let mut unread: BTreeSet<(&str, &str)> = READ_AS_STORED.into();
     for program in programs() {
         let node_half = crates.join(format!("halo-extension-{program}"));
         let homes: Vec<PathBuf> = ([folder(program), node_half].into_iter())
@@ -245,7 +229,6 @@ fn a_programs_tables_are_named_by_its_own_crates_alone() {
         }
         let mut tables = named(&own);
         tables.insert("tables".to_owned());
-        tables.retain(|table| !READ_AS_STORED.contains(&(program, table)));
         let name = program.replace('-', "_");
         for of in [format!("{name}_contract"), name] {
             let elsewhere =
@@ -253,7 +236,11 @@ fn a_programs_tables_are_named_by_its_own_crates_alone() {
             for (file, text) in texts.iter().filter(elsewhere) {
                 let takes = taken(text, &of)
                     .into_iter()
-                    .filter(|item| tables.contains(*item));
+                    .filter(|item| tables.contains(*item))
+                    .filter(|item| {
+                        unread.remove(&(program, *item));
+                        !READ_AS_STORED.contains(&(program, *item))
+                    });
                 let at = file.strip_prefix(&crates).unwrap().display();
                 found.extend(takes.map(|item| format!("{at}: {of}::{item}")));
             }
@@ -262,5 +249,9 @@ fn a_programs_tables_are_named_by_its_own_crates_alone() {
     assert!(
         found.is_empty(),
         "ask the program instead of naming where it keeps its rows (docs/roles.md, \"Rows read as they are stored\"): {found:#?}"
+    );
+    assert!(
+        unread.is_empty(),
+        "nothing reads these as they are stored any more, so take them off READ_AS_STORED and out of docs/roles.md: {unread:?}"
     );
 }

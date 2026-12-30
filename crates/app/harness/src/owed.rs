@@ -14,8 +14,8 @@ use borsh::{BorshDeserialize, BorshSchema, BorshSerialize};
 use messaging_trait::message::Status;
 use messaging_trait::{Address, Message, Notice};
 
-use identity_contract::AccountNumber;
-use scheduler_contract::run_apart;
+use identity_role::AccountNumber;
+use scheduler_role::run_apart;
 use serde_json::{Value, json};
 
 use store::{Item, LISTED, Map, PageRequest, PageResponse, Set};
@@ -30,6 +30,7 @@ use crate::posted::Part;
 use crate::resting::{Rest, rest_of};
 use crate::state::{PLACES, THREADS};
 use crate::tools::Write;
+use crate::tools::deeds::Deeds;
 use crate::turns::{hears_next, say};
 use crate::{Body, Closed, Envelope, HarnessNotice, HeardInput, Op, OwnRun, Place, ThreadRow, Via};
 
@@ -183,10 +184,11 @@ pub(crate) fn owed_by(
         let Some(record) = RECORDS.get(ctx, &id)? else {
             continue;
         };
-        let at = crate::rooms::address_of(&record.channel)?;
+        let at = crate::timelines::address_of(&record.channel)?;
+        let at = crate::place_names::now_at(ctx, &at)?;
         items.push(Owed {
             id,
-            at: crate::rooms::thread_at(at, record.root),
+            at: crate::timelines::thread_at(at, record.root),
             seq: record.seq,
             message_id: record.message_id,
             author: record.envelope.author,
@@ -347,7 +349,7 @@ pub(crate) fn carry(
     let record = Record {
         agent,
         root_key,
-        channel: crate::rooms::room(said),
+        channel: crate::timelines::room(said),
         root: said.thread(),
         seq: said.seq,
         discussion,
@@ -367,7 +369,7 @@ fn who_waits(ctx: &QueryCtx, author: Option<AccountNumber>) -> Result<&'static s
     let Some(author) = author else {
         return Ok("others");
     };
-    let of_another_network = author & identity_contract::FOREIGN != 0;
+    let of_another_network = author & identity_role::FOREIGN != 0;
     Ok(match of_another_network {
         true => "linked",
         false if crate::posted::is_person(ctx, author)? => "people",
@@ -641,8 +643,9 @@ fn owes_nothing(
         };
         let its_place = Address::of_root_key(&record.root_key);
         if let Some(place) = its_place.filter(|place| place.resource == at.resource) {
-            let stands_at = crate::rooms::thread_at(place, record.root);
-            owed.push(format!("seq {} at {}", record.seq, spelled(&stands_at)));
+            let stands_at = crate::timelines::thread_at(place, record.root);
+            let stands_at = spelled(ctx, &stands_at)?;
+            owed.push(format!("seq {} at {stands_at}", record.seq));
         }
     }
     let instead = match owed.is_empty() {
@@ -651,12 +654,13 @@ fn owes_nothing(
     };
     Ok(wrong_state(format!(
         "nothing was marked: you owe no answer at {} up to seq {seq}, and {instead} (harness Owed lists every answer you owe, each as Answered takes it)",
-        spelled(at)
+        spelled(ctx, at)?
     )))
 }
 
-fn spelled(at: &Address) -> String {
-    serde_json::to_string(at).unwrap_or_default()
+fn spelled(ctx: &QueryCtx, at: &Address) -> Result<String, Error> {
+    let at = crate::place_names::now_at(ctx, at)?;
+    Ok(serde_json::to_string(&at).unwrap_or_default())
 }
 
 pub(crate) enum Answering {
@@ -669,6 +673,7 @@ pub(crate) fn answering(
     writer: &ThreadRow,
     owed: Option<Vec<u64>>,
     writes: &[Write],
+    does: &[Deeds],
 ) -> Result<Answering, Error> {
     let agent = writer.agent;
     let owed = owed.unwrap_or_default();
@@ -681,13 +686,13 @@ pub(crate) fn answering(
     if let Some(to) = handed_in(ctx, writes) {
         return Ok(Answering::Hands { owed, to });
     }
-    let Some(said) = crate::tools::saying::said_first(ctx, writes)? else {
+    let Some(said) = does.iter().find_map(Deeds::says_now) else {
         return Ok(Answering::Says {
             closes: Vec::new(),
             leaves: owed,
         });
     };
-    let mut said_at = crate::buried::spoken_for(ctx, agent, &said.at, &said.blocks, None);
+    let mut said_at = crate::buried::spoken_for(ctx, agent, said.at, said.links, None);
     said_at.push(said.at.clone());
     let mut closes = Vec::new();
     let mut leaves = Vec::new();
@@ -704,7 +709,7 @@ pub(crate) fn answering(
             closes.push(id);
             continue;
         }
-        let its_place = crate::rooms::address_of(&record.channel)?;
+        let its_place = crate::timelines::address_of(&record.channel)?;
         // words in another conversation are for whoever reads that one, so they go there and answer nobody here
         if is_its_own && its_place.resource != said.at.resource {
             leaves.push(id);
@@ -714,7 +719,7 @@ pub(crate) fn answering(
         if !is_its_own {
             continue;
         }
-        let its_thread = crate::rooms::thread_at(its_place, record.discussion);
+        let its_thread = crate::timelines::thread_at(its_place, record.discussion);
         if crate::buried::is_buried(ctx, agent, &its_thread, None)? {
             let link = crate::buried::instead(ctx, &its_thread)?;
             instead.push(format!(". For owed {id}: {link}"));
@@ -726,7 +731,7 @@ pub(crate) fn answering(
         true => Ok(Answering::Says { closes, leaves }),
         false => Err(invalid(format!(
             "nothing was sent: a post at {} does not answer owed {misplaced:?}. An answer goes in its message's thread, and words that answer nobody go without owed{}",
-            said.at.root_key(),
+            crate::place_names::now_at(ctx, said.at)?.root_key(),
             instead.concat()
         ))),
     }
@@ -1108,7 +1113,7 @@ pub(crate) async fn ends(ctx: &Ctx, id: u64, owed: u64) -> Result<(), Error> {
         return Ok(());
     }
     over(ctx, [(owed, &record)], How::NeverCame)?;
-    let at = crate::rooms::address_of(&record.channel)?;
+    let at = crate::timelines::address_of(&record.channel)?;
     let notice = Notice {
         kind: ENDED_UNANSWERED.into(),
         group: record.message_id.clone(),
@@ -1118,7 +1123,7 @@ pub(crate) async fn ends(ctx: &Ctx, id: u64, owed: u64) -> Result<(), Error> {
         detail: String::new(),
         concerns: Vec::new(),
     };
-    let at = crate::rooms::thread_at(at, record.discussion);
+    let at = crate::timelines::thread_at(at, record.discussion);
     let message_id = format!("{ENDED_UNANSWERED}-{}-{owed}", record.agent);
     let ended = crate::messages::notice(ctx, &at, message_id, notice)?;
     let sent = messaging_trait::post_as(ctx, record.agent, ended).await;

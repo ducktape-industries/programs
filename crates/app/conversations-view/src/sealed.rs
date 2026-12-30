@@ -1,6 +1,7 @@
 //! A sealed message as conversations holds it (one paragraph saying it is sealed), opened by the
 //! embedder that seals the place (`frame::SEALED_OPEN`), and a post handed to the embedder that
-//! sends the place's posts (`frame::POST`): a sealed place's, or one `Given::posts` names.
+//! seals the place's posts (`frame::POST`): a sealed place's, or one `Given::posts` names. One the
+//! embedder has nothing to seal in goes out from here.
 use std::collections::{BTreeMap, BTreeSet};
 
 use abi::open::Later;
@@ -123,7 +124,7 @@ pub(crate) async fn post_by_embedder(host: &Host, op: Op, files: Vec<KeptFile>) 
         message_id,
         blocks,
         in_timeline,
-    } = op
+    } = op.clone()
     else {
         return crate::compose::submit(host, op).await;
     };
@@ -145,6 +146,7 @@ pub(crate) async fn post_by_embedder(host: &Host, op: Op, files: Vec<KeptFile>) 
     match posted {
         Some(Posted::Taken) => Sent::Landed,
         Some(Posted::Refused(said)) => Sent::Refused(said),
+        Some(Posted::Yours) => crate::compose::submit(host, op).await,
         None => Sent::Refused(words::HANDED_UNSENT.to_owned()),
     }
 }

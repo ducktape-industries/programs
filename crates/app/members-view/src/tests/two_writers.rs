@@ -4,15 +4,13 @@ use super::*;
 use view::methods::Submit;
 
 fn status_is(cx: &TestAppContext, text: &'static str) {
-    cx.host().handle::<Query<Identity>>(move |query| {
-        let identity::Query::Status { .. } = query else {
-            return knows(everyone())(query);
-        };
-        Ok(identity::Reply::Status(Some(identity::Status {
+    let everyones = with_status(move |_| {
+        Some(identity::Status {
             text: text.into(),
             set_by: vec![identity::Party::Account(9)],
-        })))
+        })
     });
+    cx.host().handle::<Query<Identity>>(everyones);
 }
 
 fn editing_while_another_sets_it() -> TestAppContext {
@@ -77,10 +75,8 @@ fn a_status_typed_while_another_was_set_is_kept_and_sent() {
     cx.simulate_input("members-status-input", "Back at two");
     cx.simulate_click("members-status-save");
     cx.run_until_parked();
-    let sent = cx.host().requests::<Submit<Identity>>();
-    let typed = identity::Op::SetStatus {
-        account: 9,
-        text: Some("Back at two".into()),
-    };
-    assert_eq!(sent, [typed]);
+    let mut sent = cx.host().requests::<Submit<Identity>>();
+    assert_eq!(sent.len(), 1);
+    let typed = status::set_status(sent.remove(0), 9);
+    assert_eq!(typed.as_deref(), Some("Back at two"));
 }

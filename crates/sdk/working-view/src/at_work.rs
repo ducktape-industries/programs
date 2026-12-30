@@ -1,8 +1,8 @@
-//! Who works now and on what: `agents`' `Works`, each piece of work named by the program whose thing
+//! Who works now and on what, as `agents` says it (`At`), each piece of work named by the program whose thing
 //! it is, and what each is doing, kept current for one view. A step of one turn moves it, so a part
 //! asks for what it draws of it (`Entity::tells`) and is drawn again when that alone moved.
 use abi::open::Open;
-use agents_trait::{Stood, Whose, Work as Row};
+use agents_trait::{Stood, Which, Work as Row};
 use futures::future::join_all;
 use resource_trait::Address;
 use view::prelude::*;
@@ -147,8 +147,8 @@ type Order = Vec<(u64, Vec<u64>)>;
 
 async fn busy(host: Host, chain: String, stood: Order) -> Result<Vec<Busy>, Error> {
     let agents = host.seat(agents_trait::NAME).await?;
-    let rows = host.query_all(|page| agents_trait::ask::Works {
-        of: Whose::AtWork,
+    let rows = host.query_all(|page| agents_trait::ask::At {
+        which: Which::AtWork,
         page,
     });
     let rows: Vec<Row> = rows.await?.iter().filter_map(Open::read).collect();
@@ -200,7 +200,7 @@ async fn named(host: &Host, chain: &str, agents: &str, row: &Row) -> Work {
 }
 
 async fn work_on(host: &Host, chain: &str, row: &Row) -> Option<Named> {
-    let (room, thing) = match &row.at {
+    let (room, thing) = match &row.held_for {
         Some(place) if place.is_a_room => (Some(place), None),
         place => (None, place.as_ref()),
     };
@@ -275,7 +275,7 @@ async fn what_gave_it(host: &Host, chain: &str, row: &Row) -> Option<Named> {
 async fn asks(host: &Host, row: &Row) -> Vec<(Said, bool)> {
     let in_a_thread = |place: &Stood| Some((place.clone(), place.at.thread()?));
     let asked = row.asked.as_ref();
-    let bound = row.at.as_ref().and_then(in_a_thread);
+    let bound = row.held_for.as_ref().and_then(in_a_thread);
     let within = asked.and_then(|asked| in_a_thread(&asked.place));
     let opening = match bound.or(within) {
         Some((place, root)) => {

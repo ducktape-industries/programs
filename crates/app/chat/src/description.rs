@@ -250,7 +250,7 @@ pub fn describe(op: &Op) -> Description {
             };
         }
         Op::Transferred { event } => {
-            let ownership_contract::KeyEvent::Transferred { key } = event;
+            let crate::KeyEvent::Transferred { key } = event;
             return Description {
                 title: "Hear that a room was handed to another owner".into(),
                 fields: vec![field("key", Value::bytes(key))],

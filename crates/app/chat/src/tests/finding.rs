@@ -153,7 +153,7 @@ fn whoever_looks_for_a_name_finds_rooms_and_then_the_direct_rooms_they_have_by_w
     let mut chat = a_few_rooms();
     let keys = (1..=7u64).map(|number| (number.to_be_bytes().to_vec(), number));
     let profiles = roster().into_iter().map(|p| (p.number, p));
-    chat.store.identity(identity_contract::mock::Roster {
+    chat.store.identity(identity_role::mock::Roster {
         keys: keys.collect(),
         profiles: profiles.collect(),
     });
@@ -182,6 +182,35 @@ fn whoever_looks_for_a_name_finds_rooms_and_then_the_direct_rooms_they_have_by_w
     }
 }
 
+fn by_the_trait(chat: &Chat, asked: rooms_trait::Query) -> rooms_trait::Reply {
+    let sealed = Sealed::of::<rooms_trait::Op>(&asked).bytes();
+    ::program::query::<crate::Chat>(&chat.reads(), &sealed).unwrap();
+    abi::decode(&chat.store.take_response()).unwrap()
+}
+
+#[test]
+fn the_trait_finds_rooms_by_how_their_name_begins_or_by_how_their_id_does() {
+    let chat = a_few_rooms();
+    let found = |starts: &str, by| {
+        let asked = rooms_trait::Query::Named {
+            starts: starts.into(),
+            by,
+            page: PageRequest::every(),
+        };
+        match by_the_trait(&chat, asked) {
+            rooms_trait::Reply::Rooms(rooms) => {
+                let ids = rooms.items.into_iter().map(|room| room.id);
+                ids.collect::<Vec<String>>()
+            }
+            other => panic!("Named answers rooms: {other:?}"),
+        }
+    };
+    assert_eq!(found("release", rooms_trait::By::Name), ["r1"]);
+    assert!(found("r", rooms_trait::By::Id).contains(&"r2".to_owned()));
+    assert!(found("release", rooms_trait::By::Id).is_empty());
+    assert_eq!(found("team-", rooms_trait::By::Id), under(&chat, "team-"));
+}
+
 #[test]
 fn a_direct_room_is_told_by_the_trait_to_be_of_the_two_in_it_alone() {
     let chat = a_few_rooms();
@@ -190,9 +219,7 @@ fn a_direct_room_is_told_by_the_trait_to_be_of_the_two_in_it_alone() {
             account,
             page: PageRequest::every(),
         };
-        let sealed = Sealed::of::<rooms_trait::Op>(&asked).bytes();
-        ::program::query::<crate::Chat>(&chat.reads(), &sealed).unwrap();
-        match abi::decode(&chat.store.take_response()).unwrap() {
+        match by_the_trait(&chat, asked) {
             rooms_trait::Reply::Directs(rooms) => rooms.items,
             other => panic!("Directs answers rooms: {other:?}"),
         }
@@ -207,7 +234,7 @@ fn whoever_looks_for_a_name_finds_an_archived_room_last_and_marked_until_it_is_o
     let mut chat = a_few_rooms();
     let keys = (1..=7u64).map(|number| (number.to_be_bytes().to_vec(), number));
     let profiles = roster().into_iter().map(|p| (p.number, p));
-    chat.store.identity(identity_contract::mock::Roster {
+    chat.store.identity(identity_role::mock::Roster {
         keys: keys.collect(),
         profiles: profiles.collect(),
     });

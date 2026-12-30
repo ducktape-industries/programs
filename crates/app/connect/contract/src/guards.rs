@@ -1,4 +1,4 @@
-//! Which of connect's ops count, so that an account with a guard (`identity_contract::by_guard`) does them
+//! Which of connect's ops count, so that an account with a guard (`identity_role::by_guard`) does them
 //! only signed by one: the yes that lets a product act as an agent the person manages.
 use crate::Op;
 
@@ -18,6 +18,7 @@ pub fn counts(op: &Op) -> bool {
         | Op::Send { .. }
         | Op::Handed { .. }
         | Op::Brought { .. }
-        | Op::Beside => false,
+        | Op::Beside
+        | Op::CarryOn => false,
     }
 }

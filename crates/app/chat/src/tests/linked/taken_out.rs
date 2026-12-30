@@ -4,8 +4,9 @@
 use std::cell::{Cell, RefCell};
 
 use abi::open::Open;
-use conversations::{Carried, Writing};
 use files::paths::{Owner, Root};
+use messaging_trait::Brought;
+use written_trait::{Did, Written};
 
 use super::*;
 use crate::BlobId;
@@ -15,47 +16,72 @@ const DUSK: &[u8] = b"the pond at dusk";
 
 thread_local! {
     static CHAT_HAS_A_ROOT: Cell<bool> = const { Cell::new(true) };
-    static TOLD: RefCell<Option<Open<Writing>>> = const { RefCell::new(None) };
+    static TOLD: RefCell<Option<Open<Did>>> = const { RefCell::new(None) };
 }
 
-struct NewerConversations;
+/// The trait `messaging` as conversations built later does it: a post brought to a room is told to the
+/// room's program in words the test has set, which may be of a kind that program does not know.
+mod newer {
+    use super::*;
+    pub use messaging_trait::{Op, Query, Reply};
 
-impl ::program::Program for NewerConversations {
-    const NAME: &'static str = conversations::PROGRAM;
-    type Op = conversations::Op;
-    type Query = conversations::Query;
-    type Reply = conversations::Reply;
+    pub trait Tells: ::program::Program {
+        fn did() -> Open<Did>;
+    }
 
-    fn execute(ctx: &::program::ExecCtx, op: conversations::Op) -> Result<(), Error> {
-        let conversations::Op::Relay {
+    pub fn take<P: Tells>(ctx: &::program::ExecCtx, op: Op) -> Result<(), Error> {
+        let Op::Bring {
             resource,
             author,
-            write: Carried::Post { message_id, .. },
+            brought: Brought::Post { message_id, .. },
         } = op
         else {
             return Ok(());
         };
-        let writing = TOLD.with(|told| told.borrow().clone().unwrap());
-        let written = Op::Written(conversations::Written {
-            kind: resource.kind,
-            id: resource.id,
+        let written = Written {
+            resource,
             seq: 1,
             message_id,
             author,
-            writing,
-        });
-        ctx.emit(crate::PROGRAM, &written, ::program::Reply::None);
+            did: P::did(),
+        };
+        written_trait::tell(ctx, written);
+        Ok(())
+    }
+
+    pub fn answer<P: Tells>(_: &::program::QueryCtx, _: Query) -> Result<Reply, Error> {
+        Err(::program::invalid(format!(
+            "the newer {} answers nothing",
+            P::NAME
+        )))
+    }
+}
+
+struct NewerConversations;
+
+impl newer::Tells for NewerConversations {
+    fn did() -> Open<Did> {
+        TOLD.with(|told| told.borrow().clone().unwrap())
+    }
+}
+
+impl ::program::Program for NewerConversations {
+    const NAME: &'static str = conversations::PROGRAM;
+    const IMPLEMENTS: Option<::program::implements::Implements> =
+        Some(::program::implements!(NewerConversations: newer));
+    type Op = conversations::Op;
+    type Query = conversations::Query;
+    type Reply = conversations::Reply;
+
+    fn execute(_: &::program::ExecCtx, _: conversations::Op) -> Result<(), Error> {
         Ok(())
     }
 
     fn query(
         _: &::program::QueryCtx,
-        query: conversations::Query,
+        _: conversations::Query,
     ) -> Result<conversations::Reply, Error> {
-        let conversations::Query::KeptAs { program } = query else {
-            return Err(::program::invalid("the newer conversations answers KeptAs"));
-        };
-        Ok(conversations::Reply::KeptAs(program))
+        Err(::program::invalid("chat asks this one by the trait alone"))
     }
 }
 
@@ -72,8 +98,10 @@ impl ::program::Program for Roster {
     }
 
     fn query(ctx: &::program::QueryCtx, query: programs::Query) -> Result<programs::Reply, Error> {
-        let programs::Query::Program(program) = query else {
-            return Err(::program::invalid("the roster stand-in answers Program"));
+        let program = match query {
+            programs::Query::Program(program) => program,
+            programs::Query::Renames(_) => return Ok(programs::Reply::Renames(Vec::new())),
+            _ => return Err(::program::invalid("the roster stand-in answers no other")),
         };
         let chats = Root {
             name: crate::FILES_ROOT.into(),
@@ -277,7 +305,7 @@ fn a_write_refused_in_the_end_leaves_no_file() {
 
 #[test]
 fn a_file_stays_where_chat_cannot_read_what_became_of_its_message() {
-    let posted = Writing::Posted {
+    let posted = Did::Posted {
         thread: None,
         blocks: Open::carried(vec![1, 0, 0, 0, 250, 7]),
         notice: false,

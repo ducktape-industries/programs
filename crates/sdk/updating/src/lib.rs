@@ -2,15 +2,16 @@
 use std::collections::BTreeMap;
 
 use abi::ProgramId;
-use crosspond_contract::Op as Crosspond;
-use programs_contract::{Holder, NOTICE, Op as Programs, Step};
-use valset_contract::{CoreUpdate, Motion, Open, Part, WebUpdate};
+use crosspond_role::Op as Crosspond;
+use halo_role::Op as Halo;
+use programs_role::{Holder, NOTICE, Op as Programs, Step};
+use validators_role::{CoreUpdate, Motion, Open, Part, WebUpdate};
 
 #[cfg(test)]
 mod tests;
 
 /// What is new for a network. `split_off` holds each of `programs` that comes along with another's new
-/// code, `powers`, for a program, the halo ops that let its code do more on the computers that run it,
+/// code, `powers`, for a program, the halo op that lets its code do more on the computers that run it,
 /// and `doors` the crosspond ops that let linked networks reach it by a role it takes on.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct Update {
@@ -18,7 +19,7 @@ pub struct Update {
     pub web: Option<WebUpdate>,
     pub programs: BTreeMap<ProgramId, Step>,
     pub split_off: BTreeMap<ProgramId, SplitOff>,
-    pub powers: BTreeMap<ProgramId, Vec<halo_contract::Op>>,
+    pub powers: BTreeMap<ProgramId, Halo>,
     pub doors: BTreeMap<ProgramId, Vec<Crosspond>>,
 }
 
@@ -57,32 +58,47 @@ impl Update {
         let core = self.core.as_ref().map(|core| Part::Core(Open::of(core)));
         let web = self.web.map(Part::Web);
         let programs = (!self.programs.is_empty()).then(|| {
-            let together = Programs::ScheduleTogether {
+            let schedule = Programs::Schedule {
                 blocks: NOTICE,
                 changes: self.programs.values().cloned().collect(),
             };
             Part::Role {
                 role: abi::role::PROGRAMS.to_owned(),
-                op: abi::encode(&together),
+                op: abi::encode(&schedule),
                 with: Vec::new(),
             }
         });
-        let holders = beside(self, abi::role::PROGRAMS, &self.handed_over());
-        let powers = beside(self, abi::role::HALO, &self.powers);
-        let doors = beside(self, abi::role::CROSSPOND, &self.doors);
+        let holders = self.beside(abi::role::PROGRAMS, &self.handed_over());
+        let powers = self.beside(abi::role::HALO, &self.powers);
+        let doors = self.doors.iter();
+        let doors = doors.flat_map(|(program, ops)| ops.iter().map(move |op| (program, op)));
+        let doors = self.beside(abi::role::CROSSPOND, doors);
         let parts = core.into_iter().chain(web).chain(programs).chain(holders);
         motion_of(parts.chain(powers).chain(doors).collect())
     }
 
-    fn handed_over(&self) -> BTreeMap<ProgramId, Vec<Programs>> {
+    fn handed_over(&self) -> BTreeMap<ProgramId, Programs> {
         let own = |(program, split_off): (&ProgramId, &SplitOff)| {
             let own = Programs::Own {
                 program: program.clone(),
                 holder: split_off.holder.clone()?,
             };
-            Some((program.clone(), vec![own]))
+            Some((program.clone(), own))
         };
         self.split_off.iter().filter_map(own).collect()
+    }
+
+    fn beside<'a, T: borsh::BorshSerialize + 'a>(
+        &self,
+        role: &str,
+        ops: impl IntoIterator<Item = (&'a ProgramId, &'a T)>,
+    ) -> Vec<Part> {
+        let parts = ops.into_iter().map(|(program, op)| Part::Role {
+            role: role.to_owned(),
+            op: abi::encode(op),
+            with: self.goes_with(program),
+        });
+        parts.collect()
     }
 
     /// The program a part stands or falls with: one the update changes, and none where only its
@@ -106,8 +122,7 @@ impl Update {
                 "New here: {programs}. The new {from} needs this for what it did itself until now."
             )
         });
-        let powers = self.powers.values().flatten();
-        let allows = powers.filter_map(halo_contract::allows);
+        let allows = self.powers.values().filter_map(halo_role::allows).flatten();
         let lines = Some(says.trim().to_owned())
             .into_iter()
             .filter(|says| !says.is_empty())
@@ -115,19 +130,4 @@ impl Update {
             .chain(allows.map(|allows| format!("{allows}.")));
         lines.collect::<Vec<_>>().join("\n")
     }
-}
-
-fn beside<T: borsh::BorshSerialize>(
-    update: &Update,
-    role: &str,
-    ops: &BTreeMap<ProgramId, Vec<T>>,
-) -> Vec<Part> {
-    let each = ops.iter().flat_map(|(program, ops)| {
-        ops.iter().map(|op| Part::Role {
-            role: role.to_owned(),
-            op: abi::encode(op),
-            with: update.goes_with(program),
-        })
-    });
-    each.collect()
 }

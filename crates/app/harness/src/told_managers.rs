@@ -2,7 +2,7 @@
 //! it from someone it doesn't answer. The words travel in the report, so the notice keeps no row here.
 use ::program::{Error, ExecCtx, invalid};
 use borsh::{BorshDeserialize, BorshSchema, BorshSerialize};
-use identity_contract::AccountNumber;
+use identity_role::AccountNumber;
 use notifications_trait::{Noted, Report, Strength};
 use notifier_trait::{Actor, Change, Drawn, Object, Reason, Words};
 

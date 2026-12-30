@@ -123,6 +123,24 @@ fn a_view_says_each_op_and_query_it_asks_of_a_role_by_its_trait() {
 }
 
 #[test]
+fn a_view_asks_a_role_by_the_record_of_the_roles_own_crate_unless_its_program_fills_it() {
+    let folder = tempfile::tempdir().unwrap();
+    let folder = folder.path();
+    let of_a_role_its_program_fills = "query bells-role bells Rung";
+    asking(
+        folder,
+        &[
+            "query council-role council Rung",
+            of_a_role_its_program_fills,
+        ],
+    );
+    interface_of(folder, "roles/council-role");
+    let of_the_roles = ["--interfaces", "=roles"];
+    let (_, asks) = asked(folder, &[&RIDING, &of_the_roles, &BUILT]);
+    assert_eq!(asks, [Callee::Role("council".to_owned())]);
+}
+
+#[test]
 fn a_program_of_the_same_name_in_another_namespace_is_another_program() {
     let folder = tempfile::tempdir().unwrap();
     let folder = folder.path();
@@ -201,8 +219,10 @@ fn a_program_meets_whatever_part_of_its_own_interface_is_asked_of_it() {
             .zip(queries.iter().cycle());
         let answered =
             answered.map(|(reply, query)| Routes::from([(query.clone(), BTreeSet::from([reply]))]));
-        let ops = (true, Routes::new());
-        let queries = alone.chain(answered).map(|routes| (false, routes));
+        let ops = (None, Routes::new());
+        let queries = alone
+            .chain(answered)
+            .map(|routes| (Some(BTreeSet::new()), routes));
         for (ops, routes) in queries.chain([ops]) {
             let asked = Asked {
                 program: record.display().to_string(),

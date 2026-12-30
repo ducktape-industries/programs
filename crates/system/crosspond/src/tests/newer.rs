@@ -1,7 +1,7 @@
 //! A linked network that is newer than this one: rows with a field, a kind or a whole row added
 //! since are taken by what this build knows of them, and carried and settled in their own bytes.
+use ::identity::Crossing;
 use abi::open::Open;
-use identity_contract::Crossing;
 
 use super::*;
 

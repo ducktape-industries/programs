@@ -31,7 +31,7 @@ fn owed(ctx: &QueryCtx) -> Result<Option<Owed>, Error> {
 /// Books the next page where one is owed.
 pub(crate) fn go_on(ctx: &ExecCtx) -> Result<(), Error> {
     if owed(ctx)?.is_some() {
-        scheduler_contract::again_in_turn(ctx, &Op::CarryOn);
+        scheduler_role::again_in_turn(ctx, &Op::CarryOn);
     }
     Ok(())
 }

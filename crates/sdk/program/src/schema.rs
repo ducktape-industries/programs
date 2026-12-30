@@ -12,7 +12,7 @@ pub use abi::section::schema::*;
 use crate::implements::{BY_TRAIT, FOR_ANYONE, answers_anyone};
 use crate::tools::{Tool, Tools};
 use crate::within::Within;
-use crate::{AccountNumber, Program};
+use crate::{AccountNumber, Program, features, requires};
 
 pub mod diff;
 pub mod judge;
@@ -80,6 +80,7 @@ pub fn undeclared<'k>(
 pub struct Called {
     name: &'static str,
     callee: Callee,
+    by_role: bool,
     schema: Vec<u8>,
 }
 
@@ -90,7 +91,7 @@ where
     C::Query: BorshSchema,
     C::Reply: BorshSchema,
 {
-    let schema = marked::<C::Op, C::Query, C::Reply>(C::NAME, C::RETURNS, &[]);
+    let schema = contract::<C>();
     let callee = match C::ROLE {
         Some(role) => Callee::Role(role.to_owned()),
         None => Callee::Program(C::NAME.to_owned()),
@@ -98,8 +99,21 @@ where
     Called {
         name: C::NAME,
         callee,
+        by_role: C::BY_ROLE,
         schema: borsh::to_vec(&schema).expect("borsh encodes an in-memory value"),
     }
+}
+
+/// The interface a caller built against the contract `C` knows, a role's features in it.
+pub fn contract<C: crate::Interface>() -> BorshSchemaContainer
+where
+    C::Op: BorshSchema,
+    C::Query: BorshSchema,
+    C::Reply: BorshSchema,
+{
+    let mut schema = marked::<C::Op, C::Query, C::Reply>(C::NAME, C::RETURNS, &[]);
+    features::say(&mut schema, C::ROLE.unwrap_or(C::NAME), C::OPTIONAL);
+    schema
 }
 
 /// The role a caller by the trait `W` reaches its program at; none for a trait asked of an address.
@@ -109,7 +123,8 @@ pub fn asked<W: Within>() -> Option<&'static str> {
 
 // What `calls!()` answers for `P` over every contract it links: its own, which must tell its callers
 // the interface `P` answers, and those of the programs it calls; and over every trait it links, each
-// at the role a program that implements it fills.
+// at the role a program that implements it fills. A role `P` fills itself is none it calls: it links
+// that role's crate for what it answers.
 pub fn calls<P: Program>(linked: Vec<Called>, asked: Vec<Option<&'static str>>) -> Option<Calls>
 where
     P::Op: BorshSchema,
@@ -126,6 +141,16 @@ where
         own.iter().all(|own| own.schema == answered),
         "{program}'s contract says another Op, Query, Reply or RETURNS than {program} answers"
     );
+    let fills = requires::fills::<P>();
+    let is_its_own = |called: &Called| {
+        let by_its_contract = own.iter().any(|own| own.callee == called.callee);
+        let of_a_role =
+            matches!(&called.callee, Callee::Role(role) if fills.contains(&role.as_str()));
+        called.by_role && (by_its_contract || of_a_role)
+    };
+    let others: Vec<Called> = (others.into_iter())
+        .filter(|called| !is_its_own(called))
+        .collect();
     let own = P::IMPLEMENTS.map(|implements| (implements.roles)());
     let own = own.unwrap_or_default();
     let by_trait = asked
@@ -338,7 +363,8 @@ where
         "{program} does not say which tables it keeps: name each in its TABLES, or &[] for none"
     );
     let schema = marked::<P::Op, P::Query, P::Reply>(program, P::tools().returns, P::TABLES);
-    let schema = taking(schema, &implemented::<P>());
+    let mut schema = taking(schema, &implemented::<P>());
+    features::leave_out(&mut schema, program, P::LEAVES_OUT);
     match P::WALKS.is_empty() {
         true => schema,
         false => walking(schema, program, P::WALKS),
@@ -350,19 +376,27 @@ pub fn walking(
     program: &str,
     walks: &[&str],
 ) -> BorshSchemaContainer {
+    let walked = listed(&mut schema, format!("Walks<{program}>"), walks);
+    root_fields(&mut schema).push((WALKS.to_owned(), walked));
+    schema
+}
+
+/// The declaration `of`, which only lists `names`: a struct with a field of nothing for each.
+pub(crate) fn listed(
+    schema: &mut BorshSchemaContainer,
+    of: Declaration,
+    names: &[impl AsRef<str>],
+) -> Declaration {
     let mut unit = BTreeMap::new();
     <()>::add_definitions_recursively(&mut unit);
     for (declaration, definition) in unit {
         schema.insert_definition(declaration, definition);
     }
-    let named = |walk: &&str| ((*walk).to_owned(), <()>::declaration());
-    let walked = format!("Walks<{program}>");
-    let walks = Definition::Struct {
-        fields: Fields::NamedFields(walks.iter().map(named).collect()),
-    };
-    schema.insert_definition(walked.clone(), walks);
-    root_fields(&mut schema).push((WALKS.to_owned(), walked));
-    schema
+    let named = |name: &str| (name.to_owned(), <()>::declaration());
+    let names = names.iter().map(|name| named(name.as_ref()));
+    let fields = Fields::NamedFields(names.collect());
+    schema.insert_definition(of.clone(), Definition::Struct { fields });
+    of
 }
 
 pub fn walks(schema: &dyn Types) -> Option<Vec<String>> {
@@ -396,7 +430,10 @@ pub fn tags(schema: &dyn Types, name: &str) -> Option<(u8, u8)> {
     Some((tag(of.query)?, tag(of.reply)?))
 }
 
-fn fields_of<'s>(schema: &'s dyn Types, of: &str) -> Option<&'s [(String, Declaration)]> {
+pub(crate) fn fields_of<'s>(
+    schema: &'s dyn Types,
+    of: &str,
+) -> Option<&'s [(String, Declaration)]> {
     match schema.get_definition(of) {
         Some(Definition::Struct {
             fields: Fields::NamedFields(fields),
@@ -405,7 +442,7 @@ fn fields_of<'s>(schema: &'s dyn Types, of: &str) -> Option<&'s [(String, Declar
     }
 }
 
-fn root_fields(schema: &mut BorshSchemaContainer) -> &mut Vec<(String, Declaration)> {
+pub(crate) fn root_fields(schema: &mut BorshSchemaContainer) -> &mut Vec<(String, Declaration)> {
     let root = schema.declaration().clone();
     let Some(Definition::Struct {
         fields: Fields::NamedFields(fields),

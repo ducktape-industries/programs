@@ -19,7 +19,7 @@ fn read(
 #[test]
 fn quote_batch_respects_source_readership_and_default_pagination() {
     let mut chat = Talk::default();
-    chat.store.identity(identity_contract::mock::Roster {
+    chat.store.identity(identity_role::mock::Roster {
         keys: (1u64..=7).map(|n| (n.to_be_bytes().to_vec(), n)).collect(),
         profiles: roster().into_iter().map(|p| (p.number, p)).collect(),
     });
@@ -67,7 +67,7 @@ fn quote_batch_respects_source_readership_and_default_pagination() {
 #[test]
 fn deleted_missing_and_duplicate_sources_do_not_borrow_text() {
     let mut chat = Talk::default();
-    chat.store.identity(identity_contract::mock::Roster {
+    chat.store.identity(identity_role::mock::Roster {
         keys: (1u64..=7).map(|n| (n.to_be_bytes().to_vec(), n)).collect(),
         profiles: roster().into_iter().map(|p| (p.number, p)).collect(),
     });
@@ -122,7 +122,7 @@ fn roots_text(chat: &Talk, who: &Principal) -> Vec<String> {
 #[test]
 fn a_quote_reads_as_its_sources_author_and_text_for_a_reader_of_its_room() {
     let mut chat = Talk::default();
-    chat.store.identity(identity_contract::mock::Roster {
+    chat.store.identity(identity_role::mock::Roster {
         keys: (1u64..=7).map(|n| (n.to_be_bytes().to_vec(), n)).collect(),
         profiles: roster().into_iter().map(|p| (p.number, p)).collect(),
     });

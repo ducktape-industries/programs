@@ -102,8 +102,28 @@
               1,
               "Remove",
               "Change__Remove"
+            ],
+            [
+              2,
+              "Keep",
+              "Change__Keep"
             ]
           ]
+        }
+      }
+    ],
+    [
+      "Change__Keep",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "path",
+                "String"
+              ]
+            ]
+          }
         }
       }
     ],
@@ -243,6 +263,25 @@
               [
                 "sealed",
                 "bool"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Left",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "path",
+                "String"
+              ],
+              [
+                "what",
+                "What"
               ]
             ]
           }
@@ -419,6 +458,26 @@
       }
     ],
     [
+      "Option<String>",
+      {
+        "enum": {
+          "tag_width": 1,
+          "variants": [
+            [
+              0,
+              "None",
+              "()"
+            ],
+            [
+              1,
+              "Some",
+              "String"
+            ]
+          ]
+        }
+      }
+    ],
+    [
       "Option<Vec<u8>>",
       {
         "enum": {
@@ -559,8 +618,51 @@
               6,
               "Stands",
               "Query__Stands"
+            ],
+            [
+              7,
+              "Leaves",
+              "Query__Leaves"
+            ],
+            [
+              8,
+              "ReadsContents",
+              "Query__ReadsContents"
+            ],
+            [
+              9,
+              "Home",
+              "Query__Home"
+            ],
+            [
+              10,
+              "Begins",
+              "Query__Begins"
             ]
           ]
+        }
+      }
+    ],
+    [
+      "Query__Begins",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "path",
+                "String"
+              ],
+              [
+                "at",
+                "Option<Snapshot>"
+              ],
+              [
+                "len",
+                "u64"
+              ]
+            ]
+          }
         }
       }
     ],
@@ -588,6 +690,36 @@
               [
                 "file",
                 "BlobId"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Query__Home",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "account",
+                "u64"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Query__Leaves",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "op",
+                "Vec<u8>"
               ]
             ]
           }
@@ -642,6 +774,21 @@
               [
                 "offset",
                 "u64"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Query__ReadsContents",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "query",
+                "Vec<u8>"
               ]
             ]
           }
@@ -717,6 +864,21 @@
               5,
               "Limit",
               "Reply__Limit"
+            ],
+            [
+              6,
+              "Leaves",
+              "Reply__Leaves"
+            ],
+            [
+              7,
+              "ReadsContents",
+              "Reply__ReadsContents"
+            ],
+            [
+              8,
+              "Home",
+              "Reply__Home"
             ]
           ]
         }
@@ -759,6 +921,30 @@
       }
     ],
     [
+      "Reply__Home",
+      {
+        "struct": {
+          "fields": {
+            "unnamed_fields": [
+              "Option<String>"
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Reply__Leaves",
+      {
+        "struct": {
+          "fields": {
+            "unnamed_fields": [
+              "Vec<Left>"
+            ]
+          }
+        }
+      }
+    ],
+    [
       "Reply__Limit",
       {
         "struct": {
@@ -777,6 +963,18 @@
           "fields": {
             "unnamed_fields": [
               "PageResponse<EntryInfo>"
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Reply__ReadsContents",
+      {
+        "struct": {
+          "fields": {
+            "unnamed_fields": [
+              "bool"
             ]
           }
         }
@@ -878,6 +1076,19 @@
       }
     ],
     [
+      "Vec<Left>",
+      {
+        "sequence": {
+          "elements": "Left",
+          "length_range": {
+            "end": 4294967295,
+            "start": 0
+          },
+          "length_width": 4
+        }
+      }
+    ],
+    [
       "Vec<Piece>",
       {
         "sequence": {
@@ -904,6 +1115,50 @@
       }
     ],
     [
+      "What",
+      {
+        "enum": {
+          "tag_width": 1,
+          "variants": [
+            [
+              0,
+              "Text",
+              "What__Text"
+            ],
+            [
+              1,
+              "Blobs",
+              "What__Blobs"
+            ]
+          ]
+        }
+      }
+    ],
+    [
+      "What__Blobs",
+      {
+        "struct": {
+          "fields": {
+            "unnamed_fields": [
+              "Vec<BlobId>"
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "What__Text",
+      {
+        "struct": {
+          "fields": {
+            "unnamed_fields": [
+              "String"
+            ]
+          }
+        }
+      }
+    ],
+    [
       "Which",
       {
         "enum": {
@@ -918,6 +1173,11 @@
               1,
               "Beneath",
               "Which__Beneath"
+            ],
+            [
+              2,
+              "WithExtension",
+              "Which__WithExtension"
             ]
           ]
         }
@@ -937,6 +1197,18 @@
     ],
     [
       "Which__In",
+      {
+        "struct": {
+          "fields": {
+            "unnamed_fields": [
+              "String"
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Which__WithExtension",
       {
         "struct": {
           "fields": {

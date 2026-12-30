@@ -5,6 +5,7 @@ use ::program::requires::Before;
 use ::program::schema::judge::Reason;
 use ::program::{BlobId, Error, ExecCtx, ProgramId, QueryCtx};
 use crosspond_trait::LinkId;
+use programs_role::{Pending, holder_of, named, named_under};
 use release_protocol::{Arrival as Taken, What};
 use updating::SplitOff;
 
@@ -61,7 +62,7 @@ fn absent(ctx: &QueryCtx, programs: Vec<ProgramId>) -> Result<Vec<ProgramId>, Er
     if programs.is_empty() {
         return Ok(Vec::new());
     }
-    let standing = programs_contract::standing(ctx, programs.clone(), where_a_set_lands(ctx))?;
+    let standing = named(ctx, programs.clone(), Some(where_a_set_lands(ctx)))?;
     let each = programs.into_iter().zip(standing);
     let absent = each.filter(|(_, standing)| standing.program.is_none());
     Ok(absent.map(|(program, _)| program).collect())
@@ -160,7 +161,7 @@ fn is_on_its_way(ctx: &QueryCtx, program: &str) -> Result<bool, Error> {
 
 /// `program` by the name it runs as, where a release of other code came for it that did not go in yet.
 fn with_newer_code(ctx: &QueryCtx, program: &str) -> Result<Option<ProgramId>, Error> {
-    let standing = programs_contract::standing_under(ctx, program, where_a_set_lands(ctx))?;
+    let standing = named_under(ctx, program, Some(where_a_set_lands(ctx)))?;
     let Some(runs) = standing.program else {
         return Ok(None);
     };
@@ -197,10 +198,10 @@ pub(crate) fn scheduled_before(
     if programs.is_empty() {
         return Ok(programs);
     }
-    let standing = programs_contract::standing(ctx, programs, ctx.env().height)?;
+    let standing = named(ctx, programs, None)?;
     let each = standing.into_iter().zip(is_new_here);
     let waits = each.filter_map(|(standing, is_new_here)| {
-        let puts_code = |due: &&programs_contract::Pending| due.change.code().is_some();
+        let puts_code = |due: &&Pending| due.change.code().is_some();
         let due = standing.waits.iter().find(puts_code)?;
         let is_waited_for = standing.program.is_none() == is_new_here;
         is_waited_for.then(|| due.change.program().to_owned())
@@ -208,10 +209,20 @@ pub(crate) fn scheduled_before(
     Ok(waits.collect())
 }
 
-pub(crate) fn held_as(ctx: &QueryCtx, program: &str, from: ProgramId) -> Result<SplitOff, Error> {
-    let holds_from = programs_contract::holder_of(ctx, &from)?;
-    let holds_it = programs_contract::holder_of(ctx, program)?;
-    Ok(SplitOff::held_as(from, holds_from, holds_it))
+/// Held as `from` is, unless the program that keeps the names lets nobody hand one on.
+pub(crate) fn held_as(
+    codes: &Codes<'_>,
+    program: &str,
+    from: ProgramId,
+) -> Result<SplitOff, Error> {
+    let holds_from = holder_of(codes.ctx, &from)?;
+    let holds_it = holder_of(codes.ctx, program)?;
+    let split_off = SplitOff::held_as(from, holds_from, holds_it);
+    let nobody_hands_it_on = codes.leaves_out(abi::role::PROGRAMS, "handing-on")?;
+    Ok(SplitOff {
+        holder: split_off.holder.filter(|_| !nobody_hands_it_on),
+        ..split_off
+    })
 }
 
 /// Has each channel this network follows tell again all it carries: earlier builds kept nothing of the

@@ -13,14 +13,15 @@ crate-type = ["cdylib", "rlib"]
 doctest = false
 
 [dependencies]
-# what a thing is called, by the program that keeps it
-conversations-contract = { path = "../conversations/contract" }
 # this device's part: what the notifier does with nobody looking, and what the code of other programs is answered
 encryption-client = { path = "../../sdk/encryption-client", features = ["view"] }
 encryption-contract = { path = "../encryption/contract" }
+encryption-role = { path = "../../roles/encryption" }
 futures = { workspace = true }
 # the account's own key, which has to be there before a thing's
-mls-contract = { path = "../mls/contract" }
+mls-role = { path = "../../roles/mls" }
+# what a thing is called, by the program that keeps it
+resource-trait = { path = "../../traits/resource" }
 serde.workspace = true
 view = { path = "../../sdk/view" }
 

@@ -24,7 +24,7 @@ pub(crate) fn bound_here(
     at: Address,
     page: &PageRequest,
 ) -> Result<PageResponse<BoundConversation>, Error> {
-    let room = crate::rooms::of(&crate::place_names::address(ctx, at)?);
+    let room = crate::timelines::of(&crate::place_names::address(ctx, at)?);
     OPEN_AT
         .range_of(ctx, &room, page)?
         .try_map(|(_, conversation)| standing(ctx, open_row(ctx, conversation)?))
@@ -76,6 +76,23 @@ pub(crate) fn standing_at(
     })
 }
 
+/// The open conversations held for what a link names.
+pub(crate) fn open_at_link(
+    ctx: &QueryCtx,
+    link: &str,
+    page: &PageRequest,
+) -> Result<PageResponse<u64>, Error> {
+    let Some(room) = worked_at(ctx, link)? else {
+        return Ok(PageResponse {
+            height: ctx.env().height,
+            items: Vec::new(),
+            next: None,
+        });
+    };
+    let open = OPEN_AT.range_of(ctx, &room, page)?;
+    Ok(open.map(|(_, conversation)| conversation))
+}
+
 pub(crate) fn links_of(
     ctx: &QueryCtx,
     conversations: Vec<u64>,
@@ -102,18 +119,18 @@ fn works_on(ctx: &QueryCtx, network: &str, place: &Place) -> Option<String> {
         Place::Resource { .. } | Place::Part { .. } => place.resource(),
         Place::Channel { .. } | Place::Thread { .. } => return None,
     };
-    let program = resource.program.clone();
-    let label = crate::messages::described(ctx, &Address::of(resource))
+    let label = crate::messages::described(ctx, &Address::of(resource.clone()))
         .ok()??
         .label?;
-    crate::buried::link_on(network, &program, &label.path)
+    let path = crate::messages::path_in(ctx, &resource, &label.path)?;
+    Some(format!("duck://{network}/{path}"))
 }
 
 fn worked_at(ctx: &QueryCtx, link: &str) -> Result<Option<String>, Error> {
     let Some((at, None)) = crate::messages::named(ctx, link)? else {
         return Ok(None);
     };
-    let room = crate::rooms::of(&at);
+    let room = crate::timelines::of(&at);
     let is_a_chat_room = !room.starts_with('/');
     Ok((!is_a_chat_room).then_some(room))
 }

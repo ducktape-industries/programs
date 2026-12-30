@@ -56,7 +56,8 @@ pub(crate) fn stand_still(chat: &Chat, dm: bool) -> bool {
     if !chat.holds_account() {
         return true;
     }
-    let is_chosen = chat.choices.ready().is_some() || chat.choices.failed().is_some();
+    let is_read = chat.choice(&chat.room_id()).is_some();
+    let is_chosen = is_read || chat.choices.failed().is_some();
     if dm || !is_chosen {
         return is_chosen;
     }

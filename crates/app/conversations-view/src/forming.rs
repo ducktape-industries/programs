@@ -1,13 +1,13 @@
 //! The answers agents are writing in the open room, each drawn as the message it becomes. Its words
-//! are heard as they are written (`working_view::Heard`), or told by the `agents` trait's Drafts where nothing is
-//! heard. What becomes of it whoever runs the agents alone tells (`Fates`): its row stands until its message
+//! are heard as they are written (`working_view::Heard`), or told by the `agents` trait where nothing is
+//! heard. What becomes of it whoever runs the agents alone tells (`Now::fates`): its row stands until its message
 //! takes it, however late that is read, and leaves only once it is said that it becomes none. Words their
 //! agent may yet replace (`Draft::may_give_way`) are grey, and what it says next takes their row once
 //! it has a word to show, so that the row is never empty between the two.
 use std::collections::{BTreeMap, BTreeSet};
 
 use abi::open::Open;
-use agents_trait::{ActivityState, Draft, DraftHeld, LiveFeed, LivePost, PostFate, PostHeard};
+use agents_trait::{Draft, Followed, LiveFeed, LivePost, Now, PostFate, PostHeld};
 use conversations_contract::message::code_left_open;
 use conversations_contract::{Block, MsgRow, Principal, Span, parse_message};
 use view::prelude::*;
@@ -42,11 +42,18 @@ pub(crate) struct Forming {
     heard: Option<LiveFeed>,
 }
 
-/// What the chain says of the answers held as it was asked: what is written of them and of any other,
-/// the messages some became, and those that become none.
+/// A post by the message it becomes and the feed it was heard at, none where nobody heard it.
+#[derive(Clone, Debug, PartialEq)]
+struct PostHeard {
+    message: String,
+    feed: Option<LiveFeed>,
+}
+
+/// What the chain says of the answers held as it was asked: what each conversation writes of them and of
+/// any other, the messages some became, and those that become none.
 #[derive(Clone, Debug, Default, PartialEq)]
 struct Told {
-    drafts: Vec<Draft>,
+    drafts: Vec<(u64, Draft)>,
     posted: Vec<MsgRow>,
     left: Vec<PostHeard>,
 }
@@ -95,11 +102,11 @@ impl Forming {
         }
     }
 
-    fn holds(&self) -> DraftHeld {
-        DraftHeld {
-            conversation: self.conversation,
-            message: Some(self.row.message_id.clone()),
+    fn as_held(&self) -> PostHeld {
+        PostHeld {
+            message: self.row.message_id.clone(),
             bytes: self.row.text.len() as u64,
+            heard: self.heard.clone(),
         }
     }
 
@@ -305,15 +312,15 @@ impl Room {
             return Took::default();
         };
         let mut took = Took::default();
-        for draft in &told.drafts {
+        for (conversation, draft) in &told.drafts {
             let mut held = forming.iter();
             let at = held.position(|one| one.row.message_id == draft.message);
             let at = match at {
                 Some(at) => at,
                 None => {
                     let mut held = forming.iter();
-                    let held = held.find(|one| one.is_by(draft.conversation));
-                    let writer = writers.get(&draft.conversation).copied();
+                    let held = held.find(|one| one.is_by(*conversation));
+                    let writer = writers.get(conversation).copied();
                     let author = (writer.map(Principal::Account))
                         .or_else(|| held.map(|one| one.row.author.clone()));
                     let stands_here = draft.at.threaded(None) == here;
@@ -324,7 +331,7 @@ impl Room {
                     };
                     let message = draft.message.clone();
                     let root = draft.at.thread();
-                    forming.push(Forming::begun(draft.conversation, message, root, author));
+                    forming.push(Forming::begun(*conversation, message, root, author));
                     forming.len() - 1
                 }
             };
@@ -407,7 +414,7 @@ impl Conversation {
             self.take_up_heard(conversation, cx);
         }
         self.tell_heard(cx);
-        let writers = writers(self);
+        let writers = self.work().get().writers();
         let Some(room) = &mut self.room else { return };
         if room.answers.writers == writers {
             return;
@@ -530,58 +537,44 @@ impl Conversation {
     }
 }
 
-fn writers(chat: &Conversation) -> BTreeMap<u64, u64> {
-    (chat.work().get().marks().iter())
-        .filter(|work| work.state == ActivityState::Answering)
-        .map(|work| (work.conversation, work.agent))
-        .collect()
-}
-
 /// Asks the chain what it has of the answers `held` and of what `writers` write. Each program's answers
 /// come by themselves, so conversations having no message of an answer never says that there is none.
 async fn tell(host: Host, writers: BTreeMap<u64, u64>, held: Vec<Forming>) -> Result<Told, Error> {
-    let mut asked: BTreeMap<u64, DraftHeld> = (writers.into_keys())
-        .map(|conversation| {
-            let nothing = DraftHeld {
-                conversation,
-                message: None,
-                bytes: 0,
-            };
-            (conversation, nothing)
-        })
+    let mut asked: BTreeMap<u64, Vec<&Forming>> = (writers.into_keys())
+        .map(|conversation| (conversation, Vec::new()))
         .collect();
-    asked.extend(held.iter().map(|one| (one.conversation, one.holds())));
+    for one in &held {
+        asked.entry(one.conversation).or_default().push(one);
+    }
     let mut told = Told::default();
     if asked.is_empty() {
         return Ok(told);
     }
-    let posts: Vec<PostHeard> = held.iter().map(Forming::as_heard).collect();
-    let fates = match posts.is_empty() {
-        true => Vec::new(),
-        false => {
-            let posts = posts.clone();
-            host.query(agents_trait::ask::Fates { posts }).await?
-        }
-    };
-    let drafts = agents_trait::ask::Drafts {
-        held: asked.into_values().collect(),
-    };
-    let drafts = host.query(drafts).await?;
-    told.drafts = drafts.iter().filter_map(Open::read).collect();
-    for (post, fate) in posts.into_iter().zip(fates) {
-        let mut drafts = told.drafts.iter();
-        if drafts.any(|draft| draft.message == post.message) {
-            continue;
-        }
-        match fate {
-            PostFate::Posted => {
-                let message_id = post.message;
-                let posted = conversations_contract::ask::MessageById { message_id };
-                told.posted.extend(host.query(posted).await?);
+    let of = asked.iter().map(|(conversation, held)| Followed {
+        shows: Some(held.iter().map(|one| one.as_held()).collect()),
+        ..Followed::by_its_turn(*conversation)
+    });
+    let now = host.query(agents_trait::ask::Now { of: of.collect() });
+    for now in now.await?.iter().filter_map(Open::<Now>::read) {
+        let written = now.draft.as_ref().map(|draft| draft.message.clone());
+        let held = asked.remove(&now.conversation).into_iter().flatten();
+        let settled = held.map(Forming::as_heard).zip(now.fates);
+        let settled = settled.filter(|(post, _)| Some(&post.message) != written.as_ref());
+        for (post, fate) in settled {
+            match fate {
+                PostFate::Posted => {
+                    let message_id = post.message;
+                    let posted = conversations_contract::ask::MessageById { message_id };
+                    told.posted.extend(host.query(posted).await?);
+                }
+                PostFate::Failed | PostFate::Withdrawn | PostFate::BrokeOff => {
+                    told.left.push(post);
+                }
+                PostFate::Forms | PostFate::Other(_) => {}
             }
-            PostFate::Failed | PostFate::Withdrawn | PostFate::BrokeOff => told.left.push(post),
-            PostFate::Forms | PostFate::Other(_) => {}
         }
+        told.drafts
+            .extend(now.draft.map(|draft| (now.conversation, draft)));
     }
     Ok(told)
 }

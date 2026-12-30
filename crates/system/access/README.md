@@ -6,9 +6,9 @@ that role empty. Ask programs `"roles"` before you use anything here.
 
 ## Where it is not in force
 
-There ownership alone says who may write, and everyone who may read the network reads every program. `set`,
-`amend`, `list`, `writers` and `judge` are refused and name ownership, while `lists` and `readers` still show what
-is kept from an earlier time. What people ask for is then done elsewhere:
+There ownership alone says who may write, and everyone who may read the network reads every program. `set_list`,
+`list`, `writers` and `judge` are refused and name ownership, while `lists` and `readers` still show what is
+kept from an earlier time. What people ask for is then done elsewhere:
 
 | asked | done with |
 |---|---|
@@ -31,10 +31,10 @@ else that of the closest path above it, else what the program says for its owner
 
 1. `{"writers": {"program": "ducktape-industries/files", "key": "/home/ada/notes/may.md"}}` answers who may write
    there, where the list that decides it stands, and whose key it is.
-2. Its owner lets somebody in or takes them out with `amend`, which leaves everyone else on it:
+2. Its owner lets somebody in or takes them out with `set_list`, which leaves everyone else on it:
 
    ```json
-   {"amend": {"program": "ducktape-industries/files", "key": "/home/ada/notes", "add": [{"account": 30}], "remove": []}}
+   {"set_list": {"program": "ducktape-industries/files", "key": "/home/ada/notes", "to": {"amended": {"add": [{"account": 30}], "remove": []}}}}
    ```
 
    The list now stands at that key and covers all beneath it. For somebody else's key, approvals asks its owner.
@@ -53,6 +53,13 @@ No link opens here.
 
 # Inside access
 
+What other programs and their screens ask, whichever program fills the role, is `crates/roles/access`: `SetList`
+and `Move`, `Writers`, `Readable` and `JudgeOwn`. The rest is this program's own, `Set` and `Amend` among it, the two
+halves of `SetList` as callers built before it send them.
+
+A program that fills the role answers all of it. Every node asks `Readable` before it answers a read, and answers none
+where it hears nothing, so one that keeps no list of readers says that everyone reads everything.
+
 Before every op it executes, the kernel asks the target program what the op needs (`Program::access`: a
 `Need::write(key)` or `Need::delete(key)` per key) and, with any need, asks this program
 `access::Ask::Check { program, actor, needs }`, which reaches `Program::kernel` and is no `Op`. A program keeps its
@@ -68,8 +75,9 @@ once told askers that anyone may write what only one account may.
 Every program an op or query names, and each one a list or an actor names, is read as the id it runs under now (the
 programs role's renames), so an id a rename moved away from reaches the same lists.
 
-`Judge` judges any actor on another program's keys by the function `Check` runs, `access_contract::judge`, and drops
-nothing. A program that must know whether an account may write a key of its own (forge `Admits`, harness `MayStart`
-and `BindFor`) calls `access_contract::judge_own`, the same rule over the lists `List` answers and the program's own
-`Program::resource`, never `Judge` about itself: `Judge` asks the key's program for its owner, and the kernel refuses
-to ask a program anything while it is answering a query on that stack.
+`Judge` judges any actor on another program's keys by the function `Check` runs (`src/judge.rs`), and drops nothing. A
+program that must know whether an account may write a key of its own (forge `Admits`, harness `MayStart` and `BindFor`)
+calls `access_role::judge_own`, which asks `JudgeOwn`: the same rule, over the lists here and what the program says of
+itself in `kept`, whose each key is and the list that stands where nobody set one. It says so because `Judge` would ask
+the key's program for its owner, and the kernel refuses to ask a program anything while it is answering a query on that
+stack.

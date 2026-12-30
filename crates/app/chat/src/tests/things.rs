@@ -1,45 +1,9 @@
 //! What a list says of chat's rooms, read the way a sidebar reads it: the room each link leads into,
-//! and the rooms a reader has, the direct ones by when conversations says they were last spoken in.
+//! and the rooms a reader has, the direct ones by when they were last spoken in, as whoever keeps the
+//! conversations says.
 use store::things::Thing;
 
 use super::*;
-
-/// Conversations as chat asks it when rooms were last spoken in: as the test set it for each.
-struct Spoken;
-
-impl Program for Spoken {
-    const NAME: &'static str = conversations::PROGRAM;
-    type Op = conversations::Op;
-    type Query = conversations::Query;
-    type Reply = conversations::Reply;
-
-    fn execute(_: &ExecCtx, _: conversations::Op) -> Result<(), ::program::Error> {
-        Ok(())
-    }
-
-    fn query(
-        ctx: &QueryCtx,
-        query: conversations::Query,
-    ) -> Result<conversations::Reply, ::program::Error> {
-        let conversations::Query::SpokenAt { resources } = query else {
-            return Err(::program::invalid("only when each was spoken in is asked"));
-        };
-        let spoken = resources.into_iter().filter_map(|resource| {
-            let at = ctx.get(resource.id.clone().into_bytes())?;
-            Some((resource, abi::decode(&at).unwrap()))
-        });
-        Ok(conversations::Reply::SpokenAt(spoken.collect()))
-    }
-}
-
-fn spoken_in(chat: &Chat, rooms: &[(&str, u64)]) {
-    let kept = MockHost::default();
-    let ctx = kept.exec(MockHost::env(conversations::PROGRAM));
-    for (room, at) in rooms {
-        ctx.set(room.as_bytes().to_vec(), abi::encode(at));
-    }
-    chat.store.sibling::<Spoken>(conversations::PROGRAM, &kept);
-}
 
 fn direct(counterpart: u64) -> Op {
     Op::CreateDmChannel {
@@ -51,7 +15,7 @@ fn direct(counterpart: u64) -> Op {
 fn adas_rooms() -> Chat {
     let mut chat = Chat::with_channel(PostPolicy::Open);
     let keys = (1..=7u64).map(|number| (number.to_be_bytes().to_vec(), number));
-    chat.store.identity(identity_contract::mock::Roster {
+    chat.store.identity(identity_role::mock::Roster {
         keys: keys.collect(),
         ..roster().into()
     });
@@ -107,13 +71,13 @@ fn a_reader_is_listed_the_rooms_they_sit_in_and_then_whom_they_spoke_with_last()
         line("dm-1-3", "user3"),
     );
     for limit in [1, 20] {
-        spoken_in(&chat, &[]);
+        chat.standing(&[]);
         assert_eq!(
             listed(signer(&ADA), limit),
             [general.clone(), cy.clone(), bo.clone()],
             "one nobody spoke in stands by when it was made, {limit} at a time"
         );
-        spoken_in(&chat, &[("dm-1-2", 90_000), ("dm-1-3", 80_000)]);
+        chat.standing(&[("dm-1-2", 1, 90_000), ("dm-1-3", 2, 80_000)]);
         assert_eq!(
             listed(signer(&ADA), limit),
             [general.clone(), bo.clone(), cy.clone()],

@@ -404,7 +404,7 @@ fn plain(words: &str) -> prose::Block {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use identity_contract::{Kind, Profile};
+    use identity_role::{Kind, Profile};
 
     fn roster() -> Names {
         Names::from_roster([Profile {

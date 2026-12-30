@@ -150,29 +150,6 @@
       }
     ],
     [
-      "AccountPool",
-      {
-        "struct": {
-          "fields": {
-            "named_fields": [
-              [
-                "generation",
-                "u64"
-              ],
-              [
-                "epoch",
-                "u64"
-              ],
-              [
-                "uploads",
-                "u64"
-              ]
-            ]
-          }
-        }
-      }
-    ],
-    [
       "Announcement",
       {
         "struct": {
@@ -505,29 +482,6 @@
           "fields": {
             "unnamed_fields": [
               "Vec<Span>"
-            ]
-          }
-        }
-      }
-    ],
-    [
-      "Body",
-      {
-        "struct": {
-          "fields": {
-            "named_fields": [
-              [
-                "epoch",
-                "u64"
-              ],
-              [
-                "nonce",
-                "[u8; 24]"
-              ],
-              [
-                "ct",
-                "Vec<u8>"
-              ]
             ]
           }
         }
@@ -1301,87 +1255,6 @@
       }
     ],
     [
-      "HandStage",
-      {
-        "enum": {
-          "tag_width": 1,
-          "variants": [
-            [
-              0,
-              "Accounts",
-              "HandStage__Accounts"
-            ],
-            [
-              1,
-              "Room",
-              "HandStage__Room"
-            ],
-            [
-              2,
-              "Swept",
-              "HandStage__Swept"
-            ]
-          ]
-        }
-      }
-    ],
-    [
-      "HandStage__Accounts",
-      {
-        "struct": {
-          "fields": {
-            "unnamed_fields": [
-              "u8"
-            ]
-          }
-        }
-      }
-    ],
-    [
-      "HandStage__Room",
-      {
-        "struct": {
-          "fields": {
-            "unnamed_fields": [
-              "String",
-              "u8"
-            ]
-          }
-        }
-      }
-    ],
-    [
-      "HandStage__Swept",
-      {
-        "struct": {
-          "fields": {
-            "unnamed_fields": [
-              "u8"
-            ]
-          }
-        }
-      }
-    ],
-    [
-      "HandedThrough",
-      {
-        "struct": {
-          "fields": {
-            "named_fields": [
-              [
-                "stage",
-                "HandStage"
-              ],
-              [
-                "key",
-                "Vec<u8>"
-              ]
-            ]
-          }
-        }
-      }
-    ],
-    [
       "Hearing",
       {
         "struct": {
@@ -1483,29 +1356,6 @@
               [
                 "key",
                 "Vec<u8>"
-              ]
-            ]
-          }
-        }
-      }
-    ],
-    [
-      "KeyPackageRow",
-      {
-        "struct": {
-          "fields": {
-            "named_fields": [
-              [
-                "device",
-                "Vec<u8>"
-              ],
-              [
-                "bytes",
-                "Vec<u8>"
-              ],
-              [
-                "last_resort",
-                "bool"
               ]
             ]
           }
@@ -4474,29 +4324,6 @@
       }
     ],
     [
-      "PoolUpload",
-      {
-        "struct": {
-          "fields": {
-            "named_fields": [
-              [
-                "generation",
-                "u64"
-              ],
-              [
-                "epoch",
-                "u64"
-              ],
-              [
-                "sealed",
-                "Vec<u8>"
-              ]
-            ]
-          }
-        }
-      }
-    ],
-    [
       "PostPolicy",
       {
         "enum": {
@@ -6922,81 +6749,6 @@
       }
     ],
     [
-      "Stored",
-      {
-        "struct": {
-          "fields": {
-            "named_fields": [
-              [
-                "channel_id",
-                "String"
-              ],
-              [
-                "seq",
-                "u64"
-              ],
-              [
-                "message_id",
-                "String"
-              ],
-              [
-                "author",
-                "Principal"
-              ],
-              [
-                "height",
-                "u64"
-              ],
-              [
-                "time",
-                "u64"
-              ],
-              [
-                "blocks",
-                "Vec<Block>"
-              ],
-              [
-                "deleted",
-                "bool"
-              ],
-              [
-                "edited",
-                "bool"
-              ],
-              [
-                "rev",
-                "u32"
-              ],
-              [
-                "edited_at",
-                "Option<u64>"
-              ],
-              [
-                "base_rev",
-                "Option<u32>"
-              ],
-              [
-                "thread",
-                "Option<u64>"
-              ],
-              [
-                "reply_count",
-                "u64"
-              ],
-              [
-                "last_reply_seq",
-                "Option<u64>"
-              ],
-              [
-                "reactions",
-                "Vec<(String, u64)>"
-              ]
-            ]
-          }
-        }
-      }
-    ],
-    [
       "String",
       {
         "sequence": {
@@ -7018,6 +6770,10 @@
               [
                 "channel/",
                 "ChannelRow"
+              ],
+              [
+                "first-id",
+                "String"
               ],
               [
                 "open/",
@@ -7104,62 +6860,6 @@
                 "()"
               ],
               [
-                "head/",
-                "u64"
-              ],
-              [
-                "stored/",
-                "Stored"
-              ],
-              [
-                "message-id/",
-                "(String, u64)"
-              ],
-              [
-                "client/",
-                "String"
-              ],
-              [
-                "listener/",
-                "u64"
-              ],
-              [
-                "notices/",
-                "Notices"
-              ],
-              [
-                "watcher/",
-                "u64"
-              ],
-              [
-                "room-epoch/",
-                "u64"
-              ],
-              [
-                "wrap/",
-                "Wrapping"
-              ],
-              [
-                "sealed-body/",
-                "Body"
-              ],
-              [
-                "mls-body/",
-                "Vec<u8>"
-              ],
-              [
-                "emoji/",
-                "Emoji"
-              ],
-              [
-                "saved-at/",
-                "u64"
-              ],
-              [
-                "handed-through",
-                "HandedThrough"
-              ],
-              [
                 "arriving-line/",
                 "(u64, u64)"
               ],
@@ -7200,80 +6900,8 @@
                 "u64"
               ],
               [
-                "reaction/",
-                "()"
-              ],
-              [
-                "root/",
-                "()"
-              ],
-              [
-                "listening/",
-                "()"
-              ],
-              [
-                "watching/",
-                "()"
-              ],
-              [
-                "room-word/",
-                "()"
-              ],
-              [
-                "word/",
-                "()"
-              ],
-              [
-                "sealed-reader/",
-                "()"
-              ],
-              [
-                "saved/",
-                "()"
-              ],
-              [
                 "handed-to/",
                 "Principal"
-              ],
-              [
-                "mls-group/",
-                "Group"
-              ],
-              [
-                "mls-past-group/",
-                "Group"
-              ],
-              [
-                "mls-device-room/",
-                "()"
-              ],
-              [
-                "mls-key-package/",
-                "KeyPackageRow"
-              ],
-              [
-                "mls-device-key-package/",
-                "()"
-              ],
-              [
-                "mls-commit/",
-                "Vec<u8>"
-              ],
-              [
-                "mls-welcome/",
-                "Vec<u8>"
-              ],
-              [
-                "mls-departures/",
-                "Vec<(u64, u64)>"
-              ],
-              [
-                "mls-account-pool/",
-                "AccountPool"
-              ],
-              [
-                "mls-pool-upload/",
-                "PoolUpload"
               ],
               [
                 "moves/",
@@ -7418,8 +7046,8 @@
               "()"
             ],
             [
-              6400113610862304322,
-              "rooms/op/Hear",
+              120329124653874714,
+              "rooms/op/OpenDirect",
               "()"
             ],
             [
@@ -7433,8 +7061,18 @@
               "()"
             ],
             [
-              2931553367525795840,
-              "rooms/query/HeardIn",
+              728759308608532320,
+              "deeds",
+              "()"
+            ],
+            [
+              2200479742820216126,
+              "deeds/query/Of",
+              "()"
+            ],
+            [
+              3832022716729846548,
+              "deeds/query/InItsOwn",
               "()"
             ],
             [
@@ -7450,6 +7088,11 @@
             [
               6537223359004507802,
               "resource",
+              "()"
+            ],
+            [
+              7339217069916659180,
+              "resource/op/ChangedHands",
               "()"
             ],
             [
@@ -7480,6 +7123,21 @@
             [
               2092683174897486331,
               "resource/query/Removals",
+              "()"
+            ],
+            [
+              1356770399532549856,
+              "written",
+              "()"
+            ],
+            [
+              7960872725664440721,
+              "written/op/Written",
+              "()"
+            ],
+            [
+              7614408039666367986,
+              "written/query/Hears",
               "()"
             ]
           ]
@@ -7609,19 +7267,6 @@
       {
         "sequence": {
           "elements": "(Vec<String>, Option<String>)",
-          "length_range": {
-            "end": 4294967295,
-            "start": 0
-          },
-          "length_width": 4
-        }
-      }
-    ],
-    [
-      "Vec<(u64, u64)>",
-      {
-        "sequence": {
-          "elements": "(u64, u64)",
           "length_range": {
             "end": 4294967295,
             "start": 0
@@ -7957,10 +7602,6 @@
                 "()"
               ],
               [
-                "history handed to conversations",
-                "()"
-              ],
-              [
                 "rooms by every part of their name",
                 "()"
               ],
@@ -7981,31 +7622,16 @@
                 "()"
               ],
               [
+                "what was kept of rooms nothing was said in let go",
+                "()"
+              ],
+              [
                 "seating walks let go",
                 "()"
               ],
               [
                 "a copy of a linked file for each message",
                 "()"
-              ]
-            ]
-          }
-        }
-      }
-    ],
-    [
-      "Wrapping",
-      {
-        "struct": {
-          "fields": {
-            "named_fields": [
-              [
-                "wrapped",
-                "Vec<u8>"
-              ],
-              [
-                "unopenable",
-                "bool"
               ]
             ]
           }

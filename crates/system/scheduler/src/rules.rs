@@ -3,7 +3,7 @@
 //! whose block was missed is due until it does, and a waiting one's programs are read as they run now.
 use abi::kernel::scheduler as kernel;
 use abi::{Outcome, Receipt, Refusal, reason};
-use awaits_contract::{self as awaits, Ending, Ends as _, Unhindered};
+use awaits_role::{self as awaits, Ending, Ends as _, Unhindered};
 use program::{
     Error, ExecCtx, ProgramId, QueryCtx, Range, invalid, not_found, unauthorized, wrong_state,
 };
@@ -148,13 +148,44 @@ pub(crate) fn schedule_told(
     payload: Vec<u8>,
     told: Vec<u8>,
 ) -> Result<(), Error> {
+    booked(ctx, when, target, payload, Some(told)).map(drop)
+}
+
+/// Every way to book a run in one op. One in turn is the asker's own and says nothing of its end.
+pub(crate) fn book(
+    ctx: &ExecCtx,
+    when: When,
+    target: ProgramId,
+    payload: Vec<u8>,
+    told: Option<Vec<u8>>,
+) -> Result<(), Error> {
+    let entry = booked(ctx, when, target, payload, told)?;
+    ctx.set_return_data(abi::encode(&entry));
+    Ok(())
+}
+
+fn booked(
+    ctx: &ExecCtx,
+    when: When,
+    target: ProgramId,
+    payload: Vec<u8>,
+    told: Option<Vec<u8>>,
+) -> Result<Option<EntryId>, Error> {
     let id = match when {
         When::Height(height) => schedule(ctx, height, target, payload)?,
         When::Time(time) => schedule_at(ctx, time, target, payload)?,
         When::ThisBlock => due_at(ctx, ctx.env().height, target, payload)?,
+        When::InTurn => {
+            in_turn::of_its_own(ctx, &target, told.is_some())?;
+            in_turn::schedule(ctx, payload)?;
+            Unhindered(ctx).ending(Ending::Now)?;
+            return Ok(None);
+        }
     };
-    TOLD.put(ctx, &id, &told);
-    Ok(())
+    if let Some(told) = told {
+        TOLD.put(ctx, &id, &told);
+    }
+    Ok(Some(id))
 }
 
 fn kept_new(

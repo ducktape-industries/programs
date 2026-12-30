@@ -7,8 +7,7 @@ use abi::role::halo::{
 use blob::contract::{Op as Blobs, Released};
 use borsh::{BorshDeserialize, BorshSerialize};
 use forge_contract::PACK_KIND;
-use halo_contract::{Query as HaloQuery, Reply as HaloReply};
-use program::{Ctx, Error, ProgramId, code, kernel::error_from, unexpected_reply, wrong_state};
+use program::{Ctx, Error, ProgramId, code, kernel::error_from, wrong_state};
 
 fn decoded<T: BorshDeserialize>(bytes: &[u8]) -> Result<T, Error> {
     abi::decode(bytes).map_err(error_from)
@@ -32,15 +31,8 @@ pub(crate) async fn node(ctx: &Ctx) -> Result<Vec<u8>, Error> {
 }
 
 pub(crate) async fn is_placed(ctx: &Ctx, node: &[u8]) -> Result<bool, Error> {
-    let halo = ctx.env().role(abi::role::HALO)?.clone();
-    let asked = HaloQuery::SlotOf {
-        program: ctx.env().program.clone(),
-        node: node.to_vec(),
-    };
-    match query(ctx, &halo, &asked).await? {
-        HaloReply::SlotOf(slot) => Ok(slot.is_some()),
-        other => Err(unexpected_reply(&halo, "SlotOf", &other)),
-    }
+    let slot = halo_role::placed_slot_of(ctx, &ctx.env().program, node).await?;
+    Ok(slot.is_some())
 }
 
 pub(crate) async fn lock<T: BorshDeserialize>(ctx: &Ctx, ask: LockAsk) -> Result<T, Error> {

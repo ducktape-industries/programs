@@ -1,16 +1,17 @@
 //! What identity announces: a person's account once, as it is made, with an invite or without, and
-//! no other account, no other key and no account refused; each account that stops or acts again, as
-//! its own standing moves and only then; each that another account comes to manage; and each key that
-//! leaves an account whose devices' shared keys it could open.
+//! no other account and no account refused; each key that comes to one there is; each account that stops or
+//! acts again, as its own standing moves and only then; each that another account comes to manage; and
+//! each key that leaves an account whose devices' shared keys it could open.
 use ::program::implements::Called;
+use scheduler_role::When;
 use subscriptions_trait::{Announced, Op as Announcing};
 
 use super::groups::{CHAT, Pair, two_devices};
 use super::invites::{INVITE, used_by};
 use super::*;
 use crate::{
-    HANDED_OVER_KIND, HandedOver, KEY_GONE_KIND, OPENERS_LEFT_KIND, OpenersLeft, StandingMoved,
-    USER_CREATED_KIND, UserCreated,
+    HANDED_OVER_KIND, HandedOver, KEY_CAME_KIND, KEY_GONE_KIND, KeyCame, OPENERS_LEFT_KIND,
+    OpenersLeft, StandingMoved, USER_CREATED_KIND, UserCreated,
 };
 
 const LISTENER: &str = "acme/subscriptions";
@@ -34,10 +35,11 @@ pub(super) fn announced(store: &MockHost) -> Vec<Announced> {
     let apart = sent.filter(|message| message.target == MockHost::role(abi::role::SCHEDULER));
     let read = apart.map(|message| {
         assert!(message.reply, "the scheduler's refusal undoes no account");
-        let scheduler_contract::Op::Schedule {
-            height,
+        let scheduler_role::Op::Book {
+            when: When::Height(height),
             target,
             payload,
+            ..
         } = abi::decode(&message.payload).unwrap()
         else {
             panic!("identity only schedules");
@@ -101,9 +103,9 @@ fn a_person_who_comes_by_an_invite_is_announced_like_any_other() {
 }
 
 #[test]
-fn an_agent_a_program_a_node_a_foreign_user_and_another_key_are_not_announced() {
+fn an_agent_a_program_a_node_and_a_foreign_user_are_not_announced() {
     let store = memory();
-    let alice = create(&store, ALICE, "Alice");
+    create(&store, ALICE, "Alice");
     let registered = with_a_listener(root());
     for program in [CROSSPOND, HALO] {
         let ask = abi::kernel::identity::Ask::RegisterProgram {
@@ -127,9 +129,29 @@ fn an_agent_a_program_a_node_a_foreign_user_and_another_key_are_not_announced() 
         active: true,
     };
     assert_eq!(heard(&store, from_program(&store, HALO), node), []);
-    let second = consented_by(ALICE, alice, SECOND, 0);
-    assert_eq!(heard(&store, signed(&store, SECOND), second), []);
+}
+
+#[test]
+fn a_key_that_comes_to_an_account_is_announced_there_and_one_it_has_already_is_not() {
+    let store = memory();
+    let alice = create(&store, ALICE, "Alice");
+    let joins = || consented_by(ALICE, alice, SECOND, 0);
+    let told = heard(&store, signed(&store, SECOND), joins());
+    let came = Announced {
+        kind: KEY_CAME_KIND.into(),
+        text: "A key came to Alice".into(),
+        event: abi::encode(&KeyCame { account: alice }),
+        ..a_person_came(alice, "Alice")
+    };
+    assert_eq!(told, std::slice::from_ref(&came));
     assert_eq!(get(&store, alice).keys().len(), 2);
+    assert_eq!(heard(&store, signed(&store, SECOND), joins()), []);
+    let guard = || super::guards::guard(alice, b"alice-face-key");
+    let by_her = Announced {
+        by: Some(alice),
+        ..came
+    };
+    assert_eq!(heard(&store, signed(&store, ALICE), guard()), [by_her]);
 }
 
 #[test]

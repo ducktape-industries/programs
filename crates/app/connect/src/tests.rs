@@ -8,9 +8,9 @@ use ::program::{
 use abi::open::Open;
 use approvals_trait::{Choice, Settled, ToSign};
 use borsh::BorshDeserialize;
-use halo_contract::Placement;
-use identity_contract::Control;
-use programs_contract::mock::Rostered;
+use halo_role::{Computer, Later, Lent, Placement, Share, Terms, Which, Working};
+use identity::Control;
+use programs_role::mock::Rostered;
 use store::Item;
 
 use crate::*;
@@ -50,52 +50,77 @@ const SENDERS: Item<Vec<AccountNumber>> = Item::new("senders");
 struct FakeHalo;
 
 impl Program for FakeHalo {
-    const NAME: &'static str = halo_contract::PROGRAM;
-    type Op = halo_contract::Op;
-    type Query = halo_contract::Query;
-    type Reply = halo_contract::Reply;
+    const NAME: &'static str = abi::role::HALO;
+    type Op = halo_role::Op;
+    type Query = halo_role::Query;
+    type Reply = halo_role::Reply;
 
-    fn execute(_: &ExecCtx, _: halo_contract::Op) -> Result<(), Error> {
+    fn execute(_: &ExecCtx, _: halo_role::Op) -> Result<(), Error> {
         Ok(())
     }
 
-    fn query(ctx: &QueryCtx, query: halo_contract::Query) -> Result<halo_contract::Reply, Error> {
-        use halo_contract::{Query as Q, Reply as R};
+    fn query(ctx: &QueryCtx, query: halo_role::Query) -> Result<halo_role::Reply, Error> {
+        use halo_role::{Query as Q, Reply as R};
         match query {
             Q::Lane { .. } => Ok(R::Lane(None)),
-            Q::SlotOf { program, node } => {
+            Q::Slots {
+                program,
+                node: Some(node),
+                ..
+            } => {
                 let placed = [NODE, OTHER_DOOR].iter().any(|door| node == door.to_vec());
-                Ok(R::SlotOf(placed.then(|| placement(program, node))))
+                let slot = placed.then(|| slot(program, node));
+                Ok(R::Slots {
+                    slots: slot.into_iter().collect(),
+                    next: None,
+                })
             }
-            Q::Node { key } => {
-                let owner = OWNERS
-                    .iter()
-                    .find(|(door, _)| key == door.to_vec())
-                    .map(|(_, user)| owner_number(ctx, user))
-                    .transpose()?;
-                let node = halo_contract::Node {
-                    key,
-                    owner,
-                    asks: None,
-                    since: 0,
-                };
-                Ok(R::Node(Some(node)))
+            Q::Computers {
+                which: Which::Keys(keys),
+                ..
+            } => {
+                let computers = keys.into_iter().map(|key| computer(ctx, key));
+                Ok(R::Computers {
+                    computers: computers.collect::<Result<_, _>>()?,
+                    next: None,
+                })
             }
             other => Err(invalid(format!("{other:?}"))),
         }
     }
 }
 
+fn computer(ctx: &QueryCtx, key: Vec<u8>) -> Result<Open<Computer>, Error> {
+    let owner = OWNERS
+        .iter()
+        .find(|(door, _)| key == door.to_vec())
+        .map(|(_, user)| owner_number(ctx, user))
+        .transpose()?;
+    let lent = Lent {
+        share: Open::of(&Share::default()),
+        most: None,
+        anyone: Later(false),
+    };
+    Ok(Open::of(&Computer {
+        key,
+        owner,
+        since: 0,
+        beside: None,
+        runs: None,
+        lent: Open::of(&lent),
+    }))
+}
+
 fn owner_number(ctx: &QueryCtx, key: &[u8]) -> Result<AccountNumber, Error> {
-    let asked = identity_contract::Query::OfKey { key: key.to_vec() };
-    match ctx.query(identity_contract::PROGRAM.to_owned(), &asked)? {
-        identity_contract::Reply::Number(Some(number)) => Ok(number),
+    let asked = identity::Query::OfKey { key: key.to_vec() };
+    match ctx.query(identity::PROGRAM.to_owned(), &asked)? {
+        identity::Reply::Number(Some(number)) => Ok(number),
         _ => Err(invalid("an owner's key holds an account")),
     }
 }
 
-fn placement(program: String, node: Vec<u8>) -> Placement {
-    Placement {
+fn slot(program: String, node: Vec<u8>) -> Open<Working> {
+    let placement = Placement {
         id: 1,
         node,
         program,
@@ -104,7 +129,9 @@ fn placement(program: String, node: Vec<u8>) -> Placement {
         folder: None,
         by: 0,
         since: 0,
-    }
+    };
+    let terms = Terms::default();
+    Open::of(&Working { placement, terms })
 }
 
 struct FakeApprovals;
@@ -175,35 +202,28 @@ impl Program for Probe {
 fn chain() -> MockChain {
     let roles = MockHost::roles_with(abi::role::APPROVALS, approvals::PROGRAM);
     let mut chain = MockChain::founded(roles);
-    chain.seat::<identity::Identity>(identity_contract::PROGRAM);
+    chain.seat::<identity::Identity>(identity::PROGRAM);
     chain.seat::<access::Access>("access");
     chain.seat::<awaits::Awaits>(awaits::PROGRAM);
-    chain.seat::<FakeHalo>(halo_contract::PROGRAM);
+    chain.seat::<FakeHalo>(abi::role::HALO);
     chain.seat::<FakeApprovals>(approvals::PROGRAM);
     chain.seat::<Probe>(PROBE);
-    chain.seat::<Rostered>(programs_contract::PROGRAM);
+    chain.seat::<Rostered>(abi::role::PROGRAMS);
     calls::desk(&mut chain);
     chain.seat_awaiting::<Connect>(PROGRAM);
     let register = abi::kernel::identity::Ask::RegisterProgram {
         program: PROGRAM.into(),
     };
     chain
-        .kernel(
-            identity_contract::PROGRAM,
-            abi::kernel::Ask::Identity(register),
-        )
+        .kernel(identity::PROGRAM, abi::kernel::Ask::Identity(register))
         .unwrap();
     for (key, name) in [(EDDY, "Eddy"), (ORTHORY, "Orthory")] {
-        let create = identity_contract::Op::Create {
+        let create = identity::Op::Create {
             name: name.into(),
             scheme: Scheme::Ed25519,
         };
         chain
-            .submit(
-                Origin::Signed(key.to_vec()),
-                identity_contract::PROGRAM,
-                &create,
-            )
+            .submit(Origin::Signed(key.to_vec()), identity::PROGRAM, &create)
             .unwrap();
     }
     chain.init(PROGRAM, &()).unwrap();
@@ -211,9 +231,8 @@ fn chain() -> MockChain {
 }
 
 fn account_of(chain: &MockChain, key: &[u8]) -> AccountNumber {
-    let asked = identity_contract::Query::OfKey { key: key.to_vec() };
-    let identity_contract::Reply::Number(Some(number)) =
-        chain.query(identity_contract::PROGRAM, &asked).unwrap()
+    let asked = identity::Query::OfKey { key: key.to_vec() };
+    let identity::Reply::Number(Some(number)) = chain.query(identity::PROGRAM, &asked).unwrap()
     else {
         panic!("the key holds an account")
     };
@@ -284,11 +303,9 @@ fn shown(chain: &MockChain, by: AccountNumber) -> Vec<Connection> {
 }
 
 fn hand(chain: &MockChain, account: AccountNumber, manager: AccountNumber) {
-    let hand = identity_contract::Op::SetManager { account, manager };
+    let hand = identity::Op::SetManager { account, manager };
     let eddy = Origin::Signed(EDDY.to_vec());
-    chain
-        .submit(eddy, identity_contract::PROGRAM, &hand)
-        .unwrap();
+    chain.submit(eddy, identity::PROGRAM, &hand).unwrap();
 }
 
 fn issuing(request: u64, code: u8, access: u8, refresh: u8) -> Issuing {
@@ -337,9 +354,9 @@ fn token_at(chain: &MockChain, by: &[u8], token: u8) -> Option<TokenView> {
 }
 
 fn reads_as(chain: &MockChain, key: &[u8]) -> Option<AccountNumber> {
-    let asked = identity_contract::Query::ReadsAs { key: key.to_vec() };
-    match chain.query(identity_contract::PROGRAM, &asked).unwrap() {
-        identity_contract::Reply::Number(number) => number,
+    let asked = identity::Query::ReadsAs { key: key.to_vec() };
+    match chain.query(identity::PROGRAM, &asked).unwrap() {
+        identity::Reply::Number(number) => number,
         _ => panic!("identity answers ReadsAs with a number"),
     }
 }
@@ -373,9 +390,8 @@ fn an_approved_connection_acts_as_its_own_agent_account() {
     assert_eq!(send(&chain, &NODE, 2).unwrap(), b"probed");
     let senders: Vec<AccountNumber> = chain.query(PROBE, &()).unwrap();
     assert_eq!(senders, vec![agent]);
-    let asked = identity_contract::Query::Get { number: agent };
-    let identity_contract::Reply::Account(Some(found)) =
-        chain.query(identity_contract::PROGRAM, &asked).unwrap()
+    let asked = identity::Query::Get { number: agent };
+    let identity::Reply::Account(Some(found)) = chain.query(identity::PROGRAM, &asked).unwrap()
     else {
         panic!("the agent account exists")
     };
@@ -427,15 +443,15 @@ fn a_page_opened_twice_and_approved_twice_connects_one_account() {
 }
 
 fn made(chain: &MockChain, by: &[u8], name: &str) -> AccountNumber {
-    let send = |op: &identity_contract::Op| {
+    let send = |op: &identity::Op| {
         let origin = Origin::Signed(by.to_vec());
-        (chain.submit(origin, identity_contract::PROGRAM, op)).unwrap()
+        (chain.submit(origin, identity::PROGRAM, op)).unwrap()
     };
-    let create = identity_contract::Op::CreateAgent { name: name.into() };
+    let create = identity::Op::CreateAgent { name: name.into() };
     let account = abi::decode(&send(&create)).unwrap();
-    send(&identity_contract::Op::SetScript {
+    send(&identity::Op::SetScript {
         account,
-        script: Some(identity_contract::Script {
+        script: Some(identity::Script {
             calls: PROGRAM.into(),
             config: String::new(),
         }),
@@ -698,25 +714,23 @@ fn a_connection_shows_no_more_once_disconnected_or_handed_to_someone_else() {
 fn whoever_has_a_guard_lets_a_product_in_by_it_alone_and_turns_one_away_by_any_key() {
     let chain = chain();
     let eddy = account_of(&chain, EDDY);
-    let mut identity = chain.host(identity_contract::PROGRAM).borrow_mut();
+    let mut identity = chain.host(identity::PROGRAM).borrow_mut();
     identity.verifier = Some(Box::new(|_, _, _, _, _| true));
     drop(identity);
-    let consent = identity_contract::Consent {
+    let consent = identity::Consent {
         key: EDDYS_FACE.to_vec(),
         account: eddy,
-        expires_at: chain.env(identity_contract::PROGRAM).time + 100,
+        expires_at: chain.env(identity::PROGRAM).time + 100,
         proof: vec![1],
     };
-    let guard = identity_contract::Op::AddGuard {
+    let guard = identity::Op::AddGuard {
         scheme: Scheme::Ed25519,
         label: None,
         consent,
         beside: Vec::new(),
     };
     let signed = Origin::Signed(EDDY.to_vec());
-    chain
-        .submit(signed, identity_contract::PROGRAM, &guard)
-        .unwrap();
+    chain.submit(signed, identity::PROGRAM, &guard).unwrap();
 
     let id = request(&chain, asking(eddy, duet(), 1)).unwrap();
     assert_eq!(refused(approve(&chain, EDDY, id)), code::UNAUTHORIZED);
@@ -840,7 +854,7 @@ fn disconnect_takes_away_a_reader_key_the_product_added_itself() {
     let chain = chain();
     let (_, agent) = connected(&chain);
     let own_key = [6; 32];
-    let add = identity_contract::Op::AddReaderKey {
+    let add = identity::Op::AddReaderKey {
         account: agent,
         scheme: Scheme::Ed25519,
         key: own_key.to_vec(),
@@ -849,7 +863,7 @@ fn disconnect_takes_away_a_reader_key_the_product_added_itself() {
     let op = Op::Send {
         token: hash(2),
         resource: RESOURCE.into(),
-        target: identity_contract::PROGRAM.into(),
+        target: identity::PROGRAM.into(),
         payload: abi::encode(&add),
         call: 1,
     };
@@ -860,19 +874,32 @@ fn disconnect_takes_away_a_reader_key_the_product_added_itself() {
 }
 
 #[test]
+fn an_upgrade_takes_over_the_reader_keys_earlier_builds_did_not_keep() {
+    let chain = chain();
+    let (_, agent) = connected(&chain);
+    let door_key = [5; 32];
+    reader(&chain, &NODE, 2, &door_key).unwrap();
+    let run = || chain.host(PROGRAM).exec(chain.env(PROGRAM));
+    let kept = (agent, door_key.to_vec());
+    crate::state::READERS.remove(&run(), &kept);
+    moves::walked(run, crate::upgrade::MOVES);
+    assert!(crate::state::READERS.has(&run(), &kept));
+    done(&chain, EDDY, &Op::Disconnect { account: agent }).unwrap();
+    assert_eq!(reads_as(&chain, &door_key), None);
+}
+
+#[test]
 fn an_account_handed_to_another_manager_is_read_by_no_key_its_old_door_made() {
     let chain = chain();
     let (_, agent) = connected(&chain);
     let door_key = [5; 32];
     reader(&chain, &NODE, 2, &door_key).unwrap();
-    let hand = identity_contract::Op::SetManager {
+    let hand = identity::Op::SetManager {
         account: agent,
         manager: account_of(&chain, ORTHORY),
     };
     let eddy = Origin::Signed(EDDY.to_vec());
-    chain
-        .submit(eddy, identity_contract::PROGRAM, &hand)
-        .unwrap();
+    chain.submit(eddy, identity::PROGRAM, &hand).unwrap();
     assert_eq!(reads_as(&chain, &door_key), None);
 }
 

@@ -1,183 +1,64 @@
-//! Who writes an item, set to what a person picked (one of its owner's live policies that says
-//! exactly that, else a new one named as the item) or changed by who comes and goes, as steps of one
-//! `op.bulk`; and access's own list beside it while the roster binds the access role.
+//! Who writes an item, as a person picked them whole or let some in and took some off, as one step of the
+//! caller's bulk, and the access role's own list beside it where a program fills that role.
 use ::program::{Ownership as List, Party as Listed};
-use ownership_contract::{Contract as Ownership, Party, PolicyId, Writers};
-use view::host::Error;
-use view::methods::{BulkStep, Bulked, Call, bulk_fill, encode};
-use view::prelude::*;
+use access_role::Letting as Listing;
+use ownership_role::{Letting, Party, Writers};
+use view::host::{Error, Host};
+use view::methods::{BulkStep, Call};
 
-use crate::{Holdings, Item, holdings};
+use crate::Item;
 
-pub fn same(holdings: &Holdings, write: &Writers) -> Option<PolicyId> {
-    holdings
-        .live()
-        .find(|policy| policy.write.lets_the_same(write) && policy.switched_to.is_none())
-        .map(|policy| policy.id)
-}
-
-/// Who comes to write an item and who no longer does, for a change of its list as it stands.
-#[derive(Clone, Debug, Default, PartialEq, Eq)]
-pub struct Change {
-    pub come: Vec<Party>,
-    pub gone: Vec<Party>,
-}
-
-impl Change {
-    pub fn between(was: &[Party], now: &[Party]) -> Change {
-        let without = |some: &[Party], other: &[Party]| {
-            let only = some.iter().filter(|party| !other.contains(party));
-            only.cloned().collect()
-        };
-        Change {
-            come: without(now, was),
-            gone: without(was, now),
-        }
+/// Who comes and who goes between the list a form opened with and the one it holds.
+pub fn between(was: &[Party], now: &[Party]) -> Letting {
+    let without = |some: &[Party], other: &[Party]| {
+        let only = some.iter().filter(|party| !other.contains(party));
+        only.cloned().collect()
+    };
+    Letting::Amended {
+        add: without(now, was),
+        remove: without(was, now),
     }
 }
 
-pub fn landed(answer: &Bulked) -> bool {
-    matches!(answer, Bulked::Applied { .. })
-}
-
+/// An op of the caller's own program as a step.
 pub fn step<P: ::program::Interface>(op: &P::Op) -> BulkStep {
     Call::op::<P>(P::NAME, op).into()
 }
 
-pub async fn link(
-    host: &Host,
-    item: Item,
-    owner: Party,
-    write: Writers,
-    first: u32,
-) -> Result<Vec<BulkStep>, Error> {
-    let held = holdings(host.clone(), owner).await?;
-    let relink = |policy: PolicyId| ownership_contract::Op::Relink {
-        program: item.program.clone(),
-        key: item.key.clone(),
-        policy,
-    };
-    if let Some(policy) = same(&held, &write) {
-        return Ok(vec![step::<Ownership>(&relink(policy))]);
-    }
-    let create = ownership_contract::Op::Create {
+pub async fn let_write(host: &Host, item: Item, to: Letting) -> Result<BulkStep, Error> {
+    let let_write = ownership_role::act::LetWrite {
         name: item.label.kept(),
-        write,
-    };
-    let fill = bulk_fill(first, &encode(&relink(0)), &encode(&relink(PolicyId::MAX)))
-        .map_err(|why| view::host::malformed(say!(relink_has_no_policy_slot, why)))?;
-    let mut relinked = step::<Ownership>(&relink(0));
-    relinked.fills.push(fill);
-    Ok(vec![step::<Ownership>(&create), relinked])
-}
-
-/// What a person did to who writes an item: picked them whole, which takes the place of whoever is
-/// listed, or let parties in and took them off, which leaves the others as they are.
-#[derive(Clone, Debug, PartialEq, Eq)]
-pub enum Act {
-    Pick(Writers),
-    Change(Change),
-}
-
-impl Act {
-    /// The steps that have it so for `item`, whose first runs as step `first` of the caller's bulk.
-    pub async fn steps(
-        self,
-        host: &Host,
-        item: Item,
-        owner: Party,
-        first: u32,
-    ) -> Result<Vec<BulkStep>, Error> {
-        match self {
-            Act::Pick(write) => link(host, item, owner, write, first).await,
-            Act::Change(change) => Ok(vec![amended(host, item, owner, &change).await?]),
-        }
-    }
-
-    /// The same of access's own list, while the roster binds the access role.
-    pub async fn access_step(
-        &self,
-        host: &Host,
-        program: &str,
-        key: &str,
-    ) -> Result<Option<BulkStep>, Error> {
-        match self {
-            Act::Pick(write) => access_step(host, program, key, write).await,
-            Act::Change(change) => access_amended(host, program, key, change).await,
-        }
-    }
-}
-
-// The step names the owner's policy that says so already, as it reads now, so no second one like it
-// is made.
-async fn amended(
-    host: &Host,
-    item: Item,
-    owner: Party,
-    change: &Change,
-) -> Result<BulkStep, Error> {
-    let governs = host.query(ownership_contract::ask::Effective {
-        program: item.program.clone(),
-        key: item.key.clone(),
-    });
-    let governs = governs.await?;
-    let held = holdings(host.clone(), owner).await?;
-    let (add, remove) = (change.come.clone(), change.gone.clone());
-    let write = governs.map(|policy| policy.write.amended_for_item(&add, &remove));
-    let amend = ownership_contract::Op::AmendItem {
         program: item.program,
         key: item.key,
-        name: item.label.kept(),
-        add,
-        remove,
-        like: write.and_then(|write| same(&held, &write)),
+        to,
+        like: None,
     };
-    Ok(step::<Ownership>(&amend))
+    host.step(let_write).await
 }
 
-async fn access_amended(
-    host: &Host,
-    program: &str,
-    key: &str,
-    change: &Change,
-) -> Result<Option<BulkStep>, Error> {
-    if !access_gates(host).await? {
-        return Ok(None);
-    }
-    let amend = access_contract::Op::Amend {
-        program: program.to_owned(),
-        key: key.to_owned(),
-        add: access_parties(&change.come)?,
-        remove: change.gone.iter().filter_map(listed).collect(),
-    };
-    Ok(Some(step::<access_contract::Contract>(&amend)))
-}
-
-pub async fn access_gates(host: &Host) -> Result<bool, Error> {
-    let roles = host.query(programs_contract::ask::Roles).await?;
-    Ok(::program::access_checker(&roles).is_some())
-}
-
+/// The same of the access role's own list, none while no program fills that role.
 pub async fn access_step(
     host: &Host,
     program: &str,
     key: &str,
-    write: &Writers,
+    to: &Letting,
 ) -> Result<Option<BulkStep>, Error> {
-    if !access_gates(host).await? {
+    if host.seated(abi::role::ACCESS).await?.is_none() {
         return Ok(None);
     }
-    let list = match write {
-        Writers::Anyone => List::Anyone,
-        Writers::Owner => List::Owner,
-        Writers::Listed(parties) => List::Listed(access_parties(parties)?),
+    let to = match to {
+        Letting::Whole(write) => Listing::Whole(Some(list(write)?)),
+        Letting::Amended { add, remove } => Listing::Amended {
+            add: access_parties(add)?,
+            remove: remove.iter().filter_map(listed).collect(),
+        },
     };
-    let set = access_contract::Op::Set {
+    let set = access_role::act::SetList {
         program: program.to_owned(),
         key: key.to_owned(),
-        list: Some(list),
+        to,
     };
-    Ok(Some(step::<access_contract::Contract>(&set)))
+    host.step(set).await.map(Some)
 }
 
 pub async fn access_writers(
@@ -185,16 +66,16 @@ pub async fn access_writers(
     program: &str,
     key: &str,
 ) -> Result<Option<Writers>, Error> {
-    if !access_gates(host).await? {
+    if host.seated(abi::role::ACCESS).await?.is_none() {
         return Ok(None);
     }
-    let asked = access_contract::ask::Writers {
+    let asked = access_role::ask::Writers {
         program: program.to_owned(),
         key: key.to_owned(),
     };
     Ok(Some(match host.query(asked).await? {
-        access_contract::Writers::Anyone => Writers::Anyone,
-        access_contract::Writers::Listed { list, .. } => writers(&list),
+        access_role::Writers::Anyone => Writers::Anyone,
+        access_role::Writers::Listed { list, .. } => writers(&list),
     }))
 }
 
@@ -213,6 +94,14 @@ pub fn narrower(one: Writers, other: Writers) -> Writers {
             }
         }
     }
+}
+
+fn list(write: &Writers) -> Result<List, Error> {
+    Ok(match write {
+        Writers::Anyone => List::Anyone,
+        Writers::Owner => List::Owner,
+        Writers::Listed(parties) => List::Listed(access_parties(parties)?),
+    })
 }
 
 // The parties as access's lists name them, which know no group and no vote.

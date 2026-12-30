@@ -8,7 +8,7 @@ use borsh::{BorshDeserialize, BorshSerialize};
 use store::Item as Cell;
 
 use ::identity;
-use identity_contract::AccountNumber;
+use identity_role::AccountNumber;
 
 use crate::upgrade::{OFFERS, Offered, OwnersOffer};
 use crate::*;
@@ -634,8 +634,6 @@ fn an_ask_its_node_left_goes_to_the_next_ready_ranker_and_ends_lost_with_none() 
 #[test]
 fn halo_tells_rank_of_each_node_that_stopped_running_it() {
     let chain = trusting();
-    let anyone = Origin::Signed(UNPLACED.to_vec());
-    chain.submit(anyone, PROGRAM, &Op::Hear).unwrap();
     ready(&chain, OTHER_KEY, NODE, "b-node");
     ready(&chain, OWNER_KEY, SPARE, "c-spare");
     waited(&chain, None);
@@ -655,8 +653,6 @@ fn halo_tells_rank_of_each_node_that_stopped_running_it() {
 #[test]
 fn a_computer_off_halos_list_takes_the_rankers_sealed_to_it_along() {
     let chain = trusting();
-    let anyone = Origin::Signed(UNPLACED.to_vec());
-    chain.submit(anyone, PROGRAM, &Op::Hear).unwrap();
     ready(&chain, OTHER_KEY, NODE, "b-node");
     ready(&chain, OWNER_KEY, SPARE, "c-spare");
     let its_key = Origin::Signed(NODE.to_vec());

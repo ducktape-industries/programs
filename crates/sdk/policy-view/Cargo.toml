@@ -8,41 +8,20 @@ publish = false
 [lib]
 doctest = false
 
-# What every view shows of the ownership program's policies: the kinds of
-# item a default names, a policy in words, and one owner's side read whole.
-# It links their contract crates, as every view does.
 [dependencies]
-access-contract = { path = "../../system/access/contract" }
-identity-contract = { path = "../../system/identity/contract" }
-ownership-contract = { path = "../../system/ownership/contract" }
-# a room's name and a message's words, for the items under a policy
-messaging-trait = { path = "../../traits/messaging" }
-resource-trait = { path = "../../traits/resource" }
-# the way to a repository and to its changes
-forge-contract = { path = "../../app/forge/contract" }
+# who may write an item, its owner's policies and the groups they name
+ownership-role = { path = "../../roles/ownership" }
+# the accounts they name
+identity-role = { path = "../../roles/identity" }
+# the list beside a policy, where a program fills the access role
+access-role = { path = "../../roles/access" }
+abi.workspace = true
 program = { path = "../program" }
-# the links a policy's page mints to Members
 ducklink = { workspace = true }
-# an item's key read back as its text
 store = { path = "../store" }
-programs-contract = { path = "../../system/programs/contract" }
 serde.workspace = true
 futures.workspace = true
 view = { path = "../view" }
 
-# The test that holds `KINDS` to the kinds each program's owned tables claim.
-
 [build-dependencies]
 sentences = { path = "../sentences" }
-
-[dev-dependencies]
-ownership = { path = "../../system/ownership" }
-programs = { path = "../../system/programs" }
-chat = { path = "../../app/chat" }
-conversations = { path = "../../app/conversations" }
-forge = { path = "../../app/forge" }
-harness = { path = "../../app/harness" }
-egress = { path = "../../app/egress" }
-email = { path = "../../app/email" }
-files = { path = "../../app/files" }
-profile = { path = "../../app/profile" }

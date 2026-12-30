@@ -2,7 +2,7 @@
 //! whom the name being typed finds.
 use conversations_contract::Block;
 use conversations_contract::Principal;
-use identity_contract::{Ownership, Party};
+use identity_role::{Ownership, Party};
 use view::Context;
 use view::accounts::{Found, Names};
 use view::faces::{Faces, Wearer};

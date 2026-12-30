@@ -1,13 +1,14 @@
-//! Typed reads: who the seated key is and whom each of its agents answers (identity), the
-//! account a typed name or number is, and whether each of its keys validates (valset). Rows keep
-//! what the programs said; they are worded only when drawn.
-use futures::future::try_join_all;
-use identity_contract::view::Removal;
-use identity_contract::{
-    Kind, Ownership, Party, Reference, RemovalAgreement, Script, Sort, Standing,
+//! Typed reads: who the seated key is and whom each of its agents answers (the identity role), the
+//! account a typed name or number is, and whether each of its keys validates (the validators role).
+//! Rows keep what the programs said; they are worded only when drawn.
+use abi::open::Open;
+use identity_role::{
+    Kind, Known, Nature, Ownership, Party, Reference, Script, Standing, Which, ask,
 };
 use serde::{Deserialize, Serialize};
-use std::collections::{BTreeMap, BTreeSet};
+use std::collections::BTreeSet;
+use store::PageRequest;
+use validators_role::{Role, WhichComputers};
 use view::host::malformed;
 use view::prelude::*;
 
@@ -44,8 +45,6 @@ pub struct Account {
     pub computers: Vec<u64>,
     #[serde(with = "view::borsh_bytes")]
     pub avatar: Option<abi::BlobId>,
-    #[serde(default, with = "view::borsh_bytes")]
-    pub agreements: Vec<RemovalAgreement>,
 }
 
 /// An agent the account manages.
@@ -74,21 +73,11 @@ impl Agent {
     }
 
     /// What its manager can do to its standing short of revoking it: a
-    /// suspended agent resumes, any other is suspended. The control's slug,
-    /// its word, and the op it sends.
-    pub fn standing_toggle(&self) -> (&'static str, &'static str, identity_contract::Op) {
-        let account = self.number;
+    /// suspended agent resumes, any other is suspended.
+    pub fn toggle(&self) -> Deed {
         match self.standing() {
-            Standing::Suspended => (
-                "resume",
-                say!(resume),
-                identity_contract::Op::Resume { account },
-            ),
-            Standing::Active | Standing::Revoked => (
-                "suspend",
-                say!(suspend),
-                identity_contract::Op::Suspend { account },
-            ),
+            Standing::Suspended => Deed::Resume,
+            Standing::Active | Standing::Revoked => Deed::Suspend,
         }
     }
 
@@ -104,46 +93,60 @@ impl Agent {
     }
 }
 
+/// What a manager does to whether an agent acts.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Deed {
+    Suspend,
+    Resume,
+    Revoke,
+}
+
+impl Deed {
+    pub fn slug(self) -> &'static str {
+        match self {
+            Self::Suspend => "suspend",
+            Self::Resume => "resume",
+            Self::Revoke => "revoke",
+        }
+    }
+}
+
+/// What comes of this device's asking that a key of its account goes.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub enum Goes {
+    /// It stays: the account's last key, or this device's is on another account.
+    #[default]
+    Never,
+    Now,
+    /// It is older than this device's, so another of the account's keys may have to ask for it too.
+    MayWait,
+}
+
+impl Goes {
+    fn of(removed: &identity_role::Key, held: &[identity_role::Key], mine: &[u8]) -> Self {
+        let mine = held.iter().find(|held| held.key == mine);
+        let Some(mine) = mine.filter(|_| held.len() > 1) else {
+            return Self::Never;
+        };
+        let another_could_ask = held.len() > 2;
+        match another_could_ask && removed.added_at < mine.added_at {
+            true => Self::MayWait,
+            false => Self::Now,
+        }
+    }
+}
+
 #[derive(Clone, PartialEq, Serialize, Deserialize)]
 pub struct Key {
     pub label: Option<String>,
     pub key: Vec<u8>,
     pub validator: bool,
+    #[serde(default)]
+    pub goes: Goes,
     #[serde(default, with = "view::borsh_bytes")]
     pub scheme: Option<abi::Scheme>,
     #[serde(default)]
     pub added_at: Option<u64>,
-}
-
-impl Key {
-    fn held(&self) -> Option<identity_contract::Key> {
-        Some(identity_contract::Key {
-            scheme: self.scheme?,
-            key: self.key.clone(),
-            label: self.label.clone(),
-            added_at: self.added_at?,
-        })
-    }
-
-    pub(crate) fn is_a_passkey(&self) -> bool {
-        let label = self.label.as_deref();
-        (self.scheme).is_some_and(|scheme| identity_contract::is_a_passkey(scheme, label))
-    }
-}
-
-impl Account {
-    /// What Remove does to a key of it, signed by `signer`, a guard where it has `guards`.
-    pub(crate) fn removal(
-        &self,
-        guards: &[identity_contract::Key],
-        signer: &[u8],
-        removed: &Key,
-    ) -> Removal {
-        let keys: Vec<identity_contract::Key> = self.keys.iter().filter_map(Key::held).collect();
-        removed.held().map_or(Removal::Kept, |removed| {
-            identity_contract::view::removal(&keys, guards, &self.agreements, signer, &removed)
-        })
-    }
 }
 
 /// Who the seated `signer` (hex) is: its account as the host resolved it
@@ -163,39 +166,31 @@ pub(crate) async fn account(
         // identity still holds (and so refuses to create an account with)
         let held = held_by(&host, &key).await?;
         let validators = validating(&host, &[&key]).await?;
-        let key = key_of(&validators, key, None);
+        let key = key_of(&validators, key, None, Goes::Never);
         return Ok(Some(match held {
             Some((agent, note)) => Seat::Stopped(Stopped {
                 key,
-                note: say!(this_key_belongs_to_name, name = agent.card.name, note),
+                note: say!(this_key_belongs_to_name, name = agent.name, note),
                 number: agent.number,
-                name: agent.card.name,
+                name: agent.name,
             }),
             None => Seat::Bare(key),
         }));
     };
-    let account = host.query(identity_contract::ask::Get { number });
+    let account = host.query(ask::Get { number });
     let (account, (agents, computers)) = futures::try_join!(account, managed(&host, number))?;
     let Some(account) = account else {
         return Ok(None);
     };
     let held = account.keys();
     let keys: Vec<&[u8]> = held.iter().map(|held| held.key.as_slice()).collect();
-    let agreements_matter =
-        identity_contract::agreements_needed_to_remove_a_senior_key(held.len()) > 1;
-    let agreements = async {
-        match agreements_matter {
-            true => {
-                let agreed = identity_contract::ask::RemovalAgreements { account: number };
-                host.query(agreed).await
-            }
-            false => Ok(Vec::new()),
-        }
-    };
-    let (validators, agreements) = futures::try_join!(validating(&host, &keys), agreements)?;
+    let validators = validating(&host, &keys).await?;
     let keys = held
         .iter()
-        .map(|held| key_of(&validators, held.key.clone(), Some(held)))
+        .map(|held_key| {
+            let goes = Goes::of(held_key, held, &key);
+            key_of(&validators, held_key.key.clone(), Some(held_key), goes)
+        })
         .collect();
     Ok(Some(Seat::Account(Account {
         number,
@@ -205,50 +200,51 @@ pub(crate) async fn account(
         keys,
         agents,
         computers,
-        agreements,
     })))
 }
 
 // The account holding `key` that does not act, by its name and why not
 // (`design::note`); `None` for a key no account holds.
-async fn held_by(
-    host: &Host,
-    key: &[u8],
-) -> Result<Option<(identity_contract::Account, &'static str)>, Error> {
-    let references = vec![Reference::Key(key.to_vec())];
-    let resolved = host
-        .query(identity_contract::ask::Resolve { references })
-        .await?;
-    let Some(number) = resolved.into_iter().next().flatten() else {
-        return Ok(None);
-    };
-    let held = host.query(identity_contract::ask::Get { number }).await?;
-    Ok(held.and_then(|account| {
-        let note = design::note(&account.kind())?;
-        Some((account, note))
+async fn held_by(host: &Host, key: &[u8]) -> Result<Option<(Known, &'static str)>, Error> {
+    let are = vec![Reference::Key(key.to_vec())];
+    let found = host.query(ask::Who { are }).await?;
+    let holder = found.iter().flatten().find_map(Open::read);
+    Ok(holder.and_then(|holder| {
+        let note = design::note(&holder.kind()?)?;
+        Some((holder, note))
     }))
+}
+
+/// Whether `account` still holds `key`, none where that can't be read.
+pub(crate) async fn still_holds(host: &Host, account: u64, key: &[u8]) -> Option<bool> {
+    let account = host.query(ask::Get { number: account }).await.ok()??;
+    Some(account.holds(key))
 }
 
 /// Every agent `manager` manages, and the accounts of the computers they manage.
 async fn managed(host: &Host, manager: u64) -> Result<(Vec<Agent>, Vec<u64>), Error> {
-    let managed = host
-        .query_all(|page| identity_contract::ask::Managed { by: manager, page })
-        .await?;
+    let mut managed = Vec::new();
+    let mut after = None;
+    loop {
+        let page = PageRequest { after, limit: None };
+        let which = Which::ManagedBy(manager);
+        let found = host.query(ask::Find { which, page }).await?.accounts;
+        managed.extend(found.items.iter().filter_map(Open::read));
+        after = found.next;
+        if after.is_none() {
+            break;
+        }
+    }
     let standing = managed.into_iter().filter(|account| !account.revoked());
-    let is_a_computer =
-        |account: &identity_contract::Account| Sort::of(&account.kind()) == Sort::Computer;
+    let is_a_computer = |account: &Known| matches!(account.nature(), Some(Nature::Node { .. }));
     let (computers, listed): (Vec<_>, Vec<_>) = standing.partition(is_a_computer);
     let computers = computers.iter().map(|computer| computer.number).collect();
-    let mut answers = whom_they_answer(host, listed.iter().map(|agent| agent.number)).await?;
     let runs_agents = host.seated(agents_trait::NAME).await?;
     let mut names = view::renamed::Names::default();
     let mut agents = Vec::new();
     for agent in listed {
-        let kind @ Kind::Program { .. } = agent.kind() else {
-            return Err(malformed(say!(
-                identity_lists_account_number_as,
-                number = agent.number
-            )));
+        let Some(kind @ Kind::Program { .. }) = agent.kind() else {
+            continue;
         };
         let script = match &kind {
             Kind::Program { script, .. } => script.as_ref(),
@@ -258,36 +254,17 @@ async fn managed(host: &Host, manager: u64) -> Result<(Vec<Agent>, Vec<u64>), Er
             Some((script, runs_agents)) => names.same(host, &script.calls, runs_agents).await?,
             None => false,
         };
-        let number = agent.number;
-        let ownership = answers.remove(&number).unwrap_or(Ownership::Anyone);
         agents.push(Agent {
-            number,
-            keys: agent.keys().len(),
-            name: agent.card.name,
-            avatar: agent.card.avatar,
+            number: agent.number,
+            keys: agent.keys as usize,
+            name: agent.name,
+            avatar: agent.avatar,
             kind,
-            ownership,
+            ownership: agent.answers.unwrap_or(Ownership::Anyone),
             is_run_here,
         });
     }
     Ok((agents, computers))
-}
-
-async fn whom_they_answer(
-    host: &Host,
-    agents: impl Iterator<Item = u64>,
-) -> Result<BTreeMap<u64, Ownership>, Error> {
-    let accounts: Vec<u64> = agents.collect();
-    if accounts.is_empty() {
-        return Ok(BTreeMap::new());
-    }
-    let faces = host
-        .query(identity_contract::ask::Faces { accounts })
-        .await?;
-    let read = faces.iter().flatten().filter_map(|face| face.read());
-    Ok(read
-        .filter_map(|face| Some((face.number, face.answers?)))
-        .collect())
 }
 
 pub(crate) enum Found {
@@ -297,7 +274,7 @@ pub(crate) enum Found {
 }
 
 pub(crate) async fn find(host: Host, typed: String) -> Result<Found, Error> {
-    use ownership_contract::Party as Owner;
+    use ownership_role::Party as Owner;
     use policy_view::item::Found as Named;
     Ok(match policy_view::item::find(host, typed).await? {
         Named::Party(Owner::Account(number), _) => Found::Party(Party::Account(number)),
@@ -308,19 +285,22 @@ pub(crate) async fn find(host: Host, typed: String) -> Result<Found, Error> {
 }
 
 async fn validating(host: &Host, keys: &[&[u8]]) -> Result<BTreeSet<Vec<u8>>, Error> {
-    let asked = keys.iter().map(|key| {
-        let key = key.to_vec();
-        host.query(valset_contract::ask::Membership { key })
-    });
-    let members = try_join_all(asked).await?.into_iter().flatten();
-    let validating = members.filter(|member| member.role == valset_contract::Role::Validator);
-    Ok(validating.map(|member| member.key).collect())
+    let these = keys.iter().map(|key| key.to_vec()).collect();
+    let computers = validators_role::ask::Computers {
+        of: WhichComputers::These(these),
+        page: PageRequest::every(),
+    };
+    let computers = host.query(computers).await?;
+    let computers = computers.items.iter().filter_map(Open::read);
+    let validating = computers.filter(|computer| computer.role == Some(Role::Validator));
+    Ok(validating.map(|computer| computer.key).collect())
 }
 
 fn key_of(
     validators: &BTreeSet<Vec<u8>>,
     key: Vec<u8>,
-    held: Option<&identity_contract::Key>,
+    held: Option<&identity_role::Key>,
+    goes: Goes,
 ) -> Key {
     Key {
         label: held.and_then(|held| held.label.clone()),
@@ -328,5 +308,6 @@ fn key_of(
         added_at: held.map(|held| held.added_at),
         validator: validators.contains(&key),
         key,
+        goes,
     }
 }

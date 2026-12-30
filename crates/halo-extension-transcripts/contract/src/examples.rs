@@ -28,10 +28,6 @@ pub(crate) fn lost() -> Op {
     }
 }
 
-pub(crate) fn hear() -> Op {
-    Op::Hear
-}
-
 pub(crate) fn computer() -> Op {
     Op::Computer {
         system: "Linux x86_64".into(),

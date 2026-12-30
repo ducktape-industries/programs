@@ -5,7 +5,7 @@ use std::collections::BTreeMap;
 
 use ::program::implements::Called;
 use ::program::{Env, Error, ExecCtx, MockHost, Program, Sibling};
-use identity_contract::mock::{HostIdentity as _, Roster};
+use identity_role::mock::{HostIdentity as _, Roster};
 use store::PageRequest;
 use store::things::Thing;
 

@@ -3,17 +3,17 @@
 //! long ago something was is said in place of when, since no reader's clock is known here.
 use std::collections::BTreeMap;
 
-use ::program::{Error, QueryCtx, unexpected_reply};
-use identity_contract::AsksAccount as _;
+use ::program::{Error, QueryCtx};
+use identity_role::{AsksAccount as _, CallsAccount as _};
 use messaging_trait::{mentioned, parse_message};
-use programs_contract::{Landed, Query as Programs, Reply as Answered};
+use programs_role::{Came, Change, Open, Which, ask};
 
 use crate::figures::{self, DAY, EVERY, Figure, HOUR, Of, Series, Unit};
 use crate::state::{BEGAN, FIRINGS, TRIGGERS};
 use crate::talked::Words;
 use crate::{
     Crossing, Firing, Is, MILLION, Over, PageRequest, Part, Span, Stood, Terms, Than, Trigger,
-    accounts, telling,
+    telling,
 };
 
 const WEEK: u64 = 7 * DAY;
@@ -40,7 +40,7 @@ fn figures(ctx: &QueryCtx, terms: &Terms) -> Result<Figures, Error> {
 fn quoted(ctx: &QueryCtx, text: &str) -> Result<String, Error> {
     let mut said = text.trim().to_owned();
     for account in mentioned(&parse_message(text)) {
-        let called = accounts::called(ctx, account)?;
+        let called = ctx.called(account)?;
         said = said.replace(&format!("<@{account}>"), &called);
     }
     Ok(said)
@@ -125,7 +125,7 @@ fn named(ctx: &QueryCtx, of: &Of, thing: &str) -> Result<String, Error> {
     };
     match account {
         Some(account) => {
-            let called = accounts::called(ctx, account)?;
+            let called = ctx.called(account)?;
             Ok(format!("{called} (account {account})"))
         }
         None => Ok(format!("`{thing}`")),
@@ -300,17 +300,20 @@ fn by_id(figures: &Figures) -> String {
     format!("Metrics lines shows more of it, by id: {}.", ids.join(", "))
 }
 
-/// What went live from then on, the last first, and whether that is all of it.
-fn landed(ctx: &QueryCtx, from: u64) -> Result<(Vec<Landed>, bool), Error> {
-    const PROGRAMS: &str = programs_contract::PROGRAM;
+/// What went live from then on, each with when, the last first, and whether that is all of it.
+fn landed(ctx: &QueryCtx, from: u64) -> Result<(Vec<(u64, Change)>, bool), Error> {
     let page = PageRequest::first(WENT_LIVE);
-    let landed = match ctx.query(PROGRAMS, &Programs::Landed { page })? {
-        Answered::Landed(landed) => landed,
-        other => return Err(unexpected_reply(PROGRAMS, "Landed", &other)),
-    };
-    let reaches_back = landed.items.iter().any(|one| one.time < from);
+    let of = Which::Landed;
+    let (_, landed) = ctx.ask_role(ask::Changes { of, page })?;
+    let courses = landed.items.iter().filter_map(Open::read);
+    let live = courses.filter_map(|course| match course.came {
+        Came::Landed { time, .. } => Some((time, course.change)),
+        _ => None,
+    });
+    let live: Vec<(u64, Change)> = live.collect();
+    let reaches_back = live.iter().any(|(time, _)| *time < from);
     let is_all = reaches_back || landed.next.is_none();
-    let since = landed.items.into_iter().filter(|one| one.time >= from);
+    let since = live.into_iter().filter(|(time, _)| *time >= from);
     Ok((since.collect(), is_all))
 }
 
@@ -344,7 +347,7 @@ fn read_otherwise(
             continue;
         };
         let by = match changed.by {
-            Some(by) => accounts::called(ctx, by)?,
+            Some(by) => ctx.called(by)?,
             None => "the program's own code".to_owned(),
         };
         let when = beside_it(since, changed.at);
@@ -364,9 +367,9 @@ fn went_live(ctx: &QueryCtx, terms: &Terms, since: u64) -> Result<Option<String>
     let from = since.saturating_sub(a_while);
     let (landed, is_all) = landed(ctx, from)?;
     let mut by_time: Vec<(String, Vec<String>)> = Vec::new();
-    for one in landed {
-        let when = beside_it(since, one.time);
-        let program = format!("`{}`", one.program);
+    for (time, change) in landed {
+        let when = beside_it(since, time);
+        let program = format!("`{}`", change.lands().unwrap_or(change.program()));
         match by_time.last_mut().filter(|(at, _)| *at == when) {
             Some((_, programs)) if programs.contains(&program) => {}
             Some((_, programs)) => programs.push(program),
@@ -377,7 +380,7 @@ fn went_live(ctx: &QueryCtx, terms: &Terms, since: u64) -> Result<Option<String>
     let said = by_time.map(|(when, programs)| format!("{when}: {}", programs.join(", ")));
     let mut said: Vec<String> = said.collect();
     if !is_all {
-        said.push("and more before that, which programs landed lists".to_owned());
+        said.push("and more before that, which programs changes lists".to_owned());
     }
     Ok(match said.is_empty() {
         true => Some(format!(
@@ -385,7 +388,7 @@ fn went_live(ctx: &QueryCtx, terms: &Terms, since: u64) -> Result<Option<String>
             lasting(a_while)
         )),
         false => Some(format!(
-            "What went live around then (programs landed says what each brought):\n{}",
+            "What went live around then (programs changes says what each brought):\n{}",
             listed(said)
         )),
     })
@@ -409,7 +412,7 @@ fn also_met(ctx: &QueryCtx, this: &Firing) -> Result<Option<String>, Error> {
                 Some(link) => format!("[{words}]({link})"),
                 None => words,
             };
-            let set_by = accounts::called(ctx, trigger.set.by)?;
+            let set_by = ctx.called(trigger.set.by)?;
             said.push(format!("{words}, a trigger {set_by} set"));
         }
     }
@@ -454,7 +457,7 @@ fn last_time(ctx: &QueryCtx, trigger: &Trigger, n: u64) -> Result<Option<String>
     Ok(Some(match before.found {
         Some(found) => format!(
             "The last time was {ago} ago, and {} wrote down what it was: {}",
-            accounts::called(ctx, found.at.by)?,
+            ctx.called(found.at.by)?,
             quoted(ctx, &found.what)?
         ),
         None => format!("The last time was {ago} ago, and nobody wrote down what it was."),
@@ -472,7 +475,7 @@ fn from_the_start(trigger: &Trigger, since: u64) -> Option<String> {
 fn set_by(ctx: &QueryCtx, trigger: &Trigger, firing: &Firing) -> Result<String, Error> {
     let who = match trigger.set.by == firing.holder {
         true => "You".to_owned(),
-        false => accounts::called(ctx, trigger.set.by)?,
+        false => ctx.called(trigger.set.by)?,
     };
     let why = quoted(ctx, &trigger.terms.why)?;
     Ok(match why.is_empty() {

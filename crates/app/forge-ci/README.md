@@ -216,6 +216,8 @@ Shapes: `contract/`. Code, in reading order:
 
 As forge-ci begins (`init`) it books one ask of forge for the next block (`LetChecksGo`). forge then tells it of each staged squash that waits for its word, and lets go of the statuses that whoever ran checks before left pending. Any program that takes the role asks the same as it arrives. Nothing is turned on by that.
 
+As new code of forge-ci lands (`upgraded`), a check its runner has in words this code hears nothing by, as one handed over before the `runner` trait, runs again as its next attempt: however the one before ended, nobody would be told.
+
 ## On and off
 
 `Enroll { repo, change }` and `Withdraw { repo }` answer to forge's `Admits { repo, account, right:

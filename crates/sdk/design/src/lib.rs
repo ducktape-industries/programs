@@ -800,7 +800,7 @@ mod tests {
     }
     #[test]
     fn an_agent_wears_its_manager_and_a_held_one_its_standing() {
-        use identity_contract::{Category, Kind, Standing};
+        use identity_role::{Category, Kind, Standing};
         let agent = |standing| Kind::Program {
             manager: 7,
             category: Category::Agent,
@@ -838,7 +838,7 @@ mod tests {
     }
     #[test]
     fn an_agent_whose_own_machine_runs_it_says_so() {
-        use identity_contract::{Category, Kind, Script, Standing};
+        use identity_role::{Category, Kind, Script, Standing};
         let agent = |script| Kind::Program {
             manager: 7,
             category: Category::Agent,

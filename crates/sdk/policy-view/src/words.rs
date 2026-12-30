@@ -1,8 +1,6 @@
-//! A policy, a party and a default's scope, in the words a person reads.
-use ownership_contract::{ONLY_ME, Party, Policy, Scope, Writers};
+//! A policy and a party in the words a person reads.
+use ownership_role::{ONLY_ME, Party, Policy, Writers};
 use view::accounts::{Names, Principal};
-
-use crate::kind;
 
 pub fn writers(write: &Writers, owner: &Party, reader: Option<&Party>, names: &Names) -> String {
     let theirs = reader == Some(owner);
@@ -37,31 +35,14 @@ pub fn policy_name(policy: &Policy, reader: Option<&Party>) -> String {
     }
 }
 
-fn title<'a>(id: &str, names: &'a Names) -> Option<&'a str> {
-    names
-        .program_title(id)
-        .or_else(|| crate::kinds::without_screen(id).map(|words| words.said()))
-}
-
 pub fn party(party: &Party, names: &Names) -> String {
     match party {
         Party::Account(number) => names.member(&Principal::Account(*number)),
-        Party::Program(id) => match title(id, names) {
-            Some(name) => format!("{name} ({id})"),
+        Party::Program(id) => match names.program_title(id) {
+            Some(title) => format!("{title} ({id})"),
             None => id.clone(),
         },
         Party::Group(group) => names.group(*group),
         Party::Vote => say!(validators_vote).to_owned(),
-    }
-}
-
-pub fn scope(scope: &Scope, names: &Names) -> String {
-    match scope {
-        Scope::Global => say!(everything).to_owned(),
-        Scope::Program(program) => {
-            let program = title(program, names).unwrap_or(program);
-            say!(everything_in_program, program)
-        }
-        Scope::Kind(name) => kind(name).map_or_else(|| name.clone(), |kind| kind.label.to_owned()),
     }
 }

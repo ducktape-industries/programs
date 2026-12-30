@@ -1,11 +1,13 @@
 //! What is an agent's to hear, whoever it was narrowed to: beside the words of those identity says it
-//! answers (`Hears`), what comes back to what it did itself. That is the word of whoever it wrote to,
-//! where it wrote to them, a result a program tells it, and a program's notice at a place that is its
-//! own. Narrowing keeps others from asking the agent, and none of these asks it anything.
+//! answers (`Refuses`, unanswered), what comes back to what it did itself. That is the word of
+//! whoever it wrote to, where it wrote to them, a result a program tells it, and a program's notice
+//! at a place that is its own. Narrowing keeps others from asking the agent, and none of these asks
+//! it anything.
 use ::program::{Error, ExecCtx, Principal, QueryCtx, unexpected_reply};
-use identity_contract::{AccountNumber, Query, Reply};
+use identity_role::{AccountNumber, Query, Reply};
 use messaging_trait::Message;
 use messaging_trait::foreign::is_foreign;
+use rooms_trait::direct;
 use store::Set;
 
 use crate::agents::answers;
@@ -50,7 +52,7 @@ pub(crate) fn wrote(
         return Ok(());
     }
     let there = where_it_is_answered(said)?;
-    let mut to = peers(ctx, &crate::rooms::room(said))?;
+    let mut to = peers(ctx, &crate::timelines::room(said))?;
     to.extend(tags);
     for account in to.into_iter().filter(|&to| to != agent) {
         if !answers(ctx, agent, &Principal::Account(account))? {
@@ -90,7 +92,7 @@ pub(crate) fn is_its_to_hear(
 }
 
 fn is_at_its_own(ctx: &QueryCtx, agent: AccountNumber, said: &Message) -> Result<bool, Error> {
-    let places = crate::agents::places_of(&crate::rooms::room(said), said.thread())?;
+    let places = crate::agents::places_of(&crate::timelines::room(said), said.thread())?;
     Ok(places
         .into_iter()
         .any(|place| OWN_PLACES.has(ctx, &(agent, place))))
@@ -98,8 +100,8 @@ fn is_at_its_own(ctx: &QueryCtx, agent: AccountNumber, said: &Message) -> Result
 
 // two who write to each other alone answer anywhere in that room, others in the thread
 fn where_it_is_answered(said: &Message) -> Result<String, Error> {
-    let room = crate::rooms::room(said);
-    match chat_contract::is_direct(&room) {
+    let room = crate::timelines::room(said);
+    match direct::is_direct(&room) {
         true => Ok(Place::at(&room, None)?.key()),
         false => Ok(posted::discussed_at(said)),
     }
@@ -107,10 +109,10 @@ fn where_it_is_answered(said: &Message) -> Result<String, Error> {
 
 /// The two of a direct room, a linked network's account by its number here.
 pub(crate) fn peers(ctx: &QueryCtx, room: &str) -> Result<Vec<AccountNumber>, Error> {
-    if let Some((one, other)) = chat_contract::dm_peers(room) {
+    if let Some((one, other)) = direct::peers(room) {
         return Ok(vec![one, other]);
     }
-    let Some((ours, link, account)) = chat_contract::foreign_dm_peers(room) else {
+    let Some((ours, link, account)) = direct::peers_across(room) else {
         return Ok(Vec::new());
     };
     let identity = ctx.env().role(abi::role::IDENTITY)?.clone();

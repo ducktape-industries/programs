@@ -13,18 +13,13 @@ doctest = false
 abi.workspace = true
 view = { path = "../view" }
 vote-view = { path = "../vote-view" }
-programs-contract = { path = "../../system/programs/contract" }
-valset-contract = { path = "../../system/valset/contract" }
-ownership-contract = { path = "../../system/ownership/contract" }
-identity-contract = { path = "../../system/identity/contract" }
-futures.workspace = true
+identity-role = { path = "../../roles/identity" }
+ownership-role = { path = "../../roles/ownership" }
+programs-role = { path = "../../roles/programs" }
+validators-role = { path = "../../roles/validators" }
 # the node's catalog, as it tells it
 node-wire.workspace = true
 serde.workspace = true
 
 [build-dependencies]
 sentences = { path = "../sentences" }
-
-[dev-dependencies]
-programs = { path = "../../system/programs" }
-valset = { path = "../../system/valset" }

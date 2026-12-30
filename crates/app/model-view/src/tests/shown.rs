@@ -178,7 +178,7 @@ fn an_account_is_moved_past_the_one_shown_beside_it_and_only_in_the_order_calls_
     ];
     let shows = |cx: &mut TestAppContext, sent: &Sent| {
         in_the_owners_group(cx, true);
-        cx.host().stand::<ownership_contract::Contract>().moved();
+        cx.host().stand::<ownership_role::Contract>().moved();
         cx.run_until_parked();
         tap(cx, "accounts-tab-ready");
         act(cx, "anthropic-three", "up");

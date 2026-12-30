@@ -1,39 +1,14 @@
-//! A working value of each op and query, as `#[tool_op]` and `#[tool_query]` name them: what an agent
-//! edits rather than build one from the schema.
-use crate::{
-    COPY, KeyCopy, Op, PUBLIC, PageRequest, Public, Query, Resource, SCHEME, Sealed, UNDER_A_KEY,
-};
+//! A working value of each op and query that is this program's own, as `#[tool_op]` and `#[tool_query]` name
+//! them: what an agent edits rather than build one from the schema.
+use encryption_role::examples::{first_page, mailbox};
 
-fn mailbox() -> Resource {
-    Resource::new("ducktape-industries/email", "mailbox", "4")
-}
-
-fn first_page() -> PageRequest {
-    PageRequest::first(20)
-}
+use crate::{COPY, KeyCopy, Op, PUBLIC, Public, Query, SCHEME, Sealed, UNDER_A_KEY};
 
 fn sealed_to(account: u64) -> KeyCopy {
     KeyCopy {
         account,
         under: 2,
         sealed: vec![0x4d; COPY],
-    }
-}
-
-pub(crate) fn create() -> Op {
-    Op::Create {
-        kind: "mailbox".into(),
-        id: "4".into(),
-        openers: vec![15, 18],
-    }
-}
-
-pub(crate) fn openers_change() -> Op {
-    Op::Openers {
-        kind: "mailbox".into(),
-        id: "4".into(),
-        joined: vec![99],
-        left: vec![18],
     }
 }
 
@@ -77,26 +52,8 @@ pub(crate) fn bring() -> Op {
     }
 }
 
-pub(crate) fn key() -> Query {
-    Query::Key { thing: mailbox() }
-}
-
-pub(crate) fn openers() -> Query {
-    Query::Openers {
-        thing: mailbox(),
-        page: first_page(),
-    }
-}
-
 pub(crate) fn versions() -> Query {
     Query::Versions {
-        thing: mailbox(),
-        page: first_page(),
-    }
-}
-
-pub(crate) fn brought() -> Query {
-    Query::Brought {
         thing: mailbox(),
         page: first_page(),
     }

@@ -1,12 +1,12 @@
 //! Whoever asked for a vote, and how each hears that it ended: by the end of the call they asked with where
 //! that waits, else by a notice of their own (README, "What whoever asked hears").
 use ::program::{AccountNumber, Error, ExecCtx, QueryCtx, invalid};
-use awaits_contract::{Ends as _, Ticket, Unhindered};
+use awaits_role::{Ends as _, Ticket, Unhindered};
 use borsh::{BorshDeserialize, BorshSchema, BorshSerialize};
-use identity_contract::CallsAccount as _;
+use identity_role::CallsAccount as _;
 use notifications_trait::Strength;
 use notifier_trait::{Actor, Reason, Words};
-use scheduler_contract::run_apart;
+use scheduler_role::run_apart;
 use store::Map;
 
 use crate::notices::report;

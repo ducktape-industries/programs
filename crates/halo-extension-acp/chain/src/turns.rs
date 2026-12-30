@@ -296,14 +296,11 @@ pub(crate) fn returned(
 pub(crate) fn goes_on_without(
     ctx: &ExecCtx,
     delivery: &Delivery,
-    calls: Vec<String>,
+    call: String,
 ) -> Result<(), Error> {
-    let id = halo_queue::open_call(ctx, delivery)?;
-    for call in calls {
-        let of_the_turn = (id, call);
-        if !RETURNED.has(ctx, &of_the_turn) {
-            UNDER_WAY.insert(ctx, &of_the_turn);
-        }
+    let of_the_turn = (halo_queue::open_call(ctx, delivery)?, call);
+    if !RETURNED.has(ctx, &of_the_turn) {
+        UNDER_WAY.insert(ctx, &of_the_turn);
     }
     Ok(())
 }
@@ -435,12 +432,4 @@ pub(crate) async fn lost(ctx: &Ctx, node: Vec<u8>, limit: u64) -> Result<(), Err
     halo_queue::lost_on(ctx, more, &Op::Lost { node, limit }).await?;
     ctx.set_return_data(abi::encode(&more));
     Ok(())
-}
-
-pub(crate) fn hear(ctx: &ExecCtx) -> Result<(), Error> {
-    let lost = Op::Lost {
-        node: Vec::new(),
-        limit: 0,
-    };
-    halo_queue::hear_lost(ctx, &lost)
 }

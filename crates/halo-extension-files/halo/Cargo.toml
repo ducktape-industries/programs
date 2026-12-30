@@ -18,7 +18,8 @@ error = { path = "../../sdk/error" }
 files-contract = { path = "../../app/files/contract" }
 files-sealed = { path = "../../sdk/files-sealed" }
 # whether halo lists the search lane, and files' op that opens it
-halo-contract = { path = "../../system/halo/contract" }
+halo-role = { path = "../../roles/halo" }
+# its device entry and KeyPackages, as every sealed kit registers them with identity
 identity-contract = { path = "../../system/identity/contract" }
 halo-queue = { path = "../../lib/halo-queue" }
 mls-groups = { path = "../../lib/mls-groups" }

@@ -7,7 +7,7 @@ use std::collections::{HashMap, HashSet};
 use std::rc::Rc;
 
 use abi::open::Open;
-use agents_trait::{Standing, Which};
+use agents_trait::{Which, Work};
 use conversation::frame::RowsAsk;
 use gallery_view::Still;
 use messaging_trait::message::{Attachment, Block};
@@ -19,7 +19,7 @@ use view::renamed::Names;
 use view::talk;
 
 use crate::words::on_this_chain;
-use crate::{Head, PAGE, Row, Said, StageRow, Wait, Word};
+use crate::{Head, PAGE, Row, Said, StageRow, Wait, Word, task_link};
 use ::task_contract::{PageRequest, PageResponse, Recommended, Status, Step, TaskRow};
 
 type Page<T> = (Vec<T>, Option<Vec<u8>>);
@@ -366,7 +366,9 @@ pub(crate) async fn read_speakers(host: Host, task: u32) -> Result<Vec<u64>, Err
             page: messaging_trait::PageRequest::first(SPEAKERS),
         })
         .await?;
-    let mut speakers = spoken.items;
+    let mut speakers: Vec<_> = (spoken.items.iter())
+        .filter_map(|speaker| speaker.read())
+        .collect();
     speakers.sort_by_key(|speaker| speaker.first);
     let speakers = speakers.into_iter();
     Ok(speakers
@@ -396,22 +398,24 @@ pub(crate) async fn links_page(
     Ok((found.items, found.next))
 }
 
+/// The conversations held for a task.
 pub(crate) async fn here_page(
     host: Host,
+    chain: String,
     task: u32,
     cursor: Option<Vec<u8>>,
-) -> Result<Page<Standing>, Error> {
-    let here = Address::in_thread(::task_contract::resource(task), None);
-    let found = host
-        .query(agents_trait::ask::Standing {
-            of: Which::At(here),
-            page: after(cursor),
-        })
-        .await?;
-    Ok((
-        found.items.iter().filter_map(Open::read).collect(),
-        found.next,
-    ))
+) -> Result<Page<Work>, Error> {
+    match task_link(&chain, task) {
+        Some(link) => works(&host, Which::Link(link), cursor).await,
+        None => Ok((Vec::new(), None)),
+    }
+}
+
+async fn works(host: &Host, which: Which, cursor: Option<Vec<u8>>) -> Result<Page<Work>, Error> {
+    let page = after(cursor);
+    let found = host.query(agents_trait::ask::At { which, page }).await?;
+    let works = found.items.iter().filter_map(Open::read);
+    Ok((works.collect(), found.next))
 }
 
 pub(crate) async fn linked_page(
@@ -419,21 +423,12 @@ pub(crate) async fn linked_page(
     chain: String,
     task: u32,
     cursor: Option<Vec<u8>>,
-) -> Result<Page<Standing>, Error> {
+) -> Result<Page<Work>, Error> {
     let conversations = linked_conversations(&host, &chain, task).await?;
     if conversations.is_empty() {
         return Ok((Vec::new(), None));
     }
-    let found = host
-        .query(agents_trait::ask::Standing {
-            of: Which::These(conversations),
-            page: after(cursor),
-        })
-        .await?;
-    Ok((
-        found.items.iter().filter_map(Open::read).collect(),
-        found.next,
-    ))
+    works(&host, Which::These(conversations), cursor).await
 }
 
 async fn linked_conversations(host: &Host, chain: &str, task: u32) -> Result<Vec<u64>, Error> {

@@ -10,7 +10,7 @@ use crate::program::Valset;
 impl Ahead for Valset {
     fn in_person(_: AccountNumber, op: &Op) -> bool {
         match op {
-            Op::Ask { .. } | Op::AskFrom { .. } => true,
+            Op::Propose { .. } | Op::Ask { .. } | Op::AskFrom { .. } => true,
             Op::Vote(motion) | Op::VoteSince { motion, .. } => crate::entrusted::vouches(motion),
             _ => false,
         }

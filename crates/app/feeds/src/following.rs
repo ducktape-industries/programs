@@ -1,10 +1,8 @@
 //! What people and agents do with a feed: follow one, or open one and hand its page in, say that it reads
 //! right, change it, look at it again, and follow it no more.
-use ::program::{
-    AccountNumber, Error, ExecCtx, QueryCtx, Range, invalid, unauthorized, wrong_state,
-};
-use identity_contract::AsksAccount as _;
-use ownership_contract::{Party, acts_for, network_owners};
+use ::program::{Error, ExecCtx, QueryCtx, Range, invalid, unauthorized, wrong_state};
+use identity_role::AsksAccount as _;
+use ownership_role::operates;
 
 use crate::state::{
     FOUND, FeedRow, HANDED_IN, LATEST, NAMED, SAMPLES, followed, forget, keep, keep_handed_in,
@@ -298,7 +296,7 @@ fn may_be_looked_at(every: u32) -> Result<(), Error> {
 
 fn may_change(ctx: &ExecCtx, row: &FeedRow) -> Result<(), Error> {
     let by = ctx.sender_account()?;
-    if row.by == by || is_an_owner(ctx, by)? {
+    if row.by == by || operates(ctx, by)? {
         return Ok(());
     }
     Err(unauthorized(format!(
@@ -306,11 +304,4 @@ fn may_change(ctx: &ExecCtx, row: &FeedRow) -> Result<(), Error> {
         row.name,
         ctx.ask_account_to_sign(row.by, "this op")?
     )))
-}
-
-fn is_an_owner(ctx: &QueryCtx, account: AccountNumber) -> Result<bool, Error> {
-    match network_owners(ctx)? {
-        Some(owners) => acts_for(ctx, &Party::Group(owners), account),
-        None => Ok(false),
-    }
 }

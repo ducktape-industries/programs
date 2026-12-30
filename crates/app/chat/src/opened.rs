@@ -3,7 +3,7 @@
 //! list is read off every room.
 use std::collections::BTreeMap;
 
-use ::program::{Error, ExecCtx, QueryCtx, invalid, unexpected_reply};
+use ::program::{Error, ExecCtx, QueryCtx, invalid};
 use store::{PageRequest, PageResponse};
 
 use crate::state::{CHANNELS, JoinWalk, MEMBERS, OPENED, OPENED_NOTED};
@@ -100,16 +100,9 @@ pub(crate) fn rooms_of(
     if resources.is_empty() {
         return Ok(rooms);
     }
-    let program = conversations_contract::PROGRAM;
-    let asked = conversations_contract::Query::Heads { resources };
-    let heads = match ctx
-        .query::<conversations_contract::Query, conversations_contract::Reply>(program, &asked)?
-    {
-        conversations_contract::Reply::Heads(heads) => heads,
-        other => return Err(unexpected_reply(program, "Heads", &other)),
-    };
+    let heads = messaging_trait::heads(ctx, resources)?;
     let heads: BTreeMap<String, u64> = (heads.into_iter())
-        .map(|(resource, head)| (resource.id, head))
+        .filter_map(|head| Some((head.at.resource.id, head.newest?)))
         .collect();
     for room in &mut rooms {
         let head = heads.get(&room.info.channel.id).copied();

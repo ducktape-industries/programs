@@ -55,6 +55,10 @@ A request stays open for as long as the other side takes. It ends early when its
 
 `servers` for the service `http` is the whole switch, and the validators' vote alone sends it: `nobody` turns the public web off, `anyone` on. It stops `http` alone. A service somebody registered still reaches the address it names, and any account may register one; a command an agent runs on a computer uses that computer's own connection; and a model's own web search runs at its provider. What stops egress on one computer altogether is its owner taking it off there (halo's `unplace`). `serving_page` for `http` names the computers that answer it now, and none while it is off. A person sees and turns the same switch under Web access at `duck://example-0a1b2c3d/valset/settings`.
 
+## Links
+
+- `duck://example-0a1b2c3d/valset/settings` opens Network settings, where Web access stands with what is on now and the button that asks for the vote that turns it. Send it to a person who wants agents here to read the web, or not to. A request itself has no screen: how one went is in the answer to `request`.
+
 # Inside egress
 
 Shapes: `contract/`; checks: `src/rules.rs`. Three services are egress's own and never registered: `http`, `relay` and `crosspond`. The validators' vote says who answers them, and each is asked only as its own `Request` variant.
@@ -71,7 +75,15 @@ Who owns a service is ownership's record of its row (`service/<name>`), so an ow
 
 ## The switch of the web
 
-A new network has the public web from its first block: egress chooses `Servers` `Anyone` for `http` as it starts, and its code states `http` among the grants a node may hand it (`Program::REQUIRES`, optional, since a node whose owner keeps `http` back still serves the rest). Either `Servers` or `Assign` replaces the other, so one vote is enough whatever stood before. An `Endpoint` for `http` is refused, naming `Servers`, so the switch has one owner. Network settings has it (`network-view`), for whoever votes.
+A new network has the public web from its first block: egress chooses `Servers` `Anyone` for `http` as it starts, and its code states `http` among the grants a node may hand it (`Program::REQUIRES`, optional, since a node whose owner keeps `http` back still serves the rest). Either `Servers` or `Assign` replaces the other, so one vote is enough whatever stood before. An `Endpoint` for `http` is refused, naming `Servers`, so the switch has one owner.
+
+`egress-view` is egress's screen of it, **Web access**, which Network settings frames for whichever program fills the role `egress`:
+
+- On where a node serves `http` now (`ServingPage`); its press asks for `Servers` `Nobody`.
+- On with no computer that answers, where `Servers` names someone and halo offers egress `http` but no node serves it, an owner's own node that takes no one else's requests among them.
+- Off otherwise, an old `Assign` list whose nodes no longer run egress among it. The press asks, in one vote, for what egress's running code states and halo's row lacks (`computers_view::row`) and for `Servers` `Anyone` where it names no one, which replaces such a list. The request says each power that gives egress, since approving it gives them. Where the running code does not state `http` either there is no press: egress is updated first. Nor is there one where that code asks halo for a grant this page cannot name, since nobody can agree to what is not said.
+
+It says beside that which three ways to the web it does not switch: a service someone registered, a computer an agent works on, and the server tools in an agent's own setup.
 
 A network that ran egress before it stated this keeps what it had, since a program starts once: the web is off there where no vote chose who answers `http`, and where the nodes an old `Assign` list names no longer run egress (`Servers` answers null, `ServingPage` no node, and a request is refused saying the list is why). It is on once halo's `Optional` (or `Grants`) names `http` for egress and the vote chooses `anyone`. The switch sends both, the first read from what egress's running code states.
 

@@ -74,8 +74,10 @@ fn team() -> Resource {
 
 fn in_an_encrypted_team(query: messaging_trait::Query) -> messaging_trait::Reply {
     match query {
-        messaging_trait::Query::Sealed { resource, .. } if resource == team() => {
-            messaging_trait::Reply::Sealed(Some(messaging_trait::Sealed::default()))
+        messaging_trait::Query::Heads { of, .. } => {
+            let in_the_team = messaging_trait::Address::of(team());
+            let sealed = of == messaging_trait::Places::one(in_the_team);
+            heads(of, sealed)
         }
         query => chat_reply(query),
     }

@@ -87,3 +87,19 @@ fn ownership_knows_an_agents_conversations_by_the_key_they_always_had() {
     let kept = [b"conversations/".as_slice(), &8u64.to_be_bytes()].concat();
     assert_eq!(crate::owned_key(8), kept);
 }
+
+#[test]
+fn an_agents_conversations_are_called_by_its_name_and_open_there() {
+    let world = world();
+    let key = crate::owned_key(world.agent);
+    let what = resource_trait::What::Item { key };
+    let asked = resource_trait::Query::Describe { what };
+    let asked = ::program::within::Sealed::of::<resource_trait::Op>(&asked);
+    let answer = world.chain.query(PROGRAM, &asked).unwrap();
+    let resource_trait::Reply::Described(Some(named)) = answer else {
+        panic!("its agent's conversations are named")
+    };
+    let label = named.label.unwrap();
+    assert_eq!(label.title, "Scout");
+    assert_eq!(label.path, [world.agent.to_string()]);
+}

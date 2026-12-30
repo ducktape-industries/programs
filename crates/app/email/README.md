@@ -153,7 +153,7 @@ a Worker off at 10 ms of work where a small mail takes 25 to 90, so mail may be 
 once the plan has changed: it keeps the limit it was put up with.
 
 1. **The door.** Run email on a computer of this network that a public HTTPS address reaches: halo's `Place`, by the
-   computer's owner. Anyone on the internet may ask at this door, so take a computer the network can do without, and one
+   computer's owner, which says in one act all email does there. Anyone on the internet may ask at this door, so take a computer the network can do without, and one
    you trust with the domain's name. The door is that address followed by
    `/v1/lane/ducktape-industries/email/mail/http`.
 2. **The Worker.** Write the door's address, the network's name (`pond` where its links begin with
@@ -267,7 +267,7 @@ its id is the mailbox's number, and its openers are the mailbox's readers.
   there is one. After somebody left, or a device did, there is none until a reader's device made the next version, and
   `Taking` is `NewKeyOwed`: mail is refused, and its sender's server keeps it and tries again, for days as a rule.
 - `Said` and `Send` are refused where the mail's content key is under another version (`key_behind`) or there is none yet
-  (`no_key`). encryption judges that in the same block (`encryption_contract::chain::check`).
+  (`no_key`). encryption judges that in the same block (`encryption_role::chain::check`).
 
 An address that appeared under an ending has the ending's key, whose number `Mailbox.within` names. Its mails are bound to
 its own address all the same.

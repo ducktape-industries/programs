@@ -83,6 +83,7 @@ with these; the rest of this page is reference.
 | `cx.land(work, \|view, answer, cx\| ..)` | 6/6 | The answer to your own closure: a write, or a read that does more than fill a slot. |
 | `host.query(ask)`, `host.query_all(\|page\| ask)` | 5/6 | A typed question to a program: one page, or the listing whole. |
 | `host.query_where_known(ask)`, `host.query_all_where_known(\|page\| ask)` | some | The same of a question the view does without: `None` where the program that runs is from before it. |
+| `host.query_where_offered(ask)`, `host.query_all_where_offered(\|page\| ask)` | some | The same of a question that belongs to a feature of a role: `None` where the program that fills the role leaves it out. |
 | `cx.notify()` | 6/6 | The view decides when it renders ("When a view renders"). |
 | `cx.listener(\|view, event, window, cx\| ..)` | 6/6 | A method of the view as a handler: a press (`&ClickEvent`), Enter in a field (`&()`), a key. gpui's. |
 | `let theme = *cx.global::<Theme>();` | 6/6 | The host's colors, light or dark: gpui's `cx.theme()`. The first line of a render; `design`'s functions take `&theme`. |
@@ -728,11 +729,11 @@ ways:
 
 ```rust
 // a stream: an item per change, for as long as the view runs
-cx.follow::<Changes<valset_contract::Contract>>((), |view, change, cx| ..).detach();
+cx.follow::<Changes<task_contract::Contract>>((), |view, change, cx| ..).detach();
 // one question, one answer
 let status = cx.host().ask::<ChainStatus>(()).await?;
 // a question to a program, typed by its reply
-let agents = cx.host().query(identity_contract::ask::Managed { by, page }).await?;
+let agents = cx.host().query(identity_role::ask::Find { which: Which::ManagedBy(by), page }).await?;
 // something said, with no answer waited for
 cx.host().notify::<HostBadge>(3);
 ```
@@ -742,9 +743,9 @@ the view; a view that drives a stream itself (`cx.spawn`) asks for the
 stream.
 
 A program's query is asked alone, typed by the reply that answers it:
-`cx.host().query(identity_contract::ask::Managed { by, page })` is `program.query` with the
-program's own bytes (`identity_contract::Query::Managed`), answered with the page of
-accounts and nothing else. A program's `Query` derives `program::Ask`, which
+`cx.host().query(task_contract::ask::Task { task })` is `program.query` with the
+program's own bytes (`task_contract::Query::Task`), answered with the task
+and nothing else. A program's `Query` derives `program::Ask`, which
 writes those types into its `ask` module; a reply to another question is
 refused as `unexpected_reply`, so a view has no arm for the others.
 
@@ -794,17 +795,19 @@ its `Submitted` (the explorer's Send an op writes the bytes the same way).
 ### What another program does
 
 A view links the contract of its own program. What it needs of any other it asks by that program's
-trait (`crates/traits`, docs/roles.md, "Traits"), the way a program does, so the screen goes on
-working when another program fills the role:
+trait (`crates/traits`, docs/roles.md, "Traits"), the way a program does, and of a role that has a crate
+of its own by that (`crates/roles`, as `validators-role`), so the screen goes on working when another
+program fills the role:
 
 ```rust
 let page = cx.host().query(messaging_trait::ask::Messages { .. }).await?;   // a question
 let ended = cx.host().act(messaging_trait::act::Post(post)).await;           // an op, and how it ended
+let sent = cx.host().send(validators_role::act::Vote(motion)).await?;        // an op of a role's crate
 ```
 
 `cx.stand` and `cx.keep` take such a question as they take a program's own. The SDK asks
-`programs` which program fills the role (`Filled`) within the same read, so a standing question is asked
-again when the role goes to another. `host.send(act)` answers the op's `Submitted`,
+`programs`, under that name, which program fills the role (`Filled`) within the same read, so a standing
+question is asked again when the role goes to another. `host.send(act)` answers the op's `Submitted`,
 `host.step(act)` makes it a step of a bulk, and `host.addressed(act)` the call of a host method that
 sends an op itself. `Submit` goes to a program by its name, so of a trait it does not build. A question
 by a trait that no role names (`resource`) goes to the program its address names:
@@ -815,17 +818,25 @@ by a trait that no role names (`resource`) goes to the program its address names
 - **`host.seated(role)`** is the program's id, for a link to its screen or an address of its things;
   `host.seat(role)` refuses where there is none. A view that draws by it keeps a `view::Seat` and follows it
   with `cx.follow_seat`, so its first picture has the link.
+- **A link names a program, never a role**, whether it is opened, framed or copied: nothing that opens one
+  knows the roles, and whoever a copy is pasted for has no view that would tell it. `seat.mint(chain, tail)`
+  writes one at the program that fills the role now, and writes none where nobody does.
 - **`cx.follow_publisher`** keeps a `view::Published`, for a link to a guide of ours: `publisher()` is the site this
   network's people get Ducktape from, ours where nobody named another, and none while it is unread, when no link is
   drawn. No view writes our address itself, since another network's people may run another Ducktape.
-- **A view's code says which questions it asks by a trait** (`files/query/Stat`), so a network that takes
-  updates by itself brings the view once the program there answers them. One the view does without where the
-  program is older goes by `query_where_known`, which answers `None` there and holds no update.
+- **A view's code says which questions it asks and which ops it sends** (`files/query/Stat`), so a network
+  that takes updates by itself brings the view once the program there takes them. One the view does without
+  where the program is older goes by `query_where_known`, which answers `None` there and holds no update.
+  What a role lets a program leave out (a feature of its crate, `Interface::OPTIONAL`) goes by
+  `query_where_offered`, `None` where the program leaves it out: draw nothing of it there, neither the control nor a
+  word that it is missing.
+  An op held as the role's `Op`, not as its type in `act`, may be any of them, and the view then waits for a
+  program that has them all.
 - **Never compare an id with a program's name** to learn what a thing is. `view::talk` reads what a link names
   that was said somewhere (`named`), what its place is called (`label`) and one message (`message`);
   `view::renamed` says which program an id names now; `view::explorer` writes the links to the network's explorer.
-- **A contract of another program** is linked only where the screen is no use without that very one. Those
-  pairs, each with its reason, stand in `crates/sdk/founding/tests/views.rs`, which fails on any other.
+- **A contract of another program** is linked only where the screen is no use without that very one
+  (docs/roles.md, "Who may know a program by name").
 
 A query of many keys, answered of each in order (`Vec<(K, T)>`, as hierarchy's `Trails` answers its
 addresses), is followed with an `Each<K, T>` where the keys change as the view goes: `follow(keys, limit, cx, ask,
@@ -998,9 +1009,10 @@ change in place, or that a person watches as it moves, does not stay.
 
 Every account's face is drawn by `design::face(wearer, size, theme)`, whoever
 it is and whichever view draws it, so one account looks the same everywhere:
-a `faces::Wearer` says what the account is (identity's own `Being`: a person,
-an agent with its standing, a program), the name it goes by and what is known
-of its picture. That is the picture identity shows the account with (`Faces`):
+a `faces::Wearer` says what the account is (identity's own `Nature`: a person,
+an agent with its standing, or a program, a computer and a resource, which are
+drawn alike), the name it goes by and what is known
+of its picture. That is the picture identity shows the account with (`Who`):
 its own, or the one the network lends a person or an agent that set none. An
 account's own record does not say the lent one, so a view that read a record
 draws `faces().of(number)`. Where the network lends none, a person and an agent
@@ -1051,7 +1063,7 @@ press that says nothing is a fault the tests stop at.
 `names().network(..)` is what identity says a linked network is called here (its accounts' `home`), and its logo, asked the same way, and `names().group(id)`
 what ownership calls a group, "kitchen (group)". `Counts` says how many
 people, agents and programs there are, and `Found` finds accounts by what a person types, a page at a
-time (`look`, `show_more`). No view reads identity's `List`: a test in identity
+time (`look`, `show_more`). No view reads everyone (`Which::Every`): a test in identity
 (`crates/system/identity/src/tests/listed.rs`) names the one page that may.
 
 **A search asked of a network** is asked again at each letter, and its answer comes some frames
@@ -1059,7 +1071,7 @@ later. Two things hold until it does:
 
 - What the last text found stays, and so does that it found nothing: a letter neither empties the
   list nor says again that it reads. `Found` keeps those of the last answer whom the text typed finds
-  too, by what each is called, in the order identity lists them (`identity_contract::name::found`); where
+  too, by what each is called, in the order identity lists them (`identity_role::name::found`); where
   that is nobody, its `before` is all the last answer listed, for a list to go on showing. A `Paged` listing asked
   in place of another takes the other's place with `.after(last)`; a program whose rule a view does
   not know (a task found by its number, a page by a word in it) shows the last rows as they are.
@@ -1080,7 +1092,7 @@ app says it is connected, and at each block after the one that stood: the same
 view declares `Capability::Host` and `Capability::Chain`, which those come
 under. Left out, the app refuses them and a pattern stands for each picture, so a test of such a view
 stops as it draws the first account it knows (`Faces::portraits`). What an account of a linked
-network is, its `Face` says once that network has sent a card that does, which may be never.
+network is, its `Known` says once that network has sent a card that does, which may be never.
 
 A picture the network holds as blobs (a file's chunks, in order) is
 `blob_img(ids)`, each id `sha256:<hex>`: the view hands the host the ids,
@@ -1501,12 +1513,6 @@ with no test sending it one.
   dropping the slot cancels it, so a newer read supersedes an older one.
   What a view shows it keeps in a `Reread<T>` instead, which reads itself again ("What
   changed"); `cx.load` is for what is read once, such as the text a form opens with.
-- `Running` is whether the network runs a program this view can do without:
-  `cx.follow_running(self, PROGRAM, |view| &mut view.field, then)` in `attach`
-  stands that question on the programs role, running `then` as each answer lands.
-  `field.runs()` is false until the role says the program runs, and a refused
-  read keeps the last answer. A view offers what that program does only while it
-  holds.
 - `cx.land(work, |view, answer, cx| ..)` hands the answer, the value or the
   refusal, to the closure and does nothing else; the closure notifies if it
   moved anything. It is for a write, or a read that does more than fill a
@@ -2008,8 +2014,8 @@ warning. Where a name is held rather than said, as in a constant or a shortcut, 
   a line moves, the view is drawn again whole, with nothing `cx.memo` or a child kept, and `cx.observe_self` hears it: the
   title a view says there (`cx.set_title(say!(tasks))`) is said again in the new words.
 - **The network's lines are asked for by the kit.** A view with a pack reaches `program` and `store` for them without
-  declaring either. It asks `profile` which of the crates it said sentences of have lines, reads those whose revision moved,
-  and keeps them on the device, so it opens the next time in the words it closed in. A sentence with no line of the network's
+  declaring either. It asks `profile` once for the lines of the crates it said sentences of, saying at which revision it has
+  each, so it is answered only those that moved, and keeps them on the device, so it opens the next time in the words it closed in. A sentence with no line of the network's
   is said as the crate brings it. Where the reader's first language is none the view brings, a view that starts says
   nothing until the network says whether it has it; a refusal and an unreachable node are such an answer. It publishes an
   empty tree meanwhile: the app puts a newer version in an older one's place only if its first tick publishes a whole tree,
@@ -2582,7 +2588,7 @@ network, as `@owner/name`, or empty for none (`manifest::over_all`, since level 
 What the view says rides in its code too. Each crate that has a pack writes its sentences, by name with their
 English, as a line of JSON into the section `ducktape.words`, and what its view's manifest shows as a line of
 its own after it. The packer puts the section beside the manifests. Whoever
-translates what a network runs reads it there (`programs`' `Carried`), and puts lines with `profile`'s `Say`.
+translates what a network runs reads it there (`Carries` of the programs role), and puts lines with `profile`'s `Say`.
 
 `export_view!(View, dress)` exports a view that several crates draw differently: `dress` is a
 `fn(&mut View)` run on the view as it is made and as it is restored, before anything reads or draws,
@@ -2915,9 +2921,11 @@ An ask waits for its answer, so a test says what comes back:
 `handle::<Method>`, `refuse`, or `never` for one that stays out; an ask
 nothing answers fails the test, naming it. `refuse_unlisted(&hosted)` refuses every kind that
 `Hosted` leaves out, as the app does where it does not list one. `runs(&[program])` answers which
-programs the network runs, for a view that asks through `Running`, and tells
-its followers when it is called again. A question by a trait comes to the handler of that trait
-(`handle::<Query<files_trait::Asked>>`). Each program named without an owner that the test handles fills
+programs the network runs, for a view that asks `programs` for one by its name, and tells
+its followers when it is called again. `carries(section, &[(program, bytes)])` is what the code of each carries in a
+section, for a view that asks `Carries`: nothing until a test says so. A question by a trait or a role's crate comes
+to the handler of that (`handle::<Query<files_trait::Asked>>`, `handle::<Query<validators_role::Contract>>`). Each
+program named without an owner that the test handles fills
 the role of its name, and `fills(role, Some(program))`, or `None`, says another; a test of a view that reads
 the roles itself says `answers_who_fills()` and handles `programs`' `Filled`. `runs_no_bulk()` makes it a network at a
 protocol before `Version::Bulk`, and answers the words a view says of that. `spends_the_press()` has the

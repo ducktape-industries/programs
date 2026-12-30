@@ -53,11 +53,13 @@ fn booked(host: &MockHost) -> Option<u64> {
         return None;
     };
     assert_eq!(message.target, MockHost::role(abi::role::SCHEDULER));
-    let scheduler_contract::Op::Schedule {
-        height, payload, ..
+    let scheduler_role::Op::Book {
+        when: scheduler_role::When::Height(height),
+        payload,
+        ..
     } = abi::decode(&message.payload).unwrap()
     else {
-        panic!("not a Schedule")
+        panic!("not booked for a height")
     };
     assert_eq!(abi::decode::<Op>(&payload).unwrap(), Op::SweepRemoved);
     Some(height)

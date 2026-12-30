@@ -20,15 +20,33 @@ fn opened(touch: bool) -> (TestAppContext, Entity<Pages>) {
     (cx, view)
 }
 
-/// The page's own conversation tells at 41 of the comments `seqs`, said at block 7 of page 1.
-fn messages(cx: &TestAppContext, seqs: &'static [u64], parent_page: u64) {
-    use messaging_trait::{Query, Reply};
+/// What page 1's own conversation says around the comment 3: of each comment of `seqs`, said at block 7
+/// of page `of`, that it was made, the one of 3 at 41.
+fn messages(cx: &TestAppContext, seqs: &'static [u64], of: u64) {
+    use messaging_trait::{Block, Message, Notice, Principal, Query, Reply, Status, link};
+    let told = move |seq: &u64| {
+        let tail = link::path(&pages::discussed::block_address(of, 7), Some(*seq));
+        let tail: Vec<&str> = tail.iter().map(String::as_str).collect();
+        let notice = Notice {
+            kind: "activity".into(),
+            group: String::new(),
+            subject: String::new(),
+            link: ducklink::path("acme/talks", &tail),
+            status: Status::Note,
+            detail: String::new(),
+            concerns: Vec::new(),
+        };
+        Message {
+            at: discussion(1),
+            seq: 38 + seq,
+            blocks: vec![Block::Notice(notice)],
+            ..Message::by(Principal::Account(17))
+        }
+    };
     cx.host().handle::<Read>(move |query| match query {
-        Query::ToldAbove { at, seq } => {
-            assert_eq!(at, pages::discussed::block_address(1, 7));
-            assert_eq!(seq, 3);
-            let is_told = seqs.contains(&seq) & (parent_page == 1);
-            Ok(Reply::ToldAbove(is_told.then_some(41)))
+        Query::Messages { at, around, .. } => {
+            assert_eq!((at, around), (discussion(1), Some(3)));
+            Ok(Reply::Messages(answered(seqs.iter().map(told).collect())))
         }
         _ => Err(view::host::malformed("unrelated query".into())),
     });

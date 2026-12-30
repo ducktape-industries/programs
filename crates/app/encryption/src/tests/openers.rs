@@ -73,8 +73,8 @@ fn once_somebody_is_let_out_nothing_is_kept_under_a_key_they_had_from_that_op_on
 #[test]
 fn nothing_is_kept_before_there_is_a_key_nor_for_a_thing_that_has_none() {
     let world = World::with_a_box();
-    assert_eq!(refused(world.keeps("mail", 1)), NO_KEY);
-    assert_eq!(refused(world.keeps("nothing", 1)), NO_KEY);
+    assert_eq!(refused(world.keeps("mail", 1)), encryption_role::NO_KEY);
+    assert_eq!(refused(world.keeps("nothing", 1)), encryption_role::NO_KEY);
 }
 
 #[test]

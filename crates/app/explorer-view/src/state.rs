@@ -1,8 +1,8 @@
 //! What Explorer keeps beside its pages: where it is, what it read of the chain and the network,
 //! who reads. Rows are the programs' own types, worded only when drawn (`ui/`).
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 
-use identity_contract::Account;
+use identity_role::{Kind, Known};
 use serde::{Deserialize, Serialize};
 use view::Paged;
 use view::accounts::{Accounts, Counts, Found, Holder, Principal};
@@ -194,14 +194,12 @@ pub struct Network {
     #[serde(default)]
     pub height: u64,
     #[serde(with = "borsh_bytes")]
-    pub programs: Vec<programs_contract::Entry>,
+    pub programs: Vec<programs_role::Entry>,
     /// the view-only entries: a name and its view's code, no program behind it
     #[serde(with = "borsh_bytes")]
-    pub views: Vec<programs_contract::View>,
+    pub views: Vec<programs_role::View>,
     #[serde(with = "borsh_bytes")]
-    pub changes: Vec<programs_contract::Pending>,
-    /// the programs the kernel tells of every frame
-    pub hooks: Vec<String>,
+    pub changes: Vec<programs_role::Pending>,
     /// the programs bound to the roles the kernel calls
     #[serde(with = "borsh_bytes")]
     pub roles: Option<abi::Roles>,
@@ -212,6 +210,8 @@ pub struct Network {
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct Changers {
     pub of: BTreeMap<String, schedule_view::Held>,
+    /// the programs the kernel tells of every frame
+    pub hooks: BTreeSet<String>,
     pub teams: BTreeMap<u64, Team>,
 }
 
@@ -319,7 +319,7 @@ pub struct Explorer {
     pub(crate) network: Reread<Network>,
     /// what each running program's code says it was built from, read once Programs is on show
     #[serde(skip)]
-    pub(crate) built: Reread<Vec<programs_contract::Built>>,
+    pub(crate) built: Reread<BTreeMap<String, programs_role::Provenance>>,
     /// who holds and who changes each program, read once Programs is on show
     #[serde(skip)]
     pub(crate) changers: Reread<Changers>,
@@ -396,8 +396,8 @@ pub(crate) enum Sheet {
 }
 
 impl Explorer {
-    pub(crate) fn wearer(&self, account: &Account) -> Wearer {
-        self.accounts.faces().of(account.number)
+    pub(crate) fn wearer(&self, number: u64) -> Wearer {
+        self.accounts.faces().of(number)
     }
 
     pub(crate) fn signer(&self, key: &[u8]) -> Wearer {
@@ -418,10 +418,10 @@ impl Explorer {
         self.accounts.names().member(&account)
     }
 
-    pub(crate) fn called(&self, account: &Account) -> String {
+    pub(crate) fn called(&self, account: &Known) -> String {
         match account.kind() {
-            identity_contract::Kind::Foreign { .. } => self.name_of(account.number),
-            _ => account.card.name.clone(),
+            Some(Kind::Foreign { .. }) => self.name_of(account.number),
+            _ => account.name.clone(),
         }
     }
 
@@ -445,9 +445,12 @@ impl Explorer {
         Some(closes.saturating_sub(status.height))
     }
 
-    pub(crate) fn kind_of(&self, account: &Account) -> String {
+    pub(crate) fn kind_of(&self, account: &Known) -> String {
         let names = self.accounts.names();
-        view::design::kind(&account.kind(), |manager| names.called_or_number(manager))
+        let kind = account.kind();
+        let said =
+            kind.map(|kind| view::design::kind(&kind, |manager| names.called_or_number(manager)));
+        said.unwrap_or_default()
     }
 
     pub(crate) fn holder(&self, key: &[u8]) -> Holder {
@@ -470,7 +473,7 @@ impl Explorer {
     }
 
     /// Whether the programs role runs `program`.
-    pub(crate) fn runs(&self, program: &str) -> Option<&programs_contract::Entry> {
+    pub(crate) fn runs(&self, program: &str) -> Option<&programs_role::Entry> {
         self.network
             .ready()?
             .programs
@@ -478,10 +481,8 @@ impl Explorer {
             .find(|entry| entry.program == program)
     }
 
-    pub(crate) fn source_of(&self, name: &str) -> Option<&programs_contract::Provenance> {
-        let mut built = self.built.ready()?.iter();
-        let built = built.find(|built| built.program == name)?;
-        Some(&built.source)
+    pub(crate) fn source_of(&self, name: &str) -> Option<&programs_role::Provenance> {
+        self.built.ready()?.get(name)
     }
 
     pub(crate) fn reads_source(&self, name: &str) -> bool {
@@ -490,7 +491,7 @@ impl Explorer {
     }
 
     /// Whether the programs role lists `name` as a view with no program.
-    pub(crate) fn lists(&self, name: &str) -> Option<&programs_contract::View> {
+    pub(crate) fn lists(&self, name: &str) -> Option<&programs_role::View> {
         self.network
             .ready()?
             .views

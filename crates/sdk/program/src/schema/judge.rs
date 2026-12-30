@@ -10,6 +10,7 @@ use borsh::{BorshDeserialize, BorshSchema, BorshSerialize};
 use super::{CALLS_SECTION, Callee, Calls, SECTION, TAKES_BY_TRAIT, diff};
 use crate::answers::{self, Routes};
 use crate::asks;
+use crate::features;
 use crate::requires::{self, Stated};
 
 #[cfg(test)]
@@ -70,7 +71,7 @@ impl fmt::Display for Reason {
 pub enum Unmet {
     /// It runs nowhere here.
     Absent,
-    /// It runs an interface the one built against grew from, or implements a trait asked of it not yet.
+    /// It runs an interface the one built against grew from, or lacks nothing but a trait asked of it.
     Older(String),
     /// It runs one that grew from the one built against.
     Newer(String),
@@ -257,6 +258,12 @@ impl Runs {
         let read = interface(schema, &whose);
         Self(read.and_then(|interface| Ok((interface, routes(answers, &whose)?))))
     }
+
+    /// Whether the program says it leaves `feature` out of `role`; no where its code can't be read.
+    pub fn leaves_out(&self, role: &str, feature: &str) -> bool {
+        let runs = self.0.as_ref();
+        runs.is_ok_and(|(interface, _)| features::leaves_out(interface, role, feature))
+    }
 }
 
 pub fn interface(read: Read, whose: &str) -> Result<BorshSchemaContainer, String> {
@@ -388,7 +395,8 @@ impl BuiltAgainst {
 
 /// What keeps code built against `built_against` from calling `callee` as it runs here: each request the
 /// code can send that `runs` reads otherwise, or may answer with what the code cannot read. A reply that
-/// answers only requests the code does not know keeps nothing.
+/// answers only requests the code does not know keeps nothing, and neither does what is of a feature that
+/// `callee` says it leaves out of its role.
 pub fn meets(callee: &str, built_against: &BuiltAgainst, runs: Option<&Runs>) -> Option<Unmet> {
     let Some(Runs(runs)) = runs else {
         return Some(Unmet::Absent);
@@ -402,6 +410,8 @@ pub fn meets(callee: &str, built_against: &BuiltAgainst, runs: Option<&Runs>) ->
         Ok((interface, routes)) => (interface, routes),
         Err(why) => return Some(Unmet::Unlike(why.clone())),
     };
+    let asked = features::less(built_against, runs);
+    let built_against = asked.as_ref();
     let met = match diff::met(built_against, runs, routes) {
         Ok(met) => met,
         Err(why) => {
@@ -412,9 +422,11 @@ pub fn meets(callee: &str, built_against: &BuiltAgainst, runs: Option<&Runs>) ->
     if met.is_empty() {
         return None;
     }
-    let lacks_a_trait = met
-        .iter()
-        .any(|(request, _)| *request == diff::Request::Op(TAKES_BY_TRAIT.to_owned()));
+    let of_a_trait = |(request, _): &(diff::Request, diff::Difference)| {
+        *request == diff::Request::Op(TAKES_BY_TRAIT.to_owned())
+    };
+    let lacks_a_trait = met.iter().any(of_a_trait);
+    let lacks_that_alone = met.iter().all(of_a_trait);
     let met: Vec<String> = met
         .iter()
         .map(|(request, difference)| format!("{request}: {difference}"))
@@ -423,7 +435,7 @@ pub fn meets(callee: &str, built_against: &BuiltAgainst, runs: Option<&Runs>) ->
     let grew = |from, to| diff::grew(from, to, built_against) == Ok(true);
     Some(match !lacks_a_trait && grew(built_against, runs) {
         true => Unmet::Newer(met),
-        false if lacks_a_trait || grew(runs, built_against) => Unmet::Older(met),
+        false if lacks_that_alone || grew(runs, built_against) => Unmet::Older(met),
         false => Unmet::Unlike(met),
     })
 }

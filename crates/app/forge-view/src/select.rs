@@ -17,9 +17,9 @@ use forge_contract::{
     FileDiff, MergeStanding, MergeWay, Op, PageRequest, PageResponse, Query, RefKind, Reply,
     RepoCard, RepoInfo, Review, Revision, Settings, Side, Tally, Verdict,
 };
-use identity_contract::Kind;
+use identity_role::{Kind, Nature};
 use messaging_trait::Message;
-use ownership_contract::{Party, Writers};
+use ownership_role::{Party, Writers};
 use view::Paged;
 use view::accounts::Names;
 use view::faces::{Faces, Wearer};
@@ -954,8 +954,8 @@ impl Forge {
     pub(crate) fn offered(&self) -> Vec<Principal> {
         let text = self.people_sought().unwrap_or_default();
         let found = self.people.finds(&text, self.names()).into_iter();
-        let here = found.filter(|face| !matches!(face.kind, Kind::Foreign { .. }));
-        here.map(|face| Principal::Account(face.number)).collect()
+        let here = found.filter(|known| !matches!(known.kind(), Some(Kind::Foreign { .. })));
+        here.map(|known| Principal::Account(known.number)).collect()
     }
 
     pub(crate) fn said(&self, row: &Message) -> Vec<::markdown::Block> {
@@ -1210,13 +1210,8 @@ impl Forge {
     }
 
     pub(crate) fn is_agent(&self, who: &Principal) -> bool {
-        matches!(
-            self.names().kind(who),
-            Some(Kind::Program {
-                category: identity_contract::Category::Agent,
-                ..
-            })
-        )
+        let nature = self.names().kind(who).and_then(Kind::nature);
+        matches!(nature, Some(Nature::Agent { .. }))
     }
 
     // ------------------------------------------------------ refs

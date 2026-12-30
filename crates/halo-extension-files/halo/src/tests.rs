@@ -164,7 +164,7 @@ fn sent_on_loading(lane: Option<Lane>) -> Vec<Vec<u8>> {
     let (ran, calls) = MockHost::default().run_placed::<crate::FilesHalo>(&placed, |call| {
         Ok(match call.target.as_str() {
             PLACEMENT => abi::encode(&placement()),
-            QUERY => abi::encode(&halo_contract::Reply::Lane(lane.clone())),
+            QUERY => abi::encode(&halo_role::Reply::Lane(lane.clone())),
             _ => Vec::new(),
         })
     });

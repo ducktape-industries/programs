@@ -2,7 +2,7 @@
 //! names it without asking, open or not.
 use abi::AccountNumber;
 use crosspond_trait::LinkId;
-use identity_contract::{Face, Kind};
+use identity_role::{Kind, Known};
 
 /// The room of two accounts of this network.
 pub fn between(one: AccountNumber, other: AccountNumber) -> String {
@@ -41,15 +41,19 @@ pub fn peers_across(room: &str) -> Option<(AccountNumber, LinkId, AccountNumber)
     is_canonical.then_some((account, link, theirs))
 }
 
-pub fn offers(mine: AccountNumber, face: &Face) -> bool {
-    face.number != mine && !face.revoked && face.is_somebody()
+/// Whether `mine` is offered a room alone with `other`: somebody else, a person or an agent, and
+/// one whose account still stands.
+pub fn offers(mine: AccountNumber, other: &Known) -> bool {
+    other.number != mine && !other.revoked() && other.is_somebody()
 }
 
-/// The room `mine` and whoever `face` shows talk in alone, wherever they are.
-pub fn with(mine: AccountNumber, face: &Face) -> String {
-    match face.kind {
-        Kind::Foreign { link, account } => across(mine, account, link),
-        Kind::User | Kind::Program { .. } | Kind::System(_) => between(mine, face.number),
+/// The room `mine` and `other` talk in alone, wherever they are.
+pub fn with(mine: AccountNumber, other: &Known) -> String {
+    match other.kind() {
+        Some(Kind::Foreign { link, account }) => across(mine, account, link),
+        Some(Kind::User | Kind::Program { .. } | Kind::System(_)) | None => {
+            between(mine, other.number)
+        }
     }
 }
 

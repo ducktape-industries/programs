@@ -9,6 +9,7 @@ mod blocked;
 mod by_trait;
 mod carried;
 mod custom_emoji;
+mod deeds;
 mod description;
 mod discussion;
 mod drafts;
@@ -27,7 +28,6 @@ mod linking;
 mod listen;
 mod live;
 mod mentions;
-mod moved;
 mod names;
 mod opened;
 mod ops;
@@ -72,7 +72,5 @@ pub use gate::message_key;
 pub use mentions::names_an_account;
 pub use program::Conversations;
 pub use searched::tags;
-
-pub const OWNED: [&str; 1] = [<state::Authored as store::Kind>::KIND];
 
 pub type QuoteRow = ((String, u64), Option<MsgRow>);
