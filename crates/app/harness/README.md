@@ -1314,30 +1314,39 @@ in the conversation. Each notice there carries what the provider said of the ref
 reason, its `stop_details` as the provider sent them (the model wire's `Reply` carries them), and
 any text the model said. After a second refusal in a row harness compacts the conversation
 (`src/refusals.rs`, `fresh-start/`) and asks the same input once from the summary, or from the note
-that stands for a summary the model refused too. Refused from there as well, or with nothing settled
-to compact, the input itself is what the model refuses: it is given up, an agent manager gets the report, and the
-conversation is at rest as after a turn that ended: `FinalErrors`, which lists what `Retry` asks again, has
-nothing of it, its place shows it neither at work nor stopped, and what else it owes or was given is asked of it
-as at any turn's end. From then on no request holds what was refused, a turn's, a summary's or another model's, nor does a fork's: as
-each request is made, `leave_out` walks back from the newest frame, and where it meets the notice that an input
-was given up (`NOT_ANSWERED`, whose words therefore never change) it marks every frame between that notice and
-the last turn the model ended itself (`refused-for-good/`). That turn shows that the model takes all that stands
-before it; which of the frames after it the model refused nothing says, and asking them apart would ask a
-refused one again, so all of them go: several inputs heard at once, results of tool calls, a turn that paused or
-was refused once its calls had started, though its calls stay, without their inputs, since each has its result.
+that stands for a summary the model refused too. Where that input is what the calls of its last turn
+brought, the turn goes along without its words. A turn the agent ended on, by its text or by a post, goes
+whole: it is its answer, and what a person says next often speaks of it. What is heard from the first
+refusal on waits (`holds_what_comes`) and is asked once this input was answered or given up: asked along
+with it, a message would be given up with it that the model never refused. Refused from there as well, or
+with nothing settled to compact, the input itself is what the model refuses: it is given up, an agent
+manager gets the report, and the conversation is at rest as after a turn that ended: `FinalErrors`, which
+lists what `Retry` asks again, has nothing of it, its place shows it neither at work nor stopped, and what
+else it owes or was given is asked of it as at any turn's end. From then on no request holds what was
+refused, a turn's, a summary's or another model's, nor does a fork's: as an input is given up and as each
+request is made, `leave_out` walks back from the newest frame, and where it meets the notice that an input
+was given up (`NOT_ANSWERED`, whose words therefore never change) it marks every frame from that notice back
+to the last turn the model ended itself, and that turn (`refused-for-good/`). The turn shows that the model
+takes all that stands before it, and nothing of itself: the model wrote it, and has not taken a request with
+it in since. Left in, it could have every later input refused as well. Which of these frames the model
+refused nothing says, and asking them apart would ask a refused one again, so all of them go: several inputs
+heard at once, results of tool calls, the turn that made the calls, one that paused or was refused once its
+calls had started. The calls stay, without their inputs, since each has its result.
 What the conversation runs on stays: a room's rules, the network's context, the changes of its system prompt and
 tools, and a call's receipt. Since the marks are made from the frames, a conversation an older harness left
 stuck comes free with its next input. A message left out reads as who wrote it, where, and one line in place of
-its words, and so it does where the agent looks it up (`thread_search`, `thread_read`); the transcript keeps it
-whole for people. This leaves a refused message alone, as providers ask: harness never words it anew, asks it
+its words, and so it does where the agent looks it up (`thread_search`, `thread_read`) and where any agent
+reads the conversation's frames (`Frames`, `FramesFrom`, `CallEnd`, `Gists`, `src/sight.rs`): an agent that
+read them whole to see why another one stopped would be refused as well. The transcript keeps it whole for
+people. This leaves a refused message alone, as providers ask: harness never words it anew, asks it
 again or takes it to another model. During a model change the second refusal fails the change, and the input is
 asked on the model the conversation keeps. One plain notice says which it is: the conversation is being
 shortened and the message asked once more, which promises no answer (status `Running`), or no answer is coming
 (`Failed`). Each person who waits for an answer to what was refused reads it in the thread where they asked,
 posted by the agent and concerning them: the first leaves their answer owed, the second ends it. An agent that
 waits for one hears only the second, as a turn of its own there, since it can then ask someone else. Any other
-answer the conversation owes stands, and whoever waits for it is told nothing: to a message heard while the
-refused request was out, which is the next input, or to one an earlier turn took on. Where the conversation owes no
+answer the conversation owes stands, and whoever waits for it is told nothing: to a message heard since the
+model first refused, which is the next input, or to one an earlier turn took on. Where the conversation owes no
 answer at all, the place it lives in (its bound place, else the public room
 its turn's input came from) hears it from harness. The notice carries none of the provider's words,
 which the transcript keeps, since another agent that read them would be refused as well. A refusal
@@ -1983,7 +1992,9 @@ is asked with the message at once. A block begun since that call is left out, so
 then never runs. What the provider goes on writing is heard by no one, and the turn's usage counts
 the tokens reported until then. Behind a turn the model paused (`pause_turn`, mid server
 tool), input waits until the continuation is answered, as the continuation goes on from the
-paused turn's last block. A paused turn whose continuation is given up keeps no server
+paused turn's last block. Behind an input the model refused, which is asked again, it waits
+until that one is answered or given up (`## A model call that fails`). A paused turn whose
+continuation is given up keeps no server
 tool's use that no result answers (a turn left with nothing else is a notice), so the
 input behind it is sent with nothing dangling ahead of it.
 

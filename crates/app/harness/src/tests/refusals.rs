@@ -1,11 +1,12 @@
 //! A turn the model refuses is asked once more, told to its conversation alone. Refused again, its
 //! conversation compacts and the input is asked once from there; refused there too, it is given up,
 //! no later request holds what the model refused, and the conversation is at rest until its next input,
-//! which is answered. Whoever waits for the refused answer reads both where they asked, else the room the
-//! conversation lives in; whoever waits for another one is told nothing and is still owed it.
+//! which is answered. What is heard once the model refused waits until that input is over. Whoever waits
+//! for the refused answer reads both where they asked, else the room the conversation lives in; whoever
+//! waits for another one is told nothing and is still owed it.
 use super::compaction_progress::{asks_its_summary_again, cut_with_no_event, errors};
 use super::*;
-use crate::refusals::{LEFT_OUT, NOT_ANSWERED, REFUSED, SHORTENED};
+use crate::refusals::{KEPT_FROM_AGENTS, LEFT_OUT, NOT_ANSWERED, REFUSED, SHORTENED};
 use crate::state::{ACTIVITY_CHANNELS, FINAL_ERRORS};
 use ::conversations::message::Status;
 
@@ -299,9 +300,12 @@ fn the_note_says_who_wrote_and_where_and_asks_for_no_answer() {
 fn every_input_heard_with_the_refused_one_is_left_out_with_it() {
     let world = world();
     let chain = &world.chain;
-    refused_twice(&world);
+    world.opened("m1", "remember the plan", Some(WINDOW));
+    world.mention("m2", "and now?");
     world.mention("m3", "one more thing");
-    let height = refused_for_good(chain, 6);
+    chain.at(3, 0);
+    answers(chain, "Noted.");
+    let height = refused_for_good(chain, 4);
     world.mention("m4", "something else");
     chain.at(height, 0);
     let sent = sent(chain);
@@ -317,7 +321,7 @@ fn lists_accounts() -> Value {
 }
 
 #[test]
-fn a_refused_result_is_left_out_and_the_answered_turn_that_asked_for_it_stays() {
+fn a_refused_result_is_left_out_with_the_words_of_the_turn_that_asked_for_it() {
     let world = world();
     let chain = &world.chain;
     let thread = world.opened("m1", "list the files", Some(WINDOW));
@@ -332,8 +336,60 @@ fn a_refused_result_is_left_out_and_the_answered_turn_that_asked_for_it_stays() 
     chain.at(height, 0);
     assert_eq!(super::oversize::sent_result(chain, "toolu_l"), LEFT_OUT);
     let sent = sent(chain);
-    assert!(sent.contains("Listing them."), "{sent}");
+    assert!(
+        !sent.contains("Listing them."),
+        "the model never took the turn it wrote: {sent}"
+    );
     assert!(sent.contains("never mind"), "{sent}");
+}
+
+#[test]
+fn a_result_asked_from_the_fresh_start_goes_without_the_words_of_its_turn() {
+    let world = world();
+    let chain = &world.chain;
+    noted(&world);
+    world.mention("m2", "list the files");
+    chain.at(4, 0);
+    let listing = json!({ "type": "text", "text": "Listing them." });
+    model_says(chain, json!([listing, lists_accounts()]), "tool_use");
+    chain.at(5, 0);
+    let_call_run(chain, "toolu_l");
+    chain.at(6, 0);
+    refused(chain);
+    chain.at(7, 0);
+    refused(chain);
+    chain.at(8, 0);
+    summarized(chain, "Ada set out the plan.");
+    let asked = asks_a_turn(chain);
+    assert!(asked.contains("Ada set out the plan."), "{asked}");
+    assert!(asked.contains("toolu_l"), "{asked}");
+    assert!(!asked.contains("Listing them."), "{asked}");
+    assert_ne!(super::oversize::sent_result(chain, "toolu_l"), LEFT_OUT);
+}
+
+#[test]
+fn what_is_asked_from_the_fresh_start_goes_with_the_answer_it_may_speak_of() {
+    let world = world();
+    let chain = &world.chain;
+    world.opened("m1", "when is lunch?", Some(WINDOW));
+    chain.at(3, 0);
+    let post = json!({ "at": room_at("general"), "text": "Lunch is at noon." });
+    let post = tool_use("toolu_p", "post", post);
+    model_says(chain, json!([post]), "tool_use");
+    chain.at(4, 0);
+    let_call_run(chain, "toolu_p");
+    chain.at(6, 0);
+    assert!(called(chain).is_empty(), "it ended on its post");
+    world.mention("m2", "make it one");
+    chain.at(7, 0);
+    refused(chain);
+    chain.at(8, 0);
+    refused(chain);
+    chain.at(9, 0);
+    summarized(chain, "Ada asked about lunch.");
+    let asked = asks_a_turn(chain);
+    assert!(asked.contains("make it one"), "{asked}");
+    assert!(asked.contains("Lunch is at noon."), "{asked}");
 }
 
 #[test]
@@ -474,7 +530,11 @@ fn a_fork_leaves_out_what_its_source_does() {
             .filter(|seq| REFUSED.has(&ctx, &(thread, *seq)))
             .collect()
     };
-    assert_eq!(left_out(thread).len(), 1);
+    assert_eq!(
+        left_out(thread).len(),
+        2,
+        "the input, and the turn before it"
+    );
     assert_eq!(left_out(fork), left_out(thread));
 }
 
@@ -583,6 +643,7 @@ fn a_second_refusal_compacts_the_conversation_and_asks_the_same_input_from_the_s
     summarized(chain, "Ada set out the plan.");
     let asked = asks_a_turn(chain);
     assert!(asked.contains("Ada set out the plan."), "{asked}");
+    assert!(asked.contains("Noted."), "{asked}");
     assert!(asked.contains("and now?"), "{asked}");
     assert!(!asked.contains("remember the plan"), "{asked}");
     chain.at(7, 0);
@@ -648,25 +709,136 @@ fn an_input_refused_from_the_fresh_start_too_is_given_up_with_no_further_ask() {
     assert!(!has_a_fresh_start(chain, thread));
 }
 
-#[test]
-fn input_that_comes_while_a_fresh_start_compacts_is_asked_with_the_refused_one() {
-    let world = world();
+const HEARD_SINCE: [&str; 2] = ["one more thing", "what is for lunch?"];
+
+fn holds_none_of(asked: &str, words: &[&str]) {
+    for words in words {
+        assert!(!asked.contains(words), "{words} is asked: {asked}");
+    }
+}
+
+/// One message is heard once the model refused, and one while the fresh start compacts. The refused one
+/// is asked from the summary as it returns.
+fn heard_while_the_refused_input_is_asked_again(world: &World) {
     let chain = &world.chain;
-    let thread = refused_twice(&world);
-    world.mention("m3", "one more thing");
+    let [first, second] = HEARD_SINCE;
+    world.post_owing(ADA, "general", "m2", &world.asks("and now?"));
+    chain.at(4, 0);
+    refused(chain);
+    world.post_owing(ADA, "general", "m3", &world.asks(first));
+    holds_none_of(&asks_a_turn(chain), &HEARD_SINCE);
+    chain.at(5, 0);
+    refused(chain);
+    world.post_owing(ADA, "general", "m4", &world.asks(second));
     chain.at(6, 0);
     summarized(chain, "Ada set out the plan.");
     let asked = asks_a_turn(chain);
     assert!(asked.contains("and now?"), "{asked}");
-    assert!(asked.contains("one more thing"), "{asked}");
+    holds_none_of(&asked, &HEARD_SINCE);
+}
+
+#[test]
+fn what_is_heard_once_the_model_refused_is_answered_though_that_input_is_given_up() {
+    let world = world();
+    let chain = &world.chain;
+    let thread = noted(&world);
+    heard_while_the_refused_input_is_asked_again(&world);
+    let owed = owed_lines(chain, world.agent);
+    let heard_since = &owed[1..];
+    assert_eq!(heard_since.len(), HEARD_SINCE.len());
     chain.at(7, 0);
-    model_says(
-        chain,
-        json!([{ "type": "text", "text": "Both." }]),
-        "end_turn",
-    );
-    let row = thread_row(chain, thread);
-    assert_eq!((row.asking, row.due()), (Asking::Idle, false));
+    refused(chain);
+    let told = told_where_asked(&world, thread, 7);
+    assert_eq!(told, (Status::Failed, NOT_ANSWERED.to_owned()));
+    let second = format!("harness-refused-{thread}-7-1");
+    assert_eq!(line(chain, second), None, "nobody else is told");
+    assert_eq!(owed_lines(chain, world.agent), heard_since);
+    chain.at(8, 0);
+    let asked = asks_a_turn(chain);
+    for words in HEARD_SINCE {
+        assert!(asked.contains(words), "{words} is not asked: {asked}");
+    }
+    holds_none_of(&asked, &["and now?"]);
+    assert_eq!(thread_row(chain, thread).held, 0);
+}
+
+#[test]
+fn what_is_heard_once_the_model_refused_is_asked_after_an_answer_from_the_fresh_start() {
+    let world = world();
+    let chain = &world.chain;
+    let thread = noted(&world);
+    heard_while_the_refused_input_is_asked_again(&world);
+    chain.at(7, 0);
+    answers(chain, "Here.");
+    chain.at(8, 0);
+    let asked = asks_a_turn(chain);
+    for words in HEARD_SINCE {
+        assert!(asked.contains(words), "{words} is not asked: {asked}");
+    }
+    assert_eq!(thread_row(chain, thread).held, 0);
+}
+
+#[test]
+fn a_refused_input_is_asked_from_the_fresh_start_with_what_the_conversation_runs_on() {
+    let world = world();
+    let chain = &world.chain;
+    super::network_context::told_of_a_network(chain);
+    refused_twice(&world);
+    chain.at(6, 0);
+    summarized(chain, "Ada set out the plan.");
+    let asked = asks_a_turn(chain);
+    assert!(asked.contains("A test network."), "{asked}");
+    assert!(asked.contains("and now?"), "{asked}");
+}
+
+#[test]
+fn a_conversation_closed_before_it_asks_a_refused_input_again_keeps_what_it_heard_since() {
+    let world = world();
+    let chain = &world.chain;
+    let thread = refused_twice(&world);
+    let request = asks_a_summary(chain);
+    chain.at(6, 0);
+    cut_with_no_event(chain, &request);
+    world.mention("m3", "one more thing");
+    let heard = |body: &Body| body.text().contains("one more thing");
+    assert!(!frames(chain, thread).iter().any(heard), "it waits");
+    chain
+        .submit(signed(ADA), PROGRAM, &Op::Close { thread })
+        .unwrap();
+    chain.at(8, 0);
+    assert!(frames(chain, thread).iter().any(heard), "its record has it");
+    assert_eq!(thread_row(chain, thread).held, 0);
+}
+
+#[test]
+fn an_agent_that_reads_the_conversation_is_not_shown_what_the_model_refused() {
+    use super::sight::asked_as;
+    let world = world();
+    let chain = &world.chain;
+    let thread = refused_twice(&world);
+    refused_for_good(chain, 6);
+    let ranger = super::accounts::agent_on(&world, "Ranger", MODEL, PROVIDER);
+    let whole = Query::FramesFrom {
+        thread,
+        from: 1,
+        page: PageRequest::every(),
+    };
+    let read_by = |reader: &[u8]| {
+        let Reply::Frames(page) = asked_as(&world, reader, &whole) else {
+            panic!("harness answers frames")
+        };
+        let texts = page.items.iter().map(|frame| frame.body.text());
+        texts.collect::<Vec<String>>().join("\n")
+    };
+    let by_a_person = read_by(ADA);
+    assert!(by_a_person.contains("and now?"), "{by_a_person}");
+    assert!(!by_a_person.contains(KEPT_FROM_AGENTS), "{by_a_person}");
+    for agent in [ranger, world.agent] {
+        let by_an_agent = read_by(&key_of(agent));
+        assert!(!by_an_agent.contains("and now?"), "{by_an_agent}");
+        assert!(by_an_agent.contains(KEPT_FROM_AGENTS), "{by_an_agent}");
+        assert!(by_an_agent.contains("remember the plan"), "{by_an_agent}");
+    }
 }
 
 #[test]

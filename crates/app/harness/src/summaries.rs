@@ -162,7 +162,7 @@ pub(crate) fn unanswered(
     thread: &mut ThreadRow,
     failure: Failure,
 ) -> Result<Option<Failure>, Error> {
-    crate::turns::unhold(ctx, thread)?;
+    crate::turns::hears_what_came(ctx, thread)?;
     let input_came_while_idle = crate::idle_compaction::due(ctx, thread.id) && thread.due();
     if input_came_while_idle {
         pass_over_while_idle(ctx, thread, could_not_compact(&failure.text))?;

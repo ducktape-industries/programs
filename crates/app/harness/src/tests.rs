@@ -750,6 +750,10 @@ impl World {
         self.threads()[0].id
     }
 
+    fn asks(&self, text: &str) -> String {
+        format!("<@{}> {text}", self.agent)
+    }
+
     fn mention(&self, id: &str, text: &str) -> u64 {
         self.post(ADA, "general", id, &format!("<@{}> {text}", self.agent));
         self.threads()[0].id

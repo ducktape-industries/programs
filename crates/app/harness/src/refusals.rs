@@ -1,6 +1,7 @@
 //! A turn the model refused (stop reason `refusal`) is not kept and is asked once more. Refused again, its conversation
 //! compacts and the same input is asked once from there; refused there too, or with nothing to compact, the input is given up:
-//! the model is sent a note in its place from then on (`leave_out`), and the conversation keeps it for whoever reads there.
+//! the model is sent a note in its place from then on (`leave_out`), and the conversation keeps it for the people who read there.
+//! What is heard in between is no part of that input: it waits, and is asked once the refused one is over (`holds_what_comes`).
 //! Whoever waits for its answer hears there that the conversation was shortened, or that none is coming; where no answer is
 //! owed at all, the place the conversation lives in does.
 use std::collections::BTreeMap;
@@ -11,6 +12,7 @@ use messaging_trait::message::Status;
 use messaging_trait::{Address, Notice};
 use store::{Map, Set};
 
+use crate::gists::Toolbox;
 use crate::owed::Waiting;
 use crate::state::{ACTIVITY_ORIGINS, FRAMES};
 use crate::turns::{append, give_up, unseal, withheld};
@@ -35,6 +37,7 @@ pub(crate) const SHORTENED: &str = "the model would not answer here, so this con
 // `leave_out` finds what to leave out by this notice, and every network keeps frames that hold it word for word
 pub(crate) const NOT_ANSWERED: &str = "the model would not answer the last message, so no answer to it is coming; the next message is answered as usual";
 pub(crate) const LEFT_OUT: &str = "left out of your context: the model refused to answer with it there, and whoever waited for an answer was told that none is coming";
+pub(crate) const KEPT_FROM_AGENTS: &str = "not shown to an agent: the model refused to answer with it there, and would refuse whoever reads it here as well. A person reads it whole";
 
 pub(crate) struct Told {
     lives_in: Option<Place>,
@@ -73,7 +76,7 @@ pub(crate) fn refused(
         return Ok(None);
     }
     let lives_in = lives_in(ctx, thread)?;
-    let owed = owed_for(&after_its_last_turn(ctx, thread)?);
+    let owed = owed_for(&unproven(ctx, thread)?.after);
     let compacts = !had_its_fresh_start && crate::turns::has_a_settled_prefix(ctx, thread)?;
     let (status, detail) = match compacts {
         true => {
@@ -87,6 +90,7 @@ pub(crate) fn refused(
         false => {
             append(ctx, thread, Body::Notice { text: refusal })?;
             give_up(ctx, thread, NOT_ANSWERED.to_owned())?;
+            leave_out(ctx, thread)?;
             (Status::Failed, NOT_ANSWERED)
         }
     };
@@ -101,6 +105,13 @@ pub(crate) fn refused(
 fn asks_again(ctx: &ExecCtx, thread: &mut ThreadRow, text: String) -> Result<(), Error> {
     append(ctx, thread, Body::Notice { text: text.clone() })?;
     crate::usage::model_retried(ctx, thread, &text)
+}
+
+/// Whether an input the model refused is asked again. What is heard meanwhile waits: asked along with it, it
+/// would be given up with it, though the model never refused it.
+pub(crate) fn holds_what_comes(ctx: &QueryCtx, thread: &ThreadRow) -> bool {
+    let was_refused = REFUSED_ONCE.has(ctx, &thread.id) || FRESH_STARTS.has(ctx, &thread.id);
+    was_refused && thread.due()
 }
 
 pub(crate) fn compacts(ctx: &QueryCtx, thread: u64) -> Result<bool, Error> {
@@ -124,18 +135,28 @@ pub(crate) fn gave_up(notice: &str) -> bool {
     notice == NOT_ANSWERED
 }
 
-/// What came after the last turn the model ended itself, newest first. That turn shows that the model
-/// takes all that stands before it; which of these it refuses, when it refuses, nothing says.
-fn after_its_last_turn(ctx: &QueryCtx, thread: &ThreadRow) -> Result<Vec<Frame>, Error> {
+/// The last turn the model ended itself and what came after it, newest first. That turn shows that the
+/// model takes all that stands before it. Which of these it refuses, when it refuses, nothing says, and the
+/// turn is one of them: the model wrote it, and was never asked with it since.
+struct Unproven {
+    turn: Option<Frame>,
+    after: Vec<Frame>,
+}
+
+fn unproven(ctx: &QueryCtx, thread: &ThreadRow) -> Result<Unproven, Error> {
     let mut back = FRAMES.back_from(thread.id, thread.frames);
     let mut after = Vec::new();
     while let Some(frame) = back.next(ctx)? {
-        if frame.seq < thread.base || ended_by_the_model(&frame.body) {
+        if frame.seq < thread.base {
             break;
+        }
+        if ended_by_the_model(&frame.body) {
+            let turn = Some(frame);
+            return Ok(Unproven { turn, after });
         }
         after.push(frame);
     }
-    Ok(after)
+    Ok(Unproven { turn: None, after })
 }
 
 fn owed_for(refused: &[Frame]) -> Vec<u64> {
@@ -154,12 +175,23 @@ pub(crate) fn is_given_up(body: &Body) -> bool {
     matches!(body, Body::Notice { text } if gave_up(text))
 }
 
-/// Marks what the model refused for good, before a request is made of the conversation: all it was
-/// asked after its last turn, up to the newest input given up as refused.
+/// Marks what the model refused for good, as an input is given up and before a request is made of the
+/// conversation: all it was asked after its last turn, up to the newest input given up as refused, and that
+/// turn itself. An input that is what the turn's calls brought goes without the turn's words from the fresh
+/// start on, so that only the input is left to refuse.
 pub(crate) fn leave_out(ctx: &ExecCtx, thread: &mut ThreadRow) -> Result<(), Error> {
-    let after = after_its_last_turn(ctx, thread)?.into_iter();
-    let given_up = after.skip_while(|frame| !is_given_up(&frame.body));
-    for frame in given_up.filter(|frame| may_be_refused(&frame.body)) {
+    let Unproven { turn, after } = unproven(ctx, thread)?;
+    let after = after.into_iter();
+    let given_up: Vec<Frame> = after
+        .skip_while(|frame| !is_given_up(&frame.body))
+        .collect();
+    let gives_up = !given_up.is_empty();
+    let starts_afresh = FRESH_STARTS.get(ctx, &thread.id)? == Some(FreshStart::Compacted);
+    let doubted = turn.filter(|turn| {
+        gives_up || (starts_afresh && goes_on_from_its_calls(ctx, thread, &turn.body))
+    });
+    let left_out = given_up.into_iter().chain(doubted);
+    for frame in left_out.filter(|frame| may_be_refused(&frame.body)) {
         let key = (thread.id, frame.seq);
         if REFUSED.has(ctx, &key) {
             continue;
@@ -170,6 +202,15 @@ pub(crate) fn leave_out(ctx: &ExecCtx, thread: &mut ThreadRow) -> Result<(), Err
         }
     }
     Ok(())
+}
+
+/// Whether the turn was a step of the agent's work. One it ended on, by its text or by a post, is its answer,
+/// and what a person says next often speaks of it.
+fn goes_on_from_its_calls(ctx: &QueryCtx, thread: &ThreadRow, turn: &Body) -> bool {
+    match turn {
+        Body::Turn { said, .. } => !Toolbox::of_agent(ctx, thread).ends(said),
+        _ => false,
+    }
 }
 
 fn ended_by_the_model(body: &Body) -> bool {
@@ -195,16 +236,19 @@ fn may_be_refused(body: &Body) -> bool {
 /// The frame as its agent may read it, whether it is sent to the model or looked up by it.
 pub(crate) fn readable(ctx: &QueryCtx, thread: u64, frame: Frame) -> Frame {
     match REFUSED.has(ctx, &(thread, frame.seq)) {
-        true => left_out(frame),
+        true => left_out(frame, LEFT_OUT),
         false => frame,
     }
 }
 
-pub(crate) fn left_out(frame: Frame) -> Frame {
+pub(crate) fn left_out(frame: Frame, note: &str) -> Frame {
     let body = match frame.body {
-        Body::Heard { items } => Body::Heard {
-            items: items.into_iter().map(without_its_words).collect(),
-        },
+        Body::Heard { items } => {
+            let items = items.into_iter().map(|told| without_its_words(told, note));
+            Body::Heard {
+                items: items.collect(),
+            }
+        }
         Body::Turn {
             model,
             config,
@@ -213,7 +257,7 @@ pub(crate) fn left_out(frame: Frame) -> Frame {
             usage,
         } => match only_its_calls(said) {
             said if said.is_empty() => Body::Notice {
-                text: LEFT_OUT.to_owned(),
+                text: note.to_owned(),
             },
             said => Body::Turn {
                 model,
@@ -223,13 +267,13 @@ pub(crate) fn left_out(frame: Frame) -> Frame {
                 usage,
             },
         },
-        body => withheld(body, LEFT_OUT.to_owned()),
+        body => withheld(body, note.to_owned()),
     };
     Frame { body, ..frame }
 }
 
-fn without_its_words(mut told: HeardInput) -> HeardInput {
-    told.envelope.text = LEFT_OUT.to_owned();
+fn without_its_words(mut told: HeardInput, note: &str) -> HeardInput {
+    told.envelope.text = note.to_owned();
     told.envelope.names = None;
     told.via = match told.via {
         Via::Owed { wait, .. } => wait.map_or(Via::Heard, |wait| Via::Wait { wait }),

@@ -7,7 +7,7 @@ pub(crate) use ::programs_contract::by_the_vote_or_the_names_holder;
 use borsh::{BorshDeserialize, BorshSchema, BorshSerialize};
 
 use crate::agents::Agent;
-use crate::turns::continue_turn;
+use crate::turns::goes_with_the_request;
 use crate::{Body, ThreadRow};
 use identity_contract::AccountNumber;
 use store::{Item, Map};
@@ -111,7 +111,7 @@ pub(crate) fn tell(ctx: &ExecCtx, thread: &mut ThreadRow, agent: &Agent) -> Resu
     let Some(notice) = notice else {
         return Ok(());
     };
-    continue_turn(ctx, thread, Body::Harness { notice }, Vec::new())
+    goes_with_the_request(ctx, thread, Body::Harness { notice })
 }
 
 pub(crate) fn forget(ctx: &ExecCtx, thread: u64) {

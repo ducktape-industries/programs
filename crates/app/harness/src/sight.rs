@@ -2,7 +2,8 @@
 //! `resource` trait's `Access`), and work asked there is read by the same people
 //! (`private_work.rs`): everyone else is told that it went on, when and with which tools, and one
 //! line stands where its words are. The chain holds them unsealed, so this hides them from a screen
-//! and keeps no secret.
+//! and keeps no secret. An agent reads a line in place of what a model refused for good too, since its
+//! own would refuse it as well.
 use std::cell::{OnceCell, RefCell};
 use std::collections::BTreeMap;
 
@@ -15,6 +16,7 @@ use serde_json::{Value, json};
 use crate::gathered::{GATHER, calls_of};
 use crate::post_input::{self, Destination, PostInput};
 use crate::private_work::{self, HANDOFF_FROM, Places};
+use crate::refusals::{KEPT_FROM_AGENTS, REFUSED, left_out};
 use crate::state::{BOOKINGS, TOPICS};
 use crate::threads::lasting;
 use crate::tools;
@@ -33,6 +35,7 @@ pub(crate) fn readers(ctx: &QueryCtx, at: &Resource) -> Result<Option<Readers>, 
 pub(crate) struct Sight<'a> {
     ctx: &'a QueryCtx,
     reads: OnceCell<Reading>,
+    is_an_agent: OnceCell<bool>,
     places: RefCell<BTreeMap<Resource, bool>>,
 }
 
@@ -41,6 +44,7 @@ impl<'a> Sight<'a> {
         Sight {
             ctx,
             reads: OnceCell::new(),
+            is_an_agent: OnceCell::new(),
             places: RefCell::default(),
         }
     }
@@ -55,6 +59,18 @@ impl<'a> Sight<'a> {
     fn reads(&self) -> Reading {
         let asked = || self.ctx.reading().unwrap_or(Reading::Account(None));
         *self.reads.get_or_init(asked)
+    }
+
+    /// Whether a model reads it, which would refuse its own agent over what another one refused.
+    fn is_an_agent(&self) -> Result<bool, Error> {
+        if let Some(known) = self.is_an_agent.get() {
+            return Ok(*known);
+        }
+        let is_one = match self.reads() {
+            Reading::Account(Some(reader)) => crate::posted::takes_turns(self.ctx, reader)?,
+            Reading::Account(None) | Reading::Chain => false,
+        };
+        Ok(*self.is_an_agent.get_or_init(|| is_one))
     }
 
     fn may_read(&self, at: &Resource) -> bool {
@@ -214,13 +230,22 @@ impl Seen<'_> {
 
     pub(crate) fn frame(&self, frame: Frame) -> Result<Frame, Error> {
         if self.sees_all() {
-            return Ok(frame);
+            return self.without_what_was_refused(frame);
         }
         let places = private_work::of_frame(self.sight.ctx, self.thread, &frame)?;
         let told_of = private_work::of_unheard(self.sight.ctx, self.thread, &frame.body)?;
         let is_seen = self.sees_each(places) && told_of.is_some_and(|at| self.sees_each(at));
+        let frame = self.without_what_was_refused(frame)?;
         let body = self.body(frame.body, is_seen)?;
         Ok(Frame { body, ..frame })
+    }
+
+    fn without_what_was_refused(&self, frame: Frame) -> Result<Frame, Error> {
+        let was_refused = REFUSED.has(self.sight.ctx, &(self.thread, frame.seq));
+        Ok(match was_refused && self.sight.is_an_agent()? {
+            true => left_out(frame, KEPT_FROM_AGENTS),
+            false => frame,
+        })
     }
 
     pub(crate) fn held(&self, body: Body) -> Result<Body, Error> {

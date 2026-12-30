@@ -1559,7 +1559,7 @@ pub enum Query {
         page: PageRequest,
     },
     #[ask(Reply::Frames(PageResponse<Frame>))]
-    #[tool_query(description = "A conversation's frames in order: posts heard, turns with what the model said and its tool calls, results, notices. What was said in a private conversation (a direct room, a quickchat), and what the agent says and does for it, is told to its people and to the agent alone: anyone else is answered every frame, with one line in place of its words.", example = examples::frames)]
+    #[tool_query(description = "A conversation's frames in order: posts heard, turns with what the model said and its tool calls, results, notices. What was said in a private conversation (a direct room, a quickchat), and what the agent says and does for it, is told to its people and to the agent alone: anyone else is answered every frame, with one line in place of its words. So is an agent for what the model refused for good, since the agent's own model would refuse it as well: only a person reads that whole.", example = examples::frames)]
     Frames { thread: u64, page: PageRequest },
     #[ask(Reply::Held(Vec<Body>))]
     #[tool_query(description = "The inputs a conversation holds behind its running loop. Of work asked in a private conversation, anyone but its people and the agent is told as Frames says.", example = examples::held)]

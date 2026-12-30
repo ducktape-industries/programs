@@ -154,6 +154,19 @@ pub(crate) fn continue_turn(
     say_from_input(ctx, thread, body, pictures, None, true)
 }
 
+/// Harness's own word on what a request runs on goes into that very request, as it is made. Only the
+/// continuation of a paused turn has no room for it.
+pub(crate) fn goes_with_the_request(
+    ctx: &ExecCtx,
+    thread: &mut ThreadRow,
+    body: Body,
+) -> Result<(), Error> {
+    match thread.paused() {
+        true => hold(ctx, thread, body, Vec::new(), None, true),
+        false => take(ctx, thread, body, Vec::new(), None, true),
+    }
+}
+
 fn say_from_input(
     ctx: &ExecCtx,
     thread: &mut ThreadRow,
@@ -167,17 +180,37 @@ fn say_from_input(
         Body::Light { .. } => None,
         _ => activity,
     };
-    let looping = thread.asking != Asking::Idle || thread.paused();
-    let scoped_input = activity.is_some() || body.heard_input();
-    let consumed_input = scoped_input && !looping;
-    if consumed_input {
+    let waits = thread.asking != Asking::Idle || holds_what_comes(ctx, thread);
+    match waits {
+        true => hold(ctx, thread, body, pictures, activity, continuation),
+        false => take(ctx, thread, body, pictures, activity, continuation),
+    }
+}
+
+fn take(
+    ctx: &ExecCtx,
+    thread: &mut ThreadRow,
+    body: Body,
+    pictures: Vec<Picture>,
+    activity: Option<String>,
+    continuation: bool,
+) -> Result<(), Error> {
+    if activity.is_some() || body.heard_input() {
         crate::public_activity::input(ctx, thread, activity.as_deref(), continuation)?;
     }
-    if !looping {
-        append(ctx, thread, body)?;
-        pictures::keep(ctx, thread.id, thread.frames, pictures);
-        return Ok(());
-    }
+    append(ctx, thread, body)?;
+    pictures::keep(ctx, thread.id, thread.frames, pictures);
+    Ok(())
+}
+
+fn hold(
+    ctx: &ExecCtx,
+    thread: &mut ThreadRow,
+    body: Body,
+    pictures: Vec<Picture>,
+    activity: Option<String>,
+    continuation: bool,
+) -> Result<(), Error> {
     pictures::hold(ctx, thread.id, thread.held, pictures);
     HELD.put(ctx, &(thread.id, thread.held), &body)?;
     if let Some(place) = activity {
@@ -193,12 +226,21 @@ fn say_from_input(
     Ok(())
 }
 
-pub(crate) fn settle(ctx: &ExecCtx, thread: &mut ThreadRow) -> Result<(), Error> {
-    // input held behind a paused turn would sit between a server tool's use and its result, which
-    // the continuation carries: it waits until the continuation is answered
-    if !thread.paused() {
-        unhold(ctx, thread)?;
+/// Whether what is heard now waits though nothing is asked this moment. Behind a paused turn it would sit
+/// between a server tool's use and its result, which the continuation carries.
+fn holds_what_comes(ctx: &QueryCtx, thread: &ThreadRow) -> bool {
+    thread.paused() || crate::refusals::holds_what_comes(ctx, thread)
+}
+
+pub(crate) fn hears_what_came(ctx: &ExecCtx, thread: &mut ThreadRow) -> Result<(), Error> {
+    match holds_what_comes(ctx, thread) {
+        true => Ok(()),
+        false => unhold(ctx, thread),
     }
+}
+
+pub(crate) fn settle(ctx: &ExecCtx, thread: &mut ThreadRow) -> Result<(), Error> {
+    hears_what_came(ctx, thread)?;
     let finished = thread.last_stop != Some(Stop::ToolUse);
     let clear_activity_tools = thread.open_calls == 0 && finished;
     if clear_activity_tools {
@@ -582,7 +624,7 @@ fn told_withheld(items: Vec<crate::HeardInput>, note: String) -> Vec<crate::Hear
 /// The frame as the model is sent it: a note where it was refused, or is too large to take whole.
 pub(crate) fn shown(ctx: &QueryCtx, thread: u64, frame: Frame) -> Frame {
     if crate::refusals::REFUSED.has(ctx, &(thread, frame.seq)) {
-        return crate::refusals::left_out(frame);
+        return crate::refusals::left_out(frame, crate::refusals::LEFT_OUT);
     }
     if !WITHHELD.has(ctx, &(thread, frame.seq)) {
         return frame;
@@ -833,6 +875,7 @@ pub(crate) fn unseal(thread: &mut ThreadRow) {
 
 pub(crate) fn let_go(ctx: &ExecCtx, thread: &mut ThreadRow) -> Result<(), Error> {
     crate::failures::cleared(ctx, thread)?;
+    hears_what_came(ctx, thread)?;
     PAIRED_WITH_SETTLED_RECEIPTS.remove(ctx, &thread.id);
     SPLICES_CHECKED.remove(ctx, &thread.id);
     crate::optional_compaction::cleared(ctx, thread.id);
@@ -1253,9 +1296,9 @@ fn may_ask(thread: &ThreadRow) -> bool {
 fn claim(ctx: &ExecCtx, id: u64, tried: &Tried) -> Result<Option<Step>, Error> {
     let mut thread = thread(ctx, id)?;
     // a paused turn that ended without its continuation (given up, refused) lets its held input go
-    let left_held = thread.asking == Asking::Idle && !thread.paused() && thread.held > 0;
+    let left_held = thread.asking == Asking::Idle && thread.held > 0;
     if left_held {
-        unhold(ctx, &mut thread)?;
+        hears_what_came(ctx, &mut thread)?;
         THREADS.put(ctx, &id, &thread);
     }
     let cut_off = voices::cut_off(ctx, id)?;
