@@ -9,7 +9,6 @@ pub mod envelope;
 mod examples;
 pub mod gathered;
 mod gist;
-pub mod known_providers;
 mod let_go;
 mod live_reply;
 mod meter;
@@ -77,8 +76,8 @@ pub use usage::{
 };
 pub use wire::{
     CALL_CLOSED_EARLY, CALL_MAY_RUN, EndOf, ReadInput, SYSTEM_CHANGED, SYSTEM_RESTORED, end_told,
-    fold, harness_model, heard_words, json_head, messages_head, messages_model, model_changes,
-    notice_words, said_in, summary_head, summary_words,
+    fold, harness_model, heard_words, json_head, model_changes, notice_words, said_in,
+    summary_head, summary_words,
 };
 
 pub const PROGRAM: &str = "ducktape-industries/harness";
@@ -1420,6 +1419,8 @@ pub struct Answerer {
     pub seq: u64,
     pub service: String,
     pub account: Option<String>,
+    /// The provider's own name for the account's organization, which only turns from while harness still
+    /// read one provider's header for it carry.
     pub organization: Option<String>,
     pub moved: bool,
 }

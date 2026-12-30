@@ -13,8 +13,6 @@ use crate::resume::header;
 use crate::state::{ANSWERED, PICKS, PREFERRED, Pick, ROUTES, THREADS};
 use crate::{Answerer, Route, Routed, ThreadRow};
 
-const ORGANIZATION: &str = "anthropic-organization-id";
-
 pub(crate) fn route(ctx: &QueryCtx, thread: u64) -> Result<Option<Route>, Error> {
     ROUTES.get(ctx, &thread)
 }
@@ -97,12 +95,10 @@ pub(crate) fn heard(ctx: &ExecCtx, thread: u64, response: &http::Response) {
     let Some(mut pick) = PICKS.get(ctx, &thread).ok().flatten() else {
         return;
     };
-    let named = |name: &str| {
-        let value = header(response, name).filter(|value| !value.is_empty());
-        value.map(str::to_owned)
-    };
-    pick.label = named(model_wire::budget::ACCOUNT);
-    pick.organization = named(ORGANIZATION);
+    let account = header(response, model_wire::budget::ACCOUNT);
+    pick.label = account
+        .filter(|account| !account.is_empty())
+        .map(str::to_owned);
     PICKS.put(ctx, &thread, &pick);
 }
 

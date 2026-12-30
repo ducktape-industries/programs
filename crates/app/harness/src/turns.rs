@@ -452,15 +452,14 @@ fn grouped(frames: impl IntoIterator<Item = Frame>) -> Vec<Group> {
     groups
 }
 
-fn summary_part(ctx: &ExecCtx, thread: &ThreadRow, wire: Wire) -> Result<Option<BlobId>, Error> {
+fn summary_part(ctx: &ExecCtx, thread: &ThreadRow) -> Result<Option<BlobId>, Error> {
     let Some(seq) = thread.summary else {
         return Ok(None);
     };
     let (written, block) = summary_written(ctx, thread.id, seq)?;
-    let text = wire::summary_words(written, &block);
     let answerer = ANSWERED.get(ctx, &(thread.id, seq))?;
     let by = answerer.map(|by| (by.service, by.account));
-    let summary = wire::summary(wire, written, &block, &text, by);
+    let summary = wire::summary(written, &block, by);
     Ok(Some(put_on(ctx, thread.id, b"summary", summary)?))
 }
 
@@ -480,11 +479,8 @@ pub(crate) fn summary_words(ctx: &ExecCtx, thread: u64, seq: u64) -> Result<Stri
     Ok(wire::summary_words(written, &block))
 }
 
-fn lanes(ctx: &ExecCtx, thread: u64, wire: Wire, frames: &[Frame]) -> Result<Lanes, Error> {
+fn lanes(ctx: &ExecCtx, thread: u64, frames: &[Frame]) -> Result<Lanes, Error> {
     let mut lanes = Lanes::new();
-    if !matches!(wire, Wire::Harness | Wire::Adapted) {
-        return Ok(lanes);
-    }
     for frame in frames
         .iter()
         .filter(|frame| frame.body.role() == Some(Role::Assistant))
@@ -675,8 +671,8 @@ fn seal(ctx: &ExecCtx, thread: &mut ThreadRow, turn: &Turn) -> Result<Option<Vec
             .max()
             .unwrap_or_default();
         let beside = beside(ctx, thread.id, &frames, asked)?;
-        let lanes = lanes(ctx, thread.id, wire, &frames)?;
-        let message = wire::message(wire, role, &frames, &beside, &lanes, opens(thread), false);
+        let lanes = lanes(ctx, thread.id, &frames)?;
+        let message = wire::message(role, &frames, &beside, &lanes, opens(thread));
         let at = (thread.id, thread.sealed);
         let line = sealed_line(thread.sealed);
         if SEALED.has(ctx, &at) {
@@ -816,7 +812,7 @@ fn sealed_blobs(
 fn opening(ctx: &ExecCtx, thread: &ThreadRow, turn: &Turn) -> Result<Vec<BlobId>, Error> {
     crate::asked_with::note(ctx, thread, &turn.opening.parts)?;
     let mut parts = turn.opening.parts.clone();
-    parts.extend(summary_part(ctx, thread, turn.asked.wire)?);
+    parts.extend(summary_part(ctx, thread)?);
     Ok(parts)
 }
 
@@ -865,7 +861,6 @@ fn reseal(ctx: &ExecCtx, thread: &mut ThreadRow, asked: &Asked) -> Result<(), Er
 }
 
 fn turn_parts(ctx: &ExecCtx, thread: &mut ThreadRow, turn: &Turn) -> Result<Vec<BlobId>, Error> {
-    let wire = turn.asked.wire;
     let Some(held) = seal(ctx, thread, turn)? else {
         return Err(wrong_state(
             "a thread with nothing said asks no model: send a message before asking the model",
@@ -879,12 +874,9 @@ fn turn_parts(ctx: &ExecCtx, thread: &mut ThreadRow, turn: &Turn) -> Result<Vec<
     for (index, (role, frames)) in held.iter().enumerate() {
         let beside = beside(ctx, thread.id, frames, &turn.asked)?;
         marks.extend(pictures::marks(&beside.looks));
-        let lanes = lanes(ctx, thread.id, wire, frames)?;
+        let lanes = lanes(ctx, thread.id, frames)?;
         let first = index == 0 && opens(thread);
-        let closing = index + 1 == held.len();
-        last.push_str(&wire::message(
-            wire, *role, frames, &beside, &lanes, first, closing,
-        ));
+        last.push_str(&wire::message(*role, frames, &beside, &lanes, first));
     }
     marks.extend(read_marks(&tail(ctx, thread)?));
     parts.extend(last_parts(ctx, thread.id, last, &marks)?);
@@ -903,9 +895,8 @@ fn news_parts(
     if news.is_empty() {
         return Ok(None);
     }
-    let wire = turn.asked.wire;
     let beside = beside(ctx, thread.id, &news, &turn.asked)?;
-    let message = wire::message(wire, Role::User, &news, &beside, &Lanes::new(), true, true);
+    let message = wire::message(Role::User, &news, &beside, &Lanes::new(), true);
     let mut marks = read_marks(&news);
     marks.extend(pictures::marks(&beside.looks));
     crate::asked_with::note(ctx, thread, &turn.opening.parts)?;
@@ -927,7 +918,7 @@ fn last_parts(
 
 fn close_part(ctx: &ExecCtx, asked: &Asked) -> Result<BlobId, Error> {
     let target = asked.target();
-    let close = wire::close(asked.wire, &target);
+    let close = wire::close(&target);
     put_constant(ctx, b"close", asked.wire, &target, close)
 }
 
@@ -1008,11 +999,11 @@ fn summarize_parts(
     let instruction = crate::prompts::compaction_instruction(ctx, thread.agent)?;
     let tail = match instruction.as_deref() {
         Some(instruction) => {
-            let summarize = wire::summarize_with_instruction(wire, &target, instruction);
+            let summarize = wire::summarize(&target, instruction);
             put_on(ctx, thread.id, b"summary-tail", summarize)?
         }
         None => {
-            let summarize = wire::summarize(wire, &target);
+            let summarize = wire::close(&target);
             put_constant(ctx, b"summarize", wire, &target, summarize)?
         }
     };
@@ -1149,7 +1140,7 @@ async fn rejoined(ctx: &Ctx, id: u64, rejoin: resume::Rejoin) -> Result<Calls, E
         resume::Rejoin::Turn { upto, config, cut } => {
             let heard = heard_again(ctx, id, config).await?;
             let answer = heard.unwrap_or_else(|| Err(Failure::lost(cut)));
-            answered_turn(ctx, id, upto, config, Wire::Harness, answer).await
+            answered_turn(ctx, id, upto, config, answer).await
         }
         resume::Rejoin::Summary {
             through,
@@ -1631,7 +1622,7 @@ fn largest_unseen(
     for frame in unseen {
         let one = std::slice::from_ref(&frame);
         let none = Beside::default();
-        let message = wire::message(wire, Role::User, one, &none, &Lanes::new(), true, false);
+        let message = wire::message(Role::User, one, &none, &Lanes::new(), true);
         let read = match &frame.body {
             Body::Read { len, .. } => *len,
             _ => 0,
@@ -1659,7 +1650,7 @@ fn crowded(context: Context, window: Option<u64>, max_tokens: u32, threshold: Op
 
 async fn learn(ctx: &Ctx, id: u64, asked: Asked, model: Reach) -> Result<(), Error> {
     crate::threads::model_called(ctx, id, "metadata");
-    let head = wire::model_head(asked.wire, &model.name);
+    let head = wire::model_head(&model.name);
     let answer = call_model(
         ctx,
         &asked,
@@ -1671,12 +1662,12 @@ async fn learn(ctx: &Ctx, id: u64, asked: Asked, model: Reach) -> Result<(), Err
     .await;
     let mut thread = thread(ctx, id)?;
     let read = answer.and_then(|response| {
-        let read = wire::learned(asked.wire, &response);
+        let read = wire::learned(&response);
         read.map_err(|text| Failure::answered(text, &response))
     });
     let again = match read {
-        Ok(read) => {
-            let window = read.window.map_or(Window::Unreported, Window::Tokens);
+        Ok(window) => {
+            let window = window.map_or(Window::Unreported, Window::Tokens);
             providers::learned(ctx, &model, window);
             None
         }
@@ -1718,7 +1709,7 @@ async fn compact(
     parts: Vec<BlobId>,
 ) -> Result<(), Error> {
     crate::threads::model_called(ctx, id, "summary");
-    let head = wire::summary_head(asked.wire);
+    let head = wire::summary_head();
     let delivery = Delivery::Events {
         deliver: streamed_as(id),
     };
@@ -1735,7 +1726,7 @@ async fn compacted(
 ) -> Result<(), Error> {
     let mut thread = thread(ctx, id)?;
     let read = answer.map(|response| {
-        let read = crate::summaries::read(ctx, id, wire, &response);
+        let read = crate::summaries::read(ctx, id, &response);
         (read, response)
     });
     let mut again = None;
@@ -1835,11 +1826,11 @@ async fn ask(
     parts: Vec<BlobId>,
 ) -> Result<Calls, Error> {
     crate::threads::model_called(ctx, id, "");
-    let mut head = wire::turn_head(asked.wire);
+    let mut head = wire::turn_head();
     let forming = crate::heard_live::forming(ctx, id)?;
-    head.headers.extend(wire::forming(asked.wire, &forming));
+    head.headers.push(forming.header());
     let answer = call_model(ctx, &asked, head, parts, delivered(id), Some("")).await;
-    answered_turn(ctx, id, upto, asked.config, asked.wire, answer).await
+    answered_turn(ctx, id, upto, asked.config, answer).await
 }
 
 async fn answered_turn(
@@ -1847,12 +1838,10 @@ async fn answered_turn(
     id: u64,
     upto: u64,
     config: BlobId,
-    wire: Wire,
     answer: Result<http::Response, Failure>,
 ) -> Result<Calls, Error> {
-    let read = |partial: Option<Partial>| {
-        answer.and_then(|response| read_answer(wire, &response, partial))
-    };
+    let read =
+        |partial: Option<Partial>| answer.and_then(|response| read_answer(&response, partial));
     conclude(ctx, id, upto, config, read).await
 }
 
@@ -1878,11 +1867,7 @@ pub(crate) async fn conclude(
     Ok(calls)
 }
 
-fn read_answer(
-    wire: Wire,
-    response: &http::Response,
-    partial: Option<Partial>,
-) -> Result<Answered, Failure> {
+fn read_answer(response: &http::Response, partial: Option<Partial>) -> Result<Answered, Failure> {
     let stream_ended = response.status == 200 && response.body.is_empty();
     let streamed = partial.filter(|partial| stream_ended && partial.next_seq > 0);
     match streamed {
@@ -1890,7 +1875,7 @@ fn read_answer(
             Answered::Failed(text) => Err(Failure::broke(text)),
             answered => Ok(answered),
         },
-        None => match wire::answered(wire, response) {
+        None => match wire::answered(response) {
             Answered::Failed(text) => Err(Failure::answered(text, response)),
             answered => Ok(answered),
         },

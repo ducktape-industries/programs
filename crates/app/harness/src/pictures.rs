@@ -21,7 +21,28 @@ use crate::state::{
 };
 use crate::tools::files::{chunks, hold_chunks, read_here, resolved, stat};
 use crate::turns::held_on;
-use crate::{Frame, PART, ThreadRow, Wire, wire};
+use crate::{Frame, PART, ThreadRow, Wire};
+
+// The least that any provider asked so far takes of one image, so that a conversation can move between them.
+const MOST_BASE64: u64 = 5 * 1024 * 1024;
+const LONGEST_SIDE: u32 = 8000;
+pub(crate) const LONGEST_SIDE_LOOKED_AT: u32 = 1568;
+
+fn fits_a_request(size: u64) -> Result<(), String> {
+    match size.div_ceil(3).saturating_mul(4) <= MOST_BASE64 {
+        true => Ok(()),
+        false => Err("too large to show: an image may be at most 5 MB as base64".to_owned()),
+    }
+}
+
+fn fits_a_side(width: u32, height: u32) -> Result<(), String> {
+    match width.max(height) <= LONGEST_SIDE {
+        true => Ok(()),
+        false => Err(format!(
+            "{width}×{height} px, too large to show: an image may be at most {LONGEST_SIDE} px on a side"
+        )),
+    }
+}
 
 #[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
 pub struct Picture {
@@ -453,7 +474,7 @@ fn shown_unread(ctx: &ExecCtx, thread: u64, wire: Wire, at: &Unshown) -> Result<
         return Ok(false);
     };
     let side = (width, height);
-    if !taken_whole(wire, side, size) {
+    if !taken_whole(side, size) {
         return Ok(false);
     }
     let media = Format::Jpeg.media();
@@ -669,17 +690,11 @@ pub(crate) fn leave_out(
     keep_words(ctx, key, wire, pdf.index, text)
 }
 
-// what `Look` answers: what the model on `wire` is shown of one picture a conversation keeps
-pub(crate) fn looked(
-    ctx: &QueryCtx,
-    thread: u64,
-    seq: u64,
-    index: u64,
-    wire: Wire,
-) -> Result<Vec<u8>, Error> {
+// what `Look` answers: what a model is shown of one picture a conversation keeps
+pub(crate) fn looked(ctx: &QueryCtx, thread: u64, seq: u64, index: u64) -> Result<Vec<u8>, Error> {
     let pictures = PICTURES.get(ctx, &(thread, seq))?.unwrap_or_default();
     let seen = match usize::try_from(index).ok().and_then(|at| pictures.get(at)) {
-        Some(picture) => look(ctx, thread, wire, picture),
+        Some(picture) => look(ctx, thread, picture),
         None => Seen::Words(format!(
             "picture {index} of frame {seq}: not shown, as conversation {thread} no longer keeps it"
         )),
@@ -827,10 +842,10 @@ fn kept_look(
     }))
 }
 
-fn look(ctx: &QueryCtx, thread: u64, wire: Wire, picture: &Picture) -> Seen {
+fn look(ctx: &QueryCtx, thread: u64, picture: &Picture) -> Seen {
     let label = picture.label();
     let words = |why: String| Seen::Words(format!("{label}: not shown, {why}"));
-    let (file, read_at_head) = match source(ctx, thread, wire, picture) {
+    let (file, read_at_head) = match source(ctx, thread, picture) {
         Ok(read) => read,
         Err(why) => return words(why),
     };
@@ -849,7 +864,7 @@ fn look(ctx: &QueryCtx, thread: u64, wire: Wire, picture: &Picture) -> Seen {
         let said = format!("{}, {}{read}", model_wire::PDF, amount(size));
         return as_it_is(model_wire::PDF, said);
     }
-    let image = match image(wire, &file.bytes) {
+    let image = match image(&file.bytes) {
         Ok(image) => image,
         Err(why) => return words(why),
     };
@@ -898,16 +913,11 @@ struct Copied {
     transparency_on_white: bool,
 }
 
-fn source(
-    ctx: &QueryCtx,
-    thread: u64,
-    wire: Wire,
-    picture: &Picture,
-) -> Result<(File, bool), String> {
+fn source(ctx: &QueryCtx, thread: u64, picture: &Picture) -> Result<(File, bool), String> {
     match &picture.source {
         PictureSource::File { path, snapshot }
         | PictureSource::PlainJpeg { path, snapshot, .. } => {
-            file(ctx, thread, path, snapshot, &decoding_limits(wire))
+            file(ctx, thread, path, snapshot, &decoding_limits())
         }
         PictureSource::Blob { .. } => Err("it was taken before screenshots were sealed".into()),
         PictureSource::Sealed { .. } => {
@@ -926,12 +936,12 @@ fn codec(format: Format) -> ImageFormat {
     }
 }
 
-fn image(wire: Wire, file: &[u8]) -> Result<Image, String> {
-    let limits = decoding_limits(wire);
+fn image(file: &[u8]) -> Result<Image, String> {
+    let limits = decoding_limits();
     let size = file.len() as u64;
     let format = format(file).ok_or("it is not a png, jpeg, gif or webp image")?;
     if let Some((width, height)) = dimensions(file, format) {
-        wire::image_side(wire, width, height)?;
+        fits_a_side(width, height)?;
     }
     let mut reader = ::image::ImageReader::with_format(Cursor::new(file), codec(format));
     reader.limits(limits);
@@ -942,16 +952,16 @@ fn image(wire: Wire, file: &[u8]) -> Result<Image, String> {
         )
     })?;
     let side = (decoded.width(), decoded.height());
-    let copy = match (format, taken_whole(wire, side, size)) {
+    let copy = match (format, taken_whole(side, size)) {
         (Format::Jpeg, true) => None,
         (_, as_it_is) => {
-            let copy = copied(wire, &decoded)?;
+            let copy = copied(&decoded)?;
             let spares_much = (copy.bytes.len() as u64) < size / 2;
             (!as_it_is || spares_much).then_some(copy)
         }
     };
     let sent = copy.as_ref().map_or(size, |copy| copy.bytes.len() as u64);
-    wire::image_size(wire, sent).map_err(|why| format!("{}, {why}", amount(sent)))?;
+    fits_a_request(sent).map_err(|why| format!("{}, {why}", amount(sent)))?;
     Ok(Image { format, side, copy })
 }
 
@@ -1006,11 +1016,10 @@ fn fits(size: u64, limits: &::image::Limits) -> Result<(), String> {
     }
 }
 
-fn decoding_limits(wire: Wire) -> ::image::Limits {
-    let side = wire::longest_image_side_taken(wire);
+fn decoding_limits() -> ::image::Limits {
     let mut limits = ::image::Limits::default();
-    limits.max_image_width = Some(side);
-    limits.max_image_height = Some(side);
+    limits.max_image_width = Some(LONGEST_SIDE);
+    limits.max_image_height = Some(LONGEST_SIDE);
     limits
 }
 
@@ -1018,13 +1027,13 @@ fn decoding_limits(wire: Wire) -> ::image::Limits {
 // network holds the file's bytes already, so a request then names the file as it is: a copy is another blob
 // for every member, and a second loss on a JPEG. Only of another format is one made that is under half the
 // file.
-fn taken_whole(wire: Wire, (width, height): (u32, u32), size: u64) -> bool {
-    let looked_at = width.max(height) <= wire::longest_image_side_looked_at(wire);
-    looked_at && wire::image_size(wire, size).is_ok()
+fn taken_whole((width, height): (u32, u32), size: u64) -> bool {
+    let looked_at = width.max(height) <= LONGEST_SIDE_LOOKED_AT;
+    looked_at && fits_a_request(size).is_ok()
 }
 
-fn copied(wire: Wire, decoded: &DynamicImage) -> Result<Copied, String> {
-    let longest = wire::longest_image_side_looked_at(wire);
+fn copied(decoded: &DynamicImage) -> Result<Copied, String> {
+    let longest = LONGEST_SIDE_LOOKED_AT;
     let fits = decoded.width().max(decoded.height()) <= longest;
     let scaled = match fits {
         true => Cow::Borrowed(decoded),

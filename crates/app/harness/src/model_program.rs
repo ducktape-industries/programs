@@ -8,7 +8,7 @@ use ::program::{
     AccountNumber, Ctx, Error, ExecCtx, ProgramId, QueryCtx, code, decoded, unexpected_reply,
 };
 use borsh::{BorshDeserialize, BorshSchema, BorshSerialize};
-use harness_contract::known_providers::names_a_program;
+use harness_contract::config::names_a_program;
 use model_trait::{Answering, Capability, Feed, Op, Query, Reply, Request, Returned, Turns};
 use pending_trait::Delivery;
 use store::Map;
@@ -132,6 +132,56 @@ pub(crate) fn answering(
         Ok(other) => Err(unexpected_reply(&program, "Answering", &other)),
         Err(error) if error.code == code::UNSUPPORTED => Ok(Answering::Never),
         Err(error) => Err(error),
+    }
+}
+
+/// How long a provider holds a conversation it was sent. None where nobody here knows, as with a
+/// program built before it was asked.
+pub(crate) fn remembers(ctx: &QueryCtx, provider: &str) -> Result<Option<u64>, Error> {
+    let program = of(ctx, provider)?;
+    let provider = provider.to_owned();
+    match ask_of::<Op>(ctx, program.clone(), &Query::Provider { provider }) {
+        Ok(Reply::Provider(known)) => {
+            let known = known.and_then(|known| known.read());
+            Ok(known.and_then(|known| known.remembers))
+        }
+        Ok(other) => Err(unexpected_reply(&program, "Provider", &other)),
+        Err(error) if error.code == code::UNSUPPORTED => Ok(None),
+        Err(error) => Err(error),
+    }
+}
+
+/// The provider asked for what is needed where nobody named one.
+pub(crate) fn choice(
+    ctx: &QueryCtx,
+    needs: Capability,
+    asker: AccountNumber,
+) -> Result<Option<String>, Error> {
+    let program = filler::<Op>(ctx)?;
+    let (needs, asker) = (Some(needs), Some(asker));
+    match ask_of::<Op>(ctx, program.clone(), &Query::Choice { needs, asker })? {
+        Reply::Choice(provider) => Ok(provider),
+        other => Err(unexpected_reply(&program, "Choice", &other)),
+    }
+}
+
+/// The model a provider draws with, of those it offers, or why it draws with none.
+pub(crate) fn draws(
+    ctx: &QueryCtx,
+    provider: &str,
+    offered: Vec<Vec<u8>>,
+    asked: Option<String>,
+) -> Result<Result<String, String>, Error> {
+    let program = of(ctx, provider)?;
+    let provider = provider.to_owned();
+    let query = Query::Draws {
+        provider,
+        offered,
+        asked,
+    };
+    match ask_of::<Op>(ctx, program.clone(), &query)? {
+        Reply::Draws(model) => Ok(model),
+        other => Err(unexpected_reply(&program, "Draws", &other)),
     }
 }
 

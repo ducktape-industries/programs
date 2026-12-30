@@ -2,14 +2,14 @@
 //! agent's setup, the first team): the provider whose accounts answer, one of its models, how hard
 //! it thinks. The accounts themselves are shown and changed in model's own view, Models.
 use harness_contract::Thinking;
-use harness_contract::known_providers::{known, namings};
-use model_wire::naming;
+use model_wire::naming::{self, Naming};
 use view::FontWeight;
 use view::design::{Ladder, Presses, space};
 use view::prelude::*;
 
 use super::{caption, opens_models, picked_row, placeholders, thinking_picker, waiting_as};
 use crate::Agents;
+use crate::offers::Offers;
 use crate::read::{Offered, Provided};
 use crate::walked::List;
 use crate::words::serving_words;
@@ -140,11 +140,10 @@ fn providers(
         let (list, made) = view.walks(List::Providers, say!(provider), presses, cx);
         let rows = providers.iter().enumerate().map(|(at, held)| {
             let (now, tone) = serving_words(held.serving, theme);
-            let named = provider_name(&held.provider);
-            let heard = design::heard([named.to_owned(), accounts(held), now.clone()]);
+            let heard = design::heard([held.name.clone(), accounts(held), now.clone()]);
             let picked = asked.provider == Some(held.provider.as_str());
             let row = picked_row(row_id(held), picked, theme, ladder)
-                .child(name(named, ladder))
+                .child(name(&held.name, ladder))
                 .child(
                     design::one_line(design::beside(div()), ladder)
                         .text_type(ladder.caption)
@@ -209,12 +208,12 @@ fn mended_in_models(
         .children(models)
 }
 
-fn provider_name(provider: &str) -> &str {
-    known(provider).map_or(provider, |known| known.name)
+fn provided<'a>(offers: &'a Offers, provider: &str) -> Option<&'a Provided> {
+    let mut held = offers.providers.ready()?.iter();
+    held.find(|held| held.provider == provider)
 }
 
 pub(crate) fn off_the_list(provider: &str) -> String {
-    let provider = provider_name(provider);
     say!(models_provider_lists_you_can, provider)
 }
 
@@ -235,8 +234,15 @@ fn listed(offered: &Offered) -> Vec<naming::Model<'_>> {
     named.collect()
 }
 
-pub(crate) fn newest(offered: &Offered) -> Option<String> {
-    naming::newest(&listed(offered), &namings()).map(|model| model.id.to_owned())
+fn namings(offers: &Offers, provider: &str) -> Vec<(String, Naming)> {
+    let naming = provided(offers, provider).and_then(|held| held.naming.clone());
+    let naming = naming.map(|naming| (provider.to_owned(), naming));
+    naming.into_iter().collect()
+}
+
+pub(crate) fn newest(offers: &Offers, offered: &Offered) -> Option<String> {
+    let namings = namings(offers, &offered.provider);
+    naming::newest(&listed(offered), &namings).map(|model| model.id.to_owned())
 }
 
 fn models(
@@ -257,7 +263,7 @@ fn models(
         let reading = placeholders::lines(format!("{id}-loading"), theme, ladder);
         return Some(reading.into_any_element());
     };
-    let shown = naming::shown(&listed(offered), &namings());
+    let shown = naming::shown(&listed(offered), &namings(&offers, provider));
     let picked = match asked.model {
         Named::Typed(field) => field.text().trim().to_owned(),
         Named::Chosen(_) if shown.is_empty() => {
@@ -299,6 +305,7 @@ fn models(
         list.flex().flex_col().gap(space::XS).children(rows)
     });
     let typed = matches!(asked.model, Named::Typed(_)) & !shown.is_empty();
+    let provider = provided(&offers, provider).map_or(provider, |held| held.name.as_str());
     let list = div()
         .flex()
         .flex_col()

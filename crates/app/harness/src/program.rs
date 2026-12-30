@@ -112,8 +112,8 @@ impl Harness {
                 thread,
                 seq,
                 index,
-                wire,
-            } => crate::pictures::looked(ctx, thread, seq, index, wire),
+                wire: _,
+            } => crate::pictures::looked(ctx, thread, seq, index),
             Query::CommandReads { read } => {
                 Ok(abi::encode(&crate::carried::command_reads(ctx, read)?))
             }

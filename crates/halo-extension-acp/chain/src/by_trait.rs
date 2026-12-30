@@ -6,7 +6,7 @@ use std::future::Future;
 use ::program::{AccountNumber, Ctx, Error, ProgramId, QueryCtx, code, invalid};
 use abi::role::halo::http::{Method, Response};
 use halo_queue::Delivery;
-use model_trait::{Answering, Capability, Feed, Request, Returned, Turns};
+use model_trait::{Answering, Capability, Feed, Provider, Request, Returned, Turns};
 use model_wire::{LISTED, MODELS, Offered, TURN};
 use pending_trait::Pending;
 use store::PageRequest;
@@ -62,6 +62,28 @@ impl model_trait::Model for Acp {
         let since = TIES.get(ctx, &agent)?.map(|tie| tie.since);
         let knows_the_talk = remembered.is_some_and(|talk| Some(talk.since) == since);
         Ok(Turns::Whole { knows_the_talk })
+    }
+
+    fn provider(_: &QueryCtx, _: String) -> Result<Option<Provider>, Error> {
+        Ok(Some(Provider { remembers: None }))
+    }
+
+    /// None: an agent works through acp only where its settings name it.
+    fn choice(
+        _: &QueryCtx,
+        _: Option<Capability>,
+        _: Option<AccountNumber>,
+    ) -> Result<Option<String>, Error> {
+        Ok(None)
+    }
+
+    fn draws(
+        _: &QueryCtx,
+        provider: String,
+        _: Vec<Vec<u8>>,
+        _: Option<String>,
+    ) -> Result<Result<String, String>, Error> {
+        Ok(Err(format!("{provider} draws no pictures")))
     }
 }
 

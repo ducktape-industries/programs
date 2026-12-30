@@ -482,6 +482,7 @@ fn the_form_of_a_new_agent_opens_with_the_providers_it_offers() {
     cx.host().handle::<Query<model::Model>>(|query| {
         Ok(match query {
             model::Query::Accounts { .. } => model::Reply::Accounts(page(Vec::new())),
+            model::Query::Adapters { .. } => model::Reply::Adapters(page(Vec::new())),
             _ => model::Reply::Ready(0),
         })
     });

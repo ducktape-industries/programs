@@ -3,10 +3,10 @@
 //! The team starts on the model naming puts first of those harness has listed once its call is answered.
 
 use abi::founding::{Action, Choice, Input, InputKind, Reply};
+use abi::open::Open;
 use awaits_contract::Ticket;
-use harness_contract::known_providers::{known, namings, starts_on};
 use model_contract::sign_in::{Answer, Begun, DRAWN, Given, Offered, SEALING};
-use model_contract::{Availability, PROGRAM, PageRequest, UsageCheck};
+use model_contract::{Adapter, Availability, PROGRAM, PageRequest, UsageCheck};
 use model_wire::naming::{self, Model};
 use store::LISTED;
 
@@ -74,13 +74,37 @@ async fn ways(port: &impl Port) -> Result<Vec<Offered>, Refused> {
     }
 }
 
+/// None of a model from before it told what its adapters say: its products go by their providers' names.
+async fn adapters(port: &impl Port) -> Result<Vec<Adapter>, Refused> {
+    let mut adapters = Vec::new();
+    let mut after = None;
+    loop {
+        let page = PageRequest { after, limit: None };
+        let ask = model_contract::ask::Adapters { page };
+        let Some(listed) = call::asked_where_known(port, PROGRAM, ask).await? else {
+            return Ok(adapters);
+        };
+        adapters.extend(listed.items.iter().filter_map(Open::read));
+        match listed.next {
+            Some(next) => after = Some(next),
+            None => return Ok(adapters),
+        }
+    }
+}
+
 struct Product {
     id: String,
     name: String,
     ways: Vec<Offered>,
 }
 
-fn products(ways: Vec<Offered>) -> Vec<Product> {
+fn products(ways: Vec<Offered>, adapters: &[Adapter]) -> Vec<Product> {
+    let known_as = |provider: &str| {
+        let adapter = adapters
+            .iter()
+            .find(|adapter| adapter.provider == provider)?;
+        adapter.product.0.clone()
+    };
     let mut products: Vec<Product> = Vec::new();
     for way in ways {
         let listed = products.iter_mut().find(|listed| listed.id == way.provider);
@@ -90,10 +114,7 @@ fn products(ways: Vec<Offered>) -> Vec<Product> {
         }
         products.push(Product {
             id: way.provider.clone(),
-            name: match known(&way.provider) {
-                Some(known) => known.product.to_owned(),
-                None => way.provider_name.clone(),
-            },
+            name: known_as(&way.provider).unwrap_or_else(|| way.provider_name.clone()),
             ways: vec![way],
         });
     }
@@ -325,7 +346,7 @@ async fn signed_in(
     mut refused: Option<Refused>,
     action: &Action,
 ) -> Result<Option<Selected>, Refused> {
-    let products = products(ways(port).await?);
+    let products = products(ways(port).await?, &adapters(port).await?);
     let mut at = At::Products;
     loop {
         let Asked { begun, input } = match at {
@@ -500,7 +521,11 @@ async fn newest(port: &impl Port, provider: &str) -> Result<Selected, Refused> {
             name: &model.name,
         })
         .collect();
-    let newest = naming::newest(&models, &namings());
+    let namings = adapters(port).await?.into_iter();
+    let namings: Vec<_> = namings
+        .filter_map(|adapter| Some((adapter.provider, adapter.naming.0?)))
+        .collect();
+    let newest = naming::newest(&models, &namings);
     let newest = newest.ok_or_else(|| say!(no_model_listed_yet, provider))?;
     Ok(Selected {
         provider: newest.provider.to_owned(),
@@ -524,7 +549,7 @@ async fn pool(port: &impl Port, action: &Action) -> Result<Pool, Refused> {
             Err(why) => refused.push(why),
         }
     }
-    if let Some(provider) = starts_on(&answering) {
+    if let Some(provider) = answering.first() {
         match newest(port, provider).await {
             Ok(model) => return Ok(Pool::Answers(model)),
             Err(why) => refused.push(why),

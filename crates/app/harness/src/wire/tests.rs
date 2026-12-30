@@ -1,15 +1,15 @@
-//! Each wire's streamed reply folded event by event, against the whole reply of the same
-//! content: recorded Anthropic streams of text, thinking with its signature, a tool call whose
-//! input arrives in pieces, a commit whose files arrive as the model writes them, a call cut off
-//! mid-input by max_tokens, and an error part way.
+//! A streamed reply folded event by event into the turn it is: recorded Anthropic streams, as
+//! Anthropic's adapter tells them, of text, thinking with its signature, a tool call whose input
+//! arrives in pieces, a commit whose files arrive as the model writes them, a call cut off mid-input
+//! by max_tokens, and an error part way.
 pub(crate) mod harness;
 mod server_tools;
-mod thinking;
 
 use serde_json::{Value, json};
 
+use self::harness::adapted;
 use super::*;
-use crate::{Flow, Forming};
+use crate::Forming;
 
 pub(crate) const TEXT: &str = include_str!("fixtures/text.jsonl");
 pub(crate) const THINKING: &str = include_str!("fixtures/thinking.jsonl");
@@ -19,6 +19,7 @@ pub(crate) const SERVER_TOOLS: &str = include_str!("fixtures/server_tools.jsonl"
 pub(crate) const FORGE_COMMIT: &str = include_str!("fixtures/forge_commit.jsonl");
 pub(crate) const CUT_OFF: &str = include_str!("fixtures/cut_off.jsonl");
 
+/// A recorded stream's events as Anthropic sent them.
 pub(crate) fn events(fixture: &str) -> Vec<Vec<u8>> {
     fixture
         .lines()
@@ -34,38 +35,21 @@ pub(crate) fn events(fixture: &str) -> Vec<Vec<u8>> {
 }
 
 fn streamed(fixture: &str) -> Partial {
-    let mut partial = Partial::new(Wire::AnthropicMessages);
-    for (seq, data) in events(fixture).iter().enumerate() {
-        partial.next_seq = seq as u64 + 1;
-        fold(&mut partial, data);
-    }
-    partial
+    harness::told(&adapted(fixture))
 }
 
-fn whole(content: Value, stop: &str, output: u64) -> Reply {
-    let body = json!({
-        "id": "msg_1",
-        "type": "message",
-        "role": "assistant",
-        "model": "claude-sonnet-4-5",
-        "content": content,
-        "stop_reason": stop,
-        "usage": {
-            "input_tokens": 10,
-            "output_tokens": output,
-            "cache_creation_input_tokens": 0,
-            "cache_read_input_tokens": 0
+fn turn(said: Vec<Said>, stop: Stop, output: u64) -> Reply {
+    Reply {
+        model: "claude-sonnet-4-5".into(),
+        said,
+        stop,
+        usage: Usage {
+            input: 10,
+            output,
+            ..Usage::default()
         },
-    });
-    let response = Response {
-        status: 200,
-        headers: Vec::new(),
-        body: body.to_string().into_bytes(),
-    };
-    let Answered::Reply(reply) = answered(Wire::AnthropicMessages, &response) else {
-        panic!("the whole reply reads as a turn");
-    };
-    reply
+        stop_details: None,
+    }
 }
 
 fn folded_reply(fixture: &str) -> Reply {
@@ -76,38 +60,34 @@ fn folded_reply(fixture: &str) -> Reply {
 }
 
 #[test]
-fn a_streamed_text_reply_folds_into_the_turn_its_whole_reply_reads_as() {
-    let content = json!([{ "type": "text", "text": "Hello, world" }]);
-    assert_eq!(folded_reply(TEXT), whole(content, "end_turn", 5));
+fn a_streamed_text_reply_folds_into_one_text() {
+    let said = vec![Said::Text("Hello, world".into())];
+    assert_eq!(folded_reply(TEXT), turn(said, Stop::EndTurn, 5));
 }
 
 #[test]
 fn streamed_thinking_keeps_its_signature() {
-    let content = json!([
-        { "type": "thinking", "thinking": "let me check", "signature": "sig1" },
-        { "type": "text", "text": "ok" },
-    ]);
-    assert_eq!(folded_reply(THINKING), whole(content, "end_turn", 5));
+    let thinking = Said::Thinking {
+        text: "let me check".into(),
+        signature: "sig1".into(),
+    };
+    let said = vec![thinking, Said::Text("ok".into())];
+    assert_eq!(folded_reply(THINKING), turn(said, Stop::EndTurn, 5));
 }
 
 #[test]
-fn a_tool_calls_input_forms_from_its_pieces_and_reads_as_the_whole_replys() {
-    let content = json!([{
-        "type": "tool_use",
-        "id": "toolu_1",
-        "name": "get_balance",
-        "input": { "asset": "USDC" },
-    }]);
-    assert_eq!(folded_reply(TOOL_USE), whole(content, "tool_use", 5));
+fn a_tool_calls_input_forms_from_its_pieces() {
+    let call = Said::ToolUse {
+        id: "toolu_1".into(),
+        name: "get_balance".into(),
+        input: json!({ "asset": "USDC" }).to_string(),
+    };
+    assert_eq!(folded_reply(TOOL_USE), turn(vec![call], Stop::ToolUse, 5));
 }
 
 #[test]
 fn a_tool_call_forming_shows_the_input_so_far() {
-    let events = events(TOOL_USE);
-    let mut partial = Partial::new(Wire::AnthropicMessages);
-    for data in &events[..3] {
-        fold(&mut partial, data);
-    }
+    let partial = harness::told(&adapted(TOOL_USE)[..2]);
     assert_eq!(partial.forming, Forming::Kept { index: 0 });
     assert_eq!(
         partial.said,
@@ -140,9 +120,9 @@ fn forming_input(partial: &Partial) -> Option<&str> {
 #[test]
 fn a_commits_files_grow_in_the_forming_call_as_each_piece_arrives() {
     let pieces = pieces(FORGE_COMMIT);
-    let mut partial = Partial::new(Wire::AnthropicMessages);
+    let mut partial = Partial::new(Wire::Harness);
     let mut seen = Vec::new();
-    for data in &events(FORGE_COMMIT) {
+    for data in &adapted(FORGE_COMMIT) {
         fold(&mut partial, data);
         if let Some(input) = forming_input(&partial) {
             seen.push(input.to_owned());
@@ -153,13 +133,16 @@ fn a_commits_files_grow_in_the_forming_call_as_each_piece_arrives() {
         .collect();
     assert_eq!(seen, grown);
     assert!(seen[1].contains(r#""content": "pub fn "#), "{seen:?}");
-    let content = json!([{
-        "type": "tool_use",
-        "id": "toolu_1",
-        "name": "forge_commit",
-        "input": serde_json::from_str::<Value>(&pieces.concat()).unwrap(),
-    }]);
-    assert_eq!(folded_reply(FORGE_COMMIT), whole(content, "tool_use", 60));
+    let input: Value = serde_json::from_str(&pieces.concat()).unwrap();
+    let call = Said::ToolUse {
+        id: "toolu_1".into(),
+        name: "forge_commit".into(),
+        input: input.to_string(),
+    };
+    assert_eq!(
+        folded_reply(FORGE_COMMIT),
+        turn(vec![call], Stop::ToolUse, 60)
+    );
 }
 
 #[test]
@@ -193,44 +176,33 @@ fn an_error_event_fails_the_reply_with_what_the_model_said() {
 }
 
 #[test]
-fn a_stream_that_ends_before_message_stop_is_no_turn() {
-    let events = events(TEXT);
-    let mut partial = Partial::new(Wire::AnthropicMessages);
-    for (seq, data) in events[..5].iter().enumerate() {
-        partial.next_seq = seq as u64 + 1;
-        fold(&mut partial, data);
-    }
-    let Answered::Failed(text) = folded(partial) else {
+fn a_stream_that_ends_before_its_reply_is_no_turn() {
+    let Answered::Failed(text) = folded(harness::told(&adapted(TEXT)[..3])) else {
         panic!("an unfinished stream is no turn");
     };
     assert_eq!(
         text,
-        "the model's reply ended after 5 events, before the model finished it"
+        "the model's reply ended after 3 events, before the model finished it"
     );
 }
 
 #[test]
 fn a_delta_for_a_block_not_forming_breaks_the_reply() {
-    let mut partial = Partial::new(Wire::AnthropicMessages);
-    let delta = json!({
-        "type": "content_block_delta",
-        "index": 3,
-        "delta": { "type": "text_delta", "text": "x" },
-    });
-    fold(&mut partial, format!("data: {delta}").as_bytes());
+    let mut partial = Partial::new(Wire::Harness);
+    fold(&mut partial, br#"data: {"delta":{"index":3,"text":"x"}}"#);
     assert_eq!(
         partial.flow,
         Flow::Broken {
-            reason: "a text_delta for block 3, which is not the block forming".into()
+            reason: "a delta for block 3, which is not the block forming".into()
         }
     );
 }
 
 #[test]
 fn an_event_without_data_lines_changes_nothing() {
-    let mut partial = Partial::new(Wire::AnthropicMessages);
+    let mut partial = Partial::new(Wire::Harness);
     fold(&mut partial, b": keep-alive\n");
-    assert_eq!(partial, Partial::new(Wire::AnthropicMessages));
+    assert_eq!(partial, Partial::new(Wire::Harness));
 }
 
 fn streamed_call(tool: &str, pieces: &[&str]) -> Value {
@@ -309,29 +281,22 @@ fn a_streamed_untyped_field_written_as_json_text_is_read_as_the_json_it_holds() 
 }
 
 #[test]
-fn a_refusal_stop_keeps_the_providers_details_on_each_wire() {
+fn a_refusal_stop_keeps_the_providers_details() {
     let details = json!({ "type": "refusal", "category": "cyber", "explanation": "declined" });
-    let delta = json!({
-        "type": "message_delta",
-        "delta": { "stop_reason": "refusal", "stop_details": details },
-    });
+    let ended = |stop: &str, details: &Value| {
+        let start = json!({ "type": "message_start", "message": { "model": "claude-test" } });
+        let delta = json!({
+            "type": "message_delta",
+            "delta": { "stop_reason": stop, "stop_details": details },
+        });
+        let events = [start, delta, json!({ "type": "message_stop" })];
+        let events = events.map(|event| event.to_string()).join("\n");
+        adapted(&events).pop().unwrap()
+    };
+    let refused = ended("refusal", &details);
     let said = Some(details.to_string());
-    let provider = format!("event: message_delta\r\ndata: {delta}").into_bytes();
-    assert_eq!(stop_details(Wire::AnthropicMessages, &provider), said);
-    let start = json!({ "type": "message_start", "message": { "model": "claude-test" } });
-    let stop = json!({ "type": "message_stop" });
-    let events = [start, delta, stop].map(|event| event.to_string());
-    let events = events.iter().map(String::as_str);
-    let ended = crate::as_sent::told::<model_adapter_anthropic::wire::Fold>("claude-test", events);
-    let ended = ended.last().unwrap();
-    let harness = model_wire::sse(ended).into_bytes();
-    assert_eq!(stop_details(Wire::Harness, &harness), said);
-    let adapted = [b": quiet\n\n".to_vec(), harness].concat();
-    assert_eq!(stop_details(Wire::Adapted, &adapted), said);
-    let unrefused = json!({
-        "type": "message_delta",
-        "delta": { "stop_reason": "end_turn", "stop_details": null },
-    });
-    let ended = format!("data: {unrefused}").into_bytes();
-    assert_eq!(stop_details(Wire::AnthropicMessages, &ended), None);
+    assert_eq!(stop_details(&refused), said);
+    let after_a_pause = [b": quiet\n\n".to_vec(), refused].concat();
+    assert_eq!(stop_details(&after_a_pause), said);
+    assert_eq!(stop_details(&ended("end_turn", &Value::Null)), None);
 }

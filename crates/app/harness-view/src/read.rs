@@ -6,13 +6,14 @@ use std::ops::RangeInclusive;
 use std::rc::Rc;
 
 use abi::open::Open;
-use harness_contract::known_providers::names_a_program;
+use harness_contract::config::names_a_program;
 use harness_contract::{
     AgentNow, AgentSetup, Asking, BlobId, Body, Configured, FinalError, Frame, ListedSetup,
     Partial, Place, ProviderModel, SessionRow, SessionStatus, SessionsOf, Spoken, Tally, ThreadRow,
     ToolOf, TurnNow, UnderWay, UnderWayOf, WithheldFrame, WorkNow,
 };
 use identity_contract::{Ownership, PageRequest};
+use model_wire::naming::Naming;
 use ownership_contract::{Party, Writers};
 use view::accounts::Names;
 use view::design::wanted::Wanted;
@@ -752,6 +753,8 @@ pub(crate) async fn models(host: Host, provider: String) -> Result<Offered, Erro
 #[derive(PartialEq)]
 pub(crate) struct Provided {
     pub provider: String,
+    pub name: String,
+    pub naming: Option<Naming>,
     pub accounts: usize,
     pub serving: usize,
 }
@@ -766,10 +769,23 @@ pub(crate) async fn providers(host: Host) -> Result<Vec<Provided>, Error> {
         {
             Some(known) => known.accounts += 1,
             None => providers.push(Provided {
+                name: provider.clone(),
+                naming: None,
                 provider,
                 accounts: 1,
                 serving: 0,
             }),
+        }
+    }
+    let adapters = |page| model_contract::ask::Adapters { page };
+    let adapters = none_without_model(host.query_all_where_known(adapters).await)?;
+    for adapter in adapters.iter().flatten().filter_map(Open::read) {
+        let named = providers
+            .iter_mut()
+            .find(|provided| provided.provider == adapter.provider);
+        if let Some(provided) = named {
+            provided.name = adapter.name.unwrap_or(adapter.provider);
+            provided.naming = adapter.naming.0;
         }
     }
     for provided in &mut providers {

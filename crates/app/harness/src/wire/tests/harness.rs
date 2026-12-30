@@ -1,13 +1,13 @@
-//! A recorded Anthropic stream read through the adapter service and the harness wire, against
-//! the same stream read by harness's own Anthropic wire: the same turns, the same failure, and a
-//! request that reaches Anthropic the same.
+//! The harness wire both ways: what a provider's events are read as, a turn or a failure, and what of
+//! a request reaches Anthropic through its adapter.
 use ::program::{BlobId, Principal};
+use abi::role::halo::http::Response;
 use model_adapter_anthropic::wire::{Ask, Fold};
 
 use super::*;
 use crate::as_sent::to_anthropic;
 use crate::pictures::Look;
-use crate::{Body, Frame, ServerTool, Thinking};
+use crate::{Body, Frame, Role, ServerTool, Thinking};
 
 const MODEL: &str = "claude-sonnet-4-5";
 
@@ -19,7 +19,7 @@ pub(crate) fn adapted(fixture: &str) -> Vec<Vec<u8>> {
         .collect()
 }
 
-fn told(events: &[Vec<u8>]) -> Partial {
+pub(super) fn told(events: &[Vec<u8>]) -> Partial {
     let mut partial = Partial::new(Wire::Harness);
     for (seq, data) in events.iter().enumerate() {
         partial.next_seq = seq as u64 + 1;
@@ -81,82 +81,18 @@ fn a_turn_that_ends_with_what_it_said_standing_keeps_every_block_in_its_place() 
 }
 
 #[test]
-fn every_recorded_stream_reads_through_the_adapter_as_anthropics_own_wire_reads_it() {
-    for fixture in [
-        TEXT,
-        THINKING,
-        TOOL_USE,
-        SERVER_TOOLS,
-        FORGE_COMMIT,
-        CUT_OFF,
-    ] {
-        let Answered::Reply(own) = folded(streamed(fixture)) else {
-            panic!("anthropic's own wire reads a turn");
-        };
-        let Answered::Reply(adapted) = read_through_the_adapter(fixture) else {
-            panic!("the harness wire reads a turn");
-        };
-        assert_eq!(adapted, own);
-    }
-    let Answered::Failed(own) = folded(streamed(ERROR)) else {
-        panic!("anthropic's own wire fails");
-    };
-    let Answered::Failed(adapted) = read_through_the_adapter(ERROR) else {
-        panic!("the harness wire fails");
-    };
-    assert_eq!(adapted, own);
-}
-
-#[test]
-fn a_413_reads_as_too_large_through_the_adapter_and_from_anthropic_and_an_image_refusal_as_pictures()
- {
-    let adapter = model_wire::Failure::new(
+fn a_413_reads_as_too_large_whatever_its_provider_refused() {
+    let failure = model_wire::Failure::new(
         model_wire::Class::Pictures,
         "the request's body is larger than the 33554432 bytes this instance's provider takes",
     );
-    let through = Response {
+    let too_large = Response {
         status: 413,
         headers: Vec::new(),
-        body: serde_json::to_vec(&adapter).unwrap(),
+        body: serde_json::to_vec(&failure).unwrap(),
     };
-    let error = json!({
-        "type": "error",
-        "error": { "type": "request_too_large", "message": "Request exceeds the maximum allowed number of bytes." },
-    });
-    let own = Response {
-        status: 413,
-        headers: Vec::new(),
-        body: error.to_string().into_bytes(),
-    };
-    assert!(matches!(
-        answered(Wire::Harness, &through),
-        Answered::TooLarge(_)
-    ));
-    assert!(matches!(
-        summarized(Wire::Harness, &through),
-        Summarized::TooLarge(_)
-    ));
-    assert!(matches!(
-        answered(Wire::AnthropicMessages, &own),
-        Answered::TooLarge(_)
-    ));
-    assert!(matches!(
-        summarized(Wire::AnthropicMessages, &own),
-        Summarized::TooLarge(_)
-    ));
-    let image = json!({
-        "type": "error",
-        "error": { "type": "invalid_request_error", "message": "messages.0.content.2.image: too large" },
-    });
-    let image = Response {
-        status: 400,
-        headers: Vec::new(),
-        body: image.to_string().into_bytes(),
-    };
-    assert!(matches!(
-        answered(Wire::AnthropicMessages, &image),
-        Answered::Pictures(_)
-    ));
+    assert!(matches!(answered(&too_large), Answered::TooLarge(_)));
+    assert!(matches!(summarized(&too_large), Summarized::TooLarge(_)));
 }
 
 #[test]
@@ -191,15 +127,8 @@ fn a_reply_that_ran_server_tools_reaches_the_harness_wire_with_the_context_of_it
     });
     let last = TEXT.lines().nth(6).unwrap();
     let fixture = TEXT.replace(last, &delta.to_string());
-    let own = &events(&fixture)[6];
-    let adapted = adapted(&fixture);
-    let reply = adapted.last().unwrap();
-    assert_eq!(last_pass(Wire::AnthropicMessages, own), Some(18394));
-    assert_eq!(
-        last_pass(Wire::Harness, reply),
-        Some(18394),
-        "the adapter's reply names what anthropic's own wire reads"
-    );
+    let reply = adapted(&fixture).pop().unwrap();
+    assert_eq!(last_pass(&reply), Some(18394));
 }
 
 fn frame(seq: u64, body: Body) -> Frame {
@@ -217,37 +146,6 @@ fn post(seq: u64, text: &str) -> Frame {
         text: text.into(),
     };
     frame(seq, body)
-}
-
-fn conversation() -> Vec<(Role, Vec<Frame>)> {
-    let turn = Body::Turn {
-        model: MODEL.into(),
-        config: BlobId::Sha256([0; 32]),
-        said: vec![
-            Said::Thinking {
-                text: "let me check".into(),
-                signature: "sig1".into(),
-            },
-            Said::ToolUse {
-                id: "toolu_1".into(),
-                name: "files_read".into(),
-                input: r#"{"path":"/a"}"#.into(),
-            },
-        ],
-        stop: Stop::ToolUse,
-        usage: Usage::default(),
-    };
-    let result = Body::Result {
-        call: "toolu_1".into(),
-        tool: "files_read".into(),
-        text: "read".into(),
-        failed: false,
-    };
-    vec![
-        (Role::User, vec![post(1, "hi")]),
-        (Role::Assistant, vec![frame(2, turn)]),
-        (Role::User, vec![frame(3, result), post(4, "next")]),
-    ]
 }
 
 fn failed_with_a_picture() -> (Vec<(Role, Vec<Frame>)>, Looks) {
@@ -284,31 +182,12 @@ fn failed_with_a_picture() -> (Vec<(Role, Vec<Frame>)>, Looks) {
     (groups, Looks::from([(3, vec![picture])]))
 }
 
-fn request(wire: Wire, header: &Header) -> String {
-    request_of(wire, header, conversation(), &Beside::default())
-}
-
-fn request_of(
-    wire: Wire,
-    header: &Header,
-    groups: Vec<(Role, Vec<Frame>)>,
-    beside: &Beside,
-) -> String {
-    let mut text = super::header(wire, header).concat();
-    let count = groups.len();
+fn request(header: &Header, groups: Vec<(Role, Vec<Frame>)>, beside: &Beside) -> String {
+    let mut text = super::header(header).concat();
     for (at, (role, frames)) in groups.into_iter().enumerate() {
-        let (first, last) = (at == 0, at + 1 == count);
-        text.push_str(&message(
-            wire,
-            role,
-            &frames,
-            beside,
-            &Lanes::new(),
-            first,
-            last,
-        ));
+        text.push_str(&message(role, &frames, beside, &Lanes::new(), at == 0));
     }
-    text.push_str(&close(wire, &model_wire::Target::Unpinned));
+    text.push_str(&close(&model_wire::Target::Unpinned));
     text
 }
 
@@ -332,7 +211,7 @@ fn a_header_is_the_text_one_map_writes_with_what_conversations_share_in_parts_of
                 tools: &tools,
                 cache_key,
             };
-            super::header(Wire::Harness, &header)
+            super::header(&header)
         };
         let (one, other) = (parts("7"), parts("8"));
         let text = one.concat();
@@ -346,25 +225,6 @@ fn a_header_is_the_text_one_map_writes_with_what_conversations_share_in_parts_of
         let shared = format!(",\"{long}\"");
         assert!(one.contains(&shared), "long words stand alone");
     }
-}
-
-#[test]
-fn a_turn_reaches_anthropic_through_the_adapter_as_anthropics_own_wire_writes_it() {
-    let system = ["You keep notes.".to_owned()];
-    let header = Header {
-        name: MODEL,
-        max_tokens: 1024,
-        thinking: Some(Thinking::High),
-        server_tools: &[ServerTool::WebSearch],
-        system: &system,
-        tools: &crate::tools::offers(&[]),
-        cache_key: "7",
-    };
-    let own: serde_json::Value =
-        serde_json::from_str(&request(Wire::AnthropicMessages, &header)).unwrap();
-    let asked: model_wire::Request =
-        serde_json::from_str(&request(Wire::Harness, &header)).unwrap();
-    assert_eq!(to_anthropic(&asked, Ask::Turn), own);
 }
 
 #[test]
@@ -384,9 +244,10 @@ fn a_failed_result_with_a_picture_answers_in_words_and_shows_the_picture_after_t
         looks,
         ..Beside::default()
     };
-    let own = request_of(Wire::AnthropicMessages, &header, groups.clone(), &beside);
-    let own: serde_json::Value = serde_json::from_str(&own).unwrap();
-    let content = own["messages"][2]["content"].as_array().unwrap();
+    let asked: model_wire::Request =
+        serde_json::from_str(&request(&header, groups, &beside)).unwrap();
+    let sent = to_anthropic(&asked, Ask::Turn);
+    let content = sent["messages"][2]["content"].as_array().unwrap();
     let kinds: Vec<&str> = content
         .iter()
         .map(|block| block["type"].as_str().unwrap())
@@ -395,9 +256,6 @@ fn a_failed_result_with_a_picture_answers_in_words_and_shows_the_picture_after_t
     assert_eq!(content[0]["is_error"], true);
     assert_eq!(content[0]["content"], "one of its calls failed");
     assert_eq!(content[2]["text"], "/shared/shot.png");
-    let asked = request_of(Wire::Harness, &header, groups, &beside);
-    let asked: model_wire::Request = serde_json::from_str(&asked).unwrap();
-    assert_eq!(to_anthropic(&asked, Ask::Turn), own);
 }
 
 fn blank_texts(value: &serde_json::Value) -> usize {
@@ -456,7 +314,7 @@ fn a_blank_text_reaches_anthropic_as_no_block() {
             (Role::User, vec![post(6, "and then?")]),
         ];
         let beside = Beside::default();
-        let asked = request_of(Wire::Harness, &header, groups, &beside);
+        let asked = request(&header, groups, &beside);
         let asked: model_wire::Request = serde_json::from_str(&asked).unwrap();
         let sent = to_anthropic(&asked, Ask::Turn);
         assert_eq!(blank_texts(&sent), 0, "{blank:?} in {sent}");

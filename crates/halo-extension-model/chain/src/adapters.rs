@@ -5,7 +5,7 @@
 use std::collections::{BTreeMap, BTreeSet};
 
 use ::program::{BlobId, Error, ExecCtx, QueryCtx, invalid, unexpected_reply, wrong_state};
-use abi::open::Open;
+use abi::open::{Later, Open};
 use abi::role::halo::MAX_PAGE;
 use contract::address::{is_outside, origin, same_server};
 use contract::{Adapter, AdapterOf, Chosen, Needs, WayIn};
@@ -132,6 +132,8 @@ pub(crate) fn listed(
         adapters.push(Adapter {
             name: about.as_ref().map(|about| about.name.clone()),
             ways: about.iter().flat_map(ways).map(way_in).collect(),
+            product: Later(about.as_ref().map(|about| about.product.clone())),
+            naming: Later(about.and_then(|about| about.naming)),
             provider,
             program,
             off,

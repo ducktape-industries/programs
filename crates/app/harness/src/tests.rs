@@ -540,6 +540,16 @@ impl ::program::Program for Roster {
                 height: ctx.env().height,
                 holder: Some(programs::Holder::Vote),
             }),
+            programs::Query::Programs { .. } => {
+                let running = always_there().map(|program| programs::Running {
+                    program: program.into(),
+                    code: ::program::BlobId::Sha256([0; 32]),
+                });
+                Ok(programs::Reply::Running(store::PageRows {
+                    items: running.collect(),
+                    next: None,
+                }))
+            }
             _ => Err(::program::Error::new(
                 ::program::code::UNKNOWN_PROGRAM,
                 programs::PROGRAM,

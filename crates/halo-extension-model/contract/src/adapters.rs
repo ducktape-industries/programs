@@ -1,7 +1,9 @@
 //! The programs that call AI providers for model, an adapter each: which one a provider's calls go by,
 //! and what a person needs to add an account of it. model names no provider itself.
 use abi::BlobId;
+use abi::open::Later;
 use borsh::{BorshDeserialize, BorshSchema, BorshSerialize};
+use model_adapter_trait::Naming;
 use program::ProgramId;
 
 /// The program an owner of the network turns on for a provider, as the code they read: an update of a
@@ -22,6 +24,10 @@ pub struct Adapter {
     pub program: Option<ProgramId>,
     pub off: Option<String>,
     pub ways: Vec<WayIn>,
+    /// What people know its models by, like `Claude`.
+    pub product: Later<Option<String>>,
+    /// How its models are named to people. None: by the names it gives them.
+    pub naming: Later<Option<Naming>>,
 }
 
 /// A way to have an account of a provider, as `Ways` names it.

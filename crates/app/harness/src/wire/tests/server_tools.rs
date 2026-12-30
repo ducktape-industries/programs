@@ -1,7 +1,7 @@
 use super::*;
 
 #[test]
-fn a_streamed_search_and_fetch_fold_into_the_turn_their_whole_reply_reads_as() {
+fn a_search_and_a_fetch_the_provider_ran_are_kept_as_it_wrote_them() {
     let citation = json!({
         "type": "web_search_result_location",
         "url": "https://ducktape.example",
@@ -54,15 +54,25 @@ fn a_streamed_search_and_fetch_fold_into_the_turn_their_whole_reply_reads_as() {
         { "type": "text", "text": "Ducktape is a network.", "citations": [citation] },
     ]);
     let reply = folded_reply(SERVER_TOOLS);
-    assert_eq!(reply, whole(content, "end_turn", 5));
-    assert!(matches!(
-        &reply.said[..],
-        [
-            Said::ServerToolUse { .. },
-            Said::ServerToolResult(_),
-            Said::ServerToolUse { .. },
-            Said::ServerToolResult(_),
-            Said::Cited { .. },
-        ]
-    ));
+    let read = |text: &str| serde_json::from_str::<Value>(text).unwrap();
+    let kept: Vec<Value> = reply
+        .said
+        .iter()
+        .map(|said| match said {
+            Said::ServerToolUse { id, name, input } => json!({
+                "type": "server_tool_use",
+                "id": id,
+                "name": name,
+                "input": read(input),
+            }),
+            Said::ServerToolResult(block) => read(block),
+            Said::Cited { text, citations } => {
+                let citations: Vec<Value> = citations.iter().map(|one| read(one)).collect();
+                json!({ "type": "text", "text": text, "citations": citations })
+            }
+            other => panic!("the provider ran two tools and cited one: {other:?}"),
+        })
+        .collect();
+    assert_eq!(Value::Array(kept), content);
+    assert_eq!((reply.stop, reply.usage.output), (Stop::EndTurn, 5));
 }

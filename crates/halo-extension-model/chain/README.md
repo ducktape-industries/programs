@@ -1,6 +1,6 @@
 # model
 
-model keeps the network's AI accounts, the API keys and subscription logins (Claude, ChatGPT, Gemini) that answer its agents, in one pool. Whoever adds one adds it for everybody: each agent of the network is answered by whichever account its provider has ready, and no agent has an account or a key of its own. The key itself lies on one computer of the network, sealed so that this computer alone can open it. What everybody can read is who added an account, how it stands and how much of it is left.
+model keeps the network's AI accounts, the API keys and subscription logins (Claude, ChatGPT, Gemini) that answer its agents, in one pool. Whoever adds one adds it for everybody whom the computer it lies on answers, which on the computer a new network starts with is the whole network: each agent is answered by whichever account its provider has ready there, and no agent has an account or a key of its own. The key itself lies on one computer of the network, sealed so that this computer alone can open it. What everybody can read is who added an account, how it stands and how much of it is left.
 
 ## Adding an account
 
@@ -11,7 +11,7 @@ Whoever has the login adds it, on their own screen. Asked to add somebody's acco
 
 They sign in on the provider's own page, or type the key, and it goes from their screen to the computer that will hold it. Never ask for a key, a password or a sign-in code in a message, and refuse one that is offered: every message and every op is read by all, for good. A key that was already posted is no secret any more, so have its owner make a new one at the provider.
 
-Say before they press what they give: a subscription or a paid key added here answers every agent of the network, other people's too, and the provider's bill stays with them.
+Say before they press what they give: a subscription or a paid key added here answers every agent its computer answers, on most networks all of them, other people's too, and the provider's bill stays with them. halo's `does` with the computer's key says whom model answers there.
 
 You see it worked when `status` shows the account `ready`. A key is tried at its provider as it is added, so a mistyped one says `failed` at once, with why. An agent whose settings name a model of that provider answers from then on; which model it uses is set there, not here (harness's guide), and harness's `list_models` then `provider_models` say which the provider has.
 
@@ -24,7 +24,7 @@ A server that answers on a computer of the network, such as llama.cpp's on someb
 1. The computer's owner lets model run there and reach the servers inside it, as halo's guide says of a server that listens only inside a computer (`loopback`). A computer that holds no other account need not let model use the internet or keep secrets. Where `place_for` asks for one of the two all the same, another program there has it already, and a computer hands that on to each program that may have it: the owner says yes to it for model too, or keeps that other program elsewhere.
 2. The same owner sends `join` with the provider (`llamacpp`), that computer's key, a name, the address as the computer itself calls it (`http://127.0.0.1:8080`), `kind` `none` and `sealed` empty.
 
-Such a computer often belongs to one person who means it for one agent. They say so once at halo, with `callers` in `place_for`: an account takes the calls its computer takes, and the other agents go on by the other accounts.
+Such a computer often belongs to one person who means it for one agent. They say so once at halo, with `callers` in `place_for`: an account takes the calls its computer takes, and the other agents go on by the other accounts. That list stays as they gave it, so an agent made later is let in by halo's `change_terms`.
 
 ## See how much is left
 
@@ -79,9 +79,9 @@ One adapter calls a provider at a time. An adapter that fails fails its call wit
 
 # Inside model
 
-Shapes: `../contract`; the placed code: `../halo`. An account is added sealed to a node model runs on, which alone opens it; the chain holds who added it, which node holds it, whether it is ready and what it has left. A call goes to the first account in its provider's order that may answer it and whose computer takes the asker's calls (halo's terms, read by `halo_queue::takes`). The asker is the account a call is sent as: an agent's, where harness asks for one.
+Shapes: `../contract`; the placed code: `../halo`. An account is added sealed to a node model runs on, which alone opens it; the chain holds who added it, which node holds it, whether it is ready and what it has left. A call goes to the first account in its provider's order that may answer it and whose computer takes the asker's calls (halo's terms, asked as a call that names that computer, since the account lies on no other). The asker is the account a call is sent as: an agent's, where harness asks for one.
 
-model knows no provider: which call asks one something, how its answer reads and how a person signs in to it, the provider's adapter says, over `crates/traits/model-adapter`. A program asks model by the `model` trait (`crates/traits/model`), which another program at the `model` role would answer as well.
+model knows no provider: which call asks one something, how its answer reads and how a person signs in to it, the provider's adapter says, over `crates/traits/model-adapter`. A program asks model by the `model` trait (`crates/traits/model`), which another program at the `model` role would answer as well. What an asker has to know of a provider it asks there too (`Provider`, `Draws`), and whom to ask where nobody named one (`Choice`: the first provider, by its word, that has an account which answers that asker now), so no program but an adapter keeps a list of providers.
 
 Earlier code of model called Anthropic, Google and OpenAI itself. So an update from it brings their adapters along (`Program::SPLIT_OFF`; release README, "An app that was split off"), held as model is, and an adapter held so is on as it runs. An update that found an account no adapter would call then is refused as it lands (`adapters::every_account_is_called`), and the old code runs on. The update goes in after harness's newer code (`Program::LANDS_AFTER`): model hears a request as the agent's it is for, and older code of harness asked as itself.
 

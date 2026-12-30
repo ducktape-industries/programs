@@ -1194,7 +1194,7 @@ fn a_workspace_screenshot_is_held_for_the_conversation_and_reaches_the_model_nod
     let thread = world.opened("m1", "look at the screen", Some(WINDOW));
     let (row, blob, png) = screenshot_answered(chain);
     let workspace::Calling { call, .. } = abi::decode(&row.ask).unwrap();
-    let longest = Some(crate::wire::longest_image_side_any_wire_looks_at());
+    let longest = Some(crate::pictures::LONGEST_SIDE_LOOKED_AT);
     assert_eq!(call.tool, workspace::Tool::Screenshot { longest });
     let said = json!({
         "blob": abi::hex(blob.digest()),

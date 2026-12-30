@@ -1,8 +1,9 @@
-//! The harness wire (`model-wire`) to the service that runs each provider's adapter: a thread's
-//! request in the same parts as any wire, each assistant message with the lane that wrote it, a
-//! turn's events folded into a [`Partial`], and the reply the stream ends in taken whole.
+//! The harness wire (`model-wire`), as `model` hands it to each provider's adapter: a thread's request in
+//! parts (a header, one part per message, a close), so that earlier messages are reused blobs, each
+//! assistant message with the lane that wrote it, a turn's events folded into a [`Partial`], and the
+//! reply the stream ends in taken whole.
 use abi::role::halo::http::{Head, Method, Response};
-pub(crate) use harness_contract::{harness_model, json_head, summary_head};
+use harness_contract::json_head;
 use std::collections::BTreeMap;
 
 use model_wire::{Block, Class, Event, Failure, Message, Shown, Tool, UserBlock};
@@ -71,6 +72,7 @@ impl Parts {
     }
 }
 
+/// The opening of a request in the parts it is kept in, one text when joined.
 pub(crate) fn header(header: &Header) -> Vec<String> {
     let tools: Vec<Tool> = header.tools.iter().map(tool).collect();
     let server_tools: Vec<&str> = header.server_tools.iter().map(|tool| tool.word()).collect();
@@ -223,6 +225,12 @@ fn user_blocks(frame: &Frame, beside: &Beside) -> Vec<UserBlock> {
     }
 }
 
+/// The call a block of what a provider's own tool answered stands for.
+pub(crate) fn answers(block: &str) -> Option<String> {
+    let value: Value = serde_json::from_str(block).ok()?;
+    value["tool_use_id"].as_str().map(str::to_owned)
+}
+
 /// What came of a call, for the turn that made it and still goes on.
 pub(crate) fn returned(body: &Body, looks: &[Look]) -> Option<String> {
     let (call, text, failed) = match body {
@@ -309,7 +317,7 @@ pub(crate) fn message(
                 let lane = lanes
                     .get(&frame.seq)
                     .cloned()
-                    .unwrap_or_else(|| model_wire::Lane::of(super::anthropic::PROVIDER, model));
+                    .unwrap_or_else(|| model_wire::Lane::of(super::ASKED_BEFORE_LANES, model));
                 Some(Message::Assistant {
                     lane,
                     blocks: said.iter().map(block).collect(),

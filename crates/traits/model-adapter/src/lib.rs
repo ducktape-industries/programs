@@ -332,5 +332,17 @@ pub fn about(ctx: &QueryCtx, adapter: ProgramId) -> Result<Option<About>, Error>
     }
 }
 
+pub fn draws(
+    ctx: &QueryCtx,
+    adapter: ProgramId,
+    offered: Vec<Json>,
+    asked: Option<String>,
+) -> Result<Result<String, String>, Error> {
+    match ask_of::<Op>(ctx, adapter, &Query::Draws { offered, asked })? {
+        Reply::Draws(model) => Ok(model),
+        other => Err(unexpected_reply(NAME, "Draws", &other)),
+    }
+}
+
 #[cfg(all(test, not(target_arch = "wasm32")))]
 mod tests;

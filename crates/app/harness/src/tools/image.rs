@@ -7,20 +7,16 @@ use std::collections::BTreeMap;
 use ::program::{BlobId, Error, ExecCtx, HashKind, ProgramId, invalid, not_found, wrong_state};
 use abi::role::halo::http::{self, Response};
 use files_contract::{Change, Content, EntryInfo, Node, Query, Reply};
-use harness_contract::known_providers::{self, KNOWN, Known, known};
 use identity_contract::AccountNumber;
 use model_trait::{Answering, Capability};
 use model_wire::picture::FORMAT_BYTES;
-use model_wire::{
-    Block, Class, Failure, ImageMask, Message, Offered, ServerTool, Stop, Target, UserBlock,
-};
+use model_wire::{Block, Class, Failure, ImageMask, Message, ServerTool, Stop, Target, UserBlock};
 use pending_trait::Delivery;
 use serde::Deserialize;
 use serde_json::{Value, json};
 
 use super::files::{chunks, hold_chunks, resolved, snapshot, snapshot_schema, stat};
 use super::{Run, Seat, Tool, blob, held_for, object, unexpected};
-use crate::Wire;
 use crate::pictures::{self, Picture};
 
 #[derive(Deserialize)]
@@ -120,21 +116,16 @@ impl Tool for Generate {
     type Args = GenerateArgs;
 
     fn schema() -> Value {
-        let providers: Vec<&str> = drawing_providers().map(|provider| provider.word).collect();
-        let defaults: Vec<String> = KNOWN
-            .iter()
-            .filter_map(|provider| Some(format!("{} on {}", provider.draws_with?, provider.word)))
-            .collect();
         object(
             json!({
                 "prompt": { "type": "string", "description": "what to draw: subject, style, composition, any text it must show" },
-                "provider": { "type": "string", "description": format!("the model pool provider that draws ({}); omitted, prefers the calling conversation's provider if it draws and is available, else the first available drawing provider", providers.join(", ")) },
+                "provider": { "type": "string", "description": "the model pool provider that draws, by the word agents' settings name it by; omitted, prefers the calling conversation's provider if it draws and is available, else the first available drawing provider" },
                 "size": { "type": "string", "description": "size or resolution: 1024x1024, 1024x1536, 1536x1024, auto, or 1K/2K/4K/8K" },
                 "aspect_ratio": { "type": "string", "description": "aspect ratio for providers that take one, such as 1:1, 16:9, 3:4 or 4:3" },
                 "quality": { "type": "string", "description": "auto, low, medium or high; high takes longer" },
                 "background": { "type": "string", "description": "auto, opaque or transparent" },
                 "action": { "type": "string", "description": "generate, edit or auto: draw anew or edit the references; the tool decides if omitted" },
-                "model": { "type": "string", "description": format!("the image model that draws ({}); omitted, uses the provider's default", defaults.join(", ")) },
+                "model": { "type": "string", "description": "the image model that draws, as its provider names it; omitted, uses the provider's default" },
                 "moderation": { "type": "string", "description": "auto or low" },
                 "input_fidelity": { "type": "string", "description": "high or low: how closely an edit keeps the references' details" },
                 "output_format": { "type": "string", "description": "png, jpeg or webp; the file is named by the format returned" },
@@ -175,8 +166,7 @@ fn asked(
     args: GenerateArgs,
     given: Vec<Pictured>,
 ) -> Result<Run, Error> {
-    let provider = choose_provider(ctx, seat, args.provider.as_deref())?;
-    let service = provider.to_owned();
+    let service = choose_provider(ctx, seat, args.provider.as_deref())?;
     let delivery = crate::let_go::drawing(seat.thread, seat.call);
     let request = model_trait::Request {
         provider: service.clone(),
@@ -192,7 +182,7 @@ fn asked(
     let line = held_for(seat.thread, seat.call);
     let then = move |ctx: &ExecCtx, answer: Result<Vec<u8>, Error>| {
         let output = answer.map_err(|error| unanswered(&service, error))?;
-        let model = turn_model(provider, &output, args.model.as_deref())?;
+        let model = turn_model(ctx, &service, &output, args.model.clone())?;
         drawing(ctx, service, model, (line, delivery), args, given)
     };
     Ok(Run::Model {
@@ -201,61 +191,43 @@ fn asked(
     })
 }
 
-fn drawing_providers() -> impl Iterator<Item = &'static Known> {
-    KNOWN
-        .iter()
-        .filter(|provider| provider.draws_with.is_some())
+fn choose_provider(ctx: &ExecCtx, seat: &Seat, asked: Option<&str>) -> Result<String, Error> {
+    if let Some(provider) = asked {
+        return Ok(provider.to_owned());
+    }
+    let kept = crate::state::MODEL_KEPT.get(ctx, &seat.thread)?;
+    if let Some(kept) = kept.filter(|kept| draws_now(ctx, &kept.provider)) {
+        return Ok(kept.provider);
+    }
+    let choice = crate::model_program::choice(ctx, Capability::Image, seat.agent)?;
+    choice.ok_or_else(|| {
+        invalid("no image was drawn: no account of a provider that draws takes this agent's calls")
+    })
 }
 
-fn choose_provider(ctx: &ExecCtx, seat: &Seat, asked: Option<&str>) -> Result<&'static str, Error> {
-    let drawing = |name: &str| known(name).filter(|provider| provider.draws_with.is_some());
-    if let Some(name) = asked {
-        let Some(provider) = drawing(name) else {
-            return Err(invalid(format!(
-                "no image was drawn: provider {name} does not support image generation"
-            )));
-        };
-        return Ok(provider.word);
-    }
-    let mut candidates = Vec::new();
-    let thread_provider = crate::state::MODEL_KEPT
-        .get(ctx, &seat.thread)?
-        .and_then(|kept| drawing(&kept.provider));
-    if let Some(provider) = thread_provider {
-        candidates.push(provider.word);
-    }
-    for provider in drawing_providers() {
-        if !candidates.contains(&provider.word) {
-            candidates.push(provider.word);
-        }
-    }
-    for &provider in &candidates {
-        if draws_now(ctx, provider)? {
-            return Ok(provider);
-        }
-    }
-    candidates
-        .into_iter()
-        .next()
-        .ok_or_else(|| invalid("no image was drawn: no provider supports image generation"))
+// one that can't be asked draws nothing
+fn draws_now(ctx: &ExecCtx, provider: &str) -> bool {
+    let answering = crate::model_program::answering(ctx, provider, Some(Capability::Image));
+    matches!(answering, Ok(Answering::Now(_)))
 }
 
-fn draws_now(ctx: &ExecCtx, provider: &str) -> Result<bool, Error> {
-    let answering = crate::model_program::answering(ctx, provider, Some(Capability::Image))?;
-    Ok(matches!(answering, Answering::Now(_)))
-}
-
-fn turn_model(service: &str, output: &[u8], asked_model: Option<&str>) -> Result<String, Error> {
+fn turn_model(
+    ctx: &ExecCtx,
+    service: &str,
+    output: &[u8],
+    asked: Option<String>,
+) -> Result<String, Error> {
     let response = abi::decode::<Response>(output).map_err(::program::kernel::error_from)?;
     if response.status != 200 {
         let failure = crate::wire::harness::failure(&response);
         return Err(stopped(service, response.status, &failure));
     }
-    let offered: Vec<Offered> = serde_json::from_slice(&response.body).map_err(|error| {
+    let offered: Vec<Value> = serde_json::from_slice(&response.body).map_err(|error| {
         let why = format!("{service}'s list of models does not read: {error}");
         undrawn(service, Class::Wire, &why)
     })?;
-    known_providers::draws(service, &offered, asked_model)
+    let offered = offered.iter().map(|model| model.to_string().into_bytes());
+    crate::model_program::draws(ctx, service, offered.collect(), asked)?
         .map_err(|why| invalid(format!("no image was drawn: {why}")))
 }
 
@@ -385,7 +357,7 @@ fn drawing(
     let request = model_trait::Request {
         provider: service.clone(),
         needs: Some(Capability::Image),
-        head: crate::wire::turn_head(Wire::Harness),
+        head: crate::wire::turn_head(),
         body: vec![part],
         delivery,
     };

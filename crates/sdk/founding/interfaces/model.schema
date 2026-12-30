@@ -273,6 +273,14 @@
               [
                 "ways",
                 "Vec<WayIn>"
+              ],
+              [
+                "product",
+                "Later<Option<String>>"
+              ],
+              [
+                "naming",
+                "Later<Option<Naming>>"
               ]
             ]
           }
@@ -1495,6 +1503,16 @@
       }
     ],
     [
+      "Later<Option<Naming>>",
+      {
+        "tuple": {
+          "elements": [
+            "Option<Naming>"
+          ]
+        }
+      }
+    ],
+    [
       "Later<Option<PanelAbout>>",
       {
         "tuple": {
@@ -1530,6 +1548,16 @@
         "tuple": {
           "elements": [
             "Option<ProgressAsk>"
+          ]
+        }
+      }
+    ],
+    [
+      "Later<Option<String>>",
+      {
+        "tuple": {
+          "elements": [
+            "Option<String>"
           ]
         }
       }
@@ -1967,6 +1995,33 @@
           "fields": {
             "unnamed_fields": [
               "String"
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Naming",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "prefix",
+                "String"
+              ],
+              [
+                "families",
+                "Vec<String>"
+              ],
+              [
+                "family_last",
+                "bool"
+              ],
+              [
+                "dated",
+                "bool"
+              ]
             ]
           }
         }
@@ -3937,6 +3992,26 @@
               1,
               "Some",
               "Named"
+            ]
+          ]
+        }
+      }
+    ],
+    [
+      "Option<Naming>",
+      {
+        "enum": {
+          "tag_width": 1,
+          "variants": [
+            [
+              0,
+              "None",
+              "()"
+            ],
+            [
+              1,
+              "Some",
+              "Naming"
             ]
           ]
         }

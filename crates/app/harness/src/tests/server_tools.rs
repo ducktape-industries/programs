@@ -615,13 +615,11 @@ fn as_sealed_before_a_deferred_search_was_held(chain: &MockChain, thread: u64) -
     let beside = crate::wire::Beside::default();
     let first = row.sealed == 0 && row.summary.is_none();
     let text = crate::wire::message(
-        Wire::Harness,
         Role::Assistant,
         std::slice::from_ref(&turn),
         &beside,
         &lanes,
         first,
-        false,
     );
     let part = chain.put_blob(PART, text.into_bytes()).unwrap();
     let sealed = Sealed {

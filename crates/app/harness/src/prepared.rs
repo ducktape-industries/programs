@@ -18,7 +18,7 @@ use crate::tools::file;
 use crate::turns::held_on;
 use crate::whole_turns::{self, Known};
 use crate::wire::{self, Header};
-use crate::{Frame, PART, Place, Thinking, ThreadRow, Wire, kept_system, kept_tools};
+use crate::{Frame, PART, Place, Thinking, ThreadRow, kept_system, kept_tools};
 
 pub(crate) const PREPARED: Map<u64, Prepared> = Map::new("prepared/");
 
@@ -254,7 +254,7 @@ fn held(
         cache_key,
     };
     let_go(ctx, thread);
-    let parts = wire::header(Wire::Harness, &header).into_iter();
+    let parts = wire::header(&header).into_iter();
     let parts = (0u32..).zip(parts).map(|(n, text)| {
         let line = held_on(thread, &[LINE, b"/", &n.to_be_bytes()].concat());
         ctx.blob_put_on(HashKind::Sha256, PART, text.into_bytes(), line)

@@ -5,20 +5,18 @@ use model_adapter_google::ModelAdapterGoogle as Google;
 use model_adapter_openai::{ModelAdapterOpenai as OpenAi, wire as openai};
 use model_adapter_trait::fit::{self, Plains, Reader};
 use model_adapter_trait::{About, Adapter, Plain, read_json};
-use model_wire::{Block, Event, Offered, Request};
+use model_wire::{Block, Event, Request};
 use serde_json::Value;
 
 pub(crate) struct Seated {
     pub(crate) about: About,
     plain: fn(&Block) -> Plain,
-    pub(crate) draws: fn(Vec<Offered>, Option<String>) -> Result<String, String>,
 }
 
 fn seated<T: Adapter>() -> Seated {
     Seated {
         about: T::about(),
         plain: T::plain,
-        draws: T::draws,
     }
 }
 

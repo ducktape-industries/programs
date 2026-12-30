@@ -389,26 +389,17 @@ fn a_call_after_a_skipped_block_is_placed_once_its_input_is_whole() {
     world.post(BO, "general", "b1", "ship it");
     let (thread, request) = asked(&world);
     let seq = message(chain, "b1").unwrap().seq;
-    {
-        let mut host = chain.host(PROGRAM).borrow_mut();
-        let key = crate::state::PARTIALS.key(&thread);
-        let mut head: Partial = borsh::from_slice(host.state.get(&key).unwrap()).unwrap();
-        head.wire = Wire::AnthropicMessages;
-        host.state.insert(key, borsh::to_vec(&head).unwrap());
-    }
-    let unknown = sse(
-        json!({ "type": "content_block_start", "index": 0, "content_block": { "type": "unknown" } }),
-    );
     let first_part = format!(r#"{{"channel":"general","seq":{seq},"emoji":""#);
+    let call = json!({ "kind": "tool_use", "id": "toolu_r", "name": "chat_react", "input": "" });
     let events = [
-        began(),
-        unknown,
-        stops(0),
-        calls(1, "toolu_r", "chat_react"),
-        input(1, &first_part),
-        input(1, r#"👀"}"#),
-        stops(1),
-    ];
+        json!({ "block": { "index": 0, "block": { "kind": "added_later" } } }),
+        json!({ "end": { "index": 0 } }),
+        json!({ "block": { "index": 1, "block": call } }),
+        json!({ "delta": { "index": 1, "text": first_part } }),
+        json!({ "delta": { "index": 1, "text": "👀\"}" } }),
+        json!({ "end": { "index": 1 } }),
+    ]
+    .map(|event| format!("data: {event}\n\n").into_bytes());
     let streamed = |seq: usize| {
         let event = model::Event {
             id: request.id,
@@ -420,9 +411,9 @@ fn a_call_after_a_skipped_block_is_placed_once_its_input_is_whole() {
             .submit(Origin::Program(model::PROGRAM.into()), PROGRAM, &op)
             .unwrap();
     };
-    (0..6).for_each(&streamed);
+    (0..5).for_each(&streamed);
     assert_eq!(call_state(chain, thread, "toolu_r"), None);
-    streamed(6);
+    streamed(5);
     ran(chain, "toolu_r");
     let reacted = message(chain, "b1").unwrap().reactions;
     assert_eq!(reacted.len(), 1);

@@ -156,3 +156,21 @@ fn a_call_given_back_goes_only_to_an_account_that_takes_it() {
     );
     assert_eq!(world.refused().len(), 1);
 }
+
+#[test]
+fn whoever_names_no_provider_is_given_one_whose_computer_takes_their_calls() {
+    let world = one_computer_answers_one_agent();
+    let choice = |asker| super::by_trait::choice(&world.chain, None, Some(asker));
+    assert_eq!(choice(world.other), None);
+    add_as(
+        &world.chain,
+        OWNER_KEY,
+        OTHER,
+        "open",
+        "https://api.openai.com/v1",
+    )
+    .unwrap();
+    took(&world.chain, OTHER, "openai", "open", State::Ready).unwrap();
+    assert_eq!(choice(world.other).as_deref(), Some("openai"));
+    assert_eq!(choice(world.named).as_deref(), Some("anthropic"));
+}

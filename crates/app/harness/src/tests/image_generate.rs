@@ -110,34 +110,6 @@ fn content_of(chain: &MockChain, path: &str) -> Vec<u8> {
 }
 
 #[test]
-fn the_image_tool_schema_lists_each_drawing_provider_and_its_default_model() {
-    let world = world();
-    world.opened("draw", "draw a duck", Some(WINDOW));
-    let (row, _) = open_request(&world.chain);
-    let request = provider_body(&world.chain, &row);
-    let tool = request["tools"]
-        .as_array()
-        .unwrap()
-        .iter()
-        .find(|tool| tool["name"] == "image_generate")
-        .unwrap();
-    let props = &tool["input_schema"]["properties"];
-    let provider_desc = props["provider"]["description"].as_str().unwrap();
-    let model_desc = props["model"]["description"].as_str().unwrap();
-    assert!(props["aspect_ratio"].is_object());
-    for provider in crate::as_sent::adapters().map(|adapter| adapter.about) {
-        let Some(default_model) = provider.draws_with else {
-            continue;
-        };
-        assert!(
-            provider_desc.contains(&provider.provider),
-            "{provider_desc}"
-        );
-        assert!(model_desc.contains(&default_model), "{model_desc}");
-    }
-}
-
-#[test]
 fn the_png_a_drawing_turn_answers_is_committed_as_the_agent() {
     let world = world();
     let chain = &world.chain;
@@ -371,8 +343,8 @@ fn a_drawing_service_that_ranks_no_model_fails_the_call_naming_it() {
     );
     for answer in [empty, unranked] {
         let text = why_unlisted(Answer::Output(answer));
-        let why = format!("{SERVICE} ranks none of its models to draw with");
-        assert!(text.contains(&why), "{text}");
+        let why = "OpenAI ranks none of its models to draw with";
+        assert!(text.contains(why), "{text}");
     }
 }
 
@@ -601,7 +573,7 @@ fn an_unsupported_image_provider_fails_explicitly() {
     let (text, failed) = result_of(chain, thread, "draw-bad");
     assert!(failed, "{text}");
     assert!(
-        text.contains("provider anthropic does not support image generation"),
+        text.contains("no ready anthropic account supports image generation"),
         "{text}"
     );
 }
@@ -631,7 +603,7 @@ fn omitting_provider_picks_the_available_drawing_provider_when_only_google_key_i
 }
 
 #[test]
-fn omitting_provider_picks_openai_first_when_google_is_held_too() {
+fn omitting_provider_picks_the_first_in_order_of_those_that_draw_now() {
     let world = world();
     let chain = &world.chain;
     holds_account(chain, google::PROVIDER, "google-key", false);
@@ -650,7 +622,7 @@ fn omitting_provider_picks_openai_first_when_google_is_held_too() {
     chain.at(4, 0);
     let_call_run(chain, "draw-both");
     let listing = the_open_ask(chain, thread);
-    assert_eq!(listing.ask.provider, SERVICE);
-    assert_eq!(listing.ask.account, "openai-key");
+    assert_eq!(listing.ask.provider, google::PROVIDER);
+    assert_eq!(listing.ask.account, "google-key");
     assert_eq!(listing.ask.head.target, model_wire::LISTED);
 }

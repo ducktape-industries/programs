@@ -1460,7 +1460,7 @@ fn walk(ctx: &ExecCtx, mut walk: Walk) -> Result<Run, Error> {
                 let mut named = Map::new();
                 let mut body = body.unwrap_or_else(|| json!({}));
                 if let ("screenshot", Some(fields)) = (tool.as_str(), body.as_object_mut()) {
-                    let looked_at = crate::wire::longest_image_side_any_wire_looks_at();
+                    let looked_at = crate::pictures::LONGEST_SIDE_LOOKED_AT;
                     fields.entry("longest").or_insert(json!(looked_at));
                 }
                 named.insert(tool.clone(), body);

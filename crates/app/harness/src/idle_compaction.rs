@@ -2,7 +2,6 @@
 //! cache expires, so the input that wakes it caches a summary instead of the whole context.
 use ::program::{Cause, Ctx, EntryId, Error, ExecCtx, QueryCtx};
 use borsh::{BorshDeserialize, BorshSchema, BorshSerialize};
-use harness_contract::known_providers::known;
 use scheduler_contract::When;
 use store::{Map, Set};
 
@@ -56,7 +55,7 @@ pub(crate) async fn arm(ctx: &Ctx, id: u64) -> Result<(), Error> {
 }
 
 fn compact_from(started: u64, lifetime: u64) -> u64 {
-    started.saturating_add(lifetime - AHEAD_OF_EXPIRY_MS)
+    started.saturating_add(lifetime.saturating_sub(AHEAD_OF_EXPIRY_MS))
 }
 
 pub(crate) async fn checked(ctx: &Ctx, id: u64) -> Result<(), Error> {
@@ -112,9 +111,6 @@ fn idle_for(ctx: &QueryCtx, row: &ThreadRow) -> Result<Option<u64>, Error> {
     let nothing_held = row.held == 0;
     let large =
         matches!(row.context, Context::Measured(tokens) if tokens >= IDLE_COMPACTION_TOKENS);
-    let lifetime = ASKED
-        .get(ctx, &row.id)?
-        .and_then(|lane| known(&lane.provider)?.remembers);
     let work_is_under_way = !UNDER_WAY_IN
         .scan(ctx, UNDER_WAY_IN.prefix_of(&row.id).limit(1))?
         .is_empty();
@@ -129,5 +125,9 @@ fn idle_for(ctx: &QueryCtx, row: &ThreadRow) -> Result<Option<u64>, Error> {
     let woken_later =
         work_is_under_way || a_stream_is_watched || bound_to_a_place || the_agents_current;
     let compacts = quiet && large && woken_later && !changing_model && !would_end_the_same;
-    Ok(lifetime.filter(|_| compacts))
+    let asked = ASKED.get(ctx, &row.id)?.filter(|_| compacts);
+    match asked {
+        Some(lane) => crate::model_program::remembers(ctx, &lane.provider),
+        None => Ok(None),
+    }
 }

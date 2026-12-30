@@ -3,6 +3,7 @@
 use std::future::Future;
 
 use abi::BlobId;
+use abi::open::Open;
 use abi::role::halo::http::Head;
 use borsh::{BorshDeserialize, BorshSchema, BorshSerialize};
 use pending_trait::Delivery;
@@ -87,6 +88,14 @@ pub struct Returned {
     pub result: Vec<BlobId>,
 }
 
+/// What whoever asks a provider has to know of it.
+#[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
+pub struct Provider {
+    /// How long, in milliseconds, it holds a conversation it was sent, so that sending it again costs
+    /// less. None: as long as nobody knows.
+    pub remembers: Option<u64>,
+}
+
 /// Where an answer is heard as it forms: a lane, the node that says it there, and what to ask of it.
 #[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
 pub struct Feed {
@@ -131,6 +140,22 @@ pub enum Query {
         agent: AccountNumber,
         talk: String,
     } = 3,
+    Provider {
+        provider: String,
+    } = 5,
+    /// The provider to ask for what is needed, where nobody named one. `asker` is the account the
+    /// request will be sent as, since an account may lie on a computer that takes only some calls.
+    Choice {
+        needs: Option<Capability>,
+        asker: Option<AccountNumber>,
+    } = 6,
+    /// The model a turn that draws goes to, of those a provider offers, each as the JSON its list of
+    /// models holds.
+    Draws {
+        provider: String,
+        offered: Vec<Vec<u8>>,
+        asked: Option<String>,
+    } = 7,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
@@ -143,6 +168,11 @@ pub enum Reply {
     Waits(bool) = 1,
     Feed(Option<Feed>) = 2,
     Turns(Turns) = 3,
+    /// None: the network has no such provider.
+    Provider(Option<Open<Provider>>) = 5,
+    Choice(Option<String>) = 6,
+    /// The model's name, or why it draws with none.
+    Draws(Result<String, String>) = 7,
 }
 
 pub trait Model {
@@ -183,6 +213,23 @@ pub trait Model {
         agent: AccountNumber,
         talk: String,
     ) -> Result<Turns, Error>;
+
+    fn provider(ctx: &QueryCtx, provider: String) -> Result<Option<Provider>, Error>;
+
+    /// One that answers `asker` now, else one that will, else one that says why it doesn't. None where
+    /// no provider the network has an account of does what is needed for them.
+    fn choice(
+        ctx: &QueryCtx,
+        needs: Option<Capability>,
+        asker: Option<AccountNumber>,
+    ) -> Result<Option<String>, Error>;
+
+    fn draws(
+        ctx: &QueryCtx,
+        provider: String,
+        offered: Vec<Vec<u8>>,
+        asked: Option<String>,
+    ) -> Result<Result<String, String>, Error>;
 }
 
 pub fn take<T: Model>(ctx: &Ctx, op: Op) -> Root {
@@ -214,6 +261,16 @@ pub fn answer<T: Model>(ctx: &QueryCtx, query: Query) -> Result<Reply, Error> {
             agent,
             talk,
         } => T::turns(ctx, provider, agent, talk).map(Reply::Turns),
+        Query::Provider { provider } => {
+            let provider = T::provider(ctx, provider)?;
+            Ok(Reply::Provider(provider.as_ref().map(Open::of)))
+        }
+        Query::Choice { needs, asker } => T::choice(ctx, needs, asker).map(Reply::Choice),
+        Query::Draws {
+            provider,
+            offered,
+            asked,
+        } => T::draws(ctx, provider, offered, asked).map(Reply::Draws),
     }
 }
 

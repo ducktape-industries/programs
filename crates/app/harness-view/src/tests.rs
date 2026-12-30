@@ -55,11 +55,13 @@ use std::collections::BTreeMap;
 use std::rc::Rc;
 
 use super::*;
+use abi::open::{Later, Open};
 use harness::{
     AgentSetup, BlobId, Body, CallRow, CallState, Config, Configured, Context as Fill, Flow,
     Forming, Frame, Partial, Principal, Said, Standing, Stop, ThreadRow, ToolKind, ToolOf, Usage,
     Window, Wire, WithheldFrame,
 };
+use model_wire::naming::Naming;
 use view::block_clock::BlockClock;
 use view::methods::{
     BlobBody, BlobSection, Call, ChainHeads, ClipboardWrite, Head, LinkPlace, NamedQuery,
@@ -107,6 +109,31 @@ fn stands(net: &Net, row: &ThreadRow) -> harness::BoundConversation {
 
 fn rows<T>(items: Vec<T>) -> ::store::PageRows<T> {
     ::store::PageRows { items, next: None }
+}
+
+fn adapters() -> Vec<Open<model::Adapter>> {
+    let claude = Naming {
+        prefix: "claude".into(),
+        families: ["Opus", "Fable", "Haiku"].map(Into::into).to_vec(),
+        family_last: false,
+        dated: true,
+    };
+    let adapter = |provider: &str, name: &str, naming| {
+        Open::of(&model::Adapter {
+            provider: provider.into(),
+            name: Some(name.into()),
+            program: Some(format!("ducktape-industries/model-adapter-{provider}")),
+            off: None,
+            ways: Vec::new(),
+            product: Later(None),
+            naming: Later(naming),
+        })
+    };
+    vec![
+        adapter(ANTHROPIC, "Anthropic", Some(claude)),
+        adapter("google", "Google", None),
+        adapter("openai", "OpenAI", None),
+    ]
 }
 
 fn page<T>(items: Vec<T>) -> harness::PageResponse<T> {
@@ -847,7 +874,6 @@ fn seated_after(quit: &TestAppContext, net: Net, me: u64) -> TestAppContext {
 }
 
 fn due_panel(due: Vec<u64>) -> (String, abi::open::Open<notifications_contract::Panel>) {
-    use abi::open::Later;
     use notifications_contract::{Panel, PanelMark, PanelRoom, PanelRow};
     let row = |task: u64| {
         abi::open::Open::from(PanelRow {
@@ -1535,6 +1561,7 @@ fn seated_in(
         }
         Ok(match query {
             model::Query::Accounts { .. } => model::Reply::Accounts(page(net.models.clone())),
+            model::Query::Adapters { .. } => model::Reply::Adapters(page(adapters())),
             model::Query::Ready { provider } => {
                 let count = net
                     .serving

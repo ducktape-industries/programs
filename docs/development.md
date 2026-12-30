@@ -393,7 +393,7 @@ Then the procedure reads the pool from
 `ducktape-industries/model` `Status` and waits until a provider of it answers. While none does it
 asks the founder which to work with through the founding's generic inputs (`procedure/models.rs`),
 with why the held accounts do not answer first in its caption: a `Choose` with a row for each provider
-model's `WaysIn` lists, by the product a person knows it by (harness's `known_providers`). The one
+model's `WaysIn` lists, by the product a person knows it by (model's `Adapters`). The one
 chosen is a second `Choose` of its ways, which a provider with one way and no terms skips. The way
 chosen takes a key as a `Secret` or, for a plan, draws the sign-in's secrets (`Random`) and asks the
 client to `Open` the page and hand back the address it returns to or the pasted code, seals what was
@@ -409,8 +409,8 @@ the model stays placed, so an account can be added at any time, and Agents then 
 in one press (`crates/sdk/starting-team`, which the procedure and that page both send). Beside it, while
 the pool holds an account, `again` reads the held accounts anew. And a page or a key answered with `Chosen` moves to the
 provider or the way it names, or with none back to the providers.
-The team starts on the newest model of the provider harness knows first among those that
-answer (`known_providers::starts_on`, model-wire's `naming::newest`, over harness's `ListModels` and `ProviderModels`). `ListModels` lands
+The team starts on the newest model of the first provider, in the order model's `Status` lists them, that
+answers (model-wire's `naming::newest` by the `naming` `Adapters` gives, over harness's `ListModels` and `ProviderModels`). `ListModels` lands
 with no count, since harness waits there on model, whose node asks the provider in blocks after it: the
 procedure reads at awaits which call harness opened, waits until that one is shut, and only then reads
 the list. That call is also the first use of an account a founder has just signed in to, so a key its

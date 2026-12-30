@@ -26,6 +26,12 @@ pub struct Pin {
     pub tools: Option<Vec<String>>,
 }
 
+/// Whether a provider is written as a program is, `<owner>/<name>`: the program of that name answers
+/// it then, where it runs, and not an account of the network's pool.
+pub fn names_a_program(provider: &str) -> bool {
+    provider.contains('/')
+}
+
 impl Pin {
     /// The tools the agent's file names, which are then all it has; none where it has every tool.
     pub fn named_tools(&self) -> Option<&[String]> {

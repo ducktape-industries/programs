@@ -14,7 +14,7 @@ use store::{Map, Set};
 use crate::owed::Waiting;
 use crate::state::{ACTIVITY_ORIGINS, FRAMES};
 use crate::turns::{append, give_up, unseal, withheld};
-use crate::{Body, Frame, HeardInput, Place, Said, Stop, ThreadRow, Via, Wire, wire};
+use crate::{Body, Frame, HeardInput, Place, Said, Stop, ThreadRow, Via, wire};
 
 pub(crate) const REFUSED_ONCE: Set<u64> = Set::new("refused-once/");
 pub(crate) const STOP_DETAILS: Map<u64, String> = Map::new("stop-details/");
@@ -44,8 +44,8 @@ pub(crate) struct Told {
     owed: Vec<u64>,
 }
 
-pub(crate) fn stopped(ctx: &ExecCtx, thread: u64, wire: Wire, data: &[u8]) {
-    if let Some(details) = wire::stop_details(wire, data) {
+pub(crate) fn stopped(ctx: &ExecCtx, thread: u64, data: &[u8]) {
+    if let Some(details) = wire::stop_details(data) {
         STOP_DETAILS.put(ctx, &thread, &details);
     }
 }

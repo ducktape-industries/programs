@@ -4,6 +4,7 @@
 mod samples;
 
 use abi::role::halo::http::Response;
+use model_wire::{Block, Event, Lane};
 use serde_json::{Value, json};
 
 use super::{CATALOG, Entry, find};
@@ -178,55 +179,48 @@ fn input_of(said: &[Said]) -> Result<Value, String> {
     serde_json::from_str(input).map_err(|error| format!("its input is no JSON ({error}): {input}"))
 }
 
+fn call(tool: &str, input: String) -> Block {
+    Block::ToolUse {
+        id: "toolu_1".into(),
+        name: tool.into(),
+        input,
+    }
+}
+
 fn whole(tool: &str, sample: &Value) -> Result<Value, String> {
-    let call = json!({ "type": "tool_use", "id": "toolu_1", "name": tool, "input": sample });
-    let body = json!({
-        "id": "msg_1",
-        "type": "message",
-        "role": "assistant",
-        "model": "claude-sonnet-4-5",
-        "content": [call],
-        "stop_reason": "tool_use",
-        "usage": { "input_tokens": 10, "output_tokens": 5 },
+    let reply = Event::Reply(model_wire::Reply {
+        model: "claude-sonnet-4-5".into(),
+        lane: Lane::of("anthropic", "claude-sonnet-4-5"),
+        said: vec![call(tool, sample.to_string())],
+        stop: model_wire::Stop::ToolUse,
+        usage: model_wire::Usage::default(),
+        prompt: None,
+        context: None,
+        stop_details: None,
     });
     let response = Response {
         status: 200,
         headers: Vec::new(),
-        body: body.to_string().into_bytes(),
+        body: model_wire::sse(&reply).into_bytes(),
     };
-    match wire::answered(Wire::AnthropicMessages, &response) {
+    match wire::whole(&response) {
         Answered::Reply(reply) => input_of(&reply.said),
         _ => Err("the whole reply does not read as a turn".to_owned()),
     }
 }
 
-fn event(data: &Value) -> Vec<u8> {
-    format!("data: {data}").into_bytes()
-}
-
 fn streamed(tool: &str, pieces: &[&str]) -> Result<Value, String> {
-    let mut partial = Partial::new(Wire::AnthropicMessages);
-    let started = json!({
-        "type": "message_start",
-        "message": { "model": "claude-sonnet-4-5", "usage": { "input_tokens": 10 } },
+    let index = 0;
+    let block = call(tool, String::new());
+    let deltas = pieces.iter().map(|piece| Event::Delta {
+        index,
+        text: (*piece).to_owned(),
     });
-    let block = json!({
-        "type": "content_block_start",
-        "index": 0,
-        "content_block": { "type": "tool_use", "id": "toolu_1", "name": tool, "input": {} },
-    });
-    wire::fold(&mut partial, &event(&started));
-    wire::fold(&mut partial, &event(&block));
-    for piece in pieces {
-        let delta = json!({
-            "type": "content_block_delta",
-            "index": 0,
-            "delta": { "type": "input_json_delta", "partial_json": piece },
-        });
-        wire::fold(&mut partial, &event(&delta));
+    let events = [Event::Block { index, block }].into_iter().chain(deltas);
+    let mut partial = Partial::new(Wire::Harness);
+    for event in events.chain([Event::End { index }]) {
+        wire::fold(&mut partial, model_wire::sse(&event).as_bytes());
     }
-    let stopped = json!({ "type": "content_block_stop", "index": 0 });
-    wire::fold(&mut partial, &event(&stopped));
     input_of(&partial.said)
 }
 

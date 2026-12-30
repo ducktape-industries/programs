@@ -41,7 +41,7 @@ fn each_pick_of_a_provider_asks_it_for_its_models_and_draws_the_ones_it_adds() {
             cx.texts()
         );
         assert!(
-            cx.has_text(&crate::ui::model_pick::off_the_list(ANTHROPIC)),
+            cx.has_text(&crate::ui::model_pick::off_the_list("Anthropic")),
             "{:?}",
             cx.texts()
         );

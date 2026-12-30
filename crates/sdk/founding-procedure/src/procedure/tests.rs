@@ -18,6 +18,7 @@ use borsh_json::Interface;
 use crosspond_contract as crosspond;
 use halo_contract as halo;
 use identity_contract as identity;
+use model_wire::naming::Naming;
 use ownership_contract as ownership;
 use release_contract as release;
 use valset_contract as valset;
@@ -177,6 +178,24 @@ struct Fake {
     allows_said: RefCell<VecDeque<Reply>>,
     leaves_out: Vec<&'static str>,
     keeps_one_list: bool,
+}
+
+fn adapter(name: &str, product: &str) -> Open<model::Adapter> {
+    let claude = Naming {
+        prefix: "claude".into(),
+        families: ["Opus", "Haiku"].map(Into::into).to_vec(),
+        family_last: false,
+        dated: true,
+    };
+    Open::of(&model::Adapter {
+        provider: name.to_lowercase(),
+        name: Some(name.into()),
+        program: None,
+        off: None,
+        ways: Vec::new(),
+        product: Later(Some(product.into())),
+        naming: Later((product == "Claude").then_some(claude)),
+    })
 }
 
 fn pooled(provider: &str) -> model::AccountStatus {
@@ -456,6 +475,14 @@ impl Fake {
                         (_, status) => status,
                     };
                     abi::encode(&model::Reply::Availability(status))
+                }
+                model::Query::Adapters { .. } => {
+                    let page = model::PageResponse {
+                        height: 1,
+                        items: vec![adapter("Anthropic", "Claude"), adapter("OpenAI", "ChatGPT")],
+                        next: None,
+                    };
+                    abi::encode(&model::Reply::Adapters(page))
                 }
                 model::Query::WaysIn { languages, .. } => {
                     let korean = languages == ["ko"];

@@ -5,7 +5,7 @@ use abi::bulk::{self, Bulk, Fill};
 use abi::founding::{Answer, Blob, Consent, Genesis, Input, Key, Reply, Request};
 use abi::{BlobId, Outcome, Refusal};
 use borsh::{BorshDeserialize, BorshSerialize};
-use program::{Ask, Interface};
+use program::{Ask, Interface, code};
 
 use super::PROGRAMS;
 use crate::port::{Port, Refused};
@@ -39,7 +39,11 @@ pub async fn query<Q: BorshSerialize, R: BorshDeserialize>(
         program: program.to_owned(),
         query: abi::encode(query),
     };
-    match port.call(request).await {
+    read(program, port.call(request).await)
+}
+
+fn read<R: BorshDeserialize>(program: &str, answer: Answer) -> Result<R, Refused> {
+    match answer {
         Answer::Queried(Ok(bytes)) => {
             abi::decode(&bytes).map_err(|refusal| unread(program, refusal))
         }
@@ -50,7 +54,15 @@ pub async fn query<Q: BorshSerialize, R: BorshDeserialize>(
 
 pub async fn asked<A: Ask>(port: &impl Port, program: &str, ask: A) -> Result<A::Reply, Refused> {
     let asked: <A::Program as Interface>::Query = ask.into();
-    let reply: <A::Program as Interface>::Reply = query(port, program, &asked).await?;
+    let reply = query(port, program, &asked).await?;
+    answer_to::<A>(program, &asked, reply)
+}
+
+fn answer_to<A: Ask>(
+    program: &str,
+    asked: &<A::Program as Interface>::Query,
+    reply: <A::Program as Interface>::Reply,
+) -> Result<A::Reply, Refused> {
     A::answer(reply).ok_or_else(|| {
         say!(
             program_answered_another_question,
@@ -58,6 +70,26 @@ pub async fn asked<A: Ask>(port: &impl Port, program: &str, ask: A) -> Result<A:
             asked = format!("{asked:?}")
         )
     })
+}
+
+/// What a program answered, `None` where the one that runs is from before the question.
+pub async fn asked_where_known<A: Ask>(
+    port: &impl Port,
+    program: &str,
+    ask: A,
+) -> Result<Option<A::Reply>, Refused> {
+    let asked: <A::Program as Interface>::Query = ask.into();
+    let request = Request::Query {
+        program: program.to_owned(),
+        query: abi::encode(&asked),
+    };
+    let answer = port.call(request).await;
+    let answers_none = [code::INVALID_INPUT, code::UNSUPPORTED];
+    if matches!(&answer, Answer::Queried(Err(refusal)) if answers_none.contains(&&*refusal.reason))
+    {
+        return Ok(None);
+    }
+    answer_to::<A>(program, &asked, read(program, answer)?).map(Some)
 }
 
 pub async fn awaited<A, T>(

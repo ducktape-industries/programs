@@ -4,7 +4,6 @@
 use std::rc::Rc;
 
 use harness_contract::Thinking;
-use harness_contract::known_providers::starts_on;
 use serde::{Deserialize, Serialize};
 use starting_team::{Model, Reader};
 use view::methods::{BlobBody, BulkFill, BulkStep, NewBlob, PutBlobs, decode};
@@ -110,12 +109,7 @@ impl Agents {
         let held = offers.providers.ready()?;
         let picked = self.team.provider.as_ref();
         let kept = held.iter().find(|held| Some(&held.provider) == picked);
-        let named = |provider: &str| held.iter().find(|held| held.provider == provider);
-        let ready: Vec<&str> = (held.iter())
-            .filter(|held| held.serving > 0)
-            .map(|held| held.provider.as_str())
-            .collect();
-        let answering = starts_on(&ready).and_then(named);
+        let answering = held.iter().find(|held| held.serving > 0);
         let provider = kept.or(answering).or(held.first())?;
         Some(provider.provider.clone())
     }
@@ -133,7 +127,7 @@ impl Agents {
             .iter()
             .find(|model| Some(&model.id) == picked);
         kept.map(|model| model.id.clone())
-            .or_else(|| newest(offered))
+            .or_else(|| newest(&offers, offered))
     }
 
     pub(crate) fn pick_for_team(&mut self, picked: Picked, cx: &mut Context<Self>) {

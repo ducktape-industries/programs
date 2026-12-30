@@ -365,7 +365,7 @@ fn an_image_larger_than_the_model_looks_at_or_heavier_than_its_jpeg_is_shown_as_
     }
     assert!(
         said("too-wide.png").ends_with(
-            ": not shown, 9000×300 px, too large to show: Anthropic takes at most 8000 px on a side"
+            ": not shown, 9000×300 px, too large to show: an image may be at most 8000 px on a side"
         ),
         "{words:?}"
     );

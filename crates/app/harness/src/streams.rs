@@ -100,13 +100,13 @@ fn segment(ctx: &Ctx, thread: u64, events: &[Event]) -> Result<Option<Segment>, 
     let event = &events[used - 1];
     if partial.stop.is_none()
         && folded.stop.is_some()
-        && let Some(tokens) = wire::last_pass(folded.wire, &event.data)
+        && let Some(tokens) = wire::last_pass(&event.data)
     {
         PASSES.put(ctx, &thread, &tokens);
     }
     let stopped_now = partial.stop.is_none() && folded.stop.is_some();
     if stopped_now {
-        crate::refusals::stopped(ctx, thread, folded.wire, &event.data);
+        crate::refusals::stopped(ctx, thread, &event.data);
     }
     crate::replies::keep(ctx, thread, event.seq, &partial, &folded, restarted)?;
     crate::whole_turns::has_had(ctx, thread, &folded.said, &events[..used]);

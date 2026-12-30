@@ -314,8 +314,8 @@ manager narrows that with identity's `NarrowTo`, one account or program at a tim
   `Configured::Unprovided`. A program's own name, such as `ducktape-industries/acp`, has that program answer
   ("Providers and their models").
 - `thinking` (`off`, `low`, `medium`, `high`, `xhigh` or `max`; default none, the model's own): the
-  reasoning effort. The Anthropic wire sends `off` as thinking disabled and a level as adaptive
-  thinking at that effort. An older or smaller model may take no level, as Claude Haiku 4.5 does
+  reasoning effort. Its provider's adapter puts the word in the provider's own: Anthropic is
+  sent `off` as thinking disabled and a level as adaptive thinking at that effort. An older or smaller model may take no level, as Claude Haiku 4.5 does
   not: its provider then refuses every ask. `ChangeModel` tries it on one conversation first, and
   a refused change leaves that one as it was; set it in the file once that held.
 - `compact_at` (tokens, at least 1; default none): once a conversation's measured context
@@ -1046,7 +1046,7 @@ the conversation. `expected` must match its kept settings, and a refusal names t
 now; asking for the settings it keeps already changes nothing. While one change is under way, asking
 for the same one again changes nothing, and another is refused naming who asked for the first;
 `destination` names the provider/model and output/thinking/compaction settings, with
-no service pin; a provider model serves none of (anthropic, openai or google) is refused. An active model request finishes under its original identity first.
+no service pin; a provider this network has no account of is refused. An active model request finishes under its original identity first.
 An unfinished provider-hosted continuation must be resolved before requesting a switch.
 If an active source request pauses after acceptance, its continuation finishes on the
 source model before preparation proceeds.
@@ -1745,8 +1745,8 @@ model serves none of is told to the thread once as a notice, and the next messag
 ## The loop of a conversation
 
 Each thread runs as one awaiting loop: harness puts the model's request for the thread
-as blob parts in the model's wire (one per message, so earlier messages are reused;
-`wire::anthropic` speaks the Anthropic Messages API, `/v1/messages`; each part is held
+as blob parts in the harness wire (`docs/harness-wire.md`; one per message, so earlier messages are reused;
+each part is held
 on a line: a thread's own under `<thread>/` (`header/<n>`, `summary`, `last`, `sealed/<n>`,
 `picture/` for the pictures its request shows, `picture-blob/<blob>` for each sealed picture its
 frames name, and `tool/<call>/` for a tool call's request body until its answer comes back or its
@@ -1800,8 +1800,8 @@ harness wire, to whoever opens a stream to it, and `LiveFeeds` answers where: fo
 reply is under way, the lane, the node and what to ask there, just as model gave them (`LiveFeed`), so a view that
 follows them knows nothing of model. `LiveReply` is the one reader of what comes: it folds the events as harness
 folds what lands and answers each post being written, under the id its message will have, so no view
-knows a tool's name, and none shows a thought or a tool's input as words. Every tool's Anthropic definition
-sets `eager_input_streaming`, so a post's words come as the model writes them. A feed is kept nowhere
+knows a tool's name, and none shows a thought or a tool's input as words. Anthropic's adapter
+asks for each tool's input as it is written, so a post's words come as the model writes them. A feed is kept nowhere
 and harness never reads it: the reply harness keeps is the one that lands, and a reader who hears
 nothing sees the answer when it is posted, or as it lands where its node has no feeds. With a feed comes
 the number of the reply it is of, the one `PartialSince` answers, which tells the reply the chain is at from the one before.
@@ -2437,13 +2437,13 @@ file write in place. The chunk rule is the existing one, so this changes no cons
 
 Native `image_generate` asks a model as the agent that draws, as Revise does as the agent it revises. The run that performs
 the call selects an image-drawing provider (`provider` when given; else the calling conversation's
-provider if the `model` trait's `answering` says an account that draws answers now, else the first
-provider of `known_providers::KNOWN` of which it says so), asks that provider by the trait's `request`, its
+provider if the `model` trait's `Answering` says an account that draws answers now, else the one its
+`Choice` names for that need and the agent that draws), asks that provider by the trait's `request`, its
 `needs` the capability to draw, for its models
-(`GET /models`), resolves the turn model through `known_providers::draws`, and sends
+(`GET /models`), has the trait's `Draws` name the turn's model of those, and sends
 one turn carrying model-wire's `ImageGeneration`, delivered whole (`Run::Model`).
-What harness knows of the providers themselves stands in that one file of its contract, and a test holds it to
-what each adapter says of its own. The call's options
+harness knows no provider: what it has to know of one, such as how long it holds a conversation, it asks
+by the trait's `Provider`. The call's options
 (provider, size, aspect_ratio, quality, background, action, model, moderation, input_fidelity,
 output_format, output_compression) go to that tool as given, each optional. The call's `references`
 and `mask` are files paths at the call's `snapshot`, each sent as the file holds it and named by the

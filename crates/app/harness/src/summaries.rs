@@ -7,7 +7,7 @@ use borsh::{BorshDeserialize, BorshSchema, BorshSerialize};
 use store::Map;
 
 use crate::resume::Failure;
-use crate::{Event, ThreadRow, Wire, wire};
+use crate::{Event, ThreadRow, wire};
 
 const STREAMS: Map<u64, SummaryStream> = Map::new("summary-stream/");
 pub(crate) const STREAMS_TABLE: ::program::schema::Table = STREAMS.table();
@@ -91,14 +91,9 @@ fn answer(status: u16, body: &impl serde::Serialize) -> SummaryFlow {
     }
 }
 
-pub(crate) fn read(
-    ctx: &ExecCtx,
-    thread: u64,
-    wire: Wire,
-    response: &http::Response,
-) -> wire::Summarized {
+pub(crate) fn read(ctx: &ExecCtx, thread: u64, response: &http::Response) -> wire::Summarized {
     if !came_as_a_stream(response) {
-        return wire::summarized(wire, response);
+        return wire::summarized(response);
     }
     match STREAMS.get(ctx, &thread) {
         Ok(Some(SummaryStream {
@@ -110,7 +105,7 @@ pub(crate) fn read(
                 headers: answer.headers,
                 body: answer.body,
             };
-            wire::summarized(wire, &answer)
+            wire::summarized(&answer)
         }
         Ok(Some(SummaryStream {
             flow: SummaryFlow::Broken(text),

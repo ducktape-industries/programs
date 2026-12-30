@@ -6,13 +6,15 @@ use std::future::Future;
 
 use ::program::{AccountNumber, Ctx, Error, ProgramId, QueryCtx, invalid, wrong_state};
 use halo_queue::Delivery;
-use model_trait::{Answering, Capability, Feed, Request, Returned, Turns};
+use model_trait::{Answering, Capability, Feed, Provider, Request, Returned, Turns};
 use notifier_trait::{Change, Drawn, Notifier, Panel, PanelsFor};
 use pending_trait::Pending;
 use store::PageRequest;
 
 use crate::feed::LiveFeed;
-use crate::{Model, Op, Purpose, destinations, requested, withdrawn};
+use crate::{
+    Destination, Model, Op, Purpose, adapters, destinations, requested, supports, withdrawn,
+};
 
 impl model_trait::Model for Model {
     fn request(ctx: &Ctx, request: Request) -> impl Future<Output = Result<(), Error>> + 'static {
@@ -62,6 +64,51 @@ impl model_trait::Model for Model {
 
     fn turns(_: &QueryCtx, _: String, _: AccountNumber, _: String) -> Result<Turns, Error> {
         Ok(Turns::Replies)
+    }
+
+    fn provider(ctx: &QueryCtx, provider: String) -> Result<Option<Provider>, Error> {
+        let about = adapters::about(ctx, &provider)?;
+        Ok(about.map(|about| Provider {
+            remembers: about.remembers,
+        }))
+    }
+
+    fn choice(
+        ctx: &QueryCtx,
+        needs: Option<Capability>,
+        asker: Option<AccountNumber>,
+    ) -> Result<Option<String>, Error> {
+        let (mut later, mut held) = (None, None);
+        for provider in adapters::providers(ctx)? {
+            if !supports(ctx, &provider, needs)? {
+                continue;
+            }
+            let pool = destinations(ctx, &provider, Purpose::Route, needs)?;
+            if pool.never_takes(ctx, &provider, needs, asker)?.is_some() {
+                continue;
+            }
+            if Destination::first(ctx, pool.unlimited.iter(), asker)?.is_some() {
+                return Ok(Some(provider));
+            }
+            match pool.answering() {
+                Answering::Now(_) | Answering::Later => later = later.or(Some(provider)),
+                Answering::Held(_) => held = held.or(Some(provider)),
+                Answering::Never => {}
+            }
+        }
+        Ok(later.or(held))
+    }
+
+    fn draws(
+        ctx: &QueryCtx,
+        provider: String,
+        offered: Vec<Vec<u8>>,
+        asked: Option<String>,
+    ) -> Result<Result<String, String>, Error> {
+        match adapters::of(ctx, &provider)? {
+            Ok(adapter) => model_adapter_trait::draws(ctx, adapter.program, offered, asked),
+            Err(why) => Ok(Err(why)),
+        }
     }
 }
 

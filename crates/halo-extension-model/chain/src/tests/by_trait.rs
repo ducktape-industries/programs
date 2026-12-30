@@ -1,6 +1,7 @@
 //! model asked by its traits alone: a question as the `model` trait puts one, whether a provider
 //! answers now, and an op of its own sent on under a name.
 use ::program::within::Sealed;
+use model_adapter_trait::Adapter as _;
 use model_trait::{Answering, Capability, Request};
 
 use super::*;
@@ -13,14 +14,30 @@ fn raw(chain: &MockChain, op: &Sealed) {
     chain.submit(someone, HARNESS, &raw).unwrap();
 }
 
+fn asked_by_trait(chain: &MockChain, query: &model_trait::Query) -> model_trait::Reply {
+    let asked = Sealed::of::<model_trait::Op>(query);
+    chain.query(PROGRAM, &asked).unwrap()
+}
+
 fn answering(chain: &MockChain, provider: &str, needs: Option<Capability>) -> Answering {
     let provider = provider.to_owned();
     let asked = model_trait::Query::Answering { provider, needs };
-    let asked = Sealed::of::<model_trait::Op>(&asked);
-    let model_trait::Reply::Answering(answering) = chain.query(PROGRAM, &asked).unwrap() else {
+    let model_trait::Reply::Answering(answering) = asked_by_trait(chain, &asked) else {
         panic!("Answering says whether the provider answers")
     };
     answering
+}
+
+pub(super) fn choice(
+    chain: &MockChain,
+    needs: Option<Capability>,
+    asker: Option<AccountNumber>,
+) -> Option<String> {
+    let asked = model_trait::Query::Choice { needs, asker };
+    let model_trait::Reply::Choice(provider) = asked_by_trait(chain, &asked) else {
+        panic!("Choice names a provider")
+    };
+    provider
 }
 
 fn question() -> Head {
@@ -68,6 +85,54 @@ fn accounts_that_are_all_limited_answer_later() {
     let chain = chain();
     both_limited_and_the_soonest_asked(&chain);
     assert_eq!(answering(&chain, "anthropic", None), Answering::Later);
+}
+
+#[test]
+fn whoever_names_no_provider_is_given_one_that_answers_now_and_can() {
+    let chain = chain();
+    let choice = |needs| choice(&chain, needs, None);
+    assert_eq!(choice(None), None);
+    add_as(&chain, OWNER_KEY, NODE, "a", BASE).unwrap();
+    assert_eq!(choice(None).as_deref(), Some("anthropic"));
+    assert_eq!(choice(Some(Capability::Image)), None);
+    add_as(&chain, OWNER_KEY, NODE, "b", "https://api.openai.com/v1").unwrap();
+    took(&chain, NODE, "openai", "b", State::Ready).unwrap();
+    assert_eq!(choice(None).as_deref(), Some("openai"));
+    let draws = choice(Some(Capability::Image));
+    assert_eq!(draws.as_deref(), Some("openai"));
+}
+
+#[test]
+fn what_an_asker_has_to_know_of_a_provider_is_what_its_adapter_says() {
+    let chain = chain();
+    let remembers = |provider: &str| {
+        let provider = provider.to_owned();
+        let asked = model_trait::Query::Provider { provider };
+        let model_trait::Reply::Provider(known) = asked_by_trait(&chain, &asked) else {
+            panic!("Provider says what an asker has to know")
+        };
+        known.map(|known| known.read().unwrap().remembers)
+    };
+    let said = model_adapter_anthropic::ModelAdapterAnthropic::about().remembers;
+    assert_eq!(remembers("anthropic"), Some(said));
+    assert_eq!(remembers("nobody"), None);
+
+    let draws = |provider: &str, offered: &[&str]| {
+        let offered = offered.iter().map(|model| model.as_bytes().to_vec());
+        let asked = model_trait::Query::Draws {
+            provider: provider.to_owned(),
+            offered: offered.collect(),
+            asked: None,
+        };
+        let model_trait::Reply::Draws(model) = asked_by_trait(&chain, &asked) else {
+            panic!("Draws names a model or says why there is none")
+        };
+        model
+    };
+    let offered = [r#"{"id":"gpt-listed","name":"GPT Listed","priority":1}"#];
+    assert_eq!(draws("openai", &offered), Ok("gpt-listed".into()));
+    assert!(draws("anthropic", &offered).is_err());
+    assert!(draws("nobody", &offered).is_err());
 }
 
 #[test]

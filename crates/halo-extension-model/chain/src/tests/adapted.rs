@@ -2,7 +2,9 @@
 //! else once an owner of the network turns on the code they read, until that code changes.
 use super::*;
 use abi::BlobId;
+use abi::open::Later;
 use model_adapter_llamacpp::{ModelAdapterLlamacpp as LlamaCpp, PROGRAM as LLAMACPP};
+use model_adapter_trait::Adapter as _;
 
 const PROVIDER: &str = "llamacpp";
 const SERVER: &str = "http://gpu.example:9009";
@@ -298,7 +300,12 @@ fn models_offers_the_keys_and_sign_ins_of_every_provider_and_adapters_also_a_ser
             "OpenAI API key",
         ]
     );
-    let named: Vec<_> = adapters(&chain)
+    let said = adapters(&chain);
+    let claude = said.iter().find(|one| one.provider == "anthropic").unwrap();
+    let about = model_adapter_anthropic::ModelAdapterAnthropic::about();
+    assert_eq!(claude.product, Later(Some(about.product)));
+    assert_eq!(claude.naming, Later(about.naming));
+    let named: Vec<_> = said
         .into_iter()
         .map(|one| (one.name.unwrap(), one.ways.len()))
         .collect();

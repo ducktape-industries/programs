@@ -130,21 +130,17 @@ async fn repass(
             return Err(invalid(format!("repass: {problem}")));
         }
     };
-    let wire = crate::Wire::Harness;
     {
         let system = [rule];
-        let header = crate::wire::header(
-            wire,
-            &crate::wire::Header {
-                name: &config.model,
-                max_tokens: config.max_tokens,
-                thinking: config.thinking,
-                server_tools: &[],
-                system: &system,
-                tools: &crate::tools::offers(&[]),
-                cache_key: "revise",
-            },
-        )
+        let header = crate::wire::header(&crate::wire::Header {
+            name: &config.model,
+            max_tokens: config.max_tokens,
+            thinking: config.thinking,
+            server_tools: &[],
+            system: &system,
+            tools: &crate::tools::offers(&[]),
+            cache_key: "revise",
+        })
         .concat();
         let frame = Frame {
             seq: 1,
@@ -158,15 +154,13 @@ async fn repass(
         let beside = Default::default();
         let lanes = Default::default();
         let message = crate::wire::message(
-            wire,
             Role::User,
             std::slice::from_ref(&frame),
             &beside,
             &lanes,
             true,
-            true,
         );
-        let close = crate::wire::close(wire, &model_wire::Target::Unpinned);
+        let close = crate::wire::close(&model_wire::Target::Unpinned);
         let mut parts = Vec::new();
         for (index, text) in [header, message, close].into_iter().enumerate() {
             let held = [line, &(index as u64).to_be_bytes()].concat();
@@ -175,7 +169,7 @@ async fn repass(
         let request = model_trait::Request {
             provider: provider.clone(),
             needs: None,
-            head: crate::wire::turn_head(wire),
+            head: crate::wire::turn_head(),
             body: parts,
             delivery: Delivery::Whole,
         };
@@ -199,7 +193,7 @@ async fn repass(
                 "repass: {provider}: {text}"
             )))
         };
-        match crate::wire::whole(wire, &response) {
+        match crate::wire::whole(&response) {
             crate::wire::Answered::Reply(reply) => read_answer(&answer_text(&reply.said)),
             crate::wire::Answered::Failed(text)
             | crate::wire::Answered::Pictures(text)
