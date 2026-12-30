@@ -1425,9 +1425,11 @@ fn header(
     theme: &Theme,
     ladder: &Ladder,
 ) -> AnyElement {
+    let name = Head::of(chat, pane, ladder).name;
+    let stands = super::story::by_the_name(chat, message, name.size, (theme, ladder));
     let author = div()
         .id(format!("chat-message-{}-author", message.id))
-        .text_type(Head::of(chat, pane, ladder).name)
+        .text_type(name)
         .font_weight(view::FontWeight::MEDIUM)
         .child(message.author.clone());
     let author = match message.from.account() {
@@ -1450,7 +1452,8 @@ fn header(
             header.min_h(ladder.hit)
         })
         .children(face.map(|face| div().mr(design::space::XXS).child(face)))
-        .child(author);
+        .child(author)
+        .children(stands);
     if let Some(origin) = crate::origins::draw(message, pane, cx, theme, ladder) {
         header = header.child(match crate::origins::control(message) {
             Some(control) => {
@@ -1480,10 +1483,6 @@ fn header(
     }
     let status = crate::statuses::draw(chat, message, pane, cx, theme, ladder);
     let status = status.map(|status| div().flex_1().min_w(CUT_TO).flex().child(status));
-    let status = status.map(IntoElement::into_any_element);
-    let level_with = Head::of(chat, pane, ladder).name.size;
-    let look = (theme, ladder);
-    let status = super::story::by_the_name(chat, message, level_with, status, look);
     let after = after_the_name(chat, message, pane, cells, cx, theme, ladder);
     let header = header.children(after).children(status);
     (chat.accounts.once_named(header, [message.author.as_str()])).into_any_element()

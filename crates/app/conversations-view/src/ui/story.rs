@@ -1,6 +1,6 @@
 //! An agent's part of a conversation as a story (`crate::story`), the same parts on both designs:
-//! over an answer's words the line its steps fold into and what it made as cards, by its writer's name
-//! how the agent stands until the message lands, and at the timeline's end an agent at work, how it
+//! over an answer's words the line its steps fold into and what it made as cards, after its writer's
+//! name how the agent stands until the message lands, and at the timeline's end an agent at work, how it
 //! stands and its steps with the one under way last.
 use agents_trait::Mark as Work;
 use view::design::{Ladder, Rim, Stirs, Type};
@@ -9,11 +9,14 @@ use view::{Div, FontWeight, Hsla, Rems, Stateful};
 use working_view::{Doing, Shown, steps, story};
 
 use crate::message::ChatMessage;
+use crate::origins::WIDEST;
 use crate::story::Led;
-use crate::ui::columns::CUT_TO;
+use crate::ui::columns::ORIGIN_YIELDS;
 use crate::{Control, Conversation, Pane, words};
 
 const CARDS: usize = 3;
+/// The least a head keeps of how an agent stands: "Writing" is still read whole.
+const STANDS_IN: Rems = design::rem(48.);
 
 /// Makes one control of a message's story pressable, as its row's design does.
 pub(crate) type Press<'a> =
@@ -92,36 +95,22 @@ pub(crate) fn over_the_words(
         .collect()
 }
 
-/// What a head says last: its author's `status`, and before that how the agent stands whose answer is
-/// being written here, on the baseline of a text as large as `beside`. The time lands there with the
-/// message, which so takes no line from over the words. The two have what room the name leaves, however
-/// long they are, so a head is as tall whatever its agent does.
+/// How the agent stands whose answer is being written here, as a head says it right after its name, on
+/// the baseline of a text as large as `beside`. Where the agent wrote from takes that place with the
+/// message, so no line goes from over the words, and what a phone's head says last may lie under the
+/// quickchat circle. It is cut as those words are, so a head is as tall however long it is.
 pub(crate) fn by_the_name(
     chat: &Conversation,
     message: &ChatMessage,
     beside: Rems,
-    status: Option<AnyElement>,
     (theme, ladder): Look,
-) -> Option<AnyElement> {
-    let Some(led) = message.led.as_ref().filter(|_| message.is_written()) else {
-        return status;
-    };
+) -> Option<Stateful<Div>> {
+    let led = message.led.as_ref().filter(|_| message.is_written())?;
     let (said, ink) = writes(chat, message, led, theme);
     let said = stands(&message_id(message), said, ink, ladder.caption);
     let said = design::on_baseline(said, ladder.caption.size, beside);
-    let least = match &status {
-        Some(_) => CUT_TO + design::space::SM + CUT_TO,
-        None => CUT_TO,
-    };
-    let last = div()
-        .flex_1()
-        .min_w(least)
-        .flex()
-        .items_center()
-        .gap(design::space::SM)
-        .child(said.min_w(px(0.)).truncate())
-        .children(status);
-    Some(last.into_any_element())
+    let said = said.min_w(STANDS_IN).max_w(WIDEST);
+    Some(said.flex_shrink(ORIGIN_YIELDS).truncate())
 }
 
 /// How the agent that writes a message stands. Words that may give way stay while it does something

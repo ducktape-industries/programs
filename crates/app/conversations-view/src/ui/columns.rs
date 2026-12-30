@@ -55,8 +55,7 @@ pub(crate) struct Head {
     pub(crate) told: Told,
 }
 
-/// The least that a badge, a status and how an agent stands are cut to in a head: "Agent" is still
-/// read whole.
+/// The least that a badge and a status are cut to in a head: "Agent" is still read whole.
 pub(crate) const CUT_TO: Rems = view::design::rem(56.);
 /// A head shares what it lacks by these, a name's being 1, so the badge is at its least before the
 /// words after a name lose a hair of their width, and they are gone before the name does.

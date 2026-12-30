@@ -13,10 +13,11 @@ use crate::markup::Part;
 use crate::message::{ChatMessage, SystemLine};
 use crate::shortcuts::{DELETE, EDIT};
 use crate::state::Spot;
-use crate::ui::columns::{BADGE_YIELDS, CUT_TO, Head, ORIGIN_YIELDS, Told};
+use crate::ui::columns::{BADGE_YIELDS, CUT_TO, Head, ORIGIN_YIELDS};
 use crate::ui::message::{RowDeps, Seen, Shared, taken};
 use crate::ui::proof;
 use crate::ui::reply_mark::ThreadButton;
+use crate::ui::story::by_the_name;
 use crate::words;
 use crate::{Conversation, Mode, Pane};
 use conversations_contract::Reaction;
@@ -344,8 +345,10 @@ fn content(
     let name = Head::of(chat, pane, ladder).name;
     let byline = message.show_author.then(|| {
         let badge = badge(chat, pane, message, theme, ladder);
+        let stands = by_the_name(chat, message, name.size, (theme, ladder));
         let beside = beside_the_name(chat, message, pane, cx, theme, ladder);
-        let byline = byline(message, (name, badge), pane, beside, cx, (theme, ladder));
+        let after = (stands, badge, beside);
+        let byline = byline(message, name, after, pane, cx, (theme, ladder));
         let byline = (chat.accounts).once_named(byline, [message.author.as_str()]);
         let key = (message.id.as_str(), "head");
         taken(message.took.head, key, (HEAD_TAKES, UNDER_HEAD), byline)
@@ -372,11 +375,6 @@ pub(super) fn beside_the_name(
     ladder: &Ladder,
 ) -> Vec<AnyElement> {
     let look = (theme, ladder);
-    let head = Head::of(chat, pane, ladder);
-    let level_with = match head.told {
-        Told::BesideTheName => head.name.size,
-        Told::UnderTheName => ladder.caption.size,
-    };
     let sent = crate::ui::message::delivery(chat, message, cx, theme, ladder);
     let saved = (chat.is_saved(message.seq))
         .then(|| crate::saved::saved_mark(&message.id, theme, ladder).into_any_element());
@@ -388,7 +386,6 @@ pub(super) fn beside_the_name(
             .child(status)
     });
     let status = status.map(IntoElement::into_any_element);
-    let status = crate::ui::story::by_the_name(chat, message, level_with, status, look);
     let accessory = crate::ui::accessory::pressed(chat, message, Slot::Byline, pane, cx, look);
     let lock = lock(chat, message, pane, cx, theme, ladder);
     (sent.into_iter().chain(lock).chain(accessory))
@@ -532,9 +529,9 @@ fn badge(
 
 fn byline(
     message: &ChatMessage,
-    (name, badge): (design::Type, Option<AnyElement>),
+    name: design::Type,
+    (stands, badge, beside): (Option<Stateful<Div>>, Option<AnyElement>, Vec<AnyElement>),
     pane: Pane,
-    beside: Vec<AnyElement>,
     cx: &mut Context<Conversation>,
     (theme, ladder): (&Theme, &Ladder),
 ) -> Stateful<Div> {
@@ -557,7 +554,7 @@ fn byline(
             .child(design::clock(time))
     });
     let is_titled = (message.origin.as_ref()).is_some_and(|origin| origin.title.is_some());
-    let has_room = badge.is_none() && !is_titled;
+    let has_room = badge.is_none() && stands.is_none() && !is_titled;
     let origin = crate::origins::draw(message, pane, cx, theme, ladder).map(|origin| {
         let origin = origin.flex_shrink(ORIGIN_YIELDS);
         match crate::origins::control(message) {
@@ -576,6 +573,7 @@ fn byline(
         .items_center()
         .gap(design::space::SM)
         .child(who)
+        .children(stands)
         .children(origin)
         .children(badge)
         .children(time)

@@ -20,7 +20,7 @@ use crate::{Control, Conversation, Pane, words};
 
 const INBOX: Words = crate::sentences::inbox;
 /// The most a title takes of a line that has room for all of it.
-const WIDEST: Rems = design::rem(360.);
+pub(crate) const WIDEST: Rems = design::rem(360.);
 
 /// The title and the path each place's program answered for it, by its resource's key: none where it
 /// gives none.

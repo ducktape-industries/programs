@@ -12,6 +12,7 @@ use crate::message::ChatMessage;
 use crate::ui::columns::{Head, Told};
 pub(super) use crate::ui::full::{between, edge, far_edge, is_own, unconfirmed};
 use crate::ui::message::taken;
+use crate::ui::story::by_the_name;
 use crate::ui::{accessory, answering};
 use crate::ui::{floating, full};
 use crate::worn::Beside;
@@ -48,8 +49,13 @@ pub(super) fn content(
         let byline = message.show_author.then(|| {
             let beside = beside_the_name(chat, message, pane, cx, theme, ladder);
             let head = Head::of(chat, pane, ladder);
+            let level_with = match head.told {
+                Told::BesideTheName => head.name.size,
+                Told::UnderTheName => ladder.caption.size,
+            };
+            let stands = by_the_name(chat, message, level_with, (theme, ladder));
             let of = (message, worn, chat.layout.narrow(), head);
-            let byline = byline(of, pane, beside, cx, theme, ladder);
+            let byline = byline(of, pane, (stands, beside), cx, theme, ladder);
             let byline = (chat.accounts).once_named(byline, [message.author.as_str()]);
             let key = (message.id.as_str(), "head");
             taken(message.took.head, key, (Rems(0.), BETWEEN), byline)
@@ -124,7 +130,7 @@ pub(super) fn in_the_margin(
 fn byline(
     (message, worn, narrow, head): (&ChatMessage, &Beside, bool, Head),
     pane: Pane,
-    beside: Vec<AnyElement>,
+    (stands, beside): (Option<Stateful<Div>>, Vec<AnyElement>),
     cx: &mut Context<Conversation>,
     theme: &Theme,
     ladder: &Ladder,
@@ -174,6 +180,7 @@ fn byline(
     let header = div()
         .id(format!("chat-message-{}-header", message.id))
         .flex();
+    let wraps = narrow || stands.is_none();
     match head.told {
         Told::BesideTheName => {
             let who = (who.flex_shrink_1().min_w(px(0.)))
@@ -181,9 +188,11 @@ fn byline(
                 .mb(-space::XS);
             let (small, large) = (ladder.caption.size, head.name.size);
             let time = time.map(|time| design::on_baseline(time, small, large));
-            (header.flex_wrap().items_center().gap(space::XS))
+            (header.when(wraps, Styled::flex_wrap).items_center())
+                .gap(space::XS)
                 .pb(space::HAIR)
                 .child(who)
+                .children(stands)
                 .children(time)
                 .children(beside)
         }
@@ -191,12 +200,13 @@ fn byline(
             let under = div()
                 .id(format!("chat-message-{}-under-the-name", message.id))
                 .flex()
-                .flex_wrap()
+                .when(wraps, Styled::flex_wrap)
                 .items_center()
                 .gap(space::XS)
                 .mt(-second_line)
                 .ml(head.face.side + space::SM)
                 .min_h(second_line)
+                .children(stands)
                 .children(time)
                 .children(beside);
             (header.flex_col())

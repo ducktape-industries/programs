@@ -507,6 +507,9 @@ fn the_steps_fold_over_the_answer_as_it_is_written_and_stay_once_it_is_posted() 
     }
 }
 
+/// How far the quickchat circle reaches in from a phone's right edge.
+const CIRCLE: f32 = 80.;
+
 /// The answer's row as it stands in a pane as wide as `width`: how far down its words begin, and what of
 /// it says `said`.
 fn stands_in(seen: &Seen, width: f32, said: &str) -> (f32, Option<Said>) {
@@ -561,6 +564,8 @@ fn what_an_agent_does_is_said_in_the_head_and_its_words_stand_still_until_they_h
                 let (written, writes) = stands_in(&seen, width, "Writing");
                 let writes = writes.expect("its head says that its agent writes");
                 assert!(writes.whole <= writes.within.width(), "{on}: {writes:?}");
+                let is_clear = !phone || writes.within.right <= width - CIRCLE;
+                assert!(is_clear, "{on}, under the circle: {writes:?}");
 
                 seen.goes_on(|works| works.state = Some(ActivityState::Waiting));
                 let (held_up, waits) = stands_in(&seen, width, "Waiting on");

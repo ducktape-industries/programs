@@ -838,8 +838,9 @@ drawn.
 On a phone an agent's name, these words, its badge and the time stand on one line
 (`ui/phone/message.rs`, `byline`), so a post is as tall before who manages the agent is read as after.
 What does not fit is cut in this order: the badge, never past "Agent", then these words, then the
-name. The time, `Saved` and what the embedder draws there (`Byline`) keep their width, and an author's
-status is cut to what is left but keeps as much as the badge does. A line with no badge
+name. Until the message is there how its agent stands is said in their place and cut as they are, never past
+"Writing". The time, `Saved` and what the embedder draws there (`Byline`) keep their width, and an author's
+status is cut to what is left but keeps as much as the badge does. A line with no badge that is a message already
 goes on to a second one, since a post of the reader's own may say there that it was not sent, with two
 buttons, and so does an agent's in the largest letters.
 
@@ -1070,9 +1071,10 @@ that is no message yet (`design::unconfirmed`). They stay through whatever the a
 takes their row as soon as it has a word to show, so the row is never empty between the two and nothing that looked
 like its message is taken back. What is heard may be ahead of the chain, so words that gave way to a post heard are not
 taken up again while the chain tells them still. They are ink once the turn has ended on them.
-In a frame given `story` the head of an answer being written says by its writer's name that it writes, or what the agent
-does while such words stand, where the time lands with the message (`by_the_name`): so no line over the words goes as they
-become one, and what is read stands still. That agent stands nowhere else: not at the end either while the room lists the
+In a frame given `story` the head of an answer being written says right after its writer's name that it writes, or what
+the agent does while such words stand, where the place it wrote from comes with the message (`by_the_name`): so no line
+over the words goes as they become one, what is read stands still, and the quickchat circle at a phone's right edge does
+not lie over it. That agent stands nowhere else: not at the end either while the room lists the
 answer and the marks, which a node answers apart, still say that it writes (`told_by_its_answer`).
 
 The newest face of an agent in a list says whether the agent is at work there (`worn.rs`,
