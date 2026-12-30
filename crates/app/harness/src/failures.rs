@@ -71,7 +71,7 @@ pub(crate) fn held(
         return Ok(());
     }
     let provider = crate::model_program::called(ctx, provider);
-    let text = format!("{provider} answers nobody now, so the message waits there: {why}");
+    let text = format!("{provider} gives no answer now, so the message waits there: {why}");
     append(ctx, thread, Body::Notice { text: text.clone() })?;
     recorded(ctx, thread, text, Next::HeldByItsProvider)
 }

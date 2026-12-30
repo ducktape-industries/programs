@@ -9,7 +9,7 @@ use harness_provider_trait::Answering;
 use model_wire::pace::Pace;
 use store::{PageRequest, PageResponse};
 
-use crate::model_program::{answering, nobody_now, still_answering, unknown};
+use crate::model_program::{answering, no_answer_now, still_answering, unknown};
 use crate::providers::Reach;
 use crate::resume::header;
 use crate::state::{ANSWERED, MODEL_KEPT, PACES, PICKS, PREFERRED, Pick, ROUTES, THREADS};
@@ -170,7 +170,7 @@ pub(crate) fn refused(ctx: &QueryCtx, thread: &ThreadRow) -> Result<Option<Strin
     let provider = &kept.provider;
     Ok(
         match answering(ctx, provider, None, Some(asker), Some(talk)) {
-            Ok(Answering::Refused(why)) => Some(nobody_now(ctx, provider, &why)),
+            Ok(Answering::Refused(why)) => Some(no_answer_now(ctx, provider, &why)),
             _ => None,
         },
     )

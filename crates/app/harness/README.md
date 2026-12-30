@@ -1146,7 +1146,8 @@ that name, it is asked `Through`: an adapter names the program that takes the tu
 itself. Any other name is a word, such as `anthropic`, and the program that fills the `harness-provider` role is asked.
 harness lists neither the words nor the programs, so whoever adds a program that answers the trait names it in an
 agent's settings, and nothing has to be voted. One that doesn't speak the trait serves nobody (`Answering::Never`).
-Where the turns go to model, any ready account of that provider in the network's one pool may answer.
+Where the turns go to model, any ready account of that provider may answer that is on a computer which takes the
+agent's calls: its manager's, one opened to it, or one the network chose.
 
 What the settings say is kept and sent as they say it, so the program asked knows which of its adapters is meant. What is
 counted goes by the provider's *word* (`Provider`, asked of the program): the usage, the prices, the windows, the models
@@ -1262,8 +1263,8 @@ conversation in at the next block. Front matter names no service.
 
 ## An agent's card, and who may ask it
 
-An agent's card (`Cards`) counts as `serving` the ready accounts model holds for its provider. 0
-means no account can take a call now. While a node is still matching a login model held before, model keeps a request in its queue for that account; an account newly added and not yet taken holds none, and neither is a ready destination. `AgentCard { agent }` answers one agent's card alone (null
+An agent's card (`Cards`) counts as `serving` the ready accounts of its provider that may answer it. 0
+means no account can take a call of it now. While a node is still matching a login model held before, model keeps a request in its queue for that account; an account newly added and not yet taken holds none, and neither is a ready destination. `AgentCard { agent }` answers one agent's card alone (null
 for an account that is no agent harness runs) and `Agents { page }` which accounts are agents, by
 number alone. A reader that keeps a list of agents current stands `Setups { page }`, how every agent is set
 up (`Card` without its current conversation, which is what the agent does), and for each agent `AgentNow`: a

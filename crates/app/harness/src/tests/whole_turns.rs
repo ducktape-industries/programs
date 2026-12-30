@@ -1567,7 +1567,7 @@ fn a_message_nobody_will_take_is_answered_with_why_and_sent_to_nobody() {
     assert!(turns_open(chain).is_empty());
     let thread = the_thread(&world);
     let [why]: [String; 1] = notices(chain, thread).try_into().unwrap();
-    assert!(why.contains("answers nobody now"), "{why}");
+    assert!(why.contains("gives no answer now"), "{why}");
     let ctx = chain.host(PROGRAM).query(chain.env(PROGRAM));
     let given_up = (world.agent, thread);
     assert!(crate::state::FINAL_ERRORS.has(&ctx, &given_up));
@@ -1591,7 +1591,7 @@ fn whoever_waits_for_an_agent_that_comes_to_be_refused_is_told_why_once() {
     next_block(chain);
     assert!(turns_open(chain).is_empty());
     let [_, why]: [String; 2] = notices(chain, thread).try_into().unwrap();
-    assert!(why.contains("answers nobody now"), "{why}");
+    assert!(why.contains("gives no answer now"), "{why}");
     assert!(why.contains("answers anyone"), "{why}");
     let ctx = chain.host(PROGRAM).query(chain.env(PROGRAM));
     let given_up = (world.agent, thread);

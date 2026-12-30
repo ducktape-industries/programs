@@ -3,7 +3,7 @@ use super::*;
 
 pub(super) fn of(ctx: &QueryCtx, provider: &str) -> Result<Option<Standstill>, Error> {
     let pool = destinations(ctx, provider, Purpose::Route, None)?;
-    let may_answer = pool.count > 0 || pool.waiting;
+    let may_answer = pool.count > 0 || !pool.waiting_on.is_empty();
     if may_answer {
         return Ok(None);
     }

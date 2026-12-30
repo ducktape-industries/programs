@@ -21,12 +21,31 @@ pub(super) fn asked_by_trait(chain: &MockChain, query: &provider::Query) -> prov
 
 pub(super) fn answering(chain: &MockChain, provider: &str, needs: Option<Capability>) -> Answering {
     let provider = provider.to_owned();
-    let asked = provider::Query::Answering {
-        provider,
-        needs,
-        asker: None,
-        talk: None,
-    };
+    says(
+        chain,
+        provider::Query::Answering {
+            provider,
+            needs,
+            asker: None,
+            talk: None,
+        },
+    )
+}
+
+/// What an agent is told of anthropic before it asks.
+pub(super) fn answering_to(chain: &MockChain, agent: AccountNumber) -> Answering {
+    says(
+        chain,
+        provider::Query::Answering {
+            provider: "anthropic".into(),
+            needs: None,
+            asker: Some(agent),
+            talk: None,
+        },
+    )
+}
+
+fn says(chain: &MockChain, asked: provider::Query) -> Answering {
     let provider::Reply::Answering(answering) = asked_by_trait(chain, &asked) else {
         panic!("Answering says whether the provider answers")
     };
@@ -134,7 +153,7 @@ fn a_provider_answers_now_later_or_not_and_says_which() {
     say(&chain, OWNER_KEY, OTHER, "b");
     assert_eq!(anthropic(), Answering::Now(2));
     let draws = answering(&chain, "anthropic", Some(Capability::Image));
-    assert!(matches!(draws, Answering::Held(_)), "{draws:?}");
+    assert!(matches!(draws, Answering::Refused(_)), "{draws:?}");
 }
 
 #[test]

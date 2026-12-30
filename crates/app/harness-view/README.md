@@ -573,9 +573,10 @@ An agent reads "Not configured" where its settings do not read or name no provid
 says why nobody takes its turns (`Unserved`, by `Serving`), which every state, notice and press goes by. Where harness
 says that an account is what it lacks, the way to Models stands beside those words (`ui::mends`): on the agent's page and
 what its conversation uses, and on a line of everyone's page that stopped, in place of "Try again", which would stop the
-same way. For any other reason the words are those of whoever would take the turn, with no way to Models, which would
-mend nothing, and a line that stopped offers no press until somebody takes its turns again. So it is with a coding agent
-on its person's computer that nobody may start. The picker says of the provider its file names that it needs no account,
+same way. For any other reason the words are those of whoever would take the turn, which say what mends it, with no way to
+Models, and a line that stopped offers no press until somebody takes its turns again. So it is with a coding agent on its
+person's computer that nobody may start, and with an agent whose calls no computer that holds an account takes, though
+the same account answers others. The picker says of the provider its file names that it needs no account,
 where it says of any other that none is held.
 
 What is said of a conversation goes by that conversation, since one that began may go on where no new one does: its own

@@ -1325,16 +1325,16 @@ pub enum ServingOf {
 /// Whether a turn would be answered if it were asked now.
 #[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
 pub struct Serving {
-    /// How many may take its turn at once: the ready accounts of its provider, or 1 for a program that
-    /// does its turns itself.
+    /// How many may take its turn at once: the ready accounts of its provider that may answer it, or 1 for
+    /// a program that does its turns itself.
     pub ready: u64,
     /// Why nobody takes it, in the words of the program that would, shown as they are. None where one does,
     /// and where one will by itself, as when a limit is over.
     pub held: Option<String>,
     /// What people call the provider whose accounts answer it. None where no account is asked.
     pub accounts_of: Option<String>,
-    /// Whether nobody takes it for want of an account of that provider: one to add, or one to put back in
-    /// use.
+    /// Whether that provider answers nobody for want of an account: one to add, or one to put back in use.
+    /// Where it is false, `held` says what mends it.
     pub lacks_an_account: bool,
 }
 
@@ -2143,7 +2143,7 @@ pub enum Query {
     #[tool_query(description = "The provider whose accounts in model answer the agents whose settings name this one, by the word that model's Accounts and Standstill and this program's prices and usage have it by: anthropic, whether settings name it by that word or by the program that adapts it. null where the program named does the turns itself, or hands them to one that does, and no account is asked: a coding agent on a computer of its person's. Anyone may.", example = examples::accounts_of)]
     AccountsOf { provider: String },
     #[ask(Reply::Serving(Option<Open<Serving>>))]
-    #[tool_query(description = "Whether an agent would be answered if somebody asked it something new now, or one conversation if it were asked on, as the program that takes the turns says. Ask of a conversation by its own number, since one that began may go on where no new one does, and keeps the provider it began with. held is why nobody takes the turn, in that program's own words, which say what ends it, and null where somebody takes it or soon will by itself. lacks_an_account says whether what is missing is an account of the provider, to add or to put back in use on the Models screen: where it is false an account mends nothing. ready is how many may take it at once: the ready accounts of the provider, 0 while each is at its limit, or 1 where a program does the turns itself, such as a coding agent on its person's computer, which waits for that computer and says nothing of whether it is on. accounts_of is what people call the provider whose accounts answer, null where none is asked. Why a conversation's last ask went unanswered is its FinalError. It moves with the accounts and approvals and never as the agent works. null for an account that is no agent harness runs, for one whose settings name no provider or do not read (Card says why), and for a conversation that is closed, that there is none of, or whose model is being changed. Anyone may.", example = examples::serving)]
+    #[tool_query(description = "Whether an agent would be answered if somebody asked it something new now, or one conversation if it were asked on, as the program that takes the turns says. Ask of a conversation by its own number, since one that began may go on where no new one does, and keeps the provider it began with. held is why nobody takes the turn, in that program's own words, which say what ends it, and null where somebody takes it or soon will by itself. lacks_an_account says whether what is missing is an account of the provider, to add or to put back in use on the Models screen: where it is false, held says what mends it. ready is how many may take it at once: the ready accounts of the provider that may answer this agent, 0 while each is at its limit, or 1 where a program does the turns itself, such as a coding agent on its person's computer, which waits for that computer and says nothing of whether it is on. accounts_of is what people call the provider whose accounts answer, null where none is asked. Why a conversation's last ask went unanswered is its FinalError. It moves with the accounts and approvals and never as the agent works. null for an account that is no agent harness runs, for one whose settings name no provider or do not read (Card says why), and for a conversation that is closed, that there is none of, or whose model is being changed. Anyone may.", example = examples::serving)]
     Serving { of: ServingOf },
 }
 

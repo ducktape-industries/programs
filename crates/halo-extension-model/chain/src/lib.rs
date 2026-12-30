@@ -92,6 +92,13 @@ impl Kept {
         &self.state
     }
 
+    fn why_out(&self) -> Option<&String> {
+        match &self.state {
+            State::Failed(why) | State::Lapsed(why) => Some(why),
+            State::Waiting | State::Ready => None,
+        }
+    }
+
     pub fn is_renewed(&self, lapse: Option<&Lapse>) -> bool {
         let is_current = match self.state {
             State::Ready => true,
@@ -1128,6 +1135,7 @@ impl Destination {
 /// accounts on it. The list of the models an account reaches (`/models`) uses none of it, no more than
 /// reading how full it is does, so it is anybody's where no computer that holds an account takes the
 /// asker. Where one does, the list is asked there, since the asker's other calls go there too.
+/// Whether a provider answers, asked for nobody in particular, is anybody's as well.
 #[derive(Clone, Copy)]
 enum Whose {
     Anybodys,
@@ -1223,7 +1231,7 @@ struct Destinations {
     passed_over: Vec<String>,
     count: u64,
     limited: Vec<(u64, Destination)>,
-    waiting: bool,
+    waiting_on: Vec<Vec<u8>>,
     checking: bool,
     needs_usage: bool,
     unavailable: Option<String>,
@@ -1271,21 +1279,54 @@ impl Destinations {
         Ok(Some(unauthorized(format!("{none_open_to}: {opened_by}"))))
     }
 
-    fn answering(self) -> Answering {
-        if self.count != 0 {
-            return Answering::Now(self.count);
+    /// What becomes of a call of `whose`, said before it is made, by what `requested` goes by as it comes.
+    fn answering(
+        &self,
+        ctx: &QueryCtx,
+        provider: &str,
+        need: Option<Capability>,
+        whose: Whose,
+    ) -> Result<Answering, Error> {
+        let closed = self.closed_to(ctx, whose)?;
+        let may_take = |node: &Vec<u8>| !closed.contains(node);
+        let ready = self.unlimited.iter().filter(|to| may_take(&to.node));
+        let ready = ready.count() as u64;
+        if ready != 0 {
+            return Ok(Answering::Now(ready));
         }
-        if self.waiting || !self.limited.is_empty() {
-            return Answering::Later;
+        let is_limited = self.limited.iter().any(|(_, to)| may_take(&to.node));
+        let comes_later = is_limited || self.waiting_on.iter().any(may_take);
+        if comes_later {
+            return Ok(Answering::Later);
         }
-        self.unavailable.map_or(Answering::Never, Answering::Held)
+        let mut out = self.out.iter().filter(|(_, kept)| may_take(&kept.node));
+        if let Some(why) = out.find_map(|(_, kept)| kept.why_out()) {
+            return Ok(Answering::Held(why.clone()));
+        }
+        if self.slots.is_empty() {
+            let does_not = self.unavailable.clone();
+            return Ok(does_not.map_or(Answering::Never, Answering::Refused));
+        }
+        let why = self.never_takes(ctx, provider, need, whose)?;
+        Ok(why.map_or(Answering::Later, |why| Answering::Refused(why.message)))
+    }
+
+    /// The computers that hold an account and take no call of `whose`.
+    fn closed_to(&self, ctx: &QueryCtx, whose: Whose) -> Result<BTreeSet<Vec<u8>>, Error> {
+        let mut closed = BTreeSet::new();
+        for (slot, node) in &self.slots {
+            if takes_there(ctx, *slot, node, whose)? != Takes::It {
+                closed.insert(node.clone());
+            }
+        }
+        Ok(closed)
     }
 
     fn availability(self, after: u64) -> Availability {
         if self.count != 0 {
             return Availability::Available(self.count);
         }
-        if self.waiting {
+        if !self.waiting_on.is_empty() {
             return Availability::Waiting { after };
         }
         if self.needs_usage {
@@ -1343,7 +1384,7 @@ impl Destinations {
     }
 
     fn leave_out(&mut self, key: Key, kept: Kept) {
-        if let State::Failed(why) | State::Lapsed(why) = &kept.state {
+        if let Some(why) = kept.why_out() {
             self.unavailable.get_or_insert_with(|| why.clone());
         }
         self.pass_over(&key);
@@ -1424,8 +1465,8 @@ fn destinations(
                 pool.leave_out(key, Kept { state, ..kept });
             }
             (State::Waiting, _) | (State::Ready, None) => {
-                pool.waiting = true;
                 pool.checking |= kept.state != State::Waiting;
+                pool.waiting_on.push(kept.node);
             }
             (State::Ready, Some(slot)) => {
                 let window = Window::of(ctx, &key)?;

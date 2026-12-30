@@ -175,9 +175,10 @@ pub(crate) fn called(ctx: &QueryCtx, provider: &str) -> String {
     name.unwrap_or_else(|| provider.to_owned())
 }
 
-/// Said where a provider answers that nobody takes a request before somebody does what `why` says.
-pub(crate) fn nobody_now(ctx: &QueryCtx, provider: &str, why: &str) -> String {
-    format!("{} answers nobody now: {why}", called(ctx, provider))
+/// Said where a provider answers that a request is not taken before somebody does what `why` says. It may
+/// answer others meanwhile, so it speaks of no one else.
+pub(crate) fn no_answer_now(ctx: &QueryCtx, provider: &str, why: &str) -> String {
+    format!("{} gives no answer now: {why}", called(ctx, provider))
 }
 
 /// Said where a provider is answered `Never`.

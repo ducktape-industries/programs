@@ -1,7 +1,9 @@
 //! Whose calls an account takes: those its computer's slot takes, as halo's terms say, whether the
 //! call comes now, waits for an account or is handed on by another. One computer here was placed by its
 //! owner, whose slot takes only a call that names it, and the other by the vote, whose slot has no label.
-//! The list of models alone is read for whoever no computer takes.
+//! The list of models alone is read for whoever no computer takes. What an agent is told before it asks
+//! is what becomes of its call, which every call asked here is held to.
+use super::by_trait::{answering, answering_to};
 use super::owners_alone::this_code_lands;
 use super::*;
 
@@ -89,7 +91,18 @@ pub(super) fn asks_at(chain: &MockChain, agent: AccountNumber, target: &str) {
 
 impl World {
     fn asks(&self, agent: AccountNumber) {
+        let said = answering_to(&self.chain, agent);
+        let (mut refused, waited) = (self.refused(), queued(&self.chain).len());
         self.asks_at(agent, model_wire::TURN);
+        let waits = queued(&self.chain).len() > waited;
+        match said {
+            Answering::Now(_) => assert!(!waits),
+            Answering::Later => {}
+            Answering::Held(_) => assert!(waits),
+            Answering::Refused(why) => refused.push(format!("unauthorized: {why}")),
+            Answering::Never => panic!("the network has an account of it"),
+        }
+        assert_eq!(self.refused(), refused, "what {agent} was told before");
     }
 
     fn asks_at(&self, agent: AccountNumber, target: &str) {
@@ -135,6 +148,62 @@ fn a_call_no_computer_takes_is_refused_at_once_with_why() {
     assert!(queued(&world.chain).is_empty());
     world.asks(world.named);
     assert_eq!(pending(&world.chain, NODE).len(), 1);
+}
+
+#[test]
+fn an_agent_is_told_beforehand_what_the_computers_that_take_its_calls_have_for_it() {
+    let world = one_computer_answers_one_agent();
+    let chain = &world.chain;
+    assert!(matches!(
+        answering_to(chain, world.other),
+        Answering::Refused(_)
+    ));
+    assert_eq!(answering_to(chain, world.named), Answering::Now(1));
+    let of_nobody = answering(chain, "anthropic", None);
+    assert_eq!(of_nobody, Answering::Now(1), "it is asked of no agent");
+
+    add_as(chain, OWNER_KEY, OTHER, "open", BASE).unwrap();
+    assert_eq!(answering_to(chain, world.other), Answering::Later);
+    let why = "could not open account".to_owned();
+    took(
+        chain,
+        OTHER,
+        "anthropic",
+        "open",
+        State::Failed(why.clone()),
+    )
+    .unwrap();
+    assert_eq!(answering_to(chain, world.other), Answering::Held(why));
+    assert_eq!(answering_to(chain, world.named), Answering::Now(1));
+    world.asks(world.other);
+    say(chain, OWNER_KEY, OTHER, "open");
+    assert_eq!(answering_to(chain, world.other), Answering::Now(1));
+    assert_eq!(answering_to(chain, world.named), Answering::Now(2));
+
+    let world = one_computer_answers_one_agent();
+    let chain = &world.chain;
+    world.asks(world.named);
+    chain.at(2, 0);
+    node_says(chain, NODE, &denied(chain, 1, Some(100_000))).unwrap();
+    assert_eq!(answering_to(chain, world.named), Answering::Later);
+    let other = answering_to(chain, world.other);
+    assert!(matches!(other, Answering::Refused(_)), "{other:?}");
+}
+
+#[test]
+fn whether_an_agent_is_answered_is_asked_again_as_whom_a_computer_takes_changes_and_not_at_a_call()
+{
+    let world = one_computer_answers_one_agent();
+    let chain = &world.chain;
+    let (said, standing) = chain.stand(|| answering_to(chain, world.other));
+    assert!(matches!(said, Answering::Refused(_)), "{said:?}");
+    let nothing = Vec::<String>::new();
+    world.asks(world.named);
+    world.asks(world.other);
+    assert_eq!(chain.moved(&standing), nothing);
+    placed_for(chain, OWNER_KEY, NODE, Some(&[world.named, world.other]));
+    assert_ne!(chain.moved(&standing), nothing);
+    assert_eq!(answering_to(chain, world.other), Answering::Now(1));
 }
 
 /// Whom RIVAL answered of those who asked, by their place among them. Its owner is OTHER_KEY's.

@@ -17,8 +17,8 @@ use store::{PageRequest, PageRows};
 
 use crate::feed::LiveFeed;
 use crate::{
-    ACCOUNTS, Destination, Kind, LimitReached, MAX_PAGE, Model, Op, OutOfUse, Purpose, State,
-    Whose, adapters, destinations, requested, supports, withdrawn,
+    ACCOUNTS, Kind, LimitReached, MAX_PAGE, Model, Op, OutOfUse, Purpose, State, Whose, adapters,
+    destinations, requested, withdrawn,
 };
 
 fn goes_on_with_no_call() -> Error {
@@ -46,14 +46,19 @@ impl HarnessProvider for Model {
         ctx: &QueryCtx,
         provider: String,
         needs: Option<Capability>,
-        _: Option<AccountNumber>,
+        asker: Option<AccountNumber>,
         _: Option<String>,
     ) -> Result<Answering, Error> {
         let provider = match adapters::word_of(ctx, provider)? {
             Ok(provider) => provider,
             Err(why) => return Ok(Answering::Refused(why)),
         };
-        Ok(destinations(ctx, &provider, Purpose::Route, needs)?.answering())
+        let whose = match asker {
+            Some(_) => Whose::Of(asker),
+            None => Whose::Anybodys,
+        };
+        let pool = destinations(ctx, &provider, Purpose::Route, needs)?;
+        pool.answering(ctx, &provider, needs, whose)
     }
 
     fn waiting(
@@ -153,20 +158,12 @@ impl HarnessProvider for Model {
         let whose = Whose::Of(asker);
         let (mut later, mut held) = (None, None);
         for provider in adapters::providers(ctx)? {
-            if !supports(ctx, &provider, needs)? {
-                continue;
-            }
             let pool = destinations(ctx, &provider, Purpose::Route, needs)?;
-            if pool.never_takes(ctx, &provider, needs, whose)?.is_some() {
-                continue;
-            }
-            if Destination::first(ctx, pool.unlimited.iter(), whose)?.is_some() {
-                return Ok(Some(provider));
-            }
-            match pool.answering() {
-                Answering::Now(_) | Answering::Later => later = later.or(Some(provider)),
-                Answering::Held(_) | Answering::Refused(_) => held = held.or(Some(provider)),
-                Answering::Never => {}
+            match pool.answering(ctx, &provider, needs, whose)? {
+                Answering::Now(_) => return Ok(Some(provider)),
+                Answering::Later => later = later.or(Some(provider)),
+                Answering::Held(_) => held = held.or(Some(provider)),
+                Answering::Refused(_) | Answering::Never => {}
             }
         }
         Ok(later.or(held))

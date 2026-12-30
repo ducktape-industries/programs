@@ -103,7 +103,9 @@ pub(crate) fn request(
         Answering::Now(_) | Answering::Later | Answering::Held(_) => {}
         Answering::Refused(why) => {
             let provider = &destination.provider;
-            return Err(wrong_state(model_program::nobody_now(ctx, provider, &why)));
+            return Err(wrong_state(model_program::no_answer_now(
+                ctx, provider, &why,
+            )));
         }
         Answering::Never => {
             return Err(wrong_state(format!(
