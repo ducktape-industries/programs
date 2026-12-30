@@ -93,10 +93,13 @@ the change made here out again. Bring that change into the new version instead
 ## Share an app with other networks
 
 Whoever holds an app's name shares it. A network that follows your channel gets each new version of it, as long as **it runs the app
-already**, under the same name: elsewhere release adds nothing, and answers `not_running`. The first time, the other network puts the
-code up itself, from the file (programs, `## Put up code you were handed`). An app you split off from one they run is the exception: its
-first version comes to them with the new version of that one, in the same vote, as long as that one's code names it (`SPLIT_OFF`, programs
-`### The next version`). Publish both, in either order.
+already**, under the same name: elsewhere release adds nothing, and answers `not_running`. So the first time, hand them the file:
+attach it to a message in the room you share with them, which copies it to their network, and they put it up themselves (programs,
+`## Put up code you were handed`). Where nobody kept the file, a compute run writes it out from the code that runs here: name that code's
+id as a `blob` among the run's `inputs` and have it copied to `$OUT`, which compute keeps in files (compute, `## Ask for a run`).
+
+An app you split off from one they run needs no file: its first version comes to them with the new version of that one, in the same vote,
+as long as that one's code names it (`SPLIT_OFF`, programs `### The next version`). Publish both, in either order.
 
 1. **Have it run here first, and use it.** Others get no chance to try it before their people see it. Then read `subscribers`
    for who will be told. A network can follow you once you are linked and the link carries `crosspond/release`.
