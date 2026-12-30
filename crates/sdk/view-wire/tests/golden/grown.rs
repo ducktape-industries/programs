@@ -18,6 +18,7 @@ const BEYOND_BORSH: &[(&str, &[u8])] = &[
     ("PartRead", &[0x00]),
     ("ReadPlace", &[0x93, 0x90, 0x90, 0x90]),
     ("Session", &[0x90]),
+    ("Session", &[0xc0]),
     ("SlotRow", &[0xc0]),
     ("SlotRow", &[0x90]),
     ("SlotRow", &[0xc0]),

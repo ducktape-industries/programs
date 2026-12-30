@@ -17,8 +17,8 @@ use valset::{
     VoteStands, Voter, Waiting, WhichVotes,
 };
 use view::methods::{
-    ChainHeads, ClipboardWrite, Description, Head, HostRoute, HostSession, LinkVisit, NodeStatus,
-    ProgramDescribe, Session, Submit,
+    ChainHeads, ClipboardWrite, Description, Head, HostRoute, HostSession, Lead, LinkVisit,
+    NodeStatus, ProgramDescribe, Session, Submit,
 };
 use view::prelude::*;
 use view::testing::TestAppContext;
@@ -68,6 +68,8 @@ pub struct Net {
     pub unlanded: Option<Vec<Course>>,
     /// A program keeps the network's computers.
     pub halo: bool,
+    /// What the reader's app says leads any device here.
+    pub lead: Option<Lead>,
     /// Whoever fills the role of a setting this page does not keep itself.
     pub keepers: &'static [(&'static str, &'static str)],
     pub touch: bool,
@@ -138,6 +140,7 @@ impl Default for Net {
             passed: Vec::new(),
             unlanded: Some(Vec::new()),
             halo: true,
+            lead: Some(Lead::Nothing),
             keepers: &[],
             touch: false,
             tells_whose: true,
@@ -615,6 +618,7 @@ fn fills_the_roles(cx: &TestAppContext, net: &Net) {
 pub fn on_chain(net: Net) -> (TestAppContext, Held) {
     let mut cx = TestAppContext::new();
     let (touch, account, route) = (net.touch, net.account, net.route.clone());
+    let lead = net.lead.clone();
     let held = Rc::new(RefCell::new(net));
     valset_reads(&cx, held.clone());
     let net = held.clone();
@@ -651,7 +655,10 @@ pub fn on_chain(net: Net) -> (TestAppContext, Held) {
     if let Some(route) = route {
         routes.send(route);
     }
-    session.send(signs_with("ab", account));
+    session.send(Session {
+        lead,
+        ..signs_with("ab", account)
+    });
     cx.simulate_touch(touch);
     cx.run_until_parked();
     (cx, held)

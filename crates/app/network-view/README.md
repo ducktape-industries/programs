@@ -104,7 +104,7 @@ and what a vote would make it:
 | Who joins and reads | New computers | valset `Door` | `Door` |
 | | Computer limit | valset `MemberCap` | `MemberCap` |
 | | Reading | valset `QueryPolicy` | `Queries` |
-| | Short link | on the screen of the program that fills `halo`, a press away | there |
+| | Network link | what the reader's app says leads here (`Session::lead`) | on the screen of the program that fills `halo`, a press away |
 | How it runs | Save interval | valset `BlockTime`, else the node's status | `BlockTime` |
 | | Work limits | valset `Limits` | `Limits` |
 | | Preparing updates | valset `PreparationMemory` | `PreparationMemory` |
@@ -117,12 +117,12 @@ A block a setting changes in is said as the time it comes, which each head corre
 block that an answer it holds calls yet to come (`Network::blocks_to_come`), whatever the tip was when it
 read.
 
-Short link, Updates from, Web access and Logo stand only where a program fills their role, which is known before the
+Network link, Updates from, Web access and Logo stand only where a program fills their role, which is known before the
 page draws anything, since its votes are asked by role too. Whether there is a logo is read only while the settings
 are shown. A valset too old to answer `Door` gives both presses, open and
-shut. A setting whose rules have not begun (`MemberCap` and `BlockTime` with `Version::Growth`, `Limits`
-with `Version::Limits`, `PreparationMemory` with `Version::Prepared`, `Queries` with `Version::Closed`) shows what holds now and that it waits
-for the new rules, which are asked for in Software.
+shut. A setting whose rules have not begun (`MemberCap` and `BlockTime` with `Version::Growth`, `Limits` with
+`Version::Limits`, `PreparationMemory` with `Version::Prepared`, `Queries` with `Version::Closed`) shows what holds now
+and that it waits for the new rules, which are asked for in Software.
 
 Reading shows two choices of valset's three: *Anyone* is `Signed` or `Open`, since a key keeps nobody
 out, and *Only people here* is `Closed`. Its press moves between those two, from *Only people here* to
@@ -138,14 +138,20 @@ sends every request anew.
 
 ### What another program keeps
 
-Whether the network's own link opens it from anywhere is halo's to keep, beside the servers the network's computers meet
-at. Its row stands while a program fills that role, and its pane leads to that program's screen (`halo/meet`), where a
-vote turns it on or off. A vote for it is told on Operations in halo's own words, which say what a server keeps, who can
-look it up and for how long, so nobody agrees to it unread.
+The network's own link is what a reader hands to somebody who asks where this network is, so its row says it and its
+pane shows it as a QR code and to copy, with who gets in by it (`src/ui/link.rs`). What leads here is the app's to say
+(`Session::lead`), since an app asks one server which network a link names, and a link that this server doesn't keep
+opens nothing: the network's link where it leads any device here, else a web address of it, else nothing, and then the
+pane says what still brings people in. The app shows the same under the network's name. Under an app that doesn't say,
+the row says nothing and the pane only leads on. Whether the network has a link is halo's to keep, beside the servers
+the network's computers meet at: the row stands while a program fills that role, and the pane leads to that
+program's screen (`halo/meet`), where a vote turns it on or off. A vote for it is told on Operations in halo's own
+words, which say what a server keeps, who can look it up and for how long, so nobody agrees to it unread.
 
-Web access, Updates from and the logo are other programs' to keep: egress's, release's and that of the role
-`profile`. Each row stands while a program fills the role (`Setting::role`), and its pane frames that program's own
-screen (`src/ui/kept.rs`), so a program put in the role brings its own and this page knows none of its ops. Such a
-screen says what the setting stands at, starts the votes that change it and shows those that are open
-([setting-view](../../sdk/setting-view/README.md)). A row therefore says neither, but for the logo, which the `profile` trait tells
-whether it is there. A vote for one is told on Operations in the words of the program that takes it.
+Web access, Updates from and the logo are other programs' to keep: egress's, release's and that of the role `profile`.
+Each row stands while a program fills the role (`Setting::role`), and its pane frames that program's own screen
+(`src/ui/kept.rs`), so a program put in the role brings its own and this page knows none of its ops. Such a screen says
+what the setting stands at, starts the votes that change it and shows those that are open
+([setting-view](../../sdk/setting-view/README.md)). A row therefore says neither, but for the link and for the logo,
+which the `profile` trait tells whether it is there. A vote for one is told on Operations in the words of the program
+that takes it.

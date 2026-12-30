@@ -39,6 +39,8 @@ setting-view = { path = "../../sdk/setting-view" }
 computers-view = { path = "../../sdk/computers-view" }
 programs-role = { path = "../../roles/programs" }
 halo-contract = { path = "../../system/halo/contract" }
+# the ways to this view's pages that others lead to
+halo-role = { path = "../../roles/halo" }
 # several of the network's changes as one vote
 updating = { path = "../../sdk/updating" }
 # where the use of a computer shows, once the program that runs builds on it runs there

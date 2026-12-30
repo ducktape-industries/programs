@@ -136,6 +136,7 @@ What happens to the network itself when the computer that keeps it breaks, and w
 - `duck://example-0a1b2c3d/halo/add` opens Nodes at Add a computer, with the line to paste on the new one. Send it to anybody who wants to bring a computer in, rather than explain how.
 - `duck://example-0a1b2c3d/halo/this-computer` opens the reader's own computer that the app runs on, with a switch for each program and one that lets everyone in the network use it. Send it for "let my agents use this laptop".
 - `duck://example-0a1b2c3d/halo/node/<key hex>` opens one computer or member by its key: what runs there, what it lacks, and to its owner the switches, how much of it the network may use, and Remove. Send it when you name a computer.
+- `duck://example-0a1b2c3d/halo/meet` opens the servers that introduce devices to this network, with the vote that gives the network a link found from anywhere or takes it back. Send it to somebody who wants either.
 - `duck://example-0a1b2c3d/halo/here` opens the node the reader's app is connected to.
 - `duck://example-0a1b2c3d/halo` opens the list, the reader's own computers first.
 

@@ -115,7 +115,7 @@ fn device_invite(
 ) -> Stateful<Div> {
     let device = &view.device;
     let network = words::network(&view.chain);
-    let names = view.computers.mint(&view.chain, &[meeting_view::MEET]);
+    let names = view.computers.mint(&view.chain, &[halo_role::link::MEET]);
     let elsewhere = meeting_view::ui::elsewhere(&view.meeting, (network, names), ladder, theme, cx)
         .map(|elsewhere| elsewhere.py(space::XL));
     let row = match device.makes_none {

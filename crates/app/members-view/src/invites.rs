@@ -11,8 +11,6 @@ use crate::{Members, words};
 
 pub(crate) const COPY: &str = "invites/device/copy";
 
-const ADD_COMPUTER: &str = "add";
-
 impl meeting_view::Meets for Members {
     fn meeting(&mut self) -> &mut meeting_view::Meeting {
         &mut self.meeting
@@ -114,7 +112,8 @@ async fn device_invite(host: Host, stray: Option<String>) -> Result<DeviceInvite
 impl Members {
     pub(crate) fn add_computer(&mut self, cx: &mut Context<Self>) {
         let computers = self.computers.program();
-        let link = computers.and_then(|at| ducklink::mint(&self.chain, at, &[ADD_COMPUTER]));
+        let link =
+            computers.and_then(|at| ducklink::mint(&self.chain, at, &[halo_role::link::ADD]));
         if let Some(link) = link {
             cx.host().open_link(&link);
         }

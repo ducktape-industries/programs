@@ -9391,6 +9391,7 @@ dependencies = [
  "futures",
  "halo",
  "halo-contract",
+ "halo-role",
  "identity-role",
  "meeting-view",
  "node-wire",

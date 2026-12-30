@@ -276,17 +276,18 @@ what it did is said.
 ### Where a device meets it
 
 The network's pane leads to the page of the servers that introduce a device to one of its computers, and of
-its short link (`src/meet.rs`, `src/ui/meet.rs`), since halo keeps both. Whoever makes an invite elsewhere is sent
-here (`meeting_view::MEET`). Each is a setting of the whole network: setting-view reads the votes that are open, and
+its own link (`src/meet.rs`, `src/ui/meet.rs`), since halo keeps both. Whoever makes an invite elsewhere is sent
+here (`halo_role::link::MEET`). Each is a setting of the whole network: setting-view reads the votes that are open, and
 a press here has each validator's person asked, whoever presses it.
 
 - Servers the network names stand alone. Where it names none, the page says what one would do and offers those
   each linked network proved that its own devices use (`Links` and `Meets` of the crosspond role), once where
   several use the same; where none does, it says how one is put to the validators. What an open vote would name
   stands first, whoever asked for it.
-- The short link is on once a vote chose the servers it leads through (`OpenByLink`), and works once a validator
+- The network's link is on once a vote chose the servers it leads through (`OpenByLink`), and works once a validator
   says that one of them took the network (`FOUND_BY_LINK`). What those servers keep then, until when and who can
-  look it up is said beside the press (`design::agreed_to_with_a_short_link`).
+  look it up is said beside the press (`design::agreed_to_with_a_short_link`). An app looks links up at one server, so
+  where the reader's says that this link leads it nowhere (`Session::lead`), the page says so.
 
 All of it is read whole as the page opens, since nothing else here shows it.
 

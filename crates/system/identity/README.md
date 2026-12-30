@@ -152,13 +152,13 @@ Tell Dana these before you open anything:
 - The baker can pass the link on, and nobody here sees who read the page.
 - Its last day or an earlier end stops the reading. What was read or copied stays with whoever did.
 - Where anyone may join (valset's `QueryPolicy` says `signed` or `open`), whoever has the link can make an account too and read the rest. Should the network close later, the link opens nothing from then on, until the network opens again: on a closed one, only what the vote opened is shown.
-- Where the network's short link finds it (`Computers` of the validators role, `of` `epoch`, answers one that speaks `found-by-link`), the baker's browser may connect to the very computer the network runs on. So whoever has the link can see that computer's internet address, which says roughly where it is, and the one it has on its own network.
+- Where the network's link finds it (`Computers` of the validators role, `of` `epoch`, answers one that speaks `found-by-link`), the baker's browser may connect to the very computer the network runs on. So whoever has the link can see that computer's internet address, which says roughly where it is, and the one it has on its own network.
 
 The baker reads it in a browser, on the web page this network names for its links: profile's
 `{"entries": {"names": ["links"]}}` answers its address, and null where there is none yet (profile's guide,
 `## Say which web page opens this network's links`). That page has to find this network. It asks one it lists
 at a web address (valset's guide, `### Give it a web address`), and every other at the computer it runs on, which it
-finds once the validators chose that the short link does (`### Reach it from outside`, step 2). Where that computer's
+finds once the validators chose that the network's link does (`### Reach it from outside`, step 2). Where that computer's
 ducktape is too old to answer a browser the page says so, and an update ends it (valset's guide,
 `## Change what the network runs on`).
 
@@ -216,10 +216,13 @@ another Ducktape than the one it brings, an owner names another site: profile's 
 
 ## Add a device, or take a lost one off
 
-To use an account on one more device, its person opens the app there, puts in the network's link,
-`duck://example-0a1b2c3d`, or an invite they make themselves where the network did not choose to be found by that link.
-There they choose to add the device to an account they have, and get a code of 8 letters. On a device already in, they type the code under Add a device… (in the menu of their own name;
-on a phone in Settings) and press yes when both show the same fingerprint. No agent can do either half.
+To use an account on one more device, its person starts at one they are in on already: Add a device…, in the menu of
+their own name, on a phone in Settings. It shows a code to scan and the same as a link to copy, so nobody has to know
+where the network is. The new device scans it, or opens the link in the app there, and shows 8 letters. Where that was a
+web address, which cannot say what it was opened for, they first choose there to add the device to an account they have.
+They type the letters on the screen they started at and press yes when both show the same fingerprint. An older app shows
+only the field for the letters: the new device then opens the network's link, `duck://example-0a1b2c3d`, or an invite they
+make themselves where the network did not choose to be found by that link. No agent can do either half.
 
 A lost device is one key: `Get { number }` lists the keys by the name each device was added under, and `RemoveKey` takes
 one off. Which device may do it follows the order they were added in. A key takes off itself and any key younger than

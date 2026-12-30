@@ -6,11 +6,13 @@ extern crate view as _;
 
 use std::cell::Ref;
 
+use halo_role::link::{ADD, MEET};
 use identity_role::{Kind, Standing};
 use schedule_view::Reader;
 use serde::{Deserialize, Serialize};
 use setting_view::Setting;
 use view::accounts::{Accounts, Holder, Principal};
+use view::methods::Lead;
 use view::prelude::*;
 use vote_view::ui::COMPUTER;
 
@@ -49,7 +51,6 @@ use traffic::Traffic;
 use view::design::Pages;
 use voting::Voting;
 
-const ADD: &str = "add";
 const THIS_NODE: &str = "here";
 const THIS_COMPUTER: &str = "this-computer";
 const NETWORK: &str = "network";
@@ -74,6 +75,9 @@ pub struct Nodes {
     pub(crate) chain: Option<String>,
     #[serde(skip)]
     pub(crate) reader: Reader,
+    /// What the reader's app says leads any device here, none from one that doesn't say.
+    #[serde(skip)]
+    pub(crate) lead: Option<Lead>,
     #[serde(skip)]
     heads: Option<Task<()>>,
     #[serde(skip)]
@@ -133,7 +137,7 @@ pub(crate) enum Pick {
     Adding,
     /// The computer a key is of, its node's or its halo's, whoever it belongs to.
     Computer(Vec<u8>),
-    /// The servers the network's computers meet at, and its short link.
+    /// The servers the network's computers meet at, and its own link.
     Meet,
     /// The computers a program runs on, and running it on one of the reader's.
     Running(String),
@@ -158,7 +162,7 @@ impl Pick {
             Self::Member(key) => format!("{MEMBER}/{}", abi::hex(key)),
             Self::Adding => ADD.to_owned(),
             Self::Computer(key) => format!("{COMPUTER}/{}", abi::hex(key)),
-            Self::Meet => meeting_view::MEET.to_owned(),
+            Self::Meet => MEET.to_owned(),
             Self::Running(program) => computers_view::runs_at(program).join("/"),
         }
     }
@@ -167,7 +171,7 @@ impl Pick {
     fn at(address: &str) -> Option<Self> {
         match address {
             NETWORK => return Some(Self::Network),
-            meeting_view::MEET => return Some(Self::Meet),
+            MEET => return Some(Self::Meet),
             _ => {}
         }
         let (whose, key) = address.split_once('/')?;

@@ -53,7 +53,7 @@ fn meets(ladder: &Ladder, theme: &Theme, cx: &mut Context<Nodes>) -> Div {
     let row = computers::goes_on(
         "nodes-network-meet",
         meet::title().to_owned(),
-        say!(servers_and_short_link).to_owned(),
+        say!(servers_and_network_link).to_owned(),
         opens,
         ladder,
         theme,

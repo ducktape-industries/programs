@@ -1,8 +1,9 @@
 //! The page of where a device meets this network from elsewhere (`meet.rs`): the servers that introduce one, or each this
-//! network could name, and its short link; the validators change either by a vote.
+//! network could name, and its own link; the validators change either by a vote.
 use setting_view::Keeps;
 use setting_view::ui::{self as setting, On, group, heading, quiet};
 use view::design::Ladder;
+use view::methods::Lead;
 use view::prelude::*;
 use view::{Div, Stateful};
 
@@ -64,9 +65,21 @@ fn servers(on: On, network: &str, read: &Meet, cx: &mut Context<Nodes>) -> Vec<D
     std::iter::once(told).chain(choices).collect()
 }
 
-fn means(on: On, link: &Link) -> String {
+/// Whether the reader's app finds the network by its link, true where the app doesn't say.
+fn leads_here(view: &Nodes) -> bool {
+    matches!(view.lead, None | Some(Lead::Link(_)))
+}
+
+fn means(view: &Nodes, on: On, link: &Link) -> String {
     let own = own_link(&on.setting.chain);
     match link.state {
+        State::On if !leads_here(view) => {
+            say!(
+                link_is_kept_elsewhere,
+                link = own,
+                servers = design::listed(&link.servers)
+            )
+        }
         State::On if link.takes_invites => say!(link_opens_this_network_from, link = own),
         State::On => say!(link_opens_it_to_anyone, link = own),
         State::NotTaken => say!(it_is_on_but_no).to_owned(),
@@ -87,9 +100,9 @@ fn turns(on: On, link: &Link, cx: &mut Context<Nodes>) -> Option<Div> {
     let turn = link.turn.as_ref();
     let turn = turn.filter(|motion| !on.is_open(motion))?;
     let (label, does) = match link.state {
-        State::On | State::NotTaken => (say!(start_vote_to_turn_it), say!(short_link_turned_off)),
+        State::On | State::NotTaken => (say!(start_vote_to_turn_it), say!(network_link_turned_off)),
         State::Off | State::NoServer => {
-            (say!(start_vote_to_turn_it_on), say!(short_link_turned_on))
+            (say!(start_vote_to_turn_it_on), say!(network_link_turned_on))
         }
     };
     let asked = (turn.clone(), String::new());
@@ -97,20 +110,20 @@ fn turns(on: On, link: &Link, cx: &mut Context<Nodes>) -> Option<Div> {
     Some(setting::starts(on, press))
 }
 
-fn short_link(view: &Nodes, on: On, link: &Link, cx: &mut Context<Nodes>) -> Vec<Div> {
+fn network_link(view: &Nodes, on: On, link: &Link, cx: &mut Context<Nodes>) -> Vec<Div> {
     let software = (link.state == State::NotTaken)
         .then(|| parts::opens(view, Elsewhere::Software, on.ladder, on.theme));
     let software = software.flatten();
     let top = group()
-        .child(heading("nodes-link", say!(short_link), on))
-        .child(quiet(means(on, link), on))
+        .child(heading("nodes-link", say!(network_link), on))
+        .child(quiet(means(view, on, link), on))
         .children(software.map(|open| div().flex().child(open.small())));
     let is_kept_somewhere = !link.servers.is_empty();
     let told = is_kept_somewhere.then(|| told(on, &link.servers));
     let open = on.open.votes.iter().filter_map(|vote| {
         let title = match turns_the_link(vote)? {
-            true => say!(short_link_on),
-            false => say!(short_link_off),
+            true => say!(network_link_on),
+            false => say!(network_link_off),
         };
         Some(setting::vote(on, title, vote))
     });
@@ -128,7 +141,7 @@ fn sections(
     let on = setting::on(view, ladder, theme, cx)?;
     let read = setting::read(&view.met, <Nodes as Keeps>::read, ladder, theme, cx)?;
     let servers = servers(on, &computers::network(view), read, cx);
-    let link = short_link(view, on, &read.link, cx);
+    let link = network_link(view, on, &read.link, cx);
     Ok(servers.into_iter().chain(link).collect())
 }
 

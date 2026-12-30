@@ -13,9 +13,6 @@ use view::prelude::*;
 mod tests;
 pub mod ui;
 
-/// Where Nodes shows the servers that introduce a device here, under the program that fills the halo role.
-pub const MEET: &str = "meet";
-
 /// From where an invite leads a device here, which the program that keeps the network's computers says.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 enum Way {

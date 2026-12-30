@@ -154,6 +154,10 @@ impl Voting {
 impl Nodes {
     pub(crate) fn session_changed(&mut self, session: Session, cx: &mut Context<Self>) {
         let reader = Reader::of(&session);
+        if self.lead != session.lead {
+            self.lead.clone_from(&session.lead);
+            cx.notify();
+        }
         let chain = Some(session.chain_id).filter(|chain| !chain.is_empty());
         let is_another_network = self.chain != chain;
         if is_another_network {

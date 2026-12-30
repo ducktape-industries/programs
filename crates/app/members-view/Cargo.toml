@@ -33,6 +33,8 @@ ownership-role = { path = "../../roles/ownership" }
 identity-role = { path = "../../roles/identity" }
 # whether an invite leads a device here
 meeting-view = { path = "../../sdk/meeting-view" }
+# the way to the page that adds a computer, and to that of the servers which lead one here
+halo-role = { path = "../../roles/halo" }
 # a policy in words, and where it is shown
 policy-view = { path = "../../sdk/policy-view" }
 serde.workspace = true
@@ -56,8 +58,6 @@ sentences = { path = "../../sdk/sentences" }
 
 [dev-dependencies]
 identity = { path = "../../system/identity" }
-# whether the network names a server that leads a device in
-halo-role = { path = "../../roles/halo" }
 # an invite's page laid out as the app lays it
 view = { path = "../../sdk/view", features = ["laid"] }
 programs = { path = "../../system/programs" }

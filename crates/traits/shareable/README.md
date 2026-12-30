@@ -41,7 +41,7 @@ reads may gain fields at its end, so read what you know and leave the rest.
    stands after a `#`, so the site that serves the page never has the secret; keep it so, and send it to no server.
    `<network>` is the network's id, such as `example-0a1b2c3d`. `<secret>` is 32 bytes in base64url with no padding, the
    seed of an Ed25519 key. What stands between the two is for people to see where a link leads, and opens nothing.
-2. **Ask** the network at a web address you know to be its own, or else at the computer it runs on, which its short link
+2. **Ask** the network at a web address you know to be its own, or else at the computer it runs on, which its link
    finds where the network chose so: a browser gets there over WebRTC, through any node with a web address (core's README,
    "A page of a network at home, in a browser"). Either way it is `POST /v1/query`. Every query is signed with that key
    under the namespace `ducktape:query`, over the newest block `GET /v1/status` names (core's README, "Use a network"). Bytes are borsh.

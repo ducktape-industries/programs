@@ -75,6 +75,10 @@
     "{bytes, number} MB",
     "{bytes, number} MB"
   ],
+  "change_dots": [
+    "Change…",
+    "바꾸기…"
+  ],
   "change_of_name_that_waits": [
     "The change of {name} that waits is taken back",
     "대기 중이던 {name} 변경을 취소합니다"
@@ -134,6 +138,14 @@
   "fuel_and_memory_bytes_run_block_fuel": [
     "{fuel} and {memory_bytes} a run, {block_fuel} a save",
     "실행당 {fuel}, {memory_bytes} · 저장당 {block_fuel}"
+  ],
+  "give_it_a_link": [
+    "Give it a link…",
+    "링크 만들기…"
+  ],
+  "how_it_is_found_from_anywhere": [
+    "How it is found from anywhere",
+    "어디서나 찾아오는 길"
   ],
   "how_it_looks": [
     "How it looks",
@@ -303,6 +315,14 @@
     "{needed, number} of the {validators, number} validators agree",
     "검증인 {validators, number}명 중 {needed, number}명이 동의할 때"
   ],
+  "network_has_no_link_yet": [
+    "{network} has no link yet",
+    "{network} 네트워크에는 아직 링크가 없습니다"
+  ],
+  "network_link": [
+    "Network link",
+    "네트워크 링크"
+  ],
   "network_settings": [
     "Network settings",
     "네트워크 설정"
@@ -351,13 +371,13 @@
     "Nobody to ask",
     "물을 사람 없음"
   ],
-  "nodes_turns_this_link": [
-    "Nodes says whether this network’s link opens it from anywhere, and what a server keeps for that. You ask there to turn it on or off.",
-    "이 네트워크의 링크가 어디서나 열리는지, 그러려고 서버가 무엇을 보관하는지는 ‘노드’에 있습니다. 켜거나 끄자는 요청도 거기서 합니다."
-  ],
   "none": [
     "None",
     "없음"
+  ],
+  "none_yet": [
+    "None yet",
+    "아직 없음"
   ],
   "not_asked": [
     "Not asked",
@@ -387,9 +407,13 @@
     "Only people here",
     "여기 있는 사람만"
   ],
-  "open_nodes": [
-    "Open Nodes",
-    "‘노드’ 열기"
+  "open_it_in_any_browser_by_invite": [
+    "Open it in any browser, or type it into Ducktape. It lets nobody in by itself: people new here need an invite.",
+    "어느 브라우저에서나 열리고, Ducktape에 적어도 됩니다. 주소만으로는 아무도 들어오지 못합니다. 새로 오는 사람은 초대가 있어야 합니다."
+  ],
+  "open_it_in_any_browser_where_anyone_joins": [
+    "Open it in any browser, or type it into Ducktape. Anyone can make an account here.",
+    "어느 브라우저에서나 열리고, Ducktape에 적어도 됩니다. 이곳에서는 누구나 계정을 만들 수 있습니다."
   ],
   "open_software": [
     "Open Software",
@@ -443,6 +467,10 @@
     "Propose something else",
     "다른 것 제안하기"
   ],
+  "qr_code_of_the_link": [
+    "QR code of the link",
+    "링크의 QR 코드"
+  ],
   "reading": [
     "Reading",
     "읽기"
@@ -466,10 +494,6 @@
   "sent_does": [
     "Sent: {does}",
     "보냄: {does}"
-  ],
-  "short_link": [
-    "Short link",
-    "짧은 링크"
   ],
   "someone_with_account_can_still": [
     "Someone with an account can still read a private room or a personal page by asking this network’s computers directly. Only what is sealed stays hidden from them.",
@@ -507,6 +531,10 @@
     "Still open to people here",
     "여기 있는 사람에게는 여전히 열려 있습니다"
   ],
+  "still_reading": [
+    "Reading…",
+    "불러오는 중"
+  ],
   "take_back_my_vote": [
     "Take back my approval",
     "내 승인 취소"
@@ -538,6 +566,14 @@
   "title_with_more": [
     "{title}, with {more}",
     "{title}, 그리고 {more}"
+  ],
+  "type_it_on_any_phone": [
+    "Type it on any phone or computer to reach this network. It lets nobody in by itself: people new here need an invite.",
+    "어느 휴대폰이나 컴퓨터에서든 이 링크를 적으면 이 네트워크에 닿습니다. 링크만으로는 아무도 들어오지 못합니다. 새로 오는 사람은 초대가 있어야 합니다."
+  ],
+  "type_it_on_any_phone_where_anyone_joins": [
+    "Type it on any phone or computer to reach this network. Anyone can make an account here.",
+    "어느 휴대폰이나 컴퓨터에서든 이 링크를 적으면 이 네트워크에 닿습니다. 이곳에서는 누구나 계정을 만들 수 있습니다."
   ],
   "under_way": [
     "Under way",
@@ -587,6 +623,10 @@
     "Web access",
     "웹 접근"
   ],
+  "web_address": [
+    "Web address",
+    "웹 주소"
+  ],
   "web_app": [
     "the web app",
     "웹 앱"
@@ -618,10 +658,6 @@
   "whether_agents_open_web_pages": [
     "Whether agents open web pages",
     "에이전트가 웹 페이지를 열지"
-  ],
-  "whether_its_link_works_anywhere": [
-    "Whether its link works anywhere",
-    "링크로 어디서나 열리는지"
   ],
   "who_becomes_validator": [
     "{who} becomes a validator",
@@ -655,9 +691,17 @@
     "Whoever can reach this network then reads what is not sealed, and anyone can make an account. Reading takes a key, which the app makes by itself.",
     "그러면 이 네트워크에 닿는 누구나 봉인하지 않은 것을 읽고, 누구나 계정을 만들 수 있습니다. 읽는 데 필요한 키는 앱이 알아서 만듭니다."
   ],
+  "whoever_runs_it_decides": [
+    "Whoever runs {network}’s computers decides whether it has a link.",
+    "링크를 켜고 끄는 것은 {network}의 컴퓨터를 운영하는 사람들이 정합니다."
+  ],
   "whole_decimals_seconds": [
     "{whole}.{decimals} seconds",
     "{whole}.{decimals}초"
+  ],
+  "with_a_link_it_is_found": [
+    "With a link, {network} is found by its name from anywhere. Whoever runs its computers decides.",
+    "링크가 있으면 어디서든 이름으로 {network, particle, 을/를} 찾을 수 있습니다. 컴퓨터를 운영하는 사람들이 정합니다."
   ],
   "work_in_one_block": [
     "Work for one save",
@@ -694,5 +738,9 @@
   "your_vote_is_taken_back": [
     "Your approval is taken back: {about}",
     "내 승인을 취소했습니다: {about}"
+  ],
+  "yours_and_invited_still_get_in": [
+    "A device of yours and people you invite still get in.",
+    "그래도 내 기기와 초대한 사람은 들어올 수 있습니다."
   ]
 }

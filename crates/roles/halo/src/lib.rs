@@ -4,6 +4,7 @@
 mod asking;
 mod commands;
 pub mod examples;
+pub mod link;
 mod powers;
 
 use ::program::{Feature, Interface};

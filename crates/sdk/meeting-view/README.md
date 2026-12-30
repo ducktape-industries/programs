@@ -11,7 +11,7 @@ This crate is what every page that makes invites says of that.
 Whether a server leads a device here is asked of the halo role alone: of a program from before the question
 nothing is known. Where that can't be read, the page says so with a way to read it again, and an invite is made
 all the same. Which server to name, and the vote for it, is the business of the screen of the program that keeps
-the list: every other page leads there (`MEET`), and Nodes draws the same words over what the network could name.
+the list: every other page leads there (`halo_role::link::MEET`), and Nodes draws the same words over what the network could name.
 
 An app or a node from before invites said where a computer is makes one that says it nowhere, and on a
 network that names no server that one leads nobody. No page can ask how old either is, so it reads the

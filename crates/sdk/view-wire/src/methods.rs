@@ -1073,6 +1073,23 @@ pub struct Session {
     #[serde(default)]
     #[borsh(skip)]
     pub runs_as: Vec<(String, String)>,
+    /// What leads any device to this network, none from an app that does not say.
+    #[serde(default)]
+    #[borsh(skip)]
+    pub lead: Option<Lead>,
+}
+
+/// What a person tells somebody who asks where the network is: it leads any device there, and lets nobody in by itself.
+/// Only the app knows it, since an app asks one server of its publisher's choice which network a link names, and finds
+/// none that this server does not keep.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub enum Lead {
+    /// Nothing leads there: an invite does, or a device that is there already.
+    Nothing,
+    /// The network's own link, which every app of this one's publisher finds it by, wherever that is.
+    Link(String),
+    /// An address of it on the web, for an app and a browser.
+    Address(String),
 }
 
 impl Session {

@@ -1,4 +1,4 @@
-//! Where a device meets the network from elsewhere: the servers it names or could name, and its short link, each changed by
+//! Where a device meets the network from elsewhere: the servers it names or could name, and its own link, each changed by
 //! a vote.
 use std::cell::RefCell;
 use std::rc::Rc;
@@ -8,7 +8,7 @@ use crosspond_role::{Contract as Crosspond, Listed, Query as Links, Reply as Lin
 use halo_contract::{Contract as Halo, Coordinator, Coordinators, Op, Query as Asked, Reply};
 use setting_view::testing::{self, Held, Votes, has_none, passes, press, reads, seated};
 use validators_role::{Motion, Query as Members, QueryPolicy, Settings};
-use view::methods::{HostBefore, HostRoute};
+use view::methods::{HostBefore, HostRoute, HostSession, Lead, Session};
 
 use super::*;
 
@@ -208,7 +208,7 @@ fn where_no_linked_network_uses_a_server_it_says_how_one_is_named() {
 }
 
 #[test]
-fn the_short_link_is_turned_on_and_off_again_by_a_vote_each() {
+fn the_networks_link_is_turned_on_and_off_again_by_a_vote_each() {
     let (mut cx, net, held) = opened(Net {
         queries: QueryPolicy::Closed,
         ..Net::with_a_server()
@@ -220,7 +220,7 @@ fn the_short_link_is_turned_on_and_off_again_by_a_vote_each() {
     press(&mut cx, TURN);
     let on = turned(vec![relay().key]);
     assert_eq!(testing::asked(&cx), std::slice::from_ref(&on));
-    reads(&cx, &["Short link: On", "0 of 1 approved"]);
+    reads(&cx, &["Network link: On", "0 of 1 approved"]);
     has_none(&cx, &[TURN]);
     passes(&mut cx, &held, &on, || {
         *net.borrow_mut() = Net {
@@ -243,6 +243,36 @@ fn where_anyone_may_make_an_account_the_link_asks_newcomers_for_no_invite() {
     let (cx, ..) = opened(Net::found_by_its_link());
     let anyone = "duck://wasabi-725bcad1 opens this network from anywhere. Members get in at once, a new phone is added from another device, and anyone new can make an account.";
     reads(&cx, &[anyone]);
+}
+
+#[test]
+fn a_link_the_readers_app_does_not_find_the_network_by_is_not_said_to_open_it() {
+    let (mut cx, _, held) = opened(Net::found_by_its_link());
+    let mut app_says = |lead| {
+        cx.host().stream::<HostSession>().send(Session {
+            connected: true,
+            chain_id: "wasabi#725bcad1".into(),
+            signer: "ab".into(),
+            account: held.borrow().account,
+            lead: Some(lead),
+            ..Session::default()
+        });
+        cx.run_until_parked();
+        let opens = shows(
+            &cx,
+            "duck://wasabi-725bcad1 opens this network from anywhere.",
+        );
+        let elsewhere = shows(
+            &cx,
+            "duck://wasabi-725bcad1 is kept at relay.example.org:9100.",
+        );
+        (opens, elsewhere)
+    };
+    let link = Lead::Link("duck://wasabi-725bcad1".to_owned());
+    assert_eq!(app_says(link), (true, false));
+    assert_eq!(app_says(Lead::Nothing), (false, true));
+    let address = Lead::Address("https://wasabi.example.org".to_owned());
+    assert_eq!(app_says(address), (false, true));
 }
 
 #[test]

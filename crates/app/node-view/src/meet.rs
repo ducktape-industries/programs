@@ -1,5 +1,5 @@
 //! Where a device meets this network from elsewhere (README): the servers that introduce one to its computers, those that
-//! linked networks use where it names none, and the short link the servers keep for it.
+//! linked networks use where it names none, and the network's own link, which the servers keep for it.
 use abi::carrier::valset::FOUND_BY_LINK;
 use abi::open::Open;
 use crosspond_role::ask as links;
@@ -34,7 +34,7 @@ pub(crate) struct Choice<'a> {
     pub(crate) vote: Option<&'a Vote>,
 }
 
-/// The network's own short link.
+/// The network's own link.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub(crate) struct Link {
     pub(crate) state: State,
@@ -230,7 +230,7 @@ fn named_by(vote: &Vote) -> Option<Vec<Coordinator>> {
     })
 }
 
-/// Whether an open vote would turn the short link on, none for a vote on something else.
+/// Whether an open vote would turn the network's link on, none for a vote on something else.
 pub(crate) fn turns_the_link(vote: &Vote) -> Option<bool> {
     ops_of(vote).into_iter().find_map(|op| match op {
         Op::OpenByLink { through } => Some(!through.is_empty()),

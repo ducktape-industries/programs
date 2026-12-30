@@ -624,6 +624,7 @@ fn every_method() -> Vec<Sampled> {
                 account: Some(3),
                 endpoint: "http://127.0.0.1:1".into(),
                 runs_as: vec![("acme/notes".into(), "notes".into())],
+                lead: Some(methods::Lead::Link("duck://local-00000001".into())),
             },
         ),
         exchange::<HostVisible>((), true),

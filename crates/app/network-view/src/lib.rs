@@ -10,7 +10,7 @@ use setting_view::sends;
 use validators_role::{Motion, Op};
 use view::host::is_declined;
 use view::methods::{
-    AnswerItem, ChainHeads, Head, HostSession, ItemIs, Session, WatchItemAsks, refusal,
+    AnswerItem, ChainHeads, Head, HostSession, ItemIs, Lead, Session, WatchItemAsks, refusal,
 };
 use view::prelude::*;
 
@@ -84,6 +84,9 @@ pub struct Operations {
     reader: Reader,
     #[serde(skip)]
     chain: String,
+    /// What the reader's app says leads any device here, none from one that doesn't say.
+    #[serde(skip)]
+    lead: Option<Lead>,
     #[serde(skip)]
     offers_nodes: bool,
     #[serde(skip)]
@@ -261,6 +264,10 @@ impl Operations {
         }
         let reader = Reader::of(&session);
         self.chain.clone_from(&session.chain_id);
+        if self.lead != session.lead {
+            self.lead = session.lead;
+            cx.notify();
+        }
         let another_reads = somebody_else || reader != self.reader;
         if another_reads {
             self.reader = reader;

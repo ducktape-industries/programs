@@ -45,7 +45,7 @@ opens:
 {"set": {"name": "links", "value": {"text": "https://link.ducktape.industries"}}}
 ```
 
-That page opens the links of every network that its short link finds at the coordinator new networks start with (valset's
+That page opens the links of every network that its link finds at the coordinator new networks start with (valset's
 guide, `### Reach it from outside`, step 2), with nothing to ask of anybody: the browser connects to the computer the
 network runs on, and so whoever opens a link can see its internet address. Where the network has a web address, whoever
 keeps the page can list it, and its links are asked for there instead. Or run a page of your own: anybody may, and it

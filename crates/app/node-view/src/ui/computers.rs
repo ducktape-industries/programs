@@ -323,7 +323,7 @@ pub(super) fn adding(
 ) -> Stateful<Div> {
     let network = network(view);
     let meeting = &view.owned.meeting;
-    let names = parts::link_here(view, &[meeting_view::MEET]);
+    let names = parts::link_here(view, &[halo_role::link::MEET]);
     let told = (Some(network.as_str()), names);
     let elsewhere = meeting_view::ui::elsewhere(meeting, told, ladder, theme, cx);
     let Some(elsewhere) = elsewhere else {

@@ -1,7 +1,7 @@
 //! Each setting's value as the list shows it, the vote a press or an entry starts, and what comes of
 //! it once enough validators agree, or why none can be started.
 use valset::{Motion, NextBlockTime, Op, QueryPolicy, Setting as Voted, Valset};
-use view::methods::{Query, Submit, refusal};
+use view::methods::{Lead, Query, Submit, refusal};
 use view::wire;
 
 use super::host::*;
@@ -39,8 +39,9 @@ fn every_setting_stands_in_the_list_with_its_value() {
             "16",
             "Reading",
             "Anyone",
-            "Short link",
-            "Whether its link works anywhere",
+            "Network link",
+            "How it is found from anywhere",
+            "None yet",
             "Save interval",
             "1 second",
             "Work limits",
@@ -87,19 +88,100 @@ fn what_the_network_does_not_run_has_no_row() {
     assert!(cx.find("block-time").is_some(), "{:?}", cx.texts());
 }
 
+const LINK: &str = "duck://wasabi-725bcad1";
+const ON_THE_WEB: &str = "https://wasabi.example.org";
+
+fn by_its_link() -> Option<Lead> {
+    Some(Lead::Link(LINK.to_owned()))
+}
+
+fn by_an_address() -> Option<Lead> {
+    Some(Lead::Address(ON_THE_WEB.to_owned()))
+}
+
 #[test]
-fn the_short_link_is_turned_in_nodes_one_press_away() {
-    for touch in [false, true] {
-        let mut cx = settings(Net {
-            touch,
-            ..Net::default()
-        });
-        press(&mut cx, "short-link");
-        reads(&cx, &["Open Nodes"]);
-        press(&mut cx, "network-to-meeting");
-        assert_eq!(visited(&cx), "duck://wasabi-725bcad1/halo/meet");
-        assert!(sent(&cx).is_empty());
+fn whether_it_has_a_link_is_decided_in_nodes_one_press_away() {
+    let turns = [
+        (by_its_link(), "Change…"),
+        (by_an_address(), "Give it a link…"),
+        (Some(Lead::Nothing), "Give it a link…"),
+        (None, "Change…"),
+    ];
+    for (lead, turns) in turns {
+        for touch in [false, true] {
+            let mut cx = settings(Net {
+                touch,
+                lead: lead.clone(),
+                ..Net::default()
+            });
+            press(&mut cx, "short-link");
+            reads(&cx, &[turns]);
+            press(&mut cx, "network-to-meeting");
+            assert_eq!(visited(&cx), "duck://wasabi-725bcad1/halo/meet");
+            assert!(sent(&cx).is_empty());
+        }
     }
+}
+
+#[test]
+fn what_the_readers_app_says_leads_here_stands_to_scan_and_to_copy() {
+    let (closed, open) = (QueryPolicy::Closed, QueryPolicy::Open);
+    let (link, address) = ((by_its_link(), LINK), (by_an_address(), ON_THE_WEB));
+    for ((lead, to), reading, does) in [
+        (link.clone(), closed, say!(type_it_on_any_phone)),
+        (link, open, say!(type_it_on_any_phone_where_anyone_joins)),
+        (
+            address.clone(),
+            closed,
+            say!(open_it_in_any_browser_by_invite),
+        ),
+        (
+            address,
+            open,
+            say!(open_it_in_any_browser_where_anyone_joins),
+        ),
+    ] {
+        for touch in [false, true] {
+            let mut cx = settings(Net {
+                touch,
+                lead: lead.clone(),
+                reading,
+                ..Net::default()
+            });
+            assert_eq!(under(&cx, "Network link")[0], to);
+            press(&mut cx, "short-link");
+            assert!(cx.find("network-link-code").is_some(), "{:?}", cx.texts());
+            assert_eq!(copied(&mut cx, "network-link-copy"), to);
+            reads(&cx, &[does]);
+        }
+    }
+}
+
+#[test]
+fn a_network_that_nothing_leads_to_says_what_still_works() {
+    let mut cx = settings(Net::default());
+    press(&mut cx, "short-link");
+    let still = say!(yours_and_invited_still_get_in);
+    reads(&cx, &["wasabi has no link yet", still]);
+    has_none(&cx, &["network-link-code", "network-link-copy"]);
+}
+
+#[test]
+fn under_an_app_that_does_not_say_what_leads_here_nothing_is_claimed_of_the_link() {
+    let mut cx = settings(Net {
+        lead: None,
+        ..Net::default()
+    });
+    assert!(!cx.has_text(say!(none_yet)), "{:?}", cx.texts());
+    press(&mut cx, "short-link");
+    has_none(
+        &cx,
+        &[
+            "network-link-title",
+            "network-link-code",
+            "network-link-copy",
+        ],
+    );
 }
 
 #[test]

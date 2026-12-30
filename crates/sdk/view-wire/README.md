@@ -251,7 +251,7 @@ Only the app knows its windows, who is signed in, and what the person came from.
 | Name | What it does |
 |---|---|
 | `host.methods` | What this app answers, so a view offers only what works. |
-| `host.session` | Who is signed in, which network this is, and the programs it runs under another id than a view asks for them by (`Session::runs_as`). |
+| `host.session` | Who is signed in, which network this is, and the programs it runs under another id than a view asks for them by (`Session::runs_as`). Also what leads any device to this network, for its person to hand on: its own link, else a web address of it (`Session::lead`). |
 | `host.locale` | The languages the person reads the app in, for a notifier, which hears no `Locale` event (level 118). |
 | `host.visible` | Whether a person has the view before them. |
 | `host.route` | Each link opened into this view. |

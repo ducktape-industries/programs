@@ -3,12 +3,12 @@ use view::prelude::*;
 use view::{Div, Stateful};
 
 use super::list::{self, Row, State};
-use super::{On, Pane, kept, value, vote};
+use super::{On, Pane, kept, link, value, vote};
 use crate::network::Network;
 use crate::setting::{GROUPS, Setting};
 use crate::{Operations, Place, values};
 
-const READING: Words = crate::sentences::reading;
+const READING: Words = crate::sentences::still_reading;
 
 type Value = fn(&Network, Setting) -> Option<String>;
 
@@ -20,7 +20,8 @@ fn stands(on: On, setting: Setting, value: Value) -> Option<State> {
         return Some(State::marked(say!(changes_at_at, at)));
     }
     Some(match setting {
-        Setting::Following | Setting::Web | Setting::Link => return None,
+        Setting::Following | Setting::Web => return None,
+        Setting::Link => return link::stands(on),
         Setting::Logo => match (view.has_a_logo.ready(), view.has_a_logo.failed()) {
             (Some(Some(true)), _) => State::plain(say!(added)),
             (Some(_), _) => State::plain(say!(none)),
@@ -63,12 +64,14 @@ pub fn side(on: On, chosen: Option<&Place>, cx: &mut Context<Operations>) -> Sta
 
 pub fn pane(on: On, setting: Setting, cx: &mut Context<Operations>) -> Pane {
     let sections = match setting {
-        Setting::Link => kept::elsewhere(on),
+        Setting::Link => link::sections(on, cx),
         setting if setting.role().is_some() => kept::sections(on, setting),
         setting => value::sections(on, setting, cx),
     };
+    let is_told_below = setting == Setting::Link;
+    let state = (!is_told_below).then(|| stands(on, setting, values::stands));
     Pane {
-        state: stands(on, setting, values::stands),
+        state: state.flatten(),
         sections,
         rows: Vec::new(),
     }

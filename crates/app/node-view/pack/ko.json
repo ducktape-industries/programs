@@ -627,6 +627,10 @@
     "The line works once, in the next 7 days. The computer that runs it then asks here to be yours. Say yes only if the key it shows here is the one on its own terminal.",
     "이 줄은 앞으로 7일 안에 한 번만 쓸 수 있습니다. 줄을 실행한 컴퓨터는 여기에 내 컴퓨터가 되겠다고 요청합니다. 여기에 보이는 키가 그 컴퓨터의 터미널에 나온 키와 같을 때만 수락하세요."
   ],
+  "link_is_kept_elsewhere": [
+    "{link} is kept at {servers}. This app looks links up at another server, so it does not open this network by it. Add a new phone from another device, and bring newcomers in by an invite.",
+    "{link} 링크는 {servers}에 있습니다. 이 앱은 링크를 다른 서버에서 찾으므로 이 링크로는 이 네트워크를 열지 못합니다. 새 폰은 다른 기기에서 추가하고, 처음 오는 사람은 초대로 들어오게 하세요."
+  ],
   "link_opens_it_only_for": [
     "{link} opens this network only on a device that has been here before.",
     "{link} 링크는 전에 들어온 적이 있는 기기에서만 이 네트워크를 엽니다."
@@ -782,6 +786,26 @@
   "network_has_yet_to_let_app": [
     "This network has yet to let {app} do what it needs on a computer. Update it in Software first, then come back.",
     "이 네트워크는 {app, particle, 이/가} 컴퓨터에서 필요한 일을 하도록 아직 허락하지 않았습니다. ‘소프트웨어’에서 먼저 업데이트한 뒤 돌아오세요."
+  ],
+  "network_link": [
+    "Network link",
+    "네트워크 링크"
+  ],
+  "network_link_off": [
+    "Network link: Off",
+    "네트워크 링크: 꺼짐"
+  ],
+  "network_link_on": [
+    "Network link: On",
+    "네트워크 링크: 켜짐"
+  ],
+  "network_link_turned_off": [
+    "turning the network link off",
+    "네트워크 링크 끄기"
+  ],
+  "network_link_turned_on": [
+    "turning the network link on",
+    "네트워크 링크 켜기"
   ],
   "network_table": [
     "Network table",
@@ -1231,9 +1255,9 @@
     "Sending your approval",
     "승인을 보내는 중"
   ],
-  "servers_and_short_link": [
-    "The servers its computers meet at, and its short link.",
-    "컴퓨터들이 만나는 서버와 짧은 링크"
+  "servers_and_network_link": [
+    "The servers its computers meet at, and its own link.",
+    "컴퓨터들이 만나는 서버와 네트워크 링크"
   ],
   "servers_its_computers_meet_at": [
     "Servers its computers meet at",
@@ -1250,26 +1274,6 @@
   "share_in_use_available_bytes_available": [
     "{share}% in use · {available_bytes} available to the node",
     "{share}% 사용 중 · 노드가 쓸 수 있는 공간 {available_bytes}"
-  ],
-  "short_link": [
-    "Short link",
-    "짧은 링크"
-  ],
-  "short_link_off": [
-    "Short link: Off",
-    "짧은 링크: 꺼짐"
-  ],
-  "short_link_on": [
-    "Short link: On",
-    "짧은 링크: 켜짐"
-  ],
-  "short_link_turned_off": [
-    "turning the short link off",
-    "짧은 링크 끄기"
-  ],
-  "short_link_turned_on": [
-    "turning the short link on",
-    "짧은 링크 켜기"
   ],
   "shown_and_more": [
     "{shown} and more",
