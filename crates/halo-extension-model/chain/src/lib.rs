@@ -1100,10 +1100,10 @@ impl Destination {
     fn first<'a>(
         ctx: &QueryCtx,
         mut among: impl Iterator<Item = &'a Self>,
-        asker: Option<AccountNumber>,
+        whose: Whose,
     ) -> Result<Option<Self>, Error> {
         among
-            .find_map(|to| match takes_there(ctx, to.slot, &to.node, asker) {
+            .find_map(|to| match takes_there(ctx, to.slot, &to.node, whose) {
                 Ok(false) => None,
                 Ok(true) => Some(Ok(to.clone())),
                 Err(broken) => Some(Err(broken)),
@@ -1112,14 +1112,62 @@ impl Destination {
     }
 }
 
-/// Whether the slot model has on `node` takes a call of `asker`. model picks the computer itself, by the
+/// Whom a computer is asked about before it takes a call. Its owner says whose calls may use the
+/// accounts on it. The list of the models an account reaches (`/models`) uses none of it, no more than
+/// reading how full it is does, so it is anybody's where no computer that holds an account takes the
+/// asker. Where one does, the list is asked there, since the asker's other calls go there too.
+#[derive(Clone, Copy)]
+enum Whose {
+    Anybodys,
+    Of(Option<AccountNumber>),
+}
+
+impl Whose {
+    fn of(ctx: &QueryCtx, ask: &Ask, asker: Option<AccountNumber>) -> Result<Self, Error> {
+        let of_the_asker = Whose::Of(asker);
+        let target = ask.head.target.split('?').next();
+        let lists = target == Some(model_wire::LISTED);
+        match lists && !of_the_asker.is_taken_somewhere(ctx, &ask.provider)? {
+            true => Ok(Whose::Anybodys),
+            false => Ok(of_the_asker),
+        }
+    }
+
+    fn waiting(ctx: &QueryCtx, id: u64) -> Result<Self, Error> {
+        let asker = ASKERS.get(ctx, &id)?;
+        let Some(waiting) = halo_queue::waiting(ctx, id)? else {
+            return Ok(Whose::Of(asker));
+        };
+        let ask = abi::decode(&waiting.ask).map_err(error_from)?;
+        Whose::of(ctx, &ask, asker)
+    }
+
+    fn is_taken_somewhere(self, ctx: &QueryCtx, provider: &str) -> Result<bool, Error> {
+        let held = ordered(ctx, provider)?.into_iter();
+        let nodes: BTreeSet<Vec<u8>> = held.map(|(_, kept)| kept.node).collect();
+        for node in nodes {
+            let slot = halo_queue::placed_on(ctx, &node)?;
+            if let Some(slot) = slot
+                && takes_there(ctx, slot.id, &node, self)?
+            {
+                return Ok(true);
+            }
+        }
+        Ok(false)
+    }
+}
+
+/// Whether the slot model has on `node` takes a call. model picks the computer itself, by the
 /// account it holds, so each call names that computer where its slot asks for it.
 fn takes_there(
     ctx: &QueryCtx,
     slot: PlacementId,
     node: &[u8],
-    asker: Option<AccountNumber>,
+    whose: Whose,
 ) -> Result<bool, Error> {
+    let Whose::Of(asker) = whose else {
+        return Ok(true);
+    };
     let named = halo_queue::terms_of(ctx, slot)?.naming(node);
     halo_queue::takes(ctx, slot, named.as_slice(), asker)
 }
@@ -1169,7 +1217,7 @@ impl Destinations {
         ctx: &QueryCtx,
         provider: &str,
         need: Option<Capability>,
-        asker: Option<AccountNumber>,
+        whose: Whose,
     ) -> Result<Option<Error>, Error> {
         if self.without_a_slot {
             return Ok(None);
@@ -1178,11 +1226,11 @@ impl Destinations {
             return Ok(Some(not_found(none_ready_for(provider, need))));
         }
         for (slot, node) in &self.slots {
-            if takes_there(ctx, *slot, node, asker)? {
+            if takes_there(ctx, *slot, node, whose)? {
                 return Ok(None);
             }
         }
-        Ok(Some(unauthorized(none_open_to(provider, asker))))
+        Ok(Some(unauthorized(none_open_to(provider, whose))))
     }
 
     fn answering(self) -> Answering {
@@ -1275,24 +1323,20 @@ impl Destinations {
         self.limited.insert(sooner, (until, destination));
     }
 
-    fn taken(
-        &self,
-        ctx: &QueryCtx,
-        asker: Option<AccountNumber>,
-    ) -> Result<Option<Destination>, Error> {
+    fn taken(&self, ctx: &QueryCtx, whose: Whose) -> Result<Option<Destination>, Error> {
         let limited = self.limited.iter().map(|(_, to)| to);
-        Destination::first(ctx, self.unlimited.iter().chain(limited), asker)
+        Destination::first(ctx, self.unlimited.iter().chain(limited), whose)
     }
 
     fn another(
         &self,
         ctx: &QueryCtx,
         passed: &[String],
-        asker: Option<AccountNumber>,
+        whose: Whose,
     ) -> Result<Option<Destination>, Error> {
         let others = self.unlimited.iter();
         let others = others.filter(|to| !passed.contains(&to.key.1));
-        Destination::first(ctx, others, asker)
+        Destination::first(ctx, others, whose)
     }
 }
 
@@ -1389,10 +1433,11 @@ fn none_ready_for(provider: &str, need: Option<Capability>) -> String {
     }
 }
 
-fn none_open_to(provider: &str, asker: Option<AccountNumber>) -> String {
-    let whose = match asker {
-        Some(asker) => format!("account {asker}"),
-        None => "one with no account".into(),
+fn none_open_to(provider: &str, whose: Whose) -> String {
+    let whose = match whose {
+        Whose::Of(Some(asker)) => format!("account {asker}"),
+        Whose::Of(None) => "one with no account".into(),
+        Whose::Anybodys => "anybody".into(),
     };
     format!("no computer that holds an account of {provider} takes the calls of {whose}")
 }
@@ -1417,10 +1462,10 @@ fn another_may_take(
     provider: &str,
     passing: &str,
     need: Option<Capability>,
-    asker: Option<AccountNumber>,
+    whose: Whose,
 ) -> Result<bool, Error> {
     let others = destinations(ctx, provider, Purpose::HandOn(passing), need)?;
-    Ok(others.checking || others.another(ctx, &[], asker)?.is_some())
+    Ok(others.checking || others.another(ctx, &[], whose)?.is_some())
 }
 
 async fn requested(
@@ -1432,19 +1477,20 @@ async fn requested(
     delivery: Delivery,
 ) -> Result<(), Error> {
     let asker = ctx.sender_account().ok();
-    let pool = routed(ctx, &provider, need)?;
-    let destination = pool.taken(ctx, asker)?;
-    if destination.is_none()
-        && let Some(why) = pool.never_takes(ctx, &provider, need, asker)?
-    {
-        return Err(why);
-    }
     let ask = Ask {
         account: String::new(),
         provider: provider.clone(),
         head,
         body,
     };
+    let whose = Whose::of(ctx, &ask, asker)?;
+    let pool = routed(ctx, &provider, need)?;
+    let destination = pool.taken(ctx, whose)?;
+    if destination.is_none()
+        && let Some(why) = pool.never_takes(ctx, &provider, need, whose)?
+    {
+        return Err(why);
+    }
     let id = halo_queue::queue_untimed(ctx, abi::encode(&ask), delivery).await?;
     if let Some(capability) = need {
         REQUIREMENTS.put(ctx, &id, &capability);
@@ -1583,10 +1629,10 @@ impl Sweep {
         need: Option<Capability>,
         id: u64,
     ) -> Result<(), Error> {
-        let asker = ASKERS.get(ctx, &id)?;
-        match pool.taken(ctx, asker)? {
+        let whose = Whose::waiting(ctx, id)?;
+        match pool.taken(ctx, whose)? {
             Some(destination) => waited(ctx, id, destination).await?,
-            None => match pool.never_takes(ctx, provider, need, asker)? {
+            None => match pool.never_takes(ctx, provider, need, whose)? {
                 Some(why) => waited_in_vain(ctx, id, why.message).await?,
                 None => return Ok(()),
             },
@@ -1604,7 +1650,7 @@ impl Sweep {
         (account, id): (String, u64),
     ) -> Result<(), Error> {
         let passed = attempts::passed(ctx, id, &account)?;
-        match pool.another(ctx, &passed, ASKERS.get(ctx, &id)?)? {
+        match pool.another(ctx, &passed, Whose::waiting(ctx, id)?)? {
             Some(destination) => waited(ctx, id, destination).await?,
             None if pool.checking => return Ok(()),
             None => {
@@ -1709,10 +1755,10 @@ fn count(ctx: &ExecCtx, key: &Key, change: impl FnOnce(&mut Counts)) -> Result<(
 
 async fn given_back(ctx: &Ctx, id: u64, ask: Ask, failing: String) -> Result<(), Error> {
     let need = REQUIREMENTS.get(ctx, &id)?;
-    let asker = ASKERS.get(ctx, &id)?;
+    let whose = Whose::of(ctx, &ask, ASKERS.get(ctx, &id)?)?;
     let others = destinations(ctx, &ask.provider, Purpose::HandOn(&ask.account), need)?;
     let passed = attempts::passed(ctx, id, &ask.account)?;
-    let next = match (others.another(ctx, &passed, asker)?, others.checking) {
+    let next = match (others.another(ctx, &passed, whose)?, others.checking) {
         (None, false) => {
             attempts::forgotten(ctx, id);
             return halo_queue::answer(ctx, id, Answer::Failed(failing)).await;
@@ -1777,8 +1823,8 @@ async fn lost(ctx: &Ctx, node: Vec<u8>, limit: u64) -> Result<(), Error> {
         let returns = match halo_queue::delivered(ctx, call.id)? {
             true => false,
             false => {
-                let asker = ASKERS.get(ctx, &call.id)?;
-                another_may_take(ctx, &ask.provider, &ask.account, need, asker)?
+                let whose = Whose::of(ctx, &ask, ASKERS.get(ctx, &call.id)?)?;
+                another_may_take(ctx, &ask.provider, &ask.account, need, whose)?
             }
         };
         if returns {

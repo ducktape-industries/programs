@@ -1,6 +1,7 @@
 //! Whose calls an account takes: those its computer's slot takes, as halo's terms say, whether the
 //! call comes now, waits for an account or is handed on by another. One computer here was placed by its
 //! owner, whose slot takes only a call that names it, and the other by the vote, whose slot has no label.
+//! The list of models alone is read for whoever no computer takes.
 use super::*;
 
 struct World {
@@ -54,12 +55,16 @@ fn one_computer_answers_one_agent() -> World {
 
 impl World {
     fn asks(&self, agent: AccountNumber) {
+        self.asks_at(agent, model_wire::TURN);
+    }
+
+    fn asks_at(&self, agent: AccountNumber, target: &str) {
         let op = Op::Request {
             provider: "anthropic".into(),
             prefer: None,
             head: Head {
                 method: Method::Post,
-                target: "/turn".into(),
+                target: target.into(),
                 headers: Vec::new(),
             },
             body: Vec::new(),
@@ -173,4 +178,70 @@ fn whoever_names_no_provider_is_given_one_whose_computer_takes_their_calls() {
     took(&world.chain, OTHER, "openai", "open", State::Ready).unwrap();
     assert_eq!(choice(world.other).as_deref(), Some("openai"));
     assert_eq!(choice(world.named).as_deref(), Some("anthropic"));
+}
+
+#[test]
+fn the_list_of_models_is_read_for_whoever_no_computer_takes_and_nothing_else_is() {
+    let world = one_computer_answers_one_agent();
+    world.asks_at(world.other, model_wire::LISTED);
+    let listed = [(1, "closed".to_owned())];
+    assert_eq!(pending(&world.chain, NODE), listed);
+    let of_one_model = model_wire::model_path("opus");
+    for held_to_the_terms in [
+        model_wire::TURN,
+        model_wire::SUMMARY,
+        model_wire::SEALED_TURN,
+        &of_one_model,
+        "/models/",
+    ] {
+        world.asks_at(world.other, held_to_the_terms);
+    }
+    assert_eq!(world.refused().len(), 5);
+    assert_eq!(pending(&world.chain, NODE), listed);
+
+    let world = one_computer_answers_one_agent();
+    remove_as(&world.chain, OWNER_KEY, "anthropic", "closed").unwrap();
+    add_as(&world.chain, OWNER_KEY, NODE, "checked", BASE).unwrap();
+    world.asks_at(world.other, model_wire::LISTED);
+    assert_eq!(queued(&world.chain), [1], "it waits for the account");
+    took(&world.chain, NODE, "anthropic", "checked", State::Ready).unwrap();
+    assert_eq!(pending(&world.chain, NODE), [(1, "checked".to_owned())]);
+
+    let world = one_computer_answers_one_agent();
+    say(&world.chain, OWNER_KEY, NODE, "second");
+    world.asks_at(world.other, model_wire::LISTED);
+    world.chain.at(2, 0);
+    let limited = denied(&world.chain, 1, Some(100_000));
+    node_says(&world.chain, NODE, &limited).unwrap();
+    assert_eq!(pending(&world.chain, NODE), [(1, "second".to_owned())]);
+}
+
+#[test]
+fn a_list_is_read_where_the_askers_other_calls_go() {
+    let world = one_computer_answers_one_agent();
+    say(&world.chain, OWNER_KEY, OTHER, "open");
+    assert_eq!(order(&world.chain), ["closed", "open"]);
+    world.asks_at(world.other, model_wire::LISTED);
+    assert_eq!(pending(&world.chain, OTHER), [(1, "open".to_owned())]);
+    world.asks_at(world.named, model_wire::LISTED);
+    assert_eq!(pending(&world.chain, NODE), [(2, "closed".to_owned())]);
+
+    let world = one_computer_answers_one_agent();
+    add_as(&world.chain, OWNER_KEY, OTHER, "open", BASE).unwrap();
+    world.asks_at(world.other, model_wire::LISTED);
+    assert_eq!(queued(&world.chain), [1], "open is being checked");
+    took(&world.chain, OTHER, "anthropic", "open", State::Ready).unwrap();
+    assert_eq!(pending(&world.chain, OTHER), [(1, "open".to_owned())]);
+
+    let world = one_computer_answers_one_agent();
+    say(&world.chain, OWNER_KEY, OTHER, "open");
+    world.asks_at(world.other, model_wire::LISTED);
+    world.chain.at(2, 0);
+    let limited = denied(&world.chain, 1, Some(100_000));
+    node_says(&world.chain, OTHER, &limited).unwrap();
+    assert!(
+        pending(&world.chain, NODE).is_empty(),
+        "nor is it handed on"
+    );
+    assert_eq!(world.refused().len(), 1);
 }

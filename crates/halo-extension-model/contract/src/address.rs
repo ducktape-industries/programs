@@ -107,10 +107,20 @@ pub fn at_the_root(base: &str, path: &str) -> Result<String, String> {
 fn joined(base: &str, start: &str, path: &str) -> Result<String, String> {
     let whole = format!("{start}{path}");
     let is_a_path = path.starts_with('/') && path.bytes().all(|byte| byte.is_ascii_graphic());
-    match is_a_path && same_server(base, &whole) {
+    match is_a_path && !steps_elsewhere(path) && same_server(base, &whole) {
         true => Ok(whole),
         false => Err(format!("{path} is no path on {base}, so nothing was sent")),
     }
+}
+
+/// Whether a path holds a step such as `..`, which whoever makes the call would follow out of where the
+/// path says it is, however the step is written.
+fn steps_elsewhere(path: &str) -> bool {
+    let path = path.split(['?', '#']).next().unwrap_or_default();
+    path.split(['/', '\\']).any(|part| {
+        let part = part.to_ascii_lowercase().replace("%2e", ".");
+        matches!(part.as_str(), "." | "..")
+    })
 }
 
 #[cfg(test)]
@@ -224,6 +234,32 @@ mod tests {
                 at_the_root("https://api.example.com", path).is_err(),
                 "{path}"
             );
+        }
+    }
+
+    #[test]
+    fn no_path_steps_out_of_the_one_it_says() {
+        let base = "https://api.example.com/v1";
+        for path in [
+            "/models/../files/x",
+            "/models/..",
+            "/models/./x",
+            "/models/..?a=b",
+            "/models/..#a",
+            "/models/%2e%2E/files",
+            "/models/.%2e/files",
+            "/models/..\\files",
+        ] {
+            assert!(under(base, path).is_err(), "{path}");
+            assert!(at_the_root(base, path).is_err(), "{path}");
+        }
+        for path in [
+            "/models/gemini-3.5-pro",
+            "/models/..x",
+            "/models?next=../x",
+            "/models/a...b",
+        ] {
+            assert!(under(base, path).is_ok(), "{path}");
         }
     }
 }

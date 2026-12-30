@@ -13,7 +13,7 @@ use store::PageRequest;
 
 use crate::feed::LiveFeed;
 use crate::{
-    Destination, Model, Op, Purpose, adapters, destinations, requested, supports, withdrawn,
+    Destination, Model, Op, Purpose, Whose, adapters, destinations, requested, supports, withdrawn,
 };
 
 impl model_trait::Model for Model {
@@ -78,16 +78,17 @@ impl model_trait::Model for Model {
         needs: Option<Capability>,
         asker: Option<AccountNumber>,
     ) -> Result<Option<String>, Error> {
+        let whose = Whose::Of(asker);
         let (mut later, mut held) = (None, None);
         for provider in adapters::providers(ctx)? {
             if !supports(ctx, &provider, needs)? {
                 continue;
             }
             let pool = destinations(ctx, &provider, Purpose::Route, needs)?;
-            if pool.never_takes(ctx, &provider, needs, asker)?.is_some() {
+            if pool.never_takes(ctx, &provider, needs, whose)?.is_some() {
                 continue;
             }
-            if Destination::first(ctx, pool.unlimited.iter(), asker)?.is_some() {
+            if Destination::first(ctx, pool.unlimited.iter(), whose)?.is_some() {
                 return Ok(Some(provider));
             }
             match pool.answering() {
