@@ -214,6 +214,18 @@ fn one_that_ran_already_goes_as_its_record_alone_and_never_runs_again() {
 }
 
 #[test]
+fn a_check_that_ended_without_the_person_is_told_and_the_request_can_be_approved_still() {
+    let mut cx = on(&guarded(), faced());
+    press(&mut cx, "approval-waiting-5");
+    let told = "You weren’t checked, so nothing was signed.";
+    cx.host().refuse::<OpBulk>(refusal::NO_CHECK, told);
+    cx.host().refuse::<NamedSubmit>(refusal::NO_CHECK, told);
+    press(&mut cx, "approval-verb-0");
+    assert!(cx.has_text(told), "{:?}", cx.texts());
+    assert!(shows(&cx, "approval-verb-0"));
+}
+
+#[test]
 fn declining_many_asks_for_nobody() {
     let mut cx = on(&guarded(), faced());
     press(&mut cx, "approval-alike-3");

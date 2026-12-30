@@ -156,9 +156,11 @@ says at the press that something is being done says it over the question itself,
 they then decline. `true` comes once nothing is left to ask, at once for an op the app asks nothing
 about, and `false` where the op ended before that. The runtime asks it for a view
 (`Host::under_way`), and takes the op to be out where a host does not list it. On a host that lists it
-`consent_refused` is the person's own no and nothing else. An op they were never asked about, because
+`consent_refused` is the person's own no on the card and nothing else. An op they were never asked about, because
 another confirmation of the view still waits or there is nowhere to ask, is refused `not_asked`, which a
-view tells them; a host from before says `consent_refused` of that too.
+view tells them; a host from before says `consent_refused` of that too. Where the check of their face, finger or passkey
+ended without them, after their yes on the card or as `op.guard` makes this device's key, the answer is `no_check`,
+which a view tells them as well: their press would seem to have done nothing otherwise.
 
 At wire level 92 a host signs identity's `SealToRecoveryKey` for the program that submits it
 without asking the person, as it signs that program's other device group ops. A host before

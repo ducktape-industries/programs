@@ -227,14 +227,17 @@ fn a_device_whose_key_the_account_has_already_makes_no_second_one() {
 }
 
 #[test]
-fn a_face_that_wasnt_theirs_leaves_everything_as_it_stood_and_says_nothing() {
+fn a_check_that_ended_without_the_person_is_told_and_turns_nothing_on() {
     let here = Some(checks_by(PersonCheck::Face, None));
     let mut cx = opened(here, &[everyday(), words()], &[], false);
     cx.host()
-        .refuse::<NewGuard>(refusal::CONSENT_REFUSED, "not their face");
+        .refuse::<NewGuard>(refusal::NO_CHECK, "You weren’t checked.");
     tap(&mut cx, GUARD);
     assert!(sent(&cx).is_empty());
-    assert!(cx.find(&format!("{GUARD}/refused")).is_none());
+    assert!(cx.find(&format!("{GUARD}/refused")).is_some());
+    let told = cx.texts();
+    let is_told = told.iter().any(|said| said.contains("You weren’t checked"));
+    assert!(is_told, "{told:?}");
     assert_eq!(cx.interactivity(GUARD).aria.disabled, None);
 }
 

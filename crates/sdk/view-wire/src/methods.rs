@@ -3182,11 +3182,11 @@ methods! {
     AnswerDevice, "device.answer", 134, DeviceAnswer, ();
     ConfirmDevice, "device.confirm", 134, DeviceConfirm, bool;
     SignForProgram, "device.sign", 134, Vec<u8>, Submitted, Submitted::refused;
-    /// `op.submit_each`: several acts of the person's at one press, each as `op.bulk` takes one and each a frame of its own: one card says them all, those that count are signed once the person was checked (once for all of them where the device's own key signs, once for each where a passkey does), and each is answered by itself in the order asked, so one that is refused holds up no other. Refused whole where the person says no.
+    /// `op.submit_each`: several acts of the person's at one press, each as `op.bulk` takes one and each a frame of its own: one card says them all, those that count are signed once the person was checked (once for all of them where the device's own key signs, once for each where a passkey does), and each is answered by itself in the order asked, so one that is refused holds up no other. Refused whole where the person says no (`consent_refused`) and where the one check for all of them ended without them (`no_check`).
     OpSubmitEach, "op.submit_each", 136, Vec<Vec<BulkStep>>, Vec<EachEnd>;
     /// `host.guard`: a subscription to how this device checks that its person is there, and to the key of its own that signs only then ([`GuardHere`]): the state at subscribe, then an item per change.
     WatchGuard, "host.guard", 136, (), GuardHere;
-    /// `op.guard`: identity's `AddGuard` for the account in front, as the bytes of that op, with this device's key that signs only once its person was checked. The request is the op's `beside`: keys the account has already that become guards with it. The device makes the key where it has none, and checks the person to sign that it joins. The view sends it, by `op.submit` where the account has no guard yet and as a request to the person where another device of theirs has to sign it. At a press or key, else `needs_gesture`; refused `no_check` where this device has no such check of its own.
+    /// `op.guard`: identity's `AddGuard` for the account in front, as the bytes of that op, with this device's key that signs only once its person was checked. The request is the op's `beside`: keys the account has already that become guards with it. The device makes the key where it has none, and checks the person to sign that it joins. The view sends it, by `op.submit` where the account has no guard yet and as a request to the person where another device of theirs has to sign it. At a press or key, else `needs_gesture`; refused `no_check` where this device has no such check of its own, or its check ended without the person.
     NewGuard, "op.guard", 136, Vec<Vec<u8>>, Vec<u8>;
 }
 
@@ -5059,7 +5059,8 @@ pub mod refusal {
         /// What was asked counts, and the account's keys that check their person first are all on
         /// other devices (`Guards` of identity). The message names them.
         GUARD_ELSEWHERE = "guard_elsewhere";
-        /// Nothing on this device checks that its person is there (`op.guard`).
+        /// Nothing was signed, since the person was not checked: nothing on this device checks who is there, or the check
+        /// ended without them, by their own Cancel too. The message says which, and a view tells it.
         NO_CHECK = "no_check";
     }
 }
