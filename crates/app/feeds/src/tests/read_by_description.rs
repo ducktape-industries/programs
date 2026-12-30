@@ -36,9 +36,13 @@ fn order(number: u64, paid: bool) -> String {
     )
 }
 
-fn page_of(orders: &[String]) -> Oldest {
+fn body_of(orders: &[String]) -> String {
     let orders = orders.join(",");
-    answer(200, &[], format!(r#"{{"data": {{"orders": [{orders}]}}}}"#))
+    format!(r#"{{"data": {{"orders": [{orders}]}}}}"#)
+}
+
+fn page_of(orders: &[String]) -> Oldest {
+    answer(200, &[], body_of(orders))
 }
 
 #[test]
@@ -80,6 +84,27 @@ fn a_sample_is_read_once_and_waits_for_somebody_to_say_that_it_is_right() {
     assert_eq!(
         world.last_heard(),
         (MOVED.to_owned(), format!("Moved at {KIT}: 3: over"))
+    );
+}
+
+#[test]
+fn whoever_had_a_sample_read_hears_that_it_waits_and_then_how_many_stand_there() {
+    let world = world();
+    world.calls(follow_by(orders()));
+    let tagged = answer(200, &[("ETag", "\"one\"")], body_of(&[order(1, false)]));
+    world.web(tagged.clone());
+    world.calls(confirm());
+    let asked = world.asked().remove(0);
+    let is_tagged = { asked.headers.iter() }.any(|(name, _)| name == "if-none-match");
+    assert!(!is_tagged, "it is read whole, whatever the sample was");
+    world.web(tagged);
+    let said: Vec<String> = world.ends().into_iter().map(|end| end.said).collect();
+    let sample = "was read once, as a sample: 1 entry stands there. Show whoever asked for it its \
+                  `entries`: nothing more is read until somebody sends `confirm`";
+    let followed = "is followed: 1 entry stands there, and what comes after them is news";
+    assert_eq!(
+        said,
+        [format!("{KIT} {sample}"), format!("{KIT} {followed}")]
     );
 }
 

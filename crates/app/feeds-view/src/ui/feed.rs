@@ -1,8 +1,9 @@
-//! A feed's page: how it is read, what is in the way, what may be done about it, and what came.
+//! A feed's page: how it is read, what is in the way, what may be done about it, what is still to come
+//! where its entries have dates, and what came.
 use feeds_contract::{Feed, Headline};
-use view::Div;
 use view::design::{self, Kind};
 use view::prelude::*;
+use view::{Div, Paged};
 
 use super::Look;
 use super::list::stands;
@@ -42,6 +43,7 @@ pub(super) fn page(view: &Feeds, feed: &Feed, look: Look, cx: &mut Context<Feeds
         .child(design::quiet(followed.unwrap_or_default(), theme))
         .children(refused(view, look))
         .children(does(view, feed, look, cx))
+        .children(coming_up(view, feed, look, cx))
         .child(design::section_head("feed-came", say!(what_came), look.ladder, theme).px_0())
         .child(came(view, feed, look, cx))
         .into_any_element()
@@ -125,6 +127,40 @@ fn stops(view: &Feeds, feed: &Feed, look: Look, cx: &mut Context<Feeds>) -> AnyE
         .into_any_element()
 }
 
+/// The next of its entries that take place or are due, for a feed that has such.
+fn coming_up(
+    view: &Feeds,
+    feed: &Feed,
+    look: Look,
+    cx: &mut Context<Feeds>,
+) -> Option<impl IntoElement> {
+    let ahead = view.open.ahead.as_ref()?;
+    if ahead.failed().is_none() && ahead.rows().is_empty() {
+        return None;
+    }
+    let list = Listed {
+        id: "feed-ahead-rows",
+        more: "feed-ahead-more",
+        named: say!(coming_up),
+        none: say!(nothing_came_yet),
+        held: |view| view.open.ahead.as_mut(),
+        stands: |view| &mut view.open.stand_ahead,
+        leads: |_| false,
+    };
+    let row = |head: &Headline, cx: &mut Context<Feeds>| entry("ahead", view, feed, head, cx);
+    let rows = list.drawn(Some(ahead), &view.open.stand_ahead, row, look, cx);
+    let head = design::section_head("feed-ahead", say!(coming_up), look.ladder, look.theme);
+    Some(
+        div()
+            .flex()
+            .flex_col()
+            .gap(design::space::SM)
+            .child(head.px_0())
+            .child(rows),
+    )
+}
+
+/// What came waits for what stands above it, which would push it down under whoever reads.
 fn came(view: &Feeds, feed: &Feed, look: Look, cx: &mut Context<Feeds>) -> AnyElement {
     let list = Listed {
         id: "feed-came-rows",
@@ -135,18 +171,23 @@ fn came(view: &Feeds, feed: &Feed, look: Look, cx: &mut Context<Feeds>) -> AnyEl
         stands: |view| &mut view.open.stand,
         leads: |_| false,
     };
-    let row = |head: &Headline, cx: &mut Context<Feeds>| {
-        let route = Route::Entry(feed.name.clone(), head.n);
-        Row {
-            id: format!("entry-{}", head.n),
-            title: head.title.clone(),
-            about: of_an_entry(head, cx),
-            is_open: false,
-            address: view.link_to(&route),
-            press: pressed(cx, move |view, cx| view.go(route.clone(), cx)),
-        }
-    };
-    list.drawn(view.open.came.as_ref(), &view.open.stand, row, look, cx)
+    let row = |head: &Headline, cx: &mut Context<Feeds>| entry("entry", view, feed, head, cx);
+    let ahead = view.open.ahead.as_ref();
+    let is_above_known = !ahead.is_some_and(Paged::is_loading);
+    let came = view.open.came.as_ref().filter(|_| is_above_known);
+    list.drawn(came, &view.open.stand, row, look, cx)
+}
+
+fn entry(list: &str, view: &Feeds, feed: &Feed, head: &Headline, cx: &mut Context<Feeds>) -> Row {
+    let route = Route::Entry(feed.name.clone(), head.n);
+    Row {
+        id: format!("{list}-{}", head.n),
+        title: head.title.clone(),
+        about: of_an_entry(head, cx),
+        is_open: false,
+        address: view.link_to(&route),
+        press: pressed(cx, move |view, cx| view.go(route.clone(), cx)),
+    }
 }
 
 fn of_an_entry(head: &Headline, cx: &mut Context<Feeds>) -> words::Said {

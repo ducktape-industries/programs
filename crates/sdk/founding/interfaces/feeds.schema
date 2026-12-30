@@ -1296,8 +1296,32 @@
               8,
               "Latest",
               "Query__Latest"
+            ],
+            [
+              9,
+              "Ahead",
+              "Query__Ahead"
             ]
           ]
+        }
+      }
+    ],
+    [
+      "Query__Ahead",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "name",
+                "String"
+              ],
+              [
+                "page",
+                "PageRequest"
+              ]
+            ]
+          }
         }
       }
     ],

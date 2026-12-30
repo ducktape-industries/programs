@@ -13,6 +13,7 @@
     "change_a_feed": "Change a feed",
     "changed_at": "changed {when}",
     "check_what_came": "Somebody described where each part stands on this page, so it was read once and waits. Compare the entries below with the page itself: their titles, their dates and which are over. Once somebody says that they read right, it is read from then on.",
+    "coming_up": "Coming up",
     "entry": "Entry",
     "every_and_read": "{every}, read {when}",
     "every_days": "{days, plural, one {Every day} other {Every # days}}",

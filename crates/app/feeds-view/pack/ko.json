@@ -55,6 +55,10 @@
     "Somebody described where each part stands on this page, so it was read once and waits. Compare the entries below with the page itself: their titles, their dates and which are over. Once somebody says that they read right, it is read from then on.",
     "페이지의 어디에 무엇이 있는지 누군가 적어 준 피드라, 한 번만 읽고 기다립니다. 아래 소식의 제목과 날짜, 끝났는지가 실제 페이지와 같은지 비교해 주세요. 맞다고 하면 그때부터 계속 읽습니다."
   ],
+  "coming_up": [
+    "Coming up",
+    "다가오는 일정"
+  ],
   "entry": [
     "Entry",
     "소식"

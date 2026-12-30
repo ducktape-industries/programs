@@ -322,6 +322,9 @@ pub enum Query {
     #[ask(Reply::Headlines(PageResponse<Open<Headline>>))]
     #[tool_query(description = "What came of a feed, by when each entry last came or came to stand otherwise, the latest first: an old issue that was closed today is before a new one of yesterday. stands says how each stands, and moved in it when that last changed.", example = crate::examples::latest)]
     Latest { name: String, page: PageRequest } = 8,
+    #[ask(Reply::Headlines(PageResponse<Open<Headline>>))]
+    #[tool_query(description = "What of a feed is still to come, the soonest first: the events of a calendar, and the issues or cards of a list that are due, each with its date in stands.at. What has begun is left out, and so is what was due, though a fair may go on for days yet and a late delivery is still open: latest has those, with whether each is over. What has no date is left out too. What repeats comes after all that takes place once, with its rule and the first date it had: on which days that comes to is yours to work out, and whether any is left where the rule says so many times.", example = crate::examples::ahead)]
+    Ahead { name: String, page: PageRequest } = 9,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
@@ -368,7 +371,8 @@ fn variants_only_append() {
             "Entry",
             "LinkPreviews",
             "LinkEnds",
-            "Latest"
+            "Latest",
+            "Ahead"
         ]
     );
     assert_eq!(

@@ -10,7 +10,7 @@ use crate::state::{
     COUNTED, ENTRIES, EntryRow, FEEDS, FOUND, FeedId, FeedRow, LATE, LATEST, MOVES, NAMED, SAMPLES,
     STANDS, followed, named,
 };
-use crate::{Entry, Feed, Headline, PageRequest, PageResponse, Query, Reply, Stands};
+use crate::{Entry, Feed, Headline, PageRequest, PageResponse, Query, Reply, Stands, when};
 
 pub(crate) fn query(ctx: &QueryCtx, query: Query) -> Result<Reply, Error> {
     Ok(match query {
@@ -33,6 +33,7 @@ pub(crate) fn query(ctx: &QueryCtx, query: Query) -> Result<Reply, Error> {
             Reply::LinkEnds(store::ends::answer(ctx, ask, |path| end(ctx, path))?)
         }
         Query::Latest { name, page } => Reply::Headlines(latest(ctx, &name, &page)?),
+        Query::Ahead { name, page } => Reply::Headlines(ahead(ctx, &name, &page)?),
     })
 }
 
@@ -140,6 +141,12 @@ fn entries(ctx: &QueryCtx, name: &str, page: &PageRequest) -> Result<Headlines, 
     Ok(listing.reply_descending(heads(ctx, rows)?))
 }
 
+fn head(ctx: &QueryCtx, at: &(FeedId, u64)) -> Result<Option<Open<Headline>>, Error> {
+    let stands = stands_now(ctx, at)?;
+    let entry = ENTRIES.get(ctx, at)?;
+    Ok(entry.map(|entry| Open::from(entry.head.standing(stands))))
+}
+
 /// Where no entry of a feed stands any way, each only ever came.
 fn latest(ctx: &QueryCtx, name: &str, page: &PageRequest) -> Result<Headlines, Error> {
     let feed = followed(ctx, name)?.id;
@@ -153,14 +160,35 @@ fn latest(ctx: &QueryCtx, name: &str, page: &PageRequest) -> Result<Headlines, E
     let listing = page.listing(ctx, PageRequest::scope_of(&("latest", feed)))?;
     let steps = LATEST.scan(ctx, backwards(whole, &listing))?;
     let head = |step: (FeedId, u64, u64)| {
-        let at = (feed, step.2);
-        let entry = ENTRIES.get(ctx, &at)?;
-        let heads = heads(ctx, entry.map(|entry| (at, entry)).into_iter().collect())?;
-        let heads = heads.into_iter();
-        Ok(heads.map(move |(_, head)| (LATEST.key(&step), head)))
+        let head = head(ctx, &(feed, step.2))?;
+        Ok(head.map(|head| (LATEST.key(&step), head)))
     };
     let heads: Result<Vec<_>, Error> = steps.into_iter().map(head).collect();
     Ok(listing.reply_descending(heads?.into_iter().flatten()))
+}
+
+/// No order by date is kept for what is still to come: a feed keeps 500 entries whole at the most, and each
+/// of those is asked for its date.
+fn ahead(ctx: &QueryCtx, name: &str, page: &PageRequest) -> Result<Headlines, Error> {
+    let feed = followed(ctx, name)?.id;
+    let listing = page.listing(ctx, PageRequest::scope_of(&("ahead", feed)))?;
+    let mut to_come = Vec::new();
+    for (_, _, n) in LATEST.scan(ctx, LATEST.prefix_of(&feed))? {
+        let stands = stands_now(ctx, &(feed, n))?.filter(|stands| !stands.over);
+        let at = stands.and_then(|stands| stands.at);
+        if let Some((repeats, at)) = at.and_then(|at| when::to_come(&at, ctx.env().time)) {
+            let place = [
+                &[u8::from(repeats)][..],
+                &at.to_be_bytes(),
+                &n.to_be_bytes(),
+            ];
+            to_come.push((place.concat(), n));
+        }
+    }
+    to_come.sort();
+    let page = listing.reply(to_come);
+    let page = page.try_map(|n| head(ctx, &(feed, n)))?;
+    Ok(page.filter_map(|head| head))
 }
 
 fn since(ctx: &QueryCtx, name: &str, n: u64, page: &PageRequest) -> Result<Headlines, Error> {

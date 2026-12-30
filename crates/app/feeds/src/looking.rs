@@ -267,7 +267,7 @@ fn over(
             row.look = None;
             row.trouble = None;
             match SAMPLES.has(ctx, &row.id) {
-                true => row.next = None,
+                true => (row.next, row.tag) = (None, None),
                 false => row.read = Some(ctx.env().time),
             }
             if let Some(found) = found {

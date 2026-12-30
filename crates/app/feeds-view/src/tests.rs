@@ -163,6 +163,14 @@ fn answer(world: &World, asked: Asks) -> Reply {
             let heads = world.entries.iter().map(|entry| entry.head.clone());
             Reply::Headlines(page(heads.collect()).map(From::from))
         }
+        Asks::Ahead { .. } => {
+            let heads = world.entries.iter().map(|entry| entry.head.clone());
+            let is_ahead = |head: &Headline| {
+                let stands = head.stands.0.as_ref();
+                stands.is_some_and(|stands| !stands.over && stands.at.is_some())
+            };
+            Reply::Headlines(page(heads.filter(is_ahead).collect()).map(From::from))
+        }
         Asks::Entry { n, .. } => {
             let mut entries = world.entries.iter();
             let entry = entries.find(|entry| entry.head.n == n).cloned();
@@ -357,6 +365,29 @@ fn an_entry_says_how_it_stands_and_when_it_takes_place_in_the_readers_words() {
     says(&cx, class);
     says(&cx, "mira, 10:00 AM");
     assert!(cx.texts().contains(&"Not on 5 Jan 2027".into()));
+}
+
+#[test]
+fn what_is_still_to_come_stands_above_what_came() {
+    let holiday = Stands {
+        at: Some(at("2027-01-01", "")),
+        ..Stands::default()
+    };
+    let (mut cx, world) = seated(Some(CY), a_world(vec![rust()]));
+    let day = standing(an_entry(7, "New Year's Day", ""), holiday);
+    world.borrow_mut().entries.push(day);
+    cx.host().stream::<HostRoute>().send(RUST.into());
+    cx.run_until_parked();
+    let texts = cx.texts();
+    let at = |said: &str| texts.iter().position(|text| text.contains(said));
+    let (ahead, day) = (at(say!(coming_up)), at("New Year's Day"));
+    assert!(ahead.is_some() && ahead < day, "{texts:?}");
+    assert!(day < at(say!(what_came)), "{texts:?}");
+    press(&mut cx, "ahead-7");
+    is_at(&cx, "library-holes/rust/7");
+
+    let cx = opened_by(CY, vec![rust()], RUST);
+    assert!(!shows(&cx, say!(coming_up)), "nothing there has a date");
 }
 
 /// Whoever asked for a feed is often neither the agent that described it nor an owner.

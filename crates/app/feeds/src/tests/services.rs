@@ -43,6 +43,19 @@ fn calendar(events: &[String]) -> Oldest {
 }
 
 impl World {
+    /// A page of what is still to come, each by its title, and where the next goes on.
+    fn ahead(&self, page: PageRequest) -> (Vec<String>, Option<Vec<u8>>) {
+        let name = KIT.into();
+        let Reply::Headlines(page) = self.ask(&Query::Ahead { name, page }) else {
+            panic!("Ahead answers headlines");
+        };
+        let heads = page
+            .items
+            .into_iter()
+            .map(|head| head.read().unwrap().title);
+        (heads.collect(), page.next)
+    }
+
     fn latest(&self) -> Vec<u64> {
         let latest = Query::Latest {
             name: KIT.into(),
@@ -265,6 +278,10 @@ fn an_event_is_told_as_it_moves_and_as_it_is_taken_away() {
     let text = "Talk, then tea".to_owned();
     let has_come = Some(WaitEnd::Came { text });
     assert_eq!(world.ends_at(3), has_come, "a date alone ends no wait");
+    let (first, next) = world.ahead(PageRequest::first(1));
+    let (rest, _) = world.ahead(PageRequest::resume(next, 9));
+    assert_eq!(first, ["Dinner"]);
+    assert_eq!(rest, ["Talk, then tea", "Stand-up"], "what repeats is last");
 
     world.minutes_later(10);
     let skips = "\r\nEXDATE:20270118T210000Z";
@@ -280,6 +297,8 @@ fn an_event_is_told_as_it_moves_and_as_it_is_taken_away() {
     told.sort();
     assert_eq!(heard, told, "what is over leaves a calendar unsaid");
     assert_eq!((world.stands(2).over, world.stands(1).over), (true, false));
+    let (ahead, _) = world.ahead(first_page());
+    assert_eq!(ahead, ["Talk, then tea", "Stand-up"]);
 
     world.minutes_later(10);
     world.web(answer(

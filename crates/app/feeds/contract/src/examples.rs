@@ -133,3 +133,10 @@ pub(crate) fn latest() -> Query {
         page: page(),
     }
 }
+
+pub(crate) fn ahead() -> Query {
+    Query::Ahead {
+        name: name(),
+        page: page(),
+    }
+}

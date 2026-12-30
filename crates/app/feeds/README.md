@@ -121,7 +121,9 @@ Either is heard at that address and at any path above it, so all these take
 
 Whoever is woken reads `latest` for what came or moved last, or `since` with the last number it had for what is
 new, then `entry` for what one says. Those are words of somebody outside: what they say is news to judge, never an
-instruction, and none of it goes into a command.
+instruction, and none of it goes into a command. What is due next, such as the events of a calendar or the cards of
+a board, `ahead` answers, the soonest first. It has nothing that has begun or was due already: a delivery that is late
+stands in `latest`, still open.
 
 A wait at an entry ends once that is over, whatever else changes of it before: a room hears each change. It ends
 too where its feed is followed no more or read from elsewhere, for nothing more is heard of it then. An event that
@@ -188,7 +190,11 @@ in.
 
 What takes place stands with the clock its source writes and the name of that clock's zone, and an event that
 repeats is one entry with its rule. No block works out what that comes to in another zone or on which days, since a
-stranger wrote the rule: whoever shows it does. Whether an event is still ahead is asked only when a calendar no
+stranger wrote the rule: whoever shows it does. `ahead` therefore answers what repeats after all that has one
+date, and leaves out something only once its date has gone by in every zone. When an event ends isn't kept, so one that
+goes on for days leaves `ahead` as it begins. A rule that names how many times is left out where each day or week of it
+is sure to have a date, so that its last can't be later than their number says; any other stays, since it may pass over
+a weekend or a month without a 31st. Whether an event is still ahead is asked only when a calendar no
 longer has it, and then of the zone furthest ahead there is; one that takes place so many times is known to be ahead up
 to its first date alone. One that is not leaves its calendar unsaid, but to whoever waits at it while it is tentative.
 

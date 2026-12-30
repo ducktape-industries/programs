@@ -8,6 +8,9 @@ use crate::{When, moment};
 const UTC: &str = "UTC";
 const LONGEST: usize = 100;
 
+const HOUR: i64 = 3_600_000;
+const DAY: i64 = 24 * HOUR;
+
 fn clock(at: DateTime) -> String {
     at.strftime("%Y-%m-%d %H:%M").to_string()
 }
@@ -53,23 +56,32 @@ pub(crate) fn read(said: &str) -> Option<When> {
     }))
 }
 
+/// The moment (ms) a clock would say, were it one of UTC. None for what is no date.
+fn as_utc(clock: &str) -> Option<i64> {
+    let at = clock.parse::<DateTime>().ok()?;
+    let at = TimeZone::UTC.to_timestamp(at).ok()?;
+    Some(at.as_millisecond())
+}
+
+fn rule<'a>(when: &'a When, part: &str) -> Option<&'a str> {
+    let mut parts = when.repeats.split(';');
+    parts.find_map(|said| said.strip_prefix(part))
+}
+
+fn until(when: &When) -> Option<When> {
+    there(rule(when, "UNTIL=")?.trim_end_matches('Z'), "")
+}
+
 /// The moment up to which it is known to be ahead (ms), whichever zone its clock is of: none where it is
 /// not known to end, and the beginning of time where it is no date. What repeats so many times is known
 /// to be ahead up to its first date alone, since the others are worked out nowhere here.
 fn ahead_up_to(when: &When) -> Option<i64> {
-    let rule = |name: &str| {
-        when.repeats
-            .split(';')
-            .find_map(|part| part.strip_prefix(name))
-    };
-    let last = match rule("UNTIL=") {
-        Some(until) => there(until.trim_end_matches('Z'), ""),
-        None if when.repeats.is_empty() || rule("COUNT=").is_some() => there(&when.clock, ""),
+    let last = match rule(when, "UNTIL=") {
+        Some(_) => until(when),
+        None if when.repeats.is_empty() || rule(when, "COUNT=").is_some() => there(&when.clock, ""),
         None => return None,
     };
-    let last = last.and_then(|when| when.clock.parse::<DateTime>().ok());
-    let last = last.and_then(|last| TimeZone::UTC.to_timestamp(last).ok());
-    Some(last.map_or(0, Timestamp::as_millisecond))
+    Some(last.and_then(|last| as_utc(&last.clock)).unwrap_or(0))
 }
 
 /// By when one thing of a calendar comes before another in it.
@@ -89,6 +101,55 @@ pub(crate) fn is_surely_ahead(when: &When, now: u64) -> bool {
     };
     let as_far = now.checked_add(furthest_ahead).unwrap_or(Timestamp::MAX);
     ahead_up_to(when).is_none_or(|last| last > as_far.as_millisecond())
+}
+
+/// How long a rule goes on at most that names how many times (ms), where each day or week of it is sure
+/// to have a date. Any other may pass some over and go on for longer, by days nobody works out here: a
+/// weekend, or a month without a 31st.
+fn goes_on_for(when: &When) -> Option<i64> {
+    let number = |part: &str| rule(when, part)?.parse::<u32>().ok();
+    let days = match rule(when, "FREQ=")? {
+        "DAILY" => 1,
+        "WEEKLY" => 7,
+        _ => return None,
+    };
+    let passes_over =
+        |said: &str| said.starts_with("BY") && !(days == 7 && said.starts_with("BYDAY="));
+    if when.repeats.split(';').any(passes_over) {
+        return None;
+    }
+    let every = i64::from(number("INTERVAL=").unwrap_or(1));
+    let times = i64::from(number("COUNT=")?);
+    Some(times.saturating_mul(every).saturating_mul(days * DAY))
+}
+
+/// When this clock or this day has gone by (ms), were it one of UTC.
+fn gone_by(clock: &str) -> Option<i64> {
+    let long = match has_a_clock(clock) {
+        true => 0,
+        false => DAY,
+    };
+    Some(as_utc(clock)?.saturating_add(long))
+}
+
+/// Where something goes among all that is still to come: by its date, and after what has one, what
+/// repeats. None for what has no date, and for what began, or was due, whichever zone its clock is of:
+/// none is further behind than 12 hours.
+pub(crate) fn to_come(when: &When, now: u64) -> Option<(bool, u64)> {
+    let first = as_utc(&when.clock)?;
+    let repeats = !when.repeats.is_empty();
+    let last = match until(when) {
+        Some(until) => gone_by(&until.clock),
+        None if repeats => goes_on_for(when).map(|long| first.saturating_add(long)),
+        None => gone_by(&when.clock),
+    };
+    let furthest_behind = match when.zone.as_str() {
+        UTC => 0,
+        _ => 12 * HOUR,
+    };
+    let now = i64::try_from(now).unwrap_or(i64::MAX);
+    let has_gone_by = last.is_some_and(|last| last.saturating_add(furthest_behind) <= now);
+    (!has_gone_by).then(|| (repeats, u64::try_from(first).unwrap_or(0)))
 }
 
 #[cfg(test)]
@@ -154,5 +215,60 @@ mod tests {
             ..three_times
         };
         assert!(is_surely_ahead(&not_begun, NOW));
+    }
+
+    #[test]
+    fn what_is_to_come_is_in_order_and_goes_once_its_date_has_gone_by_in_every_zone() {
+        let at = |clock: &str, zone: &str, repeats: &str| When {
+            repeats: repeats.to_owned(),
+            ..there(clock, zone).unwrap()
+        };
+        let place = |when: When| to_come(&when, NOW).map(|(repeats, _)| repeats);
+        for (clock, zone) in [
+            ("2027-01-07T05:01", UTC),
+            ("2027-01-06T18:00", "America/Los_Angeles"),
+            ("2027-01-06", ""),
+            ("2027-01-07", ""),
+        ] {
+            assert_eq!(place(at(clock, zone, "")), Some(false), "{clock}");
+        }
+        for (clock, zone) in [
+            ("2027-01-07T05:00", UTC),
+            ("2027-01-06T17:00", "America/Los_Angeles"),
+            ("2027-01-05", ""),
+        ] {
+            assert_eq!(place(at(clock, zone, "")), None, "{clock}");
+        }
+        assert_eq!(to_come(&read("soon").unwrap(), NOW), None);
+
+        for (rule, is_to_come) in [
+            ("FREQ=WEEKLY;BYDAY=MO", true),
+            ("FREQ=WEEKLY;UNTIL=20270106", true),
+            ("FREQ=WEEKLY;UNTIL=20270105", false),
+            ("FREQ=WEEKLY;INTERVAL=2;COUNT=3", true),
+            ("FREQ=WEEKLY;COUNT=3", false),
+            ("FREQ=DAILY;COUNT=40", true),
+            ("FREQ=WEEKLY;INTERVAL=4294967295;COUNT=4294967295", true),
+            ("FREQ=WEEKLY;WKST=SU;COUNT=9;BYDAY=TU,TH", true),
+            ("FREQ=WEEKLY;WKST=SU;COUNT=4;BYDAY=TU,TH", false),
+            ("FREQ=WEEKLY;BYMONTH=1,2;COUNT=3", true),
+        ] {
+            let place = place(at("20261207T100000", "", rule));
+            assert_eq!(place, is_to_come.then_some(true), "{rule}");
+        }
+        for (first, rule) in [
+            (
+                "20261207T100000",
+                "FREQ=DAILY;BYDAY=MO,TU,WE,TH,FR;COUNT=30",
+            ),
+            ("20251031T100000", "FREQ=MONTHLY;COUNT=12"),
+            ("20160229T100000", "FREQ=YEARLY;COUNT=4"),
+        ] {
+            assert_eq!(place(at(first, "", rule)), Some(true), "{rule}");
+        }
+        let soon = to_come(&at("2027-01-08", "", ""), NOW);
+        let later = to_come(&at("2027-01-08T09:00", "", ""), NOW);
+        let birthday = to_come(&at("1960-02-01", "", "FREQ=YEARLY"), NOW);
+        assert!(soon < later && later < birthday);
     }
 }

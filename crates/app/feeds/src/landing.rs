@@ -9,7 +9,7 @@ use crate::fetching::Page;
 use crate::reading::{self, Holds, Item, Read};
 use crate::state::{
     COUNTED, Counted, ENTRIES, EntryRow, FeedId, FeedRow, HeadRow, KNOWN, Known, LATEST, MOVES,
-    STANDS, Stood,
+    SAMPLES, STANDS, Stood,
 };
 use crate::telling::{self, Moved};
 use crate::{ENTRIES_KEPT, How, REMOVED, Stands, When, Why, text, when};
@@ -42,11 +42,7 @@ pub(crate) fn landed(
     let holds = read.holds;
     let brought = brought(ctx, row, how, read)?;
     if row.read.is_none() {
-        let came = brought.unseen;
-        return Ok(Ok(format!(
-            "{} is followed: {came} entries stand there, and what comes after them is news",
-            row.name
-        )));
+        return Ok(Ok(first_read(ctx, row, &brought)));
     }
     if holds == Holds::Newest && brought.is_torn_off() {
         row.overflowed = Some(ctx.env().time);
@@ -60,6 +56,22 @@ pub(crate) fn landed(
     }))
 }
 
+/// What whoever began to follow a feed, or confirmed it, hears of its first page.
+fn first_read(ctx: &ExecCtx, row: &FeedRow, brought: &Brought) -> String {
+    let name = &row.name;
+    let stand = match brought.on_the_page() {
+        1 => "1 entry stands".to_owned(),
+        n => format!("{n} entries stand"),
+    };
+    match SAMPLES.has(ctx, &row.id) {
+        true => format!(
+            "{name} was read once, as a sample: {stand} there. Show whoever asked for it its `entries`: \
+             nothing more is read until somebody sends `confirm`"
+        ),
+        false => format!("{name} is followed: {stand} there, and what comes after them is news"),
+    }
+}
+
 /// What a page changed of what is kept.
 #[derive(Default)]
 struct Brought {
@@ -71,6 +83,11 @@ struct Brought {
 }
 
 impl Brought {
+    /// How many entries a page held whose changes were not told, as the first of a feed.
+    fn on_the_page(&self) -> usize {
+        self.unseen + self.as_they_were
+    }
+
     /// Whether nothing on the page ties it to the one before, so that some may have come and gone between.
     fn is_torn_off(&self) -> bool {
         self.as_they_were == 0 && self.unseen > 0

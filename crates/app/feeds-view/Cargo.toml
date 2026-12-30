@@ -13,6 +13,7 @@ crate-type = ["cdylib", "rlib"]
 doctest = false
 
 [dependencies]
+abi.workspace = true
 view = { path = "../../sdk/view" }
 feeds-contract = { path = "../feeds/contract" }
 # who owns this network, and so may change or end any feed
@@ -24,7 +25,6 @@ serde.workspace = true
 sentences = { path = "../../sdk/sentences" }
 
 [dev-dependencies]
-abi.workspace = true
 identity-contract = { path = "../../system/identity/contract" }
 
 [package.metadata.ducktape]
