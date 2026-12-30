@@ -14,8 +14,11 @@ It differs in four ways from an agent that harness runs on a model's key, so say
 - It has the tools of this network its settings file names, and none where the file names none. Some ops are never sent
   for it, whatever the file says: those of a program that runs commands on computers, and those that change what an
   agent is told or whom it answers.
-- What it says, does and asks here is public, as every op is. acp takes out what looks like a sign-in token, and
-  nothing else.
+- What it says, does and asks here is public, as every op is. That includes the summaries of its thinking, the path of
+  each file it opens, and the beginning of each command it runs, even when its questions are allowed at once. A question
+  it asks a person shows more of the step, such as the whole command or the text it is about to write. acp itself sends
+  neither what a file holds nor what a command printed, but the agent may repeat both in what it says, thinks or asks.
+  acp takes out what looks like a sign-in token, and nothing else.
 
 For somebody who only wants their product to act here, with nobody writing to it, connect is less work.
 
