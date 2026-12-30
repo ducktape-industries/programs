@@ -2,7 +2,7 @@
 //! typed and is still on its way, and what all of that comes to on the screen. The rows are read once,
 //! and then only the ones that changed.
 use std::borrow::Cow;
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 
 use serde::{Deserialize, Serialize};
 use tables_contract::pick::Names;
@@ -118,6 +118,12 @@ impl Open {
 
     pub(crate) fn shown(&self) -> Vec<&Column> {
         self.asks.now.shown(&self.columns)
+    }
+
+    pub(crate) fn hidden(&self) -> Vec<&Column> {
+        let shown: BTreeSet<u32> = self.shown().into_iter().map(|of| of.column).collect();
+        let columns = self.columns.iter();
+        columns.filter(|of| !shown.contains(&of.column)).collect()
     }
 
     /// What a row's elements are named by, the same before and after it got its number.

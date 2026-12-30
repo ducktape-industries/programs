@@ -54,7 +54,7 @@ pub(super) fn page(
     });
     let others = has_sheets.then(|| {
         let opens = cx.listener(|view: &mut Tables, click: &ClickEvent, window, cx| {
-            view.opens_menu(Menu::Sheets, click.position(), window, cx);
+            view.opens_menu(Menu::Sheets, click, window, cx);
         });
         design::button("file-sheets", say!(another_sheet), ladder, theme, opens)
             .small()
@@ -125,7 +125,14 @@ pub(super) fn page(
         .child(column);
     let title = coming.file.clone();
     if look.alone {
-        return page_alone(view, title, Vec::new(), body.into_any_element(), look, cx);
+        return page_alone(
+            view,
+            (title, None),
+            Vec::new(),
+            body.into_any_element(),
+            look,
+            cx,
+        );
     }
     div()
         .size_full()
@@ -152,7 +159,7 @@ fn reads_as(at: usize, of: &Reads, today: i32, look: Look, cx: &Context<Tables>)
     let Look { ladder, theme, .. } = look;
     let kind = KindIs::of(&of.kind);
     let opens = cx.listener(move |view: &mut Tables, click: &ClickEvent, window, cx| {
-        view.opens_menu(Menu::ReadAs(at), click.position(), window, cx);
+        view.opens_menu(Menu::ReadAs(at), click, window, cx);
     });
     let id = SharedString::from(format!("file-column-{at}"));
     let named = say!(

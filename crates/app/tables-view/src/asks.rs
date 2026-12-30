@@ -134,6 +134,22 @@ impl Way {
         let left = shown.iter().map(|column| column.column);
         self.columns = left.filter(|number| *number != column).collect();
     }
+
+    /// Shows a hidden column again, right after the nearest shown one that the table has before it. The
+    /// others stay in the order they are shown in, which is the view's own.
+    pub(crate) fn show(&mut self, column: u32, columns: &[Column]) {
+        let all: Vec<u32> = columns.iter().map(|of| of.column).collect();
+        let shown = self.shown(columns).into_iter().map(|of| of.column);
+        let mut shown: Vec<u32> = shown.filter(|of| *of != column).collect();
+        let before = all.split(|of| *of == column).next().unwrap_or_default();
+        let place = |of: &u32| shown.iter().position(|one| one == of);
+        let after = before.iter().rev().find_map(place);
+        shown.insert(after.map_or(0, |at| at + 1), column);
+        self.columns = match shown == all {
+            true => Vec::new(),
+            false => shown,
+        };
+    }
 }
 
 fn tidy(pick: Pick) -> Pick {

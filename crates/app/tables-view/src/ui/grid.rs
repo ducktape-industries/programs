@@ -139,7 +139,7 @@ fn names(
     let heads = columns.iter().map(|column| {
         let number = column.column;
         let opens = cx.listener(move |view: &mut Tables, click: &ClickEvent, window, cx| {
-            view.opens_menu(Menu::Column(number), click.position(), window, cx);
+            view.opens_menu(Menu::Column(number), click, window, cx);
         });
         let icon = design::icon(words::kind_icon(&KindIs::of(&column.kind)), ladder.icon_row)
             .text_color(theme.muted);

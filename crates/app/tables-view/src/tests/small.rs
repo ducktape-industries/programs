@@ -1,4 +1,6 @@
 //! A table on a phone, and what outlives a view that is put away.
+use tables_contract::{Filter, Pick, Test};
+
 use super::*;
 
 const PHONE: (f32, f32) = (390., 844.);
@@ -56,4 +58,77 @@ fn a_view_that_comes_back_opens_where_it_was() {
     cx.restore::<Tables>(&kept).expect("it goes on");
     seat(&mut cx, Some(ADA), "1/row/2");
     says(&cx, "Kaitaia Cafe");
+}
+
+/// A view of the regular customers, saved by somebody.
+fn with_a_view(net: &Net) {
+    let regular = Filter {
+        column: "Stage".into(),
+        test: Test::Is,
+        values: Some(vec!["Regular".into()]),
+    };
+    net.does(
+        BO,
+        Op::SaveView {
+            table: 1,
+            view: None,
+            name: "Regulars".into(),
+            pick: Some(Pick {
+                filters: Some(vec![regular]),
+                ..Pick::default()
+            }),
+            group: None,
+            columns: None,
+            drawn: None,
+            from: None,
+        },
+    );
+}
+
+#[test]
+fn a_phone_opens_what_is_done_with_a_table_from_its_name_and_draws_no_second_more() {
+    let net = Net::started();
+    let mut cx = on_a_phone(&net, "1");
+    let drawn = format!("{:?}", cx.root());
+    assert!(
+        !drawn.contains("icons/ellipsis.svg"),
+        "the phone draws a `···` itself"
+    );
+    press(&mut cx, "tables-page-open");
+    assert!(cx.find("tables-menu-lines").is_some(), "{:?}", cx.texts());
+    for line in [say!(rename_table), say!(history), say!(take_table_off)] {
+        says(&cx, line);
+    }
+    says_no(&cx, say!(take_view_off));
+    picks(&mut cx, say!(save_as_file));
+    says(&cx, say!(excel_whole_table));
+    cx.simulate_back();
+    cx.run_until_parked();
+    assert!(cx.find("tables-menu-lines").is_none());
+    says(&cx, "Northside Dental");
+}
+
+#[test]
+fn the_tab_of_the_view_that_is_open_opens_what_is_done_with_that_view() {
+    let net = Net::started();
+    with_a_view(&net);
+    let on_a_desk = opened(&net, "1/view/1");
+    for (mut cx, sheet) in [(on_a_phone(&net, "1/view/1"), true), (on_a_desk, false)] {
+        press(&mut cx, "table-view-1");
+        assert_eq!(cx.find("tables-menu-lines").is_some(), sheet);
+        says(&cx, say!(rename_view));
+        says_no(&cx, say!(take_table_off));
+        picks(&mut cx, say!(rename_view));
+        types(&mut cx, "tables-form-field", "Come often");
+        assert_eq!(sent(&cx), []);
+        cx.simulate_back();
+        cx.run_until_parked();
+        press(&mut cx, "table-view-all");
+        is_at(&cx, "1");
+        press(&mut cx, "table-view-all");
+        assert!(cx.find("tables-menu-0").is_none(), "every row is no view");
+        press(&mut cx, "table-view-1");
+        is_at(&cx, "1/view/1");
+        assert!(cx.find("tables-menu-0").is_none(), "a tab first opens");
+    }
 }

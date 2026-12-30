@@ -288,6 +288,7 @@ fn days_go_out_as_days_and_with_their_time() {
     let mut cx = opened(&net, "1");
     cx.host().handle::<FileSaveBytes>(|_| Ok(true));
     press(&mut cx, "table-more");
+    picks(&mut cx, say!(save_as_file));
     press(&mut cx, say!(excel_whole_table));
     let saved = cx.host().requests::<FileSaveBytes>();
     let sheets = table_files::read(&saved[0].bytes).expect("the book reads");
@@ -348,6 +349,7 @@ fn the_formulas_of_a_book_come_along_and_go_back_out() {
     assert_eq!(net.says(&["Each order"]), ["120", "76.1097560976"]);
     cx.host().handle::<FileSaveBytes>(|_| Ok(true));
     press(&mut cx, "table-more");
+    picks(&mut cx, say!(save_as_file));
     press(&mut cx, say!(excel_whole_table));
     let saved = cx.host().requests::<FileSaveBytes>();
     assert_eq!(saved[0].name, "Customers.xlsx");
@@ -368,6 +370,7 @@ fn the_rows_that_are_shown_go_out_as_csv() {
     cx.host().handle::<FileSaveBytes>(|_| Ok(true));
     types(&mut cx, "table-search", "cafe");
     press(&mut cx, "table-more");
+    picks(&mut cx, say!(save_as_file));
     press(&mut cx, say!(csv_these_rows));
     let saved = cx.host().requests::<FileSaveBytes>();
     let said = String::from_utf8(saved[0].bytes.clone()).expect("words");

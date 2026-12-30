@@ -81,7 +81,7 @@ pub(super) fn filters(view: &Tables, look: Look, cx: &Context<Tables>) -> Vec<An
     chips.collect()
 }
 
-/// How the rows are put together and in which order.
+/// Which columns are hidden, how the rows are put together and in which order.
 pub(super) fn orders(view: &Tables, look: Look, cx: &Context<Tables>) -> Vec<AnyElement> {
     let now = &view.open.asks.now;
     let open = &view.open;
@@ -99,12 +99,18 @@ pub(super) fn orders(view: &Tables, look: Look, cx: &Context<Tables>) -> Vec<Any
     });
     let opens = |menu: Menu| {
         cx.listener(move |view: &mut Tables, click: &ClickEvent, window, cx| {
-            view.opens_menu(menu, click.position(), window, cx);
+            view.opens_menu(menu, click, window, cx);
         })
     };
+    let hidden = open.hidden().len();
+    let hidden = (hidden > 0).then(|| {
+        let label = say!(columns_hidden, columns = hidden as u64);
+        let id = "table-hidden".to_owned();
+        chip(id, "eye-off", label, look, opens(Menu::Hidden), None).into_any_element()
+    });
     let groups = grouped.unwrap_or_else(|| say!(group).to_owned());
     let sorts = sorted.unwrap_or_else(|| say!(sort).to_owned());
-    vec![
+    let orders = [
         chip(
             "table-group".to_owned(),
             "rows-3",
@@ -123,12 +129,13 @@ pub(super) fn orders(view: &Tables, look: Look, cx: &Context<Tables>) -> Vec<Any
             None,
         )
         .into_any_element(),
-    ]
+    ];
+    hidden.into_iter().chain(orders).collect()
 }
 
 pub(super) fn adds_a_filter(look: Look, cx: &Context<Tables>) -> impl IntoElement + use<> {
     let opens = cx.listener(|view: &mut Tables, click: &ClickEvent, window, cx| {
-        view.opens_menu(Menu::FilterBy, click.position(), window, cx);
+        view.opens_menu(Menu::FilterBy, click, window, cx);
     });
     let Look { ladder, theme, .. } = look;
     design::button("table-add-filter", say!(add_filter), ladder, theme, opens)

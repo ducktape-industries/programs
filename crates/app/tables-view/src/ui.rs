@@ -16,6 +16,7 @@ use view::prelude::*;
 use view::{Div, Rems, Stateful};
 
 use crate::arranged::said as said_of;
+use crate::offers::Menu;
 use crate::{Route, Tables};
 
 const SIDE_W: f32 = 340.;
@@ -151,10 +152,11 @@ fn said(view: &Tables, look: Look, cx: &Context<Tables>) -> Option<impl IntoElem
     )
 }
 
-/// A page under a title and a way back, on a phone and in a narrow pane.
+/// A page under a title and a way back, on a phone and in a narrow pane. What is done with the whole of it
+/// opens from its title, for a phone draws a `···` of its own right after the page's buttons.
 fn page_alone(
     view: &Tables,
-    title: String,
+    (title, drops): (String, Option<Menu>),
     trailing: Vec<AnyElement>,
     body: AnyElement,
     look: Look,
@@ -172,6 +174,15 @@ fn page_alone(
         (_, true) => design::Nav::landed(depth, back, say!(tables), under),
     };
     let page = design::page("tables-page", title, nav, look.ladder, look.theme);
+    let page = match drops {
+        Some(menu) => {
+            let opens = cx.listener(move |view: &mut Tables, click: &ClickEvent, window, cx| {
+                view.opens_menu(menu, click, window, cx);
+            });
+            page.drops(say!(table_menu), view.has_open(menu), opens)
+        }
+        None => page,
+    };
     let page = trailing
         .into_iter()
         .fold(page, |page, one| page.trailing(one));

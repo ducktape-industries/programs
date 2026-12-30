@@ -10,7 +10,7 @@ pub(super) fn page(view: &Tables, look: Look, cx: &mut Context<Tables>) -> AnyEl
     let body = tables(view, look, cx);
     if look.alone {
         let title = say!(tables).to_owned();
-        return page_alone(view, title, news(view, look, cx), body, look, cx);
+        return page_alone(view, (title, None), news(view, look, cx), body, look, cx);
     }
     let Look { ladder, theme, .. } = look;
     let head = div()

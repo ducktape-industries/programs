@@ -257,9 +257,43 @@ fn a_column_is_hidden_from_one_reader_until_they_save_it() {
     picks(&mut cx, say!(hide_from_view));
     assert!(cx.find("table-column-4").is_none());
     assert_eq!(sent(&cx), []);
-    press(&mut cx, "table-more");
-    picks(&mut cx, say!(show_every_column));
+    press(&mut cx, "table-column-3");
+    picks(&mut cx, say!(hide_from_view));
+    press(&mut cx, "table-hidden");
+    picks(&mut cx, "Orders");
     assert!(cx.find("table-column-4").is_some());
+    assert!(cx.find("table-column-3").is_none());
+    press(&mut cx, "table-hidden");
+    picks(&mut cx, say!(show_every_column));
+    assert!(cx.find("table-column-3").is_some());
+    assert!(cx.find("table-hidden").is_none(), "nothing is hidden now");
+}
+
+#[test]
+fn a_column_shown_again_leaves_the_others_in_the_order_the_view_has_them() {
+    let net = Net::started();
+    let order = |columns: &[&str]| Op::SaveView {
+        table: 1,
+        view: None,
+        name: "What they spend".into(),
+        pick: None,
+        group: None,
+        columns: Some(columns.iter().map(|of| (*of).to_owned()).collect()),
+        drawn: None,
+        from: None,
+    };
+    net.does(BO, order(&["Spent", "Name", "Stage"]));
+    let mut cx = opened(&net, "1/view/1");
+    press(&mut cx, "table-hidden");
+    picks(&mut cx, "Orders");
+    press(&mut cx, "table-save-view");
+    let saved = sent(&cx);
+    let columns = match &saved[..] {
+        [Op::SaveView { columns, .. }] => columns.clone(),
+        _ => None,
+    };
+    let columns = columns.unwrap_or_else(|| panic!("no view in {saved:?}"));
+    assert_eq!(columns, ["#3", "#4", "#1", "#2"]);
 }
 
 #[test]

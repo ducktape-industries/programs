@@ -14,6 +14,12 @@ use crate::{Route, Tables, arranged};
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum Menu {
     Table,
+    /// The files a table goes out as.
+    Files,
+    /// A saved view.
+    View(u64),
+    /// The columns that are hidden.
+    Hidden,
     Column(u32),
     FilterBy,
     SortBy,
@@ -28,9 +34,10 @@ pub(crate) enum Menu {
 }
 
 pub(crate) enum Over {
+    /// It drops where a pointer pressed, and stands as a sheet under a finger or by the keyboard.
     Menu {
         menu: Menu,
-        at: Point<Pixels>,
+        at: Option<Point<Pixels>>,
         active: usize,
     },
     Form {
@@ -75,6 +82,7 @@ pub(crate) enum Does {
     AddsColumnBefore(u32),
     Moves(u32, Option<u32>),
     Hides(u32),
+    ShowsColumn(u32),
     ShowsEveryColumn,
     TakesColumnOff(u32),
     Names(Naming),
@@ -131,6 +139,12 @@ impl Tables {
     pub(crate) fn offers(&self, menu: Menu) -> Vec<Offer> {
         match menu {
             Menu::Table => self.offers_of_the_table(),
+            Menu::Files => self.offers_of_files(),
+            Menu::View(view) => vec![
+                offer("pencil", say!(rename_view), Does::Names(Naming::View(view))),
+                offer("trash", say!(take_view_off), Does::TakesViewOff(view)).danger(),
+            ],
+            Menu::Hidden => self.offers_of_hidden_columns(),
             Menu::Column(column) => self.offers_of_a_column(column),
             Menu::FilterBy => self.each_column(|column| Does::FiltersBy(column.column)),
             Menu::SortBy => self.offers_to_sort(),
@@ -258,8 +272,6 @@ impl Tables {
     }
 
     fn offers_of_the_table(&self) -> Vec<Offer> {
-        use crate::leaves::As;
-        let found = self.open.arranged.found as u64;
         let mut offers = Vec::new();
         if self.may_write() {
             offers.push(offer(
@@ -269,37 +281,44 @@ impl Tables {
             ));
         }
         offers.push(offer("clock", say!(history), Does::ShowsPast));
-        if !self.open.asks.now.columns.is_empty() {
-            offers.push(offer(
-                "eye",
-                say!(show_every_column),
-                Does::ShowsEveryColumn,
-            ));
-        }
         if self.open.is_whole() {
-            let these = say!(excel_these_rows, rows = found);
-            offers.extend([
-                offer("download", these, Does::Saves(As::Excel)),
-                offer(
-                    "download",
-                    say!(excel_whole_table),
-                    Does::Saves(As::ExcelWhole),
-                ),
-                offer("download", say!(csv_these_rows), Does::Saves(As::Csv)),
-            ]);
+            let does = Does::Opens(Menu::Files);
+            offers.push(offer("download", say!(save_as_file), does));
         }
-        if !self.may_write() {
-            return offers;
-        }
-        if let Some(view) = self.open.asks.view {
-            let name = Does::Names(Naming::View(view));
-            offers.push(offer("pencil", say!(rename_view), name));
-            let off = offer("trash", say!(take_view_off), Does::TakesViewOff(view));
+        if self.may_write() {
+            let off = offer("trash", say!(take_table_off), Does::TakesTableOff);
             offers.push(off.danger());
         }
-        let off = offer("trash", say!(take_table_off), Does::TakesTableOff);
-        offers.push(off.danger());
         offers
+    }
+
+    fn offers_of_files(&self) -> Vec<Offer> {
+        use crate::leaves::As;
+        let these = say!(excel_these_rows, rows = self.open.arranged.found as u64);
+        vec![
+            offer("download", these, Does::Saves(As::Excel)),
+            offer(
+                "download",
+                say!(excel_whole_table),
+                Does::Saves(As::ExcelWhole),
+            ),
+            offer("download", say!(csv_these_rows), Does::Saves(As::Csv)),
+        ]
+    }
+
+    /// The menu of the view that is open, of which every row is none.
+    pub(crate) fn menu_of_the_view(&self) -> Option<Menu> {
+        let view = self.open.asks.view.filter(|_| self.may_write());
+        view.map(Menu::View)
+    }
+
+    fn offers_of_hidden_columns(&self) -> Vec<Offer> {
+        let hidden = self.open.hidden().into_iter().map(|column| {
+            let icon = words::kind_icon(&column_kind(column));
+            offer(icon, column.name.clone(), Does::ShowsColumn(column.column))
+        });
+        let all = offer("eye", say!(show_every_column), Does::ShowsEveryColumn);
+        hidden.chain([all]).collect()
     }
 
     fn offers_to_read_as(&self, at: usize) -> Vec<Offer> {
@@ -332,14 +351,32 @@ impl Tables {
     pub(crate) fn opens_menu(
         &mut self,
         menu: Menu,
-        at: Point<Pixels>,
+        press: &ClickEvent,
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
+        let is_by_keys = matches!(press, ClickEvent::Keyboard(_));
+        let drops = !is_by_keys & !window.touch();
         self.commit(cx);
+        self.drops_menu(menu, drops.then(|| press.position()), window, cx);
+    }
+
+    pub(crate) fn has_open(&self, menu: Menu) -> bool {
+        matches!(&self.over, Some(Over::Menu { menu: open, .. }) if *open == menu)
+    }
+
+    fn drops_menu(
+        &mut self,
+        menu: Menu,
+        at: Option<Point<Pixels>>,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
         let active = 0;
         self.over = Some(Over::Menu { menu, at, active });
-        window.focus("tables-menu");
+        if at.is_some() {
+            window.focus("tables-menu");
+        }
         cx.notify();
     }
 
@@ -405,14 +442,14 @@ impl Tables {
     pub(crate) fn does(
         &mut self,
         does: Does,
-        at: Point<Pixels>,
+        at: Option<Point<Pixels>>,
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
         self.over = None;
         self.said = None;
         match does {
-            Does::Opens(menu) => self.opens_menu(menu, at, window, cx),
+            Does::Opens(menu) => self.drops_menu(menu, at, window, cx),
             Does::SortsBy(sort) => {
                 self.open.asks.now.sort_by(sort);
                 self.asks_otherwise(cx);
@@ -452,6 +489,11 @@ impl Tables {
             Does::Hides(column) => {
                 let columns = self.open.columns.clone();
                 self.open.asks.now.hide(column, &columns);
+                self.asks_otherwise(cx);
+            }
+            Does::ShowsColumn(column) => {
+                let columns = self.open.columns.clone();
+                self.open.asks.now.show(column, &columns);
                 self.asks_otherwise(cx);
             }
             Does::ShowsEveryColumn => {

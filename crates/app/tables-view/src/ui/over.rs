@@ -21,7 +21,7 @@ pub(super) fn over(
 ) -> (AnyElement, Option<AnyElement>) {
     let closes = cx.listener(|view: &mut Tables, _: &(), _, cx| view.closes_over(cx));
     let menu = match &view.over {
-        Some(Over::Menu { menu, at, active }) => Some((*menu, *at, *active)),
+        Some(Over::Menu { menu, at, active }) => at.map(|at| (*menu, at, *active)),
         _ => None,
     };
     let label = menu.map(|(menu, ..)| menu_name(view, menu));
@@ -31,7 +31,8 @@ pub(super) fn over(
         .on_dismiss(closes)
         .into_any_element();
     let sheet = match view.over.as_ref() {
-        None | Some(Over::Menu { .. }) => None,
+        None | Some(Over::Menu { at: Some(_), .. }) => None,
+        Some(Over::Menu { menu, at: None, .. }) => Some(menu_sheet(view, *menu, look, cx)),
         Some(Over::Form { form, is_out }) => {
             let label = form_name(view, form);
             Some(form_sheet(view, form, *is_out, label, look, cx))
@@ -49,6 +50,9 @@ fn menu_name(view: &Tables, menu: Menu) -> String {
     };
     match menu {
         Menu::Table => super::table::name(view),
+        Menu::Files => say!(save_as_file).to_owned(),
+        Menu::View(saved) => view.name_of(Naming::View(saved)),
+        Menu::Hidden => say!(hidden_columns).to_owned(),
         Menu::Column(number) | Menu::Total(number) | Menu::Every(number) => column(number),
         Menu::FilterBy => say!(add_filter).to_owned(),
         Menu::SortBy => say!(sort).to_owned(),
@@ -78,7 +82,7 @@ fn menu_at(
     for (place, offer) in view.offers(menu).into_iter().enumerate() {
         let does = offer.does;
         let click = cx.listener(move |view: &mut Tables, _: &ClickEvent, window, cx| {
-            view.does(does.clone(), at, window, cx);
+            view.does(does.clone(), Some(at), window, cx);
         });
         let id = SharedString::from(format!("tables-menu-{place}"));
         let item = design::menu_item(id, offer.words, ladder, theme, click).icon(offer.icon);
@@ -93,6 +97,41 @@ fn menu_at(
         drawn = drawn.item(item);
     }
     drawn.into_any_element()
+}
+
+/// The lines of a menu under a finger, or for whoever opened it by the keyboard.
+fn menu_sheet(view: &Tables, menu: Menu, look: Look, cx: &Context<Tables>) -> AnyElement {
+    let Look { ladder, theme, .. } = look;
+    let rows = view.offers(menu).into_iter().enumerate();
+    let rows = rows.map(|(place, offer)| {
+        let does = offer.does;
+        let click = cx.listener(move |view: &mut Tables, _: &ClickEvent, window, cx| {
+            view.does(does.clone(), None, window, cx);
+        });
+        let id = SharedString::from(format!("tables-menu-{place}"));
+        let icon = if offer.is_picked { "check" } else { offer.icon };
+        let row = design::sheet_row(id, offer.words, ladder, theme, click)
+            .icon(icon)
+            .when(offer.is_danger, |row| row.danger())
+            .into_element();
+        row.when(offer.is_picked, |row| row.aria_toggled(true.into()))
+    });
+    let rows = div()
+        .id("tables-menu-lines")
+        .max_h(design::rem(480.))
+        .overflow_y_scroll()
+        .flex()
+        .flex_col()
+        .pb(space::BLOCK)
+        .children(rows);
+    let closes = cx.listener(|view: &mut Tables, _: &(), _, cx| view.closes_over(cx));
+    let label = menu_name(view, menu);
+    let head = design::sheet_title("tables-menu-head", label.clone(), ladder, theme);
+    design::sheet("tables-menu", label, ladder, theme)
+        .on_dismiss(closes)
+        .child(head)
+        .child(rows)
+        .into_any_element()
 }
 
 fn form_name(view: &Tables, form: &Form) -> String {

@@ -21,7 +21,8 @@ pub(super) fn page(view: &Tables, look: Look, cx: &mut Context<Tables>) -> AnyEl
     };
     if look.alone {
         let actions = actions(view, look, cx);
-        return page_alone(view, name(view), actions, body, look, cx);
+        let drops = view.open.table().map(|_| Menu::Table);
+        return page_alone(view, (name(view), drops), actions, body, look, cx);
     }
     let page = div()
         .size_full()
@@ -69,7 +70,8 @@ fn side_alone(view: &Tables, look: Look, cx: &mut Context<Tables>) -> AnyElement
         Some(unread) => unread,
         None => side::pane(view, open, look, cx),
     };
-    page_alone(view, side::title(view, open), Vec::new(), body, look, cx)
+    let title = (side::title(view, open), None);
+    page_alone(view, title, Vec::new(), body, look, cx)
 }
 
 pub(super) fn name(view: &Tables) -> String {
@@ -143,7 +145,7 @@ fn head(view: &Tables, look: Look, cx: &Context<Tables>) -> impl IntoElement + u
         .children(actions(view, look, cx))
 }
 
-/// The comments on the table, and everything else done with the whole of it.
+/// The comments on the table, and on a computer everything else done with the whole of it.
 fn actions(view: &Tables, look: Look, cx: &Context<Tables>) -> Vec<AnyElement> {
     let Look { ladder, theme, .. } = look;
     if view.open.table().is_none() {
@@ -160,15 +162,17 @@ fn actions(view: &Tables, look: Look, cx: &Context<Tables>) -> Vec<AnyElement> {
     });
     let glyph = design::icon("message-square", ladder.icon);
     let talk = design::icon_button("table-talk", glyph, say!(comments), ladder, theme, talk);
+    let talk = talk.toggled(is_talk).into_any_element();
+    if look.alone {
+        return vec![talk];
+    }
     let more = cx.listener(|view: &mut Tables, click: &ClickEvent, window, cx| {
-        view.opens_menu(Menu::Table, click.position(), window, cx);
+        view.opens_menu(Menu::Table, click, window, cx);
     });
     let glyph = design::icon("ellipsis", ladder.icon);
     let more = design::icon_button("table-more", glyph, say!(more), ladder, theme, more);
-    vec![
-        talk.toggled(is_talk).into_any_element(),
-        more.into_any_element(),
-    ]
+    let more = more.drops(view.has_open(Menu::Table));
+    vec![talk, more.into_any_element()]
 }
 
 fn rows(view: &Tables, look: Look, cx: &mut Context<Tables>) -> AnyElement {
@@ -182,7 +186,7 @@ fn rows(view: &Tables, look: Look, cx: &mut Context<Tables>) -> AnyElement {
         .into_any_element()
 }
 
-/// Every row, and each saved view.
+/// Every row, and each saved view. The tab that is open opens what is done with its view.
 pub(super) fn tabs(view: &Tables, look: Look, cx: &Context<Tables>) -> impl IntoElement + use<> {
     let Look { ladder, theme, .. } = look;
     let Some(table) = view.open.table() else {
@@ -199,9 +203,21 @@ pub(super) fn tabs(view: &Tables, look: Look, cx: &Context<Tables>) -> impl Into
     let routes: Vec<Route> = (tabs.iter())
         .map(|(view, _)| view.map_or(Route::Table(number), |view| Route::View(number, view)))
         .collect();
+    let pressed = routes.clone();
+    let menu = view.menu_of_the_view();
     let bar = design::composite("table-views", Role::TabList, say!(views))
         .orientation(Orientation::Horizontal)
         .active(at, tabs.len())
+        .on_press(cx.listener(
+            move |view: &mut Tables, press: &design::Press, window, cx| {
+                let menu = menu.filter(|_| press.index == at);
+                match (menu, pressed.get(press.index)) {
+                    (Some(menu), _) => view.opens_menu(menu, &press.click, window, cx),
+                    (None, Some(route)) => view.go(*route, cx),
+                    (None, None) => {}
+                }
+            },
+        ))
         .on_move(cx.processor(move |view: &mut Tables, to: usize, _, cx| {
             if let Some(route) = routes.get(to) {
                 view.go(*route, cx);
@@ -225,6 +241,14 @@ pub(super) fn tabs(view: &Tables, look: Look, cx: &Context<Tables>) -> impl Into
         });
         let click = items.click(place);
         let tab = design::tab(SharedString::from(id), label, is_open, ladder, theme, click);
+        let drops = menu.filter(|_| is_open).map(|menu| view.has_open(menu));
+        let tab = tab.when_some(drops, |tab, is_dropped| {
+            let mark = design::drop_mark(is_dropped, ladder.icon_row);
+            tab.gap(space::XS)
+                .child(mark.text_color(theme.muted))
+                .aria_has_popup(view::accesskit::HasPopup::Menu)
+                .aria_expanded(is_dropped)
+        });
         items.placed(place, tab, Role::Tab)
     });
     design::strip(bar.build(), ladder, theme)

@@ -143,6 +143,10 @@
     "Columns",
     "열"
   ],
+  "columns_hidden": [
+    "{columns, plural, one {# column hidden} other {# columns hidden}}",
+    "숨긴 열 {columns, number}개"
+  ],
   "comments": [
     "Comments",
     "댓글"
@@ -226,6 +230,10 @@
   "grouped_by_span": [
     "Grouped by {name}, {span, lower}",
     "{name, particle, 으로/로} 묶음, {span}"
+  ],
+  "hidden_columns": [
+    "Hidden columns",
+    "숨긴 열"
   ],
   "hide_from_view": [
     "Hide it here",
@@ -615,6 +623,10 @@
     "Save",
     "저장"
   ],
+  "save_as_file": [
+    "Save as a file",
+    "파일로 저장"
+  ],
   "save_as_view": [
     "Save as a view",
     "보기로 저장"
@@ -706,6 +718,10 @@
   "table_is_off_about": [
     "Its rows are kept. Take it back to go on with it.",
     "행은 그대로 남아 있습니다. 되돌리면 이어서 쓸 수 있습니다."
+  ],
+  "table_menu": [
+    "What to do with the table",
+    "표로 할 수 있는 일"
   ],
   "table_name": [
     "Name of the table",
