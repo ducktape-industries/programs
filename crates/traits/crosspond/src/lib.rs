@@ -7,8 +7,8 @@ use borsh::{BorshDeserialize, BorshSchema, BorshSerialize};
 use program::awaiting::Root;
 use program::within::{ask, call, filled_by, filler, wait, wanted_of};
 use program::{
-    AccountNumber, Cause, Ctx, Error, ExecCtx, MessageId, ProgramId, QueryCtx, unauthorized,
-    unexpected_reply,
+    AccountNumber, Cause, Ctx, Error, ExecCtx, MessageId, ProgramId, QueryCtx, code, not_found,
+    unauthorized, unexpected_reply, wrong_state,
 };
 
 use abi::{BlobId, NetworkId, Refusal};
@@ -497,6 +497,47 @@ pub fn speaks(ctx: &QueryCtx, link: LinkId, role: &str) -> Result<Option<Vec<Ver
 pub fn opened_by(ctx: &QueryCtx, link: LinkId, role: &str) -> Result<Option<OpenedBy>, Error> {
     let linked = asked_of(ctx, link, Some(role.to_owned()))?;
     Ok(linked.and_then(|linked| linked.opened_by))
+}
+
+/// Refuses what waits for the other end's program of a role to speak here while it can't: the link
+/// is closed or not confirmed yet, or nothing here lets that program speak ([`Linked::opened_by`]),
+/// and then what it sends is turned away and only its own network hears of that.
+pub fn needs_role_open(ctx: &QueryCtx, id: LinkId, role: &str) -> Result<(), Error> {
+    let linked = asked_of(ctx, id, Some(role.to_owned()))?.ok_or_else(|| {
+        not_found(format!(
+            "this network has no link {id}: crosspond's Links lists them"
+        ))
+    })?;
+    let Link {
+        name,
+        network,
+        peer,
+        closed,
+        ..
+    } = linked.link;
+    if closed {
+        return Err(wrong_state(format!(
+            "link {id} to {name} is closed for good: crosspond's Links lists the open ones"
+        )));
+    }
+    if peer.is_none() {
+        return Err(Error::new(
+            code::NOT_YET,
+            format!(
+                "link {id} to {name} is not confirmed yet: {name} has yet to link back, which its own people do, or the two networks do not reach each other, which Link's refused then says. Until then nothing can be asked over it. What was decided here of {name} with crosspond's Decide is carried out as it links back, so nobody has to sign that again"
+            ),
+        ));
+    }
+    if linked.opened_by.is_some() {
+        return Ok(());
+    }
+    let network = abi::hex(&network);
+    let opens = format!(
+        r#"{{"decide": {{"network": "{network}", "decision": {{"take": {{"role": "{role}", "welcome": null}}}}}}}}"#
+    );
+    Err(wrong_state(format!(
+        "the role {role} is shut here to {name}, at the other end of link {id}, so what this asks of it would never come in. Open it first with crosspond's op {opens}, sent by whom its query Holder names, else by the validators' vote. What {name} may do here from then on stands in crosspond's guide, `## What each side can do over a link`"
+    )))
 }
 
 pub fn links(

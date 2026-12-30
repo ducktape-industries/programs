@@ -36,8 +36,9 @@ validators' people asked for the rest, once, with valset `ask`:
   the id too of a network that was never offered.
 - Leave out what stands: the first part where crosspond `to` names an open link to it, the second where `follows` has the
   channel with `auto` on, or `wanted` does, the third where programs `may_update` of release's account says true. A link opened
-  by hand may not carry `crosspond/release`: crosspond's `port`, naming that role and every link it already takes beside this
-  one, then takes the first part's place.
+  by hand may not carry `crosspond/release`, and `follow_network` is refused until it does. Then crosspond's
+  `{"decide": {"network": "<its id>", "decision": {"take": {"role": "crosspond/release", "welcome": null}}}}` takes the first
+  part's place.
 - Nothing more is asked. Where the link does not come up, `reaching` says why, and crosspond `seek`, which any account sends,
   tries once more after the cause is gone. Never have a person copy keys.
 - Where it says that no node runs egress, a founder kept that off their computer, which is theirs to change: halo's request for
@@ -253,7 +254,11 @@ it, and `Follows` says `Refused` with its reason. A release that arrives before 
 is taken: the channel's row is kept from the moment it is asked. Nothing asks another network which channels it publishes, so the one everybody
 is meant to follow is `STABLE`, and `Followable` lists the links to networks known to take a follow:
 open, carrying `crosspond/release`, and heard to speak a version of the protocol release speaks. It is
-a list to choose from, and `Follow` itself goes over any open link. When the link closes,
+a list to choose from, and `Follow` itself goes over any open link this network opened the role to. Over another it is
+refused before release asks who sent it (`needs_role_open` of the crosspond trait), as the other network would
+agree to be followed while crosspond here turned each of its releases away, and so it is over a link that
+network has yet to confirm. A wish (below) is followed as its link
+is announced, whatever the role is then, since a link made by hand is given its roles after. When the link closes,
 `Follows` says `LinkClosed`, a fetch over it ends `Failed`, a subject takes its releases from the
 next channel that sends one, even the release it had from the closed one, and `Unfollow` removes the
 row without asking anyone.

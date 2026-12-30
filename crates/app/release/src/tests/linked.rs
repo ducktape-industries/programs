@@ -172,6 +172,7 @@ fn founded() -> MockChain {
         }],
     };
     vote(&chain, CROSSPOND, &halos);
+    vote(&chain, CROSSPOND, &takes_releases_from(THERE_NETWORK));
     let role = <release_protocol::Op as Protocol>::ROLE.to_owned();
     let heard = store::Map::<(u64, String), ()>::new("heard/").key(&(OPENED, role));
     let versions = (1u64, release_protocol::Op::VERSIONS.to_vec());
@@ -719,6 +720,14 @@ fn followed_over(chain: &MockChain, link: u64) -> Vec<(String, bool)> {
     over.map(|follow| (follow.channel, follow.auto)).collect()
 }
 
+fn takes_releases_from(network: NetworkId) -> crosspond::Op {
+    let decision = crosspond::Decision::Take {
+        role: <release_protocol::Op as Protocol>::ROLE.to_owned(),
+        welcome: None,
+    };
+    crosspond::Op::Decide { network, decision }
+}
+
 fn opens_to_the_far_network(chain: &MockChain, peer: Option<u64>) -> u64 {
     let open = crosspond::Op::Open {
         network: FAR_NETWORK,
@@ -765,8 +774,47 @@ fn a_channel_of_a_network_linked_already_is_followed_at_once_and_dropped_by_that
 }
 
 #[test]
+fn a_channel_is_followed_only_once_its_network_may_send_releases_here_and_whoever_asks_hears_so() {
+    let chain = founded();
+    let link = opens_to_the_far_network(&chain, Some(5));
+    let by_hand = Op::Follow {
+        link,
+        channel: STABLE.into(),
+        auto: false,
+        ring: Some(RING),
+    };
+    let opens = format!(
+        r#"{{"decide": {{"network": "{}", "decision": {{"take": {{"role": "crosspond/release", "welcome": null}}}}}}}}"#,
+        "33".repeat(32)
+    );
+    let the_vote = || Origin::Program(MockHost::role(abi::role::VALIDATORS));
+    let a_person = || Origin::Signed(RING_KEY.to_vec());
+    for op in [&by_hand, &wants(FAR_NETWORK, STABLE)] {
+        for sender in [the_vote(), a_person()] {
+            let refused = chain.submit(sender, PROGRAM, op).unwrap_err();
+            assert_eq!(refused.code, code::WRONG_STATE);
+            assert!(refused.message.contains(&opens), "{}", refused.message);
+        }
+    }
+    assert_eq!(followed_over(&chain, link), []);
+    vote(&chain, CROSSPOND, &takes_releases_from(FAR_NETWORK));
+    vote(&chain, PROGRAM, &by_hand);
+    assert_eq!(followed_over(&chain, link), [(STABLE.to_owned(), false)]);
+    let unanswered = Op::Follow {
+        link: opens_to_the_far_network(&chain, None),
+        channel: STABLE.into(),
+        auto: false,
+        ring: Some(RING),
+    };
+    let refused = chain.submit(a_person(), PROGRAM, &unanswered).unwrap_err();
+    assert!(refused.message.contains("has yet to link back"));
+    assert!(!refused.message.contains(&opens));
+}
+
+#[test]
 fn a_network_linked_twice_is_followed_over_the_link_followed_already_and_dropped_on_every_one() {
     let chain = founded();
+    vote(&chain, CROSSPOND, &takes_releases_from(FAR_NETWORK));
     let links = [5, 6].map(|peer| opens_to_the_far_network(&chain, Some(peer)));
     let [first, second] = links;
     let by_hand = |link| Op::Follow {

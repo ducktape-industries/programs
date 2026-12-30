@@ -13,6 +13,7 @@ use awaits_contract::{Ending, Ends as _, Unhindered, WorkWent};
 use borsh::BorshDeserialize;
 use crosspond_trait::{
     Carried, Carrying, Delivery, LINKED_KIND, LinkId, Which, by_the_links_keeper, is_open,
+    needs_role_open,
 };
 use identity_contract::RequireAccount as _;
 use notifications_trait::{Noted, Report, Strength};
@@ -341,6 +342,7 @@ pub(crate) struct Subscribing {
 }
 
 pub(crate) fn follow(ctx: &ExecCtx, following: Subscribing) -> Result<(), Error> {
+    needs_role_open(ctx, following.link, PORT)?;
     let key = (following.link, following.channel.clone());
     let turns_on = following.auto && !AUTO.has(ctx, &key);
     may_follow(ctx, &following.channel, following.ring, turns_on)?;

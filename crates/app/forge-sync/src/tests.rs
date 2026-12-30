@@ -62,6 +62,7 @@ struct World {
     held: Vec<(&'static str, char)>,
     archived: bool,
     closed: bool,
+    shut: bool,
     placed: Vec<[u8; 32]>,
     spoken: Vec<Version>,
 }
@@ -209,7 +210,11 @@ fn crosspond_role(world: &World, request: &[u8]) -> Result<Vec<u8>, Error> {
         closed: world.closed,
         ..mock::confirmed([9; 32], "sealpond", 1)
     };
-    let linked = mock::linked(row, Some(world.spoken.clone()));
+    let open = mock::linked(row, Some(world.spoken.clone()));
+    let linked = crosspond_trait::Linked {
+        opened_by: open.opened_by.filter(|_| !world.shut),
+        ..open
+    };
     Ok(abi::encode(&crosspond_trait::Reply::Link(Some(linked))))
 }
 
@@ -267,6 +272,7 @@ fn host() -> (MockHost, Shared) {
         held: vec![(MAIN, 'b'), ("refs/heads/old", 'c'), ("refs/tags/v1", 'd')],
         archived: false,
         closed: false,
+        shut: false,
         placed: vec![NODE, OTHER_NODE],
         spoken: forge_sync_protocol::Op::VERSIONS.to_vec(),
     }));
@@ -738,6 +744,60 @@ fn a_mirror_takes_its_hash_and_head_from_the_other_repository_and_starts_its_fir
     ));
     let again = run(&host, signed(HOLDER), mirror_op()).unwrap_err();
     assert!(again.message.contains("exists already"));
+}
+
+fn repoint_op() -> Op {
+    Op::Repoint {
+        local: LOCAL.into(),
+        link: LINK,
+        repo: OTHER_REPO.into(),
+    }
+}
+
+#[test]
+fn no_sync_starts_while_the_role_is_shut_to_the_link_and_whoever_asks_hears_what_opens_it() {
+    let (host, world) = host();
+    let refused_for = |op: Op, why: &str| {
+        for sender in [STRANGER, HOLDER] {
+            let refused = run(&host, signed(sender), op.clone()).unwrap_err();
+            assert_eq!(refused.code, code::WRONG_STATE);
+            assert!(refused.message.contains(why), "{}", refused.message);
+        }
+        assert!(sent(&host).crosspond.is_empty());
+    };
+    let opens = format!(
+        r#"{{"decide": {{"network": "{}", "decision": {{"take": {{"role": "crosspond/forge-sync", "welcome": null}}}}}}}}"#,
+        "09".repeat(32)
+    );
+    world.borrow_mut().shut = true;
+    refused_for(mirror_op(), &opens);
+    world.borrow_mut().shut = false;
+    packing(&host);
+    world.borrow_mut().shut = true;
+    refused_for(sync_op(), &opens);
+    refused_for(repoint_op(), &opens);
+    world.borrow_mut().closed = true;
+    refused_for(sync_op(), "is closed for good");
+    refused_for(repoint_op(), "is closed for good");
+    let end = Op::End {
+        local: LOCAL.into(),
+    };
+    run(&host, signed(HOLDER), end).unwrap();
+}
+
+#[test]
+fn a_role_shut_during_a_sync_fails_it_before_it_waits_for_a_pack_that_cannot_come() {
+    let (host, world) = host();
+    reading(&host);
+    answer(&host, 2, main_moved());
+    sent(&host);
+    world.borrow_mut().shut = true;
+    run(&host, signed(STRANGER), compare_op()).unwrap();
+    failed_for(&host, "the role crosspond/forge-sync is shut here");
+    assert!(sent(&host).crosspond.is_empty());
+    world.borrow_mut().shut = false;
+    run(&host, signed(STRANGER), sync_op()).unwrap();
+    assert_eq!(mirror(&host).state, Syncing::Asking { ask: 4 });
 }
 
 #[test]

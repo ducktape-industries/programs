@@ -8,8 +8,8 @@ It works between two networks that crosspond links. Code from anywhere else come
 
 People here build on `menu-tools`, which the linked network harbor keeps in its forge.
 
-1. **Find the link.** crosspond's `links` answers its number here, 3 say. Where there is none, two networks have to link first (crosspond's guide, `## Link with another network`).
-2. **See that both sides are ready.** Each network opens the role `crosspond/forge-sync` to the other with crosspond's `port`, whose `from` replaces the whole list, so keep the links it names already. The other one also runs forge-sync on at least one computer, or nobody packs the code there. Their half is theirs to do: ask their people, in the room you share if there is one, and name both things.
+1. **Find the link.** crosspond's `links` answers its number here, 3 say. Where there is none, two networks have to link first (crosspond's guide, `## Link with another network`). Where `link` says no `peer` for it, the other one has yet to link back, and until it does nothing can be asked of it.
+2. **See that both sides are ready.** Each network opens the role `crosspond/forge-sync` to the other with crosspond's `decide`: `{"decide": {"network": "<their id>", "decision": {"take": {"role": "crosspond/forge-sync", "welcome": null}}}}`. Open yours first, since their code comes in through it: until then `mirror` is refused and answers this very op. Tell whoever is to approve it that it also lets them copy every repository of this forge. The other one also runs forge-sync on at least one computer, or nobody packs the code there. Their half is theirs to do: ask their people, in the room you share if there is one, and name both things.
 3. **Have the mirror made.** This is for the validators' vote or the holder of forge-sync's name. Sent without that right it changes nothing, and the refusal says whom to ask.
 
    ```json
@@ -33,22 +33,23 @@ The mirror keeps what it held, `state` says `failed` with `why`, and nothing tri
 
 | What is wrong | Who mends it |
 |---|---|
-| the other network has not opened the role to this one, or no program fills it there | its people: crosspond's `port`, or adding forge-sync |
+| the other network has not opened the role to this one, or no program fills it there | its people: crosspond's `decide`, or adding forge-sync |
+| this network shut the role to the other one, so `sync` is refused | whoever decides about links here, with the op the refusal names |
 | no computer there runs forge-sync | its people, with halo's `place_on` |
 | its forge-sync is so old that it can't say what a repository is | its people, by updating it |
 | the repository's name is wrong, or it has another one there now | whoever may send `mirror`: `repoint` gives it the right one and starts a sync |
 | the link is closed | whoever makes a new one; then `repoint` the mirror to it |
 | the repository there has another kind of ids (sha1, sha256) than the mirror | you: `end` the mirror and make one under another name |
 
-A sync that stays at one step for long waits on the other network, and nothing ends that wait. crosspond's guide says what to look at (`## When nothing arrives`). The vote or the holder of forge-sync's name may send `sync` in the middle, which starts it afresh.
+A sync that stays at one step for long waits on the other network, and nothing ends that wait. crosspond's guide says what to look at (`## When nothing arrives`). Send `sync` all the same: where this network shut the role to that one in the middle, the refusal says so. The vote or the holder of forge-sync's name may send `sync` in the middle, which starts it afresh.
 
 ## Let a linked network mirror yours
 
-Open the role to its link (crosspond's `port`) and have a computer's owner put forge-sync to work on it (halo's `place_on`). The rest is done there. The role is one for all: that network can then copy every repository of this forge, not one you choose.
+Open the role to it (crosspond's `decide`) and have a computer's owner put forge-sync to work on it (halo's `place_on`). The rest is done there. The role is one for all: that network can then copy every repository of this forge, not one you choose.
 
 ## Stop mirroring
 
-`end` forgets the mirror and archives its repository, which can still be read and cloned. A link that closes ends no mirror: it stays as it was, and only its next sync fails.
+`end` forgets the mirror and archives its repository, which can still be read and cloned. A link that closes ends no mirror: it stays as it was, and only its next `sync` is refused.
 
 ## Links
 
@@ -85,7 +86,9 @@ A sync walks both sides in name order, one page at a time, and its `state` moves
 
 After a page lands, or when it changed nothing, the sync goes on from `to`: to the next mirror page if the proven page is not used up, to the next `Refs` page if it is, and to `Idle` with `synced` at that height once neither side has more.
 
-A sync waits on the other network, which may never answer. The vote or forge-sync's holder may send `Sync` again, or `Repoint` or `End`, in any state but `Making`, and `Staging` or `Landing` while a run is asked of forge, which answers by the next block. Each drops the ask it waited on, cancels the crosspond request it holds (or the one crosspond numbers later), clears what the sync kept, tells the other network `LetGo` if a pack was asked, and gives up in forge the objects it had stored there without a ref. forge drops a page of them at a time, and `Unstage`, booked page by page, asks for the next. While another sync of the mirror stores there, it waits for that one's end, since forge keeps no more than who stored an object, not for which sync. Late answers and request ends for the old sync are ignored by their numbers. No timer decides this. A failed sync lets its pack and its stages go the same way, the pack unless the other network dropped it itself. None of this depends on the other side: `LetGo` is said over any open link with nothing waiting on its answer, and crosspond may refuse a `Cancel` of a request that ended already without holding the op back. A step that must ask the other network over a link that closed fails the sync with that reason.
+A sync waits on the other network, which may never answer. The vote or forge-sync's holder may send `Sync` again, or `Repoint` or `End`, in any state but `Making`, and `Staging` or `Landing` while a run is asked of forge, which answers by the next block. Each drops the ask it waited on, cancels the crosspond request it holds (or the one crosspond numbers later), clears what the sync kept, tells the other network `LetGo` if a pack was asked, and gives up in forge the objects it had stored there without a ref. forge drops a page of them at a time, and `Unstage`, booked page by page, asks for the next. While another sync of the mirror stores there, it waits for that one's end, since forge keeps no more than who stored an object, not for which sync. Late answers and request ends for the old sync are ignored by their numbers. No timer decides this. A failed sync lets its pack and its stages go the same way, the pack unless the other network dropped it itself. None of this depends on the other side: `LetGo` is said over any open link with nothing waiting on its answer, and crosspond may refuse a `Cancel` of a request that ended already without holding the op back. A step that must ask the other network over a link that closed, or that the role was shut to meanwhile, fails the sync with that reason.
+
+The other network's word that a pack is built comes in a packet of its own, in the role `crosspond/forge-sync`, which crosspond takes only over a link the role is open to here. A refusal of it is told to that network alone. So `Mirror`, `Repoint` and `Sync` ask the crosspond trait (`needs_role_open`) before they ask who sent them: whoever wants a mirror hears what is missing before anybody is asked to sign for it. Over a link the other network has yet to confirm, the role is shut whatever was decided here, so the refusal says that the link waits and names nothing to sign. crosspond announces no role as it is shut, so a sync that waits in `Packing` as that happens goes on waiting until the role is open and `Sync` or `Repoint` is sent, or `End`.
 
 `Mirror`, `Repoint` and `Sync` answer as a sync starts and end as it does: in step, failed with why, or
 stopped for a newer one or by the mirror's end.

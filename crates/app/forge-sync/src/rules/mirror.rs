@@ -8,7 +8,7 @@ use ::program::{
     unexpected_reply, wrong_state,
 };
 use awaits_contract::{Ending, Ends as _, WorkEnd};
-use crosspond_trait::{Carried, Carrying, Delivery, LinkId};
+use crosspond_trait::{Carried, Carrying, Delivery, LinkId, needs_role_open};
 use forge_contract::{PackFrom, Received, RefMove, Repo, hash_of};
 use forge_sync_protocol::{Answer, Code, PAGE, Ref};
 use gitcore::server::valid_ref_name;
@@ -18,8 +18,7 @@ use protocol::Peer;
 use store::{PageRequest, PageResponse};
 
 use super::{
-    PORT, book, exhausted, hears_it_close, link_is_open, notice, own_account, refs_after, repo_of,
-    role,
+    PORT, book, exhausted, hears_it_close, notice, own_account, refs_after, repo_of, role,
 };
 use crate::state::{
     COMMANDS, MIRRORS, NEXT_ASK, PENDING, PROVEN, Pending, TAKING, Taking, UNSTAGING, WAITING,
@@ -84,6 +83,7 @@ pub(crate) fn mirror(
     link: LinkId,
     repo: String,
 ) -> Result<(), Error> {
+    needs_role_open(ctx, link, PORT)?;
     programs_contract::by_the_vote_or_the_names_holder(
         ctx,
         "mirrors another network's repository",
@@ -110,6 +110,7 @@ pub(crate) fn repoint(
     link: LinkId,
     repo: String,
 ) -> Result<(), Error> {
+    needs_role_open(ctx, link, PORT)?;
     programs_contract::by_the_vote_or_the_names_holder(
         ctx,
         "points a mirror at another repository",
@@ -149,6 +150,7 @@ pub(crate) fn end(ctx: &ExecCtx, local: String) -> Result<(), Error> {
 
 pub(crate) fn sync(ctx: &ExecCtx, local: String) -> Result<(), Error> {
     let row = mirror_of(ctx, &local)?;
+    needs_role_open(ctx, row.link, PORT)?;
     let ended = matches!(row.state, Syncing::Idle | Syncing::Failed { .. });
     if !ended {
         programs_contract::by_the_vote_or_the_names_holder(
@@ -377,9 +379,8 @@ fn ask_refs(ctx: &ExecCtx, row: Mirror, after: Option<String>) -> Result<(), Err
         after: after.clone(),
         limit: room.max(1),
     };
-    if !link_is_open(ctx, row.link)? {
-        let why = format!("link {} is closed", row.link);
-        return failed(ctx, row, why);
+    if let Err(shut) = needs_role_open(ctx, row.link, PORT) {
+        return failed(ctx, row, shut.message);
     }
     say(ctx, &row, asked, &op)?;
     moved(ctx, row, Syncing::Reading { ask: asked, after })
@@ -766,9 +767,8 @@ fn ask_pack(
         haves,
         ask: asked,
     };
-    if !link_is_open(ctx, row.link)? {
-        let why = format!("link {} is closed", row.link);
-        return failed(ctx, row, why);
+    if let Err(shut) = needs_role_open(ctx, row.link, PORT) {
+        return failed(ctx, row, shut.message);
     }
     WAITING.put(ctx, &(row.link, asked), &row.local);
     hears_it_close(ctx, row.link)?;
