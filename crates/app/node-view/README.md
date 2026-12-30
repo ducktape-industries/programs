@@ -40,9 +40,10 @@ block time, epoch and validators in sync come first. Rows are buttons; beside it
 reads as toggled.
 
 No row moves as what it says is read. The rows come once the members, the status and the votes are each
-answered or refused. From then on every line of a row stands, empty until it is read, and so does the
-room of the disk's meter, which goes only where the disk can't be told. The same holds beside the list:
-a block of a pane comes once the ones above it are answered.
+answered or refused, and the members once the reader's own computers are too, since those stand over them
+however many they are (`Nodes::reads_the_readers`). From then on every line of a row stands, empty until it is
+read, and so does the room of the disk's meter, which goes only where the disk can't be told. The same holds
+beside the list: a block of a pane comes once the ones above it are answered.
 
 ### Your computers
 
@@ -82,7 +83,9 @@ inside a computer) is not asked for here: whatever needs it asks for it.
 A program whose work only the network gives, or that nobody calls, has no switch to put it there. Those are one
 folded row under the switches, which opens in place: each with its name, its sentence and how many computers run it
 now, and a press opens it in Software, whose page of an app says where it runs and runs it on one of the reader's.
-Once one stands on the computer it has a row like the others, whose switch takes it off. A program whose code
+Once one stands on the computer it has a row like the others, whose switch takes it off. That row stays where it
+was pressed until the page is left or opened again (`Owned::keeps_the_row_of`), and its switch puts the program
+back: a row that left at the press would bring the next one's switch under the same finger. A program whose code
 says nothing yet goes by its id, and one whose code has no part on a node any more is left out, whatever row halo
 still keeps for it.
 Where the computer told halo why it cannot do something a program needs, its words stand in place of
@@ -93,7 +96,8 @@ A press takes every press of the page out of reach until what it changed is read
 none is offered on what no longer stands. A vote waits so too. The switch pressed moves only once its
 reader has nothing left to approve (`Host::under_way`): while the app asks them, and where they decline, it
 stands as it stood. Nothing here says that they declined, whether it was a switch, a vote or a storage
-(`Undone::is_declined`).
+(`Undone::is_declined`). Why the network refused a press stands under the switch or the button it was
+(`Refused::switch`), so it says of itself what was refused.
 
 Under those switches stands how much of the computer the network may use (`src/ui/limits.rs`): the owner's word in
 halo (`LimitUse`), which the computer's halo holds everything it starts there to, all of it together. Nothing is
@@ -307,15 +311,17 @@ included: on a phone Back from a page a link opened leaves for where the link wa
 the button beside its title. A question over the page, or a page of the storages, is the view's own to
 leave (`Nodes::pops`). Beside the list a pick only renames the visit that stands.
 
-Disk, Blob store, Program state and Growth, then the votes on it, Storage and Network. Storage reads
+Disk, Blob store, Program state and Growth, then the votes on it, Network, what the computer runs unless it is
+the reader's, and Storage, each once the ones above it are answered. Storage is last because the node may take
+long to count for it, and nothing that stands moves as that count lands. Storage reads
 `tells::Storage`: the filesystem's total, free and available bytes and the workspace's allocated
 bytes (physical), the blob store's live, dead and large-blob bytes, and program state's logical keys
 and bytes per namespace, paged. The node has to count two of these, the namespaces and, file by
 file, the workspace's bytes, so the view asks for both only as this pane opens, on Count again and on
 paging, and again at the next head where a count was refused for now or its node changed. It says when and
-at which block they were counted. Until a count has landed the disk's bar is left out, and a refused
-one says why there, with a press that asks again. Every other head, and the meter in the list, asks
-for the disk's and the blob store's figures alone. Growth is the change between this session's first
+at which block they were counted. Until a count has landed Storage is its title and the shapes of the rest. A
+refused count says why there, with a press that asks again, under the blob store, which needs none. Every other
+head, and the meter in the list, asks for the disk's and the blob store's figures alone. Growth is the change between this session's first
 and newest observations of the same node; a rate an hour and the forecast at that rate are said once
 the two are an hour apart, since a few seconds of writes say nothing of a day. One
 observation shows no growth and none is invented. Network reads `tells::Traffic` as the view

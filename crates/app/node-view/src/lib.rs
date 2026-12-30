@@ -354,12 +354,19 @@ impl Nodes {
         !(is_answered(&self.nodes) & self.tip().is_answered())
     }
 
+    /// Whether the reader's own computers are still being read. They stand over the members in the list,
+    /// however many they are.
+    pub(crate) fn reads_the_readers(&self) -> bool {
+        let read = &self.owned.read;
+        let is_told = read.ready().is_some() | read.unread().is_some();
+        self.storages.reader.is_some() & !is_told
+    }
+
     /// Whether where files are kept is still being read. The row of a storage names the computer it
     /// runs on, one of the reader's as their list does, so storages wait for that list.
     pub(crate) fn reads_the_storages(&self) -> bool {
         let has_rows = self.kept().is_some_and(|kept| !kept.each.is_empty());
-        let may_name = has_rows & self.storages.reader.is_some();
-        !is_answered(&self.storages.kept) | (may_name & !is_answered(&self.owned.read))
+        !is_answered(&self.storages.kept) | (has_rows & self.reads_the_readers())
     }
 
     pub(crate) fn member(&self, key: &[u8]) -> Option<&Node> {
@@ -439,6 +446,7 @@ impl Nodes {
             self.close_page();
             self.owned.leaves_the_page();
         }
+        self.owned.rows_stand_anew();
         self.led = None;
         self.pick = pick;
         self.opened = true;

@@ -1,6 +1,6 @@
 //! This node's pane: what it says of the chain it holds, its disk, blob store, program state and
-//! growth, the Storage they split into with program state by namespace, and its Network as peers and
-//! lanes. Each block is a part.
+//! growth, the votes on it, its Network as peers and lanes, what the computer runs, and the Storage they
+//! split into with program state by namespace. The node may take long to count that, so it stands last.
 use node_wire::traffic::{HaloCounts, Page};
 use view::design::Ladder;
 use view::host;
@@ -8,35 +8,49 @@ use view::prelude::*;
 use view::{Div, Stateful};
 
 use super::parts::{self, Cell};
-use super::{peer, taking};
+use super::{others, peer, taking};
 use crate::queries::Node;
-use crate::storage::{Observed, Storage};
+use crate::storage::{Counted, Observed, Storage};
 use crate::traffic::{Cursor, Shown, Traffic};
 use crate::words::{self, bytes};
 use crate::{Nodes, is_answered, tell};
 
+/// `runs_for` is the key of a computer whose page says what it runs: one of the reader's own says it beside
+/// its switches.
 pub(super) fn render(
     view: &Nodes,
     node: Node,
+    runs_for: Option<&[u8]>,
     ladder: &Ladder,
     theme: &Theme,
     cx: &mut Context<Nodes>,
 ) -> Div {
     let (ladder, theme) = (*ladder, *theme);
+    let is_a_member = view.member(&node.key).is_some();
+    let reads_its_votes = is_a_member && view.reads_the_votes_on(&node);
     let summary = cx.part("nodes-this", move |view, _, cx| {
         summary(view, &node, &ladder, &theme, cx)
     });
     let pane = div().flex().flex_col().child(summary);
-    if !is_answered(&view.storage().observed) {
+    if reads_its_votes | !is_answered(&view.storage().observed) {
+        return pane;
+    }
+    let network = cx.part("nodes-traffic", move |view, _, cx| {
+        network(view, &ladder, &theme, cx)
+    });
+    let pane = pane.child(network);
+    if view.traffic().page().is_none() {
+        return pane;
+    }
+    let runs = runs_for.map(|key| others::runs(view, key, &ladder, &theme, cx));
+    let pane = pane.children(runs);
+    if runs_for.is_some_and(|key| view.reads_what_it_runs(key)) {
         return pane;
     }
     let storage = cx.part("nodes-storage", move |view, _, cx| {
         storage(&view.storage(), &ladder, &theme, cx)
     });
-    let network = cx.part("nodes-traffic", move |view, _, cx| {
-        network(view, &ladder, &theme, cx)
-    });
-    pane.child(storage).child(network)
+    pane.child(storage)
 }
 
 fn summary(
@@ -199,17 +213,18 @@ fn figures(
     let state = match &observed.counted {
         Some(counted) => {
             let rows = &counted.rows;
-            let keys: u64 = rows.rows.iter().map(|row| row.keys).sum();
             let held: u64 = rows
                 .rows
                 .iter()
                 .map(|row| row.key_bytes + row.value_bytes)
                 .sum();
             let note = match rows.next.is_none() && counted.after.is_none() {
-                true => say!(keys_keys_namespaces, keys, total = rows.total),
+                true => {
+                    let keys: u64 = rows.rows.iter().map(|row| row.keys).sum();
+                    say!(keys_keys_namespaces, keys, total = rows.total)
+                }
                 false => say!(
-                    keys_keys_in_rows_shown,
-                    keys,
+                    in_rows_of_total_namespaces,
                     rows = rows.rows.len(),
                     total = rows.total
                 ),
@@ -249,7 +264,7 @@ fn figures(
             ladder,
             theme,
         )
-        .note(say!(needs_second_observation_of_this)),
+        .note(say!(known_from_the_next_block)),
     };
     vec![
         disk,
@@ -279,6 +294,20 @@ fn storage(
     };
     let page = &observed.page;
     let counted = observed.counted.as_ref();
+    let namespaces = match (counted, storage.uncounted()) {
+        (Some(counted), _) => namespaces(storage, counted, ladder, theme, cx),
+        (None, Some(refusal)) => {
+            let why = say!(not_counted_refusal, refusal = design::sentence(refusal));
+            unreported("nodes-storage-count", refusal, why, ladder, theme, cx)
+        }
+        (None, None) => {
+            let id = "nodes-storage-counting";
+            let comes = design::coming(id, COUNTING, ladder, theme).inset();
+            let comes = comes.facts(2);
+            let comes = comes.names(design::Lead::Nothing, design::placeholder::ROWS);
+            return block.child(comes.build());
+        }
+    };
     let disk = page.disk.as_ref().zip(counted).map(|(disk, counted)| {
         let entries = counted.workspace.iter();
         let workspace: u64 = entries.filter_map(|entry| entry.allocated_bytes).sum();
@@ -348,12 +377,12 @@ fn storage(
             ),
             theme,
         ))
-        .child(namespaces(storage, observed, ladder, theme, cx))
+        .child(namespaces)
 }
 
 fn namespaces(
     storage: &Storage,
-    observed: &Observed,
+    counted: &Counted,
     ladder: &Ladder,
     theme: &Theme,
     cx: &mut Context<Nodes>,
@@ -361,19 +390,6 @@ fn namespaces(
     let names = [say!(namespace), say!(program), say!(keys), say!(bytes)];
     let columns = parts::Columns::of(&names, 4, ladder, cx);
     let header = parts::table_head("nodes-namespaces-head", columns, ladder, theme);
-    if let Some(refusal) = storage.uncounted() {
-        let why = say!(not_counted_refusal, refusal = design::sentence(refusal));
-        let name = "nodes-storage-count";
-        return unreported(name, refusal, why, ladder, theme, cx);
-    }
-    let Some(counted) = &observed.counted else {
-        let counted = design::coming("nodes-storage-counting", COUNTING, ladder, theme).inset();
-        let counted = counted.names(design::Lead::Nothing, design::placeholder::ROWS);
-        return div()
-            .id("nodes-storage-namespaces")
-            .children(header)
-            .child(counted.build());
-    };
     let rows = &counted.rows;
     let lines = rows.rows.iter().enumerate().map(|(index, row)| {
         let shown = |name: &String| abi::shown_name(name).to_owned();

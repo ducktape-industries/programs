@@ -17,6 +17,7 @@ use view::methods::{
     InviteCreate, InviteDevice, LinkPlace, OpBulk, OpOut, ProgramDescribe, Sectioned, Session,
     Submit, Submitted, refusal,
 };
+use view::testing::laid::laid;
 
 use super::*;
 
@@ -559,12 +560,15 @@ pub(super) fn agent(number: u64, name: &str, manager: u64, acts: bool) -> identi
     }
 }
 
-fn opens(signer: &[u8], machines: Vec<Machine>) -> (TestAppContext, Shared) {
-    let agents = vec![
+fn the_readers_agents() -> Vec<identity::Profile> {
+    vec![
         agent(20, "scout", READER, true),
         agent(21, "builder", READER, true),
-    ];
-    opens_with(agents, signer, machines)
+    ]
+}
+
+fn opens(signer: &[u8], machines: Vec<Machine>) -> (TestAppContext, Shared) {
+    opens_with(the_readers_agents(), signer, machines)
 }
 
 fn opens_with(
@@ -572,6 +576,12 @@ fn opens_with(
     signer: &[u8],
     machines: Vec<Machine>,
 ) -> (TestAppContext, Shared) {
+    let (mut cx, world) = a_network(agents, machines);
+    is_opened_by(&mut cx, signer);
+    (cx, world)
+}
+
+fn a_network(agents: Vec<identity::Profile>, machines: Vec<Machine>) -> (TestAppContext, Shared) {
     let mut cx = TestAppContext::new();
     node(&mut cx);
     let world = Rc::new(RefCell::new(World {
@@ -609,23 +619,7 @@ fn opens_with(
             false => valset::describe(&abi::decode(&op).unwrap()),
         }))
     });
-    let codes = world.clone();
-    cx.host().handle::<Query<Programs>>(move |query| {
-        let programs::Query::Roster = query else {
-            panic!("unexpected query: {query:?}");
-        };
-        let world = codes.borrow();
-        let runs = PROGRAMS.map(|program| Entry {
-            program: program.into(),
-            code: world.code(program),
-            params: Vec::new(),
-        });
-        Ok(programs::Reply::Roster {
-            height: 4200,
-            programs: runs.to_vec(),
-            views: Vec::new(),
-        })
-    });
+    says_what_runs(&cx, &world);
     let here = world.clone();
     cx.host().handle::<ChainDoor>(move |at| {
         assert_eq!(at, HaloAt::Computer);
@@ -673,6 +667,30 @@ fn opens_with(
         Ok(applied(abi::encode(&made)))
     });
     cx.host().handle::<ClipboardWrite>(|_| Ok(()));
+    (cx, world)
+}
+
+fn says_what_runs(cx: &TestAppContext, world: &Shared) {
+    let codes = world.clone();
+    cx.host().handle::<Query<Programs>>(move |query| {
+        let programs::Query::Roster = query else {
+            panic!("unexpected query: {query:?}");
+        };
+        let world = codes.borrow();
+        let runs = PROGRAMS.map(|program| Entry {
+            program: program.into(),
+            code: world.code(program),
+            params: Vec::new(),
+        });
+        Ok(programs::Reply::Roster {
+            height: 4200,
+            programs: runs.to_vec(),
+            views: Vec::new(),
+        })
+    });
+}
+
+fn is_opened_by(cx: &mut TestAppContext, signer: &[u8]) {
     let session = cx.host().stream::<HostSession>();
     cx.open::<Nodes>();
     session.send(Session {
@@ -684,7 +702,6 @@ fn opens_with(
         ..Default::default()
     });
     cx.run_until_parked();
-    (cx, world)
 }
 
 fn row(key: [u8; 32]) -> String {
@@ -735,6 +752,28 @@ fn the_list_shows_each_computer_with_what_runs_on_it_and_the_ones_that_ask() {
     let asks = texts_of(&cx, &row(STUDIO));
     assert_eq!(asks[..2], ["studio", "Asks to be yours"]);
     assert_eq!(texts_of(&cx, "nodes-add-computer"), ["Add a computer"]);
+}
+
+#[test]
+fn the_members_come_once_the_readers_own_computers_above_them_are_read() {
+    for touch in [false, true] {
+        let (mut cx, world) = a_network(the_readers_agents(), vec![works(), studio()]);
+        cx.host().never::<Query<Programs>>();
+        is_opened_by(&mut cx, &THIS);
+        cx.simulate_touch(touch);
+        cx.run_until_parked();
+        assert!(cx.find("nodes-network").is_some(), "{:?}", cx.texts());
+        assert!(cx.is_reading(say!(reading_your_computers)));
+        assert!(cx.is_reading(say!(reading_members)));
+        assert!(cx.find("nodes-validators").is_none(), "{:?}", cx.texts());
+        says_what_runs(&cx, &world);
+        cx.host().answer_held::<Query<Programs>>();
+        cx.run_until_parked();
+        for shown in [row(SHED), row(STUDIO), "nodes-validators".to_owned()] {
+            assert!(cx.find(&shown).is_some(), "{shown}: {:?}", cx.texts());
+        }
+        assert!(!cx.is_reading(say!(reading_members)));
+    }
 }
 
 #[test]
@@ -1465,10 +1504,10 @@ fn what_gets_there_from_software_is_said_in_a_fold_and_has_a_switch_once_it_stan
     assert!(cx.find(&app(GONE)).is_none(), "its code runs on none now");
     click(&mut cx, "nodes-may-2");
     assert_eq!(sent(&cx), [Op::Unplace { id: 4 }]);
-    assert!(
-        cx.find("nodes-may-2").is_none(),
-        "no press here puts it back"
-    );
+    assert!(!is_on(&cx, "nodes-may-2"));
+    assert_eq!(fold(&cx), ["1 more app uses computers"]);
+    click(&mut cx, &row(SHED));
+    assert!(cx.find("nodes-may-2").is_none(), "its page is opened anew");
     assert_eq!(fold(&cx), ["2 more apps use computers"]);
     assert_eq!(
         texts_of(&cx, &app(LETTERS)),
@@ -1484,6 +1523,64 @@ fn what_gets_there_from_software_is_said_in_a_fold_and_has_a_switch_once_it_stan
     assert_eq!(opened, [software]);
     click(&mut cx, "nodes-more-apps");
     assert!(cx.find(&app(LETTERS)).is_none());
+}
+
+#[test]
+fn a_row_stays_where_it_was_pressed_until_its_page_is_left() {
+    let mut machine = works();
+    machine.lets(SILENT);
+    machine.lets(LETTERS);
+    machine.slots.extend([
+        slot(4, SILENT, Some(vec![READER])),
+        sent_its_work(slot(5, LETTERS, None)),
+    ]);
+    let (mut cx, _) = opens(&THIS, vec![machine]);
+    cx.simulate_touch(true);
+    cx.simulate_resize(390., 844.);
+    cx.run_until_parked();
+    click(&mut cx, &row(SHED));
+    let title = |cx: &TestAppContext, at: usize| {
+        let row = format!("nodes-may-{at}-row");
+        cx.find(&row).map(|_| texts_of(cx, &row)[0].clone())
+    };
+    let titles = |cx: &TestAppContext| [2, 3].map(|at| title(cx, at));
+    let both = [Some(SILENT.to_owned()), Some("Letters".to_owned())];
+    assert_eq!(titles(&cx), both);
+    for on in [false, true, false] {
+        click(&mut cx, "nodes-may-2");
+        assert_eq!(is_on(&cx, "nodes-may-2"), on);
+        assert!(is_on(&cx, "nodes-may-3"), "the next one is not pressed");
+        assert_eq!(titles(&cx), both);
+        assert!(cx.find("nodes-more-apps").is_none(), "{:?}", cx.texts());
+    }
+    assert_eq!(sent(&cx).len(), 3);
+    cx.simulate_back();
+    cx.run_until_parked();
+    click(&mut cx, &row(SHED));
+    assert_eq!(titles(&cx), [Some("Letters".to_owned()), None]);
+    assert_eq!(
+        texts_of(&cx, "nodes-more-apps"),
+        ["1 more app uses computers"]
+    );
+}
+
+#[test]
+fn a_refusal_stands_under_the_switch_that_was_pressed() {
+    let (mut cx, world) = opens(&THIS, vec![shed()]);
+    click(&mut cx, &row(SHED));
+    for (switch, next) in [
+        ("nodes-everyone", "nodes-may-0"),
+        ("nodes-may-0", "nodes-may-1"),
+        ("nodes-may-1", "nodes-more-apps"),
+    ] {
+        world.borrow_mut().refuses = Some("the node is being taken off the list".into());
+        click(&mut cx, switch);
+        let page = laid(cx.node("nodes-computer"), cx.styles(), 900.);
+        let top = |key: &str| page.place(key).unwrap_or_else(|| panic!("{key}")).top;
+        let refused = top("nodes-computer-refused");
+        assert!(top(switch) < refused, "{switch}");
+        assert!(refused < top(next), "{switch}");
+    }
 }
 
 #[test]

@@ -172,5 +172,5 @@ pub(super) fn asked(
         .children(then.map(|line| design::quiet(line, theme)))
         .children(unkept.map(|line| design::quiet(line, theme).id("nodes-limits-unkept")))
         .child(verbs([save, cancel]))
-        .children(refusal(view, key, false, ladder, theme))
+        .children(refusal(view, key, None, ladder, theme))
 }

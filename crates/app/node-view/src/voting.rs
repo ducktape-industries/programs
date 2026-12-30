@@ -27,7 +27,8 @@ pub(crate) struct Seat {
 #[derive(Default)]
 pub(crate) struct Voting {
     pub(crate) signer: Option<Vec<u8>>,
-    pub(crate) voices: Vec<Vec<u8>>,
+    /// The validators the reader's key votes for, none until it is known.
+    voices: Option<Vec<Vec<u8>>>,
     pub(crate) hearing: Option<Task<()>>,
     pub(crate) motions: Reread<Motions>,
     pub(crate) candidates: Reread<Option<Candidates>>,
@@ -101,7 +102,11 @@ impl Act {
 
 impl Voting {
     pub(crate) fn votes(&self) -> bool {
-        !self.voices.is_empty()
+        !self.voices().is_empty()
+    }
+
+    fn voices(&self) -> &[Vec<u8>] {
+        self.voices.as_deref().unwrap_or_default()
     }
 
     pub(crate) fn sends(&self) -> bool {
@@ -158,7 +163,7 @@ impl Voting {
 
     pub(crate) fn voted_for(&self, motion: &Motion) -> bool {
         let voters = self.motions.ready().map(|motions| motions.voters(motion));
-        let mut voices = self.voices.iter();
+        let mut voices = self.voices().iter();
         voices.any(|voice| voters.is_some_and(|voters| voters.contains(voice)))
     }
 
@@ -168,7 +173,8 @@ impl Voting {
             return true;
         };
         let voters = motions.voters(motion);
-        let uncast = self.voices.iter().filter(|v| !voters.contains(v)).count();
+        let voices = self.voices().iter();
+        let uncast = voices.filter(|voice| !voters.contains(voice)).count();
         (voters.len() + uncast) as u64 >= motions.needed
     }
 }
@@ -190,7 +196,7 @@ impl Nodes {
             self.owned = Owned::default();
         }
         if signs_with_another {
-            self.voting.voices.clear();
+            self.voting.voices = None;
             self.voting.confirming.clear();
             self.voting.signer = signer;
             self.read_voices(cx);
@@ -212,12 +218,15 @@ impl Nodes {
         let hearing = cx.keep(voices, |view, answer, cx| {
             match answer {
                 Ok(voices) => {
-                    view.voting.voices = voices;
+                    view.voting.voices = Some(voices);
                     view.read_motions(cx);
                     view.read_candidates(cx);
                     view.show_seat(cx);
                 }
-                Err(refusal) => cx.log_refused("whom this key votes for", &refusal),
+                Err(refusal) => {
+                    view.voting.voices.get_or_insert_default();
+                    cx.log_refused("whom this key votes for", &refusal);
+                }
             }
             cx.notify();
         });
@@ -234,6 +243,14 @@ impl Nodes {
             |_, reading| queries::motions(reading.host()),
             Self::read_motions,
         );
+    }
+
+    /// Whether the votes on a member, and whose they are, are still being read.
+    pub(crate) fn reads_the_votes_on(&self, node: &Node) -> bool {
+        let voting = &self.voting;
+        let is_unheard = voting.signer.is_some() & voting.voices.is_none();
+        let is_weighed = voting.votes() & voting.is_still_weighed(node);
+        is_unheard | is_weighed | self.reads_whose_it_is(node)
     }
 
     fn read_candidates(&mut self, cx: &mut Context<Self>) {

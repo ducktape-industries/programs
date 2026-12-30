@@ -327,7 +327,7 @@ fn members(
     theme: &Theme,
     cx: &mut Context<Nodes>,
 ) -> Vec<AnyElement> {
-    if view.reads_the_members() {
+    if view.reads_the_members() | view.reads_the_readers() {
         return vec![members_to_come(ladder, theme).into_any_element()];
     }
     let nodes = match &*view.nodes {

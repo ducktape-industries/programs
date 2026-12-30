@@ -356,16 +356,17 @@ fn a_refused_count_is_asked_again_by_a_press() {
 }
 
 #[test]
-fn the_disk_is_split_only_by_a_count() {
+fn storage_comes_whole_once_it_is_counted() {
     let (mut cx, _) = opened(0);
     cx.host().never::<Tells<tells::Storage>>();
     click(&mut cx, "nodes-row-0");
-    assert!(cx.find("nodes-storage-blobs").is_some());
-    assert!(cx.find("nodes-storage-disk").is_none());
+    let split = ["nodes-storage-disk", "nodes-storage-blobs"];
+    assert!(cx.find("nodes-storage").is_some());
+    assert!(split.iter().all(|bar| cx.find(bar).is_none()));
     serve_storage(&cx, 0, 5);
     cx.host().answer_held::<Tells<tells::Storage>>();
     cx.run_until_parked();
-    assert!(cx.find("nodes-storage-disk").is_some());
+    assert!(split.iter().all(|bar| cx.find(bar).is_some()));
 }
 
 #[test]

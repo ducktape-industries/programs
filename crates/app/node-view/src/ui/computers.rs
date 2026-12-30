@@ -83,14 +83,15 @@ pub(super) fn button(
     design::button(id, label, ladder, theme, press).kind(kind)
 }
 
+/// Why the network refused what was asked of a computer by `switch`, or by a press that is none.
 pub(super) fn refusal(
     view: &Nodes,
     key: &[u8],
-    of_everyone: bool,
+    switch: Option<&Switch>,
     ladder: &Ladder,
     theme: &Theme,
 ) -> Option<Stateful<Div>> {
-    let stands = |refused: &&Refused| refused.key == key && refused.is_of_everyone() == of_everyone;
+    let stands = |refused: &&Refused| refused.key == key && refused.switch.as_ref() == switch;
     let refused = view.owned.refused.as_ref().filter(stands)?;
     let line = toned(
         "nodes-computer-refused",
@@ -669,10 +670,11 @@ fn for_everyone(
         let words = words::unnamed_work_comes(&network);
         waits(view, read, computer, unsent, words, ladder, theme, cx)
     });
+    let refused = refusal(view, &computer.key, Some(&Switch::Everyone), ladder, theme);
     design::section(theme)
         .child(row.border_b_0().pb_0())
         .children(waits)
-        .children(refusal(view, &computer.key, true, ladder, theme))
+        .children(refused)
 }
 
 /// What the network has yet to agree to, how far its vote is, and the press that asks for it where none is open.
@@ -708,7 +710,8 @@ fn waits(
         .children(ask)
 }
 
-/// What stands there or can by one press, and in a fold what gets there from Software.
+/// What stands there or can by one press, what stood there until its switch was pressed, and in a fold what
+/// gets there from Software.
 fn runs(
     view: &Nodes,
     read: &Read,
@@ -717,12 +720,16 @@ fn runs(
     theme: &Theme,
     cx: &mut Context<Nodes>,
 ) -> Div {
-    let has_a_row = |does: &&Does| does.is_on() || does.works_for == WorksFor::Named;
-    let rows = computer.does.iter().filter(has_a_row).enumerate();
+    let has_a_row = |does: &Does| {
+        let is_kept = view.owned.keeps_the_row_of(&does.program);
+        is_kept || does.is_on() || does.works_for == WorksFor::Named
+    };
+    let rows = computer.does.iter().filter(|does| has_a_row(does));
+    let rows = rows.enumerate();
     let rows =
         rows.map(|(index, does)| program(view, read, computer, index, does, ladder, theme, cx));
     let rows: Vec<Div> = rows.collect();
-    let stands = |app: &&AtWork| computer.does(&app.program).is_some_and(Does::is_on);
+    let stands = |app: &&AtWork| computer.does(&app.program).is_some_and(has_a_row);
     let others: Vec<&AtWork> = (read.computers.others.iter())
         .filter(|app| !stands(app))
         .collect();
@@ -741,8 +748,8 @@ fn runs(
         .child(head("nodes-computer-runs", say!(what_it_runs), ladder))
         .children(rows)
         .children(waits)
+        .children(refusal(view, &computer.key, None, ladder, theme))
         .children(others)
-        .children(refusal(view, &computer.key, false, ladder, theme))
 }
 
 fn at_work(
@@ -935,6 +942,7 @@ fn program(
         .children(why(read, computer, does, index, ladder, theme))
         .children(can.map(|can| design::quiet(can, theme)))
         .children(more(view, computer, does, ladder, theme, cx))
+        .children(refusal(view, &computer.key, Some(&switch), ladder, theme))
 }
 
 /// What a program that stands there asks for beside what it may do, as after an update, and the yes to it.
@@ -1141,7 +1149,7 @@ fn who(
     let cancel = cancels("nodes-who-no", "nodes-computer-remove", ladder, theme, cx);
     section
         .child(verbs([save.into_any_element(), cancel]))
-        .children(refusal(view, key, false, ladder, theme))
+        .children(refusal(view, key, None, ladder, theme))
 }
 
 fn named_boxes(
@@ -1199,7 +1207,7 @@ fn remove(
         .child(design::quiet(say!(what_runs_on_it_now), theme))
         .children(then.map(|line| design::quiet(line, theme)))
         .child(verbs([press.into_any_element(), cancel]))
-        .children(refusal(view, &computer.key, false, ladder, theme))
+        .children(refusal(view, &computer.key, None, ladder, theme))
 }
 
 fn asks(
@@ -1253,5 +1261,5 @@ fn asks(
         .children(elsewhere)
         .child(design::quiet(say!(once_it_is_yours_you), theme))
         .child(verbs(buttons))
-        .children(refusal(view, key, false, ladder, theme))
+        .children(refusal(view, key, None, ladder, theme))
 }

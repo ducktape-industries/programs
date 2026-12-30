@@ -9,7 +9,7 @@ use view::accounts::{Holder, Principal};
 use view::prelude::*;
 
 use crate::queries::Listed;
-use crate::{Nodes, words};
+use crate::{Nodes, is_answered, words};
 
 const PAGE: u32 = 30;
 
@@ -113,6 +113,11 @@ impl Nodes {
     pub(crate) fn seen(&self, key: &[u8]) -> Option<&Loadable<Seen>> {
         let is_shown = self.others.shown.as_deref() == Some(key);
         is_shown.then_some(&*self.others.seen)
+    }
+
+    /// Whether what the computer shown runs is still being read.
+    pub(crate) fn reads_what_it_runs(&self, key: &[u8]) -> bool {
+        !self.seen(key).is_some_and(is_answered)
     }
 
     /// The keys of a computer as halo lists them; none of it while they are not read.

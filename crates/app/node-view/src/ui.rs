@@ -235,14 +235,12 @@ fn pane(
             .into_any_element();
     }
     let is_another_persons = view.is_the_readers(key) != Some(true);
-    let page = div().flex().flex_col();
     let node = view.node_of(key).unwrap_or_else(|| key.clone());
     let member = view.member(&node).cloned();
     if view.tip().is_this(&node) {
         let this = member.unwrap_or_else(|| Node::outside(node));
-        let this = node::render(view, this, ladder, theme, cx);
-        let runs = is_another_persons.then(|| others::runs(view, key, ladder, theme, cx));
-        return page.child(this).children(runs).into_any_element();
+        let runs_for = is_another_persons.then_some(key.as_slice());
+        return node::render(view, this, runs_for, ladder, theme, cx).into_any_element();
     }
     if let Some(refusal) = view.nodes.failed() {
         let unread = list::members_unread("nodes-pane-unread", refusal, ladder, theme, cx);
@@ -252,6 +250,7 @@ fn pane(
         Some(member) => {
             let member = peer::render(member, ladder, theme, cx);
             let runs = is_another_persons.then(|| others::runs(view, key, ladder, theme, cx));
+            let page = div().flex().flex_col();
             page.child(member).children(runs).into_any_element()
         }
         None => others::computer(view, key, one_page, ladder, theme, cx).into_any_element(),

@@ -1,5 +1,6 @@
 //! The reader's own computers: the line that adds one, what each may do and for whom, those that ask
 //! to be the reader's, and taking one out (README).
+use futures::future::try_join_all;
 use hosting_view::{Computer, Computers, Does, Says};
 use identity_contract::{
     Being, ComputerInvite, Contract as Identity, Op, Reference, Standing, ask,
@@ -27,6 +28,8 @@ pub(crate) struct Owned {
     pub(crate) came: Option<Vec<u8>>,
     pub(crate) asked: Option<Asked>,
     pub(crate) unfolds_the_others: bool,
+    /// The programs whose switch was pressed since the page was opened.
+    pressed_since: Vec<String>,
     pub(crate) picking: Option<Picking>,
     pub(crate) people: Found,
     sending: Sending,
@@ -145,14 +148,8 @@ pub(crate) struct Pressed {
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub(crate) struct Refused {
     pub(crate) key: Vec<u8>,
-    switch: Option<Switch>,
+    pub(crate) switch: Option<Switch>,
     pub(crate) why: String,
-}
-
-impl Refused {
-    pub(crate) fn is_of_everyone(&self) -> bool {
-        self.switch == Some(Switch::Everyone)
-    }
 }
 
 type Done = Result<(), Undone>;
@@ -181,6 +178,17 @@ impl Owned {
         self.leaves_the_question();
         self.came = None;
         self.unfolds_the_others = false;
+        self.rows_stand_anew();
+    }
+
+    /// A row stays where its switch was pressed until its page is left or opened again, so the finger that
+    /// turned a program off comes on no other's switch.
+    pub(crate) fn keeps_the_row_of(&self, program: &str) -> bool {
+        self.pressed_since.iter().any(|pressed| pressed == program)
+    }
+
+    pub(crate) fn rows_stand_anew(&mut self) {
+        self.pressed_since.clear();
     }
 
     pub(crate) fn is_busy(&self) -> bool {
@@ -284,13 +292,14 @@ async fn read(host: Host, reader: Reader, account: u64) -> Result<Read, Error> {
     if keys.is_empty() {
         return Ok(read);
     }
-    read.names = names(&host, &keys).await?;
+    let door = hosting_view::door(host.clone(), HaloAt::Computer);
+    let (named, door, clock) = futures::join!(names(&host, &keys), door, BlockClock::read(&host));
+    read.names = named?;
     let asking = read.computers.asking.iter();
     let called = asking.filter_map(|asking| Some((asking.key.clone(), asking.name.clone()?)));
     read.names.extend(called);
-    let door = hosting_view::door(host.clone(), HaloAt::Computer).await;
     read.here = door.ok().and_then(|door| door.halo().map(<[u8]>::to_vec));
-    if let Ok(clock) = BlockClock::read(&host).await {
+    if let Ok(clock) = clock {
         let mine = read.computers.mine.iter();
         let mine = mine.map(|computer| (&computer.key, computer.since));
         let asking = read.computers.asking.iter();
@@ -305,16 +314,14 @@ async fn read(host: Host, reader: Reader, account: u64) -> Result<Read, Error> {
 async fn names(host: &Host, keys: &[Vec<u8>]) -> Result<Vec<(Vec<u8>, String)>, Error> {
     let references = keys.iter().cloned().map(Reference::Key).collect();
     let accounts = host.query(ask::Resolve { references }).await?;
-    let mut names = Vec::new();
-    for (key, account) in keys.iter().zip(accounts) {
-        let Some(number) = account else {
-            continue;
-        };
-        if let Some(account) = host.query(ask::Get { number }).await? {
-            names.push((key.clone(), account.card.name));
-        }
-    }
-    Ok(names)
+    let held = keys.iter().zip(accounts);
+    let held = held.filter_map(|(key, account)| Some((key, account?)));
+    let names = held.map(|(key, number)| async move {
+        let account = host.query(ask::Get { number }).await?;
+        Ok::<_, Error>(account.map(|account| (key.clone(), account.card.name)))
+    });
+    let names = try_join_all(names).await?;
+    Ok(names.into_iter().flatten().collect())
 }
 
 /// A line a computer joins by. Where this app can make no invite, as in a browser, the network makes
@@ -559,6 +566,9 @@ impl Nodes {
         }
         self.owned.refused = None;
         let switch = pressed.as_ref().map(|(switch, _)| switch.clone());
+        if let Some(Switch::Program(program)) = &switch {
+            self.owned.pressed_since.push(program.clone());
+        }
         let pressed = pressed.map(|(switch, is_on)| Pressed {
             key: key.clone(),
             switch,

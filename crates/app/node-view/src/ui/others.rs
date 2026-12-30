@@ -23,7 +23,8 @@ pub(super) fn rows(
     cx: &mut Context<Nodes>,
 ) -> Vec<AnyElement> {
     let listing = view.others.listing.as_ref();
-    let Some(listing) = listing.filter(|_| !view.reads_the_members()) else {
+    let is_to_come = view.reads_the_members() | view.reads_the_readers();
+    let Some(listing) = listing.filter(|_| !is_to_come) else {
         return Vec::new();
     };
     let others = view.listed_nowhere_else();

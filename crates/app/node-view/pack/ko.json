@@ -523,6 +523,10 @@
     "In",
     "받음"
   ],
+  "in_rows_of_total_namespaces": [
+    "in {rows, number} of {total, number} namespaces",
+    "네임스페이스 {total, number}개 중 {rows, number}개"
+  ],
   "in_storage": [
     "In storage",
     "스토리지에 있음"
@@ -627,10 +631,6 @@
     "Keys",
     "키"
   ],
-  "keys_keys_in_rows_shown": [
-    "{keys, number} keys in the {rows, number} shown of {total, number} namespaces",
-    "보이는 {rows, number}개에 키 {keys, number}개, 네임스페이스는 모두 {total, number}개"
-  ],
   "keys_keys_namespaces": [
     "{keys, number} keys · {total, plural, one {# namespace} other {# namespaces}}",
     "키 {keys, number}개 · 네임스페이스 {total}개"
@@ -646,6 +646,10 @@
   "kinds_cannot_be_limited_on_name": [
     "Can't be limited on {name}: {kinds}. On a Mac, only disk can be.",
     "{name}에서 한도를 정할 수 없는 것: {kinds}. Mac에서는 디스크만 정할 수 있습니다."
+  ],
+  "known_from_the_next_block": [
+    "known from the next block",
+    "다음 블록부터 나옵니다"
   ],
   "label_blocks": [
     "{label} blocks",
@@ -818,10 +822,6 @@
   "namespace": [
     "Namespace",
     "네임스페이스"
-  ],
-  "needs_second_observation_of_this": [
-    "Needs a second observation of this node, taken at the next block.",
-    "다음 블록에서 이 노드를 한 번 더 관측해야 합니다."
   ],
   "network": [
     "Network",
