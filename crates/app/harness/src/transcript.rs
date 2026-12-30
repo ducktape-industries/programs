@@ -6,7 +6,7 @@ use borsh::{BorshDeserialize, BorshSchema, BorshSerialize};
 use std::collections::BTreeMap;
 use store::{KeyCodec, Map, PageRequest, PageResponse};
 
-use crate::payloads::{Payloads, listed};
+use crate::payloads::{Payloads, Unread, listed};
 use crate::state::{FRAMES, THREADS};
 use crate::{Body, Frame, ThreadRow};
 
@@ -210,8 +210,8 @@ impl Transcript {
             return Ok(Vec::new());
         }
         let falls = range.order == Order::Descending;
-        let alone = self.alone.scan(ctx, range.clone())?;
-        let mut rows: BTreeMap<At, Frame> = alone.into_iter().collect();
+        let alone = self.alone.unread(ctx, range.clone())?;
+        let mut rows: BTreeMap<At, Unread<Frame>> = alone.into_iter().collect();
         for (first, run) in self.runs_over(ctx, &range)? {
             let last = (first.0, run.last);
             let is_further = rows.len() >= limit
@@ -232,14 +232,15 @@ impl Transcript {
             for frame in self.read(ctx, &first, &run)? {
                 let at = (first.0, frame.seq);
                 if range.admits(&self.key(&at)) {
-                    rows.entry(at).or_insert(frame);
+                    rows.entry(at).or_insert(Unread::Whole(frame));
                 }
             }
         }
-        Ok(match falls {
+        let rows = match falls {
             true => rows.into_iter().rev().take(limit).collect(),
             false => rows.into_iter().take(limit).collect(),
-        })
+        };
+        self.alone.read_each(ctx, rows)
     }
 
     pub(crate) fn range_of<H: KeyCodec>(

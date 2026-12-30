@@ -11,6 +11,12 @@ pub(crate) struct Payloads<K, V> {
     inline: Map<K, V>,
 }
 
+/// A payload as its row has it: whole, or the blob it names, still to be read.
+pub(crate) enum Unread<V> {
+    Whole(V),
+    Blob(BlobId),
+}
+
 impl<K, V> Payloads<K, V>
 where
     K: KeyCodec + Ord,
@@ -84,6 +90,23 @@ where
     }
 
     pub(crate) fn scan(&self, ctx: &QueryCtx, scan: Range) -> Result<Vec<(K, V)>, Error> {
+        self.read_each(ctx, self.unread(ctx, scan)?)
+    }
+
+    pub(crate) fn read_each(
+        &self,
+        ctx: &QueryCtx,
+        rows: Vec<(K, Unread<V>)>,
+    ) -> Result<Vec<(K, V)>, Error> {
+        let read = |(key, payload)| match payload {
+            Unread::Whole(value) => Ok((key, value)),
+            Unread::Blob(id) => self.read(ctx, &key, id).map(|value| (key, value)),
+        };
+        rows.into_iter().map(read).collect()
+    }
+
+    /// The rows of a range with no blob read, for a reader that answers only some of them.
+    pub(crate) fn unread(&self, ctx: &QueryCtx, scan: Range) -> Result<Vec<(K, Unread<V>)>, Error> {
         let prefix = self.rows.prefix().as_bytes();
         let old = self.inline.prefix().as_bytes();
         let remap = |bytes: &[u8]| match bytes.strip_prefix(prefix) {
@@ -98,11 +121,10 @@ where
         };
         let mut values = std::collections::BTreeMap::new();
         for (key, value) in self.inline.scan(ctx, inline)? {
-            values.insert(key, value);
+            values.insert(key, Unread::Whole(value));
         }
         for (key, id) in self.rows.scan(ctx, scan.clone())? {
-            let value = self.read(ctx, &key, id)?;
-            values.insert(key, value);
+            values.insert(key, Unread::Blob(id));
         }
         let mut rows: Vec<_> = values.into_iter().collect();
         if scan.order == ::program::Order::Descending {

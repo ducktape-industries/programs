@@ -176,6 +176,29 @@ fn a_walk_back_opens_each_run_once() {
 }
 
 #[test]
+fn a_walk_over_every_frame_reads_each_run_and_each_frame_kept_by_itself_once() {
+    let host = MockHost::default();
+    let ctx = host.exec(MockHost::env(PROGRAM));
+    for thread in [7, 9] {
+        for seq in 1..=192 {
+            FRAMES.append(&ctx, &row(thread), &frame(seq, 150)).unwrap();
+        }
+    }
+    let (runs, alone) = (rows(&host, "frame-run/"), rows(&host, "frame-blob/"));
+    assert_eq!((runs, alone), (2 * 5, 2 * 32));
+    let opened = || host.borrow().work.blob_gets;
+    let before = opened();
+    let mut after = None;
+    loop {
+        after = hold_reads_page(&ctx, after, 32).unwrap();
+        if after.is_none() {
+            break;
+        }
+    }
+    assert_eq!(opened() - before, (runs + alone) as u64);
+}
+
+#[test]
 fn a_copied_conversation_is_gathered_at_once_from_whichever_frame_it_begins() {
     let host = MockHost::default();
     let ctx = host.exec(MockHost::env(PROGRAM));

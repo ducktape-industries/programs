@@ -948,7 +948,9 @@ costs no more than what a hold writes: its row and three of the kernel's. A conv
 each by itself. Every 32 frames the 32 before those are gathered into runs (`src/transcript.rs`):
 a run is one blob of whole frames, 64 KiB of them or one longer frame, under one row, since most
 frames are a few hundred bytes and a chain holds millions. A frame written again after it was
-gathered is kept by itself and read in place of the run's. A frame that records what a read tool
+gathered is kept by itself and read in place of the run's. A page reads the runs and blobs of the frames
+it answers and no other: the frames kept by themselves stand after every run of their conversation, so
+one that read them first would read them again at each page of a long one. A frame that records what a read tool
 answered names the answer's blob, and holds it on a line of its own (`frame-read/<thread>/<seq>`)
 from the moment it is written, a fork's copy on its own; the call's line holds the answer only until
 then. Transcript holds are independent of model-request holds, so closing or compacting a
