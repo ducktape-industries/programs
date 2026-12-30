@@ -187,17 +187,18 @@ impl Conversation {
         !rows.is_some_and(|rows| matches!(rows, Loadable::Loading(_) | Loadable::Failed(_)))
     }
 
-    /// The intro over the first message of `pane`, once nothing older is left to read.
+    /// The intro over the first message of `pane`, once it was read and nothing older is left to read:
+    /// what its reader wrote stands there without a read too, and says nothing of what is above it.
     fn intro_over(&self, pane: Pane) -> Option<&String> {
         let room = self.room.as_ref().filter(|_| pane == Pane::Timeline)?;
-        let begins_here = !room.has_older && room.filter.is_none();
+        let is_read = room.messages.ready().is_some();
+        let begins_here = is_read && !room.has_older && room.filter.is_none();
         let is_over_them = begins_here && self.inline_post().is_none();
         self.intro.as_ref().filter(|_| is_over_them)
     }
 
     fn stands_under_its_intro_alone(&self, pane: Pane) -> bool {
-        let is_read = (self.room.as_ref()).is_some_and(|room| room.messages.ready().is_some());
-        is_read && self.game(pane).is_none() && self.intro_over(pane).is_some()
+        self.game(pane).is_none() && self.intro_over(pane).is_some()
     }
 }
 

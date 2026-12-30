@@ -173,9 +173,15 @@ fn a_post_written_in_a_room_never_read_stands_in_the_games_place() {
             .never::<Submit<::conversations::Conversations>>();
         assert!(away.plays(), "touch {touch}");
         let view = away.view.clone();
+        let intro = "This is the very beginning of #qa.";
+        away.cx.update(&view, |chat, _, cx| {
+            chat.intro = Some(intro.into());
+            cx.notify();
+        });
         post_at(&mut away.cx, &view, &place(), None, "see you at nine");
         for height in [2, 3] {
             assert!(!away.plays(), "touch {touch}: {:?}", away.cx.texts());
+            assert!(!away.cx.has_text(intro), "nothing was read above it");
             assert!(away.cx.has_text("see you at nine"), "touch {touch}");
             assert_eq!(times_said(&away.cx), 1, "touch {touch}");
             away.head(height);
@@ -184,6 +190,7 @@ fn a_post_written_in_a_room_never_read_stands_in_the_games_place() {
         away.head(4);
         assert!(away.cx.has_text("a third"), "{:?}", away.cx.texts());
         assert!(away.cx.has_text("see you at nine"), "touch {touch}");
+        assert!(away.cx.has_text(intro), "touch {touch}");
     }
 }
 
