@@ -237,7 +237,8 @@ fn handed_to(ctx: &ExecCtx, recipient: AccountNumber) -> Result<Option<Hand>, Er
 }
 
 /// The op `program` is handed changes by, until it hears them by its subscription: its registration
-/// goes then, and what it could not take before is announced to it.
+/// goes then, and what it could not take before is announced to it. A subscriptions that can't say who
+/// hears, as one from before its trait while a round of updates lands, has nobody who does.
 pub(crate) fn still_registered(
     ctx: &ExecCtx,
     program: &ProgramId,
@@ -246,7 +247,7 @@ pub(crate) fn still_registered(
         return Ok(None);
     };
     let hears_by_the_trait = match hears_at(&ctx.env().program) {
-        Some(at) => subscriptions_trait::is_heard(ctx, at, Some(program.clone()))?,
+        Some(at) => subscriptions_trait::is_heard(ctx, at, Some(program.clone())).unwrap_or(false),
         None => false,
     };
     if !hears_by_the_trait {

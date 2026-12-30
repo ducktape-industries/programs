@@ -126,7 +126,8 @@ account whose script names one (identity's `SetScript`), attribution announces t
 role at `<its own address>/account/<number>` (`notifications_trait::heard_at`), for that account alone to read, and
 the program hears every account it acts for by subscribing at `hears_at`. A program that registered before it
 subscribed (`Register`) is handed the change by the op it named until it hears by its subscription, and its
-registration then goes. Work given or taken back by the trait meanwhile (`Reason::Assignment`, `untaken/`) is
+registration then goes. While a round of updates lands, the subscriptions beside it may still be one from before the
+trait: nobody hears by it, so whoever registered is handed the change as before. Work given or taken back by the trait meanwhile (`Reason::Assignment`, `untaken/`) is
 announced to it then, where that still stands: a program built before the trait took work by an op of its own and
 none from a change.
 

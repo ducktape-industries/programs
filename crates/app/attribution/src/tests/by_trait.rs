@@ -144,13 +144,35 @@ impl subscriptions_trait::Subscriptions for Passes {
     }
 }
 
+/// The subscriptions of a network that has yet to take it: it reads no trait.
+struct Older;
+
+impl Program for Older {
+    const NAME: &'static str = PASSES;
+    type Op = ();
+    type Query = ();
+    type Reply = ();
+
+    fn execute(_: &ExecCtx, (): ()) -> Result<(), Error> {
+        Ok(())
+    }
+
+    fn query(_: &QueryCtx, (): ()) -> Result<(), Error> {
+        Ok(())
+    }
+}
+
 fn by_the_trait() -> MockChain {
+    beside::<Passes>()
+}
+
+fn beside<P: Program>() -> MockChain {
     let roles = MockHost::roles_with(CARRIER, PUSH);
     let roles = MockHost::roles_and(roles, notifications_trait::NAME, PROGRAM);
     let roles = MockHost::roles_and(roles, subscriptions_trait::NAME, PASSES);
     let mut chain = chain_of(roles);
     chain.seat::<Tells>(TELLS);
-    chain.seat::<Passes>(PASSES);
+    chain.seat::<P>(PASSES);
     chain.register(TELLS, 905);
     chain.register(PASSES, 906);
     scripted(chain)
@@ -297,6 +319,13 @@ fn what_concerns_a_scripted_account_is_announced_and_handed_as_registered_until_
         "told once, and not both ways"
     );
     assert_eq!(announced(&chain).last(), Some(&(at(SCRIPTED), SCRIPTED)));
+}
+
+#[test]
+fn a_registered_program_is_handed_what_concerns_it_beside_a_subscriptions_from_before_the_trait() {
+    let chain = beside::<Older>();
+    tells(&chain, &[USER, SCRIPTED]);
+    assert_eq!(told(&chain, LISTENER), [(SCRIPTED, Kind::Added)]);
 }
 
 #[test]
