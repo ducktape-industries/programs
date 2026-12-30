@@ -230,7 +230,7 @@ fn it_stands_only_where_this_device_approves() {
         let key = check.is_some().then(|| vec![0xfa]);
         cx.host()
             .stream::<WatchGuard>()
-            .send(GuardHere { check, key });
+            .hold(GuardHere { check, key });
         sign_in(&cx, ORTHORY);
         cx.run_until_parked();
         press(&mut cx, "approval-waiting-3");

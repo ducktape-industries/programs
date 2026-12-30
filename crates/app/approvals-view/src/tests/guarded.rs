@@ -3,8 +3,8 @@
 use approvals::{Called, Op};
 use view::host::Error;
 use view::methods::{
-    BulkStep, EachEnd, GuardHere, NamedSubmit, OpBulk, OpSubmitEach, PersonCheck, ProgramDescribe,
-    Submitted, WatchGuard, refusal,
+    ALL, BulkStep, EachEnd, GuardHere, HostMethods, Hosted, Method as _, NamedSubmit, NewGuard,
+    OpBulk, OpSubmitEach, PersonCheck, ProgramDescribe, Submitted, WatchGuard, refusal,
 };
 use view::testing::TestAppContext;
 
@@ -54,7 +54,7 @@ fn opens(cx: &mut TestAppContext, book: &Book, here: GuardHere) {
     });
     cx.open::<Requests>();
     cx.simulate_resize(1000., 700.);
-    cx.host().stream::<WatchGuard>().send(here);
+    cx.host().stream::<WatchGuard>().hold(here);
     sign_in(cx, ORTHORY);
     cx.run_until_parked();
 }
@@ -261,6 +261,29 @@ fn words_on_paper_are_named_where_nothing_else_is_left() {
     press(&mut cx, "approval-alike-3");
     let keys = identity::RECOVERY_KEY_LABEL;
     assert!(cx.has_text(&say!(this_device_cant_check_you, keys)));
+}
+
+#[test]
+fn an_app_from_before_the_check_approves_as_ever_and_is_not_said_to_be_old() {
+    let since = [WatchGuard::KIND, NewGuard::KIND, OpSubmitEach::KIND];
+    let kinds = ALL.iter().filter(|kind| !since.contains(kind));
+    let before = Hosted {
+        level: WatchGuard::SINCE - 1,
+        kinds: kinds.map(|kind| (*kind).to_owned()).collect(),
+    };
+    let mut cx = hosting(&three());
+    cx.host().refuse_unlisted(&before);
+    cx.host()
+        .handle::<HostMethods>(move |()| Ok(before.clone()));
+    cx.open::<Requests>();
+    cx.simulate_resize(1000., 700.);
+    sign_in(&cx, ORTHORY);
+    cx.run_until_parked();
+    assert!(cx.find("older-host").is_none(), "{:?}", cx.texts());
+    press(&mut cx, "approval-alike-3");
+    press(&mut cx, "approval-approve-all");
+    assert_eq!(cx.host().requests::<OpBulk>().len(), 3);
+    assert!(cx.find("older-host").is_none(), "{:?}", cx.texts());
 }
 
 #[test]

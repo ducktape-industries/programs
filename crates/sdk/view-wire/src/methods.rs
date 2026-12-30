@@ -2162,7 +2162,7 @@ impl Hosted {
 
     /// Whether this app has a key ask for its person each time it signs (`host.guard`, `op.guard`, `op.submit_each`).
     pub fn checks_its_person(&self) -> bool {
-        self.level >= crate::GUARD_LEVEL
+        self.has(WatchGuard::KIND)
     }
 
     pub fn signs_recovery_seals(&self) -> bool {

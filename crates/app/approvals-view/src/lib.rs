@@ -187,7 +187,7 @@ impl View for Requests {
 
     fn attach(&mut self, _: &mut Window, cx: &mut Context<Self>) {
         self.accounts = Accounts::follow(cx, |view| &mut view.accounts);
-        self.follow_guard(cx);
+        cx.follow_guard(|view| &mut view.guarded.here);
         let linked = |route: &str| words::route_of(route).map(Screen::Linked);
         view::Visits::follow_links(cx, |view| &mut view.visits, linked, Self::arrive);
         self.visits = view::Visits::follow(

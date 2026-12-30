@@ -7,7 +7,7 @@ use crate::Requests;
 
 #[derive(Default)]
 pub(crate) struct Guarded {
-    here: GuardHere,
+    pub(crate) here: GuardHere,
     guards: Reread<Vec<Key>>,
 }
 
@@ -62,18 +62,6 @@ fn named(guards: &[Key]) -> String {
 }
 
 impl Requests {
-    pub(crate) fn follow_guard(&mut self, cx: &mut Context<Self>) {
-        cx.follow::<WatchGuard>((), |view, here, cx| match here {
-            Ok(here) => {
-                view.guarded.here = here;
-                cx.notify();
-            }
-            Err(refused) if refused.code == refusal::UNKNOWN_REQUEST => {}
-            Err(refused) => cx.log_refused("how this device checks its person", &refused),
-        })
-        .detach();
-    }
-
     pub(crate) fn read_guards(&mut self, cx: &mut Context<Self>) {
         self.guarded.guards = Reread::default();
         let Some(account) = self.reader else {

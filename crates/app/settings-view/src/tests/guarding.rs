@@ -130,7 +130,11 @@ fn opened_over(
     answers: impl Fn(identity::Query) -> Result<identity::Reply, Error> + 'static,
     touch: bool,
 ) -> TestAppContext {
-    let (mut cx, props) = seated("ready", false);
+    let app = match here {
+        Some(_) => "ready",
+        None => "before-guards",
+    };
+    let (mut cx, props) = seated(app, false);
     cx.host().handle::<Query<Identity>>(answers);
     cx.host()
         .handle::<Submit<Identity>>(|_| Ok(view::testing::applied(Vec::new())));
@@ -145,10 +149,8 @@ fn opened_over(
         cx.simulate_touch(true);
         cx.simulate_resize(390., 844.);
     }
-    let checks = cx.host().stream::<WatchGuard>();
-    match here {
-        Some(here) => checks.send(here),
-        None => checks.end_refused(refusal::UNKNOWN_REQUEST, "an older app"),
+    if let Some(here) = here {
+        cx.host().stream::<WatchGuard>().hold(here);
     }
     props.send(Session {
         signer: "abcd".into(),
@@ -325,6 +327,7 @@ fn a_browser_turns_it_on_by_the_passkey_it_has_beside_the_words() {
 fn nothing_is_offered_where_the_app_or_the_network_knows_no_guards() {
     let cx = opened(None, &[everyday(), words()], &[], false);
     assert!(cx.find(GUARD).is_none());
+    assert!(cx.find("older-host").is_none(), "{:?}", cx.texts());
     assert!(cx.has_text("Auto approvals"), "{:?}", cx.texts());
 
     let knows_no_guards = holding(&[everyday(), words()], &[]);

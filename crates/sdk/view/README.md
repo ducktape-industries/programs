@@ -761,6 +761,8 @@ One press over several things that don't depend on each other, such as approving
 `host.ask::<OpSubmitEach>(acts)`: each act a frame of its own with its own answer, said on one card. Where their
 account wants the person checked, a device's own key signs them all after one face or finger, and a passkey asks for each
 (`Hosted::checks_its_person` says whether the app takes it). Sent apart, each would have a card and a check of its own.
+`cx.follow_guard(|view| &mut view.here)` keeps how this device checks its person (`GuardHere`), and asks an app from
+before the check nothing.
 
 A node program is addressed by its contract crate's `Contract`, the type that
 implements `program::Interface`, so a view links no program's code:

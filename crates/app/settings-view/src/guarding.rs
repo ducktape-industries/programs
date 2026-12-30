@@ -73,18 +73,6 @@ impl Guarding {
 }
 
 impl Settings {
-    pub(crate) fn follow_guarding(&mut self, cx: &mut Context<Self>) {
-        cx.follow::<WatchGuard>((), |view, here, cx| match here {
-            Ok(here) => {
-                view.guarding.here = here;
-                cx.notify();
-            }
-            Err(refused) if refused.code == refusal::UNKNOWN_REQUEST => {}
-            Err(refused) => cx.log_refused("how this device checks its person", &refused),
-        })
-        .detach();
-    }
-
     pub(crate) fn read_guards(&mut self, cx: &mut Context<Self>) {
         self.guarding = self.guarding.kept();
         let Some(account) = self.session.account else {

@@ -57,7 +57,7 @@ impl View for Settings {
         })
         .detach();
         self.ask_hosted(cx);
-        self.follow_guarding(cx);
+        cx.follow_guard(|view| &mut view.guarding.here);
         self.watch(cx);
         let agents = agents_trait::NAME;
         cx.follow_seat(self, agents, |view| &mut view.runs_agents, |_, _| {});

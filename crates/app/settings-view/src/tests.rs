@@ -298,6 +298,22 @@ fn seated(state: &str, dark: bool) -> (TestAppContext, StreamSender<HostSession>
                     .collect(),
             })
         }),
+        "before-guards" => {
+            use view::methods::{self, Method as _};
+            let since = [
+                methods::WatchGuard::KIND,
+                methods::NewGuard::KIND,
+                methods::OpSubmitEach::KIND,
+            ];
+            let kinds = methods::ALL.iter().filter(|kind| !since.contains(kind));
+            let before = methods::Hosted {
+                level: methods::WatchGuard::SINCE - 1,
+                kinds: kinds.map(|kind| (*kind).to_owned()).collect(),
+            };
+            cx.host().refuse_unlisted(&before);
+            cx.host()
+                .handle::<methods::HostMethods>(move |()| Ok(before.clone()));
+        }
         _ => {}
     }
     cx.set_global(if dark { Theme::dark() } else { Theme::light() });
