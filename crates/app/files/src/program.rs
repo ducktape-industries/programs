@@ -30,7 +30,7 @@ impl Program for Files {
         &moves::names::<{ crate::upgrade::MOVES.len() }>(crate::upgrade::MOVES);
 
     const IMPLEMENTS: Option<::program::implements::Implements> =
-        Some(::program::implements!(Files: files_trait, shareable_trait));
+        Some(::program::implements!(Files: confirming_trait, files_trait, shareable_trait));
     const ASKS: ::program::implements::Traits = ::program::asks!();
 
     const REQUIRES: Requires = Requires {

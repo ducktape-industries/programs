@@ -1,0 +1,29 @@
+{
+  "a_network_may_word": {},
+  "no_network_may_word": {
+    "added": "Added",
+    "anyone_here": "anyone here",
+    "belongs_to": "Belongs to",
+    "can_change_it": "Can change it",
+    "group_owns_the_network": "The group {group} owns this network from now on",
+    "item_belongs_to_whom": "{item} belongs to {whom} from now on",
+    "item_goes_by_a_list": "Another list says who can change {item} from now on",
+    "item_goes_by_the_new_list": "The new list says who can change {item} from now on",
+    "kept_in": "Kept in",
+    "makes_a_group_called_name": "Makes a group called {name}",
+    "makes_a_list_called_name": "Makes a list of who can change things, called {name}",
+    "managed_by": "Managed by",
+    "members": "Members",
+    "new_name": "New name",
+    "nobody": "nobody",
+    "removed": "Removed",
+    "something_without_a_name": "something",
+    "the_list_gets_another_name": "The list {name} gets another name",
+    "they_decide_who_can_change_it": "They decide who can change it.",
+    "who_can_change_all_under_name": "Who can change everything under {name} changes",
+    "who_can_change_item": "Who can change {item} changes",
+    "who_is_in_group_changes": "Who is in the group {group} changes",
+    "whoever_approves_changes_here": "whoever approves changes here",
+    "whoever_is_in_it_is_an_owner": "Whoever is in it is an owner of the network."
+  }
+}

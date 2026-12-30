@@ -73,7 +73,7 @@ impl VotersOf {
         left.filter(|(_, voter)| accounts.contains(voter)).count()
     }
 
-    fn voter_for(&self, validator: &[u8]) -> Option<AccountNumber> {
+    pub(crate) fn voter_for(&self, validator: &[u8]) -> Option<AccountNumber> {
         let mut voted_for = self.0.iter();
         let (_, voter) = voted_for.find(|(key, _)| key == validator)?;
         Some(*voter)
@@ -450,11 +450,11 @@ fn removing(ctx: &QueryCtx, key: &[u8]) -> Result<String, Error> {
     Ok(format!("removing {} from the network", computer(ctx, key)?))
 }
 
-fn first_digits(key: &[u8]) -> String {
+pub(crate) fn first_digits(key: &[u8]) -> String {
     abi::hex(key).chars().take(8).collect()
 }
 
-fn computer(ctx: &QueryCtx, key: &[u8]) -> Result<String, Error> {
+pub(crate) fn computer(ctx: &QueryCtx, key: &[u8]) -> Result<String, Error> {
     if let Some(account) = account_of(ctx, key)? {
         return ctx.called(account);
     }

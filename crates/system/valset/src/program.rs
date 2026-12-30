@@ -23,7 +23,7 @@ pub struct Valset;
 impl Program for Valset {
     const NAME: &'static str = PROGRAM;
     const IMPLEMENTS: Option<::program::implements::Implements> =
-        Some(::program::implements!(Valset: ahead_trait, notifier_trait));
+        Some(::program::implements!(Valset: ahead_trait, confirming_trait, notifier_trait));
     const FILLS: &'static [&'static str] = &[::program::abi::role::VALIDATORS];
     type Op = Op;
     type Query = Query;

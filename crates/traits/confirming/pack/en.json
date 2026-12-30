@@ -1,0 +1,17 @@
+{
+  "a_network_may_word": {},
+  "no_network_may_word": {
+    "about_n_days": "{n, plural, one {About a day} other {About # days}}",
+    "about_n_hours": "{n, plural, one {About an hour} other {About # hours}}",
+    "about_n_minutes": "{n, plural, one {About a minute} other {About # minutes}}",
+    "in_length": "In {length, lower}",
+    "length_after_the_approval": "{length} after the approval",
+    "names_and_last": "{names} and {last}",
+    "right_after_the_approval": "Right after the approval",
+    "right_away": "Right away",
+    "soon": "Soon",
+    "soon_after_the_approval": "Soon after the approval",
+    "takes_effect": "Takes effect",
+    "when_if_approved_by_then": "{when}, if it is approved by then"
+  }
+}

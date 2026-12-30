@@ -11,6 +11,8 @@ use crate::shortcuts::is_one_line;
 #[cfg(feature = "manifest")]
 use crate::shortcuts::{Act, Declared};
 
+#[cfg(any(feature = "says", test))]
+use program::view::SAYS_LINE;
 pub use program::view::{ANSWERS_MANIFEST_SECTION, MANIFEST_SECTION, NOTIFIER_MANIFEST_SECTION};
 
 /// The manifest's lines, in order: what `export_view!` writes and
@@ -447,7 +449,7 @@ impl Says {
 
 #[cfg(feature = "says")]
 pub fn says(text: &str) -> Says {
-    let line = text.split('\n').nth(26).unwrap_or_default();
+    let line = text.split('\n').nth(SAYS_LINE).unwrap_or_default();
     let mut says: Says = serde_json::from_str(line).unwrap_or_default();
     let reads = |text: &SaidText| text.lines.iter().all(|(_, line)| is_one_line(line));
     says.texts.retain(reads);
@@ -1456,6 +1458,14 @@ mod tests {
         assert_eq!(
             group(&format!("{base}\ngrida,")).as_deref(),
             Some("Monitor")
+        );
+    }
+
+    #[test]
+    fn a_program_reads_a_title_from_the_lines_a_manifest_has_it_in() {
+        assert_eq!(
+            [LINES[program::view::NAME_LINE], LINES[SAYS_LINE]],
+            ["name", "says"]
         );
     }
 

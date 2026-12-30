@@ -1,6 +1,6 @@
 //! The votes people are asked for: valset beside approvals, awaits and the scheduler, on a network
 //! where Ada manages one validator, Bob two and nobody the fourth.
-use std::collections::BTreeSet;
+use std::collections::{BTreeMap, BTreeSet};
 
 use ::program::{BlobId, MockChain, ProgramId};
 use abi::carrier::{Act, valset};
@@ -34,6 +34,10 @@ pub(super) fn roles() -> abi::Roles {
 }
 
 pub(super) fn network_of(roles: abi::Roles) -> MockChain {
+    network_with(roles, settings::named(Some(Limits::default())))
+}
+
+pub(super) fn network_with(roles: abi::Roles, settings: BTreeMap<String, Vec<u8>>) -> MockChain {
     let mut chain = MockChain::founded(roles);
     chain.seat_awaiting::<Valset>(crate::PROGRAM);
     chain.seat::<approvals::Approvals>(approvals::PROGRAM);
@@ -57,7 +61,7 @@ pub(super) fn network_of(roles: abi::Roles) -> MockChain {
     let params = (
         settings::genesis(&[1, 2, 3, NOBODYS]),
         settings::founding(RULES),
-        settings::named(Some(Limits::default())),
+        settings,
     );
     chain.init(crate::PROGRAM, &params).unwrap();
     passes(&chain, 6);

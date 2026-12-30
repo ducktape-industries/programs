@@ -1,6 +1,7 @@
 //! Every table the program keeps, named in its interface with the row it holds.
 
 use crate::laid::{ALL_DECLARED, ALL_LAID, DECLARES, INTERFACES_TO, LAID};
+use crate::ran::{RAN, RAN_FROM};
 use crate::rules::{
     ASKED, BEFORE, BRINGS, BY, CALLED, FOLDED, HOOKS, INDEXED, LANDED, NAMES, NAMESPACES, OWNERS,
     PREPARED, RENAMED, SCHEDULE, TOLD, TOUCHING, TURN, UNLANDED, UNLANDED_SO_FAR, UPDATERS, VIEWS,
@@ -45,4 +46,6 @@ pub(crate) const TABLES: &[Table] = &[
     DECLARES.table(),
     ALL_DECLARED.table(),
     INTERFACES_TO.table(),
+    RAN.table(),
+    RAN_FROM.table(),
 ];

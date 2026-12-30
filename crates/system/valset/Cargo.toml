@@ -11,6 +11,9 @@ notifier-trait = { path = "../../traits/notifier" }
 notifications-trait = { path = "../../traits/notifications" }
 valset-contract = { path = "contract" }
 approvals-trait = { path = "../../traits/approvals" }
+# what the card says of a request before somebody sends it
+confirming-trait = { path = "../../traits/confirming" }
+sentence = { path = "../../sdk/sentence" }
 awaits-contract = { path = "../awaits/contract" }
 identity-contract = { path = "../identity/contract" }
 # the programs role's interface: which programs an op of the vote's changes, and which it left out
@@ -26,6 +29,9 @@ moves = { path = "../../sdk/moves" }
 scheduler-contract = { path = "../scheduler/contract" }
 store = { path = "../../sdk/store" }
 subscriptions-trait = { path = "../../traits/subscriptions" }
+
+[build-dependencies]
+sentences = { path = "../../sdk/sentences" }
 
 [dev-dependencies]
 # what identity's ops are let through by

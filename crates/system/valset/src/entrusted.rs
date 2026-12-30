@@ -136,16 +136,26 @@ pub(crate) fn vouches(motion: &Motion) -> bool {
 
 /// Whether anybody lets `by` cast a vote that this motion still lacks.
 pub(crate) fn any_for(ctx: &QueryCtx, motion: &Motion, by: AccountNumber) -> Result<bool, Error> {
+    Ok(!lent_to(ctx, motion, by)?.is_empty())
+}
+
+/// Everyone who lets `by` cast a vote of theirs that this motion still lacks.
+pub(crate) fn lent_to(
+    ctx: &QueryCtx,
+    motion: &Motion,
+    by: AccountNumber,
+) -> Result<Vec<AccountNumber>, Error> {
     if vouches(motion) {
-        return Ok(false);
+        return Ok(Vec::new());
     }
     let vote = NamedOp {
         program: ctx.env().program.clone(),
         op: VOTE.to_owned(),
     };
     let people = people(&to_cast(ctx, motion)?);
-    let entrusted = entrusted_by(ctx, &people, by, vote)?;
-    Ok(!entrusted.is_empty() || !agreed_to(ctx, &people, by)?.is_empty())
+    let mut lent = entrusted_by(ctx, &people, by, vote)?;
+    lent.extend(agreed_to(ctx, &people, by)?);
+    Ok(lent)
 }
 
 /// The votes of a person that somebody has cast as them. They are asked where their own word stands: they

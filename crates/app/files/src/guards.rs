@@ -259,6 +259,14 @@ pub(crate) fn guarded(ctx: &QueryCtx, path: &str) -> Result<Option<String>, Erro
     Ok(nearest(ctx, &segments)?.map(|(path, _)| path))
 }
 
+/// The nearest guarded folder over a path, whose policy says who writes there once the path has no guard of
+/// its own.
+pub(crate) fn guards_above(ctx: &QueryCtx, path: &str) -> Result<Option<String>, Error> {
+    let segments = change_path(path)?;
+    let above = segments.split_last().map_or(&[][..], |(_, above)| above);
+    Ok(nearest(ctx, above)?.map(|(path, _)| path))
+}
+
 fn party(party: &Party) -> String {
     match party {
         Party::Account(number) => format!("account {number}"),

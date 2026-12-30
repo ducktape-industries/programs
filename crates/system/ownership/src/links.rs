@@ -54,7 +54,7 @@ fn policy_label(ctx: &QueryCtx, id: PolicyId) -> Result<Option<String>, Error> {
     Ok(Some(format!("{who} may write · {} (#{id})", named.name)))
 }
 
-fn group_label(ctx: &QueryCtx, id: GroupId) -> Result<Option<String>, Error> {
+pub(crate) fn group_label(ctx: &QueryCtx, id: GroupId) -> Result<Option<String>, Error> {
     let numbered = Party::Group(id).to_string();
     let named = group_of(ctx, id)?.map(|group| group.name);
     Ok(named.map(|name| format!("{name} ({numbered})")))

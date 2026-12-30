@@ -3,6 +3,7 @@
 
 mod access;
 mod as_one;
+mod confirming;
 mod held;
 mod labels;
 mod laid;

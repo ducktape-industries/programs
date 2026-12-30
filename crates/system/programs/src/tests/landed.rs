@@ -62,7 +62,7 @@ pub(super) fn waiting(name: &str) -> Ask {
     }
 }
 
-fn tell_at(store: &MockHost, height: u64, time: u64, told: Ask) {
+pub(super) fn tell_at(store: &MockHost, height: u64, time: u64, told: Ask) {
     let block = Env {
         time,
         ..env(height, Origin::Root).root()

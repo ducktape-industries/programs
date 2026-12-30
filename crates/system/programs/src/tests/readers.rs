@@ -170,3 +170,28 @@ fn no_query_names_what_a_read_list_keeps_from_its_signer() {
         );
     }
 }
+
+#[test]
+fn a_card_has_no_words_for_a_name_a_read_list_keeps_from_whoever_reads_it() {
+    let (store, code) = founded();
+    store.sibling::<Lists>(MockHost::role(abi::role::ACCESS), &MockHost::default());
+    schedule(&store, 15, Change::Set(entry("o/compute", code))).unwrap();
+    let program = || "o/compute".to_owned();
+    for op in [
+        Op::Cancel {
+            height: 15,
+            program: program(),
+        },
+        Op::Own {
+            program: program(),
+            holder: Holder::Vote,
+        },
+    ] {
+        let has_words = |key| {
+            let origin = Origin::Signed(vec![key]);
+            !super::confirming::asked(&store, origin, &op).is_empty()
+        };
+        assert!(has_words(17), "{op:?}");
+        assert!(!has_words(DESIGNER), "{op:?}");
+    }
+}

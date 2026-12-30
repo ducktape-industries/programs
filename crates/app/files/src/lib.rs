@@ -1,10 +1,14 @@
 //! The `files` program: duckfs, the network's versioned filesystem. `program.rs` dispatches its
 //! wire types to `commit.rs`, which writes, and `queries.rs`, which reads. Who writes a
 //! path is the policy of its nearest guard at or above it (`guards.rs`), else anyone.
+#[macro_use(say)]
+extern crate sentence as _;
+
 mod budget;
 mod by_trait;
 mod commit;
 mod commits;
+mod confirming;
 mod cursor;
 mod extensions;
 mod file_limit;
@@ -172,3 +176,5 @@ fn party(party: &Party) -> describe::Value {
         Party::Program(program) => describe::Value::Program(program.clone()),
     }
 }
+
+sentence::sentences!();

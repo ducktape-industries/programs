@@ -60,12 +60,12 @@ pub(crate) fn anew(ctx: &ExecCtx) -> Result<(), Error> {
     Ok(())
 }
 
-/// Keeps the interface of the next program that ran before any was kept, and asks for the run that keeps
-/// the one after it: a block that read all their codes would hold up everybody. Until its turn a
-/// program's interface is read out of its code by whoever asks.
-pub(crate) fn one_more_interface(ctx: &ExecCtx) -> Result<(), Error> {
+/// Keeps the interface of the next program that ran before any was kept, and answers whether there was
+/// one: a block that read all their codes would hold up everybody, so each is kept in a run of its own
+/// (`ran::upkeep`). Until its turn a program's interface is read out of its code by whoever asks.
+pub(crate) fn one_more_interface(ctx: &ExecCtx) -> Result<bool, Error> {
     let Some(Some(kept)) = INTERFACES_TO.get(ctx)? else {
-        return Ok(());
+        return Ok(false);
     };
     let next = PROGRAMS
         .batch(ctx, Some(&PROGRAMS.key(&kept)), 1)?
@@ -73,13 +73,13 @@ pub(crate) fn one_more_interface(ctx: &ExecCtx) -> Result<(), Error> {
         .pop();
     if let Some((program, entry)) = &next {
         keeps(ctx, &Codes::of(ctx), program, entry.code, schema::SECTION);
-        asks_for_the_next(ctx);
     }
+    let kept_one = next.is_some();
     INTERFACES_TO.put(ctx, &next.map(|(program, _)| program));
-    Ok(())
+    Ok(kept_one)
 }
 
-fn asks_for_the_next(ctx: &ExecCtx) {
+pub(crate) fn asks_for_the_next(ctx: &ExecCtx) {
     let in_turn = scheduler_contract::Op::ScheduleInTurn {
         payload: abi::encode(&Op::Fold),
     };

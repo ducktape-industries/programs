@@ -1,0 +1,18 @@
+[package]
+name = "confirming-trait"
+edition.workspace = true
+version.workspace = true
+license.workspace = true
+
+[dependencies]
+borsh = { workspace = true }
+chrono = { workspace = true }
+program = { path = "../../sdk/program" }
+sentence = { path = "../../sdk/sentence" }
+
+[build-dependencies]
+records = { path = "../../sdk/records" }
+sentences = { path = "../../sdk/sentences" }
+
+[dev-dependencies]
+pack = { path = "../../sdk/pack" }

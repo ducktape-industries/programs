@@ -42,8 +42,13 @@ pub(crate) fn needs(called: &Called) -> Result<Vec<Need>, Error> {
 
 /// An op somebody sent by a trait, in the words of the one of this program's own that does the same.
 pub fn describe_by_trait(op: &[u8]) -> Option<describe::Description> {
+    sent_by_trait(op).as_ref().map(crate::describe)
+}
+
+/// The op of this program's own that does the same as one sent by a trait.
+pub(crate) fn sent_by_trait(op: &[u8]) -> Option<Op> {
     use files_trait::Op as Asked;
-    let op = match Called::opened::<Asked, Asked>(op)? {
+    Some(match Called::opened::<Asked, Asked>(op)? {
         Asked::Commit(Commit {
             base,
             message,
@@ -54,8 +59,7 @@ pub fn describe_by_trait(op: &[u8]) -> Option<describe::Description> {
             changes: changes.into_iter().map(own).collect(),
         },
         Asked::Guard { path } => Op::Guard { path },
-    };
-    Some(crate::describe(&op))
+    })
 }
 
 impl files_trait::Files for Files {

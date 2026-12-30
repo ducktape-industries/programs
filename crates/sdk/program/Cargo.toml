@@ -20,6 +20,8 @@ path = "tests/main.rs"
 [features]
 # `Principal` as serde: the rows programs serve carry it.
 serde = ["dep:serde"]
+# What a view is called in a language, out of its manifest (`view::title`), which holds that as JSON.
+titles = ["dep:serde_json"]
 # `light::Checks` over the host's hash and signature checks: a program that checks another network's
 # headers or makes a network's own link.
 light = ["dep:light"]
@@ -31,6 +33,7 @@ program-derive = { path = "../program-derive" }
 borsh = { workspace = true }
 light = { workspace = true, optional = true }
 serde = { workspace = true, optional = true }
+serde_json = { workspace = true, optional = true }
 
 [target.'cfg(not(target_arch = "wasm32"))'.dependencies]
 blob = { workspace = true }

@@ -9,7 +9,7 @@ use crate::{
     SectionLayout, Sectioned, Written,
 };
 
-fn module(customs: &[(&str, &[u8])]) -> Vec<u8> {
+pub(super) fn module(customs: &[(&str, &[u8])]) -> Vec<u8> {
     let mut out = MODULE.to_vec();
     out.extend([1, 1, 0]);
     for (name, payload) in customs {

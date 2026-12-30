@@ -2624,6 +2624,19 @@ dependencies = [
 ]
 
 [[package]]
+name = "confirming-trait"
+version = "0.1.0"
+dependencies = [
+ "borsh",
+ "chrono",
+ "pack",
+ "program",
+ "records",
+ "sentence",
+ "sentences",
+]
+
+[[package]]
 name = "conformance"
 version = "0.1.0"
 dependencies = [
@@ -4727,6 +4740,7 @@ dependencies = [
  "access-contract",
  "awaits-contract",
  "borsh",
+ "confirming-trait",
  "conformance",
  "describe",
  "ducklink",
@@ -4746,6 +4760,8 @@ dependencies = [
  "programs",
  "programs-contract",
  "scheduler-contract",
+ "sentence",
+ "sentences",
  "serde_json",
  "shareable-trait",
  "store",
@@ -7090,6 +7106,7 @@ dependencies = [
  "awaits-contract",
  "borsh",
  "borsh-json",
+ "confirming-trait",
  "conformance",
  "crosspond-contract",
  "crosspond-trait",
@@ -7107,7 +7124,10 @@ dependencies = [
  "profile-trait",
  "program",
  "programs-contract",
+ "resource-trait",
  "scheduler-contract",
+ "sentence",
+ "sentences",
  "shareable-trait",
  "store",
  "subscriptions-trait",
@@ -9683,6 +9703,7 @@ version = "0.1.0"
 dependencies = [
  "abi",
  "borsh",
+ "confirming-trait",
  "describe",
  "design",
  "identity-contract",
@@ -9691,6 +9712,8 @@ dependencies = [
  "program",
  "programs-contract",
  "scheduler-contract",
+ "sentence",
+ "sentences",
  "store",
 ]
 
@@ -10614,6 +10637,7 @@ dependencies = [
  "blobs",
  "borsh",
  "chat",
+ "confirming-trait",
  "conformance",
  "ducklink",
  "egress",
@@ -10629,6 +10653,8 @@ dependencies = [
  "programs-contract",
  "scheduler",
  "scheduler-contract",
+ "sentence",
+ "sentences",
  "store",
  "subscriptions-trait",
  "valset",
@@ -14865,6 +14891,7 @@ dependencies = [
  "awaits",
  "awaits-contract",
  "borsh",
+ "confirming-trait",
  "describe",
  "ducklink",
  "halo",
@@ -14880,6 +14907,8 @@ dependencies = [
  "programs-contract",
  "scheduler",
  "scheduler-contract",
+ "sentence",
+ "sentences",
  "store",
  "subscriptions",
  "subscriptions-trait",

@@ -7,6 +7,9 @@ license.workspace = true
 [dependencies]
 ownership-contract = { path = "contract" }
 identity-contract = { path = "../identity/contract" }
+# what the card says of an op of this program before somebody sends it
+confirming-trait = { path = "../../traits/confirming" }
+sentence = { path = "../../sdk/sentence" }
 abi = { workspace = true }
 design = { path = "../../sdk/design" }
 borsh = { workspace = true }
@@ -17,6 +20,9 @@ program = { path = "../../sdk/program" }
 # moves asks it for each page of an upgrade's walk
 scheduler-contract = { path = "../scheduler/contract" }
 store = { path = "../../sdk/store" }
+
+[build-dependencies]
+sentences = { path = "../../sdk/sentences" }
 
 [dev-dependencies]
 programs-contract = { path = "../programs/contract" }

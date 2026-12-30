@@ -1673,12 +1673,55 @@ pub fn face_of(
 /// What the identity role calls an account, as a person reads it.
 pub trait CallsAccount {
     fn called(&self, number: AccountNumber) -> Result<String, program::Error>;
+
+    /// With its number beside the name wherever another account goes by the same one: for a reader who
+    /// is to say yes to something for it.
+    fn called_apart(&self, number: AccountNumber) -> Result<String, program::Error>;
 }
 
 impl CallsAccount for program::QueryCtx {
     fn called(&self, number: AccountNumber) -> Result<String, program::Error> {
         let face = face_of(self, number)?.map(|face| face.called());
         Ok(face.unwrap_or_else(|| format!("account {number}")))
+    }
+
+    fn called_apart(&self, number: AccountNumber) -> Result<String, program::Error> {
+        let called = self.called(number)?;
+        let identity = self.env().role(abi::role::IDENTITY)?.clone();
+        let asked = Query::Named {
+            starts: called.clone(),
+            programs: true,
+            page: first_two(),
+        };
+        let found = match self.query::<Query, Reply>(&identity, &asked)? {
+            Reply::Found(found) => found,
+            other => return Err(program::unexpected_reply(&identity, "Named", &other)),
+        };
+        let found = found.items.iter().filter_map(Open::read);
+        Ok(told_apart(called, number, found))
+    }
+}
+
+/// The page of `Query::Named` that shows whether two accounts go by one name: those with the whole name
+/// come first in it.
+pub fn first_two() -> PageRequest {
+    PageRequest {
+        after: None,
+        limit: Some(2),
+    }
+}
+
+/// `called`, with its number where one of those `found` by that name is another account.
+pub fn told_apart(
+    called: String,
+    number: AccountNumber,
+    found: impl IntoIterator<Item = Face>,
+) -> String {
+    let name = name::key(&called);
+    let mut others = found.into_iter().filter(|face| face.number != number);
+    match others.any(|face| name::key(&face.called()) == name) {
+        true => name_and_number(&called, number),
+        false => called,
     }
 }
 

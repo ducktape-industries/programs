@@ -415,7 +415,10 @@ fn module_declaring(
     if let Some(calls) = calls {
         let calls: ::program::schema::Calls = calls
             .into_iter()
-            .map(|(callee, schema)| (callee, borsh::to_vec(schema).unwrap()))
+            .map(|(callee, whole)| {
+                let by_its_contract = asked_of_chat(whole, true, None);
+                (callee, borsh::to_vec(&by_its_contract).unwrap())
+            })
             .collect();
         custom(
             &mut out,
@@ -446,11 +449,20 @@ fn with_a_view(mut code: Vec<u8>, program: &str, asks: &BorshSchemaContainer) ->
 fn asking_chat(whole: &BorshSchemaContainer, routes: &[u8], query: &str) -> BorshSchemaContainer {
     let mut queries = answers::read(routes).unwrap();
     queries.retain(|asked, _| asked == query);
+    asked_of_chat(whole, false, Some(queries))
+}
+
+/// What code that asks a program knows of its `whole` interface, which is never a trait it implements.
+fn asked_of_chat(
+    whole: &BorshSchemaContainer,
+    ops: bool,
+    queries: Option<answers::Routes>,
+) -> BorshSchemaContainer {
     let asked = Asked {
         program: CHAT.into(),
         callee: Callee::Program(CHAT.into()),
-        ops: false,
-        queries: Some(queries),
+        ops,
+        queries,
     };
     part::asked(whole, &asked).unwrap()
 }

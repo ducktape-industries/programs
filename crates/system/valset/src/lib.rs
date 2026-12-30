@@ -2,10 +2,14 @@
 //! resident, by invite or through an open door; the validators' vote changes the rest. A
 //! validator votes with its node key, or through the user on whose account that key sits, or who
 //! manages the program account it sits on: any of that user's devices votes for it.
+#[macro_use(say)]
+extern crate sentence as _;
+
 mod announced;
 mod asked;
 mod askers;
 mod by_trait;
+mod confirming;
 mod entrusted;
 mod followed;
 mod kept;
@@ -279,3 +283,5 @@ fn queries_word(policy: QueryPolicy) -> &'static str {
         QueryPolicy::Closed => "let only the people here read this network",
     }
 }
+
+sentence::sentences!();

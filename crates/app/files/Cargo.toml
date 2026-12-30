@@ -9,6 +9,9 @@ files-contract = { path = "contract" }
 files-trait = { path = "../../traits/files" }
 # a file shown by a link to somebody with no account
 shareable-trait = { path = "../../traits/shareable" }
+# what the card says of an op of this program before somebody sends it
+confirming-trait = { path = "../../traits/confirming" }
+sentence = { path = "../../sdk/sentence" }
 programs-contract = { path = "../../system/programs/contract" }
 halo-contract = { path = "../../system/halo/contract" }
 scheduler-contract = { path = "../../system/scheduler/contract" }
@@ -42,6 +45,9 @@ gitcore = { workspace = true }
 # which files a model is shown as pictures
 model-wire = { path = "../../lib/model-wire" }
 serde_json = { workspace = true }
+
+[build-dependencies]
+sentences = { path = "../../sdk/sentences" }
 
 [dev-dependencies]
 access = { path = "../../system/access" }

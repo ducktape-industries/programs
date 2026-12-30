@@ -40,7 +40,7 @@ impl Shown {
         !self.unread.iter().any(|unread| unread == name)
     }
 
-    fn reads_change(&self, change: &Change) -> bool {
+    pub(crate) fn reads_change(&self, change: &Change) -> bool {
         match change {
             Change::Set(entry) | Change::Publish { entry, .. } => self.reads(&entry.program),
             Change::SetView(view) => self.reads(&view.name),

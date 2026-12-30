@@ -20,6 +20,10 @@ crosspond-trait = { path = "../../traits/crosspond" }
 scheduler-contract = { path = "../scheduler/contract" }
 # the program that keeps a thing says whether an ephemeral key may open it (`src/ephemeral.rs`)
 shareable-trait = { path = "../../traits/shareable" }
+# what the card says of an op of this program before somebody sends it, and what the thing a link opens is called
+confirming-trait = { path = "../../traits/confirming" }
+resource-trait = { path = "../../traits/resource" }
+sentence = { path = "../../sdk/sentence" }
 # whose script a line that adds a computer runs (`src/line.rs`)
 profile-trait = { path = "../../traits/profile" }
 subscriptions-trait = { path = "../../traits/subscriptions" }
@@ -41,6 +45,9 @@ moves = { path = "../../sdk/moves" }
 program = { path = "../../sdk/program", features = ["light"] }
 store = { path = "../../sdk/store" }
 
+[build-dependencies]
+sentences = { path = "../../sdk/sentences" }
+
 [dev-dependencies]
 access = { path = "../access" }
 awaits = { path = "../awaits" }
@@ -49,6 +56,8 @@ programs-contract = { path = "../programs/contract" }
 design = { path = "../../sdk/design" }
 # `conformance::labels`: link_previews read as a view reads it
 conformance = { path = "../../sdk/conformance" }
+# the digest of a set of validators, as the computer that signs it takes it
+light = { workspace = true, features = ["local"] }
 # `mls_groups::testing`: openmls devices that found and commit a device group
 mls-groups = { path = "../../lib/mls-groups", features = ["testing"] }
 # a program's code with the faces it brings in a section, as `program/` builds it

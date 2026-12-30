@@ -16,6 +16,9 @@ pub struct Ownership;
 impl Program for Ownership {
     const NAME: &'static str = PROGRAM;
     const FILLS: &'static [&'static str] = &[::program::abi::role::OWNERSHIP];
+    const IMPLEMENTS: Option<::program::implements::Implements> =
+        Some(::program::implements!(Ownership: confirming_trait));
+    const ASKS: ::program::implements::Traits = ::program::asks!();
     type Op = Op;
     type Query = Query;
     type Reply = Reply;

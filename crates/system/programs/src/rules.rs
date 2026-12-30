@@ -25,7 +25,7 @@ use crate::{
     Sectioned, Source, Standing, Step, Unlanded, View, Why, Written, address_of, as_handed,
     held_code, holds, name_in, role_bound, settled,
 };
-use crate::{announced, held, laid, readers::Shown};
+use crate::{announced, held, laid, ran, readers::Shown};
 use programs_contract::tables::{PROGRAMS, ROLES};
 use programs_contract::{every_role, is_office, the_votes_alone};
 use scheduler_contract::run_apart;
@@ -88,6 +88,7 @@ pub(crate) fn init(ctx: &ExecCtx, genesis: Genesis) -> Result<(), Error> {
     for entry in genesis.programs {
         OWNERS.put(ctx, &entry.program, &Holder::Vote);
         PROGRAMS.put(ctx, &entry.program, &entry);
+        ran::from_the_start(ctx, &entry.program, entry.code);
     }
     for stored in genesis.blobs {
         OWNERS.put(ctx, &stored.name, &Holder::Vote);
@@ -96,6 +97,7 @@ pub(crate) fn init(ctx: &ExecCtx, genesis: Genesis) -> Result<(), Error> {
             view: stored.blob,
         };
         VIEWS.put(ctx, &view.name, &view);
+        ran::from_the_start(ctx, &view.name, view.view);
     }
     for hook in genesis.hooks {
         HOOKS.insert(ctx, &hook);
@@ -112,6 +114,7 @@ pub(crate) fn init(ctx: &ExecCtx, genesis: Genesis) -> Result<(), Error> {
     FOLDED.put(ctx, &0);
     INDEXED.put(ctx, &true);
     WAITING_KEPT.put(ctx, &true);
+    ran::founded(ctx);
     laid::founded(ctx)
 }
 
@@ -1364,7 +1367,7 @@ fn touched(at: &At, change: &Change) -> BTreeSet<ProgramId> {
     lands.into_iter().chain([at.1.clone()]).collect()
 }
 
-fn touching(ctx: &QueryCtx, name: &str) -> Result<Vec<(At, Change)>, Error> {
+pub(crate) fn touching(ctx: &QueryCtx, name: &str) -> Result<Vec<(At, Change)>, Error> {
     if INDEXED.get(ctx)?.is_none() {
         let changes = SCHEDULE.all(ctx)?.into_iter();
         return Ok(changes
@@ -1403,7 +1406,7 @@ fn follow_name(ctx: &ExecCtx, from: &ProgramId, to: &ProgramId) -> Result<(), Er
     Ok(())
 }
 
-fn landed_names(ctx: &QueryCtx, name: &ProgramId) -> Result<Vec<ProgramId>, Error> {
+pub(crate) fn landed_names(ctx: &QueryCtx, name: &ProgramId) -> Result<Vec<ProgramId>, Error> {
     if INDEXED.get(ctx)?.is_some() {
         let called = CALLED.scan(ctx, CALLED.prefix_of(&NAMES.stored(ctx, name)?))?;
         return Ok(called.into_iter().map(|(_, name)| name).collect());
@@ -1839,6 +1842,7 @@ fn take_in(ctx: &ExecCtx, height: u64, told: Option<&Ask>) -> Result<(), Error> 
         }
         let landed = landed(ctx, &codes, at, change, &after)?;
         LANDED.put(ctx, &(newest_first(at.0), at.1.clone()), &landed);
+        ran::lands(ctx, &landed)?;
         newest.insert(landed.program.clone(), landed);
         apply(&mut after, change.clone());
     }
@@ -2519,7 +2523,7 @@ pub(crate) fn sources(ctx: &QueryCtx, height: u64) -> Result<Vec<Built>, Error> 
     built.collect()
 }
 
-fn provenance(codes: &Codes, program: &str, code: BlobId) -> Result<Provenance, Error> {
+pub(crate) fn provenance(codes: &Codes, program: &str, code: BlobId) -> Result<Provenance, Error> {
     use ::program::source::SECTION;
     let section = match codes.section(program, code, SECTION)? {
         Section::Read(section) => section,
@@ -3055,7 +3059,7 @@ fn runs_as(ctx: &QueryCtx, untold: &Untold, asked: ProgramId) -> Result<ProgramI
     }
 }
 
-fn under(
+pub(crate) fn under(
     ctx: &QueryCtx,
     name: &ProgramId,
     untold: &Untold,

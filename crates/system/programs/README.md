@@ -632,6 +632,12 @@ removal or a rename ends it too, since a renamed program takes along only what i
 read what the newer one wrote is not judged here: the Software page judges it before the press, over what
 the two codes state.
 
+When each code last came to run under a name is kept for good beside that (`src/ran.rs`), one row a name and code: the
+card before a change is asked for says the day of both versions by it, calls one that ran here before an earlier version,
+and says of any other that there is no record of it (`src/confirming.rs`). What an earlier build landed is read in from the
+landings it kept, a page a run, after the interfaces. A code that a landing took the place of, with none of its own kept, ran
+here since a day nobody knows; only the founding writes that a code was there from the start.
+
 No other program has a part in this. A kernel that runs a protocol version older than
 `Version::Told` does not tell, so what was due under it is taken to have landed at the next op this
 program runs, and a change scheduled for such a height asks the scheduler role to run one there
@@ -1944,6 +1950,10 @@ describe::export!(poll::Op, poll::describe);
 `Amount { value, decimals }` (`Value::count(n)` for a plain integer),
 `Time` (ms since the epoch), `Bytes` (`Value::bytes(..)` keeps a preview),
 `List`. Title first, as a sentence a person would say ("Post in #design").
+
+What a person has to know before they say yes is more than an op's bytes hold: what stands now, who has to approve, by
+when. A program says that as it runs, by the trait `confirming`, and the card shows it above the description
+(`crates/sdk/describe/README.md`, "What the card says first").
 
 A program whose ops can take something away from a person, or let a program or an
 agent do something on their computer, says which and what, in the

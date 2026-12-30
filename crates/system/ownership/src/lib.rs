@@ -1,6 +1,10 @@
 //! The `ownership` program: who may write each owned key a program holds. The kernel asks it once
 //! per run that wrote owned keys (`ownership::Ask::Guard`); it records each new key's owner and policy and
 //! admits a change only where the key's policy admits the actor.
+#[macro_use(say)]
+extern crate sentence as _;
+
+mod confirming;
 mod kept;
 mod links;
 mod program;
@@ -293,3 +297,5 @@ fn writers(write: &Writers) -> describe::Value {
         ),
     }
 }
+
+sentence::sentences!();

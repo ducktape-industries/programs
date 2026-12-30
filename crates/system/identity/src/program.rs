@@ -26,7 +26,7 @@ pub struct Identity;
 impl Program for Identity {
     const NAME: &'static str = crate::PROGRAM;
     const IMPLEMENTS: Option<::program::implements::Implements> =
-        Some(::program::implements!(Identity: ahead_trait));
+        Some(::program::implements!(Identity: ahead_trait, confirming_trait));
     const FILLS: &'static [&'static str] = &[::program::abi::role::IDENTITY];
     type Op = Op;
     type Query = Query;

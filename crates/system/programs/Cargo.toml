@@ -12,13 +12,19 @@ identity-contract = { path = "../identity/contract" }
 valset-contract = { path = "../valset/contract" }
 abi = { workspace = true }
 blob = { workspace = true }
+# what the card says of an op of this program before somebody sends it
+confirming-trait = { path = "../../traits/confirming" }
+sentence = { path = "../../sdk/sentence" }
 ducklink = { workspace = true }
 ownership-contract = { path = "../ownership/contract" }
 access-contract = { path = "../access/contract" }
 borsh = { workspace = true }
-program = { path = "../../sdk/program" }
+program = { path = "../../sdk/program", features = ["titles"] }
 store = { path = "../../sdk/store" }
 subscriptions-trait = { path = "../../traits/subscriptions" }
+
+[build-dependencies]
+sentences = { path = "../../sdk/sentences" }
 
 [dev-dependencies]
 # `conformance::labels`: link_previews read as a view reads it

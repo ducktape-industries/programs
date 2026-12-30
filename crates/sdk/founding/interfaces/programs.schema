@@ -758,6 +758,11 @@
               10,
               "ScheduleTogether",
               "Op__ScheduleTogether"
+            ],
+            [
+              255,
+              "ByTrait",
+              "TraitsByName"
             ]
           ]
         }
@@ -2930,6 +2935,59 @@
       }
     ],
     [
+      "Since",
+      {
+        "enum": {
+          "tag_width": 1,
+          "variants": [
+            [
+              0,
+              "BeforeAnyKept",
+              "Since__BeforeAnyKept"
+            ],
+            [
+              1,
+              "TheFounding",
+              "Since__TheFounding"
+            ],
+            [
+              2,
+              "At",
+              "Since__At"
+            ]
+          ]
+        }
+      }
+    ],
+    [
+      "Since__At",
+      {
+        "struct": {
+          "fields": {
+            "unnamed_fields": [
+              "u64"
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Since__BeforeAnyKept",
+      {
+        "struct": {
+          "fields": "empty"
+        }
+      }
+    ],
+    [
+      "Since__TheFounding",
+      {
+        "struct": {
+          "fields": "empty"
+        }
+      }
+    ],
+    [
       "Source",
       {
         "struct": {
@@ -3187,9 +3245,37 @@
               [
                 "interfaces-to",
                 "Option<String>"
+              ],
+              [
+                "ran/",
+                "Since"
+              ],
+              [
+                "ran-from",
+                "Option<Vec<u8>>"
               ]
             ]
           }
+        }
+      }
+    ],
+    [
+      "TraitsByName",
+      {
+        "enum": {
+          "tag_width": 8,
+          "variants": [
+            [
+              997054733433966068,
+              "confirming",
+              "()"
+            ],
+            [
+              2363049064254416354,
+              "confirming/query/Words",
+              "()"
+            ]
+          ]
         }
       }
     ],

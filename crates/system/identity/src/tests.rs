@@ -9,6 +9,7 @@ mod brought;
 mod changed;
 mod closed;
 mod computers;
+mod confirming;
 mod devices;
 mod entrusted;
 mod ephemeral;

@@ -1,0 +1,26 @@
+{
+  "a_network_may_word": {},
+  "no_network_may_word": {
+    "anyone_can_change_path": "Anyone here can change {path} from now on",
+    "changes": "changes",
+    "changes_path": "Changes {path}",
+    "deletes_path": "Deletes {path}",
+    "everyone_can_still_read_it": "Everyone here can still read it.",
+    "is_deleted": "is deleted",
+    "is_new": "is new",
+    "it_has_a_list_already": "It has a list of who can change it already.",
+    "leads_to_target": "leads to {target}",
+    "makes_path": "Makes {path}",
+    "moves_from_to": "Moves {from} to {to}",
+    "moves_to": "moves to {to}",
+    "n_changes_to_files": "{n, plural, one {# change} other {# changes}} to files",
+    "note": "Note",
+    "only_you_at_first": "At first only you can, or whoever your own default for new files lets in.",
+    "path_goes_by_a_folder_above": "Whoever can change {above} can change {path} too from now on",
+    "path_leads_to_target": "{path} leads to {target} from now on",
+    "who_can_change_it_changes": "who can change it changes",
+    "who_can_change_path_changes": "Who can change {path} changes",
+    "who_can_change_path_stays": "Who can change {path} stays as it is",
+    "you_decide_who_can_change_path": "You decide who can change {path} from now on"
+  }
+}

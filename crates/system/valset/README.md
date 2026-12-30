@@ -454,6 +454,9 @@ its vote.
   the motion passes, as another vote for the same validator lands, and as the motion can pass no more.
   A part of a motion may have the voters asked, as it is carried out, for what a part after it does: that
   request goes as the later part applies, so one vote stays one press.
+- Before an ask or a vote goes, its card says what the motion changes, in the words of the program it changes, and by
+  name whose approval it still waits for: what is cast already, what people entrusted to the sender and, of a vote, the
+  sender's own is counted (`src/confirming.rs`, the trait `confirming`).
 - Who declined, or took their vote back, is asked again only by a new `Ask`, which takes back what still
   waits for the motion and asks everyone left under its own words. A validator seated meanwhile is asked with
   the rest: an op that moves a vote or a seat books a walk over what is asked for (`TellAsked`), which reads

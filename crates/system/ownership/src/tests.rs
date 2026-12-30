@@ -9,6 +9,7 @@ use identity_contract::mock::Profiles as _;
 
 use crate::*;
 
+mod confirming;
 mod describes;
 mod groups;
 mod handing;

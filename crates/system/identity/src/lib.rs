@@ -10,6 +10,9 @@
 //! `identity_contract`'s, and the kernel's own `RegisterProgram` and
 //! `RenameProgram` reach `Program::kernel`. Who may do what, op by op:
 //! `docs/roles.md` at the repository root.
+#[macro_use(say)]
+extern crate sentence as _;
+
 mod agreed;
 mod ahead;
 mod announced;
@@ -17,6 +20,7 @@ mod asking;
 mod blocks;
 mod card;
 mod computers;
+mod confirming;
 mod devices;
 mod entrusted;
 mod ephemeral;
@@ -642,3 +646,5 @@ pub fn describe(op: &Op) -> describe::Description {
     };
     describe::Description { title, fields }
 }
+
+sentence::sentences!();

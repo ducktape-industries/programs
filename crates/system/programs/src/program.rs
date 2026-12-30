@@ -5,7 +5,8 @@ use ::program::tools::Tools;
 use ::program::{Error, ExecCtx, MessageId, Need, Outcome, Program, QueryCtx, decoded};
 use abi::{carrier, kernel};
 
-use crate::laid::{Codes, one_more_interface};
+use crate::laid::Codes;
+use crate::ran::upkeep;
 use crate::readers::Shown;
 use crate::rules::{
     Listed, Untold, as_one, at, before, cancel, carried, filled_at, fold, held_namespace,
@@ -22,6 +23,8 @@ pub struct Programs;
 
 impl Program for Programs {
     const NAME: &'static str = PROGRAM;
+    const IMPLEMENTS: Option<::program::implements::Implements> =
+        Some(::program::implements!(Programs: confirming_trait));
     const FILLS: &'static [&'static str] = &[::program::abi::role::PROGRAMS];
     type Op = Op;
     type Query = Query;
@@ -63,7 +66,7 @@ impl Program for Programs {
                 change,
                 expected,
             } => schedule_over_in(ctx, blocks, change, expected),
-            Op::Fold => one_more_interface(ctx),
+            Op::Fold => upkeep(ctx),
             Op::OwnNamespace { namespace, holder } => own_namespace(ctx, namespace, holder),
             #[allow(deprecated)]
             Op::ScheduleTold {

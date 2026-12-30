@@ -5,7 +5,7 @@ use std::collections::BTreeMap;
 
 use ::program::{Error, ExecCtx, ProgramId, QueryCtx};
 use abi::open::{Later, Open};
-use identity_contract::name;
+use identity_contract::{first_two, name, told_apart};
 use store::found::{FoundBy, FoundLink};
 use store::{Counted, Indexed, Set};
 
@@ -44,6 +44,13 @@ impl Homes {
 
 pub(crate) fn called(ctx: &QueryCtx, account: &Account) -> Result<String, Error> {
     called_from(ctx, &mut Homes::default(), account)
+}
+
+/// With its number beside the name wherever another account goes by the same one.
+pub(crate) fn called_apart(ctx: &QueryCtx, account: &Account) -> Result<String, Error> {
+    let called = called(ctx, account)?;
+    let found = found(ctx, &called, true, first_two())?;
+    Ok(told_apart(called, account.number, found.items))
 }
 
 fn called_from(ctx: &QueryCtx, homes: &mut Homes, account: &Account) -> Result<String, Error> {

@@ -356,6 +356,11 @@
               26,
               "SetItem",
               "Op__SetItem"
+            ],
+            [
+              255,
+              "ByTrait",
+              "TraitsByName"
             ]
           ]
         }
@@ -2441,6 +2446,26 @@
               ]
             ]
           }
+        }
+      }
+    ],
+    [
+      "TraitsByName",
+      {
+        "enum": {
+          "tag_width": 8,
+          "variants": [
+            [
+              997054733433966068,
+              "confirming",
+              "()"
+            ],
+            [
+              2363049064254416354,
+              "confirming/query/Words",
+              "()"
+            ]
+          ]
         }
       }
     ],

@@ -2,6 +2,7 @@
 use std::collections::BTreeSet;
 
 use ::program::{ExecCtx, MockChain, QueryCtx};
+use confirming_trait::{Said, Sending, Words};
 use programs::{Entry, Step};
 use store::standings::{LinkStandings, On, Stage};
 
@@ -22,8 +23,24 @@ const BY_BOB: u8 = 21;
 /// those whose code nobody holds any more, and answers the ones it left out.
 struct Shelf;
 
+impl confirming_trait::Confirming for Shelf {
+    fn words(_: &QueryCtx, sending: Sending) -> Result<Vec<Said>, Error> {
+        let when = match sending.once_approved {
+            true => "once approved",
+            false => "now",
+        };
+        let words = Words::of("Pages goes back").follows("It keeps what you wrote.");
+        Ok(vec![Said {
+            language: "en".into(),
+            words: words.fact("Takes effect", when),
+        }])
+    }
+}
+
 impl Program for Shelf {
     const NAME: &'static str = "programs";
+    const IMPLEMENTS: Option<::program::implements::Implements> =
+        Some(::program::implements!(Shelf: confirming_trait));
     type Op = programs::Op;
     type Query = programs::Query;
     type Reply = programs::Reply;

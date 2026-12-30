@@ -116,6 +116,32 @@ list of which ops are dangerous.
 
 Match the ops exhaustively, with no `_` arm, so whoever adds an op decides.
 
+## What the card says first
+
+The module reads nothing but the op, so it can name a room by its number and no more. Whoever says yes to many
+ops a day needs what changes, against what stands now, to catch the wrong one among them: which app, from which
+version to which, who has to approve it, by when. Only the program knows that, so it says it itself, as it runs, by the
+trait `confirming` (`crates/traits/confirming`): given the op, it answers in each language it brings a title that says
+what changes, a sentence for each thing that follows, and the facts that tell a right request from a wrong one, each
+under its label. The app shows those first and folds the description's fields under them, whole, so nothing the op holds
+goes unshown. A program without the trait, or without words for this op, leaves the card with the description.
+
+- **Say what the person gets or loses, in their words.** `Pages goes back to an earlier version`, never the op's name, a
+  height or a count of blocks: `in_blocks`, `takes_effect` and `utc_day` turn those into a length of time and a day.
+- **A name alone tells no two things apart.** Whoever made a thing chose what it is called, so what nobody else can have
+  stands beside it: an app's whole id, the program an item is kept in, an account's number where another goes by the same
+  name (`called_apart`).
+- **What nothing says is told to be missing.** Where the op holds something that none of the words say, answer `in_part`,
+  and the fields stand open on the card.
+- **An op that carries another program's op** (a vote, a request) asks that program for the words (`words_of`) and adds
+  what it alone knows, as valset adds whose approval the change waits for. It never words another's op itself. A program
+  that is answering can't be asked back, so what the other needs of it goes with the question (`Sending::block_time`).
+- **An op may name what an earlier step of the same press is about to make.** Its number is nobody's yet, so say it as
+  the new one (`the new account`): the app asks with two numbers in its place and shows only words that are the same for both.
+- The words stand in the crate's `pack/` under `no_network_may_word`, since a person agrees to what they say.
+
+What takes something away or opens a computer still says so in the `warning` module, which holds the op back.
+
 ## Versions
 
 A host describes with the program's current code, whatever height the op
