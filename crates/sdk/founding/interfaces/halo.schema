@@ -4287,6 +4287,10 @@
                 "Slot"
               ],
               [
+                "folders-left/",
+                "String"
+              ],
+              [
                 "p/",
                 "Placement"
               ],

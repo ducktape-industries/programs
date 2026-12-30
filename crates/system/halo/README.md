@@ -106,7 +106,7 @@ Nothing runs on it yet, whichever line it came by. Its page opens as it joins, w
 
 ## Take it back
 
-- **One program off a computer**: `unplace` its slot, whose id `placements` gives. What it was running there stops, and all its owner let it do there ends with it; the files it made on the computer's disk stay.
+- **One program off a computer**: `unplace` its slot, whose id `placements` gives. What it was running there stops, and all its owner let it do there ends with it; the files it made on the computer's disk stay, and it finds them once it is placed there again.
 - **One power off a program**: `unplace`, then `place` with what it may still do.
 - **One command off a program**: `take_back_command`. It stops where it runs, and the rest that was approved stays.
 - **One account off a program**: `change_terms` with it under `remove_callers`.
@@ -143,7 +143,7 @@ What happens to the network itself when the computer that keeps it breaks, and w
 
 ## What is kept
 
-halo keeps the lanes every halo carries, the nodes that list themselves with their own key, what each node's computer can do and why it can't do the rest, whether its owner opened it to everyone, what its owner lets each program do there, how much of it the owner lets the network use and the most its halo can hold that to, the commit, core and protocol its halo says it runs, each program's grants row, optional grants and placers, the coordinators and those of them the network is found by its link through, and the slots with their terms. Each list is set whole by the op that names it, or changed by the op named `change_` after it: that one names only what it adds and takes off, laid on the list as it stands (`src/changed.rs`), so two who each change one at once both have theirs. A key that acts as no account sends only the ops that name the node's own key; every other op refuses it (`src/program.rs`).
+halo keeps the lanes every halo carries, the nodes that list themselves with their own key, what each node's computer can do and why it can't do the rest, whether its owner opened it to everyone, what its owner lets each program do there, how much of it the owner lets the network use and the most its halo can hold that to, the commit, core and protocol its halo says it runs, each program's grants row, optional grants and placers, the coordinators and those of them the network is found by its link through, the slots with their terms, and the folder each program left on a computer it was taken off. Each list is set whole by the op that names it, or changed by the op named `change_` after it: that one names only what it adds and takes off, laid on the list as it stands (`src/changed.rs`), so two who each change one at once both have theirs. A key that acts as no account sends only the ops that name the node's own key; every other op refuses it (`src/program.rs`).
 
 A program's node code rides the program's own wasm as its `halo_call` entry, and a node runs it from the program's live code in programs, so one programs Set moves chain and node code at one height.
 
@@ -161,7 +161,7 @@ A computer that joins a network which answers its own alone has no account yet, 
 
 ## Slots
 
-A slot is a program its computer's owner placed there (`src/place.rs`), within its grants row and what the computer can do, in the folder called what the program is, with its terms. It keeps its id when it is placed again on the same node, and a new slot gets a higher id than every slot before it.
+A slot is a program its computer's owner placed there (`src/place.rs`), within its grants row and what the computer can do, with its terms, in the program's folder on that computer (`src/folders.rs`). That one is called what the program is as it first comes there, and stays the same however often the program is renamed, or taken off and placed again: the slot names it while it stands, and a row of `folders-left/` while none does. The row goes as the computer leaves the list and as the vote clears the program's grants row. A slot keeps its id when it is placed again on the same node, and a new slot gets a higher id than every slot before it.
 
 Its terms are two people's to say. `callers`, whom it answers, is its owner's alone: a new slot names the owner and whom they let in with it. `labels` and `reserved` say which work reaches it, and are the vote's or the program's placers': a new slot takes only a call that names its computer, by the label `node=<key hex>`, until one of them has it take the rest. No owner says that by themselves, since work that names no computer would then go to whoever asked for it first, who could read it and answer it with what they like. So an op that would change both is refused (`set_terms`).
 
@@ -211,7 +211,7 @@ A lane is a name with its wire id, the class its streams are served at most, whe
 
 ## A program that is renamed
 
-A program's rename moves halo's rows for it to its new id: its grants row, optional grants and placers in the rename's block, and its slots a page a block from there (`follow`, which halo books itself), since each node reads its own slot's row. Each slot keeps the folder it ran in (its old name, where it named none), so its node relaunches it over the same local state. Until the last page the new id answers for every slot, moved or not, and the grants row stays readable at the old id for the nodes whose slot has not moved. halo refuses the rename while it already keeps rows for the new id.
+A program's rename moves halo's rows for it to its new id: its grants row, optional grants and placers in the rename's block, and its slots a page a block from there (`follow`, which halo books itself), since each node reads its own slot's row. Each slot keeps the folder it ran in (its old name, where it named none), so its node relaunches it over the same local state, and the folder it left on a computer it is off goes along, for when it is placed there again. Until the last page the new id answers for every slot, moved or not, and the grants row stays readable at the old id for the nodes whose slot has not moved. halo refuses the rename while it already keeps rows for the new id.
 
 ## A computer that leaves the network
 

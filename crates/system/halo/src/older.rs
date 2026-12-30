@@ -56,7 +56,7 @@ pub(crate) fn place_on(
     }
     if folder.is_some() {
         return Err(invalid(
-            "a slot's folder is called what its program is: send folder null",
+            "a program is in the folder it had on that computer, called what the program is where it never was there: send folder null",
         ));
     }
     if held_id(ctx, &node, &program)?.is_some() {

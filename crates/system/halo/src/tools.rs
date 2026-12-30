@@ -127,7 +127,7 @@ impl Described for Ops {
             ),
             op(
                 "Unplace",
-                "Take a program off a computer, by the id of its slot (Placements lists them), with all its owner let it do there: what it was doing there ends and nothing new is handed to it, while what it kept on the computer's disk stays. The computer's owner, its own key, or the program itself, once it has nothing left to do there. One taken away already changes nothing.",
+                "Take a program off a computer, by the id of its slot (Placements lists them), with all its owner let it do there: what it was doing there ends and nothing new is handed to it, while what it kept on the computer's disk stays, and the program finds it there once it is placed again. The computer's owner, its own key, or the program itself, once it has nothing left to do there. One taken away already changes nothing.",
                 Op::Unplace { id: 3 },
             ),
             op(

@@ -4,6 +4,7 @@ mod changed;
 mod commands;
 mod coordinators;
 mod does;
+mod folders;
 mod kept;
 mod may;
 mod older;

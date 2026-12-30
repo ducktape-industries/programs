@@ -25,7 +25,7 @@ use crate::{
     PLACED_FOR, Placement, PlacementId, ProgramGrants, ProgramPlacers, Removed, Running, Runs,
     Slot, TERMS, Unrunnable, Writes, over_a_computer,
 };
-use crate::{may, open_slots, waiting};
+use crate::{folders, may, open_slots, waiting};
 
 pub(crate) const SLOTS: Map<(Vec<u8>, PlacementId), Slot> = Map::new(abi::role::halo::SLOTS);
 pub(crate) const PLACED: Map<(Vec<u8>, PlacementId), Placement> = Map::new("p/");
@@ -87,6 +87,7 @@ pub(crate) fn set_grants(
             )));
         }
         GRANTS.remove(ctx, &program);
+        folders::ends(ctx, &program)?;
         return may::ends(ctx, &program);
     };
     let grants = ordered(grants);
@@ -999,6 +1000,7 @@ pub(crate) fn forget(ctx: &ExecCtx, key: Vec<u8>) -> Result<(), Error> {
     MOST_LENT.remove(ctx, &key);
     SHARES.remove(ctx, &key);
     may::forget(ctx, &key)?;
+    folders::forget(ctx, &key)?;
     RUNS.remove(ctx, &key);
     STARTS_AGAIN.remove(ctx, &key);
     OWNER_GRANTS.remove(ctx, &key);
@@ -1174,8 +1176,12 @@ fn take_slot(ctx: &ExecCtx, node: &[u8], id: PlacementId, program: &str) -> Resu
     LISTED.remove(ctx, &id);
     OWNERS_SLOTS.remove(ctx, &id);
     NODE_OF.remove(ctx, &id);
-    SLOTS.remove(ctx, &(node.to_vec(), id));
-    UNRUNNABLE.remove(ctx, &(node.to_vec(), id));
+    let at = (node.to_vec(), id);
+    if let Some(slot) = SLOTS.get(ctx, &at)? {
+        folders::leave(ctx, slot);
+    }
+    SLOTS.remove(ctx, &at);
+    UNRUNNABLE.remove(ctx, &at);
     open_slots::forget(ctx, program, id);
     may::ends_there(ctx, node, program)
 }
@@ -1222,7 +1228,8 @@ pub(crate) fn follow(ctx: &ExecCtx, to: String) -> Result<(), Error> {
         follow_slot(ctx, &from, &to, node, id)?;
     }
     let may_left = may::follow(ctx, &from, &to)?;
-    if slots_left || may_left {
+    let folders_left = folders::follow(ctx, &from, &to)?;
+    if slots_left || may_left || folders_left {
         return book_itself(ctx, &Op::Follow { program: to });
     }
     GRANTS.remove(ctx, &from);
@@ -1263,6 +1270,7 @@ fn followed(ctx: &ExecCtx, node: &[u8], program: &str) -> Result<(), Error> {
     let Some(from) = FOLLOWING.get(ctx, &program.to_owned())? else {
         return Ok(());
     };
+    folders::follow_there(ctx, &from, program, node)?;
     match PLACED_FOR.get(ctx, &(from.clone(), node.to_owned()))? {
         Some(id) => follow_slot(ctx, &from, program, node.to_owned(), id),
         None => Ok(()),

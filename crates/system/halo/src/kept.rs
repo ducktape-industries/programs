@@ -1,6 +1,7 @@
 //! Every table the program keeps, named in its interface with the row it holds.
 
 use crate::commands::APPROVED_AT;
+use crate::folders::LEFT;
 use crate::may::ALL_SAID;
 use crate::older::{CHAIN_PLACES, FOR_OWNERS, LENT, NODES_SEEDED, OWNERS_SLOTS, SET_ASIDE};
 use crate::open_slots::ALL_NOTED;
@@ -28,6 +29,7 @@ pub(crate) const TABLES: &[Table] = &[
     COORDINATORS.table(),
     OPENS_BY_LINK.table(),
     SLOTS.table(),
+    LEFT.table(),
     PLACED.table(),
     NODE_OF.table(),
     OWNED.table(),

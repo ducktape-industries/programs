@@ -734,6 +734,7 @@ fn a_renamed_program_changes_the_lanes_named_under_the_name_it_had() {
 mod accounts;
 mod again;
 mod commands;
+mod folders;
 mod may;
 mod older;
 mod place;

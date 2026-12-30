@@ -14,8 +14,8 @@ use crate::placements::{
     remove, runs_there, seat, seated, stands, tell, unplaced, voted,
 };
 use crate::{
-    Callers, Capability, Node, Placed, PlacementId, Slot, TERMS, Terms, may, node_label, older,
-    open_slots,
+    Callers, Capability, Node, Placed, PlacementId, Slot, TERMS, Terms, folders, may, node_label,
+    older, open_slots,
 };
 
 /// The computers whose owner opened them to everyone in the network.
@@ -89,8 +89,8 @@ pub(crate) fn stands_with(
         None => Slot {
             id: numbered(ctx, held)?,
             node: listed.key.clone(),
+            folder: folders::taken_up(ctx, &listed.key, &program)?,
             program,
-            folder: None,
             by,
             since: ctx.env().height,
         },
