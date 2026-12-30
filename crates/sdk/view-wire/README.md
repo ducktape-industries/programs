@@ -264,7 +264,7 @@ Only the app knows its windows, who is signed in, and what the person came from.
 | `host.placement` | Where the pane is now. |
 | `host.over_all` | Whether this is the view that stays over every screen, and each time the person calls for it. |
 | `host.pages` | The app's own pages a person may look for by name, such as those of its settings. `notifications` is the one where they choose what may notify them. |
-| `host.show` | One of the app's own places, or a page `host.pages` named. The account's place takes a reader who has none to where one is made, from level 127. |
+| `host.show` | One of the app's own places, or a page `host.pages` named. A host whose `host.guard` checks a face or a finger also has the page `approve-here`, which `host.pages` leaves out: recovery words typed there let this device approve. The account's place takes a reader who has none to where one is made, from level 127. |
 | `host.widget` | A command to a part of the drawn tree: scroll here, take the keyboard. |
 
 At wire level 84 the host keeps one history for each window, across every view in it, and a

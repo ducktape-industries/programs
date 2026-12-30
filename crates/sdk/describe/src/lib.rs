@@ -256,6 +256,25 @@ pub fn around(sentence: String, drawn: &[Value]) -> Vec<Value> {
     line
 }
 
+/// How many characters of one part of a line whoever shows a [`Description`] shows at least. Of a longer part it may show
+/// the beginning and `…`.
+pub const SHOWN: usize = 160;
+
+/// A line whose words are cut into parts that an app shows whole. It sets them one after the other, with nothing between.
+fn whole(line: Vec<Value>) -> Value {
+    let parts = line.into_iter().flat_map(|part| match part {
+        Value::Text(words) => {
+            let letters: Vec<char> = words.chars().collect();
+            let pieces = letters.chunks(SHOWN);
+            pieces
+                .map(|piece| Value::Text(piece.iter().collect()))
+                .collect()
+        }
+        drawn => vec![drawn],
+    });
+    Value::List(parts.collect())
+}
+
 pub fn field(label: &str, value: Value) -> Field {
     Field {
         label: label.into(),
@@ -304,8 +323,7 @@ impl Description {
     /// what happens, the others what follows from it ([`say!`]). An op that takes nothing away
     /// answers the empty description.
     pub fn warning<'a>(said: impl IntoIterator<Item = (&'a str, Vec<Vec<Value>>)>) -> Description {
-        let lines =
-            |lines: Vec<Vec<Value>>| Value::List(lines.into_iter().map(Value::List).collect());
+        let lines = |lines: Vec<Vec<Value>>| Value::List(lines.into_iter().map(whole).collect());
         Description {
             title: String::new(),
             fields: said

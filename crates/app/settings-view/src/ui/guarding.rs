@@ -30,7 +30,11 @@ pub(super) fn section(
             std::iter::once(off).chain(first).collect()
         }
         Stage::On(check) => vec![switch(view, check, true, true, cx, ladder, theme)],
-        Stage::Beside(check) => vec![beside(view, check, cx, ladder, theme)],
+        Stage::Beside(check) => {
+            let asks = beside(view, check, cx, ladder, theme);
+            let words = (view.words_approve()).then(|| by_words(cx, ladder, theme));
+            std::iter::once(asks).chain(words).collect()
+        }
         Stage::Elsewhere => {
             let nothing_here = said(say!(nothing_here_can_check).into(), ladder, theme);
             let line = row(format!("{ID}/elsewhere"), ladder, theme).child(nothing_here);
@@ -74,13 +78,34 @@ fn way_back(cx: &mut Context<Settings>, ladder: &Ladder, theme: &Theme) -> AnyEl
         ladder,
         theme,
         make,
-    )
-    .kind(Kind::Outline);
+    );
+    words_row(say!(write_these_down_first), make, ladder, theme)
+}
+
+/// What a device that is none of the keys has where no other one is at hand.
+fn by_words(cx: &mut Context<Settings>, ladder: &Ladder, theme: &Theme) -> AnyElement {
+    let types = cx.listener(|v: &mut Settings, _: &ClickEvent, _, cx| v.approve_here_by_words(cx));
+    let types = design::button(
+        format!("{ID}/words/type"),
+        say!(type_recovery_words),
+        ladder,
+        theme,
+        types,
+    );
+    words_row(say!(no_other_device_at_hand), types, ladder, theme)
+}
+
+fn words_row(
+    about: impl Into<String>,
+    button: impl IntoElement,
+    ladder: &Ladder,
+    theme: &Theme,
+) -> AnyElement {
     let title = design::row_title(say!(recovery_words), ladder, theme);
-    let about = said(say!(write_these_down_first).into(), ladder, theme);
+    let about = said(about.into(), ladder, theme);
     row(format!("{ID}/words"), ladder, theme)
         .child(design::row_words(title).child(about))
-        .child(make)
+        .child(button)
         .into_any_element()
 }
 

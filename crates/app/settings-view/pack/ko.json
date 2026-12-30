@@ -559,6 +559,10 @@
     "No invite of yours stands unused.",
     "쓰이지 않은 내 초대가 없습니다."
   ],
+  "no_other_device_at_hand": [
+    "No other device at hand? Type your recovery words once, and this device approves as you from then on.",
+    "곁에 다른 기기가 없으면 복구 단어를 한 번 입력하세요. 그러면 앞으로 이 기기에서도 내 이름으로 승인할 수 있습니다."
+  ],
   "no_other_invite_of_yours": [
     "No other invite of yours stands unused.",
     "쓰이지 않은 내 다른 초대가 없습니다."
@@ -955,6 +959,10 @@
     "Type {name} to confirm",
     "확인하려면 {name, particle, 을/를} 입력하세요"
   ],
+  "type_recovery_words": [
+    "Type recovery words",
+    "복구 단어 입력"
+  ],
   "unregistered_key": [
     "Unregistered key",
     "등록되지 않은 키"
@@ -980,8 +988,8 @@
     "내 새 항목마다 연결되는 정책입니다. ‘물려받기’로 둔 줄은 더 넓은 범위의 것을 따릅니다."
   ],
   "what_is_done_without_asking": [
-    "What is done without asking you.",
-    "나에게 묻지 않고 할 일을 정합니다."
+    "How you approve, and what is done without asking you.",
+    "내가 승인하는 방법과, 나에게 묻지 않고 할 일을 정합니다."
   ],
   "what_it_is": [
     "Your account, its keys, whom it blocks, what is done without asking you, what rings you, the agents it manages, your policies, and invites.",

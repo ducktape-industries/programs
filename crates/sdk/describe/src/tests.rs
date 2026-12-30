@@ -295,6 +295,26 @@ fn a_module_is_asked_to_tell_and_only_one_built_before_that_to_describe() {
 }
 
 #[test]
+fn a_long_sentence_of_a_warning_is_shown_to_its_end() {
+    let sentence = "Mac에서는 집 네트워크에도 접속할 수 있습니다. ".repeat(20);
+    let warned = Description::warning([("ko", vec![say![Value::Account(7), sentence.as_str()]])]);
+    let Value::List(lines) = &warned.fields[0].value else {
+        panic!("{warned:?}");
+    };
+    let [Value::List(parts)] = lines.as_slice() else {
+        panic!("{lines:?}");
+    };
+    let [Value::Account(7), words @ ..] = parts.as_slice() else {
+        panic!("{parts:?}");
+    };
+    let shown = words.iter().map(|part| match part {
+        Value::Text(text) => text.chars().take(SHOWN).collect::<String>(),
+        other => panic!("{other:?}"),
+    });
+    assert_eq!(shown.collect::<String>(), sentence);
+}
+
+#[test]
 fn a_warning_says_what_happens_then_what_follows_in_each_language_by_its_tag() {
     let warned = Description::warning([
         (

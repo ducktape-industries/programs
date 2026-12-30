@@ -1192,11 +1192,16 @@ pub enum Place {
     MicrophoneSettings,
     /// The host's own Add a device: another device approved onto the reader's account.
     AddDevice,
-    /// A page `host.pages` named, by its key; refused `unknown_request` where the host names none so.
+    /// A page `host.pages` named, by its key, or [`Place::APPROVE_HERE`]; refused `unknown_request` where the host has
+    /// none so.
     Page(String),
 }
 
 impl Place {
+    /// The page on which the person's recovery words make the key of `op.guard` one of those their account asks for. A
+    /// host whose `host.guard` checks a face or a finger has it, and `host.pages` leaves it out, since it means something
+    /// only to a person whose account has guards and whose device isn't one.
+    pub const APPROVE_HERE: &str = "approve-here";
     pub const ADD_DEVICE_SINCE_LEVEL: u32 = 19;
 }
 /// `host.widget`: a command on the mounted tree. It names typed element ids the tree is drawn

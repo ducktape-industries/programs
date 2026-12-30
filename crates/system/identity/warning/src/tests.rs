@@ -1,4 +1,4 @@
-use describe::{Description, Field, Value};
+use describe::{Description, Field, SHOWN, Value};
 use identity_contract::{AccountNumber, Holder, NamedOp, Op, ResourceAddress, Rights, Script};
 
 use super::{PACK, warning};
@@ -181,9 +181,6 @@ fn who_lets_someone_act_as_them_reads_who_can_and_who_decides_for_an_agent() {
     );
 }
 
-/// How much of one part of a line the app draws: it cuts what is longer.
-const DRAWN_WHOLE: usize = 160;
-
 #[test]
 fn every_op_somebody_entrusts_stays_on_the_card_however_many_there_are() {
     let program = "ducktape-industries/forge";
@@ -211,7 +208,34 @@ fn every_op_somebody_entrusts_stays_on_the_card_however_many_there_are() {
         });
         for part in parts {
             let Value::Text(text) = part else { continue };
-            assert!(text.chars().count() <= DRAWN_WHOLE, "{text}");
+            assert!(text.chars().count() <= SHOWN, "{text}");
+        }
+    }
+}
+
+#[test]
+fn who_turns_guards_on_or_off_reads_how_many_keys_then_which() {
+    let (mine, words) = (vec![1; 32], vec![2; 32]);
+    let one = vec![mine.clone()];
+    let both = vec![mine, words];
+    for guards in [true, false] {
+        for (keys, english) in [(&one, "This key can"), (&both, "These 2 keys can")] {
+            let keys = keys.clone();
+            let told = warning(&Op::SetGuards {
+                keys: keys.clone(),
+                guards,
+            });
+            assert!(told.fields.len() > 1);
+            for field in &told.fields {
+                let named = vec!["key 32"; keys.len()].join(", ");
+                let lines = lines_of(field);
+                assert!(lines[0].ends_with(&format!(": {named}")), "{}", lines[0]);
+                assert!(
+                    field.label != "en" || lines[0].starts_with(english),
+                    "{}",
+                    lines[0]
+                );
+            }
         }
     }
 }

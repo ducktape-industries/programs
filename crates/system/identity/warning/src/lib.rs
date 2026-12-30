@@ -67,16 +67,17 @@ pub fn warning(op: &Op) -> Description {
         }),
         Op::AddGuard {
             consent, beside, ..
-        } => guards(std::iter::once(&consent.key).chain(beside)),
-        Op::SetGuards { keys, guards: true } => guards(keys.iter()),
+        } => guards(std::iter::once(&consent.key).chain(beside).collect()),
+        Op::SetGuards { keys, guards: true } => guards(keys.iter().collect()),
         Op::SetGuards {
             keys,
             guards: false,
         } => said(|| {
+            let count = keys.len();
             [
                 around(
-                    say!(keys_can_no_longer_approve_as_you, keys = DRAWN),
-                    &by_key(keys.iter()),
+                    say!(keys_can_no_longer_approve_as_you, count, keys = DRAWN),
+                    &by_key(keys),
                 ),
                 vec![Value::text(say!(after_the_last_any_key_does))],
             ]
@@ -146,11 +147,12 @@ pub fn warning(op: &Op) -> Description {
     }
 }
 
-fn guards<'a>(keys: impl Iterator<Item = &'a Vec<u8>>) -> Description {
+fn guards(keys: Vec<&Vec<u8>>) -> Description {
+    let count = keys.len();
     let keys = by_key(keys);
     said(|| {
         [
-            around(say!(keys_can_approve_as_you, keys = DRAWN), &keys),
+            around(say!(keys_can_approve_as_you, count, keys = DRAWN), &keys),
             vec![Value::text(say!(only_keys_like_this_do_from_now_on))],
             vec![Value::text(say!(losing_them_all_is_for_good))],
         ]
@@ -176,8 +178,8 @@ fn by_name(accounts: &[AccountNumber]) -> Vec<Value> {
     one_by_one(accounts.iter().map(|account| Value::Account(*account)))
 }
 
-fn by_key<'a>(keys: impl Iterator<Item = &'a Vec<u8>>) -> Vec<Value> {
-    one_by_one(keys.map(|key| Value::Key(key.clone())))
+fn by_key<'a>(keys: impl IntoIterator<Item = &'a Vec<u8>>) -> Vec<Value> {
+    one_by_one(keys.into_iter().map(|key| Value::Key(key.clone())))
 }
 
 /// Each a part of its line, since an app cuts a part that is long and never leaves one out.

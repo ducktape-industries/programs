@@ -67,7 +67,9 @@ answers the empty
 description; one that does answers `Description::warning`: for each language, by
 its tag and with `en` among them, a first line that says what happens and lines
 that say what follows from it. An account, a key or a program in a line is a
-part of its own (`say!`), and the app shows it by the name it knows it by. The
+part of its own (`say!`), and the app shows it by the name it knows it by. An
+app shows at least `SHOWN` characters of a part, so `Description::warning` cuts a
+longer sentence into several, and it is read to its end. The
 lines of a program of ours stand in that crate's `pack/`, so a language is added
 by its file (`crates/system/identity/warning`).
 

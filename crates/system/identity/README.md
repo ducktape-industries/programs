@@ -234,8 +234,11 @@ called anything else is a device's key here, which agrees with no other key's re
 that signs only once they were checked, by a face, a fingerprint, a passkey or words on paper. Their app makes the key
 and puts it on, by the switch at the top of `duck://example-0a1b2c3d/programs/approvals`: give them that link, since it
 isn't yours to send. The switch wants recovery words or a passkey first, and makes those guards too. Another device of
-theirs asks there to be one as well, as a request that a guard they have already signs. From an account's first guard
-on, the network refuses this from every other key of it, whichever computer or program sent it:
+theirs asks there to be one as well, as a request that a guard they have already signs. On a phone or a Mac they can
+type their recovery words there instead, which asks no other device. That is the way back for somebody who enrolled
+another face or finger and can no longer approve: the device's key ended with that, and the words let its new one in.
+From an account's first guard on, the network refuses this from every other key of it, whichever computer or program
+sent it:
 
 | What | Ops |
 |---|---|

@@ -243,6 +243,19 @@ impl Settings {
         cx.host().notify::<HostShow>(page);
     }
 
+    /// Whether words on paper are one of the keys that ask for the reader, so that they can let a device in.
+    pub(crate) fn words_approve(&self) -> bool {
+        let words = self.guarding.words.ready();
+        let guards = self.guarding.guards();
+        words.is_some_and(|words| guards.iter().any(|guard| words.contains(&guard.key)))
+    }
+
+    /// Opens the app's own page for the words, which no view may see.
+    pub(crate) fn approve_here_by_words(&mut self, cx: &mut Context<Self>) {
+        let page = Place::Page(Place::APPROVE_HERE.to_owned());
+        cx.host().notify::<HostShow>(page);
+    }
+
     fn send_guarding(
         &mut self,
         sent: impl Future<Output = Ended> + 'static,

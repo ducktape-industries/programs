@@ -48,12 +48,12 @@
     "{key} 키로는 더 이상 이 계정으로 서명할 수 없습니다."
   ],
   "keys_can_approve_as_you": [
-    "{keys} can approve requests and add devices as you",
-    "이제 {keys} 키로 내 이름으로 요청을 승인하고 기기를 추가할 수 있습니다"
+    "{count, plural, one {This key} other {These # keys}} can approve requests and add devices as you: {keys}",
+    "이제 키 {count}개로 내 이름으로 요청을 승인하고 기기를 추가할 수 있습니다: {keys}"
   ],
   "keys_can_no_longer_approve_as_you": [
-    "{keys} can no longer approve requests or add devices as you",
-    "이제 {keys} 키로는 내 이름으로 요청을 승인하거나 기기를 추가할 수 없습니다"
+    "{count, plural, one {This key} other {These # keys}} can no longer approve requests or add devices as you: {keys}",
+    "이제 키 {count}개로는 내 이름으로 요청을 승인하거나 기기를 추가할 수 없습니다: {keys}"
   ],
   "link_lets_anyone_do_more": [
     "Whoever gets the link reads this and may do more with it, with no account",

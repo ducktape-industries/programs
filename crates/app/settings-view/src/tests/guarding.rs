@@ -302,6 +302,25 @@ fn another_device_asks_to_approve_too_and_waits_for_one_that_does() {
 }
 
 #[test]
+fn with_no_other_device_at_hand_the_words_that_approve_are_typed_on_the_apps_own_page() {
+    let here = Some(checks_by(PersonCheck::Face, None));
+    let types = format!("{GUARD}/words/type");
+    for touch in [false, true] {
+        let keys = [everyday(), face(), words()];
+        let mut cx = opened(here.clone(), &keys, &[face(), words()], touch);
+        tap(&mut cx, &types);
+        let page = Place::Page("approve-here".into());
+        assert_eq!(cx.host().requests::<HostShow>(), [page]);
+        assert!(sent(&cx).is_empty());
+        let cx = opened(here.clone(), &keys, &[face()], touch);
+        assert!(
+            cx.find(&types).is_none(),
+            "words made later approve nothing"
+        );
+    }
+}
+
+#[test]
 fn where_nothing_checks_a_person_it_says_which_keys_approve_and_offers_no_press() {
     for here in [None, Some(GuardHere::default())] {
         let cx = opened(here, &[everyday(), face()], &[face()], false);

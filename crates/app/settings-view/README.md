@@ -26,15 +26,20 @@ with the way to them. A person deletes their own account there: one `RevokeMany`
 they manage that still stand, the computers' accounts they manage, whose votes they cast, then the
 person. The dialog says how many of each and takes it only once their name is typed.
 
-Approvals is what is done as a person without their yes, so an agent's account has none. Auto approvals, its first
-part, is identity's `AgreeAhead`: whatever those on its list ask of the person is done at once, as them. The person
-adds people and agents one at a time, found by name, and each counts by itself, their own agents too: an agent under
-somebody listed is covered only once it is added. Adding one sends `AgreeAheadTo` with that account alone, which the
-app says by name before they sign; whoever is listed stays as they are, so that no press for another brings back one
-that stopped counting. A request of an agent the person knows offers the same (approvals-view). The switch says
-whether anybody is listed. Off, it opens the list to add from; on, it sends `AskMeAgain`. "Ask me again" beside one
-sends `TakeBack` with no ops: they are off the list, and what was entrusted to them ends too. Either is one press and
-asks nothing.
+Approvals is how a person says yes, and what is done as them without it, so an agent's account has none. Its first part
+is whether approving takes their face, finger or passkey (`src/guarding.rs`): which keys of their account ask for them
+is identity's `Guards`, and how this device checks them is the app's `host.guard`. Turning it on wants recovery words or
+a passkey first. A device that can check them and isn't one of those keys asks another to let it in, a request like any
+other, or takes the recovery words, where they are a guard, on the app's own page (`Place::APPROVE_HERE`).
+
+Auto approvals, below it, is identity's `AgreeAhead`: whatever those on its list ask of the person is done at once, as
+them. The person adds people and agents one at a time, found by name, and each counts by itself, their own agents too:
+an agent under somebody listed is covered only once it is added. Adding one sends `AgreeAheadTo` with that account
+alone, which the app says by name before they sign; whoever is listed stays as they are, so that no press for another
+brings back one that stopped counting. A request of an agent the person knows offers the same (approvals-view). The
+switch says whether anybody is listed. Off, it opens the list to add from; on, it sends `AskMeAgain`. "Ask me again"
+beside one sends `TakeBack` with no ops: they are off the list, and what was entrusted to them ends too. Either is one
+press and asks nothing.
 
 Under "Always allowed" stands whom they entrusted single ops to (`Entrusted`): an account a row, with the ops it
 may send as them and one press that takes them all back, sent with no question asked, since taking back
