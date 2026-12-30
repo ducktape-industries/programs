@@ -1,11 +1,11 @@
-//! Histories drawn from a fixed sequence, read by their places and read whole: both say the same of
-//! every two or three commits, whatever was merged, rebased, squashed, let go of, came back or came
-//! without its parents, and whichever of them another open change stood at.
+//! Histories drawn from a fixed sequence, read by their places and read whole: both say the same of every two or
+//! three commits, and both start a merge from what its sides share, whatever was merged, rebased, squashed, let go
+//! of, came back or came without its parents, and whichever of them another open change stood at.
 use std::cmp::Reverse;
 use std::collections::{BTreeMap, BTreeSet};
 
-use gitcore::walk::{commits, is_ancestor, merge_bases, squash_bases};
-use gitcore::{Hash, Link, Objects, Oid};
+use gitcore::walk::{Verdict, commits, is_ancestor, merge_bases, squash_bases};
+use gitcore::{Hash, Oid};
 use program::{ExecCtx, MockHost, Work};
 
 use super::{Reads, Shortened};
@@ -186,9 +186,7 @@ impl Drawn {
         }
         let commits = {
             let ctx = ctx(&self.whole);
-            let history =
-                ThroughSquashes::between(ObjectStore::new(&ctx), &[one], &[other], WALK).unwrap();
-            brought(&self.whole, &history, one, other)
+            brought(&self.whole, &merging(&ctx, one, other), one, other)
         };
         if commits.is_empty() {
             return;
@@ -275,17 +273,40 @@ impl Drawn {
         }
     }
 
-    fn reached(&self, tips: &[Oid], reads: Reads) -> Vec<Oid> {
+    fn reached(&self, tips: &[Oid], reads: Reads) -> BTreeSet<Oid> {
+        self.reached_through(&BTreeSet::new(), tips, reads)
+    }
+
+    fn reached_through(
+        &self,
+        squashed: &BTreeSet<Oid>,
+        tips: &[Oid],
+        reads: Reads,
+    ) -> BTreeSet<Oid> {
         let whole = ctx(&self.whole);
-        let history = Shortened::whole(ObjectStore::new(&whole), reads);
+        let store = ObjectStore::new(&whole);
+        let history = Shortened::whole(store.clone(), reads);
         let mut left = tips.to_vec();
         let mut reached = BTreeSet::new();
         while let Some(id) = left.pop() {
-            if reached.insert(id) {
-                left.extend(history.parents(&id).unwrap());
+            if !reached.insert(id) {
+                continue;
             }
+            let parents = history.parents(&id).unwrap();
+            let begins_its_history = parents.is_empty();
+            if begins_its_history {
+                continue;
+            }
+            let made = store.made_of(&id).unwrap().into_iter();
+            left.extend(made.filter(|made| squashed.contains(made)));
+            left.extend(parents);
         }
-        reached.into_iter().collect()
+        reached
+    }
+
+    fn held_by(&self, tips: &[Oid]) -> Vec<Oid> {
+        let held = self.reached(tips, Reads::ForAMerge);
+        held.into_iter().collect()
     }
 
     fn grows(&mut self, parents: &[Oid]) -> Oid {
@@ -329,7 +350,7 @@ impl Drawn {
 
     fn lets_go(&mut self, percent: usize) -> Vec<Oid> {
         let tips: Vec<Oid> = (0..4).map(|_| self.any()).collect();
-        self.commits = self.reached(&tips, Reads::ForAMerge);
+        self.commits = self.held_by(&tips);
         let mut gone = self.no_longer_reached();
         gone.truncate(gone.len() * percent / 100);
         for host in [&self.placed, &self.whole] {
@@ -362,7 +383,7 @@ impl Drawn {
             }
         }
         let tips = [&self.commits[..], &[tip]].concat();
-        self.commits = self.reached(&tips, Reads::ForAMerge);
+        self.commits = self.held_by(&tips);
     }
 
     fn lacks_a_place(&self, commit: &Oid) -> bool {
@@ -380,40 +401,98 @@ impl Drawn {
             let by_places = told(&self.placed, three);
             assert_eq!(by_places, told(&self.whole, three), "{three:?}");
             self.squashes_read_alike(three[0], three[1]);
+            for host in [&self.placed, &self.whole] {
+                self.merges_from_what_both_hold(host, three[0], three[1]);
+            }
+        }
+    }
+
+    #[track_caller]
+    fn merges_from_what_both_hold(&self, host: &MockHost, one: Oid, other: Oid) {
+        let ctx = ctx(host);
+        let history = merging(&ctx, one, other);
+        let of_theirs = self.reached(&[one, other], Reads::ForAMerge);
+        let bases = merge_bases(&history, &[one], &other, WALK).unwrap();
+        let sides = Sides {
+            of_theirs: &of_theirs,
+            these: &[one],
+            other: &other,
+        };
+        self.are_what_both_hold(&bases, &sides, &of_theirs);
+        let mut seen = BTreeSet::new();
+        let mut left = vec![bases];
+        while let Some(mut these) = left.pop() {
+            these.sort_by_key(|id| (drawn_at(id) / 2, *id));
+            for (before, other) in these.iter().enumerate().skip(1) {
+                let older = merge_bases(&history, &these[..before], other, WALK).unwrap();
+                let sides = Sides {
+                    these: &these[..before],
+                    other,
+                    ..sides
+                };
+                self.are_what_both_hold(&older, &sides, &BTreeSet::new());
+                if seen.insert(older.clone()) {
+                    left.push(older);
+                }
+            }
+        }
+    }
+
+    #[track_caller]
+    fn are_what_both_hold(&self, bases: &[Oid], sides: &Sides, all_through: &BTreeSet<Oid>) {
+        let shared = |squashed: &BTreeSet<Oid>| {
+            let these = self.reached_through(squashed, sides.these, Reads::ForAMerge);
+            let other = self.reached_through(squashed, &[*sides.other], Reads::ForAMerge);
+            &these & &other
+        };
+        let held_by_both = shared(sides.of_theirs);
+        let beneath = self.reached_through(sides.of_theirs, bases, Reads::ForAMerge);
+        assert!(bases.iter().all(|base| held_by_both.contains(base)));
+        assert!(shared(all_through).is_subset(&beneath), "{bases:?}");
+        for base in bases {
+            let others: Vec<Oid> = bases.iter().copied().filter(|id| id != base).collect();
+            assert!(!self.reached(&others, Reads::ForAMerge).contains(base));
         }
     }
 
     #[track_caller]
     fn squashes_read_alike(&self, one: Oid, other: Oid) {
-        let by_places = squashed_from(&self.placed, one, other);
-        let whole = squashed_from(&self.whole, one, other);
-        if by_places == whole {
-            return;
-        }
-        assert!(self.merges, "{one:?} {other:?} {by_places:?} {whole:?}");
-        for bases in [by_places, whole] {
-            self.is_a_base(one, other, &bases);
-        }
+        let by_places = self.landed_by_its_tree(&self.placed, one, other);
+        let whole = self.landed_by_its_tree(&self.whole, one, other);
+        let alike = by_places == whole;
+        assert!(alike || self.merges, "{by_places:?} {whole:?}");
     }
 
     #[track_caller]
-    fn is_a_base(&self, one: Oid, other: Oid, bases: &[Oid]) {
-        let ctx = ctx(&self.whole);
-        let merge =
-            ThroughSquashes::between(ObjectStore::new(&ctx), &[one], &[other], WALK).unwrap();
-        let theirs = commits(&merge, &[one], &[other], WALK).unwrap();
-        let landed = commits(&merge, &[other], &[one], WALK).unwrap();
+    fn landed_by_its_tree(&self, host: &MockHost, one: Oid, other: Oid) -> Option<Oid> {
+        let ctx = ctx(host);
+        let history = merging(&ctx, one, other);
+        let bases = squash_bases(&history, &one, &other, WALK).unwrap();
+        if bases == merge_bases(&history, &[one], &other, WALK).unwrap() {
+            return None;
+        }
+        let [base] = bases[..] else {
+            panic!("{one:?} {other:?} {bases:?}")
+        };
+        let theirs = commits(&history, &[one], &[other], WALK).unwrap();
+        let landed = commits(&history, &[other], &[one], WALK).unwrap();
         let landed: Vec<Oid> = landed.iter().map(|id| self.tree_of(id)).collect();
-        let landed_by_its_tree = matches!(
-            bases,
-            [base] if theirs.contains(base) && landed.contains(&self.tree_of(base))
-        );
-        let held_by_both = merge_bases(&merge, &[one], &other, WALK).unwrap();
-        assert!(
-            landed_by_its_tree || bases == held_by_both,
-            "{one:?} {other:?} {bases:?}"
-        );
+        assert!(theirs.contains(&base), "{one:?} {other:?} {base:?}");
+        assert!(landed.contains(&self.tree_of(&base)), "{base:?}");
+        Some(base)
     }
+}
+
+/// Two sides of a merge, and the commits of theirs a squash leads back to.
+#[derive(Clone, Copy)]
+struct Sides<'a> {
+    of_theirs: &'a BTreeSet<Oid>,
+    these: &'a [Oid],
+    other: &'a Oid,
+}
+
+fn merging(ctx: &ExecCtx, one: Oid, other: Oid) -> ThroughSquashes<'_> {
+    ThroughSquashes::between(ObjectStore::new(ctx), &[one], &[other], WALK).unwrap()
 }
 
 /// What two or three commits are to each other.
@@ -421,39 +500,13 @@ impl Drawn {
 struct Told {
     compared: Vec<Option<Apart>>,
     only_in_the_first: BTreeSet<Oid>,
-    held_by_both: Vec<Oid>,
-    under_those: BTreeSet<Vec<Oid>>,
     brought: Vec<Vec<u8>>,
-    met_on_the_third: Vec<(Oid, bool)>,
+    all_shared_is_in_the_third: bool,
 }
 
 fn squashed_from(host: &MockHost, one: Oid, other: Oid) -> Vec<Oid> {
     let ctx = ctx(host);
-    let store = ObjectStore::new(&ctx);
-    let merge = ThroughSquashes::between(store, &[one], &[other], WALK).unwrap();
-    squash_bases(&merge, &one, &other, WALK).unwrap()
-}
-
-fn older_ones_their_merge_starts_from(
-    history: &ThroughSquashes<'_>,
-    these: &[Oid],
-) -> BTreeSet<Vec<Oid>> {
-    let by_age = |id: &Oid| match history.link(id).unwrap() {
-        Some(Link::Commit(commit)) => (commit.time, *id),
-        other => panic!("{other:?}"),
-    };
-    let mut under = BTreeSet::new();
-    let mut left = vec![these.to_vec()];
-    while let Some(mut these) = left.pop() {
-        these.sort_by_key(by_age);
-        for (before, id) in these.iter().enumerate().skip(1) {
-            let shared = merge_bases(history, &these[..before], id, WALK).unwrap();
-            if under.insert(shared.clone()) {
-                left.push(shared);
-            }
-        }
-    }
-    under
+    squash_bases(&merging(&ctx, one, other), &one, &other, WALK).unwrap()
 }
 
 fn told(host: &MockHost, [one, other, third]: [Oid; 3]) -> Told {
@@ -464,21 +517,15 @@ fn told(host: &MockHost, [one, other, third]: [Oid; 3]) -> Told {
     let left_out = |id: &Oid| git.left_out(id);
     let compared = apart(&git, left_out, other, sides, WALK).unwrap();
     let only = commits(&git, &[one], &[other], WALK).unwrap();
-    let merge = ThroughSquashes::between(store.clone(), &[one], &[other], WALK).unwrap();
-    let held_by_both = merge_bases(&merge, &[one], &other, WALK).unwrap();
-    let under_those = older_ones_their_merge_starts_from(&merge, &held_by_both);
-    let brought = brought(host, &merge, one, other);
+    let brought = brought(host, &merging(&ctx, one, other), one, other);
     let three = ThroughSquashes::between(store, &[one, other], &[third], WALK).unwrap();
-    let met = merge_bases(&three, &[one], &other, WALK).unwrap();
-    let landed =
-        |met: &Oid| is_ancestor(&three, met, &third, WALK).unwrap() == gitcore::walk::Verdict::Yes;
+    let shared = merge_bases(&three, &[one], &other, WALK).unwrap();
+    let in_the_third = |id: &Oid| is_ancestor(&three, id, &third, WALK).unwrap() == Verdict::Yes;
     Told {
         compared,
         only_in_the_first: only.into_iter().collect(),
-        held_by_both,
-        under_those,
         brought,
-        met_on_the_third: met.iter().map(|id| (*id, landed(id))).collect(),
+        all_shared_is_in_the_third: shared.iter().all(in_the_third),
     }
 }
 
@@ -530,32 +577,112 @@ fn a_place_counts_each_commit_its_own_holds_once() {
     }
 }
 
-#[test]
-fn a_merges_place_costs_what_it_brings_however_often_its_branch_took_main_in() {
-    let nothing = Shape {
-        commits: 0,
-        ..MIXED
-    };
-    let [few, many] = [10, 300].map(|times| {
+/// A branch that took main in again and again, and main some commits after the last time.
+struct LongLived {
+    drawn: Drawn,
+    branch: Oid,
+    taken_last: Oid,
+    main: Oid,
+}
+
+impl LongLived {
+    fn that_took_main_in(times: usize) -> LongLived {
+        let nothing = Shape {
+            commits: 0,
+            ..MIXED
+        };
         let mut drawn = Drawn::of(nothing, 0);
-        let mut main = drawn.grows(&[]);
-        let mut branch = drawn.grows_by(10, main);
+        let mut taken_last = drawn.grows(&[]);
+        let mut branch = drawn.grows_by(10, taken_last);
         for _ in 0..times {
-            main = drawn.grows_by(5, main);
-            branch = drawn.grows(&[branch, main]);
+            taken_last = drawn.grows_by(5, taken_last);
+            branch = drawn.grows(&[branch, taken_last]);
         }
-        main = drawn.grows_by(5, main);
-        drawn.place();
-        let merge = drawn.grows(&[branch, main]);
-        drawn.placed.borrow_mut().work = Work::default();
-        drawn.place_under(&[merge]);
-        let work = drawn.placed.borrow().work;
+        let main = drawn.grows_by(5, taken_last);
+        LongLived {
+            drawn,
+            branch,
+            taken_last,
+            main,
+        }
+    }
+}
+
+impl Drawn {
+    fn rows_read_by(&self, act: impl FnOnce()) -> u64 {
+        self.placed.borrow_mut().work = Work::default();
+        act();
+        let work = self.placed.borrow().work;
         work.gets + work.scanned
-    });
+    }
+
+    #[track_caller]
+    fn rows_to_merge(&self, [ours, theirs]: [Oid; 2], base: Oid) -> u64 {
+        self.place();
+        self.rows_read_by(|| {
+            let ctx = ctx(&self.placed);
+            let store = ObjectStore::new(&ctx);
+            let history = ThroughSquashes::between(store, &[], &[ours, theirs], WALK).unwrap();
+            let bases = merge_bases(&history, &[ours], &theirs, WALK).unwrap();
+            assert_eq!(bases, [base]);
+        })
+    }
+}
+
+#[track_caller]
+fn costs_no_more([few, many]: [u64; 2]) {
     assert!(
         many <= few + ROWS_OF_A_LONGER_WAY_DOWN,
-        "{few} rows where the branch took main in 10 times, {many} where it did 300 times"
+        "{few} rows after 10, {many} after 300"
     );
+}
+
+#[test]
+fn a_merges_place_costs_what_it_brings_however_often_its_branch_took_main_in() {
+    costs_no_more([10, 300].map(|times| {
+        let mut long = LongLived::that_took_main_in(times);
+        long.drawn.place();
+        let merge = long.drawn.grows(&[long.branch, long.main]);
+        long.drawn.rows_read_by(|| long.drawn.place_under(&[merge]))
+    }));
+}
+
+#[test]
+fn a_merge_of_main_costs_what_main_gained_however_often_the_branch_took_it_in() {
+    costs_no_more([10, 300].map(|times| {
+        let long = LongLived::that_took_main_in(times);
+        let sides = [long.branch, long.main];
+        long.drawn.rows_to_merge(sides, long.taken_last)
+    }));
+}
+
+#[test]
+fn a_merge_into_a_line_that_took_a_long_lived_branch_in_costs_what_it_brings() {
+    costs_no_more([10, 300].map(|times| {
+        let mut long = LongLived::that_took_main_in(times);
+        let line = long.drawn.grows_by(3, long.taken_last);
+        let line = long.drawn.grows(&[line, long.branch]);
+        let short = long.drawn.grows_by(3, long.taken_last);
+        long.drawn.rows_to_merge([line, short], long.taken_last)
+    }));
+}
+
+#[test]
+fn a_squash_costs_a_merge_no_more_where_its_branch_stood_on_a_long_one_that_is_open() {
+    costs_no_more([10, 300].map(|commits| {
+        let mut long = LongLived::that_took_main_in(1);
+        let open = long.drawn.grows_by(commits, long.taken_last);
+        let first = long.drawn.commits.len();
+        long.drawn.grows_by(3, open);
+        let made = MadeFrom {
+            rebased: None,
+            commits: long.drawn.commits[first..].iter().map(key).collect(),
+        };
+        let squash = id(long.drawn.commits.len());
+        long.drawn.hold(vec![long.main], id(5_000), Some(made));
+        let sides = [long.branch, squash];
+        long.drawn.rows_to_merge(sides, long.taken_last)
+    }));
 }
 
 #[test]

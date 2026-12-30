@@ -272,7 +272,7 @@ impl Placing<'_> {
         let of_git: Vec<Oid> = (sides.iter().copied())
             .filter(|side| commit.parents.contains(side))
             .collect();
-        let named = self.named_by(id)?;
+        let named = self.store.made_of(id)?;
         let Some(for_a_merge) = self.brought(Reads::ForAMerge, &sides, named, &below)? else {
             return Ok(None);
         };
@@ -306,14 +306,6 @@ impl Placing<'_> {
         })
     }
 
-    fn named_by(&self, id: &Oid) -> gitcore::Result<Vec<Oid>> {
-        let made = self.store.made_from(id)?;
-        let named = made.iter().flat_map(|made| &made.commits);
-        named
-            .map(|named| Oid::from_bytes(id.hash(), named))
-            .collect()
-    }
-
     fn brought(
         &self,
         reads: Reads,
@@ -325,14 +317,18 @@ impl Placing<'_> {
         onto.walk(sides)?;
         let mut new = onto.new_ones();
         let commits = new.len() as u64;
-        let taken_in = sides.iter().copied().filter(|side| new.contains(side));
-        let taken_in = taken_in.collect();
+        let mut taken_in: BTreeSet<Oid> = sides.iter().copied().collect();
+        taken_in.retain(|side| new.contains(side));
+        let a_squash_below_leads_past_them = !onto.squashes_of(&new)?.is_empty();
+        if a_squash_below_leads_past_them {
+            taken_in.clear();
+        }
         for id in &new {
             if self.lacks_a_parent(id)? {
                 return Ok(None);
             }
             if reads == Reads::ForAMerge {
-                named.extend(self.named_by(id)?);
+                named.extend(self.store.made_of(id)?);
             }
         }
         let named: BTreeSet<Oid> = named.into_iter().collect();

@@ -116,9 +116,9 @@ impl WayDown<'_> {
 
     fn adds_nothing_of_its_own(&self, merged: &Merged) -> gitcore::Result<bool> {
         let (store, walk) = (self.store.clone(), self.reach.walk);
-        let (before, taken) = ([merged.before], [merged.taken]);
-        let history = &ThroughSquashes::between(store, &before, &taken, walk)?;
-        let bases = merge_bases(history, &before, &merged.taken, walk)?;
+        let both = [merged.before, merged.taken];
+        let history = &ThroughSquashes::between(store, &[], &both, walk)?;
+        let bases = merge_bases(history, &[merged.before], &merged.taken, walk)?;
         let Some(base) = Base::of(history, &bases, self.reach)? else {
             return Ok(false);
         };

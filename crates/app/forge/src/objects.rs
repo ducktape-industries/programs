@@ -234,6 +234,14 @@ impl<'a> ObjectStore<'a> {
         Ok(made)
     }
 
+    pub(crate) fn made_of(&self, id: &Oid) -> gitcore::Result<Vec<Oid>> {
+        let made = self.made_from(id)?;
+        let named = made.iter().flat_map(|made| &made.commits);
+        named
+            .map(|named| Oid::from_bytes(id.hash(), named))
+            .collect()
+    }
+
     pub(crate) fn rebased_from(&self, id: &Oid) -> gitcore::Result<Option<Oid>> {
         let made = self.made_from(id)?;
         let rebased = made.as_ref().and_then(|made| made.rebased.as_ref());

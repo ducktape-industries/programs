@@ -147,7 +147,7 @@ impl Sorted {
 pub(crate) struct ThroughSquashes<'a> {
     store: ObjectStore<'a>,
     history: ReadOnce<Shortened<'a>>,
-    stood_on: BTreeSet<Oid>,
+    held_by_a_side: BTreeSet<Oid>,
 }
 
 impl<'a> ThroughSquashes<'a> {
@@ -158,18 +158,16 @@ impl<'a> ThroughSquashes<'a> {
         walk: usize,
     ) -> gitcore::Result<ThroughSquashes<'a>> {
         let read = Shortened::between(store.clone(), Reads::ForAMerge, sides, long, walk)?;
+        let left_in = read.left_in().cloned();
         let history = ReadOnce::of(read);
-        let every_side = [sides, long].concat();
-        let mut stood_on = BTreeSet::new();
-        for side in &every_side {
-            for other in &every_side {
-                stood_on.extend(commits(&history, &[*side], &[*other], walk)?);
-            }
-        }
+        let held_by_a_side = match left_in {
+            Some(commits) => commits,
+            None => not_held_by_all(&history, &[sides, long].concat(), walk)?,
+        };
         Ok(ThroughSquashes {
             store,
             history,
-            stood_on,
+            held_by_a_side,
         })
     }
 
@@ -216,16 +214,25 @@ impl Objects for ThroughSquashes<'_> {
             Some(Link::Commit(commit)) => commit,
             another => return Ok(another),
         };
-        if let Some(made) = self.store.made_from(id)? {
-            for squashed in &made.commits {
-                let squashed = Oid::from_bytes(id.hash(), squashed)?;
-                if self.stood_on.contains(&squashed) {
-                    commit.parents.push(squashed);
-                }
-            }
-        }
+        let made = self.store.made_of(id)?.into_iter();
+        let still_held = made.filter(|made| self.held_by_a_side.contains(made));
+        commit.parents.extend(still_held);
         Ok(Some(Link::Commit(commit)))
     }
+}
+
+fn not_held_by_all(
+    history: &impl Objects,
+    sides: &[Oid],
+    walk: usize,
+) -> gitcore::Result<BTreeSet<Oid>> {
+    let mut held = BTreeSet::new();
+    for side in sides {
+        for other in sides {
+            held.extend(commits(history, &[*side], &[*other], walk)?);
+        }
+    }
+    Ok(held)
 }
 
 /// Corrects what builds before this rule wrote: a commit that forge made while another change was open was

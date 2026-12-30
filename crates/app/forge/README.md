@@ -860,8 +860,8 @@ forge sends them (`identity_contract::by_itself`).
 Where two histories meet, what one holds that the other lacks, whether a branch landed: by git's own
 links each such question reads every commit the target gained since the branch left it, so a merge
 costs more with each commit that lands, and is refused once those pass `log_walk`. forge therefore
-leaves out of the target's history what no other side of the question stands on. It finds those
-stretches by rows it keeps of each commit, which `src/placing.rs` writes and `src/spine.rs` reads:
+leaves out what only the longest of the histories holds, and what the others stand on of it is found by rows
+it keeps of each commit, which `src/placing.rs` writes and `src/spine.rs` reads:
 
 - **A commit's spine** is the way down from it that goes on, at each merge, to the parent that holds the
   most commits. That is the target's own line, whichever of a merge's parents it was pushed as. `SPINES`
@@ -872,26 +872,48 @@ stretches by rows it keeps of each commit, which `src/placing.rs` writes and `sr
   branch can stand on any commit of it, so `BROUGHT_BY` leads from the first commits of it, those with no
   parent in it, to the commit of the spine that brought them. Every walk down such a side ends at one.
   A side that a merge is the first of its spine to take in stands in `TAKEN_IN_BY` too, beside that merge:
-  from there on the spine holds the side with all beneath it.
+  from there on the spine holds the side with all beneath it, and a walk ends there. It does not stand there
+  where the spine held a squash already that was made from something the merge brings, since only a walk that
+  goes on past the side finds that squash.
 - **A tree** that a commit of the source shares with one of the spine says the source landed so far by a
   squash forge did not make. `PLACED_BY_TREE` finds the deepest such commit of the spine, which tells as
   much as all of them would.
 
-`Shortened` walks from every side down to the longest target's spine. It keeps the commits of the spine
-that a side stands on, that brought one in or that have a tree of its, each with the next one kept as its
-parent and the number of commits left out between them. gitcore's walks then run over that as over any
-history, so there is one set of them, and where rows are missing they run over the whole history. Both
-ways answer the same but for one base of a squash. Read whole, the target's line goes on at a merge to its
-first parent, since which parent holds the most is known from the rows alone. So where a fast-forward
-pushed a merge whose first parent is the branch, one way finds a squash made outside forge on the line the
-merge took in, the other one on the branch's own, and the way that finds none takes an older commit that
-both sides hold. Each base is a state both sides had, so either merge is right; from the older one the
-same edits may conflict.
+`Shortened` reads the histories a level at a time (`src/spine/levels.rs`). It walks from the others down onto
+the spine of the longest one (`src/bringing.rs`), so what is read commit by commit is what the others hold beside
+it. The commits of the longest that they stand on take the place of its parents, with the number of commits left
+out above them. Where those lie on one line, that is all. Else they are histories too, and the next level reads
+them the same way. No level walks down its longest history, so a merge into a branch costs what came since the
+two last met, however long the branch lived, however often it took the target in and whatever took it in.
+
+A merge stands on a history through squashes too: on a squash there that was made from something it brings, and
+on whatever of that history a squash it brings was made from. The second is looked for only where there may be
+some. The squash's place names the first commits it was made from, and a history that holds one holds all beneath
+it. So the lowest commit on the way down from there that is not on the squash's own line is asked for first: where
+that one is not held, nothing is, and a long open branch that the squashed one stood on is not walked for it.
+
+gitcore's walks then run over what is left as over any history, so there is one set of them. Where rows are
+missing they run over the whole history. Both ways count alike and say the same of what one side holds alone, but
+they may start a merge from other commits. Each of those is a state both sides had, so either merge is right; from
+the older one the same edits may conflict.
+
+- **A squash leads back to more by places.** They tell of every commit left whether a side holds it. Read whole,
+  only what some side lacks is known, since the rest is all of the history below. So by places a commit both
+  sides hold is no base where another one they share was made from it.
+- **Beneath several bases a squash may lead back to less.** All that both sides hold lies beneath the bases, by
+  git's links and through squashes. The older commits that several bases are merged from hold all those share by
+  git's links, but one that a squash alone leads to may be among what was left out above them.
+- **A squash made outside forge is found on the longer line.** Read whole, the target's line goes on at a merge
+  to its first parent, since which parent holds the most is known from the rows alone. So where a fast-forward
+  pushed a merge whose first parent is the branch, one way finds such a squash on the line the merge took in, the
+  other one on the branch's own.
+
+The places themselves hold to this:
 
 - **A place never changes.** It rests on the commit's own history alone, so no push, no moved ref and no
   deleted branch touches it. A commit whose parents forge does not hold, or that brought in more than one
   run reads, starts a spine of its own and claims nothing of what lies below it: a side that ends below
-  there is read whole.
+  there is read whole, and so are two that start apart, since neither count says how much is below.
 - **A place costs what its commit brings.** The walk down the commit's other sides (`src/bringing.rs`) ends at
   the spine, or at a side that stands in `TAKEN_IN_BY`, so a branch that takes its target in every hour pays
   for the last hour each time. A merge that got its place before forge kept `TAKEN_IN_BY` has no row there,

@@ -1,6 +1,6 @@
-//! Histories read by the commits they do not share. Each stretch of a long one that no other side stands
-//! on is left out: where a side meets it is looked up by the places `placing` gave, never walked to.
-use std::collections::{BTreeMap, BTreeSet};
+//! Histories read by the commits they do not share. What only the longest of them holds is left out
+//! (`spine/levels.rs`): where another one stands on it is looked up by the places `placing` gave.
+use std::collections::BTreeSet;
 use std::rc::Rc;
 
 use gitcore::walk::held_without_parents;
@@ -9,6 +9,10 @@ use gitcore::{CommitLink, Error, Kind, Link, Object, Objects, Oid, Result};
 use crate::objects::{ObjectStore, oid_of};
 use crate::placing::MOST_PLACES_A_RUN_GIVES;
 use crate::state::OnSpine;
+
+mod levels;
+
+use levels::LeftIn;
 
 /// Whose question a history is read for.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -19,16 +23,11 @@ pub(crate) enum Reads {
     ForAMerge,
 }
 
-/// A history as its commits name it, less the stretches of one spine that are left out.
+/// Histories as their commits name them, less the stretches that are left out; `left_in` is none where nothing is.
 pub(crate) struct Shortened<'a> {
     store: ObjectStore<'a>,
     reads: Reads,
-    kept: BTreeMap<Oid, Step>,
-}
-
-struct Step {
-    parents: Vec<Oid>,
-    left_out: u64,
+    left_in: Option<LeftIn>,
 }
 
 impl<'a> Shortened<'a> {
@@ -36,7 +35,7 @@ impl<'a> Shortened<'a> {
         Shortened {
             store,
             reads,
-            kept: BTreeMap::new(),
+            left_in: None,
         }
     }
 
@@ -80,20 +79,21 @@ impl<'a> Shortened<'a> {
         walk: usize,
     ) -> Result<Shortened<'a>> {
         let whole = Shortened::whole(store, reads);
-        let Some(top) = whole.longest_spine_under(long, walk)? else {
-            return Ok(whole);
+        let left_in = match whole.longest_spine_under(long, walk)? {
+            Some(longest) => whole.shared_by(&[sides, long].concat(), longest, walk)?,
+            None => None,
         };
-        let mut meeting = Meeting::on(&whole, top, walk);
-        meeting.come_down_from(&[sides, long].concat())?;
-        let kept = match meeting.may_go_on_below_the_spine() {
-            true => BTreeMap::new(),
-            false => meeting.steps()?,
-        };
-        Ok(Shortened { kept, ..whole })
+        Ok(Shortened { left_in, ..whole })
+    }
+
+    pub(crate) fn left_in(&self) -> Option<&BTreeSet<Oid>> {
+        self.left_in.as_ref().map(|left_in| &left_in.commits)
     }
 
     pub(crate) fn left_out(&self, id: &Oid) -> u64 {
-        self.kept.get(id).map_or(0, |step| step.left_out)
+        let left_in = self.left_in.as_ref();
+        let step = left_in.and_then(|left_in| left_in.steps.get(id));
+        step.map_or(0, |step| step.left_out)
     }
 
     fn longest_spine_under(&self, tips: &[Oid], walk: usize) -> Result<Option<Placed>> {
@@ -135,15 +135,15 @@ impl<'a> Shortened<'a> {
         }
     }
 
-    pub(crate) fn made_from(&self, id: &Oid) -> Result<Vec<Oid>> {
-        let Some(made) = self.store.made_from(id)? else {
-            return Ok(Vec::new());
-        };
+    fn made_from(&self, id: &Oid) -> Result<Vec<Oid>> {
+        self.held_of(self.store.made_of(id)?)
+    }
+
+    fn held_of(&self, commits: Vec<Oid>) -> Result<Vec<Oid>> {
         let mut held = Vec::new();
-        for named in &made.commits {
-            let named = Oid::from_bytes(id.hash(), named)?;
-            if self.store.has(&named)? {
-                held.push(named);
+        for id in commits {
+            if self.store.has(&id)? {
+                held.push(id);
             }
         }
         Ok(held)
@@ -164,8 +164,9 @@ impl Objects for Shortened<'_> {
             Some(Link::Commit(commit)) => commit,
             another => return Ok(another),
         };
-        if let Some(step) = self.kept.get(id) {
-            commit.parents = step.parents.clone();
+        let left_in = self.left_in.as_ref();
+        if let Some(step) = left_in.and_then(|left_in| left_in.steps.get(id)) {
+            commit.parents = step.stands_on.clone();
             return Ok(Some(Link::Commit(commit)));
         }
         if self.reads == Reads::ForAMerge {
@@ -216,7 +217,7 @@ impl ObjectStore<'_> {
         Ok(at)
     }
 
-    fn meet(&self, one: &Placed, other: &Placed) -> Result<Meets> {
+    fn meet(&self, one: &Placed, other: &Placed) -> Result<Option<u64>> {
         let depth = one.row.depth.min(other.row.depth);
         let mut one = self.down_to(one.clone(), depth)?;
         let mut other = self.down_to(other.clone(), depth)?;
@@ -232,173 +233,18 @@ impl ObjectStore<'_> {
         }
         Ok(Some(one.row.depth))
     }
-}
 
-/// A commit of the spine some side stands on, with its other parents where a side came through them.
-struct Kept {
-    commit: Placed,
-    sides: Option<Vec<Oid>>,
-}
-
-/// The depth at which a commit's own way down meets the spine, none on another spine.
-type Meets = Option<u64>;
-
-/// The walk from every side down to one spine.
-struct Meeting<'s, 'a> {
-    history: &'s Shortened<'a>,
-    top: Placed,
-    walk: usize,
-    kept: BTreeMap<u64, Kept>,
-    walked: BTreeSet<Oid>,
-    trees: BTreeSet<Oid>,
-    left: Vec<(Oid, Option<Meets>)>,
-    ended_elsewhere: bool,
-}
-
-impl<'s, 'a> Meeting<'s, 'a> {
-    fn on(history: &'s Shortened<'a>, top: Placed, walk: usize) -> Meeting<'s, 'a> {
-        let mut meeting = Meeting {
-            history,
-            top: top.clone(),
-            walk,
-            kept: BTreeMap::new(),
-            walked: BTreeSet::new(),
-            trees: BTreeSet::new(),
-            left: Vec::new(),
-            ended_elsewhere: false,
+    fn first_off_the_line_of(&self, line: &Oid, id: Oid) -> Result<Oid> {
+        let (Some(row), Some(line_row)) = (self.on_spine(&id)?, self.on_spine(line)?) else {
+            return Ok(id);
         };
-        meeting.keep(top);
-        meeting
-    }
-
-    fn may_go_on_below_the_spine(&self) -> bool {
-        self.ended_elsewhere && !self.top.row.reaches_a_root
-    }
-
-    fn keep(&mut self, commit: Placed) {
-        let kept = self.kept.entry(commit.row.depth);
-        kept.or_insert(Kept {
-            commit,
-            sides: None,
-        });
-    }
-
-    fn is_on_the_spine(&self, commit: &Placed) -> Result<bool> {
-        let meets = self.history.store.meet(&self.top, commit)?;
-        Ok(meets == Some(commit.row.depth))
-    }
-
-    fn come_down_from(&mut self, tips: &[Oid]) -> Result<()> {
-        self.left.extend(tips.iter().map(|tip| (*tip, None)));
-        while let Some((id, meets)) = self.left.pop() {
-            if self.walked.contains(&id) {
-                continue;
-            }
-            let row = self.history.store.on_spine(&id)?;
-            let placed = row.map(|row| Placed { id, row });
-            let meets = match (meets, &placed) {
-                (Some(meets), _) => meets,
-                (None, Some(placed)) => self.history.store.meet(&self.top, placed)?,
-                (None, None) => None,
-            };
-            match placed {
-                Some(placed) if meets == Some(placed.row.depth) => self.keep(placed),
-                placed => self.go_past(id, placed, meets)?,
-            }
-        }
-        Ok(())
-    }
-
-    fn go_past(&mut self, id: Oid, placed: Option<Placed>, meets: Meets) -> Result<()> {
-        self.walked.insert(id);
-        if self.walked.len() > self.walk {
-            return Err(Error::CapReached);
-        }
-        let parents = self.history.parents(&id)?;
-        self.ended_elsewhere |= parents.is_empty();
-        let below = placed.and_then(|placed| placed.below());
-        for parent in parents {
-            let known = (Some(parent) == below).then_some(meets);
-            self.left.push((parent, known));
-        }
-        for by in self.history.store.brought_by(&id)? {
-            self.keep_with_its_sides(by)?;
-        }
-        if self.history.reads == Reads::ForAMerge {
-            self.look_at_what_squashes_left(&id)?;
-        }
-        Ok(())
-    }
-
-    fn keep_with_its_sides(&mut self, by: Oid) -> Result<()> {
-        let by = self.history.store.placed(by)?;
-        let known = self.kept.get(&by.row.depth);
-        let has_its_sides = known.is_some_and(|kept| kept.sides.is_some());
-        let is_new_here = !has_its_sides && self.is_on_the_spine(&by)?;
-        if !is_new_here {
-            return Ok(());
-        }
-        let below = by.below();
-        let mut sides = self.history.parents(&by.id)?;
-        sides.retain(|side| Some(*side) != below);
-        self.left.extend(sides.iter().map(|side| (*side, None)));
-        let kept = Kept {
-            commit: by,
-            sides: Some(sides),
+        let placed = Placed { id, row };
+        let line = Placed {
+            id: *line,
+            row: line_row,
         };
-        self.kept.insert(kept.commit.row.depth, kept);
-        Ok(())
-    }
-
-    fn look_at_what_squashes_left(&mut self, id: &Oid) -> Result<()> {
-        let named = self.history.made_from(id)?;
-        self.left
-            .extend(named.into_iter().map(|named| (named, None)));
-        let tree = self.history.commit(id)?.tree;
-        match self.trees.insert(tree) {
-            true => self.keep_the_deepest_with(tree),
-            false => Ok(()),
-        }
-    }
-
-    fn keep_the_deepest_with(&mut self, tree: Oid) -> Result<()> {
-        let mut under = (self.top.row.depth + 1, Vec::new());
-        loop {
-            let twins = self.history.store.placed_with(&tree, &under)?;
-            for (_, twin) in &twins {
-                let twin = Oid::from_bytes(tree.hash(), twin)?;
-                let twin = self.history.store.placed(twin)?;
-                if self.is_on_the_spine(&twin)? {
-                    self.keep(twin);
-                    return Ok(());
-                }
-            }
-            let Some(last) = twins.last() else {
-                return Ok(());
-            };
-            under = last.clone();
-        }
-    }
-
-    fn steps(self) -> Result<BTreeMap<Oid, Step>> {
-        let mut steps = BTreeMap::new();
-        let mut under: Option<Placed> = None;
-        for Kept { commit, sides } in self.kept.into_values() {
-            let without_its_sides = match (&sides, commit.below()) {
-                (Some(_), Some(below)) => self.history.store.placed(below)?.row.holds,
-                _ => commit.row.holds - 1,
-            };
-            let holds_under = under.as_ref().map_or(0, |under| under.row.holds);
-            let step = Step {
-                parents: (under.iter().map(|under| under.id))
-                    .chain(sides.into_iter().flatten())
-                    .collect(),
-                left_out: without_its_sides.saturating_sub(holds_under),
-            };
-            steps.insert(commit.id, step);
-            under = Some(commit);
-        }
-        Ok(steps)
+        let first_apart = self.meet(&placed, &line)?.map_or(0, |depth| depth + 1);
+        Ok(self.down_to(placed, first_apart)?.id)
     }
 }
 
