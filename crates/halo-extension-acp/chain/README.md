@@ -107,11 +107,13 @@ the folder and the sign-in, and each keeps its own talks.
 An agent `adapters` has no program for runs by the command its owner names. Its maker says how it speaks ACP and how one
 signs in; have both done with a folder of its own as its home, write the command in step 7 yourself, and give this
 program's own name, `ducktape-industries/acp`, as the `provider`. That name stands for the one coding agent the person
-approved, whichever it is, so it is refused where they approved several.
+approved, whichever it is, so it is refused where they approved several. One that an adapter knows after all, by the
+name of its file, runs by what that adapter says.
 
 acp then takes nothing for granted. It leaves the agent in the mode it opens in, so it asks only where it chooses to,
 and every question it does ask goes to the person, also those about this network's tools. A key or sign-in of its own
-that it prints isn't taken out. Whoever wants more of it writes its adapter (`## Write an adapter`).
+that it prints isn't taken out. It is shown images, and told in words of a PDF, a film or a sound. Whoever wants more
+of it writes its adapter (`## Write an adapter`).
 
 ## See how much of a plan is used
 
@@ -207,8 +209,10 @@ and what it answers to `set_up` people paste into a terminal. So the network's o
    out of what the agent says, so one that words begin with too takes out words. `reads` names the PDFs, films and
    sounds that its models read where a tool answers with one, and how much the files of one answer may have together,
    once you have seen it: have a small MCP server answer with a film as a `resource` with its bytes, ask what happens in
-   it, and make it larger until the agent refuses it or loses the server. Harness then offers `image_view` to its agents for those too, with your
-   words `how`. Leave it out where you didn't try: its agents are shown images and PDFs then.
+   it, and make it larger until the agent refuses it, loses the server or breaks off its turn. `files_in_a_line` makes
+   the figure of the longest line it takes. Try each with a prompt as well, which is how a file comes that was slow to
+   open. Harness then offers `image_view` to its agents for those too, with your words `how`. Leave it out where it reads
+   none or you didn't try: its agents are shown images alone then, and are told in words of any other file.
 4. `set_up` answers the line and the command. `Line` makes the line of what is fetched, each file from its maker by its
    version and its sha256 for every system, and of the steps after it. Never fetch what is newest: the line runs with
    all the person may do, before any computer confines the agent, and a file that isn't the one you read has to stop it.

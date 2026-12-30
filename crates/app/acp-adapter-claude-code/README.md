@@ -27,6 +27,10 @@ nobody else does. By the `harness-provider` trait it says that acp takes the tur
   nobody has seen its figures here yet.
 - Its sign-in is `claude auth login`, with the agent's folder as its home, so it never touches a `claude` the person
   has set up for themselves. Seen answering: 0.120.1 on Linux.
+- A PDF that a tool of the network answers with (an MCP `resource` with its bytes) it saves on its own disk and names to
+  its model, which opens it with `Read` and gets it whole, or of a long one pictures of ten pages at a time. One that comes with a prompt
+  it hands over at once. A line of a server past 16 MiB has it close that server. Seen so on Linux with 0.120.1 and a
+  model that stood in for Claude, with PDFs of up to 11 MiB. Nobody tried a film or a sound.
 
 The versions it fetches stand in `src/adapter.rs`, each with its checksum for every system. A newer one is a newer
 version of this program: change the addresses and the checksums together, and read what the new one writes of a step

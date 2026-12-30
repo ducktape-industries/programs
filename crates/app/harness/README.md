@@ -1208,11 +1208,16 @@ the next request.
 A PDF, a film or a sound is no picture made for a model but the file itself. The same read tells it by its first bytes
 (model-wire's `playing`) and never reads the rest, and its own chunks are what the request names. Which of them a
 model is shown its provider says (`Provider::reads` of the `harness-provider` trait, read by `model_program::reads`);
-one that says nothing is shown PDFs alone. It says too how much the files of one answer may have together, images
-among them, and a gather answers with those of all its calls (`pictures::together`): what goes past it is words saying to
-open it in a call of its own. An agent of a provider that reads more is offered `image_view` with those types in its
-description, and any other gets `image_view` as it is, and words in place of a film it opens all the same. A film goes to a program that does whole turns with the call that opened it and with nothing after:
-told with a later turn, it is its line alone.
+one that says nothing is shown PDFs alone, as each provider of the model pool takes them. It is asked for the agent,
+since acp's own name stands for whichever product a person approved, and acp never says nothing: where nobody knows
+what a coding agent reads, it names no file (`adapters::reads` there). A provider says too how much the files of one
+answer may have together, images among them, and a gather answers with those of all its calls. Whatever a request names
+of what the conversation keeps is held to that word as it is by then (`pictures::hold_to_its_word`), with the call that
+opened it and with the frames told later alike, so a change of provider hands nobody a file it can't read, nor more
+than it takes. What goes past the most is words saying to open it in a call of its own, and of frames the newest are
+shown. An agent whose provider says what it reads is told so in the description of `image_view`, also where that is
+nothing, and gets words in place of any other file it opens. A film goes to a program that does whole turns with the
+call that opened it and with nothing after: told with a later turn, it is its line alone.
 Where that read trapped, as past the fuel one read may burn, the picture reads as words saying so and
 no member does the work again. Any other refusal of the read is about the member, which failed itself,
 or says that none read, and never about the picture: the request says it is not shown yet, and the

@@ -9,7 +9,8 @@ every network that runs acp carries.
 An adapter is asked and does nothing else. It keeps nothing, sends nothing and starts nothing. It answers:
 
 - `About`: what a person knows of the agent before they start it, what the file is called that it is started by, how
-  its keys and sign-ins begin, and which films, sounds and other files its models read.
+  its keys and sign-ins begin, and which PDFs, films and sounds its models read. acp takes one that names none to read
+  none, so that nobody is handed a file that fills its talk with letters.
 - `SetUp`: the one line that installs it on a person's computer, the line that signs them in, and the command they
   approve.
 - `Opens`: whether an agent that answered `initialize` so is this one, in which mode it asks before a step, where it
@@ -24,7 +25,8 @@ nothing of the network to read. It does have a say in which steps pass without a
 a terminal, so the network's owners turn one on.
 
 Beside the questions stands what most adapters share, each written once: the line and its parts (`Line`, `Fetch`), the
-Node that some agents run on (`node`), and a step whose input names the server, the tool and its arguments (`Named`).
+Node that some agents run on (`node`), a step whose input names the server, the tool and its arguments (`Named`), and how
+much the files of one answer may have together, out of the longest line an agent takes (`files_in_a_line`).
 `program!` makes an `Adapter` a whole program.
 
 ## The line

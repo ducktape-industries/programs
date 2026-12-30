@@ -112,11 +112,14 @@ impl HarnessProvider for Acp {
         provider: String,
         asker: Option<AccountNumber>,
     ) -> Result<Option<Provider>, Error> {
-        let plans = match asker {
-            Some(agent) => plans::of(ctx, agent, &provider)?,
+        let stands = asker
+            .map(|agent| stands(ctx, agent, &provider, None))
+            .transpose()?;
+        let plans = match &stands {
+            Some(stands) => plans::of(ctx, stands)?,
             None => Vec::new(),
         };
-        let reads = adapters::reads(ctx, &provider)?;
+        let reads = adapters::reads(ctx, &provider, stands.as_ref())?;
         Ok(Some(Provider {
             word: provider,
             remembers: None,
@@ -124,7 +127,7 @@ impl HarnessProvider for Acp {
             naming: Later(None),
             adapter: Later(None),
             plans: Later(plans.iter().map(Open::of).collect()),
-            reads: Later(reads),
+            reads: Later(Some(reads)),
             accounts: Later(None),
             standstill: Later(None),
         }))

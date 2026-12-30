@@ -37,7 +37,7 @@ nobody else does. By the `harness-provider` trait it says that acp takes the tur
   home and names to its model, which opens it with `read_file`. That one hands the model the file whole, goes by its
   first bytes and not its name, and takes the seconds and the pictures a second to look at (`VideoOptions`), where the
   model is asked by a way that has them: not by an API key. An MCP `audio` it drops with no word. A line of a server
-  past 16 MiB has it close that server, so the files of one answer have 11 MiB together at most (`MOST_READ`). Seen so
+  past 16 MiB has it close that server, so the files of one answer have 11 MiB together at most (`files_in_a_line`). Seen so
   on Linux with 1.6.5: PDF, mp4, mov with H.264 and HEVC, webm, m4a, mp3, ogg, wav, flac and aac.
 - It updates itself nowhere: `bin` is not its to write. Seen answering: 1.6.4 on Linux.
 

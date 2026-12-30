@@ -7,13 +7,13 @@ use std::collections::BTreeSet;
 
 use ::program::{BlobId, Error, ExecCtx, ProgramId, QueryCtx, invalid, unauthorized, wrong_state};
 use abi::open::Open;
-use acp_adapter_trait::{self as adapter, About, Reads};
+use acp_adapter_trait::{self as adapter, About, Reads, SHORTEST_LINE, files_in_a_line};
 use adapter_rule::Stands;
 use borsh::{BorshDeserialize, BorshSchema, BorshSerialize};
 use halo_role::Command;
 use store::Map;
 
-use crate::{Adapter, Choice, PageRequest, PageResponse, SERVER, SetUp, Tried};
+use crate::{Adapter, Choice, PageRequest, PageResponse, SERVER, SetUp, Tried, commands};
 
 /// What an owner said of an adapter.
 #[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
@@ -119,13 +119,43 @@ pub(crate) fn named(ctx: &QueryCtx, program: &str) -> Result<Adapter, Error> {
     })
 }
 
-/// The files that the agents an adapter knows read whole, by its word. None: it says none, it is off, or
-/// the settings name acp itself, for an agent nobody here knows.
-pub(crate) fn reads(ctx: &QueryCtx, program: &str) -> Result<Option<Open<Reads>>, Error> {
+/// The files that an agent's models read whole, by the word of the adapter that knows its product: the one its
+/// settings name, or, where they name acp itself, the one that knows what its person approved. Where nobody
+/// says it, they are taken to read none: an adapter that names none, one that is off, an agent nobody here
+/// knows, and where nobody says whose it is. An agent that is handed a file it can't read has its talk filled
+/// with letters or its turn broken off, and one that is told in words can still say so.
+pub(crate) fn reads(
+    ctx: &QueryCtx,
+    provider: &str,
+    stands: Option<&commands::Stands>,
+) -> Result<Open<Reads>, Error> {
+    let is_named = provider != ctx.env().program;
+    let adapter = match stands {
+        _ if is_named => Some(provider),
+        Some(commands::Stands::AnyOf { adapter, .. }) => adapter.as_deref(),
+        Some(
+            commands::Stands::At(_) | commands::Stands::Awaits(_) | commands::Stands::Refused(_),
+        )
+        | None => None,
+    };
+    let said = match adapter {
+        Some(program) => said(ctx, program)?.and_then(|about| about.reads.0),
+        None => None,
+    };
+    Ok(said.unwrap_or_else(|| {
+        Open::of(&Reads {
+            media: Vec::new(),
+            most: files_in_a_line(SHORTEST_LINE),
+            how: None,
+        })
+    }))
+}
+
+/// What an adapter knows of its product, while it is on.
+fn said(ctx: &QueryCtx, program: &str) -> Result<Option<About>, Error> {
     let chosen = CHOSEN.get(ctx, &program.to_owned())?;
     let is_on = code_of(ctx, program, chosen.as_ref())?.is_ok();
-    let about = is_on.then(|| about(ctx, program).ok()).flatten();
-    Ok(about.and_then(|about| about.reads.0))
+    Ok(is_on.then(|| about(ctx, program).ok()).flatten())
 }
 
 fn programs(ctx: &QueryCtx) -> Result<Vec<ProgramId>, Error> {

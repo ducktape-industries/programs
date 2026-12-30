@@ -134,9 +134,11 @@ pub struct Provider {
 /// The files a provider's models read whole, such as a film or a sound, each as it is.
 #[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
 pub struct Reads {
-    /// Their media types: that of a PDF, and of a film or a sound as `model_wire::playing` has them.
+    /// Their media types: that of a PDF, and of a film or a sound as `model_wire::playing` has them. Where
+    /// there is none, they are shown images alone.
     pub media: Vec<String>,
-    /// The most bytes that the files of one answer may have together, images and PDFs among them.
+    /// The most bytes that the files of one answer may have together, images and PDFs among them. Whoever does
+    /// the turns whole is told no more at once in a request either.
     pub most: u64,
     /// What a model is told beside the tool that shows it one, such as where the file then lies for it.
     pub how: Option<String>,
@@ -314,7 +316,8 @@ pub enum Query {
     #[ask(Reply::Feed(Option<crate::Feed>))]
     Feed { delivery: Delivery } = 4,
     /// What is to be known of a provider. `asker` is the agent whose plans it names, and with none it names
-    /// no plan.
+    /// no plan. What its models read (`Provider::reads`) may hang on the agent too, where one name stands for
+    /// several products.
     #[ask(Reply::Provider(Option<Open<crate::Provider>>))]
     Of {
         provider: String,

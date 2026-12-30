@@ -63,3 +63,10 @@ fn it_needs_the_product_beside_the_file_that_starts() {
     assert!(set_up.install.ends_with(&sign_in), "{}", set_up.install);
     assert!(set_up.sign_in.ends_with(&sign_in), "{}", set_up.sign_in);
 }
+
+#[test]
+fn it_is_shown_pdfs_alone_as_large_together_as_one_answer_takes() {
+    let reads = It::about().reads.0.unwrap().read().unwrap();
+    assert_eq!(reads.media, ["application/pdf"]);
+    assert_eq!(reads.most, 11 * 1024 * 1024);
+}

@@ -64,3 +64,10 @@ fn its_key_is_typed_at_the_computer_and_stands_in_no_command() {
     assert!(set_up.sign_in.ends_with(&file), "{}", set_up.sign_in);
     assert!(set_up.install.ends_with(&file), "{}", set_up.install);
 }
+
+#[test]
+fn it_is_shown_pdfs_alone_as_large_together_as_one_answer_takes() {
+    let reads = It::about().reads.0.unwrap().read().unwrap();
+    assert_eq!(reads.media, ["application/pdf"]);
+    assert_eq!(reads.most, 6 * 1024 * 1024);
+}

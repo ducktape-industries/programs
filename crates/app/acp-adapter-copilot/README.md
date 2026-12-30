@@ -24,6 +24,9 @@ nobody else does. By the `harness-provider` trait it says that acp takes the tur
 - It doesn't say how much of a plan is used, as of 1.0.129: neither by the protocol's `quota` nor by words it answers
   without its model.
 - Nobody has seen it answer on a network yet. How it shows a step was seen with a model that stood in for its own.
+- `about` names no file that it reads. Whether its model is shown a PDF that a tool answers with hangs on the way
+  Copilot asks that model: by two of three it was, and by the third (chat completions) it was left out without a word.
+  Nobody has seen yet by which way GitHub's own service answers. Seen of 1.0.129 with a model that stood in.
 
 The versions it fetches stand in `src/adapter.rs`, each with its checksum for every system. A newer one is a newer
 version of this program: change the addresses and the checksums together, and read what the new one writes of a step

@@ -1,8 +1,8 @@
 //! Claude Code, which speaks the protocol through a program that the protocol's own project publishes with
 //! it in one archive (`claude-agent-acp`).
 use acp_adapter_trait::{
-    About, Adapter, Called, Fetch, Later, Line, Opening, SetUp, System, Tried, Value, alone,
-    arguments, at_home,
+    About, Adapter, Called, Fetch, Later, Line, Open, Opening, Reads, SetUp, System, Tried, Value,
+    alone, arguments, at_home, files_in_a_line,
 };
 
 const NAME: &str = "@agentclientprotocol/claude-agent-acp";
@@ -37,6 +37,11 @@ const BUILDS: [(System, &[Fetch]); 4] = [
     ),
 ];
 
+/// It closes a server that writes it a longer one.
+const LONGEST_LINE: u64 = 16 * 1024 * 1024;
+const HOW_IT_READS: &str =
+    "Such a file is saved on your own disk and the result names its path: open that with `Read`.";
+
 pub struct AcpAdapterClaudeCode;
 
 acp_adapter_trait::program!(
@@ -58,7 +63,11 @@ impl Adapter for AcpAdapterClaudeCode {
                 systems: vec!["Linux x86_64".into()],
             }),
             sign_ins: vec!["sk-ant-".into()],
-            reads: Later(None),
+            reads: Later(Some(Open::of(&Reads {
+                media: vec!["application/pdf".into()],
+                most: files_in_a_line(LONGEST_LINE),
+                how: Some(HOW_IT_READS.into()),
+            }))),
         }
     }
 

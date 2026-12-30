@@ -1647,11 +1647,17 @@ fn view_as_offered(turn: &Turn) -> String {
 /// What the turn is shown of the recording it opens.
 fn opens(chain: &MockChain, turn: &Turn) -> Vec<Value> {
     begins(chain, turn);
-    let open = a_call("c1", IMAGE_VIEW, json!({ "path": RECORDING }));
-    says(chain, turn, 1, open);
-    runs(chain, "c1");
+    opens_at(chain, turn, 1, RECORDING)
+}
+
+/// What the turn is shown of a file that it opens as the block at this place.
+fn opens_at(chain: &MockChain, turn: &Turn, place: u64, path: &str) -> Vec<Value> {
+    let call = format!("c{place}");
+    let open = a_call(&call, IMAGE_VIEW, json!({ "path": path }));
+    says(chain, turn, place, open);
+    runs(chain, &call);
     pictures_looked(chain);
-    let result = returned(chain, turn, "c1").expect("the turn has the result");
+    let result = returned(chain, turn, &call).expect("the turn has the result");
     assert_eq!(result["failed"], false, "{result}");
     result["content"].as_array().unwrap().clone()
 }
@@ -1732,21 +1738,118 @@ fn films_one_gather_opens_are_shown_as_far_as_an_answer_takes_them_together() {
     assert!(told.contains("open it in a call of its own"), "{told}");
 }
 
+const REPORT: &str = "/shared/qa/report.pdf";
+const PDF: &[u8] = b"%PDF-1.7\n1 0 obj\n";
+
+/// The opened file is words that say what it is.
+fn is_told_of(shown: &[Value], file: &str) {
+    assert_eq!(shown.iter().filter(is_a_file).count(), 0, "{shown:?}");
+    let told = shown[1]["text"].as_str().unwrap();
+    assert!(told.contains(&format!("it is {file}, ")), "{told}");
+    assert!(told.contains("can't be shown"), "{told}");
+}
+
 #[test]
-fn an_agent_whose_provider_names_no_films_is_told_so_and_offered_none() {
+fn an_agent_nobody_knows_to_read_a_file_is_told_so_and_gets_words_for_a_pdf_too() {
     let world = brought(&[IMAGE_VIEW]);
     let chain = &world.chain;
     put(chain, RECORDING, &recording(4096));
-    mentions(&world, "m1", "what happens in the recording?");
+    put(chain, REPORT, PDF);
+    mentions(&world, "m1", "what does the report say of the recording?");
     let turn = turn(chain);
-    let offered = crate::tools::infos(chat::PROGRAM);
-    let view = offered.iter().find(|tool| tool.name == IMAGE_VIEW).unwrap();
-    assert_eq!(view_as_offered(&turn), view.description);
-    let shown = opens(chain, &turn);
-    assert_eq!(shown.iter().filter(is_a_file).count(), 0, "{shown:?}");
-    let told = shown[1]["text"].as_str().unwrap();
-    assert!(told.contains("it is video/quicktime, 4 KB"), "{told}");
-    assert!(told.contains("can't be shown"), "{told}");
+    let view = view_as_offered(&turn);
+    assert!(view.contains("shown images alone"), "{view}");
+    assert!(!view.contains("So open"), "{view}");
+    is_told_of(&opens(chain, &turn), "video/quicktime");
+    is_told_of(&opens_at(chain, &turn, 2, REPORT), model_wire::PDF);
+}
+
+/// Scout's settings name `provider`, and Ada approved her Claude Code for it, whose models are shown PDFs and
+/// no film. It is asked for one of each.
+fn reading_by(provider: &str) -> World {
+    let mut world = world();
+    world
+        .chain
+        .seat::<acp_adapter_claude_code::AcpAdapterClaudeCode>(CLAUDE_CODE);
+    ALSO_RUNS.set(&[CLAUDE_CODE]);
+    let world = named(world, provider, &[IMAGE_VIEW]);
+    approves(&world.chain, "/home/ada/bin/claude-agent-acp");
+    put(&world.chain, RECORDING, &recording(4096));
+    put(&world.chain, REPORT, PDF);
+    mentions(&world, "m1", "what does the report say of the recording?");
+    world
+}
+
+#[test]
+fn an_agent_whose_models_are_shown_pdfs_opens_one_whole_and_is_told_of_no_film() {
+    for provider in [CLAUDE_CODE, acp::PROGRAM] {
+        let world = reading_by(provider);
+        let chain = &world.chain;
+        let turn = turn(chain);
+        let view = view_as_offered(&turn);
+        assert!(view.contains("each whole: application/pdf."), "{view}");
+        assert!(view.contains("open that with `Read`"), "{view}");
+        assert!(!view.contains("film"), "{view}");
+        is_told_of(&opens(chain, &turn), "video/quicktime");
+        let shown = opens_at(chain, &turn, 2, REPORT);
+        let files: Vec<&Value> = shown.iter().filter(is_a_file).collect();
+        let [report] = files[..] else {
+            panic!("one PDF comes back: {shown:?}");
+        };
+        assert_eq!(report["media"], model_wire::PDF);
+    }
+}
+
+/// What the next turn is told where this one ends before it took the files it opened.
+fn leaves_untaken(world: &World, files: &[&str], meanwhile: impl FnOnce()) -> String {
+    let chain = &world.chain;
+    let first = turn(chain);
+    begins(chain, &first);
+    for (place, file) in (1..).zip(files) {
+        opens_at(chain, &first, place, file);
+    }
+    let last = files.len() as u64 + 1;
+    says(chain, &first, last, text("I read it later."));
+    ends(chain, &first);
+    meanwhile();
+    in_thread(world, "m2", 1, "and now?");
+    turn(chain).told()
+}
+
+#[test]
+fn a_pdf_a_conversation_keeps_is_told_as_words_once_its_agent_is_not_known_to_read_one() {
+    let world = reading_by(CLAUDE_CODE);
+    let told = leaves_untaken(&world, &[REPORT], || ());
+    assert!(told.contains("\"blobs\""), "{told}");
+
+    let world = reading_by(CLAUDE_CODE);
+    let another_product = || {
+        approves(&world.chain, CODER);
+        let its = super::model_change::kept(&world.chain, the_thread(&world)).unwrap();
+        let named = ModelKept {
+            provider: acp::PROGRAM.into(),
+            ..its
+        };
+        assert_eq!(changed(&world, named.clone(), false), Ok(named));
+    };
+    let told = leaves_untaken(&world, &[REPORT], another_product);
+    assert!(!told.contains("\"blobs\""), "{told}");
+    assert!(told.contains("can't be shown such a file"), "{told}");
+}
+
+#[test]
+fn files_told_with_the_next_turn_are_the_newest_that_an_answer_takes_together() {
+    let world = reading_by(CLAUDE_CODE);
+    let newer = "/shared/qa/newer.pdf";
+    let large = [PDF, &[7; 7 * 1024 * 1024]].concat();
+    for file in [REPORT, newer] {
+        put(&world.chain, file, &large);
+    }
+    let told = leaves_untaken(&world, &[REPORT, newer], || ());
+    assert_eq!(told.matches("\"blobs\"").count(), 1, "{told}");
+    let (before, after) = told.split_once("may have 11.0 MB together").unwrap();
+    assert!(!before.contains(newer), "the older is words: {before}");
+    assert!(after.contains("\"blobs\""), "the newer is shown: {after}");
 }
 
 #[test]

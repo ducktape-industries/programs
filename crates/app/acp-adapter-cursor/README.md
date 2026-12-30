@@ -25,6 +25,8 @@ nobody else does. By the `harness-provider` trait it says that acp takes the tur
 - It doesn't say how much of a plan is used, as of 2026.12.23: neither by the protocol's `quota` nor by words it answers
   without its model.
 - Nobody has seen it answer on a network yet: how it shows a step is read from its code.
+- `about` names no file that it reads. It says itself that it takes none with a prompt (`embeddedContext`), and what its
+  code keeps of an MCP server's answer are words and images.
 
 The versions it fetches stand in `src/adapter.rs`, each with its checksum for every system. A newer one is a newer
 version of this program: change the addresses and the checksums together, and read what the new one writes of a step

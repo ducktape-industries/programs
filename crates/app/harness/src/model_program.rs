@@ -192,10 +192,17 @@ pub(crate) fn unknown(provider: &str) -> String {
 }
 
 fn known(ctx: &QueryCtx, program: ProgramId, provider: String) -> Result<Option<Provider>, Error> {
-    let asked = Query::Of {
-        provider,
-        asker: None,
-    };
+    known_to(ctx, program, provider, None)
+}
+
+/// `known`, with what differs from agent to agent.
+fn known_to(
+    ctx: &QueryCtx,
+    program: ProgramId,
+    provider: String,
+    asker: Option<AccountNumber>,
+) -> Result<Option<Provider>, Error> {
+    let asked = Query::Of { provider, asker };
     match ask_of::<Op>(ctx, program.clone(), &asked)? {
         Reply::Provider(known) => Ok(known.as_ref().and_then(Open::read)),
         other => Err(unexpected_reply(&program, "Provider", &other)),
@@ -239,17 +246,19 @@ pub(crate) fn remembers(ctx: &QueryCtx, id: u64, word: &str) -> Result<Option<u6
     Ok(known.and_then(|known| known.remembers))
 }
 
-/// The files beside images that a provider's models read whole, whichever way settings name it. None where
-/// it says nothing of it, or can't be asked.
-pub(crate) fn reads(ctx: &QueryCtx, provider: &str) -> Option<Reads> {
-    let known = of(ctx, provider).and_then(|program| known(ctx, program, provider.to_owned()));
+/// The files beside images that a provider's models read whole for this agent, whichever way settings name
+/// it. None where it says nothing of it, or can't be asked.
+pub(crate) fn reads(ctx: &QueryCtx, provider: &str, agent: AccountNumber) -> Option<Reads> {
+    let known = of(ctx, provider)
+        .and_then(|program| known_to(ctx, program, provider.to_owned(), Some(agent)));
     known.ok().flatten()?.reads.0?.read()
 }
 
 /// `reads` of the provider a conversation goes on with.
 pub(crate) fn reads_in(ctx: &QueryCtx, id: u64) -> Option<Reads> {
     let kept = MODEL_KEPT.get(ctx, &id).ok().flatten()?;
-    reads(ctx, &kept.provider)
+    let agent = crate::threads::lasting(ctx, id).ok().flatten()?.agent;
+    reads(ctx, &kept.provider, agent)
 }
 
 /// The provider asked for what is needed where nobody named one.

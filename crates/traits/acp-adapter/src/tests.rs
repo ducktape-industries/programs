@@ -7,7 +7,7 @@ use program::within::{Within, record};
 use serde_json::json;
 
 use crate::set_up::plain;
-use crate::{Fetch, Line, Named, System, at_home};
+use crate::{Fetch, Line, Named, SHORTEST_LINE, System, at_home, files_in_a_line};
 
 const FOLDER: &str = "/home/ada/agents/garden";
 const BUILDS: [(System, &[Fetch]); 1] = [(
@@ -132,5 +132,15 @@ fn a_step_is_a_call_only_where_its_input_is_that_call_and_nothing_beside_it() {
         json!({ "of": "ducktape", "tool": "post", "with": {}, "line": "rm beds.md" }),
     ] {
         assert_eq!(read(input.clone()), None, "{input}");
+    }
+}
+
+#[test]
+fn the_files_of_an_answer_leave_room_in_its_line_for_the_words() {
+    let mib = 1024 * 1024;
+    for longest in [2 * mib, SHORTEST_LINE, 16 * mib] {
+        let files = files_in_a_line(longest);
+        let as_base64 = files.div_ceil(3) * 4;
+        assert!(as_base64 + mib <= longest, "{files} of {longest}");
     }
 }

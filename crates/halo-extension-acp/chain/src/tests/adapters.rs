@@ -181,26 +181,36 @@ fn an_adapter_that_cannot_say_what_it_knows_is_off_and_the_others_stand() {
     assert_eq!((whole.program.as_str(), whole.off), (OURS, None));
 }
 
-/// What whoever asks an agent's turn of acp is told that its models read beside images.
-fn read_by(world: &World, provider: &str) -> Option<acp_adapter_trait::Reads> {
+/// What harness is told that the models of the agent read beside images, where its settings name `provider`.
+fn read_by(world: &World, provider: &str) -> acp_adapter_trait::Reads {
     let asked = provider::Query::Of {
         provider: provider.into(),
-        asker: None,
+        asker: Some(world.agent),
     };
     let asked = Sealed::of::<provider::Op>(&asked);
     let reply = world.chain.query(PROGRAM, &asked).unwrap();
     let provider::Reply::Provider(Some(provider)) = reply else {
         panic!("acp knows what it is asked after: {reply:?}");
     };
-    provider.read().unwrap().reads.0?.read()
+    let reads = provider.read().unwrap().reads.0;
+    reads.expect("acp leaves nobody to guess").read().unwrap()
 }
 
 #[test]
-fn whoever_asks_is_told_what_the_agents_of_an_adapter_read_while_it_is_on() {
+fn an_agent_reads_what_the_adapter_of_its_product_says_and_nothing_where_nobody_says_it() {
     let mut world = owned(&[(OURS, 2, HOLDER)]);
     world.chain.seat::<Gardener>(OURS);
-    assert_eq!(read_by(&world, OURS), Some(reads()));
-    assert_eq!(read_by(&world, PROGRAM), None, "an agent nobody knows");
+    assert_eq!(read_by(&world, OURS), reads());
+    let none = read_by(&world, PROGRAM);
+    assert_eq!(none.media, [""; 0], "its person approved no product yet");
+    assert_eq!(none.most, 6 * 1024 * 1024, "its images still fit an answer");
+    approves(&world.chain, NODE, "gardener", Some([9; 32]));
+    assert_eq!(read_by(&world, PROGRAM), reads(), "the one they approved");
+    approves(&world.chain, NODE, CODER, Some([9; 32]));
+    assert_eq!(read_by(&world, PROGRAM), none, "one of two products");
+    takes_back(&world.chain, NODE, "gardener");
+    assert_eq!(read_by(&world, PROGRAM), none, "one nobody here knows");
+    assert_eq!(read_by(&world, OURS), reads());
     adapts(&world, OWNER_KEY, OURS, Choice::Off).unwrap();
-    assert_eq!(read_by(&world, OURS), None);
+    assert_eq!(read_by(&world, OURS), none);
 }

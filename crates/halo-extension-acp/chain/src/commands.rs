@@ -8,7 +8,7 @@
 use std::collections::BTreeSet;
 
 use ::program::within::{call_of, filled_by};
-use ::program::{Error, ExecCtx, QueryCtx, unauthorized, wrong_state};
+use ::program::{Error, ExecCtx, ProgramId, QueryCtx, unauthorized, wrong_state};
 use abi::role::halo::MAX_PAGE;
 use approvals_trait::{Op as Asked, Target, ToSign};
 use halo_role::ApprovedCommand;
@@ -32,7 +32,12 @@ pub(crate) enum Stands {
     At(Box<Place>),
     /// By any of these, since the talk begins with it. All of them start the same product, and are on the
     /// computer the agent stays on where it has one.
-    AnyOf { product: String, places: Vec<Place> },
+    AnyOf {
+        product: String,
+        /// The adapter that knows the product. None: nobody here does.
+        adapter: Option<ProgramId>,
+        places: Vec<Place>,
+    },
     /// By none yet. It waits until somebody does what the sentence says.
     Awaits(String),
     /// By none, and none is waited for.
@@ -323,14 +328,16 @@ pub(crate) fn stands(
     let home = HOMES.get(ctx, &agent)?;
     let mut places = Vec::new();
     let mut known = BTreeSet::new();
+    let mut known_by = BTreeSet::new();
     for place in approved_by(ctx, by, home.as_ref())? {
-        let name = match fits_here(&place) {
-            Fits::Known(adapter) => called(adapter),
-            Fits::Unknown => name_of(&place.command.command.file),
+        let (name, adapter) = match fits_here(&place) {
+            Fits::Known(adapter) => (called(adapter), Some(adapter.program.clone())),
+            Fits::Unknown => (name_of(&place.command.command.file), None),
             Fits::Claimed(one, other) => return Ok(claimed(&place, one, other)),
             Fits::Another => continue,
         };
         known.insert(name.to_owned());
+        known_by.insert(adapter);
         places.push(place);
     }
     if known.len() > 1 {
@@ -348,7 +355,13 @@ pub(crate) fn stands(
     if places.iter().any(is_at_home) {
         places.retain(is_at_home);
     }
-    Ok(Stands::AnyOf { product, places })
+    let is_one = known_by.len() == 1;
+    let adapter = known_by.pop_first().flatten().filter(|_| is_one);
+    Ok(Stands::AnyOf {
+        product,
+        adapter,
+        places,
+    })
 }
 
 /// Asks the person who approved a command to approve it with the file that is on their computer now.

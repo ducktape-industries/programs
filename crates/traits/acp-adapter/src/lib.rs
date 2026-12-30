@@ -11,7 +11,7 @@ mod whole;
 
 /// Written by each adapter, as a field of [`Opening`] or [`About`] that came later.
 pub use abi::open::{Later, Open};
-pub use about::{About, Tried};
+pub use about::{About, SHORTEST_LINE, Tried, files_in_a_line};
 use borsh::{BorshDeserialize, BorshSchema, BorshSerialize};
 /// Written into each adapter by [`program!`], so that whoever writes one links this crate alone.
 pub use harness_provider_trait;

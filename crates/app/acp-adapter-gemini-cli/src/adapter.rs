@@ -1,6 +1,7 @@
 //! Google's Gemini CLI, which speaks the protocol itself (`--acp`). It is one package and runs on Node.
 use acp_adapter_trait::{
-    About, Adapter, Called, Fetch, Later, Line, Opening, SetUp, System, Value, alone, json, node,
+    About, Adapter, Called, Fetch, Later, Line, Open, Opening, Reads, SHORTEST_LINE, SetUp, System,
+    Value, alone, files_in_a_line, json, node,
 };
 
 const NAME: &str = "gemini-cli";
@@ -45,7 +46,11 @@ impl Adapter for AcpAdapterGeminiCli {
             terms: "It takes a Gemini API key, paid by use, or a company's licence. Google's own plans don't cover it since 18 June 2026, and whoever has one takes Antigravity: https://geminicli.com/docs/get-started/authentication/".into(),
             tried: None,
             sign_ins: vec!["AIza".into(), "ya29.".into(), "1//0".into()],
-            reads: Later(None),
+            reads: Later(Some(Open::of(&Reads {
+                media: vec!["application/pdf".into()],
+                most: files_in_a_line(SHORTEST_LINE),
+                how: None,
+            }))),
         }
     }
 

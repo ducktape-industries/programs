@@ -16,6 +16,7 @@ use ::program::{BlobId, Ctx, Error, ExecCtx, HashKind, QueryCtx, Range, all, cod
 use abi::role::reads;
 use borsh::{BorshDeserialize, BorshSchema, BorshSerialize};
 use files_trait::{EntryInfo, Node};
+use harness_provider_trait::Reads;
 use heard_text::amount;
 pub use kept::{Picture, PictureSource};
 pub(crate) use model_wire::picture::{Format, dimensions, format, plain_jpeg};
@@ -217,6 +218,8 @@ pub(crate) fn looks(
         let shown = looks_at(ctx, thread, frame.seq, wire, refused)?;
         looks.extend(shown.map(|shown| (frame.seq, shown)));
     }
+    let newest_first = looks.values_mut().rev().flatten();
+    hold_to_its_word(ctx, thread, AtOnce::Frames, newest_first);
     Ok(looks)
 }
 
@@ -282,32 +285,65 @@ pub(crate) async fn of_a_call(
         .collect();
     keep(ctx, thread, seq, pictures);
     show(ctx, thread, wire, unshown).await?;
-    let looks = looks_at(ctx, thread, seq, wire, None)?.unwrap_or_default();
-    Ok(match crate::model_program::reads_in(ctx, thread) {
-        Some(reads) => together(looks, reads.most),
-        None => looks,
-    })
+    let mut looks = looks_at(ctx, thread, seq, wire, None)?.unwrap_or_default();
+    hold_to_its_word(ctx, thread, AtOnce::ACall, looks.iter_mut());
+    Ok(looks)
 }
 
-// One call answers with every file it opened, as a gather with those of all its calls. What would take them
-// past `most` bytes together is words
-fn together(mut looks: Vec<Look>, most: u64) -> Vec<Look> {
+// What a model is told at once: what one call opened, as a gather with that of all its calls, or the frames of
+// a request
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum AtOnce {
+    ACall,
+    Frames,
+}
+
+// Every file a request names passes here, held to what the conversation's provider says of its models by now:
+// it may be another than the file was looked at for, or say something else since. What it says one answer may
+// have together holds for all that whoever does the turns whole is told at once, and what comes first is shown
+// first. A film or a sound such a one is handed with its call alone: a talk it lost is told all its frames
+// again, and old films would take the room of what is new
+fn hold_to_its_word<'a>(
+    ctx: &QueryCtx,
+    thread: u64,
+    at_once: AtOnce,
+    looks: impl Iterator<Item = &'a mut Look>,
+) {
+    let is_file = |look: &&mut Look| matches!(look, Look::Kept { .. });
+    let mut files = looks.filter(is_file).peekable();
+    if files.peek().is_none() {
+        return;
+    }
+    let reads = crate::model_program::reads_in(ctx, thread);
+    let is_whole = crate::whole_turns::asks(ctx, thread);
+    let most = reads.as_ref().filter(|_| is_whole).map(|reads| reads.most);
     let mut room = most;
-    for look in &mut looks {
-        let Look::Kept { label, size, .. } = look else {
+    for look in files {
+        let Look::Kept {
+            label, media, size, ..
+        } = look
+        else {
             continue;
         };
-        match room.checked_sub(*size) {
-            Some(left) => room = left,
-            None => {
-                *look = Look::Words(format!(
-                    "{label}: not shown, as the files one call opens may have {} together; open it in a call of its own",
-                    amount(most)
-                ));
-            }
-        }
+        let is_whole_file = plays(media) || media == model_wire::PDF;
+        let unread = is_whole_file
+            .then(|| why_unread(reads.as_ref(), media, *size))
+            .flatten();
+        let why = if let Some(why) = unread {
+            format!("not shown, as {why}")
+        } else if plays(media) && is_whole && at_once == AtOnce::Frames {
+            "not shown here; open it with image_view where you need it".to_owned()
+        } else if let Some(most) = most.filter(|_| room < Some(*size)) {
+            format!(
+                "not shown, as the files you are shown at once may have {} together; open it in a call of its own",
+                amount(most)
+            )
+        } else {
+            room = room.map(|room| room - *size);
+            continue;
+        };
+        *look = Look::Words(format!("{label}: {why}"));
     }
-    looks
 }
 
 pub(crate) fn no_longer_of_a_call(ctx: &ExecCtx, thread: u64, index: u64) -> Result<(), Error> {
@@ -745,11 +781,6 @@ fn kept_look(
         .find(|shown| shown.wire == at.wire && shown.index == at.index);
     if let Some(shown) = shown_before {
         let (label, media) = (shown.label.clone(), shown.media.clone());
-        if plays(&media) && !is_shown_again(ctx, &at, &media)? {
-            return Ok(Look::Words(format!(
-                "{label}: not shown here; open it with image_view where you need it"
-            )));
-        }
         return Ok(match &shown.held {
             HeldPicture::Part(part) => Look::Image {
                 label,
@@ -782,16 +813,20 @@ fn plays(media: &str) -> bool {
     media.starts_with("video/") || media.starts_with("audio/")
 }
 
-// Whether a request carries a film or a sound the conversation keeps: not to a model that reads none, as after
-// a change of provider. Nor with a frame told to whoever does the turns whole: it is handed a film with the
-// call, and the frames of several calls, told at once, would be more than one request takes
-fn is_shown_again(ctx: &QueryCtx, at: &PictureAt, media: &str) -> Result<bool, Error> {
-    let is_told_a_frame = at.seq < NOT_IN_A_FRAME && crate::whole_turns::asks(ctx, at.thread);
-    if is_told_a_frame {
-        return Ok(false);
+// Why models aren't shown a file whole, by their provider's word. One that says nothing is shown PDFs alone
+fn why_unread(reads: Option<&Reads>, media: &str, size: u64) -> Option<String> {
+    let is_read = match reads {
+        Some(reads) => reads.reads(media),
+        None => media == model_wire::PDF,
+    };
+    if !is_read {
+        return Some("the model of this conversation can't be shown such a file".to_owned());
     }
-    let reads = crate::model_program::reads_in(ctx, at.thread);
-    Ok(reads.is_some_and(|reads| reads.reads(media)))
+    let reads = reads.filter(|reads| size > reads.most)?;
+    Some(format!(
+        "the model of this conversation is shown one of up to {}: a shorter or smaller copy would open",
+        amount(reads.most)
+    ))
 }
 
 fn look(ctx: &QueryCtx, thread: u64, picture: &Picture) -> Seen {
@@ -849,23 +884,16 @@ fn whole_file(begins: &[u8]) -> Option<&'static str> {
     playing(begins).or_else(|| is_pdf(begins).then_some(model_wire::PDF))
 }
 
-// whether the conversation's model reads such a file, by its provider's word, and one so large
+// whether the conversation's model is shown such a file as it is opened, so that no file is held for one that
+// isn't
 fn is_read(ctx: &QueryCtx, thread: u64, media: &str, size: u64) -> Result<(), String> {
-    let large = amount(size);
-    let unread = || {
-        Err(format!(
-            "it is {media}, {large}, which the model of this conversation can't be shown"
-        ))
-    };
-    match crate::model_program::reads_in(ctx, thread) {
-        None if media == model_wire::PDF => fits(size, &decoding_limits()),
-        None => unread(),
-        Some(reads) if !reads.reads(media) => unread(),
-        Some(reads) if size > reads.most => Err(format!(
-            "it is {media}, {large}, and the model of this conversation is shown one of up to {}: a shorter or smaller copy would open",
-            amount(reads.most)
-        )),
+    let reads = crate::model_program::reads_in(ctx, thread);
+    if let Some(why) = why_unread(reads.as_ref(), media, size) {
+        return Err(format!("it is {media}, {}, and {why}", amount(size)));
+    }
+    match reads {
         Some(_) => Ok(()),
+        None => fits(size, &decoding_limits()),
     }
 }
 

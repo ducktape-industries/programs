@@ -22,8 +22,22 @@ pub struct About {
     /// is shown saying.
     pub sign_ins: Vec<String>,
     /// The files beside images that its models were seen to read where a tool of an MCP server answered with
-    /// one as an embedded resource, and how much it takes in one answer. None: nobody tried.
+    /// one as an embedded resource, and how much it takes in one answer ([`files_in_a_line`]). None: it was
+    /// seen to read none, or nobody tried, and it is told in words that there is such a file.
     pub reads: Later<Option<Open<Reads>>>,
+}
+
+const MIB: u64 = 1024 * 1024;
+
+/// The longest line that every agent tried so far took from an MCP server. It is what the protocol's own
+/// package for TypeScript takes, in bytes.
+pub const SHORTEST_LINE: u64 = 10 * MIB;
+
+/// How many bytes the files of one answer may have together for an agent that takes no longer line than
+/// `longest` from an MCP server. An answer is one line, with its files as base64 and a mebibyte left for the
+/// words beside them. On a longer one an agent closes the server, and with it every tool of the network.
+pub const fn files_in_a_line(longest: u64) -> u64 {
+    (longest / MIB - 1) * 3 / 4 * MIB
 }
 
 /// The newest version seen answering on a network from a person's own computer.

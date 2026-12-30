@@ -27,6 +27,10 @@ nobody else does. By the `harness-provider` trait it says that acp takes the tur
 - It tells how much of a plan is used by the protocol's `quota`, which acp reads itself. Seen of 2.18.0, signed out alone:
   nobody has seen its figures here yet.
 - Nobody has seen it answer on a network yet. How it shows a step was seen with a model that stood in for OpenAI's.
+- It reads no PDF, film or sound, so `about` names none. A file that a tool of the network answers with (an MCP
+  `resource` with its bytes) it writes out to its model as JSON, cut after some ten thousand tokens of base64, and one
+  that comes with a prompt goes in as letters, which breaks the turn off past 1,048,576 of them. Seen of 2.18.0 with
+  Codex 0.180.0 and a model that stood in for OpenAI's.
 
 The versions it fetches stand in `src/adapter.rs`, each with its checksum for every system. A newer one is a newer
 version of this program: change the addresses and the checksums together, and read what the new one writes of a step

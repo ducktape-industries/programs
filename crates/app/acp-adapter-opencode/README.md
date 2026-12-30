@@ -27,6 +27,11 @@ nobody else does. By the `harness-provider` trait it says that acp takes the tur
   without its model.
 - It answers with no sign-in by free models of its makers', so a line sets it up whole. `opencode auth login` gives
   it another provider.
+- A PDF that a tool of the network answers with (an MCP `resource` with its bytes), or that comes with a prompt, it hands
+  its model whole where that one takes PDFs, and otherwise tells it that it can't. It takes a line of 16 MiB from a
+  server, but a turn with a PDF of 11 MiB breaks off once the model was asked, since an event of its own holds 10 MiB
+  at most (`LONGEST_EVENT`). Seen so of 2.7.0 with models that stood in for four providers'. Nobody tried a film or a
+  sound.
 
 The versions it fetches stand in `src/adapter.rs`, each with its checksum for every system. A newer one is a newer
 version of this program: change the addresses and the checksums together, and read what the new one writes of a step

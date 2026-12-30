@@ -131,10 +131,12 @@ pub(crate) fn used(ctx: &ExecCtx, call: &Call) -> Result<(), Error> {
     Ok(())
 }
 
-/// The plans this agent's answers use up, one for each computer that may give the next one.
-pub(crate) fn of(ctx: &QueryCtx, agent: AccountNumber, provider: &str) -> Result<Vec<Plan>, Error> {
-    let (product, places) = match commands::stands(ctx, agent, provider, None)? {
-        Stands::AnyOf { product, places } => (product, places),
+/// The plans the answers of an agent that stands so use up, one for each computer that may give the next one.
+pub(crate) fn of(ctx: &QueryCtx, stands: &Stands) -> Result<Vec<Plan>, Error> {
+    let (product, places) = match stands {
+        Stands::AnyOf {
+            product, places, ..
+        } => (product, places),
         Stands::At(_) | Stands::Awaits(_) | Stands::Refused(_) => return Ok(Vec::new()),
     };
     let plan = |place: &Place| {

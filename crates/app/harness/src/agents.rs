@@ -890,7 +890,7 @@ pub(crate) fn manual(
          up, read what its program's guide says of it (network_schema with guide, then one \
          heading): the steps, and how it goes well.\n\
          - Images: an image a message carries comes with it, and image_view shows you an \
-         image file or a PDF of files (copy one into files first).",
+         image file of files, or a PDF where your model reads one (copy one into files first).",
         name = agent.name,
         number = agent.number,
         manager = agent.manager,

@@ -25,6 +25,10 @@ nobody else does. By the `harness-provider` trait it says that acp takes the tur
 - It turns its question form (`ask_user`) off by itself where it speaks ACP.
 - It says nothing of a plan (seen of 0.74.1), and an API key has none.
 - Nobody has seen it answer on a network yet. How it shows a step was seen with a model that stood in for Gemini.
+- A PDF that a tool of the network answers with (an MCP `resource` with its bytes) it hands its model whole, and so one
+  that comes with a prompt. It reads a server by the protocol's package for TypeScript, which closes one that writes a
+  line past 10 MiB. Seen so of 0.74.1 with a model that stood in for Gemini, with PDFs of up to 7 MiB. Nobody tried a
+  film or a sound.
 
 The versions it fetches stand in `src/adapter.rs`, each with its checksum for every system. A newer one is a newer
 version of this program: change the addresses and the checksums together, and read what the new one writes of a step

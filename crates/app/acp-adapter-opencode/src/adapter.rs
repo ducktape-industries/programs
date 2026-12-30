@@ -1,7 +1,7 @@
 //! OpenCode, which speaks the protocol itself (`acp`).
 use acp_adapter_trait::{
-    About, Adapter, Called, Fetch, Later, Line, Opening, SetUp, System, Tried, Value, alone,
-    arguments, at_home, json,
+    About, Adapter, Called, Fetch, Later, Line, Open, Opening, Reads, SetUp, System, Tried, Value,
+    alone, arguments, at_home, files_in_a_line, json,
 };
 
 const NAME: &str = "OpenCode";
@@ -35,6 +35,10 @@ const BUILDS: [(System, &[Fetch]); 4] = [
         )],
     ),
 ];
+
+/// It takes a line of 16 MiB from a server, but hands what came in it on within itself, and its turn breaks
+/// off on more than this.
+const LONGEST_EVENT: u64 = 10 * 1024 * 1024;
 
 /// It asks before nothing unless it is told to, and calls a server's tools from a script of its own that
 /// a person can't read. So it is told to ask, but for what only reads and for the network's tools, and
@@ -76,7 +80,11 @@ impl Adapter for AcpAdapterOpencode {
                 systems: vec!["Linux x86_64".into()],
             }),
             sign_ins: Vec::new(),
-            reads: Later(None),
+            reads: Later(Some(Open::of(&Reads {
+                media: vec!["application/pdf".into()],
+                most: files_in_a_line(LONGEST_EVENT),
+                how: None,
+            }))),
         }
     }
 

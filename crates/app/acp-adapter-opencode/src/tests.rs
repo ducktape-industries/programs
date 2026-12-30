@@ -48,3 +48,10 @@ fn it_is_told_to_ask_where_it_cannot_change_that() {
     assert!(start.contains("OPENCODE_CONFIG_CONTENT"), "{start}");
     assert!(start.contains(r#"\"ducktape_*\""#), "{start}");
 }
+
+#[test]
+fn it_is_shown_pdfs_alone_as_large_together_as_its_own_events_take() {
+    let reads = It::about().reads.0.unwrap().read().unwrap();
+    assert_eq!(reads.media, ["application/pdf"]);
+    assert_eq!(reads.most, 6 * 1024 * 1024);
+}

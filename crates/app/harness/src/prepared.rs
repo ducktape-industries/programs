@@ -157,7 +157,7 @@ pub(crate) fn opening(
     whole: Option<Known>,
     tried: &BTreeSet<Unread>,
 ) -> Result<Opens, Error> {
-    let reads = crate::model_program::reads(ctx, provider);
+    let reads = crate::model_program::reads(ctx, provider, thread.agent);
     let sources = Sources::now(ctx, thread, agent, &pin.opens_with)?;
     let asks = Asks::of(config);
     if let Some(tools_since) = kept_tools::since(ctx, thread)? {

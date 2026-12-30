@@ -211,7 +211,7 @@ impl Program for Acp {
                 turns::is_interrupted(ctx, id, has_worked).map(Reply::Enough)
             }
             Query::Plans { agent, provider } => {
-                let plans = plans::of(ctx, agent, &provider)?;
+                let plans = plans::of(ctx, &commands::stands(ctx, agent, &provider, None)?)?;
                 Ok(Reply::Plans(plans.iter().map(Open::of).collect()))
             }
         }

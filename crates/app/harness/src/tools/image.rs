@@ -32,7 +32,7 @@ impl Tool for View {
     const NAME: &'static str = "image_view";
     const DOING: &'static str = "looking at a picture";
     const ICON: &'static str = "image";
-    const DESCRIPTION: &'static str = "Look at an image (png, jpeg, gif or webp) or a PDF of the network's filesystem: the result names it, and the file comes with it as it is. An image over 1568 px on its longest side comes as a JPEG copy scaled to that, and so does, at its own size, one whose copy is under half its bytes or whose file the model's provider refuses for its size. It stays in your context until the conversation is summarized, or until the model refuses a request over its images, after which it reads as words. An image kept elsewhere, such as a screenshot, is copied into files first, then viewed here.";
+    const DESCRIPTION: &'static str = "Look at an image (png, jpeg, gif or webp) of the network's filesystem, or at a PDF where your model reads one: the result names it, and the file comes with it as it is. An image over 1568 px on its longest side comes as a JPEG copy scaled to that, and so does, at its own size, one whose copy is under half its bytes or whose file the model's provider refuses for its size. It stays in your context until the conversation is summarized, or until the model refuses a request over its images, after which it reads as words. An image kept elsewhere, such as a screenshot, is copied into files first, then viewed here.";
     type Args = ViewArgs;
 
     fn schema() -> Value {
@@ -70,15 +70,34 @@ impl Tool for View {
     }
 }
 
-/// What `View` says further to an agent whose provider's models read these files.
+/// What begins the media types of a file that plays, and what people call one.
+const PLAYED: [(&str, &str); 2] = [
+    ("video/", "a film or a screen recording"),
+    ("audio/", "a voice message"),
+];
+
+/// What `View` says further to an agent whose provider says which files its models read.
 pub(crate) fn shows_too(reads: &Reads) -> String {
-    let media = reads.media.join(", ");
+    let media = &reads.media;
+    let shown = match media.is_empty() {
+        true => "Your model is shown images alone: of a PDF, a film or a sound you get words that say what it is.".to_owned(),
+        false => format!("You are shown these files too, each whole: {}.", media.join(", ")),
+    };
     let most = heard_text::amount(reads.most);
-    let how = reads.how.iter().map(|how| format!(" {how}"));
-    let how: String = how.collect();
-    format!(
-        " You are shown these files too, each whole: {media}. What one call opens may have {most} together, and a gather is one call. So open a film, a screen recording or a voice message that somebody speaks of here, and tell of what is in it only once you have.{how}"
-    )
+    let together =
+        format!("What one call opens may have {most} together, and a gather is one call.");
+    let is_shown = |begins: &str| media.iter().any(|one| one.starts_with(begins));
+    let played = PLAYED.into_iter().filter(|(begins, _)| is_shown(begins));
+    let played: Vec<&str> = played.map(|(_, called)| called).collect();
+    let opens = (!played.is_empty()).then(|| {
+        format!(
+            "So open {} that somebody speaks of here, and tell of what is in it only once you have.",
+            played.join(" or ")
+        )
+    });
+    let sentences = [Some(shown), Some(together), opens, reads.how.clone()];
+    let sentences = sentences.into_iter().flatten();
+    sentences.map(|sentence| format!(" {sentence}")).collect()
 }
 
 const DRAW: &str =
