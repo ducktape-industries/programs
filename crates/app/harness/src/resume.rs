@@ -244,14 +244,24 @@ pub(crate) fn unlistened(ctx: &ExecCtx, id: u64, watch: u64) -> Result<(), Error
     crate::uploads::leave_with_a_closed(ctx, id)
 }
 
+const LOST_STREAM: &str = "harness was updated as it let go of this stream, so how it ended went unheard. What it ran may still be running: check before running it again";
+
 async fn lost_streams(ctx: &Ctx, id: u64, since: Option<u64>) -> Result<Vec<Rejoin>, Error> {
     let mut rejoins = Vec::new();
-    for Streaming { watch, made, .. } in streams(ctx, id)? {
+    for stream in streams(ctx, id)? {
+        let Streaming {
+            watch, call, made, ..
+        } = stream;
         if !WATCHES.has(ctx, &watch) {
             unlistened(ctx, id, watch)?;
-            if let Some(head) = CUT_WATCHES.get(ctx, &watch)? {
-                CUT_WATCHES.remove(ctx, &watch);
-                ctx.blob_release_lines(crate::tools::held_for(head.thread, &head.call));
+            let lost = LOST_STREAM.to_owned();
+            let gathered = crate::gather::stream_ended(ctx, id, &call, lost, true).await?;
+            let Some(head) = CUT_WATCHES.get(ctx, &watch)? else {
+                continue;
+            };
+            CUT_WATCHES.remove(ctx, &watch);
+            ctx.blob_release_lines(crate::tools::held_for(head.thread, &head.call));
+            if gathered.is_none() {
                 let notice = HarnessNotice::Call {
                     tool: head.tool.clone(),
                     call: head.call.clone(),

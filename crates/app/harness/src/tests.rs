@@ -40,6 +40,7 @@ mod forge_tools;
 mod gateways;
 mod gather;
 mod gather_measure;
+mod gathered_streams;
 mod gists;
 mod hand;
 mod handoff;
@@ -1381,6 +1382,11 @@ fn thread_row(chain: &MockChain, thread: u64) -> ThreadRow {
         panic!()
     };
     row
+}
+
+fn is_at_rest(chain: &MockChain, thread: u64) -> bool {
+    let ctx = chain.host(PROGRAM).query(chain.env(PROGRAM));
+    crate::resting::rests(&ctx, &thread_row(chain, thread)).unwrap()
 }
 
 fn room_at(id: &str) -> Value {

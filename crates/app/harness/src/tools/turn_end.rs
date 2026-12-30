@@ -115,17 +115,17 @@ fn brings(tool: &str, input: &Value, answer: &mut dyn FnMut(&str) -> Answer) -> 
     }
 }
 
+/// A gather answers with what came of all it holds, a stream's end too, unless the turn ends with each
+/// of its calls.
 fn gathered(input: &Value, answer: &mut dyn FnMut(&str) -> Answer) -> Answer {
-    let held = calls_of(input).map(|(tool, input)| match brings(tool, input, answer) {
-        Answer::Nil if ends_turn(tool, input) != Some(true) => Answer::Result,
-        brought => brought,
+    let mut held = calls_of(input).peekable();
+    let holds_some = held.peek().is_some();
+    let ends_with_each = held.all(|(tool, input)| {
+        ends_turn(tool, input) == Some(true) && brings(tool, input, answer) == Answer::Nil
     });
-    let held: Vec<Answer> = held.collect();
-    let brings_an_answer = held.is_empty() || held.contains(&Answer::Result);
-    match (brings_an_answer, held.contains(&Answer::Started)) {
-        (true, _) => Answer::Result,
-        (false, true) => Answer::Started,
-        (false, false) => Answer::Nil,
+    match holds_some && ends_with_each {
+        true => Answer::Nil,
+        false => Answer::Result,
     }
 }
 

@@ -1808,12 +1808,25 @@ fn shown(
     self::walk(ctx, walk)
 }
 
-pub(crate) fn heard(data: &[u8]) -> Option<Value> {
+/// What a stream said as it ended, and whether that was a refusal.
+#[derive(Debug, PartialEq, Eq)]
+pub(crate) struct End {
+    pub said: Value,
+    pub refused: bool,
+}
+
+pub(crate) fn heard(data: &[u8]) -> Option<End> {
     let (word, data) = stream::read(data);
     let said = serde_json::from_str(&data).unwrap_or_else(|_| json!(data));
     match word.as_str() {
-        stream::ENDED => Some(said),
-        stream::REFUSED => Some(json!({ "refused": said })),
+        stream::ENDED => Some(End {
+            said,
+            refused: false,
+        }),
+        stream::REFUSED => Some(End {
+            said: json!({ "refused": said }),
+            refused: true,
+        }),
         _ => None,
     }
 }

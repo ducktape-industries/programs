@@ -1,6 +1,7 @@
 //! Tool calls that wake their conversation later: a tool file whose last step streams (`Run::Streamed`)
 //! is answered at once, a run of harness's own (`Op::Watch`) sends the stream's request, and what is
-//! heard (`Op::Heard`) wakes it, but for how a compute run goes on, whose end comes by itself.
+//! heard (`Op::Heard`) wakes it, but for how a compute run goes on, whose end comes by itself, and the
+//! end of a call of a gather, which the gather answers with (`gather::stream_ended`).
 use ::program::within::{Sealed, filler};
 use ::program::{Ctx, Error, ExecCtx, ProgramId, QueryCtx, code, not_found, unauthorized};
 use abi::role::halo::http;
@@ -100,8 +101,14 @@ fn listens_to_a_run(ctx: &QueryCtx, thread: u64, call: &str) -> Result<bool, Err
 }
 
 pub(crate) fn streams(ctx: &QueryCtx, thread: u64, call: &str) -> Result<bool, Error> {
+    Ok(watch_of(ctx, thread, call)?.is_some())
+}
+
+/// The watch of the stream a call opened, until that ends.
+pub(crate) fn watch_of(ctx: &QueryCtx, thread: u64, call: &str) -> Result<Option<u64>, Error> {
     let mut streams = crate::threads::streams(ctx, thread)?.into_iter();
-    Ok(streams.any(|stream| stream.call == call))
+    let of_call = streams.find(|stream| stream.call == call);
+    Ok(of_call.map(|stream| stream.watch))
 }
 
 /// The programs a call of the conversation streams from.
@@ -230,7 +237,7 @@ async fn ended(ctx: &Ctx, watch: u64, row: &Watching, said: CallSaid) -> Result<
     }
     closed(ctx, watch);
     ctx.blob_release_lines(tools::held_for(row.thread, &row.call));
-    woken(ctx, row, said).await
+    over(ctx, row, said, true).await
 }
 
 pub(crate) async fn let_go(ctx: &Ctx, watch: u64) -> Result<(), Error> {
@@ -258,7 +265,7 @@ pub(crate) async fn let_go(ctx: &Ctx, watch: u64) -> Result<(), Error> {
     let why = format!("{by} ended it by LetGo");
     ctx.blob_release_lines(tools::held_for(row.thread, &row.call));
     crate::resume::unlistened(ctx, row.thread, watch)?;
-    woken(ctx, &row, CallSaid::BrokeOff { why, running_on }).await
+    over(ctx, &row, CallSaid::BrokeOff { why, running_on }, true).await
 }
 
 fn unheard(answered: Result<Vec<u8>, Error>, running_on: String) -> CallSaid {
@@ -299,22 +306,44 @@ pub(crate) async fn heard(ctx: &Ctx, watch: u64, event: Event) -> Result<(), Err
         let said = said.to_string();
         return woken(ctx, &row, CallSaid::Notes { said }).await;
     }
-    let Some(said) = tools::file::heard(&event.data) else {
+    let Some(tools::file::End { said, refused }) = tools::file::heard(&event.data) else {
         return Ok(());
     };
     closed(ctx, watch);
     ctx.blob_release_lines(tools::held_for(row.thread, &row.call));
     crate::resume::unlistened(ctx, row.thread, watch)?;
     let said = said.to_string();
-    woken(ctx, &row, CallSaid::Ended { said }).await
+    over(ctx, &row, CallSaid::Ended { said }, refused).await
+}
+
+/// Hands how a call's stream ended to the gather that waits for it, or tells it as a message.
+async fn over(ctx: &Ctx, row: &Watching, said: CallSaid, failed: bool) -> Result<(), Error> {
+    let result = match &said {
+        CallSaid::Ended { said } => said.clone(),
+        _ => {
+            let notice = notice(row, said.clone());
+            Body::Harness { notice }.text()
+        }
+    };
+    let ended = crate::gather::stream_ended(ctx, row.thread, &row.call, result, failed).await?;
+    let Some(settled) = ended else {
+        return woken(ctx, row, said).await;
+    };
+    if settled.carry_on {
+        crate::own_runs::go_on(ctx, row.thread).await;
+    }
+    Ok(())
 }
 
 async fn woken(ctx: &Ctx, row: &Watching, said: CallSaid) -> Result<(), Error> {
-    let notice = HarnessNotice::Call {
+    tell(ctx, row.agent, Some(row.thread), notice(row, said)).await
+}
+
+fn notice(row: &Watching, said: CallSaid) -> HarnessNotice {
+    HarnessNotice::Call {
         tool: row.tool.clone(),
         call: row.call.clone(),
         about: row.about.clone(),
         said,
-    };
-    tell(ctx, row.agent, Some(row.thread), notice).await
+    }
 }

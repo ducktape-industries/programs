@@ -1,4 +1,5 @@
-//! A gather owns child results until every accepted call has an outcome.
+//! A gather owns child results until every accepted call has an outcome. That of a call that streams is
+//! its stream's end, or that it started where it was asked not to be waited for (`detach`).
 use ::program::{BlobId, Ctx, Error, ExecCtx, QueryCtx};
 use borsh::{BorshDeserialize, BorshSchema, BorshSerialize};
 use store::{Map, Shrunk};
@@ -134,29 +135,105 @@ pub(crate) async fn finished(
     let Some((parent, index)) = PARENTS.get(ctx, &(id, call.to_owned()))? else {
         return Ok(None);
     };
-    let key = (id, parent.clone());
-    let mut group = match GROUPS.get(ctx, &key)? {
-        Some(group) => group,
-        None => cut(ctx, id, &parent, call)?,
-    };
-    let child = &mut group.children[index as usize];
-    if child.outcome.is_some() {
-        return Ok(Some(Settled::default()));
-    }
-    if detached(ctx, id, &parent, index)? {
-        calls::RESTS.remove(ctx, &(id, call.to_owned()));
+    let detached = detached(ctx, id, &parent, index)?;
+    let has_only_started = !detached && crate::watches::streams(ctx, id, call)?;
+    if has_only_started {
+        return waits_on(ctx, id).map(Some);
     }
     let (text, read) = match body {
         Body::Arrived { text, .. } => (text.clone(), None),
         Body::Read { blob, at, .. } => (String::new(), Some((*blob, *at))),
         _ => return Err(::program::wrong_state("a gather child has no result")),
     };
-    child.outcome = Some(ChildOutcome { text, read, failed });
-    GROUPS.put(ctx, &key, &group);
-    for picture in crate::pictures::taken(ctx, id, call)? {
-        crate::pictures::added(ctx, id, &parent, picture)?;
+    let outcome = ChildOutcome { text, read, failed };
+    let settled = came_of(ctx, id, (&parent, index), call, outcome, detached).await?;
+    Ok(Some(settled.unwrap_or_default()))
+}
+
+/// Takes the end of the stream that a call of a gather opened as what came of the call. None where it
+/// is to be told by itself: no gather waits for it, or the one that did was taken back, or its
+/// conversation closed.
+pub(crate) async fn stream_ended(
+    ctx: &Ctx,
+    id: u64,
+    call: &str,
+    text: String,
+    failed: bool,
+) -> Result<Option<Settled>, Error> {
+    let Some((parent, index)) = PARENTS.get(ctx, &(id, call.to_owned()))? else {
+        return Ok(None);
+    };
+    let is_heard_here = !cancelled(ctx, id, call)? && !crate::agents::thread(ctx, id)?.closed;
+    let read = None;
+    let outcome = ChildOutcome { text, read, failed };
+    let settled = came_of(ctx, id, (&parent, index), call, outcome, true).await?;
+    Ok(settled.filter(|_| is_heard_here))
+}
+
+/// None where the gather knew already what came of the call.
+async fn came_of(
+    ctx: &Ctx,
+    id: u64,
+    (parent, index): (&str, u64),
+    call: &str,
+    outcome: ChildOutcome,
+    asks: bool,
+) -> Result<Option<Settled>, Error> {
+    let key = (id, parent.to_owned());
+    let mut group = match GROUPS.get(ctx, &key)? {
+        Some(group) => group,
+        None => cut(ctx, id, parent, call)?,
+    };
+    let child = &mut group.children[index as usize];
+    if child.outcome.is_some() {
+        return Ok(None);
     }
-    Ok(Some(deliver(ctx, id, &parent).await?))
+    child.outcome = Some(outcome);
+    GROUPS.put(ctx, &key, &group);
+    if asks {
+        calls::RESTS.remove(ctx, &(id, call.to_owned()));
+    }
+    for picture in crate::pictures::taken(ctx, id, call)? {
+        crate::pictures::added(ctx, id, parent, picture)?;
+    }
+    deliver(ctx, id, parent).await.map(Some)
+}
+
+/// The calls a gather still waits for: none of those that answered it, a detached stream's among them,
+/// which goes on. None for a call that gathers none.
+pub(crate) fn waits_for(ctx: &QueryCtx, id: u64, call: &str) -> Result<Option<Vec<String>>, Error> {
+    let group = GROUPS.get(ctx, &(id, call.to_owned()))?;
+    Ok(group.map(|group| {
+        let open = group.children.into_iter();
+        let open = open.filter(|child| child.outcome.is_none());
+        open.map(|child| child.call).collect()
+    }))
+}
+
+/// Whether all that a gather still waits for is how streams end, which holds no conversation back.
+pub(crate) fn waits_for_streams_alone(ctx: &QueryCtx, id: u64, call: &str) -> Result<bool, Error> {
+    let waited = waits_for(ctx, id, call)?.unwrap_or_default();
+    for child in &waited {
+        let is_a_stream = crate::watches::streams(ctx, id, child)?;
+        if !is_a_stream && !waits_for_streams_alone(ctx, id, child)? {
+            return Ok(false);
+        }
+    }
+    Ok(!waited.is_empty())
+}
+
+/// Whether no call of the conversation runs but gathers that wait for streams alone. It rests then, as
+/// one does whose streams stand outside a gather: what comes begins a new turn.
+pub(crate) fn no_call_runs(ctx: &QueryCtx, row: &crate::ThreadRow) -> Result<bool, Error> {
+    let mut running = row.open_calls;
+    if running == 0 {
+        return Ok(true);
+    }
+    for ((_, call), group) in GROUPS.scan(ctx, GROUPS.prefix_of(&row.id))? {
+        let rests = !group.delivered && waits_for_streams_alone(ctx, row.id, &call)?;
+        running = running.saturating_sub(u32::from(rests));
+    }
+    Ok(running == 0)
 }
 
 fn detached(ctx: &ExecCtx, id: u64, parent: &str, index: u64) -> Result<bool, Error> {
@@ -194,10 +271,10 @@ fn cut(ctx: &ExecCtx, id: u64, parent: &str, ending: &str) -> Result<Group, Erro
             children.resize_with(at + 1, lost);
         }
         let row = CALLS.get(ctx, &(id, call.clone()))?;
-        let open = call == ending
-            || row
-                .as_ref()
-                .is_some_and(|row| matches!(row.state, CallState::Relaying | CallState::Writing));
+        let runs = row
+            .as_ref()
+            .is_some_and(|row| matches!(row.state, CallState::Relaying | CallState::Writing));
+        let open = call == ending || runs || crate::watches::streams(ctx, id, &call)?;
         let mut child = lost();
         child.tool = row.map(|row| row.tool).unwrap_or_default();
         if open {
@@ -214,6 +291,14 @@ fn cut(ctx: &ExecCtx, id: u64, parent: &str, ending: &str) -> Result<Group, Erro
     })
 }
 
+/// Where a gather goes on waiting. What a `sync` turn held back for one of its calls is asked once it
+/// waits for streams alone, so whatever is unseen is looked at again.
+fn waits_on(ctx: &ExecCtx, id: u64) -> Result<Settled, Error> {
+    let row = crate::agents::thread(ctx, id)?;
+    let carry_on = row.asking == crate::Asking::Idle && row.due();
+    Ok(Settled { carry_on })
+}
+
 async fn deliver(ctx: &Ctx, id: u64, parent: &str) -> Result<Settled, Error> {
     let key = (id, parent.to_owned());
     let mut group = GROUPS
@@ -222,7 +307,7 @@ async fn deliver(ctx: &Ctx, id: u64, parent: &str) -> Result<Settled, Error> {
     let incomplete = group.children.iter().any(|child| child.outcome.is_none());
     let deliverable = !group.delivered && !incomplete;
     if !deliverable {
-        return Ok(Settled::default());
+        return waits_on(ctx, id);
     }
     group.delivered = true;
     GROUPS.put(ctx, &key, &group);

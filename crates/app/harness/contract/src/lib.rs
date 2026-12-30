@@ -305,7 +305,7 @@ pub mod op {
             before: u64,
             limit: u64,
         } = 93,
-        #[tool_op(ends = at_once, description = "Stop waiting for what one of an agent's calls sent, which a machine that sleeps or is gone may never answer: a stream by its watch, as the call answered it; a tool call still running, by its conversation and id as Calls lists them (a gather ends each of its calls that waits); or a booked run that has started, by its entry. The program that holds it ends it: a command or a build it still runs is stopped, what that command sent is ended too, and the conversation hears that it broke off. A call that waits for any other answer is told at once that harness waits no more, and what it sent may still run. Who may is as for Close. Refused as not_found for what waits for nothing.", example = examples::let_go)]
+        #[tool_op(ends = at_once, description = "Stop waiting for what one of an agent's calls sent, which a machine that sleeps or is gone may never answer: a stream by its watch, as the call answered it; a tool call still running, by its conversation and id as Calls lists them (a gather ends each of its calls that waits, and each stream it waits for); or a booked run that has started, by its entry. The program that holds it ends it: a command or a build it still runs is stopped, what that command sent is ended too, and the conversation hears that it broke off. A call that waits for any other answer is told at once that harness waits no more, and what it sent may still run. Who may is as for Close. Refused as not_found for what waits for nothing.", example = examples::let_go)]
         LetGo { of: Waited } = 97,
         #[tool_op(
             ends = at_once,
@@ -1384,11 +1384,6 @@ impl ThreadRow {
     pub fn due(&self) -> bool {
         let unseen_input = self.last_input > self.seen;
         unseen_input || self.paused()
-    }
-
-    pub fn rests(&self) -> bool {
-        let idle = self.asking == Asking::Idle && self.open_calls == 0;
-        idle && !self.due() && self.held == 0
     }
 
     pub fn paused(&self) -> bool {

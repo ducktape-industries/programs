@@ -20,7 +20,7 @@ pub(crate) fn work_began(ctx: &ExecCtx, agent: AccountNumber) {
 // settings that changed since are taken by the hearing that decides (`Unheard::Rest`)
 pub(crate) fn may_have_room(ctx: &ExecCtx, row: &ThreadRow) -> Result<bool, Error> {
     let already_told = TOLD.has(ctx, &row.agent);
-    let nothing_to_ask = already_told || !row.rests();
+    let nothing_to_ask = already_told || !crate::resting::rests(ctx, row)?;
     if nothing_to_ask {
         return Ok(false);
     }
@@ -35,7 +35,7 @@ pub(crate) fn may_have_room(ctx: &ExecCtx, row: &ThreadRow) -> Result<bool, Erro
 pub(crate) fn rested(ctx: &ExecCtx, id: u64) -> Result<(), Error> {
     let row = thread(ctx, id)?;
     let number = row.agent;
-    let nothing_to_ask = TOLD.has(ctx, &number) || !row.rests();
+    let nothing_to_ask = TOLD.has(ctx, &number) || !crate::resting::rests(ctx, &row)?;
     if nothing_to_ask {
         return Ok(());
     }
@@ -50,7 +50,7 @@ pub(crate) fn rested(ctx: &ExecCtx, id: u64) -> Result<(), Error> {
         return Ok(());
     }
     let mut current = crate::conversations::conversation(ctx, &agent, "")?;
-    if !current.rests() {
+    if !crate::resting::rests(ctx, &current)? {
         return Ok(());
     }
     let notice = HarnessNotice::RoomForWork { at_work, keep };

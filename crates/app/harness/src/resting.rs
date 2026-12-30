@@ -8,7 +8,7 @@ use ::program::{Ctx, Error, ExecCtx, QueryCtx, Reply};
 
 use crate::agents::thread;
 use crate::state::THREADS;
-use crate::{HarnessNotice, Op, ThreadRow, Wake, wakes};
+use crate::{Asking, HarnessNotice, Op, ThreadRow, Wake, wakes};
 
 pub(crate) enum Rest {
     WorkGoesOn,
@@ -17,8 +17,14 @@ pub(crate) enum Rest {
     Over,
 }
 
+/// Whether nothing of a conversation goes on but streams, those a gather of its waits for among them.
+pub(crate) fn rests(ctx: &QueryCtx, row: &ThreadRow) -> Result<bool, Error> {
+    let nothing_to_hear = row.asking == Asking::Idle && !row.due() && row.held == 0;
+    Ok(nothing_to_hear && crate::gather::no_call_runs(ctx, row)?)
+}
+
 pub(crate) fn rest_of(ctx: &QueryCtx, row: &ThreadRow) -> Result<Rest, Error> {
-    let idle = row.rests();
+    let idle = rests(ctx, row)?;
     let here = idle && !row.closed && !crate::external::is_external(ctx, row.id);
     if !here || crate::failures::unresolved(ctx, row)? {
         return Ok(Rest::WorkGoesOn);

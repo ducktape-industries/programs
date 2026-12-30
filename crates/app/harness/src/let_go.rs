@@ -177,12 +177,16 @@ async fn call_let_go(ctx: &Ctx, id: u64, call: &str) -> Result<(), Error> {
 }
 
 async fn ended(ctx: &Ctx, id: u64, call: &str) -> Result<bool, Error> {
-    if let Some(children) = crate::gather::children(ctx, id, call)? {
+    if let Some(waited) = crate::gather::waits_for(ctx, id, call)? {
         let mut any = false;
-        for child in children {
-            any |= Box::pin(ended(ctx, id, &child.id)).await?;
+        for child in waited {
+            any |= Box::pin(ended(ctx, id, &child)).await?;
         }
         return Ok(any);
+    }
+    if let Some(watch) = crate::watches::watch_of(ctx, id, call)? {
+        crate::watches::let_go(ctx, watch).await?;
+        return Ok(true);
     }
     let withdrawn = asks_of(ctx, id, call).await?;
     if withdrawn {

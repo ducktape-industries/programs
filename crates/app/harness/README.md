@@ -350,7 +350,8 @@ manager narrows that with the change `answers` of identity's `SetAccount`: to on
   until its news arrives; make the calls of other work in the same turn, or give the long call
   `detach: true` to be asked again as soon as it has started.
   `sync` waits until every outstanding tool call has a terminal result, except calls made with
-  `detach: true` and nil tools, so the model sees no result until the slowest call ends, but a
+  `detach: true`, nil tools and a `gather` that waits for streams alone, so the model sees no result
+  until the slowest call ends, but a
   message that gives the agent the turn never waits for them: harness asks the model at once with
   it, a call still open reading as above. It suits an agent whose work is one tight loop of calls,
   like a builder writing code. In both, a result call's acknowledgement alone never asks the model,
@@ -603,7 +604,8 @@ as = "read"
 - `stream = true`, on the last step only: the call answers at once that it streams, which by
   itself does not ask the model again (`detach: true` on the call does), and the
   conversation hears its end once, when the service's `text/event-stream` says `ended` (its data is the
-  call's result) or `refused` (its failure). A `note` event before then is told to the
+  call's result) or `refused` (its failure); a call of a `gather` ends the gather's wait with it
+  ("Calls made together"). A `note` event before then is told to the
   conversation as it arrives, its data as it is, and asks its model, since what a service notes may
   be what the call was made for; the stream goes on. The call has no deadline and
   asks the service for no heartbeat: it ends by what the service says, as lost when its node is no
@@ -2038,14 +2040,22 @@ every child has an outcome, including refusals and failures. Successful writes a
 rolled back when another child fails: this is result batching, not an atomic transaction.
 A gather of no calls is refused: small models send one to wait for calls they made before it,
 which answer by themselves, so the refusal says that a turn ended with no call waits for them.
-Streaming tools contribute the answer that they started; their subsequent events remain
-separate. A restarted parent suppresses the batch result and prevents children that
-have not started from running; already-issued writes keep their ordinary lost-answer
-semantics. Ordinary calls no longer open a timed or one-block result window. The old
-`Settle`/`Settling` wire tags are retired; no timing window, booking or compatibility route remains.
-A streamed call is a call like any other, nested or not: it answers that it started. A gather whose
-every child only started has itself only started; one that holds a result, a read, a failure or a
-start its call asked with `detach: true` is a result, which asks once the whole gather is in.
+What came of a call that streams is how its stream ended, by whatever way it ends: what the service
+said, or as a failure that it was refused, broke off, never started, was let go or was lost to an
+update. A command that ran and exited with an error has not failed: its exit code is in its text. A
+call with `detach: true` contributes the answer that it started, and its end is told by itself. The
+gather is an open call until the last of them ended, so one that may take hours belongs outside it.
+Meanwhile the conversation rests as it does beside a stream (`gather::no_call_runs`): a message or a
+stream's note is asked at once in `sync` too, and begins a new turn, no room shows the agent at one,
+and an idle compaction comes when it is due. `LetGo` of the gather's call ends each stream it waits
+for, and of one stream's watch that one alone. Where the reply that made the gather was taken back,
+or its conversation closed, each end is told as a message instead. A restarted parent suppresses the
+batch result and prevents children that have not started from running; already-issued writes keep
+their ordinary lost-answer semantics. Ordinary calls no longer open a timed or one-block result
+window. The old `Settle`/`Settling` wire tags are retired; no timing window, booking or
+compatibility route remains.
+A gather is a result, which asks once the whole of it is in, unless its turn ends with every call it
+holds and none of them says more than that it applied. A gather in a gather is a call like any other.
 
 Read children retain their result blobs and snapshot heights. A completed batch containing
 reads is projected through the same `$reads` worker into one blob-backed aggregate;
@@ -2165,10 +2175,11 @@ the last call says, since it may have run before the reply reached that call. It
 transcript in its call's place, and the turn rests until something with news in it arrives: a note
 of the stream (but one of how a run goes on, "Running on a compute machine"), its end, another
 call's result, a message, a handed text. Nothing
-that arrives is held back for a stream still open, in `sync` too: the answer that it
-started ends the call. A stream that did not open answers with its failure, which is a result and
-asks. So does the first answer of an op whose work goes on: it says what the op did, and that how it
-ends comes by itself. `calls.rs` marks an answer that asks nothing (`RESTS`)
+that arrives is held back for a stream still open, in `sync` too: the answer that it started ends
+the call, and a `gather` that waits for streams alone holds nothing back either. A stream that did
+not open answers with its failure, which is a result and asks. So does the first answer of an op
+whose work goes on: it says what the op did, and that how it ends comes by itself. `calls.rs` marks
+an answer that asks nothing (`RESTS`)
 until it enters the transcript, where `turns.rs`'s `append`, the one place that makes the model
 due, reads the mark. A stream counts as listened to from the block it is registered in, so a
 conversation resting on one is never told that nothing is left to wake it; one that cannot be sent
@@ -2340,7 +2351,8 @@ in: the cut reads which server tool uses a request keeps from `pairing`, which a
 request. A read tool's result answers its call as any result does. A thread due to compact with nothing settled since its last summary says so
 once in a notice and compacts at the next settled input. Anthropic caches every
 breakpoint for an hour (`ttl: 1h`), so a wait shorter than that wakes on a warm cache. A
-conversation that ends a pass idle (no turn, open call, unseen or held input) that work under way, a
+conversation that ends a pass idle (no turn, unseen or held input, nor an open call but a `gather` that
+waits for streams alone) that work under way, a
 watched stream, its place or being its agent's current conversation will wake, with a context
 of at least 100k tokens and no failed ask unresolved, books a check for the moment 5 minutes before its
 provider's cache expires after its last model call (Anthropic's `ttl: 1h`; OpenAI's 30-minute

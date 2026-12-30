@@ -228,10 +228,7 @@ fn a_talk_with_the_agent_alone_outlasts_the_close_of_the_agents_quiet_conversati
     };
     chain.submit(signed(ADA), PROGRAM, &quiet).unwrap();
     chain.at(24, 0);
-    assert!(
-        thread_row(chain, talk).rests(),
-        "it is as idle as the other"
-    );
+    assert!(is_at_rest(chain, talk), "it is as idle as the other");
     let closed = [task, talk].map(|thread| thread_row(chain, thread).closed);
     assert_eq!(closed, [true, false]);
 }

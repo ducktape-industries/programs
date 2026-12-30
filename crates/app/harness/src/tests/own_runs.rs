@@ -347,7 +347,7 @@ fn what_was_held_is_heard_a_page_a_run_and_asked_with_what_came_meanwhile_at_onc
                 called(chain).is_empty(),
                 "the model is asked once all is heard"
             );
-            assert!(!thread_row(chain, thread).rests());
+            assert!(!is_at_rest(chain, thread));
         }
         chain.at(height, 0);
     }

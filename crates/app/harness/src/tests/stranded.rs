@@ -345,6 +345,62 @@ fn a_stream_whose_end_no_run_heard_wakes_its_conversation_once_egress_no_longer_
     assert_eq!(told(chain, thread).len(), 1, "it wakes once");
 }
 
+fn gathering(world: &World) -> (u64, RequestRow) {
+    let chain = &world.chain;
+    let thread = world.opened("m1", "build it", Some(WINDOW));
+    let build = json!({ "tool": "stream", "input": { "command": ["cargo", "test"] } });
+    turn(chain, 3, "g", "gather", json!({ "calls": [build] }));
+    chain.at(5, 1000);
+    let_call_run(chain, "g-gather-0");
+    chain.at(6, 2000);
+    chain.at(7, 3000);
+    (thread, pods_request(chain))
+}
+
+#[test]
+fn a_gather_an_update_finds_waiting_answers_once_with_how_its_stream_ended() {
+    type Ends = fn(&MockChain, u64, &RequestRow);
+    let passes: Ends = |chain, _, row| {
+        let ended = "event: ended\ndata: {\"exit_code\": 0, \"stdout\": \"test result: ok\"}";
+        event(chain, row, 0, ended);
+    };
+    let breaks_unheard: Ends = |chain, thread, row| {
+        event(chain, row, 0, "event: alive\ndata: {}");
+        stream_breaks(chain, row);
+        resumed(chain, thread);
+    };
+    let was_being_let_go: Ends = |chain, thread, _| {
+        let ctx = chain.host(PROGRAM).exec(chain.env(PROGRAM));
+        crate::state::WATCHES.remove(&ctx, &1);
+        resumed(chain, thread);
+    };
+    let ends = [
+        (passes, "test result: ok"),
+        (breaks_unheard, "unheard why=cut"),
+        (
+            was_being_let_go,
+            "harness was updated as it let go of this stream",
+        ),
+    ];
+    for (end, says) in ends {
+        let world = tooled();
+        let chain = &world.chain;
+        let (thread, row) = gathering(&world);
+        updated(chain, 8);
+        chain.cancel_parked(PROGRAM);
+        end(chain, thread, &row);
+        let (text, _) = result_of(chain, thread, "g");
+        assert!(text.contains(says), "{text}");
+        assert!(
+            told(chain, thread).is_empty(),
+            "the gather's answer says it"
+        );
+        assert_eq!(thread_row(chain, thread).open_calls, 0);
+        chain.at(1_000, 0);
+        assert_eq!(called(chain).len(), 1, "it asks once");
+    }
+}
+
 fn let_go(chain: &MockChain, of: Waited) -> Result<Vec<u8>, Error> {
     chain.submit(signed(ADA), PROGRAM, &Op::LetGo { of })
 }

@@ -285,7 +285,7 @@ fn hears_more(ctx: &QueryCtx, thread: &ThreadRow) -> bool {
 pub(crate) fn settle(ctx: &ExecCtx, thread: &mut ThreadRow) -> Result<(), Error> {
     hears_what_came(ctx, thread)?;
     let finished = thread.last_stop != Some(Stop::ToolUse);
-    let clear_activity_tools = thread.open_calls == 0 && finished;
+    let clear_activity_tools = finished && crate::gather::no_call_runs(ctx, thread)?;
     if clear_activity_tools {
         crate::public_activity::clear_tools(ctx, thread.id)?;
     }
@@ -1407,7 +1407,7 @@ fn claim(ctx: &ExecCtx, id: u64, tried: &Tried) -> Result<Option<Step>, Error> {
     let new_input = FRAMES
         .get(ctx, &(id, thread.last_input))?
         .is_some_and(|frame| frame.body.heard_input() || matches!(frame.body, Body::Notice { .. }));
-    let new_turn = idle && thread.open_calls == 0 && new_input;
+    let new_turn = idle && new_input && crate::gather::no_call_runs(ctx, &thread)?;
     let mut unread = copies::before_asking(ctx, &agent, new_turn)?;
     unread.retain(|one| !tried.files.contains(one));
     if !unread.is_empty() {

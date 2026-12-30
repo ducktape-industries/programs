@@ -238,6 +238,26 @@ fn a_failed_idle_compaction_shows_no_agent_stopped_where_nothing_it_was_asked_wa
     assert!(marks.is_empty(), "{marks:?}");
 }
 
+#[test]
+fn a_conversation_whose_gather_waits_for_a_stream_alone_compacts_as_it_does_beside_a_stream() {
+    let world = local(schemed());
+    let chain = &world.chain;
+    let thread = world.opened("m1", "build it", Some(WINDOW));
+    chain.at(3, 3 * BLOCK_MS);
+    let build = json!({ "tool": "bash", "input": { "command": "cargo test" } });
+    let gather = tool_use("g", "gather", json!({ "calls": [build] }));
+    model_says_after(chain, json!([gather]), "tool_use", 150_000);
+    chain.at(4, 4 * BLOCK_MS);
+    let_call_run(chain, "g");
+    chain.at(5, 5 * BLOCK_MS);
+    let_call_run(chain, "g-gather-0");
+    assert!(called(chain).is_empty(), "the gather waits for the build");
+    first_ask(chain, 6, 200).expect("it compacts while the build runs");
+    let (_, head) = open_request(chain);
+    assert_eq!(path(&head), model_wire::SUMMARY);
+    assert_eq!(thread_row(chain, thread).open_calls, 1, "it waits still");
+}
+
 fn manages_itself(world: &World) {
     let itself = identity::Op::SetManager {
         account: world.agent,

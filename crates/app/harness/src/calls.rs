@@ -480,7 +480,8 @@ pub(crate) fn waited_open(ctx: &ExecCtx, id: u64) -> Result<bool, Error> {
             .is_some_and(|row| {
                 !matches!(row.state, CallState::Done { .. } | CallState::Voided { .. })
             });
-        if runs {
+        let holds = runs && !crate::gather::waits_for_streams_alone(ctx, id, &open.call)?;
+        if holds {
             return Ok(true);
         }
         note_call(ctx, id, &open.call, |open| open.waited = false);

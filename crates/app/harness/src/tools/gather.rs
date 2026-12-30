@@ -37,7 +37,7 @@ impl Tool for Gather {
     const NAME: &'static str = GATHER;
     const DOING: &'static str = "running tools together";
     const ICON: &'static str = "layers";
-    const DESCRIPTION: &'static str = "Run independent tool calls concurrently and receive all their success or failure outcomes together, in input order. Choose gather when every call's result should land in one model input rather than trigger intermediate replies. Each call uses the normal tool authorization and execution; writes are not atomic and successful effects remain if another call fails. Streaming tools return here only that they started; what comes of them wakes this conversation later as a message of its own, and a gather of nothing else does not ask you again until then, unless one of them has detach: true.";
+    const DESCRIPTION: &'static str = "Run independent tool calls concurrently and receive all their success or failure outcomes together, in input order. Choose gather when every call's result should land in one model input rather than trigger intermediate replies: several shell commands or checks whose results you read together, which made side by side would each ask you again as it ends. The outcome of a tool that streams is how its stream ended; a message, or a note a stream sends, still reaches you meanwhile. The gather answers once the slowest of its calls has, so a build that may take hours stays outside it, or has detach: true: that call's outcome is then that it started, and its end comes later as a message of its own. Each call uses the normal tool authorization and execution; writes are not atomic and successful effects remain if another call fails.";
     const WRITES: bool = true;
     const KIND: Option<crate::ToolKind> = None;
     type Args = Args;

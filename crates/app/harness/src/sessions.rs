@@ -273,7 +273,7 @@ fn goes_on(ctx: &QueryCtx, row: &ThreadRow, retried: fn(&Retry) -> bool) -> Resu
     if hears_a_stream {
         return Ok(true);
     }
-    if row.rests() {
+    if crate::resting::rests(ctx, row)? {
         return Ok(false);
     }
     let hears = HEARING.scan(ctx, HEARING.prefix_of(&row.id).limit(1))?;

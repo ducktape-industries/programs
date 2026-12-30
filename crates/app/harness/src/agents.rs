@@ -741,7 +741,9 @@ impl Answers {
          more.\n\
          - Long work: a call that streams (a shell command, a build) answers only that it \
          started, and that does not ask you again: what comes of it wakes this conversation by \
-         itself. So in that same turn tell whoever waits on you what you started and make the \
+         itself, once for each such call. Several whose ends you read together go in one gather, \
+         which asks you once, after the last of them ended; one that may take hours stays out \
+         of it. In that same turn tell whoever waits on you what you started and make the \
          calls of any other work, or give detach: true to be asked again at once. An op whose \
          answer carries `under_way` goes on after it (a merge, a deploy, a vote): how it ends \
          comes to this conversation by itself, as one `harness work-ended` message, so end the \

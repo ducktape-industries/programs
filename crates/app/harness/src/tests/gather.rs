@@ -1,4 +1,5 @@
 use super::network::{pods_get, served};
+use super::service_tools::{asked, event};
 use super::*;
 
 fn gather(calls: Value) -> Value {
@@ -325,40 +326,6 @@ fn child_refusal_and_execution_failure_do_not_skip_other_outcomes() {
 }
 
 #[test]
-fn a_gather_of_starts_alone_rests_as_one_does_and_a_detached_one_asks() {
-    for nested in [false, true] {
-        for (detach, asks) in [(false, 0), (true, 1)] {
-            let world = super::service_tools::local(super::schedule::schemed());
-            let chain = &world.chain;
-            let thread = world.opened("m1", "gather two builds", Some(WINDOW));
-            let start = |detach: bool| json!({"tool":"bash","input":{"command":"cargo test","detach":detach}});
-            let starts = json!([start(false), start(detach)]);
-            let calls = if nested {
-                json!([{"tool":"gather","input":{"calls":starts}}])
-            } else {
-                starts
-            };
-            chain.at(3, 0);
-            model_says(chain, json!([gather(calls)]), "tool_use");
-            chain.at(4, 0);
-            let_call_run(chain, "g");
-            chain.at(5, 0);
-            let_call_run(chain, "g-gather-0");
-            chain.at(6, 0);
-            for child in [0, 1] {
-                let nest = if nested { "-gather-0" } else { "" };
-                let_call_run(chain, &format!("g{nest}-gather-{child}"));
-            }
-            assert_eq!(thread_row(chain, thread).open_calls, 0);
-            chain.at(7, 0);
-            let gathered = results(chain, thread);
-            assert!(gathered.get("ends_turn").is_none(), "{gathered}");
-            assert_eq!(called(chain).len(), asks, "detach {detach} nested {nested}");
-        }
-    }
-}
-
-#[test]
 fn a_gather_of_calls_the_turn_ends_with_rests_and_one_that_says_neither_asks() {
     let topic = |ends_turn: Value| {
         let input = json!({ "topic": "both told", "ends_turn": ends_turn });
@@ -621,7 +588,7 @@ fn a_failed_aggregate_read_keeps_each_completed_outcome_and_its_read_reference()
 }
 
 #[test]
-fn a_blob_backed_nested_start_answers_with_every_result_of_its_gather() {
+fn a_read_beside_a_command_answers_in_one_blob_once_the_command_ended() {
     let world = super::service_tools::local(super::schedule::schemed());
     let chain = &world.chain;
     super::read_tools::stacked(chain, 3);
@@ -649,12 +616,17 @@ fn a_blob_backed_nested_start_answers_with_every_result_of_its_gather() {
     chain.at(7, 0);
     chain.answer_read(read).unwrap();
     chain.ready_read(read).unwrap();
-    let (projection, _) = chain
-        .reads()
-        .into_iter()
-        .find(|(_, row)| reads_call(row, "g"))
-        .unwrap();
     chain.at(8, 0);
+    let projection = || {
+        let mut reads = chain.reads().into_iter();
+        reads.find(|(_, row)| reads_call(row, "g"))
+    };
+    assert!(projection().is_none(), "the command still runs");
+    let [stream]: [RequestRow; 1] = asked(chain).try_into().unwrap();
+    let ended = "event: ended\ndata: {\"exit_code\": 0, \"stdout\": \"all green\"}";
+    event(chain, &stream, 0, ended);
+    let (projection, _) = projection().expect("its end was the last to come");
+    chain.at(9, 0);
     chain.answer_read(projection).unwrap();
     chain.ready_read(projection).unwrap();
     assert_eq!(thread_row(chain, thread).open_calls, 0);
@@ -671,10 +643,10 @@ fn a_blob_backed_nested_start_answers_with_every_result_of_its_gather() {
             _ => None,
         })
         .expect("the gather's answer is kept as a blob");
-    chain.at(9, 0);
+    chain.at(10, 0);
     let (request, _) = open_request(chain);
     assert!(request.parts().iter().any(|part| part == &blob));
     let text = read_text(chain, &blob);
     assert!(text.contains("needle.txt"));
-    assert!(text.contains("bash"));
+    assert!(text.contains("all green"), "{text}");
 }

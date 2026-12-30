@@ -318,12 +318,8 @@ fn a_turn_ends_where_nothing_it_called_brings_an_answer_back() {
         vec![sends(true)],
         vec![sends(true), topic()],
         vec![gather(json!([
-            { "tool": "network_call", "input": op(true) },
-            { "tool": "bash", "input": { "command": "cargo test" } },
+            { "tool": "network_call", "input": op(true) }
         ]))],
-        vec![gather(
-            json!([{ "tool": "bash", "input": { "command": "cargo test" } }]),
-        )],
     ];
     for said in ends {
         assert_eq!(ended(said.clone()), Some(None), "{said:?}");
@@ -342,9 +338,12 @@ fn a_turn_ends_where_nothing_it_called_brings_an_answer_back() {
         vec![post(), read()],
         vec![post(), start(true)],
         vec![gather(json!([
+            { "tool": "network_call", "input": op(true) },
             { "tool": "bash", "input": { "command": "cargo test" } },
-            { "tool": "thread_read", "input": { "frame": 1 } },
         ]))],
+        vec![gather(
+            json!([{ "tool": "bash", "input": { "command": "cargo test" } }]),
+        )],
         vec![gather(json!([]))],
     ];
     for said in goes_on {

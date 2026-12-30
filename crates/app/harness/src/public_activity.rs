@@ -483,7 +483,7 @@ fn waiting(ctx: &QueryCtx, conversation: u64) -> Result<bool, Error> {
 }
 
 pub(crate) fn settled(ctx: &ExecCtx, row: &ThreadRow) -> Result<(), Error> {
-    let idle = row.rests();
+    let idle = crate::resting::rests(ctx, row)?;
     if row.closed {
         clear_posts(ctx, row.id)?;
     }
@@ -529,7 +529,7 @@ pub(crate) fn activity_state(ctx: &QueryCtx, row: &ThreadRow) -> Result<Activity
     if RETRIES.has(ctx, &row.id) {
         return Ok(ActivityState::Retrying);
     }
-    if row.open_calls > 0 {
+    if !crate::gather::no_call_runs(ctx, row)? {
         return Ok(ActivityState::Tools);
     }
     let left_unanswered = row.last_stop.is_none();
@@ -755,7 +755,7 @@ fn projected(
     let Some(place) = answering_place(ctx, &row, place)? else {
         return Ok(None);
     };
-    let running = !row.rests();
+    let running = !crate::resting::rests(ctx, &row)?;
     let pending = RETRIES.has(ctx, &row.id) || FINAL_ERRORS.has(ctx, &(row.agent, row.id));
     let waiting = waiting(ctx, row.id)?;
     let visible = !row.closed && (running || pending || waiting);

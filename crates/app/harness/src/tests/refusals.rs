@@ -75,7 +75,7 @@ fn gave_up_and_rests(world: &World, thread: u64) {
     let told = notices(chain, thread);
     assert_eq!(told.last().map(String::as_str), Some(NOT_ANSWERED));
     assert!(errors(world).is_empty(), "nobody has anything to press");
-    assert!(thread_row(chain, thread).rests());
+    assert!(is_at_rest(chain, thread));
     let ctx = chain.host(PROGRAM).query(chain.env(PROGRAM));
     let shown_at = ACTIVITY_CHANNELS.scan(&ctx, ACTIVITY_CHANNELS.prefix_of(&thread));
     assert!(shown_at.unwrap().is_empty(), "no place shows it stopped");

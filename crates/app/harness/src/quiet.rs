@@ -100,7 +100,7 @@ async fn close_page(
     for key in keys {
         let read_up_to = OPEN_BY_AGENT.pairs().key(&key);
         let row = crate::agents::thread(ctx, u64::MAX - key.1)?;
-        let closes_here = quiet(ctx, &row, before)
+        let closes_here = quiet(ctx, &row, before)?
             && !kept_for_a_talk(ctx, &row)?
             && crate::gate::may_close(ctx, quieting.by, &row)?;
         if closes_here {
@@ -125,10 +125,10 @@ fn kept_for_a_talk(ctx: &QueryCtx, row: &ThreadRow) -> Result<bool, Error> {
     }
 }
 
-fn quiet(ctx: &QueryCtx, row: &ThreadRow, before: u64) -> bool {
+fn quiet(ctx: &QueryCtx, row: &ThreadRow, before: u64) -> Result<bool, Error> {
     let opened_bound = crate::channels::opened_bound(&row.place, &row.title).is_some();
     let kept_by_harness = !crate::external::is_external(ctx, row.id);
-    let idle = row.rests();
+    let idle = row.open_calls == 0 && crate::resting::rests(ctx, row)?;
     let unmoved_since_before = row.last_height.max(row.opened) < before;
-    !row.closed && opened_bound && kept_by_harness && idle && unmoved_since_before
+    Ok(!row.closed && opened_bound && kept_by_harness && idle && unmoved_since_before)
 }

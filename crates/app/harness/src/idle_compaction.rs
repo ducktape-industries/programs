@@ -106,7 +106,7 @@ fn last_model_call(ctx: &QueryCtx, id: u64) -> Result<Option<u64>, Error> {
 fn idle_for(ctx: &QueryCtx, row: &ThreadRow) -> Result<Option<u64>, Error> {
     let open = !row.closed;
     let at_rest = row.asking == Asking::Idle;
-    let no_call_running = row.open_calls == 0;
+    let no_call_running = crate::gather::no_call_runs(ctx, row)?;
     let nothing_unseen = !row.due();
     let nothing_held = row.held == 0;
     let large =

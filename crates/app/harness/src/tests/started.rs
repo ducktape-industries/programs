@@ -9,11 +9,11 @@ use super::under_way::stands;
 use super::*;
 use crate::config::{PromptConfig, ToolContinuation};
 
-const MODES: [ToolContinuation; 2] = [ToolContinuation::Async, ToolContinuation::Sync];
+pub(super) const MODES: [ToolContinuation; 2] = [ToolContinuation::Async, ToolContinuation::Sync];
 
 const ENDED: &str = "event: ended\ndata: {\"id\": 7, \"exit_code\": 0}";
 
-fn configured(world: World, mode: ToolContinuation) -> World {
+pub(super) fn configured(world: World, mode: ToolContinuation) -> World {
     let prompt = PromptConfig {
         config: scout(),
         pin: pin_of(PROVIDER),
@@ -40,7 +40,7 @@ fn streams(chain: &MockChain) -> RequestRow {
     row
 }
 
-fn sent(chain: &MockChain) -> String {
+pub(super) fn sent(chain: &MockChain) -> String {
     let height = chain.env(harness()).height;
     chain.at(height + 1, 0);
     let (request, _) = open_request(chain);
