@@ -85,7 +85,7 @@ fi
 sysroot=$(rustc --print sysroot)
 rustc_commit=$(rustc -vV | sed -n 's/^commit-hash: //p')
 cargo_home=${CARGO_HOME:-$HOME/.cargo}
-wasm_rustflags="--remap-path-prefix=$root=/build --remap-path-prefix=$sdk=/sdk --remap-path-prefix=$cargo_home=/cargo --remap-path-prefix=$sysroot=/rustc --remap-path-prefix=$sysroot/lib/rustlib/src/rust=/rustc/$rustc_commit"
+wasm_rustflags="--remap-path-prefix=$root=/build --remap-path-prefix=$sdk=/sdk --remap-path-prefix=$cargo_home=/cargo ${CRATES:+--remap-path-prefix=$CRATES=/cargo/registry/src} --remap-path-prefix=$sysroot=/rustc --remap-path-prefix=$sysroot/lib/rustlib/src/rust=/rustc/$rustc_commit"
 
 # wasm <crate folder that may say host_random> <packages and flags...>: builds them in the target folder
 # of the crate, $target/wasm/<its folder's path>, and puts where their files land in $wasm

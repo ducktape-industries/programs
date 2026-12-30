@@ -72,8 +72,10 @@ SYSROOT := $(shell rustc --print sysroot)
 # Where the rust-src component is installed (rust-analyzer asks for it), rustc
 # names std's sources by their place under the sysroot, not by /rustc/<commit>
 # as it does without it. The last matching remap wins: both read /rustc/<commit>.
+# A build machine's toolchain may hold the crates of every cargo home once (CRATES in its env), each a link
+# in the cargo home that rustc runs behind: they read as the cargo home's own.
 RUSTC_COMMIT := $(shell rustc -vV | sed -n 's/^commit-hash: //p')
-WASM_RUSTFLAGS := --remap-path-prefix=$(CURDIR)=/build --remap-path-prefix=$(CARGO_HOME_DIR)=/cargo --remap-path-prefix=$(SYSROOT)=/rustc --remap-path-prefix=$(SYSROOT)/lib/rustlib/src/rust=/rustc/$(RUSTC_COMMIT)
+WASM_RUSTFLAGS := --remap-path-prefix=$(CURDIR)=/build --remap-path-prefix=$(CARGO_HOME_DIR)=/cargo $(if $(CRATES),--remap-path-prefix=$(CRATES)=/cargo/registry/src) --remap-path-prefix=$(SYSROOT)=/rustc --remap-path-prefix=$(SYSROOT)/lib/rustlib/src/rust=/rustc/$(RUSTC_COMMIT)
 # Locked: a build takes its dependencies from the Cargo.lock its commit holds and leaves that file
 # as it is. `make dev` runs the native tests first, which write a lock an edited Cargo.toml changed.
 WASM_CARGO := RUSTFLAGS="$(WASM_RUSTFLAGS)" $(CARGO) build --locked --target wasm32-unknown-unknown
@@ -289,7 +291,7 @@ wasm-reproducible:
 	@cd $(BUILD_TARGET)/repro/wasm32-unknown-unknown/$(WASM_PROFILE) && sha256sum $(ARTIFACTS) > second.sha256 && cat second.sha256
 	@diff $(WASM_OUT)/first.sha256 $(BUILD_TARGET)/repro/wasm32-unknown-unknown/$(WASM_PROFILE)/second.sha256 && echo "every program and view rebuilds to the same bytes"
 	@for a in $(ARTIFACTS); do f=$(WASM_OUT)/$$a; \
-	  if grep -aoE "($(CURDIR)|$(CARGO_HOME_DIR)|$(SYSROOT)|/rustc/lib/).{0,80}" $$f | head -3 | grep .; then echo "$$f embeds a path of this machine"; exit 1; fi; \
+	  if grep -aoE "($(CURDIR)|$(CARGO_HOME_DIR)|$(if $(CRATES),$(CRATES)|)$(SYSROOT)|/rustc/lib/).{0,80}" $$f | head -3 | grep .; then echo "$$f embeds a path of this machine"; exit 1; fi; \
 	done; echo "no program or view embeds a path of this checkout, cargo's home or this toolchain"
 
 ## builds every view for wasm32 under $(WASM_OUT)/, optimized (the bytes
