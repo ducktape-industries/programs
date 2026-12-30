@@ -60,7 +60,7 @@ impl Program for Metrics {
         halo: Some(Halo {
             grants: &[Capability::Submit],
             targets: &[],
-            optional: &[],
+            optional: &[Capability::Counts],
         }),
     };
 

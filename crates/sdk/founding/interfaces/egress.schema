@@ -231,6 +231,11 @@
               "Capability__Command"
             ],
             [
+              12,
+              "Counts",
+              "Capability__Counts"
+            ],
+            [
               255,
               "Other",
               "Capability__Other"
@@ -241,6 +246,14 @@
     ],
     [
       "Capability__Command",
+      {
+        "struct": {
+          "fields": "empty"
+        }
+      }
+    ],
+    [
+      "Capability__Counts",
       {
         "struct": {
           "fields": "empty"

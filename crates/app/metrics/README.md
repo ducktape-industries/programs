@@ -311,7 +311,9 @@ A figure is counted where it is known, and metrics only keeps it.
 - **The computers** tell theirs with `Tally`, from metrics' own code placed there (`src/halo.rs`). It asks its
   node for `/v1/health` with the lists it needs (`health.counted`) and its halo for what that did
   (`halo.counted`), and takes a refusal of either for the answer of an older build, which it then asks for
-  what every build answers. It needs only `Submit`. `Tally` asks the validators' role whether the computer is a
+  what every build answers. It needs only `Submit`, and can do without `Counts`, by which the halo tells it
+  what every program there did: where the computer's owner did not place it with that, it is told its own runs and
+  asks alone. `Tally` asks the validators' role whether the computer is a
   member, since what a computer says of itself its owner can change. Totals and spreads come in one op, so that a
   mean and its percentiles are always of the same round. `Tell` is the same without spreads, which a computer that
   still runs older code sends.

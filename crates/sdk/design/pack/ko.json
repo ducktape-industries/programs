@@ -83,6 +83,10 @@
     "run commands in a sandbox",
     "격리된 공간에서 명령 실행"
   ],
+  "see_what_other_apps_ask_there": [
+    "see what the other apps there ask of that computer, and how often",
+    "다른 앱들이 그 컴퓨터에 무엇을 몇 번 부탁하는지 보기"
+  ],
   "see_your_screen": [
     "see your screen",
     "화면 보기"

@@ -2,8 +2,9 @@
 //! program's name and the power's: no vote, no new grants row, no placement of another program and no
 //! upgrade of halo gives it more, and what one was given ends with its slot.
 
-use crate::tables::{GRANTS, MAY, OWNER_GRANTS};
-use ::program::{Error, ExecCtx, MockChain, MockHost, Origin, Program as _, code};
+use crate::tables::{COUNTS_BY_NAME, GRANTS, MAY, OWNER_GRANTS};
+use ::program::section::{CUSTOM, MODULE};
+use ::program::{Error, ExecCtx, MockChain, MockHost, Origin, Program as _, code, requires};
 use abi::carrier::halo;
 use identity_role::mock::HostIdentity as _;
 
@@ -12,7 +13,8 @@ use super::slots::{
     DEPLOYER, OPERATOR, OPERATOR_KEY, OUTSIDER, as_node, granting, hosting, nobody_new, placed,
     placement, places, terms, what_speaks_to_the_network,
 };
-use super::{PLACER, STRANGER, as_key, enacted, key, owned_by};
+use super::{COMPUTE_CODE, PLACER, STRANGER, as_key, enacted, key, owned_by};
+use crate::counts::named_where_read;
 use crate::may::{ALL_SAID, note_a_page};
 use crate::placements::OPTIONAL;
 use crate::{Callers, Capability, Grants, Halo, Op, PROGRAM, ProgramMay, Query, Reply};
@@ -355,4 +357,97 @@ fn a_slot_an_earlier_halo_handed_more_than_its_owners_yes_ends_when_this_one_is_
     assert_eq!(does, [Capability::Http, Capability::Lane]);
     let kept = [(EGRESS.to_owned(), vec![Capability::Http])];
     assert_eq!(said(&chain), kept);
+}
+
+fn code_that_can_do_without(chain: &MockChain, optional: &[Capability]) -> [u8; 32] {
+    let halo = requires::StatedHalo {
+        grants: BUILDS.to_vec(),
+        targets: Vec::new(),
+        optional: optional.to_vec(),
+    };
+    let states = requires::write(&requires::Stated {
+        halo: Some(halo),
+        ..requires::Stated::default()
+    });
+    let name = requires::SECTION.as_bytes();
+    let section = [&[name.len() as u8], name, &states].concat();
+    assert!(section.len() < 128, "its length is one byte");
+    let module = [MODULE, &[CUSTOM, section.len() as u8], &section].concat();
+    match chain.put_blob("program", module).unwrap() {
+        abi::BlobId::Sha256(digest) => digest,
+        other => panic!("code is put by its sha256, not {other:?}"),
+    }
+}
+
+fn walks_for_the_counts(ctx: &ExecCtx) {
+    let mut after = None;
+    loop {
+        after = named_where_read(ctx, after, 1).unwrap();
+        let ended = after.is_none();
+        assert_eq!(COUNTS_BY_NAME.get(ctx).unwrap(), ended.then_some(true));
+        if ended {
+            break;
+        }
+    }
+}
+
+#[test]
+fn an_upgrade_leaves_the_counts_to_what_reads_them_where_it_stands_and_to_nothing_else() {
+    let and_the_counts = [&BUILDS[..], &[Capability::Counts]].concat();
+    let web = (EGRESS.to_owned(), vec![Capability::Http]);
+    let built_with = |does: &[Capability]| (COMPUTE.to_owned(), does.to_vec());
+    for (code_names_them, was_offered) in [(false, false), (true, false), (true, true)] {
+        let chain = owned();
+        puts(&chain, COMPUTE, &BUILDS).unwrap();
+        puts(&chain, EGRESS, &[Capability::Http]).unwrap();
+        let ctx = chain.host(PROGRAM).exec(chain.env(PROGRAM));
+        assert_eq!(
+            COUNTS_BY_NAME.get(&ctx).unwrap(),
+            Some(true),
+            "it is founded so"
+        );
+        COUNTS_BY_NAME.remove(&ctx);
+        if code_names_them {
+            COMPUTE_CODE.set(code_that_can_do_without(&chain, &[Capability::Counts]));
+        }
+        if was_offered {
+            enacted(&chain, &beside(COMPUTE, &[Capability::Counts])).unwrap();
+            assert_eq!(said(&chain), [built_with(&BUILDS), web.clone()]);
+        }
+        walks_for_the_counts(&ctx);
+        let told_all = |id| {
+            let does = placement(&chain, id).unwrap().grants;
+            does.contains(&Capability::Counts)
+        };
+        assert_eq!((told_all(0), told_all(1)), (code_names_them, false));
+        let does = match code_names_them {
+            true => &and_the_counts[..],
+            false => &BUILDS[..],
+        };
+        assert_eq!(said(&chain), [built_with(does), web.clone()]);
+    }
+}
+
+#[test]
+fn once_they_are_by_name_only_an_owner_gives_the_counts_and_what_one_took_back_stays_so() {
+    let chain = owned();
+    COMPUTE_CODE.set(code_that_can_do_without(&chain, &[Capability::Counts]));
+    puts(&chain, COMPUTE, &BUILDS).unwrap();
+    puts(&chain, EGRESS, &[Capability::Http]).unwrap();
+    let ctx = chain.host(PROGRAM).exec(chain.env(PROGRAM));
+    COUNTS_BY_NAME.remove(&ctx);
+    walks_for_the_counts(&ctx);
+    let voted = enacted(&chain, &beside(EGRESS, &[Capability::Counts])).unwrap_err();
+    assert_eq!(voted.code, code::WRONG_STATE);
+
+    let told_all = || {
+        let does = placement(&chain, 2).unwrap().grants;
+        does.contains(&Capability::Counts)
+    };
+    takes_off(&chain, 0);
+    puts(&chain, COMPUTE, &BUILDS).unwrap();
+    walks_for_the_counts(&ctx);
+    assert!(!told_all());
+    puts(&chain, COMPUTE, &[Capability::Counts]).unwrap();
+    assert!(told_all());
 }

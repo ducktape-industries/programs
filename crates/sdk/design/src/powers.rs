@@ -15,6 +15,7 @@ fn power(grant: Capability) -> &'static str {
         Capability::Input => say!(move_the_mouse_and_type),
         Capability::Loopback => say!(talk_to_apps_that_run_there),
         Capability::Command => say!(start_commands_you_approve),
+        Capability::Counts => say!(see_what_other_apps_ask_there),
         Capability::Submit => say!(write_to_the_network_as_it),
         Capability::Lane => say!(take_connections_there),
         Capability::Other(_) => say!(do_what_has_no_name_yet),

@@ -26,6 +26,7 @@
     "revoked": "revoked",
     "run_any_command_as_you": "run any command as you",
     "run_commands_in_a_sandbox": "run commands in a sandbox",
+    "see_what_other_apps_ask_there": "see what the other apps there ask of that computer, and how often",
     "see_your_screen": "see your screen",
     "servers_keep_name_and_keys": "{count, plural, one {While it is on, {servers} keeps this network’s name, a fingerprint of its founding, and the public keys of the computers that run it, with each change of them. It keeps none of their addresses.} other {While it is on, {servers} keep this network’s name, a fingerprint of its founding, and the public keys of the computers that run it, with each change of them. They keep none of their addresses.}}",
     "start_commands_you_approve": "start commands you approve",

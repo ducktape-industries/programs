@@ -8,6 +8,7 @@
     "it_can_read_all_in_folder": "It can also read everything in {folder}.",
     "it_can_run_any_command": "It can run any command there, as you.",
     "it_can_run_commands_in_sandbox": "It can run commands there, shut in a sandbox.",
+    "it_can_see_what_other_apps_ask": "It can see what each other app there asks of the computer, how often, and how long that takes.",
     "it_can_see_your_screen": "It can see your screen.",
     "it_can_start_what_you_approve": "It can start commands there that you approve one by one.",
     "it_can_talk_to_apps_there": "It can talk to any app that runs there, such as an AI model or a database.",

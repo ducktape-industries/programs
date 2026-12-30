@@ -313,6 +313,11 @@
               "Capability__Command"
             ],
             [
+              12,
+              "Counts",
+              "Capability__Counts"
+            ],
+            [
               255,
               "Other",
               "Capability__Other"
@@ -323,6 +328,14 @@
     ],
     [
       "Capability__Command",
+      {
+        "struct": {
+          "fields": "empty"
+        }
+      }
+    ],
+    [
+      "Capability__Counts",
       {
         "struct": {
           "fields": "empty"
@@ -4749,6 +4762,10 @@
                 "bool"
               ],
               [
+                "counts-by-name",
+                "bool"
+              ],
+              [
                 "open-to-everyone/",
                 "()"
               ],
@@ -5254,6 +5271,10 @@
               ],
               [
                 "what owners and the vote said beside placements",
+                "()"
+              ],
+              [
+                "programs told what the others did on a computer",
                 "()"
               ]
             ]

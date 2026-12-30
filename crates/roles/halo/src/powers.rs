@@ -26,6 +26,9 @@ pub fn asks_to(grant: Capability) -> &'static str {
         Capability::Input => "Move the mouse and type",
         Capability::Loopback => "Call the servers that listen only inside that computer",
         Capability::Command => "Start the commands a person approved for it there",
+        Capability::Counts => {
+            "See what each other program there asked of it, how often and how long that took"
+        }
         Capability::Other(_) => "Do something too new to name here",
     }
 }
