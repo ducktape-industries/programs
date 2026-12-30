@@ -171,7 +171,6 @@ async fn sent(
         payload: payload.clone(),
         rollback: false,
     };
-    crate::speaks::refused(ctx, carried.agent, thread, &write.target, &write.payload)?;
     let writes = vec![write];
     let left = Leaves::of(ctx, &writes)?;
     let posts = posts_in(ctx, &writes)?;
@@ -184,12 +183,8 @@ async fn sent(
         }
     };
     left.end_custody(ctx, carried.agent).await?;
-    let unsaid = sending.stands(ctx).await;
-    let mut answer = answered(ctx, &carried.program, &payload, &wrote.output);
-    if let Some((unsaid, answer)) = unsaid.zip(answer.as_object_mut()) {
-        answer.insert("not_said_there".to_owned(), unsaid.into());
-    }
-    Ok(answer)
+    sending.stands(ctx);
+    Ok(answered(ctx, &carried.program, &payload, &wrote.output))
 }
 
 pub(crate) fn answered_late(

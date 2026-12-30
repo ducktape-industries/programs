@@ -1,17 +1,17 @@
-//! A thread belongs to the first conversation of an agent that wrote there: it alone goes on hearing
-//! and answering there, whatever is linked or bound around it, until it passes the thread on. Another
-//! of the agent's says its own at the top level, and a line in the thread opens that.
+//! A thread belongs to the first conversation of an agent that wrote there: whoever writes there goes
+//! on with that one, whatever is linked or bound around it, until it passes the thread on. Another of
+//! the agent's posts there what was asked of it there, and the one that has the thread hears the post.
 use super::buried::{
     another_agent, answer_above, answer_in_the_thread, asked_in_the_thread, heard, in_thread,
-    in_thread_of, link_in, link_to_thread, opened,
+    in_thread_of, link_in, opened, starts,
 };
 use super::covers::{asks_at, job, opened_for, seat_work, takes_in};
 use super::places::{opened_at, post};
 use super::post_facts::facts;
 use super::refusals::line as message;
-use super::schedule::{entry_of, refused, schemed_and_linked, succeeded, turn};
+use super::schedule::{refused, schemed_and_linked, succeeded, turn};
 use super::*;
-use crate::speaks::SAID_ELSEWHERE;
+use crate::buried::NEWER_POSTS;
 
 /// Ada asked in a thread of general and `first` answered her there; `task` is another conversation of
 /// the agent's, whose task takes that thread in.
@@ -34,6 +34,34 @@ fn talking() -> Talk {
 
 fn asks_the_task(world: &World) {
     asks_at(world, "task", "t0", &world.asks("say how it went"));
+}
+
+fn posts_there(world: &World, conversation: u64, at: u64, call: &str, text: &str) {
+    let chain = &world.chain;
+    chain.at(at, 0);
+    let its_own = crate::turns::delivered(conversation);
+    let asked = called(chain)
+        .into_iter()
+        .find(|asked| asked.delivery == its_own)
+        .expect("it is asked");
+    let says = json!([tool_use(call, "post", into_the_thread(text))]);
+    answer(chain, &asked, Answer::Output(reply(says, "tool_use", 10)));
+    chain.at(at + 1, 0);
+    let_call_run(chain, call);
+    succeeded(chain, conversation, call);
+}
+
+const RESULT: &str = "It **builds** again.\n\nHere is why it did not, in more words than one line of a room holds, since whoever asked for it reads all of it right where they asked.";
+const ITS_END: &str = "right where they asked.";
+
+fn into_the_thread(text: &str) -> Value {
+    json!({ "at": room_at("general"), "reply_to": 1, "text": text })
+}
+
+fn turns_of(chain: &MockChain, conversation: u64) -> usize {
+    let made = frames(chain, conversation).into_iter();
+    made.filter(|body| matches!(body, Body::Turn { .. }))
+        .count()
 }
 
 fn the_thread() -> Place {
@@ -154,8 +182,8 @@ fn to_conversations(op: Value) -> Value {
     json!({ "program": ::conversations::PROGRAM, "op": op })
 }
 
-/// How a conversation sends these words above the thread.
-type Sends<'a> = &'a dyn Fn(&World, u64, &str);
+/// How a conversation sends these words into the thread.
+type Sends<'a> = &'a dyn Fn(&World, u64);
 
 /// What a command on a computer is answered for an op it sends in a conversation.
 fn by_a_command(world: &World, thread: u64, op: Value) -> workspace_trait::CarriedAnswer {
@@ -185,7 +213,7 @@ fn carried(chain: &MockChain, thread: u64) -> Vec<CarriedOp> {
     sent.items
 }
 
-fn lines(chain: &MockChain) -> Vec<::conversations::MsgRow> {
+fn said_there(chain: &MockChain) -> Vec<String> {
     let asked = ::conversations::Query::Thread {
         resource: chat::room("general"),
         root_seq: 1,
@@ -197,11 +225,8 @@ fn lines(chain: &MockChain) -> Vec<::conversations::MsgRow> {
     else {
         panic!("conversations answers a thread")
     };
-    let is_a_line = |row: &::conversations::MsgRow| {
-        row.notice()
-            .is_some_and(|notice| notice.kind == SAID_ELSEWHERE)
-    };
-    replies.items.into_iter().filter(is_a_line).collect()
+    let replies = replies.items.into_iter();
+    replies.map(|row| row.message_id).collect()
 }
 
 /// The conversations rest from this block on, with nothing left that they owe; one that has work is
@@ -222,34 +247,43 @@ fn rests(world: &World, mut at: u64) {
 }
 
 #[test]
-fn whoever_talks_in_a_thread_goes_on_with_the_first_that_answered_and_another_says_its_own_above() {
+fn a_result_stands_whole_in_the_thread_it_was_asked_for_in_and_the_talk_goes_on_with_the_first() {
     let Talk { world, first, task } = talking();
     let chain = &world.chain;
+    let before = said_there(chain);
+    let turns = turns_of(chain, first);
     asks_the_task(&world);
-    let later = booked(90, said_by(into_it(), "later", "it still builds"));
-    let calls = [
-        ("t1", "post", answer_in_the_thread()),
-        ("t2", "schedule_run", later),
-    ];
-    turn(&world, 5, &calls);
-    for call in ["t1", "t2"] {
-        let told = refused(chain, task, call);
-        assert!(told.contains("nothing was sent"), "{told}");
-        assert!(told.contains("belongs to your"), "{told}");
-    }
-    let link = link_in(&refused(chain, task, "t1")).to_owned();
-    let text = format!("{link} It **builds** again.\n\nHere is why it did not.");
-    turn(&world, 7, &[("t3", "post", answer_above(&text, &[]))]);
-    succeeded(chain, task, "t3");
+    posts_there(&world, task, 5, "t1", RESULT);
 
-    let above = message(chain, format!("harness-{task}-t3")).expect("it is said above");
-    let [line] = lines(chain).try_into().expect("one line opens it");
-    let notice = line.notice().unwrap();
-    assert_eq!(notice.subject, "It builds again.");
-    let opens = ducklink::path(chat::PROGRAM, &["general", &above.seq.to_string()]);
-    assert_eq!(notice.link, opens);
-    let from = facts(chain, vec![line.message_id.clone()], PageRequest::every());
+    let id = format!("harness-{task}-t1");
+    let result = message(chain, id.clone()).expect("it is said");
+    assert_eq!(result.thread, Some(1));
+    assert_eq!(result.blocks, ::conversations::parse_message(RESULT));
+    assert_eq!(said_there(chain), [before, vec![id.clone()]].concat());
+    let from = facts(chain, vec![id], PageRequest::every());
     assert_eq!(from.items[0].conversation, task, "it says which wrote it");
+
+    let told = frames(chain, first)
+        .into_iter()
+        .find_map(|body| match body {
+            Body::Harness {
+                notice:
+                    HarnessNotice::SaidByAnother {
+                        conversation,
+                        place,
+                        seq,
+                        text,
+                        ..
+                    },
+            } => Some((conversation, place, seq, text)),
+            _ => None,
+        });
+    let (writer, place, seq, text) = told.expect("the first hears it");
+    assert_eq!((writer, place, seq), (task, the_thread(), result.seq));
+    assert!(text.ends_with(ITS_END), "{text}");
+    chain.at(8, 0);
+    assert!(thread_row(chain, first).asking == crate::Asking::Idle);
+    assert_eq!(turns_of(chain, first), turns, "it is asked nothing");
 
     in_thread(&world, ADA, "m3", "thanks, tag it too");
     assert!(heard(chain, first, "tag it too"));
@@ -257,90 +291,84 @@ fn whoever_talks_in_a_thread_goes_on_with_the_first_that_answered_and_another_sa
 }
 
 #[test]
-fn a_line_is_no_word_of_the_agents_in_the_thread() {
+fn what_another_posts_leaves_the_first_its_own_answer_there_and_no_turn_for_the_post() {
     let Talk { world, first, task } = talking();
-    let chain = &world.chain;
-    let chief = another_agent(&world, "Chief");
-    in_thread(&world, &key_of(chief), "c1", "I look at the tests");
-    asks_the_task(&world);
-    let text = format!("it builds {}", link_to_thread(chain, 1));
-    turn(&world, 5, &[("t1", "post", answer_above(&text, &[]))]);
-    succeeded(chain, task, "t1");
-    assert_eq!(lines(chain).len(), 1);
-    in_thread(&world, ADA, "m3", "how long will it take");
-    assert!(!heard(chain, first, "how long will it take"), "Chief's");
-}
-
-#[test]
-fn what_another_says_above_leaves_the_answer_the_first_owes_in_the_thread() {
-    let Talk { world, task, .. } = talking();
     let chain = &world.chain;
     asks_the_task(&world);
     in_thread(&world, ADA, "m3", "and the docs?");
-    let owed = owed_lines(chain, world.agent);
-    let [the_tasks, _] = called(chain).try_into().expect("each is asked");
-    let text = format!("it builds {}", link_to_thread(chain, 1));
-    let says = json!([tool_use("t1", "post", answer_above(&text, &[]))]);
-    chain.at(5, 0);
-    let said = Answer::Output(reply(says, "tool_use", 10));
-    answer(chain, &the_tasks, said);
-    chain.at(6, 0);
-    let_call_run(chain, "t1");
-    succeeded(chain, task, "t1");
-    assert_eq!(lines(chain).len(), 1);
-    assert_eq!(owed_lines(chain, world.agent), owed);
-}
-
-#[test]
-fn what_a_conversation_owes_in_a_thread_that_went_to_another_it_answers_above() {
-    let world = schemed_and_linked();
-    let chain = &world.chain;
-    let first = asked_in_the_thread(&world);
-    opened(&world, world.agent, the_thread());
-    turn(&world, 3, &[("f1", "post", answer_in_the_thread())]);
-    let told = refused(chain, first, "f1");
-    assert!(told.contains("belongs to your"), "{told}");
-    let owed = owed_lines(chain, world.agent);
+    let owed = owes(&world, first);
     assert_eq!(owed.len(), 1);
-    let text = format!("it builds {}", link_in(&told));
-    turn(&world, 5, &[("f2", "post", answer_above(&text, &owed))]);
-    succeeded(chain, first, "f2");
-    assert!(owed_lines(chain, world.agent).is_empty());
-    assert_eq!(lines(chain).len(), 1);
+    posts_there(&world, task, 5, "t1", RESULT);
+    assert_eq!(owes(&world, first), owed);
+    assert_eq!(thread_row(chain, first).held, 1, "it is asked right now");
+    let turns = turns_of(chain, first);
+    rests(&world, 8);
+    assert_eq!(thread_row(chain, first).held, 0);
+    assert!(heard(chain, first, ITS_END));
+    assert_eq!(turns_of(chain, first), turns + 1, "the one it was asked");
 }
 
 #[test]
-fn an_answer_above_ends_what_its_conversation_owes_in_the_thread_by_whichever_way_it_is_sent() {
-    let notice = |text: &str| {
+fn an_agent_that_asked_the_first_waits_for_its_answer_whatever_another_posts_there() {
+    let Talk { world, first, task } = talking();
+    let chain = &world.chain;
+    let chief = another_agent(&world, "Chief");
+    let asking = opened(&world, chief, the_thread());
+    asks_the_task(&world);
+    in_thread(&world, &key_of(chief), "c1", &world.asks("is it tagged?"));
+    posts_there(&world, task, 5, "t1", RESULT);
+    assert!(!heard(chain, asking, ITS_END));
+    posts_there(&world, first, 8, "f2", "it is tagged");
+    assert!(heard(chain, asking, "it is tagged"));
+}
+
+#[test]
+fn what_another_says_above_a_buried_thread_is_heard_by_the_one_that_has_it() {
+    let Talk { world, first, task } = talking();
+    let chain = &world.chain;
+    starts(&world, NEWER_POSTS);
+    asks_the_task(&world);
+    turn(&world, 5, &[("t1", "post", into_the_thread(RESULT))]);
+    let told = refused(chain, task, "t1");
+    assert!(told.contains("is buried"), "{told}");
+    let text = format!("{} {RESULT}", link_in(&told));
+    turn(&world, 7, &[("t2", "post", answer_above(&text, &[]))]);
+    succeeded(chain, task, "t2");
+    assert!(heard(chain, first, ITS_END));
+}
+
+#[test]
+fn a_conversation_answers_what_it_owes_in_a_thread_another_has_by_whichever_way_it_posts() {
+    let notice = || {
         let line = json!({ "kind": "build", "group": "b1", "subject": "it builds", "link": null, "status": "note", "detail": "", "concerns": [] });
-        json!({ "notify": { "at": above_it(), "message_id": "mine", "notice": line, "by": null, "text": text } })
+        json!({ "notify": { "at": into_it(), "message_id": "mine", "notice": line, "by": null, "text": null } })
     };
     let calls = |world: &World, op: Value| {
         turn(world, 3, &[("f1", "network_call", to_conversations(op))]);
     };
-    let post = |text: &str| said_by(above_it(), "mine", text);
+    let post = || said_by(into_it(), "mine", "it builds");
     let ways: [(&str, Sends); 4] = [
-        ("a call", &|world, _, text| calls(world, post(text))),
-        ("a notice", &|world, _, text| calls(world, notice(text))),
-        ("a booking", &|world, _, text| {
-            turn(world, 3, &[("f1", "schedule_run", booked(10, post(text)))]);
+        ("a call", &|world, _| calls(world, post())),
+        ("a notice", &|world, _| calls(world, notice())),
+        ("a booking", &|world, _| {
+            turn(world, 3, &[("f1", "schedule_run", booked(10, post()))]);
             world.chain.at(11, 0);
         }),
-        ("a command", &|world, first, text| {
-            by_a_command(world, first, post(text));
+        ("a command", &|world, first| {
+            by_a_command(world, first, post());
         }),
     ];
     for (way, sends) in ways {
         let world = schemed_and_linked();
         let chain = &world.chain;
         let first = asked_in_the_thread(&world);
-        opened(&world, world.agent, the_thread());
-        assert_eq!(owed_lines(chain, world.agent).len(), 1, "{way}");
-        let text = format!("it builds {}", link_to_thread(chain, 1));
-        sends(&world, first, &text);
-        assert!(message(chain, "mine".into()).is_some(), "{way}");
+        let has = opened(&world, world.agent, the_thread());
+        assert_eq!(owes(&world, first).len(), 1, "{way}");
+        sends(&world, first);
+        let said = message(chain, "mine".into()).expect(way);
+        assert_eq!(said.thread, Some(1), "{way}");
         assert!(owed_lines(chain, world.agent).is_empty(), "{way}");
-        assert_eq!(lines(chain).len(), 1, "{way}");
+        assert!(heard(chain, has, "it builds"), "{way}");
     }
 }
 
@@ -624,67 +652,4 @@ fn it_goes_on_in_its_thread_once_another_is_bound_to_the_room() {
     for (call, _, _) in calls {
         succeeded(chain, first, call);
     }
-}
-
-#[test]
-fn a_booked_word_goes_by_whose_the_thread_is_as_it_runs() {
-    let world = schemed_and_linked();
-    let chain = &world.chain;
-    let first = asked_in_the_thread(&world);
-    let linking = format!("the report {}", link_to_thread(chain, 1));
-    let calls = [
-        (
-            "b1",
-            "schedule_run",
-            booked(10, said_by(into_it(), "in-it", "the report")),
-        ),
-        (
-            "b2",
-            "schedule_run",
-            booked(12, said_by(above_it(), "above-it", &linking)),
-        ),
-    ];
-    turn(&world, 3, &calls);
-    let entries = ["b1", "b2"].map(|call| entry_of(chain, first, call));
-    rests(&world, 5);
-    opened(&world, world.agent, the_thread());
-    chain.at(11, 0);
-    chain.at(13, 0);
-    let ran = entries.map(|entry| {
-        let asked = Query::Booking { entry };
-        let Reply::Booking(Some(booking)) = chain.query(PROGRAM, &asked).unwrap() else {
-            panic!("harness answers a booking")
-        };
-        booking.ran.expect("the run ran")
-    });
-    let [in_it, above] = ran;
-    assert!(in_it.failed, "{}", in_it.text);
-    assert!(in_it.text.contains("belongs to your"), "{}", in_it.text);
-    assert!(!above.failed, "{}", above.text);
-    assert_eq!(lines(chain).len(), 1);
-}
-
-#[test]
-fn what_a_command_on_a_computer_sends_goes_by_whose_the_thread_is_too() {
-    let Talk { world, task, .. } = talking();
-    let chain = &world.chain;
-    let sends = |id: &str, at: Value, text: &str| by_a_command(&world, task, said_by(at, id, text));
-    let in_it = sends("s1", into_it(), "it builds");
-    assert!(
-        matches!(&in_it, workspace_trait::CarriedAnswer::Refused(why) if why.contains("belongs to your")),
-        "{in_it:?}"
-    );
-    let words = "it builds again ".repeat(12);
-    let text = format!("{words} {}", link_to_thread(chain, 1));
-    let above = sends("s2", above_it(), &text);
-    assert!(
-        matches!(&above, workspace_trait::CarriedAnswer::Answered(_)),
-        "{above:?}"
-    );
-    let [line] = lines(chain).try_into().expect("one line opens it");
-    let subject = &line.notice().unwrap().subject;
-    assert!(subject.chars().count() <= 121, "{subject}");
-    let kept = subject.strip_suffix('…').expect("it is cut");
-    let left_out = words.strip_prefix(kept).expect("its first words");
-    assert!(left_out.starts_with(' '), "{subject} ends with a word");
 }

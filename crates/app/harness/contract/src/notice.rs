@@ -107,6 +107,14 @@ pub enum HarnessNotice {
     /// A turn a person's message gave had done nothing but post. No conversation is told so any more; it
     /// stands in the frames of those that were.
     OnlyPosted,
+    /// Another conversation of its agent posted for a thread that belongs to this one.
+    SaidByAnother {
+        conversation: u64,
+        opened_for: Option<Place>,
+        place: Place,
+        seq: u64,
+        text: String,
+    },
 }
 
 /// A tool as a model is offered it, its schema as JSON text.
@@ -201,6 +209,7 @@ impl HarnessNotice {
             HarnessNotice::WrittenDown { .. } => "written-down",
             HarnessNotice::ToolsChanged { .. } => "tools-changed",
             HarnessNotice::OnlyPosted => "only-posted",
+            HarnessNotice::SaidByAnother { .. } => "said-by-another",
         }
     }
 

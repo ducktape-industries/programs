@@ -39,7 +39,7 @@ pub(crate) fn instead(ctx: &QueryCtx, thread: &Address) -> Result<String, Error>
 }
 
 /// How a word for a thread is said at the top level of its place.
-pub(crate) fn above(ctx: &QueryCtx, thread: &Address) -> Result<String, Error> {
+fn above(ctx: &QueryCtx, thread: &Address) -> Result<String, Error> {
     let top = serde_json::to_string(&Address::of(thread.resource.clone())).unwrap_or_default();
     let link = match link_to(ctx, thread)? {
         Some(link) => format!("the link {link}"),
@@ -123,6 +123,18 @@ fn is_a_persons_word(ctx: &QueryCtx, message: &Message) -> Result<bool, Error> {
         Some(account) => crate::posted::is_person(ctx, account),
         None => Ok(false),
     }
+}
+
+pub(crate) fn spoken_for(
+    ctx: &QueryCtx,
+    agent: AccountNumber,
+    at: &Address,
+    blocks: &[Block],
+    before: Option<u64>,
+) -> Vec<Address> {
+    let mut threads = linked(ctx, at, blocks);
+    threads.retain(|thread| is_buried(ctx, agent, thread, before).unwrap_or(false));
+    threads
 }
 
 /// The threads of its own place that a post at the top level links.

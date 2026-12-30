@@ -1008,7 +1008,7 @@ pub(crate) fn in_place(
         let Err(elsewhere) = may_write(ctx, row, &places, &mut also, &at)? else {
             continue;
         };
-        if speaks_for_a_thread(ctx, row, &places, &mut also, write)? {
+        if speaks_for_a_buried_thread(ctx, row, &places, &mut also, write)? {
             continue;
         }
         return Err(elsewhere);
@@ -1156,9 +1156,7 @@ fn taking_the_thread(
     ))
 }
 
-/// Whether it says something at the top level for a thread it links, one buried or of another
-/// conversation, where it might write if the thread were neither.
-fn speaks_for_a_thread(
+fn speaks_for_a_buried_thread(
     ctx: &QueryCtx,
     row: &ThreadRow,
     places: &[Place],
@@ -1176,7 +1174,7 @@ fn speaks_for_a_thread(
     let Some(said) = crate::tools::saying::saying(ctx, target, payload)? else {
         return Ok(false);
     };
-    for thread in crate::speaks::spoken_for(ctx, row.agent, row.id, &said.at, &said.blocks)? {
+    for thread in crate::buried::spoken_for(ctx, row.agent, &said.at, &said.blocks, None) {
         let at = (crate::rooms::of(&thread), thread.thread(), true);
         if may_write(ctx, row, places, also, &at)?.is_ok() {
             return Ok(true);

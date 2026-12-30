@@ -122,7 +122,7 @@ pub(crate) fn schema() -> Value {
     json!({
         "type": "array",
         "items": { "type": "integer" },
-        "description": "the answers this post gives: each owed=<n> of a message you heard that gave you the turn, said in that message's thread (reply_to its thread's root, the message itself when it was said at a top level that keeps threads), or, where that thread is buried or another conversation of yours writes in it, at its place's top level with the thread's link in the text. Harness closes each once the post is sent. Words said in another room or place go there and answer none of them: what you owe stands until you say it where you were asked. An op that posts nothing closes none either"
+        "description": "the answers this post gives: each owed=<n> of a message you heard that gave you the turn, said in that message's thread (reply_to its thread's root, the message itself when it was said at a top level that keeps threads), or, where that thread is buried, at its place's top level with the thread's link in the text. Harness closes each once the post is sent. Words said in another room or place go there and answer none of them: what you owe stands until you say it where you were asked. An op that posts nothing closes none either"
     })
 }
 
@@ -628,7 +628,7 @@ pub(crate) fn answering(
             leaves: owed,
         });
     };
-    let mut said_at = crate::speaks::spoken_for(ctx, agent, writer.id, &said.at, &said.blocks)?;
+    let mut said_at = crate::buried::spoken_for(ctx, agent, &said.at, &said.blocks, None);
     said_at.push(said.at.clone());
     let mut closes = Vec::new();
     let mut leaves = Vec::new();
@@ -652,18 +652,14 @@ pub(crate) fn answering(
             continue;
         }
         misplaced.push(id);
+        if !is_its_own {
+            continue;
+        }
         let its_thread = crate::rooms::thread_at(its_place, record.discussion);
-        let anothers = match is_its_own {
-            true => crate::speaks::another_has(ctx, agent, writer.id, &its_thread)?,
-            false => None,
-        };
-        if let Some(has) = anothers {
-            let above = crate::speaks::instead(ctx, writer.id, &has, &its_thread)?;
-            instead.push(format!(". For owed {id}: {above}"));
-        } else if is_its_own && crate::buried::is_buried(ctx, agent, &its_thread, None)? {
+        if crate::buried::is_buried(ctx, agent, &its_thread, None)? {
             let link = crate::buried::instead(ctx, &its_thread)?;
             instead.push(format!(". For owed {id}: {link}"));
-        } else if let Some(root) = record.discussion.filter(|_| is_its_own) {
+        } else if let Some(root) = record.discussion {
             instead.push(format!(". Owed {id} is answered with reply_to {root}"));
         }
     }

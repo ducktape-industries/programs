@@ -400,6 +400,9 @@ impl<'a> Origins<'a> {
                 let resource = place.as_ref().map(|place| place.address().resource);
                 Ok(self.private(&resource))
             }
+            HarnessNotice::SaidByAnother { place, .. } => {
+                Ok(self.private([&place.address().resource]))
+            }
             HarnessNotice::OnlyPosted | HarnessNotice::Resting { .. } => Ok(work.places.clone()),
             HarnessNotice::WaitOver { .. }
             | HarnessNotice::WakeOver { .. }

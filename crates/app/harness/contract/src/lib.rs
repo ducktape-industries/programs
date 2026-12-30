@@ -955,6 +955,9 @@ impl Body {
         match self {
             #[allow(deprecated)]
             Body::Light { .. } | Body::Receipt { .. } => false,
+            Body::Harness {
+                notice: HarnessNotice::SaidByAnother { .. },
+            } => false,
             _ => self.role() == Some(Role::User),
         }
     }

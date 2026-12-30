@@ -265,6 +265,30 @@ fn a_handed_text_names_the_conversation_that_handed_it_and_its_place_when_it_has
 }
 
 #[test]
+fn what_another_conversation_posted_names_who_wrote_it_what_that_is_for_and_where_it_stands() {
+    let said = HarnessNotice::SaidByAnother {
+        conversation: 4854,
+        opened_for: Some(Place::Channel {
+            channel: "j-w".into(),
+        }),
+        place: Place::Thread {
+            channel: "general".into(),
+            root: 7,
+        },
+        seq: 12,
+        text: "It builds again.".into(),
+    };
+    let words = notice_words(&said);
+    assert_eq!(
+        words.lines().next(),
+        Some(
+            "harness said-by-another conversation=4854 opened-for=ducktape-industries/chat:room:j-w post=ducktape-industries/chat:room:general thread=7 seq=12"
+        )
+    );
+    assert!(words.ends_with("\n\nIt builds again."), "{words}");
+}
+
+#[test]
 fn the_words_of_an_end_name_what_ended() {
     let work = |waiter| HarnessNotice::WorkEnded {
         of: UnderWay {

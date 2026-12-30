@@ -201,12 +201,17 @@ fn take(
     activity: Option<String>,
     continuation: bool,
 ) -> Result<(), Error> {
-    if activity.is_some() || body.heard_input() {
+    if shows_where_it_came_from(activity.as_deref(), &body) {
         crate::public_activity::input(ctx, thread, activity.as_deref(), continuation)?;
     }
     append(ctx, thread, body)?;
     pictures::keep(ctx, thread.id, thread.frames, pictures);
     Ok(())
+}
+
+fn shows_where_it_came_from(activity: Option<&str>, body: &Body) -> bool {
+    let gives_a_turn = body.heard_input() && body.input();
+    activity.is_some() || gives_a_turn
 }
 
 fn hold(
@@ -293,8 +298,7 @@ pub(crate) fn unhold(ctx: &ExecCtx, thread: &mut ThreadRow) -> Result<(), Error>
     for (key, body) in page {
         let activity = crate::state::HELD_ACTIVITY.get(ctx, &key)?;
         let continuation = crate::state::HELD_CONTINUATIONS.has(ctx, &key);
-        let scoped_input = activity.is_some() || body.heard_input();
-        if scoped_input {
+        if shows_where_it_came_from(activity.as_deref(), &body) {
             crate::public_activity::input(ctx, thread, activity.as_deref(), continuation)?;
         }
         append(ctx, thread, body)?;

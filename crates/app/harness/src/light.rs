@@ -248,8 +248,6 @@ impl Destination {
     }
 }
 
-/// Whether a text posted at a place was said in the other one: posted there, or in the stead of a
-/// thread that is buried or another conversation's.
 fn is_said_in(
     ctx: &QueryCtx,
     thread: &ThreadRow,
@@ -262,7 +260,7 @@ fn is_said_in(
     }
     let blocks = messaging_trait::parse_message(text);
     let at = at.thread_address(at.root());
-    let spoken_for = crate::speaks::spoken_for(ctx, thread.agent, thread.id, &at, &blocks)?;
+    let spoken_for = crate::buried::spoken_for(ctx, thread.agent, &at, &blocks, None);
     let mut spoken_for = spoken_for.into_iter();
     Ok(spoken_for.any(|thread| Place::of(thread.clone(), thread.thread()) == *place))
 }
@@ -325,10 +323,8 @@ fn goes(ctx: &QueryCtx, thread: &ThreadRow, to: Destination) -> Result<Goes, Err
         thread: reply_to,
     } = to;
     let its_thread = crate::rooms::thread_at(at.clone(), reply_to);
-    let agent = thread.agent;
-    let is_buried = crate::buried::is_buried(ctx, agent, &its_thread, None).unwrap_or(false);
-    let is_anothers = crate::speaks::another_has(ctx, agent, thread.id, &its_thread)?.is_some();
-    if !is_buried && !is_anothers {
+    let is_buried = crate::buried::is_buried(ctx, thread.agent, &its_thread, None);
+    if !is_buried.unwrap_or(false) {
         return Ok(Goes {
             at,
             reply_to,

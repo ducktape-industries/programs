@@ -213,7 +213,7 @@ pub(crate) async fn run_booked(ctx: &Ctx) -> Result<(), Error> {
     let relays = relayable(ctx, &booking.target, &booking.payload, false);
     let may_be_sent = relays.and_then(|()| {
         if let Some(writer) = booking.thread {
-            crate::speaks::refused(
+            crate::speaks::taking_refused(
                 ctx,
                 booking.agent,
                 writer,
@@ -252,12 +252,13 @@ async fn sent(ctx: &Ctx, booking: &Booking) -> Result<String, Error> {
         }
     };
     let answer = answered(ctx, target, payload, &sent.output);
-    let mut answer = crate::under_way::followed(answer.to_string(), &sent.started);
     if let Some(sending) = sending {
-        let unsaid = sending.stands(ctx).await;
-        answer.extend(unsaid.map(|why| format!("\n{why}")));
+        sending.stands(ctx);
     }
-    Ok(answer)
+    Ok(crate::under_way::followed(
+        answer.to_string(),
+        &sent.started,
+    ))
 }
 
 async fn did(ctx: &Ctx, entry: u64, said: Result<String, String>) -> Result<(), Error> {

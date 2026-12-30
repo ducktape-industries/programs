@@ -65,7 +65,11 @@ pub(crate) fn rested(ctx: &ExecCtx, id: u64) -> Result<(), Error> {
 
 // what comes along with a message for the model to know, and gives it no turn of its own
 pub(crate) fn asks_nothing(notice: &HarnessNotice) -> bool {
-    tells_what_it_runs_on(notice) || matches!(notice, HarnessNotice::WrittenDown { .. })
+    tells_what_it_runs_on(notice)
+        || matches!(
+            notice,
+            HarnessNotice::WrittenDown { .. } | HarnessNotice::SaidByAnother { .. }
+        )
 }
 
 /// A room's rules, the network's context, the system prompt and the tools, each told once: the rest

@@ -146,19 +146,17 @@ fn passed(ctx: &ExecCtx, posted: Posted) -> Result<Option<Passed>, Error> {
         Who::Agent(_) => account,
         _ => None,
     };
-    let answering =
-        by_agent.filter(|_| !says_the_work_goes_on(&row) && !crate::speaks::is_a_line(&row));
+    let answering = by_agent.filter(|_| !says_the_work_goes_on(&row));
     let mut carried = Vec::new();
     let mut answers = Vec::new();
     if let Some(agent) = answering {
         let is_an_answer = !says_no_answer_comes(&row);
         let names = crate::light::names(ctx, agent, &posted.message_id)?;
-        let linked = linked(ctx, agent, &row)?;
-        let here = crate::rooms::thread_at(crate::rooms::address(&row), part.1);
-        let in_linked = linked.iter().map(|thread| (&thread.at, thread.of));
-        for (at, of) in in_linked.chain([(&here, None)]) {
+        carried = buried_threads(ctx, agent, &row);
+        let answered_in = answered_in(ctx, agent, &row, &carried)?;
+        for AnsweredIn { at, of, .. } in &answered_in {
             let its_part = part_of(at);
-            let held = match of {
+            let held = match *of {
                 Some(writer) => Some(crate::owed::held_there(ctx, writer, &its_part)?),
                 None => None,
             };
@@ -186,22 +184,18 @@ fn passed(ctx: &ExecCtx, posted: Posted) -> Result<Option<Passed>, Error> {
         match names {
             Some(answered) => crate::owed::mark(ctx, agent, &answered)?,
             None if is_an_answer => {
-                crate::owed::answered(ctx, agent, &row.root_key(), row.thread(), row.seq)?;
-                for thread in &linked {
-                    let its_part = part_of(&thread.at);
-                    match thread.of {
-                        Some(writer) => crate::owed::answered_by(ctx, agent, writer, &its_part)?,
+                for AnsweredIn { at, posted_in, of } in &answered_in {
+                    match *of {
+                        Some(writer) => crate::owed::answered_by(ctx, agent, writer, &part_of(at))?,
                         None => {
-                            let (root_key, root) = &its_part;
-                            crate::owed::answered(ctx, agent, root_key, *root, row.seq)?;
+                            let its_place = at.root_key();
+                            crate::owed::answered(ctx, agent, &its_place, *posted_in, row.seq)?;
                         }
                     }
                 }
             }
             None => {}
         }
-        let buried = linked.into_iter().filter(|thread| thread.is_buried);
-        carried = buried.map(|thread| thread.at).collect();
     }
     let mut tags = Vec::new();
     for account in posted.mentions {
@@ -318,24 +312,27 @@ fn part_of(at: &Address) -> Part {
     (at.root_key(), at.thread())
 }
 
-/// A thread that a post at the top level answers in, since it links it.
-struct Linked {
+/// Where a post of an agent answers: its own thread, or a buried one that it links.
+struct AnsweredIn {
     at: Address,
-    is_buried: bool,
+    posted_in: Option<u64>,
     /// The conversation whose answers alone it gives there: the one that wrote it, where the thread
     /// belongs to another of the agent's, which still owes its own.
     of: Option<u64>,
 }
 
-fn linked(ctx: &QueryCtx, agent: AccountNumber, row: &Message) -> Result<Vec<Linked>, Error> {
-    let top = crate::rooms::thread_at(crate::rooms::address(row), row.thread());
+fn answered_in(
+    ctx: &QueryCtx,
+    agent: AccountNumber,
+    row: &Message,
+    buried: &[Address],
+) -> Result<Vec<AnsweredIn>, Error> {
     let writer = POST_ORIGINS
         .get(ctx, &row.message_id)?
         .map(|(writer, _)| writer);
-    let mut linked = Vec::new();
-    for at in crate::buried::linked(ctx, &top, &row.blocks) {
-        let before = Some(row.seq);
-        let is_buried = crate::buried::is_buried(ctx, agent, &at, before).unwrap_or(false);
+    let linked = buried.iter().map(|at| (at.clone(), at.thread()));
+    let mut answered_in = Vec::new();
+    for (at, posted_in) in linked.chain([(beside(row), row.thread())]) {
         let of = match writer {
             Some(writer) => {
                 let another = crate::speaks::another_has(ctx, agent, writer, &at)?;
@@ -343,11 +340,14 @@ fn linked(ctx: &QueryCtx, agent: AccountNumber, row: &Message) -> Result<Vec<Lin
             }
             None => None,
         };
-        if is_buried || of.is_some() {
-            linked.push(Linked { at, is_buried, of });
-        }
+        answered_in.push(AnsweredIn { at, posted_in, of });
     }
-    Ok(linked)
+    Ok(answered_in)
+}
+
+pub(crate) fn buried_threads(ctx: &QueryCtx, agent: AccountNumber, row: &Message) -> Vec<Address> {
+    let at = crate::rooms::thread_at(crate::rooms::address(row), row.thread());
+    crate::buried::spoken_for(ctx, agent, &at, &row.blocks, Some(row.seq))
 }
 
 fn stopped(place: &Gathered, tags: &[AccountNumber]) -> Result<Vec<Stopped>, Error> {

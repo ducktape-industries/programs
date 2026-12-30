@@ -887,6 +887,29 @@ fn private_words_handed_on_or_posted_from_public_work_are_seen_by_their_own_peop
 }
 
 #[test]
+fn what_another_conversation_posted_in_private_is_read_by_its_own_people() {
+    let (world, _) = mixed();
+    let room = chat::dm_channel_id(world.ada, world.agent);
+    super::public_activity::bind(&world);
+    let work = world.threads()[0].id;
+    let posted = |channel: &str| Body::Harness {
+        notice: HarnessNotice::SaidByAnother {
+            conversation: 1,
+            opened_for: None,
+            place: Place::Thread {
+                channel: channel.into(),
+                root: 1,
+            },
+            seq: 2,
+            text: NOTE.into(),
+        },
+    };
+    kept(&world.chain, work, vec![posted("general"), posted(&room)]);
+    assert_eq!(seen(&world, BO, work), [true, false]);
+    assert_eq!(seen(&world, ADA, work), [true; 2]);
+}
+
+#[test]
 fn a_reply_that_forms_is_seen_by_who_reads_the_place_it_posts_to() {
     let world = world();
     let chain = &world.chain;

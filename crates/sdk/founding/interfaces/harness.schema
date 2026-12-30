@@ -4367,6 +4367,11 @@
               23,
               "OnlyPosted",
               "HarnessNotice__OnlyPosted"
+            ],
+            [
+              24,
+              "SaidByAnother",
+              "HarnessNotice__SaidByAnother"
             ]
           ]
         }
@@ -4654,6 +4659,37 @@
               [
                 "rules",
                 "Option<RoomRules>"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "HarnessNotice__SaidByAnother",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "conversation",
+                "u64"
+              ],
+              [
+                "opened_for",
+                "Option<Place>"
+              ],
+              [
+                "place",
+                "Place"
+              ],
+              [
+                "seq",
+                "u64"
+              ],
+              [
+                "text",
+                "String"
               ]
             ]
           }

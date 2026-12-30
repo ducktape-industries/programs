@@ -1247,7 +1247,7 @@ async fn performed(
         }
         let mut said = writes.iter();
         let refused = said.try_for_each(|write| {
-            crate::speaks::refused(ctx, owner.agent, id, &write.target, &write.payload)?;
+            crate::speaks::taking_refused(ctx, owner.agent, id, &write.target, &write.payload)?;
             crate::buried::refused(ctx, owner.agent, &write.target, &write.payload)
         });
         if let Err(error) = refused {
@@ -1280,7 +1280,7 @@ async fn performed(
         let wrote = written(ctx, owner.agent, id, call, OWN, writes).await;
         if wrote.is_ok() {
             left.end_custody(ctx, owner.agent).await?;
-            beside.say("not_said_there", sending.stands(ctx).await);
+            sending.stands(ctx);
             match answering {
                 Answering::Hands { owed, to } => crate::owed::hand(ctx, owner.agent, &owed, to)?,
                 Answering::Says { closes, leaves } => {
