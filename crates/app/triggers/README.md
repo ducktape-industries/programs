@@ -148,6 +148,12 @@ As many readings in a row as `readings` turn a thing, and one that says otherwis
 reading looked at is kept for each thing, since the computers say theirs at different moments, so no reading
 counts twice. A thing metrics lists no more is gone, and counts as back. `absent` names it, where the trigger does.
 
+What crossed counts as back too once nothing came of it for a day: it was not read since, as the disk of a computer
+that is off, or it is read and has no value in `newest`, `hour` or `day`, as an op that ran slow once. Metrics goes
+on listing it, eight days what computers count and what an answer names for as long as it does. Its trigger would
+be met all that time, and the next trouble would go into the conversation of the old one. What has not crossed yet
+keeps its count over such a day, so an op that runs slow every other day is found as well.
+
 So what falls silent crosses nothing by its own figures: metrics' `unread-for` shows it for a figure made of an
 answer, and `silent-for` for a computer. A trigger can fall silent as well, and the one figure this program says of itself,
 `ducktape-industries.triggers:unjudged-for`, shows how long the one that waited the longest was not judged. A

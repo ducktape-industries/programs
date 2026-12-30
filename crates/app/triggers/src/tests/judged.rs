@@ -66,9 +66,8 @@ fn a_limit_may_be_one_to_stay_over() {
     assert_eq!(world.crossed(1, 1), [("Dock".into(), false)]);
 }
 
-#[test]
-fn a_few_slow_ones_meet_a_limit_that_their_mean_stays_under() {
-    let world = world();
+/// How long an order took to pack, a figure that takes a spread, by its id.
+fn packing(world: &World) -> String {
     let packing = Definition {
         title: "Time to pack an order".into(),
         meaning: String::new(),
@@ -87,9 +86,11 @@ fn a_few_slow_ones_meet_a_limit_that_their_mean_stays_under() {
         program: SHOP.into(),
         figure: packing,
     };
-    let packing: String = abi::decode(&world.figures(&packing)).unwrap();
-    let slowest = at_percentile(&packing, 95);
-    let over_five_seconds = |figure: &str| Terms {
+    abi::decode(&world.figures(&packing)).unwrap()
+}
+
+fn over_five_seconds(world: &World, figure: &str) -> Terms {
+    Terms {
         when: vec![part(
             figure,
             Span::Reading,
@@ -97,12 +98,19 @@ fn a_few_slow_ones_meet_a_limit_that_their_mean_stays_under() {
         )],
         readings: 1,
         ..world.terms()
-    };
+    }
+}
+
+#[test]
+fn a_few_slow_ones_meet_a_limit_that_their_mean_stays_under() {
+    let world = world();
+    let packing = packing(&world);
+    let slowest = at_percentile(&packing, 95);
     for figure in [&packing, &slowest] {
-        world.sets(over_five_seconds(figure));
+        world.sets(over_five_seconds(&world, figure));
     }
     let refused = Op::Set {
-        terms: over_five_seconds(&at_percentile(WAITING, 95)),
+        terms: over_five_seconds(&world, &at_percentile(WAITING, 95)),
         in_place_of: None,
     };
     assert!(world.submit(MAKER, &refused).is_err());
@@ -221,6 +229,56 @@ fn a_thing_that_is_gone_is_back() {
     world.readings(1);
     let firing = world.firing(1, 1).unwrap();
     assert!(matches!(firing.over, Some(Over::Back { .. })));
+}
+
+#[test]
+fn a_thing_of_which_nothing_came_for_a_day_is_back_though_metrics_lists_it() {
+    let world = world();
+    let slowest = at_percentile(&packing(&world), 95);
+    let later = |by: u64| {
+        world.at_the_time(world.now() + by);
+        world.readings(1);
+    };
+    later(DAY);
+    world.sets(over_five_seconds(&world, &slowest));
+    world.shop("Quay", 8, 100);
+    world.readings(1);
+    assert!(is_met(&world, 1));
+    later(2 * metrics_contract::HOUR);
+    assert!(is_met(&world, 1), "it was slow within the day");
+    later(DAY);
+    let asked = metrics_contract::Query::Standings {
+        figure: slowest,
+        things: Vec::new(),
+        page: PageRequest::every(),
+    };
+    let listed = world.chain.query(FIGURES, &asked).unwrap();
+    let metrics_contract::Reply::Standings(listed) = listed else {
+        panic!("Standings answers each thing: {listed:?}");
+    };
+    assert_eq!(listed.items.len(), 1);
+    let firing = world.firing(1, 1).unwrap();
+    assert!(matches!(firing.over, Some(Over::Back { .. })));
+    world.shop("Quay", 16, 100);
+    world.readings(1);
+    assert!(is_met(&world, 1), "it is judged again once something comes");
+}
+
+#[test]
+fn a_quiet_day_does_not_begin_the_count_of_the_slow_ones_anew() {
+    let world = world();
+    let slowest = at_percentile(&packing(&world), 95);
+    world.sets(Terms {
+        readings: 3,
+        ..over_five_seconds(&world, &slowest)
+    });
+    for slow in 1..=3 {
+        assert!(!is_met(&world, 1), "{slow}");
+        world.at_the_time(world.now() + 2 * DAY);
+        world.shop("Quay", 2 + slow, 100);
+        world.readings(1);
+    }
+    assert!(is_met(&world, 1));
 }
 
 #[test]

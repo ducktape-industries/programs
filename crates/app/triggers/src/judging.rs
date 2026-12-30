@@ -131,7 +131,12 @@ fn turned(ctx: &ExecCtx, trigger: &Trigger, weighed: Vec<Weighed>) -> Result<Tur
         .collect();
     let mut turned = Turned::default();
     for one in weighed {
-        let row = watched.remove(&one.thing).unwrap_or_default();
+        let row = watched.get(&one.thing).cloned().unwrap_or_default();
+        let is_back = row.crossed && one.says == Says::Gone;
+        if is_back {
+            continue;
+        }
+        watched.remove(&one.thing);
         looked_at(ctx, trigger, row, one, &mut turned);
     }
     for (thing, gone) in watched {
@@ -153,7 +158,8 @@ fn looked_at(
     turned: &mut Turned,
 ) {
     let is_new = read > before.read;
-    if !is_new || says == Says::Unread {
+    let says_nothing = matches!(says, Says::Unread | Says::Gone);
+    if !is_new || says_nothing {
         return;
     }
     let key = (trigger.id, thing);
@@ -179,7 +185,7 @@ fn looked_at(
                 stood,
                 back: None,
             }),
-            Says::Within | Says::Unread => turned.back.push((thing, since)),
+            Says::Within | Says::Unread | Says::Gone => turned.back.push((thing, since)),
         }
     }
     if row == before {
