@@ -451,7 +451,7 @@ impl Tool for Call {
         input["properties"]["owed"] = crate::owed::schema();
         input["properties"][ENDS_TURN] = json!({
             "type": "boolean",
-            "description": "true where nothing is left for you to do in this turn once this op applied: it ends here, and you are asked again only if the op is refused or answers something you have to read. Left out, its answer asks you again"
+            "description": "true where nothing is left for you to do in this turn once this op applied: it ends here, and you are asked again only if the op is refused or answers something you have to read. Left out, its answer asks you again, also where another call of the same reply ends the turn: so where a reply is your last, say it on every op in it"
         });
         input
     }

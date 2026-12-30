@@ -2104,7 +2104,8 @@ request is answered in place by that result, with no acknowledgement; a call sti
 acknowledged and its result follows as a separate input. The acknowledgement only pairs the
 call in the transcript: in neither mode does it ask the model by itself. Neither does the answer
 of a call that only started something, a stream that opened, nor that of an op the turn ends with
-(`ends_turn`) which says only that it applied. It enters the
+(`ends_turn`) which says only that it applied; an op of the same reply that doesn't say it asks, whatever
+the last call says, since it may have run before the reply reached that call. It enters the
 transcript in its call's place, and the turn rests until something with news in it arrives: a note
 of the stream (but one of how a run goes on, "Running on a compute machine"), its end, another
 call's result, a message, a handed text. Nothing
