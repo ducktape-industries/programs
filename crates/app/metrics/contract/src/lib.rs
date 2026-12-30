@@ -220,14 +220,14 @@ pub enum Query {
     #[tool_query(description = "One figure by its id, as figures answers it. One that takes a spread also goes by its id and a number from 1 to 99, here and wherever a figure is named: op-time@95 is what 95 of 100 stayed under, so what a few slow ones do to a program shows there while the mean stands still. null for none: one that ended is gone, and its number is nobody else's.", example = crate::examples::figure)]
     Figure { figure: FigureId } = 1,
     #[ask(Reply::Standings(PageResponse<Open<Standing>>))]
-    #[tool_query(description = "How a figure stands, for each thing it is of or for those named in things, what was most over the last day first: what the newest reading said and when, what it is over the last hour and the last day, and what it was over the same hour and day a week before. Growing figures say how many came in that time. A null is a time in which nothing was read, or for a growing figure one that goes back past its first reading, as day does until it was read for a whole one. It is never a zero.", example = crate::examples::standings)]
+    #[tool_query(description = "How a figure stands, for each thing it is of or for those named in things, what was most first, over the last day, or while there is no day of it over the last hour, or else in the newest reading: what the newest reading said and when, what it is over the last hour and the last day, and what it was over the same hour and day a week before. Growing figures say how many came in that time. A null is a time in which nothing was read, or for a growing figure one that goes back past its first reading, as day does until it was read for a whole one. It is never a zero.", example = crate::examples::standings)]
     Standings {
         figure: FigureId,
         things: Vec<String>,
         page: PageRequest,
     } = 2,
     #[ask(Reply::Standings(PageResponse<Open<Standing>>))]
-    #[tool_query(description = "Everything known of one program, a page at a time, as standings answers it: the figures made of its answers, and what the computers count of it, of each of its ops, of each of its tables, and then of what it is asked, each of its queries by name with how many were answered and how much work one takes, in that order, and of each of these what was most over the last day first. Beside each mean that has a spread stands what 95 of 100 stayed under, as op-time@95. Ask it first when somebody says that a program is slow, fails or behaves differently.", example = crate::examples::program)]
+    #[tool_query(description = "Everything known of one program, a page at a time, as standings answers it: the figures made of its answers, and what the computers count of it, of each of its ops, of each of its tables, and then of what it is asked, each of its queries by name with how many were answered and how much work one takes, in that order, and of each of these in the order of standings. Beside each mean that has a spread stands what 95 of 100 stayed under, as op-time@95. Ask it first when somebody says that a program is slow, fails or behaves differently.", example = crate::examples::program)]
     Program {
         program: ProgramId,
         page: PageRequest,

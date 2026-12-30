@@ -514,12 +514,13 @@ fn keys(lines: &[Line], ladder: &Ladder, theme: &Theme) -> Div {
     let key = |(index, line): (usize, &Line)| {
         let (wide, tall) = SWATCH;
         let swatch = div().flex_none().w(wide).h(tall).bg(ink(theme, index));
-        let name = super::one_line(div().flex_1(), ladder).child(line.name.clone());
+        let name = super::one_line(div().flex_auto(), ladder).child(line.name.clone());
         let says = div().flex_none().whitespace_nowrap();
         div()
-            .w(relative(0.5))
-            .min_w_0()
+            .min_w(relative(0.5))
+            .max_w_full()
             .flex()
+            .flex_none()
             .items_center()
             .gap(space::XS)
             .pr(space::LG)
@@ -1310,6 +1311,35 @@ mod tests {
             };
             let (key, top) = (place("Mail"), place("50 s"));
             assert!(key.bottom <= top.top, "{key:?} over {top:?}");
+        }
+    }
+
+    #[cfg(feature = "laid")]
+    #[test]
+    fn two_lines_whose_names_begin_alike_are_read_to_the_end_on_a_narrow_chart() {
+        let theme = Theme::light();
+        let names = ["machine-orchard-1", "machine-orchard-2", "mill"];
+        let (drawn, styles, _) = crate::testing::lower(|_: &mut Context<()>| {
+            let line = |name: &'static str| Line {
+                name: name.into(),
+                says: "136 GB".into(),
+                series: Series::default(),
+            };
+            let none = Series::default();
+            let span = Span::default();
+            let ladder = &crate::design::POINTER;
+            chart("disk", "Free disk", none, span, ladder, &theme).lines(names.map(line))
+        });
+        for (width, stands_beside) in [(300., false), (900., true)] {
+            let said = crate::testing::laid::laid(&drawn, &styles, width).said();
+            let of = |name: &str| said.iter().find(|one| one.says == name).expect("drawn");
+            for name in names {
+                let (whole, within) = (of(name).whole, of(name).within);
+                assert!(whole <= within.width(), "{name}: {whole} in {within:?}");
+                assert!(within.right <= width, "{name} at {width}: {within:?}");
+            }
+            let [first, second, _] = names.map(|name| of(name).within.top);
+            assert_eq!((first - second).abs() < 1., stands_beside, "at {width}");
         }
     }
 

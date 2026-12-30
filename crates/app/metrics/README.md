@@ -37,8 +37,9 @@ the week before, and 0 means that it was read and there was none. How one is tak
 depends on its `takes`: what stands is the mean of its readings, what grows is how many came, a mean is the
 mean of all that came then, and of a time it is how long ago that was. Where a span has a gap in it, what
 grows is as many as would have come at that pace. What came before the first reading nobody knows, so what
-grows has no `day` until it was read for a whole one: until then `hour` and `newest` say how it goes, and
-what was most since stands first all the same.
+grows has no `day` until it was read for a whole one: until then `hour` and `newest` say how it goes. Things
+stand in the order of the longest of the three that each has, so what grows stands in the order of the number the
+Metrics screen says beside it.
 
 **A figure that `takes` a spread knows more than its mean.** Its id with `@` and a number from 1 to 99 after it is
 what so many of 100 stayed under: `op-time@50` is the middle one, `op-time@95` what one in twenty was past. It

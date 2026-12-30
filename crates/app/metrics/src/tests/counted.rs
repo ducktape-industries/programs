@@ -114,6 +114,40 @@ fn all_there_is_of_a_program_comes_with_what_was_most_first() {
 }
 
 #[test]
+fn what_was_not_read_a_whole_day_yet_stands_in_the_order_of_its_last_hour() {
+    let world = network();
+    let mut told = (0, 0);
+    let mut counts = |greeted, placed| {
+        told = (told.0 + greeted, told.1 + placed);
+        let tell = tells(&[
+            (OF, Some("greet"), Counted::Ops, told.0),
+            (OF, PLACE, Counted::Ops, told.1),
+        ]);
+        world.submit(HERE, &tell).unwrap();
+        world.rounds(1);
+    };
+    counts(1, 1);
+    counts(1, 900);
+    for _ in 0..HOUR / EVERY {
+        counts(10, 1);
+    }
+    let asked = Query::Standings {
+        figure: Counted::Ops.name().into(),
+        things: Vec::new(),
+        page: PageRequest::first(10),
+    };
+    let Reply::Standings(page) = world.ask(&asked).unwrap() else {
+        panic!("Standings answers standings");
+    };
+    let standings = page.items.into_iter().map(|one| one.read().unwrap());
+    let said: Vec<_> = standings
+        .map(|one: Standing| (one.series.thing, one.hour, one.day))
+        .collect();
+    let greeting = (part_of(SHOP, "greet"), Some(120), None);
+    assert_eq!(said, [greeting, (placing(), Some(12), None)]);
+}
+
+#[test]
 fn a_computer_that_started_again_adds_what_it_counted_since() {
     let world = network();
     let ops = Counted::Ops.name();

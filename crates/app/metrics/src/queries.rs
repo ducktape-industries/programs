@@ -281,10 +281,13 @@ fn most_first(shelves: &Shelves, mut stood: Vec<Stood>) -> Result<Vec<Stood>, Er
 }
 
 fn lately(shelves: &Shelves, stood: &Stood) -> Result<Option<u64>, Error> {
-    let Some(newest) = shelves.newest(stood.shelf)? else {
-        return Ok(None);
-    };
-    stood.most(shelves, newest.saturating_sub(PER_DAY), newest)
+    for longest_first in [PER_DAY, PER_HOUR, 1] {
+        let over = was(shelves, stood, longest_first, 0)?;
+        if over.is_some() {
+            return Ok(over);
+        }
+    }
+    Ok(None)
 }
 
 fn was(shelves: &Shelves, stood: &Stood, span: Slot, ago: Slot) -> Result<Option<u64>, Error> {
