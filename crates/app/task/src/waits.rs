@@ -172,7 +172,7 @@ fn answers_to(task: &TaskRow, agent: AccountNumber) -> String {
     let asked = task.requester.filter(|requester| *requester != agent);
     asked.map_or_else(String::new, |requester| {
         format!(
-            ". Account {requester} asked for this task: once its work is over, post to them, where they asked, what came of it, and set it Done only after that post, since Done closes the conversation bound to the task and nothing it calls after that runs"
+            ". Account {requester} asked for this task: once its work is over, post to them, where they asked, what came of it, and set it Done only after that post, since Done closes the conversation opened for the task and nothing it calls after that runs"
         )
     })
 }

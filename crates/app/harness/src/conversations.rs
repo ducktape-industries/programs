@@ -841,6 +841,24 @@ pub(crate) fn bound_in_resource(ctx: &QueryCtx, resource: &Resource) -> Result<V
     Ok(open)
 }
 
+pub(crate) fn let_go_of(ctx: &ExecCtx, id: u64, over: &Resource) -> Result<(), Error> {
+    let row = thread(ctx, id)?;
+    let was_opened_for_it = binding(ctx, &row)?.is_some_and(|place| place.resource() == *over);
+    if was_opened_for_it {
+        return Ok(());
+    }
+    for ((_, at), place) in ALSO.scan(ctx, ALSO.prefix_of(&id))? {
+        if place.resource() != *over {
+            continue;
+        }
+        ALSO.remove(ctx, &(id, at.clone()));
+        BOUND.remove(ctx, &(row.agent, at));
+        crate::answering::say(ctx, row.agent, &place, false)?;
+        crate::channels::left(ctx, &place, id);
+    }
+    Ok(())
+}
+
 pub(crate) fn vacate(ctx: &ExecCtx, row: &ThreadRow) -> Result<(), Error> {
     let opened = binding(ctx, row)?.map(|place| (row.place.clone(), place));
     let mut kept: Vec<(String, Place)> = opened.into_iter().collect();

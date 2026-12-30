@@ -420,8 +420,9 @@ pub(crate) async fn over(ctx: &Ctx, resource: Resource) -> Result<(), Error> {
     crate::given::ended(ctx, &place.key())?;
     let mut ending = Vec::new();
     for id in crate::conversations::bound_in_resource(ctx, &resource)? {
-        if !crate::given::goes_on_after(ctx, id, &resource)? {
-            ending.push(id);
+        match crate::given::goes_on_after(ctx, id, &resource)? {
+            true => crate::conversations::let_go_of(ctx, id, &resource)?,
+            false => ending.push(id),
         }
     }
     shut_each(ctx, ending).await

@@ -65,8 +65,8 @@ pub(crate) fn reported(ctx: &ExecCtx, change: &Change) -> Result<(), Error> {
     }
 }
 
-/// Who may read and post at a place changed: once the work there is over, the conversations bound
-/// there end with it, whoever the work was.
+/// Who may read and post at a place changed: once the work there is over, the conversations opened
+/// for it end with it, whoever the work was, and one opened for another place lets go of it.
 pub(crate) fn place_changed(ctx: &ExecCtx, named: Resource) -> Result<(), Error> {
     let resource = crate::place_names::resource(ctx, named)?;
     let Some(agent) = an_agent_there(ctx, &resource)? else {
@@ -198,20 +198,21 @@ pub(crate) fn goes_on_after(ctx: &QueryCtx, id: u64, closed: &Resource) -> Resul
         return Ok(true);
     }
     let row = thread(ctx, id)?;
-    let bound = crate::conversations::binding(ctx, &row)?;
-    let places = bound
+    let is_elsewhere = |place: &Place| place.resource() != *closed;
+    let stage_at = |place: &Place| held_by(ctx, row.agent, &place.key());
+    let opened_for = crate::conversations::binding(ctx, &row)?;
+    let goes_on_where_it_was_opened = opened_for
+        .filter(is_elsewhere)
+        .is_some_and(|place| stage_at(&place).is_none_or(|stage| !stage.is_over()));
+    if goes_on_where_it_was_opened {
+        return Ok(true);
+    }
+    let added = crate::conversations::also(ctx, id)?;
+    let mut of_the_same_program = added
         .into_iter()
-        .chain(crate::conversations::also(ctx, id)?);
-    let mut others = places.filter(|place| {
-        let at = place.resource();
-        at.program == closed.program && at != *closed
-    });
-    Ok(
-        others.any(|place| match held_by(ctx, row.agent, &place.key()) {
-            Some(Stage::Unstarted { .. } | Stage::UnderWay | Stage::Waiting { .. }) => true,
-            Some(Stage::Over { .. }) | None => false,
-        }),
-    )
+        .filter(is_elsewhere)
+        .filter(|place| place.resource().program == closed.program);
+    Ok(of_the_same_program.any(|place| stage_at(&place).is_some_and(|stage| !stage.is_over())))
 }
 
 pub(crate) fn carries_untold(ctx: &QueryCtx, id: u64) -> Result<bool, Error> {

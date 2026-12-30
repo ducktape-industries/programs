@@ -200,7 +200,7 @@ each is about.
 | tell another head of your own something | `Hand` |
 | start over with nothing remembered | `NewThread`, or `Renew` for one bound to a place |
 | try something else from where the talk stands now | `ForkThread`: it starts holding everything said so far and takes the talk's place, which closes and stays readable; the two never go on side by side |
-| end one | `Close`; for all those nothing has happened in for a while, `CloseQuiet` |
+| end one | `Close`; for all those nothing has happened in for a while, `CloseQuiet`. One opened for a task ends with it, and one opened for a room that took the task on beside it goes on |
 | say who else may do these | `ClaimConversations`, and right after it, in the same request, ownership's `AmendItem` with the key `ClaimKey` answers |
 | see what was done in one, step by step | `Gists`, or `Frames` for every word |
 
@@ -1635,10 +1635,16 @@ answers. `CloseBound { resource }` closes every
 open conversation bound to a resource's conversation or a thread in it. Sent by the
 program the resource names (the kernel's origin of the frame), as it finishes the resource
 (task, as a task is done), it closes them whatever the bound agents' lists say, with no
-access need and no write of their claimed rows, but one with other work of that program stays
-open for it: work given it (`given.rs`), or another resource it is bound to whose standing
-(`LinkStandings`) the program does not say is over; from anyone else each closes under
-`Close`'s own check. A refusal of any refuses them all.
+access need and no write of their claimed rows, but one with something left for it stays open; from
+anyone else each closes under `Close`'s own check. A refusal of any refuses them all.
+Something is left for a conversation (`given::goes_on_after`) while it carries work given it
+(`given.rs`), while the place it was opened for is another one, unless that place's program says
+(`LinkStandings`) that the work there is over too, and while a resource of the same program added to it
+since is one the program says is not over. So a conversation opened for a task ends with the task,
+whatever room was added to it, and one opened for a room, which is never over, goes on when a task it
+took on beside it is done. One that stays lets go of a resource that was added to it
+(`conversations::let_go_of`): the place is no longer its own, so where the resource opens again its
+agent is given a conversation of its own there, which takes over nothing of the one that let go.
 `CloseQuiet { agent, before, limit }` closes an agent's quiet conversations in one call: each
 open one opened bound to a place (never its canonical one, nor one kept outside harness) whose
 turn is idle, with no tool call out and no input unseen, and that has not moved since block
@@ -1674,7 +1680,8 @@ longer the agent's: the conversation hears so once (`harness taken-back`), unles
 it up, and stays bound there. That the work is over the place itself tells: whoever keeps the
 conversations announces that its access changed, and where its posting is then `Closed` and its
 program's `LinkStandings` says it is over, every conversation bound there closes, given the work or
-not, unless something else is left for it (`given::place_changed`, `given::goes_on_after`). A room
+not, or lets go of the place where something else is left for it, as with `CloseBound` above
+(`given::place_changed`, `given::goes_on_after`). A room
 that is archived says nothing of work, so nothing closes with it. Whatever else happens at the resource its program says there: a
 notice whose text tags the agent gives it the turn, in the conversation that hears the place.
 `Give`, `TakeBack` and `Covers`, by which a task program made before that told harness itself, do

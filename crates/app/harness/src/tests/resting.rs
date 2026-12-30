@@ -282,7 +282,7 @@ fn a_conversation_never_given_work_is_never_told_it_rests() {
 
 #[test]
 fn a_conversation_with_two_works_stays_open_until_neither_is_left() {
-    use super::under_way::{YARD, discussed_yard};
+    use super::under_way::{YARD, discussed_yard, shut};
     let world = discussed_yard();
     let chain = &world.chain;
     let ship = |id: &str| ::conversations::Resource::new(YARD, "ship", id);
@@ -302,12 +302,102 @@ fn a_conversation_with_two_works_stays_open_until_neither_is_left() {
         thread,
         place: at("waits-on-one"),
     };
-    chain.submit(its_own.clone(), PROGRAM, &hand).unwrap();
+    chain.submit(its_own, PROGRAM, &hand).unwrap();
     for (id, closes) in [("adrift", false), ("waits-on-one", true)] {
-        let close = Op::CloseBound { resource: ship(id) };
-        chain.submit(its_own.clone(), PROGRAM, &close).unwrap();
+        shut(&world, id);
         assert_eq!(thread_row(chain, thread).closed, closes, "{id}");
     }
+}
+
+fn places_of(chain: &MockChain, conversation: u64) -> (Option<Place>, Vec<Place>) {
+    let asked = Query::BoundPlaces {
+        conversation,
+        page: PageRequest::every(),
+    };
+    let Reply::BoundPlaces(Some(places)) = chain.query(PROGRAM, &asked).unwrap() else {
+        panic!("BoundPlaces answers BoundPlaces")
+    };
+    (places.opened, places.added.items)
+}
+
+fn takes_on(world: &World, thread: u64, place: Place) {
+    let bind = Op::Bind { thread, place };
+    world.chain.submit(signed(ADA), PROGRAM, &bind).unwrap();
+}
+
+fn at_ship(id: &str) -> Place {
+    Place::Resource {
+        resource: ::conversations::Resource::new(super::under_way::YARD, "ship", id),
+        root: None,
+    }
+}
+
+#[test]
+fn a_rooms_conversation_lets_go_of_work_it_took_on_that_is_over_and_goes_on() {
+    use super::conversations::{bind, in_room};
+    let world = super::under_way::discussed_yard();
+    let chain = &world.chain;
+    room(&world, "j-a");
+    let of_the_room = bind(&world, ADA, in_room("j-a")).unwrap();
+    takes_on(&world, of_the_room, at_ship("ark"));
+    takes_on(&world, of_the_room, at_ship("waits-on-one"));
+    super::under_way::shut(&world, "ark");
+    assert!(!thread_row(chain, of_the_room).closed);
+    let left = (Some(in_room("j-a")), vec![at_ship("waits-on-one")]);
+    assert_eq!(places_of(chain, of_the_room), left);
+    let here = Query::BoundHere {
+        at: at_ship("ark").address(),
+        page: PageRequest::every(),
+    };
+    let Reply::BoundHere(here) = chain.query(PROGRAM, &here).unwrap() else {
+        panic!("BoundHere answers BoundHere")
+    };
+    assert!(here.items.is_empty(), "{:?}", here.items);
+
+    let opened_again = bind(&world, ADA, at_ship("ark")).unwrap();
+    assert_ne!(opened_again, of_the_room);
+    let read = chain
+        .host(&harness())
+        .query(::program::MockHost::env(harness()));
+    let heir = crate::state::HEIRS.get(&read, &of_the_room).unwrap();
+    assert_eq!(
+        heir, None,
+        "the room's conversation still does its own work"
+    );
+    super::under_way::shut(&world, "waits-on-one");
+    assert!(!thread_row(chain, of_the_room).closed);
+    assert_eq!(
+        places_of(chain, of_the_room),
+        (Some(in_room("j-a")), Vec::new())
+    );
+}
+
+#[test]
+fn a_conversation_opened_for_work_ends_with_it_whatever_room_it_took_on() {
+    use super::conversations::{bind, in_room};
+    let world = super::under_way::discussed_yard();
+    let chain = &world.chain;
+    room(&world, "j-a");
+    let of_the_ship = bind(&world, ADA, at_ship("ark")).unwrap();
+    takes_on(&world, of_the_ship, in_room("j-a"));
+    super::under_way::shut(&world, "ark");
+    assert!(thread_row(chain, of_the_ship).closed);
+}
+
+#[test]
+fn work_a_conversation_took_on_ends_before_the_work_it_was_opened_for_and_it_goes_on() {
+    let world = super::under_way::discussed_yard();
+    let chain = &world.chain;
+    let thread = super::conversations::bind(&world, ADA, at_ship("adrift")).unwrap();
+    takes_on(&world, thread, at_ship("ark"));
+    super::under_way::shut(&world, "ark");
+    assert!(!thread_row(chain, thread).closed);
+    assert_eq!(
+        places_of(chain, thread),
+        (Some(at_ship("adrift")), Vec::new())
+    );
+    super::under_way::shut(&world, "adrift");
+    assert!(thread_row(chain, thread).closed);
 }
 
 #[test]

@@ -160,6 +160,11 @@ fn open_at(ctx: &ExecCtx, place: &Place, conversation: u64) {
     OPEN_ROOMS.insert(ctx, &(conversation, place.room()));
 }
 
+pub(crate) fn left(ctx: &ExecCtx, place: &Place, conversation: u64) {
+    OPEN_AT.remove(ctx, &(place.room(), conversation));
+    OPEN_ROOMS.remove(ctx, &(conversation, place.room()));
+}
+
 pub(crate) fn closed(ctx: &ExecCtx, conversation: u64) -> Result<(), Error> {
     for (_, room) in OPEN_ROOMS.scan(ctx, OPEN_ROOMS.prefix_of(&conversation))? {
         OPEN_AT.remove(ctx, &(room.clone(), conversation));
