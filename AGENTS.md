@@ -113,6 +113,13 @@ know of it decides the road it takes.
   new branch and open a new change.
 - A change is reviewed by someone other than its author, and lands at the head
   the reviewer approved.
+- The networks that take this code are run by people nobody here knows, some with a script of their own, and what
+  they have to do anew stops them halfway unless it reached them with the code. Only its author knows it, so the
+  body says it on a line that begins `By hand:`, one line a step: who does it and when, what stops without it,
+  and the op as the program takes it. `By hand: none` says that there is nothing. Whoever publishes a program
+  carries these lines to every network that takes it, so each is written for somebody who knows nothing of the
+  change. First see whether the old way can go on working beside the new one, or the upgrade do the step. A change
+  without the line, or whose diff asks for a step the line does not name, is refused.
 - Everyone's change waits for every round of the merge line, so what makes a round longer is said before it
   lands. A change that adds a step, a build or a crate's whole test suite to `gates.toml` says in its body how
   many minutes a round took before and after, both read from rounds that ended. No job has a time limit, so a
