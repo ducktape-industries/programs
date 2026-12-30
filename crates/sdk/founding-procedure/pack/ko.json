@@ -564,8 +564,8 @@
     "복구 단어 적어 두기"
   ],
   "recovery_words_about": [
-    "If you lose this computer, you get your account back with twelve recovery words, or with another phone or computer where you are already signed in. If you have neither, nobody can bring it back.",
-    "이 컴퓨터를 잃어버렸을 때 계정을 되찾으려면, 복구 단어 열두 개나 이미 로그인해 둔 다른 휴대폰이나 컴퓨터가 있어야 합니다. 둘 다 없으면 아무도 계정을 되살릴 수 없습니다."
+    "If you lose this computer, you get your account back with your recovery words, or with another phone or computer where you are already signed in. If you have neither, nobody can bring it back.",
+    "이 컴퓨터를 잃어버렸을 때 계정을 되찾으려면, 적어 둔 복구 단어가 있거나 이미 로그인해 둔 다른 휴대폰이나 컴퓨터가 있어야 합니다. 둘 다 없으면 아무도 계정을 되살릴 수 없습니다."
   ],
   "recovery_words_are_made": [
     "You have made your words. Keep what you wrote down somewhere safe, away from this computer.",
@@ -784,8 +784,8 @@
     "‘에이전트’를 열고 ‘팀 꾸리기’를 누르세요. 일을 챙기는 chief, 일을 하는 tech, 결과를 확인하는 reviewer가 생깁니다."
   ],
   "the_message_is_there": [
-    "The message is in #founders now, and tech answers it there.",
-    "#founders 채널에 글이 올라갔습니다. tech가 거기서 답합니다."
+    "The message is in #founders now. If your team is set up, tech answers it there.",
+    "#founders 채널에 글이 올라갔습니다. 팀을 만들어 두었다면 tech가 거기서 답합니다."
   ],
   "they_can_restart_your_nodes": [
     "They can also restart the node on any computer of yours. If that computer alone runs the network, the network stops for those few seconds.",
@@ -812,8 +812,8 @@
     "난수 {len, number}바이트는 너무 많습니다"
   ],
   "try_a_small_request": [
-    "Try it with a small one. Press the button and then Send as you, and you get a request to set the status beside your name to \"{status}\". It appears above your channels, with everything else that waits on you, so open the one about your status. If you press Approve there, everyone in {network} sees that status:",
-    "가벼운 요청으로 한번 해 보세요. 버튼을 누르고 ‘내 이름으로 보내기’를 누르면, 내 이름 옆의 상태를 ‘{status}’으로 바꾸는 요청이 나에게 옵니다. 요청은 채널 목록 위에, 내 답을 기다리는 다른 일들과 함께 뜹니다. 그중에서 상태를 바꾸는 요청을 여세요. 거기서 ‘승인’을 누르면 {network} 네트워크의 모든 사람에게 그 상태가 보입니다."
+    "Try it with a small one. Press the button, then Send as you, then Approve in the window that opens. So far you have only sent yourself a request, to set the status beside your name to \"{status}\". It appears above your channels, with everything else that waits on you. Open it and press Approve there, and everyone in {network} sees that status:",
+    "가벼운 요청으로 한번 해 보세요. 버튼을 누르고 ‘내 이름으로 보내기’를 누른 뒤, 열리는 창에서 ‘승인’을 누르세요. 여기까지는 나에게 요청을 보낸 것뿐입니다. 내 이름 옆의 상태를 ‘{status}’으로 바꾸는 요청이고, 채널 목록 위에 내 답을 기다리는 다른 일들과 함께 뜹니다. 그 요청을 열어 거기서 ‘승인’을 누르면 {network} 네트워크의 모든 사람에게 그 상태가 보입니다."
   ],
   "try_again": [
     "Try again",

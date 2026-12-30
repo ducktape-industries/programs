@@ -121,7 +121,10 @@ fn over_the_link(day: Day<'_>, linked: Recommended, links: &Links) -> String {
         Whether::answered("/reaching"),
         Whether::answered("/reaching/why"),
     );
-    let gone = vec![tied.so, open.not.clone(), sought.not];
+    let gone = Whether {
+        so: json!({ "$and": [tied.so, open.not, sought.not] }),
+        not: json!({ "$or": [tied.not, open.so, sought.so] }),
+    };
     let not_yet = vec![
         open.not,
         failed.not,
@@ -133,7 +136,7 @@ fn over_the_link(day: Day<'_>, linked: Recommended, links: &Links) -> String {
             when(open.so, text(say!(link_is_open))),
             when(not_yet, text(say!(link_not_yet))),
             when(failed.so, text(say!(link_not_made, network, linked))),
-            when(gone, text(say!(link_is_gone))),
+            when(gone.so.clone(), text(say!(link_is_gone))),
             text(say!(linked_about, network, linked)),
         ],
     )];
@@ -150,13 +153,13 @@ fn over_the_link(day: Day<'_>, linked: Recommended, links: &Links) -> String {
     if let Some(request) = &links.room_request {
         let taken = json!({ "role_from": { "network": id, "role": MESSAGING } });
         queries["/room"] = asked(CROSSPOND, taken, "/role_from");
-        parts.push(shared_channel(linked, network, request));
+        parts.push(shared_channel(linked, network, request, &gone));
     }
     if let Some(request) = &links.phone_request {
         queries["/waking"] = asked(PUSH, json!("waking"), "/waking");
         queries["/route"] = asked(PUSH, json!("routed"), "/routed");
         queries["/asked"] = asked(PUSH, json!("route_asked"), "/route_asked");
-        parts.push(phone_notices(linked, network, &id, request));
+        parts.push(phone_notices(linked, network, &id, request, &gone));
     }
     let ends = Crosspond::Decide {
         network: there,
@@ -178,19 +181,23 @@ fn over_the_link(day: Day<'_>, linked: Recommended, links: &Links) -> String {
     fence(queries, parts)
 }
 
-fn shared_channel(linked: &str, network: &str, request: &str) -> Value {
+fn shared_channel(linked: &str, network: &str, request: &str, gone: &Whether) -> Value {
     let (decided, open) = (
         Whether::there("/room/decided"),
         Whether::answered("/room/open"),
     );
     let waits = vec![decided.so, open.not.clone()];
+    let to_open = vec![open.not.clone(), gone.not.clone()];
     line(
         &open,
         &say!(shared_channel, linked),
         vec![
-            when(open.not.clone(), text(say!(shared_channel_about))),
+            when(to_open, text(say!(shared_channel_about))),
             when(open.so.clone(), text(say!(shared_channel_open, linked))),
-            text(say!(shared_channel_lets_them, network, linked)),
+            when(
+                gone.not.clone(),
+                text(say!(shared_channel_lets_them, network, linked)),
+            ),
             when(waits, quiet(&say!(shared_channel_waits, network, linked))),
             link(say!(see_the_request), request),
         ],
@@ -199,14 +206,15 @@ fn shared_channel(linked: &str, network: &str, request: &str) -> Value {
 
 /// Ticked while a notice does reach a closed app, by whichever relay. Somebody who switched the sender off
 /// leaves the route behind it, which is how a stop is told from what was never asked for.
-fn phone_notices(linked: &str, network: &str, id: &str, request: &str) -> Value {
+fn phone_notices(linked: &str, network: &str, id: &str, request: &str, gone: &Whether) -> Value {
     let for_a_link = Whether::is("/asked/stands", "for_a_link").so;
     let for_its_answer = Whether::there("/asked/stands/for_its_answer").so;
     let ended = Whether::there("/asked/stands/ended").so;
     let (on, routed) = (Whether::answered("/waking"), Whether::answered("/route"));
     let by_linked = Whether::is("/waking/through", id);
-    let not_yet = vec![on.not.clone(), routed.not];
-    let stopped = vec![on.not.clone(), routed.so];
+    let not_yet = vec![on.not.clone(), routed.not, gone.not.clone()];
+    let none_comes = json!({ "$or": [routed.so, gone.so] });
+    let stopped = vec![on.not.clone(), none_comes];
     let mut switched_off = stopped.clone();
     switched_off.push(Whether::answered("/tie/open").so);
     let another_way = vec![on.so.clone(), by_linked.not];
