@@ -423,6 +423,24 @@ fn work_that_is_over_ends_the_conversations_bound_at_its_place_though_no_agent_w
     assert!(!thread_row(chain, dove).closed, "its ship is still built");
 }
 
+fn noted_as_bound(chain: &MockChain) -> usize {
+    let host = chain.host(&harness());
+    let read = host.query(::program::MockHost::env(harness()));
+    crate::given::CANONICAL_BOUND.all(&read).unwrap().len()
+}
+
+#[test]
+fn work_that_is_over_leaves_no_note_that_the_canonical_conversation_was_bound_there() {
+    let world = super::under_way::discussed_yard();
+    let chain = &world.chain;
+    let canonical = world.mention("m1", "the ark is yours to build");
+    takes_on(&world, canonical, at_ship("ark"));
+    assert_eq!(noted_as_bound(chain), 1);
+    super::under_way::shut(&world, "ark");
+    assert_eq!(noted_as_bound(chain), 0);
+    assert!(!thread_row(chain, canonical).closed);
+}
+
 #[test]
 fn a_room_that_closes_ends_no_conversation_since_nothing_says_its_work_is_over() {
     let world = world();

@@ -663,6 +663,7 @@ fn a_link_that_opens_nothing_is_refused_with_how_one_is_written_here() {
 }
 
 #[test]
+#[allow(deprecated)]
 fn a_hand_over_is_refused_saying_what_moves_a_conversation_and_who_owns_the_task() {
     let host = host_numbered_from(1104);
     open(&host, "t").unwrap();

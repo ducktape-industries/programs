@@ -1,5 +1,6 @@
 //! The `task` program's contract: the ops it takes, the questions it answers and the rows
 //! it keeps, for whoever speaks to it without its code.
+#![allow(deprecated)]
 mod dealt;
 mod discussed;
 mod examples;
@@ -293,7 +294,10 @@ pub enum Op {
     } = 14,
     #[tool_op(ends = at_once, description = "Only the validators' vote or an account holding task's name (programs' owner): turn thread replies in every task's conversation on or off. Off, as task starts, a reply in a thread there is refused and the app offers none; threads already there stay readable.", example = crate::examples::set_threads)]
     SetThreads { on: bool } = 16,
-    #[tool_op(ends = at_once, description = "Always refused: a task says who does it, and not in which of their conversations. An agent that goes on with a task in the conversation it is in binds that conversation to the task first (harness bind) and then has it assigned to itself, so it is given no second one there. Kept so that a sender built when it did both is told what does it now.", example = crate::examples::hand)]
+    #[tool_op(ends = at_once, description = "Always refused: a task says who does it, and not in which of their conversations. An agent that goes on with a task in the conversation it is in binds that conversation to the task first (harness bind) and then has it assigned to itself, so it is given no second one there. Kept so that a sender built when it did both is told what does it now.")]
+    #[deprecated(
+        note = "bind the conversation to the task (harness bind), then assign the task to its agent"
+    )]
     Hand {
         task: TaskId,
         owner: AccountNumber,

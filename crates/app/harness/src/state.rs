@@ -576,6 +576,7 @@ pub(crate) const TABLES: &[::program::schema::Table] = &[
     crate::given::GIVEN.table(),
     crate::given::GIVEN_AT.table(),
     crate::given::TOLD.table(),
+    crate::given::CANONICAL_BOUND.table(),
     crate::at_work::TOLD.table(),
     crate::respelled::RESPELLING.table(),
     crate::place_names::NAMES.table(),

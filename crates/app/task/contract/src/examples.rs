@@ -24,14 +24,6 @@ pub(crate) fn set_status() -> Op {
     }
 }
 
-pub(crate) fn hand() -> Op {
-    Op::Hand {
-        task: 44,
-        owner: 7,
-        conversation: 310,
-    }
-}
-
 pub(crate) fn assign() -> Op {
     Op::Assign {
         task: 41,

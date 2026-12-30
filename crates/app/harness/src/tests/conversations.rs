@@ -1862,6 +1862,74 @@ fn work_handed_to_the_canonical_conversation_stays_there_and_opens_no_other() {
 }
 
 #[test]
+fn work_an_agent_gives_itself_goes_on_in_the_canonical_conversation_it_bound_there_first() {
+    let world = world();
+    let chain = &world.chain;
+    let agent = world.agent;
+    let canonical = answered(&world, "m1", "hello");
+    let bind_there = |thread, id: &str| {
+        room(&world, id);
+        let place = in_room(id);
+        let bind = Op::Bind { thread, place };
+        chain.submit(signed(ADA), PROGRAM, &bind).unwrap();
+    };
+    bind_there(canonical, "j-a");
+    given_work(&world, "j-a", agent);
+    assert!(
+        bound(chain, agent).is_empty(),
+        "it goes on where it was bound, so no second conversation opens"
+    );
+
+    room(&world, "j-b");
+    given_work(&world, "j-b", agent);
+    assert_eq!(
+        bound(chain, agent).len(),
+        1,
+        "nothing was bound there, so a conversation of its own opens"
+    );
+
+    bind_there(canonical, "j-c");
+    new_thread_retiring_the_current_one(&world);
+    given_work(&world, "j-c", agent);
+    assert_eq!(
+        bound(chain, agent).len(),
+        2,
+        "the one that took its place was never bound there"
+    );
+}
+
+#[test]
+fn a_place_the_canonical_conversation_was_bound_to_is_given_anew_once_its_work_went_elsewhere() {
+    let world = world();
+    let chain = &world.chain;
+    let agent = world.agent;
+    let canonical = answered(&world, "m1", "hello");
+    room(&world, "j-a");
+    let place = in_room("j-a");
+    let bind = Op::Bind {
+        thread: canonical,
+        place,
+    };
+    chain.submit(signed(ADA), PROGRAM, &bind).unwrap();
+    given_work(&world, "j-a", world.ada);
+    let [first] = bound(chain, agent)[..] else {
+        panic!("what somebody else gives it starts in a conversation of its own")
+    };
+
+    let resource = crate::rooms::address_of("j-a").unwrap().resource;
+    let its_own = Origin::Program(resource.program.as_str().into());
+    let close = Op::CloseBound { resource };
+    chain.submit(its_own, PROGRAM, &close).unwrap();
+    assert!(thread_row(chain, first).closed);
+    has_work(&world, &chat::room("j-a"), world.ada, &[]);
+    given_work(&world, "j-a", agent);
+    let [again] = bound(chain, agent)[..] else {
+        panic!("work given there again starts somewhere: nobody would hear of it otherwise")
+    };
+    assert_ne!(again, first);
+}
+
+#[test]
 fn a_conversation_names_the_channel_it_was_opened_bound_to() {
     let world = world();
     let chain = &world.chain;

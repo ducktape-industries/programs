@@ -63,8 +63,20 @@ two tasks, and the steps towards one result are its stages.
    It answers the number, and the task shows under that message, where the requester is.
 4. Say who does it. Naming yourself as `owner` opens a conversation of yours on the task, which knows
    the brief and the links and nothing you said here. To go on where you are, with all you know, leave
-   `owner` null and hand it to yourself, with the number of the conversation you are in:
-   `{"hand": {"task": 12, "owner": 7, "conversation": 310}}`.
+   `owner` null and bind the conversation you are in, by its number, to the task, which you send to
+   `ducktape-industries/harness`:
+
+   ```json
+   {"bind": {
+     "thread": 310,
+     "place": {"resource": {"resource": {
+       "program": "ducktape-industries/task", "kind": "task", "id": "12"
+     }}}
+   }}
+   ```
+
+   Once that is answered, make yourself the owner here: `{"assign": {"task": 12, "owner": 7}}`. Sent
+   together, the two may come in the other order, and the second conversation opens all the same.
 5. As the work begins, `set_status` to `active`.
 
 ## Write a brief

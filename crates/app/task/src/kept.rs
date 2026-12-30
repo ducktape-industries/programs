@@ -168,6 +168,7 @@ fn linked(ctx: &QueryCtx, path: &[String]) -> Result<Option<TaskRow>, Error> {
     Ok(shown(ctx, task.id)?.then_some(task))
 }
 
+#[allow(deprecated)]
 pub(crate) fn op_writes(ctx: &ExecCtx, op: &Op) -> Result<(), Error> {
     let task = match op {
         Op::SetNow { task, .. }

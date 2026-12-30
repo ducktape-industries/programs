@@ -149,6 +149,18 @@ pub(crate) fn carrying_at(
     Ok(carries.map(|row| (row, place, false)))
 }
 
+fn canonical_bound_at(
+    ctx: &QueryCtx,
+    agent: AccountNumber,
+    place: &str,
+) -> Result<Option<ThreadRow>, Error> {
+    let Some(canonical) = current(ctx, agent)? else {
+        return Ok(None);
+    };
+    let is_bound = crate::given::is_bound_canonical(ctx, &canonical, place)?;
+    Ok(is_bound.then_some(canonical))
+}
+
 /// The conversation of the agent bound at a resource, opened where there is none, for a notice there
 /// in which the resource's own program tags the agent over something still running: how a program
 /// asks an agent to take a part in its resource, as a change asks its reviewers.
@@ -473,16 +485,22 @@ pub(crate) fn given(
         root: None,
     };
     let key = place.key();
+    let gave_it_to_itself = by == agent.number;
     let by = Principal::Account(by);
     crate::asked::bound(ctx, agent.number, &place, &by)?;
-    if let Some((row, _, _)) = carrying_at(ctx, agent.number, &key)? {
-        crate::given::given(ctx, row.id, &key);
+    let hears = carrying_at(ctx, agent.number, &key)?.map(|(row, _, _)| row);
+    let goes_on_in = match hears {
+        None if gave_it_to_itself => canonical_bound_at(ctx, agent.number, &key)?,
+        hears => hears,
+    };
+    if let Some(conversation) = goes_on_in {
+        crate::given::given(ctx, &conversation, &key);
         return Ok(None);
     }
     let Some((mut row, heard_at_key, _)) = given_at(ctx, &agent, place, &by)? else {
         return Ok(None);
     };
-    crate::given::given(ctx, row.id, &key);
+    crate::given::given(ctx, &row, &key);
     let text = "given to you: it is yours to work".to_owned();
     crate::agents::start_given(ctx, &mut row, resource, &by, heard_at_key, text)?;
     Ok(Some(row.id))
@@ -531,7 +549,7 @@ pub(crate) fn told(
             row.id
         )));
     }
-    crate::given::given(ctx, row.id, &key);
+    crate::given::given(ctx, &row, &key);
     crate::agents::start_given(ctx, &mut row, resource, &by, heard_at_key, text)?;
     let next = crate::Op::Resume { thread: row.id };
     ctx.emit(&ctx.env().program, &next, ::program::Reply::None);
@@ -735,7 +753,16 @@ pub(crate) fn bind(ctx: &ExecCtx, id: u64, place: Place) -> Result<(), Error> {
         crate::gate::stewarded(ctx, row.agent, Some(row.manager), Act::Run)?;
     }
     crate::asked::bound(ctx, row.agent, &place, &ctx.sender()?)?;
-    attach(ctx, id, &row, place)
+    let key = place.key();
+    attach(ctx, id, &row, place)?;
+    if is_canonical(ctx, &row)? {
+        crate::given::canonical_was_bound(ctx, &row, key);
+    }
+    Ok(())
+}
+
+fn is_canonical(ctx: &QueryCtx, row: &ThreadRow) -> Result<bool, Error> {
+    Ok(current(ctx, row.agent)?.is_some_and(|current| current.id == row.id))
 }
 
 pub(crate) fn bind_for(
@@ -757,9 +784,8 @@ pub(crate) fn bind_for(
     crate::asked::bound(ctx, row.agent, &place, &Principal::Account(account))?;
     let key = place.key();
     attach(ctx, id, &row, place)?;
-    let unbound = current(ctx, row.agent)?.is_some_and(|current| current.id == id);
-    if unbound {
-        crate::given::given(ctx, id, &key);
+    if is_canonical(ctx, &row)? {
+        crate::given::given(ctx, &row, &key);
     }
     Ok(())
 }

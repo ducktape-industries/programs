@@ -197,6 +197,7 @@ each is about.
 |---|---|
 | give a room, a thread or a task a head of its own | `OpenThread`; an agent does it for itself, with a brief, by its tool `open_work` |
 | let one head hear another room too | `Bind` |
+| go on in the head you are in with a task that is yours to do | `Bind` it to the task, then task's `Assign` (task's guide, `## Take on a piece of work`) |
 | tell another head of your own something | `Hand` |
 | start over with nothing remembered | `NewThread`, or `Renew` for one bound to a place |
 | try something else from where the talk stands now | `ForkThread`: it starts holding everything said so far and takes the talk's place, which closes and stays readable; the two never go on side by side |
@@ -1671,10 +1672,15 @@ every place it is bound to, and it answers each input where
 it came from. It is refused while the agent has another conversation open there, the canonical one
 included, and, sent by the agent, for a thread that belongs to another of its conversations. A conversation that hears the place already is left as it is: one bound there, one bound to
 no place (the canonical one hears every place no other conversation is bound to), or the one
-conversation of a single_conversation agent. It takes over the work under way of the closed
+conversation of a single_conversation agent. The canonical one is noted (`canonical-bound/`,
+`given.rs`): work its agent gives itself at that place next goes on in it, as it does in a conversation
+bound there. Work somebody else gives the agent there still opens a conversation, whose first turn is
+what tells the agent of it, and so does work the agent gives itself once another conversation is the
+canonical one. The note ends as work there goes to any conversation of the agent, or is over. A
+`Bind` takes over the work under way of the closed
 conversation last bound there, as an `OpenThread` there would. `BindFor { account, thread, place }`
-is `Bind` sent by the program the place belongs to, as itself (task, as a task update hands
-the task to a conversation), for the account that sent it that op: harness judges `account`
+is `Bind` sent by the program the place belongs to, as itself (an older task, for its `Hand`), for
+the account that sent it that op: harness judges `account`
 as `Bind` judges its sender. The agent itself passes, and so does a member of the owners group
 on a program agent's conversation, as for `Bind`; anyone else needs the write of
 `harness::thread_key(thread)`, which harness judges for `account` by the access role's rule where a
@@ -1736,7 +1742,8 @@ conversation for the agent bound to the resource's conversation, as `OpenThread`
 would, and starts the agent's turn there with the handoff itself: one input heard from whose act gave
 it, as a notice at the resource. It changes nothing for an account that is no active agent harness
 runs, an agent that keeps a single conversation or already has a conversation hearing that place
-(bound there, bound to a resource that takes it in, or the canonical one `BindFor` handed the work),
+(bound there, bound to a resource that takes it in, or the canonical one, where `BindFor` handed it the
+work or the agent gives itself work at a place it bound that one to),
 or an agent that does not answer the account whose act gave it (identity `Hears`; an agent always
 answers its own act, as when it opens a task for itself). Only an account's act gives work: a program
 that reports again what stood before gives nobody anything.

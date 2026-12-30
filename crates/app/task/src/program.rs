@@ -209,6 +209,7 @@ impl Program for Task {
     }
 }
 
+#[allow(deprecated)]
 fn run(ctx: &ExecCtx, op: Op) -> Result<(), Error> {
     match op {
         Op::CarryOn => crate::upgrade::carry_on(ctx),

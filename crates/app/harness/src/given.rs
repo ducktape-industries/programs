@@ -21,8 +21,27 @@ use crate::{Body, HarnessNotice, Place, ThreadRow};
 pub(crate) const GIVEN: Set<(u64, String)> = Set::new("given/");
 pub(crate) const GIVEN_AT: Set<(String, u64)> = Set::new("given-at/");
 pub(crate) const TOLD: Map<u64, u64> = Map::new("resting-told/");
+pub(crate) const CANONICAL_BOUND: Map<(String, AccountNumber), u64> = Map::new("canonical-bound/");
 
-pub(crate) fn given(ctx: &ExecCtx, conversation: u64, place: &str) {
+pub(crate) fn canonical_was_bound(ctx: &ExecCtx, canonical: &ThreadRow, place: String) {
+    CANONICAL_BOUND.put(ctx, &(place, canonical.agent), &canonical.id);
+}
+
+pub(crate) fn is_bound_canonical(
+    ctx: &QueryCtx,
+    canonical: &ThreadRow,
+    place: &str,
+) -> Result<bool, Error> {
+    let bound = CANONICAL_BOUND.get(ctx, &(place.to_owned(), canonical.agent))?;
+    Ok(bound == Some(canonical.id))
+}
+
+pub(crate) fn given(ctx: &ExecCtx, row: &ThreadRow, place: &str) {
+    CANONICAL_BOUND.remove(ctx, &(place.to_owned(), row.agent));
+    carry(ctx, row.id, place);
+}
+
+fn carry(ctx: &ExecCtx, conversation: u64, place: &str) {
     GIVEN.insert(ctx, &(conversation, place.to_owned()));
     GIVEN_AT.insert(ctx, &(place.to_owned(), conversation));
     crate::covers::gives(ctx, place);
@@ -69,7 +88,7 @@ pub(crate) fn reported(ctx: &ExecCtx, change: &Change) -> Result<(), Error> {
 /// for it end with it, whoever the work was, and one opened for another place lets go of it.
 pub(crate) fn place_changed(ctx: &ExecCtx, named: Resource) -> Result<(), Error> {
     let resource = crate::place_names::resource(ctx, named)?;
-    let Some(agent) = an_agent_there(ctx, &resource)? else {
+    let Some(agent) = an_agent_bound_or_at_work_there(ctx, &resource)? else {
         return Ok(());
     };
     match is_over(ctx, agent, &resource)? {
@@ -86,13 +105,19 @@ fn whole(resource: &Resource) -> String {
     place.key()
 }
 
-/// An agent with a conversation bound there or given the work there.
-fn an_agent_there(ctx: &QueryCtx, resource: &Resource) -> Result<Option<AccountNumber>, Error> {
+fn an_agent_bound_or_at_work_there(
+    ctx: &QueryCtx,
+    resource: &Resource,
+) -> Result<Option<AccountNumber>, Error> {
     let bound = crate::conversations::bound_in_resource(ctx, resource)?;
     let given = GIVEN_AT.scan(ctx, GIVEN_AT.prefix_of(&whole(resource)).limit(1))?;
     let given = given.into_iter().map(|(_, conversation)| conversation);
-    let there = bound.into_iter().chain(given).next();
-    there.map(|id| Ok(thread(ctx, id)?.agent)).transpose()
+    if let Some(id) = bound.into_iter().chain(given).next() {
+        return Ok(Some(thread(ctx, id)?.agent));
+    }
+    let canonical = CANONICAL_BOUND.prefix_of(&whole(resource)).limit(1);
+    let canonical = CANONICAL_BOUND.scan(ctx, canonical)?.into_iter();
+    Ok(canonical.map(|((_, agent), _)| agent).next())
 }
 
 /// Whether a place takes no more posts and its program says the work there is over; none where its
@@ -124,6 +149,9 @@ pub(crate) fn ended(ctx: &ExecCtx, place: &str) -> Result<(), Error> {
     let place = place.to_owned();
     for (_, conversation) in GIVEN_AT.scan(ctx, GIVEN_AT.prefix_of(&place))? {
         let_go(ctx, conversation, place.clone());
+    }
+    for (bound, _) in CANONICAL_BOUND.scan(ctx, CANONICAL_BOUND.prefix_of(&place))? {
+        CANONICAL_BOUND.remove(ctx, &bound);
     }
     Ok(())
 }
@@ -170,7 +198,7 @@ pub(crate) fn shut(ctx: &ExecCtx, conversation: u64) -> Result<(), Error> {
 
 pub(crate) fn carried(ctx: &ExecCtx, from: u64, to: u64) -> Result<(), Error> {
     for (_, place) in GIVEN.scan(ctx, GIVEN.prefix_of(&from))? {
-        given(ctx, to, &place);
+        carry(ctx, to, &place);
         let_go(ctx, from, place);
     }
     Ok(())

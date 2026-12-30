@@ -38,6 +38,7 @@ pub use attributed::{REQUESTER, relations};
 pub use program::Task;
 pub use task_contract::*;
 
+#[allow(deprecated)]
 pub fn describe(op: &Op) -> describe::Description {
     use describe::{Value, field};
     let (title, fields) = match op {

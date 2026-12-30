@@ -232,9 +232,15 @@ fn an_op_or_a_query_that_is_dead_is_deprecated_so_that_it_says_what_to_use_inste
         let written = section(&interface, &founding::tools(program).unwrap()).unwrap();
         let told = read(&written).unwrap();
         for (name, tool) in told.ops.iter().chain(&told.queries) {
-            let says_it_is_dead = ["Refused", "Retired", "Always empty", "Does nothing"]
-                .iter()
-                .any(|dead| tool.description.starts_with(dead));
+            let says_it_is_dead = [
+                "Refused",
+                "Always refused",
+                "Retired",
+                "Always empty",
+                "Does nothing",
+            ]
+            .iter()
+            .any(|dead| tool.description.starts_with(dead));
             if says_it_is_dead && tool.deprecated.is_none() {
                 unmarked.push(format!("{program} {name}"));
             }
@@ -243,6 +249,48 @@ fn an_op_or_a_query_that_is_dead_is_deprecated_so_that_it_says_what_to_use_inste
     assert!(
         unmarked.is_empty(),
         "say in #[deprecated(note)] what to use instead of these: {unmarked:#?}"
+    );
+}
+
+fn json_in(guide: &str) -> impl Iterator<Item = Value> {
+    guide.match_indices("{\"").filter_map(|(at, _)| {
+        let mut values = serde_json::Deserializer::from_str(&guide[at..]).into_iter();
+        values.next()?.ok()
+    })
+}
+
+#[test]
+fn a_guide_sends_no_op_and_no_query_that_is_deprecated() {
+    let old = "hand it to yourself: `{\"hand\": {\"task\": 12, \"owner\": 7}}`.";
+    assert_eq!(
+        json_in(old).next(),
+        Some(serde_json::json!({ "hand": { "task": 12, "owner": 7 } }))
+    );
+    let mut dead = Vec::new();
+    for program in every() {
+        let schema = borsh::to_vec(&founding::schema(program).unwrap()).unwrap();
+        let interface = Interface::read(&schema).unwrap();
+        let written = section(&interface, &founding::tools(program).unwrap()).unwrap();
+        let told = read(&written).unwrap();
+        for json in json_in(founding::guide(program)) {
+            for (declaration, root, tools) in [
+                (interface.op.as_str(), "op", &told.ops),
+                (interface.query.as_str(), "query", &told.queries),
+            ] {
+                let names_a_dead_one = tools.iter().any(|(name, tool)| {
+                    tool.deprecated.is_some() && json.get(spelled(name)).is_some()
+                });
+                let is_its_own = encode(&interface.schema, declaration, root, &json).is_ok();
+                let sends_a_dead_one = names_a_dead_one && is_its_own;
+                if sends_a_dead_one {
+                    dead.push(format!("{program}: {json}"));
+                }
+            }
+        }
+    }
+    assert!(
+        dead.is_empty(),
+        "write what does it now in place of these: {dead:#?}"
     );
 }
 

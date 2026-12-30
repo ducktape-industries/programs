@@ -20344,6 +20344,10 @@
                 "u64"
               ],
               [
+                "canonical-bound/",
+                "u64"
+              ],
+              [
                 "room-told/",
                 "ToldOfRoom"
               ],
